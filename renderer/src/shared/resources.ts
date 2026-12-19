@@ -102,15 +102,30 @@ export class ResourceTable {
     return `${kind}:${id}`;
   }
 
-  create(kind: ResourceKind, id: number, width: number, height: number): ResourceEntry {
+  /**
+   * Checks that an ID may be created and assigns it a backend handle without
+   * registering it. Call `commit` once the GPU upload succeeded; a failed
+   * upload leaves the table unchanged.
+   */
+  prepare(kind: ResourceKind, id: number, width: number, height: number): ResourceEntry {
     if (!Number.isInteger(id) || id < 1 || id > 0xffffffff) throw new ResourceError(`${kind} id ${id} must be an integer in 1..2^32-1`);
     const key = ResourceTable.key(kind, id);
     if (this.live.has(key)) throw new ResourceError(`${kind} ${id} already exists`);
     if (this.retired.has(key)) throw new ResourceError(`${kind} ${id} was destroyed and may not be reused this session`);
-    const entry: ResourceEntry = { kind, id, handle: this.nextHandle++, width, height };
+    return { kind, id, handle: this.nextHandle++, width, height };
+  }
+
+  commit(entry: ResourceEntry): ResourceEntry {
+    const key = ResourceTable.key(entry.kind, entry.id);
+    if (this.live.has(key) || this.retired.has(key)) throw new ResourceError(`${entry.kind} ${entry.id} cannot be committed twice`);
     this.live.set(key, entry);
     this.generation++;
     return entry;
+  }
+
+  /** `prepare` + `commit` in one step (no upload in between). */
+  create(kind: ResourceKind, id: number, width: number, height: number): ResourceEntry {
+    return this.commit(this.prepare(kind, id, width, height));
   }
 
   destroy(kind: ResourceKind, id: number): ResourceEntry {
@@ -135,6 +150,12 @@ export class ResourceTable {
     return this.live.size;
   }
 
+  /** All live entries, for teardown. */
+  entries(): ResourceEntry[] {
+    return [...this.live.values()];
+  }
+
+  /** Forgets every ID, including retired ones. The caller must free GPU objects first. */
   resetSession(): void {
     this.live.clear();
     this.retired.clear();

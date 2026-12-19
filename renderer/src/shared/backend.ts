@@ -36,6 +36,10 @@ export interface Backend {
   readonly name: BackendName;
   /** Human-readable notes about capabilities or degradations. */
   readonly notes: string[];
+  /** Set once the device or context is lost; the backend cannot render afterwards. */
+  readonly lostReason: string | undefined;
+  /** Number of cached pass targets (bounded; see the backends). */
+  readonly cachedTargets: number;
   createTexture(handle: number, image: ImageData8, repeat: boolean): void;
   destroyTexture(handle: number): void;
   createMesh(handle: number, mesh: MeshData): void;
@@ -43,7 +47,11 @@ export interface Backend {
   beginFrame(width: number, height: number): void;
   spritePass(input: SpritePassInput): void;
   scenePass(input: ScenePassInput): void;
-  /** Finishes the frame; when `capture` is true, resolves with the output pixels (row 0 = top). */
+  /**
+   * Finishes the frame; when `capture` is true, resolves with the output
+   * pixels (row 0 = top). Rejects if the GPU API reported an error for the
+   * frame (WebGPU always; WebGL2 when capturing, since checking forces a sync).
+   */
   endFrame(capture: boolean): Promise<ImageData8 | undefined>;
   destroy(): void;
 }

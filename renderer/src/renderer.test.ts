@@ -54,6 +54,19 @@ test('ResourceTable never reuses IDs within a session', () => {
   assert.equal(t.create('atlas', 1, 8, 8).handle > m.handle, true);
 });
 
+test('ResourceTable.prepare does not register until commit', () => {
+  const t = new ResourceTable();
+  const pending = t.prepare('texture', 5, 4, 4);
+  assert.equal(t.has('texture', 5), false, 'a failed upload would leave no trace');
+  t.commit(pending);
+  assert.equal(t.has('texture', 5), true);
+  assert.throws(() => t.commit(pending), /twice/);
+  assert.deepEqual(
+    t.entries().map((e) => e.id),
+    [5],
+  );
+});
+
 test('atlas grids: frame lookup and validation', () => {
   const grid = { originX: 0, originY: 0, cellWidth: 32, cellHeight: 32, columns: 4, frames: 6 };
   assert.deepEqual(gridFrameRect(grid, 5), [32, 32, 32, 32]);

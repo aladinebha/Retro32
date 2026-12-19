@@ -25,10 +25,12 @@ interface GlMesh {
 interface Target {
   fbo: WebGLFramebuffer;
   color: WebGLTexture;
-  depth: WebGLRenderbuffer;
+  depth: WebGLRenderbuffer | undefined;
   width: number;
   height: number;
 }
+
+const MAX_CACHED_TARGETS = 4;
 
 function compile(gl: WebGL2RenderingContext, type: number, src: string, label: string): WebGLShader {
   const sh = gl.createShader(type);
@@ -78,7 +80,7 @@ export class WebGl2Backend implements Backend {
   private outW = 0;
   private outH = 0;
 
-  static create(canvas: HTMLCanvasElement | OffscreenCanvas): WebGl2Backend {
+  static create(canvas: HTMLCanvasElement | OffscreenCanvas, onError: (message: string) => void = () => {}): WebGl2Backend {
     const gl = canvas.getContext('webgl2', {
       antialias: false,
       alpha: false,
@@ -87,9 +89,16 @@ export class WebGl2Backend implements Backend {
       preserveDrawingBuffer: false,
     }) as WebGL2RenderingContext | null;
     if (!gl) throw new Error('WebGL2 is not available in this browser');
-    return new WebGl2Backend(gl);
+    const backend = new WebGl2Backend(gl);
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      backend.lostReason = 'WebGL2 context lost';
+      onError(backend.lostReason);
+    });
+    return backend;
   }
 
+  lostReason: string | undefined;
   private gl: WebGL2RenderingContext;
 
   private constructor(gl: WebGL2RenderingContext) {
@@ -198,31 +207,49 @@ export class WebGl2Backend implements Backend {
     this.meshes.delete(handle);
   }
 
-  private target(w: number, h: number): Target {
-    const key = `${w}x${h}`;
+  /** Pass targets cached by size and depth need, at most `MAX_CACHED_TARGETS`, least recently used evicted. */
+  private target(w: number, h: number, withDepth: boolean): Target {
+    const key = `${w}x${h}${withDepth ? 'd' : ''}`;
     let t = this.targets.get(key);
-    if (!t) {
-      const gl = this.gl;
-      const color = must(gl.createTexture(), 'texture');
-      gl.bindTexture(gl.TEXTURE_2D, color);
-      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      const depth = must(gl.createRenderbuffer(), 'renderbuffer');
+    if (t) {
+      this.targets.delete(key);
+      this.targets.set(key, t);
+      return t;
+    }
+    const gl = this.gl;
+    const color = must(gl.createTexture(), 'texture');
+    gl.bindTexture(gl.TEXTURE_2D, color);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const fbo = must(gl.createFramebuffer(), 'framebuffer');
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, color, 0);
+    let depth: WebGLRenderbuffer | undefined;
+    if (withDepth) {
+      depth = must(gl.createRenderbuffer(), 'renderbuffer');
       gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
       gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
-      const fbo = must(gl.createFramebuffer(), 'framebuffer');
-      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, color, 0);
       gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
-      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('WebGL2: incomplete framebuffer');
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      t = { fbo, color, depth, width: w, height: h };
-      this.targets.set(key, t);
+    }
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('WebGL2: incomplete framebuffer');
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    t = { fbo, color, depth, width: w, height: h };
+    this.targets.set(key, t);
+    while (this.targets.size > MAX_CACHED_TARGETS) {
+      const [oldKey, old] = this.targets.entries().next().value as [string, Target];
+      gl.deleteFramebuffer(old.fbo);
+      gl.deleteTexture(old.color);
+      if (old.depth) gl.deleteRenderbuffer(old.depth);
+      this.targets.delete(oldKey);
     }
     return t;
+  }
+
+  get cachedTargets(): number {
+    return this.targets.size;
   }
 
   beginFrame(width: number, height: number): void {
@@ -268,7 +295,7 @@ export class WebGl2Backend implements Backend {
   spritePass({ batch, clear, textureFor, rect }: SpritePassInput): void {
     const gl = this.gl;
     const { header } = batch;
-    const t = this.target(header.virtualWidth, header.virtualHeight);
+    const t = this.target(header.virtualWidth, header.virtualHeight, false);
     this.bindTarget(t, clear, false);
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.CULL_FACE);
@@ -308,7 +335,7 @@ export class WebGl2Backend implements Backend {
 
   scenePass(input: ScenePassInput): void {
     const gl = this.gl;
-    const t = this.target(input.width, input.height);
+    const t = this.target(input.width, input.height, true);
     this.bindTarget(t, input.clear, true);
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LESS);
@@ -347,6 +374,8 @@ export class WebGl2Backend implements Backend {
       gl.clear(gl.COLOR_BUFFER_BIT);
     }
     if (!capture) return undefined;
+    const err = gl.getError();
+    if (err !== gl.NO_ERROR) throw new Error(`WebGL2 error 0x${err.toString(16)} during the frame`);
     const w = this.outW;
     const h = this.outH;
     const raw = new Uint8Array(w * h * 4);

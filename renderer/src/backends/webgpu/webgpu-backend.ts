@@ -23,9 +23,11 @@ interface GpuMesh {
 
 interface Target {
   color: GPUTexture;
-  depth: GPUTexture;
+  depth: GPUTexture | undefined;
   compositeGroup: GPUBindGroup;
 }
+
+const MAX_CACHED_TARGETS = 4;
 
 const COLOR_FORMAT: GPUTextureFormat = 'rgba8unorm';
 const DEPTH_FORMAT: GPUTextureFormat = 'depth24plus';
@@ -77,42 +79,75 @@ export class WebGpuBackend implements Backend {
   private outW = 0;
   private outH = 0;
 
-  static async create(canvas: HTMLCanvasElement | OffscreenCanvas): Promise<WebGpuBackend> {
+  /**
+   * Creates the device and every pipeline inside error scopes, and only then
+   * takes the canvas context. Any failure throws before the canvas is
+   * touched, so the caller can still fall back to WebGL2 on the same canvas.
+   */
+  static async create(canvas: HTMLCanvasElement | OffscreenCanvas, onError: (message: string) => void = () => {}): Promise<WebGpuBackend> {
     if (typeof navigator === 'undefined' || !navigator.gpu) throw new Error('WebGPU is not available in this browser');
     const adapter = await navigator.gpu.requestAdapter();
     if (!adapter) throw new Error('no WebGPU adapter');
     const device = await adapter.requestDevice();
-    const ctx = canvas.getContext('webgpu') as GPUCanvasContext | null;
-    if (!ctx) throw new Error('could not create a WebGPU canvas context');
     const format = navigator.gpu.getPreferredCanvasFormat();
+    device.pushErrorScope('out-of-memory');
+    device.pushErrorScope('internal');
+    device.pushErrorScope('validation');
+    let backend: WebGpuBackend;
+    try {
+      backend = new WebGpuBackend(device, format, onError);
+    } catch (e) {
+      device.destroy();
+      throw e;
+    }
+    const scoped = [await device.popErrorScope(), await device.popErrorScope(), await device.popErrorScope()].filter((e) => e !== null);
+    const compile: string[] = [];
+    for (const m of backend.modules) {
+      const info = await m.getCompilationInfo();
+      for (const msg of info.messages) if (msg.type === 'error') compile.push(`${m.label}:${msg.lineNum}:${msg.linePos} ${msg.message}`);
+    }
+    if (scoped.length > 0 || compile.length > 0) {
+      device.destroy();
+      throw new Error(`WebGPU pipeline setup failed: ${[...compile, ...scoped.map((e) => e.message)].join('; ')}`);
+    }
+    const ctx = canvas.getContext('webgpu') as GPUCanvasContext | null;
+    if (!ctx) {
+      device.destroy();
+      throw new Error('could not create a WebGPU canvas context');
+    }
     ctx.configure({ device, format, alphaMode: 'opaque', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
-    const backend = new WebGpuBackend(device, ctx, format);
+    backend.ctx = ctx;
     const info = adapter.info;
     backend.notes.push(`adapter: ${info?.vendor || 'unknown'} ${info?.architecture || ''} ${info?.description || ''}`.trim());
     if (info?.isFallbackAdapter) backend.notes.push('WebGPU is running on a software fallback adapter');
     return backend;
   }
 
+  lostReason: string | undefined;
+  private modules: GPUShaderModule[] = [];
+  private onError: (message: string) => void;
   private device: GPUDevice;
-  private ctx: GPUCanvasContext;
+  private ctx: GPUCanvasContext | undefined;
   private format: GPUTextureFormat;
 
-  private constructor(device: GPUDevice, ctx: GPUCanvasContext, format: GPUTextureFormat) {
+  private constructor(device: GPUDevice, format: GPUTextureFormat, onError: (message: string) => void) {
     this.device = device;
-    this.ctx = ctx;
     this.format = format;
+    this.onError = onError;
     device.lost.then((info) => {
-      console.warn(`retro32: WebGPU device lost (${info.reason}): ${info.message}`);
+      this.lostReason = `${info.reason}: ${info.message}`;
+      if (info.reason !== 'destroyed') this.onError(`WebGPU device lost (${this.lostReason})`);
     });
     device.addEventListener('uncapturederror', (e) => {
-      console.error(`retro32: WebGPU error: ${(e as GPUUncapturedErrorEvent).error.message}`);
+      this.onError(`WebGPU error: ${(e as GPUUncapturedErrorEvent).error.message}`);
     });
     this.nearestClamp = device.createSampler({ magFilter: 'nearest', minFilter: 'nearest', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
     this.nearestRepeat = device.createSampler({ magFilter: 'nearest', minFilter: 'nearest', addressModeU: 'repeat', addressModeV: 'repeat' });
 
-    const spriteModule = device.createShaderModule({ code: spriteSrc, label: 'sprite' });
-    const sceneModule = device.createShaderModule({ code: scene3dSrc, label: 'scene3d' });
-    const compositeModule = device.createShaderModule({ code: compositeSrc, label: 'composite' });
+    const spriteModule = device.createShaderModule({ code: spriteSrc, label: 'sprite.wgsl' });
+    const sceneModule = device.createShaderModule({ code: scene3dSrc, label: 'scene3d.wgsl' });
+    const compositeModule = device.createShaderModule({ code: compositeSrc, label: 'composite.wgsl' });
+    this.modules = [spriteModule, sceneModule, compositeModule];
 
     const spriteVertex: GPUVertexState = {
       module: spriteModule,
@@ -263,35 +298,55 @@ export class WebGpuBackend implements Backend {
     this.meshes.delete(handle);
   }
 
-  private target(w: number, h: number): Target {
-    const key = `${w}x${h}`;
+  /**
+   * Pass targets are cached by size and depth need. At most
+   * `MAX_CACHED_TARGETS` are kept; the least recently used one is destroyed.
+   */
+  private target(w: number, h: number, withDepth: boolean): Target {
+    const key = `${w}x${h}${withDepth ? 'd' : ''}`;
     let t = this.targets.get(key);
-    if (!t) {
-      const color = this.device.createTexture({
-        size: [w, h],
-        format: COLOR_FORMAT,
-        usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
-      });
-      const depth = this.device.createTexture({ size: [w, h], format: DEPTH_FORMAT, usage: GPUTextureUsage.RENDER_ATTACHMENT });
-      const compositeGroup = this.device.createBindGroup({
-        layout: this.compositePipeline.getBindGroupLayout(0),
-        entries: [
-          { binding: 0, resource: { buffer: this.compositeUniforms } },
-          { binding: 1, resource: color.createView() },
-          { binding: 2, resource: this.nearestClamp },
-        ],
-      });
-      t = { color, depth, compositeGroup };
+    if (t) {
+      this.targets.delete(key);
       this.targets.set(key, t);
+      return t;
+    }
+    const color = this.device.createTexture({
+      size: [w, h],
+      format: COLOR_FORMAT,
+      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+    });
+    const depth = withDepth ? this.device.createTexture({ size: [w, h], format: DEPTH_FORMAT, usage: GPUTextureUsage.RENDER_ATTACHMENT }) : undefined;
+    const compositeGroup = this.device.createBindGroup({
+      layout: this.compositePipeline.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: { buffer: this.compositeUniforms } },
+        { binding: 1, resource: color.createView() },
+        { binding: 2, resource: this.nearestClamp },
+      ],
+    });
+    t = { color, depth, compositeGroup };
+    this.targets.set(key, t);
+    while (this.targets.size > MAX_CACHED_TARGETS) {
+      const [oldKey, old] = this.targets.entries().next().value as [string, Target];
+      old.color.destroy();
+      old.depth?.destroy();
+      this.targets.delete(oldKey);
     }
     return t;
   }
 
+  /** Number of cached pass targets (for tests and diagnostics). */
+  get cachedTargets(): number {
+    return this.targets.size;
+  }
+
   beginFrame(width: number, height: number): void {
+    if (!this.ctx) throw new Error('WebGPU backend has no canvas context');
     this.outW = width;
     this.outH = height;
     this.outputTexture = this.ctx.getCurrentTexture();
     this.outputCleared = false;
+    this.device.pushErrorScope('validation');
   }
 
   private composite(encoder: GPUCommandEncoder, target: Target, rect: NdcRect): void {
@@ -318,7 +373,7 @@ export class WebGpuBackend implements Backend {
 
   spritePass({ batch, clear, textureFor, rect }: SpritePassInput): void {
     const { header } = batch;
-    const target = this.target(header.virtualWidth, header.virtualHeight);
+    const target = this.target(header.virtualWidth, header.virtualHeight, false);
     const q = this.device.queue;
     q.writeBuffer(this.spriteUniforms, 0, new Float32Array([header.virtualWidth, header.virtualHeight, 0, 0]));
     const encoder = this.device.createCommandEncoder({ label: 'sprites' });
@@ -355,7 +410,7 @@ export class WebGpuBackend implements Backend {
   }
 
   scenePass(input: ScenePassInput): void {
-    const target = this.target(input.width, input.height);
+    const target = this.target(input.width, input.height, true);
     const q = this.device.queue;
     q.writeBuffer(this.frameUniforms, 0, input.frameUniforms);
     const drawBytes = Math.max(DRAW_UNIFORM_STRIDE, input.draws.length * DRAW_UNIFORM_STRIDE);
@@ -368,7 +423,7 @@ export class WebGpuBackend implements Backend {
     const encoder = this.device.createCommandEncoder({ label: 'scene3d' });
     const pass = encoder.beginRenderPass({
       colorAttachments: [{ view: target.color.createView(), loadOp: 'clear', clearValue: this.clearValue(input.clear), storeOp: 'store' }],
-      depthStencilAttachment: { view: target.depth.createView(), depthLoadOp: 'clear', depthClearValue: 1, depthStoreOp: 'discard' },
+      depthStencilAttachment: { view: target.depth!.createView(), depthLoadOp: 'clear', depthClearValue: 1, depthStoreOp: 'discard' },
     });
     pass.setBindGroup(0, this.frameGroup);
     input.draws.forEach((d, i) => {
@@ -396,7 +451,10 @@ export class WebGpuBackend implements Backend {
 
   async endFrame(capture: boolean): Promise<ImageData8 | undefined> {
     const out = this.outputTexture;
-    if (!out) return undefined;
+    if (!out) {
+      await this.device.popErrorScope();
+      return undefined;
+    }
     const encoder = this.device.createCommandEncoder({ label: 'end-frame' });
     if (!this.outputCleared) {
       encoder
@@ -413,6 +471,11 @@ export class WebGpuBackend implements Backend {
     }
     this.device.queue.submit([encoder.finish()]);
     this.outputTexture = undefined;
+    const error = await this.device.popErrorScope();
+    if (error) {
+      readback?.destroy();
+      throw new Error(`WebGPU validation error during the frame: ${error.message}`);
+    }
     if (!readback) return undefined;
     await readback.mapAsync(GPUMapMode.READ);
     const src = new Uint8Array(readback.getMappedRange());
