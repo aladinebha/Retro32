@@ -539,6 +539,26 @@
                   "loop": {
                     "type": "boolean",
                     "description": "Default true."
+                  },
+                  "events": {
+                    "type": "array",
+                    "maxItems": 64,
+                    "description": "Animation events. Each fires in the step in which the clip enters its frame (an index into frames); events on the first frame fire in the clip's first step.",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["frame", "name"],
+                      "properties": {
+                        "frame": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 255
+                        },
+                        "name": {
+                          "$ref": "#/$defs/eventName"
+                        }
+                      }
+                    }
                   }
                 }
               }
@@ -939,6 +959,26 @@
                         }
                       }
                     }
+                  },
+                  "events": {
+                    "type": "array",
+                    "maxItems": 64,
+                    "description": "Animation events. Each fires in the step in which the playhead passes its time (seconds, within the duration); events at the start time fire in the clip's first step.",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["time", "name"],
+                      "properties": {
+                        "time": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 3600
+                        },
+                        "name": {
+                          "$ref": "#/$defs/eventName"
+                        }
+                      }
+                    }
                   }
                 }
               }
@@ -977,6 +1017,11 @@
     "clipName": {
       "type": "string",
       "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+    },
+    "eventName": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+      "description": "Animation event name; game rules receive it as a Marker event."
     },
     "entityRef": {
       "type": "integer",

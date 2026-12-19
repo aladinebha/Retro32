@@ -7,10 +7,10 @@
     { "step": 290, "status": { "collected": 1, "falls": 1, "won": false, "player": [48, 192] } }
   ],
   "hashes": [
-    { "step": 60, "hash": "60ef4f7b9070558a" },
-    { "step": 120, "hash": "5b7667da3c6f6dc6" },
-    { "step": 180, "hash": "ba3a1e25aba7a00c" },
-    { "step": 240, "hash": "8a16581281851d2e" },
-    { "step": 290, "hash": "1f7f021550515dde" }
+    { "step": 60, "hash": "4ab49c1961c5807c" },
+    { "step": 120, "hash": "d38e1eda7dcce632" },
+    { "step": 180, "hash": "f28ce2312727c536" },
+    { "step": 240, "hash": "5368b4bed6b7cdcc" },
+    { "step": 290, "hash": "139223d15bcc4d00" }
   ]
 }

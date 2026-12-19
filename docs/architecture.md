@@ -114,15 +114,35 @@ for the renderer demo page and its golden images.
 2. character controllers with collision against solid colliders (2D: x then
    y; 3D: x, z, then y);
 3. animation clock: sprite clips and keyframe tracks advance one step and are
-   sampled;
+   sampled; authored animation events and clip-finished events are emitted;
 4. world transforms (parents first);
 5. trigger detection: enter/exit events for overlapping pairs, sorted by
-   entity IDs;
-6. game rules (`Rules::update`) with the events;
+   entity IDs (sweep-and-prune broad phase, at most 16,384 pairs a step;
+   steps that hit the cap are counted in `World::trigger_overflow_steps`);
+6. game rules (`Rules::update`) with the step's events (see below);
 7. animation re-sampled and world transforms recomputed (rules may have
    started clips, spawned or moved entities);
 8. cameras;
 9. tick + 1; then a scene load or reload requested by the rules.
+
+## Events
+
+Rules receive one list of events per step, in this order:
+
+1. animation events, sorted by entity ID; for one entity, sprite-clip events
+   come before keyframe-clip events, each in playhead order:
+   - `Marker(entity, marker)`: an authored clip event (`events` in a
+     `SpriteAnimator` or `AnimationPlayer` clip; `Project::marker_name`
+     gives its name). A sprite event fires in the step in which the clip
+     enters its frame; a keyframe event in the step in which the playhead
+     passes its time (`previous < time <= new`). The first step after a clip
+     starts (scene load, `play_sprite_clip`, `play_animation`) also counts
+     its starting frame or time. A looping clip goes round at most once per
+     step, so an event fires at most once per step;
+   - `SpriteFinished(entity)` / `AnimationFinished(entity)`: a non-looping
+     clip reached its end and stopped (after that clip's last events);
+2. trigger events, `TriggerEnter(a, b)` and `TriggerExit(a, b)` with
+   `a < b`, sorted by pair.
 
 ## Determinism
 
@@ -131,9 +151,14 @@ for the renderer demo page and its golden images.
   multiply-add, so the native and WebAssembly builds are bit-identical.
 - Randomness comes from PCG32 seeded from `simulation.seed`; scenes draw
   random animation start times in entity ID order.
-- `Engine::state_hash` is FNV-1a 64 over a canonical encoding of every
-  piece of simulation state (entities and components in ID order, floats by
-  their bits, rules state). Render-only data is excluded.
+- `Engine::state_hash` is FNV-1a 64 over a canonical encoding of the state
+  that steps change: tick, scene, random generator, input latch, spawn
+  counter, entities and their components in ID order (floats by their bits),
+  world transforms, camera views, trigger pairs and the rules' state. Left
+  out: definitions that steps do not change (animation clip lists, project
+  settings, the asset table), values derived every step (animation offsets),
+  diagnostics, and render-only data (scene environment, previous transforms,
+  the interpolation skip list).
 - Replays (`tests/replays/*.json`) hold per-step input, expected status
   values and the expected hash every 60 steps. The same files are checked by
   the native Rust test, by `pnpm replay:wasm` (WASM in Node) and by

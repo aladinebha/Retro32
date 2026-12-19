@@ -4,9 +4,9 @@
   "inputs": [{ "steps": 135, "move": [127, 0] }, { "steps": 95 }],
   "checks": [{ "step": 230, "status": { "falls": 1, "collected": 0, "player": [0, 0, 5] } }],
   "hashes": [
-    { "step": 60, "hash": "0ca701d64030986c" },
-    { "step": 120, "hash": "75f85e7e2fdeea52" },
-    { "step": 180, "hash": "c5dafea1e4907137" },
-    { "step": 230, "hash": "9c4e81550192569f" }
+    { "step": 60, "hash": "a2ce5bdab32110ce" },
+    { "step": 120, "hash": "e2bc3d64667ce932" },
+    { "step": 180, "hash": "45e910555dbb432f" },
+    { "step": 230, "hash": "f40aa85977ea558f" }
   ]
 }

@@ -10,7 +10,7 @@ use crate::components::*;
 use crate::json::{self, Value};
 use crate::math::{PI, Quat, Vec2, Vec3};
 use alloc::borrow::ToOwned;
-use alloc::collections::BTreeSet;
+use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
@@ -22,6 +22,7 @@ pub const MAX_SCENES: usize = 256;
 pub const MAX_ENTITIES_PER_SCENE: usize = 10_000;
 pub const MAX_ASSETS: usize = 1024;
 pub const MAX_BUTTON_ACTIONS: usize = 32;
+pub const MAX_CLIP_EVENTS: usize = 64;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LoadError {
@@ -244,6 +245,9 @@ pub struct Project {
     pub entry_scene: usize,
     /// `(asset id, handle)` sorted by id, for lookups by binary search.
     asset_index: Vec<(String, AssetHandle)>,
+    /// Animation event names, indexed by `Marker`.
+    marker_names: Vec<String>,
+    markers: BTreeMap<String, Marker>,
 }
 
 impl Project {
@@ -268,6 +272,33 @@ impl Project {
     }
     pub fn scene_index(&self, id: &str) -> Option<usize> {
         self.scenes.iter().position(|s| s.id == id)
+    }
+    /// Name of an animation event.
+    pub fn marker_name(&self, m: Marker) -> Option<&str> {
+        self.marker_names.get(m.0 as usize).map(String::as_str)
+    }
+    /// The animation event called `name`, if any clip in the project has it.
+    pub fn marker(&self, name: &str) -> Option<Marker> {
+        self.markers.get(name).copied()
+    }
+}
+
+/// Interns animation event names while a project loads.
+#[derive(Default)]
+struct MarkerTable {
+    ids: BTreeMap<String, Marker>,
+    names: Vec<String>,
+}
+
+impl MarkerTable {
+    fn intern(&mut self, name: &str) -> Marker {
+        if let Some(&m) = self.ids.get(name) {
+            return m;
+        }
+        let m = Marker(u32::try_from(self.names.len()).unwrap_or(u32::MAX));
+        self.names.push(name.to_string());
+        self.ids.insert(name.to_string(), m);
+        m
     }
 }
 
@@ -557,9 +588,18 @@ fn load_value(root: &Value) -> R<Project> {
         scenes: Vec::new(),
         entry_scene: 0,
         asset_index,
+        marker_names: Vec::new(),
+        markers: BTreeMap::new(),
     };
+    let mut markers = MarkerTable::default();
     for (i, s) in scenes_v.iter().enumerate() {
-        let scene = load_scene(&project, s, &format!("/scenes/{i}"), pivot_mode)?;
+        let scene = load_scene(
+            &project,
+            &mut markers,
+            s,
+            &format!("/scenes/{i}"),
+            pivot_mode,
+        )?;
         if project.scenes.iter().any(|x| x.id == scene.id) {
             return fail(
                 &format!("/scenes/{i}/id"),
@@ -568,6 +608,8 @@ fn load_value(root: &Value) -> R<Project> {
         }
         project.scenes.push(scene);
     }
+    project.marker_names = markers.names;
+    project.markers = markers.ids;
     let entry = string(o.req("entryScene")?, "/entryScene", 64)?;
     project.entry_scene = match project.scene_index(entry) {
         Some(i) => i,
@@ -1021,7 +1063,13 @@ fn load_grid(v: &Value, path: &str) -> R<Grid> {
 
 // -- Scenes and entities -----------------------------------------------------
 
-fn load_scene(p: &Project, v: &Value, path: &str, pivot: PivotMode) -> R<SceneDef> {
+fn load_scene(
+    p: &Project,
+    markers: &mut MarkerTable,
+    v: &Value,
+    path: &str,
+    pivot: PivotMode,
+) -> R<SceneDef> {
     let o = Obj::new(v, path)?;
     o.allow(&["id", "name", "environment", "entities"])?;
     let id = name_id(o.req("id")?, &o.at("id"), b"_-")?.to_string();
@@ -1054,7 +1102,13 @@ fn load_scene(p: &Project, v: &Value, path: &str, pivot: PivotMode) -> R<SceneDe
             Some(v) => Some(uint::<u32>(v, &eo.at("parent"), 1, i64::from(u32::MAX))?),
             None => None,
         };
-        let components = load_components(p, eo.req("components")?, &eo.at("components"), pivot)?;
+        let components = load_components(
+            p,
+            markers,
+            eo.req("components")?,
+            &eo.at("components"),
+            pivot,
+        )?;
         entities.push(EntityDef {
             id: eid,
             name: string(eo.req("name")?, &eo.at("name"), 128)?.to_string(),
@@ -1333,7 +1387,13 @@ fn layer_mask(o: &Obj) -> R<(u8, u32)> {
     Ok((layer, mask))
 }
 
-fn load_components(p: &Project, v: &Value, path: &str, pivot: PivotMode) -> R<ComponentDefs> {
+fn load_components(
+    p: &Project,
+    markers: &mut MarkerTable,
+    v: &Value,
+    path: &str,
+    pivot: PivotMode,
+) -> R<ComponentDefs> {
     let o = Obj::new(v, path)?;
     o.allow(&[
         "Transform2D",
@@ -1475,6 +1535,7 @@ fn load_components(p: &Project, v: &Value, path: &str, pivot: PivotMode) -> R<Co
                 v,
                 &o.at("SpriteAnimator"),
                 grid.frames,
+                markers,
             )?);
         }
     } else if o.get("SpriteAnimator").is_some() {
@@ -1689,12 +1750,62 @@ fn load_components(p: &Project, v: &Value, path: &str, pivot: PivotMode) -> R<Co
         });
     }
     if let Some(v) = o.get("AnimationPlayer") {
-        c.animation = Some(load_animation_player(v, &o.at("AnimationPlayer"))?);
+        c.animation = Some(load_animation_player(v, &o.at("AnimationPlayer"), markers)?);
     }
     Ok(c)
 }
 
-fn load_sprite_animator(v: &Value, path: &str, frames: u16) -> R<SpriteAnimator> {
+/// Reads a clip's optional `events` list: `(position, name)` pairs where
+/// `at` reads and checks the position key. Returns them sorted by position
+/// (stable, so ties keep file order).
+fn clip_events<T: Copy + PartialOrd>(
+    c: &Obj,
+    markers: &mut MarkerTable,
+    key: &str,
+    at: impl Fn(&Value, &str) -> R<T>,
+) -> R<Vec<(T, Marker)>> {
+    let Some(v) = c.get("events") else {
+        return Ok(Vec::new());
+    };
+    let path = c.at("events");
+    let a = array(v, &path)?;
+    if a.len() > MAX_CLIP_EVENTS {
+        return fail(
+            &path,
+            format!("must NOT have more than {MAX_CLIP_EVENTS} items"),
+        );
+    }
+    let mut out = Vec::with_capacity(a.len());
+    for (i, item) in a.iter().enumerate() {
+        let eo = Obj::new(item, &format!("{path}/{i}"))?;
+        eo.allow(&[key, "name"])?;
+        let pos = at(eo.req(key)?, &eo.at(key))?;
+        let name = string(eo.req("name")?, &eo.at("name"), 64)?;
+        if !id_pattern(name, b"_-") {
+            return fail(
+                &eo.at("name"),
+                "event names must match \"^[a-z0-9][a-z0-9_-]{0,63}$\"",
+            );
+        }
+        out.push((pos, markers.intern(name)));
+    }
+    // Insertion sort: stable, and at most 64 items.
+    for i in 1..out.len() {
+        let mut j = i;
+        while j > 0 && out[j - 1].0 > out[j].0 {
+            out.swap(j - 1, j);
+            j -= 1;
+        }
+    }
+    Ok(out)
+}
+
+fn load_sprite_animator(
+    v: &Value,
+    path: &str,
+    frames: u16,
+    markers: &mut MarkerTable,
+) -> R<SpriteAnimator> {
     let o = Obj::new(v, path)?;
     o.allow(&["clips", "clip", "playing"])?;
     let clips_o = Obj::new(o.req("clips")?, &o.at("clips"))?;
@@ -1708,7 +1819,7 @@ fn load_sprite_animator(v: &Value, path: &str, frames: u16) -> R<SpriteAnimator>
             return fail(&cp, "clip names must match \"^[a-z0-9][a-z0-9_-]{0,63}$\"");
         }
         let c = Obj::new(def, &cp)?;
-        c.allow(&["frames", "fps", "loop"])?;
+        c.allow(&["frames", "fps", "loop", "events"])?;
         let fa = array(c.req("frames")?, &c.at("frames"))?;
         if fa.is_empty() || fa.len() > 256 {
             return fail(&c.at("frames"), "must have 1 to 256 frames");
@@ -1722,11 +1833,20 @@ fn load_sprite_animator(v: &Value, path: &str, frames: u16) -> R<SpriteAnimator>
                 i64::from(frames) - 1,
             )?);
         }
+        let count = list.len();
+        let events = clip_events(&c, markers, "frame", |v, p| {
+            let f: usize = uint(v, p, 0, 255)?;
+            if f >= count {
+                return fail(p, "event frame must index the clip's frames");
+            }
+            Ok(f)
+        })?;
         clips.push(SpriteClip {
             name: name.clone(),
             frames: list,
             fps: float(c.req("fps")?, &c.at("fps"), 0.01, 120.0)?,
             looping: opt_bool(&c, "loop", true)?,
+            events,
         });
     }
     let start = string(o.req("clip")?, &o.at("clip"), 64)?;
@@ -1739,10 +1859,15 @@ fn load_sprite_animator(v: &Value, path: &str, frames: u16) -> R<SpriteAnimator>
         playing: opt_bool(&o, "playing", true)?,
         time: 0.0,
         finished: false,
+        fresh: true,
     })
 }
 
-fn load_animation_player(v: &Value, path: &str) -> R<(AnimationPlayer, StartTime)> {
+fn load_animation_player(
+    v: &Value,
+    path: &str,
+    markers: &mut MarkerTable,
+) -> R<(AnimationPlayer, StartTime)> {
     let o = Obj::new(v, path)?;
     o.allow(&["clips", "clip", "playing", "startTime"])?;
     let clips_o = Obj::new(o.req("clips")?, &o.at("clips"))?;
@@ -1756,7 +1881,7 @@ fn load_animation_player(v: &Value, path: &str) -> R<(AnimationPlayer, StartTime
             return fail(&cp, "clip names must match \"^[a-z0-9][a-z0-9_-]{0,63}$\"");
         }
         let c = Obj::new(def, &cp)?;
-        c.allow(&["duration", "loop", "tracks"])?;
+        c.allow(&["duration", "loop", "tracks", "events"])?;
         let duration = float(c.req("duration")?, &c.at("duration"), 0.001, 3600.0)?;
         let ta = array(c.req("tracks")?, &c.at("tracks"))?;
         if ta.is_empty() || ta.len() > 16 {
@@ -1799,11 +1924,19 @@ fn load_animation_player(v: &Value, path: &str) -> R<(AnimationPlayer, StartTime
             }
             tracks.push(AnimTrack { property, keys });
         }
+        let events = clip_events(&c, markers, "time", |v, p| {
+            let t = float(v, p, 0.0, 3600.0)?;
+            if t > duration {
+                return fail(p, "event time must be within the clip duration");
+            }
+            Ok(t)
+        })?;
         clips.push(AnimClip {
             name: name.clone(),
             duration,
             looping: opt_bool(&c, "loop", true)?,
             tracks,
+            events,
         });
     }
     let start = string(o.req("clip")?, &o.at("clip"), 64)?;
@@ -1822,6 +1955,7 @@ fn load_animation_player(v: &Value, path: &str) -> R<(AnimationPlayer, StartTime
             playing: opt_bool(&o, "playing", true)?,
             time: 0.0,
             finished: false,
+            fresh: true,
         },
         start_time,
     ))

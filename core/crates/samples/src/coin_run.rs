@@ -75,11 +75,13 @@ impl CoinRun {
                         property: AnimProperty::Scale,
                         keys: vec![(0.0, 0.5), (0.15, 1.5), (0.3, 0.0)],
                     }],
+                    events: Vec::new(),
                 }],
                 clip: 0,
                 playing: true,
                 time: 0.0,
                 finished: false,
+                fresh: true,
             },
         );
         self.sparkles.push(e);
@@ -159,14 +161,13 @@ impl Rules for CoinRun {
                 }
             }
         }
-        let finished: Vec<Entity> = self
-            .sparkles
-            .iter()
-            .copied()
-            .filter(|e| world.animation.get(*e).is_none_or(|p| p.finished))
-            .collect();
-        for e in finished {
-            world.despawn(e);
+        // A sparkle goes when its pop clip finishes.
+        for ev in events {
+            if let Event::AnimationFinished(e) = *ev
+                && self.sparkles.contains(&e)
+            {
+                world.despawn(e);
+            }
         }
         self.sparkles.retain(|e| world.is_alive(*e));
         if let Some(c) = world.controller2d.get(player).copied() {

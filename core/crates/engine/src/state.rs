@@ -1,8 +1,11 @@
-//! Canonical state hash of a world: everything that can influence later
-//! steps, in a fixed order (entities and every component store in ID order,
-//! floats by their bits). Render-only data (previous transforms, the
-//! interpolation skip list) is excluded. Two runs that hash equal after every
-//! step have simulated identically.
+//! Canonical state hash of a world: the state that steps change, in a fixed
+//! order (entities and every component store in ID order, floats by their
+//! bits). Left out: definitions that steps do not change (animation clip
+//! lists, project settings, assets), values derived every step (animation
+//! offsets), diagnostics (`trigger_overflow_steps`) and render-only data
+//! (scene environment, previous transforms, the interpolation skip list).
+//! Two runs of the same project that hash equal after every step have
+//! simulated identically.
 
 use crate::components::*;
 use crate::hash::Fnv64;
@@ -123,6 +126,7 @@ impl World {
             h.bool(a.playing);
             h.f32(a.time);
             h.bool(a.finished);
+            h.bool(a.fresh);
         }
         h.usize(self.camera2d.len());
         for (e, c) in self.camera2d.iter() {
@@ -243,6 +247,7 @@ impl World {
             h.bool(p.playing);
             h.f32(p.time);
             h.bool(p.finished);
+            h.bool(p.fresh);
         }
         h.usize(self.world2d.len());
         for (e, t) in self.world2d.iter() {

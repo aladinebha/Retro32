@@ -80,6 +80,14 @@ const EXPECTED: &[(&str, &str)] = &[
     ),
     ("wrong-asset-kind.json", "asset \"hero\" is not a mesh"),
     ("zero-quaternion.json", "must be a non-zero quaternion"),
+    (
+        "event-frame-out-of-range.json",
+        "/events/0/frame: event frame must index the clip's frames",
+    ),
+    (
+        "event-after-clip-end.json",
+        "/events/1/time: event time must be within the clip duration",
+    ),
 ];
 
 fn json_files(dir: &Path) -> Vec<PathBuf> {

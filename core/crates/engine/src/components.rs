@@ -88,6 +88,9 @@ pub struct SpriteClip {
     pub frames: Vec<u32>,
     pub fps: f32,
     pub looping: bool,
+    /// Authored animation events: (index into `frames`, name), sorted by
+    /// index (ties keep file order).
+    pub events: Vec<(usize, Marker)>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -98,7 +101,15 @@ pub struct SpriteAnimator {
     /// Seconds since the clip started.
     pub time: f32,
     pub finished: bool,
+    /// The clip (re)started and has not been stepped yet: events on its
+    /// first frame fire in its first step.
+    pub fresh: bool,
 }
+
+/// Handle of an animation event name. Names are interned per project in
+/// order of first appearance; see [`crate::Project::marker_name`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Marker(pub u32);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Camera2D {
@@ -233,6 +244,9 @@ pub struct AnimClip {
     pub duration: f32,
     pub looping: bool,
     pub tracks: Vec<AnimTrack>,
+    /// Authored animation events: (time in seconds, name), sorted by time
+    /// (ties keep file order).
+    pub events: Vec<(f32, Marker)>,
 }
 
 /// Keyframe animation of the entity's own transform. Track values are offsets
@@ -245,6 +259,9 @@ pub struct AnimationPlayer {
     pub playing: bool,
     pub time: f32,
     pub finished: bool,
+    /// The clip (re)started and has not been stepped yet: events at its
+    /// start time fire in its first step.
+    pub fresh: bool,
 }
 
 /// Current animation offsets, written by the animation clock and applied when

@@ -95,12 +95,15 @@ function checkComponents(scene: Scene, e: Entity, path: string, assets: Map<stri
   }
   const animator = c.SpriteAnimator;
   if (animator) {
-    const clips = animator.clips as Record<string, { frames: number[] }>;
+    const clips = animator.clips as Record<string, { frames: number[]; events?: { frame: number }[] }>;
     if (!(String(animator.clip) in clips)) errors.push(`${path}/SpriteAnimator/clip clip "${animator.clip}" does not exist`);
     for (const [name, clip] of Object.entries(clips)) {
       clip.frames.forEach((f, i) => {
         if (sprite && frames > 0 && f >= frames) errors.push(`${path}/SpriteAnimator/clips/${name}/frames/${i} must be between 0 and ${frames - 1}`);
       });
+      for (const [i, ev] of (clip.events ?? []).entries()) {
+        if (ev.frame >= clip.frames.length) errors.push(`${path}/SpriteAnimator/clips/${name}/events/${i}/frame event frame must index the clip's frames`);
+      }
     }
   }
   const mesh = c.MeshRenderer;
@@ -120,9 +123,12 @@ function checkComponents(scene: Scene, e: Entity, path: string, assets: Map<stri
   if (rot && rot.reduce((s, x) => s + x * x, 0) <= 1e-6) errors.push(`${path}/Transform3D/rotation must be a non-zero quaternion [x, y, z, w]`);
   const anim = c.AnimationPlayer;
   if (anim) {
-    const clips = anim.clips as Record<string, { duration: number; tracks: { keys: [number, number][] }[] }>;
+    const clips = anim.clips as Record<string, { duration: number; tracks: { keys: [number, number][] }[]; events?: { time: number }[] }>;
     if (!(String(anim.clip) in clips)) errors.push(`${path}/AnimationPlayer/clip clip "${anim.clip}" does not exist`);
     for (const [name, clip] of Object.entries(clips)) {
+      for (const [i, ev] of (clip.events ?? []).entries()) {
+        if (ev.time > clip.duration) errors.push(`${path}/AnimationPlayer/clips/${name}/events/${i}/time event time must be within the clip duration`);
+      }
       clip.tracks.forEach((t, ti) => {
         t.keys.forEach(([time], ki) => {
           const kp = `${path}/AnimationPlayer/clips/${name}/tracks/${ti}/keys/${ki}`;

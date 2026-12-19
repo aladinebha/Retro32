@@ -408,6 +408,71 @@ fn sprite_clips_and_keyframes_advance_with_the_clock() {
 }
 
 #[test]
+fn animation_events_arrive_in_the_documented_order() {
+    let mut e = engine(
+        "2d",
+        HERO,
+        r#"{ "id": 2, "name": "both", "components": { "Transform2D": {}, "SpriteRenderer": { "atlas": "hero" },
+              "SpriteAnimator": { "clip": "hit", "clips": { "hit": { "frames": [0, 1, 2], "fps": 30, "loop": false,
+                 "events": [{ "frame": 2, "name": "last-frame" }, { "frame": 0, "name": "first-frame" }] } } },
+              "AnimationPlayer": { "clip": "bob", "clips": { "bob": { "duration": 0.1, "loop": false,
+                 "tracks": [{ "property": "position.y", "keys": [[0, 0], [0.1, 4]] }],
+                 "events": [{ "time": 0.05, "name": "halfway" }] } } } } },
+           { "id": 1, "name": "looper", "components": { "Transform2D": {},
+              "AnimationPlayer": { "clip": "spin", "clips": { "spin": { "duration": 0.5,
+                 "tracks": [{ "property": "rotation", "keys": [[0, 0], [0.5, 1]] }],
+                 "events": [{ "time": 0, "name": "lap" }] } } } } },
+           { "id": 3, "name": "zone", "components": { "Transform2D": {}, "Collider2D": { "shape": "rect", "size": [8, 8], "trigger": true } } },
+           { "id": 4, "name": "visitor", "components": { "Transform2D": {}, "Collider2D": { "shape": "rect", "size": [8, 8] } } }"#,
+    );
+    let project = e.project().clone();
+    let name = |ev: &Event| match *ev {
+        Event::Marker(who, m) => format!("{}:{}", who.0, project.marker_name(m).unwrap()),
+        Event::SpriteFinished(who) => format!("{}:sprite-finished", who.0),
+        Event::AnimationFinished(who) => format!("{}:animation-finished", who.0),
+        Event::TriggerEnter(a, b) => format!("enter {}-{}", a.0, b.0),
+        Event::TriggerExit(a, b) => format!("exit {}-{}", a.0, b.0),
+    };
+    let mut steps: Vec<Vec<String>> = Vec::new();
+    for _ in 0..40 {
+        e.step(IDLE);
+        steps.push(e.events().iter().map(name).collect());
+    }
+    // Step 1: clip starts count frame 0 and time 0; animation events come
+    // first, by entity, then trigger events.
+    assert_eq!(steps[0], ["1:lap", "2:first-frame", "enter 3-4"]);
+    let flat: Vec<&String> = steps[1..].iter().flatten().collect();
+    assert_eq!(
+        flat,
+        [
+            "2:halfway",
+            "2:last-frame",
+            "2:sprite-finished",
+            "2:animation-finished",
+            "1:lap"
+        ],
+        "{steps:?}"
+    );
+    // Both 0.1 s clips of entity 2 end in the same step: sprite first.
+    let finish = steps
+        .iter()
+        .position(|s| s.iter().any(|n| n == "2:sprite-finished"))
+        .unwrap();
+    assert_eq!(steps[finish], ["2:sprite-finished", "2:animation-finished"]);
+    // The looping clip's time-0 event fires again when it wraps after 0.5 s.
+    let lap = 1 + steps[1..]
+        .iter()
+        .position(|s| s.iter().any(|n| n == "1:lap"))
+        .unwrap();
+    assert!((29..=31).contains(&lap), "wrapped at step {}", lap + 1);
+    assert_eq!(
+        project.marker("halfway").map(|m| project.marker_name(m)),
+        Some(Some("halfway"))
+    );
+    assert_eq!(project.marker("nope"), None);
+}
+
+#[test]
 fn camera_follows_within_bounds() {
     let mut e = engine(
         "2d",

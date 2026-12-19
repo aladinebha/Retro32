@@ -25,18 +25,18 @@
     { "step": 772, "status": { "collected": 0, "won": false, "total": 8 } }
   ],
   "hashes": [
-    { "step": 60, "hash": "60ef4f7b9070558a" },
-    { "step": 120, "hash": "c0d6756566476106" },
-    { "step": 180, "hash": "854ca2fb7c969222" },
-    { "step": 240, "hash": "bd9555d8794c66b8" },
-    { "step": 300, "hash": "1fb3cc779f59b372" },
-    { "step": 360, "hash": "6c7cde8e590c964e" },
-    { "step": 420, "hash": "e6e957a652376143" },
-    { "step": 480, "hash": "76d03b887784be4e" },
-    { "step": 540, "hash": "25fa34f8b7a945b1" },
-    { "step": 600, "hash": "0e4a0ffb4c11201b" },
-    { "step": 660, "hash": "a22e909bd4425040" },
-    { "step": 720, "hash": "cfd6ed75510f085d" },
-    { "step": 772, "hash": "17083a652969ee06" }
+    { "step": 60, "hash": "4ab49c1961c5807c" },
+    { "step": 120, "hash": "a71c3832ff528196" },
+    { "step": 180, "hash": "a37a103c5b3e28aa" },
+    { "step": 240, "hash": "571c4c3ae85b7198" },
+    { "step": 300, "hash": "478314c12593f626" },
+    { "step": 360, "hash": "473292d3cd37ddd0" },
+    { "step": 420, "hash": "cb9472559ab43875" },
+    { "step": 480, "hash": "2217198bca077dc8" },
+    { "step": 540, "hash": "a63482b1caf6a603" },
+    { "step": 600, "hash": "6025f12c19a64087" },
+    { "step": 660, "hash": "de5d9610a255a876" },
+    { "step": 720, "hash": "a35581c9552f0961" },
+    { "step": 772, "hash": "d3f8fb60bd9773b4" }
   ]
 }

@@ -29,6 +29,13 @@ pub struct Tag(pub u32);
 /// Something that happened during a step, delivered to game rules.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Event {
+    /// A sprite or keyframe clip of the entity reached one of its authored
+    /// events ([`crate::Project::marker_name`] gives the name).
+    Marker(Entity, Marker),
+    /// The entity's non-looping sprite clip finished and stopped.
+    SpriteFinished(Entity),
+    /// The entity's non-looping keyframe clip finished and stopped.
+    AnimationFinished(Entity),
     /// Two colliders started overlapping (at least one is a trigger). `a < b`.
     TriggerEnter(Entity, Entity),
     /// Two colliders stopped overlapping. Not sent when an entity is despawned.
@@ -36,10 +43,13 @@ pub enum Event {
 }
 
 impl Event {
-    /// The other entity, if `e` takes part in this event.
+    /// The other entity of a trigger event, if `e` takes part in it.
     pub fn other(&self, e: Entity) -> Option<Entity> {
         let (a, b) = match *self {
             Event::TriggerEnter(a, b) | Event::TriggerExit(a, b) => (a, b),
+            Event::Marker(..) | Event::SpriteFinished(_) | Event::AnimationFinished(_) => {
+                return None;
+            }
         };
         if a == e {
             Some(b)
@@ -51,6 +61,14 @@ impl Event {
     }
     pub fn is_enter(&self) -> bool {
         matches!(self, Event::TriggerEnter(..))
+    }
+    /// The entity an animation event is about, or the lower-ID entity of a
+    /// trigger pair.
+    pub fn entity(&self) -> Entity {
+        match *self {
+            Event::Marker(e, _) | Event::SpriteFinished(e) | Event::AnimationFinished(e) => e,
+            Event::TriggerEnter(a, _) | Event::TriggerExit(a, _) => a,
+        }
     }
 }
 
@@ -523,6 +541,7 @@ impl World {
             a.time = 0.0;
             a.finished = false;
             a.playing = true;
+            a.fresh = true;
             let frame = a.clips[i].frames.first().copied();
             if let (Some(f), Some(s)) = (frame, self.sprite.get_mut(e)) {
                 s.frame = f;
@@ -544,6 +563,7 @@ impl World {
         p.time = 0.0;
         p.finished = false;
         p.playing = true;
+        p.fresh = true;
         true
     }
 

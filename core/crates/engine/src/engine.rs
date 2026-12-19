@@ -4,10 +4,12 @@
 //! One fixed step runs, in order:
 //! 1. input latch (pressed/released edges from the new snapshot);
 //! 2. character controllers (movement and collision against solids);
-//! 3. animation clocks (sprite frames, keyframe offsets);
+//! 3. animation clocks (sprite frames, keyframe offsets, animation events);
 //! 4. world transforms (hierarchy);
 //! 5. trigger detection (enter/exit events);
-//! 6. game rules, which see the events and may change any component;
+//! 6. game rules, which see the step's events (animation events first, by
+//!    entity ID, then trigger events, by entity pair) and may change any
+//!    component;
 //! 7. animation offsets and world transforms again, then cameras;
 //! 8. a pending scene change, if the rules asked for one.
 //!
@@ -165,9 +167,9 @@ impl Engine {
         let w = &mut self.world;
         w.begin_step(input);
         w.run_controllers();
-        w.run_animation();
-        w.update_world_transforms();
         self.events.clear();
+        w.run_animation(&mut self.events);
+        w.update_world_transforms();
         w.detect_triggers(&mut self.events);
         self.rules.update(&self.project, w, &self.events);
         // Rules may have started clips or spawned animated entities.
