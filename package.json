@@ -1,0 +1,45 @@
+{
+  "name": "retro32",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT OR Apache-2.0",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build:wasm": "node tools/src/build-wasm.ts",
+    "build:demo": "node tools/src/build-demo.ts",
+    "build": "pnpm build:wasm && pnpm build:demo",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test \"protocol/src/**/*.test.ts\" \"renderer/src/**/*.test.ts\" \"tools/src/**/*.test.ts\"",
+    "validate:projects": "node tools/src/validate-projects.ts",
+    "size": "node tools/src/size-report.ts",
+    "dump": "node tools/src/dump-packet.ts",
+    "golden": "node tools/src/golden.ts",
+    "golden:update": "node tools/src/golden.ts --update",
+    "serve": "node tools/src/serve.ts",
+    "rust:check": "cd core && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test",
+    "verify": "pnpm rust:check && pnpm lint && pnpm typecheck && pnpm test && pnpm validate:projects && pnpm build && pnpm size && pnpm golden",
+    "bench": "node tools/src/bench.ts"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "~2.3.15",
+    "@types/node": "^22.20.8",
+    "@types/pngjs": "^6.0.5",
+    "@webgpu/types": "^0.1.74",
+    "ajv": "^8.20.0",
+    "esbuild": "~0.27.7",
+    "pngjs": "^7.0.0",
+    "puppeteer-core": "^24.43.1",
+    "typescript": "~5.9.3"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  }
+}

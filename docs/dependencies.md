@@ -1,0 +1,47 @@
+# Dependencies
+
+The approved licences are MIT, Apache-2.0, BSD, ISC and Zlib
+(`docs/MASTER_PROMPT.md` §8). Audit command: `pnpm licenses list`.
+
+## Shipped code
+
+| Artefact | Third-party code |
+|---|---|
+| `retro32_ffi.wasm` | none (`cargo tree` lists only the two retro32 crates) |
+| demo bundle `main.js` | none (esbuild metafile: 0 inputs from `node_modules`) |
+
+## Development dependencies (direct)
+
+| Package | Version | Licence | Purpose | Footprint / notes | Alternatives |
+|---|---|---|---|---|---|
+| typescript | 5.9 | Apache-2.0 | type checking (`tsc --noEmit`) | no runtime deps | — |
+| @biomejs/biome | 2.3 | MIT OR Apache-2.0 | lint + format | native binary, no JS deps | ESLint + Prettier (many deps) |
+| esbuild | 0.27 | MIT | bundle demo, text-load shaders | native binary; postinstall only verifies the binary | Rollup, Vite |
+| @webgpu/types | 0.1 | BSD-3-Clause | WebGPU type definitions | types only | TS DOM lib (incomplete) |
+| @types/node, @types/pngjs | — | MIT | type definitions | types only | — |
+| ajv | 8.20 | MIT | JSON Schema 2020-12 validation of project files | 4 small deps (fast-deep-equal, fast-uri, json-schema-traverse, require-from-string) | hand-written validation |
+| pngjs | 7 | MIT | read/write golden PNGs | no deps | sharp (native, large) |
+| puppeteer-core | 24 | Apache-2.0 | drive headless Chrome for golden tests and benchmarks | largest tree (80 transitive packages per `pnpm list`); does not download a browser | Playwright (larger), raw CDP |
+
+## Transitive licence summary (all development-only)
+
+From `pnpm licenses list` on 2026-12-19:
+
+| Licence | Packages |
+|---|---:|
+| MIT | 60 |
+| Apache-2.0 | 14 |
+| ISC | 8 |
+| BSD-2-Clause | 5 |
+| BSD-3-Clause | 4 |
+| MIT OR Apache-2.0 | 3 |
+| 0BSD | 1 (`tslib`, pulled in by puppeteer-core) |
+
+`0BSD` is a public-domain-equivalent BSD variant. It is more permissive than
+the approved BSD licences but is not literally on the list, so it is flagged
+for human approval.
+
+## Security notes
+
+- puppeteer-core and its tree only run in development/CI and never ship.
+- `pnpm.onlyBuiltDependencies` allows install scripts for `esbuild` only.

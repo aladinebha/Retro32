@@ -1,0 +1,7 @@
+node_modules/
+core/target/
+dist/
+demo/dist/
+tests/golden/out/
+*.log
+.DS_Store
