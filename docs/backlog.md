@@ -35,22 +35,34 @@ authoring tools) are tracked in `docs/roadmap.md` instead.
 
 ## Core
 
-- WASM size (260,384 B raw, 81.9 KiB Brotli in Phase 2; budget 500 KB Brotli): a table-driven project loader instead of the
-  two large hand-written functions (`load_value` 27.9 KB, `load_components` 25.7 KB); shorter error messages or message codes;
-  integer-only number formatting for messages and status (float formatting is about 13 KB); move the Phase 1 demo scenes to the
-  engine's math so `libm` `sinf`/`cosf` (about 7 KB) drop out.
+- WASM size (266,553 B raw, 83.4 KiB Brotli at the end of Phase 2; budget 500 KB Brotli): a table-driven project loader
+  instead of the two large hand-written functions (`load_components` 29.8 KB, `load_value` 29.4 KB); shorter error messages
+  or message codes; integer-only number formatting for messages and status (float formatting is about 18 KB); move the
+  Phase 1 demo scenes to the engine's math so `libm` `sinf`/`cosf` (about 7 KB) drop out; a non-generic `Store::retain`
+  (one copy per component type costs about 6 KB). Keep standard-library sorts and B-tree collections out of the engine
+  (they cost 63 KB before `sort.rs` replaced them).
+- The engine's heapsort (`sort.rs`) is smaller but slower than the standard sort: in one native release run, a step with
+  10,000 trigger colliders took about 3.0 ms instead of 2.2 ms. If large scenes need it, keep the sweep order between steps
+  and re-sort it with an insertion pass, which is fast on nearly sorted data.
 - `no_std` WASM build of the FFI crate to remove std formatting code from the binary.
 - `wasm-opt` post-processing in the build once a licence-compatible way to fetch Binaryen is chosen.
-- Broad phase for collision and triggers (uniform grid); the O(n²) sweep is fine for hundreds of colliders, not thousands.
+- Broad phase for character controllers and raycasts: triggers use sweep-and-prune, but each controller and each raycast
+  still tests every solid collider (O(controllers × solids) a step), which is fine for hundreds of colliders, not thousands.
 - Capsule, polygon and triangle-mesh colliders and queries (master prompt section 15); slopes; one-way platforms; moving platforms
   that carry characters; continuous collision for fast movers (a controller moving more than its own size in one step can tunnel).
 - Rigid bodies and joints (only kinematic character controllers exist).
+- Animation: keyframe tracks drive position, 2D rotation, 3D yaw and uniform scale only. No skeletal or vertex animation
+  for meshes, no per-axis scale, colour or visibility tracks, and no blending between clips.
 - Third-person camera collision and smoothing: the Gem Garden camera can pass into crates and pillars (visible in the golden frame
   `game-gem-garden-s450`).
 - Audio (master prompt section 16): not started.
+- Cap the number of live entities at run time: the loader limits a scene to 10,000 entities, but `World::spawn` only fails
+  when IDs run out. Only the Rust sample rules spawn today; scripts (Phase 3) must not be able to exhaust memory (section 27).
 - Entity storage beyond a few thousand entities (ADR 0005): sparse sets with dense arrays or archetypes behind the same API.
 - Generate the TypeScript validator's semantic checks and the Rust loader's rules from one description, instead of keeping two
   implementations in parity by tests (ADR 0007).
+- Replays name their project file and simulation settings but not the project's contents; recording a hash of the
+  project would turn "the project changed" into a clear refusal instead of a state-hash mismatch.
 
 ## Project format
 

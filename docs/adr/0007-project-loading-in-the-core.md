@@ -23,7 +23,7 @@ any bytes. The plan's FFI contract is "load a project from JSON bytes".
 - The TypeScript validator (`tools/src/project-validate.ts`: Ajv with the
   schema plus semantic checks) stays the authoring-time check. A parity test
   (`core/crates/engine/tests/parity.rs`) requires both to accept every
-  example and to reject the same 25 invalid fixtures, each for its own
+  example and to reject the same 28 invalid fixtures, each for its own
   reason.
 
 ## Alternatives considered
@@ -37,13 +37,18 @@ any bytes. The plan's FFI contract is "load a project from JSON bytes".
 
 ## Consequences
 
-- WASM size grew from 34,809 B (12.7 KiB Brotli, Phase 1) to 260,384 B
-  (81.9 KiB Brotli). Of the code, the two largest functions are the loader
-  (`project::load_value` 27,888 B and `project::load_components` 25,739 B);
-  read-only data (mostly messages) is 30,282 B and float formatting for
-  messages and status about 13 KB (`twiggy` on an unstripped build,
+- WASM size grew from 34,809 B (12.7 KiB Brotli, Phase 1) to 266,553 B
+  (83.4 KiB Brotli) at the end of Phase 2. Of the 232,329 B of code, the
+  project loader is about 76 KB (its two largest functions are
+  `project::load_components` 29,767 B and `project::load_value`
+  29,366 B) and float formatting about 18 KB; read-only data (mostly
+  messages) is 30,539 B (per-function sizes from an unstripped build,
   2026-12-19). The budget is 500 KB Brotli (section 26), so this fits, and
   the backlog lists ways to shrink it.
+- Library code is the main size risk: the review fixes briefly added 46 KB
+  of standard-library sort instantiations and 17 KB of B-tree code. The
+  engine now sorts with its own heapsort (`sort.rs`, about 3 KB for all
+  uses) and uses sorted vectors instead of B-tree maps and sets.
 - Rules are written twice (Rust and TypeScript). The parity test makes drift
   visible; a later phase could generate one from the other.
 

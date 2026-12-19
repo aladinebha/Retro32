@@ -56,7 +56,11 @@ compilers and CPUs use when allowed.
 
 - 35 state hashes and 12 status checks across four replays match between
   the native build, the WASM build in Node (`pnpm replay:wasm`) and the WASM
-  build in Chrome on both backends (`pnpm golden`), 2026-12-19.
+  build in Chrome on both backends (`pnpm golden`), 2026-12-19, last
+  re-checked after the review fixes and the size work.
+- Replays record the simulation settings (`fixedStepHz`, `seed`) and are
+  refused, not reported as a hash mismatch, when the project no longer
+  matches them.
 - Sensitivity tests: a different seed or a single changed input changes the
   hash (`core/crates/samples/tests/replays.rs`).
 - Not yet verified: other browsers and real devices (Firefox, Safari, ARM

@@ -173,8 +173,19 @@ Rules receive one list of events per step, in this order:
 - The project loader rejects bad input with a JSON-pointer path and a
   reason; `r32_game_load` returns -1 and the message is read through
   `r32_error_ptr/len`. The TypeScript validator (`pnpm validate:projects`)
-  applies the same rules; 25 invalid fixtures must be rejected by both for
-  their own reason.
+  applies the same rules; 28 invalid fixtures must be rejected by both for
+  their own reason. A file with several errors reports one of them (the
+  two validators may pick different ones).
+- The core does not trust its input: project files are limited to 4 MiB,
+  256 scenes, 10,000 entities per scene, 1,024 assets, 32 button actions,
+  64 events per clip and JSON nesting depth 64. Checks that grow with the
+  input sort or binary-search instead of comparing every pair.
+  `core/crates/engine/tests/hostile.rs` loads and runs hostile files
+  (60,000 object keys, tags or key names; 5,000-deep parent chains;
+  removing and teleporting an 8,000-entity hierarchy; 400 coincident
+  triggers) under a 10-second bound each; together they take under a
+  second. Trigger detection reports at most 16,384 pairs a step and counts
+  the steps that hit that cap (`World::trigger_overflow_steps`).
 - `bindAssets` names the asset when a source is unknown, of the wrong type,
   or rejected by the renderer.
 - Packets are rejected as a whole, before any GPU work, when they break the
@@ -188,7 +199,7 @@ Rules receive one list of events per step, in this order:
 
 | Target (master prompt) | Today |
 |---|---|
-| ECS, scene model, fixed-step simulation, physics, input, audio in Rust | ECS, scenes, fixed step, input, kinematic controllers, AABB/circle/sphere collision, triggers and raycasts exist. Audio, capsules, polygons, triangle meshes, rigid bodies and a broad phase are not built. |
+| ECS, scene model, fixed-step simulation, physics, input, audio in Rust | ECS, scenes, fixed step, input, kinematic controllers, AABB/circle/sphere collision, triggers (with a sweep-and-prune broad phase) and raycasts exist. Character controllers and raycasts still test every solid collider. Audio, capsules, polygons, triangle meshes and rigid bodies are not built. |
 | Isolated runtime origin, sandboxed iframe, script Workers | Not started (Phase 3). Core and renderer run on the page's main thread. |
 | Gameplay scripting | Not started (Phase 3). The two games' rules are Rust modules in `core/crates/samples`. |
 | Resource-update channel/queue | In-process API with stable, non-reused IDs; no serialised message format yet. |

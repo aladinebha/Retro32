@@ -29,8 +29,8 @@ it. Nothing has been measured on these devices yet.
 
 | Metric | Target | Measured so far | Where measured |
 |---|---:|---|---|
-| Core WASM | ≤ 500 KB Brotli | 81.9 KiB (260,384 B raw), Phase 2, 2026-12-19 (Phase 1: 12.7 KiB) | build output |
-| Runtime + renderer JS | ≤ 180 KB Brotli | 24.2 KiB for the whole games bundle `play.js` (renderer + protocol + runtime + page), 2026-12-19 | build output |
+| Core WASM | ≤ 500 KB Brotli | 83.4 KiB (266,553 B raw), end of Phase 2, 2026-12-19 (Phase 1: 12.7 KiB) | build output |
+| Runtime + renderer JS | ≤ 180 KB Brotli | 24.5 KiB for the whole games bundle `play.js` (renderer + protocol + runtime + page), 2026-12-19 | build output |
 | First playable frame | ≤ 3 s on R1 + network profile below | not measured | R1 |
 | 2D profile | 60 FPS at 320×224 on R1 | not measured | R1 |
 | Authentic 3D | 60 FPS at 320×240 on R1 | not measured | R1 |

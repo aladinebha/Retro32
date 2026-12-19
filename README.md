@@ -4,9 +4,11 @@ A lightweight, browser-native 2D and 3D game engine for Neo Geo-inspired
 arcade games and PlayStation-era-inspired low-poly games. These consoles are
 visual inspirations only: retro32 does not emulate hardware or run ROMs.
 
-**Status:** Phase 0 (foundations) and Phase 1 (dual rendering proof) are
-implemented. See [`docs/STATUS.md`](docs/STATUS.md) for what works, what was
-measured and what is not verified. The product vision is in
+**Status:** Phases 0 (foundations), 1 (dual rendering proof) and 2 (shared
+engine core) are implemented; Phase 2 is awaiting review
+([report](docs/reports/phase-2-report.md)). See
+[`docs/STATUS.md`](docs/STATUS.md) for what works, what was measured and
+what is not verified. The product vision is in
 [`docs/MASTER_PROMPT.md`](docs/MASTER_PROMPT.md); phase status and approved
 additions (such as story authoring tools) are in [`docs/roadmap.md`](docs/roadmap.md).
 
@@ -14,13 +16,14 @@ additions (such as story authoring tools) are in [`docs/roadmap.md`](docs/roadma
 
 | Path | Contents |
 |---|---|
-| `core/` | Rust workspace compiled to `wasm32-unknown-unknown`: frame-packet writer and a narrow C-ABI module with deterministic demo scenes |
+| `core/` | Rust workspace compiled to `wasm32-unknown-unknown`: the engine (`crates/engine`: ECS, project loader, fixed-step world, collision, input, animation, state hash, frame packets), the two sample games' rules (`crates/samples`), the frame-packet writer and the C-ABI module (`crates/ffi`) |
 | `protocol/` | Frame-packet spec, TypeScript reader/validator/dumper, test vectors, project JSON Schema |
 | `renderer/` | TypeScript renderer: 2D sprite pipeline and retro 3D pipeline, each on WebGPU and WebGL2 |
-| `demo/` | Demo page with 2D / 3D / hybrid modes and live 3D style controls |
-| `tools/` | Build, size report, benchmark, golden-image tests, project validation, packet dump |
-| `examples/` | Empty but valid 2D, 3D and hybrid project files |
-| `tests/` | Golden images, invalid-project fixtures and the device test plan (`tests/devices.md`) |
+| `runtime/` | Browser host: fixed-step clock, keyboard/gamepad/touch input, WASM wrapper, built-in art and meshes, game loop, replay runner |
+| `demo/` | Renderer demo (`index.html`: 2D / 3D / hybrid, 3D style controls) and the games page (`play.html`) |
+| `tools/` | Build, size report, benchmark, golden-image and interaction tests, WASM replay check, project validation, packet dump |
+| `examples/` | Coin Run (2D) and Gem Garden (3D) projects, plus empty 2D, 3D and hybrid projects |
+| `tests/` | Golden images, replays, invalid-project fixtures and the device test plan (`tests/devices.md`) |
 | `docs/` | Status, roadmap, architecture, ADRs, backlog, dependencies, credits |
 
 ## Requirements
@@ -38,20 +41,26 @@ additions (such as story authoring tools) are in [`docs/roadmap.md`](docs/roadma
 
 ```sh
 pnpm install
-pnpm build            # Rust → WASM, then bundle the demo into demo/dist
-pnpm serve            # http://127.0.0.1:8032/  (open in a WebGPU or WebGL2 browser)
+pnpm build            # Rust → WASM, then bundle the demo and games pages into demo/dist
+pnpm serve            # http://127.0.0.1:8032/ (renderer demo) and /play.html (games)
 node tools/src/serve.ts   # the same server without pnpm install, if demo/dist is already built
-pnpm verify           # the full local check (this project's CI): Rust fmt/clippy/tests,
-                      # lint, typecheck, unit tests, project validation, build, size, golden images
+pnpm verify           # the full local check (this project's CI): Rust fmt/clippy/tests, lint,
+                      # typecheck, unit tests, project validation, build, WASM replays, size, golden images
 ```
 
 Individual steps: `pnpm rust:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test`,
-`pnpm validate:projects`, `pnpm size`, `pnpm golden` (`pnpm golden:update` to
-re-bless), `pnpm bench`, `pnpm dump <packet.bin>`.
+`pnpm validate:projects`, `pnpm replay:wasm`, `pnpm size`, `pnpm golden`
+(`pnpm golden:update` to re-bless), `pnpm bench`, `pnpm dump <packet.bin>`.
 
 Demo URL parameters: `backend=auto|webgpu|webgl2`, `mode=2d|3d|hybrid`,
 `frame=<n>`, `autoplay=0`.
 
+Games page (`play.html`) URL parameters: `game=coin-run|gem-garden`,
+`backend=auto|webgpu|webgl2`, `touch=1` (show the on-screen controls on a
+desktop). Controls: arrow keys or WASD to move, Space or Z to jump, Enter to
+restart after a clear, P or Escape to pause; a standard gamepad works too.
+
 ## License
 
-MIT OR Apache-2.0. All demo art is generated in code (`demo/src/assets.ts`).
+MIT OR Apache-2.0. All demo and sample-game art is generated in code
+(`runtime/src/art.ts`, `runtime/src/meshes.ts`); see `docs/credits.md`.
