@@ -1,0 +1,131 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { Renderer } from '@retro32/renderer';
+import type { GameCore } from './engine.ts';
+import { GameHost } from './game-host.ts';
+import { InputMapper, type StepInput } from './input.ts';
+
+// Browser globals the host's loop uses, replaced by a manual frame queue.
+const frames: ((now: number) => void)[] = [];
+const listeners = { addEventListener() {}, removeEventListener() {} };
+Object.assign(globalThis, {
+  requestAnimationFrame: (cb: (now: number) => void) => frames.push(cb),
+  cancelAnimationFrame: () => {},
+  document: listeners,
+  window: listeners,
+});
+
+/** Runs the queued animation-frame callbacks at time `now` and lets their promises settle. */
+async function runFrames(now: number): Promise<void> {
+  for (const cb of frames.splice(0)) cb(now);
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+}
+
+function fakeCore() {
+  const steps: StepInput[] = [];
+  const core = {
+    stepHz: 60,
+    maxStepsPerFrame: 5,
+    get tick() {
+      return steps.length;
+    },
+    step: (input: StepInput) => void steps.push(input),
+    packet: () => new Uint8Array(8),
+  };
+  return { core: core as unknown as GameCore, steps };
+}
+
+function fakeRenderer(render: () => Promise<unknown>) {
+  return { render } as unknown as Renderer;
+}
+
+const ok = () => Promise.resolve({ ok: true, stats: {} });
+
+test('a frame runs the steps the clock allows, then renders once', async () => {
+  const { core, steps } = fakeCore();
+  let renders = 0;
+  const host = new GameHost(
+    core,
+    fakeRenderer(() => {
+      renders++;
+      return ok();
+    }),
+    new InputMapper(undefined, { gamepads: () => [] }),
+  );
+  await host.frame(1000); // first frame only sets the time base
+  const info = await host.frame(1000 + 50); // 3 steps of 16.7 ms
+  assert.equal(info.steps, 3);
+  assert.equal(steps.length, 3);
+  assert.equal(renders, 2);
+  host.setPaused(true);
+  const paused = await host.frame(1100);
+  assert.equal(paused.steps, 0);
+  assert.equal(paused.stats, undefined, 'a paused frame with nothing new is not redrawn');
+  host.stepOnce();
+  assert.equal((await host.frame(1200)).steps, 1);
+});
+
+test('a rejected frame stops the loop and is reported once', async () => {
+  const { core } = fakeCore();
+  const errors: string[] = [];
+  const host = new GameHost(
+    core,
+    fakeRenderer(() => Promise.resolve({ ok: false, error: 'bad packet' })),
+    new InputMapper(undefined, { gamepads: () => [] }),
+    {
+      onError: (e) => errors.push(e.message),
+    },
+  );
+  host.start();
+  await runFrames(0);
+  await runFrames(16);
+  assert.deepEqual(errors, ['frame rejected: bad packet']);
+  assert.equal(frames.length, 0, 'no further frames are scheduled');
+});
+
+test('stopping and restarting during a frame leaves one loop, and frames do not overlap', async () => {
+  const { core } = fakeCore();
+  let release: () => void = () => {};
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const host = new GameHost(
+    core,
+    fakeRenderer(async () => {
+      inFlight++;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise<void>((r) => {
+        release = r;
+      });
+      inFlight--;
+      return { ok: true, stats: {} };
+    }),
+    new InputMapper(undefined, { gamepads: () => [] }),
+  );
+  host.start();
+  await runFrames(0); // frame of the first loop is now waiting on the renderer
+  host.stop();
+  host.start();
+  await runFrames(16); // the second loop's first frame waits for the first one
+  release();
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+  release();
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+  assert.equal(frames.length, 1, 'exactly one loop schedules the next frame');
+  assert.equal(maxInFlight, 1);
+  host.stop();
+  frames.length = 0;
+});
+
+test('presses made around a pause do not reach the game after it', async () => {
+  const { core, steps } = fakeCore();
+  const input = new InputMapper(undefined, { gamepads: () => [] });
+  const host = new GameHost(core, fakeRenderer(ok), input);
+  await host.frame(0);
+  host.setPaused(true);
+  input.keyDown('Enter'); // confirm, tapped while paused
+  input.keyUp('Enter');
+  host.setPaused(false);
+  await host.frame(17);
+  assert.equal(steps.length, 1);
+  assert.equal(steps[0]!.buttons, 0);
+});

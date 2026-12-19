@@ -149,3 +149,28 @@ test('every example project resolves without warnings', () => {
 test('describeKeys lists the controls', () => {
   assert.equal(describeKeys(resolveBindings(coinInput)), 'move: ←/A →/D ↑/W ↓/S | jump: Space/Z | confirm: Enter | pause: P/Escape');
 });
+
+test('names that exist on every JavaScript object are not mistaken for bindings', () => {
+  const input: InputSettings = {
+    actions: {
+      move: { gamepad: ['toString'], axis: { left: ['constructor'] } },
+      jump: { keys: ['constructor'], gamepad: ['constructor', 'A'] },
+    },
+  };
+  const b = resolveBindings(input);
+  assert.deepEqual(b.buttons[0]!.pads, [0], 'only "A" maps to a gamepad button');
+  assert.equal(b.warnings.length, 2, b.warnings.join('\n'));
+  const m = new InputMapper(input, { gamepads: () => [pad([0], [0, 0, 0, 0])] });
+  m.poll(); // used to throw: "constructor" resolved to Object.prototype.constructor
+  assert.equal(m.sample().buttons, 1);
+  assert.equal(describeKeys(b), 'move: constructor | jump: constructor');
+});
+
+test('clearLatched drops undelivered presses but keeps held keys', () => {
+  const m = new InputMapper(coinInput, { gamepads: () => [] });
+  m.keyDown('Enter');
+  m.keyUp('Enter');
+  m.keyDown('Space');
+  m.clearLatched();
+  assert.equal(m.sample().buttons, 0b001, 'the confirm tap is gone; jump is still held');
+});

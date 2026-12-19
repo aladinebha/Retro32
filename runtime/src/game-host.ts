@@ -59,6 +59,10 @@ export class GameHost {
   readonly input: InputMapper;
   private opts: GameHostOptions;
   private running = false;
+  /** Bumped by start() and stop(), so a frame still in flight when the loop restarts ends its own loop. */
+  private generation = 0;
+  /** Settles when the last frame the loop started has finished, so frames never overlap. */
+  private settled: Promise<void> = Promise.resolve();
   private raf = 0;
   private dirty = true;
   private detach: (() => void)[] = [];
@@ -84,6 +88,8 @@ export class GameHost {
   setPaused(paused: boolean): void {
     if (this.clock.paused === paused) return;
     this.clock.paused = paused;
+    // Presses around a pause (including the pause key itself) must not reach the game later.
+    this.input.clearLatched();
     this.opts.onPauseChange?.(paused);
   }
 
@@ -120,18 +126,31 @@ export class GameHost {
   start(): void {
     if (this.running) return;
     this.running = true;
+    const generation = ++this.generation;
+    const current = () => this.running && this.generation === generation;
     this.clock.resetTiming();
     this.dirty = true;
     const loop = async (now: number) => {
-      if (!this.running) return;
+      if (!current()) return;
+      // A frame of a stopped loop may still be rendering; wait for it.
+      await this.settled;
+      if (!current()) return;
+      const run = this.frame(now);
+      this.settled = run.then(
+        () => undefined,
+        () => undefined,
+      );
       try {
-        this.opts.onFrame?.(await this.frame(now));
+        const info = await run;
+        if (!current()) return;
+        this.opts.onFrame?.(info);
       } catch (e) {
+        if (!current()) return;
         this.stop();
         this.opts.onError?.(e instanceof Error ? e : new Error(String(e)));
         return;
       }
-      if (this.running) this.raf = requestAnimationFrame(loop);
+      if (current()) this.raf = requestAnimationFrame(loop);
     };
     this.raf = requestAnimationFrame(loop);
     // A hidden page gets no frames: forget the gap instead of fast-forwarding through it.
@@ -151,6 +170,7 @@ export class GameHost {
 
   stop(): void {
     this.running = false;
+    this.generation++;
     cancelAnimationFrame(this.raf);
     for (const d of this.detach.splice(0)) d();
     this.input.releaseAll();

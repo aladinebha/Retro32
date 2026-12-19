@@ -46,6 +46,11 @@ export const GAMEPAD_BUTTONS: Readonly<Record<string, number>> = {
 /** Axis indices (x, y) of the standard mapping's sticks; their y axis points down. */
 const STICKS: Readonly<Record<string, readonly [number, number]>> = { LeftStick: [0, 1], RightStick: [2, 3] };
 
+/** `table[key]` for the table's own entries only, so names like "constructor" or "toString" find nothing. */
+function lookup<T>(table: Readonly<Record<string, T>>, key: string): T | undefined {
+  return Object.hasOwn(table, key) ? table[key] : undefined;
+}
+
 /** Actions used when a project has no `settings.input` section; mirrors the core's defaults. */
 export const DEFAULT_ACTIONS: Readonly<Record<string, AxisBinding>> = {
   move: {
@@ -109,7 +114,7 @@ function resolveAxis(name: string, def: AxisBinding | undefined, warnings: strin
   const sticks: (readonly [number, number])[] = [];
   let dpad = false;
   for (const g of def?.gamepad ?? []) {
-    const stick = STICKS[g];
+    const stick = lookup(STICKS, g);
     if (stick) sticks.push(stick);
     else if (g === 'DPad') dpad = true;
     else warnings.push(`${name}: gamepad "${g}" is not LeftStick, RightStick or DPad and was ignored`);
@@ -125,7 +130,7 @@ export function resolveBindings(input?: InputSettings): Bindings {
     const def = actions[name] ?? {};
     const pads: number[] = [];
     for (const g of def.gamepad ?? []) {
-      const index = GAMEPAD_BUTTONS[g];
+      const index = lookup(GAMEPAD_BUTTONS, g);
       if (index === undefined) warnings.push(`${name}: gamepad "${g}" is not a standard gamepad button and was ignored`);
       else pads.push(index);
     }
@@ -214,6 +219,11 @@ export class InputMapper {
   keyUp(code: string): boolean {
     this.held.delete(code);
     return this.isBound(code);
+  }
+
+  /** Drops presses not yet delivered to a step (held keys and buttons stay down), e.g. on pause and resume. */
+  clearLatched(): void {
+    this.latched = 0;
   }
 
   /** Releases everything, e.g. when the page loses focus (key-up events never arrive then). */
@@ -305,7 +315,7 @@ export class InputMapper {
 /** Human-readable summary of the keyboard bindings, e.g. "move: ←/A →/D ↑/W ↓/S | jump: Space/Z". */
 export function describeKeys(b: Bindings): string {
   const arrows: Record<string, string> = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓' };
-  const key = (code: string) => arrows[code] ?? code.replace(/^Key/, '').replace(/^Digit/, '');
+  const key = (code: string) => lookup(arrows, code) ?? code.replace(/^Key/, '').replace(/^Digit/, '');
   const parts: string[] = [];
   const dirs = [b.move.left, b.move.right, b.move.up, b.move.down].filter((s) => s.size > 0).map((s) => [...s].map(key).join('/'));
   if (dirs.length > 0) parts.push(`move: ${dirs.join(' ')}`);
