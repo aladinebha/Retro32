@@ -50,7 +50,7 @@ function checkNumbers(v: unknown, path: string, errors: string[]): void {
   if (typeof v === 'number') {
     if (Math.abs(v) > F32_MAX) errors.push(`${path} must fit a 32-bit float`);
   } else if (Array.isArray(v)) {
-    v.forEach((x, i) => checkNumbers(x, `${path}/${i}`, errors));
+    for (const [i, x] of v.entries()) checkNumbers(x, `${path}/${i}`, errors);
   } else if (v !== null && typeof v === 'object') {
     for (const [k, x] of Object.entries(v)) checkNumbers(x, `${path}/${k}`, errors);
   }
@@ -112,7 +112,8 @@ function checkComponents(scene: Scene, e: Entity, path: string, assets: Map<stri
   const bounds = cam2?.bounds as number[] | undefined;
   if (bounds && (bounds[2]! <= bounds[0]! || bounds[3]! <= bounds[1]!)) errors.push(`${path}/Camera2D/bounds must be [minX, minY, maxX, maxY] with max > min`);
   const cam3 = c.Camera3D;
-  if (cam3 && ((cam3.far as number | undefined) ?? 100) <= ((cam3.near as number | undefined) ?? 0.1)) errors.push(`${path}/Camera3D far must be greater than near`);
+  if (cam3 && ((cam3.far as number | undefined) ?? 100) <= ((cam3.near as number | undefined) ?? 0.1))
+    errors.push(`${path}/Camera3D far must be greater than near`);
   const dir = c.Light?.direction as number[] | undefined;
   if (dir && Math.hypot(dir[0]!, dir[1]!, dir[2]!) <= 1e-6) errors.push(`${path}/Light/direction must not be zero`);
   const rot = c.Transform3D?.rotation as number[] | undefined;
