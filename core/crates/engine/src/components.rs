@@ -1,0 +1,269 @@
+//! Built-in component types. The project schema
+//! (`protocol/project-schema/project.schema.json`) is the contract for their
+//! serialised form; `project.rs` loads them.
+//!
+//! Conventions:
+//! - 2D: world units are virtual pixels, +x right, +y down, rotation in
+//!   radians, clockwise on screen.
+//! - 3D: right-handed, +y up, -z forward, units are metres, rotation is a
+//!   unit quaternion.
+//! - A child's world transform is its parent's world transform applied to its
+//!   local transform. Colliders are axis-aligned and ignore rotation and scale.
+
+use crate::math::{Quat, Vec2, Vec3};
+use alloc::string::String;
+use alloc::vec::Vec;
+
+/// Handle of an asset declared in the project's `assets` list: its index + 1.
+/// Hosts create renderer resources with the same number, so packets can carry
+/// handles directly. Handles are never reused within a session.
+pub type AssetHandle = u32;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Transform2D {
+    pub position: Vec2,
+    pub rotation: f32,
+    pub scale: Vec2,
+}
+
+impl Default for Transform2D {
+    fn default() -> Self {
+        Transform2D {
+            position: Vec2::ZERO,
+            rotation: 0.0,
+            scale: Vec2::ONE,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Transform3D {
+    pub position: Vec3,
+    pub rotation: Quat,
+    pub scale: Vec3,
+}
+
+impl Default for Transform3D {
+    fn default() -> Self {
+        Transform3D {
+            position: Vec3::ZERO,
+            rotation: Quat::IDENTITY,
+            scale: Vec3::ONE,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Blend {
+    Alpha,
+    Additive,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Space {
+    /// Drawn through the scene's 2D camera.
+    World,
+    /// Drawn in a HUD pass at fixed virtual-screen coordinates.
+    Screen,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SpriteRenderer {
+    pub atlas: AssetHandle,
+    pub frame: u32,
+    pub layer: u16,
+    pub order: u16,
+    pub pivot: Vec2,
+    pub tint: u32,
+    pub flip_x: bool,
+    pub flip_y: bool,
+    pub blend: Blend,
+    pub space: Space,
+    pub visible: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SpriteClip {
+    pub name: String,
+    pub frames: Vec<u32>,
+    pub fps: f32,
+    pub looping: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SpriteAnimator {
+    pub clips: Vec<SpriteClip>,
+    pub clip: usize,
+    pub playing: bool,
+    /// Seconds since the clip started.
+    pub time: f32,
+    pub finished: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Camera2D {
+    pub zoom: f32,
+    pub follow: Option<u32>,
+    pub offset: Vec2,
+    /// Optional world rectangle (min x, min y, max x, max y) the view stays inside.
+    pub bounds: Option<[f32; 4]>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Shape2D {
+    Rect { half: Vec2 },
+    Circle { radius: f32 },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Collider2D {
+    pub shape: Shape2D,
+    pub offset: Vec2,
+    pub trigger: bool,
+    /// Collision layer, 0..=31.
+    pub layer: u8,
+    /// Layers this collider interacts with.
+    pub mask: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CharacterController2D {
+    pub speed: f32,
+    pub acceleration: f32,
+    pub jump_speed: f32,
+    pub gravity: f32,
+    pub max_fall_speed: f32,
+    pub coyote_time: f32,
+    /// Runtime state.
+    pub enabled: bool,
+    pub velocity: Vec2,
+    pub grounded: bool,
+    pub coyote: f32,
+    pub facing_left: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct MeshRenderer {
+    pub mesh: AssetHandle,
+    /// 0 = untextured.
+    pub texture: AssetHandle,
+    pub tint: u32,
+    pub unlit: bool,
+    pub double_sided: bool,
+    pub visible: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Camera3D {
+    /// Vertical field of view in radians.
+    pub fov_y: f32,
+    pub near: f32,
+    pub far: f32,
+    pub follow: Option<u32>,
+    /// World-space offset from the followed entity.
+    pub offset: Vec3,
+    /// Point looked at, relative to the followed entity.
+    pub look_offset: Vec3,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Light {
+    /// Direction the light travels.
+    pub direction: Vec3,
+    pub color: u32,
+    pub ambient: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Shape3D {
+    Box { half: Vec3 },
+    Sphere { radius: f32 },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Collider3D {
+    pub shape: Shape3D,
+    pub offset: Vec3,
+    pub trigger: bool,
+    pub layer: u8,
+    pub mask: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CharacterController3D {
+    pub speed: f32,
+    pub acceleration: f32,
+    pub jump_speed: f32,
+    pub gravity: f32,
+    pub max_fall_speed: f32,
+    pub turn_speed: f32,
+    pub coyote_time: f32,
+    /// Runtime state.
+    pub enabled: bool,
+    pub velocity: Vec3,
+    pub grounded: bool,
+    pub coyote: f32,
+    /// Facing angle about +y in radians (0 faces -z).
+    pub yaw: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AnimProperty {
+    PositionX,
+    PositionY,
+    PositionZ,
+    /// 2D rotation in radians.
+    Rotation,
+    /// 3D rotation about +y in radians.
+    Yaw,
+    /// Uniform scale factor.
+    Scale,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct AnimTrack {
+    pub property: AnimProperty,
+    /// (time in seconds, value), sorted by time.
+    pub keys: Vec<(f32, f32)>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct AnimClip {
+    pub name: String,
+    pub duration: f32,
+    pub looping: bool,
+    pub tracks: Vec<AnimTrack>,
+}
+
+/// Keyframe animation of the entity's own transform. Track values are offsets
+/// added to the authored position and rotation, and factors for scale, so
+/// animation never drifts the authored transform.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AnimationPlayer {
+    pub clips: Vec<AnimClip>,
+    pub clip: usize,
+    pub playing: bool,
+    pub time: f32,
+    pub finished: bool,
+}
+
+/// Current animation offsets, written by the animation clock and applied when
+/// world transforms are computed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AnimOffsets {
+    pub position: Vec3,
+    pub rotation: f32,
+    pub yaw: f32,
+    pub scale: f32,
+}
+
+impl Default for AnimOffsets {
+    fn default() -> Self {
+        AnimOffsets {
+            position: Vec3::ZERO,
+            rotation: 0.0,
+            yaw: 0.0,
+            scale: 1.0,
+        }
+    }
+}

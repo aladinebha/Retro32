@@ -1,0 +1,265 @@
+//! Canonical state hash of a world: everything that can influence later
+//! steps, in a fixed order (entities and every component store in ID order,
+//! floats by their bits). Render-only data (previous transforms, the
+//! interpolation skip list) is excluded. Two runs that hash equal after every
+//! step have simulated identically.
+
+use crate::components::*;
+use crate::hash::Fnv64;
+use crate::world::{View2D, View3D, World};
+
+fn opt_entity(h: &mut Fnv64, v: Option<u32>) {
+    match v {
+        Some(id) => {
+            h.u8(1);
+            h.u32(id);
+        }
+        None => h.u8(0),
+    }
+}
+
+fn t2(h: &mut Fnv64, t: &Transform2D) {
+    h.vec2(t.position);
+    h.f32(t.rotation);
+    h.vec2(t.scale);
+}
+
+fn t3(h: &mut Fnv64, t: &Transform3D) {
+    h.vec3(t.position);
+    h.quat(t.rotation);
+    h.vec3(t.scale);
+}
+
+fn view2d(h: &mut Fnv64, v: Option<View2D>) {
+    if let Some(v) = v {
+        h.u8(1);
+        h.vec2(v.centre);
+        h.f32(v.zoom);
+        h.f32(v.rotation);
+    } else {
+        h.u8(0);
+    }
+}
+
+fn view3d(h: &mut Fnv64, v: Option<View3D>) {
+    if let Some(v) = v {
+        h.u8(1);
+        h.vec3(v.eye);
+        h.vec3(v.target);
+        h.f32(v.fov_y);
+        h.f32(v.near);
+        h.f32(v.far);
+    } else {
+        h.u8(0);
+    }
+}
+
+impl World {
+    pub fn hash_state(&self, h: &mut Fnv64) {
+        h.u64(self.tick);
+        h.usize(self.scene);
+        let (s, inc) = self.rng.state();
+        h.u64(s);
+        h.u64(inc);
+        let i = &self.input;
+        h.u32(i.down);
+        h.u32(i.pressed);
+        h.u32(i.released);
+        for v in i.move_axis.iter().chain(i.look_axis.iter()) {
+            h.i32(*v);
+        }
+        h.u32(self.next_id);
+        h.usize(self.entities.len());
+        for e in &self.entities {
+            h.u32(e.0);
+        }
+        h.usize(self.names.len());
+        for (e, n) in self.names.iter() {
+            h.u32(e.0);
+            h.str(n);
+        }
+        h.usize(self.parents.len());
+        for (e, p) in self.parents.iter() {
+            h.u32(e.0);
+            h.u32(p.0);
+        }
+        h.usize(self.tags.len());
+        for (e, tags) in self.tags.iter() {
+            h.u32(e.0);
+            h.usize(tags.len());
+            for t in tags {
+                h.str(self.tag_names.get(t.0 as usize).map_or("", |s| s.as_str()));
+            }
+        }
+        h.usize(self.transform2d.len());
+        for (e, t) in self.transform2d.iter() {
+            h.u32(e.0);
+            t2(h, t);
+        }
+        h.usize(self.transform3d.len());
+        for (e, t) in self.transform3d.iter() {
+            h.u32(e.0);
+            t3(h, t);
+        }
+        h.usize(self.sprite.len());
+        for (e, s) in self.sprite.iter() {
+            h.u32(e.0);
+            h.u32(s.atlas);
+            h.u32(s.frame);
+            h.u16(s.layer);
+            h.u16(s.order);
+            h.vec2(s.pivot);
+            h.u32(s.tint);
+            h.bool(s.flip_x);
+            h.bool(s.flip_y);
+            h.u8(s.blend as u8);
+            h.u8(s.space as u8);
+            h.bool(s.visible);
+        }
+        h.usize(self.sprite_animator.len());
+        for (e, a) in self.sprite_animator.iter() {
+            h.u32(e.0);
+            h.usize(a.clip);
+            h.bool(a.playing);
+            h.f32(a.time);
+            h.bool(a.finished);
+        }
+        h.usize(self.camera2d.len());
+        for (e, c) in self.camera2d.iter() {
+            h.u32(e.0);
+            h.f32(c.zoom);
+            opt_entity(h, c.follow);
+            h.vec2(c.offset);
+            for v in c.bounds.iter().flatten() {
+                h.f32(*v);
+            }
+        }
+        h.usize(self.collider2d.len());
+        for (e, c) in self.collider2d.iter() {
+            h.u32(e.0);
+            match c.shape {
+                Shape2D::Rect { half } => {
+                    h.u8(0);
+                    h.vec2(half);
+                }
+                Shape2D::Circle { radius } => {
+                    h.u8(1);
+                    h.f32(radius);
+                }
+            }
+            h.vec2(c.offset);
+            h.bool(c.trigger);
+            h.u8(c.layer);
+            h.u32(c.mask);
+        }
+        h.usize(self.controller2d.len());
+        for (e, c) in self.controller2d.iter() {
+            h.u32(e.0);
+            for v in [
+                c.speed,
+                c.acceleration,
+                c.jump_speed,
+                c.gravity,
+                c.max_fall_speed,
+                c.coyote_time,
+                c.coyote,
+            ] {
+                h.f32(v);
+            }
+            h.bool(c.enabled);
+            h.vec2(c.velocity);
+            h.bool(c.grounded);
+            h.bool(c.facing_left);
+        }
+        h.usize(self.mesh.len());
+        for (e, m) in self.mesh.iter() {
+            h.u32(e.0);
+            h.u32(m.mesh);
+            h.u32(m.texture);
+            h.u32(m.tint);
+            h.bool(m.unlit);
+            h.bool(m.double_sided);
+            h.bool(m.visible);
+        }
+        h.usize(self.camera3d.len());
+        for (e, c) in self.camera3d.iter() {
+            h.u32(e.0);
+            h.f32(c.fov_y);
+            h.f32(c.near);
+            h.f32(c.far);
+            opt_entity(h, c.follow);
+            h.vec3(c.offset);
+            h.vec3(c.look_offset);
+        }
+        h.usize(self.light.len());
+        for (e, l) in self.light.iter() {
+            h.u32(e.0);
+            h.vec3(l.direction);
+            h.u32(l.color);
+            h.u32(l.ambient);
+        }
+        h.usize(self.collider3d.len());
+        for (e, c) in self.collider3d.iter() {
+            h.u32(e.0);
+            match c.shape {
+                Shape3D::Box { half } => {
+                    h.u8(0);
+                    h.vec3(half);
+                }
+                Shape3D::Sphere { radius } => {
+                    h.u8(1);
+                    h.f32(radius);
+                }
+            }
+            h.vec3(c.offset);
+            h.bool(c.trigger);
+            h.u8(c.layer);
+            h.u32(c.mask);
+        }
+        h.usize(self.controller3d.len());
+        for (e, c) in self.controller3d.iter() {
+            h.u32(e.0);
+            for v in [
+                c.speed,
+                c.acceleration,
+                c.jump_speed,
+                c.gravity,
+                c.max_fall_speed,
+                c.turn_speed,
+                c.coyote_time,
+                c.coyote,
+                c.yaw,
+            ] {
+                h.f32(v);
+            }
+            h.bool(c.enabled);
+            h.vec3(c.velocity);
+            h.bool(c.grounded);
+        }
+        h.usize(self.animation.len());
+        for (e, p) in self.animation.iter() {
+            h.u32(e.0);
+            h.usize(p.clip);
+            h.bool(p.playing);
+            h.f32(p.time);
+            h.bool(p.finished);
+        }
+        h.usize(self.world2d.len());
+        for (e, t) in self.world2d.iter() {
+            h.u32(e.0);
+            t2(h, t);
+        }
+        h.usize(self.world3d.len());
+        for (e, t) in self.world3d.iter() {
+            h.u32(e.0);
+            t3(h, t);
+        }
+        h.usize(self.pairs.len());
+        for (a, b) in &self.pairs {
+            h.u32(a.0);
+            h.u32(b.0);
+        }
+        view2d(h, self.view2d);
+        view3d(h, self.view3d);
+    }
+}

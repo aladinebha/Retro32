@@ -1,0 +1,1804 @@
+{
+  "schemaVersion": 1,
+  "engineVersion": "0.1.0",
+  "id": "coin-run",
+  "name": "Coin Run",
+  "kind": "2d",
+  "settings": {
+    "simulation": {
+      "fixedStepHz": 60,
+      "seed": 20261219,
+      "maxStepsPerFrame": 5
+    },
+    "render2d": {
+      "virtualWidth": 320,
+      "virtualHeight": 224,
+      "displayAspect": [4, 3],
+      "pixelSnap": true,
+      "scaling": "integer"
+    },
+    "input": {
+      "actions": {
+        "move": {
+          "axis": {
+            "left": ["ArrowLeft", "KeyA"],
+            "right": ["ArrowRight", "KeyD"],
+            "up": ["ArrowUp", "KeyW"],
+            "down": ["ArrowDown", "KeyS"]
+          },
+          "gamepad": ["LeftStick", "DPad"]
+        },
+        "jump": {
+          "keys": ["Space", "KeyZ"],
+          "gamepad": ["A"]
+        },
+        "confirm": {
+          "keys": ["Enter"],
+          "gamepad": ["Start"]
+        },
+        "pause": {
+          "keys": ["KeyP", "Escape"],
+          "gamepad": ["Select"]
+        }
+      }
+    },
+    "assetDefaults": {
+      "spritePivot": "bottom-center"
+    }
+  },
+  "assets": [
+    {
+      "id": "hero",
+      "kind": "atlas",
+      "source": "builtin:hero",
+      "grid": {
+        "cell": [32, 32],
+        "columns": 4,
+        "frames": 4
+      }
+    },
+    {
+      "id": "tiles",
+      "kind": "atlas",
+      "source": "builtin:tiles",
+      "grid": {
+        "cell": [16, 16],
+        "columns": 4,
+        "frames": 4
+      }
+    },
+    {
+      "id": "level",
+      "kind": "atlas",
+      "source": "builtin:level",
+      "grid": {
+        "cell": [32, 32],
+        "columns": 5,
+        "frames": 5
+      }
+    },
+    {
+      "id": "coin",
+      "kind": "atlas",
+      "source": "builtin:coin",
+      "grid": {
+        "cell": [16, 16],
+        "columns": 4,
+        "frames": 4
+      }
+    },
+    {
+      "id": "flag",
+      "kind": "atlas",
+      "source": "builtin:flag",
+      "grid": {
+        "cell": [32, 48],
+        "columns": 2,
+        "frames": 2
+      }
+    },
+    {
+      "id": "font",
+      "kind": "atlas",
+      "source": "builtin:font",
+      "grid": {
+        "cell": [8, 8],
+        "columns": 16,
+        "frames": 41
+      }
+    },
+    {
+      "id": "banner",
+      "kind": "atlas",
+      "source": "builtin:banner",
+      "grid": {
+        "cell": [96, 16],
+        "columns": 1,
+        "frames": 4
+      }
+    }
+  ],
+  "scenes": [
+    {
+      "id": "level-1",
+      "name": "Level 1",
+      "environment": {
+        "clearColor": "#5c94fc"
+      },
+      "entities": [
+        {
+          "id": 1,
+          "name": "Camera",
+          "components": {
+            "Transform2D": {
+              "position": [160, 112]
+            },
+            "Camera2D": {
+              "follow": 2,
+              "offset": [0, -40],
+              "bounds": [0, 0, 1280, 224]
+            }
+          }
+        },
+        {
+          "id": 2,
+          "name": "Player",
+          "components": {
+            "Transform2D": {
+              "position": [48, 192]
+            },
+            "SpriteRenderer": {
+              "atlas": "hero",
+              "frame": 1,
+              "layer": 3
+            },
+            "SpriteAnimator": {
+              "clip": "idle",
+              "clips": {
+                "idle": {
+                  "frames": [1],
+                  "fps": 1
+                },
+                "run": {
+                  "frames": [0, 1, 2, 3],
+                  "fps": 10
+                },
+                "jump": {
+                  "frames": [2],
+                  "fps": 1,
+                  "loop": false
+                }
+              }
+            },
+            "Collider2D": {
+              "shape": "rect",
+              "size": [12, 26],
+              "offset": [0, -13]
+            },
+            "CharacterController2D": {
+              "speed": 110,
+              "acceleration": 900,
+              "jumpSpeed": 320,
+              "gravity": 900,
+              "maxFallSpeed": 400,
+              "coyoteTime": 0.1
+            },
+            "Tags": ["player"]
+          }
+        },
+        {
+          "id": 100,
+          "name": "Ground A",
+          "components": {
+            "Transform2D": {
+              "position": [0, 192]
+            },
+            "Collider2D": {
+              "shape": "rect",
+              "size": [448, 32],
+              "offset": [224.0, 16]
+            },
+            "Tags": ["solid"]
+          }
+        },
+        {
+          "id": 101,
+          "name": "Ground A block 1",
+          "parent": 100,
+          "components": {
+            "Transform2D": {
+              "position": [0, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 102,
+          "name": "Ground A block 2",
+          "parent": 100,
+          "components": {
+            "Transform2D": {
+              "position": [32, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 103,
+          "name": "Ground A block 3",
+          "parent": 100,
+          "components": {
+            "Transform2D": {
+              "position": [64, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 104,
+          "name": "Ground A block 4",
+          "parent": 100,
+          "components": {
+            "Transform2D": {
+              "position": [96, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 105,
+          "name": "Ground A block 5",
+          "parent": 100,
+          "components": {
+            "Transform2D": {
+              "position": [128, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 106,
+          "name": "Ground A block 6",
+          "parent": 100,
+          "components": {
+            "Transform2D": {
+              "position": [160, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 107,
+          "name": "Ground A block 7",
+          "parent": 100,
+          "components": {
+            "Transform2D": {
+              "position": [192, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 108,
+          "name": "Ground A block 8",
+          "parent": 100,
+          "components": {
+            "Transform2D": {
+              "position": [224, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 109,
+          "name": "Ground A block 9",
+          "parent": 100,
+          "components": {
+            "Transform2D": {
+              "position": [256, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 110,
+          "name": "Ground A block 10",
+          "parent": 100,
+          "components": {
+            "Transform2D": {
+              "position": [288, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 111,
+          "name": "Ground A block 11",
+          "parent": 100,
+          "components": {
+            "Transform2D": {
+              "position": [320, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 112,
+          "name": "Ground A block 12",
+          "parent": 100,
+          "components": {
+            "Transform2D": {
+              "position": [352, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 113,
+          "name": "Ground A block 13",
+          "parent": 100,
+          "components": {
+            "Transform2D": {
+              "position": [384, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 114,
+          "name": "Ground A block 14",
+          "parent": 100,
+          "components": {
+            "Transform2D": {
+              "position": [416, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 115,
+          "name": "Ground B",
+          "components": {
+            "Transform2D": {
+              "position": [512, 192]
+            },
+            "Collider2D": {
+              "shape": "rect",
+              "size": [288, 32],
+              "offset": [144.0, 16]
+            },
+            "Tags": ["solid"]
+          }
+        },
+        {
+          "id": 116,
+          "name": "Ground B block 1",
+          "parent": 115,
+          "components": {
+            "Transform2D": {
+              "position": [0, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 117,
+          "name": "Ground B block 2",
+          "parent": 115,
+          "components": {
+            "Transform2D": {
+              "position": [32, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 118,
+          "name": "Ground B block 3",
+          "parent": 115,
+          "components": {
+            "Transform2D": {
+              "position": [64, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 119,
+          "name": "Ground B block 4",
+          "parent": 115,
+          "components": {
+            "Transform2D": {
+              "position": [96, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 120,
+          "name": "Ground B block 5",
+          "parent": 115,
+          "components": {
+            "Transform2D": {
+              "position": [128, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 121,
+          "name": "Ground B block 6",
+          "parent": 115,
+          "components": {
+            "Transform2D": {
+              "position": [160, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 122,
+          "name": "Ground B block 7",
+          "parent": 115,
+          "components": {
+            "Transform2D": {
+              "position": [192, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 123,
+          "name": "Ground B block 8",
+          "parent": 115,
+          "components": {
+            "Transform2D": {
+              "position": [224, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 124,
+          "name": "Ground B block 9",
+          "parent": 115,
+          "components": {
+            "Transform2D": {
+              "position": [256, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 125,
+          "name": "Ground C",
+          "components": {
+            "Transform2D": {
+              "position": [864, 192]
+            },
+            "Collider2D": {
+              "shape": "rect",
+              "size": [416, 32],
+              "offset": [208.0, 16]
+            },
+            "Tags": ["solid"]
+          }
+        },
+        {
+          "id": 126,
+          "name": "Ground C block 1",
+          "parent": 125,
+          "components": {
+            "Transform2D": {
+              "position": [0, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 127,
+          "name": "Ground C block 2",
+          "parent": 125,
+          "components": {
+            "Transform2D": {
+              "position": [32, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 128,
+          "name": "Ground C block 3",
+          "parent": 125,
+          "components": {
+            "Transform2D": {
+              "position": [64, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 129,
+          "name": "Ground C block 4",
+          "parent": 125,
+          "components": {
+            "Transform2D": {
+              "position": [96, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 130,
+          "name": "Ground C block 5",
+          "parent": 125,
+          "components": {
+            "Transform2D": {
+              "position": [128, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 131,
+          "name": "Ground C block 6",
+          "parent": 125,
+          "components": {
+            "Transform2D": {
+              "position": [160, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 132,
+          "name": "Ground C block 7",
+          "parent": 125,
+          "components": {
+            "Transform2D": {
+              "position": [192, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 133,
+          "name": "Ground C block 8",
+          "parent": 125,
+          "components": {
+            "Transform2D": {
+              "position": [224, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 134,
+          "name": "Ground C block 9",
+          "parent": 125,
+          "components": {
+            "Transform2D": {
+              "position": [256, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 135,
+          "name": "Ground C block 10",
+          "parent": 125,
+          "components": {
+            "Transform2D": {
+              "position": [288, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 136,
+          "name": "Ground C block 11",
+          "parent": 125,
+          "components": {
+            "Transform2D": {
+              "position": [320, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 137,
+          "name": "Ground C block 12",
+          "parent": 125,
+          "components": {
+            "Transform2D": {
+              "position": [352, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 138,
+          "name": "Ground C block 13",
+          "parent": 125,
+          "components": {
+            "Transform2D": {
+              "position": [384, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 200,
+          "name": "Platform 1",
+          "components": {
+            "Transform2D": {
+              "position": [224, 148]
+            },
+            "Collider2D": {
+              "shape": "rect",
+              "size": [96, 12],
+              "offset": [48, 6]
+            },
+            "Tags": ["solid"]
+          }
+        },
+        {
+          "id": 201,
+          "name": "Platform 1 piece 1",
+          "parent": 200,
+          "components": {
+            "Transform2D": {
+              "position": [0, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 2,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 202,
+          "name": "Platform 1 piece 2",
+          "parent": 200,
+          "components": {
+            "Transform2D": {
+              "position": [32, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 2,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 203,
+          "name": "Platform 1 piece 3",
+          "parent": 200,
+          "components": {
+            "Transform2D": {
+              "position": [64, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 2,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 204,
+          "name": "Platform 2",
+          "components": {
+            "Transform2D": {
+              "position": [592, 140]
+            },
+            "Collider2D": {
+              "shape": "rect",
+              "size": [96, 12],
+              "offset": [48, 6]
+            },
+            "Tags": ["solid"]
+          }
+        },
+        {
+          "id": 205,
+          "name": "Platform 2 piece 1",
+          "parent": 204,
+          "components": {
+            "Transform2D": {
+              "position": [0, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 2,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 206,
+          "name": "Platform 2 piece 2",
+          "parent": 204,
+          "components": {
+            "Transform2D": {
+              "position": [32, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 2,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 207,
+          "name": "Platform 2 piece 3",
+          "parent": 204,
+          "components": {
+            "Transform2D": {
+              "position": [64, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 2,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 208,
+          "name": "Platform 3",
+          "components": {
+            "Transform2D": {
+              "position": [960, 148]
+            },
+            "Collider2D": {
+              "shape": "rect",
+              "size": [96, 12],
+              "offset": [48, 6]
+            },
+            "Tags": ["solid"]
+          }
+        },
+        {
+          "id": 209,
+          "name": "Platform 3 piece 1",
+          "parent": 208,
+          "components": {
+            "Transform2D": {
+              "position": [0, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 2,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 210,
+          "name": "Platform 3 piece 2",
+          "parent": 208,
+          "components": {
+            "Transform2D": {
+              "position": [32, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 2,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 211,
+          "name": "Platform 3 piece 3",
+          "parent": 208,
+          "components": {
+            "Transform2D": {
+              "position": [64, 0]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 2,
+              "pivot": [0, 0],
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 300,
+          "name": "Coin 1",
+          "components": {
+            "Transform2D": {
+              "position": [144, 176]
+            },
+            "SpriteRenderer": {
+              "atlas": "coin",
+              "pivot": [8, 8],
+              "layer": 2
+            },
+            "SpriteAnimator": {
+              "clip": "spin",
+              "clips": {
+                "spin": {
+                  "frames": [0, 1, 2, 1],
+                  "fps": 8
+                }
+              }
+            },
+            "AnimationPlayer": {
+              "clip": "bob",
+              "startTime": "random",
+              "clips": {
+                "bob": {
+                  "duration": 1,
+                  "tracks": [
+                    {
+                      "property": "position.y",
+                      "keys": [[0, 0], [0.5, -3], [1, 0]]
+                    }
+                  ]
+                }
+              }
+            },
+            "Collider2D": {
+              "shape": "circle",
+              "radius": 6,
+              "trigger": true,
+              "layer": 1,
+              "mask": 1
+            },
+            "Tags": ["coin"]
+          }
+        },
+        {
+          "id": 301,
+          "name": "Coin 2",
+          "components": {
+            "Transform2D": {
+              "position": [272, 128]
+            },
+            "SpriteRenderer": {
+              "atlas": "coin",
+              "pivot": [8, 8],
+              "layer": 2
+            },
+            "SpriteAnimator": {
+              "clip": "spin",
+              "clips": {
+                "spin": {
+                  "frames": [0, 1, 2, 1],
+                  "fps": 8
+                }
+              }
+            },
+            "AnimationPlayer": {
+              "clip": "bob",
+              "startTime": "random",
+              "clips": {
+                "bob": {
+                  "duration": 1,
+                  "tracks": [
+                    {
+                      "property": "position.y",
+                      "keys": [[0, 0], [0.5, -3], [1, 0]]
+                    }
+                  ]
+                }
+              }
+            },
+            "Collider2D": {
+              "shape": "circle",
+              "radius": 6,
+              "trigger": true,
+              "layer": 1,
+              "mask": 1
+            },
+            "Tags": ["coin"]
+          }
+        },
+        {
+          "id": 302,
+          "name": "Coin 3",
+          "components": {
+            "Transform2D": {
+              "position": [480, 136]
+            },
+            "SpriteRenderer": {
+              "atlas": "coin",
+              "pivot": [8, 8],
+              "layer": 2
+            },
+            "SpriteAnimator": {
+              "clip": "spin",
+              "clips": {
+                "spin": {
+                  "frames": [0, 1, 2, 1],
+                  "fps": 8
+                }
+              }
+            },
+            "AnimationPlayer": {
+              "clip": "bob",
+              "startTime": "random",
+              "clips": {
+                "bob": {
+                  "duration": 1,
+                  "tracks": [
+                    {
+                      "property": "position.y",
+                      "keys": [[0, 0], [0.5, -3], [1, 0]]
+                    }
+                  ]
+                }
+              }
+            },
+            "Collider2D": {
+              "shape": "circle",
+              "radius": 6,
+              "trigger": true,
+              "layer": 1,
+              "mask": 1
+            },
+            "Tags": ["coin"]
+          }
+        },
+        {
+          "id": 303,
+          "name": "Coin 4",
+          "components": {
+            "Transform2D": {
+              "position": [640, 120]
+            },
+            "SpriteRenderer": {
+              "atlas": "coin",
+              "pivot": [8, 8],
+              "layer": 2
+            },
+            "SpriteAnimator": {
+              "clip": "spin",
+              "clips": {
+                "spin": {
+                  "frames": [0, 1, 2, 1],
+                  "fps": 8
+                }
+              }
+            },
+            "AnimationPlayer": {
+              "clip": "bob",
+              "startTime": "random",
+              "clips": {
+                "bob": {
+                  "duration": 1,
+                  "tracks": [
+                    {
+                      "property": "position.y",
+                      "keys": [[0, 0], [0.5, -3], [1, 0]]
+                    }
+                  ]
+                }
+              }
+            },
+            "Collider2D": {
+              "shape": "circle",
+              "radius": 6,
+              "trigger": true,
+              "layer": 1,
+              "mask": 1
+            },
+            "Tags": ["coin"]
+          }
+        },
+        {
+          "id": 304,
+          "name": "Coin 5",
+          "components": {
+            "Transform2D": {
+              "position": [736, 176]
+            },
+            "SpriteRenderer": {
+              "atlas": "coin",
+              "pivot": [8, 8],
+              "layer": 2
+            },
+            "SpriteAnimator": {
+              "clip": "spin",
+              "clips": {
+                "spin": {
+                  "frames": [0, 1, 2, 1],
+                  "fps": 8
+                }
+              }
+            },
+            "AnimationPlayer": {
+              "clip": "bob",
+              "startTime": "random",
+              "clips": {
+                "bob": {
+                  "duration": 1,
+                  "tracks": [
+                    {
+                      "property": "position.y",
+                      "keys": [[0, 0], [0.5, -3], [1, 0]]
+                    }
+                  ]
+                }
+              }
+            },
+            "Collider2D": {
+              "shape": "circle",
+              "radius": 6,
+              "trigger": true,
+              "layer": 1,
+              "mask": 1
+            },
+            "Tags": ["coin"]
+          }
+        },
+        {
+          "id": 305,
+          "name": "Coin 6",
+          "components": {
+            "Transform2D": {
+              "position": [832, 136]
+            },
+            "SpriteRenderer": {
+              "atlas": "coin",
+              "pivot": [8, 8],
+              "layer": 2
+            },
+            "SpriteAnimator": {
+              "clip": "spin",
+              "clips": {
+                "spin": {
+                  "frames": [0, 1, 2, 1],
+                  "fps": 8
+                }
+              }
+            },
+            "AnimationPlayer": {
+              "clip": "bob",
+              "startTime": "random",
+              "clips": {
+                "bob": {
+                  "duration": 1,
+                  "tracks": [
+                    {
+                      "property": "position.y",
+                      "keys": [[0, 0], [0.5, -3], [1, 0]]
+                    }
+                  ]
+                }
+              }
+            },
+            "Collider2D": {
+              "shape": "circle",
+              "radius": 6,
+              "trigger": true,
+              "layer": 1,
+              "mask": 1
+            },
+            "Tags": ["coin"]
+          }
+        },
+        {
+          "id": 306,
+          "name": "Coin 7",
+          "components": {
+            "Transform2D": {
+              "position": [1008, 128]
+            },
+            "SpriteRenderer": {
+              "atlas": "coin",
+              "pivot": [8, 8],
+              "layer": 2
+            },
+            "SpriteAnimator": {
+              "clip": "spin",
+              "clips": {
+                "spin": {
+                  "frames": [0, 1, 2, 1],
+                  "fps": 8
+                }
+              }
+            },
+            "AnimationPlayer": {
+              "clip": "bob",
+              "startTime": "random",
+              "clips": {
+                "bob": {
+                  "duration": 1,
+                  "tracks": [
+                    {
+                      "property": "position.y",
+                      "keys": [[0, 0], [0.5, -3], [1, 0]]
+                    }
+                  ]
+                }
+              }
+            },
+            "Collider2D": {
+              "shape": "circle",
+              "radius": 6,
+              "trigger": true,
+              "layer": 1,
+              "mask": 1
+            },
+            "Tags": ["coin"]
+          }
+        },
+        {
+          "id": 307,
+          "name": "Coin 8",
+          "components": {
+            "Transform2D": {
+              "position": [1120, 176]
+            },
+            "SpriteRenderer": {
+              "atlas": "coin",
+              "pivot": [8, 8],
+              "layer": 2
+            },
+            "SpriteAnimator": {
+              "clip": "spin",
+              "clips": {
+                "spin": {
+                  "frames": [0, 1, 2, 1],
+                  "fps": 8
+                }
+              }
+            },
+            "AnimationPlayer": {
+              "clip": "bob",
+              "startTime": "random",
+              "clips": {
+                "bob": {
+                  "duration": 1,
+                  "tracks": [
+                    {
+                      "property": "position.y",
+                      "keys": [[0, 0], [0.5, -3], [1, 0]]
+                    }
+                  ]
+                }
+              }
+            },
+            "Collider2D": {
+              "shape": "circle",
+              "radius": 6,
+              "trigger": true,
+              "layer": 1,
+              "mask": 1
+            },
+            "Tags": ["coin"]
+          }
+        },
+        {
+          "id": 400,
+          "name": "Goal flag",
+          "components": {
+            "Transform2D": {
+              "position": [1216, 192]
+            },
+            "SpriteRenderer": {
+              "atlas": "flag",
+              "pivot": [4, 48],
+              "layer": 2
+            },
+            "SpriteAnimator": {
+              "clip": "wave",
+              "clips": {
+                "wave": {
+                  "frames": [0, 1],
+                  "fps": 3
+                }
+              }
+            },
+            "Collider2D": {
+              "shape": "rect",
+              "size": [12, 48],
+              "offset": [0, -24],
+              "trigger": true,
+              "layer": 1,
+              "mask": 1
+            },
+            "Tags": ["goal"]
+          }
+        },
+        {
+          "id": 401,
+          "name": "Pit zone",
+          "components": {
+            "Transform2D": {
+              "position": [640, 264]
+            },
+            "Collider2D": {
+              "shape": "rect",
+              "size": [1600, 40],
+              "trigger": true,
+              "layer": 1,
+              "mask": 1
+            },
+            "Tags": ["hazard"]
+          }
+        },
+        {
+          "id": 500,
+          "name": "Hill 1",
+          "components": {
+            "Transform2D": {
+              "position": [120, 192],
+              "scale": [6, 3.5999999999999996]
+            },
+            "SpriteRenderer": {
+              "atlas": "tiles",
+              "frame": 2,
+              "tint": "#3c9a5a",
+              "layer": 0
+            }
+          }
+        },
+        {
+          "id": 501,
+          "name": "Hill 2",
+          "components": {
+            "Transform2D": {
+              "position": [420, 192],
+              "scale": [8, 4.8]
+            },
+            "SpriteRenderer": {
+              "atlas": "tiles",
+              "frame": 2,
+              "tint": "#2f7f4e",
+              "layer": 0
+            }
+          }
+        },
+        {
+          "id": 502,
+          "name": "Hill 3",
+          "components": {
+            "Transform2D": {
+              "position": [760, 192],
+              "scale": [7, 4.2]
+            },
+            "SpriteRenderer": {
+              "atlas": "tiles",
+              "frame": 2,
+              "tint": "#3c9a5a",
+              "layer": 0
+            }
+          }
+        },
+        {
+          "id": 503,
+          "name": "Hill 4",
+          "components": {
+            "Transform2D": {
+              "position": [1100, 192],
+              "scale": [9, 5.3999999999999995]
+            },
+            "SpriteRenderer": {
+              "atlas": "tiles",
+              "frame": 2,
+              "tint": "#2f7f4e",
+              "layer": 0
+            }
+          }
+        },
+        {
+          "id": 510,
+          "name": "Cloud 1",
+          "components": {
+            "Transform2D": {
+              "position": [80, 40]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 4,
+              "pivot": [16, 16],
+              "layer": 0
+            },
+            "AnimationPlayer": {
+              "clip": "drift",
+              "startTime": "random",
+              "clips": {
+                "drift": {
+                  "duration": 8,
+                  "tracks": [
+                    {
+                      "property": "position.x",
+                      "keys": [[0, 0], [4, 12], [8, 0]]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": 511,
+          "name": "Cloud 2",
+          "components": {
+            "Transform2D": {
+              "position": [330, 64]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 4,
+              "pivot": [16, 16],
+              "layer": 0
+            },
+            "AnimationPlayer": {
+              "clip": "drift",
+              "startTime": "random",
+              "clips": {
+                "drift": {
+                  "duration": 8,
+                  "tracks": [
+                    {
+                      "property": "position.x",
+                      "keys": [[0, 0], [4, 12], [8, 0]]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": 512,
+          "name": "Cloud 3",
+          "components": {
+            "Transform2D": {
+              "position": [600, 36]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 4,
+              "pivot": [16, 16],
+              "layer": 0
+            },
+            "AnimationPlayer": {
+              "clip": "drift",
+              "startTime": "random",
+              "clips": {
+                "drift": {
+                  "duration": 8,
+                  "tracks": [
+                    {
+                      "property": "position.x",
+                      "keys": [[0, 0], [4, 12], [8, 0]]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": 513,
+          "name": "Cloud 4",
+          "components": {
+            "Transform2D": {
+              "position": [900, 58]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 4,
+              "pivot": [16, 16],
+              "layer": 0
+            },
+            "AnimationPlayer": {
+              "clip": "drift",
+              "startTime": "random",
+              "clips": {
+                "drift": {
+                  "duration": 8,
+                  "tracks": [
+                    {
+                      "property": "position.x",
+                      "keys": [[0, 0], [4, 12], [8, 0]]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": 514,
+          "name": "Cloud 5",
+          "components": {
+            "Transform2D": {
+              "position": [1180, 44]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 4,
+              "pivot": [16, 16],
+              "layer": 0
+            },
+            "AnimationPlayer": {
+              "clip": "drift",
+              "startTime": "random",
+              "clips": {
+                "drift": {
+                  "duration": 8,
+                  "tracks": [
+                    {
+                      "property": "position.x",
+                      "keys": [[0, 0], [4, 12], [8, 0]]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": 520,
+          "name": "Bush 1",
+          "components": {
+            "Transform2D": {
+              "position": [200, 192]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 3,
+              "layer": 1,
+              "order": 1
+            }
+          }
+        },
+        {
+          "id": 521,
+          "name": "Bush 2",
+          "components": {
+            "Transform2D": {
+              "position": [380, 192]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 3,
+              "layer": 1,
+              "order": 1
+            }
+          }
+        },
+        {
+          "id": 522,
+          "name": "Bush 3",
+          "components": {
+            "Transform2D": {
+              "position": [560, 192]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 3,
+              "layer": 1,
+              "order": 1
+            }
+          }
+        },
+        {
+          "id": 523,
+          "name": "Bush 4",
+          "components": {
+            "Transform2D": {
+              "position": [980, 192]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 3,
+              "layer": 1,
+              "order": 1
+            }
+          }
+        },
+        {
+          "id": 524,
+          "name": "Bush 5",
+          "components": {
+            "Transform2D": {
+              "position": [1160, 192]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 3,
+              "layer": 1,
+              "order": 1
+            }
+          }
+        },
+        {
+          "id": 600,
+          "name": "HUD coin icon",
+          "components": {
+            "Transform2D": {
+              "position": [8, 6]
+            },
+            "SpriteRenderer": {
+              "atlas": "coin",
+              "space": "screen",
+              "layer": 10,
+              "pivot": [0, 0]
+            }
+          }
+        },
+        {
+          "id": 601,
+          "name": "HUD collected",
+          "components": {
+            "Transform2D": {
+              "position": [28, 10]
+            },
+            "SpriteRenderer": {
+              "atlas": "font",
+              "space": "screen",
+              "layer": 10,
+              "pivot": [0, 0]
+            }
+          }
+        },
+        {
+          "id": 602,
+          "name": "HUD slash",
+          "components": {
+            "Transform2D": {
+              "position": [36, 10]
+            },
+            "SpriteRenderer": {
+              "atlas": "font",
+              "frame": 10,
+              "space": "screen",
+              "layer": 10,
+              "pivot": [0, 0]
+            }
+          }
+        },
+        {
+          "id": 603,
+          "name": "HUD total",
+          "components": {
+            "Transform2D": {
+              "position": [44, 10]
+            },
+            "SpriteRenderer": {
+              "atlas": "font",
+              "space": "screen",
+              "layer": 10,
+              "pivot": [0, 0]
+            }
+          }
+        },
+        {
+          "id": 604,
+          "name": "HUD clear",
+          "components": {
+            "Transform2D": {
+              "position": [160, 92]
+            },
+            "SpriteRenderer": {
+              "atlas": "banner",
+              "frame": 0,
+              "space": "screen",
+              "layer": 10,
+              "pivot": [48, 8],
+              "visible": false
+            }
+          }
+        },
+        {
+          "id": 605,
+          "name": "HUD press",
+          "components": {
+            "Transform2D": {
+              "position": [160, 116]
+            },
+            "SpriteRenderer": {
+              "atlas": "banner",
+              "frame": 1,
+              "space": "screen",
+              "layer": 10,
+              "pivot": [44, 4],
+              "visible": false
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "entryScene": "level-1"
+}

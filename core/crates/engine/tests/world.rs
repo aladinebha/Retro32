@@ -1,0 +1,473 @@
+//! World behaviour through the public API: hierarchy, spawning, triggers,
+//! raycasts, controllers, animation, cameras and packets.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::float_cmp
+)]
+
+use retro32_engine::math::{Vec2, Vec3};
+use retro32_engine::physics::RayFilter;
+use retro32_engine::{Engine, Entity, Event, NoRules, RawInput, project};
+use std::boxed::Box;
+
+fn engine(kind: &str, assets: &str, entities: &str) -> Engine {
+    let settings = match kind {
+        "2d" => {
+            r#""render2d": { "virtualWidth": 320, "virtualHeight": 224, "displayAspect": "square" }"#
+        }
+        _ => r#""render3d": "clean-3d-retro""#,
+    };
+    let text = format!(
+        r#"{{ "schemaVersion": 1, "engineVersion": "0.1.0", "id": "test", "name": "t", "kind": "{kind}",
+        "settings": {{ "simulation": {{ "fixedStepHz": 60, "seed": 3 }}, {settings} }},
+        "assets": [{assets}],
+        "scenes": [{{ "id": "main", "name": "Main", "entities": [{entities}] }}], "entryScene": "main" }}"#
+    );
+    let p = project::load(text.as_bytes()).unwrap_or_else(|e| panic!("{e}\n{text}"));
+    Engine::new(p, Box::new(NoRules))
+}
+
+const HERO: &str = r#"{ "id": "hero", "kind": "atlas", "source": "builtin:hero", "grid": { "cell": [32, 32], "columns": 4, "frames": 4 } }"#;
+const RIGHT: RawInput = RawInput {
+    buttons: 0,
+    move_axis: [127, 0],
+    look_axis: [0, 0],
+};
+const IDLE: RawInput = RawInput {
+    buttons: 0,
+    move_axis: [0, 0],
+    look_axis: [0, 0],
+};
+const JUMP: RawInput = RawInput {
+    buttons: 1,
+    move_axis: [0, 0],
+    look_axis: [0, 0],
+};
+
+fn close(a: f32, b: f32) -> bool {
+    (a - b).abs() < 1e-4
+}
+
+#[test]
+fn children_follow_parent_rotation_and_scale() {
+    let mut e = engine(
+        "2d",
+        "",
+        r#"{ "id": 1, "name": "p", "components": { "Transform2D": { "position": [100, 50], "rotation": 1.5707963, "scale": [2, 2] } } },
+           { "id": 2, "name": "c", "parent": 1, "components": { "Transform2D": { "position": [10, 0] } } }"#,
+    );
+    e.step(IDLE);
+    let c = e.world().world_transform2d(Entity(2)).unwrap();
+    // (10, 0) scaled by 2 and turned a quarter clockwise (y down) is (0, 20).
+    assert!(
+        close(c.position.x, 100.0) && close(c.position.y, 70.0),
+        "{c:?}"
+    );
+    assert!(close(c.rotation, std::f32::consts::FRAC_PI_2) && c.scale == Vec2::new(2.0, 2.0));
+
+    let mut e = engine(
+        "3d",
+        "",
+        r#"{ "id": 1, "name": "p", "components": { "Transform3D": { "position": [1, 2, 3], "rotation": [0, 0.70710678, 0, 0.70710678] } } },
+           { "id": 2, "name": "c", "parent": 1, "components": { "Transform3D": { "position": [0, 0, -1] } } },
+           { "id": 3, "name": "g", "parent": 2, "components": { "Transform3D": { "position": [0, 1, 0], "scale": [2, 2, 2] } } }"#,
+    );
+    e.step(IDLE);
+    let c = e.world().world_transform3d(Entity(2)).unwrap();
+    // A quarter turn about +y maps -z (forward) to -x.
+    assert!(
+        close(c.position.x, 0.0) && close(c.position.y, 2.0) && close(c.position.z, 3.0),
+        "{c:?}"
+    );
+    let g = e.world().world_transform3d(Entity(3)).unwrap();
+    assert!(
+        close(g.position.y, 3.0) && g.scale == Vec3::new(2.0, 2.0, 2.0),
+        "{g:?}"
+    );
+}
+
+#[test]
+fn spawned_ids_are_fresh_and_despawn_takes_children() {
+    let e = engine(
+        "2d",
+        "",
+        r#"{ "id": 7, "name": "p", "components": { "Transform2D": {} } },
+           { "id": 3, "name": "c", "parent": 7, "components": { "Transform2D": {} } }"#,
+    );
+    assert_eq!(
+        e.world().entities(),
+        [Entity(3), Entity(7)],
+        "live entities are kept in ID order"
+    );
+    // Rules spawn and despawn through `&mut World`; build one the same way.
+    let p = e.project().clone();
+    let mut w = retro32_engine::World::new(&p);
+    w.load_scene(&p, 0);
+    let a = w.spawn("a").unwrap();
+    assert_eq!(a, Entity(8), "above every existing ID");
+    w.despawn(Entity(7));
+    assert!(
+        !w.is_alive(Entity(7)) && !w.is_alive(Entity(3)),
+        "children go with their parent"
+    );
+    let b = w.spawn("b").unwrap();
+    assert_eq!(b, Entity(9), "IDs are never reused");
+    assert_eq!(w.find("b"), Some(b));
+}
+
+#[test]
+fn triggers_report_enter_and_exit_in_order() {
+    let mut e = engine(
+        "2d",
+        "",
+        r#"{ "id": 1, "name": "mover", "components": { "Transform2D": { "position": [0, 0] },
+              "Collider2D": { "shape": "rect", "size": [10, 10] },
+              "AnimationPlayer": { "clip": "slide", "clips": { "slide": { "duration": 1, "loop": false,
+                 "tracks": [{ "property": "position.x", "keys": [[0, 0], [1, 60]] }] } } } } },
+           { "id": 2, "name": "zone-b", "components": { "Transform2D": { "position": [40, 0] }, "Collider2D": { "shape": "circle", "radius": 5, "trigger": true } } },
+           { "id": 3, "name": "zone-a", "components": { "Transform2D": { "position": [20, 0] }, "Collider2D": { "shape": "rect", "size": [4, 4], "trigger": true } } },
+           { "id": 4, "name": "masked", "components": { "Transform2D": { "position": [20, 0] }, "Collider2D": { "shape": "rect", "size": [4, 4], "trigger": true, "layer": 2, "mask": 4 } } }"#,
+    );
+    let mut log = Vec::new();
+    for step in 1..=60 {
+        e.step(IDLE);
+        for ev in e.events() {
+            log.push((step, *ev));
+        }
+    }
+    let kinds: Vec<Event> = log.iter().map(|(_, ev)| *ev).collect();
+    assert_eq!(
+        kinds,
+        [
+            Event::TriggerEnter(Entity(1), Entity(3)),
+            Event::TriggerExit(Entity(1), Entity(3)),
+            Event::TriggerEnter(Entity(1), Entity(2)),
+            Event::TriggerExit(Entity(1), Entity(2)),
+        ],
+        "entity 4 is on a layer the mover's default mask accepts, but its own mask excludes layer 0: {log:?}"
+    );
+    assert!(log.windows(2).all(|w| w[0].0 < w[1].0));
+}
+
+#[test]
+fn raycasts_find_the_nearest_solid() {
+    let e = engine(
+        "3d",
+        "",
+        r#"{ "id": 1, "name": "floor", "components": { "Transform3D": {}, "Collider3D": { "shape": "box", "size": [10, 1, 10], "offset": [0, -0.5, 0] } } },
+           { "id": 2, "name": "crate", "components": { "Transform3D": { "position": [0, 0.5, 0] }, "Collider3D": { "shape": "box", "size": [1, 1, 1] } } },
+           { "id": 3, "name": "ball", "components": { "Transform3D": { "position": [3, 1, 0] }, "Collider3D": { "shape": "sphere", "radius": 0.5 } } },
+           { "id": 4, "name": "ghost", "components": { "Transform3D": { "position": [0, 2, 0] }, "Collider3D": { "shape": "sphere", "radius": 0.5, "trigger": true } } },
+           { "id": 5, "name": "far", "components": { "Transform3D": { "position": [-3, 1, 0] }, "Collider3D": { "shape": "box", "size": [1, 1, 1], "layer": 3 } } }"#,
+    );
+    let w = e.world();
+    let down = Vec3::new(0.0, -1.0, 0.0);
+    let hit = w
+        .raycast3d(Vec3::new(0.0, 5.0, 0.0), down, 100.0, RayFilter::default())
+        .unwrap();
+    assert_eq!(
+        hit.entity,
+        Entity(2),
+        "the trigger above the crate is skipped"
+    );
+    assert!(
+        close(hit.distance, 4.0) && hit.normal == Vec3::new(0.0, 1.0, 0.0),
+        "{hit:?}"
+    );
+    let with_triggers = RayFilter {
+        include_triggers: true,
+        ..RayFilter::default()
+    };
+    assert_eq!(
+        w.raycast3d(Vec3::new(0.0, 5.0, 0.0), down, 100.0, with_triggers)
+            .unwrap()
+            .entity,
+        Entity(4)
+    );
+    let ball = w
+        .raycast3d(Vec3::new(3.0, 5.0, 0.0), down, 100.0, RayFilter::default())
+        .unwrap();
+    assert!(
+        ball.entity == Entity(3) && close(ball.distance, 3.5) && close(ball.normal.y, 1.0),
+        "{ball:?}"
+    );
+    assert!(
+        w.raycast3d(Vec3::new(3.0, 5.0, 0.0), down, 3.0, RayFilter::default())
+            .is_none(),
+        "out of range"
+    );
+    let side = w
+        .raycast3d(
+            Vec3::new(-6.0, 1.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            100.0,
+            RayFilter::default(),
+        )
+        .unwrap();
+    assert!(
+        side.entity == Entity(5)
+            && close(side.distance, 2.5)
+            && side.normal == Vec3::new(-1.0, 0.0, 0.0),
+        "{side:?}"
+    );
+    let not_layer3 = RayFilter {
+        mask: !(1 << 3),
+        ..RayFilter::default()
+    };
+    assert_eq!(
+        w.raycast3d(
+            Vec3::new(-6.0, 1.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            100.0,
+            not_layer3
+        )
+        .unwrap()
+        .entity,
+        Entity(2)
+    );
+    let inside = w
+        .raycast3d(Vec3::new(0.0, 0.5, 0.0), down, 100.0, RayFilter::default())
+        .unwrap();
+    assert!(
+        inside.entity == Entity(2) && inside.distance == 0.0,
+        "rays starting inside hit at 0"
+    );
+
+    let e = engine(
+        "2d",
+        "",
+        r#"{ "id": 1, "name": "wall", "components": { "Transform2D": { "position": [50, 0] }, "Collider2D": { "shape": "rect", "size": [10, 100] } } },
+           { "id": 2, "name": "coin", "components": { "Transform2D": { "position": [20, 0] }, "Collider2D": { "shape": "circle", "radius": 4 } } }"#,
+    );
+    let hit = e
+        .world()
+        .raycast2d(Vec2::ZERO, Vec2::new(1.0, 0.0), 100.0, RayFilter::default())
+        .unwrap();
+    assert!(
+        hit.entity == Entity(2) && close(hit.distance, 16.0) && close(hit.normal.x, -1.0),
+        "{hit:?}"
+    );
+    let ignore = RayFilter {
+        ignore: Some(Entity(2)),
+        ..RayFilter::default()
+    };
+    let hit = e
+        .world()
+        .raycast2d(Vec2::ZERO, Vec2::new(1.0, 0.0), 100.0, ignore)
+        .unwrap();
+    assert!(
+        hit.entity == Entity(1) && close(hit.distance, 45.0),
+        "{hit:?}"
+    );
+}
+
+const PLATFORMER: &str = r#"
+    { "id": 1, "name": "player", "components": { "Transform2D": { "position": [50, 100] },
+       "Collider2D": { "shape": "rect", "size": [10, 20], "offset": [0, -10] },
+       "CharacterController2D": { "speed": 100, "acceleration": 100000, "jumpSpeed": 300, "gravity": 900, "maxFallSpeed": 400, "coyoteTime": 0.1 } } },
+    { "id": 2, "name": "ground", "components": { "Transform2D": { "position": [0, 100] }, "Collider2D": { "shape": "rect", "size": [200, 20], "offset": [100, 10] } } },
+    { "id": 3, "name": "wall", "components": { "Transform2D": { "position": [120, 60] }, "Collider2D": { "shape": "rect", "size": [20, 80] } } }"#;
+
+#[test]
+fn platformer_lands_stops_at_walls_and_jumps() {
+    let mut e = engine("2d", "", PLATFORMER);
+    e.step(IDLE);
+    let c = *e.world().controller2d.get(Entity(1)).unwrap();
+    assert!(c.grounded, "resting on the ground");
+    assert_eq!(
+        e.world().world_transform2d(Entity(1)).unwrap().position,
+        Vec2::new(50.0, 100.0)
+    );
+    for _ in 0..120 {
+        e.step(RIGHT);
+    }
+    let p = e.world().world_transform2d(Entity(1)).unwrap().position;
+    // The wall's left side is at 110; the player is 10 wide.
+    assert!(close(p.x, 105.0) && p.y == 100.0, "{p:?}");
+    // A full jump rises about jumpSpeed^2 / (2 gravity) = 50 px.
+    let mut peak = f32::MAX;
+    e.step(JUMP);
+    for _ in 0..60 {
+        e.step(JUMP);
+        peak = peak.min(e.world().world_transform2d(Entity(1)).unwrap().position.y);
+    }
+    assert!(
+        (47.0..53.0).contains(&(100.0 - peak)),
+        "full jump height {}",
+        100.0 - peak
+    );
+    // Releasing right away halves the take-off speed: a much lower hop.
+    for _ in 0..30 {
+        e.step(IDLE);
+    }
+    let mut short_peak = f32::MAX;
+    e.step(JUMP);
+    for _ in 0..60 {
+        e.step(IDLE);
+        short_peak = short_peak.min(e.world().world_transform2d(Entity(1)).unwrap().position.y);
+    }
+    assert!(
+        100.0 - short_peak < 20.0,
+        "short hop height {}",
+        100.0 - short_peak
+    );
+}
+
+#[test]
+fn coyote_time_allows_a_late_jump() {
+    let ledge = r#"
+        { "id": 1, "name": "player", "components": { "Transform2D": { "position": [95, 100] },
+           "Collider2D": { "shape": "rect", "size": [10, 20], "offset": [0, -10] },
+           "CharacterController2D": { "speed": 120, "acceleration": 100000, "jumpSpeed": 300, "gravity": 900, "coyoteTime": 0.1 } } },
+        { "id": 2, "name": "ground", "components": { "Transform2D": { "position": [0, 100] }, "Collider2D": { "shape": "rect", "size": [100, 20], "offset": [50, 10] } } }"#;
+    let run = |late: u32| {
+        let mut e = engine("2d", "", ledge);
+        e.step(IDLE);
+        let mut steps_off = 0;
+        while steps_off < late {
+            e.step(RIGHT);
+            if !e.world().controller2d.get(Entity(1)).unwrap().grounded {
+                steps_off += 1;
+            }
+        }
+        e.step(RawInput {
+            buttons: 1,
+            ..RIGHT
+        });
+        e.world().controller2d.get(Entity(1)).unwrap().velocity.y
+    };
+    assert!(
+        run(3) < -200.0,
+        "3 steps (0.05 s) after leaving the ledge still jumps"
+    );
+    assert!(
+        run(8) > 0.0,
+        "8 steps (0.13 s) is past the 0.1 s coyote time"
+    );
+}
+
+#[test]
+fn sprite_clips_and_keyframes_advance_with_the_clock() {
+    let mut e = engine(
+        "2d",
+        HERO,
+        r#"{ "id": 1, "name": "a", "components": { "Transform2D": { "position": [10, 10] }, "SpriteRenderer": { "atlas": "hero" },
+              "SpriteAnimator": { "clip": "walk", "clips": { "walk": { "frames": [3, 2, 1], "fps": 10, "loop": false } } },
+              "AnimationPlayer": { "clip": "grow", "clips": { "grow": { "duration": 1, "tracks": [{ "property": "scale", "keys": [[0, 1], [1, 3]] }] } } } } }"#,
+    );
+    assert_eq!(
+        e.world().sprite.get(Entity(1)).unwrap().frame,
+        3,
+        "first frame at load"
+    );
+    let mut frames = Vec::new();
+    for _ in 0..30 {
+        e.step(IDLE);
+        frames.push(e.world().sprite.get(Entity(1)).unwrap().frame);
+    }
+    // 10 fps at 60 Hz: six steps per frame, then the clip holds its last frame.
+    assert_eq!(&frames[..5], &[3, 3, 3, 3, 3]);
+    assert_eq!(frames[6], 2);
+    assert_eq!(frames[12], 1);
+    assert_eq!(frames[29], 1);
+    assert!(e.world().sprite_animator.get(Entity(1)).unwrap().finished);
+    let s = e.world().world_transform2d(Entity(1)).unwrap().scale;
+    assert!(close(s.x, 2.0), "half-way through the grow clip: {s:?}");
+    assert_eq!(
+        e.world().transform2d.get(Entity(1)).unwrap().scale,
+        Vec2::ONE,
+        "authored transform untouched"
+    );
+}
+
+#[test]
+fn camera_follows_within_bounds() {
+    let mut e = engine(
+        "2d",
+        "",
+        r#"{ "id": 1, "name": "cam", "components": { "Transform2D": {}, "Camera2D": { "follow": 2, "bounds": [0, 0, 1000, 224] } } },
+           { "id": 2, "name": "target", "components": { "Transform2D": { "position": [30, 100] },
+              "AnimationPlayer": { "clip": "go", "clips": { "go": { "duration": 1, "loop": false, "tracks": [{ "property": "position.x", "keys": [[0, 0], [1, 2000]] }] } } } } }"#,
+    );
+    let v = e.world().view2d().unwrap();
+    assert_eq!(
+        v.centre,
+        Vec2::new(160.0, 112.0),
+        "clamped to the left and vertically"
+    );
+    for _ in 0..30 {
+        e.step(IDLE);
+    }
+    let v = e.world().view2d().unwrap();
+    assert_eq!(v.centre.x, 840.0, "clamped to the right edge (1000 - 160)");
+}
+
+#[test]
+fn packets_interpolate_between_steps() {
+    let mut e = engine(
+        "2d",
+        HERO,
+        r#"{ "id": 1, "name": "a", "components": { "Transform2D": { "position": [0, 0] }, "SpriteRenderer": { "atlas": "hero" },
+              "AnimationPlayer": { "clip": "go", "clips": { "go": { "duration": 10, "tracks": [{ "property": "position.x", "keys": [[0, 0], [10, 600]] }] } } } } },
+           { "id": 2, "name": "hud", "components": { "Transform2D": { "position": [5, 5] }, "SpriteRenderer": { "atlas": "hero", "space": "screen" } } }"#,
+    );
+    e.step(IDLE);
+    let x_at = |e: &mut Engine, alpha: f32| {
+        let p = e.build_packet(alpha).unwrap().to_vec();
+        assert_eq!(&p[0..4], b"R32F");
+        assert_eq!(
+            u32::from_le_bytes(p[16..20].try_into().unwrap()),
+            2,
+            "world pass and HUD pass"
+        );
+        // First pass payload: 32-byte sprites header, then the first record; x is at +12.
+        let offset = u32::from_le_bytes(p[56..60].try_into().unwrap()) as usize;
+        f32::from_le_bytes(p[offset + 32 + 12..offset + 32 + 16].try_into().unwrap())
+    };
+    assert!(
+        close(x_at(&mut e, 0.0), 0.0),
+        "alpha 0 shows the previous step"
+    );
+    assert!(close(x_at(&mut e, 0.5), 0.5));
+    assert!(
+        close(x_at(&mut e, 1.0), 1.0),
+        "alpha 1 shows the current step (60 px/s at 60 Hz)"
+    );
+    let before = e.state_hash();
+    let _ = e.build_packet(0.25);
+    assert_eq!(
+        before,
+        e.state_hash(),
+        "building packets never changes the simulation"
+    );
+}
+
+#[test]
+fn example_packets_build_for_every_kind() {
+    for name in [
+        "empty-2d",
+        "empty-3d",
+        "empty-hybrid",
+        "coin-run",
+        "gem-garden",
+    ] {
+        let path = format!(
+            "{}/../../../examples/{name}/project.json",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let p = project::load(&std::fs::read(path).unwrap()).unwrap();
+        let kind = p.kind;
+        let mut e = Engine::new(p, Box::new(NoRules));
+        e.step(IDLE);
+        let packet = e.build_packet(1.0).unwrap();
+        let passes = u32::from_le_bytes(packet[16..20].try_into().unwrap());
+        let expected = match (name, kind) {
+            ("coin-run" | "gem-garden", _) => 2,
+            (_, project::ProjectKind::Hybrid) => 2,
+            _ => 1,
+        };
+        assert_eq!(passes, expected, "{name}");
+    }
+}

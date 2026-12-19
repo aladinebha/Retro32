@@ -1,0 +1,138 @@
+//! Loader parity: the Rust loader must accept every example project and
+//! reject every invalid fixture, each for its own defect. The TypeScript
+//! validator (`tools/src/validate-projects.ts`) checks the same files against
+//! the JSON Schema and its semantic rules.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use retro32_engine::project;
+use std::path::{Path, PathBuf};
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
+}
+
+/// Expected Rust error (substring of `path: message`) per fixture.
+const EXPECTED: &[(&str, &str)] = &[
+    (
+        "atlas-without-grid.json",
+        "/assets/0: must have required property 'grid'",
+    ),
+    ("bad-key-times.json", "key times must increase"),
+    ("bad-project-id.json", "/id: must match pattern"),
+    (
+        "both-transforms.json",
+        "must NOT have both Transform2D and Transform3D",
+    ),
+    (
+        "circle-with-size.json",
+        "/Collider2D/size: a circle has no size",
+    ),
+    (
+        "controller-without-collider.json",
+        "CharacterController2D needs a non-trigger rect Collider2D",
+    ),
+    ("duplicate-entity-id.json", "entity id 1 is duplicated"),
+    ("fog-order.json", "fogFar must be greater than fogNear"),
+    (
+        "follow-missing-target.json",
+        "Camera2D.follow needs an entity with Transform2D",
+    ),
+    (
+        "frame-out-of-range.json",
+        "/SpriteRenderer/frame: must be between 0 and 3",
+    ),
+    ("future-version.json", "/schemaVersion: must be 1"),
+    (
+        "grid-too-large.json",
+        "grid extends beyond 4096x4096 pixels",
+    ),
+    (
+        "huge-number.json",
+        "/Transform2D/position/0: must fit a 32-bit float",
+    ),
+    ("missing-clip.json", "clip \"run\" does not exist"),
+    (
+        "missing-engine-version.json",
+        "must have required property 'engineVersion'",
+    ),
+    ("missing-parent.json", "has missing parent 9"),
+    (
+        "missing-render2d.json",
+        "/settings: must have required property 'render2d'",
+    ),
+    ("parent-cycle.json", "is part of a parent cycle"),
+    (
+        "parent-transform-mismatch.json",
+        "must use the same transform kind",
+    ),
+    (
+        "sprite-without-transform.json",
+        "SpriteRenderer needs Transform2D",
+    ),
+    ("unknown-asset.json", "asset \"missing\" does not exist"),
+    (
+        "unknown-component.json",
+        "components: unknown property \"Teleporter\"",
+    ),
+    (
+        "unknown-start-scene.json",
+        "entryScene \"other\" does not exist",
+    ),
+    ("wrong-asset-kind.json", "asset \"hero\" is not a mesh"),
+    ("zero-quaternion.json", "must be a non-zero quaternion"),
+];
+
+fn json_files(dir: &Path) -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .collect();
+    v.sort();
+    v
+}
+
+#[test]
+fn examples_load() {
+    let mut n = 0;
+    for dir in std::fs::read_dir(root().join("examples")).unwrap() {
+        let path = dir.unwrap().path().join("project.json");
+        let bytes = std::fs::read(&path).unwrap();
+        if let Err(e) = project::load(&bytes) {
+            panic!("{} rejected: {e}", path.display());
+        }
+        n += 1;
+    }
+    assert!(n >= 5, "found {n} examples");
+}
+
+#[test]
+fn fixtures_are_rejected_for_their_own_defect() {
+    let files = json_files(&root().join("tests/fixtures/invalid-projects"));
+    assert_eq!(
+        files.len(),
+        EXPECTED.len(),
+        "every fixture needs an expected Rust error"
+    );
+    for path in files {
+        let name = path.file_name().unwrap().to_str().unwrap();
+        let (_, want) = EXPECTED
+            .iter()
+            .find(|(f, _)| *f == name)
+            .unwrap_or_else(|| panic!("{name} has no expected error"));
+        let bytes = std::fs::read(&path).unwrap();
+        match project::load(&bytes) {
+            Ok(_) => panic!("{name} was accepted"),
+            Err(e) => assert!(
+                e.to_string().contains(want),
+                "{name}: expected \"{want}\", got \"{e}\""
+            ),
+        }
+    }
+}
+
+#[test]
+fn loader_reports_json_syntax_errors_with_offsets() {
+    let e = project::load(b"{\"schemaVersion\": 1,,}").unwrap_err();
+    assert!(e.to_string().starts_with("invalid JSON at byte 20"), "{e}");
+}

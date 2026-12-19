@@ -1,0 +1,652 @@
+//! The world: live entities, their components and the per-scene state the
+//! fixed-step simulation works on.
+//!
+//! A world is built from one `SceneDef` at a time. Systems (controllers,
+//! collision, animation, cameras) live in their own modules as further
+//! `impl World` blocks; `Engine` runs them in a fixed order every step.
+//!
+//! Hierarchy: an entity may have a parent with the same transform kind. World
+//! transforms are recomputed parents-first (depth order, then ID). Composition
+//! is translation, rotation and scale applied separately (no shear): a
+//! child's world position is the parent's position plus the child's position
+//! scaled and rotated by the parent.
+
+use crate::components::*;
+use crate::ecs::{Entity, Store};
+use crate::input::{InputState, mask};
+use crate::math::{Quat, Vec2, Vec3};
+use crate::project::{Environment, Project, StartTime};
+use crate::rng::{Pcg32, WORLD_STREAM};
+use alloc::string::String;
+use alloc::vec;
+use alloc::vec::Vec;
+
+/// Interned tag name, valid for the current scene.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Tag(pub u32);
+
+/// Something that happened during a step, delivered to game rules.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Event {
+    /// Two colliders started overlapping (at least one is a trigger). `a < b`.
+    TriggerEnter(Entity, Entity),
+    /// Two colliders stopped overlapping. Not sent when an entity is despawned.
+    TriggerExit(Entity, Entity),
+}
+
+impl Event {
+    /// The other entity, if `e` takes part in this event.
+    pub fn other(&self, e: Entity) -> Option<Entity> {
+        let (a, b) = match *self {
+            Event::TriggerEnter(a, b) | Event::TriggerExit(a, b) => (a, b),
+        };
+        if a == e {
+            Some(b)
+        } else if b == e {
+            Some(a)
+        } else {
+            None
+        }
+    }
+    pub fn is_enter(&self) -> bool {
+        matches!(self, Event::TriggerEnter(..))
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SceneRequest {
+    Load(usize),
+    Reload,
+}
+
+/// What the active 2D camera shows: the world point at the view centre.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct View2D {
+    pub centre: Vec2,
+    pub zoom: f32,
+    pub rotation: f32,
+}
+
+/// Where the active 3D camera is and what it looks at.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct View3D {
+    pub eye: Vec3,
+    pub target: Vec3,
+    pub fov_y: f32,
+    pub near: f32,
+    pub far: f32,
+}
+
+pub struct World {
+    /// Fixed steps since the world was created (not reset by scene loads).
+    pub tick: u64,
+    /// Seconds per fixed step.
+    pub dt: f32,
+    pub rng: Pcg32,
+    pub input: InputState,
+    pub(crate) button_mask: u32,
+    pub(crate) jump_button: u32,
+    pub(crate) scene: usize,
+    pub environment: Environment,
+    pub(crate) entities: Vec<Entity>,
+    pub(crate) next_id: u32,
+    pub(crate) names: Store<String>,
+    pub(crate) parents: Store<Entity>,
+    pub(crate) tags: Store<Vec<Tag>>,
+    pub(crate) tag_names: Vec<String>,
+    order: Vec<Entity>,
+    order_dirty: bool,
+
+    pub transform2d: Store<Transform2D>,
+    pub transform3d: Store<Transform3D>,
+    pub sprite: Store<SpriteRenderer>,
+    pub sprite_animator: Store<SpriteAnimator>,
+    pub camera2d: Store<Camera2D>,
+    pub collider2d: Store<Collider2D>,
+    pub controller2d: Store<CharacterController2D>,
+    pub mesh: Store<MeshRenderer>,
+    pub camera3d: Store<Camera3D>,
+    pub light: Store<Light>,
+    pub collider3d: Store<Collider3D>,
+    pub controller3d: Store<CharacterController3D>,
+    pub animation: Store<AnimationPlayer>,
+
+    pub(crate) anim_offsets: Store<AnimOffsets>,
+    pub(crate) world2d: Store<Transform2D>,
+    pub(crate) prev2d: Store<Transform2D>,
+    pub(crate) world3d: Store<Transform3D>,
+    pub(crate) prev3d: Store<Transform3D>,
+    /// Entities drawn at their current transform this step, without interpolation.
+    pub(crate) no_interp: Vec<Entity>,
+    /// Overlapping collider pairs (at least one trigger), sorted.
+    pub(crate) pairs: Vec<(Entity, Entity)>,
+    pub(crate) view2d: Option<View2D>,
+    pub(crate) prev_view2d: Option<View2D>,
+    pub(crate) view3d: Option<View3D>,
+    pub(crate) prev_view3d: Option<View3D>,
+    request: Option<SceneRequest>,
+}
+
+impl World {
+    /// An empty world for `project`. Call [`World::load_scene`] next.
+    pub fn new(project: &Project) -> World {
+        let button_mask = match project.actions.iter().filter(|a| !a.axis).count() {
+            32.. => u32::MAX,
+            n => (1u32 << n) - 1,
+        };
+        World {
+            tick: 0,
+            dt: 1.0 / project.simulation.fixed_step_hz as f32,
+            rng: Pcg32::new(u64::from(project.simulation.seed), WORLD_STREAM),
+            input: InputState::default(),
+            button_mask,
+            jump_button: mask(project.button_bit("jump")),
+            scene: project.entry_scene,
+            environment: Environment::default(),
+            entities: Vec::new(),
+            next_id: 1,
+            names: Store::default(),
+            parents: Store::default(),
+            tags: Store::default(),
+            tag_names: Vec::new(),
+            order: Vec::new(),
+            order_dirty: false,
+            transform2d: Store::default(),
+            transform3d: Store::default(),
+            sprite: Store::default(),
+            sprite_animator: Store::default(),
+            camera2d: Store::default(),
+            collider2d: Store::default(),
+            controller2d: Store::default(),
+            mesh: Store::default(),
+            camera3d: Store::default(),
+            light: Store::default(),
+            collider3d: Store::default(),
+            controller3d: Store::default(),
+            animation: Store::default(),
+            anim_offsets: Store::default(),
+            world2d: Store::default(),
+            prev2d: Store::default(),
+            world3d: Store::default(),
+            prev3d: Store::default(),
+            no_interp: Vec::new(),
+            pairs: Vec::new(),
+            view2d: None,
+            prev_view2d: None,
+            view3d: None,
+            prev_view3d: None,
+            request: None,
+        }
+    }
+
+    /// Replaces the world's contents with scene `index` of `project`. The
+    /// tick, the random generator and the input latch carry over.
+    pub fn load_scene(&mut self, project: &Project, index: usize) {
+        self.clear();
+        let Some(scene) = project.scenes.get(index) else {
+            return;
+        };
+        self.scene = index;
+        self.environment = scene.environment;
+        // Scene entities may be listed in any order; work in ID order so
+        // random start times do not depend on file order.
+        let mut defs: Vec<&crate::project::EntityDef> = scene.entities.iter().collect();
+        defs.sort_by_key(|d| d.id);
+        for def in defs {
+            let e = Entity(def.id);
+            let c = &def.components;
+            self.entities.push(e);
+            self.names.insert(e, def.name.clone());
+            if let Some(p) = def.parent {
+                self.parents.insert(e, Entity(p));
+            }
+            if !c.tags.is_empty() {
+                let tags = c.tags.iter().map(|t| self.intern(t)).collect();
+                self.tags.insert(e, tags);
+            }
+            if let Some(t) = c.transform2d {
+                self.transform2d.insert(e, t);
+            }
+            if let Some(t) = c.transform3d {
+                self.transform3d.insert(e, t);
+            }
+            if let Some(s) = &c.sprite {
+                let mut s = s.clone();
+                if let Some(a) = &c.sprite_animator {
+                    if let Some(f) = a.clips.get(a.clip).and_then(|clip| clip.frames.first()) {
+                        s.frame = *f;
+                    }
+                    self.sprite_animator.insert(e, a.clone());
+                }
+                self.sprite.insert(e, s);
+            }
+            if let Some(v) = c.camera2d {
+                self.camera2d.insert(e, v);
+            }
+            if let Some(v) = c.collider2d {
+                self.collider2d.insert(e, v);
+            }
+            if let Some(v) = c.controller2d {
+                self.controller2d.insert(e, v);
+            }
+            if let Some(v) = &c.mesh {
+                self.mesh.insert(e, v.clone());
+            }
+            if let Some(v) = c.camera3d {
+                self.camera3d.insert(e, v);
+            }
+            if let Some(v) = c.light {
+                self.light.insert(e, v);
+            }
+            if let Some(v) = c.collider3d {
+                self.collider3d.insert(e, v);
+            }
+            if let Some(v) = c.controller3d {
+                self.controller3d.insert(e, v);
+            }
+            if let Some((player, start)) = &c.animation {
+                let mut player = player.clone();
+                let duration = player
+                    .clips
+                    .get(player.clip)
+                    .map_or(0.0, |clip| clip.duration);
+                player.time = match *start {
+                    StartTime::At(t) => t,
+                    StartTime::Random => self.rng.next_f32() * duration,
+                };
+                self.animation.insert(e, player);
+                self.anim_offsets.insert(e, AnimOffsets::default());
+            }
+        }
+        self.next_id = self.entities.last().map_or(1, |e| e.0.saturating_add(1));
+        self.order_dirty = true;
+        self.sample_animations();
+        self.update_world_transforms();
+        self.update_cameras(project);
+        self.prev2d.clone_from(&self.world2d);
+        self.prev3d.clone_from(&self.world3d);
+        self.prev_view2d = self.view2d;
+        self.prev_view3d = self.view3d;
+    }
+
+    fn clear(&mut self) {
+        self.entities.clear();
+        self.names.clear();
+        self.parents.clear();
+        self.tags.clear();
+        self.tag_names.clear();
+        self.order.clear();
+        self.transform2d.clear();
+        self.transform3d.clear();
+        self.sprite.clear();
+        self.sprite_animator.clear();
+        self.camera2d.clear();
+        self.collider2d.clear();
+        self.controller2d.clear();
+        self.mesh.clear();
+        self.camera3d.clear();
+        self.light.clear();
+        self.collider3d.clear();
+        self.controller3d.clear();
+        self.animation.clear();
+        self.anim_offsets.clear();
+        self.world2d.clear();
+        self.prev2d.clear();
+        self.world3d.clear();
+        self.prev3d.clear();
+        self.no_interp.clear();
+        self.pairs.clear();
+        self.view2d = None;
+        self.prev_view2d = None;
+        self.view3d = None;
+        self.prev_view3d = None;
+        self.request = None;
+    }
+
+    fn intern(&mut self, name: &str) -> Tag {
+        let i = match self.tag_names.iter().position(|t| t == name) {
+            Some(i) => i,
+            None => {
+                self.tag_names.push(String::from(name));
+                self.tag_names.len() - 1
+            }
+        };
+        Tag(u32::try_from(i).unwrap_or(u32::MAX))
+    }
+
+    // -- Queries ---------------------------------------------------------
+
+    /// Index of the current scene in the project.
+    pub fn scene(&self) -> usize {
+        self.scene
+    }
+
+    /// Live entities in ascending ID order.
+    pub fn entities(&self) -> &[Entity] {
+        &self.entities
+    }
+
+    pub fn is_alive(&self, e: Entity) -> bool {
+        self.entities.binary_search(&e).is_ok()
+    }
+
+    /// First live entity (lowest ID) with this name.
+    pub fn find(&self, name: &str) -> Option<Entity> {
+        self.names
+            .iter()
+            .find(|(_, n)| n.as_str() == name)
+            .map(|(e, _)| e)
+    }
+
+    pub fn name(&self, e: Entity) -> Option<&str> {
+        self.names.get(e).map(String::as_str)
+    }
+
+    pub fn parent(&self, e: Entity) -> Option<Entity> {
+        self.parents.get(e).copied()
+    }
+
+    /// The tag's handle, if any entity in this scene was ever given it.
+    pub fn tag(&self, name: &str) -> Option<Tag> {
+        self.tag_names
+            .iter()
+            .position(|t| t == name)
+            .and_then(|i| u32::try_from(i).ok())
+            .map(Tag)
+    }
+
+    pub fn has_tag(&self, e: Entity, tag: Tag) -> bool {
+        self.tags.get(e).is_some_and(|t| t.contains(&tag))
+    }
+
+    /// Live entities with `tag`, in ascending ID order.
+    pub fn with_tag(&self, tag: Tag) -> Vec<Entity> {
+        self.tags
+            .iter()
+            .filter(|(_, t)| t.contains(&tag))
+            .map(|(e, _)| e)
+            .collect()
+    }
+
+    /// World-space transform as of the last transform update.
+    pub fn world_transform2d(&self, e: Entity) -> Option<Transform2D> {
+        self.world2d.get(e).copied()
+    }
+
+    pub fn world_transform3d(&self, e: Entity) -> Option<Transform3D> {
+        self.world3d.get(e).copied()
+    }
+
+    /// The active 2D camera's view after the last step.
+    pub fn view2d(&self) -> Option<View2D> {
+        self.view2d
+    }
+
+    pub fn view3d(&self) -> Option<View3D> {
+        self.view3d
+    }
+
+    /// Simulated seconds since the world was created.
+    pub fn time(&self) -> f64 {
+        self.tick as f64 * f64::from(self.dt)
+    }
+
+    // -- Commands --------------------------------------------------------
+
+    /// Creates an entity with a fresh ID (above every ID used so far) and no
+    /// components. Insert components into the public stores afterwards.
+    pub fn spawn(&mut self, name: &str) -> Option<Entity> {
+        let id = self.next_id;
+        self.next_id = id.checked_add(1)?;
+        let e = Entity(id);
+        self.entities.push(e);
+        self.names.insert(e, String::from(name));
+        self.order_dirty = true;
+        Some(e)
+    }
+
+    /// Removes `e` and all its descendants. Their IDs are not reused.
+    pub fn despawn(&mut self, e: Entity) {
+        let mut doomed = vec![e];
+        let mut i = 0;
+        while i < doomed.len() {
+            let p = doomed[i];
+            for (child, parent) in self.parents.iter() {
+                if *parent == p && !doomed.contains(&child) {
+                    doomed.push(child);
+                }
+            }
+            i += 1;
+        }
+        for d in doomed {
+            self.remove_entity(d);
+        }
+    }
+
+    fn remove_entity(&mut self, e: Entity) {
+        let Ok(i) = self.entities.binary_search(&e) else {
+            return;
+        };
+        self.entities.remove(i);
+        self.names.remove(e);
+        self.parents.remove(e);
+        self.tags.remove(e);
+        self.transform2d.remove(e);
+        self.transform3d.remove(e);
+        self.sprite.remove(e);
+        self.sprite_animator.remove(e);
+        self.camera2d.remove(e);
+        self.collider2d.remove(e);
+        self.controller2d.remove(e);
+        self.mesh.remove(e);
+        self.camera3d.remove(e);
+        self.light.remove(e);
+        self.collider3d.remove(e);
+        self.controller3d.remove(e);
+        self.animation.remove(e);
+        self.anim_offsets.remove(e);
+        self.world2d.remove(e);
+        self.prev2d.remove(e);
+        self.world3d.remove(e);
+        self.prev3d.remove(e);
+        self.no_interp.retain(|x| *x != e);
+        self.pairs.retain(|(a, b)| *a != e && *b != e);
+        self.order_dirty = true;
+    }
+
+    fn descendants_and_self(&self, e: Entity) -> Vec<Entity> {
+        let mut out = vec![e];
+        let mut i = 0;
+        while i < out.len() {
+            let p = out[i];
+            for (child, parent) in self.parents.iter() {
+                if *parent == p && !out.contains(&child) {
+                    out.push(child);
+                }
+            }
+            i += 1;
+        }
+        out
+    }
+
+    /// Moves a 2D entity without interpolating the jump on screen.
+    pub fn teleport2d(&mut self, e: Entity, position: Vec2) {
+        if let Some(t) = self.transform2d.get_mut(e) {
+            t.position = position;
+        }
+        self.skip_interpolation(e);
+    }
+
+    /// Moves a 3D entity without interpolating the jump on screen.
+    pub fn teleport3d(&mut self, e: Entity, position: Vec3) {
+        if let Some(t) = self.transform3d.get_mut(e) {
+            t.position = position;
+        }
+        self.skip_interpolation(e);
+    }
+
+    /// Draws `e` and its descendants at their current transforms until the next step.
+    pub fn skip_interpolation(&mut self, e: Entity) {
+        for d in self.descendants_and_self(e) {
+            if !self.no_interp.contains(&d) {
+                self.no_interp.push(d);
+            }
+        }
+    }
+
+    /// Switches `e`'s sprite animation to clip `name`, restarting it only if
+    /// it is a different clip. Returns false if there is no such clip.
+    pub fn play_sprite_clip(&mut self, e: Entity, name: &str) -> bool {
+        let Some(a) = self.sprite_animator.get_mut(e) else {
+            return false;
+        };
+        let Some(i) = a.clips.iter().position(|c| c.name == name) else {
+            return false;
+        };
+        if i != a.clip || a.finished {
+            a.clip = i;
+            a.time = 0.0;
+            a.finished = false;
+            a.playing = true;
+            let frame = a.clips[i].frames.first().copied();
+            if let (Some(f), Some(s)) = (frame, self.sprite.get_mut(e)) {
+                s.frame = f;
+            }
+        }
+        true
+    }
+
+    /// Starts keyframe clip `name` on `e` from the beginning. Returns false if
+    /// there is no such clip.
+    pub fn play_animation(&mut self, e: Entity, name: &str) -> bool {
+        let Some(p) = self.animation.get_mut(e) else {
+            return false;
+        };
+        let Some(i) = p.clips.iter().position(|c| c.name == name) else {
+            return false;
+        };
+        p.clip = i;
+        p.time = 0.0;
+        p.finished = false;
+        p.playing = true;
+        true
+    }
+
+    /// Asks the engine to load another scene after this step.
+    pub fn request_scene(&mut self, index: usize) {
+        self.request = Some(SceneRequest::Load(index));
+    }
+
+    /// Asks the engine to reload the current scene after this step.
+    pub fn request_reload(&mut self) {
+        self.request = Some(SceneRequest::Reload);
+    }
+
+    pub(crate) fn take_request(&mut self) -> Option<SceneRequest> {
+        self.request.take()
+    }
+
+    // -- Step plumbing ---------------------------------------------------
+
+    /// Start of a fixed step: remember last step's transforms for
+    /// interpolation and latch the new input snapshot.
+    pub(crate) fn begin_step(&mut self, raw: crate::input::RawInput) {
+        self.prev2d.clone_from(&self.world2d);
+        self.prev3d.clone_from(&self.world3d);
+        self.prev_view2d = self.view2d;
+        self.prev_view3d = self.view3d;
+        self.no_interp.clear();
+        self.input.latch(raw, self.button_mask);
+    }
+
+    fn rebuild_order(&mut self) {
+        let limit = self.entities.len();
+        let mut keyed: Vec<(usize, Entity)> = self
+            .entities
+            .iter()
+            .map(|&e| {
+                let mut depth = 0;
+                let mut cur = e;
+                while let Some(p) = self.parents.get(cur) {
+                    depth += 1;
+                    cur = *p;
+                    if depth > limit {
+                        break;
+                    }
+                }
+                (depth, e)
+            })
+            .collect();
+        keyed.sort_unstable();
+        self.order = keyed.into_iter().map(|(_, e)| e).collect();
+        self.order_dirty = false;
+    }
+
+    /// Recomputes world transforms from local transforms, animation offsets
+    /// and the hierarchy.
+    pub(crate) fn update_world_transforms(&mut self) {
+        if self.order_dirty {
+            self.rebuild_order();
+        }
+        for i in 0..self.order.len() {
+            let e = self.order[i];
+            let parent = self.parents.get(e).copied();
+            let offsets = self.anim_offsets.get(e).copied();
+            if let Some(local) = self.transform2d.get(e) {
+                let mut t = *local;
+                if let Some(o) = offsets {
+                    t.position = t.position + Vec2::new(o.position.x, o.position.y);
+                    t.rotation += o.rotation;
+                    t.scale = t.scale.scale(o.scale);
+                }
+                let w = match parent.and_then(|p| self.world2d.get(p)) {
+                    Some(pw) => compose2d(pw, &t),
+                    None => t,
+                };
+                self.world2d.insert(e, w);
+            } else {
+                self.world2d.remove(e);
+            }
+            if let Some(local) = self.transform3d.get(e) {
+                let mut t = *local;
+                if let Some(o) = offsets {
+                    t.position = t.position + o.position;
+                    if o.yaw != 0.0 {
+                        t.rotation = (t.rotation * Quat::from_yaw(o.yaw)).normalize();
+                    }
+                    t.scale = t.scale.scale(o.scale);
+                }
+                let w = match parent.and_then(|p| self.world3d.get(p)) {
+                    Some(pw) => compose3d(pw, &t),
+                    None => t,
+                };
+                self.world3d.insert(e, w);
+            } else {
+                self.world3d.remove(e);
+            }
+        }
+    }
+}
+
+pub fn compose2d(parent: &Transform2D, local: &Transform2D) -> Transform2D {
+    Transform2D {
+        position: parent.position
+            + local
+                .position
+                .mul_elem(parent.scale)
+                .rotate(parent.rotation),
+        rotation: parent.rotation + local.rotation,
+        scale: parent.scale.mul_elem(local.scale),
+    }
+}
+
+pub fn compose3d(parent: &Transform3D, local: &Transform3D) -> Transform3D {
+    Transform3D {
+        position: parent.position
+            + parent
+                .rotation
+                .rotate(local.position.mul_elem(parent.scale)),
+        rotation: (parent.rotation * local.rotation).normalize(),
+        scale: parent.scale.mul_elem(local.scale),
+    }
+}

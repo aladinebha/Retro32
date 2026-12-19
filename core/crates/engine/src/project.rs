@@ -1,0 +1,1767 @@
+//! Project file loading: JSON text to validated definitions.
+//!
+//! The JSON Schema in `protocol/project-schema/project.schema.json` is the
+//! contract. This loader enforces the same rules at run time (types, ranges,
+//! required and unknown properties) plus the semantic checks a schema cannot
+//! express: unique IDs, existing references, parent cycles and component
+//! dependencies. Errors carry a JSON-pointer path, like Ajv's `instancePath`.
+
+use crate::components::*;
+use crate::json::{self, Value};
+use crate::math::{PI, Quat, Vec2, Vec3};
+use alloc::borrow::ToOwned;
+use alloc::format;
+use alloc::string::{String, ToString};
+use alloc::vec::Vec;
+use retro32_frame_packet::rgba;
+
+/// Largest project file accepted, in bytes.
+pub const MAX_PROJECT_BYTES: usize = 4 * 1024 * 1024;
+pub const MAX_SCENES: usize = 256;
+pub const MAX_ENTITIES_PER_SCENE: usize = 10_000;
+pub const MAX_ASSETS: usize = 1024;
+pub const MAX_BUTTON_ACTIONS: usize = 32;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LoadError {
+    pub path: String,
+    pub message: String,
+}
+
+impl core::fmt::Display for LoadError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        if self.path.is_empty() {
+            write!(f, "{}", self.message)
+        } else {
+            write!(f, "{}: {}", self.path, self.message)
+        }
+    }
+}
+
+type R<T> = Result<T, LoadError>;
+
+fn fail<T>(path: &str, message: impl Into<String>) -> R<T> {
+    Err(LoadError {
+        path: path.to_owned(),
+        message: message.into(),
+    })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProjectKind {
+    TwoD,
+    ThreeD,
+    Hybrid,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Simulation {
+    pub fixed_step_hz: u32,
+    pub seed: u32,
+    pub max_steps_per_frame: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Render2D {
+    pub width: u16,
+    pub height: u16,
+    /// [0, 0] = square pixels.
+    pub aspect: [u16; 2],
+    pub pixel_snap: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Style3D {
+    pub internal_width: u16,
+    pub internal_height: u16,
+    pub vertex_snap: f32,
+    pub affine: f32,
+    pub color_bits: u8,
+    /// 0 = none, 1 = Bayer 4x4.
+    pub dither: u8,
+    pub dither_strength: f32,
+    pub lighting: bool,
+    pub fog: bool,
+}
+
+impl Style3D {
+    /// Values match `renderer/src/renderer-3d/presets.ts`.
+    pub fn preset(name: &str) -> Option<Style3D> {
+        let base = Style3D {
+            internal_width: 320,
+            internal_height: 240,
+            vertex_snap: 1.0,
+            affine: 1.0,
+            color_bits: 5,
+            dither: 1,
+            dither_strength: 1.0,
+            lighting: true,
+            fog: true,
+        };
+        match name {
+            "authentic-3d-retro" => Some(base),
+            "clean-3d-retro" => Some(Style3D {
+                vertex_snap: 0.0,
+                affine: 0.0,
+                dither_strength: 0.5,
+                ..base
+            }),
+            "enhanced-3d-retro" => Some(Style3D {
+                internal_width: 640,
+                internal_height: 480,
+                vertex_snap: 0.0,
+                affine: 0.0,
+                color_bits: 0,
+                dither: 0,
+                dither_strength: 0.0,
+                ..base
+            }),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ActionDef {
+    pub name: String,
+    /// `move` and `look` are 2D axes; every other action is a button.
+    pub axis: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AssetKind {
+    Atlas,
+    Texture,
+    Mesh,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Grid {
+    pub cell: [u16; 2],
+    pub origin: [u16; 2],
+    pub columns: u16,
+    pub frames: u16,
+}
+
+impl Grid {
+    /// Source rectangle (x, y, w, h) of frame `index`.
+    pub fn frame_rect(&self, index: u32) -> [u16; 4] {
+        let i = index.min(u32::from(self.frames.saturating_sub(1)));
+        let cols = u32::from(self.columns.max(1));
+        let x = u32::from(self.origin[0]) + (i % cols) * u32::from(self.cell[0]);
+        let y = u32::from(self.origin[1]) + (i / cols) * u32::from(self.cell[1]);
+        [
+            u16::try_from(x).unwrap_or(u16::MAX),
+            u16::try_from(y).unwrap_or(u16::MAX),
+            self.cell[0],
+            self.cell[1],
+        ]
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct AssetDef {
+    pub id: String,
+    pub kind: AssetKind,
+    pub source: String,
+    pub grid: Option<Grid>,
+    pub repeat: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Environment {
+    pub clear_color: u32,
+    pub fog_color: u32,
+    pub fog_near: f32,
+    pub fog_far: f32,
+}
+
+impl Default for Environment {
+    fn default() -> Self {
+        Environment {
+            clear_color: rgba(0, 0, 0, 255),
+            fog_color: rgba(0, 0, 0, 255),
+            fog_near: 10.0,
+            fog_far: 40.0,
+        }
+    }
+}
+
+/// How an AnimationPlayer's clip starts: at a fixed time or at a time drawn
+/// from the world's seeded PRNG.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum StartTime {
+    At(f32),
+    Random,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ComponentDefs {
+    pub transform2d: Option<Transform2D>,
+    pub transform3d: Option<Transform3D>,
+    pub tags: Vec<String>,
+    pub sprite: Option<SpriteRenderer>,
+    pub sprite_animator: Option<SpriteAnimator>,
+    pub camera2d: Option<Camera2D>,
+    pub collider2d: Option<Collider2D>,
+    pub controller2d: Option<CharacterController2D>,
+    pub mesh: Option<MeshRenderer>,
+    pub camera3d: Option<Camera3D>,
+    pub light: Option<Light>,
+    pub collider3d: Option<Collider3D>,
+    pub controller3d: Option<CharacterController3D>,
+    pub animation: Option<(AnimationPlayer, StartTime)>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct EntityDef {
+    pub id: u32,
+    pub name: String,
+    pub parent: Option<u32>,
+    pub components: ComponentDefs,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SceneDef {
+    pub id: String,
+    pub name: String,
+    pub environment: Environment,
+    pub entities: Vec<EntityDef>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Project {
+    pub id: String,
+    pub name: String,
+    pub kind: ProjectKind,
+    pub simulation: Simulation,
+    pub render2d: Option<Render2D>,
+    pub render3d: Option<Style3D>,
+    pub actions: Vec<ActionDef>,
+    pub assets: Vec<AssetDef>,
+    pub scenes: Vec<SceneDef>,
+    pub entry_scene: usize,
+}
+
+impl Project {
+    pub fn asset_handle(&self, id: &str) -> Option<AssetHandle> {
+        self.assets
+            .iter()
+            .position(|a| a.id == id)
+            .and_then(|i| u32::try_from(i + 1).ok())
+    }
+    pub fn asset(&self, handle: AssetHandle) -> Option<&AssetDef> {
+        (handle as usize)
+            .checked_sub(1)
+            .and_then(|i| self.assets.get(i))
+    }
+    /// Bit index of a button action, in declaration order.
+    pub fn button_bit(&self, name: &str) -> Option<u32> {
+        self.actions
+            .iter()
+            .filter(|a| !a.axis)
+            .position(|a| a.name == name)
+            .and_then(|i| u32::try_from(i).ok())
+    }
+    pub fn scene_index(&self, id: &str) -> Option<usize> {
+        self.scenes.iter().position(|s| s.id == id)
+    }
+}
+
+pub fn load(bytes: &[u8]) -> R<Project> {
+    if bytes.len() > MAX_PROJECT_BYTES {
+        return fail(
+            "",
+            format!("project file is larger than {MAX_PROJECT_BYTES} bytes"),
+        );
+    }
+    let root = json::parse(bytes).map_err(|e| LoadError {
+        path: String::new(),
+        message: format!("invalid JSON at byte {}: {}", e.offset, e.message),
+    })?;
+    load_value(&root)
+}
+
+// -- Typed access helpers ----------------------------------------------------
+
+struct Obj<'a> {
+    path: String,
+    entries: &'a [(String, Value)],
+}
+
+impl<'a> Obj<'a> {
+    fn new(v: &'a Value, path: &str) -> R<Obj<'a>> {
+        match v {
+            Value::Object(entries) => Ok(Obj {
+                path: path.to_owned(),
+                entries,
+            }),
+            other => fail(path, format!("must be object, found {}", other.type_name())),
+        }
+    }
+    fn allow(&self, keys: &[&str]) -> R<()> {
+        for (k, _) in self.entries {
+            if !keys.contains(&k.as_str()) {
+                return fail(&self.path, format!("unknown property \"{k}\""));
+            }
+        }
+        Ok(())
+    }
+    fn get(&self, key: &str) -> Option<&'a Value> {
+        self.entries.iter().find(|(k, _)| k == key).map(|(_, v)| v)
+    }
+    fn req(&self, key: &str) -> R<&'a Value> {
+        match self.get(key) {
+            Some(v) => Ok(v),
+            None => fail(&self.path, format!("must have required property '{key}'")),
+        }
+    }
+    fn at(&self, key: &str) -> String {
+        format!("{}/{}", self.path, key)
+    }
+}
+
+fn number(v: &Value, path: &str) -> R<f64> {
+    match v {
+        Value::Number(n) => Ok(*n),
+        other => fail(path, format!("must be number, found {}", other.type_name())),
+    }
+}
+
+fn float(v: &Value, path: &str, lo: f32, hi: f32) -> R<f32> {
+    let n = number(v, path)?;
+    let f = n as f32;
+    if !f.is_finite() {
+        return fail(path, "must fit a 32-bit float");
+    }
+    if f < lo || f > hi {
+        return fail(path, format!("must be between {lo} and {hi}"));
+    }
+    Ok(f)
+}
+
+fn int(v: &Value, path: &str, lo: i64, hi: i64) -> R<i64> {
+    let n = number(v, path)?;
+    if crate::math::floor64(n) != n {
+        return fail(path, "must be integer");
+    }
+    if n < lo as f64 || n > hi as f64 {
+        return fail(path, format!("must be between {lo} and {hi}"));
+    }
+    Ok(n as i64)
+}
+
+fn uint<T: TryFrom<i64>>(v: &Value, path: &str, lo: i64, hi: i64) -> R<T> {
+    let n = int(v, path, lo, hi)?;
+    match T::try_from(n) {
+        Ok(x) => Ok(x),
+        Err(_) => fail(path, "out of range"),
+    }
+}
+
+fn boolean(v: &Value, path: &str) -> R<bool> {
+    match v {
+        Value::Bool(b) => Ok(*b),
+        other => fail(
+            path,
+            format!("must be boolean, found {}", other.type_name()),
+        ),
+    }
+}
+
+fn string<'a>(v: &'a Value, path: &str, max_len: usize) -> R<&'a str> {
+    match v {
+        Value::String(s) if !s.is_empty() && s.chars().count() <= max_len => Ok(s),
+        Value::String(_) => fail(
+            path,
+            format!("must be a string of 1 to {max_len} characters"),
+        ),
+        other => fail(path, format!("must be string, found {}", other.type_name())),
+    }
+}
+
+fn array<'a>(v: &'a Value, path: &str) -> R<&'a [Value]> {
+    match v {
+        Value::Array(a) => Ok(a),
+        other => fail(path, format!("must be array, found {}", other.type_name())),
+    }
+}
+
+fn floats<const N: usize>(v: &Value, path: &str, lo: f32, hi: f32) -> R<[f32; N]> {
+    let a = array(v, path)?;
+    if a.len() != N {
+        return fail(path, format!("must have exactly {N} items"));
+    }
+    let mut out = [0.0; N];
+    for (i, item) in a.iter().enumerate() {
+        out[i] = float(item, &format!("{path}/{i}"), lo, hi)?;
+    }
+    Ok(out)
+}
+
+/// Largest finite f32; every number the engine stores must fit.
+const BIG: f32 = f32::MAX;
+
+fn vec2(v: &Value, path: &str) -> R<Vec2> {
+    let [x, y] = floats::<2>(v, path, -BIG, BIG)?;
+    Ok(Vec2::new(x, y))
+}
+
+fn vec3(v: &Value, path: &str) -> R<Vec3> {
+    let [x, y, z] = floats::<3>(v, path, -BIG, BIG)?;
+    Ok(Vec3::new(x, y, z))
+}
+
+fn color(v: &Value, path: &str) -> R<u32> {
+    let s = match v {
+        Value::String(s) => s.as_str(),
+        other => {
+            return fail(
+                path,
+                format!("must be a colour string, found {}", other.type_name()),
+            );
+        }
+    };
+    let hex = s.strip_prefix('#').unwrap_or("");
+    if (hex.len() != 6 && hex.len() != 8) || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return fail(path, "must be a colour like \"#rrggbb\" or \"#rrggbbaa\"");
+    }
+    let byte = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).unwrap_or(0);
+    let a = if hex.len() == 8 { byte(6) } else { 255 };
+    Ok(rgba(byte(0), byte(2), byte(4), a))
+}
+
+fn id_pattern(s: &str, extra: &[u8]) -> bool {
+    let b = s.as_bytes();
+    !b.is_empty()
+        && b.len() <= 64
+        && (b[0].is_ascii_lowercase() || b[0].is_ascii_digit())
+        && b.iter()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || extra.contains(c))
+}
+
+fn name_id<'a>(v: &'a Value, path: &str, extra: &[u8]) -> R<&'a str> {
+    let s = string(v, path, 64)?;
+    if !id_pattern(s, extra) {
+        return fail(path, "must match pattern \"^[a-z0-9][a-z0-9_-]{0,63}$\"");
+    }
+    Ok(s)
+}
+
+// -- Project -----------------------------------------------------------------
+
+fn load_value(root: &Value) -> R<Project> {
+    let o = Obj::new(root, "")?;
+    o.allow(&[
+        "schemaVersion",
+        "engineVersion",
+        "id",
+        "name",
+        "kind",
+        "settings",
+        "assets",
+        "scenes",
+        "entryScene",
+    ])?;
+    let version = int(
+        o.req("schemaVersion")?,
+        "/schemaVersion",
+        i64::MIN,
+        i64::MAX,
+    )?;
+    if version != 1 {
+        return fail(
+            "/schemaVersion",
+            format!("must be 1 (this engine reads schema version 1, found {version})"),
+        );
+    }
+    let engine_version = string(o.req("engineVersion")?, "/engineVersion", 64)?;
+    if !is_semver(engine_version) {
+        return fail(
+            "/engineVersion",
+            "must be a semantic version such as \"0.1.0\"",
+        );
+    }
+    let id = string(o.req("id")?, "/id", 64)?;
+    let id_ok = id.len() >= 3 && id_pattern(id, b"-");
+    if !id_ok {
+        return fail("/id", "must match pattern \"^[a-z0-9][a-z0-9-]{2,63}$\"");
+    }
+    let name = string(o.req("name")?, "/name", 128)?.to_string();
+    let kind = match string(o.req("kind")?, "/kind", 16)? {
+        "2d" => ProjectKind::TwoD,
+        "3d" => ProjectKind::ThreeD,
+        "hybrid" => ProjectKind::Hybrid,
+        _ => return fail("/kind", "must be one of \"2d\", \"3d\", \"hybrid\""),
+    };
+    let settings = Obj::new(o.req("settings")?, "/settings")?;
+    settings.allow(&[
+        "simulation",
+        "render2d",
+        "render3d",
+        "input",
+        "assetDefaults",
+    ])?;
+    let simulation = load_simulation(settings.req("simulation")?)?;
+    let render2d = settings.get("render2d").map(load_render2d).transpose()?;
+    let render3d = settings.get("render3d").map(load_render3d).transpose()?;
+    match kind {
+        ProjectKind::TwoD if render2d.is_none() => {
+            return fail("/settings", "must have required property 'render2d'");
+        }
+        ProjectKind::ThreeD if render3d.is_none() => {
+            return fail("/settings", "must have required property 'render3d'");
+        }
+        ProjectKind::Hybrid if render2d.is_none() => {
+            return fail("/settings", "must have required property 'render2d'");
+        }
+        ProjectKind::Hybrid if render3d.is_none() => {
+            return fail("/settings", "must have required property 'render3d'");
+        }
+        _ => {}
+    }
+    let actions = match settings.get("input") {
+        Some(v) => load_input(v)?,
+        None => default_actions(),
+    };
+    let pivot_mode = match settings.get("assetDefaults") {
+        Some(v) => load_asset_defaults(v)?,
+        None => PivotMode::BottomCenter,
+    };
+    let assets = match o.get("assets") {
+        Some(v) => load_assets(v)?,
+        None => Vec::new(),
+    };
+    let scenes_v = array(o.req("scenes")?, "/scenes")?;
+    if scenes_v.is_empty() || scenes_v.len() > MAX_SCENES {
+        return fail("/scenes", format!("must have 1 to {MAX_SCENES} scenes"));
+    }
+    let mut project = Project {
+        id: id.to_string(),
+        name,
+        kind,
+        simulation,
+        render2d,
+        render3d,
+        actions,
+        assets,
+        scenes: Vec::new(),
+        entry_scene: 0,
+    };
+    for (i, s) in scenes_v.iter().enumerate() {
+        let scene = load_scene(&project, s, &format!("/scenes/{i}"), pivot_mode)?;
+        if project.scenes.iter().any(|x| x.id == scene.id) {
+            return fail(
+                &format!("/scenes/{i}/id"),
+                format!("scene id \"{}\" is duplicated", scene.id),
+            );
+        }
+        project.scenes.push(scene);
+    }
+    let entry = string(o.req("entryScene")?, "/entryScene", 64)?;
+    project.entry_scene = match project.scene_index(entry) {
+        Some(i) => i,
+        None => {
+            return fail(
+                "/entryScene",
+                format!("entryScene \"{entry}\" does not exist"),
+            );
+        }
+    };
+    Ok(project)
+}
+
+fn is_semver(s: &str) -> bool {
+    let (core, pre) = match s.split_once('-') {
+        Some((c, p)) => (c, Some(p)),
+        None => (s, None),
+    };
+    let parts: Vec<&str> = core.split('.').collect();
+    parts.len() == 3
+        && parts
+            .iter()
+            .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+        && pre.is_none_or(|p| {
+            !p.is_empty()
+                && p.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')
+        })
+}
+
+fn load_simulation(v: &Value) -> R<Simulation> {
+    let o = Obj::new(v, "/settings/simulation")?;
+    o.allow(&["fixedStepHz", "seed", "maxStepsPerFrame"])?;
+    Ok(Simulation {
+        fixed_step_hz: uint(o.req("fixedStepHz")?, &o.at("fixedStepHz"), 1, 1000)?,
+        seed: uint(o.req("seed")?, &o.at("seed"), 0, i64::from(u32::MAX))?,
+        max_steps_per_frame: match o.get("maxStepsPerFrame") {
+            Some(v) => uint(v, &o.at("maxStepsPerFrame"), 1, 32)?,
+            None => 5,
+        },
+    })
+}
+
+fn load_render2d(v: &Value) -> R<Render2D> {
+    let o = Obj::new(v, "/settings/render2d")?;
+    o.allow(&[
+        "virtualWidth",
+        "virtualHeight",
+        "displayAspect",
+        "pixelSnap",
+        "scaling",
+        "safeAreaGuides",
+    ])?;
+    let aspect = match o.get("displayAspect") {
+        None => [4, 3],
+        Some(Value::String(s)) if s == "square" => [0, 0],
+        Some(v) => {
+            let a = array(v, &o.at("displayAspect"))?;
+            if a.len() != 2 {
+                return fail(&o.at("displayAspect"), "must be \"square\" or [num, den]");
+            }
+            [
+                uint(&a[0], &o.at("displayAspect/0"), 1, 1000)?,
+                uint(&a[1], &o.at("displayAspect/1"), 1, 1000)?,
+            ]
+        }
+    };
+    if let Some(v) = o.get("scaling") {
+        match string(v, &o.at("scaling"), 16)? {
+            "integer" | "fit" => {}
+            _ => return fail(&o.at("scaling"), "must be one of \"integer\", \"fit\""),
+        }
+    }
+    if let Some(v) = o.get("safeAreaGuides") {
+        boolean(v, &o.at("safeAreaGuides"))?;
+    }
+    Ok(Render2D {
+        width: uint(o.req("virtualWidth")?, &o.at("virtualWidth"), 16, 4096)?,
+        height: uint(o.req("virtualHeight")?, &o.at("virtualHeight"), 16, 4096)?,
+        aspect,
+        pixel_snap: match o.get("pixelSnap") {
+            Some(v) => boolean(v, &o.at("pixelSnap"))?,
+            None => true,
+        },
+    })
+}
+
+fn preset_name(v: &Value, path: &str) -> R<Style3D> {
+    let s = string(v, path, 32)?;
+    match Style3D::preset(s) {
+        Some(p) => Ok(p),
+        None => fail(
+            path,
+            "must be one of \"authentic-3d-retro\", \"clean-3d-retro\", \"enhanced-3d-retro\"",
+        ),
+    }
+}
+
+fn load_render3d(v: &Value) -> R<Style3D> {
+    let path = "/settings/render3d";
+    if let Value::String(_) = v {
+        return preset_name(v, path);
+    }
+    let o = Obj::new(v, path)?;
+    o.allow(&[
+        "preset",
+        "internalWidth",
+        "internalHeight",
+        "vertexSnap",
+        "affine",
+        "colorBits",
+        "dither",
+        "ditherStrength",
+        "textureFilter",
+        "lighting",
+        "fog",
+        "antialias",
+    ])?;
+    let mut s = match o.get("preset") {
+        Some(p) => preset_name(p, &o.at("preset"))?,
+        None => Style3D::preset("authentic-3d-retro").unwrap_or(Style3D {
+            internal_width: 320,
+            internal_height: 240,
+            vertex_snap: 0.0,
+            affine: 0.0,
+            color_bits: 0,
+            dither: 0,
+            dither_strength: 0.0,
+            lighting: true,
+            fog: false,
+        }),
+    };
+    if let Some(v) = o.get("internalWidth") {
+        s.internal_width = uint(v, &o.at("internalWidth"), 16, 4096)?;
+    }
+    if let Some(v) = o.get("internalHeight") {
+        s.internal_height = uint(v, &o.at("internalHeight"), 16, 4096)?;
+    }
+    if let Some(v) = o.get("vertexSnap") {
+        s.vertex_snap = float(v, &o.at("vertexSnap"), 0.0, 16.0)?;
+    }
+    if let Some(v) = o.get("affine") {
+        s.affine = float(v, &o.at("affine"), 0.0, 1.0)?;
+    }
+    if let Some(v) = o.get("colorBits") {
+        s.color_bits = uint(v, &o.at("colorBits"), 0, 8)?;
+    }
+    if let Some(v) = o.get("dither") {
+        s.dither = match string(v, &o.at("dither"), 16)? {
+            "none" => 0,
+            "bayer4" => 1,
+            _ => return fail(&o.at("dither"), "must be one of \"none\", \"bayer4\""),
+        };
+    }
+    if let Some(v) = o.get("ditherStrength") {
+        s.dither_strength = float(v, &o.at("ditherStrength"), 0.0, 4.0)?;
+    }
+    if let Some(v) = o.get("textureFilter")
+        && string(v, &o.at("textureFilter"), 16)? != "nearest"
+    {
+        return fail(&o.at("textureFilter"), "must be \"nearest\"");
+    }
+    if let Some(v) = o.get("lighting") {
+        s.lighting = match string(v, &o.at("lighting"), 16)? {
+            "vertex" => true,
+            "unlit" => false,
+            _ => return fail(&o.at("lighting"), "must be one of \"vertex\", \"unlit\""),
+        };
+    }
+    if let Some(v) = o.get("fog") {
+        s.fog = boolean(v, &o.at("fog"))?;
+    }
+    if let Some(v) = o.get("antialias")
+        && boolean(v, &o.at("antialias"))?
+    {
+        return fail(&o.at("antialias"), "must be false");
+    }
+    Ok(s)
+}
+
+fn default_actions() -> Vec<ActionDef> {
+    [
+        "move", "look", "jump", "attack", "interact", "confirm", "cancel", "pause",
+    ]
+    .iter()
+    .map(|n| ActionDef {
+        name: (*n).to_string(),
+        axis: *n == "move" || *n == "look",
+    })
+    .collect()
+}
+
+fn key_list(v: &Value, path: &str) -> R<usize> {
+    let a = array(v, path)?;
+    for (i, k) in a.iter().enumerate() {
+        match k {
+            Value::String(s) if s.chars().count() <= 32 => {}
+            Value::String(_) => {
+                return fail(
+                    &format!("{path}/{i}"),
+                    "must NOT have more than 32 characters",
+                );
+            }
+            other => {
+                return fail(
+                    &format!("{path}/{i}"),
+                    format!("must be string, found {}", other.type_name()),
+                );
+            }
+        }
+    }
+    for (i, k) in a.iter().enumerate() {
+        if a[..i].contains(k) {
+            return fail(path, "must NOT have duplicate items");
+        }
+    }
+    Ok(a.len())
+}
+
+fn load_input(v: &Value) -> R<Vec<ActionDef>> {
+    let o = Obj::new(v, "/settings/input")?;
+    o.allow(&["actions"])?;
+    let Some(actions) = o.get("actions") else {
+        return Ok(default_actions());
+    };
+    let a = Obj::new(actions, "/settings/input/actions")?;
+    let mut out = Vec::new();
+    for (name, def) in a.entries {
+        let path = a.at(name);
+        let b = name.as_bytes();
+        let name_ok = !b.is_empty()
+            && b.len() <= 32
+            && b[0].is_ascii_lowercase()
+            && b.iter().all(|c| c.is_ascii_alphanumeric());
+        if !name_ok {
+            return fail(
+                &path,
+                "action names must match \"^[a-z][a-zA-Z0-9]{0,31}$\"",
+            );
+        }
+        let axis = name == "move" || name == "look";
+        let d = Obj::new(def, &path)?;
+        if axis {
+            d.allow(&["keys", "axis", "gamepad"])?;
+            if let Some(k) = d.get("keys") {
+                key_list(k, &d.at("keys"))?;
+            }
+            if let Some(ax) = d.get("axis") {
+                let ax = Obj::new(ax, &d.at("axis"))?;
+                ax.allow(&["left", "right", "up", "down"])?;
+                for dir in ["left", "right", "up", "down"] {
+                    if let Some(k) = ax.get(dir) {
+                        key_list(k, &ax.at(dir))?;
+                    }
+                }
+            }
+        } else {
+            d.allow(&["keys", "gamepad"])?;
+            if let Some(k) = d.get("keys") {
+                key_list(k, &d.at("keys"))?;
+            }
+        }
+        if let Some(g) = d.get("gamepad") {
+            key_list(g, &d.at("gamepad"))?;
+        }
+        out.push(ActionDef {
+            name: name.clone(),
+            axis,
+        });
+    }
+    if out.iter().filter(|a| !a.axis).count() > MAX_BUTTON_ACTIONS {
+        return fail(
+            "/settings/input/actions",
+            format!("at most {MAX_BUTTON_ACTIONS} button actions"),
+        );
+    }
+    Ok(out)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PivotMode {
+    TopLeft,
+    Center,
+    BottomCenter,
+}
+
+fn load_asset_defaults(v: &Value) -> R<PivotMode> {
+    let o = Obj::new(v, "/settings/assetDefaults")?;
+    o.allow(&[
+        "textureFilter",
+        "maxTextureSize",
+        "spritePivot",
+        "spriteGridCell",
+    ])?;
+    if let Some(v) = o.get("textureFilter") {
+        match string(v, &o.at("textureFilter"), 16)? {
+            "nearest" | "linear" => {}
+            _ => {
+                return fail(
+                    &o.at("textureFilter"),
+                    "must be one of \"nearest\", \"linear\"",
+                );
+            }
+        }
+    }
+    if let Some(v) = o.get("maxTextureSize") {
+        int(v, &o.at("maxTextureSize"), 16, 4096)?;
+    }
+    if let Some(v) = o.get("spriteGridCell") {
+        let a = array(v, &o.at("spriteGridCell"))?;
+        if a.len() != 2 {
+            return fail(&o.at("spriteGridCell"), "must have exactly 2 items");
+        }
+        for (i, c) in a.iter().enumerate() {
+            int(c, &format!("{}/{i}", o.at("spriteGridCell")), 1, 1024)?;
+        }
+    }
+    Ok(match o.get("spritePivot") {
+        None => PivotMode::BottomCenter,
+        Some(v) => match string(v, &o.at("spritePivot"), 16)? {
+            "top-left" => PivotMode::TopLeft,
+            "center" => PivotMode::Center,
+            "bottom-center" => PivotMode::BottomCenter,
+            _ => {
+                return fail(
+                    &o.at("spritePivot"),
+                    "must be one of \"top-left\", \"center\", \"bottom-center\"",
+                );
+            }
+        },
+    })
+}
+
+fn load_assets(v: &Value) -> R<Vec<AssetDef>> {
+    let a = array(v, "/assets")?;
+    if a.len() > MAX_ASSETS {
+        return fail("/assets", format!("at most {MAX_ASSETS} assets"));
+    }
+    let mut out: Vec<AssetDef> = Vec::new();
+    for (i, item) in a.iter().enumerate() {
+        let path = format!("/assets/{i}");
+        let o = Obj::new(item, &path)?;
+        o.allow(&["id", "kind", "source", "grid", "repeat"])?;
+        let id = name_id(o.req("id")?, &o.at("id"), b"_-")?.to_string();
+        if out.iter().any(|x| x.id == id) {
+            return fail(&o.at("id"), format!("asset id \"{id}\" is duplicated"));
+        }
+        let kind = match string(o.req("kind")?, &o.at("kind"), 16)? {
+            "atlas" => AssetKind::Atlas,
+            "texture" => AssetKind::Texture,
+            "mesh" => AssetKind::Mesh,
+            _ => {
+                return fail(
+                    &o.at("kind"),
+                    "must be one of \"atlas\", \"texture\", \"mesh\"",
+                );
+            }
+        };
+        let source = string(o.req("source")?, &o.at("source"), 128)?;
+        let builtin_ok = source
+            .strip_prefix("builtin:")
+            .is_some_and(|n| id_pattern(n, b"-"));
+        if !builtin_ok {
+            return fail(
+                &o.at("source"),
+                "must be a built-in source such as \"builtin:hero\" (file import is not available yet)",
+            );
+        }
+        let grid = match o.get("grid") {
+            Some(g) => {
+                if kind != AssetKind::Atlas {
+                    return fail(&o.at("grid"), "only atlases have a grid");
+                }
+                Some(load_grid(g, &o.at("grid"))?)
+            }
+            None => None,
+        };
+        if kind == AssetKind::Atlas && grid.is_none() {
+            return fail(&path, "must have required property 'grid'");
+        }
+        let repeat = match o.get("repeat") {
+            Some(r) => {
+                if kind != AssetKind::Texture {
+                    return fail(&o.at("repeat"), "only textures repeat");
+                }
+                boolean(r, &o.at("repeat"))?
+            }
+            None => kind == AssetKind::Texture,
+        };
+        out.push(AssetDef {
+            id,
+            kind,
+            source: source.to_string(),
+            grid,
+            repeat,
+        });
+    }
+    Ok(out)
+}
+
+fn load_grid(v: &Value, path: &str) -> R<Grid> {
+    let o = Obj::new(v, path)?;
+    o.allow(&["cell", "origin", "columns", "frames"])?;
+    let cell = array(o.req("cell")?, &o.at("cell"))?;
+    if cell.len() != 2 {
+        return fail(&o.at("cell"), "must have exactly 2 items");
+    }
+    let origin = match o.get("origin") {
+        Some(v) => {
+            let a = array(v, &o.at("origin"))?;
+            if a.len() != 2 {
+                return fail(&o.at("origin"), "must have exactly 2 items");
+            }
+            [
+                uint(&a[0], &o.at("origin/0"), 0, 4096)?,
+                uint(&a[1], &o.at("origin/1"), 0, 4096)?,
+            ]
+        }
+        None => [0, 0],
+    };
+    let g = Grid {
+        cell: [
+            uint(&cell[0], &o.at("cell/0"), 1, 1024)?,
+            uint(&cell[1], &o.at("cell/1"), 1, 1024)?,
+        ],
+        origin,
+        columns: uint(o.req("columns")?, &o.at("columns"), 1, 256)?,
+        frames: uint(o.req("frames")?, &o.at("frames"), 1, 4096)?,
+    };
+    // The whole grid must fit the largest texture size the renderer accepts.
+    let rows = u32::from(g.frames).div_ceil(u32::from(g.columns));
+    let right = u32::from(g.origin[0]) + u32::from(g.columns.min(g.frames)) * u32::from(g.cell[0]);
+    let bottom = u32::from(g.origin[1]) + rows * u32::from(g.cell[1]);
+    if right > 4096 || bottom > 4096 {
+        return fail(path, "grid extends beyond 4096x4096 pixels");
+    }
+    Ok(g)
+}
+
+// -- Scenes and entities -----------------------------------------------------
+
+fn load_scene(p: &Project, v: &Value, path: &str, pivot: PivotMode) -> R<SceneDef> {
+    let o = Obj::new(v, path)?;
+    o.allow(&["id", "name", "environment", "entities"])?;
+    let id = name_id(o.req("id")?, &o.at("id"), b"_-")?.to_string();
+    let name = string(o.req("name")?, &o.at("name"), 128)?.to_string();
+    let environment = match o.get("environment") {
+        Some(e) => load_environment(e, &o.at("environment"))?,
+        None => Environment::default(),
+    };
+    let ents = array(o.req("entities")?, &o.at("entities"))?;
+    if ents.len() > MAX_ENTITIES_PER_SCENE {
+        return fail(
+            &o.at("entities"),
+            format!("at most {MAX_ENTITIES_PER_SCENE} entities"),
+        );
+    }
+    let mut entities: Vec<EntityDef> = Vec::with_capacity(ents.len());
+    for (i, e) in ents.iter().enumerate() {
+        let ep = format!("{}/entities/{i}", o.path);
+        let eo = Obj::new(e, &ep)?;
+        eo.allow(&["id", "name", "parent", "components"])?;
+        let eid: u32 = uint(eo.req("id")?, &eo.at("id"), 1, i64::from(u32::MAX))?;
+        if entities.iter().any(|x| x.id == eid) {
+            return fail(
+                path,
+                format!("scene \"{id}\": entity id {eid} is duplicated"),
+            );
+        }
+        let parent = match eo.get("parent") {
+            Some(v) => Some(uint::<u32>(v, &eo.at("parent"), 1, i64::from(u32::MAX))?),
+            None => None,
+        };
+        let components = load_components(p, eo.req("components")?, &eo.at("components"), pivot)?;
+        entities.push(EntityDef {
+            id: eid,
+            name: string(eo.req("name")?, &eo.at("name"), 128)?.to_string(),
+            parent,
+            components,
+        });
+    }
+    check_scene(&id, path, &entities)?;
+    Ok(SceneDef {
+        id,
+        name,
+        environment,
+        entities,
+    })
+}
+
+fn load_environment(v: &Value, path: &str) -> R<Environment> {
+    let o = Obj::new(v, path)?;
+    o.allow(&["clearColor", "fogColor", "fogNear", "fogFar"])?;
+    let mut env = Environment::default();
+    if let Some(v) = o.get("clearColor") {
+        env.clear_color = color(v, &o.at("clearColor"))?;
+    }
+    if let Some(v) = o.get("fogColor") {
+        env.fog_color = color(v, &o.at("fogColor"))?;
+    }
+    if let Some(v) = o.get("fogNear") {
+        env.fog_near = float(v, &o.at("fogNear"), 0.0, 1.0e5)?;
+    }
+    if let Some(v) = o.get("fogFar") {
+        env.fog_far = float(v, &o.at("fogFar"), 0.0, 1.0e5)?;
+    }
+    if env.fog_far <= env.fog_near {
+        return fail(path, "fogFar must be greater than fogNear");
+    }
+    Ok(env)
+}
+
+/// Semantic checks over one scene: parents, cycles, references and component
+/// dependencies.
+fn check_scene(scene: &str, path: &str, ents: &[EntityDef]) -> R<()> {
+    let find = |id: u32| ents.iter().find(|e| e.id == id);
+    for e in ents {
+        let c = &e.components;
+        let here = format!("scene \"{scene}\": entity {}", e.id);
+        if let Some(pid) = e.parent {
+            let Some(parent) = find(pid) else {
+                return fail(path, format!("{here} has missing parent {pid}"));
+            };
+            let pc = &parent.components;
+            if (c.transform2d.is_some() && pc.transform2d.is_none())
+                || (c.transform3d.is_some() && pc.transform3d.is_none())
+            {
+                return fail(
+                    path,
+                    format!("{here} and its parent {pid} must use the same transform kind"),
+                );
+            }
+            // Walk up; more steps than entities means a cycle.
+            let mut cur = pid;
+            for _ in 0..=ents.len() {
+                match find(cur).and_then(|x| x.parent) {
+                    Some(next) if next == e.id => {
+                        return fail(path, format!("{here} is part of a parent cycle"));
+                    }
+                    Some(next) => cur = next,
+                    None => break,
+                }
+            }
+        }
+        let needs = |ok: bool, what: &str, dep: &str| -> R<()> {
+            if ok {
+                Ok(())
+            } else {
+                fail(path, format!("{here}: {what} needs {dep}"))
+            }
+        };
+        needs(
+            c.sprite.is_none() || c.transform2d.is_some(),
+            "SpriteRenderer",
+            "Transform2D",
+        )?;
+        needs(
+            c.sprite_animator.is_none() || c.sprite.is_some(),
+            "SpriteAnimator",
+            "SpriteRenderer",
+        )?;
+        needs(
+            c.camera2d.is_none() || c.transform2d.is_some(),
+            "Camera2D",
+            "Transform2D",
+        )?;
+        needs(
+            c.collider2d.is_none() || c.transform2d.is_some(),
+            "Collider2D",
+            "Transform2D",
+        )?;
+        needs(
+            c.mesh.is_none() || c.transform3d.is_some(),
+            "MeshRenderer",
+            "Transform3D",
+        )?;
+        needs(
+            c.camera3d.is_none() || c.transform3d.is_some(),
+            "Camera3D",
+            "Transform3D",
+        )?;
+        needs(
+            c.collider3d.is_none() || c.transform3d.is_some(),
+            "Collider3D",
+            "Transform3D",
+        )?;
+        needs(
+            c.animation.is_none() || c.transform2d.is_some() || c.transform3d.is_some(),
+            "AnimationPlayer",
+            "a transform",
+        )?;
+        if c.controller2d.is_some() {
+            let solid_rect = matches!(
+                c.collider2d,
+                Some(Collider2D {
+                    shape: Shape2D::Rect { .. },
+                    trigger: false,
+                    ..
+                })
+            );
+            needs(
+                solid_rect,
+                "CharacterController2D",
+                "a non-trigger rect Collider2D",
+            )?;
+            needs(
+                e.parent.is_none(),
+                "CharacterController2D",
+                "an entity without a parent",
+            )?;
+        }
+        if c.controller3d.is_some() {
+            let solid_box = matches!(
+                c.collider3d,
+                Some(Collider3D {
+                    shape: Shape3D::Box { .. },
+                    trigger: false,
+                    ..
+                })
+            );
+            needs(
+                solid_box,
+                "CharacterController3D",
+                "a non-trigger box Collider3D",
+            )?;
+            needs(
+                e.parent.is_none(),
+                "CharacterController3D",
+                "an entity without a parent",
+            )?;
+        }
+        if let Some(Camera2D {
+            follow: Some(t), ..
+        }) = c.camera2d
+        {
+            needs(
+                find(t).is_some_and(|x| x.components.transform2d.is_some()),
+                "Camera2D.follow",
+                "an entity with Transform2D",
+            )?;
+        }
+        if let Some(Camera3D {
+            follow: Some(t), ..
+        }) = c.camera3d
+        {
+            needs(
+                find(t).is_some_and(|x| x.components.transform3d.is_some()),
+                "Camera3D.follow",
+                "an entity with Transform3D",
+            )?;
+        }
+    }
+    Ok(())
+}
+
+fn tint_or_white(o: &Obj, key: &str) -> R<u32> {
+    match o.get(key) {
+        Some(v) => color(v, &o.at(key)),
+        None => Ok(rgba(255, 255, 255, 255)),
+    }
+}
+
+fn opt_bool(o: &Obj, key: &str, default: bool) -> R<bool> {
+    match o.get(key) {
+        Some(v) => boolean(v, &o.at(key)),
+        None => Ok(default),
+    }
+}
+
+fn opt_float(o: &Obj, key: &str, default: f32, lo: f32, hi: f32) -> R<f32> {
+    match o.get(key) {
+        Some(v) => float(v, &o.at(key), lo, hi),
+        None => Ok(default),
+    }
+}
+
+fn opt_entity(o: &Obj, key: &str) -> R<Option<u32>> {
+    match o.get(key) {
+        Some(v) => Ok(Some(uint(v, &o.at(key), 1, i64::from(u32::MAX))?)),
+        None => Ok(None),
+    }
+}
+
+fn asset_ref(p: &Project, o: &Obj, key: &str, kind: AssetKind) -> R<AssetHandle> {
+    let path = o.at(key);
+    let id = name_id(o.req(key)?, &path, b"_-")?;
+    let Some(h) = p.asset_handle(id) else {
+        return fail(&path, format!("asset \"{id}\" does not exist"));
+    };
+    match p.asset(h) {
+        Some(a) if a.kind == kind => Ok(h),
+        _ => fail(&path, format!("asset \"{id}\" is not {}", kind_name(kind))),
+    }
+}
+
+fn kind_name(k: AssetKind) -> &'static str {
+    match k {
+        AssetKind::Atlas => "an atlas",
+        AssetKind::Texture => "a texture",
+        AssetKind::Mesh => "a mesh",
+    }
+}
+
+fn layer_mask(o: &Obj) -> R<(u8, u32)> {
+    let layer = match o.get("layer") {
+        Some(v) => uint(v, &o.at("layer"), 0, 31)?,
+        None => 0,
+    };
+    let mask = match o.get("mask") {
+        Some(v) => uint(v, &o.at("mask"), 0, i64::from(u32::MAX))?,
+        None => u32::MAX,
+    };
+    Ok((layer, mask))
+}
+
+fn load_components(p: &Project, v: &Value, path: &str, pivot: PivotMode) -> R<ComponentDefs> {
+    let o = Obj::new(v, path)?;
+    o.allow(&[
+        "Transform2D",
+        "Transform3D",
+        "Tags",
+        "SpriteRenderer",
+        "SpriteAnimator",
+        "Camera2D",
+        "Collider2D",
+        "CharacterController2D",
+        "MeshRenderer",
+        "Camera3D",
+        "Light",
+        "Collider3D",
+        "CharacterController3D",
+        "AnimationPlayer",
+    ])?;
+    let mut c = ComponentDefs::default();
+    if o.get("Transform2D").is_some() && o.get("Transform3D").is_some() {
+        return fail(path, "must NOT have both Transform2D and Transform3D");
+    }
+    if let Some(v) = o.get("Transform2D") {
+        let t = Obj::new(v, &o.at("Transform2D"))?;
+        t.allow(&["position", "rotation", "scale"])?;
+        c.transform2d = Some(Transform2D {
+            position: match t.get("position") {
+                Some(v) => vec2(v, &t.at("position"))?,
+                None => Vec2::ZERO,
+            },
+            rotation: opt_float(&t, "rotation", 0.0, -BIG, BIG)?,
+            scale: match t.get("scale") {
+                Some(v) => vec2(v, &t.at("scale"))?,
+                None => Vec2::ONE,
+            },
+        });
+    }
+    if let Some(v) = o.get("Transform3D") {
+        let t = Obj::new(v, &o.at("Transform3D"))?;
+        t.allow(&["position", "rotation", "scale"])?;
+        let rotation = match t.get("rotation") {
+            Some(v) => {
+                let [x, y, z, w] = floats::<4>(v, &t.at("rotation"), -BIG, BIG)?;
+                let q = Quat::new(x, y, z, w);
+                let len2 = x * x + y * y + z * z + w * w;
+                if len2.is_nan() || len2 <= 1.0e-6 {
+                    return fail(
+                        &t.at("rotation"),
+                        "must be a non-zero quaternion [x, y, z, w]",
+                    );
+                }
+                q.normalize()
+            }
+            None => Quat::IDENTITY,
+        };
+        c.transform3d = Some(Transform3D {
+            position: match t.get("position") {
+                Some(v) => vec3(v, &t.at("position"))?,
+                None => Vec3::ZERO,
+            },
+            rotation,
+            scale: match t.get("scale") {
+                Some(v) => vec3(v, &t.at("scale"))?,
+                None => Vec3::ONE,
+            },
+        });
+    }
+    if let Some(v) = o.get("Tags") {
+        let a = array(v, &o.at("Tags"))?;
+        for (i, t) in a.iter().enumerate() {
+            let s = string(t, &format!("{}/{i}", o.at("Tags")), 64)?.to_string();
+            if c.tags.contains(&s) {
+                return fail(&o.at("Tags"), "must NOT have duplicate items");
+            }
+            c.tags.push(s);
+        }
+    }
+    if let Some(v) = o.get("SpriteRenderer") {
+        let s = Obj::new(v, &o.at("SpriteRenderer"))?;
+        s.allow(&[
+            "atlas", "frame", "layer", "order", "pivot", "tint", "flipX", "flipY", "blend",
+            "space", "visible",
+        ])?;
+        let atlas = asset_ref(p, &s, "atlas", AssetKind::Atlas)?;
+        let grid = p.asset(atlas).and_then(|a| a.grid).unwrap_or(Grid {
+            cell: [1, 1],
+            origin: [0, 0],
+            columns: 1,
+            frames: 1,
+        });
+        let frame = match s.get("frame") {
+            Some(v) => uint(v, &s.at("frame"), 0, i64::from(grid.frames) - 1)?,
+            None => 0,
+        };
+        let (cw, ch) = (f32::from(grid.cell[0]), f32::from(grid.cell[1]));
+        let pivot = match s.get("pivot") {
+            Some(v) => vec2(v, &s.at("pivot"))?,
+            None => match pivot {
+                PivotMode::TopLeft => Vec2::ZERO,
+                PivotMode::Center => Vec2::new(cw * 0.5, ch * 0.5),
+                PivotMode::BottomCenter => Vec2::new(cw * 0.5, ch),
+            },
+        };
+        c.sprite = Some(SpriteRenderer {
+            atlas,
+            frame,
+            layer: match s.get("layer") {
+                Some(v) => uint(v, &s.at("layer"), 0, 65535)?,
+                None => 0,
+            },
+            order: match s.get("order") {
+                Some(v) => uint(v, &s.at("order"), 0, 65535)?,
+                None => 0,
+            },
+            pivot,
+            tint: tint_or_white(&s, "tint")?,
+            flip_x: opt_bool(&s, "flipX", false)?,
+            flip_y: opt_bool(&s, "flipY", false)?,
+            blend: match s.get("blend") {
+                None => Blend::Alpha,
+                Some(v) => match string(v, &s.at("blend"), 16)? {
+                    "alpha" => Blend::Alpha,
+                    "additive" => Blend::Additive,
+                    _ => return fail(&s.at("blend"), "must be one of \"alpha\", \"additive\""),
+                },
+            },
+            space: match s.get("space") {
+                None => Space::World,
+                Some(v) => match string(v, &s.at("space"), 16)? {
+                    "world" => Space::World,
+                    "screen" => Space::Screen,
+                    _ => return fail(&s.at("space"), "must be one of \"world\", \"screen\""),
+                },
+            },
+            visible: opt_bool(&s, "visible", true)?,
+        });
+        if let Some(v) = o.get("SpriteAnimator") {
+            c.sprite_animator = Some(load_sprite_animator(
+                v,
+                &o.at("SpriteAnimator"),
+                grid.frames,
+            )?);
+        }
+    } else if o.get("SpriteAnimator").is_some() {
+        return fail(path, "SpriteAnimator needs SpriteRenderer");
+    }
+    if let Some(v) = o.get("Camera2D") {
+        let s = Obj::new(v, &o.at("Camera2D"))?;
+        s.allow(&["zoom", "follow", "offset", "bounds"])?;
+        let bounds = match s.get("bounds") {
+            Some(v) => {
+                let b = floats::<4>(v, &s.at("bounds"), -BIG, BIG)?;
+                if b[2] <= b[0] || b[3] <= b[1] {
+                    return fail(
+                        &s.at("bounds"),
+                        "must be [minX, minY, maxX, maxY] with max > min",
+                    );
+                }
+                Some(b)
+            }
+            None => None,
+        };
+        c.camera2d = Some(Camera2D {
+            zoom: opt_float(&s, "zoom", 1.0, 0.01, 100.0)?,
+            follow: opt_entity(&s, "follow")?,
+            offset: match s.get("offset") {
+                Some(v) => vec2(v, &s.at("offset"))?,
+                None => Vec2::ZERO,
+            },
+            bounds,
+        });
+    }
+    if let Some(v) = o.get("Collider2D") {
+        let s = Obj::new(v, &o.at("Collider2D"))?;
+        s.allow(&[
+            "shape", "size", "radius", "offset", "trigger", "layer", "mask",
+        ])?;
+        let shape = match string(s.req("shape")?, &s.at("shape"), 16)? {
+            "rect" => {
+                if s.get("radius").is_some() {
+                    return fail(&s.at("radius"), "a rect has no radius");
+                }
+                let [w, h] = floats::<2>(s.req("size")?, &s.at("size"), 0.01, BIG)?;
+                Shape2D::Rect {
+                    half: Vec2::new(w * 0.5, h * 0.5),
+                }
+            }
+            "circle" => {
+                if s.get("size").is_some() {
+                    return fail(&s.at("size"), "a circle has no size");
+                }
+                Shape2D::Circle {
+                    radius: float(s.req("radius")?, &s.at("radius"), 0.01, BIG)?,
+                }
+            }
+            _ => return fail(&s.at("shape"), "must be one of \"rect\", \"circle\""),
+        };
+        let (layer, mask) = layer_mask(&s)?;
+        c.collider2d = Some(Collider2D {
+            shape,
+            offset: match s.get("offset") {
+                Some(v) => vec2(v, &s.at("offset"))?,
+                None => Vec2::ZERO,
+            },
+            trigger: opt_bool(&s, "trigger", false)?,
+            layer,
+            mask,
+        });
+    }
+    if let Some(v) = o.get("CharacterController2D") {
+        let s = Obj::new(v, &o.at("CharacterController2D"))?;
+        s.allow(&[
+            "speed",
+            "acceleration",
+            "jumpSpeed",
+            "gravity",
+            "maxFallSpeed",
+            "coyoteTime",
+        ])?;
+        c.controller2d = Some(CharacterController2D {
+            speed: opt_float(&s, "speed", 90.0, 0.0, 1.0e4)?,
+            acceleration: opt_float(&s, "acceleration", 900.0, 0.0, 1.0e6)?,
+            jump_speed: opt_float(&s, "jumpSpeed", 260.0, 0.0, 1.0e4)?,
+            gravity: opt_float(&s, "gravity", 900.0, 0.0, 1.0e5)?,
+            max_fall_speed: opt_float(&s, "maxFallSpeed", 400.0, 0.0, 1.0e4)?,
+            coyote_time: opt_float(&s, "coyoteTime", 0.1, 0.0, 1.0)?,
+            enabled: true,
+            velocity: Vec2::ZERO,
+            grounded: false,
+            coyote: 0.0,
+            facing_left: false,
+        });
+    }
+    if let Some(v) = o.get("MeshRenderer") {
+        let s = Obj::new(v, &o.at("MeshRenderer"))?;
+        s.allow(&["mesh", "texture", "tint", "unlit", "doubleSided", "visible"])?;
+        c.mesh = Some(MeshRenderer {
+            mesh: asset_ref(p, &s, "mesh", AssetKind::Mesh)?,
+            texture: if s.get("texture").is_some() {
+                asset_ref(p, &s, "texture", AssetKind::Texture)?
+            } else {
+                0
+            },
+            tint: tint_or_white(&s, "tint")?,
+            unlit: opt_bool(&s, "unlit", false)?,
+            double_sided: opt_bool(&s, "doubleSided", false)?,
+            visible: opt_bool(&s, "visible", true)?,
+        });
+    }
+    if let Some(v) = o.get("Camera3D") {
+        let s = Obj::new(v, &o.at("Camera3D"))?;
+        s.allow(&["fovY", "near", "far", "follow", "offset", "lookOffset"])?;
+        let near = opt_float(&s, "near", 0.1, 0.001, 1.0e4)?;
+        let far = opt_float(&s, "far", 100.0, 0.01, 1.0e6)?;
+        if far <= near {
+            return fail(&o.at("Camera3D"), "far must be greater than near");
+        }
+        c.camera3d = Some(Camera3D {
+            fov_y: opt_float(&s, "fovY", 60.0, 10.0, 120.0)? * (PI / 180.0),
+            near,
+            far,
+            follow: opt_entity(&s, "follow")?,
+            offset: match s.get("offset") {
+                Some(v) => vec3(v, &s.at("offset"))?,
+                None => Vec3::new(0.0, 4.0, 8.0),
+            },
+            look_offset: match s.get("lookOffset") {
+                Some(v) => vec3(v, &s.at("lookOffset"))?,
+                None => Vec3::new(0.0, 1.0, 0.0),
+            },
+        });
+    }
+    if let Some(v) = o.get("Light") {
+        let s = Obj::new(v, &o.at("Light"))?;
+        s.allow(&["direction", "color", "ambient"])?;
+        let direction = match s.get("direction") {
+            Some(v) => vec3(v, &s.at("direction"))?,
+            None => Vec3::new(-0.4, -1.0, -0.3),
+        };
+        if direction.length().is_nan() || direction.length() <= 1.0e-6 {
+            return fail(&s.at("direction"), "must not be zero");
+        }
+        c.light = Some(Light {
+            direction: direction.normalize(),
+            color: tint_or_white(&s, "color")?,
+            ambient: match s.get("ambient") {
+                Some(v) => color(v, &s.at("ambient"))?,
+                None => rgba(64, 64, 64, 255),
+            },
+        });
+    }
+    if let Some(v) = o.get("Collider3D") {
+        let s = Obj::new(v, &o.at("Collider3D"))?;
+        s.allow(&[
+            "shape", "size", "radius", "offset", "trigger", "layer", "mask",
+        ])?;
+        let shape = match string(s.req("shape")?, &s.at("shape"), 16)? {
+            "box" => {
+                if s.get("radius").is_some() {
+                    return fail(&s.at("radius"), "a box has no radius");
+                }
+                let [x, y, z] = floats::<3>(s.req("size")?, &s.at("size"), 0.001, BIG)?;
+                Shape3D::Box {
+                    half: Vec3::new(x * 0.5, y * 0.5, z * 0.5),
+                }
+            }
+            "sphere" => {
+                if s.get("size").is_some() {
+                    return fail(&s.at("size"), "a sphere has no size");
+                }
+                Shape3D::Sphere {
+                    radius: float(s.req("radius")?, &s.at("radius"), 0.001, BIG)?,
+                }
+            }
+            _ => return fail(&s.at("shape"), "must be one of \"box\", \"sphere\""),
+        };
+        let (layer, mask) = layer_mask(&s)?;
+        c.collider3d = Some(Collider3D {
+            shape,
+            offset: match s.get("offset") {
+                Some(v) => vec3(v, &s.at("offset"))?,
+                None => Vec3::ZERO,
+            },
+            trigger: opt_bool(&s, "trigger", false)?,
+            layer,
+            mask,
+        });
+    }
+    if let Some(v) = o.get("CharacterController3D") {
+        let s = Obj::new(v, &o.at("CharacterController3D"))?;
+        s.allow(&[
+            "speed",
+            "acceleration",
+            "jumpSpeed",
+            "gravity",
+            "maxFallSpeed",
+            "turnSpeed",
+            "coyoteTime",
+        ])?;
+        c.controller3d = Some(CharacterController3D {
+            speed: opt_float(&s, "speed", 4.0, 0.0, 1.0e3)?,
+            acceleration: opt_float(&s, "acceleration", 30.0, 0.0, 1.0e5)?,
+            jump_speed: opt_float(&s, "jumpSpeed", 6.0, 0.0, 1.0e3)?,
+            gravity: opt_float(&s, "gravity", 18.0, 0.0, 1.0e4)?,
+            max_fall_speed: opt_float(&s, "maxFallSpeed", 20.0, 0.0, 1.0e3)?,
+            turn_speed: opt_float(&s, "turnSpeed", 10.0, 0.0, 1.0e3)?,
+            coyote_time: opt_float(&s, "coyoteTime", 0.1, 0.0, 1.0)?,
+            enabled: true,
+            velocity: Vec3::ZERO,
+            grounded: false,
+            coyote: 0.0,
+            yaw: 0.0,
+        });
+    }
+    if let Some(v) = o.get("AnimationPlayer") {
+        c.animation = Some(load_animation_player(v, &o.at("AnimationPlayer"))?);
+    }
+    Ok(c)
+}
+
+fn load_sprite_animator(v: &Value, path: &str, frames: u16) -> R<SpriteAnimator> {
+    let o = Obj::new(v, path)?;
+    o.allow(&["clips", "clip", "playing"])?;
+    let clips_o = Obj::new(o.req("clips")?, &o.at("clips"))?;
+    if clips_o.entries.is_empty() || clips_o.entries.len() > 64 {
+        return fail(&clips_o.path, "must have 1 to 64 clips");
+    }
+    let mut clips = Vec::new();
+    for (name, def) in clips_o.entries {
+        let cp = clips_o.at(name);
+        if !id_pattern(name, b"_-") {
+            return fail(&cp, "clip names must match \"^[a-z0-9][a-z0-9_-]{0,63}$\"");
+        }
+        let c = Obj::new(def, &cp)?;
+        c.allow(&["frames", "fps", "loop"])?;
+        let fa = array(c.req("frames")?, &c.at("frames"))?;
+        if fa.is_empty() || fa.len() > 256 {
+            return fail(&c.at("frames"), "must have 1 to 256 frames");
+        }
+        let mut list = Vec::with_capacity(fa.len());
+        for (i, f) in fa.iter().enumerate() {
+            list.push(uint(
+                f,
+                &format!("{}/{i}", c.at("frames")),
+                0,
+                i64::from(frames) - 1,
+            )?);
+        }
+        clips.push(SpriteClip {
+            name: name.clone(),
+            frames: list,
+            fps: float(c.req("fps")?, &c.at("fps"), 0.01, 120.0)?,
+            looping: opt_bool(&c, "loop", true)?,
+        });
+    }
+    let start = string(o.req("clip")?, &o.at("clip"), 64)?;
+    let Some(clip) = clips.iter().position(|c| c.name == start) else {
+        return fail(&o.at("clip"), format!("clip \"{start}\" does not exist"));
+    };
+    Ok(SpriteAnimator {
+        clips,
+        clip,
+        playing: opt_bool(&o, "playing", true)?,
+        time: 0.0,
+        finished: false,
+    })
+}
+
+fn load_animation_player(v: &Value, path: &str) -> R<(AnimationPlayer, StartTime)> {
+    let o = Obj::new(v, path)?;
+    o.allow(&["clips", "clip", "playing", "startTime"])?;
+    let clips_o = Obj::new(o.req("clips")?, &o.at("clips"))?;
+    if clips_o.entries.is_empty() || clips_o.entries.len() > 64 {
+        return fail(&clips_o.path, "must have 1 to 64 clips");
+    }
+    let mut clips = Vec::new();
+    for (name, def) in clips_o.entries {
+        let cp = clips_o.at(name);
+        if !id_pattern(name, b"_-") {
+            return fail(&cp, "clip names must match \"^[a-z0-9][a-z0-9_-]{0,63}$\"");
+        }
+        let c = Obj::new(def, &cp)?;
+        c.allow(&["duration", "loop", "tracks"])?;
+        let duration = float(c.req("duration")?, &c.at("duration"), 0.001, 3600.0)?;
+        let ta = array(c.req("tracks")?, &c.at("tracks"))?;
+        if ta.is_empty() || ta.len() > 16 {
+            return fail(&c.at("tracks"), "must have 1 to 16 tracks");
+        }
+        let mut tracks = Vec::new();
+        for (ti, t) in ta.iter().enumerate() {
+            let tp = format!("{}/{ti}", c.at("tracks"));
+            let to = Obj::new(t, &tp)?;
+            to.allow(&["property", "keys"])?;
+            let property = match string(to.req("property")?, &to.at("property"), 16)? {
+                "position.x" => AnimProperty::PositionX,
+                "position.y" => AnimProperty::PositionY,
+                "position.z" => AnimProperty::PositionZ,
+                "rotation" => AnimProperty::Rotation,
+                "yaw" => AnimProperty::Yaw,
+                "scale" => AnimProperty::Scale,
+                _ => {
+                    return fail(
+                        &to.at("property"),
+                        "must be one of \"position.x\", \"position.y\", \"position.z\", \"rotation\", \"yaw\", \"scale\"",
+                    );
+                }
+            };
+            let ka = array(to.req("keys")?, &to.at("keys"))?;
+            if ka.is_empty() || ka.len() > 1024 {
+                return fail(&to.at("keys"), "must have 1 to 1024 keys");
+            }
+            let mut keys: Vec<(f32, f32)> = Vec::with_capacity(ka.len());
+            for (ki, k) in ka.iter().enumerate() {
+                let kp = format!("{}/{ki}", to.at("keys"));
+                let [t, val] = floats::<2>(k, &kp, -BIG, BIG)?;
+                if t < 0.0 || t > duration {
+                    return fail(&kp, "key time must be within the clip duration");
+                }
+                if keys.last().is_some_and(|(pt, _)| *pt >= t) {
+                    return fail(&kp, "key times must increase");
+                }
+                keys.push((t, val));
+            }
+            tracks.push(AnimTrack { property, keys });
+        }
+        clips.push(AnimClip {
+            name: name.clone(),
+            duration,
+            looping: opt_bool(&c, "loop", true)?,
+            tracks,
+        });
+    }
+    let start = string(o.req("clip")?, &o.at("clip"), 64)?;
+    let Some(clip) = clips.iter().position(|c| c.name == start) else {
+        return fail(&o.at("clip"), format!("clip \"{start}\" does not exist"));
+    };
+    let start_time = match o.get("startTime") {
+        None => StartTime::At(0.0),
+        Some(Value::String(s)) if s == "random" => StartTime::Random,
+        Some(v) => StartTime::At(float(v, &o.at("startTime"), 0.0, 3600.0)?),
+    };
+    Ok((
+        AnimationPlayer {
+            clips,
+            clip,
+            playing: opt_bool(&o, "playing", true)?,
+            time: 0.0,
+            finished: false,
+        },
+        start_time,
+    ))
+}

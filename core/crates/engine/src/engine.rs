@@ -1,0 +1,217 @@
+//! The engine: a loaded project, its world, the game rules and the packet
+//! builder, stepped at a fixed rate.
+//!
+//! One fixed step runs, in order:
+//! 1. input latch (pressed/released edges from the new snapshot);
+//! 2. character controllers (movement and collision against solids);
+//! 3. animation clocks (sprite frames, keyframe offsets);
+//! 4. world transforms (hierarchy);
+//! 5. trigger detection (enter/exit events);
+//! 6. game rules, which see the events and may change any component;
+//! 7. animation offsets and world transforms again, then cameras;
+//! 8. a pending scene change, if the rules asked for one.
+//!
+//! The order is part of the determinism contract: the same project, seed and
+//! input sequence give the same state hash after every step, natively and in
+//! WebAssembly.
+
+use crate::hash::Fnv64;
+use crate::input::RawInput;
+use crate::packet::PacketBuilder;
+use crate::project::Project;
+use crate::world::{Event, SceneRequest, World};
+use alloc::boxed::Box;
+use alloc::string::String;
+use alloc::vec::Vec;
+use core::fmt::Write;
+use retro32_frame_packet::WriteError;
+
+/// Game-specific logic, run once per step after collision. Phase 2 games
+/// implement this in Rust (`retro32-samples`); Phase 3 replaces it with scripts.
+pub trait Rules {
+    /// Called after every scene load (including reloads).
+    fn start(&mut self, project: &Project, world: &mut World);
+    /// Called once per fixed step with that step's events.
+    fn update(&mut self, project: &Project, world: &mut World, events: &[Event]);
+    /// Feeds all rule state that affects later steps into the state hash.
+    fn hash(&self, h: &mut Fnv64);
+    /// Adds game-specific fields to the status object hosts and tests read.
+    fn status(&self, world: &World, out: &mut Status);
+}
+
+/// Rules for projects without game logic: the world just runs.
+pub struct NoRules;
+
+impl Rules for NoRules {
+    fn start(&mut self, _: &Project, _: &mut World) {}
+    fn update(&mut self, _: &Project, _: &mut World, _: &[Event]) {}
+    fn hash(&self, _: &mut Fnv64) {}
+    fn status(&self, _: &World, _: &mut Status) {}
+}
+
+/// Writer for the flat JSON status object.
+pub struct Status {
+    buf: String,
+}
+
+impl Status {
+    fn new() -> Status {
+        Status {
+            buf: String::from("{"),
+        }
+    }
+    fn key(&mut self, key: &str) {
+        if self.buf.len() > 1 {
+            self.buf.push(',');
+        }
+        self.string(key);
+        self.buf.push(':');
+    }
+    fn string(&mut self, s: &str) {
+        self.buf.push('"');
+        for ch in s.chars() {
+            match ch {
+                '"' => self.buf.push_str("\\\""),
+                '\\' => self.buf.push_str("\\\\"),
+                c if (c as u32) < 0x20 => {
+                    let _ = write!(self.buf, "\\u{:04x}", c as u32);
+                }
+                c => self.buf.push(c),
+            }
+        }
+        self.buf.push('"');
+    }
+    pub fn int(&mut self, key: &str, v: i64) {
+        self.key(key);
+        let _ = write!(self.buf, "{v}");
+    }
+    /// Non-finite numbers are written as `null`.
+    pub fn num(&mut self, key: &str, v: f32) {
+        self.key(key);
+        if v.is_finite() {
+            let _ = write!(self.buf, "{v}");
+        } else {
+            self.buf.push_str("null");
+        }
+    }
+    pub fn boolean(&mut self, key: &str, v: bool) {
+        self.key(key);
+        self.buf.push_str(if v { "true" } else { "false" });
+    }
+    pub fn text(&mut self, key: &str, v: &str) {
+        self.key(key);
+        self.string(v);
+    }
+    pub fn nums(&mut self, key: &str, values: &[f32]) {
+        self.key(key);
+        self.buf.push('[');
+        for (i, v) in values.iter().enumerate() {
+            if i > 0 {
+                self.buf.push(',');
+            }
+            if v.is_finite() {
+                let _ = write!(self.buf, "{v}");
+            } else {
+                self.buf.push_str("null");
+            }
+        }
+        self.buf.push(']');
+    }
+    fn finish(mut self) -> String {
+        self.buf.push('}');
+        self.buf
+    }
+}
+
+pub struct Engine {
+    project: Project,
+    world: World,
+    rules: Box<dyn Rules>,
+    builder: PacketBuilder,
+    events: Vec<Event>,
+}
+
+impl Engine {
+    /// Creates the world and loads the project's entry scene.
+    pub fn new(project: Project, rules: Box<dyn Rules>) -> Engine {
+        let mut world = World::new(&project);
+        world.load_scene(&project, project.entry_scene);
+        let mut engine = Engine {
+            project,
+            world,
+            rules,
+            builder: PacketBuilder::new(),
+            events: Vec::new(),
+        };
+        engine.rules.start(&engine.project, &mut engine.world);
+        engine
+    }
+
+    pub fn project(&self) -> &Project {
+        &self.project
+    }
+
+    pub fn world(&self) -> &World {
+        &self.world
+    }
+
+    /// Events of the most recent step.
+    pub fn events(&self) -> &[Event] {
+        &self.events
+    }
+
+    /// Advances the simulation by one fixed step.
+    pub fn step(&mut self, input: RawInput) {
+        let w = &mut self.world;
+        w.begin_step(input);
+        w.run_controllers();
+        w.run_animation();
+        w.update_world_transforms();
+        self.events.clear();
+        w.detect_triggers(&mut self.events);
+        self.rules.update(&self.project, w, &self.events);
+        // Rules may have started clips or spawned animated entities.
+        w.sample_animations();
+        w.update_world_transforms();
+        w.update_cameras(&self.project);
+        w.tick += 1;
+        if let Some(req) = w.take_request() {
+            let index = match req {
+                SceneRequest::Load(i) => i,
+                SceneRequest::Reload => w.scene(),
+            };
+            if index < self.project.scenes.len() {
+                w.load_scene(&self.project, index);
+                self.rules.start(&self.project, w);
+            }
+        }
+    }
+
+    /// Frame packet for the current state, blended `alpha` of the way from
+    /// the previous step (render-only).
+    pub fn build_packet(&mut self, alpha: f32) -> Result<&[u8], WriteError> {
+        self.builder.build(&self.project, &self.world, alpha)
+    }
+
+    /// Hash of the complete simulation state (world and rules).
+    pub fn state_hash(&self) -> u64 {
+        let mut h = Fnv64::new();
+        self.world.hash_state(&mut h);
+        self.rules.hash(&mut h);
+        h.finish()
+    }
+
+    /// Flat JSON object: tick, scene id, then the rules' fields.
+    pub fn status_json(&self) -> String {
+        let mut s = Status::new();
+        s.int("tick", i64::try_from(self.world.tick).unwrap_or(i64::MAX));
+        let scene = self
+            .project
+            .scenes
+            .get(self.world.scene())
+            .map_or("", |sc| sc.id.as_str());
+        s.text("scene", scene);
+        self.rules.status(&self.world, &mut s);
+        s.finish()
+    }
+}

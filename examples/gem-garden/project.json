@@ -1,0 +1,778 @@
+{
+  "schemaVersion": 1,
+  "engineVersion": "0.1.0",
+  "id": "gem-garden",
+  "name": "Gem Garden",
+  "kind": "3d",
+  "settings": {
+    "simulation": {
+      "fixedStepHz": 60,
+      "seed": 1999,
+      "maxStepsPerFrame": 5
+    },
+    "render2d": {
+      "virtualWidth": 320,
+      "virtualHeight": 240,
+      "displayAspect": "square"
+    },
+    "render3d": "authentic-3d-retro",
+    "input": {
+      "actions": {
+        "move": {
+          "axis": {
+            "left": ["ArrowLeft", "KeyA"],
+            "right": ["ArrowRight", "KeyD"],
+            "up": ["ArrowUp", "KeyW"],
+            "down": ["ArrowDown", "KeyS"]
+          },
+          "gamepad": ["LeftStick", "DPad"]
+        },
+        "jump": {
+          "keys": ["Space", "KeyZ"],
+          "gamepad": ["A"]
+        },
+        "confirm": {
+          "keys": ["Enter"],
+          "gamepad": ["Start"]
+        },
+        "pause": {
+          "keys": ["KeyP", "Escape"],
+          "gamepad": ["Select"]
+        }
+      }
+    }
+  },
+  "assets": [
+    {
+      "id": "cube",
+      "kind": "mesh",
+      "source": "builtin:cube"
+    },
+    {
+      "id": "plane",
+      "kind": "mesh",
+      "source": "builtin:plane"
+    },
+    {
+      "id": "gem",
+      "kind": "mesh",
+      "source": "builtin:gem"
+    },
+    {
+      "id": "disc",
+      "kind": "mesh",
+      "source": "builtin:disc"
+    },
+    {
+      "id": "crate",
+      "kind": "texture",
+      "source": "builtin:crate",
+      "repeat": false
+    },
+    {
+      "id": "checker",
+      "kind": "texture",
+      "source": "builtin:checker"
+    },
+    {
+      "id": "font",
+      "kind": "atlas",
+      "source": "builtin:font",
+      "grid": {
+        "cell": [8, 8],
+        "columns": 16,
+        "frames": 41
+      }
+    },
+    {
+      "id": "banner",
+      "kind": "atlas",
+      "source": "builtin:banner",
+      "grid": {
+        "cell": [96, 16],
+        "columns": 1,
+        "frames": 4
+      }
+    }
+  ],
+  "scenes": [
+    {
+      "id": "garden",
+      "name": "Garden",
+      "environment": {
+        "clearColor": "#7088c8",
+        "fogColor": "#7088c8",
+        "fogNear": 12,
+        "fogFar": 30
+      },
+      "entities": [
+        {
+          "id": 1,
+          "name": "Camera",
+          "components": {
+            "Transform3D": {
+              "position": [0, 5, 14]
+            },
+            "Camera3D": {
+              "follow": 2,
+              "offset": [0, 4.5, 7.5],
+              "lookOffset": [0, 1, 0],
+              "fovY": 60,
+              "near": 0.1,
+              "far": 60
+            }
+          }
+        },
+        {
+          "id": 2,
+          "name": "Player",
+          "components": {
+            "Transform3D": {
+              "position": [0, 0, 5]
+            },
+            "Collider3D": {
+              "shape": "box",
+              "size": [0.6, 1.2, 0.6],
+              "offset": [0, 0.6, 0]
+            },
+            "CharacterController3D": {
+              "speed": 4.5,
+              "acceleration": 30,
+              "jumpSpeed": 7.5,
+              "gravity": 18,
+              "maxFallSpeed": 20,
+              "turnSpeed": 12,
+              "coyoteTime": 0.1
+            },
+            "Tags": ["player"]
+          }
+        },
+        {
+          "id": 3,
+          "name": "Player body",
+          "parent": 2,
+          "components": {
+            "Transform3D": {
+              "position": [0, 0.45, 0],
+              "scale": [0.6, 0.7, 0.6]
+            },
+            "MeshRenderer": {
+              "mesh": "cube",
+              "tint": "#d83c3c"
+            }
+          }
+        },
+        {
+          "id": 4,
+          "name": "Player head",
+          "parent": 2,
+          "components": {
+            "Transform3D": {
+              "position": [0, 1.0, 0],
+              "scale": [0.42, 0.42, 0.42]
+            },
+            "MeshRenderer": {
+              "mesh": "cube",
+              "tint": "#f8c490"
+            }
+          }
+        },
+        {
+          "id": 5,
+          "name": "Player visor",
+          "parent": 4,
+          "components": {
+            "Transform3D": {
+              "position": [0, 0.05, -0.5],
+              "scale": [0.8, 0.25, 0.1]
+            },
+            "MeshRenderer": {
+              "mesh": "cube",
+              "tint": "#283070"
+            }
+          }
+        },
+        {
+          "id": 6,
+          "name": "Player shadow",
+          "components": {
+            "Transform3D": {
+              "position": [0, 0.02, 5],
+              "scale": [0.8, 1, 0.8]
+            },
+            "MeshRenderer": {
+              "mesh": "disc",
+              "tint": "#1c2418",
+              "unlit": true
+            }
+          }
+        },
+        {
+          "id": 7,
+          "name": "Sun",
+          "components": {
+            "Light": {
+              "direction": [-0.4, -1, -0.3],
+              "color": "#fff4e0",
+              "ambient": "#4a4a60"
+            }
+          }
+        },
+        {
+          "id": 10,
+          "name": "Floor",
+          "components": {
+            "Transform3D": {
+              "position": [0, 0, 0],
+              "scale": [16, 1, 16]
+            },
+            "MeshRenderer": {
+              "mesh": "plane",
+              "texture": "checker"
+            },
+            "Collider3D": {
+              "shape": "box",
+              "size": [16, 1, 16],
+              "offset": [0, -0.5, 0]
+            }
+          }
+        },
+        {
+          "id": 20,
+          "name": "Crate 1",
+          "components": {
+            "Transform3D": {
+              "position": [3, 0.5, -1]
+            },
+            "MeshRenderer": {
+              "mesh": "cube",
+              "texture": "crate"
+            },
+            "Collider3D": {
+              "shape": "box",
+              "size": [1, 1, 1]
+            }
+          }
+        },
+        {
+          "id": 21,
+          "name": "Crate 2",
+          "components": {
+            "Transform3D": {
+              "position": [-3, 0.5, 2]
+            },
+            "MeshRenderer": {
+              "mesh": "cube",
+              "texture": "crate"
+            },
+            "Collider3D": {
+              "shape": "box",
+              "size": [1, 1, 1]
+            }
+          }
+        },
+        {
+          "id": 22,
+          "name": "Crate 3",
+          "components": {
+            "Transform3D": {
+              "position": [5, 0.5, -3.5]
+            },
+            "MeshRenderer": {
+              "mesh": "cube",
+              "texture": "crate"
+            },
+            "Collider3D": {
+              "shape": "box",
+              "size": [1, 1, 1]
+            }
+          }
+        },
+        {
+          "id": 23,
+          "name": "Crate 4",
+          "components": {
+            "Transform3D": {
+              "position": [5, 1.5, -5]
+            },
+            "MeshRenderer": {
+              "mesh": "cube",
+              "texture": "crate"
+            },
+            "Collider3D": {
+              "shape": "box",
+              "size": [1, 1, 1]
+            }
+          }
+        },
+        {
+          "id": 24,
+          "name": "Crate 5",
+          "components": {
+            "Transform3D": {
+              "position": [-4, 0.5, -2.5]
+            },
+            "MeshRenderer": {
+              "mesh": "cube",
+              "texture": "crate"
+            },
+            "Collider3D": {
+              "shape": "box",
+              "size": [1, 1, 1]
+            }
+          }
+        },
+        {
+          "id": 30,
+          "name": "Ledge",
+          "components": {
+            "Transform3D": {
+              "position": [-4, 1.6, -5],
+              "scale": [3, 0.3, 3]
+            },
+            "MeshRenderer": {
+              "mesh": "cube",
+              "tint": "#9aa0b4"
+            },
+            "Collider3D": {
+              "shape": "box",
+              "size": [3, 0.3, 3]
+            }
+          }
+        },
+        {
+          "id": 40,
+          "name": "Pillar 1",
+          "components": {
+            "Transform3D": {
+              "position": [-7.4, 1.5, -7.4],
+              "scale": [0.6, 3, 0.6]
+            },
+            "MeshRenderer": {
+              "mesh": "cube",
+              "tint": "#b0a890"
+            },
+            "Collider3D": {
+              "shape": "box",
+              "size": [0.6, 3, 0.6]
+            }
+          }
+        },
+        {
+          "id": 41,
+          "name": "Pillar 2",
+          "components": {
+            "Transform3D": {
+              "position": [7.4, 1.5, -7.4],
+              "scale": [0.6, 3, 0.6]
+            },
+            "MeshRenderer": {
+              "mesh": "cube",
+              "tint": "#b0a890"
+            },
+            "Collider3D": {
+              "shape": "box",
+              "size": [0.6, 3, 0.6]
+            }
+          }
+        },
+        {
+          "id": 42,
+          "name": "Pillar 3",
+          "components": {
+            "Transform3D": {
+              "position": [-7.4, 1.5, 7.4],
+              "scale": [0.6, 3, 0.6]
+            },
+            "MeshRenderer": {
+              "mesh": "cube",
+              "tint": "#b0a890"
+            },
+            "Collider3D": {
+              "shape": "box",
+              "size": [0.6, 3, 0.6]
+            }
+          }
+        },
+        {
+          "id": 43,
+          "name": "Pillar 4",
+          "components": {
+            "Transform3D": {
+              "position": [7.4, 1.5, 7.4],
+              "scale": [0.6, 3, 0.6]
+            },
+            "MeshRenderer": {
+              "mesh": "cube",
+              "tint": "#b0a890"
+            },
+            "Collider3D": {
+              "shape": "box",
+              "size": [0.6, 3, 0.6]
+            }
+          }
+        },
+        {
+          "id": 50,
+          "name": "Gem 1",
+          "components": {
+            "Transform3D": {
+              "position": [2, 0.8, 2],
+              "scale": [0.5, 0.5, 0.5]
+            },
+            "MeshRenderer": {
+              "mesh": "gem",
+              "tint": "#ff4060"
+            },
+            "AnimationPlayer": {
+              "clip": "spin",
+              "startTime": "random",
+              "clips": {
+                "spin": {
+                  "duration": 2,
+                  "tracks": [
+                    {
+                      "property": "yaw",
+                      "keys": [[0, 0], [2, 6.2831853]]
+                    },
+                    {
+                      "property": "position.y",
+                      "keys": [[0, 0], [1, 0.15], [2, 0]]
+                    }
+                  ]
+                }
+              }
+            },
+            "Collider3D": {
+              "shape": "sphere",
+              "radius": 0.4,
+              "trigger": true,
+              "layer": 1,
+              "mask": 1
+            },
+            "Tags": ["gem"]
+          }
+        },
+        {
+          "id": 51,
+          "name": "Gem 2",
+          "components": {
+            "Transform3D": {
+              "position": [-5, 0.8, 4],
+              "scale": [0.5, 0.5, 0.5]
+            },
+            "MeshRenderer": {
+              "mesh": "gem",
+              "tint": "#40a0ff"
+            },
+            "AnimationPlayer": {
+              "clip": "spin",
+              "startTime": "random",
+              "clips": {
+                "spin": {
+                  "duration": 2,
+                  "tracks": [
+                    {
+                      "property": "yaw",
+                      "keys": [[0, 0], [2, 6.2831853]]
+                    },
+                    {
+                      "property": "position.y",
+                      "keys": [[0, 0], [1, 0.15], [2, 0]]
+                    }
+                  ]
+                }
+              }
+            },
+            "Collider3D": {
+              "shape": "sphere",
+              "radius": 0.4,
+              "trigger": true,
+              "layer": 1,
+              "mask": 1
+            },
+            "Tags": ["gem"]
+          }
+        },
+        {
+          "id": 52,
+          "name": "Gem 3",
+          "components": {
+            "Transform3D": {
+              "position": [6, 0.8, 4],
+              "scale": [0.5, 0.5, 0.5]
+            },
+            "MeshRenderer": {
+              "mesh": "gem",
+              "tint": "#50e070"
+            },
+            "AnimationPlayer": {
+              "clip": "spin",
+              "startTime": "random",
+              "clips": {
+                "spin": {
+                  "duration": 2,
+                  "tracks": [
+                    {
+                      "property": "yaw",
+                      "keys": [[0, 0], [2, 6.2831853]]
+                    },
+                    {
+                      "property": "position.y",
+                      "keys": [[0, 0], [1, 0.15], [2, 0]]
+                    }
+                  ]
+                }
+              }
+            },
+            "Collider3D": {
+              "shape": "sphere",
+              "radius": 0.4,
+              "trigger": true,
+              "layer": 1,
+              "mask": 1
+            },
+            "Tags": ["gem"]
+          }
+        },
+        {
+          "id": 53,
+          "name": "Gem 4",
+          "components": {
+            "Transform3D": {
+              "position": [5, 2.8, -5],
+              "scale": [0.5, 0.5, 0.5]
+            },
+            "MeshRenderer": {
+              "mesh": "gem",
+              "tint": "#ffd040"
+            },
+            "AnimationPlayer": {
+              "clip": "spin",
+              "startTime": "random",
+              "clips": {
+                "spin": {
+                  "duration": 2,
+                  "tracks": [
+                    {
+                      "property": "yaw",
+                      "keys": [[0, 0], [2, 6.2831853]]
+                    },
+                    {
+                      "property": "position.y",
+                      "keys": [[0, 0], [1, 0.15], [2, 0]]
+                    }
+                  ]
+                }
+              }
+            },
+            "Collider3D": {
+              "shape": "sphere",
+              "radius": 0.4,
+              "trigger": true,
+              "layer": 1,
+              "mask": 1
+            },
+            "Tags": ["gem"]
+          }
+        },
+        {
+          "id": 54,
+          "name": "Gem 5",
+          "components": {
+            "Transform3D": {
+              "position": [-4, 2.55, -5],
+              "scale": [0.5, 0.5, 0.5]
+            },
+            "MeshRenderer": {
+              "mesh": "gem",
+              "tint": "#c060ff"
+            },
+            "AnimationPlayer": {
+              "clip": "spin",
+              "startTime": "random",
+              "clips": {
+                "spin": {
+                  "duration": 2,
+                  "tracks": [
+                    {
+                      "property": "yaw",
+                      "keys": [[0, 0], [2, 6.2831853]]
+                    },
+                    {
+                      "property": "position.y",
+                      "keys": [[0, 0], [1, 0.15], [2, 0]]
+                    }
+                  ]
+                }
+              }
+            },
+            "Collider3D": {
+              "shape": "sphere",
+              "radius": 0.4,
+              "trigger": true,
+              "layer": 1,
+              "mask": 1
+            },
+            "Tags": ["gem"]
+          }
+        },
+        {
+          "id": 55,
+          "name": "Gem 6",
+          "components": {
+            "Transform3D": {
+              "position": [-6.5, 0.8, -1],
+              "scale": [0.5, 0.5, 0.5]
+            },
+            "MeshRenderer": {
+              "mesh": "gem",
+              "tint": "#40f0e0"
+            },
+            "AnimationPlayer": {
+              "clip": "spin",
+              "startTime": "random",
+              "clips": {
+                "spin": {
+                  "duration": 2,
+                  "tracks": [
+                    {
+                      "property": "yaw",
+                      "keys": [[0, 0], [2, 6.2831853]]
+                    },
+                    {
+                      "property": "position.y",
+                      "keys": [[0, 0], [1, 0.15], [2, 0]]
+                    }
+                  ]
+                }
+              }
+            },
+            "Collider3D": {
+              "shape": "sphere",
+              "radius": 0.4,
+              "trigger": true,
+              "layer": 1,
+              "mask": 1
+            },
+            "Tags": ["gem"]
+          }
+        },
+        {
+          "id": 60,
+          "name": "Void",
+          "components": {
+            "Transform3D": {
+              "position": [0, -8, 0]
+            },
+            "Collider3D": {
+              "shape": "box",
+              "size": [200, 2, 200],
+              "trigger": true,
+              "layer": 1,
+              "mask": 1
+            },
+            "Tags": ["hazard"]
+          }
+        },
+        {
+          "id": 70,
+          "name": "HUD label",
+          "components": {
+            "Transform2D": {
+              "position": [8, 8]
+            },
+            "SpriteRenderer": {
+              "atlas": "banner",
+              "frame": 2,
+              "space": "screen",
+              "layer": 10,
+              "pivot": [0, 0]
+            }
+          }
+        },
+        {
+          "id": 71,
+          "name": "HUD collected",
+          "components": {
+            "Transform2D": {
+              "position": [48, 8]
+            },
+            "SpriteRenderer": {
+              "atlas": "font",
+              "space": "screen",
+              "layer": 10,
+              "pivot": [0, 0]
+            }
+          }
+        },
+        {
+          "id": 72,
+          "name": "HUD slash",
+          "components": {
+            "Transform2D": {
+              "position": [56, 8]
+            },
+            "SpriteRenderer": {
+              "atlas": "font",
+              "frame": 10,
+              "space": "screen",
+              "layer": 10,
+              "pivot": [0, 0]
+            }
+          }
+        },
+        {
+          "id": 73,
+          "name": "HUD total",
+          "components": {
+            "Transform2D": {
+              "position": [64, 8]
+            },
+            "SpriteRenderer": {
+              "atlas": "font",
+              "space": "screen",
+              "layer": 10,
+              "pivot": [0, 0]
+            }
+          }
+        },
+        {
+          "id": 74,
+          "name": "HUD clear",
+          "components": {
+            "Transform2D": {
+              "position": [160, 100]
+            },
+            "SpriteRenderer": {
+              "atlas": "banner",
+              "frame": 0,
+              "space": "screen",
+              "layer": 10,
+              "pivot": [48, 8],
+              "visible": false
+            }
+          }
+        },
+        {
+          "id": 75,
+          "name": "HUD press",
+          "components": {
+            "Transform2D": {
+              "position": [160, 124]
+            },
+            "SpriteRenderer": {
+              "atlas": "banner",
+              "frame": 1,
+              "space": "screen",
+              "layer": 10,
+              "pivot": [44, 4],
+              "visible": false
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "entryScene": "garden"
+}

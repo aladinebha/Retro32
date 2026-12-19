@@ -1,0 +1,37 @@
+//! retro32 engine core.
+//!
+//! Everything a game needs between the project file and the frame packet:
+//! project loading, entity/component storage, the fixed-step simulation
+//! (input, character controllers, collision, triggers, animation, cameras),
+//! the seeded random number generator, the state hash used by replays and the
+//! frame-packet builder. The crate is `no_std` (with `alloc`) and has no
+//! dependencies besides `retro32-frame-packet`, so it builds unchanged for
+//! WebAssembly and for native tests, and both give bit-identical results
+//! (see `math`).
+#![no_std]
+#![cfg_attr(test, allow(clippy::panic, clippy::unwrap_used, clippy::expect_used))]
+
+extern crate alloc;
+
+pub mod anim;
+pub mod camera;
+pub mod components;
+pub mod ecs;
+pub mod engine;
+pub mod hash;
+pub mod input;
+pub mod json;
+pub mod math;
+pub mod packet;
+pub mod physics;
+pub mod project;
+pub mod rng;
+pub mod state;
+pub mod world;
+
+pub use ecs::Entity;
+pub use engine::{Engine, NoRules, Rules, Status};
+pub use input::RawInput;
+pub use project::{LoadError, Project};
+pub use retro32_frame_packet::rgba;
+pub use world::{Event, Tag, World};
