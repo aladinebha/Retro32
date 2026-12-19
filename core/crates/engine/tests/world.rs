@@ -575,6 +575,177 @@ fn rotations_interpolate_across_the_half_turn_seam() {
     }
 }
 
+/// Scene-switching rules: load scene 1 in the second step, reload it in the
+/// fourth, teleport the player in the sixth. Counts `start` calls.
+#[derive(Default)]
+struct Director {
+    starts: u32,
+}
+
+impl Rules for Director {
+    fn start(&mut self, _: &Project, _: &mut World) {
+        self.starts += 1;
+    }
+    fn update(&mut self, _: &Project, w: &mut World, _: &[Event]) {
+        match w.tick {
+            1 => w.request_scene(1),
+            3 => w.request_reload(),
+            5 => {
+                if let Some(p) = w.find("player") {
+                    w.teleport2d(p, Vec2::new(500.0, 40.0));
+                }
+            }
+            _ => {}
+        }
+    }
+    fn hash(&self, h: &mut Fnv64) {
+        h.u32(self.starts);
+    }
+    fn status(&self, _: &World, out: &mut Status) {
+        out.int("starts", i64::from(self.starts));
+    }
+}
+
+const TWO_SCENES: &str = r#"{ "schemaVersion": 1, "engineVersion": "0.1.0", "id": "test", "name": "t", "kind": "2d",
+  "settings": { "simulation": { "fixedStepHz": 60, "seed": 3 }, "render2d": { "virtualWidth": 320, "virtualHeight": 224, "displayAspect": "square" } },
+  "assets": [{ "id": "hero", "kind": "atlas", "source": "builtin:hero", "grid": { "cell": [32, 32], "columns": 4, "frames": 4 } }],
+  "scenes": [
+    { "id": "first", "name": "First", "entities": [
+      { "id": 1, "name": "old", "components": { "Transform2D": { "position": [0, 0] }, "SpriteRenderer": { "atlas": "hero" } } } ] },
+    { "id": "second", "name": "Second", "entities": [
+      { "id": 5, "name": "player", "components": { "Transform2D": { "position": [200, 40] }, "SpriteRenderer": { "atlas": "hero" },
+         "AnimationPlayer": { "clip": "drift", "clips": { "drift": { "duration": 100, "tracks": [{ "property": "position.x", "keys": [[0, 0], [100, 6000]] }] } } } } },
+      { "id": 6, "name": "hat", "parent": 5, "components": { "Transform2D": { "position": [0, -20] }, "SpriteRenderer": { "atlas": "hero" } } },
+      { "id": 7, "name": "camera", "components": { "Transform2D": {}, "Camera2D": { "follow": 5 } } } ] }
+  ],
+  "entryScene": "first" }"#;
+
+/// x of each sprite and the camera centre x, from a packet built at `alpha`.
+fn xs(e: &mut Engine, alpha: f32) -> (Vec<f32>, f32) {
+    let p = e.build_packet(alpha).unwrap().to_vec();
+    let pass = first_pass(&p);
+    let count = u32::from_le_bytes(p[pass + 24..pass + 28].try_into().unwrap()) as usize;
+    let sprites = (0..count)
+        .map(|i| f32_at(&p, pass + 32 + i * 56 + 12))
+        .collect();
+    (sprites, f32_at(&p, pass + 8))
+}
+
+#[test]
+fn scenes_switch_and_reload_cleanly() {
+    let p = project::load(TWO_SCENES.as_bytes()).unwrap();
+    let mut e = Engine::new(p, Box::new(Director::default()));
+    let starts = |e: &Engine| {
+        let status = retro32_engine::json::parse(e.status_json().as_bytes()).unwrap();
+        match status.get("starts") {
+            Some(retro32_engine::json::Value::Number(n)) => *n,
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(starts(&e), 1.0, "rules start with the entry scene");
+    e.step(IDLE);
+    e.step(IDLE); // requests scene 1; it loads at the end of this step
+    assert_eq!(e.world().scene(), 1);
+    assert_eq!(e.world().entities(), [Entity(5), Entity(6), Entity(7)]);
+    assert_eq!(e.world().tick, 2, "the tick carries over");
+    assert_eq!(starts(&e), 2.0);
+    // Nothing is blended with the old scene: alpha 0 already shows the new one.
+    let (sprites, camera) = xs(&mut e, 0.0);
+    assert_eq!(sprites, [200.0, 200.0]);
+    assert_eq!(camera, 200.0);
+    e.step(IDLE);
+    e.step(IDLE); // requests a reload
+    assert_eq!(e.world().scene(), 1);
+    assert_eq!(starts(&e), 3.0);
+    let t = e.world().world_transform2d(Entity(5)).unwrap();
+    assert_eq!(
+        t.position,
+        Vec2::new(200.0, 40.0),
+        "authored position again"
+    );
+    let (sprites, camera) = xs(&mut e, 0.0);
+    assert_eq!(sprites, [200.0, 200.0], "and drawn there, not blended");
+    assert_eq!(camera, 200.0);
+}
+
+#[test]
+fn teleports_are_not_interpolated_for_children_or_the_camera() {
+    let p = project::load(TWO_SCENES.as_bytes()).unwrap();
+    let mut e = Engine::new(p, Box::new(Director::default()));
+    for _ in 0..5 {
+        e.step(IDLE);
+    }
+    // A normal step: the drift animation moves the player 1 px a step.
+    let (moving, _) = xs(&mut e, 0.5);
+    let (prev, _) = xs(&mut e, 0.0);
+    assert!(
+        moving[0] > prev[0] && moving[0] < prev[0] + 1.0,
+        "{prev:?} -> {moving:?}"
+    );
+    e.step(IDLE); // teleports the player to x = 500 (plus its animation offset)
+    let (at_half, camera_half) = xs(&mut e, 0.5);
+    let (at_end, camera_end) = xs(&mut e, 1.0);
+    assert!(at_end[0] > 500.0, "{at_end:?}");
+    assert_eq!(at_half, at_end, "player and child drawn at the new place");
+    assert_eq!(camera_half, camera_end, "the follow camera jumps with them");
+    // The next step interpolates again.
+    e.step(IDLE);
+    let (a, _) = xs(&mut e, 0.0);
+    let (b, _) = xs(&mut e, 0.5);
+    assert!(b[0] > a[0], "{a:?} -> {b:?}");
+}
+
+#[test]
+fn controller_3d_lands_walks_turns_and_jumps() {
+    let mut e = engine(
+        "3d",
+        "",
+        r#"{ "id": 1, "name": "hero", "components": { "Transform3D": { "position": [0, 2, 0] },
+              "Collider3D": { "shape": "box", "size": [1, 2, 1], "offset": [0, 1, 0] },
+              "CharacterController3D": { "speed": 5, "acceleration": 1000, "jumpSpeed": 8, "gravity": 20, "maxFallSpeed": 50, "turnSpeed": 100 } } },
+           { "id": 2, "name": "floor", "components": { "Transform3D": { "position": [0, -1, 0] }, "Collider3D": { "shape": "box", "size": [40, 2, 40] } } },
+           { "id": 3, "name": "wall", "components": { "Transform3D": { "position": [3, 1, 0] }, "Collider3D": { "shape": "box", "size": [1, 2, 10] } } }"#,
+    );
+    for _ in 0..60 {
+        e.step(IDLE);
+    }
+    let pos = |e: &Engine| e.world().world_transform3d(Entity(1)).unwrap().position;
+    let c = |e: &Engine| *e.world().controller3d.get(Entity(1)).unwrap();
+    assert!(
+        c(&e).grounded && pos(&e).y.abs() < 1e-4,
+        "on the floor: {:?}",
+        pos(&e)
+    );
+    for _ in 0..120 {
+        e.step(RIGHT);
+    }
+    // The wall's near face is at x = 2.5; the hero is 1 wide.
+    assert!(close(pos(&e).x, 2.0), "stopped by the wall: {:?}", pos(&e));
+    assert!(
+        close(c(&e).yaw, -std::f32::consts::FRAC_PI_2),
+        "faces +x: {}",
+        c(&e).yaw
+    );
+    // Full jump: about jumpSpeed^2 / (2 gravity) = 1.6 m.
+    let mut peak = 0.0f32;
+    for _ in 0..60 {
+        e.step(JUMP);
+        peak = peak.max(pos(&e).y);
+    }
+    assert!((1.5..1.7).contains(&peak), "full jump {peak}");
+    for _ in 0..60 {
+        e.step(IDLE);
+    }
+    // Releasing at once halves the take-off speed: about a quarter of the height.
+    let mut hop = 0.0f32;
+    e.step(JUMP);
+    for _ in 0..60 {
+        e.step(IDLE);
+        hop = hop.max(pos(&e).y);
+    }
+    assert!(hop > 0.2 && hop < 0.6, "short hop {hop}");
+}
+
 #[test]
 fn example_packets_build_for_every_kind() {
     for name in [
