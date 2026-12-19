@@ -194,6 +194,12 @@ pub fn wrap_angle(a: f32) -> f32 {
     if w <= -PI { w + TAU } else { w }
 }
 
+/// Interpolates between two angles (radians) along the shorter way round.
+/// When `b - a` is already within (-pi, pi] this is exactly [`lerp`].
+pub fn lerp_angle(a: f32, b: f32, t: f32) -> f32 {
+    a + wrap_angle(b - a) * t
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Vec2 {
     pub x: f32,
@@ -471,9 +477,26 @@ pub fn perspective(fov_y: f32, aspect: f32, near: f32, far: f32) -> Mat4 {
     m
 }
 
+/// View matrix looking from `eye` at `target`. Looking straight along `up`
+/// (or with `eye == target`) still gives a valid view: screen-up then
+/// falls back to world -z (or +x when looking along z).
 pub fn look_at(eye: Vec3, target: Vec3, up: Vec3) -> Mat4 {
-    let f = (target - eye).normalize();
-    let s = f.cross(up).normalize();
+    let d = target - eye;
+    let f = if d.dot(d) > 0.0 {
+        d.normalize()
+    } else {
+        Vec3::new(0.0, 0.0, -1.0)
+    };
+    let mut side = f.cross(up);
+    if side.dot(side) < 1.0e-12 {
+        let alt = if f.z > -0.9 && f.z < 0.9 {
+            Vec3::new(0.0, 0.0, -1.0)
+        } else {
+            Vec3::new(1.0, 0.0, 0.0)
+        };
+        side = f.cross(alt);
+    }
+    let s = side.normalize();
     let u = s.cross(f);
     let mut m = IDENTITY;
     m[0] = s.x;
@@ -588,5 +611,53 @@ mod tests {
         assert!((z_clip(-10.0) - 1.0).abs() < 1e-5);
         let v = look_at(Vec3::new(0.0, 0.0, 5.0), Vec3::ZERO, Vec3::UP);
         assert!((v[14] + 5.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn angles_interpolate_the_short_way_round() {
+        // Inside (-pi, pi] it is plain lerp, bit for bit.
+        assert_eq!(
+            lerp_angle(0.25, 1.0, 0.5).to_bits(),
+            lerp(0.25, 1.0, 0.5).to_bits()
+        );
+        // Across the +-pi seam it does not spin the long way.
+        let a = PI - 0.1;
+        let b = -PI + 0.1;
+        let mid = lerp_angle(a, b, 0.5);
+        assert!((wrap_angle(mid) - PI).abs() < 1e-5, "mid = {mid}");
+        assert!((lerp_angle(a, b, 1.0) - (PI + 0.1)).abs() < 1e-5);
+        // Accumulated (unwrapped) angles stay continuous.
+        assert!((lerp_angle(100.0, 100.2, 0.5) - 100.1).abs() < 1e-4);
+    }
+
+    #[test]
+    fn look_at_survives_looking_along_up() {
+        let finite = |m: &Mat4| m.iter().all(|x| x.is_finite());
+        let orthonormal = |m: &Mat4| {
+            let rows = [
+                Vec3::new(m[0], m[4], m[8]),
+                Vec3::new(m[1], m[5], m[9]),
+                Vec3::new(m[2], m[6], m[10]),
+            ];
+            rows.iter().all(|r| (r.length() - 1.0).abs() < 1e-5)
+                && rows[0].dot(rows[1]).abs() < 1e-5
+                && rows[1].dot(rows[2]).abs() < 1e-5
+                && rows[0].dot(rows[2]).abs() < 1e-5
+        };
+        let eye = Vec3::new(2.0, 10.0, 3.0);
+        for target in [Vec3::new(2.0, 0.0, 3.0), Vec3::new(2.0, 20.0, 3.0), eye] {
+            let v = look_at(eye, target, Vec3::UP);
+            assert!(finite(&v) && orthonormal(&v), "target {target:?}: {v:?}");
+        }
+        // Straight down: screen-up is world -z, screen-right is world +x.
+        let v = look_at(eye, Vec3::new(2.0, 0.0, 3.0), Vec3::UP);
+        assert!((v[0] - 1.0).abs() < 1e-6 && (v[9] + 1.0).abs() < 1e-6);
+        // Looking along z with up = z uses the +x fallback.
+        let v = look_at(
+            Vec3::ZERO,
+            Vec3::new(0.0, 0.0, -1.0),
+            Vec3::new(0.0, 0.0, 1.0),
+        );
+        assert!(finite(&v) && orthonormal(&v));
     }
 }

@@ -162,7 +162,7 @@ impl PacketBuilder {
                 match world.prev2d.get(e) {
                     Some(p) => Transform2D {
                         position: p.position.lerp(cur.position, alpha),
-                        rotation: math::lerp(p.rotation, cur.rotation, alpha),
+                        rotation: math::lerp_angle(p.rotation, cur.rotation, alpha),
                         scale: p.scale.lerp(cur.scale, alpha),
                     },
                     None => *cur,
@@ -256,7 +256,7 @@ fn lerp_view2d(prev: Option<View2D>, cur: Option<View2D>, alpha: f32) -> Option<
         Some(p) if alpha < 1.0 => View2D {
             centre: p.centre.lerp(c.centre, alpha),
             zoom: math::lerp(p.zoom, c.zoom, alpha),
-            rotation: math::lerp(p.rotation, c.rotation, alpha),
+            rotation: math::lerp_angle(p.rotation, c.rotation, alpha),
         },
         _ => c,
     })

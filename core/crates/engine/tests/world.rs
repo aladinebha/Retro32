@@ -7,12 +7,19 @@
     clippy::float_cmp
 )]
 
-use retro32_engine::math::{Vec2, Vec3};
+use retro32_engine::hash::Fnv64;
+use retro32_engine::math::{Vec2, Vec3, wrap_angle};
 use retro32_engine::physics::RayFilter;
-use retro32_engine::{Engine, Entity, Event, NoRules, RawInput, project};
+use retro32_engine::{
+    Engine, Entity, Event, NoRules, Project, RawInput, Rules, Status, World, project,
+};
 use std::boxed::Box;
 
 fn engine(kind: &str, assets: &str, entities: &str) -> Engine {
+    engine_with(kind, assets, entities, Box::new(NoRules))
+}
+
+fn engine_with(kind: &str, assets: &str, entities: &str, rules: Box<dyn Rules>) -> Engine {
     let settings = match kind {
         "2d" => {
             r#""render2d": { "virtualWidth": 320, "virtualHeight": 224, "displayAspect": "square" }"#
@@ -26,7 +33,17 @@ fn engine(kind: &str, assets: &str, entities: &str) -> Engine {
         "scenes": [{{ "id": "main", "name": "Main", "entities": [{entities}] }}], "entryScene": "main" }}"#
     );
     let p = project::load(text.as_bytes()).unwrap_or_else(|e| panic!("{e}\n{text}"));
-    Engine::new(p, Box::new(NoRules))
+    Engine::new(p, rules)
+}
+
+/// Reads an f32 from a packet.
+fn f32_at(p: &[u8], at: usize) -> f32 {
+    f32::from_le_bytes(p[at..at + 4].try_into().unwrap())
+}
+
+/// Byte offset of the first pass's payload.
+fn first_pass(p: &[u8]) -> usize {
+    u32::from_le_bytes(p[56..60].try_into().unwrap()) as usize
 }
 
 const HERO: &str = r#"{ "id": "hero", "kind": "atlas", "source": "builtin:hero", "grid": { "cell": [32, 32], "columns": 4, "frames": 4 } }"#;
@@ -442,6 +459,47 @@ fn packets_interpolate_between_steps() {
         e.state_hash(),
         "building packets never changes the simulation"
     );
+}
+
+/// Turns entities 1 and 2 by 0.2 rad a step, wrapping into (-pi, pi] the way
+/// atan2-based facing code does.
+struct Spin;
+
+impl Rules for Spin {
+    fn start(&mut self, _: &Project, _: &mut World) {}
+    fn update(&mut self, _: &Project, w: &mut World, _: &[Event]) {
+        for id in [1, 2] {
+            if let Some(t) = w.transform2d.get_mut(Entity(id)) {
+                t.rotation = wrap_angle(t.rotation + 0.2);
+            }
+        }
+    }
+    fn hash(&self, _: &mut Fnv64) {}
+    fn status(&self, _: &World, _: &mut Status) {}
+}
+
+#[test]
+fn rotations_interpolate_across_the_half_turn_seam() {
+    let mut e = engine_with(
+        "2d",
+        HERO,
+        r#"{ "id": 1, "name": "sprite", "components": { "Transform2D": { "rotation": 3.0 }, "SpriteRenderer": { "atlas": "hero" } } },
+           { "id": 2, "name": "camera", "components": { "Transform2D": { "rotation": 3.0 }, "Camera2D": {} } }"#,
+        Box::new(Spin),
+    );
+    e.step(IDLE);
+    let p = e.build_packet(0.5).unwrap().to_vec();
+    let pass = first_pass(&p);
+    let camera = f32_at(&p, pass + 20);
+    let sprite = f32_at(&p, pass + 32 + 28);
+    // 3.0 turned to 3.2, stored as 3.2 - 2pi. Halfway is 3.1 (mod 2pi);
+    // blending the raw numbers would give about -0.04, half a turn off.
+    for (what, angle) in [("sprite", sprite), ("camera", camera)] {
+        assert!(
+            (wrap_angle(angle) - 3.1).abs() < 1e-4,
+            "{what} drawn at {angle}"
+        );
+    }
 }
 
 #[test]
