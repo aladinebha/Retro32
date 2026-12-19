@@ -13,7 +13,9 @@ dependencies = [
 name = "retro32-ffi"
 version = "0.1.0"
 dependencies = [
+ "retro32-engine",
  "retro32-frame-packet",
+ "retro32-samples",
 ]
 
 [[package]]

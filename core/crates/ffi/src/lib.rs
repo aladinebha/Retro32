@@ -1,25 +1,213 @@
-//! retro32 WebAssembly exports (ABI version 1).
+//! retro32 WebAssembly exports (ABI version 2).
 //!
 //! The surface is intentionally narrow: plain C-ABI functions taking and
-//! returning integers and floats. Packets are written into a buffer owned by
-//! the module; the host copies them out via `r32_packet_ptr`/length before the
-//! next call. Nothing here can panic across the boundary: the release profile
-//! uses `panic = "abort"` and all fallible paths return error codes.
+//! returning integers and floats. Byte data crosses the boundary through
+//! buffers owned by the module: the host writes a project into the buffer
+//! from `r32_alloc`, and copies packets, status and error text out through
+//! the pointer/length pairs before its next call. Nothing here can panic
+//! across the boundary: the release profile uses `panic = "abort"` and all
+//! fallible paths return error codes.
 //!
-//! Phase 1 only exposes deterministic demo scenes that exercise the frame
-//! packet. The real ECS/scene core replaces them in Phase 2.
+//! Two independent parts:
+//! - `r32_game_*`: the engine. Load a project (JSON bytes), step it with one
+//!   input snapshot per fixed step, build interpolated frame packets, read
+//!   the state hash and a status object.
+//! - `r32_demo_*` and friends: the Phase 1 deterministic demo scenes, kept
+//!   for the renderer demo page and its golden images.
 
 mod demo;
 mod math;
 
+use retro32_engine::{Engine, RawInput, project};
 use std::cell::RefCell;
 
 pub use demo::{DemoState, Style3D};
 
-pub const ABI_VERSION: u32 = 1;
+pub const ABI_VERSION: u32 = 2;
 
 thread_local! {
     static STATE: RefCell<DemoState> = RefCell::new(DemoState::new());
+    static GAME: RefCell<Game> = RefCell::new(Game::default());
+}
+
+/// Engine session state behind the `r32_game_*` exports.
+#[derive(Default)]
+struct Game {
+    engine: Option<Engine>,
+    /// Host-written input (project JSON), sized by `r32_alloc`.
+    input: Vec<u8>,
+    error: String,
+    status: String,
+    /// Location of the latest packet inside the engine's packet writer.
+    packet: (usize, usize),
+}
+
+fn with_game<T>(fallback: T, f: impl FnOnce(&mut Game) -> T) -> T {
+    GAME.with(|g| match g.try_borrow_mut() {
+        Ok(mut g) => f(&mut g),
+        Err(_) => fallback,
+    })
+}
+
+/// Reserves `len` bytes for the host to write a project into and returns
+/// their address (valid until the next `r32_alloc`), or null when `len` is
+/// larger than the biggest project the loader accepts.
+#[unsafe(no_mangle)]
+pub extern "C" fn r32_alloc(len: u32) -> *mut u8 {
+    with_game(std::ptr::null_mut(), |g| {
+        let len = len as usize;
+        if len > project::MAX_PROJECT_BYTES {
+            return std::ptr::null_mut();
+        }
+        g.input.clear();
+        g.input.resize(len, 0);
+        g.input.as_mut_ptr()
+    })
+}
+
+/// Loads the project from the first `len` bytes of the `r32_alloc` buffer
+/// and starts its entry scene, replacing any running game. Returns 0, or -1
+/// with a message available through `r32_error_ptr`/`r32_error_len`.
+#[unsafe(no_mangle)]
+pub extern "C" fn r32_game_load(len: u32) -> i32 {
+    with_game(-1, |g| {
+        g.engine = None;
+        g.packet = (0, 0);
+        let Some(bytes) = g.input.get(..len as usize) else {
+            g.error = String::from("project length exceeds the r32_alloc buffer");
+            return -1;
+        };
+        match project::load(bytes) {
+            Ok(p) => {
+                let rules = retro32_samples::rules_for(&p.id);
+                g.engine = Some(Engine::new(p, rules));
+                g.error.clear();
+                0
+            }
+            Err(e) => {
+                g.error = e.to_string();
+                -1
+            }
+        }
+    })
+}
+
+/// Advances the game by one fixed step. `buttons` has bit i set while the
+/// i-th button action is held; axes are in [-127, 127] (+x right, +y up).
+/// Returns 0, or -1 when no game is loaded.
+#[unsafe(no_mangle)]
+pub extern "C" fn r32_game_step(
+    buttons: u32,
+    move_x: i32,
+    move_y: i32,
+    look_x: i32,
+    look_y: i32,
+) -> i32 {
+    with_game(-1, |g| match g.engine.as_mut() {
+        Some(e) => {
+            e.step(RawInput {
+                buttons,
+                move_axis: [move_x, move_y],
+                look_axis: [look_x, look_y],
+            });
+            0
+        }
+        None => -1,
+    })
+}
+
+/// Builds the frame packet for the current step, blended `alpha` (0..1) of
+/// the way from the previous step. Returns its length, or 0 on error.
+#[unsafe(no_mangle)]
+pub extern "C" fn r32_game_packet(alpha: f32) -> u32 {
+    with_game(0, |g| {
+        let Some(e) = g.engine.as_mut() else {
+            g.error = String::from("no game loaded");
+            return 0;
+        };
+        match e.build_packet(alpha) {
+            Ok(p) => {
+                g.packet = (p.as_ptr() as usize, p.len());
+                u32::try_from(p.len()).unwrap_or(0)
+            }
+            Err(err) => {
+                g.packet = (0, 0);
+                g.error = format!("packet: {err:?}");
+                0
+            }
+        }
+    })
+}
+
+/// Address of the latest game packet; valid until the next `r32_game_*` call
+/// that builds a packet or loads a project.
+#[unsafe(no_mangle)]
+pub extern "C" fn r32_game_packet_ptr() -> *const u8 {
+    with_game(std::ptr::null(), |g| g.packet.0 as *const u8)
+}
+
+/// State hash after the latest step (0 when no game is loaded).
+#[unsafe(no_mangle)]
+pub extern "C" fn r32_game_hash() -> u64 {
+    with_game(0, |g| g.engine.as_ref().map_or(0, Engine::state_hash))
+}
+
+/// Steps taken since the project was loaded (saturating).
+#[unsafe(no_mangle)]
+pub extern "C" fn r32_game_tick() -> u32 {
+    with_game(0, |g| {
+        g.engine
+            .as_ref()
+            .map_or(0, |e| u32::try_from(e.world().tick).unwrap_or(u32::MAX))
+    })
+}
+
+/// The project's fixed step rate and catch-up limit (0 when no game is loaded).
+#[unsafe(no_mangle)]
+pub extern "C" fn r32_game_step_hz() -> u32 {
+    with_game(0, |g| {
+        g.engine
+            .as_ref()
+            .map_or(0, |e| e.project().simulation.fixed_step_hz)
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn r32_game_max_steps() -> u32 {
+    with_game(0, |g| {
+        g.engine
+            .as_ref()
+            .map_or(0, |e| e.project().simulation.max_steps_per_frame)
+    })
+}
+
+/// Writes the status object (JSON) and returns its length; read it through
+/// `r32_game_status_ptr`.
+#[unsafe(no_mangle)]
+pub extern "C" fn r32_game_status() -> u32 {
+    with_game(0, |g| {
+        g.status = g
+            .engine
+            .as_ref()
+            .map_or_else(|| String::from("{}"), Engine::status_json);
+        u32::try_from(g.status.len()).unwrap_or(0)
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn r32_game_status_ptr() -> *const u8 {
+    with_game(std::ptr::null(), |g| g.status.as_ptr())
+}
+
+/// UTF-8 text of the last error.
+#[unsafe(no_mangle)]
+pub extern "C" fn r32_error_ptr() -> *const u8 {
+    with_game(std::ptr::null(), |g| g.error.as_ptr())
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn r32_error_len() -> u32 {
+    with_game(0, |g| u32::try_from(g.error.len()).unwrap_or(0))
 }
 
 #[unsafe(no_mangle)]
@@ -100,11 +288,90 @@ pub extern "C" fn r32_demo_frame(mode: u32, frame: u32) -> u32 {
     })
 }
 
-/// Pointer to the most recent packet. Valid until the next `r32_*` call.
+/// Pointer to the most recent demo packet (`r32_demo_frame`). Valid until
+/// the next demo call.
 #[unsafe(no_mangle)]
 pub extern "C" fn r32_packet_ptr() -> *const u8 {
     STATE.with(|s| match s.try_borrow() {
         Ok(s) => s.packet().as_ptr(),
         Err(_) => std::ptr::null(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+    use super::*;
+
+    fn load(json: &[u8]) -> i32 {
+        let ptr = r32_alloc(json.len() as u32);
+        assert!(!ptr.is_null());
+        // SAFETY: r32_alloc returned a buffer of exactly json.len() bytes.
+        unsafe { std::ptr::copy_nonoverlapping(json.as_ptr(), ptr, json.len()) };
+        r32_game_load(json.len() as u32)
+    }
+
+    fn text(ptr: *const u8, len: u32) -> String {
+        // SAFETY: the exports return a pointer to `len` bytes of module-owned UTF-8.
+        let bytes = unsafe { std::slice::from_raw_parts(ptr, len as usize) };
+        String::from_utf8(bytes.to_vec()).unwrap()
+    }
+
+    #[test]
+    fn game_exports_match_the_engine() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../examples/coin-run/project.json"
+        );
+        let json = std::fs::read(path).unwrap();
+        assert_eq!(load(&json), 0, "{}", text(r32_error_ptr(), r32_error_len()));
+        assert_eq!((r32_game_step_hz(), r32_game_max_steps()), (60, 5));
+        let p = project::load(&json).unwrap();
+        let mut direct = Engine::new(p, retro32_samples::rules_for("coin-run"));
+        for i in 0..120 {
+            let right = if i % 50 < 40 { 127 } else { 0 };
+            let buttons = u32::from(i % 50 == 45);
+            assert_eq!(r32_game_step(buttons, right, 0, 0, 0), 0);
+            direct.step(RawInput {
+                buttons,
+                move_axis: [right, 0],
+                look_axis: [0, 0],
+            });
+        }
+        assert_eq!(r32_game_hash(), direct.state_hash());
+        assert_eq!(r32_game_tick(), 120);
+        let len = r32_game_packet(0.5);
+        assert!(len > 32);
+        // SAFETY: the packet pointer stays valid until the next packet build.
+        let packet =
+            unsafe { std::slice::from_raw_parts(r32_game_packet_ptr(), len as usize) }.to_vec();
+        assert_eq!(packet, direct.build_packet(0.5).unwrap());
+        // Write the status first: the pointer refers to the latest one.
+        let n = r32_game_status();
+        let status = text(r32_game_status_ptr(), n);
+        assert!(
+            status.starts_with("{\"tick\":120,\"scene\":\"level-1\""),
+            "{status}"
+        );
+    }
+
+    #[test]
+    fn load_errors_are_reported() {
+        assert_eq!(load(b"{}"), -1);
+        let err = text(r32_error_ptr(), r32_error_len());
+        assert!(
+            err.contains("must have required property 'schemaVersion'"),
+            "{err}"
+        );
+        assert_eq!(
+            r32_game_step(0, 0, 0, 0, 0),
+            -1,
+            "no game after a failed load"
+        );
+        assert_eq!(r32_game_packet(1.0), 0);
+        assert!(
+            r32_alloc(u32::MAX).is_null(),
+            "oversized projects are refused"
+        );
+    }
 }
