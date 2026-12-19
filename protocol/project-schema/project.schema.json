@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://retro32.dev/schemas/project/1.json",
   "title": "retro32 project",
-  "description": "Versioned retro32 project file (schema version 1). Component schemas cover only what Phase 0/1 needs; later phases add components through versioned schema changes, each with a migration.",
+  "description": "Versioned retro32 project file (schema version 1). Later phases extend it through additive changes that keep earlier version-1 files valid; a breaking change bumps schemaVersion and ships a migration. Conventions: 2D positions are virtual pixels with +y down and rotations in radians, clockwise on screen; 3D is right-handed, +y up, -z forward, metres, rotations as unit quaternions [x, y, z, w]. A child entity's world transform is its parent's world transform applied to its local transform. Entity IDs are stable and never reused. Every number the engine stores must fit a 32-bit float.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schemaVersion", "engineVersion", "id", "name", "kind", "settings", "scenes", "entryScene"],
@@ -31,6 +31,14 @@
     },
     "settings": {
       "$ref": "#/$defs/settings"
+    },
+    "assets": {
+      "description": "Resources referenced by components. An asset's handle is its index in this list plus one; hosts create renderer resources under that number.",
+      "type": "array",
+      "maxItems": 1024,
+      "items": {
+        "$ref": "#/$defs/asset"
+      }
     },
     "scenes": {
       "type": "array",
@@ -169,25 +177,14 @@
                 "pattern": "^[a-z][a-zA-Z0-9]{0,31}$"
               },
               "additionalProperties": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "keys": {
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "maxLength": 32
-                    },
-                    "uniqueItems": true
-                  },
-                  "gamepad": {
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "maxLength": 32
-                    },
-                    "uniqueItems": true
-                  }
+                "$ref": "#/$defs/buttonAction"
+              },
+              "properties": {
+                "move": {
+                  "$ref": "#/$defs/axisAction"
+                },
+                "look": {
+                  "$ref": "#/$defs/axisAction"
                 }
               }
             }
@@ -352,6 +349,30 @@
           "minLength": 1,
           "maxLength": 128
         },
+        "environment": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "clearColor": {
+              "$ref": "#/$defs/color"
+            },
+            "fogColor": {
+              "$ref": "#/$defs/color"
+            },
+            "fogNear": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100000,
+              "description": "Metres from the camera where fog starts (default 10)."
+            },
+            "fogFar": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100000,
+              "description": "Metres where fog is complete (default 40); must be greater than fogNear."
+            }
+          }
+        },
         "entities": {
           "type": "array",
           "items": {
@@ -430,10 +451,712 @@
             "maxLength": 64
           },
           "uniqueItems": true
+        },
+        "SpriteRenderer": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["atlas"],
+          "description": "Draws one frame of an atlas at the entity's world transform.",
+          "properties": {
+            "atlas": {
+              "$ref": "#/$defs/assetId"
+            },
+            "frame": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4095
+            },
+            "layer": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 65535,
+              "description": "Draw order: lower layers first."
+            },
+            "order": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 65535,
+              "description": "Draw order within a layer."
+            },
+            "pivot": {
+              "$ref": "#/$defs/vec2",
+              "description": "Pixel in the frame placed at the entity's position (default from assetDefaults.spritePivot)."
+            },
+            "tint": {
+              "$ref": "#/$defs/color"
+            },
+            "flipX": {
+              "type": "boolean"
+            },
+            "flipY": {
+              "type": "boolean"
+            },
+            "blend": {
+              "enum": ["alpha", "additive"]
+            },
+            "space": {
+              "enum": ["world", "screen"],
+              "description": "screen: drawn in the HUD pass at virtual-screen coordinates."
+            },
+            "visible": {
+              "type": "boolean"
+            }
+          }
+        },
+        "SpriteAnimator": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["clips", "clip"],
+          "description": "Frame animation for the entity's SpriteRenderer.",
+          "properties": {
+            "clips": {
+              "type": "object",
+              "minProperties": 1,
+              "maxProperties": 64,
+              "propertyNames": {
+                "$ref": "#/$defs/clipName"
+              },
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["frames", "fps"],
+                "properties": {
+                  "frames": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 256,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 4095
+                    }
+                  },
+                  "fps": {
+                    "type": "number",
+                    "minimum": 0.01,
+                    "maximum": 120
+                  },
+                  "loop": {
+                    "type": "boolean",
+                    "description": "Default true."
+                  }
+                }
+              }
+            },
+            "clip": {
+              "$ref": "#/$defs/clipName"
+            },
+            "playing": {
+              "type": "boolean",
+              "description": "Default true."
+            }
+          }
+        },
+        "Camera2D": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The scene's 2D view (the live entity with the lowest ID wins).",
+          "properties": {
+            "zoom": {
+              "type": "number",
+              "minimum": 0.01,
+              "maximum": 100
+            },
+            "follow": {
+              "$ref": "#/$defs/entityRef"
+            },
+            "offset": {
+              "$ref": "#/$defs/vec2"
+            },
+            "bounds": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 4,
+              "maxItems": 4,
+              "description": "[minX, minY, maxX, maxY]: the view stays inside."
+            }
+          }
+        },
+        "Collider2D": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["shape"],
+          "description": "Axis-aligned collision shape at the entity's world position plus offset (rotation and scale are ignored).",
+          "properties": {
+            "shape": {
+              "enum": ["rect", "circle"]
+            },
+            "size": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": 0.01
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "radius": {
+              "type": "number",
+              "minimum": 0.01
+            },
+            "offset": {
+              "$ref": "#/$defs/vec2"
+            },
+            "trigger": {
+              "type": "boolean",
+              "description": "Triggers report overlaps and never block movement."
+            },
+            "layer": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 31
+            },
+            "mask": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295,
+              "description": "Layers this collider interacts with (default all)."
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "required": ["shape"],
+                "properties": {
+                  "shape": {
+                    "const": "rect"
+                  }
+                }
+              },
+              "then": {
+                "required": ["size"],
+                "not": {
+                  "required": ["radius"]
+                }
+              }
+            },
+            {
+              "if": {
+                "required": ["shape"],
+                "properties": {
+                  "shape": {
+                    "const": "circle"
+                  }
+                }
+              },
+              "then": {
+                "required": ["radius"],
+                "not": {
+                  "required": ["size"]
+                }
+              }
+            }
+          ]
+        },
+        "CharacterController2D": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Side-view platformer movement driven by the move axis and the jump action. Needs a solid rect Collider2D and no parent.",
+          "properties": {
+            "speed": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            "acceleration": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000000
+            },
+            "jumpSpeed": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            "gravity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100000
+            },
+            "maxFallSpeed": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            "coyoteTime": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          }
+        },
+        "MeshRenderer": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mesh"],
+          "properties": {
+            "mesh": {
+              "$ref": "#/$defs/assetId"
+            },
+            "texture": {
+              "$ref": "#/$defs/assetId"
+            },
+            "tint": {
+              "$ref": "#/$defs/color"
+            },
+            "unlit": {
+              "type": "boolean"
+            },
+            "doubleSided": {
+              "type": "boolean"
+            },
+            "visible": {
+              "type": "boolean"
+            }
+          }
+        },
+        "Camera3D": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The scene's 3D view (the live entity with the lowest ID wins).",
+          "properties": {
+            "fovY": {
+              "type": "number",
+              "minimum": 10,
+              "maximum": 120,
+              "description": "Vertical field of view in degrees (default 60)."
+            },
+            "near": {
+              "type": "number",
+              "minimum": 0.001,
+              "maximum": 10000
+            },
+            "far": {
+              "type": "number",
+              "minimum": 0.01,
+              "maximum": 1000000
+            },
+            "follow": {
+              "$ref": "#/$defs/entityRef"
+            },
+            "offset": {
+              "$ref": "#/$defs/vec3"
+            },
+            "lookOffset": {
+              "$ref": "#/$defs/vec3"
+            }
+          }
+        },
+        "Light": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The scene's directional light (the live entity with the lowest ID wins).",
+          "properties": {
+            "direction": {
+              "$ref": "#/$defs/vec3"
+            },
+            "color": {
+              "$ref": "#/$defs/color"
+            },
+            "ambient": {
+              "$ref": "#/$defs/color"
+            }
+          }
+        },
+        "Collider3D": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["shape"],
+          "description": "Axis-aligned collision shape at the entity's world position plus offset (rotation and scale are ignored).",
+          "properties": {
+            "shape": {
+              "enum": ["box", "sphere"]
+            },
+            "size": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": 0.001
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "radius": {
+              "type": "number",
+              "minimum": 0.001
+            },
+            "offset": {
+              "$ref": "#/$defs/vec3"
+            },
+            "trigger": {
+              "type": "boolean",
+              "description": "Triggers report overlaps and never block movement."
+            },
+            "layer": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 31
+            },
+            "mask": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295,
+              "description": "Layers this collider interacts with (default all)."
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "required": ["shape"],
+                "properties": {
+                  "shape": {
+                    "const": "box"
+                  }
+                }
+              },
+              "then": {
+                "required": ["size"],
+                "not": {
+                  "required": ["radius"]
+                }
+              }
+            },
+            {
+              "if": {
+                "required": ["shape"],
+                "properties": {
+                  "shape": {
+                    "const": "sphere"
+                  }
+                }
+              },
+              "then": {
+                "required": ["radius"],
+                "not": {
+                  "required": ["size"]
+                }
+              }
+            }
+          ]
+        },
+        "CharacterController3D": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Kinematic movement on the XZ plane (stick up walks towards -z) with gravity and jumping. Needs a solid box Collider3D and no parent.",
+          "properties": {
+            "speed": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000
+            },
+            "acceleration": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100000
+            },
+            "jumpSpeed": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000
+            },
+            "gravity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            "maxFallSpeed": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000
+            },
+            "turnSpeed": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000,
+              "description": "Radians per second."
+            },
+            "coyoteTime": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          }
+        },
+        "AnimationPlayer": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["clips", "clip"],
+          "description": "Keyframe animation of the entity's transform. Values are offsets added to the authored position, rotation and yaw, and factors for scale.",
+          "properties": {
+            "clips": {
+              "type": "object",
+              "minProperties": 1,
+              "maxProperties": 64,
+              "propertyNames": {
+                "$ref": "#/$defs/clipName"
+              },
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["duration", "tracks"],
+                "properties": {
+                  "duration": {
+                    "type": "number",
+                    "minimum": 0.001,
+                    "maximum": 3600
+                  },
+                  "loop": {
+                    "type": "boolean",
+                    "description": "Default true."
+                  },
+                  "tracks": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 16,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["property", "keys"],
+                      "properties": {
+                        "property": {
+                          "enum": ["position.x", "position.y", "position.z", "rotation", "yaw", "scale"]
+                        },
+                        "keys": {
+                          "type": "array",
+                          "minItems": 1,
+                          "maxItems": 1024,
+                          "description": "[time, value] pairs with increasing times within the duration.",
+                          "items": {
+                            "type": "array",
+                            "items": {
+                              "type": "number"
+                            },
+                            "minItems": 2,
+                            "maxItems": 2
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "clip": {
+              "$ref": "#/$defs/clipName"
+            },
+            "playing": {
+              "type": "boolean",
+              "description": "Default true."
+            },
+            "startTime": {
+              "oneOf": [
+                {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 3600
+                },
+                {
+                  "const": "random"
+                }
+              ],
+              "description": "Seconds into the clip at scene start, or \"random\" (drawn from the seeded generator)."
+            }
+          }
         }
       },
       "not": {
         "required": ["Transform2D", "Transform3D"]
+      }
+    },
+    "assetId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+    },
+    "clipName": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+    },
+    "entityRef": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4294967295,
+      "description": "ID of an entity in the same scene."
+    },
+    "color": {
+      "type": "string",
+      "pattern": "^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$",
+      "description": "sRGB colour \"#rrggbb\" or \"#rrggbbaa\"."
+    },
+    "keyList": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 32
+      },
+      "uniqueItems": true
+    },
+    "grid": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cell", "columns", "frames"],
+      "description": "Frame layout of an atlas: frame i is at origin + (i mod columns, i div columns) * cell. The whole grid must fit 4096x4096 pixels.",
+      "properties": {
+        "cell": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1024
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "origin": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4096
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "columns": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256
+        },
+        "frames": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096
+        }
+      }
+    },
+    "asset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "source"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/assetId"
+        },
+        "kind": {
+          "enum": ["atlas", "texture", "mesh"]
+        },
+        "source": {
+          "type": "string",
+          "pattern": "^builtin:[a-z0-9][a-z0-9-]{0,63}$",
+          "description": "Built-in procedural source. File import arrives with the asset pipeline."
+        },
+        "grid": {
+          "$ref": "#/$defs/grid"
+        },
+        "repeat": {
+          "type": "boolean",
+          "description": "Textures only: wrap UVs (default true)."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["kind"],
+            "properties": {
+              "kind": {
+                "const": "atlas"
+              }
+            }
+          },
+          "then": {
+            "required": ["grid"],
+            "not": {
+              "required": ["repeat"]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["kind"],
+            "properties": {
+              "kind": {
+                "const": "texture"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": ["grid"]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["kind"],
+            "properties": {
+              "kind": {
+                "const": "mesh"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": ["grid"]
+                },
+                {
+                  "required": ["repeat"]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "buttonAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "keys": {
+          "$ref": "#/$defs/keyList"
+        },
+        "gamepad": {
+          "$ref": "#/$defs/keyList"
+        }
+      },
+      "description": "A button action. Hosts set bit i of the step's button mask for the i-th button action in declaration order (at most 32)."
+    },
+    "axisAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A 2D axis (+x right, +y up), quantised to integers in [-127, 127] per step. Bind keys per direction with `axis`; a four-entry `keys` list is read as left, right, up, down.",
+      "properties": {
+        "keys": {
+          "$ref": "#/$defs/keyList"
+        },
+        "gamepad": {
+          "$ref": "#/$defs/keyList"
+        },
+        "axis": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "left": {
+              "$ref": "#/$defs/keyList"
+            },
+            "right": {
+              "$ref": "#/$defs/keyList"
+            },
+            "up": {
+              "$ref": "#/$defs/keyList"
+            },
+            "down": {
+              "$ref": "#/$defs/keyList"
+            }
+          }
+        }
       }
     }
   }

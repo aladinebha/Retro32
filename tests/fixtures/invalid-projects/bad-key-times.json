@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "engineVersion": "0.1.0",
+  "id": "fixture",
+  "name": "x",
+  "kind": "2d",
+  "settings": { "simulation": { "fixedStepHz": 60, "seed": 0 }, "render2d": { "virtualWidth": 320, "virtualHeight": 224 } },
+  "scenes": [
+    {
+      "id": "main",
+      "name": "Main",
+      "entities": [
+        {
+          "id": 1,
+          "name": "a",
+          "components": {
+            "Transform2D": {},
+            "AnimationPlayer": { "clip": "bob", "clips": { "bob": { "duration": 1, "tracks": [{ "property": "position.y", "keys": [[0.5, 0], [0.25, 1]] }] } } }
+          }
+        }
+      ]
+    }
+  ],
+  "entryScene": "main"
+}

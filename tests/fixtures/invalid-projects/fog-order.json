@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "engineVersion": "0.1.0",
+  "id": "fixture",
+  "name": "x",
+  "kind": "3d",
+  "settings": { "simulation": { "fixedStepHz": 60, "seed": 0 }, "render3d": "clean-3d-retro" },
+  "scenes": [{ "id": "main", "name": "Main", "environment": { "fogNear": 50, "fogFar": 40 }, "entities": [] }],
+  "entryScene": "main"
+}

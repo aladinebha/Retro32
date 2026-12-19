@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "engineVersion": "0.1.0",
+  "id": "fixture",
+  "name": "x",
+  "kind": "2d",
+  "settings": { "simulation": { "fixedStepHz": 60, "seed": 0 }, "render2d": { "virtualWidth": 320, "virtualHeight": 224 } },
+  "assets": [{ "id": "hero", "kind": "atlas", "source": "builtin:hero" }],
+  "scenes": [{ "id": "main", "name": "Main", "entities": [] }],
+  "entryScene": "main"
+}
