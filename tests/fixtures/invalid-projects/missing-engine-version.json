@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "fixture",
+  "name": "x",
+  "kind": "3d",
+  "settings": { "simulation": { "fixedStepHz": 60, "seed": 0 }, "render3d": "clean-3d-retro" },
+  "scenes": [{ "id": "main", "name": "Main", "entities": [] }],
+  "entryScene": "main"
+}

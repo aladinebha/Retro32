@@ -1,8 +1,10 @@
 {
-  "formatVersion": 1,
+  "schemaVersion": 1,
+  "engineVersion": "0.1.0",
+  "id": "fixture",
   "name": "x",
   "kind": "hybrid",
   "settings": { "simulation": { "fixedStepHz": 60, "seed": 0 }, "render2d": { "virtualWidth": 320, "virtualHeight": 224 }, "render3d": "clean-3d-retro" },
   "scenes": [{ "id": "main", "name": "Main", "entities": [{ "id": 1, "name": "a", "components": { "Transform2D": {}, "Transform3D": {} } }] }],
-  "startScene": "main"
+  "entryScene": "main"
 }

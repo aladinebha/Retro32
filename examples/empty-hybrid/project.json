@@ -1,22 +1,60 @@
 {
-  "formatVersion": 1,
+  "schemaVersion": 1,
+  "engineVersion": "0.1.0",
+  "id": "empty-hybrid",
   "name": "Empty hybrid project",
   "kind": "hybrid",
   "settings": {
-    "simulation": { "fixedStepHz": 60, "seed": 7 },
-    "render2d": { "virtualWidth": 320, "virtualHeight": 224, "displayAspect": [4, 3] },
-    "render3d": { "preset": "clean-3d-retro", "internalWidth": 320, "internalHeight": 224, "fog": true }
+    "simulation": {
+      "fixedStepHz": 60,
+      "seed": 7
+    },
+    "render2d": {
+      "virtualWidth": 320,
+      "virtualHeight": 224,
+      "displayAspect": [4, 3]
+    },
+    "render3d": {
+      "preset": "clean-3d-retro",
+      "internalWidth": 320,
+      "internalHeight": 224,
+      "fog": true
+    }
   },
   "scenes": [
     {
       "id": "main",
       "name": "Main",
       "entities": [
-        { "id": 1, "name": "World", "components": { "Transform3D": {} } },
-        { "id": 2, "name": "Camera", "parent": 1, "components": { "Transform3D": { "position": [0, 2, 6] } } },
-        { "id": 3, "name": "Hud", "components": { "Transform2D": { "position": [8, 8] }, "Tags": ["ui"] } }
+        {
+          "id": 1,
+          "name": "World",
+          "components": {
+            "Transform3D": {}
+          }
+        },
+        {
+          "id": 2,
+          "name": "Camera",
+          "parent": 1,
+          "components": {
+            "Transform3D": {
+              "position": [0, 2, 6]
+            }
+          }
+        },
+        {
+          "id": 3,
+          "name": "Hud",
+          "components": {
+            "Transform2D": {
+              "position": [8, 8]
+            },
+            "Tags": ["ui"]
+          }
+        }
       ]
     }
   ],
-  "startScene": "main"
+  "entryScene": "main"
 }

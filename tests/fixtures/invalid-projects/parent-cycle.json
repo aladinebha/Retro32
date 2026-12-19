@@ -1,5 +1,7 @@
 {
-  "formatVersion": 1,
+  "schemaVersion": 1,
+  "engineVersion": "0.1.0",
+  "id": "fixture",
   "name": "x",
   "kind": "3d",
   "settings": { "simulation": { "fixedStepHz": 60, "seed": 0 }, "render3d": "clean-3d-retro" },
@@ -10,5 +12,5 @@
       "entities": [{ "id": 1, "name": "a", "parent": 2, "components": {} }, { "id": 2, "name": "b", "parent": 1, "components": {} }]
     }
   ],
-  "startScene": "main"
+  "entryScene": "main"
 }

@@ -1,7 +1,7 @@
 /**
  * Project file validation: JSON Schema (draft 2020-12) plus semantic checks
  * the schema cannot express (unique IDs, parent references and cycles,
- * start scene).
+ * entry scene).
  */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -17,7 +17,7 @@ interface Entity {
 }
 interface Project {
   scenes: { id: string; entities: Entity[] }[];
-  startScene: string;
+  entryScene: string;
 }
 
 export function validateProject(data: unknown): string[] {
@@ -53,6 +53,6 @@ export function validateProject(data: unknown): string[] {
       }
     }
   }
-  if (!sceneIds.has(p.startScene)) errors.push(`startScene "${p.startScene}" does not exist`);
+  if (!sceneIds.has(p.entryScene)) errors.push(`entryScene "${p.entryScene}" does not exist`);
   return errors;
 }

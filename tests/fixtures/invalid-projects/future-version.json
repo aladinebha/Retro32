@@ -1,8 +1,10 @@
 {
-  "formatVersion": 2,
+  "schemaVersion": 2,
+  "engineVersion": "0.1.0",
+  "id": "fixture",
   "name": "x",
   "kind": "3d",
   "settings": { "simulation": { "fixedStepHz": 60, "seed": 0 }, "render3d": "clean-3d-retro" },
   "scenes": [{ "id": "main", "name": "Main", "entities": [] }],
-  "startScene": "main"
+  "entryScene": "main"
 }

@@ -2,38 +2,129 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://retro32.dev/schemas/project/1.json",
   "title": "retro32 project",
-  "description": "Versioned retro32 project file (format 1). Component schemas cover only what Phase 0/1 needs; later phases add components through versioned schema changes.",
+  "description": "Versioned retro32 project file (schema version 1). Component schemas cover only what Phase 0/1 needs; later phases add components through versioned schema changes, each with a migration.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["formatVersion", "name", "kind", "settings", "scenes", "startScene"],
+  "required": ["schemaVersion", "engineVersion", "id", "name", "kind", "settings", "scenes", "entryScene"],
   "properties": {
-    "formatVersion": { "const": 1 },
-    "name": { "type": "string", "minLength": 1, "maxLength": 128 },
-    "kind": { "enum": ["2d", "3d", "hybrid"] },
-    "settings": { "$ref": "#/$defs/settings" },
-    "scenes": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/scene" } },
-    "startScene": { "$ref": "#/$defs/sceneId" }
+    "schemaVersion": {
+      "const": 1,
+      "description": "Project schema version. Every bump ships a migration from the previous version."
+    },
+    "engineVersion": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$",
+      "description": "retro32 version the project was last saved with (semver)."
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{2,63}$",
+      "description": "Stable project identifier; never changes after creation."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "kind": {
+      "enum": ["2d", "3d", "hybrid"]
+    },
+    "settings": {
+      "$ref": "#/$defs/settings"
+    },
+    "scenes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/scene"
+      }
+    },
+    "entryScene": {
+      "$ref": "#/$defs/sceneId"
+    }
   },
   "allOf": [
     {
-      "if": { "properties": { "kind": { "const": "2d" } } },
-      "then": { "properties": { "settings": { "required": ["render2d"] } } }
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "2d"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "settings": {
+            "required": ["render2d"]
+          }
+        }
+      }
     },
     {
-      "if": { "properties": { "kind": { "const": "3d" } } },
-      "then": { "properties": { "settings": { "required": ["render3d"] } } }
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "3d"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "settings": {
+            "required": ["render3d"]
+          }
+        }
+      }
     },
     {
-      "if": { "properties": { "kind": { "const": "hybrid" } } },
-      "then": { "properties": { "settings": { "required": ["render2d", "render3d"] } } }
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "hybrid"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "settings": {
+            "required": ["render2d", "render3d"]
+          }
+        }
+      }
     }
   ],
   "$defs": {
-    "sceneId": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
-    "finite": { "type": "number" },
-    "vec2": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
-    "vec3": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
-    "quat": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 },
+    "sceneId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+    },
+    "finite": {
+      "type": "number"
+    },
+    "vec2": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "vec3": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "quat": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 4,
+      "maxItems": 4
+    },
     "settings": {
       "type": "object",
       "additionalProperties": false,
@@ -44,28 +135,92 @@
           "additionalProperties": false,
           "required": ["fixedStepHz", "seed"],
           "properties": {
-            "fixedStepHz": { "type": "integer", "minimum": 1, "maximum": 1000 },
-            "seed": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
-            "maxStepsPerFrame": { "type": "integer", "minimum": 1, "maximum": 32, "default": 5 }
+            "fixedStepHz": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            "seed": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            },
+            "maxStepsPerFrame": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 32,
+              "default": 5
+            }
           }
         },
-        "render2d": { "$ref": "#/$defs/render2d" },
-        "render3d": { "$ref": "#/$defs/render3d" },
+        "render2d": {
+          "$ref": "#/$defs/render2d"
+        },
+        "render3d": {
+          "$ref": "#/$defs/render3d"
+        },
         "input": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
             "actions": {
               "type": "object",
-              "propertyNames": { "pattern": "^[a-z][a-zA-Z0-9]{0,31}$" },
+              "propertyNames": {
+                "pattern": "^[a-z][a-zA-Z0-9]{0,31}$"
+              },
               "additionalProperties": {
                 "type": "object",
                 "additionalProperties": false,
                 "properties": {
-                  "keys": { "type": "array", "items": { "type": "string", "maxLength": 32 }, "uniqueItems": true },
-                  "gamepad": { "type": "array", "items": { "type": "string", "maxLength": 32 }, "uniqueItems": true }
+                  "keys": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 32
+                    },
+                    "uniqueItems": true
+                  },
+                  "gamepad": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 32
+                    },
+                    "uniqueItems": true
+                  }
                 }
               }
+            }
+          }
+        },
+        "assetDefaults": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Defaults applied when importing assets.",
+          "properties": {
+            "textureFilter": {
+              "enum": ["nearest", "linear"],
+              "default": "nearest"
+            },
+            "maxTextureSize": {
+              "type": "integer",
+              "minimum": 16,
+              "maximum": 4096,
+              "default": 1024
+            },
+            "spritePivot": {
+              "enum": ["top-left", "center", "bottom-center"],
+              "default": "bottom-center"
+            },
+            "spriteGridCell": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1024
+              },
+              "minItems": 2,
+              "maxItems": 2
             }
           }
         }
@@ -76,51 +231,133 @@
       "additionalProperties": false,
       "required": ["virtualWidth", "virtualHeight"],
       "properties": {
-        "virtualWidth": { "type": "integer", "minimum": 16, "maximum": 4096 },
-        "virtualHeight": { "type": "integer", "minimum": 16, "maximum": 4096 },
+        "virtualWidth": {
+          "type": "integer",
+          "minimum": 16,
+          "maximum": 4096
+        },
+        "virtualHeight": {
+          "type": "integer",
+          "minimum": 16,
+          "maximum": 4096
+        },
         "displayAspect": {
           "description": "Display aspect as [num, den], or \"square\" for square pixels.",
-          "oneOf": [{ "const": "square" }, { "type": "array", "items": { "type": "integer", "minimum": 1, "maximum": 1000 }, "minItems": 2, "maxItems": 2 }],
+          "oneOf": [
+            {
+              "const": "square"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000
+              },
+              "minItems": 2,
+              "maxItems": 2
+            }
+          ],
           "default": [4, 3]
         },
-        "pixelSnap": { "type": "boolean", "default": true },
-        "scaling": { "enum": ["integer", "fit"], "default": "integer" },
-        "safeAreaGuides": { "type": "boolean", "default": false }
+        "pixelSnap": {
+          "type": "boolean",
+          "default": true
+        },
+        "scaling": {
+          "enum": ["integer", "fit"],
+          "default": "integer"
+        },
+        "safeAreaGuides": {
+          "type": "boolean",
+          "default": false
+        }
       }
     },
     "render3d": {
       "description": "A preset name, or explicit parameters (optionally starting from a preset).",
       "oneOf": [
-        { "$ref": "#/$defs/style3dPreset" },
+        {
+          "$ref": "#/$defs/style3dPreset"
+        },
         {
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "preset": { "$ref": "#/$defs/style3dPreset" },
-            "internalWidth": { "type": "integer", "minimum": 16, "maximum": 4096 },
-            "internalHeight": { "type": "integer", "minimum": 16, "maximum": 4096 },
-            "vertexSnap": { "type": "number", "minimum": 0, "maximum": 16 },
-            "affine": { "type": "number", "minimum": 0, "maximum": 1 },
-            "colorBits": { "type": "integer", "minimum": 0, "maximum": 8 },
-            "dither": { "enum": ["none", "bayer4"] },
-            "ditherStrength": { "type": "number", "minimum": 0, "maximum": 4 },
-            "textureFilter": { "const": "nearest" },
-            "lighting": { "enum": ["vertex", "unlit"] },
-            "fog": { "type": "boolean" },
-            "antialias": { "const": false }
+            "preset": {
+              "$ref": "#/$defs/style3dPreset"
+            },
+            "internalWidth": {
+              "type": "integer",
+              "minimum": 16,
+              "maximum": 4096
+            },
+            "internalHeight": {
+              "type": "integer",
+              "minimum": 16,
+              "maximum": 4096
+            },
+            "vertexSnap": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 16
+            },
+            "affine": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "colorBits": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 8
+            },
+            "dither": {
+              "enum": ["none", "bayer4"]
+            },
+            "ditherStrength": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 4
+            },
+            "textureFilter": {
+              "const": "nearest"
+            },
+            "lighting": {
+              "enum": ["vertex", "unlit"]
+            },
+            "fog": {
+              "type": "boolean"
+            },
+            "antialias": {
+              "const": false
+            }
           }
         }
       ]
     },
-    "style3dPreset": { "enum": ["authentic-3d-retro", "clean-3d-retro", "enhanced-3d-retro"] },
+    "style3dPreset": {
+      "enum": ["authentic-3d-retro", "clean-3d-retro", "enhanced-3d-retro"]
+    },
     "scene": {
       "type": "object",
       "additionalProperties": false,
       "required": ["id", "name", "entities"],
       "properties": {
-        "id": { "$ref": "#/$defs/sceneId" },
-        "name": { "type": "string", "minLength": 1, "maxLength": 128 },
-        "entities": { "type": "array", "items": { "$ref": "#/$defs/entity" } }
+        "id": {
+          "$ref": "#/$defs/sceneId"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "entities": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/entity"
+          }
+        }
       }
     },
     "entity": {
@@ -128,10 +365,25 @@
       "additionalProperties": false,
       "required": ["id", "name", "components"],
       "properties": {
-        "id": { "type": "integer", "minimum": 1, "maximum": 4294967295, "description": "Stable entity ID, unique within its scene and never reused." },
-        "name": { "type": "string", "minLength": 1, "maxLength": 128 },
-        "parent": { "type": "integer", "minimum": 1, "maximum": 4294967295 },
-        "components": { "$ref": "#/$defs/components" }
+        "id": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "Stable entity ID, unique within its scene and never reused."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "parent": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295
+        },
+        "components": {
+          "$ref": "#/$defs/components"
+        }
       }
     },
     "components": {
@@ -143,9 +395,15 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "position": { "$ref": "#/$defs/vec2" },
-            "rotation": { "type": "number" },
-            "scale": { "$ref": "#/$defs/vec2" }
+            "position": {
+              "$ref": "#/$defs/vec2"
+            },
+            "rotation": {
+              "type": "number"
+            },
+            "scale": {
+              "$ref": "#/$defs/vec2"
+            }
           }
         },
         "Transform3D": {
@@ -153,14 +411,30 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "position": { "$ref": "#/$defs/vec3" },
-            "rotation": { "$ref": "#/$defs/quat" },
-            "scale": { "$ref": "#/$defs/vec3" }
+            "position": {
+              "$ref": "#/$defs/vec3"
+            },
+            "rotation": {
+              "$ref": "#/$defs/quat"
+            },
+            "scale": {
+              "$ref": "#/$defs/vec3"
+            }
           }
         },
-        "Tags": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 64 }, "uniqueItems": true }
+        "Tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "uniqueItems": true
+        }
       },
-      "not": { "required": ["Transform2D", "Transform3D"] }
+      "not": {
+        "required": ["Transform2D", "Transform3D"]
+      }
     }
   }
 }
