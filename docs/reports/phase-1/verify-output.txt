@@ -1,0 +1,648 @@
+
+> retro32@0.1.0 verify /root/retro32
+> pnpm rust:check && pnpm lint && pnpm typecheck && pnpm test && pnpm validate:projects && pnpm build && pnpm size && pnpm golden
+
+
+> retro32@0.1.0 rust:check /root/retro32
+> cd core && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s
+     Running unittests src/lib.rs (target/debug/deps/retro32_ffi-14aea5b67b94f014)
+
+running 10 tests
+test demo::tests::rejects_bad_grids ... ok
+test demo::tests::grid_math_cannot_overflow ... ok
+test demo::tests::grid_lookup ... ok
+test demo::tests::style_is_sanitized ... ok
+test demo::tests::unknown_mode_fails_cleanly ... ok
+test math::tests::identity_mul ... ok
+test demo::tests::style_reaches_the_packet ... ok
+test math::tests::look_at_moves_eye_to_origin ... ok
+test math::tests::perspective_depth_range ... ok
+test demo::tests::frames_are_deterministic ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/retro32_frame_packet-b1946239473117eb)
+
+running 4 tests
+test tests::layout_sizes_and_alignment ... ok
+test tests::writer_reuse_is_clean ... ok
+test tests::writer_rejects_what_the_reader_rejects ... ok
+test tests::shared_test_vectors_match ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests retro32_ffi
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests retro32_frame_packet
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+> retro32@0.1.0 lint /root/retro32
+> biome check .
+
+Checked 55 files in 40ms. No fixes applied.
+
+> retro32@0.1.0 typecheck /root/retro32
+> tsc -p tsconfig.json
+
+
+> retro32@0.1.0 test /root/retro32
+> node --test "protocol/src/**/*.test.ts" "renderer/src/**/*.test.ts" "tools/src/**/*.test.ts"
+
+TAP version 13
+# Subtest: TypeScript encoder reproduces the Rust vectors byte for byte
+ok 1 - TypeScript encoder reproduces the Rust vectors byte for byte
+  ---
+  duration_ms: 1.894137
+  type: 'test'
+  ...
+# Subtest: empty vector
+ok 2 - empty vector
+  ---
+  duration_ms: 0.327326
+  type: 'test'
+  ...
+# Subtest: sprites-2d vector decodes to the Rust inputs
+ok 3 - sprites-2d vector decodes to the Rust inputs
+  ---
+  duration_ms: 0.480079
+  type: 'test'
+  ...
+# Subtest: scene-3d vector decodes to the Rust inputs
+ok 4 - scene-3d vector decodes to the Rust inputs
+  ---
+  duration_ms: 0.408499
+  type: 'test'
+  ...
+# Subtest: hybrid vector keeps pass order
+ok 5 - hybrid vector keeps pass order
+  ---
+  duration_ms: 0.238786
+  type: 'test'
+  ...
+# Subtest: newer minor versions are accepted
+ok 6 - newer minor versions are accepted
+  ---
+  duration_ms: 0.167819
+  type: 'test'
+  ...
+# Subtest: resource references and atlas bounds are checked when resolvers are given
+ok 7 - resource references and atlas bounds are checked when resolvers are given
+  ---
+  duration_ms: 0.514789
+  type: 'test'
+  ...
+# Subtest: budgets reject oversized packets before any work
+ok 8 - budgets reject oversized packets before any work
+  ---
+  duration_ms: 0.605177
+  type: 'test'
+  ...
+# Subtest: rejects: bad magic
+ok 9 - rejects: bad magic
+  ---
+  duration_ms: 0.243959
+  type: 'test'
+  ...
+# Subtest: rejects: unsupported major
+ok 10 - rejects: unsupported major
+  ---
+  duration_ms: 0.259488
+  type: 'test'
+  ...
+# Subtest: rejects: packet flags
+ok 11 - rejects: packet flags
+  ---
+  duration_ms: 0.113591
+  type: 'test'
+  ...
+# Subtest: rejects: total_length mismatch
+ok 12 - rejects: total_length mismatch
+  ---
+  duration_ms: 0.068328
+  type: 'test'
+  ...
+# Subtest: rejects: header_size
+ok 13 - rejects: header_size
+  ---
+  duration_ms: 0.052946
+  type: 'test'
+  ...
+# Subtest: rejects: pass_desc_size
+ok 14 - rejects: pass_desc_size
+  ---
+  duration_ms: 0.122151
+  type: 'test'
+  ...
+# Subtest: rejects: pass_count above the format limit
+ok 15 - rejects: pass_count above the format limit
+  ---
+  duration_ms: 0.773973
+  type: 'test'
+  ...
+# Subtest: rejects: pass table beyond the packet
+ok 16 - rejects: pass table beyond the packet
+  ---
+  duration_ms: 0.073077
+  type: 'test'
+  ...
+# Subtest: rejects: unknown pass kind
+ok 17 - rejects: unknown pass kind
+  ---
+  duration_ms: 0.133259
+  type: 'test'
+  ...
+# Subtest: rejects: unknown pass flags
+ok 18 - rejects: unknown pass flags
+  ---
+  duration_ms: 0.055666
+  type: 'test'
+  ...
+# Subtest: rejects: non-zero target
+ok 19 - rejects: non-zero target
+  ---
+  duration_ms: 0.047364
+  type: 'test'
+  ...
+# Subtest: rejects: non-zero viewport
+ok 20 - rejects: non-zero viewport
+  ---
+  duration_ms: 0.044859
+  type: 'test'
+  ...
+# Subtest: rejects: non-zero pass reserved
+ok 21 - rejects: non-zero pass reserved
+  ---
+  duration_ms: 0.0436
+  type: 'test'
+  ...
+# Subtest: rejects: misaligned payload offset
+ok 22 - rejects: misaligned payload offset
+  ---
+  duration_ms: 0.04875
+  type: 'test'
+  ...
+# Subtest: rejects: payload offset into the table
+ok 23 - rejects: payload offset into the table
+  ---
+  duration_ms: 0.043251
+  type: 'test'
+  ...
+# Subtest: rejects: payload offset far past the end
+ok 24 - rejects: payload offset far past the end
+  ---
+  duration_ms: 0.07952
+  type: 'test'
+  ...
+# Subtest: rejects: payload length overflowing offset + length
+ok 25 - rejects: payload length overflowing offset + length
+  ---
+  duration_ms: 0.046562
+  type: 'test'
+  ...
+# Subtest: rejects: gap between payloads
+ok 26 - rejects: gap between payloads
+  ---
+  duration_ms: 0.07269
+  type: 'test'
+  ...
+# Subtest: rejects: overlapping payloads
+ok 27 - rejects: overlapping payloads
+  ---
+  duration_ms: 0.052508
+  type: 'test'
+  ...
+# Subtest: rejects: trailing bytes
+ok 28 - rejects: trailing bytes
+  ---
+  duration_ms: 0.075204
+  type: 'test'
+  ...
+# Subtest: rejects: sprites payload too short
+ok 29 - rejects: sprites payload too short
+  ---
+  duration_ms: 0.072071
+  type: 'test'
+  ...
+# Subtest: rejects: zero virtual width
+ok 30 - rejects: zero virtual width
+  ---
+  duration_ms: 0.051834
+  type: 'test'
+  ...
+# Subtest: rejects: half-zero display aspect
+ok 31 - rejects: half-zero display aspect
+  ---
+  duration_ms: 0.160526
+  type: 'test'
+  ...
+# Subtest: rejects: NaN camera
+ok 32 - rejects: NaN camera
+  ---
+  duration_ms: 0.072947
+  type: 'test'
+  ...
+# Subtest: rejects: zero zoom
+ok 33 - rejects: zero zoom
+  ---
+  duration_ms: 0.055952
+  type: 'test'
+  ...
+# Subtest: rejects: unknown sprites flags
+ok 34 - rejects: unknown sprites flags
+  ---
+  duration_ms: 0.054099
+  type: 'test'
+  ...
+# Subtest: rejects: sprite_count mismatch
+ok 35 - rejects: sprite_count mismatch
+  ---
+  duration_ms: 0.081949
+  type: 'test'
+  ...
+# Subtest: rejects: NaN sprite position
+ok 36 - rejects: NaN sprite position
+  ---
+  duration_ms: 0.064859
+  type: 'test'
+  ...
+# Subtest: rejects: infinite sprite pivot
+ok 37 - rejects: infinite sprite pivot
+  ---
+  duration_ms: 0.055978
+  type: 'test'
+  ...
+# Subtest: rejects: unknown sprite flags
+ok 38 - rejects: unknown sprite flags
+  ---
+  duration_ms: 0.056133
+  type: 'test'
+  ...
+# Subtest: rejects: unknown blend mode
+ok 39 - rejects: unknown blend mode
+  ---
+  duration_ms: 8.178672
+  type: 'test'
+  ...
+# Subtest: rejects: reserved effect id
+ok 40 - rejects: reserved effect id
+  ---
+  duration_ms: 0.245125
+  type: 'test'
+  ...
+# Subtest: rejects: sprite reserved field
+ok 41 - rejects: sprite reserved field
+  ---
+  duration_ms: 0.101234
+  type: 'test'
+  ...
+# Subtest: rejects: NaN view matrix
+ok 42 - rejects: NaN view matrix
+  ---
+  duration_ms: 0.060528
+  type: 'test'
+  ...
+# Subtest: rejects: zero internal height
+ok 43 - rejects: zero internal height
+  ---
+  duration_ms: 0.051892
+  type: 'test'
+  ...
+# Subtest: rejects: scene display aspect
+ok 44 - rejects: scene display aspect
+  ---
+  duration_ms: 0.053306
+  type: 'test'
+  ...
+# Subtest: rejects: NaN fog
+ok 45 - rejects: NaN fog
+  ---
+  duration_ms: 0.080336
+  type: 'test'
+  ...
+# Subtest: rejects: negative snap
+ok 46 - rejects: negative snap
+  ---
+  duration_ms: 0.065004
+  type: 'test'
+  ...
+# Subtest: rejects: affine above 1
+ok 47 - rejects: affine above 1
+  ---
+  duration_ms: 0.05966
+  type: 'test'
+  ...
+# Subtest: rejects: colour bits above 8
+ok 48 - rejects: colour bits above 8
+  ---
+  duration_ms: 0.057387
+  type: 'test'
+  ...
+# Subtest: rejects: unknown dither mode
+ok 49 - rejects: unknown dither mode
+  ---
+  duration_ms: 0.059263
+  type: 'test'
+  ...
+# Subtest: rejects: scene reserved field
+ok 50 - rejects: scene reserved field
+  ---
+  duration_ms: 0.069156
+  type: 'test'
+  ...
+# Subtest: rejects: unknown scene flags
+ok 51 - rejects: unknown scene flags
+  ---
+  duration_ms: 0.061011
+  type: 'test'
+  ...
+# Subtest: rejects: draw_count mismatch
+ok 52 - rejects: draw_count mismatch
+  ---
+  duration_ms: 0.103639
+  type: 'test'
+  ...
+# Subtest: rejects: mesh id 0
+ok 53 - rejects: mesh id 0
+  ---
+  duration_ms: 0.07573
+  type: 'test'
+  ...
+# Subtest: rejects: NaN model matrix
+ok 54 - rejects: NaN model matrix
+  ---
+  duration_ms: 0.068099
+  type: 'test'
+  ...
+# Subtest: rejects: unknown draw flags
+ok 55 - rejects: unknown draw flags
+  ---
+  duration_ms: 0.062765
+  type: 'test'
+  ...
+# Subtest: rejects buffers that are short, unaligned or not a multiple of 4
+ok 56 - rejects buffers that are short, unaligned or not a multiple of 4
+  ---
+  duration_ms: 0.127254
+  type: 'test'
+  ...
+# Subtest: truncation with a patched total_length reaches the deeper checks
+ok 57 - truncation with a patched total_length reaches the deeper checks
+  ---
+  duration_ms: 2.356493
+  type: 'test'
+  ...
+# Subtest: random corruption never throws
+ok 58 - random corruption never throws
+  ---
+  duration_ms: 47.131633
+  type: 'test'
+  ...
+# Subtest: dumper prints a readable summary
+ok 59 - dumper prints a readable summary
+  ---
+  duration_ms: 0.758901
+  type: 'test'
+  ...
+# Subtest: presentLayout: 320x224 at 4:3 uses integer vertical scaling
+ok 60 - presentLayout: 320x224 at 4:3 uses integer vertical scaling
+  ---
+  duration_ms: 1.106517
+  type: 'test'
+  ...
+# Subtest: presentLayout: square pixels and pillarboxing
+ok 61 - presentLayout: square pixels and pillarboxing
+  ---
+  duration_ms: 0.709694
+  type: 'test'
+  ...
+# Subtest: presentLayout: fractional fallback when the output is smaller than one frame
+ok 62 - presentLayout: fractional fallback when the output is smaller than one frame
+  ---
+  duration_ms: 0.120236
+  type: 'test'
+  ...
+# Subtest: ResourceTable never reuses IDs within a session
+ok 63 - ResourceTable never reuses IDs within a session
+  ---
+  duration_ms: 0.642591
+  type: 'test'
+  ...
+# Subtest: ResourceTable.prepare does not register until commit
+ok 64 - ResourceTable.prepare does not register until commit
+  ---
+  duration_ms: 0.23659
+  type: 'test'
+  ...
+# Subtest: atlas grids: frame lookup and validation
+ok 65 - atlas grids: frame lookup and validation
+  ---
+  duration_ms: 0.222148
+  type: 'test'
+  ...
+# Subtest: meshes validate and primitives are well formed
+ok 66 - meshes validate and primitives are well formed
+  ---
+  duration_ms: 0.751456
+  type: 'test'
+  ...
+# Subtest: sprite batcher: sorts by layer, then order, then packet index
+ok 67 - sprite batcher: sorts by layer, then order, then packet index
+  ---
+  duration_ms: 1.481938
+  type: 'test'
+  ...
+# Subtest: sprite batcher: merges only adjacent sprites with the same atlas and blend mode
+ok 68 - sprite batcher: merges only adjacent sprites with the same atlas and blend mode
+  ---
+  duration_ms: 0.722145
+  type: 'test'
+  ...
+# Subtest: sprite batcher: pivot, source rect and tint
+ok 69 - sprite batcher: pivot, source rect and tint
+  ---
+  duration_ms: 0.502838
+  type: 'test'
+  ...
+# Subtest: sprite batcher: FLIP_X and FLIP_Y mirror about the pivot
+ok 70 - sprite batcher: FLIP_X and FLIP_Y mirror about the pivot
+  ---
+  duration_ms: 0.34124
+  type: 'test'
+  ...
+# Subtest: sprite batcher: rotation, camera, zoom and pixel snapping
+ok 71 - sprite batcher: rotation, camera, zoom and pixel snapping
+  ---
+  duration_ms: 0.563585
+  type: 'test'
+  ...
+# Subtest: sprite batcher: culls off-screen, empty and zero-scale sprites
+ok 72 - sprite batcher: culls off-screen, empty and zero-scale sprites
+  ---
+  duration_ms: 0.519033
+  type: 'test'
+  ...
+# Subtest: sprite batcher: missing atlases are culled, not drawn
+ok 73 - sprite batcher: missing atlases are culled, not drawn
+  ---
+  duration_ms: 0.51748
+  type: 'test'
+  ...
+# Subtest: normal matrix is the inverse transpose of the upper 3x3
+ok 74 - normal matrix is the inverse transpose of the upper 3x3
+  ---
+  duration_ms: 0.262025
+  type: 'test'
+  ...
+# Subtest: 3D uniform packing matches the documented block layout
+ok 75 - 3D uniform packing matches the documented block layout
+  ---
+  duration_ms: 0.773505
+  type: 'test'
+  ...
+# Subtest: example projects are valid
+ok 76 - example projects are valid
+  ---
+  duration_ms: 3.377254
+  type: 'test'
+  ...
+# Subtest: invalid fixtures are rejected with a specific reason
+ok 77 - invalid fixtures are rejected with a specific reason
+  ---
+  duration_ms: 1.167601
+  type: 'test'
+  ...
+# Subtest: image comparison counts pixels beyond the channel tolerance
+ok 78 - image comparison counts pixels beyond the channel tolerance
+  ---
+  duration_ms: 0.200398
+  type: 'test'
+  ...
+# Subtest: console failures: errors and retro32 warnings fail a golden run
+ok 79 - console failures: errors and retro32 warnings fail a golden run
+  ---
+  duration_ms: 0.079223
+  type: 'test'
+  ...
+# Subtest: dev server: serves its folder and rejects bad escapes and paths outside it
+ok 80 - dev server: serves its folder and rejects bad escapes and paths outside it
+  ---
+  duration_ms: 24.632957
+  type: 'test'
+  ...
+1..80
+# tests 80
+# suites 0
+# pass 80
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 356.986517
+
+> retro32@0.1.0 validate:projects /root/retro32
+> node tools/src/validate-projects.ts
+
+ok   examples/empty-2d/project.json
+ok   examples/empty-3d/project.json
+ok   examples/empty-hybrid/project.json
+ok   tests/fixtures/invalid-projects/bad-project-id.json rejected: /id must match pattern "^[a-z0-9][a-z0-9-]{2,63}$"
+ok   tests/fixtures/invalid-projects/both-transforms.json rejected: /scenes/0/entities/0/components must NOT be valid
+ok   tests/fixtures/invalid-projects/duplicate-entity-id.json rejected: scene "main": entity id 1 is duplicated
+ok   tests/fixtures/invalid-projects/future-version.json rejected: /schemaVersion must be equal to constant
+ok   tests/fixtures/invalid-projects/missing-engine-version.json rejected: / must have required property 'engineVersion'
+ok   tests/fixtures/invalid-projects/missing-parent.json rejected: scene "main": entity 1 has missing parent 9
+ok   tests/fixtures/invalid-projects/missing-render2d.json rejected: /settings must have required property 'render2d'
+ok   tests/fixtures/invalid-projects/parent-cycle.json rejected: scene "main": entity 1 is part of a parent cycle
+ok   tests/fixtures/invalid-projects/unknown-component.json rejected: /scenes/0/entities/0/components must NOT have additional properties
+ok   tests/fixtures/invalid-projects/unknown-start-scene.json rejected: entryScene "other" does not exist
+
+> retro32@0.1.0 build /root/retro32
+> pnpm build:wasm && pnpm build:demo
+
+
+> retro32@0.1.0 build:wasm /root/retro32
+> node tools/src/build-wasm.ts
+
+    Finished `release` profile [optimized] target(s) in 0.02s
+wasm: /root/retro32/dist/wasm/retro32_ffi.wasm (34809 bytes, 8 exports, 0 imports)
+
+> retro32@0.1.0 build:demo /root/retro32
+> node tools/src/build-demo.ts
+
+demo: /root/retro32/demo/dist (main.js 62023 bytes)
+test page: /root/retro32/dist/test-pages/fault-webgpu (scene3d.wgsl replaced with invalid WGSL)
+
+> retro32@0.1.0 size /root/retro32
+> node tools/src/size-report.ts
+
+| artefact | raw | gzip -9 | brotli -11 |
+|---|---:|---:|---:|
+| core wasm (retro32_ffi.wasm) | 34.0 KiB (34809 B) | 14.5 KiB | 12.7 KiB |
+| demo bundle (main.js: renderer + protocol + demo) | 60.6 KiB (62023 B) | 20.1 KiB | 17.9 KiB |
+| demo page (index.html) | 2.9 KiB (2953 B) | 1.1 KiB | 0.9 KiB |
+| **total** | 97.4 KiB | 35.8 KiB | 31.5 KiB |
+
+> retro32@0.1.0 golden /root/retro32
+> node tools/src/golden.ts
+
+browser: Chrome/158.0.8127.88
+webgl2: {"requested":"webgl2","backend":"webgl2","notes":["renderer: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"],"warnings":[]}
+webgpu: {"requested":"webgpu","backend":"webgpu","notes":["adapter: google swiftshader","WebGPU is running on a software fallback adapter"],"warnings":[]}
+| backend | case | result | detail |
+|---|---|---|---|
+| webgl2 | console | pass | no errors or retro32 warnings |
+| webgl2 | 2d-f0 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | 2d-f200 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | 2d-f600-flipped | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | 3d-authentic-f0 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | 3d-authentic-f240 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | 3d-clean-f240 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | hybrid-f120 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | style snap-off | pass | 3.1276% pixels change vs 3d-authentic-f240 (minimum 0.1%) |
+| webgl2 | style affine-off | pass | 10.0638% pixels change vs 3d-authentic-f240 (minimum 0.1%) |
+| webgl2 | style quantize-off | pass | 59.3047% pixels change vs 3d-authentic-f240 (minimum 0.1%) |
+| webgl2 | style dither-off | pass | 38.8190% pixels change vs 3d-authentic-f240 (minimum 0.1%) |
+| webgl2 | style fog-off | pass | 41.6797% pixels change vs 3d-authentic-f240 (minimum 0.1%) |
+| webgpu | console | pass | no errors or retro32 warnings |
+| webgpu | 2d-f0 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | 2d-f200 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | 2d-f600-flipped | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | 3d-authentic-f0 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | 3d-authentic-f240 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | 3d-clean-f240 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | hybrid-f120 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | style snap-off | pass | 3.1276% pixels change vs 3d-authentic-f240 (minimum 0.1%) |
+| webgpu | style affine-off | pass | 10.0638% pixels change vs 3d-authentic-f240 (minimum 0.1%) |
+| webgpu | style quantize-off | pass | 59.3047% pixels change vs 3d-authentic-f240 (minimum 0.1%) |
+| webgpu | style dither-off | pass | 38.8190% pixels change vs 3d-authentic-f240 (minimum 0.1%) |
+| webgpu | style fog-off | pass | 41.6797% pixels change vs 3d-authentic-f240 (minimum 0.1%) |
+| fallback | auto without WebGPU uses WebGL2 and warns | pass | backend=webgl2; warnings=["WebGPU unavailable (WebGPU is not available in this browser); falling back to WebGL2"] |
+| fallback | webgpu requested without WebGPU fails loudly | pass | error=WebGPU was requested but failed: WebGPU is not available in this browser |
+| fallback | auto with a failing WebGPU pipeline uses WebGL2 and warns | pass | backend=webgl2; warnings=["WebGPU unavailable (WebGPU pipeline setup failed: scene3d.wgsl:1:54 unresolved value 'undefined_symbol'; Error while par"] |
+| fallback | webgpu requested with a failing pipeline fails loudly | pass | error=WebGPU was requested but failed: WebGPU pipeline setup failed: scene3d.wgsl:1:54 unresolved value 'undefined_symbol'; Error while parsing WGSL: :1:54 error: unr |
+| resources | webgl2: 12 resolutions keep <= 4 cached targets | pass | 4 cached |
+| resources | webgpu: 12 resolutions keep <= 4 cached targets | pass | 4 cached |
+| fallback | auto with WebGPU available uses WebGPU | pass | backend=webgpu; warnings=[] |
+| webgl2 vs webgpu | 2d-f0 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | 2d-f200 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | 2d-f600-flipped | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | 3d-authentic-f0 | pass | 0.0117% pixels differ, max channel delta 42 |
+| webgl2 vs webgpu | 3d-authentic-f240 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | 3d-clean-f240 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | hybrid-f120 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | style snap-off | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | style affine-off | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | style quantize-off | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | style dither-off | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | style fog-off | pass | 0.0000% pixels differ, max channel delta 0 |

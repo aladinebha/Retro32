@@ -53,8 +53,10 @@ The Phase 1 demo (`demo/dist`) provides the scenes, selected by URL:
 
 For first-frame measurements use Chrome DevTools network throttling
 "Fast 4G" (or the closest named preset in the browser used), cache disabled,
-serving `demo/dist` from a static HTTPS host or `pnpm serve` over the LAN.
-Record the exact preset name.
+serving `demo/dist` from a static HTTPS host. Record the exact preset name.
+WebGPU is only available in secure contexts (HTTPS or `localhost`), so a
+phone reaching the demo over plain HTTP on the LAN can only test WebGL2.
+`pnpm serve` binds to 127.0.0.1 and is meant for the machine it runs on.
 
 ## Procedures
 
