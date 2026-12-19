@@ -1,0 +1,25 @@
+{
+  "formatVersion": 1,
+  "name": "Empty 2D arcade project",
+  "kind": "2d",
+  "settings": {
+    "simulation": { "fixedStepHz": 60, "seed": 1 },
+    "render2d": { "virtualWidth": 320, "virtualHeight": 224, "displayAspect": [4, 3], "pixelSnap": true, "scaling": "integer" },
+    "input": {
+      "actions": {
+        "move": { "keys": ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"], "gamepad": ["LeftStick", "DPad"] },
+        "jump": { "keys": ["Space"], "gamepad": ["A"] },
+        "attack": { "keys": ["KeyX"], "gamepad": ["X"] },
+        "pause": { "keys": ["Escape"], "gamepad": ["Start"] }
+      }
+    }
+  },
+  "scenes": [
+    {
+      "id": "main",
+      "name": "Main",
+      "entities": [{ "id": 1, "name": "Camera", "components": { "Transform2D": { "position": [160, 112] }, "Tags": ["camera"] } }]
+    }
+  ],
+  "startScene": "main"
+}

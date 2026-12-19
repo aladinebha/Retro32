@@ -1,0 +1,20 @@
+{
+  "formatVersion": 1,
+  "name": "Empty 3D retro project",
+  "kind": "3d",
+  "settings": {
+    "simulation": { "fixedStepHz": 60, "seed": 1 },
+    "render3d": "authentic-3d-retro"
+  },
+  "scenes": [
+    {
+      "id": "main",
+      "name": "Main",
+      "entities": [
+        { "id": 1, "name": "Camera", "components": { "Transform3D": { "position": [0, 2, 6], "rotation": [0, 0, 0, 1] }, "Tags": ["camera"] } },
+        { "id": 2, "name": "Sun", "components": { "Transform3D": { "rotation": [-0.3826834, 0, 0, 0.9238795] }, "Tags": ["light"] } }
+      ]
+    }
+  ],
+  "startScene": "main"
+}

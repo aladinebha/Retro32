@@ -1,0 +1,8 @@
+{
+  "formatVersion": 1,
+  "name": "x",
+  "kind": "3d",
+  "settings": { "simulation": { "fixedStepHz": 60, "seed": 0 }, "render3d": "clean-3d-retro" },
+  "scenes": [{ "id": "main", "name": "Main", "entities": [{ "id": 1, "name": "a", "components": { "Teleporter": {} } }] }],
+  "startScene": "main"
+}
