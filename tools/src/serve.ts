@@ -1,7 +1,7 @@
 // Minimal static file server for the demo and golden tests (development only).
 import { createReadStream, statSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
-import { extname, join, normalize, resolve } from 'node:path';
+import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const TYPES: Record<string, string> = {
@@ -16,9 +16,16 @@ const TYPES: Record<string, string> = {
 export function serve(dir: string, port: number, host = '127.0.0.1'): Promise<Server> {
   const base = resolve(dir);
   const server = createServer((req, res) => {
-    const url = new URL(req.url ?? '/', 'http://localhost');
-    let path = normalize(join(base, decodeURIComponent(url.pathname)));
-    if (!path.startsWith(base)) {
+    let path: string;
+    try {
+      const url = new URL(req.url ?? '/', 'http://localhost');
+      path = normalize(join(base, decodeURIComponent(url.pathname)));
+    } catch {
+      res.writeHead(400).end('bad request');
+      return;
+    }
+    // Compare whole path segments, so a sibling such as `dist-other/` is outside `dist/`.
+    if (path !== base && !path.startsWith(base + sep)) {
       res.writeHead(403).end();
       return;
     }

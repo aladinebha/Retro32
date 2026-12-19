@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { CHANNEL_TOLERANCE, compareImages, isFailureLog } from './golden.ts';
 import { validateProject } from './project-validate.ts';
+import { serve } from './serve.ts';
 
 const root = new URL('../../', import.meta.url);
 const read = (p: string) => JSON.parse(readFileSync(new URL(p, root), 'utf8'));
@@ -51,4 +55,26 @@ test('console failures: errors and retro32 warnings fail a golden run', () => {
   assert.equal(isFailureLog('warn', 'retro32: WebGPU error: bad'), true);
   assert.equal(isFailureLog('warn', 'GPU stall due to ReadPixels'), false);
   assert.equal(isFailureLog('log', 'hello'), false);
+});
+
+test('dev server: serves its folder and rejects bad escapes and paths outside it', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'r32-serve-'));
+  mkdirSync(join(dir, 'site'));
+  mkdirSync(join(dir, 'site-private'));
+  writeFileSync(join(dir, 'site', 'index.html'), 'ok');
+  writeFileSync(join(dir, 'site-private', 'secret.txt'), 'secret');
+  const server = await serve(join(dir, 'site'), 0);
+  const { port } = server.address() as AddressInfo;
+  const status = async (path: string) => (await fetch(`http://127.0.0.1:${port}${path}`)).status;
+  try {
+    assert.equal(await status('/'), 200);
+    assert.equal(await status('/missing.js'), 404);
+    assert.equal(await status('/%E0%A4%A'), 400);
+    assert.equal(await status('/..%2fsite-private/secret.txt'), 403);
+    assert.equal(await status('/..%2f..%2f..%2fetc/hosts'), 403);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
