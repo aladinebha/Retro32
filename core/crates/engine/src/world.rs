@@ -17,7 +17,7 @@ use crate::input::{InputState, mask};
 use crate::math::{Quat, Vec2, Vec3};
 use crate::project::{Environment, Project, StartTime};
 use crate::rng::{Pcg32, WORLD_STREAM};
-use alloc::collections::BTreeMap;
+use crate::sort;
 use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
@@ -112,9 +112,8 @@ pub struct World {
     pub(crate) names: Store<String>,
     pub(crate) parents: Store<Entity>,
     pub(crate) tags: Store<Vec<Tag>>,
+    /// Tag names of the current scene, sorted; a `Tag` is an index here.
     pub(crate) tag_names: Vec<String>,
-    /// Tag name to handle, for interning and lookups by name.
-    tag_ids: BTreeMap<String, Tag>,
     order: Vec<Entity>,
     order_dirty: bool,
 
@@ -174,7 +173,6 @@ impl World {
             parents: Store::default(),
             tags: Store::default(),
             tag_names: Vec::new(),
-            tag_ids: BTreeMap::new(),
             order: Vec::new(),
             order_dirty: false,
             transform2d: Store::default(),
@@ -218,7 +216,14 @@ impl World {
         // Scene entities may be listed in any order; work in ID order so
         // random start times do not depend on file order.
         let mut defs: Vec<&crate::project::EntityDef> = scene.entities.iter().collect();
-        defs.sort_by_key(|d| d.id);
+        sort::sort_by(&mut defs, |a, b| a.id < b.id);
+        let mut names: Vec<&str> = defs
+            .iter()
+            .flat_map(|d| d.components.tags.iter().map(String::as_str))
+            .collect();
+        sort::sort(&mut names);
+        names.dedup();
+        self.tag_names = names.into_iter().map(String::from).collect();
         for def in defs {
             let e = Entity(def.id);
             let c = &def.components;
@@ -228,7 +233,7 @@ impl World {
                 self.parents.insert(e, Entity(p));
             }
             if !c.tags.is_empty() {
-                let tags = c.tags.iter().map(|t| self.intern(t)).collect();
+                let tags = c.tags.iter().filter_map(|t| self.tag(t)).collect();
                 self.tags.insert(e, tags);
             }
             if let Some(t) = c.transform2d {
@@ -305,7 +310,6 @@ impl World {
         self.parents.clear();
         self.tags.clear();
         self.tag_names.clear();
-        self.tag_ids.clear();
         self.order.clear();
         self.transform2d.clear();
         self.transform3d.clear();
@@ -332,17 +336,6 @@ impl World {
         self.view3d = None;
         self.prev_view3d = None;
         self.request = None;
-    }
-
-    /// Handle for tag `name`; handles count up in first-seen order.
-    fn intern(&mut self, name: &str) -> Tag {
-        if let Some(&t) = self.tag_ids.get(name) {
-            return t;
-        }
-        let t = Tag(u32::try_from(self.tag_names.len()).unwrap_or(u32::MAX));
-        self.tag_names.push(String::from(name));
-        self.tag_ids.insert(String::from(name), t);
-        t
     }
 
     // -- Queries ---------------------------------------------------------
@@ -379,7 +372,11 @@ impl World {
 
     /// The tag's handle, if any entity in this scene was ever given it.
     pub fn tag(&self, name: &str) -> Option<Tag> {
-        self.tag_ids.get(name).copied()
+        self.tag_names
+            .binary_search_by(|t| t.as_str().cmp(name))
+            .ok()
+            .and_then(|i| u32::try_from(i).ok())
+            .map(Tag)
     }
 
     pub fn has_tag(&self, e: Entity, tag: Tag) -> bool {
@@ -438,7 +435,7 @@ impl World {
             return;
         }
         let mut doomed = self.descendants_and_self(e);
-        doomed.sort_unstable();
+        sort::sort(&mut doomed);
         doomed.dedup();
         self.remove_entities(&doomed);
     }
@@ -487,7 +484,7 @@ impl World {
             .iter()
             .map(|(child, &parent)| (parent, child))
             .collect();
-        by_parent.sort_unstable();
+        sort::sort(&mut by_parent);
         let mut i = 0;
         // The loader rejects parent cycles; the length bound is a backstop.
         while i < out.len() && out.len() <= self.entities.len() {
@@ -628,7 +625,7 @@ impl World {
             .enumerate()
             .map(|(i, &e)| (depth[i], e))
             .collect();
-        keyed.sort_unstable();
+        sort::sort(&mut keyed);
         self.order = keyed.into_iter().map(|(_, e)| e).collect();
         self.order_dirty = false;
     }

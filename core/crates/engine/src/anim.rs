@@ -66,6 +66,27 @@ fn advance(time: f32, dt: f32, duration: f32, looping: bool) -> (f32, Pass) {
     }
 }
 
+/// Merges the runs `events[first..mid]` (sprite events) and `events[mid..]`
+/// (keyframe events), each already in entity order, into one run in entity
+/// order. Ties take from the first run, so sprite events stay ahead.
+fn merge_by_entity(events: &mut Vec<Event>, first: usize, mid: usize) {
+    if mid == first || mid == events.len() {
+        return;
+    }
+    let tail = events.split_off(first);
+    let (a, b) = tail.split_at(mid - first);
+    let (mut i, mut j) = (0, 0);
+    while i < a.len() || j < b.len() {
+        if j >= b.len() || (i < a.len() && a[i].entity() <= b[j].entity()) {
+            events.push(a[i]);
+            i += 1;
+        } else {
+            events.push(b[j]);
+            j += 1;
+        }
+    }
+}
+
 /// Index of the frame shown at time `t` of a clip with `n` frames.
 fn frame_index(t: f32, fps: f32, n: usize) -> usize {
     // Saturating float-to-int cast; clamped in case of rounding at the end.
@@ -163,6 +184,7 @@ impl World {
                 s.frame = clip.frames[index];
             }
         }
+        let mid = events.len();
         for (e, p) in self.animation.iter_mut() {
             let Some(clip) = p.clips.get(p.clip) else {
                 continue;
@@ -183,8 +205,7 @@ impl World {
             }
             p.fresh = false;
         }
-        // Stable: per entity, sprite events stay ahead of keyframe events.
-        events[first..].sort_by_key(Event::entity);
+        merge_by_entity(events, first, mid);
         self.sample_animations();
     }
 

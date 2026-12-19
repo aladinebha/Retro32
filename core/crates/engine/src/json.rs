@@ -3,15 +3,19 @@
 //! Object keys keep their order, duplicate keys are rejected, nesting is
 //! limited, numbers must be finite and the input must be valid UTF-8.
 
-use alloc::collections::BTreeSet;
+use crate::sort;
 use alloc::string::String;
 use alloc::vec::Vec;
 
 /// Deepest nesting of arrays and objects accepted.
 pub const MAX_DEPTH: usize = 64;
 
-/// Objects with more keys than this check duplicates with a set instead of
-/// a linear scan, so a hostile object with many keys parses in O(n log n).
+/// Objects with more keys than this are checked for duplicates by sorting
+/// once they are complete, instead of by a scan per key, so a hostile object
+/// with many keys parses in O(n log n). Either way the error points at the
+/// first key, in file order, that repeats an earlier key of the same object;
+/// for a large object it is reported when the object closes, so an error
+/// later inside that object can be reported instead.
 const LINEAR_KEY_CHECK: usize = 16;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -119,7 +123,7 @@ impl Parser<'_> {
         }
         self.i += 1;
         let mut out: Vec<(String, Value)> = Vec::new();
-        let mut seen: Option<BTreeSet<String>> = None;
+        let mut key_offsets: Vec<usize> = Vec::new();
         self.ws();
         if self.peek() == Some(b'}') {
             self.i += 1;
@@ -132,18 +136,13 @@ impl Parser<'_> {
             }
             let key_at = self.i;
             let key = self.string()?;
-            let duplicate = if out.len() < LINEAR_KEY_CHECK {
-                out.iter().any(|(k, _)| *k == key)
-            } else {
-                let set = seen.get_or_insert_with(|| out.iter().map(|(k, _)| k.clone()).collect());
-                !set.insert(key.clone())
-            };
-            if duplicate {
+            if out.len() < LINEAR_KEY_CHECK && out.iter().any(|(k, _)| *k == key) {
                 return Err(JsonError {
                     offset: key_at,
                     message: "duplicate key",
                 });
             }
+            key_offsets.push(key_at);
             self.ws();
             if self.peek() != Some(b':') {
                 return self.err("expected ':'");
@@ -157,6 +156,14 @@ impl Parser<'_> {
                 Some(b',') => self.i += 1,
                 Some(b'}') => {
                     self.i += 1;
+                    if out.len() > LINEAR_KEY_CHECK
+                        && let Some(at) = first_repeat(&out, &key_offsets)
+                    {
+                        return Err(JsonError {
+                            offset: at,
+                            message: "duplicate key",
+                        });
+                    }
                     return Ok(Value::Object(out));
                 }
                 _ => return self.err("expected ',' or '}'"),
@@ -328,6 +335,20 @@ impl Parser<'_> {
     }
 }
 
+/// Offset of the first key, in file order, that repeats an earlier key.
+fn first_repeat(entries: &[(String, Value)], offsets: &[usize]) -> Option<usize> {
+    let mut order: Vec<usize> = (0..entries.len()).collect();
+    sort::sort_by(&mut order, |&a, &b| {
+        (entries[a].0.as_str(), a) < (entries[b].0.as_str(), b)
+    });
+    order
+        .windows(2)
+        .filter(|w| entries[w[0]].0 == entries[w[1]].0)
+        .map(|w| w[1])
+        .min()
+        .map(|i| offsets[i])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -400,6 +421,32 @@ mod tests {
                 Err(e) => assert_eq!(e.message, *msg, "{:?}", core::str::from_utf8(src)),
             }
         }
+    }
+
+    #[test]
+    fn duplicate_keys_point_at_the_first_repeat_in_file_order() {
+        let object = |n: usize, extra: &[&str]| {
+            let mut keys: Vec<String> = (0..n).map(|i| alloc::format!("\"k{i:02}\"")).collect();
+            keys.extend(extra.iter().map(|k| alloc::format!("\"{k}\"")));
+            let body: Vec<String> = keys.iter().map(|k| alloc::format!("{k}:0")).collect();
+            alloc::format!("{{{}}}", body.join(","))
+        };
+        // Small and large objects; in the large one the repeat of the later
+        // key comes first, so the answer is not the smallest repeated key.
+        for (n, extra, repeat) in [
+            (3, ["k02", "k00"], "\"k02\":0,\"k00\""),
+            (40, ["k39", "k00"], "\"k39\":0,\"k00\""),
+        ] {
+            let text = object(n, &extra);
+            let expected = text.rfind(repeat).unwrap_or_default();
+            let err = parse(text.as_bytes()).err();
+            assert_eq!(
+                err.map(|e| (e.offset, e.message)),
+                Some((expected, "duplicate key")),
+                "{text}"
+            );
+        }
+        assert!(parse(object(40, &[]).as_bytes()).is_ok());
     }
 
     #[test]

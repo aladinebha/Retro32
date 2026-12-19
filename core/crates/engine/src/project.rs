@@ -9,8 +9,8 @@
 use crate::components::*;
 use crate::json::{self, Value};
 use crate::math::{PI, Quat, Vec2, Vec3};
+use crate::sort;
 use alloc::borrow::ToOwned;
-use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
@@ -245,9 +245,8 @@ pub struct Project {
     pub entry_scene: usize,
     /// `(asset id, handle)` sorted by id, for lookups by binary search.
     asset_index: Vec<(String, AssetHandle)>,
-    /// Animation event names, indexed by `Marker`.
+    /// Animation event names, sorted; a `Marker` is an index here.
     marker_names: Vec<String>,
-    markers: BTreeMap<String, Marker>,
 }
 
 impl Project {
@@ -279,26 +278,65 @@ impl Project {
     }
     /// The animation event called `name`, if any clip in the project has it.
     pub fn marker(&self, name: &str) -> Option<Marker> {
-        self.markers.get(name).copied()
+        self.marker_names
+            .binary_search_by(|m| m.as_str().cmp(name))
+            .ok()
+            .and_then(|i| u32::try_from(i).ok())
+            .map(Marker)
     }
 }
 
-/// Interns animation event names while a project loads.
+/// Animation event names met while a project loads. Clips first get a
+/// provisional marker per occurrence; `finish` sorts the names, merges
+/// repeats and renumbers every clip, in O(n log n).
 #[derive(Default)]
 struct MarkerTable {
-    ids: BTreeMap<String, Marker>,
-    names: Vec<String>,
+    seen: Vec<String>,
 }
 
 impl MarkerTable {
     fn intern(&mut self, name: &str) -> Marker {
-        if let Some(&m) = self.ids.get(name) {
-            return m;
+        self.seen.push(name.to_string());
+        Marker(u32::try_from(self.seen.len() - 1).unwrap_or(u32::MAX))
+    }
+
+    /// Sorted distinct names, and the final marker of each provisional one.
+    fn finish(self) -> (Vec<String>, Vec<Marker>) {
+        let seen = self.seen;
+        let mut order: Vec<usize> = (0..seen.len()).collect();
+        sort::sort_by(&mut order, |&a, &b| (&seen[a], a) < (&seen[b], b));
+        let mut names: Vec<String> = Vec::new();
+        let mut renumber = alloc::vec![Marker(0); seen.len()];
+        for i in order {
+            if names.last() != Some(&seen[i]) {
+                names.push(seen[i].clone());
+            }
+            renumber[i] = Marker(u32::try_from(names.len() - 1).unwrap_or(u32::MAX));
         }
-        let m = Marker(u32::try_from(self.names.len()).unwrap_or(u32::MAX));
-        self.names.push(name.to_string());
-        self.ids.insert(name.to_string(), m);
-        m
+        (names, renumber)
+    }
+}
+
+/// Replaces provisional markers in every clip of the project.
+fn renumber_markers(project: &mut Project, renumber: &[Marker]) {
+    let fix = |m: &mut Marker| {
+        if let Some(&r) = renumber.get(m.0 as usize) {
+            *m = r;
+        }
+    };
+    for scene in &mut project.scenes {
+        for e in &mut scene.entities {
+            if let Some(a) = &mut e.components.sprite_animator {
+                for clip in &mut a.clips {
+                    clip.events.iter_mut().for_each(|(_, m)| fix(m));
+                }
+            }
+            if let Some((p, _)) = &mut e.components.animation {
+                for clip in &mut p.clips {
+                    clip.events.iter_mut().for_each(|(_, m)| fix(m));
+                }
+            }
+        }
     }
 }
 
@@ -575,7 +613,7 @@ fn load_value(root: &Value) -> R<Project> {
         .zip(1..)
         .map(|(a, h)| (a.id.clone(), h))
         .collect();
-    asset_index.sort_unstable();
+    sort::sort(&mut asset_index);
     let mut project = Project {
         id: id.to_string(),
         name,
@@ -589,7 +627,6 @@ fn load_value(root: &Value) -> R<Project> {
         entry_scene: 0,
         asset_index,
         marker_names: Vec::new(),
-        markers: BTreeMap::new(),
     };
     let mut markers = MarkerTable::default();
     for (i, s) in scenes_v.iter().enumerate() {
@@ -608,8 +645,9 @@ fn load_value(root: &Value) -> R<Project> {
         }
         project.scenes.push(scene);
     }
-    project.marker_names = markers.names;
-    project.markers = markers.ids;
+    let (names, renumber) = markers.finish();
+    renumber_markers(&mut project, &renumber);
+    project.marker_names = names;
     let entry = string(o.req("entryScene")?, "/entryScene", 64)?;
     project.entry_scene = match project.scene_index(entry) {
         Some(i) => i,
@@ -837,7 +875,7 @@ fn key_list(v: &Value, path: &str) -> R<usize> {
 /// True if any string occurs twice. Sorts `items`: O(n log n), so long
 /// hostile lists stay cheap.
 fn has_duplicates(items: &mut [&str]) -> bool {
-    items.sort_unstable();
+    sort::sort(items);
     items.windows(2).any(|w| w[0] == w[1])
 }
 
@@ -1086,18 +1124,11 @@ fn load_scene(
         );
     }
     let mut entities: Vec<EntityDef> = Vec::with_capacity(ents.len());
-    let mut ids = BTreeSet::new();
     for (i, e) in ents.iter().enumerate() {
         let ep = format!("{}/entities/{i}", o.path);
         let eo = Obj::new(e, &ep)?;
         eo.allow(&["id", "name", "parent", "components"])?;
         let eid: u32 = uint(eo.req("id")?, &eo.at("id"), 1, i64::from(u32::MAX))?;
-        if !ids.insert(eid) {
-            return fail(
-                path,
-                format!("scene \"{id}\": entity id {eid} is duplicated"),
-            );
-        }
         let parent = match eo.get("parent") {
             Some(v) => Some(uint::<u32>(v, &eo.at("parent"), 1, i64::from(u32::MAX))?),
             None => None,
@@ -1187,7 +1218,19 @@ fn check_scene(scene: &str, path: &str, ents: &[EntityDef]) -> R<()> {
     // Sorted (id, index) pairs: lookups are binary searches, so hostile
     // scenes with thousands of entities stay fast.
     let mut index: Vec<(u32, usize)> = ents.iter().enumerate().map(|(i, e)| (e.id, i)).collect();
-    index.sort_unstable();
+    sort::sort(&mut index);
+    // Report the ID whose repeat comes first in the file.
+    if let Some(i) = index
+        .windows(2)
+        .filter(|w| w[0].0 == w[1].0)
+        .map(|w| w[1].1)
+        .min()
+    {
+        return fail(
+            path,
+            format!("scene \"{scene}\": entity id {} is duplicated", ents[i].id),
+        );
+    }
     let slot = |id: u32| {
         index
             .binary_search_by_key(&id, |x| x.0)

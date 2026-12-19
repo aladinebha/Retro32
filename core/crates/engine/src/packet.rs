@@ -20,6 +20,7 @@ use crate::components::*;
 use crate::ecs::Entity;
 use crate::math::{self, Vec2, Vec3};
 use crate::project::{Project, ProjectKind, Style3D};
+use crate::sort;
 use crate::world::{View2D, View3D, World};
 use alloc::vec::Vec;
 use retro32_frame_packet::*;
@@ -56,7 +57,7 @@ impl PacketBuilder {
         };
         self.skip.clear();
         self.skip.extend_from_slice(&world.no_interp);
-        self.skip.sort_unstable();
+        sort::sort(&mut self.skip);
         self.skip.dedup();
         self.collect_sprites(project, world, alpha);
         self.writer.begin();

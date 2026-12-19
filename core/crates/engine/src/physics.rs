@@ -24,6 +24,7 @@
 use crate::components::*;
 use crate::ecs::Entity;
 use crate::math::{self, Quat, Vec2, Vec3};
+use crate::sort;
 use crate::world::{Event, World};
 use alloc::vec::Vec;
 use core::cmp::Ordering;
@@ -174,7 +175,9 @@ fn sweep_pairs<S: Span>(
         })
         .collect();
     // `total_cmp` is a total order even for NaN, so sorting cannot misbehave.
-    order.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.2.cmp(&b.2)));
+    sort::sort_by(&mut order, |a, b| {
+        a.0.total_cmp(&b.0).then(a.2.cmp(&b.2)) == Ordering::Less
+    });
     let mut active: Vec<(f32, usize)> = Vec::new();
     for &(lo, hi, i) in &order {
         // Keep colliders that may still reach this one (NaN extents stay; the exact test rejects them).
@@ -520,7 +523,7 @@ impl World {
         if !complete {
             self.trigger_overflow_steps = self.trigger_overflow_steps.saturating_add(1);
         }
-        current.sort_unstable();
+        sort::sort(&mut current);
         // Merge the sorted previous and current pair lists.
         let prev = &self.pairs;
         let (mut i, mut j) = (0, 0);

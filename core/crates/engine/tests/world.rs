@@ -473,6 +473,48 @@ fn animation_events_arrive_in_the_documented_order() {
 }
 
 #[test]
+fn shared_event_names_and_tags_have_one_handle() {
+    let mut e = engine(
+        "2d",
+        HERO,
+        r#"{ "id": 2, "name": "b", "components": { "Transform2D": {}, "Tags": ["enemy"], "SpriteRenderer": { "atlas": "hero" },
+              "SpriteAnimator": { "clip": "w", "clips": { "w": { "frames": [0, 1], "fps": 30,
+                 "events": [{ "frame": 0, "name": "step" }] } } } } },
+           { "id": 1, "name": "a", "components": { "Transform2D": {}, "Tags": ["walker", "enemy"],
+              "AnimationPlayer": { "clip": "c", "clips": { "c": { "duration": 0.1,
+                 "tracks": [{ "property": "rotation", "keys": [[0, 0], [0.1, 1]] }],
+                 "events": [{ "time": 0.05, "name": "beat" }, { "time": 0, "name": "step" }] } } } } }"#,
+    );
+    let project = e.project().clone();
+    let step = project.marker("step").unwrap();
+    let beat = project.marker("beat").unwrap();
+    assert_ne!(step, beat);
+    let mut seen = Vec::new();
+    for _ in 0..12 {
+        e.step(IDLE);
+        for ev in e.events() {
+            if let Event::Marker(who, m) = *ev {
+                seen.push((who.0, m));
+            }
+        }
+    }
+    for want in [(1, step), (1, beat), (2, step)] {
+        assert!(seen.contains(&want), "{want:?} not in {seen:?}");
+    }
+    assert!(
+        seen.iter().all(|&(_, m)| m == step || m == beat),
+        "{seen:?}"
+    );
+
+    let w = e.world();
+    let enemy = w.tag("enemy").unwrap();
+    let walker = w.tag("walker").unwrap();
+    assert!(w.has_tag(Entity(1), enemy) && w.has_tag(Entity(2), enemy));
+    assert!(w.has_tag(Entity(1), walker) && !w.has_tag(Entity(2), walker));
+    assert_eq!(w.tag("nope"), None);
+}
+
+#[test]
 fn camera_follows_within_bounds() {
     let mut e = engine(
         "2d",
