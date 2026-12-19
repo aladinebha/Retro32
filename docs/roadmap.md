@@ -1,0 +1,51 @@
+# Roadmap
+
+The phases and their exit criteria are defined in `docs/MASTER_PROMPT.md`
+(Part X, section 29). This file tracks where the project stands against them
+and records additions the person has approved since the master prompt was
+written. Each phase still needs explicit human approval before it starts.
+
+| Phase | Scope (summary) | State |
+|---|---|---|
+| 0 — Foundations | workspaces, WASM build, lint/test, CI, size reporter, docs, schemas, examples, device test plan | implemented; CI workflow not yet run on GitHub |
+| 1 — Dual rendering proof | 2D and 3D vertical slices from validated frame packets on WebGPU and WebGL2 | implemented; awaiting human review |
+| 2 — Shared engine core | ECS, scene model, fixed-step simulation, PRNG and state hash, transforms, collision, input, animation clock, resource handles, packets from engine state | not started; needs approval |
+| 3 — Runtime and scripting | isolated runtime origin, sandboxed iframe, script Worker, `retro32.d.ts` | not started |
+| 4 — Command API, headless testing and MCP | typed command layer, deterministic stepping, assertions, MCP relay | not started |
+| 5 — Visual editor | PWA editor: scene editor, inspector, asset browser, playtest | not started |
+| 6 — Character and animation tools | sprite and 3D character tools, animation clips | not started |
+| 7 — Export and templates | static game export, templates | not started |
+| 8 — Beta and optimisation | performance, device validation, hardening | not started |
+
+## Approved additions
+
+### Story authoring tools (approved 2026-12-19)
+
+The person asked whether writing the game itself (story, storyboard,
+chapters, small animations) could be part of retro32, and approved adding it
+to the roadmap. Nothing here is built yet. The intent is that a game can be
+planned and played back as a story before final art exists.
+
+| Capability | What it covers | Planned phase |
+|---|---|---|
+| Story structure | Chapters and scenes as building blocks; a flow view showing how they connect and branch | 5 (editor), data model designed in 2 |
+| Storyboard view | Each scene as a sequence of panels using rough sketches or placeholder sprites, playable before final art | 5 |
+| Dialogue and events | A simple script format and visual editor for conversations, choices, flags and triggers | data format and runtime in 3–4, editor in 5 |
+| Small animations and cutscenes | A timeline for sprites, cameras, text boxes and effects, saved as data the engine plays directly | runtime playback in 2–3 (animation clock), timeline editor in 6 |
+
+Architectural constraints that follow from the master prompt:
+
+- Story, dialogue and cutscene data are versioned, schema-validated project
+  JSON with stable IDs, like every other project file (section 23).
+- The runtime plays them back deterministically from the fixed-step clock, so
+  they can be replayed and tested headlessly (section 21).
+- Every operation is reachable through the typed command API, so an external
+  agent can create chapters, panels, lines of dialogue and timeline keys the
+  same way a person does in the editor (section 19).
+- Dialogue scripts are data, not executable code; any scripting hooks run in
+  the sandboxed script Worker (section 18).
+
+Open design questions to settle in the Phase 2 plan: whether dialogue uses an
+existing open format (for example an Ink- or Yarn-like syntax, subject to a
+licence review) or a small retro32 format, and how storyboard panels map to
+scenes and cameras.

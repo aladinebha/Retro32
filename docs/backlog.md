@@ -2,6 +2,8 @@
 
 Ideas and deferred work that are outside the approved scope of the current
 phase. Nothing here is implemented unless `docs/STATUS.md` says so.
+Additions the person has approved for the roadmap (such as the story
+authoring tools) are tracked in `docs/roadmap.md` instead.
 
 ## Renderer
 
@@ -15,7 +17,8 @@ phase. Nothing here is implemented unless `docs/STATUS.md` says so.
 - Persistent render targets and non-zero `target`/`viewport` fields (split screen, render-to-texture).
 - Hybrid passes with different resolutions sharing one presentation rectangle without stretching.
 - Separate `UNIFORM` ring buffers per frame instead of one submit per pass on WebGPU.
-- Device-loss recovery (re-create device and re-upload resources).
+- Device-loss recovery (re-create device and re-upload resources). Today a lost device or context makes `render()` return an error.
+- WebGL2 error checks outside capture frames (`getError` forces a GPU sync, so it only runs when capturing).
 - Safe-area guides and subpixel camera mode for 2D.
 
 ## Protocol and runtime
@@ -26,8 +29,14 @@ phase. Nothing here is implemented unless `docs/STATUS.md` says so.
 
 ## Core
 
-- `no_std` WASM build of the FFI crate to remove std formatting code from the binary (currently 32 KiB raw).
+- `no_std` WASM build of the FFI crate to remove std formatting code from the binary (currently 34 KiB raw).
 - `wasm-opt` post-processing in the build once a licence-compatible way to fetch Binaryen is chosen.
+
+## Project format
+
+- Canonical serialiser with predictable key ordering (editor phase).
+- Schema migrations: none needed yet (schema version 1); every future bump must ship one.
+- Asset manifest, scene and prefab files split out of `project.json` (section 23 layout).
 
 ## Tooling
 
