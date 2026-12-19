@@ -19,3 +19,10 @@ dependencies = [
 [[package]]
 name = "retro32-frame-packet"
 version = "0.1.0"
+
+[[package]]
+name = "retro32-samples"
+version = "0.1.0"
+dependencies = [
+ "retro32-engine",
+]

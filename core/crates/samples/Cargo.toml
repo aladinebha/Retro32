@@ -1,0 +1,13 @@
+[package]
+name = "retro32-samples"
+description = "Game rules for the Phase 2 sample games (Coin Run, Gem Garden). Replaced by scripts in Phase 3."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+retro32-engine = { path = "../engine" }
+
+[lints]
+workspace = true

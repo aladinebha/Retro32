@@ -1,0 +1,16 @@
+{
+  "description": "Walks right into the first pit without jumping: the player falls, returns to the start and keeps the coin collected on the way.",
+  "project": "examples/coin-run/project.json",
+  "inputs": [{ "steps": 230, "move": [127, 0] }, { "steps": 60 }],
+  "checks": [
+    { "step": 49, "status": { "collected": 1, "falls": 0 } },
+    { "step": 290, "status": { "collected": 1, "falls": 1, "won": false, "player": [48, 192] } }
+  ],
+  "hashes": [
+    { "step": 60, "hash": "60ef4f7b9070558a" },
+    { "step": 120, "hash": "5b7667da3c6f6dc6" },
+    { "step": 180, "hash": "ba3a1e25aba7a00c" },
+    { "step": 240, "hash": "8a16581281851d2e" },
+    { "step": 290, "hash": "1f7f021550515dde" }
+  ]
+}
