@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>retro32 — sample games</title>
+    <style>
+      :root { color-scheme: dark; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+      body { margin: 0; background: #0d0b14; color: #d8d4e8; display: flex; flex-direction: column; min-height: 100vh; }
+      header { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; padding: 0.5rem 0.75rem; background: #17132a; }
+      header h1 { font-size: 1rem; margin: 0 0.5rem 0 0; color: #ff6ad5; }
+      header a { color: #9a90c8; font-size: 0.8rem; }
+      label { display: inline-flex; gap: 0.35rem; align-items: center; font-size: 0.8rem; }
+      select, button { font: inherit; font-size: 0.8rem; }
+      button { background: #2a2350; color: inherit; border: 1px solid #4a3f86; border-radius: 4px; padding: 0.2rem 0.6rem; cursor: pointer; }
+      main { flex: 1; display: flex; flex-direction: column; }
+      #stage { position: relative; flex: 1; min-height: 50vh; display: flex; }
+      #view { flex: 1; width: 100%; display: block; image-rendering: pixelated; background: #000; outline: none; }
+      #paused { position: absolute; left: 50%; top: 1rem; transform: translateX(-50%); background: rgba(13, 11, 20, 0.85); padding: 0.3rem 0.8rem; border-radius: 4px; font-size: 0.85rem; display: none; pointer-events: none; }
+      #controls { padding: 0.35rem 0.75rem; font-size: 0.75rem; color: #b8f0c0; background: #110e1f; }
+      pre { margin: 0; padding: 0.5rem 0.75rem; font-size: 0.75rem; white-space: pre-wrap; background: #110e1f; }
+      #dumpout { max-height: 30vh; overflow: auto; color: #9a90c8; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>retro32</h1>
+      <label>Game <select id="game"><option value="coin-run">Coin Run (2D)</option><option value="gem-garden">Gem Garden (3D)</option></select></label>
+      <label>Backend <select id="backend"><option value="auto">auto</option><option value="webgpu">WebGPU</option><option value="webgl2">WebGL2</option></select></label>
+      <label>Speed <select id="speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label>
+      <button id="pause" type="button">Pause</button>
+      <button id="step" type="button">Step</button>
+      <button id="restart" type="button">Restart</button>
+      <button id="dump" type="button">Dump packet</button>
+      <a href="./index.html">renderer demo</a>
+    </header>
+    <main>
+      <div id="stage">
+        <canvas id="view" tabindex="0"></canvas>
+        <div id="paused">Paused</div>
+      </div>
+      <div id="controls"></div>
+      <pre id="diag">loading…</pre>
+      <pre id="dumpout"></pre>
+    </main>
+    <script type="module" src="./play.js"></script>
+  </body>
+</html>
