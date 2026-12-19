@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { newDraw3D, readDraw3D, readScene3DHeader, validatePacket } from '@retro32/protocol';
-import { SPRITE_VERTEX_STRIDE, SpriteBatcher } from './renderer-2d/sprite-batch.ts';
+import { encodePacket, newDraw3D, newSprite2D, PassKind, readDraw3D, readScene3DHeader, type Sprite2D, SpriteFlags, validatePacket } from '@retro32/protocol';
+import { SpriteBatcher } from './renderer-2d/sprite-batch.ts';
 import { cube, plane } from './renderer-3d/primitives.ts';
 import { DRAW_UNIFORM_STRIDE, FRAME_UNIFORM_SIZE, packDrawUniforms, packFrameUniforms } from './renderer-3d/uniforms.ts';
 import { presentLayout } from './shared/layout.ts';
@@ -89,25 +89,120 @@ test('meshes validate and primitives are well formed', () => {
   assert.equal(new Uint32Array(c.vertices.buffer)[8], 0xffffffff);
 });
 
-test('sprite batcher: ordering, flipping, snapping, batching', () => {
-  const pkt = packet('sprites-2d');
-  const pass = pkt.passes[0]!;
-  const batcher = new SpriteBatcher();
-  const out = batcher.build(pkt, pass, (id) => (id === 7 ? { width: 64, height: 32 } : undefined));
-  // Sprite 1 (layer 0) sorts before sprite 0 (layer 1). Sprite 1 at y=300 lies
-  // outside the 224-high view and is culled, leaving one quad.
-  assert.equal(out.culled, 1);
+/** Builds a validated single sprite pass from plain records (camera centred on a 320x224 view). */
+function spritePacket(records: Partial<Sprite2D>[], header: { cameraX?: number; cameraY?: number; zoom?: number; rotation?: number; flags?: number } = {}) {
+  const bytes = encodePacket({
+    passes: [
+      {
+        desc: { kind: PassKind.Sprites2D },
+        sprites: {
+          header: { virtualWidth: 320, virtualHeight: 224, displayAspect: [4, 3], cameraX: 160, cameraY: 112, zoom: 1, rotation: 0, flags: 1, ...header },
+          records: records.map((r) => ({ ...newSprite2D(), atlasId: 1, srcW: 16, srcH: 16, x: 100, y: 100, ...r })),
+        },
+      },
+    ],
+  });
+  const r = validatePacket(bytes);
+  if (!r.ok) throw new Error(r.error);
+  return r.packet;
+}
+
+const atlases = (id: number) => (id === 1 || id === 2 ? { width: 64, height: 32 } : undefined);
+
+/** Quad corners as [x, y, u, v] for quad `q`. */
+function quad(out: ReturnType<SpriteBatcher['build']>, q: number): number[][] {
+  return [0, 1, 2, 3].map((c) => Array.from(out.vertices.subarray((q * 4 + c) * 5, (q * 4 + c) * 5 + 4)));
+}
+
+test('sprite batcher: sorts by layer, then order, then packet index', () => {
+  const pkt = spritePacket([
+    { layer: 2, order: 0, x: 10 },
+    { layer: 1, order: 5, x: 20 },
+    { layer: 1, order: 5, x: 30 },
+    { layer: 1, order: 1, x: 40 },
+    { layer: 0, order: 9, x: 50 },
+  ]);
+  const out = new SpriteBatcher().build(pkt, pkt.passes[0]!, atlases);
+  assert.deepEqual(
+    [0, 1, 2, 3, 4].map((q) => quad(out, q)[0]![0]),
+    [50, 40, 20, 30, 10],
+  );
+});
+
+test('sprite batcher: merges only adjacent sprites with the same atlas and blend mode', () => {
+  const add = SpriteFlags.BlendAdditive << SpriteFlags.BlendShift;
+  const pkt = spritePacket([
+    { order: 0, atlasId: 1 },
+    { order: 1, atlasId: 1 },
+    { order: 2, atlasId: 2 },
+    { order: 3, atlasId: 1 },
+    { order: 4, atlasId: 1, flags: add },
+    { order: 5, atlasId: 1, flags: add },
+  ]);
+  const out = new SpriteBatcher().build(pkt, pkt.passes[0]!, atlases);
+  assert.deepEqual(out.batches, [
+    { atlasId: 1, blend: 0, firstIndex: 0, indexCount: 12 },
+    { atlasId: 2, blend: 0, firstIndex: 12, indexCount: 6 },
+    { atlasId: 1, blend: 0, firstIndex: 18, indexCount: 6 },
+    { atlasId: 1, blend: 1, firstIndex: 24, indexCount: 12 },
+  ]);
+  assert.deepEqual(Array.from(out.indices.subarray(0, 12)), [0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
+});
+
+test('sprite batcher: pivot, source rect and tint', () => {
+  const pkt = spritePacket([{ srcX: 16, srcY: 16, pivotX: 4, pivotY: 16, tint: 0x80402010 }]);
+  const out = new SpriteBatcher().build(pkt, pkt.passes[0]!, atlases);
+  assert.deepEqual(quad(out, 0), [
+    [96, 84, 0.25, 0.5],
+    [112, 84, 0.5, 0.5],
+    [112, 100, 0.5, 1],
+    [96, 100, 0.25, 1],
+  ]);
+  assert.equal(out.vertexWords[4], 0x80402010);
+});
+
+test('sprite batcher: FLIP_X and FLIP_Y mirror about the pivot', () => {
+  const pkt = spritePacket([
+    { pivotX: 4, pivotY: 16, flags: SpriteFlags.FlipX },
+    { pivotX: 4, pivotY: 16, flags: SpriteFlags.FlipY },
+  ]);
+  const out = new SpriteBatcher().build(pkt, pkt.passes[0]!, atlases);
+  // X: local [-4, 12] mirrored to [4, -12] around x = 100; UVs keep their order.
+  assert.deepEqual(quad(out, 0), [
+    [104, 84, 0, 0],
+    [88, 84, 0.25, 0],
+    [88, 100, 0.25, 0.5],
+    [104, 100, 0, 0.5],
+  ]);
+  // Y: local [-16, 0] mirrored to [16, 0] around y = 100.
+  assert.deepEqual(
+    quad(out, 1).map((c) => c[1]),
+    [116, 116, 100, 100],
+  );
+});
+
+test('sprite batcher: rotation, camera, zoom and pixel snapping', () => {
+  // Quarter turn: local (16, 0) maps to (0, 16).
+  let pkt = spritePacket([{ rotation: Math.PI / 2 }]);
+  let out = new SpriteBatcher().build(pkt, pkt.passes[0]!, atlases);
+  const c1 = quad(out, 0)[1]!;
+  assert.ok(Math.abs(c1[0]! - 100) < 1e-4 && Math.abs(c1[1]! - 116) < 1e-4, String(c1));
+  // Camera at (110, 100) with zoom 2: world (100, 100) -> (160 - 20, 112 + 0).
+  pkt = spritePacket([{ x: 100.3, y: 100.6 }], { cameraX: 110, cameraY: 100, zoom: 2, flags: 0 });
+  out = new SpriteBatcher().build(pkt, pkt.passes[0]!, atlases);
+  const c0 = quad(out, 0)[0]!;
+  assert.ok(Math.abs(c0[0]! - 140.6) < 1e-4 && Math.abs(c0[1]! - 113.2) < 1e-4, `unsnapped ${c0}`);
+  assert.ok(Math.abs(quad(out, 0)[2]![0]! - 172.6) < 1e-4, 'zoom scales the quad');
+  pkt = spritePacket([{ x: 100.3, y: 100.6 }], { cameraX: 110, cameraY: 100, zoom: 2, flags: 1 });
+  out = new SpriteBatcher().build(pkt, pkt.passes[0]!, atlases);
+  assert.deepEqual(quad(out, 0)[0]!.slice(0, 2), [141, 113], 'anchor snapped to whole pixels');
+});
+
+test('sprite batcher: culls off-screen, empty and zero-scale sprites', () => {
+  const pkt = spritePacket([{ x: -100 }, { x: 500 }, { y: 400 }, { srcW: 0 }, { scaleX: 0 }, { x: -12 }, { atlasId: 9 }]);
+  const out = new SpriteBatcher().build(pkt, pkt.passes[0]!, atlases);
+  assert.equal(out.culled, 6, 'only the sprite overlapping the left edge survives');
   assert.equal(out.vertexCount, 4);
-  assert.equal(out.indexCount, 6);
-  assert.equal(out.batches.length, 1);
-  assert.deepEqual(out.batches[0], { atlasId: 7, blend: 0, firstIndex: 0, indexCount: 6 });
-  const v = out.vertices;
-  // Camera centred at (160,112) on a 320x224 view, so world == screen. The
-  // anchor (10.5, 20.25) snaps to (11, 20), minus pivot (8, 16).
-  assert.deepEqual(Array.from(v.subarray(0, 4)), [3, 4, 0, 0]);
-  assert.deepEqual(Array.from(v.subarray(10, 14)), [19, 20, 16 / 64, 16 / 32]);
-  assert.equal(out.vertexWords[4], 0xffffffff);
-  assert.equal(SPRITE_VERTEX_STRIDE, 20);
 });
 
 test('sprite batcher: missing atlases are culled, not drawn', () => {

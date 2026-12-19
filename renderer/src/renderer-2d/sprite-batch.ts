@@ -117,18 +117,17 @@ export class SpriteBatcher {
       const r = s.rotation - header.rotation;
       const rc = Math.cos(r);
       const rs = Math.sin(r);
-      const sx = s.scaleX * zoom;
-      const sy = s.scaleY * zoom;
+      // Flipping mirrors the sprite about its pivot (same as negating the scale).
+      const sx = s.scaleX * zoom * (s.flags & SpriteFlags.FlipX ? -1 : 1);
+      const sy = s.scaleY * zoom * (s.flags & SpriteFlags.FlipY ? -1 : 1);
       const x0 = -s.pivotX;
       const y0 = -s.pivotY;
       const x1 = s.srcW - s.pivotX;
       const y1 = s.srcH - s.pivotY;
-      let u0 = s.srcX / size.width;
-      let u1 = (s.srcX + s.srcW) / size.width;
-      let v0 = s.srcY / size.height;
-      let v1 = (s.srcY + s.srcH) / size.height;
-      if (s.flags & SpriteFlags.FlipX) [u0, u1] = [u1, u0];
-      if (s.flags & SpriteFlags.FlipY) [v0, v1] = [v1, v0];
+      const u0 = s.srcX / size.width;
+      const u1 = (s.srcX + s.srcW) / size.width;
+      const v0 = s.srcY / size.height;
+      const v1 = (s.srcY + s.srcH) / size.height;
 
       // Coarse cull against the view using the sprite's bounding radius.
       const radius = Math.hypot(Math.max(Math.abs(x0), Math.abs(x1)) * Math.abs(sx), Math.max(Math.abs(y0), Math.abs(y1)) * Math.abs(sy));
