@@ -9,7 +9,7 @@ written. Each phase still needs explicit human approval before it starts.
 |---|---|---|
 | 0 — Foundations | workspaces, WASM build, lint/test, CI, size reporter, docs, schemas, examples, device test plan | implemented; checks run locally (`pnpm verify`, ADR 0004) |
 | 1 — Dual rendering proof | 2D and 3D vertical slices from validated frame packets on WebGPU and WebGL2 | implemented; reviewed and accepted 2026-12-19 |
-| 2 — Shared engine core | ECS, scene model, fixed-step simulation, PRNG and state hash, transforms, collision, input, animation clock, resource handles, packets from engine state | approved 2026-12-19; in progress |
+| 2 — Shared engine core | ECS, scene model, fixed-step simulation, PRNG and state hash, transforms, collision, input, animation clock, resource handles, packets from engine state | implemented 2026-12-19; awaiting review ([report](reports/phase-2-report.md)) |
 | 3 — Runtime and scripting | isolated runtime origin, sandboxed iframe, script Worker, `retro32.d.ts` | not started |
 | 4 — Command API, headless testing and MCP | typed command layer, deterministic stepping, assertions, MCP relay | not started |
 | 5 — Visual editor | PWA editor: scene editor, inspector, asset browser, playtest | not started |
@@ -45,7 +45,8 @@ Architectural constraints that follow from the master prompt:
 - Dialogue scripts are data, not executable code; any scripting hooks run in
   the sandboxed script Worker (section 18).
 
-Open design questions to settle in the Phase 2 plan: whether dialogue uses an
-existing open format (for example an Ink- or Yarn-like syntax, subject to a
-licence review) or a small retro32 format, and how storyboard panels map to
-scenes and cameras.
+The Phase 2 design ([`design/story-data-model.md`](design/story-data-model.md))
+answers the open questions: dialogue is a small retro32 JSON format run by
+the core (Ink and Yarn were considered; no third-party format is adopted),
+and storyboard panels are camera shots that play as a slideshow cutscene and
+can be converted into timeline keys. It is a design only; nothing is built.

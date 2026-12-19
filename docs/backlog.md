@@ -24,13 +24,33 @@ authoring tools) are tracked in `docs/roadmap.md` instead.
 ## Protocol and runtime
 
 - Serialised resource-update channel for the isolated runtime (create/destroy messages, upload completion, failure reporting).
+- Run the core in a Worker inside the isolated runtime (Phase 3); today it runs on the page's main thread.
+- Input: a rebinding UI; several gamepads and local multiplayer; showing key labels for the user's keyboard layout
+  (`navigator.keyboard.getLayoutMap`) instead of `KeyboardEvent.code` names; gamepad vibration.
+- A replay recorder on the games page, so replays can be captured from real play instead of written as input segments.
+- `pnpm validate:projects` does not know the built-in asset source names; an unknown `builtin:*` source is only reported when
+  the runtime binds assets.
 - Atlas frame metadata (named frames, per-frame pivots and durations) beyond grid slicing.
 - Resource reference counting if shared ownership is introduced.
 
 ## Core
 
-- `no_std` WASM build of the FFI crate to remove std formatting code from the binary (currently 34 KiB raw).
+- WASM size (260,384 B raw, 81.9 KiB Brotli in Phase 2; budget 500 KB Brotli): a table-driven project loader instead of the
+  two large hand-written functions (`load_value` 27.9 KB, `load_components` 25.7 KB); shorter error messages or message codes;
+  integer-only number formatting for messages and status (float formatting is about 13 KB); move the Phase 1 demo scenes to the
+  engine's math so `libm` `sinf`/`cosf` (about 7 KB) drop out.
+- `no_std` WASM build of the FFI crate to remove std formatting code from the binary.
 - `wasm-opt` post-processing in the build once a licence-compatible way to fetch Binaryen is chosen.
+- Broad phase for collision and triggers (uniform grid); the O(n²) sweep is fine for hundreds of colliders, not thousands.
+- Capsule, polygon and triangle-mesh colliders and queries (master prompt section 15); slopes; one-way platforms; moving platforms
+  that carry characters; continuous collision for fast movers (a controller moving more than its own size in one step can tunnel).
+- Rigid bodies and joints (only kinematic character controllers exist).
+- Third-person camera collision and smoothing: the Gem Garden camera can pass into crates and pillars (visible in the golden frame
+  `game-gem-garden-s450`).
+- Audio (master prompt section 16): not started.
+- Entity storage beyond a few thousand entities (ADR 0005): sparse sets with dense arrays or archetypes behind the same API.
+- Generate the TypeScript validator's semantic checks and the Rust loader's rules from one description, instead of keeping two
+  implementations in parity by tests (ADR 0007).
 
 ## Project format
 

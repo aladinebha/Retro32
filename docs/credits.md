@@ -17,7 +17,14 @@ implementations in `renderer/src/shaders` were written for this project.
 The 4×4 ordered-dither matrix is the standard Bayer matrix (B. E. Bayer, "An
 optimum method for two-level rendition of continuous-tone pictures", 1973).
 
-Demo art (hero sprite, tiles, crate and checker textures) is generated
-procedurally in `demo/src/assets.ts` and is part of this repository.
+Demo and sample-game art (hero sprite, tiles, level blocks, coin, flag,
+bitmap font, banners, crate and checker textures) and meshes (gem, disc) are
+generated procedurally in `runtime/src/art.ts` and `runtime/src/meshes.ts`
+and are part of this repository. The 5×7 font glyphs were drawn for this
+project in the common dot-matrix letter style.
+
+The sample games (Coin Run, Gem Garden) are original designs for this
+repository; they do not reproduce any existing game's levels, characters or
+art.
 
 Third-party software is listed with licences in `docs/dependencies.md`.

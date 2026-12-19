@@ -7,8 +7,13 @@ The approved licences are MIT, Apache-2.0, BSD, ISC and Zlib
 
 | Artefact | Third-party code |
 |---|---|
-| `retro32_ffi.wasm` | none (`cargo tree` lists only the two retro32 crates) |
-| demo bundle `main.js` | none (esbuild metafile: 0 inputs from `node_modules`) |
+| `retro32_ffi.wasm` | none (`cargo tree -p retro32-ffi` lists only the four retro32 crates: ffi, engine, samples, frame-packet) |
+| renderer demo bundle `main.js` | none (esbuild metafile: 0 inputs from `node_modules`; inputs come from protocol, renderer, runtime and demo) |
+| games bundle `play.js` | none (esbuild metafile: 0 inputs from `node_modules`) |
+
+Phase 2 added no new dependencies, shipped or development. The engine's JSON
+parser, math functions, PRNG and hash are written for this project (ADRs
+0006 and 0007).
 
 ## Development dependencies (direct)
 

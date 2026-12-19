@@ -29,8 +29,8 @@ it. Nothing has been measured on these devices yet.
 
 | Metric | Target | Measured so far | Where measured |
 |---|---:|---|---|
-| Core WASM | ≤ 500 KB Brotli | 12.7 KiB (34,809 B raw), 2026-12-19 | build output |
-| Runtime + renderer JS | ≤ 180 KB Brotli | 17.9 KiB for the whole demo bundle (renderer + protocol + demo code), 2026-12-19 | build output |
+| Core WASM | ≤ 500 KB Brotli | 81.9 KiB (260,384 B raw), Phase 2, 2026-12-19 (Phase 1: 12.7 KiB) | build output |
+| Runtime + renderer JS | ≤ 180 KB Brotli | 24.2 KiB for the whole games bundle `play.js` (renderer + protocol + runtime + page), 2026-12-19 | build output |
 | First playable frame | ≤ 3 s on R1 + network profile below | not measured | R1 |
 | 2D profile | 60 FPS at 320×224 on R1 | not measured | R1 |
 | Authentic 3D | 60 FPS at 320×240 on R1 | not measured | R1 |
@@ -49,6 +49,21 @@ The Phase 1 demo (`demo/dist`) provides the scenes, selected by URL:
 | Hybrid | `?mode=hybrid` |
 | Fixed frame for visual comparison | add `&frame=200&autoplay=0` |
 | Force a backend | add `&backend=webgl2` or `&backend=webgpu` |
+
+### Sample games (Phase 2)
+
+The games page is `demo/dist/play.html`:
+
+| Scene | URL parameters |
+|---|---|
+| Coin Run (2D platformer) | `play.html?game=coin-run` |
+| Gem Garden (3D arena) | `play.html?game=gem-garden` |
+| Force a backend | add `&backend=webgl2` or `&backend=webgpu` |
+| Show the touch overlay on a desktop | add `&touch=1` (shown automatically on coarse pointers) |
+
+Controls: arrows or WASD to move, Space or Z to jump, Enter to confirm
+(restart after a win), P or Escape to pause. Gamepads use the standard
+mapping (left stick or d-pad, A to jump, Start to confirm, Select to pause).
 
 ## Network profile
 
@@ -103,8 +118,31 @@ compiled WASM are warm. Record both numbers.
   never reported as device results).
 - `pnpm size` for artefact sizes.
 
+### Input (Phase 2)
+
+Automated tests cover the input mapping with simulated keyboard events,
+fake gamepads and mouse-driven pointer events on the touch overlay. On each
+device, also check:
+
+1. Keyboard: every bound key works, holding a direction never sticks after
+   switching tabs or windows, and the page does not scroll while playing.
+2. Gamepad (R3, R4 with a standard-mapping controller; record its model):
+   stick with dead zone, d-pad, A to jump, Start to confirm, Select to pause.
+3. Touch (R1, R2): the on-screen stick and buttons appear, respond with
+   several fingers at once, and the page does not zoom or scroll.
+4. Pause on hidden tab: switch away for 10 s and back; the game must not
+   fast-forward.
+
 ## Pass criteria for Phase 1 on devices
 
 - Both backends render all three scenes with the documented look.
 - No uncaptured WebGPU errors, no WebGL errors, no device loss in 5 minutes.
 - Fallback to WebGL2 happens with a visible warning when WebGPU is missing.
+
+## Pass criteria for Phase 2 on devices
+
+- Both games run to their win screen on both backends with keyboard, and
+  with gamepad or touch where the device has one.
+- Steady 60 steps per second with no dropped time reported in the
+  diagnostics (`dropped 0 ms`) during normal play.
+- No console errors or retro32 warnings in 5 minutes of play.
