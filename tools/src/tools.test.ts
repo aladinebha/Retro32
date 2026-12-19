@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { compareImages } from './golden.ts';
+import { CHANNEL_TOLERANCE, compareImages, isFailureLog } from './golden.ts';
 import { validateProject } from './project-validate.ts';
 
 const root = new URL('../../', import.meta.url);
@@ -37,9 +37,16 @@ test('invalid fixtures are rejected with a specific reason', () => {
 
 test('image comparison counts pixels beyond the channel tolerance', () => {
   const a = { width: 2, height: 1, data: new Uint8Array([0, 0, 0, 255, 100, 100, 100, 255]) };
-  const b = { width: 2, height: 1, data: new Uint8Array([8, 0, 0, 255, 100, 140, 100, 255]) };
+  const b = { width: 2, height: 1, data: new Uint8Array([CHANNEL_TOLERANCE, 0, 0, 255, 100, 140, 100, 255]) };
   const r = compareImages(a, b);
   assert.equal(r.ratio, 0.5);
   assert.equal(r.maxDelta, 40);
   assert.equal(compareImages(a, { ...a, width: 1 }).ratio, 1);
+});
+
+test('console failures: errors and retro32 warnings fail a golden run', () => {
+  assert.equal(isFailureLog('error', 'anything'), true);
+  assert.equal(isFailureLog('warn', 'retro32: WebGPU error: bad'), true);
+  assert.equal(isFailureLog('warn', 'GPU stall due to ReadPixels'), false);
+  assert.equal(isFailureLog('log', 'hello'), false);
 });

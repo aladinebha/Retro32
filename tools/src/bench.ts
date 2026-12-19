@@ -6,6 +6,7 @@
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
+import { chromePath } from './chrome.ts';
 import { CHROME_ARGS } from './golden.ts';
 import { serve } from './serve.ts';
 
@@ -14,7 +15,7 @@ const FRAMES = Number(process.env.R32_BENCH_FRAMES ?? 600);
 const server = await serve(`${root}demo/dist`, 0);
 const addr = server.address();
 const port = typeof addr === 'object' && addr ? addr.port : 0;
-const browser = await puppeteer.launch({ executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome', headless: true, args: CHROME_ARGS });
+const browser = await puppeteer.launch({ executablePath: chromePath(), headless: true, args: CHROME_ARGS });
 interface Stat {
   mean: number;
   p50: number;
