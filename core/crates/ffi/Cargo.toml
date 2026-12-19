@@ -1,0 +1,16 @@
+[package]
+name = "retro32-ffi"
+description = "Narrow C-ABI WebAssembly exports for the retro32 core (Phase 1 demo scenes)."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+retro32-frame-packet = { path = "../frame-packet" }
+
+[lints]
+workspace = true
