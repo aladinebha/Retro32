@@ -1,0 +1,181 @@
+//! Hostile project files: inputs near the loader's size limits that used to
+//! cost seconds to minutes (quadratic or cubic checks) must load, or fail,
+//! quickly and with the right message, and the world must stay cheap to run.
+//!
+//! The time bounds are deliberately loose (debug builds, slow machines): the
+//! old algorithms took tens of seconds to minutes on these sizes, the current
+//! ones take milliseconds.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::float_cmp
+)]
+
+use retro32_engine::math::Vec2;
+use retro32_engine::physics::MAX_TRIGGER_PAIRS;
+use retro32_engine::{Engine, Entity, NoRules, RawInput, World, project};
+use std::boxed::Box;
+use std::time::{Duration, Instant};
+
+const BOUND: Duration = Duration::from_secs(10);
+
+fn project_text(input: &str, entities: &str) -> String {
+    format!(
+        r#"{{"schemaVersion":1,"engineVersion":"0.1.0","id":"hostile","name":"h","kind":"2d",
+"settings":{{"simulation":{{"fixedStepHz":60,"seed":1}},"render2d":{{"virtualWidth":320,"virtualHeight":240}}{input}}},
+"scenes":[{{"id":"s","name":"s","entities":[{entities}]}}],"entryScene":"s"}}"#
+    )
+}
+
+/// Runs `f`, checks it finished within [`BOUND`], and returns its result.
+fn timed<T>(what: &str, f: impl FnOnce() -> T) -> T {
+    let start = Instant::now();
+    let out = f();
+    let took = start.elapsed();
+    assert!(took < BOUND, "{what} took {took:?}");
+    out
+}
+
+fn load_err(text: &str) -> String {
+    match project::load(text.as_bytes()) {
+        Ok(_) => panic!("expected an error"),
+        Err(e) => e.to_string(),
+    }
+}
+
+#[test]
+fn objects_with_many_keys_are_checked_for_duplicates_quickly() {
+    let n = 60_000;
+    let mut text = String::from("{");
+    for i in 0..n {
+        text.push_str(&format!("\"k{i:06}\":0,"));
+    }
+    // One duplicate, at the very end.
+    text.push_str("\"k000123\":1}");
+    let err = timed("duplicate-key scan", || load_err(&text));
+    assert!(err.contains("duplicate key"), "{err}");
+}
+
+#[test]
+fn deep_parent_chains_load_and_cycles_are_found() {
+    let n: u32 = 5_000;
+    let chain = |cycle: bool| {
+        (1..=n)
+            .map(|i| {
+                let parent = if i < n {
+                    format!(",\"parent\":{}", i + 1)
+                } else if cycle {
+                    ",\"parent\":1".to_string()
+                } else {
+                    String::new()
+                };
+                format!(
+                    "{{\"id\":{i},\"name\":\"e\"{parent},\"components\":{{\"Transform2D\":{{}}}}}}"
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(",")
+    };
+    let text = project_text("", &chain(false));
+    let p = timed("deep chain load", || {
+        project::load(text.as_bytes()).unwrap()
+    });
+    let mut e = timed("deep chain engine", || Engine::new(p, Box::new(NoRules)));
+    timed("deep chain step", || e.step(RawInput::default()));
+    assert_eq!(e.world().entities().len(), n as usize);
+
+    let err = timed("cycle check", || load_err(&project_text("", &chain(true))));
+    assert!(err.contains("parent cycle"), "{err}");
+}
+
+#[test]
+fn long_tag_and_key_lists_are_checked_for_duplicates_quickly() {
+    let n = 60_000;
+    let mut tags: Vec<String> = (0..n).map(|i| format!("\"t{i}\"")).collect();
+    let entity = |tags: &[String]| {
+        format!(
+            "{{\"id\":1,\"name\":\"e\",\"components\":{{\"Tags\":[{}]}}}}",
+            tags.join(",")
+        )
+    };
+    let text = project_text("", &entity(&tags));
+    let p = timed("long tag list", || project::load(text.as_bytes()).unwrap());
+    let e = timed("long tag list engine", || Engine::new(p, Box::new(NoRules)));
+    let w = e.world();
+    let last = w.tag(&format!("t{}", n - 1)).unwrap();
+    assert!(w.has_tag(Entity(1), last));
+    tags.push("\"t17\"".to_string());
+    let err = timed("duplicate tag", || {
+        load_err(&project_text("", &entity(&tags)))
+    });
+    assert!(err.contains("duplicate items"), "{err}");
+
+    let mut keys: Vec<String> = (0..n).map(|i| format!("\"k{i}\"")).collect();
+    let input = |keys: &[String]| {
+        format!(
+            ",\"input\":{{\"actions\":{{\"jump\":{{\"keys\":[{}]}}}}}}",
+            keys.join(",")
+        )
+    };
+    let text = project_text(&input(&keys), "");
+    timed("long key list", || project::load(text.as_bytes()).unwrap());
+    keys.push("\"k5\"".to_string());
+    let err = timed("duplicate key binding", || {
+        load_err(&project_text(&input(&keys), ""))
+    });
+    assert!(err.contains("duplicate items"), "{err}");
+}
+
+#[test]
+fn removing_and_teleporting_large_hierarchies_is_linear() {
+    let n: u32 = 8_000;
+    let entities: Vec<String> = (1..=n)
+        .map(|i| {
+            let parent = if i > 1 {
+                format!(",\"parent\":{}", i - 1)
+            } else {
+                String::new()
+            };
+            format!("{{\"id\":{i},\"name\":\"e\"{parent},\"components\":{{\"Transform2D\":{{}}}}}}")
+        })
+        .collect();
+    let mut extra = entities.clone();
+    extra.push(format!(
+        "{{\"id\":{},\"name\":\"other\",\"components\":{{\"Transform2D\":{{}}}}}}",
+        n + 1
+    ));
+    let p = project::load(project_text("", &extra.join(",")).as_bytes()).unwrap();
+    let mut w = World::new(&p);
+    w.load_scene(&p, 0);
+    timed("teleport chain", || {
+        w.teleport2d(Entity(1), Vec2::new(5.0, 5.0))
+    });
+    timed("despawn chain", || w.despawn(Entity(1)));
+    assert_eq!(
+        w.entities(),
+        [Entity(n + 1)],
+        "the whole chain goes, nothing else"
+    );
+    assert_eq!(w.spawn("next"), Some(Entity(n + 2)));
+}
+
+#[test]
+fn trigger_pairs_are_capped_and_counted() {
+    // 400 coincident triggers overlap in 79,800 pairs.
+    let entities: Vec<String> = (1..=400)
+        .map(|i| {
+            format!(
+                "{{\"id\":{i},\"name\":\"t\",\"components\":{{\"Transform2D\":{{\"position\":[10,10]}},\
+                 \"Collider2D\":{{\"shape\":\"circle\",\"radius\":4,\"trigger\":true}}}}}}"
+            )
+        })
+        .collect();
+    let p = project::load(project_text("", &entities.join(",")).as_bytes()).unwrap();
+    let mut e = Engine::new(p, Box::new(NoRules));
+    for _ in 0..3 {
+        timed("crowded trigger step", || e.step(RawInput::default()));
+    }
+    assert_eq!(e.world().overlapping_pairs().len(), MAX_TRIGGER_PAIRS);
+    assert_eq!(e.world().trigger_overflow_steps, 3);
+}

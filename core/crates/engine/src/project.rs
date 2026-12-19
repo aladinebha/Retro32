@@ -10,6 +10,7 @@ use crate::components::*;
 use crate::json::{self, Value};
 use crate::math::{PI, Quat, Vec2, Vec3};
 use alloc::borrow::ToOwned;
+use alloc::collections::BTreeSet;
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
@@ -241,14 +242,16 @@ pub struct Project {
     pub assets: Vec<AssetDef>,
     pub scenes: Vec<SceneDef>,
     pub entry_scene: usize,
+    /// `(asset id, handle)` sorted by id, for lookups by binary search.
+    asset_index: Vec<(String, AssetHandle)>,
 }
 
 impl Project {
     pub fn asset_handle(&self, id: &str) -> Option<AssetHandle> {
-        self.assets
-            .iter()
-            .position(|a| a.id == id)
-            .and_then(|i| u32::try_from(i + 1).ok())
+        self.asset_index
+            .binary_search_by(|(k, _)| k.as_str().cmp(id))
+            .ok()
+            .map(|i| self.asset_index[i].1)
     }
     pub fn asset(&self, handle: AssetHandle) -> Option<&AssetDef> {
         (handle as usize)
@@ -536,6 +539,12 @@ fn load_value(root: &Value) -> R<Project> {
     if scenes_v.is_empty() || scenes_v.len() > MAX_SCENES {
         return fail("/scenes", format!("must have 1 to {MAX_SCENES} scenes"));
     }
+    let mut asset_index: Vec<(String, AssetHandle)> = assets
+        .iter()
+        .zip(1..)
+        .map(|(a, h)| (a.id.clone(), h))
+        .collect();
+    asset_index.sort_unstable();
     let mut project = Project {
         id: id.to_string(),
         name,
@@ -547,6 +556,7 @@ fn load_value(root: &Value) -> R<Project> {
         assets,
         scenes: Vec::new(),
         entry_scene: 0,
+        asset_index,
     };
     for (i, s) in scenes_v.iter().enumerate() {
         let scene = load_scene(&project, s, &format!("/scenes/{i}"), pivot_mode)?;
@@ -769,12 +779,24 @@ fn key_list(v: &Value, path: &str) -> R<usize> {
             }
         }
     }
-    for (i, k) in a.iter().enumerate() {
-        if a[..i].contains(k) {
-            return fail(path, "must NOT have duplicate items");
-        }
+    let mut keys: Vec<&str> = a
+        .iter()
+        .filter_map(|k| match k {
+            Value::String(s) => Some(s.as_str()),
+            _ => None,
+        })
+        .collect();
+    if has_duplicates(&mut keys) {
+        return fail(path, "must NOT have duplicate items");
     }
     Ok(a.len())
+}
+
+/// True if any string occurs twice. Sorts `items`: O(n log n), so long
+/// hostile lists stay cheap.
+fn has_duplicates(items: &mut [&str]) -> bool {
+    items.sort_unstable();
+    items.windows(2).any(|w| w[0] == w[1])
 }
 
 fn load_input(v: &Value) -> R<Vec<ActionDef>> {
@@ -1016,12 +1038,13 @@ fn load_scene(p: &Project, v: &Value, path: &str, pivot: PivotMode) -> R<SceneDe
         );
     }
     let mut entities: Vec<EntityDef> = Vec::with_capacity(ents.len());
+    let mut ids = BTreeSet::new();
     for (i, e) in ents.iter().enumerate() {
         let ep = format!("{}/entities/{i}", o.path);
         let eo = Obj::new(e, &ep)?;
         eo.allow(&["id", "name", "parent", "components"])?;
         let eid: u32 = uint(eo.req("id")?, &eo.at("id"), 1, i64::from(u32::MAX))?;
-        if entities.iter().any(|x| x.id == eid) {
+        if !ids.insert(eid) {
             return fail(
                 path,
                 format!("scene \"{id}\": entity id {eid} is duplicated"),
@@ -1070,11 +1093,56 @@ fn load_environment(v: &Value, path: &str) -> R<Environment> {
     Ok(env)
 }
 
+/// Marks the entities that lie on a parent cycle, in O(n log n): each walk
+/// up the parent chain stops at an entity an earlier walk already visited.
+fn parent_cycles(ents: &[EntityDef], slot: &dyn Fn(u32) -> Option<usize>) -> Vec<bool> {
+    const UNSEEN: usize = usize::MAX;
+    let mut walk_of = alloc::vec![UNSEEN; ents.len()];
+    let mut on_cycle = alloc::vec![false; ents.len()];
+    let mut path: Vec<usize> = Vec::new();
+    for start in 0..ents.len() {
+        if walk_of[start] != UNSEEN {
+            continue;
+        }
+        path.clear();
+        let mut cur = Some(start);
+        while let Some(i) = cur {
+            if walk_of[i] == start {
+                // Back at an entity of this walk: everything from it on is a cycle.
+                if let Some(pos) = path.iter().position(|&x| x == i) {
+                    for &x in &path[pos..] {
+                        on_cycle[x] = true;
+                    }
+                }
+                break;
+            }
+            if walk_of[i] != UNSEEN {
+                break;
+            }
+            walk_of[i] = start;
+            path.push(i);
+            cur = ents[i].parent.and_then(slot);
+        }
+    }
+    on_cycle
+}
+
 /// Semantic checks over one scene: parents, cycles, references and component
 /// dependencies.
 fn check_scene(scene: &str, path: &str, ents: &[EntityDef]) -> R<()> {
-    let find = |id: u32| ents.iter().find(|e| e.id == id);
-    for e in ents {
+    // Sorted (id, index) pairs: lookups are binary searches, so hostile
+    // scenes with thousands of entities stay fast.
+    let mut index: Vec<(u32, usize)> = ents.iter().enumerate().map(|(i, e)| (e.id, i)).collect();
+    index.sort_unstable();
+    let slot = |id: u32| {
+        index
+            .binary_search_by_key(&id, |x| x.0)
+            .ok()
+            .map(|k| index[k].1)
+    };
+    let find = |id: u32| slot(id).map(|i| &ents[i]);
+    let on_cycle = parent_cycles(ents, &slot);
+    for (i, e) in ents.iter().enumerate() {
         let c = &e.components;
         let here = format!("scene \"{scene}\": entity {}", e.id);
         if let Some(pid) = e.parent {
@@ -1090,16 +1158,8 @@ fn check_scene(scene: &str, path: &str, ents: &[EntityDef]) -> R<()> {
                     format!("{here} and its parent {pid} must use the same transform kind"),
                 );
             }
-            // Walk up; more steps than entities means a cycle.
-            let mut cur = pid;
-            for _ in 0..=ents.len() {
-                match find(cur).and_then(|x| x.parent) {
-                    Some(next) if next == e.id => {
-                        return fail(path, format!("{here} is part of a parent cycle"));
-                    }
-                    Some(next) => cur = next,
-                    None => break,
-                }
+            if on_cycle[i] {
+                return fail(path, format!("{here} is part of a parent cycle"));
             }
         }
         let needs = |ok: bool, what: &str, dep: &str| -> R<()> {
@@ -1344,10 +1404,11 @@ fn load_components(p: &Project, v: &Value, path: &str, pivot: PivotMode) -> R<Co
         let a = array(v, &o.at("Tags"))?;
         for (i, t) in a.iter().enumerate() {
             let s = string(t, &format!("{}/{i}", o.at("Tags")), 64)?.to_string();
-            if c.tags.contains(&s) {
-                return fail(&o.at("Tags"), "must NOT have duplicate items");
-            }
             c.tags.push(s);
+        }
+        let mut names: Vec<&str> = c.tags.iter().map(String::as_str).collect();
+        if has_duplicates(&mut names) {
+            return fail(&o.at("Tags"), "must NOT have duplicate items");
         }
     }
     if let Some(v) = o.get("SpriteRenderer") {

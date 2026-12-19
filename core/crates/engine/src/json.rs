@@ -3,11 +3,16 @@
 //! Object keys keep their order, duplicate keys are rejected, nesting is
 //! limited, numbers must be finite and the input must be valid UTF-8.
 
+use alloc::collections::BTreeSet;
 use alloc::string::String;
 use alloc::vec::Vec;
 
 /// Deepest nesting of arrays and objects accepted.
 pub const MAX_DEPTH: usize = 64;
+
+/// Objects with more keys than this check duplicates with a set instead of
+/// a linear scan, so a hostile object with many keys parses in O(n log n).
+const LINEAR_KEY_CHECK: usize = 16;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
@@ -114,6 +119,7 @@ impl Parser<'_> {
         }
         self.i += 1;
         let mut out: Vec<(String, Value)> = Vec::new();
+        let mut seen: Option<BTreeSet<String>> = None;
         self.ws();
         if self.peek() == Some(b'}') {
             self.i += 1;
@@ -126,7 +132,13 @@ impl Parser<'_> {
             }
             let key_at = self.i;
             let key = self.string()?;
-            if out.iter().any(|(k, _)| *k == key) {
+            let duplicate = if out.len() < LINEAR_KEY_CHECK {
+                out.iter().any(|(k, _)| *k == key)
+            } else {
+                let set = seen.get_or_insert_with(|| out.iter().map(|(k, _)| k.clone()).collect());
+                !set.insert(key.clone())
+            };
+            if duplicate {
                 return Err(JsonError {
                     offset: key_at,
                     message: "duplicate key",

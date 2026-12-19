@@ -18,14 +18,15 @@
 //! Triggers: every pair of overlapping colliders in which at least one is a
 //! trigger is tracked; pairs that start or stop overlapping become
 //! `TriggerEnter`/`TriggerExit` events, sorted by entity IDs. The broad phase
-//! is a plain O(n^2) sweep, adequate for the few hundred colliders of the
-//! Phase 2 games (a spatial grid is in the backlog).
+//! is sweep-and-prune along the axis on which colliders are most spread out;
+//! a step tracks at most [`MAX_TRIGGER_PAIRS`] pairs.
 
 use crate::components::*;
 use crate::ecs::Entity;
 use crate::math::{self, Quat, Vec2, Vec3};
 use crate::world::{Event, World};
 use alloc::vec::Vec;
+use core::cmp::Ordering;
 
 /// Contact tolerance in world units (virtual pixels in 2D, metres in 3D).
 const EPS_2D: f32 = 1.0e-3;
@@ -94,6 +95,106 @@ struct Placed<S> {
     trigger: bool,
     layer: u8,
     mask: u32,
+}
+
+/// Most overlapping trigger pairs tracked per step. Once a step finds this
+/// many, it stops looking (later pairs are not reported) and counts the step
+/// in `World::trigger_overflow_steps`, so a hostile scene can exhaust neither
+/// memory nor time.
+pub const MAX_TRIGGER_PAIRS: usize = 16_384;
+
+/// Extent of a shape along one axis, for the sweep-and-prune broad phase.
+trait Span {
+    const AXES: usize;
+    fn span(&self, axis: usize) -> (f32, f32);
+}
+
+fn axis2(v: Vec2, axis: usize) -> f32 {
+    if axis == 0 { v.x } else { v.y }
+}
+
+fn axis3(v: Vec3, axis: usize) -> f32 {
+    match axis {
+        0 => v.x,
+        1 => v.y,
+        _ => v.z,
+    }
+}
+
+impl Span for Shape2 {
+    const AXES: usize = 2;
+    fn span(&self, axis: usize) -> (f32, f32) {
+        match self {
+            Shape2::Rect(b) => (axis2(b.min, axis), axis2(b.max, axis)),
+            Shape2::Circle(c, r) => (axis2(*c, axis) - r, axis2(*c, axis) + r),
+        }
+    }
+}
+
+impl Span for Shape3 {
+    const AXES: usize = 3;
+    fn span(&self, axis: usize) -> (f32, f32) {
+        match self {
+            Shape3::Box(b) => (axis3(b.min, axis), axis3(b.max, axis)),
+            Shape3::Sphere(c, r) => (axis3(*c, axis) - r, axis3(*c, axis) + r),
+        }
+    }
+}
+
+/// Appends every overlapping pair with at least one trigger, as (lower ID,
+/// higher ID). Candidates come from a sweep along the axis on which the
+/// colliders are most spread out: only colliders whose extents touch on that
+/// axis are tested exactly, so typical scenes cost about O(n log n). Returns
+/// false when it stopped at `MAX_TRIGGER_PAIRS`.
+fn sweep_pairs<S: Span>(
+    placed: &[Placed<S>],
+    overlap: impl Fn(&S, &S) -> bool,
+    out: &mut Vec<(Entity, Entity)>,
+) -> bool {
+    let mut axis = 0;
+    let mut widest = f32::NEG_INFINITY;
+    for a in 0..S::AXES {
+        let (mut lo, mut hi) = (f32::INFINITY, f32::NEG_INFINITY);
+        for p in placed {
+            let (l, h) = p.shape.span(a);
+            lo = math::min(lo, l);
+            hi = math::max(hi, h);
+        }
+        if hi - lo > widest {
+            widest = hi - lo;
+            axis = a;
+        }
+    }
+    let mut order: Vec<(f32, f32, usize)> = placed
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            let (lo, hi) = p.shape.span(axis);
+            (lo, hi, i)
+        })
+        .collect();
+    // `total_cmp` is a total order even for NaN, so sorting cannot misbehave.
+    order.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.2.cmp(&b.2)));
+    let mut active: Vec<(f32, usize)> = Vec::new();
+    for &(lo, hi, i) in &order {
+        // Keep colliders that may still reach this one (NaN extents stay; the exact test rejects them).
+        active.retain(|&(max, _)| max.partial_cmp(&lo) != Some(Ordering::Less));
+        let b = &placed[i];
+        for &(_, j) in &active {
+            let a = &placed[j];
+            if (a.trigger || b.trigger)
+                && interacts(a.layer, a.mask, b.layer, b.mask)
+                && overlap(&a.shape, &b.shape)
+            {
+                if out.len() >= MAX_TRIGGER_PAIRS {
+                    return false;
+                }
+                out.push(if a.e < b.e { (a.e, b.e) } else { (b.e, a.e) });
+            }
+        }
+        active.push((hi, i));
+    }
+    true
 }
 
 fn interacts(a_layer: u8, a_mask: u32, b_layer: u8, b_mask: u32) -> bool {
@@ -414,27 +515,10 @@ impl World {
     /// events, in pair order, to `events`.
     pub(crate) fn detect_triggers(&mut self, events: &mut Vec<Event>) {
         let mut current: Vec<(Entity, Entity)> = Vec::new();
-        let p2 = self.placed2();
-        for (i, a) in p2.iter().enumerate() {
-            for b in &p2[i + 1..] {
-                if (a.trigger || b.trigger)
-                    && interacts(a.layer, a.mask, b.layer, b.mask)
-                    && overlap2(&a.shape, &b.shape)
-                {
-                    current.push((a.e, b.e));
-                }
-            }
-        }
-        let p3 = self.placed3();
-        for (i, a) in p3.iter().enumerate() {
-            for b in &p3[i + 1..] {
-                if (a.trigger || b.trigger)
-                    && interacts(a.layer, a.mask, b.layer, b.mask)
-                    && overlap3(&a.shape, &b.shape)
-                {
-                    current.push((a.e, b.e));
-                }
-            }
+        let complete = sweep_pairs(&self.placed2(), overlap2, &mut current)
+            && sweep_pairs(&self.placed3(), overlap3, &mut current);
+        if !complete {
+            self.trigger_overflow_steps = self.trigger_overflow_steps.saturating_add(1);
         }
         current.sort_unstable();
         // Merge the sorted previous and current pair lists.
@@ -709,5 +793,103 @@ mod tests {
         assert!(!overlap3(&s1, &b), "sphere resting exactly on the box top");
         assert!(interacts(0, u32::MAX, 3, 1));
         assert!(!interacts(0, u32::MAX, 3, 0b10));
+    }
+
+    /// Reference for `sweep_pairs`: test every pair.
+    fn brute<S>(placed: &[Placed<S>], overlap: impl Fn(&S, &S) -> bool) -> Vec<(Entity, Entity)> {
+        let mut out = Vec::new();
+        for (i, a) in placed.iter().enumerate() {
+            for b in &placed[i + 1..] {
+                if (a.trigger || b.trigger)
+                    && interacts(a.layer, a.mask, b.layer, b.mask)
+                    && overlap(&a.shape, &b.shape)
+                {
+                    out.push(if a.e < b.e { (a.e, b.e) } else { (b.e, a.e) });
+                }
+            }
+        }
+        out.sort_unstable();
+        out
+    }
+
+    #[test]
+    fn sweep_finds_exactly_the_brute_force_pairs() {
+        let mut rng = crate::rng::Pcg32::new(7, 1);
+        let mut pairs = 0;
+        for round in 0..24u32 {
+            let n = 1 + round * 12;
+            // Coarse grids make touching edges and coincident shapes common.
+            let spread = if round % 3 == 0 { 16 } else { 200 };
+            let mut coord = || (rng.below(spread) / 4 * 4) as f32;
+            let mut p2 = Vec::new();
+            let mut p3 = Vec::new();
+            for i in 0..n {
+                let e = Entity(n - i); // IDs in reverse placement order
+                let (x, y, z) = (coord(), coord(), coord());
+                let size = (coord() + 4.0) * 0.25;
+                let pick = (x + y + z) as u32 % 7;
+                let (trigger, layer, mask) = (
+                    pick.is_multiple_of(2),
+                    (pick % 3) as u8,
+                    if pick == 5 { 0b10 } else { u32::MAX },
+                );
+                let shape2 = if pick < 4 {
+                    Shape2::Rect(Box2::around(Vec2::new(x, y), Vec2::new(size, size * 0.5)))
+                } else {
+                    Shape2::Circle(Vec2::new(x, y), size)
+                };
+                let shape3 = if pick < 4 {
+                    Shape3::Box(Box3::around(
+                        Vec3::new(x, y, z),
+                        Vec3::new(size, size * 0.5, size),
+                    ))
+                } else {
+                    Shape3::Sphere(Vec3::new(x, y, z), size)
+                };
+                p2.push(Placed {
+                    e,
+                    shape: shape2,
+                    trigger,
+                    layer,
+                    mask,
+                });
+                p3.push(Placed {
+                    e,
+                    shape: shape3,
+                    trigger,
+                    layer,
+                    mask,
+                });
+            }
+            let mut got = Vec::new();
+            assert!(sweep_pairs(&p2, overlap2, &mut got));
+            got.sort_unstable();
+            assert_eq!(got, brute(&p2, overlap2), "2D round {round}");
+            pairs += got.len();
+            let mut got = Vec::new();
+            assert!(sweep_pairs(&p3, overlap3, &mut got));
+            got.sort_unstable();
+            assert_eq!(got, brute(&p3, overlap3), "3D round {round}");
+            pairs += got.len();
+        }
+        // The layouts give about 50,000 pairs in all, so the check has teeth.
+        assert!(pairs > 10_000, "{pairs} pairs");
+    }
+
+    #[test]
+    fn sweep_stops_at_the_pair_limit() {
+        // 200 coincident triggers make 19,900 pairs, more than the limit.
+        let placed: Vec<Placed<Shape2>> = (1..=200)
+            .map(|id| Placed {
+                e: Entity(id),
+                shape: Shape2::Circle(Vec2::ZERO, 1.0),
+                trigger: true,
+                layer: 0,
+                mask: u32::MAX,
+            })
+            .collect();
+        let mut got = Vec::new();
+        assert!(!sweep_pairs(&placed, overlap2, &mut got));
+        assert_eq!(got.len(), MAX_TRIGGER_PAIRS);
     }
 }

@@ -17,6 +17,7 @@ use crate::input::{InputState, mask};
 use crate::math::{Quat, Vec2, Vec3};
 use crate::project::{Environment, Project, StartTime};
 use crate::rng::{Pcg32, WORLD_STREAM};
+use alloc::collections::BTreeMap;
 use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
@@ -94,6 +95,8 @@ pub struct World {
     pub(crate) parents: Store<Entity>,
     pub(crate) tags: Store<Vec<Tag>>,
     pub(crate) tag_names: Vec<String>,
+    /// Tag name to handle, for interning and lookups by name.
+    tag_ids: BTreeMap<String, Tag>,
     order: Vec<Entity>,
     order_dirty: bool,
 
@@ -120,6 +123,10 @@ pub struct World {
     pub(crate) no_interp: Vec<Entity>,
     /// Overlapping collider pairs (at least one trigger), sorted.
     pub(crate) pairs: Vec<(Entity, Entity)>,
+    /// Steps in which trigger detection stopped at
+    /// `physics::MAX_TRIGGER_PAIRS` pairs (diagnostics; the pairs themselves
+    /// are simulation state and hashed).
+    pub trigger_overflow_steps: u64,
     pub(crate) view2d: Option<View2D>,
     pub(crate) prev_view2d: Option<View2D>,
     pub(crate) view3d: Option<View3D>,
@@ -149,6 +156,7 @@ impl World {
             parents: Store::default(),
             tags: Store::default(),
             tag_names: Vec::new(),
+            tag_ids: BTreeMap::new(),
             order: Vec::new(),
             order_dirty: false,
             transform2d: Store::default(),
@@ -171,6 +179,7 @@ impl World {
             prev3d: Store::default(),
             no_interp: Vec::new(),
             pairs: Vec::new(),
+            trigger_overflow_steps: 0,
             view2d: None,
             prev_view2d: None,
             view3d: None,
@@ -275,6 +284,7 @@ impl World {
         self.parents.clear();
         self.tags.clear();
         self.tag_names.clear();
+        self.tag_ids.clear();
         self.order.clear();
         self.transform2d.clear();
         self.transform3d.clear();
@@ -303,15 +313,15 @@ impl World {
         self.request = None;
     }
 
+    /// Handle for tag `name`; handles count up in first-seen order.
     fn intern(&mut self, name: &str) -> Tag {
-        let i = match self.tag_names.iter().position(|t| t == name) {
-            Some(i) => i,
-            None => {
-                self.tag_names.push(String::from(name));
-                self.tag_names.len() - 1
-            }
-        };
-        Tag(u32::try_from(i).unwrap_or(u32::MAX))
+        if let Some(&t) = self.tag_ids.get(name) {
+            return t;
+        }
+        let t = Tag(u32::try_from(self.tag_names.len()).unwrap_or(u32::MAX));
+        self.tag_names.push(String::from(name));
+        self.tag_ids.insert(String::from(name), t);
+        t
     }
 
     // -- Queries ---------------------------------------------------------
@@ -348,11 +358,7 @@ impl World {
 
     /// The tag's handle, if any entity in this scene was ever given it.
     pub fn tag(&self, name: &str) -> Option<Tag> {
-        self.tag_names
-            .iter()
-            .position(|t| t == name)
-            .and_then(|i| u32::try_from(i).ok())
-            .map(Tag)
+        self.tag_ids.get(name).copied()
     }
 
     pub fn has_tag(&self, e: Entity, tag: Tag) -> bool {
@@ -407,62 +413,70 @@ impl World {
 
     /// Removes `e` and all its descendants. Their IDs are not reused.
     pub fn despawn(&mut self, e: Entity) {
-        let mut doomed = vec![e];
-        let mut i = 0;
-        while i < doomed.len() {
-            let p = doomed[i];
-            for (child, parent) in self.parents.iter() {
-                if *parent == p && !doomed.contains(&child) {
-                    doomed.push(child);
-                }
-            }
-            i += 1;
+        if !self.is_alive(e) {
+            return;
         }
-        for d in doomed {
-            self.remove_entity(d);
-        }
+        let mut doomed = self.descendants_and_self(e);
+        doomed.sort_unstable();
+        doomed.dedup();
+        self.remove_entities(&doomed);
     }
 
-    fn remove_entity(&mut self, e: Entity) {
-        let Ok(i) = self.entities.binary_search(&e) else {
-            return;
-        };
-        self.entities.remove(i);
-        self.names.remove(e);
-        self.parents.remove(e);
-        self.tags.remove(e);
-        self.transform2d.remove(e);
-        self.transform3d.remove(e);
-        self.sprite.remove(e);
-        self.sprite_animator.remove(e);
-        self.camera2d.remove(e);
-        self.collider2d.remove(e);
-        self.controller2d.remove(e);
-        self.mesh.remove(e);
-        self.camera3d.remove(e);
-        self.light.remove(e);
-        self.collider3d.remove(e);
-        self.controller3d.remove(e);
-        self.animation.remove(e);
-        self.anim_offsets.remove(e);
-        self.world2d.remove(e);
-        self.prev2d.remove(e);
-        self.world3d.remove(e);
-        self.prev3d.remove(e);
-        self.no_interp.retain(|x| *x != e);
-        self.pairs.retain(|(a, b)| *a != e && *b != e);
+    /// Removes the entities in `doomed` (sorted) with one pass over each
+    /// store, so removing a large subtree stays linear.
+    fn remove_entities(&mut self, doomed: &[Entity]) {
+        let gone = |e: Entity| doomed.binary_search(&e).is_ok();
+        self.entities.retain(|&e| !gone(e));
+        self.names.retain(|e| !gone(e));
+        self.parents.retain(|e| !gone(e));
+        self.tags.retain(|e| !gone(e));
+        self.transform2d.retain(|e| !gone(e));
+        self.transform3d.retain(|e| !gone(e));
+        self.sprite.retain(|e| !gone(e));
+        self.sprite_animator.retain(|e| !gone(e));
+        self.camera2d.retain(|e| !gone(e));
+        self.collider2d.retain(|e| !gone(e));
+        self.controller2d.retain(|e| !gone(e));
+        self.mesh.retain(|e| !gone(e));
+        self.camera3d.retain(|e| !gone(e));
+        self.light.retain(|e| !gone(e));
+        self.collider3d.retain(|e| !gone(e));
+        self.controller3d.retain(|e| !gone(e));
+        self.animation.retain(|e| !gone(e));
+        self.anim_offsets.retain(|e| !gone(e));
+        self.world2d.retain(|e| !gone(e));
+        self.prev2d.retain(|e| !gone(e));
+        self.world3d.retain(|e| !gone(e));
+        self.prev3d.retain(|e| !gone(e));
+        self.no_interp.retain(|&e| !gone(e));
+        self.pairs.retain(|&(a, b)| !gone(a) && !gone(b));
         self.order_dirty = true;
     }
 
+    /// `e` followed by its descendants, breadth-first, children in ID
+    /// order. Indexes children by parent once, so deep or wide hierarchies
+    /// cost O(n log n).
     fn descendants_and_self(&self, e: Entity) -> Vec<Entity> {
         let mut out = vec![e];
+        if self.parents.is_empty() {
+            return out;
+        }
+        let mut by_parent: Vec<(Entity, Entity)> = self
+            .parents
+            .iter()
+            .map(|(child, &parent)| (parent, child))
+            .collect();
+        by_parent.sort_unstable();
         let mut i = 0;
-        while i < out.len() {
+        // The loader rejects parent cycles; the length bound is a backstop.
+        while i < out.len() && out.len() <= self.entities.len() {
             let p = out[i];
-            for (child, parent) in self.parents.iter() {
-                if *parent == p && !out.contains(&child) {
-                    out.push(child);
+            let first = by_parent.partition_point(|&(q, _)| q < p);
+            for &(q, child) in &by_parent[first..] {
+                if q != p {
+                    break;
                 }
+                out.push(child);
             }
             i += 1;
         }
@@ -487,11 +501,9 @@ impl World {
 
     /// Draws `e` and its descendants at their current transforms until the next step.
     pub fn skip_interpolation(&mut self, e: Entity) {
-        for d in self.descendants_and_self(e) {
-            if !self.no_interp.contains(&d) {
-                self.no_interp.push(d);
-            }
-        }
+        // May hold repeats; packet building sorts and deduplicates.
+        let d = self.descendants_and_self(e);
+        self.no_interp.extend(d);
     }
 
     /// Switches `e`'s sprite animation to clip `name`, restarting it only if
@@ -559,23 +571,39 @@ impl World {
         self.input.latch(raw, self.button_mask);
     }
 
+    /// Orders entities parents-first (by hierarchy depth, then ID). Depths are
+    /// memoised, so a deep chain costs O(n log n), not O(n * depth).
     fn rebuild_order(&mut self) {
-        let limit = self.entities.len();
+        const UNKNOWN: usize = usize::MAX;
+        let n = self.entities.len();
+        let mut depth = vec![UNKNOWN; n];
+        let mut path: Vec<usize> = Vec::new();
+        for start in 0..n {
+            if depth[start] != UNKNOWN {
+                continue;
+            }
+            // Walk up to a root or to an entity whose depth is known.
+            path.clear();
+            let mut cur = start;
+            let base = loop {
+                path.push(cur);
+                let parent = self.parents.get(self.entities[cur]).copied();
+                match parent.and_then(|p| self.entities.binary_search(&p).ok()) {
+                    Some(p) if depth[p] != UNKNOWN => break depth[p] + 1,
+                    // A cycle (rejected by the loader) cannot loop forever.
+                    Some(p) if path.len() <= n => cur = p,
+                    _ => break 0,
+                }
+            };
+            for (k, &i) in path.iter().rev().enumerate() {
+                depth[i] = base + k;
+            }
+        }
         let mut keyed: Vec<(usize, Entity)> = self
             .entities
             .iter()
-            .map(|&e| {
-                let mut depth = 0;
-                let mut cur = e;
-                while let Some(p) = self.parents.get(cur) {
-                    depth += 1;
-                    cur = *p;
-                    if depth > limit {
-                        break;
-                    }
-                }
-                (depth, e)
-            })
+            .enumerate()
+            .map(|(i, &e)| (depth[i], e))
             .collect();
         keyed.sort_unstable();
         self.order = keyed.into_iter().map(|(_, e)| e).collect();

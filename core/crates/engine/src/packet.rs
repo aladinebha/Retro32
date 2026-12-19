@@ -17,6 +17,7 @@
 //! and the current step; this affects only the picture, never the simulation.
 
 use crate::components::*;
+use crate::ecs::Entity;
 use crate::math::{self, Vec2, Vec3};
 use crate::project::{Project, ProjectKind, Style3D};
 use crate::world::{View2D, View3D, World};
@@ -31,6 +32,8 @@ pub struct PacketBuilder {
     world_sprites: Vec<Sprite2D>,
     hud_sprites: Vec<Sprite2D>,
     draws: Vec<Draw3D>,
+    /// Entities drawn without interpolation this frame, sorted.
+    skip: Vec<Entity>,
 }
 
 impl PacketBuilder {
@@ -51,6 +54,10 @@ impl PacketBuilder {
         } else {
             math::clamp(alpha, 0.0, 1.0)
         };
+        self.skip.clear();
+        self.skip.extend_from_slice(&world.no_interp);
+        self.skip.sort_unstable();
+        self.skip.dedup();
         self.collect_sprites(project, world, alpha);
         self.writer.begin();
         let clear = world.environment.clear_color;
@@ -149,7 +156,7 @@ impl PacketBuilder {
             ) else {
                 continue;
             };
-            let t = if alpha >= 1.0 || world.no_interp.contains(&e) {
+            let t = if alpha >= 1.0 || self.skip.binary_search(&e).is_ok() {
                 *cur
             } else {
                 match world.prev2d.get(e) {
@@ -199,7 +206,7 @@ impl PacketBuilder {
             let Some(cur) = world.world3d.get(e) else {
                 continue;
             };
-            let t = if alpha >= 1.0 || world.no_interp.contains(&e) {
+            let t = if alpha >= 1.0 || self.skip.binary_search(&e).is_ok() {
                 *cur
             } else {
                 match world.prev3d.get(e) {

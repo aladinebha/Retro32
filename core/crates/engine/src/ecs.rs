@@ -98,6 +98,21 @@ impl<T> Store<T> {
         self.ids.clear();
         self.items.clear();
     }
+
+    /// Keeps only the entities for which `keep` returns true, in one pass.
+    pub fn retain(&mut self, mut keep: impl FnMut(Entity) -> bool) {
+        let mut kept = 0;
+        for i in 0..self.ids.len() {
+            if keep(Entity(self.ids[i])) {
+                // Everything in kept..i was dropped, so swapping keeps order.
+                self.ids.swap(kept, i);
+                self.items.swap(kept, i);
+                kept += 1;
+            }
+        }
+        self.ids.truncate(kept);
+        self.items.truncate(kept);
+    }
 }
 
 #[cfg(test)]
@@ -133,6 +148,19 @@ mod tests {
         }
         assert_eq!(s.remove(Entity(2)), Some("c"));
         assert_eq!(s.remove(Entity(2)), None);
+        assert!(s.is_empty());
+    }
+
+    #[test]
+    fn retain_keeps_order() {
+        let mut s: Store<u32> = Store::default();
+        for id in 1..=8 {
+            s.insert(Entity(id), id * 10);
+        }
+        s.retain(|e| e.0 % 3 != 0);
+        let v: Vec<_> = s.iter().map(|(e, v)| (e.0, *v)).collect();
+        assert_eq!(v, [(1, 10), (2, 20), (4, 40), (5, 50), (7, 70), (8, 80)]);
+        s.retain(|_| false);
         assert!(s.is_empty());
     }
 }
