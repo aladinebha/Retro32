@@ -13,10 +13,12 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Rust toolchain
+      - name: Rust toolchain (stable + wasm target, as in core/rust-toolchain.toml)
         working-directory: core
         run: |
-          rustup show active-toolchain || rustup toolchain install
+          rustup update stable --no-self-update
+          rustup target add wasm32-unknown-unknown --toolchain stable
+          rustup component add rustfmt clippy --toolchain stable
           rustc --version
       - name: fmt, clippy, tests
         run: |
@@ -45,10 +47,12 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm validate:projects
-      - name: Build (WASM + demo)
+      - name: Rust toolchain (stable + wasm target)
         run: |
-          (cd core && rustup show active-toolchain || rustup toolchain install)
-          pnpm build
+          rustup update stable --no-self-update
+          rustup target add wasm32-unknown-unknown --toolchain stable
+      - name: Build (WASM + demo)
+        run: pnpm build
       - run: pnpm size
       - name: Golden images (headless Chrome, SwiftShader)
         run: pnpm golden
