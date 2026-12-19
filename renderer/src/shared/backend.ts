@@ -1,0 +1,53 @@
+/** Contract implemented by the WebGPU and WebGL2 backends. */
+import type { SpriteBatchOutput } from '../renderer-2d/sprite-batch.ts';
+import type { ImageData8, MeshData } from './resources.ts';
+
+export type BackendName = 'webgpu' | 'webgl2';
+
+/** Output-space rectangle in normalised device coordinates: x0, y0 (bottom-left), x1, y1. */
+export type NdcRect = [number, number, number, number];
+
+export interface ScenePassDraw {
+  meshHandle: number;
+  /** 0 = untextured (white). */
+  textureHandle: number;
+  doubleSided: boolean;
+}
+
+export interface ScenePassInput {
+  width: number;
+  height: number;
+  /** RGBA8 clear colour, or undefined for transparent. */
+  clear: number | undefined;
+  frameUniforms: Float32Array<ArrayBuffer>;
+  drawUniforms: Float32Array<ArrayBuffer>;
+  draws: readonly ScenePassDraw[];
+  rect: NdcRect;
+}
+
+export interface SpritePassInput {
+  batch: SpriteBatchOutput;
+  clear: number | undefined;
+  textureFor: (atlasId: number) => number;
+  rect: NdcRect;
+}
+
+export interface Backend {
+  readonly name: BackendName;
+  /** Human-readable notes about capabilities or degradations. */
+  readonly notes: string[];
+  createTexture(handle: number, image: ImageData8, repeat: boolean): void;
+  destroyTexture(handle: number): void;
+  createMesh(handle: number, mesh: MeshData): void;
+  destroyMesh(handle: number): void;
+  beginFrame(width: number, height: number): void;
+  spritePass(input: SpritePassInput): void;
+  scenePass(input: ScenePassInput): void;
+  /** Finishes the frame; when `capture` is true, resolves with the output pixels (row 0 = top). */
+  endFrame(capture: boolean): Promise<ImageData8 | undefined>;
+  destroy(): void;
+}
+
+export function rgbaToFloats(c: number): [number, number, number, number] {
+  return [(c & 0xff) / 255, ((c >>> 8) & 0xff) / 255, ((c >>> 16) & 0xff) / 255, ((c >>> 24) & 0xff) / 255];
+}
