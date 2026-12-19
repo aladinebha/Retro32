@@ -1,0 +1,158 @@
+/**
+ * Browser game loop: a fixed-step clock drives the core, the renderer draws
+ * one interpolated packet per displayed frame. Input is sampled once per
+ * step; gamepads are polled once per frame.
+ */
+import type { FrameStats, Renderer } from '@retro32/renderer';
+import { FixedStepClock } from './clock.ts';
+import type { GameCore } from './engine.ts';
+import type { InputMapper } from './input.ts';
+
+export interface FrameInfo {
+  /** Steps run this frame (0 while paused, up to the project's `maxStepsPerFrame`). */
+  steps: number;
+  alpha: number;
+  tick: number;
+  packetBytes: number;
+  /** Renderer statistics, or undefined when nothing was redrawn (paused, no change). */
+  stats: FrameStats | undefined;
+  /** CPU time of this frame's steps and of building the packet, in ms. */
+  stepMs: number;
+  packetMs: number;
+}
+
+export interface GameHostOptions {
+  /** Button action that toggles pause; `null` leaves every action to the game. Default "pause". */
+  pauseAction?: string | null;
+  onFrame?: (info: FrameInfo) => void;
+  onPauseChange?: (paused: boolean) => void;
+  /** The loop stops after an error and reports it here. */
+  onError?: (error: Error) => void;
+}
+
+/** Routes key events to the mapper, ignoring text fields and shortcuts with modifiers. Returns a detach function. */
+export function attachKeyboard(input: InputMapper, target: Window = window): () => void {
+  const typing = (e: KeyboardEvent) => {
+    const t = e.target as HTMLElement | null;
+    return t !== null && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable === true);
+  };
+  const down = (e: KeyboardEvent) => {
+    if (typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (input.keyDown(e.code)) e.preventDefault();
+  };
+  // Key-up always counts, so a key can never stick after focus moved.
+  const up = (e: KeyboardEvent) => {
+    if (input.keyUp(e.code) && !typing(e)) e.preventDefault();
+  };
+  target.addEventListener('keydown', down);
+  target.addEventListener('keyup', up);
+  return () => {
+    target.removeEventListener('keydown', down);
+    target.removeEventListener('keyup', up);
+  };
+}
+
+export class GameHost {
+  readonly clock: FixedStepClock;
+  readonly core: GameCore;
+  readonly renderer: Renderer;
+  readonly input: InputMapper;
+  private opts: GameHostOptions;
+  private running = false;
+  private raf = 0;
+  private dirty = true;
+  private detach: (() => void)[] = [];
+
+  constructor(core: GameCore, renderer: Renderer, input: InputMapper, opts: GameHostOptions = {}) {
+    this.core = core;
+    this.renderer = renderer;
+    this.input = input;
+    this.opts = opts;
+    this.clock = new FixedStepClock({ stepHz: core.stepHz, maxStepsPerFrame: core.maxStepsPerFrame });
+    const pause = opts.pauseAction === undefined ? 'pause' : opts.pauseAction;
+    input.onPress = pause
+      ? (action) => {
+          if (action === pause) this.setPaused(!this.clock.paused);
+        }
+      : undefined;
+  }
+
+  get paused(): boolean {
+    return this.clock.paused;
+  }
+
+  setPaused(paused: boolean): void {
+    if (this.clock.paused === paused) return;
+    this.clock.paused = paused;
+    this.opts.onPauseChange?.(paused);
+  }
+
+  /** While paused, runs exactly one step on the next frame. */
+  stepOnce(): void {
+    this.clock.stepOnce();
+  }
+
+  /** Redraws on the next frame even when paused (e.g. after a canvas resize). */
+  requestRedraw(): void {
+    this.dirty = true;
+  }
+
+  /** Runs one displayed frame: steps as the clock allows, then renders. Exposed for tests. */
+  async frame(now: number): Promise<FrameInfo> {
+    this.input.poll();
+    const { steps, alpha } = this.clock.advance(now);
+    const t0 = performance.now();
+    for (let i = 0; i < steps; i++) this.core.step(this.input.sample());
+    const t1 = performance.now();
+    const info: FrameInfo = { steps, alpha, tick: this.core.tick, packetBytes: 0, stats: undefined, stepMs: t1 - t0, packetMs: 0 };
+    if (steps === 0 && this.clock.paused && !this.dirty) return info;
+    const packet = this.core.packet(alpha);
+    info.packetMs = performance.now() - t1;
+    info.packetBytes = packet.byteLength;
+    const res = await this.renderer.render(packet);
+    if (!res.ok) throw new Error(`frame rejected: ${res.error}`);
+    info.stats = res.stats;
+    this.dirty = false;
+    return info;
+  }
+
+  /** Starts the requestAnimationFrame loop and the keyboard, focus and visibility listeners. */
+  start(): void {
+    if (this.running) return;
+    this.running = true;
+    this.clock.resetTiming();
+    this.dirty = true;
+    const loop = async (now: number) => {
+      if (!this.running) return;
+      try {
+        this.opts.onFrame?.(await this.frame(now));
+      } catch (e) {
+        this.stop();
+        this.opts.onError?.(e instanceof Error ? e : new Error(String(e)));
+        return;
+      }
+      if (this.running) this.raf = requestAnimationFrame(loop);
+    };
+    this.raf = requestAnimationFrame(loop);
+    // A hidden page gets no frames: forget the gap instead of fast-forwarding through it.
+    const onVisibility = () => {
+      this.input.releaseAll();
+      this.clock.resetTiming();
+    };
+    const onBlur = () => this.input.releaseAll();
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('blur', onBlur);
+    this.detach.push(
+      attachKeyboard(this.input),
+      () => document.removeEventListener('visibilitychange', onVisibility),
+      () => window.removeEventListener('blur', onBlur),
+    );
+  }
+
+  stop(): void {
+    this.running = false;
+    cancelAnimationFrame(this.raf);
+    for (const d of this.detach.splice(0)) d();
+    this.input.releaseAll();
+  }
+}

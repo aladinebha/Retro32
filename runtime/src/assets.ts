@@ -1,0 +1,94 @@
+/**
+ * Built-in asset sources and binding of a project's assets to renderer
+ * resources. Resource IDs are asset handles: the asset's index in the
+ * project's `assets` list plus one, which is what the core writes into frame
+ * packets. Images and meshes are generated in code (see `art.ts` and
+ * `meshes.ts`); importing files arrives with the asset pipeline.
+ */
+import { cube, plane } from '@retro32/renderer/primitives';
+import type { AtlasDesc, ImageData8, MeshData, TextureDesc } from '@retro32/renderer/resources';
+import { bannerAtlas, checkerTexture, coinAtlas, crateTexture, flagAtlas, fontAtlas, heroAtlas, levelAtlas, tilesAtlas } from './art.ts';
+import { discMesh, gemMesh } from './meshes.ts';
+import type { AssetEntry } from './project.ts';
+
+export type BuiltinSource = { type: 'image'; create: () => ImageData8 } | { type: 'mesh'; create: () => MeshData };
+
+const image = (create: () => ImageData8): BuiltinSource => ({ type: 'image', create });
+const mesh = (create: () => MeshData): BuiltinSource => ({ type: 'mesh', create });
+
+/** Image sources can back atlases or textures; mesh sources back meshes. */
+export const BUILTIN_SOURCES: ReadonlyMap<string, BuiltinSource> = new Map([
+  ['builtin:hero', image(heroAtlas)],
+  ['builtin:tiles', image(tilesAtlas)],
+  ['builtin:level', image(levelAtlas)],
+  ['builtin:coin', image(coinAtlas)],
+  ['builtin:flag', image(flagAtlas)],
+  ['builtin:font', image(fontAtlas)],
+  ['builtin:banner', image(bannerAtlas)],
+  ['builtin:crate', image(crateTexture)],
+  ['builtin:checker', image(checkerTexture)],
+  ['builtin:cube', mesh(() => cube())],
+  ['builtin:plane', mesh(() => plane(16, 16))],
+  ['builtin:gem', mesh(gemMesh)],
+  ['builtin:disc', mesh(() => discMesh(16))],
+]);
+
+/** The renderer methods used to create resources (a `Renderer` satisfies this). */
+export interface ResourceSink {
+  createAtlas(id: number, desc: AtlasDesc): void;
+  createTexture(id: number, desc: TextureDesc): void;
+  createMesh(id: number, mesh: MeshData): void;
+}
+
+export interface BoundAsset {
+  id: string;
+  kind: AssetEntry['kind'];
+  /** Renderer resource ID of this asset's kind. */
+  handle: number;
+  source: string;
+}
+
+/**
+ * Creates one renderer resource per project asset. Throws, naming the asset,
+ * when a source is unknown or of the wrong type, or when the renderer rejects
+ * it (for example an atlas grid larger than its image). Call
+ * `renderer.resetSession()` first when replacing another project's assets.
+ */
+export function bindAssets(sink: ResourceSink, assets: readonly AssetEntry[] = []): BoundAsset[] {
+  const out: BoundAsset[] = [];
+  assets.forEach((a, i) => {
+    const handle = i + 1;
+    const where = `asset "${a.id}" (${a.source})`;
+    const src = BUILTIN_SOURCES.get(a.source);
+    if (!src) throw new Error(`${where}: unknown source; built-in sources are ${[...BUILTIN_SOURCES.keys()].join(', ')}`);
+    try {
+      if (a.kind === 'mesh') {
+        if (src.type !== 'mesh') throw new Error('is an image, not a mesh');
+        sink.createMesh(handle, src.create());
+      } else {
+        if (src.type !== 'image') throw new Error(`is a mesh, not an image for a ${a.kind}`);
+        if (a.kind === 'atlas') {
+          const g = a.grid;
+          if (!g) throw new Error('atlas has no grid');
+          sink.createAtlas(handle, {
+            image: src.create(),
+            grid: {
+              originX: g.origin?.[0] ?? 0,
+              originY: g.origin?.[1] ?? 0,
+              cellWidth: g.cell[0],
+              cellHeight: g.cell[1],
+              columns: g.columns,
+              frames: g.frames,
+            },
+          });
+        } else {
+          sink.createTexture(handle, { image: src.create(), repeat: a.repeat ?? true });
+        }
+      }
+    } catch (e) {
+      throw new Error(`${where}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    out.push({ id: a.id, kind: a.kind, handle, source: a.source });
+  });
+  return out;
+}

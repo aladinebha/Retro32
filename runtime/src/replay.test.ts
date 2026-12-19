@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { buttonActions } from './input.ts';
+import type { ProjectFile } from './project.ts';
+import { expandInputs, HASH_EVERY, type ReplayFile, statusMismatches } from './replay.ts';
+
+const root = new URL('../../', import.meta.url);
+
+test('segments expand to one input per step with button bits by action name', () => {
+  const replay: ReplayFile = {
+    project: 'x',
+    inputs: [
+      { steps: 2, move: [127, 0] },
+      { steps: 1, buttons: ['confirm', 'jump'] },
+      { steps: 0, buttons: ['jump'] },
+    ],
+  };
+  const steps = expandInputs(replay, ['jump', 'confirm', 'pause']);
+  assert.deepEqual(steps, [
+    { buttons: 0, move: [127, 0], look: [0, 0] },
+    { buttons: 0, move: [127, 0], look: [0, 0] },
+    { buttons: 0b11, move: [0, 0], look: [0, 0] },
+  ]);
+  assert.throws(() => expandInputs({ project: 'x', inputs: [{ steps: 1, buttons: ['fly'] }] }, ['jump']), /unknown action "fly"/);
+});
+
+test('status comparison: numbers within 1e-3, arrays element-wise, other values exactly', () => {
+  assert.deepEqual(statusMismatches({ a: 1, b: [1, 2], c: 'x', d: true }, { a: 1.0005, b: [1, 2.0009], c: 'x', d: true }), []);
+  assert.deepEqual(statusMismatches({ a: 1 }, { a: 1.01 }), ['a: expected 1, got 1.01']);
+  assert.deepEqual(statusMismatches({ b: [1, 2] }, { b: [1] }), ['b: expected [1,2], got [1]']);
+  assert.deepEqual(statusMismatches({ e: 0 }, {}), ['e: expected 0, got undefined']);
+});
+
+test('every replay file is well formed and hashes every 60 steps and at the end', () => {
+  const dir = new URL('tests/replays/', root);
+  const files = readdirSync(dir).filter((f) => f.endsWith('.json'));
+  assert.ok(files.length >= 4, `found ${files.length} replays`);
+  for (const f of files) {
+    const replay = JSON.parse(readFileSync(new URL(f, dir), 'utf8')) as ReplayFile;
+    const project = JSON.parse(readFileSync(new URL(replay.project, root), 'utf8')) as ProjectFile;
+    const total = expandInputs(replay, buttonActions(project.settings.input)).length;
+    const expectedSteps = [...Array.from({ length: Math.floor(total / HASH_EVERY) }, (_, i) => (i + 1) * HASH_EVERY)];
+    if (total % HASH_EVERY !== 0) expectedSteps.push(total);
+    assert.deepEqual(
+      replay.hashes?.map((h) => h.step),
+      expectedSteps,
+      f,
+    );
+    for (const h of replay.hashes ?? []) assert.match(h.hash, /^[0-9a-f]{16}$/, f);
+  }
+});

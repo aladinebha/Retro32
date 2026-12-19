@@ -5,7 +5,9 @@
   "type": "module",
   "license": "MIT OR Apache-2.0",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./primitives": "./src/renderer-3d/primitives.ts",
+    "./resources": "./src/shared/resources.ts"
   },
   "dependencies": {
     "@retro32/protocol": "workspace:*"

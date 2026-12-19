@@ -1,0 +1,14 @@
+{
+  "name": "@retro32/runtime",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT OR Apache-2.0",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@retro32/protocol": "workspace:*",
+    "@retro32/renderer": "workspace:*"
+  }
+}

@@ -5,6 +5,7 @@
   "type": "module",
   "license": "MIT OR Apache-2.0",
   "dependencies": {
-    "@retro32/protocol": "workspace:*"
+    "@retro32/protocol": "workspace:*",
+    "@retro32/runtime": "workspace:*"
   }
 }

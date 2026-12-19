@@ -1,0 +1,57 @@
+/**
+ * The parts of a project file that the browser host reads. The full format
+ * is `protocol/project-schema/project.schema.json`; the core validates the
+ * whole file when it loads it, so the host only relies on these fields.
+ */
+
+export interface KeyBinding {
+  /** `KeyboardEvent.code` values, e.g. "Space", "KeyZ", "ArrowLeft". */
+  keys?: string[];
+  /** Standard gamepad names (see `GAMEPAD_BUTTONS`), or sticks for axis actions. */
+  gamepad?: string[];
+}
+
+export interface AxisBinding extends KeyBinding {
+  axis?: { left?: string[]; right?: string[]; up?: string[]; down?: string[] };
+}
+
+export interface InputSettings {
+  actions?: Record<string, AxisBinding>;
+}
+
+export interface AssetGrid {
+  cell: [number, number];
+  origin?: [number, number];
+  columns: number;
+  frames: number;
+}
+
+export interface AssetEntry {
+  id: string;
+  kind: 'atlas' | 'texture' | 'mesh';
+  source: string;
+  grid?: AssetGrid;
+  repeat?: boolean;
+}
+
+export interface ProjectFile {
+  schemaVersion: number;
+  id: string;
+  name: string;
+  kind: '2d' | '3d' | 'hybrid';
+  settings: {
+    simulation: { fixedStepHz: number; seed: number; maxStepsPerFrame?: number };
+    input?: InputSettings;
+  };
+  assets?: AssetEntry[];
+  entryScene: string;
+}
+
+/** Parses project JSON text and checks the few fields the host needs before the core sees it. */
+export function parseProject(text: string): ProjectFile {
+  const p = JSON.parse(text) as ProjectFile;
+  if (typeof p !== 'object' || p === null || typeof p.id !== 'string' || typeof p.settings !== 'object' || p.settings === null) {
+    throw new Error('not a retro32 project file');
+  }
+  return p;
+}

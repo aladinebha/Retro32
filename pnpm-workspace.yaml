@@ -1,5 +1,6 @@
 packages:
   - protocol
   - renderer
+  - runtime
   - demo
   - tools
