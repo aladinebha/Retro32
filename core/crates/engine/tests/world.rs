@@ -132,6 +132,14 @@ fn spawned_ids_are_fresh_and_despawn_takes_children() {
     let b = w.spawn("b").unwrap();
     assert_eq!(b, Entity(9), "IDs are never reused");
     assert_eq!(w.find("b"), Some(b));
+    // Reloading brings back the authored IDs, but spawning keeps counting.
+    w.load_scene(&p, 0);
+    assert_eq!(w.entities(), [Entity(3), Entity(7)]);
+    assert_eq!(
+        w.spawn("c"),
+        Some(Entity(10)),
+        "spawned IDs never repeat within a session, even across reloads"
+    );
 }
 
 #[test]

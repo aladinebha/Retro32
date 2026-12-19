@@ -267,7 +267,10 @@ impl World {
                 self.anim_offsets.insert(e, AnimOffsets::default());
             }
         }
-        self.next_id = self.entities.last().map_or(1, |e| e.0.saturating_add(1));
+        // Spawned IDs keep counting up across scene loads, so an ID handed
+        // out by `spawn` never comes back within a session.
+        let above_scene = self.entities.last().map_or(1, |e| e.0.saturating_add(1));
+        self.next_id = self.next_id.max(above_scene);
         self.order_dirty = true;
         self.sample_animations();
         self.update_world_transforms();

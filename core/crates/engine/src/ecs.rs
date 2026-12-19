@@ -10,8 +10,9 @@
 use alloc::vec::Vec;
 
 /// Stable entity identifier. Project entities keep the ID from the project
-/// file; entities spawned at run time get IDs above every existing one. IDs
-/// are never reused within a session.
+/// file (and get it again when their scene is reloaded); entities spawned at
+/// run time get IDs above every ID used so far in the session, so a spawned
+/// ID never repeats, even across scene loads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct Entity(pub u32);
 

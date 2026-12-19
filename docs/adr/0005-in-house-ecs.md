@@ -12,7 +12,8 @@ this stage:
 
 - deterministic iteration order, so systems, events and the state hash give
   the same result on every run and on native and WebAssembly builds;
-- stable entity IDs authored in project files and never reused;
+- stable entity IDs: authored ones from project files, spawned ones that
+  never repeat within a session;
 - `no_std` + `alloc` and no third-party code in the shipped WASM (section 8,
   dependency policy; size budget in section 26);
 - small enough to read and change while the component set is still moving.

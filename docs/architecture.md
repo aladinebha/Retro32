@@ -79,8 +79,10 @@ for the renderer demo page and its golden images.
 - **Hierarchy**: a child's world transform is its parent's world transform
   applied to its local transform (translation, rotation and scale applied
   separately, no shear). Parent and child use the same transform kind.
-- **Entity IDs** are stable, authored in the project, and never reused in a
-  session; spawned entities get IDs above the scene's largest.
+- **Entity IDs** are stable. Authored entities keep the ID from the project
+  file, and get it again whenever their scene is loaded again. Spawned
+  entities get IDs above every ID used so far in the session, across scene
+  loads too, so a spawned ID never repeats.
 - **Numbers** stored by the engine must fit a 32-bit float; the loader and
   the validator reject larger ones.
 
