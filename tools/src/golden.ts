@@ -1,6 +1,10 @@
 /**
- * Golden-image tests: renders fixed frames of the demo in headless Chrome for
- * each backend and compares them with committed PNGs.
+ * Golden-image tests: renders fixed frames of the renderer demo and of the
+ * sample games in headless Chrome for each backend and compares them with
+ * committed PNGs. The games page also replays every file in tests/replays
+ * through the WebAssembly core and checks the state hashes recorded by the
+ * native Rust test, and a short interactive run checks that keyboard, pointer
+ * (touch overlay) and pause input reach the game.
  *
  *   pnpm golden            compare (exit 1 on failure)
  *   pnpm golden --update   rewrite the golden PNGs
@@ -8,7 +12,7 @@
  * Env: CHROME_PATH (default: auto-detected, see chrome.ts), R32_REQUIRE_WEBGPU=1 to fail when
  * WebGPU cannot be initialised instead of reporting it as not verified.
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
 import puppeteer, { type Browser } from 'puppeteer-core';
@@ -40,6 +44,16 @@ export const STYLE_TOGGLES = [
 const TOGGLE_BASE = { name: '3d-authentic-f240', mode: '3d', frame: 240, preset: 'authentic-3d-retro' } as const;
 /** A style control must change at least this fraction of pixels (20x the golden allowance). */
 export const MIN_TOGGLE_RATIO = 0.001;
+
+/** Sample game frames: a replay run to `step`, then rendered at interpolation alpha 1. */
+export const GAME_CASES = [
+  { name: 'game-coin-run-s0', replay: 'coin-run-clear', step: 0 },
+  { name: 'game-coin-run-s150', replay: 'coin-run-clear', step: 150 },
+  { name: 'game-coin-run-s700-clear', replay: 'coin-run-clear', step: 700 },
+  { name: 'game-gem-garden-s0', replay: 'gem-garden-clear', step: 0 },
+  { name: 'game-gem-garden-s450', replay: 'gem-garden-clear', step: 450 },
+  { name: 'game-gem-garden-s690-clear', replay: 'gem-garden-clear', step: 690 },
+] as const;
 
 const BACKENDS = ['webgl2', 'webgpu'] as const;
 /** A pixel differs when any channel differs by more than this. */
@@ -164,6 +178,152 @@ async function renderBackend(browser: Browser, url: string, backend: string) {
   return { diagnostics, images, toggles, logs, failures };
 }
 
+function watchConsole(page: Awaited<ReturnType<Browser['newPage']>>, logs: string[], failures: string[]): void {
+  page.on('console', (m) => {
+    logs.push(`${m.type()}: ${m.text()}`);
+    if (isFailureLog(m.type(), m.text())) failures.push(`${m.type()}: ${m.text()}`);
+  });
+  page.on('pageerror', (e) => {
+    const text = `pageerror: ${e instanceof Error ? e.message : String(e)}`;
+    logs.push(text);
+    failures.push(text);
+  });
+}
+
+interface ReplayOutcome {
+  steps: number;
+  hashes: { step: number; hash: string }[];
+  failures: string[];
+  captures: Record<string, Rendered>;
+}
+
+/** Runs every replay on the games page (one backend) and captures the `GAME_CASES` frames. */
+async function renderGames(browser: Browser, url: string, backend: string) {
+  const page = await browser.newPage();
+  const logs: string[] = [];
+  const failures: string[] = [];
+  watchConsole(page, logs, failures);
+  await page.goto(`${url}play.html?test=1&backend=${backend}`);
+  await page.waitForFunction('window.retro32Ready === true || typeof window.retro32Error === "string"', { timeout: 60_000 });
+  const error = await page.evaluate('window.retro32Error');
+  if (typeof error === 'string') {
+    await page.close();
+    return { error, logs };
+  }
+  const images = new Map<string, Image>();
+  const replays: { name: string; ok: boolean; detail: string }[] = [];
+  for (const file of readdirSync(`${root}tests/replays`)
+    .filter((f) => f.endsWith('.json'))
+    .sort()) {
+    const name = file.replace(/\.json$/, '');
+    const replay = JSON.parse(readFileSync(`${root}tests/replays/${file}`, 'utf8')) as { project: string };
+    const text = readFileSync(`${root}${replay.project}`, 'utf8');
+    const cases = GAME_CASES.filter((c) => c.replay === name);
+    const args = [JSON.stringify(text), JSON.stringify(replay), JSON.stringify(cases.map((c) => c.step))].join(', ');
+    const r = (await page.evaluate(`window.retro32Play.replay(${args})`)) as ReplayOutcome;
+    replays.push({
+      name,
+      ok: r.failures.length === 0,
+      detail:
+        r.failures.length > 0
+          ? r.failures.join('; ')
+          : `${r.steps} steps; ${r.hashes.length} state hashes and all status checks match the native run (final ${r.hashes.at(-1)?.hash})`,
+    });
+    for (const c of cases) {
+      const cap = r.captures[String(c.step)];
+      if (cap) images.set(c.name, { width: cap.width, height: cap.height, data: new Uint8Array(Buffer.from(cap.rgba, 'base64')) });
+    }
+  }
+  await page.close();
+  return { images, replays, logs, failures };
+}
+
+interface PlayState {
+  tick: number;
+  paused: boolean;
+  status: { player?: number[] };
+}
+
+/**
+ * Drives the games page like a player (rAF loop running, default backend):
+ * held keys, a jump, the pause key and a drag on the touch overlay's stick.
+ */
+async function interactiveChecks(browser: Browser, url: string): Promise<{ rows: string[]; failed: number }> {
+  const rows: string[] = [];
+  let failed = 0;
+  const check = (name: string, ok: boolean, detail: string) => {
+    if (!ok) failed++;
+    rows.push(`| interactive | ${name} | ${ok ? 'pass' : 'FAIL'} | ${detail} |`);
+  };
+  const page = await browser.newPage();
+  const logs: string[] = [];
+  const failures: string[] = [];
+  watchConsole(page, logs, failures);
+  await page.setViewport({ width: 800, height: 700 });
+  await page.goto(`${url}play.html?game=coin-run&touch=1`);
+  await page.waitForFunction('window.retro32Ready === true || typeof window.retro32Error === "string"', { timeout: 60_000 });
+  const error = await page.evaluate('window.retro32Error');
+  if (typeof error === 'string') {
+    check('games page starts', false, error);
+    await page.close();
+    return { rows, failed };
+  }
+  const state = async () => (await page.evaluate('window.retro32Play.state()')) as PlayState;
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const x = (s: PlayState) => s.status.player?.[0] ?? Number.NaN;
+  const y = (s: PlayState) => s.status.player?.[1] ?? Number.NaN;
+
+  const s0 = await state();
+  await sleep(500);
+  const s1 = await state();
+  check('the fixed-step loop runs', s1.tick > s0.tick + 10, `tick ${s0.tick} -> ${s1.tick} in 500 ms (wall clock, headless)`);
+  await page.keyboard.down('ArrowRight');
+  await sleep(600);
+  await page.keyboard.up('ArrowRight');
+  const s2 = await state();
+  check('holding ArrowRight moves the player right', x(s2) > x(s1) + 20, `x ${x(s1).toFixed(1)} -> ${x(s2).toFixed(1)}`);
+  await sleep(300);
+  const ground = await state();
+  await page.keyboard.down('Space');
+  await sleep(150);
+  const s3 = await state();
+  await page.keyboard.up('Space');
+  check('Space makes the player jump', y(s3) < y(ground) - 5, `y ${y(ground).toFixed(1)} -> ${y(s3).toFixed(1)} after 150 ms (y grows downwards)`);
+  await sleep(1000);
+  await page.keyboard.press('KeyP');
+  await sleep(100);
+  const p0 = await state();
+  await sleep(400);
+  const p1 = await state();
+  check('P pauses the simulation', p0.paused && p1.tick === p0.tick, `paused=${p0.paused}, tick ${p0.tick} -> ${p1.tick} over 400 ms`);
+  await page.keyboard.press('KeyP');
+  await sleep(300);
+  const p2 = await state();
+  check('P again resumes it', !p2.paused && p2.tick > p1.tick, `paused=${p2.paused}, tick ${p1.tick} -> ${p2.tick}`);
+  const box = await (await page.$('#view'))?.boundingBox();
+  if (box) {
+    const before = await state();
+    const sx = box.x + box.width * 0.2;
+    const sy = box.y + box.height * 0.6;
+    await page.mouse.move(sx, sy);
+    await page.mouse.down();
+    await page.mouse.move(sx + 60, sy, { steps: 4 });
+    await sleep(600);
+    await page.mouse.up();
+    const after = await state();
+    check('dragging the on-screen stick (pointer events) moves the player', x(after) > x(before) + 20, `x ${x(before).toFixed(1)} -> ${x(after).toFixed(1)}`);
+  } else {
+    check('dragging the on-screen stick (pointer events) moves the player', false, 'canvas not found');
+  }
+  check(
+    'console clean during interactive play',
+    failures.length === 0,
+    failures.length > 0 ? failures.join(' / ').replaceAll('|', '/') : 'no errors or retro32 warnings',
+  );
+  await page.close();
+  return { rows, failed };
+}
+
 /** Backend detection and fallback checks (no images involved). */
 async function fallbackChecks(browser: Browser, url: string, faultUrl: string): Promise<{ rows: string[]; failed: number }> {
   const rows: string[] = [];
@@ -238,6 +398,7 @@ async function main(): Promise<number> {
   let failed = 0;
   const results = new Map<string, Map<string, Image>>();
   const toggleResults = new Map<string, Map<string, Image>>();
+  const gameResults = new Map<string, Map<string, Image>>();
   try {
     console.log(`browser: ${await browser.version()}`);
     for (const backend of BACKENDS) {
@@ -281,6 +442,50 @@ async function main(): Promise<number> {
         report.push(`| ${backend} | ${name} | ${ok ? 'pass' : 'FAIL'} | ${(cmp.ratio * 100).toFixed(4)}% pixels differ, max channel delta ${cmp.maxDelta} |`);
       }
       toggleResults.set(backend, r.toggles);
+      const g = await renderGames(browser, url, backend);
+      if ('error' in g) {
+        failed++;
+        report.push(`| ${backend} | games page | FAIL | ${g.error} |`);
+        continue;
+      }
+      for (const f of g.failures) {
+        failed++;
+        report.push(`| ${backend} | games console | FAIL | ${f.replaceAll('|', '/')} |`);
+      }
+      if (g.failures.length === 0) report.push(`| ${backend} | games console | pass | no errors or retro32 warnings |`);
+      for (const rr of g.replays) {
+        if (!rr.ok) failed++;
+        report.push(`| ${backend} | replay ${rr.name} (WebAssembly in Chrome) | ${rr.ok ? 'pass' : 'FAIL'} | ${rr.detail.replaceAll('|', '/')} |`);
+      }
+      gameResults.set(backend, g.images);
+      for (const c of GAME_CASES) {
+        const img = g.images.get(c.name);
+        if (!img) {
+          failed++;
+          report.push(`| ${backend} | ${c.name} | FAIL | no capture |`);
+          continue;
+        }
+        const goldenPath = `${goldenDir}/${backend}/${c.name}.png`;
+        writePng(`${outDir}/${backend}-${c.name}.png`, img);
+        if (update) {
+          writePng(goldenPath, img);
+          report.push(`| ${backend} | ${c.name} | updated | |`);
+          continue;
+        }
+        const golden = readPng(goldenPath);
+        if (!golden) {
+          failed++;
+          report.push(`| ${backend} | ${c.name} | FAIL | golden missing |`);
+          continue;
+        }
+        const cmp = compareImages(img, golden);
+        const ok = cmp.ratio <= MAX_DIFF_RATIO;
+        if (!ok) {
+          failed++;
+          writePng(`${outDir}/${backend}-${c.name}-diff.png`, cmp.diff);
+        }
+        report.push(`| ${backend} | ${c.name} | ${ok ? 'pass' : 'FAIL'} | ${(cmp.ratio * 100).toFixed(4)}% pixels differ, max channel delta ${cmp.maxDelta} |`);
+      }
       const base = r.images.get(TOGGLE_BASE.name);
       for (const [name, img] of r.toggles) {
         writePng(`${outDir}/${backend}-style-${name}.png`, img);
@@ -292,6 +497,9 @@ async function main(): Promise<number> {
         );
       }
     }
+    const ia = await interactiveChecks(browser, url);
+    report.push(...ia.rows);
+    failed += ia.failed;
     const fb = await fallbackChecks(browser, url, faultUrl);
     report.push(...fb.rows);
     failed += fb.failed;
@@ -301,6 +509,22 @@ async function main(): Promise<number> {
     if (gl && gpu) {
       for (const c of CASES) {
         const cmp = compareImages(gl.get(c.name)!, gpu.get(c.name)!);
+        writePng(`${outDir}/cross-${c.name}-diff.png`, cmp.diff);
+        const ok = cmp.ratio <= MAX_CROSS_BACKEND_RATIO;
+        if (!ok) failed++;
+        report.push(
+          `| webgl2 vs webgpu | ${c.name} | ${ok ? 'pass' : 'FAIL'} | ${(cmp.ratio * 100).toFixed(4)}% pixels differ, max channel delta ${cmp.maxDelta} |`,
+        );
+      }
+    }
+    const glGames = gameResults.get('webgl2');
+    const gpuGames = gameResults.get('webgpu');
+    if (glGames && gpuGames) {
+      for (const c of GAME_CASES) {
+        const a = glGames.get(c.name);
+        const b = gpuGames.get(c.name);
+        if (!a || !b) continue;
+        const cmp = compareImages(a, b);
         writePng(`${outDir}/cross-${c.name}-diff.png`, cmp.diff);
         const ok = cmp.ratio <= MAX_CROSS_BACKEND_RATIO;
         if (!ok) failed++;
