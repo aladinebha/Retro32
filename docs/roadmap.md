@@ -7,9 +7,9 @@ written. Each phase still needs explicit human approval before it starts.
 
 | Phase | Scope (summary) | State |
 |---|---|---|
-| 0 — Foundations | workspaces, WASM build, lint/test, CI, size reporter, docs, schemas, examples, device test plan | implemented; CI workflow not yet run on GitHub |
-| 1 — Dual rendering proof | 2D and 3D vertical slices from validated frame packets on WebGPU and WebGL2 | implemented; awaiting human review |
-| 2 — Shared engine core | ECS, scene model, fixed-step simulation, PRNG and state hash, transforms, collision, input, animation clock, resource handles, packets from engine state | not started; needs approval |
+| 0 — Foundations | workspaces, WASM build, lint/test, CI, size reporter, docs, schemas, examples, device test plan | implemented; checks run locally (`pnpm verify`, ADR 0004) |
+| 1 — Dual rendering proof | 2D and 3D vertical slices from validated frame packets on WebGPU and WebGL2 | implemented; reviewed and accepted 2026-12-19 |
+| 2 — Shared engine core | ECS, scene model, fixed-step simulation, PRNG and state hash, transforms, collision, input, animation clock, resource handles, packets from engine state | approved 2026-12-19; in progress |
 | 3 — Runtime and scripting | isolated runtime origin, sandboxed iframe, script Worker, `retro32.d.ts` | not started |
 | 4 — Command API, headless testing and MCP | typed command layer, deterministic stepping, assertions, MCP relay | not started |
 | 5 — Visual editor | PWA editor: scene editor, inspector, asset browser, playtest | not started |

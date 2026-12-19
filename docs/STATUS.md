@@ -9,12 +9,11 @@ that something is built.
 
 | Phase | State |
 |---|---|
-| 0 — Foundations | Done. The CI workflow exists but has never run on GitHub, because there is no remote repository yet. Every step it runs passes locally (`pnpm verify`). |
-| 1 — Dual rendering proof | Done. Awaiting human review of [`reports/phase-1-report.md`](reports/phase-1-report.md). |
-| 2 — Shared engine core | Not started. Needs explicit approval after the Phase 1 review. |
+| 0 — Foundations | Done. CI is the local `pnpm verify` run (ADR 0004); nothing is pushed. |
+| 1 — Dual rendering proof | Done; the person reviewed [`reports/phase-1-report.md`](reports/phase-1-report.md) and approved continuing on 2026-12-19. |
+| 2 — Shared engine core | Approved 2026-12-19; in progress. Plan: [`plans/phase-2-plan.md`](plans/phase-2-plan.md). |
 
-**Next approved step:** none. The next step is the human review of the
-Phase 1 report.
+**Next approved step:** Phase 2. Phase 3 needs approval after the Phase 2 review.
 
 ## What works
 
@@ -27,7 +26,7 @@ Phase 1 report.
 | Backends | WebGPU first, WebGL2 fallback, including fallback when a WebGPU pipeline fails to build; validation error scope per frame; device or context loss reported | 7 fallback and resource checks; 12 cross-backend comparisons |
 | Demo | `demo/`: 2D / 3D / hybrid selector, backend selector, 3D preset and style controls, diagnostics | Golden tests drive this page |
 | Project files | JSON Schema 2020-12 plus semantic checks; empty 2D, 3D and hybrid examples; 10 invalid fixtures | `pnpm validate:projects` (each fixture must fail for its own reason) |
-| Tooling | `verify`, `size`, `bench`, `golden`, `dump`, `serve`; CI workflow | This file and `reports/phase-1/` |
+| Tooling | `verify` (the local CI), `size`, `bench`, `golden`, `dump`, `serve` | This file and `reports/phase-1/` |
 
 ## Latest automated results
 
@@ -45,7 +44,7 @@ with rustc 1.97.0, Node 22.23.5, pnpm 10.28.0 and Chrome for Testing
 | Build | `pnpm build` | pass |
 | Size report | `pnpm size` | see below |
 | Golden images | `pnpm golden` | 45 of 45 checks pass ([report](reports/phase-1/golden-report.md)) |
-| CI workflow | GitHub Actions | **not run** (no GitHub repository); `actionlint` 1.7.12 reports no problems |
+| CI | `pnpm verify` | local only by decision (ADR 0004); a fresh clone also passed |
 
 ## Measurements
 
@@ -85,7 +84,7 @@ Chrome rounds `performance.now()` to 0.1 ms here, so percentiles are coarse.
 
 ### Device results
 
-None yet. The plan, procedures and proposed reference devices are in
+None yet. The plan, procedures and confirmed reference devices are in
 [`../tests/devices.md`](../tests/devices.md).
 
 | Date | Tester | Device | OS / browser | Method | Outcome |
@@ -111,7 +110,6 @@ These are outside Phase 1 or deliberately deferred; see
 
 ## Not verified
 
-- The GitHub Actions workflow (never run).
 - Any real GPU: all rendering tests use SwiftShader.
 - Browsers other than Chrome 158 (Firefox, Safari, Edge, mobile browsers).
 - Frame rate, first playable frame, memory and thermal behaviour on any device.
@@ -127,12 +125,13 @@ These are outside Phase 1 or deliberately deferred; see
 - Passes with different resolutions share one presentation rectangle, so a
   hybrid scene whose 3D and 2D resolutions differ in aspect would stretch.
 - Budgets (`DEFAULT_LIMITS`) are chosen, not measured on devices.
-- `tslib` (0BSD licence, development-only) is outside the approved licence
-  list and needs a decision.
 
-## Decisions waiting for the person
+## Decisions
 
-1. Review the Phase 1 report and approve (or not) the start of Phase 2.
-2. Confirm or replace the proposed reference devices R1–R5 in `tests/devices.md`.
-3. Accept `tslib` under 0BSD (development-only), or ask for an alternative to puppeteer-core.
-4. Say where CI should run, for example a private GitHub repository.
+Made by the person on 2026-12-19:
+
+1. Phase 1 accepted; Phase 2 approved.
+2. Reference devices R1–R5 in `tests/devices.md` confirmed as listed.
+3. `tslib` (0BSD, development-only) accepted.
+4. Nothing is pushed and there is no hosted git; git is kept as a local
+   history only, and `pnpm verify` is the CI (ADR 0004).

@@ -44,7 +44,7 @@ contains no `node_modules` code (verified with esbuild's metafile).
 - Requires Node ≥ 22.18. Older Node versions cannot run the tools.
 - TypeScript features that need transpilation (enums, parameter properties,
   namespaces) are not allowed in source.
-- Golden tests need a local Chrome; CI uses the runner's preinstalled one.
+- Golden tests need a local Chrome (found automatically, `CHROME_PATH` overrides).
 
 ## Verification
 

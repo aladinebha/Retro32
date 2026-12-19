@@ -5,7 +5,7 @@
 
 ## Context
 
-Golden-image tests must run on CI machines without a GPU, for both WebGPU and WebGL2.
+Golden-image tests must run on machines without a GPU, for both WebGPU and WebGL2.
 
 ## Decision
 

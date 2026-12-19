@@ -40,6 +40,8 @@ authoring tools) are tracked in `docs/roadmap.md` instead.
 
 ## Tooling
 
-- GitHub Actions run of the committed workflow (the repository is currently local only).
+- Hosted CI. By the person's decision the project is local only and nothing is pushed
+  (ADR 0004); the GitHub Actions workflow from Phase 0 can be restored from commit `0eeb2e2`
+  if that changes.
 - Golden-image runs on real GPUs and on Firefox/Safari.
 - Bundle-size budgets that fail CI when exceeded.

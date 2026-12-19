@@ -13,10 +13,11 @@ real-device results are always kept separate.
 ## Reference devices
 
 The master prompt asks for named reference devices before any performance
-claim. These are proposals and must be confirmed by the person before
-Phase 2 performance work; nothing has been measured on them yet.
+claim. The person confirmed this list on 2026-12-19. Where a row names a
+class of device, the exact model is recorded with the first measurement on
+it. Nothing has been measured on these devices yet.
 
-| ID | Role | Proposed device | OS / browser to record |
+| ID | Role | Device | OS / browser to record |
 |---|---|---|---|
 | R1 | Reference phone (budgets in section 26) | a mid-range Android phone from 2023–2024, for example Samsung Galaxy A54 or Google Pixel 7a | Android version, Chrome version |
 | R2 | Reference iPhone | iPhone 13 or newer | iOS version, Safari version |

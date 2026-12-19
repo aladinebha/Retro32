@@ -38,8 +38,8 @@ From `pnpm licenses list` on 2026-12-19:
 | 0BSD | 1 (`tslib`, pulled in by puppeteer-core) |
 
 `0BSD` is a public-domain-equivalent BSD variant. It is more permissive than
-the approved BSD licences but is not literally on the list, so it is flagged
-for human approval.
+the approved BSD licences but is not literally on the list. The person
+accepted it on 2026-12-19 for this development-only use.
 
 ## Security notes
 

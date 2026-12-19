@@ -41,8 +41,8 @@ pnpm install
 pnpm build            # Rust → WASM, then bundle the demo into demo/dist
 pnpm serve            # http://127.0.0.1:8032/  (open in a WebGPU or WebGL2 browser)
 node tools/src/serve.ts   # the same server without pnpm install, if demo/dist is already built
-pnpm verify           # everything CI runs: Rust fmt/clippy/tests, lint, typecheck,
-                      # unit tests, project validation, build, size report, golden images
+pnpm verify           # the full local check (this project's CI): Rust fmt/clippy/tests,
+                      # lint, typecheck, unit tests, project validation, build, size, golden images
 ```
 
 Individual steps: `pnpm rust:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test`,
