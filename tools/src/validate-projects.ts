@@ -2,14 +2,14 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { INVALID_FIXTURE_REASONS as EXPECTED_REASON } from './fixtures.ts';
-import { validateProject } from './project-validate.ts';
+import { validateProjectText } from './project-validate.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 let failures = 0;
 for (const dir of readdirSync(`${root}examples`, { withFileTypes: true })) {
   if (!dir.isDirectory()) continue;
   const path = `examples/${dir.name}/project.json`;
-  const errors = validateProject(JSON.parse(readFileSync(`${root}${path}`, 'utf8')));
+  const errors = validateProjectText(readFileSync(`${root}${path}`, 'utf8'));
   if (errors.length) {
     failures++;
     console.log(`FAIL ${path}\n  ${errors.join('\n  ')}`);
@@ -18,7 +18,7 @@ for (const dir of readdirSync(`${root}examples`, { withFileTypes: true })) {
 const invalidDir = `${root}tests/fixtures/invalid-projects`;
 for (const f of readdirSync(invalidDir)) {
   const path = `tests/fixtures/invalid-projects/${f}`;
-  const errors = validateProject(JSON.parse(readFileSync(`${invalidDir}/${f}`, 'utf8')));
+  const errors = validateProjectText(readFileSync(`${invalidDir}/${f}`, 'utf8'));
   const expected = EXPECTED_REASON[f];
   if (expected === undefined) {
     failures++;

@@ -164,6 +164,58 @@ function checkComponents(scene: Scene, e: Entity, path: string, assets: Map<stri
   if (follow3 !== undefined) needs(byId.get(follow3)?.components.Transform3D !== undefined, 'Camera3D.follow', 'an entity with Transform3D');
 }
 
+/**
+ * The first object key that occurs twice in the same object of a JSON text,
+ * with its offset (UTF-16 code units). `JSON.parse` silently keeps the last
+ * value, while the engine rejects such files, so validation must look at the
+ * text. Expects otherwise valid JSON.
+ */
+export function findDuplicateKey(text: string): { key: string; offset: number } | undefined {
+  // One entry per open object (its keys so far) or array (null).
+  const open: (Set<string> | null)[] = [];
+  let expectKey = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '"') {
+      let j = i + 1;
+      while (j < text.length && text[j] !== '"') j += text[j] === '\\' ? 2 : 1;
+      const keys = open.at(-1);
+      if (expectKey && keys) {
+        const key = JSON.parse(text.slice(i, j + 1)) as string;
+        if (keys.has(key)) return { key, offset: i };
+        keys.add(key);
+        expectKey = false;
+      }
+      i = j;
+    } else if (ch === '{') {
+      open.push(new Set());
+      expectKey = true;
+    } else if (ch === '[') {
+      open.push(null);
+      expectKey = false;
+    } else if (ch === '}' || ch === ']') {
+      open.pop();
+      expectKey = false;
+    } else if (ch === ',') {
+      expectKey = open.at(-1) instanceof Set;
+    }
+  }
+  return undefined;
+}
+
+/** Validates a project file's text: JSON syntax, duplicate keys, then {@link validateProject}. */
+export function validateProjectText(text: string): string[] {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch (e) {
+    return [`invalid JSON: ${(e as Error).message}`];
+  }
+  const dup = findDuplicateKey(text);
+  if (dup) return [`invalid JSON at character ${dup.offset}: duplicate key "${dup.key}"`];
+  return validateProject(data);
+}
+
 export function validateProject(data: unknown): string[] {
   if (!validateSchema(data)) {
     return (validateSchema.errors ?? []).map((e) => `${e.instancePath || '/'} ${e.message ?? 'is invalid'}`);

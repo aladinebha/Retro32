@@ -29,6 +29,7 @@ export const INVALID_FIXTURE_REASONS: Readonly<Record<string, string>> = {
   'parent-transform-mismatch.json': 'must use the same transform kind',
   'huge-number.json': '/Transform2D/position/0 must fit a 32-bit float',
   'zero-quaternion.json': 'must be a non-zero quaternion',
+  'duplicate-key.json': 'duplicate key',
   'event-frame-out-of-range.json': "event frame must index the clip's frames",
   'event-after-clip-end.json': 'event time must be within the clip duration',
 };

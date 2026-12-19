@@ -80,6 +80,7 @@ const EXPECTED: &[(&str, &str)] = &[
     ),
     ("wrong-asset-kind.json", "asset \"hero\" is not a mesh"),
     ("zero-quaternion.json", "must be a non-zero quaternion"),
+    ("duplicate-key.json", "duplicate key"),
     (
         "event-frame-out-of-range.json",
         "/events/0/frame: event frame must index the clip's frames",
