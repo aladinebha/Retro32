@@ -186,3 +186,139 @@ fn writer_reuse_is_clean() {
     let e = w.finish(0, 0, 1).unwrap();
     assert_eq!(e, build("empty").as_slice());
 }
+
+#[test]
+fn writer_rejects_what_the_reader_rejects() {
+    let (sh, sprites) = vector_sprites();
+    let (ch, draws) = vector_scene();
+    let mut w = PacketWriter::new();
+    let sprite_case = |w: &mut PacketWriter, h: Sprites2DHeader, s: Sprite2D| {
+        w.begin();
+        w.sprites_2d(PassDesc::new(PassKind::Sprites2D), &h, &[s])
+    };
+    let base = sprites[0];
+    assert!(sprite_case(&mut w, sh, base).is_ok());
+    assert_eq!(
+        sprite_case(&mut w, Sprites2DHeader { zoom: 0.0, ..sh }, base),
+        Err(WriteError::Invalid("zoom"))
+    );
+    assert_eq!(
+        sprite_case(
+            &mut w,
+            Sprites2DHeader {
+                virtual_width: 0,
+                ..sh
+            },
+            base
+        ),
+        Err(WriteError::Invalid("virtual resolution"))
+    );
+    assert_eq!(
+        sprite_case(
+            &mut w,
+            Sprites2DHeader {
+                display_aspect: [4, 0],
+                ..sh
+            },
+            base
+        ),
+        Err(WriteError::Invalid("display aspect"))
+    );
+    assert_eq!(
+        sprite_case(
+            &mut w,
+            sh,
+            Sprite2D {
+                position: [f32::NAN, 0.0],
+                ..base
+            }
+        ),
+        Err(WriteError::Invalid("sprite transform"))
+    );
+    assert_eq!(
+        sprite_case(
+            &mut w,
+            sh,
+            Sprite2D {
+                flags: 2 << sprite_flags::BLEND_SHIFT,
+                ..base
+            }
+        ),
+        Err(WriteError::Invalid("sprite blend mode"))
+    );
+    assert_eq!(
+        sprite_case(
+            &mut w,
+            sh,
+            Sprite2D {
+                flags: 1 << 12,
+                ..base
+            }
+        ),
+        Err(WriteError::Invalid("sprite flags"))
+    );
+    w.begin();
+    let mut desc = PassDesc::new(PassKind::Sprites2D);
+    desc.viewport = [0, 0, 10, 10];
+    assert_eq!(
+        w.sprites_2d(desc, &sh, &sprites),
+        Err(WriteError::Invalid("pass viewport (reserved in 1.x)"))
+    );
+
+    let scene_case = |w: &mut PacketWriter, h: Scene3DHeader, d: Draw3D| {
+        w.begin();
+        w.scene_3d(PassDesc::new(PassKind::Scene3D), &h, &[d])
+    };
+    let d0 = draws[0];
+    assert!(scene_case(&mut w, ch, d0).is_ok());
+    assert_eq!(
+        scene_case(&mut w, Scene3DHeader { affine: 1.5, ..ch }, d0),
+        Err(WriteError::Invalid("affine"))
+    );
+    assert_eq!(
+        scene_case(
+            &mut w,
+            Scene3DHeader {
+                color_bits: 9,
+                ..ch
+            },
+            d0
+        ),
+        Err(WriteError::Invalid("color bits"))
+    );
+    assert_eq!(
+        scene_case(&mut w, Scene3DHeader { dither: 2, ..ch }, d0),
+        Err(WriteError::Invalid("dither mode"))
+    );
+    assert_eq!(
+        scene_case(
+            &mut w,
+            Scene3DHeader {
+                snap_precision: -1.0,
+                ..ch
+            },
+            d0
+        ),
+        Err(WriteError::Invalid("snap precision"))
+    );
+    assert_eq!(
+        scene_case(&mut w, ch, Draw3D { mesh_id: 0, ..d0 }),
+        Err(WriteError::Invalid("draw mesh id"))
+    );
+    let mut bad = d0;
+    bad.model[3] = f32::INFINITY;
+    assert_eq!(
+        scene_case(&mut w, ch, bad),
+        Err(WriteError::Invalid("model matrix"))
+    );
+
+    w.begin();
+    for _ in 0..MAX_PASSES {
+        w.sprites_2d(PassDesc::new(PassKind::Sprites2D), &sh, &[])
+            .unwrap();
+    }
+    assert_eq!(
+        w.sprites_2d(PassDesc::new(PassKind::Sprites2D), &sh, &[]),
+        Err(WriteError::Invalid("pass count"))
+    );
+}

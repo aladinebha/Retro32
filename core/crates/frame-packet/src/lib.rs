@@ -23,6 +23,10 @@ pub const SPRITE_RECORD_SIZE: usize = 56;
 pub const SCENE_3D_HEADER_SIZE: usize = 192;
 pub const DRAW_3D_RECORD_SIZE: usize = 80;
 
+/// Format limits shared with the reader (`protocol/frame-packet.md`).
+pub const MAX_PASSES: usize = 64;
+pub const MAX_TARGET_DIMENSION: u16 = 4096;
+
 /// Render pass kinds. Values are part of the wire format.
 #[repr(u16)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,11 +42,13 @@ pub enum PassKind {
 pub mod pass_flags {
     pub const CLEAR_COLOR: u16 = 1 << 0;
     pub const CLEAR_DEPTH: u16 = 1 << 1;
+    pub const KNOWN: u16 = CLEAR_COLOR | CLEAR_DEPTH;
 }
 
 pub mod sprites_flags {
     /// Snap sprite anchors to whole virtual pixels.
     pub const PIXEL_SNAP: u32 = 1 << 0;
+    pub const KNOWN: u32 = PIXEL_SNAP;
 }
 
 pub mod sprite_flags {
@@ -52,16 +58,21 @@ pub mod sprite_flags {
     pub const BLEND_MASK: u32 = 0xF << BLEND_SHIFT;
     pub const BLEND_ALPHA: u32 = 0;
     pub const BLEND_ADDITIVE: u32 = 1 << BLEND_SHIFT;
+    pub const KNOWN: u32 = FLIP_X | FLIP_Y | BLEND_MASK;
+    /// Highest blend mode value defined in 1.0.
+    pub const MAX_BLEND: u32 = 1;
 }
 
 pub mod scene3d_flags {
     pub const FOG: u32 = 1 << 0;
     pub const LIGHTING: u32 = 1 << 1;
+    pub const KNOWN: u32 = FOG | LIGHTING;
 }
 
 pub mod draw3d_flags {
     pub const UNLIT: u32 = 1 << 0;
     pub const DOUBLE_SIDED: u32 = 1 << 1;
+    pub const KNOWN: u32 = UNLIT | DOUBLE_SIDED;
 }
 
 /// Packs an RGBA colour so that bytes in memory are `r, g, b, a`.
@@ -206,6 +217,97 @@ pub struct PacketWriter {
 pub enum WriteError {
     /// The packet would exceed `u32::MAX` bytes or a count would overflow.
     TooLarge,
+    /// A value the reader would reject (the message names the field).
+    Invalid(&'static str),
+}
+
+fn check(ok: bool, what: &'static str) -> Result<(), WriteError> {
+    if ok {
+        Ok(())
+    } else {
+        Err(WriteError::Invalid(what))
+    }
+}
+
+fn finite(values: &[f32], what: &'static str) -> Result<(), WriteError> {
+    check(values.iter().all(|v| v.is_finite()), what)
+}
+
+fn check_desc(desc: &PassDesc) -> Result<(), WriteError> {
+    check(desc.flags & !pass_flags::KNOWN == 0, "pass flags")?;
+    check(desc.target == 0, "pass target (reserved in 1.x)")?;
+    check(desc.viewport == [0; 4], "pass viewport (reserved in 1.x)")
+}
+
+fn check_dims(w: u16, h: u16, what: &'static str) -> Result<(), WriteError> {
+    check(
+        w > 0 && h > 0 && w <= MAX_TARGET_DIMENSION && h <= MAX_TARGET_DIMENSION,
+        what,
+    )
+}
+
+fn check_aspect(a: [u16; 2]) -> Result<(), WriteError> {
+    check((a[0] == 0) == (a[1] == 0), "display aspect")
+}
+
+fn check_sprites(h: &Sprites2DHeader, sprites: &[Sprite2D]) -> Result<(), WriteError> {
+    check_dims(h.virtual_width, h.virtual_height, "virtual resolution")?;
+    check_aspect(h.display_aspect)?;
+    finite(&[h.camera[0], h.camera[1], h.zoom, h.rotation], "camera")?;
+    check(h.zoom > 0.0, "zoom")?;
+    check(h.flags & !sprites_flags::KNOWN == 0, "sprites flags")?;
+    for s in sprites {
+        finite(
+            &[
+                s.position[0],
+                s.position[1],
+                s.scale[0],
+                s.scale[1],
+                s.rotation,
+                s.pivot[0],
+                s.pivot[1],
+            ],
+            "sprite transform",
+        )?;
+        check(s.flags & !sprite_flags::KNOWN == 0, "sprite flags")?;
+        check(
+            (s.flags & sprite_flags::BLEND_MASK) >> sprite_flags::BLEND_SHIFT
+                <= sprite_flags::MAX_BLEND,
+            "sprite blend mode",
+        )?;
+    }
+    Ok(())
+}
+
+fn check_scene(h: &Scene3DHeader, draws: &[Draw3D]) -> Result<(), WriteError> {
+    finite(&h.view, "view matrix")?;
+    finite(&h.projection, "projection matrix")?;
+    check_dims(h.internal_width, h.internal_height, "internal resolution")?;
+    check_aspect(h.display_aspect)?;
+    finite(
+        &[
+            h.fog_near,
+            h.fog_far,
+            h.light_dir[0],
+            h.light_dir[1],
+            h.light_dir[2],
+            h.snap_precision,
+            h.affine,
+            h.dither_strength,
+        ],
+        "scene parameters",
+    )?;
+    check(h.snap_precision >= 0.0, "snap precision")?;
+    check((0.0..=1.0).contains(&h.affine), "affine")?;
+    check(h.color_bits <= 8, "color bits")?;
+    check(h.dither <= 1, "dither mode")?;
+    check(h.flags & !scene3d_flags::KNOWN == 0, "scene flags")?;
+    for d in draws {
+        check(d.mesh_id != 0, "draw mesh id")?;
+        finite(&d.model, "model matrix")?;
+        check(d.flags & !draw3d_flags::KNOWN == 0, "draw flags")?;
+    }
+    Ok(())
 }
 
 fn put_u16(buf: &mut Vec<u8>, v: u16) {
@@ -244,6 +346,9 @@ impl PacketWriter {
         header: &Sprites2DHeader,
         sprites: &[Sprite2D],
     ) -> Result<(), WriteError> {
+        check_desc(&desc)?;
+        check_sprites(header, sprites)?;
+        check(self.passes.len() < MAX_PASSES, "pass count")?;
         let count = u32::try_from(sprites.len()).map_err(|_| WriteError::TooLarge)?;
         let start = self.payload.len();
         let b = &mut self.payload;
@@ -287,6 +392,9 @@ impl PacketWriter {
         header: &Scene3DHeader,
         draws: &[Draw3D],
     ) -> Result<(), WriteError> {
+        check_desc(&desc)?;
+        check_scene(header, draws)?;
+        check(self.passes.len() < MAX_PASSES, "pass count")?;
         let count = u32::try_from(draws.len()).map_err(|_| WriteError::TooLarge)?;
         let start = self.payload.len();
         let b = &mut self.payload;
