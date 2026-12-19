@@ -54,29 +54,38 @@ pub extern "C" fn r32_set_atlas_grid(
     })
 }
 
-/// Sets retro 3D rendering parameters for the demo scene. Out-of-range values
-/// are clamped. `width`/`height` set the internal resolution of the standalone
-/// 3D scene; the hybrid scene always matches the 2D layer (320x224).
+/// Sets the rasterisation style of the 3D demo scene: vertex snap grid,
+/// affine blend, colour bits per channel, dither mode (0 none, 1 Bayer 4x4)
+/// and dither strength. Out-of-range values are clamped.
 #[unsafe(no_mangle)]
 pub extern "C" fn r32_set_style_3d(
     snap: f32,
     affine: f32,
     color_bits: u32,
     dither: u32,
-    fog: u32,
-    width: u32,
-    height: u32,
+    dither_strength: f32,
 ) -> i32 {
     STATE.with(|s| match s.try_borrow_mut() {
-        Ok(mut s) => s.set_style(Style3D::sanitized(
-            snap,
-            affine,
-            color_bits,
-            dither,
-            fog != 0,
-            width,
-            height,
-        )),
+        Ok(mut s) => {
+            let style = s
+                .style()
+                .with_raster(snap, affine, color_bits, dither, dither_strength);
+            s.set_style(style)
+        }
+        Err(_) => -1,
+    })
+}
+
+/// Sets scene-level 3D settings: fog (0/1), vertex lighting (0/1) and the
+/// internal resolution of the standalone 3D scene (clamped to 16..=1024).
+/// The hybrid scene always matches the 2D layer (320x224).
+#[unsafe(no_mangle)]
+pub extern "C" fn r32_set_scene_3d(fog: u32, lighting: u32, width: u32, height: u32) -> i32 {
+    STATE.with(|s| match s.try_borrow_mut() {
+        Ok(mut s) => {
+            let style = s.style().with_scene(fog != 0, lighting != 0, width, height);
+            s.set_style(style)
+        }
         Err(_) => -1,
     })
 }

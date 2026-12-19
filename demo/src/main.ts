@@ -37,12 +37,22 @@ function resizeCanvas(): void {
   canvas.height = Math.max(1, Math.round(rect.height * dpr));
 }
 
-let internal: [number, number] = [320, 240];
+/** Test-only changes applied on top of a preset, one control at a time. */
+interface StyleOverrides {
+  snap?: number;
+  affine?: number;
+  colorBits?: number;
+  dither?: boolean;
+  fog?: boolean;
+}
+
+/** Scene-level preset values that have no slider: resolution, lighting, dither strength. */
+let presetExtras = { internal: [320, 240] as [number, number], lighting: true, ditherStrength: 1 };
 
 function applyPreset(core: Core, name: Style3DPresetName): void {
   const p = STYLE_3D_PRESETS[name];
   presetSel.value = name;
-  internal = [p.internalWidth, p.internalHeight];
+  presetExtras = { internal: [p.internalWidth, p.internalHeight], lighting: p.lighting === 'vertex', ditherStrength: p.ditherStrength };
   snapIn.value = String(p.vertexSnap);
   affineIn.value = String(p.affine);
   bitsIn.value = String(p.colorBits);
@@ -52,7 +62,8 @@ function applyPreset(core: Core, name: Style3DPresetName): void {
 }
 
 function applyStyle(core: Core): void {
-  core.setStyle3D(Number(snapIn.value), Number(affineIn.value), Number(bitsIn.value), ditherIn.checked, fogIn.checked, internal[0], internal[1]);
+  core.setStyle3D(Number(snapIn.value), Number(affineIn.value), Number(bitsIn.value), ditherIn.checked, presetExtras.ditherStrength);
+  core.setScene3D(fogIn.checked, presetExtras.lighting, presetExtras.internal[0], presetExtras.internal[1]);
 }
 
 async function main(): Promise<void> {
@@ -168,9 +179,15 @@ async function main(): Promise<void> {
   const w = window as unknown as Record<string, unknown>;
   w.retro32Test = {
     diagnostics: () => renderer.diagnostics,
-    async render(modeName: ModeName, f: number, preset: Style3DPresetName = 'authentic-3d-retro') {
+    async render(modeName: ModeName, f: number, preset: Style3DPresetName = 'authentic-3d-retro', overrides: StyleOverrides = {}) {
       modeSel.value = modeName;
       applyPreset(core, preset);
+      if (overrides.snap !== undefined) snapIn.value = String(overrides.snap);
+      if (overrides.affine !== undefined) affineIn.value = String(overrides.affine);
+      if (overrides.colorBits !== undefined) bitsIn.value = String(overrides.colorBits);
+      if (overrides.dither !== undefined) ditherIn.checked = overrides.dither;
+      if (overrides.fog !== undefined) fogIn.checked = overrides.fog;
+      applyStyle(core);
       frame = f;
       const { res, packet } = await draw(true);
       if (!res.ok || !res.pixels) throw new Error('capture failed');
@@ -211,6 +228,17 @@ async function main(): Promise<void> {
       };
     };
     return { frames, core: stat(coreMs), render: stat(renderMs) };
+  };
+  /** Renders 3D frames at many internal resolutions and reports how many pass targets the backend keeps. */
+  w.retro32TargetCacheProbe = async (count: number) => {
+    modeSel.value = '3d';
+    for (let i = 0; i < count; i++) {
+      core.setScene3D(true, true, 64 + i * 16, 48 + i * 12);
+      await draw();
+    }
+    const cached = renderer.cachedTargets;
+    applyPreset(core, 'authentic-3d-retro');
+    return cached;
   };
   w.retro32Ready = true;
   requestAnimationFrame(tick);

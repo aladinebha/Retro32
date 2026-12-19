@@ -5,7 +5,8 @@ interface CoreExports {
   r32_abi_version(): number;
   r32_packet_version(): number;
   r32_set_atlas_grid(atlas: number, ox: number, oy: number, cw: number, ch: number, columns: number, frames: number): number;
-  r32_set_style_3d(snap: number, affine: number, colorBits: number, dither: number, fog: number, width: number, height: number): number;
+  r32_set_style_3d(snap: number, affine: number, colorBits: number, dither: number, ditherStrength: number): number;
+  r32_set_scene_3d(fog: number, lighting: number, width: number, height: number): number;
   r32_demo_frame(mode: number, frame: number): number;
   r32_packet_ptr(): number;
 }
@@ -41,8 +42,12 @@ export class Core {
     if (this.x.r32_set_atlas_grid(atlas, ox, oy, cw, ch, columns, frames) !== 0) throw new Error(`core rejected atlas grid ${atlas}`);
   }
 
-  setStyle3D(snap: number, affine: number, colorBits: number, dither: boolean, fog: boolean, width: number, height: number): void {
-    this.x.r32_set_style_3d(snap, affine, colorBits, dither ? 1 : 0, fog ? 1 : 0, width, height);
+  setStyle3D(snap: number, affine: number, colorBits: number, dither: boolean, ditherStrength: number): void {
+    if (this.x.r32_set_style_3d(snap, affine, colorBits, dither ? 1 : 0, ditherStrength) !== 0) throw new Error('core rejected the 3D style');
+  }
+
+  setScene3D(fog: boolean, lighting: boolean, width: number, height: number): void {
+    if (this.x.r32_set_scene_3d(fog ? 1 : 0, lighting ? 1 : 0, width, height) !== 0) throw new Error('core rejected the 3D scene settings');
   }
 
   /** Returns a copy of the packet for `frame`; the copy is reused between calls. */

@@ -36,10 +36,32 @@ struct Grid {
 }
 
 impl Grid {
-    fn rect(&self, index: u32) -> Option<[u16; 4]> {
-        if index >= self.frames || self.columns == 0 {
+    /// Builds a grid only if every frame's rectangle fits the packet's `u16`
+    /// fields, using checked arithmetic throughout.
+    fn new(origin: [u32; 2], cell: [u32; 2], columns: u32, frames: u32) -> Option<Self> {
+        if cell[0] == 0 || cell[1] == 0 || columns == 0 || frames == 0 {
             return None;
         }
+        let cols_used = columns.min(frames);
+        let rows = frames.div_ceil(columns);
+        let max_x = origin[0].checked_add(cols_used.checked_mul(cell[0])?)?;
+        let max_y = origin[1].checked_add(rows.checked_mul(cell[1])?)?;
+        if max_x > u32::from(u16::MAX) || max_y > u32::from(u16::MAX) {
+            return None;
+        }
+        Some(Grid {
+            origin,
+            cell,
+            columns,
+            frames,
+        })
+    }
+
+    fn rect(&self, index: u32) -> Option<[u16; 4]> {
+        if index >= self.frames {
+            return None;
+        }
+        // Cannot overflow: `new` bounded the extent of every frame.
         let x = self.origin[0] + (index % self.columns) * self.cell[0];
         let y = self.origin[1] + (index / self.columns) * self.cell[1];
         Some([
@@ -57,9 +79,15 @@ pub struct Style3D {
     pub affine: f32,
     pub color_bits: u8,
     pub dither: u8,
+    pub dither_strength: f32,
     pub fog: bool,
+    pub lighting: bool,
     /// Internal render resolution for the standalone 3D scene.
     pub internal: [u16; 2],
+}
+
+fn finite_or_zero(v: f32) -> f32 {
+    if v.is_finite() { v } else { 0.0 }
 }
 
 impl Style3D {
@@ -69,28 +97,41 @@ impl Style3D {
         affine: 1.0,
         color_bits: 5,
         dither: 1,
+        dither_strength: 1.0,
         fog: true,
+        lighting: true,
         internal: [320, 240],
     };
 
-    pub fn sanitized(
+    /// Returns a copy with the rasterisation parameters replaced; out-of-range
+    /// values are clamped and non-finite values become 0.
+    pub fn with_raster(
+        self,
         snap: f32,
         affine: f32,
         color_bits: u32,
         dither: u32,
-        fog: bool,
-        width: u32,
-        height: u32,
+        dither_strength: f32,
     ) -> Self {
-        let dim = |v: u32| v.clamp(16, 1024) as u16;
-        let finite = |v: f32| if v.is_finite() { v } else { 0.0 };
         Style3D {
-            snap: finite(snap).clamp(0.0, 16.0),
-            affine: finite(affine).clamp(0.0, 1.0),
+            snap: finite_or_zero(snap).clamp(0.0, 16.0),
+            affine: finite_or_zero(affine).clamp(0.0, 1.0),
             color_bits: color_bits.min(8) as u8,
             dither: u8::from(dither == 1),
+            dither_strength: finite_or_zero(dither_strength).clamp(0.0, 4.0),
+            ..self
+        }
+    }
+
+    /// Returns a copy with scene-level settings replaced; the internal
+    /// resolution is clamped to 16..=1024.
+    pub fn with_scene(self, fog: bool, lighting: bool, width: u32, height: u32) -> Self {
+        let dim = |v: u32| v.clamp(16, 1024) as u16;
+        Style3D {
             fog,
+            lighting,
             internal: [dim(width), dim(height)],
+            ..self
         }
     }
 }
@@ -140,21 +181,17 @@ impl DemoState {
         let Some(slot) = self.grids.get_mut(atlas as usize) else {
             return -1;
         };
-        if cw == 0 || ch == 0 || columns == 0 || frames == 0 {
-            return -1;
+        match Grid::new([ox, oy], [cw, ch], columns, frames) {
+            Some(grid) => {
+                *slot = Some(grid);
+                0
+            }
+            None => -1,
         }
-        let grid = Grid {
-            origin: [ox, oy],
-            cell: [cw, ch],
-            columns,
-            frames,
-        };
-        // Reject grids whose last frame cannot be expressed in the packet.
-        if grid.rect(frames - 1).is_none() {
-            return -1;
-        }
-        *slot = Some(grid);
-        0
+    }
+
+    pub fn style(&self) -> Style3D {
+        self.style
     }
 
     pub fn set_style(&mut self, style: Style3D) -> i32 {
@@ -369,8 +406,12 @@ impl DemoState {
             affine: st.affine,
             color_bits: st.color_bits,
             dither: st.dither,
-            dither_strength: 1.0,
-            flags: scene3d_flags::LIGHTING | if st.fog { scene3d_flags::FOG } else { 0 },
+            dither_strength: st.dither_strength,
+            flags: if st.lighting {
+                scene3d_flags::LIGHTING
+            } else {
+                0
+            } | if st.fog { scene3d_flags::FOG } else { 0 },
         };
         let desc = PassDesc::new(PassKind::Scene3D)
             .clear(fog_color)
@@ -433,7 +474,9 @@ mod tests {
 
     #[test]
     fn style_is_sanitized() {
-        let st = Style3D::sanitized(f32::NAN, 5.0, 99, 7, true, 2, 5000);
+        let st = Style3D::AUTHENTIC
+            .with_raster(f32::NAN, 5.0, 99, 7, f32::INFINITY)
+            .with_scene(false, false, 2, 5000);
         assert_eq!(
             st,
             Style3D {
@@ -441,9 +484,49 @@ mod tests {
                 affine: 1.0,
                 color_bits: 8,
                 dither: 0,
-                fog: true,
+                dither_strength: 0.0,
+                fog: false,
+                lighting: false,
                 internal: [16, 1024],
             }
         );
+    }
+
+    #[test]
+    fn grid_math_cannot_overflow() {
+        let mut s = DemoState::new();
+        // Origin near u32::MAX used to overflow in debug and wrap in release.
+        assert_eq!(s.set_atlas_grid(1, u32::MAX, 0, 1, 1, 2, 2), -1);
+        assert_eq!(s.set_atlas_grid(1, 0, 0, u32::MAX, 1, 2, 2), -1);
+        assert_eq!(s.set_atlas_grid(1, 0, 0, 1, u32::MAX / 2 + 1, 1, 3), -1);
+        // Every frame must fit in u16, not only the last one.
+        assert_eq!(s.set_atlas_grid(1, 0, 0, 30_000, 16, 3, 2), 0);
+        assert_eq!(s.set_atlas_grid(1, 0, 0, 30_000, 16, 3, 3), -1);
+        assert_eq!(s.set_atlas_grid(1, 65_519, 0, 16, 16, 1, 1), 0);
+        assert_eq!(s.set_atlas_grid(1, 65_520, 0, 16, 16, 1, 1), -1);
+    }
+
+    #[test]
+    fn style_reaches_the_packet() {
+        let mut s = configured();
+        s.set_style(
+            Style3D::AUTHENTIC
+                .with_raster(0.0, 0.0, 5, 1, 0.5)
+                .with_scene(true, false, 640, 480),
+        );
+        assert!(s.build(MODE_3D, 0) > 0);
+        let p = s.packet();
+        let payload = u32::from_le_bytes([p[56], p[57], p[58], p[59]]) as usize;
+        let f32_at = |o: usize| f32::from_le_bytes([p[o], p[o + 1], p[o + 2], p[o + 3]]);
+        let u16_at = |o: usize| u16::from_le_bytes([p[o], p[o + 1]]);
+        assert_eq!((u16_at(payload + 128), u16_at(payload + 130)), (640, 480));
+        assert_eq!(f32_at(payload + 180), 0.5, "dither strength");
+        let flags = u32::from_le_bytes([
+            p[payload + 188],
+            p[payload + 189],
+            p[payload + 190],
+            p[payload + 191],
+        ]);
+        assert_eq!(flags, scene3d_flags::FOG, "lighting off, fog on");
     }
 }
