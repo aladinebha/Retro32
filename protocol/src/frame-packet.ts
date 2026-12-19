@@ -60,9 +60,38 @@ const DRAW3D_FLAGS_KNOWN = 0b11;
 
 export type ResourceKind = 'atlas' | 'mesh' | 'texture';
 
+/**
+ * Renderer budgets, checked before any allocation or GPU work. They sit below
+ * the format limits (`MAX_PASSES`, `MAX_TARGET_DIMENSION`) and bound the
+ * memory and work one packet can cause.
+ */
+export interface PacketLimits {
+  maxPacketBytes: number;
+  maxPasses: number;
+  maxSpritesPerPass: number;
+  maxDrawsPerPass: number;
+  /** Largest width or height of a pass target. */
+  maxTargetDimension: number;
+  /** Sum of width x height over all passes of one packet. */
+  maxTargetPixelsPerPacket: number;
+}
+
+export const DEFAULT_LIMITS: Readonly<PacketLimits> = {
+  maxPacketBytes: 8 * 1024 * 1024,
+  maxPasses: 16,
+  maxSpritesPerPass: 16384,
+  maxDrawsPerPass: 4096,
+  maxTargetDimension: 2048,
+  maxTargetPixelsPerPacket: 4 * 1024 * 1024,
+};
+
 export interface ValidateOptions {
   /** Return false for resource IDs that do not exist; the packet is rejected. */
   hasResource?: (kind: ResourceKind, id: number) => boolean;
+  /** Atlas dimensions; when given, sprite source rectangles must lie inside the atlas. */
+  atlasSize?: (id: number) => { width: number; height: number } | undefined;
+  /** Budgets; defaults to `DEFAULT_LIMITS`. */
+  limits?: Partial<PacketLimits>;
 }
 
 export interface PassView {
@@ -111,8 +140,17 @@ export function validatePacket(input: Uint8Array | ArrayBuffer, opts: ValidateOp
   }
 }
 
+interface Ctx {
+  opts: ValidateOptions;
+  limits: PacketLimits;
+  targetPixels: number;
+}
+
 function validateInner(bytes: Uint8Array, opts: ValidateOptions): PacketView {
+  const limits: PacketLimits = { ...DEFAULT_LIMITS, ...opts.limits };
+  const ctx: Ctx = { opts, limits, targetPixels: 0 };
   const len = bytes.byteLength;
+  if (len > limits.maxPacketBytes) fail(`packet of ${len} bytes exceeds the ${limits.maxPacketBytes}-byte budget`);
   if (len < HEADER_SIZE) fail(`packet too short: ${len} bytes`);
   if (len % 4 !== 0) fail(`packet length ${len} is not a multiple of 4`);
   if (bytes.byteOffset % 4 !== 0) fail('packet buffer is not 4-byte aligned');
@@ -131,6 +169,7 @@ function validateInner(bytes: Uint8Array, opts: ValidateOptions): PacketView {
   if (view.getUint16(28, true) !== HEADER_SIZE) fail('unexpected header_size');
   if (view.getUint16(30, true) !== PASS_DESC_SIZE) fail('unexpected pass_desc_size');
   if (passCount > MAX_PASSES) fail(`pass_count ${passCount} exceeds ${MAX_PASSES}`);
+  if (passCount > limits.maxPasses) fail(`pass_count ${passCount} exceeds the budget of ${limits.maxPasses}`);
   const tableEnd = HEADER_SIZE + passCount * PASS_DESC_SIZE;
   if (tableEnd > len) fail('pass table exceeds packet');
 
@@ -157,40 +196,55 @@ function validateInner(bytes: Uint8Array, opts: ValidateOptions): PacketView {
     const length = view.getUint32(d + 28, true);
     if (offset % 4 !== 0 || length % 4 !== 0) fail(`pass ${i}: payload is not 4-byte aligned`);
     if (offset < cursor) fail(`pass ${i}: payload overlaps the table or a previous payload`);
+    if (offset > cursor) fail(`pass ${i}: gap of ${offset - cursor} bytes before the payload`);
     if (length > len - offset) fail(`pass ${i}: payload exceeds packet`);
     cursor = offset + length;
     const p: PassView = { index: i, kind: kind as PassKind, flags: pflags, target, viewport, clearRgba, offset, length };
-    if (kind === PassKind.Sprites2D) validateSprites(view, p, opts);
-    else if (kind === PassKind.Scene3D) validateScene3D(view, p, opts);
+    if (kind === PassKind.Sprites2D) validateSprites(view, p, ctx);
+    else if (kind === PassKind.Scene3D) validateScene3D(view, p, ctx);
     passes.push(p);
   }
   if (cursor !== len) fail('trailing bytes after the last payload');
   return { bytes, view, versionMajor, versionMinor, frame, flags, resourceGeneration, passes };
 }
 
-function checkDims(w: number, h: number, what: string): void {
+function checkDims(ctx: Ctx, w: number, h: number, what: string): void {
   if (w === 0 || h === 0 || w > MAX_TARGET_DIMENSION || h > MAX_TARGET_DIMENSION) fail(`${what} ${w}x${h} out of range`);
+  if (w > ctx.limits.maxTargetDimension || h > ctx.limits.maxTargetDimension) fail(`${what} ${w}x${h} exceeds the budget of ${ctx.limits.maxTargetDimension}`);
+  ctx.targetPixels += w * h;
+  if (ctx.targetPixels > ctx.limits.maxTargetPixelsPerPacket)
+    fail(`${what}: pass targets exceed the budget of ${ctx.limits.maxTargetPixelsPerPacket} pixels per packet`);
 }
 
 function checkAspect(num: number, den: number, what: string): void {
   if ((num === 0) !== (den === 0)) fail(`${what} display aspect ${num}:${den} is invalid`);
 }
 
-function validateSprites(v: DataView, p: PassView, opts: ValidateOptions): void {
+function validateSprites(v: DataView, p: PassView, ctx: Ctx): void {
+  const opts = ctx.opts;
   const o = p.offset;
   const where = `pass ${p.index} (sprites)`;
   if (p.length < SPRITES_2D_HEADER_SIZE) fail(`${where}: payload too short`);
-  checkDims(v.getUint16(o, true), v.getUint16(o + 2, true), `${where}: virtual resolution`);
+  checkDims(ctx, v.getUint16(o, true), v.getUint16(o + 2, true), `${where}: virtual resolution`);
   checkAspect(v.getUint16(o + 4, true), v.getUint16(o + 6, true), where);
   for (let k = 8; k < 24; k += 4) finite(v.getFloat32(o + k, true), `${where}: camera`);
   if (!(v.getFloat32(o + 16, true) > 0)) fail(`${where}: zoom must be > 0`);
   const count = v.getUint32(o + 24, true);
   if (v.getUint32(o + 28, true) & ~SPRITES_FLAGS_KNOWN) fail(`${where}: unknown flags`);
   if (p.length !== SPRITES_2D_HEADER_SIZE + count * SPRITE_RECORD_SIZE) fail(`${where}: length does not match sprite_count ${count}`);
+  if (count > ctx.limits.maxSpritesPerPass) fail(`${where}: ${count} sprites exceed the budget of ${ctx.limits.maxSpritesPerPass}`);
   for (let i = 0; i < count; i++) {
     const r = o + SPRITES_2D_HEADER_SIZE + i * SPRITE_RECORD_SIZE;
     const atlas = v.getUint32(r, true);
     if (opts.hasResource && !opts.hasResource('atlas', atlas)) fail(`${where}: sprite ${i} references missing atlas ${atlas}`);
+    const size = opts.atlasSize?.(atlas);
+    if (size) {
+      const sx = v.getUint16(r + 4, true);
+      const sy = v.getUint16(r + 6, true);
+      const sw = v.getUint16(r + 8, true);
+      const sh = v.getUint16(r + 10, true);
+      if (sx + sw > size.width || sy + sh > size.height) fail(`${where}: sprite ${i} source rect exceeds atlas ${atlas} (${size.width}x${size.height})`);
+    }
     for (let k = 12; k < 40; k += 4) finite(v.getFloat32(r + k, true), `${where}: sprite ${i} field @${k}`);
     const flags = v.getUint32(r + 48, true);
     if (flags & ~SPRITE_FLAGS_KNOWN) fail(`${where}: sprite ${i} unknown flags`);
@@ -201,12 +255,13 @@ function validateSprites(v: DataView, p: PassView, opts: ValidateOptions): void 
   }
 }
 
-function validateScene3D(v: DataView, p: PassView, opts: ValidateOptions): void {
+function validateScene3D(v: DataView, p: PassView, ctx: Ctx): void {
+  const opts = ctx.opts;
   const o = p.offset;
   const where = `pass ${p.index} (scene3d)`;
   if (p.length < SCENE_3D_HEADER_SIZE) fail(`${where}: payload too short`);
   for (let k = 0; k < 128; k += 4) finite(v.getFloat32(o + k, true), `${where}: matrix`);
-  checkDims(v.getUint16(o + 128, true), v.getUint16(o + 130, true), `${where}: internal resolution`);
+  checkDims(ctx, v.getUint16(o + 128, true), v.getUint16(o + 130, true), `${where}: internal resolution`);
   checkAspect(v.getUint16(o + 132, true), v.getUint16(o + 134, true), where);
   for (const k of [140, 144, 152, 156, 160, 168, 172, 180]) finite(v.getFloat32(o + k, true), `${where}: field @${k}`);
   if (v.getFloat32(o + 168, true) < 0) fail(`${where}: snap precision must be >= 0`);
@@ -218,10 +273,12 @@ function validateScene3D(v: DataView, p: PassView, opts: ValidateOptions): void 
   const count = v.getUint32(o + 184, true);
   if (v.getUint32(o + 188, true) & ~SCENE3D_FLAGS_KNOWN) fail(`${where}: unknown flags`);
   if (p.length !== SCENE_3D_HEADER_SIZE + count * DRAW_3D_RECORD_SIZE) fail(`${where}: length does not match draw_count ${count}`);
+  if (count > ctx.limits.maxDrawsPerPass) fail(`${where}: ${count} draws exceed the budget of ${ctx.limits.maxDrawsPerPass}`);
   for (let i = 0; i < count; i++) {
     const r = o + SCENE_3D_HEADER_SIZE + i * DRAW_3D_RECORD_SIZE;
     const mesh = v.getUint32(r, true);
     const tex = v.getUint32(r + 4, true);
+    if (mesh === 0) fail(`${where}: draw ${i} has mesh id 0`);
     if (opts.hasResource && !opts.hasResource('mesh', mesh)) fail(`${where}: draw ${i} references missing mesh ${mesh}`);
     if (tex !== 0 && opts.hasResource && !opts.hasResource('texture', tex)) fail(`${where}: draw ${i} references missing texture ${tex}`);
     for (let k = 8; k < 72; k += 4) finite(v.getFloat32(r + k, true), `${where}: draw ${i} model matrix`);

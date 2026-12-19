@@ -140,8 +140,11 @@ Sprite record (56 bytes):
 Draw order is ascending `(layer, order, record index)`. Consecutive sprites
 with the same atlas and blend mode are batched; batching never reorders.
 With `PIXEL_SNAP`, each sprite's anchor is rounded to a whole virtual pixel
-after the camera transform. Sprites with an empty source rect, a zero scale,
-a missing atlas or that lie fully outside the view are skipped.
+after the camera transform. `FLIP_X` / `FLIP_Y` mirror the sprite about the
+vertical / horizontal axis through its pivot, exactly like negating
+`scale.x` / `scale.y`. Sprites with an empty source rect, a zero scale or
+that lie fully outside the view are skipped. When the renderer validates a
+packet it also requires every source rectangle to lie inside its atlas.
 
 View transform: `screen = R(-camera.rotation) · (world − camera) · zoom + (virtual_size / 2)`.
 
@@ -200,6 +203,35 @@ Shading (identical in WGSL and GLSL ES 3.00):
 Depth test is `less` with back-face culling (counter-clockwise front faces)
 unless `DOUBLE_SIDED` is set.
 
+## Renderer budgets
+
+On top of the format limits above, `validatePacket` enforces budgets before
+any allocation or GPU work (`DEFAULT_LIMITS` in `protocol/src/frame-packet.ts`,
+overridable through `Renderer.create(canvas, { limits })`):
+
+| Budget | Default |
+|---|---:|
+| packet size | 8 MiB |
+| passes per packet | 16 (format limit 64) |
+| sprites per pass | 16,384 |
+| draws per pass | 4,096 |
+| pass target width or height | 2,048 (format limit 4,096) |
+| sum of pass target pixels per packet | 4,194,304 |
+
+Backends cache at most 4 pass targets and destroy the least recently used
+one, so a stream of packets with changing resolutions cannot grow GPU memory
+without bound. 2D targets have no depth buffer.
+
+## Writer guarantees
+
+The Rust writer refuses (`WriteError::Invalid`) any value the reader would
+reject: non-finite floats, zero or oversized resolutions, half-zero display
+aspects, zoom ≤ 0, unknown flags or blend modes, non-zero `target` or
+`viewport`, `mesh_id` 0, `affine` outside `[0, 1]`, `color_bits` > 8, unknown
+dither modes, negative snap and more than 64 passes. Resource IDs, atlas
+bounds and renderer budgets are checked only by the renderer, because the
+writer cannot know them.
+
 ## Resource channel (1.0, in-process API)
 
 Resources are created through `Renderer.createAtlas / createTexture /
@@ -212,8 +244,10 @@ createMesh` and destroyed through the matching `destroy*` calls. Rules:
   is reset.
 - Images are RGBA8 with row 0 at the top, at most 4096×4096; mesh indices are
   range-checked at creation.
-- Uploads are synchronous from the caller's point of view; failures throw
-  before any packet can reference the resource.
+- Uploads are synchronous from the caller's point of view. An ID is only
+  registered after its upload succeeded, so a failed upload leaves no ID
+  behind and no packet can reference it.
+- `Renderer.resetSession()` frees every GPU object and forgets all IDs.
 - A packet that references a missing resource is rejected as a whole.
 
 A serialised resource-update stream (for the isolated runtime in Phase 3) is
@@ -240,7 +274,10 @@ not specified yet; see `docs/backlog.md`.
 | `scene-3d.bin` | one 3D pass, one draw |
 | `hybrid.bin` | 3D pass followed by a 2D pass |
 
-The Rust tests fail if the writer's output drifts from these files; the
-TypeScript tests decode them and assert the same field values, and also check
-rejection of truncated, corrupted, misaligned, overlapping and out-of-range
-packets.
+The Rust tests fail if the writer's output drifts from these files. The
+TypeScript reference encoder (`protocol/src/encode.ts`, tests and tools only)
+must reproduce them byte for byte from the same inputs, and the reader must
+decode them back to those inputs. The TypeScript tests also exercise every
+rejection rule with a dedicated mutation of `hybrid.bin` (47 cases), plus
+truncation with a patched `total_length`, unaligned buffers and random
+corruption.

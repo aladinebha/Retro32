@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { dumpPacket } from './dump.ts';
+import { encodePacket, IDENTITY, type PacketInput, type PassInput, rgba } from './encode.ts';
 import {
+  type Draw3D,
   newDraw3D,
   newSprite2D,
   PassKind,
@@ -10,31 +12,100 @@ import {
   readScene3DHeader,
   readSprite,
   readSprites2DHeader,
+  type Scene3DHeader,
+  type Sprite2D,
   SpriteFlags,
+  type Sprites2DHeader,
+  type ValidateOptions,
   validatePacket,
 } from './frame-packet.ts';
 
 /** Loads a shared vector into a fresh, 4-byte aligned buffer. */
-function vector(name: string): Uint8Array {
+function vector(name: string): Uint8Array<ArrayBuffer> {
   const file = readFileSync(new URL(`../test-vectors/${name}.bin`, import.meta.url));
   const out = new Uint8Array(new ArrayBuffer(file.byteLength));
   out.set(file);
   return out;
 }
 
-function mustValidate(bytes: Uint8Array) {
-  const r = validatePacket(bytes);
+function mustValidate(bytes: Uint8Array, opts?: ValidateOptions) {
+  const r = validatePacket(bytes, opts);
   if (!r.ok) assert.fail(r.error);
   return r.packet;
 }
 
-function expectReject(bytes: Uint8Array, pattern: RegExp) {
-  const r = validatePacket(bytes);
-  assert.equal(r.ok, false, 'packet should be rejected');
+function expectReject(bytes: Uint8Array, pattern: RegExp, opts?: ValidateOptions) {
+  const r = validatePacket(bytes, opts);
+  assert.equal(r.ok, false, `packet should be rejected (${pattern})`);
   if (!r.ok) assert.match(r.error, pattern);
 }
 
-const rgba = (r: number, g: number, b: number, a: number) => (r | (g << 8) | (b << 16) | (a << 24)) >>> 0;
+// ---------------------------------------------------------------------------
+// The same inputs as core/crates/frame-packet/src/tests.rs.
+
+const spritesHeader: Omit<Sprites2DHeader, 'count'> = {
+  virtualWidth: 320,
+  virtualHeight: 224,
+  displayAspect: [4, 3],
+  cameraX: 160,
+  cameraY: 112,
+  zoom: 1,
+  rotation: 0,
+  flags: 1,
+};
+const sprite = (over: Partial<Sprite2D>): Sprite2D => ({ ...newSprite2D(), ...over });
+const spriteA = sprite({ atlasId: 7, srcW: 16, srcH: 16, x: 10.5, y: 20.25, pivotX: 8, pivotY: 16, layer: 1, order: 2, tint: rgba(255, 255, 255, 255) });
+const spriteB = sprite({
+  atlasId: 7,
+  srcX: 16,
+  srcW: 16,
+  srcH: 16,
+  x: -4,
+  y: 300,
+  scaleX: 2,
+  scaleY: -1,
+  rotation: 0.5,
+  tint: rgba(255, 128, 0, 200),
+  flags: SpriteFlags.FlipX | (SpriteFlags.BlendAdditive << SpriteFlags.BlendShift),
+});
+const model = IDENTITY();
+model.set([1, 2, -3], 12);
+const sceneHeader: Omit<Scene3DHeader, 'count'> = {
+  view: IDENTITY(),
+  projection: IDENTITY(),
+  internalWidth: 320,
+  internalHeight: 240,
+  displayAspect: [4, 3],
+  fogColor: rgba(40, 30, 60, 255),
+  fogNear: 4,
+  fogFar: 20,
+  ambient: rgba(64, 64, 64, 255),
+  lightDir: [0, -1, 0],
+  lightColor: rgba(255, 240, 220, 255),
+  snapPrecision: 1,
+  affine: 0.75,
+  colorBits: 5,
+  dither: 1,
+  ditherStrength: 1,
+  flags: 3,
+};
+const draw: Draw3D = { meshId: 3, textureId: 9, model, tint: rgba(255, 255, 255, 255), flags: 0 };
+const spritesPass = (records: Sprite2D[] = [spriteA, spriteB], clear = true, header = spritesHeader): PassInput => ({
+  desc: clear ? { kind: PassKind.Sprites2D, flags: 1, clearRgba: rgba(0, 0, 0, 255) } : { kind: PassKind.Sprites2D },
+  sprites: { header, records },
+});
+const scenePass = (draws: Draw3D[] = [draw], header = sceneHeader): PassInput => ({
+  desc: { kind: PassKind.Scene3D, flags: 3, clearRgba: rgba(40, 30, 60, 255) },
+  scene: { header, draws },
+});
+const packet = (passes: PassInput[], over: Partial<PacketInput> = {}) => encodePacket({ frame: 42, resourceGeneration: 1, passes, ...over });
+
+test('TypeScript encoder reproduces the Rust vectors byte for byte', () => {
+  assert.deepEqual(encodePacket({ frame: 0, resourceGeneration: 1, passes: [] }), vector('empty'));
+  assert.deepEqual(packet([spritesPass()]), vector('sprites-2d'));
+  assert.deepEqual(packet([scenePass()]), vector('scene-3d'));
+  assert.deepEqual(packet([scenePass(), spritesPass(undefined, false)]), vector('hybrid'));
+});
 
 test('empty vector', () => {
   const p = mustValidate(vector('empty'));
@@ -52,20 +123,9 @@ test('sprites-2d vector decodes to the Rust inputs', () => {
   assert.equal(pass.kind, PassKind.Sprites2D);
   assert.equal(pass.clearRgba >>> 0, rgba(0, 0, 0, 255));
   const h = readSprites2DHeader(p, pass);
-  assert.deepEqual([h.virtualWidth, h.virtualHeight, h.displayAspect, h.cameraX, h.cameraY, h.zoom, h.count, h.flags], [320, 224, [4, 3], 160, 112, 1, 2, 1]);
-  const s = readSprite(p, pass, 0, newSprite2D());
-  assert.deepEqual(
-    [s.atlasId, s.srcX, s.srcY, s.srcW, s.srcH, s.x, s.y, s.pivotX, s.pivotY, s.layer, s.order, s.flags],
-    [7, 0, 0, 16, 16, 10.5, 20.25, 8, 16, 1, 2, 0],
-  );
-  readSprite(p, pass, 1, s);
-  assert.equal(s.srcX, 16);
-  assert.equal(s.scaleX, 2);
-  assert.equal(s.scaleY, -1);
-  assert.equal(s.rotation, 0.5);
-  assert.equal(s.tint >>> 0, rgba(255, 128, 0, 200));
-  assert.equal(s.flags & SpriteFlags.FlipX, SpriteFlags.FlipX);
-  assert.equal((s.flags & SpriteFlags.BlendMask) >>> SpriteFlags.BlendShift, SpriteFlags.BlendAdditive);
+  assert.deepEqual({ ...h }, { ...spritesHeader, count: 2 });
+  assert.deepEqual(readSprite(p, pass, 0, newSprite2D()), spriteA);
+  assert.deepEqual(readSprite(p, pass, 1, newSprite2D()), spriteB);
 });
 
 test('scene-3d vector decodes to the Rust inputs', () => {
@@ -73,17 +133,8 @@ test('scene-3d vector decodes to the Rust inputs', () => {
   const pass = p.passes[0]!;
   assert.equal(pass.kind, PassKind.Scene3D);
   assert.equal(pass.flags, 3);
-  const h = readScene3DHeader(p, pass);
-  assert.deepEqual(
-    [h.internalWidth, h.internalHeight, h.fogNear, h.fogFar, h.snapPrecision, h.affine, h.colorBits, h.dither, h.count, h.flags],
-    [320, 240, 4, 20, 1, 0.75, 5, 1, 1, 3],
-  );
-  assert.deepEqual(h.lightDir, [0, -1, 0]);
-  assert.equal(h.fogColor >>> 0, rgba(40, 30, 60, 255));
-  const d = readDraw3D(p, pass, 0, newDraw3D());
-  assert.equal(d.meshId, 3);
-  assert.equal(d.textureId, 9);
-  assert.deepEqual(Array.from(d.model.slice(12)), [1, 2, -3, 1]);
+  assert.deepEqual(readScene3DHeader(p, pass), { ...sceneHeader, count: 1 });
+  assert.deepEqual(readDraw3D(p, pass, 0, newDraw3D()), draw);
 });
 
 test('hybrid vector keeps pass order', () => {
@@ -94,98 +145,157 @@ test('hybrid vector keeps pass order', () => {
   );
 });
 
-test('resource references are checked when a resolver is given', () => {
-  const r = validatePacket(vector('hybrid'), { hasResource: (kind, id) => !(kind === 'texture' && id === 9) });
-  assert.equal(r.ok, false);
-  if (!r.ok) assert.match(r.error, /missing texture 9/);
+test('newer minor versions are accepted', () => {
+  const b = vector('hybrid');
+  new DataView(b.buffer).setUint16(6, 3, true);
+  assert.equal(mustValidate(b).versionMinor, 3);
+});
+
+test('resource references and atlas bounds are checked when resolvers are given', () => {
+  expectReject(vector('hybrid'), /missing texture 9/, { hasResource: (kind, id) => !(kind === 'texture' && id === 9) });
+  expectReject(vector('hybrid'), /missing mesh 3/, { hasResource: (kind) => kind !== 'mesh' });
+  expectReject(vector('hybrid'), /missing atlas 7/, { hasResource: (kind) => kind !== 'atlas' });
   assert.equal(validatePacket(vector('hybrid'), { hasResource: () => true }).ok, true);
+  assert.equal(validatePacket(vector('sprites-2d'), { atlasSize: () => ({ width: 32, height: 16 }) }).ok, true);
+  expectReject(vector('sprites-2d'), /source rect exceeds atlas 7 \(31x16\)/, { atlasSize: () => ({ width: 31, height: 16 }) });
+  expectReject(vector('sprites-2d'), /source rect exceeds atlas/, { atlasSize: () => ({ width: 32, height: 15 }) });
 });
 
-test('rejects malformed packets', () => {
-  const base = () => vector('hybrid');
-  const dv = (b: Uint8Array) => new DataView(b.buffer);
+test('budgets reject oversized packets before any work', () => {
+  const many = Array.from({ length: 20 }, () => spritesPass([], false));
+  expectReject(packet(many), /exceeds the budget of 16/);
+  assert.equal(validatePacket(packet(many), { limits: { maxPasses: 20, maxTargetPixelsPerPacket: 2e6 } }).ok, true);
+  expectReject(packet([spritesPass()]), /2 sprites exceed the budget of 1/, { limits: { maxSpritesPerPass: 1 } });
+  expectReject(packet([scenePass([draw, draw])]), /2 draws exceed the budget of 1/, { limits: { maxDrawsPerPass: 1 } });
+  expectReject(packet([scenePass([draw], { ...sceneHeader, internalWidth: 3000, internalHeight: 100 })]), /exceeds the budget of 2048/);
+  const big = { ...sceneHeader, internalWidth: 2048, internalHeight: 2048 };
+  expectReject(packet([scenePass([draw], big), scenePass([draw], big)]), /pixels per packet/);
+  expectReject(packet([spritesPass()]), /208-byte budget|exceeds the 100-byte budget/, { limits: { maxPacketBytes: 100 } });
+});
 
+/** Byte offsets inside the hybrid vector. */
+const H = (() => {
+  const b = vector('hybrid');
+  const v = new DataView(b.buffer);
+  return { scene: v.getUint32(32 + 24, true), sprites: v.getUint32(64 + 24, true), length: b.length };
+})();
+
+type Mutation = [name: string, mutate: (v: DataView, b: Uint8Array) => Uint8Array | undefined, expected: RegExp];
+
+const mutations: Mutation[] = [
+  ['bad magic', (v) => void v.setUint32(0, 0x12345678, true), /bad magic/],
+  ['unsupported major', (v) => void v.setUint16(4, 2, true), /major version/],
+  ['packet flags', (v) => void v.setUint32(12, 1, true), /packet flags/],
+  ['total_length mismatch', (v) => void v.setUint32(24, H.length + 4, true), /total_length/],
+  ['header_size', (v) => void v.setUint16(28, 36, true), /header_size/],
+  ['pass_desc_size', (v) => void v.setUint16(30, 40, true), /pass_desc_size/],
+  ['pass_count above the format limit', (v) => void v.setUint32(16, 1000, true), /pass_count 1000 exceeds 64/],
+  ['pass table beyond the packet', (v) => void v.setUint32(16, 16, true), /pass table exceeds packet/],
+  ['unknown pass kind', (v) => void v.setUint16(32, 99, true), /unknown kind 99/],
+  ['unknown pass flags', (v) => void v.setUint16(32 + 2, 4, true), /unknown flags/],
+  ['non-zero target', (v) => void v.setUint32(32 + 4, 1, true), /target 1 is reserved/],
+  ['non-zero viewport', (v) => void v.setUint16(32 + 12, 5, true), /viewport/],
+  ['non-zero pass reserved', (v) => void v.setUint32(32 + 20, 1, true), /reserved field/],
+  ['misaligned payload offset', (v) => void v.setUint32(32 + 24, H.scene + 2, true), /aligned/],
+  ['payload offset into the table', (v) => void v.setUint32(32 + 24, 32, true), /overlaps the table/],
+  ['payload offset far past the end', (v) => void v.setUint32(32 + 24, 0xfffffff0, true), /gap|exceeds packet/],
+  ['payload length overflowing offset + length', (v) => void v.setUint32(32 + 28, 0xfffffffc, true), /exceeds packet/],
+  ['gap between payloads', (v) => void v.setUint32(64 + 24, H.sprites + 4, true), /gap of 4 bytes|exceeds packet/],
+  ['overlapping payloads', (v) => void v.setUint32(64 + 24, H.sprites - 8, true), /overlaps/],
+  [
+    'trailing bytes',
+    (_v, b) => {
+      const out = new Uint8Array(new ArrayBuffer(b.length + 8));
+      out.set(b);
+      new DataView(out.buffer).setUint32(24, out.length, true);
+      return out;
+    },
+    /trailing bytes/,
+  ],
+  ['sprites payload too short', (v) => void v.setUint32(64 + 28, 16, true), /payload too short|trailing/],
+  ['zero virtual width', (v) => void v.setUint16(H.sprites, 0, true), /virtual resolution 0x224/],
+  ['half-zero display aspect', (v) => void v.setUint16(H.sprites + 6, 0, true), /display aspect 4:0/],
+  ['NaN camera', (v) => void v.setFloat32(H.sprites + 8, Number.NaN, true), /camera is not finite/],
+  ['zero zoom', (v) => void v.setFloat32(H.sprites + 16, 0, true), /zoom must be > 0/],
+  ['unknown sprites flags', (v) => void v.setUint32(H.sprites + 28, 2, true), /unknown flags/],
+  ['sprite_count mismatch', (v) => void v.setUint32(H.sprites + 24, 3, true), /sprite_count 3/],
+  ['NaN sprite position', (v) => void v.setFloat32(H.sprites + 32 + 12, Number.NaN, true), /not finite/],
+  ['infinite sprite pivot', (v) => void v.setFloat32(H.sprites + 32 + 36, Number.POSITIVE_INFINITY, true), /not finite/],
+  ['unknown sprite flags', (v) => void v.setUint32(H.sprites + 32 + 48, 1 << 9, true), /sprite 0 unknown flags/],
+  ['unknown blend mode', (v) => void v.setUint32(H.sprites + 32 + 48, 2 << 4, true), /blend mode 2/],
+  ['reserved effect id', (v) => void v.setUint16(H.sprites + 32 + 52, 1, true), /effect ids are reserved/],
+  ['sprite reserved field', (v) => void v.setUint16(H.sprites + 32 + 54, 1, true), /sprite 0 reserved/],
+  ['NaN view matrix', (v) => void v.setFloat32(H.scene + 4, Number.NaN, true), /matrix is not finite/],
+  ['zero internal height', (v) => void v.setUint16(H.scene + 130, 0, true), /internal resolution 320x0/],
+  ['scene display aspect', (v) => void v.setUint16(H.scene + 132, 0, true), /display aspect 0:3/],
+  ['NaN fog', (v) => void v.setFloat32(H.scene + 140, Number.NaN, true), /field @140 is not finite/],
+  ['negative snap', (v) => void v.setFloat32(H.scene + 168, -1, true), /snap precision/],
+  ['affine above 1', (v) => void v.setFloat32(H.scene + 172, 1.5, true), /affine/],
+  ['colour bits above 8', (v) => void v.setUint8(H.scene + 176, 9), /color_bits/],
+  ['unknown dither mode', (v) => void v.setUint8(H.scene + 177, 2), /dither mode/],
+  ['scene reserved field', (v) => void v.setUint16(H.scene + 178, 1, true), /reserved field/],
+  ['unknown scene flags', (v) => void v.setUint32(H.scene + 188, 4, true), /unknown flags/],
+  ['draw_count mismatch', (v) => void v.setUint32(H.scene + 184, 2, true), /draw_count 2/],
+  ['mesh id 0', (v) => void v.setUint32(H.scene + 192, 0, true), /mesh id 0/],
+  ['NaN model matrix', (v) => void v.setFloat32(H.scene + 192 + 8 + 20, Number.NaN, true), /model matrix/],
+  ['unknown draw flags', (v) => void v.setUint32(H.scene + 192 + 76, 4, true), /draw 0 unknown flags/],
+];
+
+for (const [name, mutate, expected] of mutations) {
+  test(`rejects: ${name}`, () => {
+    const b = vector('hybrid');
+    const out = mutate(new DataView(b.buffer), b) ?? b;
+    expectReject(out, expected);
+  });
+}
+
+test('rejects buffers that are short, unaligned or not a multiple of 4', () => {
   expectReject(new Uint8Array(16), /too short/);
-  let b = base();
-  b[0] = 0;
-  expectReject(b, /magic/);
-  b = base();
-  dv(b).setUint16(4, 2, true);
-  expectReject(b, /major version/);
-  b = base();
-  expectReject(b.slice(0, b.length - 4), /total_length/);
-  b = base();
-  dv(b).setUint32(16, 1000, true);
-  expectReject(b, /pass_count/);
-  b = base();
-  dv(b).setUint32(16, 30, true);
-  expectReject(b, /pass table exceeds|overlaps|exceeds/);
-  // Pass 0 payload offset pointing past the end.
-  b = base();
-  dv(b).setUint32(32 + 24, 0xfffffff0, true);
-  expectReject(b, /exceeds packet/);
-  // Misaligned offset.
-  b = base();
-  dv(b).setUint32(32 + 24, 98, true);
-  expectReject(b, /aligned/);
-  // Huge length overflowing offset + length.
-  b = base();
-  dv(b).setUint32(32 + 28, 0xfffffffc, true);
-  expectReject(b, /exceeds packet/);
-  // Unknown pass kind.
-  b = base();
-  dv(b).setUint16(32, 99, true);
-  expectReject(b, /unknown kind/);
-  // Non-zero viewport.
-  b = base();
-  dv(b).setUint16(32 + 12, 5, true);
-  expectReject(b, /viewport/);
-  // Sprite count that does not match the payload.
-  b = base();
-  const spritesPayload = dv(b).getUint32(32 + 32 + 24, true);
-  dv(b).setUint32(spritesPayload + 24, 3, true);
-  expectReject(b, /sprite_count/);
-  // NaN in a sprite position.
-  b = base();
-  dv(b).setFloat32(spritesPayload + 32 + 12, Number.NaN, true);
-  expectReject(b, /not finite/);
-  // Reserved effect id.
-  b = base();
-  dv(b).setUint16(spritesPayload + 32 + 52, 1, true);
-  expectReject(b, /effect/);
-  // 3D: colour bits out of range, affine out of range, zero internal size.
-  const scenePayload = dv(base()).getUint32(32 + 24, true);
-  b = base();
-  dv(b).setUint8(scenePayload + 176, 9);
-  expectReject(b, /color_bits/);
-  b = base();
-  dv(b).setFloat32(scenePayload + 172, 1.5, true);
-  expectReject(b, /affine/);
-  b = base();
-  dv(b).setUint16(scenePayload + 128, 0, true);
-  expectReject(b, /internal resolution/);
+  expectReject(vector('hybrid').subarray(0, 34), /not a multiple of 4/);
+  const shifted = new Uint8Array(new ArrayBuffer(H.length + 4), 4, H.length);
+  const raw = vector('hybrid');
+  shifted.set(raw);
+  assert.equal(validatePacket(shifted).ok, true, 'aligned non-zero byteOffset is fine');
+  const odd = new Uint8Array(new ArrayBuffer(H.length + 2), 2, H.length);
+  odd.set(raw);
+  expectReject(odd, /not 4-byte aligned/);
 });
 
-test('every single-byte truncation is rejected without throwing', () => {
+test('truncation with a patched total_length reaches the deeper checks', () => {
   const full = vector('hybrid');
-  for (let n = 0; n < full.length; n += 4) {
-    const r = validatePacket(full.slice(0, n));
+  const reasons = new Set<string>();
+  for (let n = 32; n < full.length; n += 4) {
+    const b = new Uint8Array(new ArrayBuffer(n));
+    b.set(full.subarray(0, n));
+    const v = new DataView(b.buffer);
+    v.setUint32(24, n, true);
+    // When the cut lands inside the last payload, shrink that payload too.
+    if (n > H.sprites) v.setUint32(64 + 28, n - H.sprites, true);
+    const r = validatePacket(b);
     assert.equal(r.ok, false, `truncated to ${n} bytes should be rejected`);
+    if (!r.ok) reasons.add(r.error.replace(/\d+/g, 'N'));
   }
+  // The truncation is caught by several different checks, not only total_length.
+  assert.ok(reasons.size >= 3, [...reasons].join(' | '));
 });
 
-test('random byte corruption never throws', () => {
+test('random corruption never throws', () => {
   const full = vector('hybrid');
   let seed = 12345;
   const rand = () => {
     seed = (seed * 1103515245 + 12345) >>> 0;
     return seed;
   };
-  for (let i = 0; i < 2000; i++) {
+  let rejected = 0;
+  for (let i = 0; i < 5000; i++) {
     const b = full.slice();
-    b[rand() % b.length] = rand() & 0xff;
-    validatePacket(b); // must return, not throw
+    const flips = 1 + (rand() % 4);
+    for (let k = 0; k < flips; k++) b[rand() % b.length] = rand() & 0xff;
+    if (!validatePacket(b).ok) rejected++;
   }
+  // The seed is fixed, so the count is exact: 4604 of 5000 are rejected. The
+  // others turned bytes into other legal values (positions, colours, matrix entries).
+  assert.ok(rejected >= 4500, `only ${rejected} of 5000 corrupted packets were rejected`);
 });
 
 test('dumper prints a readable summary', () => {
