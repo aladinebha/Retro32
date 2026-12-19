@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { INVALID_FIXTURE_REASONS } from './fixtures.ts';
 import { CHANNEL_TOLERANCE, compareImages, isFailureLog } from './golden.ts';
 import { validateProject } from './project-validate.ts';
 import { serve } from './serve.ts';
@@ -12,31 +13,22 @@ const root = new URL('../../', import.meta.url);
 const read = (p: string) => JSON.parse(readFileSync(new URL(p, root), 'utf8'));
 
 test('example projects are valid', () => {
-  for (const name of ['empty-2d', 'empty-3d', 'empty-hybrid']) {
-    assert.deepEqual(validateProject(read(`examples/${name}/project.json`)), [], name);
-  }
+  const names = readdirSync(new URL('examples/', root), { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => d.name);
+  assert.ok(names.includes('coin-run') && names.includes('gem-garden'), names.join(', '));
+  for (const name of names) assert.deepEqual(validateProject(read(`examples/${name}/project.json`)), [], name);
 });
 
 test('invalid fixtures are rejected with a specific reason', () => {
-  const expected: Record<string, RegExp> = {
-    'missing-render2d.json': /render2d/,
-    'duplicate-entity-id.json': /duplicated/,
-    'parent-cycle.json': /cycle/,
-    'unknown-start-scene.json': /entryScene/,
-    'missing-engine-version.json': /engineVersion/,
-    'bad-project-id.json': /\/id must match pattern/,
-    'both-transforms.json': /must NOT be valid/,
-    'unknown-component.json': /additional properties/,
-    'future-version.json': /constant/,
-    'missing-parent.json': /missing parent/,
-  };
   const files = readdirSync(new URL('tests/fixtures/invalid-projects/', root));
-  assert.deepEqual(files.sort(), Object.keys(expected).sort());
+  assert.deepEqual(files.sort(), Object.keys(INVALID_FIXTURE_REASONS).sort());
   for (const f of files) {
     const errors = validateProject(read(`tests/fixtures/invalid-projects/${f}`));
+    const reason = INVALID_FIXTURE_REASONS[f]!;
     assert.ok(
-      errors.some((e) => expected[f]!.test(e)),
-      `${f}: ${errors.join('; ')}`,
+      errors.some((e) => e.includes(reason)),
+      `${f}: expected "${reason}", got ${errors.join('; ')}`,
     );
   }
 });
