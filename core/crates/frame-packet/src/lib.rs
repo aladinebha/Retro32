@@ -1,0 +1,371 @@
+//! retro32 frame packet, format version 1.0.
+//!
+//! The authoritative description lives in `protocol/frame-packet.md`. This
+//! crate only *writes* packets; the TypeScript renderer reads and validates
+//! them. Every multi-byte value is little-endian and every section starts on a
+//! 4-byte boundary.
+#![no_std]
+
+extern crate alloc;
+
+use alloc::vec::Vec;
+
+/// `"R32F"` read as a little-endian `u32`.
+pub const MAGIC: u32 = u32::from_le_bytes(*b"R32F");
+pub const VERSION_MAJOR: u16 = 1;
+pub const VERSION_MINOR: u16 = 0;
+
+pub const HEADER_SIZE: usize = 32;
+pub const PASS_DESC_SIZE: usize = 32;
+
+pub const SPRITES_2D_HEADER_SIZE: usize = 32;
+pub const SPRITE_RECORD_SIZE: usize = 56;
+pub const SCENE_3D_HEADER_SIZE: usize = 192;
+pub const DRAW_3D_RECORD_SIZE: usize = 80;
+
+/// Render pass kinds. Values are part of the wire format.
+#[repr(u16)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PassKind {
+    Sprites2D = 1,
+    Tilemap2D = 2,
+    Effects2D = 3,
+    Scene3D = 16,
+    UiOverlay = 32,
+    Debug = 48,
+}
+
+pub mod pass_flags {
+    pub const CLEAR_COLOR: u16 = 1 << 0;
+    pub const CLEAR_DEPTH: u16 = 1 << 1;
+}
+
+pub mod sprites_flags {
+    /// Snap sprite anchors to whole virtual pixels.
+    pub const PIXEL_SNAP: u32 = 1 << 0;
+}
+
+pub mod sprite_flags {
+    pub const FLIP_X: u32 = 1 << 0;
+    pub const FLIP_Y: u32 = 1 << 1;
+    pub const BLEND_SHIFT: u32 = 4;
+    pub const BLEND_MASK: u32 = 0xF << BLEND_SHIFT;
+    pub const BLEND_ALPHA: u32 = 0;
+    pub const BLEND_ADDITIVE: u32 = 1 << BLEND_SHIFT;
+}
+
+pub mod scene3d_flags {
+    pub const FOG: u32 = 1 << 0;
+    pub const LIGHTING: u32 = 1 << 1;
+}
+
+pub mod draw3d_flags {
+    pub const UNLIT: u32 = 1 << 0;
+    pub const DOUBLE_SIDED: u32 = 1 << 1;
+}
+
+/// Packs an RGBA colour so that bytes in memory are `r, g, b, a`.
+pub const fn rgba(r: u8, g: u8, b: u8, a: u8) -> u32 {
+    u32::from_le_bytes([r, g, b, a])
+}
+
+/// Column-major 4x4 matrix.
+pub type Mat4 = [f32; 16];
+
+pub const IDENTITY: Mat4 = [
+    1.0, 0.0, 0.0, 0.0, //
+    0.0, 1.0, 0.0, 0.0, //
+    0.0, 0.0, 1.0, 0.0, //
+    0.0, 0.0, 0.0, 1.0,
+];
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PassDesc {
+    pub kind: PassKind,
+    pub flags: u16,
+    /// 0 = composite onto the main output. Other targets are reserved.
+    pub target: u32,
+    /// Must be all zero in format 1.0 (full output). Reserved for split views.
+    pub viewport: [u16; 4],
+    pub clear_rgba: u32,
+}
+
+impl PassDesc {
+    pub const fn new(kind: PassKind) -> Self {
+        Self {
+            kind,
+            flags: 0,
+            target: 0,
+            viewport: [0; 4],
+            clear_rgba: 0,
+        }
+    }
+    pub const fn clear(mut self, rgba: u32) -> Self {
+        self.flags |= pass_flags::CLEAR_COLOR;
+        self.clear_rgba = rgba;
+        self
+    }
+    pub const fn clear_depth(mut self) -> Self {
+        self.flags |= pass_flags::CLEAR_DEPTH;
+        self
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sprites2DHeader {
+    pub virtual_width: u16,
+    pub virtual_height: u16,
+    /// Display aspect ratio as `num:den`; `0:0` means square pixels.
+    pub display_aspect: [u16; 2],
+    /// World position shown at the centre of the view.
+    pub camera: [f32; 2],
+    pub zoom: f32,
+    pub rotation: f32,
+    pub flags: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sprite2D {
+    pub atlas_id: u32,
+    /// Source rectangle in atlas pixels: x, y, w, h.
+    pub src: [u16; 4],
+    pub position: [f32; 2],
+    pub scale: [f32; 2],
+    pub rotation: f32,
+    /// Pivot in source pixels, relative to the source rectangle's top-left.
+    pub pivot: [f32; 2],
+    pub tint: u32,
+    pub layer: u16,
+    pub order: u16,
+    pub flags: u32,
+}
+
+impl Sprite2D {
+    pub const fn new(atlas_id: u32, src: [u16; 4], position: [f32; 2]) -> Self {
+        Self {
+            atlas_id,
+            src,
+            position,
+            scale: [1.0, 1.0],
+            rotation: 0.0,
+            pivot: [0.0, 0.0],
+            tint: rgba(255, 255, 255, 255),
+            layer: 0,
+            order: 0,
+            flags: 0,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Scene3DHeader {
+    pub view: Mat4,
+    pub projection: Mat4,
+    pub internal_width: u16,
+    pub internal_height: u16,
+    pub display_aspect: [u16; 2],
+    pub fog_color: u32,
+    pub fog_near: f32,
+    pub fog_far: f32,
+    pub ambient: u32,
+    /// Direction the light travels, in world space.
+    pub light_dir: [f32; 3],
+    pub light_color: u32,
+    /// Vertex snap grid in internal-target pixels; 0 disables snapping.
+    pub snap_precision: f32,
+    /// 0 = perspective-correct texturing, 1 = fully affine.
+    pub affine: f32,
+    /// Bits per colour channel after quantization; 0 disables quantization.
+    pub color_bits: u8,
+    /// 0 = none, 1 = 4x4 ordered (Bayer).
+    pub dither: u8,
+    pub dither_strength: f32,
+    pub flags: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Draw3D {
+    pub mesh_id: u32,
+    /// 0 = untextured (white).
+    pub texture_id: u32,
+    pub model: Mat4,
+    pub tint: u32,
+    pub flags: u32,
+}
+
+/// Reusable packet writer. Call [`PacketWriter::begin`], add passes, then
+/// [`PacketWriter::finish`]. Internal buffers are reused across frames.
+#[derive(Default)]
+pub struct PacketWriter {
+    passes: Vec<(PassDesc, usize, usize)>,
+    payload: Vec<u8>,
+    out: Vec<u8>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WriteError {
+    /// The packet would exceed `u32::MAX` bytes or a count would overflow.
+    TooLarge,
+}
+
+fn put_u16(buf: &mut Vec<u8>, v: u16) {
+    buf.extend_from_slice(&v.to_le_bytes());
+}
+fn put_u32(buf: &mut Vec<u8>, v: u32) {
+    buf.extend_from_slice(&v.to_le_bytes());
+}
+fn put_f32(buf: &mut Vec<u8>, v: f32) {
+    buf.extend_from_slice(&v.to_le_bytes());
+}
+fn put_mat4(buf: &mut Vec<u8>, m: &Mat4) {
+    for v in m {
+        put_f32(buf, *v);
+    }
+}
+
+impl PacketWriter {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn begin(&mut self) {
+        self.passes.clear();
+        self.payload.clear();
+    }
+
+    fn push_pass(&mut self, desc: PassDesc, start: usize) {
+        let len = self.payload.len() - start;
+        self.passes.push((desc, start, len));
+    }
+
+    pub fn sprites_2d(
+        &mut self,
+        desc: PassDesc,
+        header: &Sprites2DHeader,
+        sprites: &[Sprite2D],
+    ) -> Result<(), WriteError> {
+        let count = u32::try_from(sprites.len()).map_err(|_| WriteError::TooLarge)?;
+        let start = self.payload.len();
+        let b = &mut self.payload;
+        b.reserve(SPRITES_2D_HEADER_SIZE + sprites.len() * SPRITE_RECORD_SIZE);
+        put_u16(b, header.virtual_width);
+        put_u16(b, header.virtual_height);
+        put_u16(b, header.display_aspect[0]);
+        put_u16(b, header.display_aspect[1]);
+        put_f32(b, header.camera[0]);
+        put_f32(b, header.camera[1]);
+        put_f32(b, header.zoom);
+        put_f32(b, header.rotation);
+        put_u32(b, count);
+        put_u32(b, header.flags);
+        for s in sprites {
+            put_u32(b, s.atlas_id);
+            for v in s.src {
+                put_u16(b, v);
+            }
+            put_f32(b, s.position[0]);
+            put_f32(b, s.position[1]);
+            put_f32(b, s.scale[0]);
+            put_f32(b, s.scale[1]);
+            put_f32(b, s.rotation);
+            put_f32(b, s.pivot[0]);
+            put_f32(b, s.pivot[1]);
+            put_u32(b, s.tint);
+            put_u16(b, s.layer);
+            put_u16(b, s.order);
+            put_u32(b, s.flags);
+            put_u16(b, 0); // effect id: none (the only value allowed in 1.0)
+            put_u16(b, 0); // reserved
+        }
+        self.push_pass(desc, start);
+        Ok(())
+    }
+
+    pub fn scene_3d(
+        &mut self,
+        desc: PassDesc,
+        header: &Scene3DHeader,
+        draws: &[Draw3D],
+    ) -> Result<(), WriteError> {
+        let count = u32::try_from(draws.len()).map_err(|_| WriteError::TooLarge)?;
+        let start = self.payload.len();
+        let b = &mut self.payload;
+        b.reserve(SCENE_3D_HEADER_SIZE + draws.len() * DRAW_3D_RECORD_SIZE);
+        put_mat4(b, &header.view);
+        put_mat4(b, &header.projection);
+        put_u16(b, header.internal_width);
+        put_u16(b, header.internal_height);
+        put_u16(b, header.display_aspect[0]);
+        put_u16(b, header.display_aspect[1]);
+        put_u32(b, header.fog_color);
+        put_f32(b, header.fog_near);
+        put_f32(b, header.fog_far);
+        put_u32(b, header.ambient);
+        for v in header.light_dir {
+            put_f32(b, v);
+        }
+        put_u32(b, header.light_color);
+        put_f32(b, header.snap_precision);
+        put_f32(b, header.affine);
+        b.extend_from_slice(&[header.color_bits, header.dither, 0, 0]);
+        put_f32(b, header.dither_strength);
+        put_u32(b, count);
+        put_u32(b, header.flags);
+        for d in draws {
+            put_u32(b, d.mesh_id);
+            put_u32(b, d.texture_id);
+            put_mat4(b, &d.model);
+            put_u32(b, d.tint);
+            put_u32(b, d.flags);
+        }
+        self.push_pass(desc, start);
+        Ok(())
+    }
+
+    /// Assembles the packet. The returned slice stays valid until the next
+    /// call that mutates the writer.
+    pub fn finish(
+        &mut self,
+        frame: u32,
+        flags: u32,
+        resource_generation: u32,
+    ) -> Result<&[u8], WriteError> {
+        let pass_count = u32::try_from(self.passes.len()).map_err(|_| WriteError::TooLarge)?;
+        let table = HEADER_SIZE + self.passes.len() * PASS_DESC_SIZE;
+        let total = table + self.payload.len();
+        let total32 = u32::try_from(total).map_err(|_| WriteError::TooLarge)?;
+        let o = &mut self.out;
+        o.clear();
+        o.reserve(total);
+        put_u32(o, MAGIC);
+        put_u16(o, VERSION_MAJOR);
+        put_u16(o, VERSION_MINOR);
+        put_u32(o, frame);
+        put_u32(o, flags);
+        put_u32(o, pass_count);
+        put_u32(o, resource_generation);
+        put_u32(o, total32);
+        put_u16(o, HEADER_SIZE as u16);
+        put_u16(o, PASS_DESC_SIZE as u16);
+        for (desc, start, len) in &self.passes {
+            // Payload sections are multiples of 4 bytes, so offsets stay aligned.
+            let offset = u32::try_from(table + start).map_err(|_| WriteError::TooLarge)?;
+            let len = u32::try_from(*len).map_err(|_| WriteError::TooLarge)?;
+            put_u16(o, desc.kind as u16);
+            put_u16(o, desc.flags);
+            put_u32(o, desc.target);
+            for v in desc.viewport {
+                put_u16(o, v);
+            }
+            put_u32(o, desc.clear_rgba);
+            put_u32(o, 0); // reserved
+            put_u32(o, offset);
+            put_u32(o, len);
+        }
+        o.extend_from_slice(&self.payload);
+        Ok(&self.out)
+    }
+}
+
+#[cfg(test)]
+mod tests;

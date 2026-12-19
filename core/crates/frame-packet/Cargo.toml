@@ -1,0 +1,10 @@
+[package]
+name = "retro32-frame-packet"
+description = "Versioned frame-packet writer for the retro32 renderers (no_std + alloc)."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
