@@ -4,6 +4,8 @@
 //!
 //! File format (`tests/replays/*.json`):
 //! - `project`: repository-relative path of the project file;
+//! - `simulation`: `{ fixedStepHz, seed }` the replay was recorded with; the
+//!   project's `settings.simulation` must match, or the replay is refused;
 //! - `inputs`: run-length segments `{ steps, move?, look?, buttons? }`, where
 //!   `move`/`look` are axis values in [-127, 127] and `buttons` lists action
 //!   names held during the segment;
@@ -58,6 +60,20 @@ fn load(path: &Path) -> Replay {
     };
     let bytes = std::fs::read(root().join(&project)).unwrap();
     let p = project::load(&bytes).unwrap_or_else(|e| panic!("{project}: {e}"));
+    let Some(sim) = v.get("simulation") else {
+        panic!("{}: missing simulation settings", path.display())
+    };
+    let recorded = (
+        num(sim.get("fixedStepHz")) as u32,
+        num(sim.get("seed")) as u32,
+    );
+    let actual = (p.simulation.fixed_step_hz, p.simulation.seed);
+    assert_eq!(
+        recorded,
+        actual,
+        "{}: recorded with (fixedStepHz, seed) {recorded:?}, but {project} has {actual:?}",
+        path.display()
+    );
     let mut inputs = Vec::new();
     let Some(Value::Array(segs)) = v.get("inputs") else {
         panic!("missing inputs")
@@ -253,4 +269,29 @@ fn seed_changes_the_hash() {
     // Coins and clouds start their bobbing at seeded random times.
     assert_ne!(run_text(&text), run_text(&other));
     assert_eq!(run_text(&text), run_text(&text));
+}
+
+#[test]
+#[should_panic(expected = "recorded with (fixedStepHz, seed) (60, 1)")]
+fn replays_recorded_with_other_settings_are_refused() {
+    let original =
+        std::fs::read_to_string(root().join("tests/replays/coin-run-fall.json")).unwrap();
+    let start = original.find("\"simulation\"").unwrap();
+    let end = start + original[start..].find('}').unwrap() + 1;
+    let text = format!(
+        "{}\"simulation\": {{ \"fixedStepHz\": 60, \"seed\": 1 }}{}",
+        &original[..start],
+        &original[end..]
+    );
+    // Removes the temporary file even though `load` panics.
+    struct Temp(PathBuf);
+    impl Drop for Temp {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+    let temp =
+        Temp(std::env::temp_dir().join(format!("retro32-replay-{}.json", std::process::id())));
+    std::fs::write(&temp.0, text).unwrap();
+    let _ = load(&temp.0);
 }

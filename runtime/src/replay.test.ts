@@ -3,13 +3,14 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { buttonActions } from './input.ts';
 import type { ProjectFile } from './project.ts';
-import { expandInputs, HASH_EVERY, type ReplayFile, statusMismatches } from './replay.ts';
+import { expandInputs, HASH_EVERY, type ReplayFile, simulationMismatches, statusMismatches } from './replay.ts';
 
 const root = new URL('../../', import.meta.url);
 
 test('segments expand to one input per step with button bits by action name', () => {
   const replay: ReplayFile = {
     project: 'x',
+    simulation: { fixedStepHz: 60, seed: 1 },
     inputs: [
       { steps: 2, move: [127, 0] },
       { steps: 1, buttons: ['confirm', 'jump'] },
@@ -22,7 +23,10 @@ test('segments expand to one input per step with button bits by action name', ()
     { buttons: 0, move: [127, 0], look: [0, 0] },
     { buttons: 0b11, move: [0, 0], look: [0, 0] },
   ]);
-  assert.throws(() => expandInputs({ project: 'x', inputs: [{ steps: 1, buttons: ['fly'] }] }, ['jump']), /unknown action "fly"/);
+  assert.throws(
+    () => expandInputs({ project: 'x', simulation: { fixedStepHz: 60, seed: 1 }, inputs: [{ steps: 1, buttons: ['fly'] }] }, ['jump']),
+    /unknown action "fly"/,
+  );
 });
 
 test('status comparison: numbers within 1e-3, arrays element-wise, other values exactly', () => {
@@ -48,5 +52,19 @@ test('every replay file is well formed and hashes every 60 steps and at the end'
       f,
     );
     for (const h of replay.hashes ?? []) assert.match(h.hash, /^[0-9a-f]{16}$/, f);
+    assert.deepEqual(simulationMismatches(replay, project), [], f);
   }
+});
+
+test('replays name the simulation settings they were recorded with', () => {
+  const project = { settings: { simulation: { fixedStepHz: 60, seed: 7 } } } as ProjectFile;
+  const replay = (simulation: ReplayFile['simulation']): ReplayFile => ({ project: 'x', simulation, inputs: [] });
+  assert.deepEqual(simulationMismatches(replay({ fixedStepHz: 60, seed: 7 }), project), []);
+  assert.deepEqual(simulationMismatches(replay({ fixedStepHz: 30, seed: 8 }), project), [
+    'fixedStepHz: replay recorded 30, project has 60',
+    'seed: replay recorded 8, project has 7',
+  ]);
+  assert.deepEqual(simulationMismatches({ project: 'x', inputs: [] } as unknown as ReplayFile, project), [
+    'replay does not record its simulation settings (fixedStepHz, seed)',
+  ]);
 });

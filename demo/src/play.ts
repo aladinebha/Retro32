@@ -231,7 +231,7 @@ async function main(): Promise<void> {
       start(text);
       const captures: Record<number, Awaited<ReturnType<typeof capture>>> = {};
       if (captureSteps.includes(0)) captures[0] = await capture();
-      const result = await runReplay(core, replay, buttonActions(project?.settings.input), async (step) => {
+      const result = await runReplay(core, replay, parseProject(text), async (step) => {
         if (captureSteps.includes(step)) captures[step] = await capture();
       });
       return { ...result, captures, status: core.status() };

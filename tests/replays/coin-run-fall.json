@@ -1,6 +1,7 @@
 {
   "description": "Walks right into the first pit without jumping: the player falls, returns to the start and keeps the coin collected on the way.",
   "project": "examples/coin-run/project.json",
+  "simulation": { "fixedStepHz": 60, "seed": 20261219 },
   "inputs": [{ "steps": 230, "move": [127, 0] }, { "steps": 60 }],
   "checks": [
     { "step": 49, "status": { "collected": 1, "falls": 0 } },

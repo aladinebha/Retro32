@@ -1,6 +1,7 @@
 {
   "description": "Collects all six gems: two on the ground, one on top of a two-crate stack, one on the raised ledge reached from a crate, and two more on the ground; then confirms to restart.",
   "project": "examples/gem-garden/project.json",
+  "simulation": { "fixedStepHz": 60, "seed": 1999 },
   "inputs": [
     { "steps": 29, "move": [127, 127] },
     { "steps": 7, "move": [0, 127] },

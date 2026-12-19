@@ -158,9 +158,12 @@ Rules receive one list of events per step, in this order:
   out: definitions that steps do not change (animation clip lists, project
   settings, the asset table), values derived every step (animation offsets),
   diagnostics, and render-only data (scene environment, previous transforms,
-  the interpolation skip list).
-- Replays (`tests/replays/*.json`) hold per-step input, expected status
-  values and the expected hash every 60 steps. The same files are checked by
+  the interpolation skip list). A replay names its project file and records
+  the simulation settings (`fixedStepHz`, `seed`) it was recorded with; a
+  replay whose project no longer matches them is refused rather than
+  reported as a hash mismatch.
+- Replays (`tests/replays/*.json`) hold the simulation settings, per-step
+  input, expected status values and the expected hash every 60 steps. The same files are checked by
   the native Rust test, by `pnpm replay:wasm` (WASM in Node) and by
   `pnpm golden` (WASM in Chrome on both backends).
 - Phase 1 demo frames are still pure functions of the frame number.

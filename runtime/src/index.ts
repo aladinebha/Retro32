@@ -20,5 +20,5 @@ export {
 } from './input.ts';
 export { discMesh, faceNormal, gemMesh } from './meshes.ts';
 export { type AssetEntry, type InputSettings, type ProjectFile, parseProject } from './project.ts';
-export { expandInputs, HASH_EVERY, type ReplayFile, type ReplayResult, runReplay, statusMismatches } from './replay.ts';
+export { expandInputs, HASH_EVERY, type ReplayFile, type ReplayResult, runReplay, simulationMismatches, statusMismatches } from './replay.ts';
 export { attachTouchControls, type TouchControlsOptions } from './touch.ts';

@@ -6,7 +6,8 @@
  * match proves both builds simulate identically.
  */
 import type { GameCore } from './engine.ts';
-import type { StepInput } from './input.ts';
+import { buttonActions, type StepInput } from './input.ts';
+import type { ProjectFile } from './project.ts';
 
 export const HASH_EVERY = 60;
 
@@ -21,6 +22,8 @@ export interface ReplayFile {
   description?: string;
   /** Repository-relative path of the project file. */
   project: string;
+  /** Simulation settings the replay was recorded with; the project's must match. */
+  simulation: { fixedStepHz: number; seed: number };
   inputs: ReplaySegment[];
   checks?: { step: number; status: Record<string, unknown> }[];
   hashes?: { step: number; hash: string }[];
@@ -55,6 +58,17 @@ export function statusMismatches(expected: Record<string, unknown>, actual: Reco
     .map(([k, v]) => `${k}: expected ${JSON.stringify(v)}, got ${JSON.stringify(actual[k])}`);
 }
 
+/** Differences between the replay's recorded simulation settings and the project's. */
+export function simulationMismatches(replay: ReplayFile, project: ProjectFile): string[] {
+  const want = replay.simulation;
+  const have = project.settings.simulation;
+  if (!want) return ['replay does not record its simulation settings (fixedStepHz, seed)'];
+  const out: string[] = [];
+  if (want.fixedStepHz !== have.fixedStepHz) out.push(`fixedStepHz: replay recorded ${want.fixedStepHz}, project has ${have.fixedStepHz}`);
+  if (want.seed !== have.seed) out.push(`seed: replay recorded ${want.seed}, project has ${have.seed}`);
+  return out;
+}
+
 export interface ReplayResult {
   steps: number;
   /** State hash every `HASH_EVERY` steps and after the last step. */
@@ -64,16 +78,20 @@ export interface ReplayResult {
 }
 
 /**
- * Runs a replay on a core that has just loaded the replay's project.
- * `onStep(step)` runs after each step (for captures).
+ * Runs a replay on a core that has just loaded `project`, the replay's
+ * project. Refuses to run if the project's simulation settings differ from
+ * the recorded ones. `onStep(step)` runs after each step (for captures).
  */
 export async function runReplay(
   core: GameCore,
   replay: ReplayFile,
-  buttonNames: readonly string[],
+  project: ProjectFile,
   onStep?: (step: number) => void | Promise<void>,
 ): Promise<ReplayResult> {
-  const inputs = expandInputs(replay, buttonNames);
+  const settings = simulationMismatches(replay, project);
+  if (core.stepHz !== project.settings.simulation.fixedStepHz) settings.push(`the core steps at ${core.stepHz} Hz, not the project's rate`);
+  if (settings.length) return { steps: 0, hashes: [], failures: settings.map((m) => `not run: ${m}`) };
+  const inputs = expandInputs(replay, buttonActions(project.settings.input));
   const hashes: { step: number; hash: string }[] = [];
   const failures: string[] = [];
   for (let i = 0; i < inputs.length; i++) {

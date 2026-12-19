@@ -9,7 +9,7 @@
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { buttonActions, GameCore, parseProject, type ReplayFile, runReplay } from '@retro32/runtime';
+import { GameCore, parseProject, type ReplayFile, runReplay } from '@retro32/runtime';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -31,7 +31,7 @@ export async function runAll(): Promise<ReplayRow[]> {
     const replay = JSON.parse(readFileSync(dir + file, 'utf8')) as ReplayFile;
     const text = readFileSync(root + replay.project, 'utf8');
     core.load(text);
-    const r = await runReplay(core, replay, buttonActions(parseProject(text).settings.input));
+    const r = await runReplay(core, replay, parseProject(text));
     rows.push({ name: file.replace(/\.json$/, ''), steps: r.steps, hashes: r.hashes.length, finalHash: r.hashes.at(-1)?.hash ?? '', failures: r.failures });
   }
   return rows;

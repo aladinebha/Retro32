@@ -1,6 +1,7 @@
 {
   "description": "Runs right, collects all eight coins (two over pits, three on platforms), touches the flag, then confirms to restart the level.",
   "project": "examples/coin-run/project.json",
+  "simulation": { "fixedStepHz": 60, "seed": 20261219 },
   "inputs": [
     { "steps": 83, "move": [127, 0] },
     { "steps": 25, "move": [127, 0], "buttons": ["jump"] },
