@@ -1,4 +1,4 @@
-# Implemented architecture (Phase 3)
+# Implemented architecture (Phase 4)
 
 This describes what exists today. The target architecture is in
 `docs/MASTER_PROMPT.md`; differences are listed at the end.
@@ -21,6 +21,43 @@ same code). Everything that decides what a script can reach is in
 [ADR 0008](adr/0008-scripts-in-a-worker-on-an-isolated-origin.md). The messages
 are in [`../protocol/runtime-messages.md`](../protocol/runtime-messages.md). The
 renderer demo page (`index.html`) is unchanged and runs on one origin.
+
+## Commands, hosts and agents (Phase 4)
+
+Everything that changes or inspects a project is a command ([`commands.md`](commands.md)).
+The same command layer serves the future editor, the command line, tests and agents.
+
+```
+agent (MCP client)
+  │ stdio, JSON-RPC (MCP 2026-07-28 or the initialize eras)
+  ▼
+retro32 mcp ──── WebSocket, opened by this side with a pairing code ───►  relay  ◄─── WebSocket, opened by the host ───  retro32 host
+ tools = commands the session may call              passes messages, checks scopes,        keeps the project folder, shows the code
+ (or straight on a folder: retro32 mcp <folder>)    limits, expiry, audit; keeps no data    and the approvals, may hand out ≤ its --scopes
+                                                                                                │
+                                         commands/ (Dispatcher: scopes, revisions, confirmations, audit, rate limit)
+                                                                                                │
+                           ┌──────────────────────────────┬─────────────────────────────────────┴───────────────┐
+                    Document (revisions,         DiskStore (one folder,         RuntimeController ── runner ── sandbox: headless Chrome → runner page →
+                    operations with inverses,    atomic writes, change          snapshots, diffs,              Worker (lockdown, CSP) → WASM core + scripts
+                    undo/redo, history)          detection)                     replays, tests                 trusted: the same code in the Node process (opt-in)
+```
+
+| Part | Where | What it is |
+|---|---|---|
+| Command definitions | `commands/src/defs/`, generated to `protocol/commands/*.json` and `docs/commands.md` | 61 commands, each with scope, schemas, description for an agent and examples; no Node or browser API in the package |
+| Document and history | `commands/src/document.ts` | The project as JSON with a revision; changes are operations that carry their inverse; whole-project validation before a commit; undo, redo, a log |
+| Dispatcher | `commands/src/dispatcher.ts`, `confirmations.ts` | JSON-RPC 2.0, scopes, `ifRevision`, `dryRun`, batches, approvals, audit, rate limit |
+| Runtime layer | `commands/src/runtime.ts`, `runner.ts`, `conditions.ts`, `formats.ts` | One running game per host, stepped by commands; state views, snapshots, diffs, conditions, replay and test files |
+| Host | `tools/src/headless/host.ts`, `disk-store.ts`, `approvals.ts` | Wires the above to a folder, a runner and a person who approves; the CLI (`retro32 describe, call, check, test, serve, host, mcp, relay`) |
+| Runners | `tools/src/headless/sandbox-runner.ts`, `runner-server.ts`, `trusted-runner.ts`; `demo/runner.html`, `demo/src/runner.ts` | The sandbox runner serves a runner page to headless Chrome, which starts the same Worker as the play page; the core's `inspect` operation reads state between steps |
+| Relay | `relay/src/` | Wire protocol `retro32-relay/1`, pairing, sessions, scope table, limits, audit; clients that run in Node and in browsers |
+| MCP server | `relay/src/mcp/` | Tools from the catalog, two protocol eras, a stdio loop; `HostLink` is either the relay or an in-process dispatcher |
+
+Designs: [ADR 0009](adr/0009-one-command-layer-over-a-revisioned-project-document.md),
+[ADR 0010](adr/0010-sandboxed-headless-runner-in-chrome.md),
+[ADR 0011](adr/0011-relay-pairing-and-mcp-server.md). Use: [`headless.md`](headless.md). What each layer enforces and what it does not:
+[`security-model.md`](security-model.md).
 
 ## Data flow
 
@@ -261,5 +298,7 @@ Rules (and, in the same order, the script host) receive one list of events per s
 | Resource-update channel/queue | In-process API with stable, non-reused IDs; no serialised message format yet. |
 | Asset pipeline (PNG, glTF import) | Built-in procedural sources only. |
 | `renderer/renderer-2d/{passes,sprites,tilemaps,effects}` folders | Flat modules; tilemaps and effects not implemented. |
-| `editor/`, `relay/` | Not created; no placeholders (Phases 4–5). |
+| `relay/` | Built (Phase 4): relay server, host and agent clients, MCP server. No end-to-end encryption between host and agent (backlog). |
+| `editor/` | Not created; no placeholder (Phase 5). |
+| Command API, headless mode, MCP | Built (Phase 4): 61 commands, a headless host with a sandboxed runner, replays and test files, an MCP server through a relay or straight on a folder. Not built: `entity.duplicate`, file import, `project.export`, `runtime.reset`, `render.*` commands (see `backlog.md`). |
 | Golden tests on real GPUs | SwiftShader only (ADR 0003). |

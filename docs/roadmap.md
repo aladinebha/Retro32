@@ -10,8 +10,8 @@ written. Each phase still needs explicit human approval before it starts.
 | 0 — Foundations | workspaces, WASM build, lint/test, CI, size reporter, docs, schemas, examples, device test plan | implemented; checks run locally (`pnpm verify`, ADR 0004) |
 | 1 — Dual rendering proof | 2D and 3D vertical slices from validated frame packets on WebGPU and WebGL2 | implemented; reviewed and accepted 2026-12-19 |
 | 2 — Shared engine core | ECS, scene model, fixed-step simulation, PRNG and state hash, transforms, collision, input, animation clock, resource handles, packets from engine state | implemented 2026-12-19; the person approved continuing on 2026-12-20 ([report](reports/phase-2-report.md)) |
-| 3 — Runtime and scripting | isolated runtime origin, sandboxed iframe, script Worker, `retro32.d.ts` | implemented 2026-12-20; awaiting review ([report](reports/phase-3-report.md)) |
-| 4 — Command API, headless testing and MCP | typed command layer, deterministic stepping, assertions, MCP relay | not started |
+| 3 — Runtime and scripting | isolated runtime origin, sandboxed iframe, script Worker, `retro32.d.ts` | implemented 2026-12-20; the person asked to continue ([report](reports/phase-3-report.md)) |
+| 4 — Command API, headless testing and MCP | typed command layer, deterministic stepping, assertions, MCP relay | implemented 2026-12-20; awaiting review ([report](reports/phase-4-report.md)) |
 | 5 — Visual editor | PWA editor: scene editor, inspector, asset browser, playtest | not started |
 | 6 — Character and animation tools | sprite and 3D character tools, animation clips | not started |
 | 7 — Export and templates | static game export, templates | not started |

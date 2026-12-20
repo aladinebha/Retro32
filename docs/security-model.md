@@ -1,7 +1,9 @@
-# Security model (Phase 3)
+# Security model (Phases 3 and 4)
 
 How retro32 runs game scripts that it does not trust, what each layer
-enforces, and what it cannot. The design decision is
+enforces, and what it cannot. The first part is the script sandbox (Phase 3);
+[the last part](#phase-4-agents-the-command-layer-the-relay-and-the-headless-runner)
+is what Phase 4 added around it: commands, agents, the relay and the headless runner. The design decision is
 [ADR 0008](adr/0008-scripts-in-a-worker-on-an-isolated-origin.md); the
 requirements are section 18 of [`MASTER_PROMPT.md`](MASTER_PROMPT.md). Every
 "tested" below names a row of the adversarial suite (`pnpm adversarial`,
@@ -142,12 +144,13 @@ These are the honest gaps. None is hidden by a passing test.
     could reach `BroadcastChannel` and `caches` of it. An origin per game (or per
     project) would remove that; it is in the backlog and not needed while the
     origin holds only public build output.
-14. **Scripts run unsandboxed in Node.** `pnpm replay:wasm`, the tests and the
-    compiler load a project's compiled scripts into the Node process, without
-    the lockdown or a policy. They are for projects the person trusts. The
-    headless runner of Phase 4 must run scripts in a sandbox (a `worker_threads`
-    Worker with the same lockdown, or a browser) before it is offered for
-    projects from elsewhere.
+14. **Scripts still run unsandboxed in Node in a few places.** `pnpm replay:wasm`,
+    the unit tests and the compiler load a project's compiled scripts into the
+    Node process, without the lockdown or a policy. They are for projects the
+    person trusts. Phase 4 closed this for the command API: `runtime.*`,
+    `replay.play` and `test.run` run games in headless Chrome by default (see
+    the Phase 4 part below); the in-process path survives as the opt-in "trusted
+    runner" and is never offered to a session that comes through the relay.
 15. **Two allowances in the shell page.** Its policy has `style-src
     'unsafe-inline'` (the page's own inline styles; no script is inline), and
     the Permissions-Policy is a deny-list, so a feature that browsers add later
@@ -207,3 +210,83 @@ on the 4-core container used for the report.
 `compileScripts(..., { unchecked: true })` exists so that the suite can compile
 scripts that the compiler would refuse (forbidden globals, imports of other
 origins). It is a test hook; no shipped build path uses it.
+
+# Phase 4: agents, the command layer, the relay and the headless runner
+
+Phase 4 lets an AI agent (or any program) change, run and test a project through
+commands. An agent is treated as **a source of untrusted instructions and of
+untrusted code**: it may be wrong, may have been misled by text it read, and writes
+the scripts that the sandbox then runs. The designs are
+[ADR 0009](adr/0009-one-command-layer-over-a-revisioned-project-document.md),
+[ADR 0010](adr/0010-sandboxed-headless-runner-in-chrome.md) and
+[ADR 0011](adr/0011-relay-pairing-and-mcp-server.md); the requirements are sections 19 to 22
+of the master prompt. How to use it is in [`headless.md`](headless.md). Every
+"tested" below names a test file; `pnpm test` runs them and `pnpm exit-scenario` runs the
+whole path with real processes. All runs were on `127.0.0.1` in one Linux container.
+
+## What is protected from what
+
+| Asset | Threat | Protection |
+|---|---|---|
+| The project folder (the person's files) | An agent that deletes or overwrites more than the person meant; a path trick that reaches outside the folder | Scopes; approval by a person for deleting or overwriting on disk and for deleting a scene; every path built from a checked name, links neither followed nor written through, atomic writes; every change validated and undoable |
+| The person's machine and network | Scripts the agent wrote | The sandbox runner: Phase 3 layers inside headless Chrome with a throwaway profile, a capped heap and the network cut off; the trusted runner needs two opt-ins and is never offered through the relay |
+| The person's decision | Text that makes an approval look harmless or forges a second prompt | The host builds the request text from its own data, removes control, bidirectional and invisible characters, and shows who asked; an agent cannot answer for the person |
+| A session | Someone who sees or guesses a pairing code | 40-bit code, 5 minutes, single use, one valid code per host, attempt limits that apply before the code is looked at; a session is bound to its connection; revocation |
+| The host | An agent or a client that asks for too much, too fast or too large | Rate, size, in-flight and session limits; time budgets for runs |
+| What happened | An agent that denies, or a person who wants to know | Audit logs at the relay and at the host: method, scope, outcome, revisions, timing and a hash of the parameters, never content |
+
+## The layers
+
+| # | Layer | What it enforces | Where | Tested |
+|---|---|---|---|---|
+| A1 | Pairing | Code of 8 characters from an alphabet without look-alikes (40 bits), valid 5 minutes, used once; a new code replaces the one before it; 5 wrong codes a minute per address and 30 in all stop answers before the code is looked at | `relay/src/pairing.ts`, `server.ts` | `relay.test.ts`: "a code works once", "a new code replaces the one before it", "a code expires", "wrong codes are limited per address; a blocked address learns nothing even from a right code", "pairing codes: 40 random bits ..." |
+| A2 | Scopes, three times | `read`, `edit`, `run`, `export`. The host gives a session at most the scopes it was started with. The MCP server lists only the tools the session may call; the relay refuses a call outside the scopes (and unknown methods, and a `commands.batch` that holds a command outside them) from a table generated from the catalog; the host's dispatcher checks again | `commands/src/dispatcher.ts`, `relay/src/scopes.ts`, `relay/src/mcp/server.ts` | `relay.test.ts` "scopes are enforced by the relay before the host sees a request", "a batch is checked command by command"; `relay-cli.test.ts` "the scopes a person chooses at the host are what the agent gets, in the tool list and when it calls anyway", "the relay passes only what the host knows: its table of commands equals the host catalog"; exit scenario `[scopes]` rows |
+| A3 | Approvals | `CONFIRMATION_REQUIRED` for deleting or overwriting on disk, discarding unsaved work, deleting a scene; the request is single use, bound to method, parameters, revision and session, and expires; a denied request stays denied; approval is a host object, not a command; with no console every approval is denied | `commands/src/confirmations.ts`, `tools/src/headless/approvals.ts` | `dispatcher.test.ts` (binding, single use, expiry, denial); `relay-cli.test.ts` "an agent works on a project through the MCP server, the relay and the host console, and a person approves what needs approval", "with the console closed nobody can approve, and --yes approves everything and says so", "what a person is asked to approve cannot be forged by the agent"; exit scenario `[3d]` approval rows |
+| A4 | Limits | 4 MiB a frame; 20 requests a second (burst 40) and 16 in flight per session; 660 s per request; 4 sessions per host, 64 hosts, 256 connections, 16 per address; hello within 10 s; sessions end after 120 minutes or 30 idle minutes; results at most 1,000,000 characters; 200 commands in a batch | `relay/src/server.ts`, `commands/src/dispatcher.ts` | `relay.test.ts` rate, size, expiry, idle, sessions per host, timeout, hello; `dispatcher.test.ts` |
+| A5 | Revocation and lifetime | The person ends a session (`revoke`), or leaves; the relay forgets everything when the last one leaves; nothing is written to disk by the relay except an audit log if asked | `tools/src/headless/relay-cli.ts` | `relay.test.ts` "the host revokes a session", "when the host leaves, its sessions end", "the relay keeps nothing between sessions" |
+| A6 | Audit | One record per call, refusal, pairing event and turn-away, with hashed parameters | `relay/src/server.ts`, `commands/src/dispatcher.ts` | `relay.test.ts` "the audit log has calls, results and sessions, and never what the parameters said"; `relay-cli.test.ts` "the audit logs record mutations by hash, never what was written"; exit scenario: no script text in either log |
+| A7 | Transport hygiene | The relay binds to loopback unless told otherwise and warns when it does not; `ws://` only to loopback (otherwise `wss://` or `--allow-insecure`); browser origins refused unless allow-listed; strict frame parsers (unknown keys, wrong types and oversize are errors) | `relay/src/protocol.ts`, `server.ts`, `relay-cli.ts` | `relay.test.ts` "a connection from a browser page is refused unless its origin is allowed", "malformed frames are refused ..."; `relay-cli.test.ts` "a relay on another machine needs wss:// or an explicit decision", "the relay refuses to run where it cannot be reached ..." |
+| A8 | Disk confinement | One folder; paths from checked names; links neither followed nor written through; temporary file and rename; project, script, replay and test size limits | `tools/src/headless/disk-store.ts`, `commands/src/document.ts` | `tools/src/commands.test.ts` (a symbolic link in place of `scripts/` is refused and nothing is written outside the folder; path parameters such as `../evil.ts` are refused), `commands/src/document.test.ts` (file kinds, names and limits) |
+| A9 | Sandbox runner | Headless Chrome, the Phase 3 Worker, lockdown and policies, a throwaway profile, a capped JavaScript heap, background network off, a dead proxy with only the runner's own loopback port on the bypass list; one browser context per run | `tools/src/headless/sandbox-runner.ts`, `runner-server.ts` | `pnpm runner:check` ("hostile" and "network" groups: the hostile scripts of the Phase 3 suite and a canary server that must see no request, also from a page with no policy at all) |
+| A10 | Trusted runner gate | In-process runs need the host started with `--allow-trusted` **and** the session asking for `--runner trusted`; a relay session never gets it | `tools/src/headless/host.ts` | `relay-cli.test.ts` "the host never lets a relay session run games unprotected" |
+
+## What is not enforced
+
+These are the gaps. None is hidden by a passing test.
+
+1. **The relay is a trusted component.** It sees every request, answer, screenshot and
+   pairing code, and could change them. There is no end-to-end encryption between host and
+   agent, and `ws://` is plain text (accepted only for loopback). Run the relay on the
+   person's own machine, or behind TLS on a server they control. What a person is asked to
+   approve is built by the host from the call it received, so a relay that changed a call
+   would show the person the changed call, not hide it; but a relay that is also the network
+   could still read everything. Backlog: end-to-end encrypted sessions and resume tokens.
+2. **A pairing code is guessable in principle.** 40 bits, 5 minutes, one valid code per
+   host, 5 wrong tries a minute per address and 30 in all: at that rate a code lives for
+   about 150 guesses of 2^40 (about one in seven billion for a single code). The limit is
+   per connection address; behind a proxy that gives every client the same address, all of them
+   share one allowance of 5 wrong codes a minute, so one client's wrong tries can block the others
+   for a minute. A distributed guesser was not tried.
+3. **Approval fatigue and shoulder surfing.** Anyone who can type at the host terminal can
+   approve. A person who is asked many times may approve without reading; the session has no cap on
+   different requests except the rate limit, and a new revision makes a new request. Revoke a
+   session that asks for what it should not. `--yes` removes the person from the loop; it is
+   for a person's own CI.
+4. **An approval's text is the command's own summary.** It is sanitised, and names the
+   file or scene, but it is not a diff: a person approving "delete 1 file" trusts that the
+   file name tells them enough.
+5. **`read` is not harmless.** A read session can read the whole project (scripts, assets, replays),
+   screenshots and logs. A project must not contain secrets. Hashes in the audit logs identify
+   parameters for correlation; they do not hide a short or guessable value.
+6. **The audit logs are plain files** that the process owner can edit; they are not
+   tamper-evident, and the relay and the host keep separate logs.
+7. **Runs cost the machine.** A session may run tests as fast as the rate limit allows; a call is
+   bounded by `maxMs` and Chrome by its heap cap, but there is no per-session budget of CPU time.
+8. **Chrome's own sandbox is off in the development container** (it runs as root), so the runner was
+   exercised with `--no-sandbox` only. On a machine where Chrome's sandbox can be on, there is one more
+   layer; that was not run. The gaps of Phase 3 (a script's heap cannot be capped from inside, one
+   callback cannot be interrupted, scripts and host share a realm) apply to the sandbox runner too.
+9. **The trusted runner is not a sandbox.** It exists for a person's own projects.
+10. **Not verified:** terminal approval on Windows (the code asks `\\.\CONIN$`; it was not run); any browser
+    but Chrome 158; a relay reached over a network; any MCP client but a scripted one and the official
+    TypeScript SDK client; real devices.

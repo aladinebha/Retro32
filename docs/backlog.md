@@ -102,9 +102,8 @@ authoring tools) are tracked in `docs/roadmap.md` instead.
 - A schema file for the runtime messages (`protocol/runtime-messages.md` documents them and a test keeps it in step with the
   validators; a JSON Schema would let other languages check them).
 - Per-game quotas for the runtime server (asset sizes, number of files) once users upload assets.
-- A sandboxed headless runner for Phase 4: `pnpm replay:wasm`, the tests and the compiler load a project's compiled scripts into the Node
-  process with no lockdown and no policy (security model, "What is not enforced", item 14). Before the command API or the MCP server
-  runs projects that the person did not write, scripts must run in a `worker_threads` Worker with the same lockdown, or in a browser.
+- Done in Phase 4: games run for the command API in headless Chrome with the network cut off (ADR 0010). The scripts of `pnpm replay:wasm`,
+  the unit tests and the compiler still run in the Node process with no lockdown, for projects the person trusts (security model, item 14).
 - One runtime origin per game or per project, so a script cannot import another game's compiled scripts and a no-lockdown Worker cannot
   reach another game's `BroadcastChannel` or caches (item 13). Not needed while the origin holds only public build output.
 - Take `?hooks=1` and `?test=1` (the `window.retro32Play` test hooks) out of release builds (item 12), and drop `style-src 'unsafe-inline'`
@@ -115,3 +114,31 @@ authoring tools) are tracked in `docs/roadmap.md` instead.
 - Reject a file by its `Content-Length` before the runtime page buffers it, and stop reading a source map when it is larger than the
   limit, instead of after (item 16).
 - Apply the page's own log limit to the lines that ride on a frame answer, so the limit does not depend on the host in the Worker alone.
+
+## Command API, headless mode and agents (Phase 4)
+
+Commands that the plan or the master prompt mention and that were not built:
+
+- `entity.duplicate`, a command that moves an entity to another scene, and a report of what uses an asset (`asset.usage`) before it is removed.
+- Importing files as assets (PNG, glTF, audio): needs the asset pipeline; until then `asset.add` takes built-in sources only.
+- `project.export` (Phase 7) and the `export` scope has no commands yet.
+- `render.*` commands (render settings preview, picture comparison against a stored image). `runtime.screenshot` returns a picture, but no command compares pictures.
+- `runtime.reset` (today: `runtime.run` again), a separate `input.inject` (inputs are parameters of `runtime.step`), `runtime.errors` and `runtime.metrics`
+  (a failure is in `runtime.status`, memory and step time are in `runtime.status` and `runtime.step`).
+- Real-time play for an agent (a game that keeps running while the agent thinks, with pause); today a game moves only when `runtime.step` says so.
+- A batch cannot hold commands that act outside the project (`project.open`, `project.save`, `runtime.*`, `test.run`) or another batch.
+- Running tests in parallel (they run one after the other; the exit scenario's five 3D tests take about two seconds).
+- `replay.save` refuses when the project changed since the game started; a command that records again from a stored input list would remove the manual restart.
+- A sandboxed runner on Node's `worker_threads` (rejected for now, ADR 0010).
+- Several projects or several running games per host (one of each today).
+
+The relay, the host and the MCP server:
+
+- End-to-end encrypted sessions between host and agent, so that the relay need not be trusted, and resume tokens so that a restarted agent need not pair again (ADR 0011).
+- A TLS setup guide and a test with the relay on another machine (all runs were on `127.0.0.1`).
+- A cap on the number of different approval requests a session may open, and an approval prompt that shows a difference for overwrites (security model, "What is not enforced").
+- A CPU or wall-clock budget per session, and tamper-evident audit logs.
+- Approvals in the editor (Phase 5) in place of the terminal; the terminal approval on Windows was written, not run.
+- A real language-model agent run of the exit scenario, and runs with MCP clients of different makers. The scenario uses a scripted client and the official TypeScript SDK client was checked once outside the repository.
+- The exit scenario takes about 80 seconds. The relay's rate limit turned the agent away on about four in ten of its attempts (108 of 277 in the 2D game, 146 of 360 in the 3D game; it waits as told and asks again), which is part of that time (how much was not measured). A client that paces itself would shorten it.
+- Tests for the browser clients of the relay (the clients use the platform `WebSocket`, so they should run in a page, but only Node was used).
