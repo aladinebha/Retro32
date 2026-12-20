@@ -23,9 +23,10 @@
  *
  * Env: CHROME_PATH as for the other browser tools.
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import puppeteer, { type Browser, type Page } from 'puppeteer-core';
+import puppeteer, { type Browser, type HTTPRequest, type Page } from 'puppeteer-core';
 import { type HostileGame, hostileGames, type Layer } from './adversarial-games.ts';
 import { chromePath } from './chrome.ts';
 import { CHROME_ARGS } from './golden.ts';
@@ -527,6 +528,40 @@ async function pageBoundary(browser: Browser, site: Site, canary: Canary): Promi
       `sandbox="${attrs.sandbox}" allow="${attrs.allow}" referrerpolicy=${attrs.referrerpolicy}; shell ${site.shellOrigin}, frame ${new URL(attrs.src).origin}`,
     );
 
+    // Why the frame needs `allow-same-origin`: without it the page has an opaque origin, so it cannot read its own game files
+    // or start its Worker. The flag is safe here only because the frame's origin is not the shell's (checked above and by the shell itself).
+    const errorsBefore = consoleErrors.length;
+    const failedRequests: string[] = [];
+    const onFailed = (r: HTTPRequest) => failedRequests.push(`${new URL(r.url()).pathname} ${r.failure()?.errorText ?? ''}`.trim());
+    page.on('requestfailed', onFailed);
+    await page.evaluate((src: string) => {
+      const el = document.createElement('iframe');
+      el.id = 'without-same-origin';
+      el.setAttribute('sandbox', 'allow-scripts');
+      el.src = src;
+      document.body.append(el);
+    }, `${site.runtimeOrigin}/run.html?game=coin-run&hooks=1`);
+    await sleep(3000);
+    let withoutFlag = 'no frame was found';
+    for (const f of page.frames()) {
+      const handle = await f.frameElement();
+      const id = handle ? await handle.evaluate((el) => el.id) : '';
+      if (id !== 'without-same-origin') continue;
+      withoutFlag = String(
+        await f
+          .evaluate(`window.retro32Ready === true ? 'started' : window.retro32Error ? 'failed: ' + window.retro32Error : 'did not start'`)
+          .catch((e: unknown) => `could not be read: ${String(e).slice(0, 80)}`),
+      );
+    }
+    await page.evaluate(() => document.getElementById('without-same-origin')?.remove());
+    page.off('requestfailed', onFailed);
+    check(
+      area,
+      'the same page cannot start in a frame without allow-same-origin, which is why that flag is set',
+      withoutFlag !== 'started' && withoutFlag !== 'no frame was found',
+      `a frame with sandbox="allow-scripts" only: ${withoutFlag.slice(0, 120)}; requests that failed: ${failedRequests.join(', ') || 'none'}; its console: ${consoleErrors.slice(errorsBefore).join(' / ').slice(0, 200) || 'no error message'}`,
+    );
+
     const cdp = await page.createCDPSession();
     const { targetInfos } = (await cdp.send('Target.getTargets')) as { targetInfos: { type: string; url: string }[] };
     const oopif = targetInfos.filter((t) => t.type === 'iframe' && t.url.startsWith(`${site.runtimeOrigin}/`));
@@ -684,6 +719,34 @@ async function pageBoundary(browser: Browser, site: Site, canary: Canary): Promi
 }
 
 // -- Headers --------------------------------------------------------------------------------------------------------------------
+
+/** The files that were attacked are the files that ship: the same bytes as `pnpm build` puts in dist/runtime. */
+function shippedBuild(testDir: string): void {
+  const area = 'headers';
+  const shipped = `${root}dist/runtime`;
+  const sha = (file: string): string => createHash('sha256').update(readFileSync(file)).digest('hex');
+  if (!existsSync(`${shipped}/worker.js`)) {
+    notVerified(area, 'the tested runtime is the shipped runtime', 'dist/runtime does not exist: run pnpm build first');
+    return;
+  }
+  const names = ['worker.js', 'run.js', 'retro32_ffi.wasm', 'run.html'];
+  const differing = names.filter((n) => sha(`${shipped}/${n}`) !== sha(`${testDir}/${n}`));
+  check(
+    area,
+    'the Worker, the runtime page and the core that were attacked are byte-identical to the shipped build',
+    differing.length === 0,
+    differing.length === 0
+      ? `${names.map((n) => `${n} ${sha(`${shipped}/${n}`).slice(0, 12)}`).join(', ')} (sha256)`
+      : `differ from dist/runtime: ${differing.join(', ')}`,
+  );
+  const worker = readFileSync(`${shipped}/worker.js`, 'utf8');
+  check(
+    area,
+    'the shipped Worker locks the global scope down and has no switch to skip it',
+    worker.includes('could not be locked down') && !worker.includes('R32_TEST_NO_LOCKDOWN'),
+    'it fails closed when the lockdown reports a failure, and the test-only define is not in the file',
+  );
+}
 
 async function headerChecks(site: Site): Promise<void> {
   const area = 'headers';
@@ -1048,7 +1111,10 @@ export default class extends Behavior { onUpdate() { for (let i = 0; i < 100; i+
       if (selected('scripts')) await recovery(cx);
       if (layer === 'lockdown') {
         if (selected('page')) await pageBoundary(browser, site, canary);
-        if (selected('headers')) await headerChecks(site);
+        if (selected('headers')) {
+          shippedBuild(dirs.lockdown);
+          await headerChecks(site);
+        }
         if (selected('reload')) await hotReload(browser, site, dirs.lockdown);
         if (selected('frozen')) await frozenFrame(browser, site);
       }
