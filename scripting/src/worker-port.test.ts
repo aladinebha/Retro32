@@ -243,6 +243,21 @@ test('a question the core refused does not stop the game; any other failure whil
   port.dispose();
 });
 
+test('a malformed inspect query is refused before it is sent, and the game is not touched', async () => {
+  const { worker, port } = await open();
+  const failureOf = () => port.failure;
+  const sent = worker.sent.length;
+  await assert.rejects(
+    port.inspect({ has: 'Teleporter' } as never),
+    (e: unknown) => e instanceof WorkerFailure && e.diagnostic.kind === 'api' && /\/has: must be one of/.test(e.message),
+  );
+  await assert.rejects(port.inspect({ limit: 0 }), /limit: must be between 1 and 500/);
+  assert.equal(worker.sent.length, sent, 'nothing was sent');
+  assert.equal(failureOf(), undefined);
+  assert.equal(worker.terminated, 0);
+  port.dispose();
+});
+
 test('an inspect request answered with something other than an answer ends the Worker', async () => {
   const { worker, port } = await open();
   const p = port.inspect({});

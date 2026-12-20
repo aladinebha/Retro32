@@ -14,7 +14,7 @@ import type { PortFrame, SimulationPort, StepInput } from '@retro32/runtime';
 import type { Diagnostic } from './errors.ts';
 import type { InspectQuery } from './inspect.ts';
 import { LIMITS } from './limits.ts';
-import { type FromWorker, fromWorker, type LogEntry, RateLimit, type ScriptBundle, type ToWorker, tryParse } from './messages.ts';
+import { type FromWorker, fromWorker, inspectQuery, type LogEntry, RateLimit, type ScriptBundle, type ToWorker, tryParse } from './messages.ts';
 
 /** The part of `Worker` this class uses, so tests can supply their own. */
 export interface WorkerLike {
@@ -188,6 +188,9 @@ export class WorkerPort implements SimulationPort {
    * is an error of the question: it does not stop the game.
    */
   async inspect(query: InspectQuery): Promise<string> {
+    // A malformed question is the asker's mistake: it never reaches the Worker, which would take it for a broken page and end the game.
+    const checked = tryParse(inspectQuery, query);
+    if (!checked.ok) throw new WorkerFailure({ kind: 'api', message: `inspect: ${checked.error}` });
     const seq = this.next();
     const m = await this.request(seq, 'inspect', this.opts.watchdogMs ?? LIMITS.watchdogMs, () => {
       const msg: ToWorker = { type: 'inspect', seq, query };

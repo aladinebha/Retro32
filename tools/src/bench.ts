@@ -8,8 +8,8 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
-import { chromePath } from './chrome.ts';
-import { CHROME_ARGS, gameOfReplay } from './golden.ts';
+import { CHROME_ARGS, chromePath } from './chrome.ts';
+import { gameOfReplay } from './golden.ts';
 import { serveSite } from './site.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));

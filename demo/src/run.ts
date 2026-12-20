@@ -35,21 +35,18 @@ import {
 } from '@retro32/runtime';
 import type { Diagnostic } from '@retro32/scripting';
 import { LIMITS } from '@retro32/scripting/limits';
-import { type FromRuntime, type LogEntry, type ScriptBundle, type ToRuntime, toRuntime, tryParse } from '@retro32/scripting/messages';
+import { type FromRuntime, type LogEntry, type ToRuntime, toRuntime, tryParse } from '@retro32/scripting/messages';
 import { WorkerFailure, WorkerPort } from '@retro32/scripting/worker-port';
+import { fetchBytes, fetchScripts, fetchText, GAME_ID } from './game-files.ts';
 
 const params = new URLSearchParams(location.search);
 const testMode = params.has('test');
 const hooks = testMode || params.has('hooks');
-const GAME_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
-const ASSET_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('view');
 const stage = $<HTMLDivElement>('stage');
 const pausedEl = $<HTMLDivElement>('paused');
 
-/** Largest file the page reads from its own origin (project files, scripts, source maps). */
-const MAX_FILE_BYTES = 4 * 1024 * 1024;
 /** Log lines kept for tests. */
 const KEPT_LOGS = 500;
 
@@ -123,35 +120,6 @@ const onLog = (logs: LogEntry[], dropped: number): void => {
   pendingDropped += dropped;
   if (logTimer === undefined && (pendingLogs.length > 0 || pendingDropped > 0)) logTimer = setTimeout(flushLogs, 100);
 };
-
-// -- Files ------------------------------------------------------------------------------------
-
-async function fetchBytes(path: string): Promise<ArrayBuffer> {
-  const res = await fetch(path, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' });
-  if (!res.ok) throw new Error(`failed to fetch ${path}: ${res.status}`);
-  const bytes = await res.arrayBuffer();
-  if (bytes.byteLength > 16 * 1024 * 1024) throw new Error(`${path} is larger than the page accepts`);
-  return bytes;
-}
-
-async function fetchText(path: string): Promise<string> {
-  const bytes = await fetchBytes(path);
-  if (bytes.byteLength > MAX_FILE_BYTES) throw new Error(`${path} is larger than ${MAX_FILE_BYTES} bytes`);
-  return new TextDecoder().decode(bytes);
-}
-
-/** Describes the compiled scripts of a game for the Worker. Each `version` has its own URLs, so a reload really loads the new code. */
-async function fetchScripts(id: string, project: ProjectFile, version: number): Promise<ScriptBundle[]> {
-  const out: ScriptBundle[] = [];
-  for (const a of project.assets ?? []) {
-    if (a.kind !== 'script') continue;
-    if (!ASSET_ID.test(a.id)) throw new Error(`script asset id "${a.id}" is not a plain name`);
-    const base = `/game/${id}/scripts/${a.id}.js`;
-    const map = await fetchText(`${base}.map`).catch(() => undefined);
-    out.push({ id: a.id, url: `${base}?v=${version}`, ...(map === undefined ? {} : { map }) });
-  }
-  return out;
-}
 
 // -- Frame statistics ---------------------------------------------------------------------------
 

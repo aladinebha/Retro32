@@ -1,0 +1,146 @@
+/**
+ * What the command layer needs from something that runs a game, and the two
+ * things that do it.
+ *
+ *   sandbox  `sandbox-runner.ts`: the game runs in headless Chrome, in the
+ *            script Worker, under the lockdown and the Content Security
+ *            Policies of the games page, with no way to reach the network.
+ *            This is the default, and the only runner a game from an agent
+ *            should run in.
+ *   trusted  `trusted-runner.ts`: the game's scripts run in this Node process
+ *            as they are. Fast, and no protection at all: for a person's own
+ *            projects, and only when the person who started the host said so.
+ *
+ * Both read the same questions (`inspect`, hashes, status) and take the same
+ * inputs, and for the same project and inputs they give the same hashes.
+ */
+import type { Diagnostic, InspectQuery } from '@retro32/scripting';
+import type { LogEntry } from '@retro32/scripting/messages';
+
+/** A project as the runner needs it: the project file's text and the compiled scripts. */
+export interface RunFiles {
+  project: string;
+  scripts: readonly { id: string; code: string; map: string }[];
+}
+
+/** A run of identical steps. `buttons` is the bit mask of the project's button actions; each axis is -127 to 127. */
+export interface InputSegment {
+  steps: number;
+  buttons: number;
+  move: [number, number];
+  look: [number, number];
+}
+
+export interface RunInfo {
+  runner: 'sandbox' | 'trusted';
+  stepHz: number;
+  abi: number;
+  packetVersion: string;
+  scripts: number;
+  warnings: string[];
+}
+
+export interface Failure {
+  diagnostic: Diagnostic;
+  /** The Worker was ended (an endless loop, say): nothing more can be read from the game. After a script error the game is stopped but can still be inspected. */
+  terminated: boolean;
+}
+
+export interface StepOutcome {
+  /** The tick the game is at now. */
+  tick: number;
+  /** Steps run by this call. */
+  steps: number;
+  /** All the asked steps ran: false after a failure or when the time limit of the call was reached. */
+  complete: boolean;
+  /** CPU time of the steps inside the Worker (ms). */
+  stepMs: number;
+  /** Time the call took (ms), measured where the game runs. */
+  wallMs: number;
+  /** Set when the game failed (during this call or before it): it runs no more. */
+  failure?: Failure;
+}
+
+export interface Screenshot {
+  width: number;
+  height: number;
+  png: Uint8Array;
+  /** The graphics backend that drew it (software rendering where there is no GPU). */
+  backend: string;
+}
+
+export type RunnerErrorCode =
+  /** The runner cannot start: no Chrome, or the runner's files are missing. */
+  | 'RUNNER_UNAVAILABLE'
+  /** The runner broke: the browser crashed, did not answer, or answered something it should not. The game's state is lost. */
+  | 'RUNNER_FAILED'
+  /** The game could not start: the project or a script failed while loading. `diagnostic` says how. */
+  | 'START_FAILED'
+  /** The game's Worker was ended; the state cannot be read any more. */
+  | 'GAME_TERMINATED'
+  | 'NOT_SUPPORTED'
+  | 'INVALID'
+  | 'CLOSED';
+
+export class RunnerError extends Error {
+  readonly code: RunnerErrorCode;
+  readonly diagnostic: Diagnostic | undefined;
+  constructor(code: RunnerErrorCode, message: string, diagnostic?: Diagnostic) {
+    super(message);
+    this.name = 'RunnerError';
+    this.code = code;
+    this.diagnostic = diagnostic;
+  }
+}
+
+/** One running game. */
+export interface RunSession {
+  readonly info: RunInfo;
+  /** Runs the segments in order. A game that fails is a result (`failure`), not an exception. */
+  step(segments: readonly InputSegment[], opts?: { maxWallMs?: number }): Promise<StepOutcome>;
+  hash(): Promise<string>;
+  worldHash(): Promise<string>;
+  /** The game's own status, as JSON text. */
+  status(): Promise<string>;
+  /** See `scripting/src/inspect.ts`. A refused question is a `RunnerError('INVALID')`. */
+  inspect(query: InspectQuery): Promise<string>;
+  /** Log lines written since the last call (oldest first), and how many were dropped. */
+  logs(): Promise<{ logs: LogEntry[]; dropped: number }>;
+  failure(): Promise<Failure | undefined>;
+  screenshot(): Promise<Screenshot>;
+  /** What the sandbox saw the game try and fail (blocked requests, policy violations), for the report of a run. Empty for the trusted runner. */
+  blocked(): string[];
+  close(): Promise<void>;
+}
+
+export interface Runner {
+  readonly kind: 'sandbox' | 'trusted';
+  /** Starts a game. A game that cannot start is a `RunnerError('START_FAILED')`. */
+  open(files: RunFiles): Promise<RunSession>;
+  close(): Promise<void>;
+}
+
+/** The largest number of steps one call may run, and the default time limit of a call. */
+export const MAX_STEPS_PER_CALL = 5_000_000;
+export const DEFAULT_CALL_MS = 60_000;
+
+/** Run-length encodes per-step inputs into segments (consecutive equal steps become one segment). */
+export function toSegments(inputs: readonly { buttons: number; move: readonly [number, number]; look: readonly [number, number] }[]): InputSegment[] {
+  const out: InputSegment[] = [];
+  for (const i of inputs) {
+    const last = out[out.length - 1];
+    if (
+      last &&
+      last.buttons === i.buttons &&
+      last.move[0] === i.move[0] &&
+      last.move[1] === i.move[1] &&
+      last.look[0] === i.look[0] &&
+      last.look[1] === i.look[1]
+    ) {
+      last.steps++;
+    } else {
+      out.push({ steps: 1, buttons: i.buttons, move: [i.move[0], i.move[1]], look: [i.look[0], i.look[1]] });
+    }
+  }
+  return out;
+}

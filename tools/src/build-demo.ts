@@ -4,6 +4,8 @@
 //                  games page (play.html, play.js), which frames the runtime in a sandboxed iframe
 //   dist/runtime/  the runtime origin: runtime page, script Worker, core and the games with their
 //                  compiled scripts (see runtime-build.ts)
+//   dist/headless/ the headless runner's origin: runner page, the same script Worker, core (no games:
+//                  the runner's server hands out each run's project from memory)
 //
 // `--scripts` rebuilds only the games' compiled scripts in dist/runtime, which is what hot reload
 // picks up. Also builds a test-only copy of the renderer demo with a deliberately broken WebGPU
@@ -11,7 +13,7 @@
 // pipeline failure falls back to WebGL2.
 import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import type { Plugin } from 'esbuild';
-import { buildRuntime, bundle, compileExample, GAMES, root, writeGame } from './runtime-build.ts';
+import { buildRunner, buildRuntime, bundle, compileExample, GAMES, root, writeGame } from './runtime-build.ts';
 
 const runtimeOut = `${root}dist/runtime`;
 
@@ -38,6 +40,10 @@ console.log(`shell: ${out} (main.js ${sizes['main']} bytes, play.js ${sizes['pla
 const games = await Promise.all(GAMES.map(compileExample));
 const rt = await buildRuntime(runtimeOut, { games });
 console.log(`runtime: ${runtimeOut} (run.js ${rt['run']} bytes, worker.js ${rt['worker']} bytes, games: ${GAMES.join(', ')})`);
+
+const runnerOut = `${root}dist/headless`;
+const hl = await buildRunner(runnerOut);
+console.log(`headless runner: ${runnerOut} (runner.js ${hl['runner']} bytes, worker.js ${hl['worker']} bytes)`);
 
 const brokenWgsl: Plugin = {
   name: 'broken-scene3d-wgsl',

@@ -17,3 +17,22 @@ export function chromePath(): string {
   if (!found) throw new Error(`Chrome not found (tried ${candidates.join(', ')}); set CHROME_PATH`);
   return found;
 }
+
+/**
+ * Software rendering flags for GPU-less CI machines. ANGLE must run on Vulkan
+ * (SwiftShader) so WebGPU canvases can be presented; with
+ * `--use-angle=swiftshader` the WebGPU device is destroyed on first canvas use.
+ */
+export const SOFTWARE_GPU_ARGS = [
+  '--enable-unsafe-webgpu',
+  '--enable-features=Vulkan',
+  '--use-vulkan=swiftshader',
+  '--use-angle=vulkan',
+  '--use-webgpu-adapter=swiftshader',
+  '--enable-unsafe-swiftshader',
+  '--disable-vulkan-fallback-to-gl-for-testing',
+  '--ignore-gpu-blocklist',
+];
+
+/** What the golden, benchmark and adversarial tools start Chrome with: software rendering, and no Chrome sandbox (CI containers run as root). */
+export const CHROME_ARGS = [...SOFTWARE_GPU_ARGS, '--no-sandbox'];

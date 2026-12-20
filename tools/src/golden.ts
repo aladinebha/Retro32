@@ -18,7 +18,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
 import puppeteer, { type Browser, type Frame, type Page } from 'puppeteer-core';
-import { chromePath } from './chrome.ts';
+import { CHROME_ARGS, chromePath } from './chrome.ts';
 import { type Site, serveSite } from './site.ts';
 import { serve } from './static-server.ts';
 
@@ -115,23 +115,6 @@ function readPng(path: string): Image | undefined {
     return undefined;
   }
 }
-
-/**
- * Software rendering flags for GPU-less CI machines. ANGLE must run on Vulkan
- * (SwiftShader) so WebGPU canvases can be presented; with
- * `--use-angle=swiftshader` the WebGPU device is destroyed on first canvas use.
- */
-export const CHROME_ARGS = [
-  '--enable-unsafe-webgpu',
-  '--enable-features=Vulkan',
-  '--use-vulkan=swiftshader',
-  '--use-angle=vulkan',
-  '--use-webgpu-adapter=swiftshader',
-  '--enable-unsafe-swiftshader',
-  '--disable-vulkan-fallback-to-gl-for-testing',
-  '--ignore-gpu-blocklist',
-  '--no-sandbox',
-];
 
 interface Rendered {
   width: number;

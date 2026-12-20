@@ -102,3 +102,22 @@ export async function buildRuntime(out: string, opts: RuntimeBuildOptions): Prom
   for (const g of opts.games) writeGame(out, g);
   return sizes;
 }
+
+/**
+ * Builds the files of the headless runner's origin: the runner page, the same script Worker as the runtime
+ * origin's (built the same way, so the same bytes) and the same core. No games are built in: the runner's
+ * server hands out the project of each run from memory.
+ *
+ *   <out>/runner.html, runner.js   the runner page
+ *   <out>/worker.js                the script Worker
+ *   <out>/retro32_ffi.wasm         the core
+ */
+export async function buildRunner(out: string, opts: { wasm?: string } = {}): Promise<Record<string, number>> {
+  const wasm = opts.wasm ?? `${root}dist/wasm/retro32_ffi.wasm`;
+  if (!existsSync(wasm)) throw new Error(`${wasm} is missing; run \`pnpm build:wasm\` first`);
+  const sizes = await bundle(out, { runner: 'demo/src/runner.ts' });
+  Object.assign(sizes, await bundle(out, { worker: 'scripting/src/worker.ts' }, { keep: true, define: { R32_TEST_NO_LOCKDOWN: 'false' } }));
+  copyFileSync(`${root}demo/runner.html`, `${out}/runner.html`);
+  copyFileSync(wasm, `${out}/retro32_ffi.wasm`);
+  return sizes;
+}
