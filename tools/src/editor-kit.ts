@@ -9,10 +9,24 @@
  */
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import puppeteer, { type Browser, type BrowserContext, type ElementHandle, type Page, type Viewport } from 'puppeteer-core';
+import puppeteer, { type Browser, type BrowserContext, type ElementHandle, type KeyInput, type Page, type Viewport } from 'puppeteer-core';
 import { CHROME_ARGS, chromePath } from './chrome.ts';
 
 export const root = fileURLToPath(new URL('../../', import.meta.url));
+
+/** What the checks read of a stored project. */
+export interface SavedProject {
+  name: string;
+  entryScene: string;
+  scenes: { id: string; name: string; entities: { id: number; name: string; parent?: number; components: Record<string, unknown> }[] }[];
+}
+
+/** The first entity with that name, in any scene. */
+export const entityNamed = (p: SavedProject | undefined, name: string) => p?.scenes.flatMap((s) => s.entities).find((e) => e.name === name);
+
+/** One component of the entity with that name. */
+export const componentOf = (p: SavedProject | undefined, entity: string, component: string): Record<string, unknown> | undefined =>
+  entityNamed(p, entity)?.components[component] as Record<string, unknown> | undefined;
 
 export interface Row {
   area: string;
@@ -143,6 +157,51 @@ export class Ed {
 
   async text(): Promise<string> {
     return this.page.evaluate(() => document.body.innerText);
+  }
+
+  /** Types into a field the way a person does: click it, select what is there, type, press Enter. */
+  async type(selector: string, text: string): Promise<void> {
+    const field = await this.wait(selector);
+    await field.click({ clickCount: 3 });
+    await this.page.keyboard.type(text);
+    await this.page.keyboard.press('Enter');
+  }
+
+  /** A key with Ctrl held, as a person would press it. */
+  async ctrl(key: 'Z' | 'Y' | 'S' | 'D' | 'z' | 'y' | 's' | 'd', shift = false): Promise<void> {
+    const k = this.page.keyboard;
+    await k.down('Control');
+    if (shift) await k.down('Shift');
+    await k.press({ Z: 'KeyZ', Y: 'KeyY', S: 'KeyS', D: 'KeyD' }[key.toUpperCase() as 'Z' | 'Y' | 'S' | 'D'] as KeyInput);
+    if (shift) await k.up('Shift');
+    await k.up('Control');
+  }
+
+  /** The project as stored in the browser's private file system, read with the raw API and not through the editor; undefined while nothing is stored. */
+  async saved(): Promise<SavedProject | undefined> {
+    const id = new URL(this.page.url()).hash.replace('#/p/', '');
+    const text = await this.page.evaluate(async (pid: string) => {
+      try {
+        const root = await navigator.storage.getDirectory();
+        const dir = await (await (await root.getDirectoryHandle('retro32-editor')).getDirectoryHandle('projects')).getDirectoryHandle(pid);
+        return await (await (await dir.getFileHandle('project.json')).getFile()).text();
+      } catch {
+        return undefined;
+      }
+    }, id);
+    return text === undefined ? undefined : (JSON.parse(text) as SavedProject);
+  }
+
+  /** Waits until the stored project satisfies `ok`; returns it, or the last one read when the time runs out (so a check can say what it saw). */
+  async savedUntil(ok: (p: SavedProject) => boolean, timeout = 5000): Promise<SavedProject | undefined> {
+    const end = Date.now() + timeout;
+    let last: SavedProject | undefined;
+    do {
+      last = await this.saved();
+      if (last && ok(last)) return last;
+      await sleep(40);
+    } while (Date.now() < end);
+    return last;
   }
 
   /** Waits for a condition that the page evaluates. */

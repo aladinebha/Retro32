@@ -12,6 +12,9 @@
  *   storage   the project library in OPFS, in IndexedDB (OPFS taken away), and in memory (both taken away); the
  *             storage contract run against the real OPFS and IndexedDB; a save that fails
  *   flow      creating from each template, copying a sample, opening by address, deleting, the back button
+ *   edit      a scripted person edits a 2D game: the scene tree and the inspector (project, entity and component
+ *             fields), adding, duplicating, deleting and moving entities, undo and redo by button and keyboard, a refused
+ *             value, a question to approve, autosave and reload
  *   phone     controls are at least 44 CSS pixels at phone sizes, and the editor fits the screen
  *
  * What this is: a program pressing buttons in Chrome. It is not a person, a phone, or another browser; the report says
@@ -22,7 +25,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { build } from 'esbuild';
 import type { Browser, BrowserContext } from 'puppeteer-core';
-import { Ed, launch, openEditor, PHONE, Report, root, SMALL_PHONE, sleep } from './editor-kit.ts';
+import { componentOf, Ed, entityNamed, launch, openEditor, PHONE, Report, root, SMALL_PHONE, sleep } from './editor-kit.ts';
 import { serveSite } from './site.ts';
 
 const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : undefined;
@@ -243,7 +246,7 @@ async function storage(browser: Browser, base: string): Promise<void> {
   report.check(
     A,
     'after a reload the address opens the same project, with its entity',
-    (await ed.find('.tree li', 'Camera')) !== undefined,
+    (await ed.find('.tree .row-name', 'Camera')) !== undefined,
     `url ${ed.page.url()}`,
   );
   await ed.press('button', ''); // the back button is the first one in the top bar
@@ -317,7 +320,7 @@ async function storage(browser: Browser, base: string): Promise<void> {
   report.check(
     A,
     'and it is found again after a reload, with its 3D entities (camera and sun)',
-    (await idb.find('.tree li', 'Camera')) !== undefined && (await idb.find('.tree li', 'Sun')) !== undefined,
+    (await idb.find('.tree .row-name', 'Camera')) !== undefined && (await idb.find('.tree .row-name', 'Sun')) !== undefined,
     `url ${idb.page.url()}`,
   );
   await idb.press('button', '');
@@ -337,7 +340,7 @@ async function storage(browser: Browser, base: string): Promise<void> {
   report.check(
     A,
     'with no storage at all the editor still works, and warns that projects are lost when the page closes',
-    /lost when you close this page/.test(warn) && (await mem.find('.tree li', 'Camera')) !== undefined,
+    /lost when you close this page/.test(warn) && (await mem.find('.tree .row-name', 'Camera')) !== undefined,
     warn.replaceAll('\n', ' ').slice(0, 200),
   );
   report.check(A, 'the in-memory run was clean', mem.problems.length === 0, clean(mem));
@@ -415,7 +418,7 @@ async function flow(browser: Browser, base: string): Promise<void> {
   ] as const) {
     await createEmpty(ed, `T ${kind}`, template);
     await ed.wait('.editor .workspace');
-    const names = await ed.page.$$eval('.tree li', (l) => l.map((e) => e.textContent ?? ''));
+    const names = await ed.page.$$eval('.tree .row-name .name', (l) => l.map((e) => e.textContent ?? ''));
     const k = await ed.page.evaluate(() => document.querySelector('.facts dd')?.textContent);
     report.check(
       A,
@@ -432,7 +435,7 @@ async function flow(browser: Browser, base: string): Promise<void> {
     await ed.wait('.dialog');
     await ed.press('.dialog button.choice', sample);
     await ed.wait('.editor .workspace');
-    const count = await ed.page.$$eval('.tree li', (l) => l.length);
+    const count = await ed.page.$$eval('.tree .row-name', (l) => l.length);
     const issues = await ed.find('.bar.warn', 'problem');
     const files = await ed.page.evaluate(() =>
       [...document.querySelectorAll('.facts dt')].map((d) => `${d.textContent} ${d.nextElementSibling?.textContent}`).join(', '),
@@ -513,6 +516,333 @@ async function flow(browser: Browser, base: string): Promise<void> {
   await context.close();
 }
 
+// -- edit -------------------------------------------------------------------------------------------------
+
+async function edit(browser: Browser, base: string): Promise<void> {
+  const A = 'edit';
+  const context = await fresh(browser);
+  const ed = await openEditor(context, base);
+  // A page that is closing while it has unsaved work asks the person; this program says "leave" (it waits for the save first, and checks it).
+  ed.page.on('dialog', (d) => void d.accept().catch(() => undefined));
+  await ed.wait('.library');
+  await createEmpty(ed, 'Edit 2D', 'Empty 2D game');
+  await ed.wait('.editor .workspace');
+  await ed.waitText('.save-status', 'Saved');
+  const names = (): Promise<string[]> => ed.page.$$eval('.tree .row-name .name', (l) => l.map((e) => e.textContent ?? ''));
+  const selectedName = (): Promise<string> =>
+    ed.page.evaluate(() => document.querySelector('.tree [role=treeitem][aria-selected=true] .name')?.textContent ?? '');
+  const field = (id: string): string => `[id="${id}"]`;
+  const fieldValue = (selector: string): Promise<string> => ed.page.$eval(selector, (e) => (e as HTMLInputElement).value);
+  const toastText = (): Promise<string> => ed.page.$$eval('.toast', (l) => l.map((e) => e.textContent ?? '').join(' | '));
+
+  // The project, with nothing selected.
+  await ed.type('#project-name-field', 'Edited Game');
+  let saved = await ed.savedUntil((p) => p.name === 'Edited Game');
+  report.check(
+    A,
+    'with nothing selected the inspector edits the project: a new name is shown on top and is stored',
+    saved?.name === 'Edited Game' && (await ed.find('.project-name', 'Edited Game')) !== undefined,
+    `stored name: ${saved?.name}`,
+  );
+
+  // Adding an entity.
+  await ed.press('.toolbar button.primary', 'Add');
+  const presetNames = await ed.page.$$eval('.menu button.choice strong', (l) => l.map((e) => e.textContent ?? ''));
+  await ed.press('.menu button.choice', 'Empty 2D entity');
+  await ed.waitText('.tree .row-name', 'Entity');
+  report.check(
+    A,
+    'Add offers what fits a 2D project (no meshes, no lights) and a new entity appears selected, with its Transform2D in the inspector',
+    presetNames.join() === 'Sprite,Empty 2D entity,Solid block,Trigger zone' &&
+      (await selectedName()) === 'Entity' &&
+      (await ed.find('.comp-title', 'Transform2D')) !== undefined,
+    `menu: ${presetNames.join(', ')}; selected: ${await selectedName()}`,
+  );
+
+  // Rename it.
+  await ed.type('#entity-name', 'Hero');
+  saved = await ed.savedUntil((p) => entityNamed(p, 'Hero') !== undefined);
+  report.check(
+    A,
+    'renaming in the inspector renames it in the tree and in the stored project',
+    (await names()).includes('Hero') && entityNamed(saved, 'Hero') !== undefined,
+    `tree: ${(await names()).join(', ')}`,
+  );
+
+  // Fields: numbers, an angle shown in degrees, and a value put back to its default.
+  const x = 'input[aria-label="Position x"]';
+  const startX = await fieldValue(x);
+  await ed.type(x, '64');
+  await ed.type('input[aria-label="Position y"]', '100.5');
+  saved = await ed.savedUntil((p) => JSON.stringify(componentOf(p, 'Hero', 'Transform2D')?.position) === '[64,100.5]');
+  report.check(
+    A,
+    'typing numbers into the Position fields changes the entity (two edits, stored as [64, 100.5])',
+    JSON.stringify(componentOf(saved, 'Hero', 'Transform2D')?.position) === '[64,100.5]',
+    `stored: ${JSON.stringify(componentOf(saved, 'Hero', 'Transform2D'))}; the field showed ${startX} before`,
+  );
+  await ed.type(field('f-Transform2D.rotation'), '90');
+  saved = await ed.savedUntil((p) => typeof componentOf(p, 'Hero', 'Transform2D')?.rotation === 'number');
+  const rot = componentOf(saved, 'Hero', 'Transform2D')?.rotation;
+  report.check(
+    A,
+    'an angle is typed in degrees and stored in radians (90 becomes about 1.5708)',
+    typeof rot === 'number' && Math.abs(rot - Math.PI / 2) < 1e-5,
+    `stored rotation: ${rot}`,
+  );
+  await ed.type('input[aria-label="Scale x"]', '2');
+  await ed.press('button[aria-label^="Reset Scale"]', '');
+  saved = await ed.savedUntil((p) => componentOf(p, 'Hero', 'Transform2D')?.scale === undefined);
+  report.check(
+    A,
+    'the reset button puts a value back to its default (the stored value is removed, not set to a copy of the default)',
+    componentOf(saved, 'Hero', 'Transform2D')?.scale === undefined && JSON.stringify(componentOf(saved, 'Hero', 'Transform2D')?.position) === '[64,100.5]',
+    `stored: ${JSON.stringify(componentOf(saved, 'Hero', 'Transform2D'))}`,
+  );
+
+  // A value the project does not allow is refused, with the reason, and nothing changes.
+  await ed.page.click('.add-component > button');
+  await ed.press('.menu button.choice', 'Collider2D');
+  await ed.wait(field('f-Collider2D.shape'));
+  const size = field('f-Collider2D.size');
+  const sizeBefore = await fieldValue(size);
+  await ed.type(size, '0');
+  await ed.wait('.toast.error');
+  const refusal = await toastText();
+  await sleep(200);
+  report.check(
+    A,
+    'a size below the least the project allows is refused with the reason, the field shows the old value again, and nothing is stored',
+    /at least 0\.01/.test(refusal) && (await fieldValue(size)) === sizeBefore,
+    `message: ${refusal.slice(0, 80)}; field "${await fieldValue(size)}" (was "${sizeBefore}")`,
+  );
+
+  // A component with a shape that changes what fields exist.
+  await ed.page.select(field('f-Collider2D.shape'), 'circle');
+  saved = await ed.savedUntil((p) => componentOf(p, 'Hero', 'Collider2D')?.shape === 'circle');
+  const circle = componentOf(saved, 'Hero', 'Collider2D');
+  report.check(
+    A,
+    'choosing a circle shape trades size for radius in one change, and the form shows Radius instead of Size',
+    circle?.shape === 'circle' &&
+      typeof circle.radius === 'number' &&
+      circle.size === undefined &&
+      (await ed.page.$(field('f-Collider2D.radius'))) !== null &&
+      (await ed.page.$(size)) === null,
+    `stored: ${JSON.stringify(circle)}`,
+  );
+  await ed.page.click(field('f-Collider2D.trigger'));
+  saved = await ed.savedUntil((p) => componentOf(p, 'Hero', 'Collider2D')?.trigger === true);
+  report.check(
+    A,
+    'a switch turns a flag on (Trigger) and the stored component has it',
+    componentOf(saved, 'Hero', 'Collider2D')?.trigger === true &&
+      (await ed.page.$eval(field('f-Collider2D.trigger'), (e) => e.getAttribute('aria-checked'))) === 'true',
+    `stored: ${JSON.stringify(componentOf(saved, 'Hero', 'Collider2D'))}`,
+  );
+
+  // Tags (a list of words) and a colour-free component.
+  await ed.page.click('.add-component > button');
+  await ed.press('.menu button.choice', 'Tags');
+  await ed.type(field('f-Tags'), 'player');
+  await ed.type(field('f-Tags'), 'hero');
+  saved = await ed.savedUntil((p) => JSON.stringify(componentOf(p, 'Hero', 'Tags') ?? entityNamed(p, 'Hero')?.components.Tags) === '["player","hero"]');
+  report.check(
+    A,
+    'Add component → Tags, then typing two words stores the list ["player", "hero"]',
+    JSON.stringify(entityNamed(saved, 'Hero')?.components.Tags) === '["player","hero"]',
+    `stored: ${JSON.stringify(entityNamed(saved, 'Hero')?.components.Tags)}`,
+  );
+  const addable = await (async () => {
+    await ed.page.click('.add-component > button');
+    const l = await ed.page.$$eval('.add-component .menu button.choice strong', (e) => e.map((x) => x.textContent ?? ''));
+    await ed.page.click('.add-component > button');
+    return l;
+  })();
+  report.check(
+    A,
+    'the Add component list holds what a 2D entity can still take, and never a 3D component or one it has',
+    !addable.some((n) => /3D|Mesh|Light/.test(n)) && !addable.includes('Transform2D') && !addable.includes('Collider2D') && addable.includes('SpriteRenderer'),
+    addable.join(', '),
+  );
+
+  // Undo and redo, by button and by keyboard; the field shows what the project says after each.
+  const undoButton = 'button[aria-label^="Undo"]';
+  await ed.press(undoButton, '');
+  saved = await ed.savedUntil((p) => JSON.stringify(entityNamed(p, 'Hero')?.components.Tags) === '["player"]');
+  const oneTag = JSON.stringify(entityNamed(saved, 'Hero')?.components.Tags);
+  await ed.press(undoButton, '');
+  await ed.press(undoButton, '');
+  saved = await ed.savedUntil((p) => entityNamed(p, 'Hero')?.components.Tags === undefined);
+  report.check(
+    A,
+    'the Undo button takes back one change at a time: the second tag, the first tag, then the Tags component itself',
+    oneTag === '["player"]' && entityNamed(saved, 'Hero')?.components.Tags === undefined && componentOf(saved, 'Hero', 'Collider2D')?.trigger === true,
+    `after one Undo: ${oneTag}; after three: ${JSON.stringify(entityNamed(saved, 'Hero')?.components.Tags)}`,
+  );
+  await ed.page.click('.viewport');
+  await ed.ctrl('z');
+  await ed.ctrl('z');
+  saved = await ed.savedUntil((p) => componentOf(p, 'Hero', 'Collider2D')?.shape === 'rect');
+  report.check(
+    A,
+    'Ctrl+Z undoes by keyboard (the trigger switch, then the circle shape) and the form shows the project again',
+    componentOf(saved, 'Hero', 'Collider2D')?.shape === 'rect' &&
+      componentOf(saved, 'Hero', 'Collider2D')?.trigger === undefined &&
+      (await ed.page.$(size)) !== null,
+    `stored: ${JSON.stringify(componentOf(saved, 'Hero', 'Collider2D'))}`,
+  );
+  await ed.ctrl('z', true);
+  await ed.ctrl('y');
+  saved = await ed.savedUntil((p) => componentOf(p, 'Hero', 'Collider2D')?.trigger === true);
+  report.check(
+    A,
+    'Ctrl+Shift+Z and Ctrl+Y redo (the circle, then the trigger)',
+    componentOf(saved, 'Hero', 'Collider2D')?.shape === 'circle' && componentOf(saved, 'Hero', 'Collider2D')?.trigger === true,
+    `stored: ${JSON.stringify(componentOf(saved, 'Hero', 'Collider2D'))}`,
+  );
+  // Inside a text field Ctrl+Z belongs to the field and must not undo the project.
+  const depthBefore = await ed.page.$eval(undoButton, (b) => b.getAttribute('aria-label'));
+  await ed.page.click('#entity-name');
+  await ed.ctrl('z');
+  const depthAfter = await ed.page.$eval(undoButton, (b) => b.getAttribute('aria-label'));
+  report.check(A, 'Ctrl+Z in a text field is left to the field and does not undo the project', depthBefore === depthAfter, `${depthBefore} → ${depthAfter}`);
+  await ed.page.click('.viewport');
+
+  // Duplicate, move under a parent, fold, delete, and undo the delete from the message.
+  await ed.press('.toolbar button', 'Duplicate');
+  await ed.waitText('.tree .row-name', 'Hero copy');
+  report.check(
+    A,
+    'Duplicate makes "Hero copy", selected, with the same components',
+    (await selectedName()) === 'Hero copy',
+    `tree: ${(await names()).join(', ')}`,
+  );
+  await ed.page.select(
+    '#entity-parent',
+    (await ed.page.$$eval('#entity-parent option', (o) => o.find((x) => /^Hero \(/.test(x.textContent ?? ''))?.getAttribute('value') ?? '')) as string,
+  );
+  await ed.until(() => document.querySelector('.tree .fold') !== null, 5000, 'the fold button');
+  const nested = await ed.page.evaluate(() =>
+    [...document.querySelectorAll('.tree [role=treeitem]')].map((e) => `${e.getAttribute('aria-level')}:${e.querySelector('.name')?.textContent}`),
+  );
+  report.check(A, 'choosing a parent in the inspector nests the entity in the tree one level down', nested.includes('2:Hero copy'), nested.join(', '));
+  await ed.page.click('.tree .fold');
+  await sleep(100);
+  const folded = await names();
+  await ed.page.click('.tree .fold');
+  await sleep(100);
+  report.check(
+    A,
+    'the fold button hides and shows what is below an entity',
+    !folded.includes('Hero copy') && (await names()).includes('Hero copy'),
+    `folded: ${folded.join(', ')}`,
+  );
+  await ed.press('.tree .row-name', 'Hero copy');
+  await ed.page.click('button[aria-label="Delete the selected entity"]');
+  await ed.waitText('.toast', 'Deleted Hero copy');
+  const gone = !(await names()).includes('Hero copy');
+  await ed.press('.toast button', 'Undo');
+  await ed.waitText('.tree .row-name', 'Hero copy');
+  report.check(
+    A,
+    'Delete removes the entity at once and says so with an Undo button that brings it back',
+    gone && (await names()).includes('Hero copy'),
+    `after delete: ${gone ? 'gone' : 'still there'}; after Undo: ${(await names()).join(', ')}`,
+  );
+
+  // Keyboard in the tree.
+  await ed.press('.tree .row-name', 'Camera');
+  await ed.page.keyboard.press('ArrowDown');
+  const afterDown = await selectedName();
+  await ed.page.keyboard.press('End');
+  const afterEnd = await selectedName();
+  await ed.page.keyboard.press('Home');
+  const afterHome = await selectedName();
+  await ed.page.keyboard.press('ArrowDown');
+  await ed.page.keyboard.press('Delete');
+  await ed.until(() => !document.body.innerText.includes('Hero copy') || true, 500).catch(() => undefined);
+  await sleep(150);
+  report.check(
+    A,
+    'the tree answers the arrow keys, Home and End, and Delete removes the selected entity',
+    afterDown === 'Hero' && afterEnd === 'Hero copy' && afterHome === 'Camera' && !(await names()).includes('Hero'),
+    `Down: ${afterDown}; End: ${afterEnd}; Home: ${afterHome}; tree now: ${(await names()).join(', ')}`,
+  );
+  await ed.ctrl('z');
+  await ed.waitText('.tree .row-name', 'Hero');
+
+  // A second scene, and the question the command layer asks before one is deleted.
+  await ed.page.click('button[aria-label="Scene options"]');
+  await ed.press('.menu button.choice', 'New scene');
+  await ed.wait('.dialog input[type=text]');
+  await ed.until(() => document.activeElement?.closest('.dialog') !== null, 3000, 'the focus in the dialog');
+  await ed.page.keyboard.type('Level B');
+  await ed.page.keyboard.press('Enter');
+  await ed.until(
+    () => document.querySelector<HTMLSelectElement>('select[aria-label=Scene]')?.selectedOptions[0]?.textContent?.startsWith('Level B') === true,
+    5000,
+    'the new scene',
+  );
+  await ed.press('.toolbar button.primary', 'Add');
+  await ed.press('.menu button.choice', 'Solid block');
+  await ed.waitText('.tree .row-name', 'Block');
+  await ed.page.click('button[aria-label="Scene options"]');
+  await ed.press('.menu button.choice', 'Delete this scene');
+  await ed.wait('.dialog[role=alertdialog]');
+  const question = await ed.page.$eval('.dialog[role=alertdialog] p', (e) => e.textContent ?? '');
+  const focused = await ed.page.evaluate(() => document.activeElement?.textContent);
+  await ed.press('.dialog button', 'Cancel');
+  await sleep(150);
+  const stillThere = (await ed.page.$$eval('select[aria-label=Scene] option', (o) => o.map((x) => x.textContent ?? ''))).some((t) => t.startsWith('Level B'));
+  await ed.page.click('button[aria-label="Scene options"]');
+  await ed.press('.menu button.choice', 'Delete this scene');
+  await ed.wait('.dialog[role=alertdialog]');
+  await ed.press('.dialog button.danger', 'Go ahead');
+  await ed.waitText('.toast', 'Scene deleted');
+  const afterDelete = (await ed.page.$$eval('select[aria-label=Scene] option', (o) => o.map((x) => x.textContent ?? ''))).join();
+  report.check(
+    A,
+    'deleting a scene asks first, in the command layer’s words, with Cancel focused; Cancel keeps it and "Go ahead" deletes it, and the editor shows the other scene',
+    /delete scene/i.test(question) && focused === 'Cancel' && stillThere && !/Level B/.test(afterDelete) && (await names()).includes('Hero'),
+    `question: "${question}"; focus: ${focused}; scenes afterwards: ${afterDelete}`,
+  );
+
+  // Saving: Ctrl+S does not wait for the autosave, and a reload shows the same project.
+  await ed.press('.tree .row-name', 'Hero');
+  await ed.type('#entity-name', 'Hero Prime');
+  await ed.page.click('.viewport');
+  const t0 = Date.now();
+  await ed.ctrl('s');
+  saved = await ed.savedUntil((p) => entityNamed(p, 'Hero Prime') !== undefined, 700);
+  report.check(
+    A,
+    'Ctrl+S saves at once (the stored project has the change well before the one second autosave would run)',
+    entityNamed(saved, 'Hero Prime') !== undefined && Date.now() - t0 < 900,
+    `${Date.now() - t0} ms`,
+  );
+  await ed.waitText('.save-status', 'Saved');
+  const before = JSON.stringify(await ed.saved());
+  const treeBefore = (await names()).join();
+  await ed.page.reload({ waitUntil: 'load' });
+  await ed.wait('.editor .workspace');
+  await ed.waitText('.tree .row-name', 'Hero Prime');
+  report.check(
+    A,
+    'after a reload the project is as it was: the same tree, and the stored project is unchanged by opening it',
+    (await names()).join() === treeBefore && JSON.stringify(await ed.saved()) === before && (await ed.find('.project-name', 'Edited Game')) !== undefined,
+    `tree: ${(await names()).join(', ')}`,
+  );
+  const csp = await ed.violations();
+  report.check(
+    A,
+    'the edit run was clean: no console errors or warnings, no failed requests, no policy violations',
+    ed.problems.length === 0 && csp.length === 0,
+    `${clean(ed)}; policy violations: ${csp.length}`,
+  );
+  await context.close();
+}
+
 // -- phone ------------------------------------------------------------------------------------------------
 
 async function phone(browser: Browser, base: string): Promise<void> {
@@ -546,6 +876,27 @@ async function phone(browser: Browser, base: string): Promise<void> {
     await ed.press('.tabs button', 'Scene');
     await ed.wait('.sheet');
     tooSmall.push(...(await small()));
+    // The menus of the scene panel, then the inspector with nothing selected (the project, the scene, the game settings).
+    await ed.press('.toolbar button.primary', 'Add');
+    tooSmall.push(...(await small()));
+    await ed.press('.toolbar button.primary', 'Add');
+    await ed.page.click('button[aria-label="Scene options"]');
+    tooSmall.push(...(await small()));
+    await ed.page.click('button[aria-label="Scene options"]');
+    await (await ed.wait('.sheet .panel-head button')).click();
+    await ed.press('.tabs button', 'Inspector');
+    await ed.wait('.comp');
+    tooSmall.push(...(await small()));
+    // An entity with many components (the player), its inspector and the list of what can be added.
+    await (await ed.wait('.sheet .panel-head button')).click();
+    await ed.press('.tabs button', 'Scene');
+    await ed.press('.tree .row-name', 'Player');
+    await (await ed.wait('.sheet .panel-head button')).click();
+    await ed.press('.tabs button', 'Inspector');
+    await ed.wait('#entity-name');
+    tooSmall.push(...(await small()));
+    await ed.page.click('.add-component > button');
+    tooSmall.push(...(await small()));
     const overflow = await ed.page.evaluate(() => ({ w: document.documentElement.scrollWidth, c: document.documentElement.clientWidth }));
     const sheet = await ed.page.evaluate(() => {
       const r = document.querySelector('.sheet')?.getBoundingClientRect();
@@ -553,7 +904,7 @@ async function phone(browser: Browser, base: string): Promise<void> {
     });
     report.check(
       A,
-      `${label}: every button, field and link is at least 44 x 44 CSS pixels (library, dialog, editor, sheet)`,
+      `${label}: every button, field, switch and link is at least 44 x 44 CSS pixels (library, dialog, editor, the scene and inspector sheets with their menus)`,
       tooSmall.length === 0,
       tooSmall.join('; ') || 'none smaller',
     );
@@ -587,6 +938,7 @@ try {
       ),
     storage: () => storage(browser, base),
     flow: () => flow(browser, base),
+    edit: () => edit(browser, base),
     phone: () => phone(browser, base),
   };
   for (const [name, run] of Object.entries(groups)) {

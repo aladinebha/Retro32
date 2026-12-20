@@ -5,6 +5,8 @@ export interface Toast {
   id: number;
   kind: 'info' | 'error';
   text: string;
+  /** A button on the message ("Undo"). */
+  action?: { label: string; run(): void };
 }
 
 export const toasts = new Store<readonly Toast[]>([]);
@@ -18,11 +20,12 @@ export function dismiss(id: number): void {
   toasts.set(toasts.get().filter((x) => x.id !== id));
 }
 
-export function toast(kind: Toast['kind'], text: string, ms = kind === 'error' ? 9000 : 3500): void {
+export function toast(kind: Toast['kind'], text: string, options: { ms?: number; action?: Toast['action'] } = {}): void {
   const id = next++;
+  const ms = options.ms ?? (kind === 'error' || options.action ? 9000 : 3500);
   // Three at a time is plenty; the oldest goes.
   const keep = toasts.get().slice(-2);
-  toasts.set([...keep, { id, kind, text }]);
+  toasts.set([...keep, { id, kind, text, ...(options.action ? { action: options.action } : {}) }]);
   timers.set(
     id,
     setTimeout(() => dismiss(id), ms),

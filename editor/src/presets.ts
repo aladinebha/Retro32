@@ -1,0 +1,300 @@
+/**
+ * Starting points: what "Add" creates and what a component starts with. They only build the arguments of commands; the
+ * command layer decides whether the result is a valid project (a sprite needs a transform and an atlas that exists, a
+ * character needs a solid collider), so a plan that cannot work says why instead of sending a command that is refused.
+ */
+import type { JsonObject, RObject } from '@retro32/commands';
+import { type AssetKind, assetsOf, type EntityView, hasTransform2D, hasTransform3D } from './project-view.ts';
+
+export type Group = '2d' | '3d' | 'any';
+export type Kind = '2d' | '3d' | 'hybrid';
+
+export interface EntityPlan {
+  name: string;
+  components: JsonObject;
+}
+export interface Problem {
+  problem: string;
+}
+
+export interface EntityPreset {
+  id: string;
+  title: string;
+  blurb: string;
+  group: Group;
+  plan(project: RObject): EntityPlan | Problem;
+}
+
+const first = (project: RObject, kind: AssetKind): string | undefined => assetsOf(project, kind)[0]?.id;
+
+/** The middle of the 2D screen, where a new 2D entity appears (the viewport is the person's view of it). */
+export function screenCenter(project: RObject): [number, number] {
+  const r = ((project.settings as RObject | undefined)?.render2d ?? {}) as { virtualWidth?: number; virtualHeight?: number };
+  return [Math.round((r.virtualWidth ?? 320) / 2), Math.round((r.virtualHeight ?? 224) / 2)];
+}
+
+export const ENTITY_PRESETS: readonly EntityPreset[] = [
+  {
+    id: 'sprite',
+    title: 'Sprite',
+    blurb: 'A picture from an atlas, at the middle of the screen.',
+    group: '2d',
+    plan: (p) => {
+      const atlas = first(p, 'atlas');
+      if (!atlas) return { problem: 'A sprite needs an atlas. Add one in Assets first.' };
+      return { name: 'Sprite', components: { Transform2D: { position: screenCenter(p) }, SpriteRenderer: { atlas } } };
+    },
+  },
+  {
+    id: 'empty2d',
+    title: 'Empty 2D entity',
+    blurb: 'A position and nothing else; add components to it.',
+    group: '2d',
+    plan: (p) => ({ name: 'Entity', components: { Transform2D: { position: screenCenter(p) } } }),
+  },
+  {
+    id: 'block2d',
+    title: 'Solid block',
+    blurb: 'A rectangle the player cannot walk through.',
+    group: '2d',
+    plan: (p) => ({ name: 'Block', components: { Transform2D: { position: screenCenter(p) }, Collider2D: { shape: 'rect', size: [32, 16] } } }),
+  },
+  {
+    id: 'trigger2d',
+    title: 'Trigger zone',
+    blurb: 'A rectangle that reports who is inside it and never blocks.',
+    group: '2d',
+    plan: (p) => ({
+      name: 'Trigger',
+      components: { Transform2D: { position: screenCenter(p) }, Collider2D: { shape: 'rect', size: [24, 24], trigger: true } },
+    }),
+  },
+  {
+    id: 'mesh',
+    title: 'Mesh',
+    blurb: 'A 3D shape from the assets, at the origin.',
+    group: '3d',
+    plan: (p) => {
+      const mesh = first(p, 'mesh');
+      if (!mesh) return { problem: 'A mesh needs a mesh asset. Add one in Assets first.' };
+      return { name: 'Mesh', components: { Transform3D: { position: [0, 0, 0] }, MeshRenderer: { mesh } } };
+    },
+  },
+  {
+    id: 'empty3d',
+    title: 'Empty 3D entity',
+    blurb: 'A position and nothing else; add components to it.',
+    group: '3d',
+    plan: () => ({ name: 'Entity', components: { Transform3D: { position: [0, 0, 0] } } }),
+  },
+  {
+    id: 'block3d',
+    title: 'Solid box',
+    blurb: 'A box the player cannot walk through.',
+    group: '3d',
+    plan: () => ({ name: 'Box', components: { Transform3D: { position: [0, 0.5, 0] }, Collider3D: { shape: 'box', size: [1, 1, 1] } } }),
+  },
+  {
+    id: 'light',
+    title: 'Light',
+    blurb: 'The scene light (the one with the lowest id is used).',
+    group: '3d',
+    plan: () => ({ name: 'Light', components: { Light: { direction: [-0.4, -1, -0.3] } } }),
+  },
+];
+
+/** The presets that fit a project kind. */
+export const presetsFor = (kind: Kind): readonly EntityPreset[] => ENTITY_PRESETS.filter((p) => p.group === 'any' || kind === 'hybrid' || p.group === kind);
+
+export const COMPONENT_GROUP: Readonly<Record<string, Group>> = {
+  Transform2D: '2d',
+  SpriteRenderer: '2d',
+  SpriteAnimator: '2d',
+  Camera2D: '2d',
+  Collider2D: '2d',
+  CharacterController2D: '2d',
+  Transform3D: '3d',
+  MeshRenderer: '3d',
+  Camera3D: '3d',
+  Light: '3d',
+  Collider3D: '3d',
+  CharacterController3D: '3d',
+  AnimationPlayer: 'any',
+  Tags: 'any',
+  Script: 'any',
+};
+
+export const COMPONENT_BLURB: Readonly<Record<string, string>> = {
+  Transform2D: 'Where it is, how it is turned and scaled (2D).',
+  SpriteRenderer: 'Draws one frame of an atlas.',
+  SpriteAnimator: 'Plays frame animations on its sprite.',
+  Camera2D: 'The view of a 2D scene.',
+  Collider2D: 'A rectangle or circle for collisions and triggers.',
+  CharacterController2D: 'Side-view platformer movement.',
+  Transform3D: 'Where it is, how it is turned and scaled (3D).',
+  MeshRenderer: 'Draws a mesh.',
+  Camera3D: 'The view of a 3D scene.',
+  Light: 'The scene light.',
+  Collider3D: 'A box or sphere for collisions and triggers.',
+  CharacterController3D: 'Walking and jumping on the ground plane.',
+  AnimationPlayer: 'Keyframe animation of the position, rotation or scale.',
+  Tags: 'Labels that scripts and tests use to find it.',
+  Script: 'Gameplay code attached to it.',
+};
+
+export interface Step {
+  method: 'component.set';
+  params: JsonObject;
+}
+export interface AddPlan {
+  /** What to run, in order, as one change. */
+  steps: Step[];
+}
+
+/** The components an entity does not have yet and that a project of this kind can use, in the order a person would reach for them. */
+export function addableComponents(kind: Kind, entity: EntityView): string[] {
+  const names = Object.keys(COMPONENT_GROUP);
+  return names.filter((n) => {
+    if (entity.components[n] !== undefined) return false;
+    const g = COMPONENT_GROUP[n];
+    if (g !== 'any' && kind !== 'hybrid' && g !== kind) return false;
+    // An entity is placed in 2D or in 3D, not both.
+    if (n === 'Transform2D' && hasTransform3D(entity)) return false;
+    if (n === 'Transform3D' && hasTransform2D(entity)) return false;
+    return true;
+  });
+}
+
+/**
+ * A patch for a component, with what has to change along with it. A collider that changes its shape trades its `size`
+ * for a `radius` (or back), because the project allows only the one that belongs to the shape.
+ */
+export function adjustPatch(name: string, current: unknown, patch: JsonObject): JsonObject {
+  if ((name !== 'Collider2D' && name !== 'Collider3D') || typeof patch.shape !== 'string') return patch;
+  const cur = (typeof current === 'object' && current !== null && !Array.isArray(current) ? current : {}) as {
+    shape?: unknown;
+    size?: unknown;
+    radius?: unknown;
+  };
+  if (cur.shape === patch.shape) return patch;
+  const flat = name === 'Collider2D';
+  const least = flat ? 0.01 : 0.001;
+  const round = (n: number): number => Number(Math.max(least, n).toPrecision(6));
+  if (patch.shape === 'circle' || patch.shape === 'sphere') {
+    const sides = Array.isArray(cur.size) ? cur.size.filter((n): n is number => typeof n === 'number') : [];
+    return { ...patch, radius: patch.radius ?? round(sides.length > 0 ? Math.max(...sides) / 2 : flat ? 8 : 0.5), size: null };
+  }
+  const side = round(typeof cur.radius === 'number' ? cur.radius * 2 : flat ? 16 : 1);
+  return { ...patch, size: patch.size ?? (flat ? [side, side] : [side, side, side]), radius: null };
+}
+
+const DEFAULT_ANIMATION = {
+  clip: 'spin',
+  clips: {
+    spin: {
+      duration: 2,
+      tracks: [
+        {
+          property: 'rotation',
+          keys: [
+            [0, 0],
+            [2, 6.283185],
+          ],
+        },
+      ],
+    },
+  },
+};
+
+/** What adding a component takes: the component itself with usable values, and what it needs that the entity lacks (a transform, a collider). */
+export function planAddComponent(project: RObject, scene: string, entity: EntityView, name: string): AddPlan | Problem {
+  const set = (component: string, value: unknown): Step => ({
+    method: 'component.set',
+    params: { scene, entity: entity.id, name: component, value: value as JsonObject, replace: true },
+  });
+  const steps: Step[] = [];
+  const has = (c: string): boolean => entity.components[c] !== undefined || steps.some((s) => s.params.name === c);
+  const needTransform2D = (): void => {
+    if (!has('Transform2D')) steps.push(set('Transform2D', { position: screenCenter(project) }));
+  };
+  const needTransform3D = (): void => {
+    if (!has('Transform3D')) steps.push(set('Transform3D', { position: [0, 0, 0] }));
+  };
+  const asset = (kind: AssetKind, what: string): string | Problem =>
+    first(project, kind) ?? { problem: `${what} needs ${kind === 'atlas' ? 'an atlas' : `a ${kind}`} asset. Add one in Assets first.` };
+  switch (name) {
+    case 'Transform2D':
+      if (hasTransform3D(entity)) return { problem: 'An entity has a Transform2D or a Transform3D, not both.' };
+      steps.push(set('Transform2D', { position: screenCenter(project) }));
+      break;
+    case 'Transform3D':
+      if (hasTransform2D(entity)) return { problem: 'An entity has a Transform2D or a Transform3D, not both.' };
+      steps.push(set('Transform3D', { position: [0, 0, 0] }));
+      break;
+    case 'SpriteRenderer': {
+      const atlas = asset('atlas', 'A sprite');
+      if (typeof atlas !== 'string') return atlas;
+      needTransform2D();
+      steps.push(set('SpriteRenderer', { atlas }));
+      break;
+    }
+    case 'SpriteAnimator':
+      if (!has('SpriteRenderer')) return { problem: 'An animator needs a SpriteRenderer on the same entity. Add that first.' };
+      steps.push(set('SpriteAnimator', { clip: 'idle', clips: { idle: { frames: [0], fps: 8 } } }));
+      break;
+    case 'Camera2D':
+      needTransform2D();
+      steps.push(set('Camera2D', {}));
+      break;
+    case 'Collider2D':
+      needTransform2D();
+      steps.push(set('Collider2D', { shape: 'rect', size: [16, 16] }));
+      break;
+    case 'CharacterController2D':
+      if (entity.parent !== undefined) return { problem: 'A character cannot have a parent. Move it to the top level first.' };
+      needTransform2D();
+      if (!has('Collider2D')) steps.push(set('Collider2D', { shape: 'rect', size: [12, 16] }));
+      steps.push(set('CharacterController2D', {}));
+      break;
+    case 'MeshRenderer': {
+      const mesh = asset('mesh', 'A mesh renderer');
+      if (typeof mesh !== 'string') return mesh;
+      needTransform3D();
+      steps.push(set('MeshRenderer', { mesh }));
+      break;
+    }
+    case 'Camera3D':
+      needTransform3D();
+      steps.push(set('Camera3D', {}));
+      break;
+    case 'Light':
+      steps.push(set('Light', { direction: [-0.4, -1, -0.3] }));
+      break;
+    case 'Collider3D':
+      needTransform3D();
+      steps.push(set('Collider3D', { shape: 'box', size: [1, 1, 1] }));
+      break;
+    case 'CharacterController3D':
+      if (entity.parent !== undefined) return { problem: 'A character cannot have a parent. Move it to the top level first.' };
+      needTransform3D();
+      if (!has('Collider3D')) steps.push(set('Collider3D', { shape: 'box', size: [0.8, 1.6, 0.8] }));
+      steps.push(set('CharacterController3D', {}));
+      break;
+    case 'AnimationPlayer':
+      if (!has('Transform2D') && !has('Transform3D')) return { problem: 'An animation moves a transform. Add a Transform2D or Transform3D first.' };
+      steps.push(set('AnimationPlayer', DEFAULT_ANIMATION));
+      break;
+    case 'Tags':
+      steps.push(set('Tags', []));
+      break;
+    case 'Script': {
+      const script = asset('script', 'A script component');
+      if (typeof script !== 'string') return script;
+      steps.push(set('Script', { script }));
+      break;
+    }
+    default:
+      return { problem: `${name} is not a component the editor knows how to add.` };
+  }
+  return { steps };
+}

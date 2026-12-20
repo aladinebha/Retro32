@@ -1,0 +1,655 @@
+/**
+ * A form made from a JSON Schema: the inspector's fields for components, and the project's and scene's settings. The
+ * schemas come from the command layer (`project.schema`), so a field exists in the form exactly when the project
+ * accepts it, with its limits. A few fields carry a hint (an asset to pick, an angle to show in degrees); anything the
+ * form has no editor for (animation clips, input actions) is edited as JSON, and the command layer still decides
+ * whether the result is a valid project.
+ *
+ * Every editor commits one value when the person is done with it (Enter, leaving the field, picking an option), never
+ * on every key press, so a change is one step to undo and a half-typed number is never sent.
+ */
+import type { Json, RObject } from '@retro32/commands';
+import type { ComponentChildren } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { eulerToQuat, fmt, parseNumber, type Quat, quatToEuler, toDegrees, toRadians } from './math.ts';
+import { type AssetKind, assetsOf, type EntityView, type SceneView } from './project-view.ts';
+import { toast } from './toasts.ts';
+
+export interface JSchema {
+  type?: string | string[];
+  enum?: unknown[];
+  const?: unknown;
+  properties?: Record<string, JSchema>;
+  required?: string[];
+  items?: JSchema;
+  minItems?: number;
+  maxItems?: number;
+  minimum?: number;
+  maximum?: number;
+  default?: unknown;
+  pattern?: string;
+  description?: string;
+  oneOf?: JSchema[];
+  anyOf?: JSchema[];
+  allOf?: { if?: JSchema; then?: JSchema }[];
+  additionalProperties?: boolean | JSchema;
+  minLength?: number;
+  maxLength?: number;
+}
+
+/** What the fields need to know about the project they edit. */
+export interface FormContext {
+  project: RObject;
+  scene: SceneView | undefined;
+  /** The entity being edited, when a component is. */
+  entity: EntityView | undefined;
+}
+
+type Hint =
+  | { kind: 'json' }
+  | { kind: 'angle' }
+  | { kind: 'euler' }
+  | { kind: 'asset'; asset: AssetKind }
+  | { kind: 'entity'; needs: 'Transform2D' | 'Transform3D' }
+  | { kind: 'labels'; labels: string[] };
+
+/** Fields that mean more than their schema says. Keys are `Component.field`. */
+const HINTS: Record<string, Hint> = {
+  'Transform2D.rotation': { kind: 'angle' },
+  'Transform3D.rotation': { kind: 'euler' },
+  'SpriteRenderer.atlas': { kind: 'asset', asset: 'atlas' },
+  'MeshRenderer.mesh': { kind: 'asset', asset: 'mesh' },
+  'MeshRenderer.texture': { kind: 'asset', asset: 'texture' },
+  'Script.script': { kind: 'asset', asset: 'script' },
+  'Camera2D.follow': { kind: 'entity', needs: 'Transform2D' },
+  'Camera3D.follow': { kind: 'entity', needs: 'Transform3D' },
+  'Camera2D.bounds': { kind: 'labels', labels: ['min x', 'min y', 'max x', 'max y'] },
+  'settings.input': { kind: 'json' },
+};
+
+/**
+ * What the engine does when a value is not set, shown as a hint in an empty field. A copy of the engine's own defaults
+ * (core/crates/engine/src/project.rs), for reading only: the engine's values are the ones that count.
+ */
+const DEFAULTS: Record<string, unknown> = {
+  'Transform2D.position': [0, 0],
+  'Transform2D.rotation': 0,
+  'Transform2D.scale': [1, 1],
+  'Transform3D.position': [0, 0, 0],
+  'Transform3D.rotation': [0, 0, 0, 1],
+  'Transform3D.scale': [1, 1, 1],
+  'SpriteRenderer.frame': 0,
+  'SpriteRenderer.layer': 0,
+  'SpriteRenderer.order': 0,
+  'SpriteRenderer.space': 'world',
+  'SpriteRenderer.blend': 'alpha',
+  'SpriteRenderer.tint': '#ffffff',
+  'SpriteRenderer.flipX': false,
+  'SpriteRenderer.flipY': false,
+  'SpriteRenderer.visible': true,
+  'MeshRenderer.tint': '#ffffff',
+  'MeshRenderer.unlit': false,
+  'MeshRenderer.doubleSided': false,
+  'MeshRenderer.visible': true,
+  'Camera2D.zoom': 1,
+  'Camera2D.offset': [0, 0],
+  'Camera3D.fovY': 60,
+  'Camera3D.near': 0.1,
+  'Camera3D.far': 100,
+  'Collider2D.offset': [0, 0],
+  'Collider2D.trigger': false,
+  'Collider3D.offset': [0, 0, 0],
+  'Collider3D.trigger': false,
+  'CharacterController2D.speed': 90,
+  'CharacterController2D.acceleration': 900,
+  'CharacterController2D.jumpSpeed': 260,
+  'CharacterController2D.gravity': 900,
+  'CharacterController2D.maxFallSpeed': 400,
+  'CharacterController2D.coyoteTime': 0.1,
+  'CharacterController3D.speed': 4,
+  'CharacterController3D.acceleration': 30,
+  'CharacterController3D.jumpSpeed': 6,
+  'CharacterController3D.gravity': 18,
+  'CharacterController3D.maxFallSpeed': 20,
+  'CharacterController3D.turnSpeed': 10,
+  'CharacterController3D.coyoteTime': 0.1,
+  'SpriteAnimator.playing': true,
+  'AnimationPlayer.playing': true,
+};
+
+const COLOR = /^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+
+export const humanize = (key: string): string => {
+  const words = key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const typeOf = (s: JSchema): string | undefined => (Array.isArray(s.type) ? s.type[0] : s.type);
+
+/** Fields that the current values forbid: in `allOf` branches whose `if` matches, whatever `then.not.required` names. */
+export function hiddenFields(schema: JSchema, value: Record<string, unknown> | undefined): Set<string> {
+  const hidden = new Set<string>();
+  for (const branch of schema.allOf ?? []) {
+    const cond = branch.if?.properties;
+    if (!cond || !value) continue;
+    const matches = Object.entries(cond).every(([k, c]) => c.const !== undefined && value[k] === c.const);
+    if (!matches) continue;
+    const not = (branch.then as { not?: { required?: string[]; anyOf?: { required?: string[] }[] } } | undefined)?.not;
+    for (const k of not?.required ?? []) hidden.add(k);
+    for (const alt of not?.anyOf ?? []) for (const k of alt.required ?? []) hidden.add(k);
+  }
+  return hidden;
+}
+
+/** The patch that sets `path` to `value` (`null` removes it), as the nested object a merge patch wants. */
+export function patchAt(path: readonly string[], value: Json): Json {
+  return path.reduceRight<Json>((inner, key) => ({ [key]: inner }), value);
+}
+
+interface FieldsProps {
+  schema: JSchema;
+  value: Record<string, unknown> | undefined;
+  /** `Component` or `Component.part`: the keys of HINTS and DEFAULTS. */
+  scope: string;
+  ctx: FormContext;
+  /** Receives a patch for this object: only the keys that changed, `null` for a key that goes back to its default. */
+  commit(patch: Json): void;
+  /** Property names not to show. */
+  skip?: readonly string[];
+}
+
+/** The fields of an object schema. */
+export function Fields({ schema, value, scope, ctx, commit, skip = [] }: FieldsProps) {
+  const hidden = hiddenFields(schema, value);
+  const required = new Set(schema.required ?? []);
+  return (
+    <div class="fields">
+      {Object.entries(schema.properties ?? {})
+        .filter(([key]) => !hidden.has(key) && !skip.includes(key))
+        .map(([key, sub]) => (
+          <Field
+            key={key}
+            name={key}
+            schema={sub}
+            value={value?.[key]}
+            scope={`${scope}.${key}`}
+            required={required.has(key)}
+            ctx={ctx}
+            set={(next) => commit({ [key]: next })}
+          />
+        ))}
+    </div>
+  );
+}
+
+interface FieldProps {
+  name: string;
+  schema: JSchema;
+  value: unknown;
+  scope: string;
+  required: boolean;
+  ctx: FormContext;
+  /** `null` puts the value back to its default. */
+  set(next: Json): void;
+}
+
+function Field(props: FieldProps) {
+  const { name, schema, value, scope, required, set } = props;
+  const dflt = scope in DEFAULTS ? DEFAULTS[scope] : schema.default;
+  const isSet = value !== undefined;
+  const id = `f-${scope}`;
+  return (
+    <div class={`field-row${isSet ? '' : ' unset'}`}>
+      <div class="field-head">
+        <label for={id}>{humanize(name)}</label>
+        {isSet && !required ? (
+          <button type="button" class="reset" aria-label={`Reset ${humanize(name)} to its default`} title="Back to the default" onClick={() => set(null)}>
+            ↺
+          </button>
+        ) : null}
+      </div>
+      <Editor {...props} id={id} dflt={dflt} />
+      {schema.description ? <p class="help">{schema.description}</p> : null}
+    </div>
+  );
+}
+
+interface EditorProps extends FieldProps {
+  id: string;
+  dflt: unknown;
+}
+
+/** One value edited as a whole, for a component that is not an object of fields (Tags is a list of words). */
+export function Whole(p: { schema: JSchema; value: unknown; scope: string; ctx: FormContext; set(next: Json): void }) {
+  return <Editor {...p} name={p.scope} required id={`f-${p.scope}`} dflt={undefined} />;
+}
+
+function Editor(p: EditorProps): ComponentChildren {
+  const { schema, value, scope, ctx, set, id, dflt } = p;
+  const hint = HINTS[scope.replace(/^([^.]+\.[^.]+).*/, '$1')];
+  if (hint?.kind === 'json') return <JsonInput id={id} value={value} onCommit={set} />;
+  if (scope === 'settings.render3d') return <Render3dInput value={value} schema={schema} ctx={ctx} onCommit={set} />;
+  if (hint?.kind === 'angle')
+    return (
+      <NumberInput
+        id={id}
+        value={typeof value === 'number' ? toDegrees(value) : undefined}
+        placeholder={fmt(toDegrees(Number(dflt ?? 0)))}
+        unit="°"
+        onCommit={(n) => set(n === null ? null : toRadians(n))}
+      />
+    );
+  if (hint?.kind === 'euler')
+    return (
+      <EulerInput id={id} name={humanize(scope.split('.').pop() ?? '')} value={Array.isArray(value) ? (value as unknown as Quat) : undefined} onCommit={set} />
+    );
+  if (hint?.kind === 'asset')
+    return <AssetSelect id={id} value={typeof value === 'string' ? value : undefined} kind={hint.asset} optional={!p.required} ctx={ctx} onCommit={set} />;
+  if (hint?.kind === 'entity')
+    return <EntitySelect id={id} value={typeof value === 'number' ? value : undefined} needs={hint.needs} ctx={ctx} onCommit={set} />;
+
+  if (schema.enum) return <ChoiceSelect id={id} value={value} options={schema.enum} fallback={dflt} required={p.required} onCommit={set} />;
+  const t = typeOf(schema);
+  if (t === 'boolean') return <Switch id={id} value={typeof value === 'boolean' ? value : undefined} fallback={dflt === true} onCommit={set} />;
+  if (t === 'integer' || t === 'number') {
+    return (
+      <NumberInput
+        id={id}
+        value={typeof value === 'number' ? value : undefined}
+        placeholder={dflt === undefined ? '' : fmt(Number(dflt))}
+        integer={t === 'integer'}
+        min={schema.minimum}
+        max={schema.maximum}
+        onCommit={set}
+      />
+    );
+  }
+  if (t === 'string') {
+    if (schema.pattern && COLOR.source === schema.pattern)
+      return <ColorInput id={id} value={typeof value === 'string' ? value : undefined} fallback={typeof dflt === 'string' ? dflt : '#ffffff'} onCommit={set} />;
+    return <TextInput id={id} value={typeof value === 'string' ? value : undefined} pattern={schema.pattern} max={schema.maxLength} onCommit={set} />;
+  }
+  if (
+    t === 'array' &&
+    typeOf(schema.items ?? {}) === 'number' &&
+    schema.minItems === schema.maxItems &&
+    (schema.minItems ?? 0) >= 2 &&
+    (schema.minItems ?? 0) <= 4
+  ) {
+    const labels = hint?.kind === 'labels' ? hint.labels : (['x', 'y', 'z', 'w'].slice(0, schema.minItems) as string[]);
+    return (
+      <VecInput
+        id={id}
+        name={humanize(scope.split('.').pop() ?? '')}
+        value={Array.isArray(value) ? (value as number[]) : undefined}
+        fallback={Array.isArray(dflt) ? (dflt as number[]) : undefined}
+        labels={labels}
+        min={schema.items?.minimum}
+        onCommit={set}
+      />
+    );
+  }
+  if (t === 'object' && schema.properties && !schema.additionalProperties) {
+    return <Fields schema={schema} value={isObject(value) ? value : undefined} scope={scope} ctx={ctx} commit={set} />;
+  }
+  if (t === 'array' && typeOf(schema.items ?? {}) === 'string')
+    return <TagsInput id={id} value={Array.isArray(value) ? (value as string[]) : []} onCommit={set} />;
+  return <JsonInput id={id} value={value} onCommit={set} />;
+}
+
+// -- editors --------------------------------------------------------------------------------------
+
+export function setText(el: HTMLInputElement | HTMLTextAreaElement | null, text: string): void {
+  if (el) el.value = text;
+}
+
+/** Commit when the person leaves the field or presses Enter; Escape puts the old text back. */
+export function commitKeys(e: KeyboardEvent, revert: () => void): void {
+  const input = e.currentTarget as HTMLInputElement | HTMLTextAreaElement;
+  if (e.key === 'Enter' && !(input instanceof HTMLTextAreaElement && !e.ctrlKey && !e.metaKey)) {
+    e.preventDefault();
+    input.blur();
+  } else if (e.key === 'Escape') {
+    revert();
+    input.blur();
+  }
+}
+
+export function NumberInput(p: {
+  id: string;
+  value: number | undefined;
+  placeholder?: string;
+  integer?: boolean;
+  min?: number | undefined;
+  max?: number | undefined;
+  unit?: string;
+  onCommit(next: number | null): void;
+  label?: string;
+}) {
+  const text = p.value === undefined ? '' : fmt(p.value);
+  const ref = useRef<HTMLInputElement>(null);
+  // The field shows the project's value whenever that changes (an undo, a drag in the viewport).
+  useEffect(() => {
+    if (ref.current && document.activeElement !== ref.current) ref.current.value = text;
+  }, [text]);
+  return (
+    <span class="num">
+      <input
+        id={p.id}
+        ref={ref}
+        type="text"
+        inputMode={p.integer ? 'numeric' : 'decimal'}
+        defaultValue={text}
+        placeholder={p.placeholder}
+        aria-label={p.label}
+        autoComplete="off"
+        spellcheck={false}
+        onKeyDown={(e) => commitKeys(e, () => setText(ref.current, text))}
+        onChange={(e) => {
+          const raw = e.currentTarget.value;
+          if (raw.trim() === '') return p.onCommit(null);
+          const n = parseNumber(raw);
+          const problem =
+            n === undefined
+              ? 'is not a number'
+              : p.integer && !Number.isInteger(n)
+                ? 'must be a whole number'
+                : p.min !== undefined && n < p.min
+                  ? `must be at least ${p.min}`
+                  : p.max !== undefined && n > p.max
+                    ? `must be at most ${p.max}`
+                    : undefined;
+          if (problem || n === undefined) {
+            toast('error', `"${raw.trim()}" ${problem}.`);
+            e.currentTarget.value = text;
+            return;
+          }
+          if (n !== p.value) p.onCommit(n);
+        }}
+      />
+      {p.unit ? <span class="unit">{p.unit}</span> : null}
+    </span>
+  );
+}
+
+function VecInput(p: {
+  id: string;
+  name: string;
+  value: number[] | undefined;
+  fallback: number[] | undefined;
+  labels: string[];
+  min?: number | undefined;
+  onCommit(next: Json): void;
+}) {
+  const n = p.labels.length;
+  const current = (p.value ?? p.fallback ?? Array.from({ length: n }, () => 0)).slice(0, n);
+  return (
+    <fieldset class="vec">
+      <legend class="sr-only">{p.name}</legend>
+      {p.labels.map((label, i) => (
+        <div key={label} class="vec-cell">
+          <span class="vec-label" aria-hidden="true">
+            {label}
+          </span>
+          <NumberInput
+            id={i === 0 ? p.id : `${p.id}-${i}`}
+            label={`${p.name} ${label}`}
+            value={p.value?.[i]}
+            placeholder={fmt(current[i] ?? 0)}
+            min={p.min}
+            onCommit={(v) => {
+              if (v === null) return p.onCommit(null);
+              const next = [...current];
+              next[i] = v;
+              p.onCommit(next);
+            }}
+          />
+        </div>
+      ))}
+    </fieldset>
+  );
+}
+
+function EulerInput(p: { id: string; name: string; value: Quat | undefined; onCommit(next: Json): void }) {
+  const angles = quatToEuler(p.value ?? [0, 0, 0, 1]);
+  return (
+    <fieldset class="vec">
+      <legend class="sr-only">{p.name}</legend>
+      {(['x', 'y', 'z'] as const).map((label, i) => (
+        <div key={label} class="vec-cell">
+          <span class="vec-label" aria-hidden="true">
+            {label}°
+          </span>
+          <NumberInput
+            id={i === 0 ? p.id : `${p.id}-${i}`}
+            label={`${p.name} ${label} angle`}
+            value={p.value ? Number(fmt(angles[i] ?? 0)) : undefined}
+            placeholder="0"
+            onCommit={(v) => {
+              if (v === null) return p.onCommit(null);
+              const next: [number, number, number] = [angles[0], angles[1], angles[2]];
+              next[i] = v;
+              p.onCommit(eulerToQuat(next).map((c) => Number(c.toPrecision(9))));
+            }}
+          />
+        </div>
+      ))}
+    </fieldset>
+  );
+}
+
+/** The 3D look: one of the named presets, or the preset with settings of its own on top. */
+function Render3dInput(p: { value: unknown; schema: JSchema; ctx: FormContext; onCommit(next: Json): void }) {
+  const presets = (p.schema.oneOf?.find((s) => s.enum)?.enum ?? []) as string[];
+  const custom = p.schema.oneOf?.find((s) => s.type === 'object');
+  const detail = isObject(p.value) ? p.value : undefined;
+  const preset = typeof p.value === 'string' ? p.value : typeof detail?.preset === 'string' ? detail.preset : '';
+  return (
+    <div class="fields">
+      <select aria-label="3D look" value={preset} onChange={(e) => p.onCommit(detail ? { preset: e.currentTarget.value } : e.currentTarget.value)}>
+        {preset === '' ? <option value="">(choose a look)</option> : null}
+        {presets.map((o) => (
+          <option key={o} value={o}>
+            {o}
+          </option>
+        ))}
+      </select>
+      <label class="switch">
+        <input
+          type="checkbox"
+          role="switch"
+          aria-checked={detail !== undefined}
+          checked={detail !== undefined}
+          onChange={(e) => p.onCommit(e.currentTarget.checked ? { preset: preset || (presets[0] ?? '') } : preset || (presets[0] ?? ''))}
+        />
+        <span>Change the look's details</span>
+      </label>
+      {detail && custom ? <Fields schema={custom} value={detail} scope="settings.render3d" ctx={p.ctx} commit={p.onCommit} skip={['preset']} /> : null}
+    </div>
+  );
+}
+
+function Switch(p: { id: string; value: boolean | undefined; fallback: boolean; onCommit(next: Json): void }) {
+  const on = p.value ?? p.fallback;
+  return (
+    <label class="switch" for={p.id}>
+      <input id={p.id} type="checkbox" role="switch" aria-checked={on} checked={on} onChange={(e) => p.onCommit(e.currentTarget.checked)} />
+      <span>{on ? 'On' : 'Off'}</span>
+    </label>
+  );
+}
+
+function ChoiceSelect(p: { id: string; value: unknown; options: unknown[]; fallback: unknown; required: boolean; onCommit(next: Json): void }) {
+  const current = p.value === undefined ? '' : String(p.value);
+  return (
+    <select id={p.id} value={current} onChange={(e) => p.onCommit(e.currentTarget.value === '' ? null : (e.currentTarget.value as Json))}>
+      {p.required ? null : <option value="">{p.fallback === undefined ? '(not set)' : `(default: ${String(p.fallback)})`}</option>}
+      {p.options.map((o) => (
+        <option key={String(o)} value={String(o)}>
+          {String(o)}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function AssetSelect(p: { id: string; value: string | undefined; kind: AssetKind; optional: boolean; ctx: FormContext; onCommit(next: Json): void }) {
+  const assets = assetsOf(p.ctx.project, p.kind);
+  const missing = p.value !== undefined && !assets.some((a) => a.id === p.value);
+  return (
+    <select id={p.id} value={p.value ?? ''} onChange={(e) => p.onCommit(e.currentTarget.value === '' ? null : e.currentTarget.value)}>
+      {p.optional || p.value === undefined ? <option value="">{assets.length === 0 ? `(no ${p.kind} assets yet)` : '(none)'}</option> : null}
+      {missing ? <option value={p.value}>{p.value} (missing)</option> : null}
+      {assets.map((a) => (
+        <option key={a.id} value={a.id}>
+          {a.id}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function EntitySelect(p: { id: string; value: number | undefined; needs: 'Transform2D' | 'Transform3D'; ctx: FormContext; onCommit(next: Json): void }) {
+  const options = (p.ctx.scene?.entities ?? []).filter((e) => e.id !== p.ctx.entity?.id && e.components[p.needs] !== undefined);
+  const missing = p.value !== undefined && !options.some((e) => e.id === p.value);
+  return (
+    <select
+      id={p.id}
+      value={p.value === undefined ? '' : String(p.value)}
+      onChange={(e) => p.onCommit(e.currentTarget.value === '' ? null : Number(e.currentTarget.value))}
+    >
+      <option value="">(nothing)</option>
+      {missing ? <option value={String(p.value)}>#{p.value} (not available)</option> : null}
+      {options.map((e) => (
+        <option key={e.id} value={String(e.id)}>
+          {e.name} (#{e.id})
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function TextInput(p: { id: string; value: string | undefined; pattern: string | undefined; max: number | undefined; onCommit(next: Json): void }) {
+  const ref = useRef<HTMLInputElement>(null);
+  const text = p.value ?? '';
+  useEffect(() => {
+    if (ref.current && document.activeElement !== ref.current) ref.current.value = text;
+  }, [text]);
+  return (
+    <input
+      id={p.id}
+      ref={ref}
+      type="text"
+      defaultValue={text}
+      maxLength={p.max}
+      autoComplete="off"
+      spellcheck={false}
+      onKeyDown={(e) => commitKeys(e, () => setText(ref.current, text))}
+      onChange={(e) => {
+        const v = e.currentTarget.value;
+        if (v === '') return p.onCommit(null);
+        if (p.pattern && !new RegExp(p.pattern).test(v)) {
+          toast('error', `"${v}" is not allowed here (lower-case letters, digits, "-" and "_").`);
+          e.currentTarget.value = text;
+          return;
+        }
+        if (v !== p.value) p.onCommit(v);
+      }}
+    />
+  );
+}
+
+function ColorInput(p: { id: string; value: string | undefined; fallback: string; onCommit(next: Json): void }) {
+  const shown = p.value ?? p.fallback;
+  const rgb = `#${shown.slice(1, 7)}`.toLowerCase();
+  return (
+    <span class="color">
+      <input
+        id={p.id}
+        type="color"
+        value={rgb}
+        aria-label="Colour"
+        onChange={(e) => p.onCommit(`${e.currentTarget.value}${shown.length === 9 ? shown.slice(7) : ''}`)}
+      />
+      <TextInput id={`${p.id}-hex`} value={p.value} pattern={COLOR.source} max={9} onCommit={(v) => p.onCommit(typeof v === 'string' ? v.toLowerCase() : v)} />
+    </span>
+  );
+}
+
+function TagsInput(p: { id: string; value: string[]; onCommit(next: Json): void }) {
+  const [draft, setDraft] = useState('');
+  const add = (): void => {
+    const tag = draft.trim();
+    if (tag === '') return;
+    if (p.value.includes(tag)) toast('error', `"${tag}" is already there.`);
+    else if (tag.length > 64) toast('error', 'A tag has at most 64 characters.');
+    else p.onCommit([...p.value, tag]);
+    setDraft('');
+  };
+  return (
+    <div class="tags">
+      <ul class="chips">
+        {p.value.map((t) => (
+          <li key={t} class="chip">
+            {t}
+            <button type="button" class="chip-x" aria-label={`Remove tag ${t}`} onClick={() => p.onCommit(p.value.filter((x) => x !== t))}>
+              ×
+            </button>
+          </li>
+        ))}
+      </ul>
+      <span class="row">
+        <input
+          id={p.id}
+          type="text"
+          value={draft}
+          placeholder="new tag"
+          autoComplete="off"
+          onInput={(e) => setDraft(e.currentTarget.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              add();
+            }
+          }}
+        />
+        <button type="button" onClick={add} disabled={draft.trim() === ''}>
+          Add
+        </button>
+      </span>
+    </div>
+  );
+}
+
+/** For anything the form has no editor for: the value as JSON text, committed when the person leaves the box. */
+export function JsonInput(p: { id: string; value: unknown; onCommit(next: Json): void; rows?: number }) {
+  const text = p.value === undefined ? '' : JSON.stringify(p.value, null, 2);
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (ref.current && document.activeElement !== ref.current) ref.current.value = text;
+  }, [text]);
+  return (
+    <textarea
+      id={p.id}
+      ref={ref}
+      class="json"
+      rows={p.rows ?? Math.min(12, Math.max(3, text.split('\n').length))}
+      defaultValue={text}
+      spellcheck={false}
+      onKeyDown={(e) => e.key === 'Escape' && commitKeys(e, () => setText(ref.current, text))}
+      onChange={(e) => {
+        const raw = e.currentTarget.value.trim();
+        if (raw === '') return p.onCommit(null);
+        try {
+          p.onCommit(JSON.parse(raw) as Json);
+        } catch (err) {
+          toast('error', `That is not valid JSON: ${err instanceof Error ? err.message : String(err)}`);
+          e.currentTarget.value = text;
+        }
+      }}
+    />
+  );
+}
+
+export { isObject };

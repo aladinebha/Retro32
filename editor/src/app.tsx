@@ -75,6 +75,18 @@ function Toasts() {
       {list.map((t: Toast) => (
         <p key={t.id} class={`toast ${t.kind}`}>
           <span>{t.text}</span>
+          {t.action ? (
+            <button
+              type="button"
+              class="link"
+              onClick={() => {
+                dismiss(t.id);
+                t.action?.run();
+              }}
+            >
+              {t.action.label}
+            </button>
+          ) : null}
           <button type="button" class="link" aria-label="Dismiss" onClick={() => dismiss(t.id)}>
             ×
           </button>

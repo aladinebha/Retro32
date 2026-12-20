@@ -1,0 +1,300 @@
+/**
+ * The inspector: what is selected, as fields. An entity shows its name, its parent and one card for each component it
+ * has, with the fields the project's schema allows; with nothing selected it shows the project and the scene that is
+ * open (their names, where the game starts, the environment and the game settings). Every field commits one command
+ * when the person is done with it, through `Edits`; nothing here changes the project another way.
+ */
+import type { Json, JsonObject } from '@retro32/commands';
+import type { ComponentChildren } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import type { Edits } from './edit.ts';
+import { KIND_LABEL } from './format.ts';
+import type { EditorHost } from './host.ts';
+import { IconChevron, IconClose, IconPlus } from './icons.tsx';
+import { addableComponents, adjustPatch, COMPONENT_BLURB, COMPONENT_GROUP, type Kind } from './presets.ts';
+import { type EntityView, entityOf, type SceneView, sceneOf, scenesOf, subtreeIds } from './project-view.ts';
+import { commitKeys, Fields, type FormContext, isObject, type JSchema, setText, Whole } from './schema-form.tsx';
+import type { SchemaSet } from './schemas.ts';
+import type { EditorUi } from './ui-state.ts';
+import { useStore } from './use-store.ts';
+
+interface Props {
+  host: EditorHost;
+  ui: EditorUi;
+  edits: Edits;
+  /** The schemas the fields are made from; they are asked of the command layer when the project opens. */
+  schemas: SchemaSet | undefined;
+}
+
+export function Inspector({ host, ui, edits, schemas }: Props) {
+  useStore(host.state);
+  const sel = useStore(ui.selection);
+  const scene = sceneOf(host.project, sel.scene);
+  const entity = entityOf(scene, sel.entity);
+  if (!schemas) return <p class="muted panel-body">Reading what the project allows…</p>;
+  if (scene && entity) return <EntityInspector key={`${scene.id}/${entity.id}`} host={host} edits={edits} schemas={schemas} scene={scene} entity={entity} />;
+  return <ProjectInspector key={scene?.id ?? ''} host={host} edits={edits} schemas={schemas} scene={scene} />;
+}
+
+// -- shared bits --------------------------------------------------------------------------------------
+
+/** A text box for a name: it commits when the person leaves it or presses Enter, and shows the old name again if the command refuses. */
+function NameField(p: { id: string; label: string; value: string; onCommit(name: string): Promise<boolean> }) {
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (ref.current && document.activeElement !== ref.current) ref.current.value = p.value;
+  }, [p.value]);
+  return (
+    <input
+      id={p.id}
+      ref={ref}
+      type="text"
+      aria-label={p.label}
+      defaultValue={p.value}
+      maxLength={128}
+      autoComplete="off"
+      spellcheck={false}
+      onKeyDown={(e) => commitKeys(e, () => setText(ref.current, p.value))}
+      onChange={async (e) => {
+        const el = e.currentTarget;
+        if (el.value.trim() === p.value) return setText(el, p.value);
+        if (!(await p.onCommit(el.value))) setText(ref.current, p.value);
+      }}
+    />
+  );
+}
+
+function Row(p: { label: string; for: string; extra?: ComponentChildren; children: ComponentChildren }) {
+  return (
+    <div class="field-row">
+      <div class="field-head">
+        <label for={p.for}>{p.label}</label>
+        {p.extra}
+      </div>
+      {p.children}
+    </div>
+  );
+}
+
+/** A titled block that folds. */
+function Block(p: {
+  id: string;
+  title: string;
+  blurb?: string | undefined;
+  open: boolean;
+  onToggle(): void;
+  onRemove?: (() => void) | undefined;
+  children: ComponentChildren;
+}) {
+  return (
+    <section class="comp" aria-labelledby={`${p.id}-title`}>
+      <header class="comp-head">
+        <button type="button" id={`${p.id}-title`} class="comp-title" aria-expanded={p.open} aria-controls={`${p.id}-body`} onClick={p.onToggle}>
+          <span class={`turn${p.open ? ' open' : ''}`} aria-hidden="true">
+            <IconChevron />
+          </span>
+          {p.title}
+        </button>
+        {p.onRemove ? (
+          <button type="button" class="icon" aria-label={`Remove ${p.title}`} title={`Remove ${p.title}`} onClick={p.onRemove}>
+            <IconClose />
+          </button>
+        ) : null}
+      </header>
+      {p.open ? (
+        <div id={`${p.id}-body`} class="comp-body">
+          {p.blurb ? <p class="muted">{p.blurb}</p> : null}
+          {p.children}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+/** Which blocks are folded: remembered while the inspector shows the same thing. */
+function useFolds(): [(id: string) => boolean, (id: string) => void] {
+  const [folds, setFolds] = useState<ReadonlySet<string>>(new Set());
+  return [
+    (id) => !folds.has(id),
+    (id) => {
+      const next = new Set(folds);
+      if (!next.delete(id)) next.add(id);
+      setFolds(next);
+    },
+  ];
+}
+
+/** Components in the order a person reads them (transform first); one the editor does not know comes last. */
+export function orderedComponents(components: { [name: string]: unknown }): string[] {
+  const known = Object.keys(COMPONENT_GROUP).filter((n) => components[n] !== undefined);
+  const other = Object.keys(components)
+    .filter((n) => !(n in COMPONENT_GROUP))
+    .sort();
+  return [...known, ...other];
+}
+
+// -- an entity ----------------------------------------------------------------------------------------
+
+interface EntityProps {
+  host: EditorHost;
+  edits: Edits;
+  schemas: SchemaSet;
+  scene: SceneView;
+  entity: EntityView;
+}
+
+function EntityInspector({ host, edits, schemas, scene, entity }: EntityProps) {
+  const kind = host.project.kind as Kind;
+  const ctx: FormContext = { project: host.project, scene, entity };
+  const [isOpen, toggle] = useFolds();
+  const [adding, setAdding] = useState(false);
+  const addable = addableComponents(kind, entity);
+  const below = new Set(subtreeIds(scene, entity.id));
+  const parents = scene.entities.filter((e) => !below.has(e.id));
+  return (
+    <div class="panel-body inspector-body">
+      <Row label="Name" for="entity-name" extra={<span class="badge">#{entity.id}</span>}>
+        <NameField id="entity-name" label="Entity name" value={entity.name} onCommit={(name) => edits.rename(entity.id, name)} />
+      </Row>
+      <Row label="Parent" for="entity-parent">
+        <select
+          id="entity-parent"
+          value={entity.parent === undefined ? '' : String(entity.parent)}
+          onChange={(e) => void edits.reparent(entity.id, e.currentTarget.value === '' ? null : Number(e.currentTarget.value))}
+        >
+          <option value="">(none, at the top)</option>
+          {parents.map((p) => (
+            <option key={p.id} value={String(p.id)}>
+              {p.name} (#{p.id})
+            </option>
+          ))}
+        </select>
+      </Row>
+      {orderedComponents(entity.components).map((name) => {
+        const schema = schemas.components.get(name) ?? {};
+        const value = entity.components[name];
+        const id = `c-${name}`;
+        return (
+          <Block
+            key={name}
+            id={id}
+            title={name}
+            blurb={COMPONENT_BLURB[name]}
+            open={isOpen(id)}
+            onToggle={() => toggle(id)}
+            onRemove={() => void edits.removeComponent(entity.id, name)}
+          >
+            {schema.type === 'object' && schema.properties ? (
+              <Fields
+                schema={schema}
+                value={isObject(value) ? value : undefined}
+                scope={name}
+                ctx={ctx}
+                commit={(patch) => void edits.setComponent(entity.id, name, adjustPatch(name, value, patch as JsonObject))}
+              />
+            ) : (
+              <Whole
+                schema={schema}
+                value={value}
+                scope={name}
+                ctx={ctx}
+                set={(next) => void edits.setComponent(entity.id, name, next ?? (Array.isArray(value) ? [] : {}), true)}
+              />
+            )}
+          </Block>
+        );
+      })}
+      <div class="add-component">
+        <button type="button" aria-expanded={adding} disabled={addable.length === 0} onClick={() => setAdding(!adding)}>
+          <IconPlus /> Add component
+        </button>
+        {adding ? (
+          <ul class="menu" aria-label="Components you can add">
+            {addable.map((name) => (
+              <li key={name}>
+                <button
+                  type="button"
+                  class="choice"
+                  onClick={async () => {
+                    setAdding(false);
+                    await edits.addComponent(entity.id, name);
+                  }}
+                >
+                  <strong>{name}</strong>
+                  <span class="muted">{COMPONENT_BLURB[name]}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+// -- the project and the scene -----------------------------------------------------------------------
+
+function ProjectInspector({ host, edits, schemas, scene }: { host: EditorHost; edits: Edits; schemas: SchemaSet; scene: SceneView | undefined }) {
+  const project = host.project;
+  const kind = host.project.kind as Kind;
+  const scenes = scenesOf(project);
+  const entry = typeof project.entryScene === 'string' ? project.entryScene : '';
+  const [isOpen, toggle] = useFolds();
+  const ctx: FormContext = { project, scene, entity: undefined };
+  const settings = isObject(project.settings) ? project.settings : {};
+  const entities = scenes.reduce((n, s) => n + s.entities.length, 0);
+  return (
+    <div class="panel-body inspector-body">
+      <p class="muted">Nothing is selected. Pick an entity in the scene to edit it.</p>
+      <Block id="p-project" title="Project" open={isOpen('p-project')} onToggle={() => toggle('p-project')}>
+        <Row label="Name" for="project-name-field">
+          <NameField id="project-name-field" label="Project name" value={String(project.name ?? '')} onCommit={(name) => edits.updateProject({ name })} />
+        </Row>
+        <Row label="Starts in" for="project-entry">
+          <select id="project-entry" value={entry} onChange={(e) => void edits.updateProject({ entryScene: e.currentTarget.value })}>
+            {scenes.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </Row>
+        <dl class="facts">
+          <dt>Kind</dt>
+          <dd>{KIND_LABEL[kind]}</dd>
+          <dt>Scenes</dt>
+          <dd>{scenes.length}</dd>
+          <dt>Entities</dt>
+          <dd>{entities}</dd>
+          <dt>Files</dt>
+          <dd>{host.files.size}</dd>
+        </dl>
+      </Block>
+      {scene ? (
+        <Block id="p-scene" title={`Scene: ${scene.name}`} open={isOpen('p-scene')} onToggle={() => toggle('p-scene')}>
+          <Row label="Name" for="scene-name-field">
+            <NameField id="scene-name-field" label="Scene name" value={scene.name} onCommit={(name) => edits.renameScene(scene.id, name)} />
+          </Row>
+          <Fields
+            schema={schemas.environment}
+            value={isObject(scene.environment) ? scene.environment : undefined}
+            scope="environment"
+            ctx={ctx}
+            skip={kind === '2d' ? ['fogColor', 'fogNear', 'fogFar'] : []}
+            commit={(patch) => void edits.updateScene(scene.id, { environment: patch as JsonObject })}
+          />
+        </Block>
+      ) : null}
+      <Block id="p-settings" title="Game settings" open={isOpen('p-settings')} onToggle={() => toggle('p-settings')}>
+        <Fields
+          schema={schemas.settings as JSchema}
+          value={settings}
+          scope="settings"
+          ctx={ctx}
+          skip={kind === '2d' ? ['render3d'] : kind === '3d' ? ['render2d'] : []}
+          commit={(patch: Json) => void edits.updateProject({ settings: patch as JsonObject })}
+        />
+      </Block>
+    </div>
+  );
+}

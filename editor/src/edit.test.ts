@@ -1,0 +1,253 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Edits, sceneIdFor } from './edit.ts';
+import { addableComponents, adjustPatch, ENTITY_PRESETS, planAddComponent, presetsFor } from './presets.ts';
+import { entityOf, orderForTree, sceneOf, subtreeIds } from './project-view.ts';
+import { memoryLibrary, newHost } from './test-kit.ts';
+import { toasts } from './toasts.ts';
+import { EditorUi } from './ui-state.ts';
+
+async function rig(kind: '2d' | '3d' | 'hybrid' = '2d') {
+  toasts.set([]);
+  const { host } = await newHost(memoryLibrary(), { kind });
+  await host.call('project.create', { id: 'edit-test', name: 'Edit test', kind });
+  const ui = new EditorUi(host);
+  const edits = new Edits(host, ui);
+  const scene = () => sceneOf(host.project, ui.scene);
+  const messages = () => toasts.get().map((t) => `${t.kind}: ${t.text}`);
+  return { host, ui, edits, scene, messages };
+}
+
+test('an entity is created, renamed, moved under another and deleted; each is one change, and the selection follows', async () => {
+  const { host, ui, edits, scene, messages } = await rig();
+  const a = await edits.createEntity('Alpha', { Transform2D: { position: [1, 2] } });
+  const b = await edits.createEntity('Beta', { Transform2D: {} });
+  assert.ok(a && b);
+  assert.equal(ui.entity, b, 'a new entity is selected');
+  assert.equal(await edits.rename(b, '  Gamma  '), true);
+  assert.equal(entityOf(scene(), b)?.name, 'Gamma');
+  assert.equal(await edits.rename(b, '   '), false);
+  assert.match(messages().at(-1) ?? '', /1 to 128/);
+  assert.equal(await edits.reparent(b, a), true);
+  assert.equal(entityOf(scene(), b)?.parent, a);
+  assert.equal(await edits.reparent(a, b), false, 'no cycles');
+  assert.match(messages().at(-1) ?? '', /error: .*ancestor/);
+  assert.equal(await edits.reparent(b, null), true);
+  assert.equal(entityOf(scene(), b)?.parent, undefined);
+
+  const before = host.doc.revision;
+  assert.equal(await edits.deleteEntity(b), true);
+  assert.equal(host.doc.revision, before + 1);
+  assert.equal(ui.entity, undefined, 'the selection does not point at a deleted entity');
+  const toast = toasts.get().at(-1);
+  assert.match(toast?.text ?? '', /Deleted Gamma/);
+  toast?.action?.run();
+  await new Promise((ok) => setTimeout(ok, 20));
+  assert.equal(entityOf(scene(), b)?.name, 'Gamma', 'the message offers Undo and it works');
+});
+
+test('delete and duplicate work on a whole subtree, in one change each', async () => {
+  const { edits, scene, host } = await rig();
+  const group = (await edits.createEntity('Group', { Transform2D: {} })) as number;
+  const kid = (await edits.createEntity('Kid', { Transform2D: {} }, group)) as number;
+  const before = host.doc.undoDepth;
+  const copy = (await edits.duplicateEntity(group)) as number;
+  assert.equal(host.doc.undoDepth, before + 1);
+  assert.equal(entityOf(scene(), copy)?.name, 'Group copy');
+  assert.deepEqual(
+    subtreeIds(scene() as never, copy).map((id) => entityOf(scene(), id)?.name),
+    ['Group copy', 'Kid'],
+  );
+  assert.equal(await edits.deleteEntity(group), true);
+  assert.equal(entityOf(scene(), kid), undefined, 'children go with their parent');
+  assert.ok(entityOf(scene(), copy), 'the copy stays');
+});
+
+test('components: values are merged, null puts a value back to its default, and a value the project would not accept is refused with a reason', async () => {
+  const { edits, scene, messages, host } = await rig();
+  const e = (await edits.createEntity('Thing', { Transform2D: { position: [10, 20], rotation: 0.5 } })) as number;
+  assert.equal(await edits.setComponent(e, 'Transform2D', { position: [11, 20] }), true);
+  assert.deepEqual(entityOf(scene(), e)?.components.Transform2D, { position: [11, 20], rotation: 0.5 });
+  assert.equal(await edits.setComponent(e, 'Transform2D', { rotation: null }), true);
+  assert.deepEqual(entityOf(scene(), e)?.components.Transform2D, { position: [11, 20] });
+  const rev = host.doc.revision;
+  assert.equal(await edits.setComponent(e, 'Transform2D', { position: [1] }), false);
+  assert.match(messages().at(-1) ?? '', /error: /);
+  assert.equal(host.doc.revision, rev, 'a refused change changes nothing');
+  assert.equal(await edits.setComponent(e, 'SpriteRenderer', { atlas: 'nope' }), false);
+  assert.match(messages().at(-1) ?? '', /atlas asset "nope" does not exist/);
+  assert.equal(await edits.removeComponent(e, 'Transform2D'), true);
+  assert.equal(entityOf(scene(), e)?.components.Transform2D, undefined);
+});
+
+test('adding a component brings what it needs, as one change, and says what is missing when it cannot work', async () => {
+  const { edits, scene, messages, host } = await rig('hybrid');
+  const e = (await edits.createEntity('Hero', {})) as number;
+  assert.deepEqual(addableComponents('2d', entityOf(scene(), e) as never).slice(0, 3), ['Transform2D', 'SpriteRenderer', 'SpriteAnimator']);
+  assert.ok(!addableComponents('2d', entityOf(scene(), e) as never).includes('MeshRenderer'));
+  assert.ok(addableComponents('hybrid', entityOf(scene(), e) as never).includes('MeshRenderer'));
+
+  // No atlas yet: refused before any command is sent.
+  const rev = host.doc.revision;
+  assert.equal(await edits.addComponent(e, 'SpriteRenderer'), false);
+  assert.match(messages().at(-1) ?? '', /needs an atlas asset/);
+  assert.equal(host.doc.revision, rev);
+
+  await host.call('asset.add', { id: 'hero', kind: 'atlas', source: 'builtin:hero', grid: { cell: [32, 32], columns: 4, frames: 4 } });
+  const before = host.doc.undoDepth;
+  assert.equal(await edits.addComponent(e, 'SpriteRenderer'), true);
+  assert.equal(host.doc.undoDepth, before + 1, 'the transform and the sprite are one change');
+  assert.deepEqual(Object.keys(entityOf(scene(), e)?.components ?? {}).sort(), ['SpriteRenderer', 'Transform2D']);
+  assert.equal(await edits.addComponent(e, 'CharacterController2D'), true);
+  assert.deepEqual(entityOf(scene(), e)?.components.Collider2D, { shape: 'rect', size: [12, 16] }, 'a character brings a solid collider');
+  assert.equal(await edits.addComponent(e, 'Transform3D'), false);
+  assert.match(messages().at(-1) ?? '', /not both/);
+  assert.equal(await edits.addComponent(e, 'Script'), false);
+  assert.match(messages().at(-1) ?? '', /needs a script asset/);
+  assert.equal(await edits.addComponent(e, 'Tags'), true);
+  assert.equal(await edits.addComponent(e, 'SpriteAnimator'), true);
+  await host.call('history.undo');
+  assert.equal(entityOf(scene(), e)?.components.SpriteAnimator, undefined);
+});
+
+test('a plan for every component that a project can have is valid on a fresh entity (with the assets it needs), or says why not', async () => {
+  const { host, ui, scene } = await rig('hybrid');
+  await host.call('asset.add', { id: 'hero', kind: 'atlas', source: 'builtin:hero', grid: { cell: [32, 32], columns: 4, frames: 4 } });
+  await host.call('asset.add', { id: 'cube', kind: 'mesh', source: 'builtin:cube' });
+  await host.call('script.write', {
+    path: 'scripts/mover.ts',
+    source: 'import { Behavior } from "retro32";\nexport default class Mover extends Behavior {}\n',
+  });
+  await host.call('asset.add', { id: 'mover', kind: 'script', source: 'scripts/mover.ts' });
+  for (const name of [
+    'Transform2D',
+    'Transform3D',
+    'SpriteRenderer',
+    'Camera2D',
+    'Collider2D',
+    'CharacterController2D',
+    'MeshRenderer',
+    'Camera3D',
+    'Light',
+    'Collider3D',
+    'CharacterController3D',
+    'Tags',
+    'Script',
+  ]) {
+    const made = await host.call('entity.create', { scene: ui.scene, name: `T ${name}`, components: {} });
+    const entity = entityOf(scene(), made.id as number);
+    assert.ok(entity);
+    const plan = planAddComponent(host.project, ui.scene, entity, name);
+    assert.ok('steps' in plan, `${name}: ${JSON.stringify(plan)}`);
+    await host.call('commands.batch', { commands: plan.steps.map((s) => ({ method: s.method, params: s.params })) });
+    assert.ok(entityOf(scene(), made.id as number)?.components[name] !== undefined, name);
+  }
+  // Animator, light and animation player need things the others brought.
+  const spriteId = (await host.call('entity.create', { scene: ui.scene, name: 'S', components: { Transform2D: {}, SpriteRenderer: { atlas: 'hero' } } }))
+    .id as number;
+  const sprite = entityOf(scene(), spriteId);
+  assert.ok(sprite);
+  for (const name of ['SpriteAnimator', 'AnimationPlayer']) {
+    const plan = planAddComponent(host.project, ui.scene, sprite, name);
+    assert.ok('steps' in plan, name);
+    await host.call('commands.batch', { commands: plan.steps.map((s) => ({ method: s.method, params: s.params })) });
+  }
+  assert.ok('problem' in planAddComponent(host.project, ui.scene, { id: 99, name: 'x', components: {} }, 'AnimationPlayer'));
+  assert.ok('problem' in planAddComponent(host.project, ui.scene, { id: 99, name: 'x', components: {} }, 'SpriteAnimator'));
+  assert.ok('problem' in planAddComponent(host.project, ui.scene, { id: 99, name: 'x', parent: 1, components: {} }, 'CharacterController2D'));
+});
+
+test('every entity preset makes a valid entity, or says what is missing; the menu fits the kind', async () => {
+  const { host, edits, ui, scene, messages } = await rig('hybrid');
+  assert.deepEqual(
+    presetsFor('2d').map((p) => p.group),
+    ['2d', '2d', '2d', '2d'],
+  );
+  assert.deepEqual([...new Set(presetsFor('3d').map((p) => p.group))], ['3d']);
+  assert.equal(presetsFor('hybrid').length, ENTITY_PRESETS.length);
+  const sprite = ENTITY_PRESETS.find((p) => p.id === 'sprite');
+  assert.ok(sprite);
+  assert.equal(await edits.addPreset(sprite), undefined);
+  assert.match(messages().at(-1) ?? '', /needs an atlas/);
+  await host.call('asset.add', { id: 'hero', kind: 'atlas', source: 'builtin:hero', grid: { cell: [32, 32], columns: 4, frames: 4 } });
+  await host.call('asset.add', { id: 'gem', kind: 'mesh', source: 'builtin:gem' });
+  for (const preset of ENTITY_PRESETS) {
+    const id = await edits.addPreset(preset);
+    assert.ok(id !== undefined, `${preset.id}: ${messages().at(-1)}`);
+    assert.equal(ui.entity, id);
+    assert.ok(entityOf(scene(), id)?.name);
+  }
+  const another = (await edits.addPreset(sprite)) as number;
+  assert.deepEqual(entityOf(scene(), another)?.components.Transform2D, { position: [160, 112] }, 'at the middle of the 320 x 224 screen');
+});
+
+test('scenes: ids from names, a new scene is shown, the entry scene stays, and the selection finds its way back when the shown scene goes', async () => {
+  assert.equal(sceneIdFor('Level 2: The Cave!', new Set()), 'level-2-the-cave');
+  assert.equal(sceneIdFor('Main', new Set(['main'])), 'main-2');
+  assert.equal(sceneIdFor('日本語', new Set()), 'scene');
+  const { edits, ui, host, messages } = await rig();
+  const id = await edits.createScene('Bonus Round');
+  assert.equal(id, 'bonus-round');
+  assert.equal(ui.scene, 'bonus-round');
+  assert.equal(await edits.renameScene('bonus-round', 'Bonus'), true);
+  assert.equal(await edits.deleteScene('main'), false, 'the entry scene stays');
+  assert.match(messages().at(-1) ?? '', /error: /);
+  assert.equal(await edits.updateProject({ entryScene: 'bonus-round' }), true);
+  // Deleting a scene is something a person has to approve (the command layer asks; the page shows it as a question).
+  const deleting = edits.deleteScene('main');
+  while (host.state.get().approvals.length === 0) await new Promise((ok) => setTimeout(ok, 5));
+  assert.match(host.state.get().approvals[0]?.summary ?? '', /delete scene "main" with 1 entity/);
+  host.answer(host.state.get().approvals[0]?.id ?? '', true);
+  assert.equal(await deleting, true);
+  assert.equal(ui.scene, 'bonus-round');
+  // Undo the deletion, the new entry scene, the rename and the creation: the scene that was shown is gone, and the entry scene is shown instead.
+  for (let i = 0; i < 4; i++) await host.call('history.undo');
+  assert.equal(ui.scene, 'main', 'when the scene that was shown no longer exists, the entry scene is shown');
+});
+
+test('the tree: parents first, folded subtrees hidden, orphans at the top, and a loop does not hang it', () => {
+  const es = [
+    { id: 1, name: 'a' },
+    { id: 2, name: 'b', parent: 1 },
+    { id: 3, name: 'c', parent: 2 },
+    { id: 4, name: 'd', parent: 1 },
+    { id: 5, name: 'e', parent: 99 },
+    { id: 6, name: 'loop-a', parent: 7 },
+    { id: 7, name: 'loop-b', parent: 6 },
+  ];
+  assert.deepEqual(
+    orderForTree(es).map((r) => `${r.depth}:${r.entity.name}${r.hasChildren ? '+' : ''}`),
+    ['0:a+', '1:b+', '2:c', '1:d', '0:e'],
+  );
+  assert.deepEqual(
+    orderForTree(es, new Set([2])).map((r) => r.entity.name),
+    ['a', 'b', 'd', 'e'],
+  );
+});
+
+test('a collider that changes shape trades its size for a radius (and back) in one change, and the project accepts every step', async () => {
+  const { edits, scene, host } = await rig('hybrid');
+  const e = (await edits.createEntity('Zone', { Transform2D: {}, Collider2D: { shape: 'rect', size: [20, 12] } })) as number;
+  const patch = adjustPatch('Collider2D', entityOf(scene(), e)?.components.Collider2D, { shape: 'circle' });
+  assert.deepEqual(patch, { shape: 'circle', radius: 10, size: null });
+  assert.equal(adjustPatch('Collider2D', { shape: 'rect', size: [20, 12] }, { trigger: true }).shape, undefined, 'other fields are left alone');
+  const depth = host.doc.undoDepth;
+  assert.equal(await edits.setComponent(e, 'Collider2D', patch), true);
+  assert.equal(host.doc.undoDepth, depth + 1);
+  assert.deepEqual(entityOf(scene(), e)?.components.Collider2D, { shape: 'circle', radius: 10 });
+  const back = adjustPatch('Collider2D', entityOf(scene(), e)?.components.Collider2D, { shape: 'rect' });
+  assert.deepEqual(back, { shape: 'rect', size: [20, 20], radius: null });
+  assert.equal(await edits.setComponent(e, 'Collider2D', back), true);
+  assert.deepEqual(entityOf(scene(), e)?.components.Collider2D, { shape: 'rect', size: [20, 20] });
+
+  const c = (await edits.createEntity('Ball', { Transform3D: {}, Collider3D: { shape: 'box', size: [1, 2, 1] } })) as number;
+  const sphere = adjustPatch('Collider3D', entityOf(scene(), c)?.components.Collider3D, { shape: 'sphere' });
+  assert.deepEqual(sphere, { shape: 'sphere', radius: 1, size: null });
+  assert.equal(await edits.setComponent(c, 'Collider3D', sphere), true);
+  assert.deepEqual(
+    adjustPatch('Collider3D', { shape: 'sphere', radius: 0.0004 }, { shape: 'box' }),
+    { shape: 'box', size: [0.001, 0.001, 0.001], radius: null },
+    'never below the least the project allows',
+  );
+  assert.deepEqual(adjustPatch('Light', {}, { shape: 'x' }), { shape: 'x' });
+});

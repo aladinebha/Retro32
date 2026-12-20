@@ -1,11 +1,16 @@
 /** The editing screen: a top bar, the panels around the viewport, and (on a phone) a bar of tabs that opens them as sheets. */
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { EditorApp, Session } from './app-state.ts';
 import { Approvals } from './approvals.tsx';
+import { Edits } from './edit.ts';
 import { formatClock, KIND_LABEL } from './format.ts';
-import { CallError, type EditorHost } from './host.ts';
+import { Hierarchy } from './hierarchy.tsx';
+import type { EditorHost } from './host.ts';
 import { IconBack, IconClose, IconRedo, IconSave, IconUndo } from './icons.tsx';
+import { Inspector } from './inspector.tsx';
+import { loadSchemas, type SchemaSet } from './schemas.ts';
 import { messageOf, toast } from './toasts.ts';
+import { EditorUi } from './ui-state.ts';
 import { useMedia, useStore } from './use-store.ts';
 
 export interface EditorScreenProps {
@@ -15,30 +20,26 @@ export interface EditorScreenProps {
   onLeave(): void;
 }
 
-/** Runs a command for a button, and says so in a toast if it fails. A refusal by the person is not an error. */
-export async function run(host: EditorHost, method: string, params: Record<string, never> | Record<string, unknown> = {}): Promise<boolean> {
-  try {
-    await host.call(method, params as never);
-    return true;
-  } catch (e) {
-    if (!(e instanceof CallError && e.data?.declined === true)) toast('error', messageOf(e));
-    return false;
-  }
-}
-
 type Panel = 'scene' | 'inspector';
 
 export function EditorScreen({ app, session, onLeave }: EditorScreenProps) {
   const { host } = session;
   const wide = useMedia('(min-width: 900px)');
   const [sheet, setSheet] = useState<Panel | undefined>(undefined);
+  const ui = useMemo(() => new EditorUi(host), [host]);
+  const edits = useMemo(() => new Edits(host, ui), [host, ui]);
+  useEffect(() => () => ui.dispose(), [ui]);
   useEffect(() => {
     if (wide) setSheet(undefined);
   }, [wide]);
+  const schemas = useSchemas(host);
+  useShortcuts(host, ui, edits);
+  useKeepSafe(host);
+  const sel = useStore(ui.selection);
 
   return (
     <div class="screen editor">
-      <TopBar app={app} host={host} name={String(host.project.name ?? '')} onLeave={onLeave} />
+      <TopBar app={app} host={host} edits={edits} onLeave={onLeave} />
       <Approvals host={host} />
       {session.issues.length > 0 ? (
         <output class="bar warn">
@@ -50,18 +51,16 @@ export function EditorScreen({ app, session, onLeave }: EditorScreenProps) {
         {wide || sheet === 'scene' ? (
           <aside class={`panel scene${wide ? '' : ' sheet'}`} aria-label="Scene">
             <PanelHead title="Scene" onClose={wide ? undefined : () => setSheet(undefined)} />
-            <Outline host={host} />
+            <Hierarchy host={host} ui={ui} edits={edits} />
           </aside>
         ) : null}
         <section class="viewport" aria-label="Viewport">
-          <p class="muted center">
-            {String(host.project.name ?? '')} · {KIND_LABEL[host.project.kind as keyof typeof KIND_LABEL] ?? ''}
-          </p>
+          <ViewportNote host={host} />
         </section>
         {wide || sheet === 'inspector' ? (
           <aside class={`panel inspector${wide ? '' : ' sheet'}`} aria-label="Inspector">
             <PanelHead title="Inspector" onClose={wide ? undefined : () => setSheet(undefined)} />
-            <ProjectInfo host={host} />
+            <Inspector host={host} ui={ui} edits={edits} schemas={schemas} />
           </aside>
         ) : null}
       </div>
@@ -69,13 +68,106 @@ export function EditorScreen({ app, session, onLeave }: EditorScreenProps) {
         <nav class="tabs" aria-label="Panels">
           {(['scene', 'inspector'] as const).map((p) => (
             <button key={p} type="button" aria-pressed={sheet === p} onClick={() => setSheet(sheet === p ? undefined : p)}>
-              {p === 'scene' ? 'Scene' : 'Inspector'}
+              {p === 'scene' ? 'Scene' : sel.entity === undefined ? 'Inspector' : 'Inspector ●'}
             </button>
           ))}
         </nav>
       )}
     </div>
   );
+}
+
+function ViewportNote({ host }: { host: EditorHost }) {
+  useStore(host.state);
+  return (
+    <p class="muted center">
+      {String(host.project.name ?? '')} · {KIND_LABEL[host.project.kind as keyof typeof KIND_LABEL] ?? ''}
+    </p>
+  );
+}
+
+/** What the project allows, asked of the command layer once when the editor opens. */
+function useSchemas(host: EditorHost): SchemaSet | undefined {
+  const [schemas, setSchemas] = useState<SchemaSet | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    loadSchemas(host).then(
+      (s) => live && setSchemas(s),
+      (e) => toast('error', `Could not read what the project allows: ${messageOf(e)}`),
+    );
+    return () => {
+      live = false;
+    };
+  }, [host]);
+  return schemas;
+}
+
+const TYPING = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
+const NOT_TEXT = new Set(['checkbox', 'radio', 'button', 'color', 'range']);
+
+/** Is the person typing in a field (where Ctrl+Z means "undo my typing")? */
+function typingIn(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  if (!el?.tagName) return false;
+  if (el.isContentEditable) return true;
+  return TYPING.has(el.tagName) && !(el instanceof HTMLInputElement && NOT_TEXT.has(el.type));
+}
+
+/** Ctrl+Z, Ctrl+Shift+Z (or Ctrl+Y), Ctrl+S and Ctrl+D. Inside a text field Ctrl+Z is left to the field; a question waiting for an answer blocks them. */
+function useShortcuts(host: EditorHost, ui: EditorUi, edits: Edits): void {
+  useEffect(() => {
+    const on = (e: KeyboardEvent): void => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const key = e.key.toLowerCase();
+      if (host.state.get().approvals.length > 0 || document.querySelector('.scrim')) return;
+      if (key === 's') {
+        e.preventDefault();
+        void edits.save();
+      } else if (typingIn(e.target)) {
+        return;
+      } else if (key === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        void edits.undo();
+      } else if ((key === 'z' && e.shiftKey) || key === 'y') {
+        e.preventDefault();
+        void edits.redo();
+      } else if (key === 'd' && ui.entity !== undefined) {
+        e.preventDefault();
+        void edits.duplicateEntity(ui.entity);
+      }
+    };
+    addEventListener('keydown', on);
+    return () => removeEventListener('keydown', on);
+  }, [host, ui, edits]);
+}
+
+/**
+ * Work is saved a moment after each change; this also saves when the page is hidden or closed, and warns before a page
+ * with unsaved work is closed. A save that has to be approved cannot finish by itself, and a page that is closing may
+ * not get to finish one at all, which is why the warning exists.
+ */
+function useKeepSafe(host: EditorHost): void {
+  useEffect(() => {
+    const flush = (): void => {
+      if (document.visibilityState === 'hidden') void host.save('autosave').catch(() => undefined);
+    };
+    const leave = (): void => void host.save('autosave').catch(() => undefined);
+    const warn = (e: BeforeUnloadEvent): void => {
+      const s = host.state.get();
+      if (s.dirty || s.saving || s.saveError) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    document.addEventListener('visibilitychange', flush);
+    addEventListener('pagehide', leave);
+    addEventListener('beforeunload', warn);
+    return () => {
+      document.removeEventListener('visibilitychange', flush);
+      removeEventListener('pagehide', leave);
+      removeEventListener('beforeunload', warn);
+    };
+  }, [host]);
 }
 
 function PanelHead({ title, onClose }: { title: string; onClose?: (() => void) | undefined }) {
@@ -98,8 +190,9 @@ function saveStatus(s: ReturnType<EditorHost['state']['get']>): { text: string; 
   return { text: s.savedAt !== undefined ? `Saved ${formatClock(s.savedAt)}` : 'Saved', tone: 'ok' };
 }
 
-function TopBar({ app, host, name, onLeave }: { app: EditorApp; host: EditorHost; name: string; onLeave(): void }) {
+function TopBar({ app, host, edits, onLeave }: { app: EditorApp; host: EditorHost; edits: Edits; onLeave(): void }) {
   const state = useStore(host.state);
+  const name = String(host.project.name ?? '');
   const status = saveStatus(state);
   const [leaving, setLeaving] = useState(false);
   return (
@@ -132,7 +225,7 @@ function TopBar({ app, host, name, onLeave }: { app: EditorApp; host: EditorHost
         aria-label={state.undoLabel ? `Undo ${state.undoLabel}` : 'Undo'}
         title={state.undoLabel ? `Undo ${state.undoLabel}` : 'Nothing to undo'}
         disabled={!state.undoLabel}
-        onClick={() => void run(host, 'history.undo')}
+        onClick={() => void edits.undo()}
       >
         <IconUndo />
       </button>
@@ -142,7 +235,7 @@ function TopBar({ app, host, name, onLeave }: { app: EditorApp; host: EditorHost
         aria-label={state.redoLabel ? `Redo ${state.redoLabel}` : 'Redo'}
         title={state.redoLabel ? `Redo ${state.redoLabel}` : 'Nothing to redo'}
         disabled={!state.redoLabel}
-        onClick={() => void run(host, 'history.redo')}
+        onClick={() => void edits.redo()}
       >
         <IconRedo />
       </button>
@@ -152,80 +245,10 @@ function TopBar({ app, host, name, onLeave }: { app: EditorApp; host: EditorHost
         aria-label="Save"
         title="Save"
         disabled={state.saving || (!state.dirty && !state.saveError)}
-        onClick={() => void host.save().catch((e) => !(e instanceof CallError && e.data?.declined === true) && toast('error', messageOf(e)))}
+        onClick={() => void edits.save()}
       >
         <IconSave />
       </button>
     </header>
-  );
-}
-
-interface SceneView {
-  id: string;
-  name: string;
-  entities: { id: number; name: string; parent?: number }[];
-}
-
-/** The scenes and their entities, read from the committed project. */
-function Outline({ host }: { host: EditorHost }) {
-  useStore(host.state);
-  const scenes = host.project.scenes as unknown as SceneView[];
-  return (
-    <div class="panel-body">
-      {scenes.map((scene) => (
-        <section key={scene.id}>
-          <h3 class="scene-name">{scene.name}</h3>
-          <ul class="tree">
-            {orderForTree(scene.entities).map(({ entity, depth }) => (
-              <li key={entity.id} style={{ paddingInlineStart: `${depth * 16}px` }}>
-                {entity.name}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
-    </div>
-  );
-}
-
-/** Parents before their children, children after their parent, in the order the project lists them. */
-export function orderForTree<E extends { id: number; parent?: number }>(entities: readonly E[]): { entity: E; depth: number }[] {
-  const byParent = new Map<number | undefined, E[]>();
-  const ids = new Set(entities.map((e) => e.id));
-  for (const e of entities) {
-    const key = e.parent !== undefined && ids.has(e.parent) ? e.parent : undefined;
-    byParent.set(key, [...(byParent.get(key) ?? []), e]);
-  }
-  const out: { entity: E; depth: number }[] = [];
-  const visit = (parent: number | undefined, depth: number, seen: Set<number>): void => {
-    for (const e of byParent.get(parent) ?? []) {
-      if (seen.has(e.id)) continue;
-      seen.add(e.id);
-      out.push({ entity: e, depth });
-      visit(e.id, depth + 1, seen);
-    }
-  };
-  visit(undefined, 0, new Set());
-  return out;
-}
-
-function ProjectInfo({ host }: { host: EditorHost }) {
-  useStore(host.state);
-  const p = host.project;
-  const scenes = p.scenes as unknown as SceneView[];
-  const count = scenes.reduce((n, s) => n + s.entities.length, 0);
-  return (
-    <div class="panel-body">
-      <dl class="facts">
-        <dt>Kind</dt>
-        <dd>{KIND_LABEL[p.kind as keyof typeof KIND_LABEL]}</dd>
-        <dt>Scenes</dt>
-        <dd>{scenes.length}</dd>
-        <dt>Entities</dt>
-        <dd>{count}</dd>
-        <dt>Files</dt>
-        <dd>{host.files.size}</dd>
-      </dl>
-    </div>
   );
 }

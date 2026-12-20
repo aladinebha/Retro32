@@ -1,6 +1,7 @@
 /** The first screen: the projects in this browser, and a way to start a new one. */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { EditorApp } from './app-state.ts';
+import { Confirm, useEscape } from './dialogs.tsx';
 import { EXAMPLE_INFO, fetchExample, type Kind, TEMPLATES } from './examples.ts';
 import { formatBytes, formatWhen, KIND_LABEL } from './format.ts';
 import { IconPlus, IconTrash } from './icons.tsx';
@@ -177,36 +178,4 @@ function NewProject({ onClose, onCreate, onCopy }: { onClose(): void; onCreate(n
       </div>
     </div>
   );
-}
-
-export function Confirm(props: { title: string; text: string; action: string; onCancel(): void; onConfirm(): void }) {
-  const cancel = useRef<HTMLButtonElement>(null);
-  useEffect(() => cancel.current?.focus(), []);
-  useEscape(props.onCancel);
-  return (
-    <div class="scrim">
-      <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text">
-        <h2 id="confirm-title">{props.title}</h2>
-        <p id="confirm-text">{props.text}</p>
-        <div class="row end">
-          <button type="button" ref={cancel} onClick={props.onCancel}>
-            Cancel
-          </button>
-          <button type="button" class="danger" onClick={props.onConfirm}>
-            {props.action}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function useEscape(close: () => void): void {
-  useEffect(() => {
-    const on = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close();
-    };
-    document.addEventListener('keydown', on);
-    return () => document.removeEventListener('keydown', on);
-  }, [close]);
 }

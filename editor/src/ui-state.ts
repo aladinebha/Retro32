@@ -1,0 +1,70 @@
+/**
+ * What the person has selected, per open project: which scene is shown and which entity is selected, and which parts of
+ * the tree are folded. None of it is part of the project, so none of it is undone with a change; it only has to stay
+ * pointing at something that exists.
+ */
+import type { EditorHost } from './host.ts';
+import { entityOf, sceneOf, scenesOf } from './project-view.ts';
+import { Store } from './store.ts';
+
+export interface Selection {
+  scene: string;
+  entity: number | undefined;
+}
+
+export class EditorUi {
+  readonly selection: Store<Selection>;
+  readonly folded = new Store<ReadonlySet<number>>(new Set());
+  private readonly host: EditorHost;
+  private readonly unsubscribe: () => void;
+
+  constructor(host: EditorHost) {
+    this.host = host;
+    const scenes = scenesOf(host.project);
+    const entry = typeof host.project.entryScene === 'string' ? host.project.entryScene : '';
+    this.selection = new Store<Selection>({ scene: scenes.some((s) => s.id === entry) ? entry : (scenes[0]?.id ?? ''), entity: undefined });
+    // A change (an undo, a delete) can remove what is selected.
+    this.unsubscribe = host.state.subscribe(() => this.repair());
+  }
+
+  get scene(): string {
+    return this.selection.get().scene;
+  }
+
+  get entity(): number | undefined {
+    return this.selection.get().entity;
+  }
+
+  select(entity: number | undefined): void {
+    const cur = this.selection.get();
+    if (cur.entity !== entity) this.selection.set({ scene: cur.scene, entity });
+  }
+
+  showScene(scene: string): void {
+    if (scene !== this.scene) this.selection.set({ scene, entity: undefined });
+  }
+
+  toggleFolded(id: number): void {
+    const next = new Set(this.folded.get());
+    if (!next.delete(id)) next.add(id);
+    this.folded.set(next);
+  }
+
+  /** Points the selection at something that exists: the entry scene if the shown scene went away, nothing if the entity did. */
+  repair(): void {
+    const cur = this.selection.get();
+    const project = this.host.project;
+    let scene = sceneOf(project, cur.scene);
+    if (!scene) {
+      const entry = typeof project.entryScene === 'string' ? sceneOf(project, project.entryScene) : undefined;
+      scene = entry ?? scenesOf(project)[0];
+      this.selection.set({ scene: scene?.id ?? '', entity: undefined });
+      return;
+    }
+    if (cur.entity !== undefined && !entityOf(scene, cur.entity)) this.selection.set({ scene: cur.scene, entity: undefined });
+  }
+
+  dispose(): void {
+    this.unsubscribe();
+  }
+}
