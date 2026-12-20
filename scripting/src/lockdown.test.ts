@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import vm from 'node:vm';
 import { buildSync } from 'esbuild';
+import { lockedGlobals } from './lockdown.ts';
 
 const here = new URL('./lockdown.ts', import.meta.url).pathname;
 
@@ -104,6 +105,50 @@ test('platform constants that cannot be removed are accepted when they are plain
     failures: string[];
   };
   assert.deepEqual(w.failures, ['could not remove <scope prototype>.slot'], 'a writable slot could carry a value out, so it is not inert');
+});
+
+test("what is left of the global object's prototype chain is frozen, so a script cannot add names to it", () => {
+  const c = fresh();
+  const r = plain(
+    vm.runInContext(
+      `(() => {
+        const base = Object.create(Object.prototype);
+        Object.defineProperty(base, 'postMessage', { value() {}, writable: true, configurable: true });
+        const proto = Object.create(base);
+        Object.defineProperty(proto, 'close', { value() {}, writable: true, configurable: true });
+        const scope = Object.create(proto);
+        for (const k of ['Object', 'Function', 'Array', 'Number', 'String', 'Boolean', 'Symbol', 'Promise', 'Error', 'JSON', 'Math', 'Map', 'Set', 'Reflect', 'Proxy', 'console'])
+          scope[k] = globalThis[k];
+        const report = __ld.lockdown(scope, { console: Object.freeze({ log() {} }) });
+        let added = 'no error';
+        try {
+          'use strict';
+          Object.defineProperty(base, 'channel', { value: 1 });
+        } catch (e) {
+          added = e.name;
+        }
+        return {
+          failures: report.failures,
+          protoFrozen: Object.isFrozen(proto),
+          baseFrozen: Object.isFrozen(base),
+          left: [...Reflect.ownKeys(proto), ...Reflect.ownKeys(base)].map(String),
+          added,
+        };
+      })()`,
+      c,
+    ),
+  ) as { failures: string[]; protoFrozen: boolean; baseFrozen: boolean; left: string[]; added: string };
+  assert.deepEqual(r.failures, []);
+  assert.ok(r.protoFrozen && r.baseFrozen, 'every class of the scope chain is frozen');
+  assert.deepEqual(r.left, [], 'what a browser put there is gone');
+  assert.equal(r.added, 'TypeError', 'and nothing can be added');
+});
+
+test('the list of names a locked-down global may have is the language plus stubs that explain themselves', () => {
+  const names = lockedGlobals();
+  assert.equal(new Set(names).size, names.length, 'no name twice');
+  for (const n of ['Object', 'Array', 'Math', 'JSON', 'Reflect', 'Date', 'fetch', 'postMessage']) assert.ok(names.includes(n), n);
+  for (const n of ['document', 'window', 'localStorage', 'eval_']) assert.ok(!names.includes(n), `${n} is neither allowed nor stubbed`);
 });
 
 test('the clock, unseeded randomness and locale-dependent results are gone', () => {

@@ -326,6 +326,8 @@ export function lockdown(g: Record<string, unknown>, opts: LockdownOptions): Loc
   freezeDeep(opts.console, seen, report, skip);
   for (const v of Object.values(opts.expose ?? {})) freezeDeep(v, seen, report, skip);
   for (const proto of generators) freezeDeep(proto, seen, report, skip);
+  // What is left of the Worker scope's classes is empty; freeze it so a script cannot add names that the host's own lookups would find.
+  for (const proto of chain) freezeDeep(proto, seen, report, skip);
   try {
     Object.freeze(g);
     report.frozen++;
@@ -333,6 +335,11 @@ export function lockdown(g: Record<string, unknown>, opts: LockdownOptions): Loc
     report.failures.push('could not freeze the global object');
   }
   return report;
+}
+
+/** Every name a locked-down global object has: the language's own, the stubs that explain themselves, and what `expose` adds is not included. For tests that list the global object inside a real Worker. */
+export function lockedGlobals(): string[] {
+  return [...new Set([...ALLOWED, ...Object.keys(DENIED)])];
 }
 
 /** Own and inherited property names of `g` that a locked-down global must not have (empty when the lockdown worked). `exposed` lists the names given to `lockdown`. */
