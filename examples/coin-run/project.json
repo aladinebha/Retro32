@@ -116,6 +116,51 @@
         "columns": 1,
         "frames": 4
       }
+    },
+    {
+      "id": "player-script",
+      "kind": "script",
+      "source": "scripts/player.ts"
+    },
+    {
+      "id": "sparkle-script",
+      "kind": "script",
+      "source": "scripts/sparkle.ts"
+    }
+  ],
+  "prefabs": [
+    {
+      "id": "sparkle",
+      "name": "Sparkle",
+      "components": {
+        "Transform2D": {},
+        "SpriteRenderer": {
+          "atlas": "tiles",
+          "frame": 3,
+          "layer": 4,
+          "pivot": [8, 8],
+          "tint": "#fff078",
+          "blend": "additive"
+        },
+        "AnimationPlayer": {
+          "clip": "pop",
+          "clips": {
+            "pop": {
+              "duration": 0.3,
+              "loop": false,
+              "tracks": [
+                {
+                  "property": "scale",
+                  "keys": [[0, 0.5], [0.15, 1.5], [0.3, 0]]
+                }
+              ]
+            }
+          }
+        },
+        "Script": {
+          "script": "sparkle-script"
+        }
+      }
     }
   ],
   "scenes": [
@@ -183,7 +228,10 @@
               "maxFallSpeed": 400,
               "coyoteTime": 0.1
             },
-            "Tags": ["player"]
+            "Tags": ["player"],
+            "Script": {
+              "script": "player-script"
+            }
           }
         },
         {

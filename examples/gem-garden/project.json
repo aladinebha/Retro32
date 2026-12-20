@@ -93,6 +93,11 @@
         "columns": 1,
         "frames": 4
       }
+    },
+    {
+      "id": "player-script",
+      "kind": "script",
+      "source": "scripts/player.ts"
     }
   ],
   "scenes": [
@@ -144,7 +149,13 @@
               "turnSpeed": 12,
               "coyoteTime": 0.1
             },
-            "Tags": ["player"]
+            "Tags": ["player"],
+            "Script": {
+              "script": "player-script",
+              "props": {
+                "shadowScale": 0.8
+              }
+            }
           }
         },
         {
