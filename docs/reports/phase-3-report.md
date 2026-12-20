@@ -5,7 +5,7 @@
   29, approved by you on 2026-12-20 when you asked me to continue with the next
   phases, with the plan in [`docs/plans/phase-3-plan.md`](../plans/phase-3-plan.md).
   Phase 4 had not been started when this report was written.
-- **Repository:** local git repository `retro32`, branch `main`, 32 Phase 3
+- **Repository:** local git repository `retro32`, branch `main`, 35 Phase 3
   commits on top of the 42 from Phases 0 to 2. As you decided, there is no
   remote and nothing was pushed.
 - **Evidence folder:** [`phase-3/`](phase-3/) holds the log of the final
@@ -26,7 +26,7 @@ second run on its own.
 
 The scripts play the games exactly like the Phase 2 Rust rules did: the world
 hash and the game status match after each of 2,026 replay steps. Every other
-automated check passes too: 88 Rust tests, 204 TypeScript unit tests, 41
+automated check passes too: 88 Rust tests, 205 TypeScript unit tests, 41
 project-file checks, 12 WebAssembly replay checks in Node and 86 golden-image
 and browser checks.
 
@@ -62,7 +62,7 @@ With Rust, Node.js 22.18+ and pnpm 10 installed (details in
 pnpm install
 pnpm build
 pnpm serve      # then open http://127.0.0.1:8032/play.html
-pnpm verify     # every check in this report (about 2.5 minutes)
+pnpm verify     # every check in this report (about 3 minutes)
 ```
 
 The copy on your PC also contains the built pages and runtime (`demo/dist` and
@@ -223,7 +223,7 @@ them. The decisions behind the shape (ADR 0008):
 | `scripting/src/` | New package: `host.ts`, `lockdown.ts`, `messages.ts`, `worker.ts`, `worker-port.ts`, `simulation.ts`, `sourcemap.ts`, `limits.ts`, `errors.ts`, with tests `lockdown.test.ts`, `messages.test.ts`, `sourcemap.test.ts`, `worker-port.test.ts` (40 tests) |
 | `runtime/src/` | New `sim-port.ts`; changes to `game-host.ts`, `engine.ts`, `replay.ts`, `assets.ts`, `project.ts` |
 | `demo/` | New: `run.html`, `run.css`, `src/run.ts` (runtime page). Changed: `play.html`, `src/play.ts` (the shell page), `src/core.ts` |
-| `tools/src/` | New: `script-compiler.ts`, `script-runner.ts`, `script-test-kit.ts`, `runtime-build.ts`, `site.ts` (two origins, policies, canary), `wasm-memory.ts`, `adversarial.ts`, `adversarial-games.ts` and tests. Changed: `serve.ts` (path rules), `golden.ts`, `bench.ts`, `size-report.ts`, `build-demo.ts`, `build-wasm.ts`, `replay-wasm.ts`, `project-validate.ts`, `fixtures.ts` |
+| `tools/src/` | New: `script-compiler.ts`, `script-runner.ts`, `script-test-kit.ts`, `runtime-build.ts`, `site.ts` (two origins, policies, canary), `static-server.ts` (the file server and its path rules), `wasm-memory.ts`, `adversarial.ts`, `adversarial-games.ts` and tests. Changed: `serve.ts` (now only the command that starts the two servers), `golden.ts`, `bench.ts`, `size-report.ts`, `build-demo.ts`, `build-wasm.ts`, `replay-wasm.ts`, `project-validate.ts`, `fixtures.ts` |
 | `protocol/` | `scripting/retro32.d.ts`, `runtime-messages.md`, schema additions in `project-schema/project.schema.json` |
 | `examples/` | `coin-run/scripts/player.ts`, `sparkle.ts`; `gem-garden/scripts/player.ts`; both `project.json` files |
 | `tests/` | 8 new invalid fixtures; replays with `scripted` hashes |
@@ -245,6 +245,7 @@ Ubuntu 24.04.5 x64 (4 cores, no GPU).
 |---|---|
 | `pnpm verify` | The local CI: `pnpm rust:check` (`cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`), `pnpm lint`, `pnpm typecheck`, `pnpm build:wasm`, `pnpm test`, `pnpm validate:projects`, `pnpm build`, `pnpm replay:wasm`, `pnpm size`, `pnpm golden`, `pnpm adversarial` |
 | `git clone` of the local repository into a new folder, `pnpm install --frozen-lockfile`, `pnpm verify` | Fresh-clone check |
+| The tarball made for your PC, unpacked into a new folder, then `node tools/src/serve.ts` there with only Node.js, and the pages loaded in Chrome | Check that the copy for your PC starts; this found the bug in `serve.ts` (see "Found while testing") |
 | `pnpm adversarial` on its own, and `ADV_ONLY=scripts,page,headers,reload,frozen,crash` runs of single groups | Development of the suite; a final timed run alone |
 | `pnpm bench` (twice), `pnpm size` | Timings and sizes |
 | `pnpm replay:record-scripted` | Record the scripted hashes in the four replay files, then check them against the Rust rules |
@@ -256,20 +257,23 @@ Ubuntu 24.04.5 x64 (4 cores, no GPU).
 
 ## 5. Build and test results
 
-Final run on commit `149e979`, 2026-12-20: `pnpm verify` exit code 0 in 2 min
-30 s ([`phase-3/verify-output.txt`](phase-3/verify-output.txt)). The commits
-after it add this report, `docs/STATUS.md`, the evidence files and corrections
-to three documents; they change no code. The same checks also passed from a
-fresh clone of the same commit (exit 0 in 2 min 40 s), and the core WebAssembly
-file built there was byte-identical (SHA-256 `36a8a175…f7990e`).
+Final run on commit `22fec9f`, 2026-12-20: `pnpm verify` exit code 0 in 2 min
+44 s ([`phase-3/verify-output.txt`](phase-3/verify-output.txt)). The commits
+after it add this report, `docs/STATUS.md` and the evidence files of that run;
+they change no code. The same checks also passed from a fresh clone of the same
+commit (exit 0 in 2 min 50 s), and the core WebAssembly file built there was
+byte-identical (SHA-256 `36a8a175…f7990e`). An earlier full run, on commit
+`149e979` and also repeated in a fresh clone, passed too; it did not catch the
+bug in the command that starts the pages (see "Found while testing"); commit
+`ae9f0a1` fixes it without changing any shipped file.
 
 | Check | Result | Evidence |
 |---|---|---|
 | `cargo fmt --check`, Clippy `-D warnings` | clean | verify-output.txt |
 | Rust tests | 88 of 88 pass. Engine: 37 unit, 16 world, 5 hostile-input, 5 scripting (script components and prefabs load, a prefab instance is fresh, spawn caps per step and in total, scripts leave the world hash alone while variables change the state hash, variables survive scene loads), 3 parity. FFI 14 (script exports reach the engine, no game means no script access, load errors). Frame packet 4. Samples 4 | verify-output.txt |
-| Biome lint and format | clean, 143 files | verify-output.txt |
+| Biome lint and format | clean, 144 files | verify-output.txt |
 | `tsc` strict | clean | verify-output.txt |
-| Unit tests | 204 of 204 pass: protocol 59, renderer 16, runtime 42, scripting 40 (lockdown, validators with 5,000 random garbage values, source maps, Worker port), tools 47 (script compiler, script host, both games against the host, site headers and paths, memory-cap reader) | verify-output.txt |
+| Unit tests | 205 of 205 pass: protocol 59, renderer 16, runtime 42, scripting 40 (lockdown, validators with 5,000 random garbage values, source maps, Worker port), tools 48 (script compiler, script host, both games against the host, site headers and paths, the command that starts the servers, memory-cap reader) | verify-output.txt |
 | Project validation | 5 examples valid; each of 36 invalid fixtures rejected for its expected reason | verify-output.txt |
 | Build | core WASM 302,246 B with 32 exports, 0 imports, memory 17 pages growing to at most 2,048; test-only core with the Rust rules 308,575 B; `run.js` 93,564 B; `worker.js` 47,901 B; `play.js` 10,723 B; `main.js` 67,733 B | verify-output.txt |
 | WASM replays in Node | 12 of 12: 4 Rust-rules replays and 4 scripted replays match their recorded hashes (final hashes `d3f8fb60bd9773b4`, `139223d15bcc4d00`, `c7312f76a7851b2f`, `f40aa85977ea558f` for the rules; `3eaff93b034b61c2`, `e240855fa69d8dbe`, `e0dd3cb83b178e70`, `be674bc8cebad4a8` for the scripts), and scripts against Rust rules agree on the world hash and status after every step of 772, 290, 734 and 230 steps (2,026 in all) | verify-output.txt |
@@ -361,10 +365,10 @@ time).
 
 | Attack | Observed |
 |---|---|
-| Endless loop in `onUpdate`, promise loop | the shell ended by the watchdog (limit 1,500 ms); the shell showed "timeout error: the scripts did not answer within 1500 ms" and kept running, at 45 to 56 frames a second during these rows in the headless browser |
-| Ended Worker | still alive until about 1,500 ms after the next game's Worker was up (Chrome is slow to remove a thread that is stuck in a loop) |
-| Frame that stops answering (paused in a debugger) | the test saw the shell's report 8,314 ms after the pause (the shell's limit is 5 s of silence, checked once a second; the test's polling is included in the number); the shell drew 151 frames in the next 500 ms; Restart replaced the frame with a working one |
-| Memory bomb (Chrome with its JavaScript heap capped at 48 MB, WebGL2) | only the frame died; reported after 9,112 ms; the shell drew 151 frames in the next 500 ms; choosing another game replaced the frame; the canary saw nothing |
+| Endless loop in `onUpdate`, promise loop | the shell ended by the watchdog (limit 1,500 ms); the shell showed "timeout error: the scripts did not answer within 1500 ms" and kept running, at 45 to 54 frames a second during these rows in the headless browser |
+| Ended Worker | still alive 1,406 to 1,506 ms after the next game's Worker was up, in the two groups (Chrome is slow to remove a thread that is stuck in a loop) |
+| Frame that stops answering (paused in a debugger) | the test saw the shell's report 8,312 ms after the pause (the shell's limit is 5 s of silence, checked once a second; the test's polling is included in the number); the shell drew 150 frames in the next 500 ms; Restart replaced the frame with a working one |
+| Memory bomb (Chrome with its JavaScript heap capped at 48 MB, WebGL2) | only the frame died; reported after 9,187 ms; the shell drew 150 frames in the next 500 ms; choosing another game replaced the frame; the canary saw nothing |
 | Flood of 5,000 forged messages or one 10 MB line | the Worker was ended and the cause shown; no effect on the shell |
 
 **Not measured:** frame rate, first playable frame, memory and thermal
@@ -570,7 +574,7 @@ has all 16 items):
 | **Exit: adversarial tests pass** | **pass in the tested environment** | 81 of 81 in the final verify, in a fresh clone and in a second run; one browser, one reviewer (§7, §8) |
 | Plan: contracts first (API, schema additions, messages, headers) | pass, one deviation | `retro32.d.ts`, schema additions, ADR 0008; the messages are documented in `runtime-messages.md` with validators and a drift test instead of a JSON Schema file (§8) |
 | Plan: Rust rules kept behind `reference-rules`, equivalence test | pass | `scripts-vs-Rust` rows in `replay:wasm` (772, 290, 734, 230 steps) |
-| Plan: Node and Chrome adversarial tests; fuzzing of validators | pass | 204 unit tests incl. 5,000 random garbage values; 81 Chrome rows |
+| Plan: Node and Chrome adversarial tests; fuzzing of validators | pass | 205 unit tests incl. 5,000 random garbage values; 81 Chrome rows |
 | Plan: network canary records zero requests | pass | "nothing reached the canary", canary hits 0 in the script rows, with the lockdown on and off |
 | Plan: `pnpm verify` green; WASM size reported against its budget | pass | section 5, section 6; 302,246 B, 92.0 KiB Brotli of 500 KB |
 | Plan: no new third-party dependencies | pass | `pnpm-lock.yaml` and `Cargo.lock` diffs; `docs/dependencies.md` |
@@ -613,6 +617,7 @@ hardening notes (L10) and the CPU cost of `teleport` and `destroy` (L11).
 
 | Finding | Fix | Evidence |
 |---|---|---|
+| `node tools/src/serve.ts` (and `pnpm serve`), the command that starts the pages, never finished starting: Node reported an unsettled top-level await and exited with code 13, because the file imported `site.ts`, which imports the file. I found it only when I unpacked the copy made for your PC into a new folder and ran the command. Every check before passed because none started the command (they call `serveSite` themselves). It never reached your PC, whose copy is still Phase 2 | The file server and its path rules moved to `static-server.ts`; `serve.ts` is only the command | New test "`node tools/src/serve.ts` starts the shell and the runtime origins": it runs the command and asks both origins for a page; it fails on the old code (exit 13) and passes now. The 22 shipped files (`dist/runtime`, `demo/dist`) are byte-identical before and after |
 | A game chosen while Restart was pressed started two Workers and lost the first | The shell's commands run one after the other, and Restart reopens the game last asked for | golden "Restart starts a new Worker and a new run"; adversarial restart and game-choice rows |
 | A script that logged a lot made the runtime page forward hundreds of messages, and the shell removed it as a flooder | Log lines go to the shell in batches of at most 100, ten times a second | log-flood rows |
 | A replay asks the Worker for thousands of answers a second, and the first flood limit ended the game | The limit counts only messages nobody asked for | golden replays with the scripts in a Worker |
@@ -638,6 +643,7 @@ planned at the end of every phase. It was not a human review.
 2. Decide whether a human review of the sandbox (and the same suite in Firefox
    and Safari) should happen before any game written by someone else is run. I
    would do it before Phase 7 (export), which is when games leave your PC.
-3. Two stale files from earlier phases are still in `Documents\retro32` on your
-   PC: `.github/workflows/ci.yml` and `demo/src/assets.ts`. Nothing uses them.
-   You can delete them if you like; I left them alone.
+3. Four stale files from earlier phases are still in `Documents\retro32` on your
+   PC: `.github/workflows/ci.yml`, `demo/src/assets.ts` and the two files in
+   `demo/dist/games/` (old Phase 2 build output). Nothing uses them. You can
+   delete them if you like; I left them alone.

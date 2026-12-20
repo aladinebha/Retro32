@@ -48,17 +48,17 @@
 | webgpu | style quantize-off | pass | 59.3047% pixels change vs 3d-authentic-f240 (minimum 0.1%) |
 | webgpu | style dither-off | pass | 38.8190% pixels change vs 3d-authentic-f240 (minimum 0.1%) |
 | webgpu | style fog-off | pass | 41.6797% pixels change vs 3d-authentic-f240 (minimum 0.1%) |
-| interactive | the fixed-step loop runs | pass | tick 0 -> 30 in 500 ms (wall clock, headless) |
-| interactive | holding ArrowRight moves the player right | pass | x 48.0 -> 109.8 |
-| interactive | Space makes the player jump | pass | y 192.0 -> 156.3 after 150 ms (y grows downwards) |
-| interactive | P pauses the simulation | pass | paused=true, tick 153 -> 153 over 400 ms |
-| interactive | P again resumes it | pass | paused=false, tick 153 -> 171 |
-| interactive | dragging the on-screen stick (pointer events) moves the player | pass | x 114.0 -> 181.5 |
-| interactive | the shell's Pause button pauses the game in the frame | pass | paused=true, tick 216 -> 216; button reads "Resume" |
-| interactive | the shell's Step button runs exactly one step while paused | pass | tick 216 -> 217 |
-| interactive | the shell's Resume button resumes it | pass | paused=false, tick 217 -> 236 |
-| interactive | the speed menu reaches the game | pass | game: Coin Run (coin-run), 2 script(s) / tick 366 / hash a358f4b9bd15489e / running 2× / 60 fps (browser rAF, not a benchmark) |
-| interactive | Restart starts a new Worker and a new run | pass | tick 382 -> 25; frame still the same page: true |
+| interactive | the fixed-step loop runs | pass | tick 0 -> 29 in 500 ms (wall clock, headless) |
+| interactive | holding ArrowRight moves the player right | pass | x 48.0 -> 110.0 |
+| interactive | Space makes the player jump | pass | y 192.0 -> 153.0 after 150 ms (y grows downwards) |
+| interactive | P pauses the simulation | pass | paused=true, tick 154 -> 154 over 400 ms |
+| interactive | P again resumes it | pass | paused=false, tick 154 -> 172 |
+| interactive | dragging the on-screen stick (pointer events) moves the player | pass | x 115.8 -> 183.3 |
+| interactive | the shell's Pause button pauses the game in the frame | pass | paused=true, tick 218 -> 218; button reads "Resume" |
+| interactive | the shell's Step button runs exactly one step while paused | pass | tick 218 -> 219 |
+| interactive | the shell's Resume button resumes it | pass | paused=false, tick 219 -> 237 |
+| interactive | the speed menu reaches the game | pass | game: Coin Run (coin-run), 2 script(s) / tick 368 / hash 5731349f61d631af / running 2× / 60 fps (browser rAF, not a benchmark) |
+| interactive | Restart starts a new Worker and a new run | pass | tick 386 -> 25; frame still the same page: true |
 | interactive | choosing the other game in the shell loads it in the frame | pass | game: Gem Garden (gem-garden), 1 script(s) / tick 112 / hash 5ee60dbe04a801db / running 1× / 60 fps (browser rAF, not a benchmark) |
 | interactive | console clean during interactive play | pass | no errors or retro32 warnings (shell page and runtime frame) |
 | fallback | auto without WebGPU uses WebGL2 and warns | pass | backend=webgl2; warnings=["WebGPU unavailable (WebGPU is not available in this browser); falling back to WebGL2"] |

@@ -49,16 +49,16 @@ with rustc 1.97.0, Node 22.23.5, pnpm 10.28.0 and Chrome for Testing
 | Check | Command | Result |
 |---|---|---|
 | Rust format, Clippy (`-D warnings`), tests | `pnpm rust:check` | pass; 88 tests (engine: 37 unit, 16 world, 5 hostile, 5 scripting, 3 parity; ffi 14; frame-packet 4; samples: 4 replay tests) |
-| Lint and format | `pnpm lint` | pass (Biome, 143 files) |
+| Lint and format | `pnpm lint` | pass (Biome, 144 files) |
 | Type check | `pnpm typecheck` | pass (`tsc`, strict) |
-| Unit tests | `pnpm test` | 204 of 204 pass (protocol 59, renderer 16, runtime 42, scripting 40, tools 47) |
+| Unit tests | `pnpm test` | 205 of 205 pass (protocol 59, renderer 16, runtime 42, scripting 40, tools 48) |
 | Project validation | `pnpm validate:projects` | 5 examples valid; 36 invalid fixtures rejected, each for its expected reason |
 | Build | `pnpm build` | pass; core WASM 302,246 B with 32 exports, 0 imports and a 2,048-page memory maximum |
 | WASM replays in Node | `pnpm replay:wasm` | 12 of 12 pass (4 Rust-rule replays, 4 script replays, 4 script-against-Rust world-hash comparisons over 2,026 steps) |
 | Size report | `pnpm size` | see below |
 | Golden images and browser checks | `pnpm golden` | 86 of 86 pass ([report](reports/phase-3/golden-report.md)) |
 | Adversarial tests | `pnpm adversarial` | 81 of 81 pass ([report](reports/phase-3/adversarial-report.md)) |
-| CI | `pnpm verify` | local only by decision (ADR 0004); passes in about 2.5 minutes (2 min 30 s in the working tree, 2 min 40 s in a fresh clone after `pnpm install --frozen-lockfile`, which rebuilt a byte-identical core WASM file) |
+| CI | `pnpm verify` | local only by decision (ADR 0004); passes in about 3 minutes (2 min 44 s in the working tree, 2 min 50 s in a fresh clone after `pnpm install --frozen-lockfile`, which rebuilt a byte-identical core WASM file) |
 
 ## Measurements
 
