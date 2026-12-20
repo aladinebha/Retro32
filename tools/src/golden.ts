@@ -19,8 +19,8 @@ import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
 import puppeteer, { type Browser, type Frame, type Page } from 'puppeteer-core';
 import { chromePath } from './chrome.ts';
-import { serve } from './serve.ts';
 import { type Site, serveSite } from './site.ts';
+import { serve } from './static-server.ts';
 
 export const CASES = [
   { name: '2d-f0', mode: '2d', frame: 0 },

@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { INVALID_FIXTURE_REASONS } from './fixtures.ts';
 import { CHANNEL_TOLERANCE, compareImages, isFailureLog } from './golden.ts';
 import { findDuplicateKey, validateProjectText } from './project-validate.ts';
-import { serve } from './serve.ts';
+import { serve } from './static-server.ts';
 
 const root = new URL('../../', import.meta.url);
 const read = (p: string) => readFileSync(new URL(p, root), 'utf8');

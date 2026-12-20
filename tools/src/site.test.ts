@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { cleanPath } from './serve.ts';
+import { fileURLToPath } from 'node:url';
 import { isWorkerPath, serveSite, workerCsp } from './site.ts';
+import { cleanPath } from './static-server.ts';
 
 test('cleanPath: accepts what a browser sends, refuses every second name for a file', () => {
   const ok: [string, string][] = [
@@ -97,5 +99,45 @@ test('the runtime origin serves each file with its own policy and has no second 
   } finally {
     await site.close();
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('`node tools/src/serve.ts` starts the shell and the runtime origins', async () => {
+  // The command that the README gives, run as a person would run it. It once never
+  // finished starting (an entry module awaiting an import of a module that imports
+  // it), which no other test noticed because they call `serveSite` themselves.
+  const root = fileURLToPath(new URL('../../', import.meta.url));
+  const child = spawn(process.execPath, ['tools/src/serve.ts'], {
+    cwd: root,
+    env: { ...process.env, PORT: '0', RUNTIME_PORT: '0' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let out = '';
+  let err = '';
+  child.stdout.on('data', (d) => {
+    out += d;
+  });
+  child.stderr.on('data', (d) => {
+    err += d;
+  });
+  let exited: number | null | undefined;
+  child.on('exit', (code) => {
+    exited = code;
+  });
+  try {
+    const started = /shell: +(http:\/\/127\.0\.0\.1:\d+)\/play\.html[^\n]*\nruntime: +(http:\/\/localhost:\d+)\//;
+    const deadline = Date.now() + 15_000;
+    while (!started.test(out) && exited === undefined && Date.now() < deadline) await new Promise((r) => setTimeout(r, 50));
+    const m = started.exec(out);
+    assert.ok(m, `it did not print its two origins (exit ${exited}); stdout: ${out}; stderr: ${err}`);
+    assert.doesNotMatch(err, /unsettled|Error/, err);
+    // The build output may not exist yet when the unit tests run: any HTTP answer shows the server is listening.
+    for (const origin of [m[1], m[2]]) {
+      const r = await fetch(`${origin?.replace('localhost', '127.0.0.1')}/play.html`);
+      assert.ok(r.status === 200 || r.status === 404, `${origin} answered ${r.status}`);
+      await r.arrayBuffer();
+    }
+  } finally {
+    child.kill();
   }
 });

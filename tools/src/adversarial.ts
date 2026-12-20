@@ -35,8 +35,8 @@ import { CHROME_ARGS } from './golden.ts';
 import { buildRuntime, compileExample, GAMES, type GameFiles, writeGame } from './runtime-build.ts';
 import { compileScripts } from './script-compiler.ts';
 import { miniProject, scripted } from './script-test-kit.ts';
-import { staticHandler } from './serve.ts';
 import { type Canary, createCanary, permissionsPolicy, runtimePageCsp, type Site, serveSite, shellCsp, workerCsp } from './site.ts';
+import { staticHandler } from './static-server.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

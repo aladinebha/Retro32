@@ -21,7 +21,7 @@
  */
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { staticHandler } from './serve.ts';
+import { staticHandler } from './static-server.ts';
 
 export interface SiteOptions {
   shellDir: string;
