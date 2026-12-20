@@ -79,3 +79,26 @@ test('dev server: serves its folder and rejects bad escapes and paths outside it
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a project file cannot make the script reader open a file outside scripts/', async () => {
+  const { readProjectScripts } = await import('./script-compiler.ts');
+  const dir = mkdtempSync(join(tmpdir(), 'r32-proj-'));
+  mkdirSync(join(dir, 'scripts'));
+  writeFileSync(join(dir, 'secret.txt'), 'top secret');
+  writeFileSync(join(dir, 'scripts', 'ok.ts'), 'export {};');
+  const project = (source: string) => ({ assets: [{ id: 'a', kind: 'script', source }] });
+  try {
+    for (const [source, text] of [
+      ['scripts/ok.ts', 'export {};'],
+      ['../secret.txt', ''],
+      ['scripts/../secret.txt', ''],
+      [join(dir, 'secret.txt'), ''],
+      ['scripts/ok.ts\0', ''],
+    ] as const) {
+      writeFileSync(join(dir, 'project.json'), JSON.stringify(project(source)));
+      assert.deepEqual(readProjectScripts(join(dir, 'project.json')), [{ id: 'a', file: source, text }], JSON.stringify(source));
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -104,9 +104,33 @@ export default class T { async onUpdate() {} }
   assert.ok(!got.includes('TS2307'), 'no second message for the same import');
 });
 
-test('callbacks cannot be async, and a script must export a default class', async () => {
+test('no function can be async, and a script must export a default class', async () => {
   const r = await one(`${HEAD}class T extends Behavior { async onUpdate() {} async helper() {} }`);
-  assert.deepEqual(r.diagnostics.map((d) => d.code).sort(), [CODES.asyncCallback, CODES.noDefaultExport].sort());
+  assert.deepEqual(r.diagnostics.map((d) => d.code).sort(), [CODES.asyncCallback, CODES.asyncCallback, CODES.noDefaultExport].sort());
+  const messages = r.diagnostics.filter((d) => d.code === CODES.asyncCallback).map((d) => d.message);
+  assert.ok(messages.some((m) => /^onUpdate must not be async/.test(m)));
+  assert.ok(messages.some((m) => /^async functions are not available in scripts/.test(m)));
+  // Every way to make a function async, and every way to make a promise.
+  const kinds = await one(`${HEAD}
+const a = async () => 1;
+const b = async function () { return 2; };
+async function c() { return 3; }
+const d = { async m() { return 4; } };
+export default class T extends Behavior { onUpdate() { void [a, b, c, d]; } }`);
+  assert.equal(kinds.diagnostics.filter((x) => x.code === CODES.asyncCallback).length, 4, kinds.diagnostics.map((x) => `${x.line}:${x.message}`).join(' | '));
+  const promises = await one(
+    `${HEAD}export default class T extends Behavior { onUpdate() { const p: Promise<number> = new Promise<number>((ok) => ok(1)); void p; void Promise.resolve(2); } }`,
+  );
+  assert.equal(
+    promises.diagnostics.filter((x) => x.code === CODES.banned && /Promise is not available/.test(x.message)).length,
+    2,
+    'new Promise and Promise.resolve are refused (a type annotation makes no promise)',
+  );
+  assert.deepEqual(
+    (await one(`${HEAD}export default class T extends Behavior { onUpdate() { const own = { Promise: 1 }; void own.Promise; } }`)).diagnostics,
+    [],
+    'a property that is only named Promise is fine',
+  );
 });
 
 test('the type checker enforces the API contract', async () => {
@@ -145,6 +169,13 @@ test('limits on the number, path and size of scripts are checked before anything
   const ok = `${HEAD}export default class T extends Behavior {}`;
   assert.match((await compileScripts([{ id: 'a', file: '../a.ts', text: ok }])).diagnostics[0]?.message ?? '', /a script path looks like scripts\/name\.ts/);
   assert.match((await compileScripts([{ id: 'a', file: 'scripts/A.ts', text: ok }])).diagnostics[0]?.message ?? '', /a script path looks like/);
+  // The asset id becomes a file name and a URL segment, so it is held to the schema's pattern too.
+  for (const id of ['../a', 'A', 'a/b', 'a.js', '', 'a b', 'x'.repeat(65), '-a']) {
+    const d = (await compileScripts([{ id, file: 'scripts/a.ts', text: ok }])).diagnostics[0];
+    assert.equal(d?.code, CODES.badPath, JSON.stringify(id));
+    assert.match(d?.message ?? '', /a script asset id is lower-case letters/, JSON.stringify(id));
+  }
+  assert.deepEqual((await compileScripts([{ id: 'a-b_9', file: 'scripts/a.ts', text: ok }])).diagnostics, []);
   const big = `${ok}\n// ${'x'.repeat(SCRIPT_LIMITS.sourceBytes)}`;
   assert.match((await compileScripts([{ id: 'a', file: 'scripts/a.ts', text: big }])).diagnostics[0]?.message ?? '', /can be at most 262144/);
   const many = Array.from({ length: SCRIPT_LIMITS.scripts + 1 }, (_, i) => ({ id: `s${i}`, file: `scripts/s${i}.ts`, text: ok }));

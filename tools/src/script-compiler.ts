@@ -121,6 +121,8 @@ const BANNED_GLOBALS: Readonly<Record<string, string>> = {
   clearTimeout: 'timers are not available',
   clearInterval: 'timers are not available',
   queueMicrotask: 'asynchronous work is not available; do the work in a callback',
+  Promise:
+    'asynchronous work is not available: callbacks run to completion inside one step, and a promise would settle after the frame, at a time that differs from run to run',
   requestAnimationFrame: 'the page draws; scripts run once per fixed step in onUpdate',
   structuredClone: 'not available in scripts',
   atob: 'not available in scripts',
@@ -185,6 +187,8 @@ export const log = api.log;
 `;
 
 const SCRIPT_FILE = /^scripts\/[a-z0-9][a-z0-9_-]*(\/[a-z0-9][a-z0-9_-]*)*\.ts$/;
+/** The asset id pattern of the project schema: ids become file names (`<id>.js`) and URL path segments. */
+const SCRIPT_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 
 function lineCol(file: ts.SourceFile, pos: number): { line: number; column: number } {
   const lc = file.getLineAndCharacterOfPosition(pos);
@@ -309,13 +313,17 @@ function checkBans(program: ts.Program, checker: ts.TypeChecker, sf: ts.SourceFi
       }
     }
     if (ts.isImportEqualsDeclaration(node)) add(node, CODES.badImport, 'a script can only import "retro32" with an import declaration');
-    if (
-      ts.isMethodDeclaration(node) &&
-      ts.isIdentifier(node.name) &&
-      CALLBACKS.has(node.name.text) &&
-      node.modifiers?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword)
-    ) {
-      add(node.name, CODES.asyncCallback, `${node.name.text} must not be async: callbacks run to completion inside one step`);
+    if (ts.isFunctionLike(node) && ts.canHaveModifiers(node) && ts.getModifiers(node)?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword)) {
+      // Nothing in the engine is asynchronous, and an async function's continuation runs after the frame, at a time that differs from run to run.
+      if (ts.isMethodDeclaration(node) && ts.isIdentifier(node.name) && CALLBACKS.has(node.name.text)) {
+        add(node.name, CODES.asyncCallback, `${node.name.text} must not be async: callbacks run to completion inside one step`);
+      } else {
+        add(
+          node,
+          CODES.asyncCallback,
+          'async functions are not available in scripts: callbacks run to completion inside one step, so there is nothing to wait for',
+        );
+      }
     }
     if (ts.isExportAssignment(node) && !node.isExportEquals) defaultExport = true;
     if ((ts.isClassDeclaration(node) || ts.isFunctionDeclaration(node)) && node.modifiers?.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword))
@@ -447,6 +455,8 @@ export async function compileScripts(sources: readonly ScriptSource[], options: 
   for (const s of sources) {
     if (!SCRIPT_FILE.test(s.file))
       problem(s.file, `a script path looks like scripts/name.ts (lower-case letters, digits, "-", "_"), found "${s.file}"`, CODES.badPath);
+    if (!SCRIPT_ID.test(s.id))
+      problem(s.file, `a script asset id is lower-case letters, digits, "-" and "_", at most 64 characters, found "${s.id.slice(0, 80)}"`, CODES.badPath);
     const bytes = new TextEncoder().encode(s.text).length;
     total += bytes;
     if (bytes > SCRIPT_LIMITS.sourceBytes) problem(s.file, `the file is ${bytes} bytes; a script can be at most ${SCRIPT_LIMITS.sourceBytes}`, CODES.size);
@@ -489,5 +499,8 @@ export function formatDiagnostic(d: CompileDiagnostic): string {
 export function readProjectScripts(projectPath: string): ScriptSource[] {
   const dir = projectPath.replace(/[^/\\]*$/, '');
   const project = JSON.parse(readFileSync(projectPath, 'utf8')) as { assets?: { id: string; kind: string; source: string }[] };
-  return (project.assets ?? []).filter((a) => a.kind === 'script').map((a) => ({ id: a.id, file: a.source, text: readFileSync(`${dir}${a.source}`, 'utf8') }));
+  // A path the compiler will refuse is not read: `../` or an absolute path in a project file would otherwise read any file.
+  return (project.assets ?? [])
+    .filter((a) => a.kind === 'script')
+    .map((a) => ({ id: a.id, file: a.source, text: SCRIPT_FILE.test(a.source) ? readFileSync(`${dir}${a.source}`, 'utf8') : '' }));
 }

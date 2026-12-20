@@ -222,7 +222,8 @@ function helper(n: number): never {
 test('callbacks must be plain functions', async () => {
   const text = `import { Behavior } from 'retro32';
     export default class A extends Behavior { onUpdate(): any { return Promise.resolve(); } }`;
-  const game = await start({ a: text }, { entities: [scripted(1, 'A', 'a')] });
+  // The compiler refuses promises; the host still checks what a hand-compiled script returns.
+  const game = await start({ a: text }, { entities: [scripted(1, 'A', 'a')] }, undefined, { unchecked: true });
   assert.match(failureOf(game)?.message ?? '', /onUpdate returned a promise/);
 });
 
