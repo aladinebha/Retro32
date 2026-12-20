@@ -1,0 +1,53 @@
+{
+  "name": "script.list",
+  "title": "List scripts",
+  "description": "Lists the script files of the project, their size and the asset (if any) that registers them.",
+  "scope": "read",
+  "mutates": false,
+  "transactional": false,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "scripts": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "chars": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "lines": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "asset": {
+              "type": "string"
+            }
+          },
+          "required": ["path", "chars", "lines"],
+          "additionalProperties": false
+        }
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      }
+    },
+    "required": ["scripts", "revision"],
+    "additionalProperties": false
+  },
+  "examples": []
+}

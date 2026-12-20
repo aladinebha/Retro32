@@ -86,17 +86,17 @@ function checkComponents(label: string, e: Entity, path: string, assets: Map<str
   const needs = (ok: boolean, what: string, dep: string) => {
     if (!ok) errors.push(`${here}: ${what} needs ${dep}`);
   };
-  const ref = (o: Obj, key: string, kind: Asset['kind'], article: string): Asset | undefined => {
+  const ref = (o: Obj, comp: string, key: string, kind: Asset['kind'], article: string): Asset | undefined => {
     const id = o[key] as string;
     const a = assets.get(id);
-    if (!a) errors.push(`${path}/${key} asset "${id}" does not exist`);
-    else if (a.kind !== kind) errors.push(`${path}/${key} asset "${id}" is not ${article} ${kind}`);
+    if (!a) errors.push(`${path}/${comp}/${key} asset "${id}" does not exist`);
+    else if (a.kind !== kind) errors.push(`${path}/${comp}/${key} asset "${id}" is not ${article} ${kind}`);
     return a?.kind === kind ? a : undefined;
   };
   const sprite = c.SpriteRenderer;
   let frames = 0;
   if (sprite) {
-    const atlas = ref(sprite, 'atlas', 'atlas', 'an');
+    const atlas = ref(sprite, 'SpriteRenderer', 'atlas', 'atlas', 'an');
     frames = atlas?.grid?.frames ?? 0;
     const frame = (sprite.frame as number | undefined) ?? 0;
     if (atlas && frame >= frames) errors.push(`${path}/SpriteRenderer/frame must be between 0 and ${frames - 1}`);
@@ -116,15 +116,15 @@ function checkComponents(label: string, e: Entity, path: string, assets: Map<str
   }
   const script = c.Script;
   if (script) {
-    ref(script, 'script', 'script', 'a');
+    ref(script, 'Script', 'script', 'script', 'a');
     const props = script.props;
     if (props !== undefined && JSON.stringify(props).length > MAX_SCRIPT_PROPS_BYTES)
       errors.push(`${path}/Script/props at most ${MAX_SCRIPT_PROPS_BYTES} bytes of JSON`);
   }
   const mesh = c.MeshRenderer;
   if (mesh) {
-    ref(mesh, 'mesh', 'mesh', 'a');
-    if (mesh.texture !== undefined) ref(mesh, 'texture', 'texture', 'a');
+    ref(mesh, 'MeshRenderer', 'mesh', 'mesh', 'a');
+    if (mesh.texture !== undefined) ref(mesh, 'MeshRenderer', 'texture', 'texture', 'a');
   }
   const cam2 = c.Camera2D;
   const bounds = cam2?.bounds as number[] | undefined;

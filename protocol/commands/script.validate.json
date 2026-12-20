@@ -1,0 +1,70 @@
+{
+  "name": "script.validate",
+  "title": "Check scripts",
+  "description": "Checks one script (or all of them) with the engine's compiler: types against the script API, and the things scripts may not use (the clock, unseeded random numbers, timers, imports other than retro32).",
+  "scope": "read",
+  "mutates": false,
+  "transactional": false,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {
+      "path": {
+        "type": "string",
+        "maxLength": 128,
+        "pattern": "^scripts/[a-z0-9][a-z0-9_-]*(/[a-z0-9][a-z0-9_-]*){0,5}\\.ts$",
+        "description": "A script file, for example scripts/player.ts."
+      }
+    },
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "ok": {
+        "type": "boolean"
+      },
+      "checked": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "diagnostics": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "file": {
+              "type": "string"
+            },
+            "line": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "column": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": ["code", "file", "line", "column", "message"],
+          "additionalProperties": false
+        }
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      }
+    },
+    "required": ["ok", "checked", "diagnostics", "revision"],
+    "additionalProperties": false
+  },
+  "examples": []
+}

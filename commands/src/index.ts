@@ -1,5 +1,7 @@
+export { BUILTIN_NOTES, type BuiltinNote } from './builtins.ts';
 export { type ConfirmationOptions, Confirmations, type ConsumeResult, type Pending } from './confirmations.ts';
 export { defineCommand } from './define.ts';
+export { COMPONENT_NAMES, CONVENTIONS, documentCommands, PROTOCOL } from './defs/index.ts';
 export {
   type AuditRecord,
   Dispatcher,
@@ -24,6 +26,20 @@ export {
 } from './document.ts';
 export { CONFIRMATION_PARAM, MUTATION_PARAMS, S } from './dsl.ts';
 export { CommandError, type ErrorCode, normalizeScopes, RPC_CODES, SCOPES, type Scope } from './errors.ts';
+export { formatJson, formatProject } from './format.ts';
 export * from './json.ts';
 export { assertSupported, formatIssues, type Issue, type Schema, validate } from './schema.ts';
-export type { CommandDef, CommandExample, CommandSpec, Context, Services, Session } from './types.ts';
+export { newProject, PROJECT_KINDS, type ProjectKind } from './templates.ts';
+export type {
+  BuiltinInfo,
+  CommandDef,
+  CommandExample,
+  CommandSpec,
+  Context,
+  ProjectStore,
+  ScriptDiagnostic,
+  ScriptService,
+  Services,
+  Session,
+  StoredProject,
+} from './types.ts';

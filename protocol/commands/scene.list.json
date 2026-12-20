@@ -1,0 +1,60 @@
+{
+  "name": "scene.list",
+  "title": "List scenes",
+  "description": "Lists the scenes of the project with the number of entities in each and which one the game starts in.",
+  "scope": "read",
+  "mutates": false,
+  "transactional": false,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "scenes": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+              "description": "A scene id: lower-case letters, digits, \"-\" and \"_\", at most 64 characters, starting with a letter or digit."
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "description": "A name of 1 to 128 characters."
+            },
+            "entities": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "entry": {
+              "type": "boolean"
+            }
+          },
+          "required": ["id", "name", "entities", "entry"],
+          "additionalProperties": false
+        }
+      },
+      "entryScene": {
+        "type": "string"
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      }
+    },
+    "required": ["scenes", "entryScene", "revision"],
+    "additionalProperties": false
+  },
+  "examples": []
+}

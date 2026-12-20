@@ -1,0 +1,97 @@
+{
+  "name": "api.describe",
+  "title": "Describe the commands",
+  "description": "Without parameters: the list of commands you may call (name, scope, one-line summary) with the conventions that apply to all of them. With `method`: the full description of one command, with the JSON Schema of its parameters and result and examples. With `group` (the part before the dot, for example \"entity\"): the full descriptions of that group.",
+  "scope": "read",
+  "mutates": false,
+  "transactional": false,
+  "needsApproval": false,
+  "worksWithoutProject": true,
+  "params": {
+    "type": "object",
+    "properties": {
+      "method": {
+        "type": "string",
+        "maxLength": 64
+      },
+      "group": {
+        "type": "string",
+        "maxLength": 32
+      }
+    },
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "protocol": {
+        "type": "string"
+      },
+      "engineVersion": {
+        "type": "string"
+      },
+      "scopes": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The scopes of this session."
+      },
+      "errorCodes": {
+        "type": "object",
+        "description": "Symbolic error codes and their JSON-RPC numbers."
+      },
+      "conventions": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "commands": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "scope": {
+              "type": "string",
+              "enum": ["read", "edit", "run", "export"]
+            },
+            "mutates": {
+              "type": "boolean"
+            },
+            "summary": {
+              "type": "string"
+            }
+          },
+          "required": ["name", "title", "scope", "mutates", "summary"],
+          "additionalProperties": false
+        }
+      },
+      "command": {
+        "type": "object",
+        "description": "One command in full."
+      },
+      "commandsInGroup": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        }
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      }
+    },
+    "required": ["protocol", "revision"],
+    "additionalProperties": false
+  },
+  "examples": []
+}

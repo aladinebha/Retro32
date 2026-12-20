@@ -1,0 +1,285 @@
+{
+  "protocol": "retro32-commands/1",
+  "commands": [
+    {
+      "name": "api.describe",
+      "title": "Describe the commands",
+      "scope": "read",
+      "mutates": false,
+      "file": "api.describe.json"
+    },
+    {
+      "name": "asset.add",
+      "title": "Add an asset",
+      "scope": "edit",
+      "mutates": true,
+      "file": "asset.add.json"
+    },
+    {
+      "name": "asset.builtins",
+      "title": "List the built-in art and meshes",
+      "scope": "read",
+      "mutates": false,
+      "file": "asset.builtins.json"
+    },
+    {
+      "name": "asset.list",
+      "title": "List assets",
+      "scope": "read",
+      "mutates": false,
+      "file": "asset.list.json"
+    },
+    {
+      "name": "asset.remove",
+      "title": "Remove an asset",
+      "scope": "edit",
+      "mutates": true,
+      "file": "asset.remove.json"
+    },
+    {
+      "name": "asset.update",
+      "title": "Change an asset",
+      "scope": "edit",
+      "mutates": true,
+      "file": "asset.update.json"
+    },
+    {
+      "name": "commands.batch",
+      "title": "Run several commands as one change",
+      "scope": "edit",
+      "mutates": true,
+      "file": "commands.batch.json"
+    },
+    {
+      "name": "component.get",
+      "title": "Get components",
+      "scope": "read",
+      "mutates": false,
+      "file": "component.get.json"
+    },
+    {
+      "name": "component.remove",
+      "title": "Remove a component",
+      "scope": "edit",
+      "mutates": true,
+      "file": "component.remove.json"
+    },
+    {
+      "name": "component.set",
+      "title": "Set a component",
+      "scope": "edit",
+      "mutates": true,
+      "file": "component.set.json"
+    },
+    {
+      "name": "entity.create",
+      "title": "Create an entity",
+      "scope": "edit",
+      "mutates": true,
+      "file": "entity.create.json"
+    },
+    {
+      "name": "entity.delete",
+      "title": "Delete an entity",
+      "scope": "edit",
+      "mutates": true,
+      "file": "entity.delete.json"
+    },
+    {
+      "name": "entity.get",
+      "title": "Get an entity",
+      "scope": "read",
+      "mutates": false,
+      "file": "entity.get.json"
+    },
+    {
+      "name": "entity.list",
+      "title": "List entities",
+      "scope": "read",
+      "mutates": false,
+      "file": "entity.list.json"
+    },
+    {
+      "name": "entity.update",
+      "title": "Rename or move an entity",
+      "scope": "edit",
+      "mutates": true,
+      "file": "entity.update.json"
+    },
+    {
+      "name": "history.list",
+      "title": "List the changes made",
+      "scope": "read",
+      "mutates": false,
+      "file": "history.list.json"
+    },
+    {
+      "name": "history.redo",
+      "title": "Redo",
+      "scope": "edit",
+      "mutates": true,
+      "file": "history.redo.json"
+    },
+    {
+      "name": "history.undo",
+      "title": "Undo",
+      "scope": "edit",
+      "mutates": true,
+      "file": "history.undo.json"
+    },
+    {
+      "name": "prefab.delete",
+      "title": "Delete a prefab",
+      "scope": "edit",
+      "mutates": true,
+      "file": "prefab.delete.json"
+    },
+    {
+      "name": "prefab.get",
+      "title": "Get a prefab",
+      "scope": "read",
+      "mutates": false,
+      "file": "prefab.get.json"
+    },
+    {
+      "name": "prefab.list",
+      "title": "List prefabs",
+      "scope": "read",
+      "mutates": false,
+      "file": "prefab.list.json"
+    },
+    {
+      "name": "prefab.set",
+      "title": "Create or replace a prefab",
+      "scope": "edit",
+      "mutates": true,
+      "file": "prefab.set.json"
+    },
+    {
+      "name": "project.create",
+      "title": "Create a project",
+      "scope": "edit",
+      "mutates": true,
+      "file": "project.create.json"
+    },
+    {
+      "name": "project.get",
+      "title": "Read the project JSON",
+      "scope": "read",
+      "mutates": false,
+      "file": "project.get.json"
+    },
+    {
+      "name": "project.open",
+      "title": "Open the project from disk",
+      "scope": "edit",
+      "mutates": true,
+      "file": "project.open.json"
+    },
+    {
+      "name": "project.outline",
+      "title": "Outline of the project",
+      "scope": "read",
+      "mutates": false,
+      "file": "project.outline.json"
+    },
+    {
+      "name": "project.save",
+      "title": "Save the project to disk",
+      "scope": "edit",
+      "mutates": true,
+      "file": "project.save.json"
+    },
+    {
+      "name": "project.update",
+      "title": "Change project settings",
+      "scope": "edit",
+      "mutates": true,
+      "file": "project.update.json"
+    },
+    {
+      "name": "project.validate",
+      "title": "Check the project",
+      "scope": "read",
+      "mutates": false,
+      "file": "project.validate.json"
+    },
+    {
+      "name": "scene.create",
+      "title": "Create a scene",
+      "scope": "edit",
+      "mutates": true,
+      "file": "scene.create.json"
+    },
+    {
+      "name": "scene.delete",
+      "title": "Delete a scene",
+      "scope": "edit",
+      "mutates": true,
+      "file": "scene.delete.json"
+    },
+    {
+      "name": "scene.get",
+      "title": "Get a scene",
+      "scope": "read",
+      "mutates": false,
+      "file": "scene.get.json"
+    },
+    {
+      "name": "scene.list",
+      "title": "List scenes",
+      "scope": "read",
+      "mutates": false,
+      "file": "scene.list.json"
+    },
+    {
+      "name": "scene.update",
+      "title": "Change a scene",
+      "scope": "edit",
+      "mutates": true,
+      "file": "scene.update.json"
+    },
+    {
+      "name": "script.delete",
+      "title": "Delete a script",
+      "scope": "edit",
+      "mutates": true,
+      "file": "script.delete.json"
+    },
+    {
+      "name": "script.getApi",
+      "title": "The script API",
+      "scope": "read",
+      "mutates": false,
+      "file": "script.getApi.json"
+    },
+    {
+      "name": "script.list",
+      "title": "List scripts",
+      "scope": "read",
+      "mutates": false,
+      "file": "script.list.json"
+    },
+    {
+      "name": "script.read",
+      "title": "Read a script",
+      "scope": "read",
+      "mutates": false,
+      "file": "script.read.json"
+    },
+    {
+      "name": "script.validate",
+      "title": "Check scripts",
+      "scope": "read",
+      "mutates": false,
+      "file": "script.validate.json"
+    },
+    {
+      "name": "script.write",
+      "title": "Write a script",
+      "scope": "edit",
+      "mutates": true,
+      "file": "script.write.json"
+    }
+  ]
+}

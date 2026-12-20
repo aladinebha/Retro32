@@ -1,0 +1,106 @@
+{
+  "name": "asset.builtins",
+  "title": "List the built-in art and meshes",
+  "description": "The art and meshes that come with the engine, which asset kinds each can back, its size, and (for images) the grid that cuts it into frames. Use asset.add with one of these sources; importing your own image files arrives with the asset pipeline.",
+  "scope": "read",
+  "mutates": false,
+  "transactional": false,
+  "needsApproval": false,
+  "worksWithoutProject": true,
+  "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "builtins": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "source": {
+              "type": "string"
+            },
+            "kinds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            },
+            "width": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "height": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "triangles": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "grid": {
+              "type": "object",
+              "properties": {
+                "cell": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1024
+                  },
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "description": "Frame size [width, height] in pixels."
+                },
+                "columns": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 256
+                },
+                "frames": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 4096
+                },
+                "origin": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 4096
+                  },
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "description": "Where the first frame starts [x, y]; default [0, 0]."
+                }
+              },
+              "required": ["cell", "columns", "frames"],
+              "additionalProperties": false,
+              "description": "How an atlas image is cut into frames: frame i is at column i mod columns and row i div columns."
+            }
+          },
+          "required": ["source", "kinds", "description"],
+          "additionalProperties": false
+        }
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      }
+    },
+    "required": ["builtins", "revision"],
+    "additionalProperties": false
+  },
+  "examples": []
+}

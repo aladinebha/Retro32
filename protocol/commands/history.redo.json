@@ -1,0 +1,51 @@
+{
+  "name": "history.redo",
+  "title": "Redo",
+  "description": "Repeats the last undone change (or `steps` of them). A new change after an undo ends the redo line.",
+  "scope": "edit",
+  "mutates": true,
+  "transactional": false,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {
+      "steps": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100
+      },
+      "ifRevision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing."
+      }
+    },
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "redone": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      },
+      "changed": {
+        "type": "boolean",
+        "description": "True if the command made a new revision; false if it changed nothing."
+      }
+    },
+    "required": ["redone", "revision", "changed"],
+    "additionalProperties": false
+  },
+  "examples": []
+}

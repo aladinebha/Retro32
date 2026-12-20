@@ -1,0 +1,344 @@
+/** Assets (art, meshes, scripts as the project lists them) and the script files. */
+import { BUILTIN_NOTES } from '../builtins.ts';
+import { defineCommand } from '../define.ts';
+import { fileKind } from '../document.ts';
+import { S } from '../dsl.ts';
+import { CommandError } from '../errors.ts';
+import { isRObject, type Json, type JsonObject } from '../json.ts';
+import type { Context, ScriptDiagnostic } from '../types.ts';
+import { ASSET_ID, appendTo, findAsset, list, needTx, obj, str } from './util.ts';
+
+const KIND = S.enums(
+  ['atlas', 'texture', 'mesh', 'script'],
+  'atlas: an image cut into frames (sprites); texture: an image for meshes; mesh: 3D geometry; script: a gameplay script.',
+);
+const GRID = S.obj(
+  { cell: S.tuple(2, S.int(1, 1024), 'Frame size [width, height] in pixels.'), columns: S.int(1, 256), frames: S.int(1, 4096) },
+  { origin: S.tuple(2, S.int(0, 4096), 'Where the first frame starts [x, y]; default [0, 0].') },
+  { description: 'How an atlas image is cut into frames: frame i is at column i mod columns and row i div columns.' },
+);
+const SCRIPT_PATH = S.str({
+  pattern: '^scripts/[a-z0-9][a-z0-9_-]*(/[a-z0-9][a-z0-9_-]*){0,5}\\.ts$',
+  max: 128,
+  description: 'A script file, for example scripts/player.ts.',
+});
+const DIAGNOSTIC = S.obj({ code: S.str(), file: S.str(), line: S.int(0), column: S.int(0), message: S.str() });
+const MAX_SCRIPT_BYTES = 256 * 1024;
+const MAX_TOTAL_BYTES = 1024 * 1024;
+const MAX_SCRIPTS = 256;
+
+const bytes = (text: string): number => new TextEncoder().encode(text).length;
+
+export const assetList = defineCommand<{ kind?: string }>({
+  name: 'asset.list',
+  title: 'List assets',
+  description: 'Lists the assets of the project. `handle` is the number the engine uses for the asset (its position in the list plus one).',
+  scope: 'read',
+  params: S.obj({}, { kind: KIND }),
+  result: S.obj({ assets: S.arr(S.obj({ id: S.str(), kind: S.str(), source: S.str(), handle: S.int(1) }, { grid: GRID, repeat: S.bool() })) }),
+  handler: (ctx, p) => ({
+    assets: list(ctx.project.assets)
+      .map((a, i) => ({ a: obj(a), handle: i + 1 }))
+      .filter((x): x is { a: NonNullable<typeof x.a>; handle: number } => x.a !== undefined && (p.kind === undefined || x.a.kind === p.kind))
+      .map((x) => ({ ...(x.a as unknown as JsonObject), handle: x.handle })),
+  }),
+});
+
+export const assetBuiltins = defineCommand({
+  name: 'asset.builtins',
+  title: 'List the built-in art and meshes',
+  description:
+    'The art and meshes that come with the engine, which asset kinds each can back, its size, and (for images) the grid that cuts it into frames. ' +
+    'Use asset.add with one of these sources; importing your own image files arrives with the asset pipeline.',
+  scope: 'read',
+  noProject: true,
+  params: S.obj({}),
+  result: S.obj({
+    builtins: S.arr(
+      S.obj(
+        { source: S.str(), kinds: S.arr(S.str()), description: S.str() },
+        { type: S.str(), width: S.int(1), height: S.int(1), triangles: S.int(1), grid: GRID },
+      ),
+    ),
+  }),
+  handler: (ctx) => {
+    const measured = new Map((ctx.services.builtins ?? []).map((b) => [b.source, b]));
+    return {
+      builtins: BUILTIN_NOTES.map((n) => {
+        const m = measured.get(n.source);
+        return {
+          source: n.source,
+          kinds: [...n.kinds],
+          description: n.description,
+          ...(m ? { type: m.type } : {}),
+          ...(m?.width ? { width: m.width, height: m.height ?? 1 } : {}),
+          ...(m?.triangles ? { triangles: m.triangles } : {}),
+          ...(n.grid ? { grid: { cell: [...n.grid.cell], columns: n.grid.columns, frames: n.grid.frames } } : {}),
+        };
+      }),
+    };
+  },
+});
+
+export const assetAdd = defineCommand<{ id: string; kind: 'atlas' | 'texture' | 'mesh' | 'script'; source: string; grid?: JsonObject; repeat?: boolean }>({
+  name: 'asset.add',
+  title: 'Add an asset',
+  description:
+    "Adds an asset to the project. Art and meshes use a built-in source (see asset.builtins); an atlas without a `grid` gets the built-in's suggested grid. " +
+    'A script asset names a script file that exists (write it with script.write first, or use script.write with `asset`). Components refer to assets by id.',
+  scope: 'edit',
+  transactional: true,
+  params: S.obj(
+    { id: ASSET_ID, kind: KIND, source: S.str({ min: 1, max: 128 }) },
+    { grid: GRID, repeat: S.bool('Textures only: repeat (wrap) the image when UVs go past 1; default true.') },
+  ),
+  result: S.obj({ id: S.str(), handle: S.int(1) }),
+  examples: [{ title: 'The built-in hero art as an atlas', params: { id: 'hero', kind: 'atlas', source: 'builtin:hero' } }],
+  handler: (ctx, p) => {
+    const tx = needTx(ctx);
+    if (list(ctx.project.assets).some((a) => obj(a)?.id === p.id)) throw new CommandError('INVALID_STATE', `asset "${p.id}" already exists`);
+    let grid = p.grid;
+    if (p.kind === 'atlas' && !grid) {
+      const note = BUILTIN_NOTES.find((n) => n.source === p.source);
+      if (!note)
+        throw new CommandError(
+          'INVALID_PARAMS',
+          `an atlas needs a grid, and "${p.source}" is not a built-in source with a suggested one (asset.builtins lists them)`,
+        );
+      if (!note.grid)
+        throw new CommandError('INVALID_PARAMS', `${p.source} has no suggested grid: give a grid yourself ({"cell":[w,h],"columns":n,"frames":n})`);
+      grid = { cell: [...note.grid.cell], columns: note.grid.columns, frames: note.grid.frames };
+    }
+    if (p.kind === 'script' && !ctx.files.has(p.source)) {
+      throw new CommandError(
+        'NOT_FOUND',
+        `the script file "${p.source}" does not exist: write it first with script.write (or call script.write with "asset": "${p.id}")`,
+      );
+    }
+    const index = appendTo(tx, 'assets', {
+      id: p.id,
+      kind: p.kind,
+      source: p.source,
+      ...(grid ? { grid } : {}),
+      ...(p.repeat !== undefined ? { repeat: p.repeat } : {}),
+    } as Json);
+    ctx.describe(`add ${p.kind} asset "${p.id}"`);
+    return { id: p.id, handle: index + 1 };
+  },
+});
+
+export const assetUpdate = defineCommand<{ id: string; source?: string; grid?: JsonObject; repeat?: boolean }>({
+  name: 'asset.update',
+  title: 'Change an asset',
+  description:
+    'Changes the source, the grid (atlases) or `repeat` (textures) of an asset. A grid replaces the old one. Frames that components use must still exist: the change is refused otherwise.',
+  scope: 'edit',
+  transactional: true,
+  params: S.obj({ id: ASSET_ID }, { source: S.str({ min: 1, max: 128 }), grid: GRID, repeat: S.bool() }),
+  result: S.obj({}),
+  handler: (ctx, p) => {
+    const tx = needTx(ctx);
+    const { index } = findAsset(ctx.project, p.id);
+    if (p.source !== undefined) tx.set(`/assets/${index}/source`, p.source);
+    if (p.grid !== undefined) tx.set(`/assets/${index}/grid`, p.grid as Json);
+    if (p.repeat !== undefined) tx.set(`/assets/${index}/repeat`, p.repeat);
+    ctx.describe(`change asset "${p.id}"`);
+    return {};
+  },
+});
+
+export const assetRemove = defineCommand<{ id: string; deleteFile?: boolean }>({
+  name: 'asset.remove',
+  title: 'Remove an asset',
+  description:
+    'Removes an asset. Refused (and nothing changes) if a component still uses it: the message names where. Handles of the assets after it move up by one. ' +
+    'For a script asset the file stays unless `deleteFile` is true.',
+  scope: 'edit',
+  transactional: true,
+  params: S.obj({ id: ASSET_ID }, { deleteFile: S.bool() }),
+  result: S.obj({}),
+  handler: (ctx, p) => {
+    const tx = needTx(ctx);
+    const { index, asset } = findAsset(ctx.project, p.id);
+    tx.remove(`/assets/${index}`);
+    const source = str(asset.source);
+    if (p.deleteFile && asset.kind === 'script' && source && tx.files.has(source)) tx.deleteFile(source);
+    ctx.describe(`remove asset "${p.id}"`);
+    return {};
+  },
+});
+
+const scriptsOf = (ctx: Context): { path: string; text: string; asset?: string }[] => {
+  const byFile = new Map<string, string>();
+  for (const a of list(ctx.project.assets).filter(isRObject))
+    if (a.kind === 'script' && typeof a.source === 'string' && typeof a.id === 'string') byFile.set(a.source, a.id);
+  return [...ctx.files.entries()]
+    .filter(([path]) => fileKind(path) === 'script')
+    .map(([path, text]) => ({ path, text, ...(byFile.has(path) ? { asset: byFile.get(path) as string } : {}) }));
+};
+
+export const scriptList = defineCommand({
+  name: 'script.list',
+  title: 'List scripts',
+  description: 'Lists the script files of the project, their size and the asset (if any) that registers them.',
+  scope: 'read',
+  params: S.obj({}),
+  result: S.obj({ scripts: S.arr(S.obj({ path: S.str(), chars: S.int(0), lines: S.int(0) }, { asset: S.str() })) }),
+  handler: (ctx) => ({
+    scripts: scriptsOf(ctx).map((s) => ({ path: s.path, chars: s.text.length, lines: s.text.split('\n').length, ...(s.asset ? { asset: s.asset } : {}) })),
+  }),
+});
+
+export const scriptRead = defineCommand<{ path: string }>({
+  name: 'script.read',
+  title: 'Read a script',
+  description: 'Returns the source text of a script file. Use script.list to see which scripts the project has.',
+  scope: 'read',
+  params: S.obj({ path: SCRIPT_PATH }),
+  result: S.obj({ path: S.str(), source: S.str(), chars: S.int(0) }),
+  handler: (ctx, p) => {
+    const text = ctx.files.get(p.path);
+    if (text === undefined)
+      throw new CommandError(
+        'NOT_FOUND',
+        `there is no script "${p.path}"; the scripts are: ${
+          scriptsOf(ctx)
+            .map((s) => s.path)
+            .join(', ') || 'none'
+        }`,
+      );
+    return { path: p.path, source: text, chars: text.length };
+  },
+});
+
+async function diagnose(ctx: Context, only?: readonly string[]): Promise<{ diagnostics: ScriptDiagnostic[]; checked: number } | undefined> {
+  const service = ctx.services.scripts;
+  if (!service) return undefined;
+  const scripts = scriptsOf(ctx).filter((s) => only === undefined || only.includes(s.path));
+  const sources = scripts.map((s) => ({
+    id:
+      s.asset ??
+      s.path
+        .replace(/^scripts\//, '')
+        .replace(/\.ts$/, '')
+        .replaceAll('/', '-'),
+    file: s.path,
+    text: s.text,
+  }));
+  return { diagnostics: await service.check(sources), checked: sources.length };
+}
+
+export const scriptWrite = defineCommand<{ path: string; source: string; asset?: string }>({
+  name: 'script.write',
+  title: 'Write a script',
+  description:
+    'Creates or replaces a script file (TypeScript, written against the API that script.getApi returns: a default-exported class that extends Behavior). ' +
+    'With `asset` the script is also registered as an asset with that id (created if it does not exist), so entities can use it through the Script component. ' +
+    "The result lists the compiler's diagnostics for the script: the file is written either way, so you can fix it with another script.write. At most 256 KiB per script, 1 MiB in all, 256 scripts.",
+  scope: 'edit',
+  transactional: true,
+  params: S.obj({ path: SCRIPT_PATH, source: S.str({ max: MAX_SCRIPT_BYTES }) }, { asset: ASSET_ID }),
+  result: S.obj({ path: S.str(), chars: S.int(0), created: S.bool(), diagnostics: S.arr(DIAGNOSTIC) }, { asset: S.str() }),
+  examples: [
+    {
+      title: 'A script that does nothing yet',
+      params: { path: 'scripts/player.ts', asset: 'player', source: "import { Behavior } from 'retro32';\nexport default class Player extends Behavior {}\n" },
+    },
+  ],
+  handler: async (ctx, p) => {
+    const tx = needTx(ctx);
+    if (bytes(p.source) > MAX_SCRIPT_BYTES) throw new CommandError('LIMIT_EXCEEDED', `a script may be at most ${MAX_SCRIPT_BYTES} bytes`);
+    const others = scriptsOf(ctx).filter((s) => s.path !== p.path);
+    if (others.length + 1 > MAX_SCRIPTS) throw new CommandError('LIMIT_EXCEEDED', `a project may have at most ${MAX_SCRIPTS} scripts`);
+    if (others.reduce((n, s) => n + bytes(s.text), 0) + bytes(p.source) > MAX_TOTAL_BYTES)
+      throw new CommandError('LIMIT_EXCEEDED', `the scripts of a project may be at most ${MAX_TOTAL_BYTES} bytes together`);
+    const created = !ctx.files.has(p.path);
+    tx.writeFile(p.path, p.source);
+    let asset: string | undefined;
+    if (p.asset !== undefined) {
+      const existing = list(ctx.project.assets)
+        .map(obj)
+        .find((a) => a?.id === p.asset);
+      if (existing) {
+        if (existing.kind !== 'script' || existing.source !== p.path) {
+          throw new CommandError(
+            'INVALID_STATE',
+            `asset "${p.asset}" already exists and is not the script asset for ${p.path}; choose another id or use asset.update`,
+          );
+        }
+      } else appendTo(tx, 'assets', { id: p.asset, kind: 'script', source: p.path });
+      asset = p.asset;
+    }
+    ctx.describe(`${created ? 'create' : 'change'} script ${p.path}`);
+    const d = await diagnose(ctx, [p.path]);
+    return { path: p.path, chars: p.source.length, created, ...(asset ? { asset } : {}), diagnostics: (d?.diagnostics ?? []) as unknown as Json[] };
+  },
+});
+
+export const scriptDelete = defineCommand<{ path: string; removeAsset?: boolean }>({
+  name: 'script.delete',
+  title: 'Delete a script',
+  description:
+    'Deletes a script file. Refused if a script asset still names it, unless `removeAsset` removes the asset too (and then the entities that use it must be changed first).',
+  scope: 'edit',
+  transactional: true,
+  params: S.obj({ path: SCRIPT_PATH }, { removeAsset: S.bool() }),
+  result: S.obj({}),
+  handler: (ctx, p) => {
+    const tx = needTx(ctx);
+    if (!ctx.files.has(p.path)) throw new CommandError('NOT_FOUND', `there is no script "${p.path}"`);
+    if (p.removeAsset) {
+      const index = list(ctx.project.assets).findIndex((a) => obj(a)?.kind === 'script' && obj(a)?.source === p.path);
+      if (index >= 0) tx.remove(`/assets/${index}`);
+    }
+    tx.deleteFile(p.path);
+    ctx.describe(`delete script ${p.path}`);
+    return {};
+  },
+});
+
+export const scriptValidate = defineCommand<{ path?: string }>({
+  name: 'script.validate',
+  title: 'Check scripts',
+  description:
+    "Checks one script (or all of them) with the engine's compiler: types against the script API, and the things scripts may not use (the clock, unseeded random numbers, timers, imports other than retro32).",
+  scope: 'read',
+  params: S.obj({}, { path: SCRIPT_PATH }),
+  result: S.obj({ ok: S.bool(), checked: S.int(0), diagnostics: S.arr(DIAGNOSTIC) }),
+  handler: async (ctx, p) => {
+    if (p.path !== undefined && !ctx.files.has(p.path)) throw new CommandError('NOT_FOUND', `there is no script "${p.path}"`);
+    const d = await diagnose(ctx, p.path ? [p.path] : undefined);
+    if (!d) throw new CommandError('NOT_SUPPORTED', 'this host cannot compile scripts');
+    return { ok: d.diagnostics.length === 0, checked: d.checked, diagnostics: d.diagnostics as unknown as Json[] };
+  },
+});
+
+export const scriptGetApi = defineCommand({
+  name: 'script.getApi',
+  title: 'The script API',
+  description:
+    'The TypeScript declarations of the `retro32` module that scripts import: Behavior (the base class with its callbacks), world, input, time, rng, math, physics, vars and log. Read this before writing a script.',
+  scope: 'read',
+  noProject: true,
+  params: S.obj({}),
+  result: S.obj({ declarations: S.str(), chars: S.int(0) }),
+  handler: (ctx) => {
+    const text = ctx.services.scriptApi;
+    if (text === undefined) throw new CommandError('NOT_SUPPORTED', 'this host does not provide the script API text');
+    return { declarations: text, chars: text.length };
+  },
+});
+
+export const assetCommands = [
+  assetList,
+  assetBuiltins,
+  assetAdd,
+  assetUpdate,
+  assetRemove,
+  scriptList,
+  scriptRead,
+  scriptWrite,
+  scriptDelete,
+  scriptValidate,
+  scriptGetApi,
+];

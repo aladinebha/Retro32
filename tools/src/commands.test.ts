@@ -1,0 +1,551 @@
+/**
+ * The document commands against the real project rules and a real folder:
+ * what an agent does to build a project, what the disk store does to it, and
+ * what must hold however it is driven.
+ */
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import {
+  assertSupported,
+  BUILTIN_NOTES,
+  COMPONENT_NAMES,
+  CommandError,
+  formatProject,
+  type JsonObject,
+  makeSession,
+  newProject,
+  type Schema,
+  type Session,
+  validate,
+} from '@retro32/commands';
+import { BUILTIN_SOURCES } from '@retro32/runtime';
+import { generatedFiles } from './commands-docs.ts';
+import { createHost, type Host, measureBuiltins } from './headless/host.ts';
+import { validateProject } from './project-validate.ts';
+
+const root = new URL('../../', import.meta.url).pathname;
+const schema = JSON.parse(readFileSync(`${root}protocol/project-schema/project.schema.json`, 'utf8')) as Schema;
+
+const editor = makeSession('editor', ['edit']);
+const reader = makeSession('reader', ['read']);
+
+interface Rig extends Host {
+  dir: string;
+  prompts: string[];
+  call(method: string, params?: unknown, session?: Session): Promise<JsonObject>;
+  fail(method: string, params?: unknown, session?: Session): Promise<CommandError>;
+  /** Approves the open request for a call and repeats it with the confirmation id. */
+  approve(method: string, params: JsonObject): Promise<JsonObject>;
+}
+
+function rig(t: { after(fn: () => void): void }, folder = true): Rig {
+  const dir = mkdtempSync(join(tmpdir(), 'r32-cmd-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const prompts: string[] = [];
+  const host = createHost({
+    ...(folder ? { folder: dir } : {}),
+    validateResults: true,
+    onConfirmation: (p) => prompts.push(p.summary),
+    rate: { perSecond: 100000, burst: 100000 },
+  });
+  const call = (method: string, params: unknown = {}, session = editor) => host.dispatcher.execute(method, params, session);
+  const fail = async (method: string, params: unknown = {}, session = editor): Promise<CommandError> => {
+    try {
+      await call(method, params, session);
+    } catch (e) {
+      assert.ok(e instanceof CommandError, `a CommandError was expected, got ${String(e)}`);
+      return e;
+    }
+    assert.fail(`${method} should have failed`);
+  };
+  const approve = async (method: string, params: JsonObject): Promise<JsonObject> => {
+    const e = await fail(method, params);
+    assert.equal(e.code, 'CONFIRMATION_REQUIRED', e.message);
+    const id = (e.data as { confirmation: { id: string } }).confirmation.id;
+    assert.equal(host.confirmations.decide(id, true), true);
+    return call(method, { ...params, confirmation: id });
+  };
+  return { ...host, dir, prompts, call, fail, approve };
+}
+
+const heroScript = "import { Behavior } from 'retro32';\nexport default class Hero extends Behavior {}\n";
+
+async function smallGame(r: Rig): Promise<void> {
+  await r.call('project.create', { id: 'coin-dash', name: 'Coin Dash', kind: '2d' });
+  await r.call('commands.batch', {
+    commands: [
+      { method: 'asset.add', params: { id: 'hero', kind: 'atlas', source: 'builtin:hero' } },
+      { method: 'asset.add', params: { id: 'coin', kind: 'atlas', source: 'builtin:coin' } },
+      { method: 'script.write', params: { path: 'scripts/hero.ts', asset: 'hero-script', source: heroScript } },
+      {
+        method: 'entity.create',
+        params: {
+          scene: 'main',
+          name: 'Hero',
+          components: { Transform2D: { position: [32, 100] }, SpriteRenderer: { atlas: 'hero' }, Script: { script: 'hero-script' } },
+        },
+      },
+      {
+        method: 'entity.create',
+        params: { scene: 'main', name: 'Coin', components: { Transform2D: { position: [100, 100] }, SpriteRenderer: { atlas: 'coin' }, Tags: ['coin'] } },
+      },
+    ],
+  });
+}
+
+test('every command has a schema the validator supports, and every example is a call its own schema accepts', () => {
+  const r = createHost();
+  assert.ok(r.dispatcher.catalog.size >= 40, `only ${r.dispatcher.catalog.size} commands`);
+  for (const d of r.dispatcher.catalog.values()) {
+    assertSupported(d.params, `${d.name}.params`);
+    assertSupported(d.result, `${d.name}.result`);
+    assert.ok(d.description.length > 40, `${d.name}: describe it`);
+    assert.ok(d.title.length > 3);
+    for (const ex of d.examples) assert.deepEqual(validate(d.params, ex.params), [], `${d.name}: example "${ex.title}"`);
+    if (d.mutates) assert.ok('ifRevision' in (d.params.properties as object), `${d.name} takes ifRevision`);
+    if (d.transactional) assert.ok('dryRun' in (d.params.properties as object), `${d.name} takes dryRun`);
+  }
+});
+
+test('the component names the commands know are the ones the project schema has', () => {
+  const defs = (schema.$defs as Record<string, { properties: Record<string, unknown> }>).components as { properties: Record<string, unknown> };
+  assert.deepEqual([...COMPONENT_NAMES].sort(), Object.keys(defs.properties).sort());
+});
+
+test('the notes on built-in assets cover exactly the built-in sources, and every suggested grid fits its image', () => {
+  assert.deepEqual(BUILTIN_NOTES.map((n) => n.source).sort(), [...BUILTIN_SOURCES.keys()].sort());
+  const sizes = new Map(measureBuiltins().map((b) => [b.source, b]));
+  for (const n of BUILTIN_NOTES) {
+    const m = sizes.get(n.source);
+    assert.ok(m, n.source);
+    assert.equal(n.kinds.includes('mesh'), m.type === 'mesh', `${n.source}: kinds match what the source is`);
+    if (n.grid && m.width && m.height) {
+      const rows = Math.ceil(n.grid.frames / n.grid.columns);
+      assert.ok(Math.min(n.grid.columns, n.grid.frames) * n.grid.cell[0] <= m.width, `${n.source}: grid is wider than the image`);
+      assert.ok(rows * n.grid.cell[1] <= m.height, `${n.source}: grid is taller than the image`);
+    }
+  }
+});
+
+test('the example projects are in canonical form, so saving a project that did not change changes no byte', () => {
+  for (const name of ['coin-run', 'gem-garden', 'empty-2d', 'empty-3d', 'empty-hybrid']) {
+    const file = `${root}examples/${name}/project.json`;
+    const text = readFileSync(file, 'utf8');
+    assert.equal(formatProject(JSON.parse(text), schema), text, `${name} is not canonical (rewrite it with formatProject)`);
+  }
+});
+
+test('each template makes a valid project, and the project can be saved, opened again and saved again with the same bytes', async (t) => {
+  for (const kind of ['2d', '3d', 'hybrid']) {
+    const r = rig(t);
+    const res = await r.call('project.create', { id: `new-${kind}`, name: `New ${kind}`, kind });
+    assert.equal(res.kind, kind);
+    assert.deepEqual(validateProject(r.doc.project), []);
+    assert.equal(r.doc.dirty, false, 'a new project has no unsaved changes');
+    await r.call('project.save');
+    const first = readFileSync(join(r.dir, 'project.json'), 'utf8');
+    assert.equal(first, formatProject(r.doc.project, schema));
+    const again = rig(t);
+    writeFileSync(join(again.dir, 'project.json'), first);
+    const opened = await again.call('project.open');
+    assert.equal(opened.valid, true);
+    await again.call('project.save');
+    assert.equal(readFileSync(join(again.dir, 'project.json'), 'utf8'), first, 'the second save writes the same bytes');
+  }
+});
+
+test('building a small game: entities, components, assets and a script, all through commands', async (t) => {
+  const r = rig(t);
+  await smallGame(r);
+  assert.deepEqual(validateProject(r.doc.project), []);
+
+  const outline = await r.call('project.outline');
+  assert.deepEqual(outline.scripts, ['scripts/hero.ts']);
+  assert.equal(outline.valid, true);
+  assert.deepEqual(
+    (outline.assets as { id: string }[]).map((a) => a.id),
+    ['hero', 'coin', 'hero-script'],
+  );
+  const list = await r.call('entity.list', { scene: 'main', has: 'SpriteRenderer' });
+  assert.deepEqual(
+    (list.entities as { name: string }[]).map((e) => e.name),
+    ['Hero', 'Coin'],
+  );
+  assert.equal((await r.call('entity.list', { scene: 'main', tag: 'coin' })).total, 1);
+  assert.equal((await r.call('entity.list', { scene: 'main', name: 'hER' })).total, 1);
+  const page = await r.call('entity.list', { scene: 'main', limit: 1 });
+  assert.equal(page.next, 1);
+  assert.equal(((await r.call('entity.list', { scene: 'main', limit: 1, after: page.next })).entities as { id: number }[])[0]?.id, 2);
+
+  // merge, replace, remove
+  const moved = await r.call('component.set', { scene: 'main', entity: 2, name: 'Transform2D', value: { position: [40, 100], rotation: 0.5 } });
+  assert.deepEqual(moved.value, { position: [40, 100], rotation: 0.5 });
+  const kept = await r.call('component.set', { scene: 'main', entity: 2, name: 'Transform2D', value: { position: [50, 100] } });
+  assert.deepEqual(kept.value, { position: [50, 100], rotation: 0.5 }, 'a merge keeps what it does not mention');
+  const replaced = await r.call('component.set', { scene: 'main', entity: 2, name: 'Transform2D', value: { position: [1, 2] }, replace: true });
+  assert.deepEqual(replaced.value, { position: [1, 2] });
+  assert.equal((await r.call('component.set', { scene: 'main', entity: 2, name: 'Transform2D', value: { rotation: null } })).changed, false);
+  assert.equal((await r.fail('component.remove', { scene: 'main', entity: 2, name: 'Transform2D' })).code, 'VALIDATION_FAILED', 'a sprite needs its transform');
+  await r.call('component.remove', { scene: 'main', entity: 2, name: 'Script' });
+  assert.equal((await r.fail('component.get', { scene: 'main', entity: 2, name: 'Script' })).code, 'NOT_FOUND');
+
+  // references are kept honest
+  assert.match(
+    (await r.fail('component.set', { scene: 'main', entity: 2, name: 'SpriteRenderer', value: { atlas: 'missing' } })).message,
+    /SpriteRenderer\/atlas asset "missing" does not exist/,
+  );
+  assert.match((await r.fail('asset.remove', { id: 'hero' })).message, /does not exist/);
+  await r.call('entity.update', { scene: 'main', id: 3, parent: 2 });
+  assert.equal((await r.fail('entity.update', { scene: 'main', id: 2, parent: 3 })).code, 'INVALID_STATE', 'no cycles');
+  const gone = await r.call('entity.delete', { scene: 'main', id: 2 });
+  assert.deepEqual(gone.removed, [2, 3], 'children go with their parent');
+  const next = await r.call('entity.create', { scene: 'main', name: 'Again' });
+  assert.equal(next.id, 4, 'ids are not reused');
+  await r.call('asset.remove', { id: 'hero' });
+  assert.equal(r.doc.undoDepth > 3, true);
+});
+
+test('prefabs, scenes and the entry scene', async (t) => {
+  const r = rig(t);
+  await smallGame(r);
+  await r.call('prefab.set', { id: 'spark', name: 'Spark', components: { Transform2D: {}, SpriteRenderer: { atlas: 'coin' } } });
+  assert.equal(((await r.call('prefab.list')).prefabs as unknown[]).length, 1);
+  assert.equal((await r.call('prefab.set', { id: 'spark', name: 'Spark 2', components: { Transform2D: {} } })).created, false);
+  assert.equal(((await r.call('prefab.get', { id: 'spark' })).prefab as { name: string }).name, 'Spark 2');
+  await r.call('prefab.delete', { id: 'spark' });
+  assert.equal((await r.fail('prefab.get', { id: 'spark' })).code, 'NOT_FOUND');
+
+  await r.call('scene.create', { id: 'bonus', name: 'Bonus' });
+  assert.equal((await r.fail('scene.create', { id: 'bonus', name: 'Again' })).code, 'INVALID_STATE');
+  await r.call('entity.create', { scene: 'bonus', name: 'Cam', components: { Transform2D: {}, Camera2D: {} } });
+  assert.equal((await r.call('entity.list', { scene: 'bonus' })).total, 1);
+  assert.equal((await r.fail('scene.get', { id: 'nothing' })).code, 'NOT_FOUND');
+  assert.equal((await r.fail('scene.delete', { id: 'main' })).code, 'INVALID_STATE', 'the entry scene stays');
+  await r.call('project.update', { entryScene: 'bonus', settings: { simulation: { seed: 9 }, render2d: { virtualWidth: 256 } } });
+  assert.equal((r.doc.project.settings as { simulation: { seed: number } }).simulation.seed, 9);
+  assert.equal(r.doc.project.entryScene, 'bonus');
+  assert.equal((await r.fail('project.update', { settings: { render2d: { virtualWidth: 5 } } })).code, 'VALIDATION_FAILED');
+  assert.equal((await r.fail('project.update', { settings: { simulation: null } })).code, 'VALIDATION_FAILED');
+
+  // deleting a scene is something a person has to approve
+  const e = await r.fail('scene.delete', { id: 'main' });
+  assert.equal(e.code, 'CONFIRMATION_REQUIRED');
+  assert.match(r.prompts.at(-1) ?? '', /delete scene "main" with 3 entities/);
+  assert.equal((await r.approve('scene.delete', { id: 'main' })).removedEntities, 3);
+  assert.equal(((await r.call('scene.list')).scenes as unknown[]).length, 1);
+});
+
+test('undo and redo through the commands, with the whole history', async (t) => {
+  const r = rig(t);
+  await smallGame(r);
+  const before = JSON.stringify(r.doc.project);
+  await r.call('component.set', { scene: 'main', entity: 2, name: 'Transform2D', value: { position: [9, 9] } });
+  await r.call('entity.create', { scene: 'main', name: 'Extra' });
+  const hist = await r.call('history.list');
+  assert.equal(hist.undoDepth, 3);
+  assert.equal(hist.nextUndo, 'create entity 4 "Extra" in "main"');
+  await r.call('history.undo', { steps: 2 });
+  assert.equal(JSON.stringify(r.doc.project), before);
+  assert.equal(((await r.call('history.redo')).redone as unknown[]).length, 1);
+  assert.deepEqual((await r.call('entity.get', { scene: 'main', id: 2 })).entity, (r.doc.project.scenes as { entities: unknown[] }[])[0]?.entities[1]);
+  await r.call('history.undo', { steps: 99 });
+  assert.equal(r.doc.undoDepth, 0);
+  assert.equal(r.doc.files.size, 0, 'the script is gone too');
+  assert.equal(r.doc.project.assets === undefined || (r.doc.project.assets as unknown[]).length === 0, true);
+  assert.equal((await r.fail('history.undo')).code, 'INVALID_STATE');
+});
+
+test('save and open: confirmations for what cannot be undone, and nothing else asks', async (t) => {
+  const r = rig(t);
+  assert.equal((await r.fail('project.outline')).code, 'INVALID_STATE', 'no project yet');
+  assert.equal((await r.fail('project.open')).code, 'NOT_FOUND', 'nothing on disk yet');
+  await smallGame(r);
+
+  await r.call('project.save');
+  assert.deepEqual(r.prompts, [], 'saving where nothing was is not a question');
+  assert.equal(existsSync(join(r.dir, 'scripts', 'hero.ts')), true);
+  assert.equal(r.doc.dirty, false);
+
+  // unsaved work is not thrown away without a person's say
+  await r.call('entity.create', { scene: 'main', name: 'Unsaved' });
+  assert.equal(r.doc.dirty, true);
+  const create = await r.fail('project.create', { id: 'other', name: 'Other', kind: '3d' });
+  assert.equal(create.code, 'CONFIRMATION_REQUIRED');
+  assert.match(r.prompts.at(-1) ?? '', /discard the unsaved changes of project "coin-dash"/);
+  assert.equal((await r.fail('project.open')).code, 'CONFIRMATION_REQUIRED');
+  assert.equal(r.doc.project.id, 'coin-dash');
+  await r.call('project.save');
+
+  // the folder changed behind our back: overwriting needs approval
+  const file = join(r.dir, 'project.json');
+  writeFileSync(file, readFileSync(file, 'utf8').replace('"Coin Dash"', '"Coin Dash (edited by hand)"'));
+  await r.call('entity.create', { scene: 'main', name: 'More' });
+  const over = await r.fail('project.save');
+  assert.equal(over.code, 'CONFIRMATION_REQUIRED');
+  assert.match(r.prompts.at(-1) ?? '', /overwrite changes made in the project folder/);
+  await r.approve('project.save', {});
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).name, 'Coin Dash');
+
+  // a project this session never read, over one that is there
+  const fresh = rig(t);
+  writeFileSync(join(fresh.dir, 'project.json'), readFileSync(file, 'utf8'));
+  await fresh.call('project.create', { id: 'brand-new', name: 'Brand new', kind: '2d' });
+  const clash = await fresh.fail('project.save');
+  assert.equal(clash.code, 'CONFIRMATION_REQUIRED');
+  assert.match(fresh.prompts.at(-1) ?? '', /overwrite the project that is in the project folder/);
+
+  // files the project no longer has are removed only with approval
+  await r.call('script.delete', { path: 'scripts/hero.ts', removeAsset: true }).catch(async () => {
+    // the entity still uses the script asset: take it off first
+    await r.call('commands.batch', {
+      commands: [
+        { method: 'component.remove', params: { scene: 'main', entity: 2, name: 'Script' } },
+        { method: 'script.delete', params: { path: 'scripts/hero.ts', removeAsset: true } },
+      ],
+    });
+  });
+  assert.equal(existsSync(join(r.dir, 'scripts', 'hero.ts')), true, 'still on disk: not saved yet');
+  const gone = await r.fail('project.save');
+  assert.equal(gone.code, 'CONFIRMATION_REQUIRED');
+  assert.match(r.prompts.at(-1) ?? '', /delete 1 file from the project folder "[^"]+" that this project no longer has: scripts\/hero\.ts/);
+  const saved = await r.approve('project.save', {});
+  assert.equal(saved.removed, 1);
+  assert.equal(existsSync(join(r.dir, 'scripts', 'hero.ts')), false);
+});
+
+test('the project folder is the only place touched: links are not followed, other files are left alone, hostile files are refused', async (t) => {
+  const r = rig(t);
+  await smallGame(r);
+  await r.call('project.save');
+
+  // a file the project does not know about stays where it is, however the project changes
+  writeFileSync(join(r.dir, 'notes.txt'), 'mine');
+  mkdirSync(join(r.dir, 'scripts', 'extra'));
+  writeFileSync(join(r.dir, 'scripts', 'readme.md'), 'not a script');
+  await r.call('project.save');
+  assert.equal(readFileSync(join(r.dir, 'notes.txt'), 'utf8'), 'mine');
+  assert.equal(readFileSync(join(r.dir, 'scripts', 'readme.md'), 'utf8'), 'not a script');
+
+  // a link to a folder elsewhere is not read through or written through
+  const outside = mkdtempSync(join(tmpdir(), 'r32-outside-'));
+  t.after(() => rmSync(outside, { recursive: true, force: true }));
+  writeFileSync(join(outside, 'secret.ts'), 'export const secret = 1;');
+  const linked = rig(t);
+  writeFileSync(join(linked.dir, 'project.json'), formatProject(newProject('2d', 'linked', 'Linked'), schema));
+  symlinkSync(outside, join(linked.dir, 'scripts'));
+  const opened = await linked.call('project.open');
+  assert.equal(opened.files, 0, 'nothing is read through a linked folder');
+  await linked.call('commands.batch', { commands: [{ method: 'script.write', params: { path: 'scripts/a.ts', source: heroScript } }] });
+  const refused = await linked.fail('project.save');
+  assert.match(refused.message, /symbolic link/);
+  assert.equal(existsSync(join(outside, 'a.ts')), false, 'nothing was written outside the folder');
+
+  // hostile project files
+  const bad = rig(t);
+  writeFileSync(join(bad.dir, 'project.json'), '{"name":"x","name":"y"}');
+  assert.match((await bad.fail('project.open')).message, /key "name" twice/);
+  writeFileSync(join(bad.dir, 'project.json'), '{"schemaVersion":1,"__proto__":{"polluted":true}}');
+  assert.match((await bad.fail('project.open')).message, /not allowed/);
+  assert.equal(({} as Record<string, unknown>).polluted, undefined);
+  writeFileSync(join(bad.dir, 'project.json'), '[1,2]');
+  assert.match((await bad.fail('project.open')).message, /must hold a JSON object/);
+  writeFileSync(join(bad.dir, 'project.json'), 'nope');
+  assert.match((await bad.fail('project.open')).message, /not valid JSON/);
+  assert.equal(bad.doc.isOpen, false);
+
+  // a project with problems opens (so it can be fixed) but is neither saved nor changed halfway
+  const broken = rig(t);
+  const doc = newProject('2d', 'broken', 'Broken');
+  doc.name = '';
+  writeFileSync(join(broken.dir, 'project.json'), JSON.stringify(doc));
+  const open = await broken.call('project.open');
+  assert.equal(open.valid, false);
+  assert.match((open.issues as string[])[0] ?? '', /name/);
+  assert.equal((await broken.fail('project.save')).code, 'VALIDATION_FAILED');
+  assert.equal((await broken.fail('entity.create', { scene: 'main', name: 'x' })).code, 'VALIDATION_FAILED');
+  await broken.call('project.update', { name: 'Fixed' });
+  assert.equal((await broken.call('project.validate')).valid, true);
+});
+
+test('a read-only session can look at everything and change nothing; every changing command says so', async (t) => {
+  const r = rig(t);
+  await smallGame(r);
+  const rev = r.doc.revision;
+  const reads: [string, JsonObject][] = [
+    ['api.describe', {}],
+    ['project.outline', {}],
+    ['project.validate', {}],
+    ['project.get', { path: '/settings' }],
+    ['history.list', {}],
+    ['scene.list', {}],
+    ['scene.get', { id: 'main' }],
+    ['entity.list', { scene: 'main' }],
+    ['entity.get', { scene: 'main', id: 2 }],
+    ['component.get', { scene: 'main', entity: 2 }],
+    ['prefab.list', {}],
+    ['prefab.get', { id: 'none' }],
+    ['asset.list', {}],
+    ['asset.builtins', {}],
+    ['script.list', {}],
+    ['script.read', { path: 'scripts/hero.ts' }],
+    ['script.validate', {}],
+    ['script.getApi', {}],
+  ];
+  for (const [m, p] of reads) {
+    const e = await r.call(m, p, reader).then(
+      () => undefined,
+      (err: unknown) => err,
+    );
+    assert.ok(e === undefined || (e instanceof CommandError && e.code !== 'PERMISSION_DENIED'), `${m}: a read-only session may call it`);
+  }
+  const writes: [string, JsonObject][] = [
+    ['project.create', { id: 'xyz', name: 'x', kind: '2d' }],
+    ['project.open', {}],
+    ['project.save', {}],
+    ['project.update', { name: 'x' }],
+    ['history.undo', {}],
+    ['history.redo', {}],
+    ['scene.create', { id: 'x', name: 'x' }],
+    ['scene.update', { id: 'main', name: 'x' }],
+    ['scene.delete', { id: 'main' }],
+    ['entity.create', { scene: 'main', name: 'x' }],
+    ['entity.update', { scene: 'main', id: 2, name: 'x' }],
+    ['entity.delete', { scene: 'main', id: 2 }],
+    ['component.set', { scene: 'main', entity: 2, name: 'Tags', value: [] }],
+    ['component.remove', { scene: 'main', entity: 2, name: 'Tags' }],
+    ['prefab.set', { id: 'x', name: 'x' }],
+    ['prefab.delete', { id: 'x' }],
+    ['asset.add', { id: 'x', kind: 'mesh', source: 'builtin:cube' }],
+    ['asset.update', { id: 'hero', repeat: true }],
+    ['asset.remove', { id: 'hero' }],
+    ['script.write', { path: 'scripts/x.ts', source: '' }],
+    ['script.delete', { path: 'scripts/hero.ts' }],
+    ['commands.batch', { commands: [{ method: 'scene.list' }] }],
+  ];
+  for (const [m, p] of writes) assert.equal((await r.fail(m, p, reader)).code, 'PERMISSION_DENIED', m);
+  assert.equal(r.doc.revision, rev);
+  const described = await r.call('api.describe', {}, reader);
+  assert.ok(
+    (described.commands as { name: string }[]).every((c) => !writes.some(([m]) => m === c.name)),
+    'a read-only session is only shown what it may call',
+  );
+  assert.equal(new Set(writes.map(([m]) => m)).size + reads.length >= r.dispatcher.catalog.size, true, 'the lists above cover every command');
+});
+
+test('a hundred entities in one batch: one revision, fast, and undone in one step', async (t) => {
+  const r = rig(t);
+  await r.call('project.create', { id: 'many', name: 'Many', kind: '2d' });
+  await r.call('asset.add', { id: 'coin', kind: 'atlas', source: 'builtin:coin' });
+  const start = performance.now();
+  const rev = r.doc.revision;
+  const res = await r.call('commands.batch', {
+    commands: Array.from({ length: 150 }, (_, i) => ({
+      method: 'entity.create',
+      params: { scene: 'main', name: `Coin ${i}`, components: { Transform2D: { position: [i * 8, 100] }, SpriteRenderer: { atlas: 'coin' }, Tags: ['coin'] } },
+    })),
+  });
+  const ms = performance.now() - start;
+  assert.equal(res.revision, rev + 1);
+  assert.equal((await r.call('entity.list', { scene: 'main', tag: 'coin' })).total, 150);
+  assert.ok(ms < 2000, `150 entities took ${ms.toFixed(0)} ms`);
+  await r.call('history.undo');
+  assert.equal((await r.call('entity.list', { scene: 'main' })).total, 1);
+});
+
+test('script commands: write, diagnostics, read, delete and the API text', async (t) => {
+  const r = rig(t);
+  await r.call('project.create', { id: 'scripted', name: 'Scripted', kind: '2d' });
+  const api = await r.call('script.getApi');
+  assert.match(String(api.declarations), /declare module 'retro32'/);
+  const good = await r.call('script.write', { path: 'scripts/a.ts', asset: 'a', source: heroScript });
+  assert.deepEqual(good.diagnostics, []);
+  const bad = await r.call('script.write', {
+    path: 'scripts/b.ts',
+    source: "import { Behavior } from 'retro32';\nexport default class B extends Behavior { onUpdate() { Date.now(); } }\n",
+  });
+  assert.equal((bad.diagnostics as { code: string }[])[0]?.code, 'RETRO32-1001', 'the file is written, and the problem is reported');
+  const checked = await r.call('script.validate');
+  assert.equal(checked.ok, false);
+  assert.equal(checked.checked, 2);
+  assert.equal((await r.call('script.validate', { path: 'scripts/a.ts' })).ok, true);
+  assert.equal((await r.call('script.read', { path: 'scripts/a.ts' })).source, heroScript);
+  assert.equal((await r.fail('script.read', { path: 'scripts/zzz.ts' })).code, 'NOT_FOUND');
+  assert.equal((await r.fail('script.write', { path: '../evil.ts', source: '' })).code, 'INVALID_PARAMS');
+  assert.equal((await r.fail('script.write', { path: 'scripts/Evil.ts', source: '' })).code, 'INVALID_PARAMS');
+  assert.equal((await r.fail('script.write', { path: 'scripts/big.ts', source: 'x'.repeat(262145) })).code, 'INVALID_PARAMS');
+  assert.equal(
+    (await r.fail('script.write', { path: 'scripts/c.ts', asset: 'a', source: heroScript })).code,
+    'INVALID_STATE',
+    'the asset id is taken by another script',
+  );
+  assert.equal((await r.fail('script.delete', { path: 'scripts/a.ts' })).code, 'VALIDATION_FAILED', 'its asset still names it');
+  await r.call('script.delete', { path: 'scripts/a.ts', removeAsset: true });
+  assert.equal(((await r.call('script.list')).scripts as unknown[]).length, 1);
+  assert.equal((await r.fail('asset.add', { id: 'zz', kind: 'script', source: 'scripts/none.ts' })).code, 'NOT_FOUND');
+});
+
+test('a batch is atomic across everything it touches, files included', async (t) => {
+  const r = rig(t);
+  await r.call('project.create', { id: 'atomic', name: 'Atomic', kind: '2d' });
+  const before = JSON.stringify(r.doc.project);
+  const e = await r.fail('commands.batch', {
+    commands: [
+      { method: 'script.write', params: { path: 'scripts/a.ts', asset: 'a', source: heroScript } },
+      { method: 'entity.create', params: { scene: 'main', name: 'Fine' } },
+      { method: 'entity.create', params: { scene: 'nowhere', name: 'Lost' } },
+    ],
+  });
+  assert.equal(e.code, 'NOT_FOUND');
+  assert.equal((e.data as { index: number }).index, 2);
+  assert.equal(JSON.stringify(r.doc.project), before);
+  assert.equal(r.doc.files.size, 0);
+  // the end state is what is checked: an asset can be added before its script as long as both are there at the end
+  await r.call('commands.batch', {
+    commands: [
+      { method: 'entity.create', params: { scene: 'main', name: 'Fine' } },
+      { method: 'script.write', params: { path: 'scripts/a.ts', asset: 'a', source: heroScript } },
+    ],
+  });
+  assert.equal(r.doc.files.size, 1);
+});
+
+test('hostile parameters: prototype keys, path tricks and oversize values are refused with nothing changed', async (t) => {
+  const r = rig(t);
+  await smallGame(r);
+  const rev = r.doc.revision;
+  const attempts: [string, unknown][] = [
+    ['component.set', JSON.parse('{"scene":"main","entity":2,"name":"Transform2D","value":{"__proto__":{"x":1}}}')],
+    ['component.set', JSON.parse('{"scene":"main","entity":2,"name":"Transform2D","value":{"position":[1,2],"constructor":1}}')],
+    ['entity.create', { scene: 'main', name: 'x', components: { 'Transform2D/../Tags': {} } }],
+    ['project.update', JSON.parse('{"settings":{"__proto__":{"polluted":true}}}')],
+    ['project.get', { path: '/__proto__' }],
+    ['project.get', { path: '/scenes/0/entities/../x' }],
+    ['entity.create', { scene: 'main', name: 'x'.repeat(129) }],
+    ['entity.create', { scene: 'main', name: 'x', components: { Transform2D: { position: [1e39, 0] } } }],
+    ['scene.create', { id: 'UPPER', name: 'x' }],
+    ['asset.add', { id: 'x', kind: 'atlas', source: 'file:///etc/passwd' }],
+    ['asset.add', { id: 'x', kind: 'atlas', source: '../../etc/passwd', grid: { cell: [1, 1], columns: 1, frames: 1 } }],
+    ['asset.add', { id: 'x', kind: 'script', source: '../../etc/passwd' }],
+    ['script.write', { path: 'scripts/../../x.ts', source: '' }],
+  ];
+  for (const [m, p] of attempts) {
+    const e = await r.fail(m, p);
+    assert.ok(['INVALID_PARAMS', 'VALIDATION_FAILED', 'NOT_FOUND'].includes(e.code), `${m}: ${e.code} ${e.message}`);
+  }
+  assert.equal(({} as Record<string, unknown>).polluted, undefined);
+  assert.equal(r.doc.revision, rev, 'nothing changed');
+});
+
+test('the published command description (protocol/commands, docs/commands.md) is up to date with the definitions', () => {
+  const files = generatedFiles([...createHost().dispatcher.catalog.values()]);
+  for (const [rel, text] of files) {
+    const onDisk = existsSync(`${root}${rel}`) ? readFileSync(`${root}${rel}`, 'utf8') : undefined;
+    assert.equal(onDisk, text, `${rel} is out of date: run "pnpm gen:commands" and commit the result`);
+  }
+  const listed = new Set([...files.keys()].filter((f) => f.startsWith('protocol/commands/')).map((f) => f.slice('protocol/commands/'.length)));
+  const present = readdirSync(`${root}protocol/commands`).filter((f) => f.endsWith('.json'));
+  assert.deepEqual(present.sort(), [...listed].sort(), 'protocol/commands holds a file for a command that no longer exists');
+});

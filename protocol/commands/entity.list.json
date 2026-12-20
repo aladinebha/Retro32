@@ -1,0 +1,139 @@
+{
+  "name": "entity.list",
+  "title": "List entities",
+  "description": "Lists the entities of a scene (id, name, parent, tags, component names), optionally only those with a name containing `name`, a tag, a component (`has`) or a parent. At most `limit` per call (default 100); when `next` is given, call again with `after` set to it.",
+  "scope": "read",
+  "mutates": false,
+  "transactional": false,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {
+      "scene": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "description": "A scene id: lower-case letters, digits, \"-\" and \"_\", at most 64 characters, starting with a letter or digit."
+      },
+      "name": {
+        "type": "string",
+        "maxLength": 128,
+        "description": "Part of the name (case-insensitive)."
+      },
+      "tag": {
+        "type": "string",
+        "maxLength": 64
+      },
+      "has": {
+        "type": "string",
+        "enum": [
+          "Transform2D",
+          "Transform3D",
+          "Tags",
+          "SpriteRenderer",
+          "SpriteAnimator",
+          "Camera2D",
+          "Collider2D",
+          "CharacterController2D",
+          "MeshRenderer",
+          "Camera3D",
+          "Light",
+          "Collider3D",
+          "CharacterController3D",
+          "AnimationPlayer",
+          "Script"
+        ],
+        "description": "A component name."
+      },
+      "parent": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 4294967295,
+        "description": "An entity id (unique within its scene, never reused)."
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 500
+      },
+      "after": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 4294967295,
+        "description": "An entity id (unique within its scene, never reused)."
+      }
+    },
+    "required": ["scene"],
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "scene": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "description": "A scene id: lower-case letters, digits, \"-\" and \"_\", at most 64 characters, starting with a letter or digit."
+      },
+      "entities": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4294967295,
+              "description": "An entity id (unique within its scene, never reused)."
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "description": "A name of 1 to 128 characters."
+            },
+            "components": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "parent": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4294967295,
+              "description": "An entity id (unique within its scene, never reused)."
+            },
+            "tags": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": ["id", "name", "components"],
+          "additionalProperties": false
+        }
+      },
+      "total": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "How many entities match."
+      },
+      "next": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 4294967295,
+        "description": "An entity id (unique within its scene, never reused)."
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      }
+    },
+    "required": ["scene", "entities", "total", "revision"],
+    "additionalProperties": false
+  },
+  "examples": []
+}

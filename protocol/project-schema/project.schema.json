@@ -451,15 +451,6 @@
             }
           }
         },
-        "Tags": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 64
-          },
-          "uniqueItems": true
-        },
         "SpriteRenderer": {
           "type": "object",
           "additionalProperties": false,
@@ -473,6 +464,10 @@
               "type": "integer",
               "minimum": 0,
               "maximum": 4095
+            },
+            "space": {
+              "enum": ["world", "screen"],
+              "description": "screen: drawn in the HUD pass at virtual-screen coordinates."
             },
             "layer": {
               "type": "integer",
@@ -502,10 +497,6 @@
             "blend": {
               "enum": ["alpha", "additive"]
             },
-            "space": {
-              "enum": ["world", "screen"],
-              "description": "screen: drawn in the HUD pass at virtual-screen coordinates."
-            },
             "visible": {
               "type": "boolean"
             }
@@ -517,6 +508,9 @@
           "required": ["clips", "clip"],
           "description": "Frame animation for the entity's SpriteRenderer.",
           "properties": {
+            "clip": {
+              "$ref": "#/$defs/clipName"
+            },
             "clips": {
               "type": "object",
               "minProperties": 1,
@@ -571,8 +565,131 @@
                 }
               }
             },
+            "playing": {
+              "type": "boolean",
+              "description": "Default true."
+            }
+          }
+        },
+        "MeshRenderer": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mesh"],
+          "properties": {
+            "mesh": {
+              "$ref": "#/$defs/assetId"
+            },
+            "texture": {
+              "$ref": "#/$defs/assetId"
+            },
+            "tint": {
+              "$ref": "#/$defs/color"
+            },
+            "unlit": {
+              "type": "boolean"
+            },
+            "doubleSided": {
+              "type": "boolean"
+            },
+            "visible": {
+              "type": "boolean"
+            }
+          }
+        },
+        "AnimationPlayer": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["clips", "clip"],
+          "description": "Keyframe animation of the entity's transform. Values are offsets added to the authored position, rotation and yaw, and factors for scale.",
+          "properties": {
             "clip": {
               "$ref": "#/$defs/clipName"
+            },
+            "startTime": {
+              "oneOf": [
+                {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 3600
+                },
+                {
+                  "const": "random"
+                }
+              ],
+              "description": "Seconds into the clip at scene start, or \"random\" (drawn from the seeded generator)."
+            },
+            "clips": {
+              "type": "object",
+              "minProperties": 1,
+              "maxProperties": 64,
+              "propertyNames": {
+                "$ref": "#/$defs/clipName"
+              },
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["duration", "tracks"],
+                "properties": {
+                  "duration": {
+                    "type": "number",
+                    "minimum": 0.001,
+                    "maximum": 3600
+                  },
+                  "loop": {
+                    "type": "boolean",
+                    "description": "Default true."
+                  },
+                  "tracks": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 16,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["property", "keys"],
+                      "properties": {
+                        "property": {
+                          "enum": ["position.x", "position.y", "position.z", "rotation", "yaw", "scale"]
+                        },
+                        "keys": {
+                          "type": "array",
+                          "minItems": 1,
+                          "maxItems": 1024,
+                          "description": "[time, value] pairs with increasing times within the duration.",
+                          "items": {
+                            "type": "array",
+                            "items": {
+                              "type": "number"
+                            },
+                            "minItems": 2,
+                            "maxItems": 2
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "events": {
+                    "type": "array",
+                    "maxItems": 64,
+                    "description": "Animation events. Each fires in the step in which the playhead passes its time (seconds, within the duration); events at the start time fire in the clip's first step.",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["time", "name"],
+                      "properties": {
+                        "time": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 3600
+                        },
+                        "name": {
+                          "$ref": "#/$defs/eventName"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
             },
             "playing": {
               "type": "boolean",
@@ -604,6 +721,54 @@
               "minItems": 4,
               "maxItems": 4,
               "description": "[minX, minY, maxX, maxY]: the view stays inside."
+            }
+          }
+        },
+        "Camera3D": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The scene's 3D view (the live entity with the lowest ID wins).",
+          "properties": {
+            "follow": {
+              "$ref": "#/$defs/entityRef"
+            },
+            "offset": {
+              "$ref": "#/$defs/vec3"
+            },
+            "lookOffset": {
+              "$ref": "#/$defs/vec3"
+            },
+            "fovY": {
+              "type": "number",
+              "minimum": 10,
+              "maximum": 120,
+              "description": "Vertical field of view in degrees (default 60)."
+            },
+            "near": {
+              "type": "number",
+              "minimum": 0.001,
+              "maximum": 10000
+            },
+            "far": {
+              "type": "number",
+              "minimum": 0.01,
+              "maximum": 1000000
+            }
+          }
+        },
+        "Light": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The scene's directional light (the live entity with the lowest ID wins).",
+          "properties": {
+            "direction": {
+              "$ref": "#/$defs/vec3"
+            },
+            "color": {
+              "$ref": "#/$defs/color"
+            },
+            "ambient": {
+              "$ref": "#/$defs/color"
             }
           }
         },
@@ -683,116 +848,6 @@
             }
           ]
         },
-        "CharacterController2D": {
-          "type": "object",
-          "additionalProperties": false,
-          "description": "Side-view platformer movement driven by the move axis and the jump action. Needs a solid rect Collider2D and no parent.",
-          "properties": {
-            "speed": {
-              "type": "number",
-              "minimum": 0,
-              "maximum": 10000
-            },
-            "acceleration": {
-              "type": "number",
-              "minimum": 0,
-              "maximum": 1000000
-            },
-            "jumpSpeed": {
-              "type": "number",
-              "minimum": 0,
-              "maximum": 10000
-            },
-            "gravity": {
-              "type": "number",
-              "minimum": 0,
-              "maximum": 100000
-            },
-            "maxFallSpeed": {
-              "type": "number",
-              "minimum": 0,
-              "maximum": 10000
-            },
-            "coyoteTime": {
-              "type": "number",
-              "minimum": 0,
-              "maximum": 1
-            }
-          }
-        },
-        "MeshRenderer": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["mesh"],
-          "properties": {
-            "mesh": {
-              "$ref": "#/$defs/assetId"
-            },
-            "texture": {
-              "$ref": "#/$defs/assetId"
-            },
-            "tint": {
-              "$ref": "#/$defs/color"
-            },
-            "unlit": {
-              "type": "boolean"
-            },
-            "doubleSided": {
-              "type": "boolean"
-            },
-            "visible": {
-              "type": "boolean"
-            }
-          }
-        },
-        "Camera3D": {
-          "type": "object",
-          "additionalProperties": false,
-          "description": "The scene's 3D view (the live entity with the lowest ID wins).",
-          "properties": {
-            "fovY": {
-              "type": "number",
-              "minimum": 10,
-              "maximum": 120,
-              "description": "Vertical field of view in degrees (default 60)."
-            },
-            "near": {
-              "type": "number",
-              "minimum": 0.001,
-              "maximum": 10000
-            },
-            "far": {
-              "type": "number",
-              "minimum": 0.01,
-              "maximum": 1000000
-            },
-            "follow": {
-              "$ref": "#/$defs/entityRef"
-            },
-            "offset": {
-              "$ref": "#/$defs/vec3"
-            },
-            "lookOffset": {
-              "$ref": "#/$defs/vec3"
-            }
-          }
-        },
-        "Light": {
-          "type": "object",
-          "additionalProperties": false,
-          "description": "The scene's directional light (the live entity with the lowest ID wins).",
-          "properties": {
-            "direction": {
-              "$ref": "#/$defs/vec3"
-            },
-            "color": {
-              "$ref": "#/$defs/color"
-            },
-            "ambient": {
-              "$ref": "#/$defs/color"
-            }
-          }
-        },
         "Collider3D": {
           "type": "object",
           "additionalProperties": false,
@@ -869,6 +924,43 @@
             }
           ]
         },
+        "CharacterController2D": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Side-view platformer movement driven by the move axis and the jump action. Needs a solid rect Collider2D and no parent.",
+          "properties": {
+            "speed": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            "acceleration": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000000
+            },
+            "jumpSpeed": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            "gravity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100000
+            },
+            "maxFallSpeed": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            "coyoteTime": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          }
+        },
         "CharacterController3D": {
           "type": "object",
           "additionalProperties": false,
@@ -912,106 +1004,14 @@
             }
           }
         },
-        "AnimationPlayer": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["clips", "clip"],
-          "description": "Keyframe animation of the entity's transform. Values are offsets added to the authored position, rotation and yaw, and factors for scale.",
-          "properties": {
-            "clips": {
-              "type": "object",
-              "minProperties": 1,
-              "maxProperties": 64,
-              "propertyNames": {
-                "$ref": "#/$defs/clipName"
-              },
-              "additionalProperties": {
-                "type": "object",
-                "additionalProperties": false,
-                "required": ["duration", "tracks"],
-                "properties": {
-                  "duration": {
-                    "type": "number",
-                    "minimum": 0.001,
-                    "maximum": 3600
-                  },
-                  "loop": {
-                    "type": "boolean",
-                    "description": "Default true."
-                  },
-                  "tracks": {
-                    "type": "array",
-                    "minItems": 1,
-                    "maxItems": 16,
-                    "items": {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "required": ["property", "keys"],
-                      "properties": {
-                        "property": {
-                          "enum": ["position.x", "position.y", "position.z", "rotation", "yaw", "scale"]
-                        },
-                        "keys": {
-                          "type": "array",
-                          "minItems": 1,
-                          "maxItems": 1024,
-                          "description": "[time, value] pairs with increasing times within the duration.",
-                          "items": {
-                            "type": "array",
-                            "items": {
-                              "type": "number"
-                            },
-                            "minItems": 2,
-                            "maxItems": 2
-                          }
-                        }
-                      }
-                    }
-                  },
-                  "events": {
-                    "type": "array",
-                    "maxItems": 64,
-                    "description": "Animation events. Each fires in the step in which the playhead passes its time (seconds, within the duration); events at the start time fire in the clip's first step.",
-                    "items": {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "required": ["time", "name"],
-                      "properties": {
-                        "time": {
-                          "type": "number",
-                          "minimum": 0,
-                          "maximum": 3600
-                        },
-                        "name": {
-                          "$ref": "#/$defs/eventName"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            },
-            "clip": {
-              "$ref": "#/$defs/clipName"
-            },
-            "playing": {
-              "type": "boolean",
-              "description": "Default true."
-            },
-            "startTime": {
-              "oneOf": [
-                {
-                  "type": "number",
-                  "minimum": 0,
-                  "maximum": 3600
-                },
-                {
-                  "const": "random"
-                }
-              ],
-              "description": "Seconds into the clip at scene start, or \"random\" (drawn from the seeded generator)."
-            }
-          }
+        "Tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "uniqueItems": true
         },
         "Script": {
           "type": "object",
@@ -1309,9 +1309,6 @@
         "keys": {
           "$ref": "#/$defs/keyList"
         },
-        "gamepad": {
-          "$ref": "#/$defs/keyList"
-        },
         "axis": {
           "type": "object",
           "additionalProperties": false,
@@ -1329,6 +1326,9 @@
               "$ref": "#/$defs/keyList"
             }
           }
+        },
+        "gamepad": {
+          "$ref": "#/$defs/keyList"
         }
       }
     }

@@ -1,0 +1,303 @@
+/** The project as a whole: creating, opening, saving, reading and its history. */
+import { defineCommand } from '../define.ts';
+import { fileKind } from '../document.ts';
+import { S } from '../dsl.ts';
+import { CommandError } from '../errors.ts';
+import { getAt, isRObject, type Json, type JsonObject, PointerError, parsePointer } from '../json.ts';
+import { newProject, PROJECT_KINDS, type ProjectKind } from '../templates.ts';
+import type { Context, ProjectStore } from '../types.ts';
+import { list, mergePatch, needTx, obj, SCENE_ID, str } from './util.ts';
+
+const PROJECT_ID = S.str({
+  pattern: '^[a-z0-9][a-z0-9-]{2,63}$',
+  description: 'The project id: 3 to 64 lower-case letters, digits and "-"; it never changes after the project is created.',
+});
+const PROJECT_NAME = S.str({ min: 1, max: 128 });
+const KIND = S.enums(PROJECT_KINDS, 'The project kind: 2d (sprites), 3d (meshes) or hybrid (both).');
+const ISSUES = S.arr(S.str(), { description: 'Problems found, as sentences that name the place (at most 20).' });
+
+function needStore(ctx: Context, what: string): ProjectStore {
+  const store = ctx.services.store;
+  if (!store) throw new CommandError('NOT_SUPPORTED', `${what} needs a project folder, and this host has none (start it with a project folder)`);
+  return store;
+}
+
+const countOf = (v: unknown): number => (Array.isArray(v) ? v.length : 0);
+
+function loaded(ctx: Context): JsonObject {
+  const p = ctx.project;
+  return {
+    id: str(p.id) ?? '',
+    name: str(p.name) ?? '',
+    kind: str(p.kind) ?? '',
+    scenes: countOf(p.scenes),
+    files: ctx.files.size,
+  };
+}
+
+export const projectCreate = defineCommand<{ id: string; name: string; kind: ProjectKind }>({
+  name: 'project.create',
+  title: 'Create a project',
+  description:
+    'Starts a new project in memory from a template (one scene "main" with a camera; a 3D project also has a light). Nothing is written to disk until project.save. ' +
+    'If the open project has unsaved changes, a person has to approve throwing them away (CONFIRMATION_REQUIRED).',
+  scope: 'edit',
+  mutates: true,
+  confirms: true,
+  noProject: true,
+  params: S.obj({ id: PROJECT_ID, name: PROJECT_NAME, kind: KIND }),
+  result: S.obj({ id: S.str(), name: S.str(), kind: S.str(), scenes: S.int(0), files: S.int(0), entryScene: S.str() }),
+  examples: [{ title: 'A 2D game', params: { id: 'coin-dash', name: 'Coin Dash', kind: '2d' } }],
+  handler: (ctx, p) => {
+    if (ctx.doc.isOpen && ctx.doc.dirty) ctx.requireConfirmation(`discard the unsaved changes of project "${str(ctx.project.id)}" and start a new project`);
+    ctx.doc.load(newProject(p.kind, p.id, p.name, ctx.services.engineVersion), new Map(), { method: 'project.create', summary: `create project "${p.id}"` });
+    return { ...loaded(ctx), entryScene: str(ctx.project.entryScene) ?? '' };
+  },
+});
+
+export const projectOpen = defineCommand({
+  name: 'project.open',
+  title: 'Open the project from disk',
+  description:
+    "Loads the project in the host's project folder (the host decides which folder; commands never name paths). A project with problems opens anyway, and the problems are listed: " +
+    'the first change has to fix all of them. If the open project has unsaved changes, a person has to approve throwing them away.',
+  scope: 'edit',
+  mutates: true,
+  confirms: true,
+  noProject: true,
+  params: S.obj({}),
+  result: S.obj({ id: S.str(), name: S.str(), kind: S.str(), scenes: S.int(0), files: S.int(0), valid: S.bool(), issues: ISSUES }),
+  handler: async (ctx) => {
+    const store = needStore(ctx, 'project.open');
+    if (ctx.doc.isOpen && ctx.doc.dirty)
+      ctx.requireConfirmation(`discard the unsaved changes of project "${str(ctx.project.id)}" and load the project from disk`);
+    const stored = await store.read();
+    if (!stored) throw new CommandError('NOT_FOUND', `there is no project in ${store.label} yet; create one with project.create and save it`);
+    const r = ctx.doc.load(stored.project, stored.files, { method: 'project.open', summary: `open project "${str(stored.project.id) ?? '?'}" from disk` });
+    ctx.doc.disk = { fingerprint: stored.fingerprint };
+    return { ...loaded(ctx), valid: r.issues.length === 0, issues: r.issues.slice(0, 20) };
+  },
+});
+
+export const projectSave = defineCommand({
+  name: 'project.save',
+  title: 'Save the project to disk',
+  description:
+    "Writes the project and its files to the host's project folder. A project with problems is not saved. If the folder holds a project this session has not read, or that changed on disk since it was " +
+    'read or last saved, a person has to approve overwriting it, and approve deleting files from the folder that the project no longer has (CONFIRMATION_REQUIRED).',
+  scope: 'edit',
+  mutates: true,
+  confirms: true,
+  params: S.obj({}),
+  result: S.obj({ saved: S.bool(), files: S.int(0), bytes: S.int(0), removed: S.int(0) }),
+  handler: async (ctx) => {
+    const store = needStore(ctx, 'project.save');
+    const issues = ctx.doc.validate();
+    if (issues.length > 0) {
+      throw new CommandError(
+        'VALIDATION_FAILED',
+        `the project has ${issues.length} problem${issues.length === 1 ? '' : 's'}, so it is not saved; first: ${issues[0]}`,
+        { issues: issues.slice(0, 20), total: issues.length },
+      );
+    }
+    const onDisk = await store.fingerprint();
+    if (onDisk !== undefined && ctx.doc.disk?.fingerprint !== onDisk) {
+      ctx.requireConfirmation(
+        ctx.doc.disk === undefined
+          ? `overwrite the project that is in ${store.label} with project "${str(ctx.project.id)}" (this session has not read it)`
+          : `overwrite changes made in ${store.label} since this project was opened or last saved`,
+      );
+    }
+    const gone = store.removals(new Set(ctx.files.keys()));
+    if (gone.length > 0) {
+      ctx.requireConfirmation(
+        `delete ${gone.length} file${gone.length === 1 ? '' : 's'} from ${store.label} that this project no longer has: ${gone.slice(0, 5).join(', ')}${gone.length > 5 ? ', …' : ''}`,
+      );
+    }
+    const written = await store.write(ctx.project, ctx.files);
+    ctx.doc.disk = { fingerprint: written.fingerprint };
+    ctx.doc.markSaved();
+    return { saved: true, files: written.files, bytes: written.bytes, removed: written.removed };
+  },
+});
+
+export const projectValidate = defineCommand({
+  name: 'project.validate',
+  title: 'Check the project',
+  description:
+    'Checks the whole project (schema, references between components, assets and scripts) and lists the problems. A project that changes only through commands is always valid; this is for a project opened from disk.',
+  scope: 'read',
+  params: S.obj({}),
+  result: S.obj({ valid: S.bool(), total: S.int(0), issues: S.arr(S.str(), { description: 'At most 100.' }) }),
+  handler: (ctx) => {
+    const issues = ctx.doc.validate();
+    return { valid: issues.length === 0, total: issues.length, issues: issues.slice(0, 100) };
+  },
+});
+
+export const projectOutline = defineCommand({
+  name: 'project.outline',
+  title: 'Outline of the project',
+  description: 'A short overview of the project: its scenes, assets, prefabs and files, and whether it has unsaved changes. Start here.',
+  scope: 'read',
+  params: S.obj({}),
+  result: S.obj({
+    id: S.str(),
+    name: S.str(),
+    kind: S.str(),
+    entryScene: S.str(),
+    scenes: S.arr(S.obj({ id: S.str(), name: S.str(), entities: S.int(0) })),
+    assets: S.arr(S.obj({ id: S.str(), kind: S.str(), source: S.str() })),
+    prefabs: S.arr(S.str()),
+    scripts: S.arr(S.str()),
+    replays: S.arr(S.str()),
+    tests: S.arr(S.str()),
+    dirty: S.bool('True if the project changed since it was opened or last saved.'),
+    undoDepth: S.int(0),
+    redoDepth: S.int(0),
+    valid: S.bool(),
+  }),
+  handler: (ctx) => {
+    const p = ctx.project;
+    const files = [...ctx.files.keys()];
+    return {
+      id: str(p.id) ?? '',
+      name: str(p.name) ?? '',
+      kind: str(p.kind) ?? '',
+      entryScene: str(p.entryScene) ?? '',
+      scenes: list(p.scenes)
+        .filter(isRObject)
+        .map((s) => ({ id: str(s.id) ?? '', name: str(s.name) ?? '', entities: countOf(s.entities) })),
+      assets: list(p.assets)
+        .filter(isRObject)
+        .map((a) => ({ id: str(a.id) ?? '', kind: str(a.kind) ?? '', source: str(a.source) ?? '' })),
+      prefabs: list(p.prefabs)
+        .filter(isRObject)
+        .map((f) => str(f.id) ?? ''),
+      scripts: files.filter((f) => fileKind(f) === 'script'),
+      replays: files.filter((f) => fileKind(f) === 'replay'),
+      tests: files.filter((f) => fileKind(f) === 'test'),
+      dirty: ctx.doc.dirty,
+      undoDepth: ctx.doc.undoDepth,
+      redoDepth: ctx.doc.redoDepth,
+      valid: ctx.doc.validate().length === 0,
+    };
+  },
+});
+
+export const projectGet = defineCommand<{ path?: string }>({
+  name: 'project.get',
+  title: 'Read the project JSON',
+  description:
+    'Returns the project JSON, or the part at `path` (a JSON Pointer such as "/settings/render2d" or "/scenes/0/entities/3"). The whole project of a large game can be big: read parts, or use project.outline, scene.get and entity.get.',
+  scope: 'read',
+  params: S.obj({}, { path: S.str({ max: 512, description: 'A JSON Pointer; empty or left out means the whole project.' }) }),
+  result: S.obj({ path: S.str(), value: S.any() }),
+  handler: (ctx, p) => {
+    let segments: string[];
+    try {
+      segments = parsePointer(p.path ?? '');
+    } catch (e) {
+      if (e instanceof PointerError) throw new CommandError('INVALID_PARAMS', e.message);
+      throw e;
+    }
+    const value = getAt(ctx.project, segments);
+    if (value === undefined) throw new CommandError('NOT_FOUND', `there is nothing at "${p.path}" in the project`);
+    return { path: p.path ?? '', value: value as Json };
+  },
+});
+
+export const projectUpdate = defineCommand<{ name?: string; kind?: ProjectKind; entryScene?: string; settings?: JsonObject }>({
+  name: 'project.update',
+  title: 'Change project settings',
+  description:
+    'Changes the name, the kind, the scene the game starts in, or the settings (simulation rate and seed, render2d, render3d, input actions, asset defaults). ' +
+    '`settings` is a merge patch: objects are merged key by key, a value replaces the old one, `null` removes a key. ' +
+    'Example: {"settings":{"render2d":{"virtualWidth":256},"input":{"actions":{"fire":{"keys":["KeyX"]}}}}}.',
+  scope: 'edit',
+  transactional: true,
+  params: S.obj({}, { name: PROJECT_NAME, kind: KIND, entryScene: SCENE_ID, settings: S.free('A merge patch for /settings (see the project schema).') }),
+  result: S.obj({}),
+  handler: (ctx, p) => {
+    const tx = needTx(ctx);
+    if (p.name !== undefined) tx.set('/name', p.name);
+    if (p.kind !== undefined) tx.set('/kind', p.kind);
+    if (p.entryScene !== undefined) {
+      if (!list(ctx.project.scenes).some((s) => obj(s)?.id === p.entryScene))
+        throw new CommandError('NOT_FOUND', `there is no scene "${p.entryScene}" to start in`);
+      tx.set('/entryScene', p.entryScene);
+    }
+    if (p.settings) mergePatch(tx, '/settings', obj(tx.get('/settings')), p.settings);
+    ctx.describe('change project settings');
+    return {};
+  },
+});
+
+const CHANGE = S.obj({
+  revision: S.int(0),
+  at: S.int(0),
+  kind: S.enums(['load', 'edit', 'undo', 'redo']),
+  method: S.str(),
+  summary: S.str(),
+  ops: S.int(0),
+  touched: S.arr(S.str()),
+});
+
+export const historyList = defineCommand<{ limit?: number }>({
+  name: 'history.list',
+  title: 'List the changes made',
+  description: 'The changes made to the open project, oldest first, with the revision each made. `undoDepth` is how many changes history.undo can revert.',
+  scope: 'read',
+  params: S.obj({}, { limit: S.int(1, 200, 'How many of the newest changes (default 50).') }),
+  result: S.obj({ entries: S.arr(CHANGE), undoDepth: S.int(0), redoDepth: S.int(0), dirty: S.bool() }, { nextUndo: S.str(), nextRedo: S.str() }),
+  handler: (ctx, p) => ({
+    entries: ctx.doc.history().slice(-(p.limit ?? 50)) as unknown as Json[],
+    undoDepth: ctx.doc.undoDepth,
+    redoDepth: ctx.doc.redoDepth,
+    dirty: ctx.doc.dirty,
+    ...(ctx.doc.nextUndo ? { nextUndo: ctx.doc.nextUndo } : {}),
+    ...(ctx.doc.nextRedo ? { nextRedo: ctx.doc.nextRedo } : {}),
+  }),
+});
+
+export const historyUndo = defineCommand<{ steps?: number }>({
+  name: 'history.undo',
+  title: 'Undo',
+  description:
+    'Reverts the last change (or the last `steps` changes) in one new revision. A batch counts as one change. Refused if the result would be an invalid project.',
+  scope: 'edit',
+  mutates: true,
+  params: S.obj({}, { steps: S.int(1, 100) }),
+  result: S.obj({ undone: S.arr(S.str()) }),
+  handler: (ctx, p) => {
+    const r = ctx.doc.undo(p.steps ?? 1, { method: 'history.undo', summary: 'undo' });
+    return { undone: r.undone };
+  },
+});
+
+export const historyRedo = defineCommand<{ steps?: number }>({
+  name: 'history.redo',
+  title: 'Redo',
+  description: 'Repeats the last undone change (or `steps` of them). A new change after an undo ends the redo line.',
+  scope: 'edit',
+  mutates: true,
+  params: S.obj({}, { steps: S.int(1, 100) }),
+  result: S.obj({ redone: S.arr(S.str()) }),
+  handler: (ctx, p) => {
+    const r = ctx.doc.redo(p.steps ?? 1, { method: 'history.redo', summary: 'redo' });
+    return { redone: r.redone };
+  },
+});
+
+export const projectCommands = [
+  projectCreate,
+  projectOpen,
+  projectSave,
+  projectValidate,
+  projectOutline,
+  projectGet,
+  projectUpdate,
+  historyList,
+  historyUndo,
+  historyRedo,
+];

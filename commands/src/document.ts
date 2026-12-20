@@ -333,6 +333,8 @@ export class Document {
   private savedAt: number | null = 0;
   private historyChars = 0;
   private readonly opts: DocumentOptions;
+  /** What the document believes is on disk: set by project.open and project.save, `undefined` if it was never read from or written to disk. */
+  disk: { fingerprint: string } | undefined;
 
   constructor(opts: DocumentOptions) {
     this.opts = opts;
@@ -438,6 +440,7 @@ export class Document {
     this.redoStack = [];
     this.historyChars = 0;
     this.savedAt = 0;
+    this.disk = undefined;
     this.marks.clear();
     this.remember(frozen);
     this.entries = [];

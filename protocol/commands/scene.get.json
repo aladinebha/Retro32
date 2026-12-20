@@ -1,0 +1,43 @@
+{
+  "name": "scene.get",
+  "title": "Get a scene",
+  "description": "Returns a scene. `entities` chooses how much of each entity: \"summary\" (default: id, name, parent, tags, component names), \"full\" (everything) or \"none\".",
+  "scope": "read",
+  "mutates": false,
+  "transactional": false,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "description": "A scene id: lower-case letters, digits, \"-\" and \"_\", at most 64 characters, starting with a letter or digit."
+      },
+      "entities": {
+        "type": "string",
+        "enum": ["none", "summary", "full"]
+      }
+    },
+    "required": ["id"],
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "scene": {
+        "type": "object"
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      }
+    },
+    "required": ["scene", "revision"],
+    "additionalProperties": false
+  },
+  "examples": []
+}

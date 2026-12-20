@@ -1,0 +1,91 @@
+{
+  "name": "project.create",
+  "title": "Create a project",
+  "description": "Starts a new project in memory from a template (one scene \"main\" with a camera; a 3D project also has a light). Nothing is written to disk until project.save. If the open project has unsaved changes, a person has to approve throwing them away (CONFIRMATION_REQUIRED).",
+  "scope": "edit",
+  "mutates": true,
+  "transactional": false,
+  "needsApproval": true,
+  "worksWithoutProject": true,
+  "params": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9-]{2,63}$",
+        "description": "The project id: 3 to 64 lower-case letters, digits and \"-\"; it never changes after the project is created."
+      },
+      "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "kind": {
+        "type": "string",
+        "enum": ["2d", "3d", "hybrid"],
+        "description": "The project kind: 2d (sprites), 3d (meshes) or hybrid (both)."
+      },
+      "ifRevision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing."
+      },
+      "confirmation": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "The id of a confirmation a person approved for this exact call (see CONFIRMATION_REQUIRED)."
+      }
+    },
+    "required": ["id", "name", "kind"],
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "kind": {
+        "type": "string"
+      },
+      "scenes": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "files": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "entryScene": {
+        "type": "string"
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      },
+      "changed": {
+        "type": "boolean",
+        "description": "True if the command made a new revision; false if it changed nothing."
+      }
+    },
+    "required": ["id", "name", "kind", "scenes", "files", "entryScene", "revision", "changed"],
+    "additionalProperties": false
+  },
+  "examples": [
+    {
+      "title": "A 2D game",
+      "params": {
+        "id": "coin-dash",
+        "name": "Coin Dash",
+        "kind": "2d"
+      }
+    }
+  ]
+}

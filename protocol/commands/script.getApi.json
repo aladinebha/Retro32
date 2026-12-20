@@ -1,0 +1,36 @@
+{
+  "name": "script.getApi",
+  "title": "The script API",
+  "description": "The TypeScript declarations of the `retro32` module that scripts import: Behavior (the base class with its callbacks), world, input, time, rng, math, physics, vars and log. Read this before writing a script.",
+  "scope": "read",
+  "mutates": false,
+  "transactional": false,
+  "needsApproval": false,
+  "worksWithoutProject": true,
+  "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "declarations": {
+        "type": "string"
+      },
+      "chars": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      }
+    },
+    "required": ["declarations", "chars", "revision"],
+    "additionalProperties": false
+  },
+  "examples": []
+}

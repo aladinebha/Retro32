@@ -29,6 +29,7 @@
     "replay:record-scripted": "node tools/src/replay-wasm.ts --record-scripted",
     "adversarial": "node tools/src/adversarial.ts",
     "runner:check": "node tools/src/headless/runner-check.ts",
+    "gen:commands": "node tools/src/gen-commands.ts",
     "build:scripts": "node tools/src/build-demo.ts --scripts"
   },
   "devDependencies": {

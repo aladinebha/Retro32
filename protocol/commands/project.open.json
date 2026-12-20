@@ -1,0 +1,73 @@
+{
+  "name": "project.open",
+  "title": "Open the project from disk",
+  "description": "Loads the project in the host's project folder (the host decides which folder; commands never name paths). A project with problems opens anyway, and the problems are listed: the first change has to fix all of them. If the open project has unsaved changes, a person has to approve throwing them away.",
+  "scope": "edit",
+  "mutates": true,
+  "transactional": false,
+  "needsApproval": true,
+  "worksWithoutProject": true,
+  "params": {
+    "type": "object",
+    "properties": {
+      "ifRevision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing."
+      },
+      "confirmation": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "The id of a confirmation a person approved for this exact call (see CONFIRMATION_REQUIRED)."
+      }
+    },
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "kind": {
+        "type": "string"
+      },
+      "scenes": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "files": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "valid": {
+        "type": "boolean"
+      },
+      "issues": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Problems found, as sentences that name the place (at most 20)."
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      },
+      "changed": {
+        "type": "boolean",
+        "description": "True if the command made a new revision; false if it changed nothing."
+      }
+    },
+    "required": ["id", "name", "kind", "scenes", "files", "valid", "issues", "revision", "changed"],
+    "additionalProperties": false
+  },
+  "examples": []
+}

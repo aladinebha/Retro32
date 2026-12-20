@@ -1,7 +1,17 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "files": {
-    "includes": ["**", "!**/node_modules", "!core/target", "!dist", "!demo/dist", "!**/*.bin", "!tests/golden/out", "!docs/MASTER_PROMPT.md"]
+    "includes": [
+      "**",
+      "!**/node_modules",
+      "!core/target",
+      "!dist",
+      "!demo/dist",
+      "!**/*.bin",
+      "!tests/golden/out",
+      "!docs/MASTER_PROMPT.md",
+      "!protocol/commands"
+    ]
   },
   "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 160 },
   "javascript": { "formatter": { "quoteStyle": "single" } },

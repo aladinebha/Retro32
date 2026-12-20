@@ -1,0 +1,39 @@
+{
+  "name": "project.get",
+  "title": "Read the project JSON",
+  "description": "Returns the project JSON, or the part at `path` (a JSON Pointer such as \"/settings/render2d\" or \"/scenes/0/entities/3\"). The whole project of a large game can be big: read parts, or use project.outline, scene.get and entity.get.",
+  "scope": "read",
+  "mutates": false,
+  "transactional": false,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {
+      "path": {
+        "type": "string",
+        "maxLength": 512,
+        "description": "A JSON Pointer; empty or left out means the whole project."
+      }
+    },
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "path": {
+        "type": "string"
+      },
+      "value": {},
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      }
+    },
+    "required": ["path", "value", "revision"],
+    "additionalProperties": false
+  },
+  "examples": []
+}

@@ -179,7 +179,7 @@
           "parent": 2,
           "components": {
             "Transform3D": {
-              "position": [0, 1.0, 0],
+              "position": [0, 1, 0],
               "scale": [0.42, 0.42, 0.42]
             },
             "MeshRenderer": {

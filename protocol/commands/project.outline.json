@@ -1,0 +1,135 @@
+{
+  "name": "project.outline",
+  "title": "Outline of the project",
+  "description": "A short overview of the project: its scenes, assets, prefabs and files, and whether it has unsaved changes. Start here.",
+  "scope": "read",
+  "mutates": false,
+  "transactional": false,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "kind": {
+        "type": "string"
+      },
+      "entryScene": {
+        "type": "string"
+      },
+      "scenes": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "entities": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": ["id", "name", "entities"],
+          "additionalProperties": false
+        }
+      },
+      "assets": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "source": {
+              "type": "string"
+            }
+          },
+          "required": ["id", "kind", "source"],
+          "additionalProperties": false
+        }
+      },
+      "prefabs": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "scripts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "replays": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "tests": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "dirty": {
+        "type": "boolean",
+        "description": "True if the project changed since it was opened or last saved."
+      },
+      "undoDepth": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "redoDepth": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "valid": {
+        "type": "boolean"
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "kind",
+      "entryScene",
+      "scenes",
+      "assets",
+      "prefabs",
+      "scripts",
+      "replays",
+      "tests",
+      "dirty",
+      "undoDepth",
+      "redoDepth",
+      "valid",
+      "revision"
+    ],
+    "additionalProperties": false
+  },
+  "examples": []
+}

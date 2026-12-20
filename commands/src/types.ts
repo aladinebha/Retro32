@@ -13,13 +13,63 @@ export interface Session {
   readonly allowTrusted?: boolean;
 }
 
-/** Everything the host provides to the commands. The members a command needs but the host lacks make that command fail with NOT_SUPPORTED. */
+export interface StoredProject {
+  project: JsonObject;
+  files: Map<string, string>;
+  /** Identifies what was read, so a later save can tell whether the disk changed in between. */
+  fingerprint: string;
+}
+
+/** Where the project lives. The host decides where (a folder it is rooted at); commands never see or give a path. */
+export interface ProjectStore {
+  /** What to call the place in messages (a folder name, not a path). */
+  readonly label: string;
+  /** Reads the project, or returns undefined if there is none there yet. */
+  read(): Promise<StoredProject | undefined>;
+  /** The fingerprint of what is there now, or undefined if nothing is. */
+  fingerprint(): Promise<string | undefined>;
+  /** The project files on disk that writing this set of files would remove (files this session read or wrote that are no longer in the project). */
+  removals(files: ReadonlySet<string>): string[];
+  /** Writes the project and its files, and removes what `removals` names. */
+  write(project: RObject, files: ReadonlyMap<string, string>): Promise<{ fingerprint: string; bytes: number; files: number; removed: number }>;
+}
+
+/** What the engine knows about one built-in asset source (measured from the source itself). */
+export interface BuiltinInfo {
+  source: string;
+  type: 'image' | 'mesh';
+  width?: number;
+  height?: number;
+  triangles?: number;
+}
+
+export interface ScriptDiagnostic {
+  /** `TS2304` for the TypeScript checker, `RETRO32-1xxx` for the engine's own checks. */
+  code: string;
+  file: string;
+  /** 1-based; 0 when the problem is about the file as a whole. */
+  line: number;
+  column: number;
+  message: string;
+}
+
+/** Checks gameplay scripts against the script API the way the engine's compiler does. */
+export interface ScriptService {
+  check(sources: readonly { id: string; file: string; text: string }[]): Promise<ScriptDiagnostic[]>;
+}
+
+/** Everything the host provides to the commands. A command that needs a member the host lacks fails with NOT_SUPPORTED. */
 export interface Services {
   now(): number;
+  /** The retro32 version written into new projects. */
+  readonly engineVersion?: string;
   /** The project file schema (the canonical writer orders keys by it). */
   readonly projectSchema?: JsonObject;
   /** Text of the script API declarations that scripts are checked against. */
   readonly scriptApi?: string;
+  readonly store?: ProjectStore;
+  readonly builtins?: readonly BuiltinInfo[];
+  readonly scripts?: ScriptService;
 }
 
 export interface Context {

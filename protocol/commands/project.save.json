@@ -1,0 +1,61 @@
+{
+  "name": "project.save",
+  "title": "Save the project to disk",
+  "description": "Writes the project and its files to the host's project folder. A project with problems is not saved. If the folder holds a project this session has not read, or that changed on disk since it was read or last saved, a person has to approve overwriting it, and approve deleting files from the folder that the project no longer has (CONFIRMATION_REQUIRED).",
+  "scope": "edit",
+  "mutates": true,
+  "transactional": false,
+  "needsApproval": true,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {
+      "ifRevision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing."
+      },
+      "confirmation": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "The id of a confirmation a person approved for this exact call (see CONFIRMATION_REQUIRED)."
+      }
+    },
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "saved": {
+        "type": "boolean"
+      },
+      "files": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "bytes": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "removed": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      },
+      "changed": {
+        "type": "boolean",
+        "description": "True if the command made a new revision; false if it changed nothing."
+      }
+    },
+    "required": ["saved", "files", "bytes", "removed", "revision", "changed"],
+    "additionalProperties": false
+  },
+  "examples": []
+}
