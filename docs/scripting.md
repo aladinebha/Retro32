@@ -108,22 +108,29 @@ a stable code and says what to use instead:
 
 | Code | Refused | Use instead |
 |---|---|---|
-| `RETRO32-1001` | `Date`, `performance`, `Intl`, `eval`, `Function`, `fetch`, `XMLHttpRequest`, `WebSocket`, `localStorage`, `indexedDB`, `crypto`, `navigator`, `setTimeout`, `window`, `document`, `Worker`, `postMessage` and the other browser names | `time.tick`, `time.seconds`, `vars`, `rng`, an `onUpdate` that does the work |
+| `RETRO32-1001` | `Date`, `performance`, `Intl`, `eval`, `Function`, `Promise`, `fetch`, `XMLHttpRequest`, `WebSocket`, `localStorage`, `indexedDB`, `crypto`, `navigator`, `setTimeout`, `window`, `document`, `Worker`, `postMessage` and the other browser names | `time.tick`, `time.seconds`, `vars`, `rng`, an `onUpdate` that does the work |
 | `RETRO32-1002` | `Math.random`, `Math.sin`, `cos`, `tan`, `atan2`, `sqrt` and the other `Math` functions whose results differ between engines (`pow`, `exp`, `log`, `hypot`, ...) | `rng.float()`, `math.sin`, `math.sqrt`, multiplication |
 | `RETRO32-1003` | An import other than `"retro32"` | |
 | `RETRO32-1004` | The `**` operator (it maps to `Math.pow`) | multiply |
 | `RETRO32-1005` | Top-level `await` | |
 | `RETRO32-1006` | `import()` | |
-| `RETRO32-1007` | `async` callbacks | do the work in the callback |
+| `RETRO32-1007` | `async` functions of any kind (callbacks, helpers, arrows): nothing in the engine is asynchronous, and what follows an `await` would run after the frame, at a time that differs from run to run | do the work in the callback |
 | `RETRO32-1008` | No default export that is a class extending `Behavior` | |
 | `RETRO32-1020` | A script over 256 KiB, or all scripts over 1 MiB, or more than 256 scripts | |
-| `RETRO32-1021` | A script path that does not look like `scripts/name.ts` (lower-case letters, digits, `-` and `_`) | |
+| `RETRO32-1021` | A script path that does not look like `scripts/name.ts` (lower-case letters, digits, `-` and `_`), or an asset id that is not lower-case letters, digits, `-` and `_` (at most 64 characters): the id becomes a file name and a URL | |
 | `RETRO32-1030` | The bundler failed | read the message |
 
 Type errors keep the TypeScript code (for example `TS2304`) and appear in the
 same `file:line:column` form. The compiler's checks are advice given early;
 the Worker removes the same things at run time, so a script that gets past the
-compiler still finds them gone.
+compiler still finds them gone. Two exceptions, which only a script that was
+not compiled by this compiler can use: promises (the Worker's own code needs
+them) and `import()` of other compiled files of the runtime origin (its
+policy allows everything under `/game/`). Neither can change the world, since
+the API refuses calls outside a callback, but a promise reaction runs after the
+frame's steps, and a frame has a different number of steps from run to run, so
+**a game that relies on one is not deterministic** and its replays will not
+match. See "What is not enforced" in the [security model](security-model.md).
 
 Freezing the language has one side effect: assigning to a property that an
 object inherits (`obj.toString = f`) throws. Define methods in classes or
@@ -159,7 +166,7 @@ A script that goes over a limit or throws stops the game with its position, as
   again.
 - **Tests:** `tools/src/script-test-kit.ts` builds a small project with
   scripts and runs it in Node through the same host and core that the Worker
-  uses (see `tools/src/script-runner.test.ts` for examples). Replays
+  uses (see `tools/src/scripts-host.test.ts` for examples). Replays
   (`tests/replays/*.json`) record the state hash every 60 steps; the scripted
   hashes are in each file's `scripted` section, and `pnpm replay:wasm` checks
   them.
@@ -168,6 +175,8 @@ A script that goes over a limit or throws stops the game with its position, as
 
 - Take every number from `time`, `input`, `rng` and the entities. Do not keep
   the only copy of something that matters in a class field.
+- Do not use `Promise` or `async`: the compiler refuses them, and a promise
+  reaction runs after the frame's steps, at a point that differs from run to run.
 - Do not rely on object key order of anything but your own literals, or on the
   order of `world.withTag` beyond what it documents (it is by entity number).
 - Hot reload and `Reload scripts` never happen in tests or replays; a game

@@ -223,12 +223,14 @@ Loads the current compiled scripts into the running game; marks the run as chang
 ### `fromRuntime.stats`
 
 Sent a few times a second while a game runs. It doubles as the heartbeat: the
-shell reports a frame that has been silent for five seconds.
+shell reports a frame that has been silent for five seconds (twenty while the
+frame, or a game it was asked to load, is still loading). The shell draws what it
+receives at most ten times a second.
 
 | Field | Meaning |
 |---|---|
 | `type` | `"stats"` |
-| `stats` | `tick`, `hash`, `paused`, `tainted` (scripts were hot-reloaded), `fps`, `droppedMs`, `steps`, `packetBytes`, `stepMs`, `packetMs`, `renderMs`, `passes`, `sprites`, `draws3d`, `speed`, `canvas`, `status` |
+| `stats` | `tick`, `hash`, `paused`, `tainted` (scripts were hot-reloaded), `fps`, `droppedMs`, `steps`, `packetBytes`, `stepMs`, `packetMs`, `renderMs`, `passes`, `sprites`, `draws3d`, `speed`, `canvas`, `status` (the game's status text, at most 4,096 characters) |
 
 ### `fromRuntime.logs`
 
@@ -256,6 +258,8 @@ Log lines in batches of at most 100, at most ten batches a second.
 | `paused` | `true` or `false` |
 
 ### `fromRuntime.dump`
+
+The answer to `toRuntime.dump`. The shell drops one it did not ask for.
 
 | Field | Meaning |
 |---|---|

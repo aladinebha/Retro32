@@ -102,3 +102,16 @@ authoring tools) are tracked in `docs/roadmap.md` instead.
 - A schema file for the runtime messages (`protocol/runtime-messages.md` documents them and a test keeps it in step with the
   validators; a JSON Schema would let other languages check them).
 - Per-game quotas for the runtime server (asset sizes, number of files) once users upload assets.
+- A sandboxed headless runner for Phase 4: `pnpm replay:wasm`, the tests and the compiler load a project's compiled scripts into the Node
+  process with no lockdown and no policy (security model, "What is not enforced", item 14). Before the command API or the MCP server
+  runs projects that the person did not write, scripts must run in a `worker_threads` Worker with the same lockdown, or in a browser.
+- One runtime origin per game or per project, so a script cannot import another game's compiled scripts and a no-lockdown Worker cannot
+  reach another game's `BroadcastChannel` or caches (item 13). Not needed while the origin holds only public build output.
+- Take `?hooks=1` and `?test=1` (the `window.retro32Play` test hooks) out of release builds (item 12), and drop `style-src 'unsafe-inline'`
+  from the shell page by moving its inline styles to a file (item 15).
+- A Permissions-Policy that denies by default (an allow-list) when browsers support naming "everything else"; today it is a deny-list.
+- Measure what the call counter does not: the CPU cost of calls such as `teleport` and `destroy` (they re-sort descendants) so the 20,000-call
+  cap can become a cost budget (item 11).
+- Reject a file by its `Content-Length` before the runtime page buffers it, and stop reading a source map when it is larger than the
+  limit, instead of after (item 16).
+- Apply the page's own log limit to the lines that ride on a frame answer, so the limit does not depend on the host in the Worker alone.

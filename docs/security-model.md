@@ -35,15 +35,15 @@ to the shipped build").
 
 | # | Layer | What it enforces | Where | Tested |
 |---|---|---|---|---|
-| 1 | Separate origin and process | The runtime cannot read the shell's document, storage or cookies, and the shell cannot read the runtime's. Chrome puts the frame in its own process. | Two servers (`tools/src/site.ts`, `pnpm serve`): shell `127.0.0.1:8032`, runtime `localhost:8033`. The shell refuses to start if the origins are equal. | "out-of-process frame", "the shell cannot read the frame's document", "cannot read the shell's document or address", "storage and cookies are not visible" |
+| 1 | Separate origin and process | The runtime cannot read the shell's document, storage or cookies, and the shell cannot read the runtime's. Chrome puts the frame in its own process. | Two servers (`tools/src/site.ts`, `pnpm serve`): shell `127.0.0.1:8032`, runtime `localhost:8033`. The shell refuses to start if the two hosts are the same: another port on one host is the same site, and shares a process and cookies. | "out-of-process frame", "the shell cannot read the frame's document", "cannot read the shell's document or address", "storage and cookies are not visible" |
 | 2 | Frame sandbox | `sandbox="allow-scripts allow-same-origin"`, `allow="gamepad"`, `referrerpolicy="no-referrer"`: the sandbox attribute leaves out forms, popups, modals, downloads, pointer lock and top navigation (popups, top navigation and modals are exercised; the rest are blocked by the attribute and not tried). `allow-same-origin` is needed (without it the page cannot load its own files) and is safe only because of layer 1. | `demo/src/play.ts` | "sandboxed with the least it needs", "cannot start ... without allow-same-origin", "popups, top navigation and modal dialogs" |
 | 3 | Runtime page CSP | `default-src 'none'; script-src 'self'; connect-src 'self'; worker-src 'self'; img-src 'self' data: blob:; style-src 'self'; frame-ancestors <shell>; base-uri 'none'; form-action 'none'; object-src 'none'`. No inline script, no `eval`, only the shell may frame it. | Runtime server | "runtime page: strict Content Security Policy", "a page on a third origin cannot frame the runtime" |
-| 4 | Worker and game-file CSP | `default-src 'none'; connect-src 'none'; script-src <runtime>/game/ 'wasm-unsafe-eval'; worker-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'`. A Worker takes its policy from its own script's response, so `/worker.js` and every `/game/*` file carry it: no network, no `eval` or `new Function`, no nested Workers, scripts only from `/game/`, WebAssembly allowed. | Runtime server | "script Worker: no network, no eval, no nested Workers", "game script files carry the same Worker policy"; N-layer rows for fetch, imports, `eval`, `Function`, `importScripts` with zero hits at a canary server |
+| 4 | Worker and game-file CSP | `default-src 'none'; connect-src 'none'; script-src <runtime>/game/ 'wasm-unsafe-eval'; worker-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'`. A Worker takes its policy from its own script's response, so `/worker.js` and every `/game/*` file carry it: no network, no `eval` or `new Function`, no nested Workers, scripts only from `/game/`, WebAssembly allowed. The policy is picked by path, and the browser matches `/game/` against the URL as written, so a file outside `/game/` must have no second name below it: the servers answer 400 to any path with an encoded slash or backslash (`%2f`, `%5c`), a `.` or `..` segment or an empty segment (`/game/..%2fworker.js` was the Worker file itself, served under a name the policy allows; found by the independent review and fixed). | Runtime server (`cleanPath` in `tools/src/serve.ts`) | "script Worker: no network, no eval, no nested Workers", "game script files carry the same Worker policy", "no file outside /game/ has a second name below it", the `import_traversal_*` probes; N-layer rows for fetch, imports, `eval`, `Function`, `importScripts` with zero hits at a canary server |
 | 5 | Permissions-Policy | Camera, microphone, geolocation, USB, serial, HID, MIDI, payment, display capture, clipboard, sensors, autoplay, wake lock, XR, publickey credentials are off for both pages; `gamepad` goes to the runtime origin only. | Both servers | "permissions policy denies camera, microphone ..." (policy values; this headless Chrome has no devices, so a `getUserMedia` refusal proves little on its own) |
-| 6 | Worker lockdown | Before any script loads, the Worker's global object keeps only an allow-list of language globals; everything else, on the object and on its prototype chain, is removed or replaced by a stub that names the reason (`Date`, `Math.random`, `Intl`, `fetch`, `postMessage`, timers ...). The language, the scope's classes and the global object itself are frozen. If anything cannot be removed or frozen the Worker refuses to run scripts (fails closed). | `scripting/src/lockdown.ts` | Unit tests (a `vm` context), the Chrome probes ("ways out of the sandbox and into the environment are blocked", "global object has only allowed names, frozen", "tampering with the language is blocked", "the host still works after tampering") |
+| 6 | Worker lockdown | Before any script loads, the Worker's global object keeps only an allow-list of language globals; everything else, on the object and on its prototype chain, is removed or replaced by a stub that names the reason (`Date`, `Math.random`, `Intl`, `fetch`, `postMessage`, timers ...). The language, the scope's classes and the global object itself are frozen, and so are the objects no global names but a script can reach through the objects it is given: the prototypes of array, map, set, string, `matchAll`, generator and iterator-helper iterators (the host loops with them, so a replaced `next` would let a script see what the host loops over), and the classes of entities, component accessors and errors the host makes (a replaced `Symbol.hasInstance` would change what the host's own `instanceof` decides). If anything cannot be removed or frozen the Worker refuses to run scripts (fails closed). | `scripting/src/lockdown.ts` (`freezeAlso` from `worker.ts`) | Unit tests (a `vm` context), the Chrome probes ("ways out of the sandbox and into the environment are blocked", "global object has only allowed names, frozen", "tampering with the language, the iterators and the host's classes is blocked", "the host still works after tampering") |
 | 7 | Validated messages | Four boundaries (page to Worker, Worker to page, shell to runtime page, runtime page to shell). The receiver checks each message against a schema (types, ranges, sizes, no extra keys, no inherited properties), drops or rejects what fails, and cuts off a sender that sends too many bad or unrequested messages. | `scripting/src/messages.ts`, `worker-port.ts`, `demo/src/{run,play}.ts` | Unit tests incl. 5,000 random garbage values; Chrome: forged, flooding, oversized and extra-key messages; a flooding or malformed frame is removed |
 | 8 | Limits and watchdog | See the table below. | Core, script host, Worker port | Rows per limit below |
-| 9 | Process isolation and heartbeat | A frame that crashes or hangs is only its own process; the shell reports silence after 5 s and replaces the frame on Restart or when another game is chosen. | `demo/src/play.ts` | "a runtime page that stops answering is reported ...", "Restart then replaces the frozen frame", "adv-oom ..." |
+| 9 | Process isolation and heartbeat | A frame that crashes or hangs is only its own process; the shell reports silence after 5 s (20 s while a frame or a game is still loading) and replaces the frame on Restart or when another game is chosen. | `demo/src/play.ts` | "a runtime page that stops answering is reported ...", "Restart then replaces the frozen frame", "adv-oom ..." |
 
 ## Limits
 
@@ -57,13 +57,14 @@ to the shipped build").
 | Spawns in one step | 1,000 | Core | same | spawn bomb |
 | Game variables | 64, names up to 32 characters, text up to 128, lists up to 16 numbers | Core | `api` diagnostic | variable bomb |
 | Unrequested messages from the Worker | 600 a second; 3 stray answers | Page | Worker terminated | forged flood, forged unrequested frames |
-| Log lines | 200 a second, 500 characters each, 100 a frame; the runtime page forwards at most 100 per batch, 10 batches a second | Script host, page | extra lines are dropped and counted | log flood |
+| Log lines | 200 a second, 500 characters each, 100 a frame (script host); the same 200 a second for log messages the Worker sends on its own (page); the page forwards at most 100 lines per batch, 10 batches a second | Script host, page | extra lines are dropped and counted | log flood |
 | One message | text up to 64 KiB; packet up to 8 MiB; WASM up to 16 MiB; project up to 4 MiB | Validators | message rejected, Worker terminated | oversized forged message |
 | Steps one frame request may ask for | 16 | Validators | rejected | message tests |
 | Invalid messages from the runtime page to the shell | 20 | Shell | frame removed | "keeps sending malformed messages" |
-| Messages from the runtime page to the shell | 600 a second | Shell | frame removed | "floods the shell with well-formed messages" |
-| WebAssembly memory | 128 MiB | Linker flag (`--max-memory`) | allocation fails inside the core | Phase 2 build checks |
+| Messages from the runtime page to the shell | 600 a second; the shell draws at most 10 times a second; game status text up to 4,096 characters; a dump only when the shell asked | Shell, runtime page | frame removed (rate); text cut or message dropped | "floods the shell with well-formed messages", message tests |
+| WebAssembly memory | 128 MiB (2,048 pages) | Linker flag (`--max-memory`), checked by `pnpm build:wasm`, which reads the module's memory section and fails unless it is one 32-bit memory with that maximum | allocation fails inside the core | `tools/src/wasm-memory.test.ts` and the build itself |
 | Script size | 256 KiB each, 1 MiB per project, 256 scripts | Compiler and loader | compile error | compiler tests |
+| Entity handles a script holds | Dead entities are dropped from the host's handle cache when it reaches 1,024 (then twice what is left) | Script host | none (memory stays bounded for games that spawn and destroy all day) | `tools/src/scripts-host.test.ts` (18,000 spawns, under 2,048 cached) |
 
 ## What is not enforced
 
@@ -110,7 +111,54 @@ These are the honest gaps. None is hidden by a passing test.
    with real GPUs.
 9. **Cookies are scoped by host, not port.** The development origins differ in
    host (`127.0.0.1` against `localhost`), which is why they do not share
-   cookies. Do not put them on two ports of the same host.
+   cookies. The shell page refuses to run when the runtime is on its own host.
+   It does not know the public suffix list, so it cannot tell that two
+   subdomains of one registrable domain are the same site: that rule is a
+   deployment requirement (below).
+10. **Promises and `import()` are not removed from the Worker.** The Worker's
+    own code needs promises, and its policy allows `import()` of any file under
+    `/game/`. The compiler refuses `Promise`, `async` functions and `import()`,
+    but that is advice for authors; a hand-compiled script can still (a) import
+    any compiled script that the runtime origin serves, including other games'
+    (public files, loaded into its own Worker, with no more rights than it
+    has), and (b) leave a promise reaction that runs after the whole frame's
+    steps, and a frame has 0 to 5 steps depending on the wall clock, so a game
+    that depends on such a reaction is not deterministic. The API refuses calls
+    outside a callback, so a reaction cannot change the world, only the script's
+    own variables. Replays and the adversarial suite do not depend on this; a
+    determinism-sensitive game must not use promises.
+11. **The call counter does not bound CPU.** The core counts calls, not what they
+    cost: one `teleport` or `destroy` re-sorts the entity's descendants, so
+    20,000 calls can take longer than 20,000 reads. The 1.5 s watchdog is what
+    bounds a step, and it ends the whole Worker.
+12. **The test hooks ship.** `?hooks=1` and `?test=1` install
+    `window.retro32Play` (open, replay, capture, state) in the runtime page. A
+    script cannot reach that window, and the shell cannot across origins, but
+    anyone who opens the runtime URL in their own browser can call it. It acts
+    only on the games that origin serves and gives access to nothing else; it
+    comes out of release builds in Phase 8.
+13. **All games share one runtime origin.** A script of one game could load the
+    compiled scripts of another from the same origin, and a no-lockdown Worker
+    could reach `BroadcastChannel` and `caches` of it. An origin per game (or per
+    project) would remove that; it is in the backlog and not needed while the
+    origin holds only public build output.
+14. **Scripts run unsandboxed in Node.** `pnpm replay:wasm`, the tests and the
+    compiler load a project's compiled scripts into the Node process, without
+    the lockdown or a policy. They are for projects the person trusts. The
+    headless runner of Phase 4 must run scripts in a sandbox (a `worker_threads`
+    Worker with the same lockdown, or a browser) before it is offered for
+    projects from elsewhere.
+15. **Two allowances in the shell page.** Its policy has `style-src
+    'unsafe-inline'` (the page's own inline styles; no script is inline), and
+    the Permissions-Policy is a deny-list, so a feature that browsers add later
+    stays allowed until it is named. Neither affects the Worker, whose policy
+    and lockdown do not depend on them.
+16. **A hostile frame still costs the shell some work.** Up to 600 messages a
+    second are checked (each bounded in size), drawn at most ten times a second
+    and counted; beyond that the frame is removed. The runtime page buffers a
+    file it fetched (project, source map, core) before it checks the size, so a
+    game folder with an enormous file would cost memory once per load; those
+    files are the project's own build output, not something a script writes.
 
 ## Requirements for a deployed runtime origin
 
@@ -118,12 +166,16 @@ If the play page is ever served from the internet (export, Phase 7) or the
 editor hosts previews (Phase 5):
 
 - The runtime origin is a **different registrable domain** from the editor, not
-  a subdomain of it, so cookies of the editor domain are not sent to it.
+  a subdomain of it, so cookies of the editor domain are not sent to it and
+  the two are not the same site (the shell only checks that the hosts differ).
 - It serves **nothing of value**: no cookies, no storage, no credentials, no
   user data, and no endpoint that changes state. The servers here answer only
-  `GET` and `HEAD`, refuse paths outside their folder (403) and bad encodings
-  (400), and send `nosniff`, `no-referrer`, `no-store` and
-  `Cross-Origin-Resource-Policy: same-origin`.
+  `GET` and `HEAD`, refuse paths outside their folder (403), bad encodings, encoded
+  slashes and backslashes, `.`/`..` and empty path segments (400), and send `nosniff`,
+  `no-referrer`, `no-store` and `Cross-Origin-Resource-Policy: same-origin`. **A
+  production server must do the same**: the Worker's policy is chosen by path and
+  matches `/game/` on the URL as written, so any server that lets
+  `/game/..%2fworker.js` reach another file brings the hole back.
 - The three Content Security Policies and the Permissions-Policy in
   `tools/src/site.ts` are sent as they are (the suite checks them header by
   header), with `frame-ancestors` and `frame-src` set to the real origins.
@@ -142,9 +194,9 @@ request it gets, and drives headless Chrome through the real shell page.
 
 | Group | What it covers |
 |---|---|
-| Hostile scripts | Endless loop; promise loop that starves the Worker; hang while loading and in `onStart`; stack overflow; 100,000 engine calls; spawn flood; variable flood; log flood; an allocation loop (50 arrays of a million numbers on every step); 41 probes (40 must be blocked and one legitimate import must still work) for the network, storage, timers, `eval`, `Function`, async functions, `importScripts`, imports of other origins, `data:` and `blob:` URLs, `WebAssembly`, nested Workers, the page and the global object; tampering with `Object`, `Array`, `Function` and the stubs; `close()`; forged messages (garbage, unrequested frames, floods, a 10 MB log, extra keys) |
+| Hostile scripts | Endless loop; promise loop that starves the Worker; hang while loading and in `onStart`; stack overflow; 100,000 engine calls; spawn flood; variable flood; log flood; an allocation loop (50 arrays of a million numbers on every step); 43 probes (42 must be blocked and one legitimate import must still work) for the network, storage, timers, `eval`, `Function`, async functions, `importScripts`, imports of other origins, `data:` and `blob:` URLs, imports that use an encoded slash to name the Worker file or the page's script under `/game/`, `WebAssembly`, nested Workers, the page and the global object; 27 attempts to tamper with `Object`, `Array`, `Function`, `Promise`, the iterators the host loops with, the stubs, and the classes of entities, accessors and errors; `close()`; forged messages (garbage, unrequested frames, floods, a 10 MB log, extra keys) |
 | Hostile page | What a runtime page that is itself hostile can reach (the shell's document, storage, cookies, window, popups, modal dialogs); what the shell does with its messages (text only, malformed dropped, floods removed); framing from a third origin |
-| Headers | The three CSPs, the Permissions-Policy, nosniff, referrer policy, no-store, cross-origin resource policy, method and path rules, origin config |
+| Headers | The three CSPs, the Permissions-Policy, nosniff, referrer policy, no-store, cross-origin resource policy, method and path rules (including seven spellings of a second name for the Worker file), origin config |
 | Hot reload | A new version replaces the old; a script that cannot load changes nothing; one that fails when it runs stops the game with a position; fixing it recovers; a hanging new script ends the Worker |
 | Dead frames | A frame frozen by a debugger pause; a frame killed by a memory bomb; Restart or choosing a game replaces it |
 
