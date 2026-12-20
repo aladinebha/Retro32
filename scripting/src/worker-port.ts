@@ -19,9 +19,9 @@ import { type FromWorker, fromWorker, type LogEntry, RateLimit, type ScriptBundl
 export interface WorkerLike {
   postMessage(message: unknown, transfer?: Transferable[]): void;
   terminate(): void;
-  onmessage: ((event: { data: unknown }) => void) | null;
-  onerror: ((event: { message?: string; preventDefault?: () => void }) => void) | null;
-  onmessageerror: ((event: unknown) => void) | null;
+  onmessage: ((event: MessageEvent) => void) | null;
+  onerror: ((event: ErrorEvent) => void) | null;
+  onmessageerror: ((event: MessageEvent) => void) | null;
 }
 
 export interface WorkerPortOptions {
@@ -98,7 +98,7 @@ export class WorkerPort implements SimulationPort {
     this.worker = opts.spawn();
     this.worker.onmessage = (ev) => this.receive(ev.data);
     this.worker.onerror = (ev) => {
-      ev.preventDefault?.();
+      ev.preventDefault();
       this.terminate({ kind: 'worker', message: `the script Worker failed${ev.message ? `: ${ev.message}` : ''}` });
     };
     this.worker.onmessageerror = () => this.terminate({ kind: 'worker', message: 'the script Worker sent a message that could not be read' });
@@ -197,37 +197,50 @@ export class WorkerPort implements SimulationPort {
 
   private receive(data: unknown): void {
     if (this.terminated) return;
-    if (!this.limiter.allow()) {
-      this.terminate({ kind: 'limit', message: `the script Worker sent more than ${LIMITS.messagesPerSecond} messages in a second; it was ended` });
-      return;
-    }
     const parsed = tryParse(fromWorker, data);
     if (!parsed.ok) {
       this.terminate({ kind: 'worker', message: `the script Worker sent an invalid message and was ended (${parsed.error})` });
       return;
     }
     const m = parsed.value;
+    // Answers to the page's own requests are paced by the page; only what nobody asked for is counted against the Worker.
     switch (m.type) {
       case 'log':
+        if (this.flooding()) return;
         this.acceptLogs(m.logs, m.droppedLogs);
         return;
       case 'error': {
-        this.failure = m.diagnostic;
+        // A reload that could not load the new scripts changes nothing: the game keeps running with the old ones.
+        const harmless = m.diagnostic.kind === 'load' && this.pending.get(m.seq)?.type === 'reload';
+        if (!harmless) this.failure = m.diagnostic;
         const waiting = m.seq === 0 && !this.pending.has(0) ? [...this.pending.keys()] : [m.seq];
         let delivered = false;
         for (const key of waiting) delivered = this.settle(key, m) || delivered;
-        if (!delivered) this.opts.onFailure?.(m.diagnostic, false);
+        if (!delivered) {
+          if (this.flooding()) return;
+          this.opts.onFailure?.(m.diagnostic, false);
+        }
         return;
       }
       case 'ready':
-        if (!this.settle(0, m)) this.strayMessage('ready');
+        if (!this.settle(0, m) && !this.flooding()) this.strayMessage('ready');
         return;
       case 'frame':
       case 'answer':
       case 'reloaded':
-        if (!this.settle(m.seq, m)) this.strayMessage(m.type);
+        if (!this.settle(m.seq, m) && !this.flooding()) this.strayMessage(m.type);
         return;
     }
+  }
+
+  /** Counts one unrequested message; true (and the Worker is ended) when there were too many in the last second. */
+  private flooding(): boolean {
+    if (this.limiter.allow()) return false;
+    this.terminate({
+      kind: 'limit',
+      message: `the script Worker sent more than ${LIMITS.messagesPerSecond} messages in a second that nobody asked for; it was ended`,
+    });
+    return true;
   }
 
   /** Delivers a message to the request it answers; false if nothing was waiting for it. */

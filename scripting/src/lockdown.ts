@@ -178,8 +178,18 @@ export interface LockdownReport {
   stubbed: string[];
   /** Objects frozen. */
   frozen: number;
+  /** Constants the platform defines that cannot be removed: plain numbers and strings, which give a script nothing to call or reach. */
+  inert: string[];
   /** Things that could not be removed or frozen. Must be empty. */
   failures: string[];
+}
+
+/** A property that is only a primitive value, such as the legacy `TEMPORARY` and `PERSISTENT` constants browsers define on the Worker scope. */
+function isInert(o: object, key: string): boolean {
+  const d = Object.getOwnPropertyDescriptor(o, key);
+  if (!d || !('value' in d) || d.writable === true) return false;
+  const t = typeof d.value;
+  return t === 'number' || t === 'string' || t === 'boolean' || d.value === undefined || d.value === null;
 }
 
 /** Every stub made, so freezing the language leaves them alone: they refuse every operation, including being frozen. */
@@ -244,7 +254,7 @@ function freezeDeep(root: unknown, seen: Set<object>, report: LockdownReport, sk
 }
 
 export function lockdown(g: Record<string, unknown>, opts: LockdownOptions): LockdownReport {
-  const report: LockdownReport = { removed: [], stubbed: [], frozen: 0, failures: [] };
+  const report: LockdownReport = { removed: [], stubbed: [], frozen: 0, inert: [], failures: [] };
   const keepDenied = new Set(Object.keys(DENIED));
 
   // 1. The prototype chain of the global object (the Worker scope classes): remove everything.
@@ -257,7 +267,8 @@ export function lockdown(g: Record<string, unknown>, opts: LockdownOptions): Loc
         if (!Reflect.deleteProperty(proto, key)) throw new Error('not deletable');
         report.removed.push(`<scope prototype>.${key}`);
       } catch {
-        report.failures.push(`could not remove <scope prototype>.${key}`);
+        if (isInert(proto, key)) report.inert.push(`<scope prototype>.${key}`);
+        else report.failures.push(`could not remove <scope prototype>.${key}`);
       }
     }
   }
@@ -331,6 +342,7 @@ export function audit(g: Record<string, unknown>, exposed: readonly string[] = [
     for (const key of Reflect.ownKeys(o)) {
       if (typeof key === 'symbol') continue;
       if (o !== g && key === 'constructor') continue;
+      if (o !== g && isInert(o, key)) continue;
       if (!ALLOWED.has(key) && !(key in DENIED) && !exposed.includes(key)) bad.push(key);
     }
   }

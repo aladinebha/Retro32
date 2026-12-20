@@ -207,6 +207,8 @@ export const runtimeStats = shape({
   tick: int(0, 0xffff_ffff),
   hash: text(16),
   paused: bool,
+  /** True once the scripts were hot-reloaded: the run can no longer be replayed from its inputs. */
+  tainted: bool,
   fps: float(0, 100_000),
   droppedMs: float(0, 1e12),
   steps: int(0, 1000),
@@ -217,6 +219,8 @@ export const runtimeStats = shape({
   passes: int(0, 1e6),
   sprites: int(0, 1e9),
   draws3d: int(0, 1e9),
+  speed: float(0, 100),
+  canvas: text(32),
   status: text(),
 });
 
@@ -232,16 +236,22 @@ export const toRuntime = union({
 export type ToRuntime = ReturnType<typeof toRuntime>;
 
 export const fromRuntime = union({
-  ready: shape({
-    type: literal('ready'),
+  /** The page is up and has chosen a renderer backend. */
+  ready: shape({ type: literal('ready'), backend: text(64), diagnostics: text(8000) }),
+  /** A game is loaded and its Worker answered. */
+  loaded: shape({
+    type: literal('loaded'),
+    game: text(64),
+    name: text(200),
+    scripts: int(0, LIMITS.scripts),
+    controls: text(1000),
     abi: int(0, 1000),
-    backend: text(64),
-    diagnostics: text(8000),
+    packetVersion: text(16),
   }),
-  loaded: shape({ type: literal('loaded'), game: text(64), name: text(200), scripts: int(0, LIMITS.scripts), controls: text(1000) }),
   stats: shape({ type: literal('stats'), stats: runtimeStats }),
   logs: shape({ type: literal('logs'), logs: list(logEntry, LIMITS.logLinesPerFrame), droppedLogs: int(0, 0x7fff_ffff) }),
-  error: shape({ type: literal('error'), diagnostic }),
+  /** `terminated`: the Worker was ended, so only a restart helps; otherwise a reload of the scripts may. */
+  error: shape({ type: literal('error'), diagnostic, terminated: bool }),
   paused: shape({ type: literal('paused'), paused: bool }),
   dump: shape({ type: literal('dump'), text: text(200_000) }),
   reloaded: shape({ type: literal('reloaded'), scripts: int(0, LIMITS.scripts), ok: bool, message: text(2000) }),

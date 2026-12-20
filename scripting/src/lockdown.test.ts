@@ -14,7 +14,8 @@ import { buildSync } from 'esbuild';
 
 const here = new URL('./lockdown.ts', import.meta.url).pathname;
 
-function locked(): vm.Context {
+/** A fresh context with the lockdown code loaded as `__ld`, not yet applied. */
+function fresh(): vm.Context {
   const dir = mkdtempSync(join(tmpdir(), 'retro32-lockdown-'));
   try {
     const entry = join(dir, 'entry.ts');
@@ -24,16 +25,21 @@ function locked(): vm.Context {
         ?.text ?? '';
     const ctx = vm.createContext({});
     vm.runInContext(code, ctx);
-    vm.runInContext(
-      `const __tools = __ld;
-       const __audit = __tools.audit;
-       const __report = __tools.lockdown(globalThis, { console: Object.freeze({ log(...a) { return a.length; } }), expose: { __r32: Object.freeze({ answer: 42 }) } });`,
-      ctx,
-    );
     return ctx;
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+function locked(): vm.Context {
+  const ctx = fresh();
+  vm.runInContext(
+    `const __tools = __ld;
+     const __audit = __tools.audit;
+     const __report = __tools.lockdown(globalThis, { console: Object.freeze({ log(...a) { return a.length; } }), expose: { __r32: Object.freeze({ answer: 42 }) } });`,
+    ctx,
+  );
+  return ctx;
 }
 
 /** Copies a value out of the vm context, whose arrays and objects are not this realm's. */
@@ -56,6 +62,48 @@ test('the lockdown completed: nothing was left that could not be removed or froz
   assert.deepEqual(plain(vm.runInContext('__report.failures', ctx)), ['could not freeze the global object']);
   assert.deepEqual(plain(vm.runInContext("__audit(globalThis, ['__r32'])", ctx)), []);
   assert.ok((vm.runInContext('__report.frozen', ctx) as number) > 100, 'the language was frozen');
+});
+
+/** A stand-in for a Worker's global scope: an object whose prototype chain holds what a browser puts there. */
+function scopeLike(extra: string): string {
+  return `(() => {
+    const proto = Object.create(Object.prototype);
+    Object.defineProperty(proto, 'postMessage', { value() {}, writable: true, configurable: true });
+    ${extra}
+    const scope = Object.create(proto);
+    for (const k of ['Object', 'Function', 'Array', 'Number', 'String', 'Boolean', 'Symbol', 'Promise', 'Error', 'JSON', 'Math', 'Map', 'Set', 'Reflect', 'Proxy', 'console'])
+      scope[k] = globalThis[k];
+    scope.fetch = () => 'network';
+    return __ld.lockdown(scope, { console: Object.freeze({ log() {} }) });
+  })()`;
+}
+
+test('platform constants that cannot be removed are accepted when they are plain numbers, and nothing else is', () => {
+  const constants = fresh();
+  const ok = plain(
+    vm.runInContext(
+      scopeLike(`
+        Object.defineProperty(proto, 'TEMPORARY', { value: 0, enumerable: true });
+        Object.defineProperty(proto, 'PERSISTENT', { value: 1, enumerable: true });`),
+      constants,
+    ),
+  ) as { failures: string[]; inert: string[]; removed: string[]; stubbed: string[] };
+  assert.deepEqual(ok.failures, []);
+  assert.deepEqual(ok.inert.sort(), ['<scope prototype>.PERSISTENT', '<scope prototype>.TEMPORARY']);
+  assert.ok(ok.removed.includes('<scope prototype>.postMessage'), 'what the prototype chain holds is removed');
+  assert.ok(ok.stubbed.includes('fetch') && ok.stubbed.includes('postMessage'), 'known names are replaced by stubs that explain themselves');
+
+  const capability = fresh();
+  const bad = plain(vm.runInContext(scopeLike(`Object.defineProperty(proto, 'evil', { value() { return 'channel'; }, enumerable: true });`), capability)) as {
+    failures: string[];
+  };
+  assert.deepEqual(bad.failures, ['could not remove <scope prototype>.evil'], 'a function that cannot be removed is a failure');
+
+  const writable = fresh();
+  const w = plain(vm.runInContext(scopeLike(`Object.defineProperty(proto, 'slot', { value: 1, writable: true, enumerable: true });`), writable)) as {
+    failures: string[];
+  };
+  assert.deepEqual(w.failures, ['could not remove <scope prototype>.slot'], 'a writable slot could carry a value out, so it is not inert');
 });
 
 test('the clock, unseeded randomness and locale-dependent results are gone', () => {

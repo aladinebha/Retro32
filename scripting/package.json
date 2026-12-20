@@ -7,6 +7,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./messages": "./src/messages.ts",
+    "./worker-port": "./src/worker-port.ts",
+    "./limits": "./src/limits.ts",
     "./lockdown": "./src/lockdown.ts"
   },
   "dependencies": {

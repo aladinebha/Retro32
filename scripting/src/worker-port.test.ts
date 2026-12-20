@@ -97,7 +97,15 @@ test('an invalid message ends the Worker and says why', async () => {
   assert.equal(worker.terminated, 1, 'and ignores anything the Worker still says');
 });
 
-test('a Worker that sends too many messages is ended', async () => {
+test('a Worker that sends too many unrequested messages is ended, but answering many requests is fine', async () => {
+  const busy = await open();
+  for (let i = 0; i < 2000; i++) {
+    const p = busy.port.advance([idle], undefined);
+    busy.worker.say(frameAnswer((busy.worker.last() as { seq: number }).seq));
+    await p;
+  }
+  assert.equal(busy.port.terminated, undefined, '2000 answered requests are not a flood');
+  busy.port.dispose();
   let now = 0;
   const { worker, port } = await open({ now: () => now });
   for (let i = 0; i < 700 && !port.terminated; i++) {
@@ -105,7 +113,7 @@ test('a Worker that sends too many messages is ended', async () => {
     now += 0.5;
   }
   assert.equal(port.terminated?.kind, 'limit');
-  assert.match(port.terminated?.message ?? '', /more than 600 messages in a second/);
+  assert.match(port.terminated?.message ?? '', /more than 600 messages in a second that nobody asked for/);
   assert.equal(worker.terminated, 1);
 });
 
@@ -159,6 +167,24 @@ test('a script error rejects its request and stops the game, but not the Worker;
   port.dispose();
 });
 
+test('a reload that cannot load the new scripts leaves a running game running; one that stops the game does not', async () => {
+  const { worker, port } = await open();
+  const failureOf = () => port.failure;
+  const r1 = port.reload([]);
+  const seq1 = (worker.last() as { seq: number }).seq;
+  worker.say({ type: 'error', seq: seq1, diagnostic: { kind: 'load', message: 'script "a" failed to load' } });
+  await assert.rejects(r1, /failed to load/);
+  assert.equal(failureOf(), undefined, 'the old scripts are still running');
+  const q = port.advance([idle], 0);
+  worker.say(frameAnswer((worker.last() as { seq: number }).seq));
+  await q;
+  const r2 = port.reload([]);
+  worker.say({ type: 'error', seq: (worker.last() as { seq: number }).seq, diagnostic: { kind: 'script', message: 'onStart threw' } });
+  await assert.rejects(r2, /onStart threw/);
+  assert.equal(failureOf()?.message, 'onStart threw', 'a script that fails to start stops the game');
+  port.dispose();
+});
+
 test('an error nobody was waiting for is reported to the page', async () => {
   const { worker, failures } = await open();
   worker.say({ type: 'error', seq: 0, diagnostic: { kind: 'script', message: 'late' } });
@@ -190,7 +216,7 @@ test('log lines are rate limited, and what is dropped is counted', async () => {
 
 test('an error event from the Worker ends it; closing the port ends it quietly', async () => {
   const a = await open();
-  a.worker.onerror?.({ message: 'script load failed' });
+  a.worker.onerror?.({ message: 'script load failed', preventDefault() {} });
   assert.match(a.port.terminated?.message ?? '', /the script Worker failed: script load failed/);
   const b = await open();
   b.port.dispose();
