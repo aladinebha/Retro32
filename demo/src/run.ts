@@ -190,7 +190,7 @@ async function publishStats(): Promise<void> {
         draws3d: st?.draws3d ?? 0,
         speed,
         canvas: `${canvas.width}x${canvas.height}`,
-        status: status.slice(0, LIMITS.textChars),
+        status: status.slice(0, LIMITS.statusChars),
       },
     });
   } catch {
@@ -256,7 +256,10 @@ async function openSession(id: string): Promise<Session> {
     scripts,
     spawn: () => new Worker(new URL('./worker.js', import.meta.url), { type: 'module', name: `retro32:${id}` }),
     onLog,
-    onFailure: (d, terminated) => reportFailure(created, d, terminated),
+    // Until the session exists, a failure also rejects `create()` below, and the caller reports it once.
+    onFailure: (d, terminated) => {
+      if (created) reportFailure(created, d, terminated);
+    },
   });
   renderer.resetSession();
   bindAssets(renderer, project.assets ?? []);
@@ -275,6 +278,8 @@ async function openSession(id: string): Promise<Session> {
   pausedEl.style.display = 'none';
   const s: Session = { id, project, port, host, mapper, detachTouch: undefined, version: 1, tainted: false, reported: false };
   created = s;
+  // One session at a time: close one that another path (a test hook, say) opened while this game was loading.
+  if (session) closeSession();
   session = s;
   resizeCanvas();
   send({
@@ -336,18 +341,26 @@ let commandQueue: Promise<void> = Promise.resolve();
 /** The game the shell asked for last, so Restart reopens that one even while it is still loading or failed to load. */
 let wantedGame: string | undefined;
 
+/** Runs `task` after the ones scheduled before it, and returns its result; `undefined` when too many are waiting. */
+function schedule<T>(task: () => Promise<T>): Promise<T> | undefined {
+  if (pendingCommands >= MAX_PENDING_COMMANDS) return undefined;
+  pendingCommands++;
+  const result = commandQueue.then(task);
+  const done = (): void => {
+    pendingCommands--;
+  };
+  commandQueue = result.then(done, done);
+  return result;
+}
+
 function enqueue(m: ToRuntime): void {
-  if (pendingCommands >= MAX_PENDING_COMMANDS) {
+  const result = schedule(() => onCommand(m));
+  if (!result) {
     console.debug(`retro32: dropped a "${m.type}" command, ${pendingCommands} commands are waiting`);
     return;
   }
-  pendingCommands++;
-  commandQueue = commandQueue
-    .then(() => onCommand(m))
-    .catch((e: unknown) => reportFailure(session, diagnosticOf(e), session?.port.terminated !== undefined))
-    .finally(() => {
-      pendingCommands--;
-    });
+  // With no session left (a game that failed to load), nothing runs any more: only a restart helps.
+  result.catch((e: unknown) => reportFailure(session, diagnosticOf(e), session === undefined || session.port.terminated !== undefined));
 }
 
 async function onCommand(m: ToRuntime): Promise<void> {
@@ -538,7 +551,8 @@ async function main(): Promise<void> {
   const game = params.get('game');
   if (game && !testMode) {
     wantedGame = game;
-    await openSession(game);
+    // Through the same queue as the shell's commands, which may already be arriving: one load at a time.
+    await schedule(() => openSession(game));
   }
   (window as unknown as Record<string, unknown>).retro32Ready = true;
 }

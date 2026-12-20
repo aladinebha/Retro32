@@ -50,11 +50,22 @@ let dropped = 0;
 const limiter = new RateLimit(LIMITS.messagesPerSecond, () => performance.now());
 /** A running game reports statistics several times a second; silence for this long means the frame hung or crashed. */
 const HEARTBEAT_MS = 5000;
+/** The first message of a new frame, and the answer to a load, wait for the core and the scripts to load: they get longer. */
+const LOAD_MS = 20_000;
+let silenceLimit = LOAD_MS;
 let lastHeard = performance.now();
-/** True while a game is expected to keep reporting (loaded, not stopped by an error). */
+/** True while the frame is expected to keep talking (mounted, loading or running; not stopped by an error). */
 let expectReports = false;
 /** The frame stopped reporting; Restart then replaces the frame instead of messaging it. */
 let silent = false;
+/** Set while a dump is outstanding: the frame sends one only when asked, and an unasked one is dropped. */
+let dumpRequested = false;
+/** The diagnostics are drawn at most this often, however many messages arrive. */
+const DRAW_MS = 100;
+let lastDraw = 0;
+let drawTimer: ReturnType<typeof setTimeout> | undefined;
+/** Characters of an error text kept in a note (what a refused message names can be long: a key name may be as long as the message). */
+const NOTE_CHARS = 200;
 
 function describe(d: Diagnostic): string {
   const where = d.file ? `${d.file}${d.line ? `:${d.line}${d.column ? `:${d.column}` : ''}` : ''}` : (d.script ?? '');
@@ -62,7 +73,23 @@ function describe(d: Diagnostic): string {
   return [head, d.message, ...(d.stack ? [d.stack] : [])].join('\n');
 }
 
+/** Shows the diagnostics, at most ten times a second: a frame that sends many messages costs this page one draw per tenth of a second. */
 function render(): void {
+  if (drawTimer !== undefined) return;
+  drawTimer = setTimeout(draw, Math.max(0, lastDraw + DRAW_MS - performance.now()));
+}
+
+/** Makes the next heartbeat check wait for the frame to load a game. */
+function awaitLoad(): void {
+  expectReports = true;
+  silent = false;
+  silenceLimit = LOAD_MS;
+  lastHeard = performance.now();
+}
+
+function draw(): void {
+  drawTimer = undefined;
+  lastDraw = performance.now();
   const s = view.stats;
   diagEl.textContent = [
     view.renderer,
@@ -100,6 +127,14 @@ function send(m: ToRuntime): void {
   frame?.contentWindow?.postMessage(m, runtimeOrigin);
 }
 
+/** Counts a message that was refused, and removes the frame when it keeps sending them. */
+function noteInvalid(what: string): void {
+  dropped++;
+  view.notes = [`dropped ${dropped} invalid message(s) from the runtime page (last: ${what.slice(0, NOTE_CHARS)})`];
+  render();
+  if (dropped > 20) cutOff('it sent too many invalid messages');
+}
+
 /** Removes the frame: the runtime page misbehaved and is not listened to any more. */
 function cutOff(reason: string): void {
   frame?.remove();
@@ -120,6 +155,7 @@ function onRuntime(m: FromRuntime): void {
       view.stats = undefined;
       controlsEl.textContent = m.controls;
       expectReports = true;
+      silenceLimit = HEARTBEAT_MS;
       showError(undefined);
       paused = false;
       pauseBtn.textContent = 'Pause';
@@ -142,6 +178,11 @@ function onRuntime(m: FromRuntime): void {
       pauseBtn.textContent = m.paused ? 'Resume' : 'Pause';
       break;
     case 'dump':
+      if (!dumpRequested) {
+        noteInvalid('an unrequested dump');
+        return;
+      }
+      dumpRequested = false;
       dumpEl.textContent = m.text;
       return;
     case 'reloaded':
@@ -182,6 +223,8 @@ function mountFrame(): void {
   el.addEventListener('load', () => el.focus());
   stage.append(el);
   frame = el;
+  // A frame that never says anything (it crashed while starting) is noticed too, after a longer time.
+  awaitLoad();
 }
 
 async function main(): Promise<void> {
@@ -189,8 +232,11 @@ async function main(): Promise<void> {
   const cfg = (await res.json()) as { runtimeOrigin?: unknown };
   if (typeof cfg.runtimeOrigin !== 'string') throw new Error('config.json names no runtime origin');
   runtimeOrigin = new URL(cfg.runtimeOrigin).origin;
-  // The sandbox only protects this page if the game is on another origin than the page.
-  if (runtimeOrigin === location.origin) throw new Error("the runtime origin must differ from this page's origin, so the game cannot reach it");
+  // The sandbox only protects this page if the game is on another site than the page. Another port or scheme on the
+  // same host is the same site (it shares a browser process and cookies with this page), so the hosts must differ.
+  if (new URL(runtimeOrigin).hostname === location.hostname) {
+    throw new Error("the runtime origin must be on another host than this page, so the game runs in another site and cannot reach this page's data");
+  }
 
   const initial = params.get('game') ?? 'coin-run';
   currentGame = GAME_ID.test(initial) ? initial : 'coin-run';
@@ -206,10 +252,7 @@ async function main(): Promise<void> {
     }
     const parsed = tryParse(fromRuntime, ev.data);
     if (!parsed.ok) {
-      dropped++;
-      view.notes = [`dropped ${dropped} invalid message(s) from the runtime page (last: ${parsed.error})`];
-      render();
-      if (dropped > 20) cutOff('it sent too many invalid messages');
+      noteInvalid(parsed.error);
       return;
     }
     onRuntime(parsed.value);
@@ -229,6 +272,7 @@ async function main(): Promise<void> {
       replaceSilentFrame();
       return;
     }
+    awaitLoad();
     send({ type: 'load', game: currentGame });
     refocus();
   });
@@ -249,6 +293,7 @@ async function main(): Promise<void> {
       replaceSilentFrame();
       return;
     }
+    awaitLoad();
     send({ type: 'restart' });
     refocus();
   });
@@ -256,14 +301,17 @@ async function main(): Promise<void> {
     send({ type: 'hotReload' });
     refocus();
   });
-  dumpBtn.addEventListener('click', () => send({ type: 'dump' }));
+  dumpBtn.addEventListener('click', () => {
+    dumpRequested = true;
+    send({ type: 'dump' });
+  });
   setInterval(() => {
     if (!frame || !expectReports || silent || document.visibilityState !== 'visible') return;
-    if (performance.now() - lastHeard < HEARTBEAT_MS) return;
+    if (performance.now() - lastHeard < silenceLimit) return;
     silent = true;
     expectReports = false;
     showError(
-      `The game frame has not reported for ${HEARTBEAT_MS / 1000} seconds: it may have crashed or hung (this page is not affected). Choose Restart to load it again.`,
+      `The game frame has not reported for ${silenceLimit / 1000} seconds: it may have crashed or hung (this page is not affected). Choose Restart to load it again.`,
     );
   }, 1000);
   addLogs([], 0);
