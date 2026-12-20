@@ -1,32 +1,18 @@
 /**
- * Sample games page: runs a project through the core (WebAssembly) and the
- * renderer with the runtime's fixed-step host. With `?test=1` the loop does
- * not start; automated tests drive the page through `window.retro32Play`.
+ * The shell page of the sample games: the part of the application that would
+ * hold the editor and the user's files. It never runs game code. The game
+ * lives in a sandboxed iframe on a different origin (the runtime origin; see
+ * `docs/security-model.md`), and this page and the frame talk through
+ * `postMessage` only, each side checking every message against a fixed shape
+ * and a rate limit. What the frame sends is shown as text, never as markup.
  */
-import { dumpPacket } from '@retro32/protocol';
-import { type BackendPreference, type FrameStats, Renderer } from '@retro32/renderer';
-import {
-  attachTouchControls,
-  bindAssets,
-  buttonActions,
-  describeKeys,
-  expandInputs,
-  type FrameInfo,
-  GameCore,
-  GameHost,
-  InputMapper,
-  LocalPort,
-  type ProjectFile,
-  parseProject,
-  type ReplayFile,
-  runReplay,
-} from '@retro32/runtime';
+import type { Diagnostic } from '@retro32/scripting';
+import { LIMITS } from '@retro32/scripting/limits';
+import { type FromRuntime, fromRuntime, type LogEntry, RateLimit, type ToRuntime, tryParse } from '@retro32/scripting/messages';
 
 const params = new URLSearchParams(location.search);
-const testMode = params.has('test');
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-const canvas = $<HTMLCanvasElement>('view');
 const stage = $<HTMLDivElement>('stage');
 const gameSel = $<HTMLSelectElement>('game');
 const backendSel = $<HTMLSelectElement>('backend');
@@ -34,242 +20,213 @@ const speedSel = $<HTMLSelectElement>('speed');
 const pauseBtn = $<HTMLButtonElement>('pause');
 const stepBtn = $<HTMLButtonElement>('step');
 const restartBtn = $<HTMLButtonElement>('restart');
+const reloadBtn = $<HTMLButtonElement>('reload');
 const dumpBtn = $<HTMLButtonElement>('dump');
-const pausedEl = $<HTMLDivElement>('paused');
 const controlsEl = $<HTMLDivElement>('controls');
 const diagEl = $<HTMLPreElement>('diag');
+const errorsEl = $<HTMLPreElement>('errors');
+const logsEl = $<HTMLPreElement>('logs');
+const logSummary = $<HTMLElement>('logsummary');
 const dumpEl = $<HTMLPreElement>('dumpout');
 
-function resizeCanvas(): void {
-  if (testMode) {
-    canvas.width = 640;
-    canvas.height = 480;
-    return;
-  }
-  const dpr = window.devicePixelRatio || 1;
-  const rect = canvas.getBoundingClientRect();
-  canvas.width = Math.max(1, Math.round(rect.width * dpr));
-  canvas.height = Math.max(1, Math.round(rect.height * dpr));
-}
+const GAME_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
+const MAX_LOG_LINES = 300;
 
-function toBase64(px: Uint8Array): string {
-  let bin = '';
-  for (let i = 0; i < px.length; i += 0x8000) bin += String.fromCharCode(...px.subarray(i, i + 0x8000));
-  return btoa(bin);
-}
-
-const stat = (a: number[]) => {
-  const s = [...a].sort((x, y) => x - y);
-  return {
-    mean: a.reduce((x, y) => x + y, 0) / Math.max(1, a.length),
-    p50: s[Math.floor(s.length * 0.5)] ?? 0,
-    p95: s[Math.floor(s.length * 0.95)] ?? 0,
-    max: s[s.length - 1] ?? 0,
-  };
+/** Parts of the diagnostics text, each from one kind of message. */
+const view = {
+  renderer: 'loading…',
+  core: '',
+  game: '',
+  stats: undefined as Extract<FromRuntime, { type: 'stats' }>['stats'] | undefined,
+  notes: [] as string[],
 };
+let runtimeOrigin = '';
+let frame: HTMLIFrameElement | undefined;
+let currentGame = 'coin-run';
+let paused = false;
+const logLines: string[] = [];
+let droppedLogs = 0;
+let dropped = 0;
+const limiter = new RateLimit(LIMITS.messagesPerSecond, () => performance.now());
+
+function describe(d: Diagnostic): string {
+  const where = d.file ? `${d.file}${d.line ? `:${d.line}${d.column ? `:${d.column}` : ''}` : ''}` : (d.script ?? '');
+  const head = `${d.kind} error${where ? ` at ${where}` : ''}${d.callback ? ` in ${d.callback}` : ''}${d.entity !== undefined ? ` (entity ${d.entity})` : ''}`;
+  return [head, d.message, ...(d.stack ? [d.stack] : [])].join('\n');
+}
+
+function render(): void {
+  const s = view.stats;
+  diagEl.textContent = [
+    view.renderer,
+    view.core,
+    view.game
+      ? `game: ${view.game}${s ? ` | tick ${s.tick} | hash ${s.hash} | ${s.paused ? 'paused' : `running ${s.speed}×`} | ${s.fps.toFixed(0)} fps (browser rAF, not a benchmark)` : ''}`
+      : 'no game loaded',
+    s?.tainted ? 'scripts were reloaded by hand in this run: it cannot be reproduced from its inputs (test and replay runs never do this)' : '',
+    s ? `last frame: ${s.steps} step(s) | dropped ${s.droppedMs.toFixed(0)} ms (overload cap) | canvas ${s.canvas}` : '',
+    s
+      ? `passes ${s.passes} | sprites ${s.sprites} | 3D draws ${s.draws3d} | packet ${s.packetBytes} B | cpu: steps ${s.stepMs.toFixed(2)} ms (scripts included), packet ${s.packetMs.toFixed(2)} ms, render ${s.renderMs.toFixed(2)} ms`
+      : '',
+    s ? `status: ${s.status}` : '',
+    ...view.notes,
+  ]
+    .filter((l) => l !== '')
+    .join('\n');
+}
+
+function showError(text: string | undefined): void {
+  errorsEl.hidden = text === undefined;
+  errorsEl.textContent = text ?? '';
+}
+
+function addLogs(logs: LogEntry[], extraDropped: number): void {
+  for (const l of logs) logLines.push(`${l.level === 'info' ? '' : `[${l.level}] `}${l.text}`);
+  if (logLines.length > MAX_LOG_LINES) logLines.splice(0, logLines.length - MAX_LOG_LINES);
+  droppedLogs += extraDropped;
+  logSummary.textContent = `Script log (${logLines.length} line(s)${droppedLogs > 0 ? `, ${droppedLogs} dropped` : ''})`;
+  logsEl.textContent = logLines.join('\n');
+  logsEl.scrollTop = logsEl.scrollHeight;
+}
+
+function send(m: ToRuntime): void {
+  frame?.contentWindow?.postMessage(m, runtimeOrigin);
+}
+
+/** Removes the frame: the runtime page misbehaved and is not listened to any more. */
+function cutOff(reason: string): void {
+  frame?.remove();
+  frame = undefined;
+  showError(`The runtime page was removed: ${reason}.`);
+}
+
+function onRuntime(m: FromRuntime): void {
+  switch (m.type) {
+    case 'ready':
+      view.renderer = m.diagnostics;
+      break;
+    case 'loaded':
+      view.game = `${m.name} (${m.game}), ${m.scripts} script(s)`;
+      view.core = `core ABI ${m.abi}, packet v${m.packetVersion}`;
+      view.stats = undefined;
+      controlsEl.textContent = m.controls;
+      showError(undefined);
+      paused = false;
+      pauseBtn.textContent = 'Pause';
+      reloadBtn.disabled = false;
+      break;
+    case 'stats':
+      view.stats = m.stats;
+      break;
+    case 'logs':
+      addLogs(m.logs, m.droppedLogs);
+      return;
+    case 'error':
+      showError(
+        `${describe(m.diagnostic)}\n${m.terminated ? '(the game was ended: choose Restart)' : '(the game is stopped: fix the script and choose Reload scripts, or choose Restart)'}`,
+      );
+      break;
+    case 'paused':
+      paused = m.paused;
+      pauseBtn.textContent = m.paused ? 'Resume' : 'Pause';
+      break;
+    case 'dump':
+      dumpEl.textContent = m.text;
+      return;
+    case 'reloaded':
+      view.notes = m.ok ? [`scripts reloaded (${m.scripts})`] : [`reload failed: ${m.message}`];
+      if (m.ok) showError(undefined);
+      break;
+  }
+  render();
+}
+
+function mountFrame(): void {
+  frame?.remove();
+  const el = document.createElement('iframe');
+  // Scripts and the origin the Worker needs; nothing else (no forms, popups, downloads, modals or top navigation).
+  el.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+  el.setAttribute('allow', 'gamepad');
+  el.setAttribute('referrerpolicy', 'no-referrer');
+  el.setAttribute('title', 'the running game');
+  const q = new URLSearchParams({ game: currentGame, backend: backendSel.value });
+  for (const k of ['touch', 'hooks']) if (params.has(k)) q.set(k, params.get(k) ?? '1');
+  el.src = `${runtimeOrigin}/run.html?${q}`;
+  el.addEventListener('load', () => el.focus());
+  stage.append(el);
+  frame = el;
+}
 
 async function main(): Promise<void> {
-  const backendPref = (params.get('backend') ?? 'auto') as BackendPreference;
-  backendSel.value = backendPref;
-  resizeCanvas();
-  const [core, renderer] = await Promise.all([
-    GameCore.fromUrl(new URL('./retro32_ffi.wasm', import.meta.url).href),
-    Renderer.create(canvas, { backend: backendPref, onWarning: (m) => console.warn(`retro32: ${m}`) }),
-  ]);
+  const res = await fetch('./config.json', { cache: 'no-store' });
+  const cfg = (await res.json()) as { runtimeOrigin?: unknown };
+  if (typeof cfg.runtimeOrigin !== 'string') throw new Error('config.json names no runtime origin');
+  runtimeOrigin = new URL(cfg.runtimeOrigin).origin;
+  // The sandbox only protects this page if the game is on another origin than the page.
+  if (runtimeOrigin === location.origin) throw new Error("the runtime origin must differ from this page's origin, so the game cannot reach it");
 
-  let project: ProjectFile | undefined;
-  let projectText = '';
-  let host: GameHost | undefined;
-  let mapper: InputMapper | undefined;
-  let detachTouch: (() => void) | undefined;
-  let last: FrameInfo | undefined;
-  let lastStats: FrameStats | undefined;
-  let frames = 0;
-  let fps = 0;
-  let fpsStart = performance.now();
-  let lastDiag = 0;
-  let failure: string | undefined;
+  const initial = params.get('game') ?? 'coin-run';
+  currentGame = GAME_ID.test(initial) ? initial : 'coin-run';
+  gameSel.value = [...gameSel.options].some((o) => o.value === currentGame) ? currentGame : 'coin-run';
+  const backend = params.get('backend') ?? 'auto';
+  backendSel.value = [...backendSel.options].some((o) => o.value === backend) ? backend : 'auto';
 
-  const updateDiag = () => {
-    const d = renderer.diagnostics;
-    const s = lastStats;
-    diagEl.textContent = [
-      `backend: ${d.backend} (requested ${d.requested})${d.fallbackReason ? ` | fallback: ${d.fallbackReason}` : ''}`,
-      ...d.notes,
-      `core ABI ${core.abiVersion}, packet v${core.packetVersion} | canvas ${canvas.width}x${canvas.height}`,
-      project
-        ? `game: ${project.name} (${project.id}) | tick ${core.tick} | hash ${core.hash()} | ${host?.paused ? 'paused' : `running ${host?.clock.timeScale ?? 1}×`} | ${fps.toFixed(0)} fps (browser rAF, not a benchmark)`
-        : 'no game loaded',
-      last ? `last frame: ${last.steps} step(s), alpha ${last.alpha.toFixed(2)} | dropped ${host?.clock.droppedMs.toFixed(0) ?? 0} ms (overload cap)` : '',
-      s
-        ? `passes ${s.passes} | sprites ${s.sprites} (${s.spriteBatches} batches, ${s.spritesCulled} culled) | 3D draws ${s.draws3d} | packet ${last?.packetBytes ?? 0} B | cpu: steps ${last?.stepMs.toFixed(2)} ms, packet ${last?.packetMs.toFixed(2)} ms, render ${s.cpuMs.toFixed(2)} ms`
-        : '',
-      project ? `status: ${JSON.stringify(core.status())}` : '',
-      ...(mapper?.bindings.warnings ?? []).map((w) => `input warning: ${w}`),
-      ...d.warnings.map((w) => `warning: ${w}`),
-      failure ? `error: ${failure}` : '',
-    ]
-      .filter((l) => l !== '')
-      .join('\n');
-  };
-
-  const onFrame = (info: FrameInfo) => {
-    last = info;
-    if (info.stats) lastStats = info.stats;
-    frames++;
-    const now = performance.now();
-    if (now - fpsStart > 500) {
-      fps = (frames * 1000) / (now - fpsStart);
-      frames = 0;
-      fpsStart = now;
+  window.addEventListener('message', (ev: MessageEvent) => {
+    if (!frame || ev.source !== frame.contentWindow || ev.origin !== runtimeOrigin) return;
+    if (!limiter.allow()) {
+      cutOff(`it sent more than ${LIMITS.messagesPerSecond} messages in a second`);
+      return;
     }
-    if (now - lastDiag > 250) {
-      lastDiag = now;
-      updateDiag();
+    const parsed = tryParse(fromRuntime, ev.data);
+    if (!parsed.ok) {
+      dropped++;
+      view.notes = [`dropped ${dropped} invalid message(s) from the runtime page (last: ${parsed.error})`];
+      render();
+      if (dropped > 20) cutOff('it sent too many invalid messages');
+      return;
     }
-  };
-
-  const onPauseChange = (paused: boolean) => {
-    pauseBtn.textContent = paused ? 'Resume' : 'Pause';
-    pausedEl.style.display = paused ? 'block' : 'none';
-    updateDiag();
-  };
-
-  /** Loads project text into the core and the renderer; starts the loop unless in test mode. */
-  const start = (text: string) => {
-    host?.stop();
-    detachTouch?.();
-    detachTouch = undefined;
-    failure = undefined;
-    const p = parseProject(text);
-    core.load(text);
-    renderer.resetSession();
-    bindAssets(renderer, p.assets);
-    project = p;
-    projectText = text;
-    mapper = new InputMapper(p.settings.input);
-    host = new GameHost(new LocalPort(core), renderer, mapper, {
-      onFrame,
-      onPauseChange,
-      onError: (e) => {
-        failure = e.message;
-        console.error(e);
-        updateDiag();
-      },
-    });
-    host.clock.timeScale = Number(speedSel.value);
-    const pauseKeys = mapper.bindings.buttons.find((b) => b.name === 'pause');
-    pausedEl.textContent = pauseKeys && pauseKeys.keys.size > 0 ? `Paused (press ${[...pauseKeys.keys].join(' or ')} to resume)` : 'Paused';
-    onPauseChange(false);
-    controlsEl.textContent = `Controls: ${describeKeys(mapper.bindings)}. Gamepads use the standard mapping.`;
-    if (!testMode) {
-      if (params.get('touch') === '1' || matchMedia('(pointer: coarse)').matches) detachTouch = attachTouchControls(stage, mapper);
-      host.start();
-      canvas.focus();
-    }
-  };
-
-  const loadGame = async (id: string) => {
-    const res = await fetch(new URL(`./games/${id}.json`, import.meta.url));
-    if (!res.ok) throw new Error(`failed to fetch game ${id}: ${res.status}`);
-    start(await res.text());
-  };
+    onRuntime(parsed.value);
+  });
 
   // Buttons must not take keyboard focus from the game.
-  for (const b of [pauseBtn, stepBtn, restartBtn, dumpBtn]) b.addEventListener('mousedown', (e) => e.preventDefault());
+  for (const b of [pauseBtn, stepBtn, restartBtn, reloadBtn, dumpBtn]) b.addEventListener('mousedown', (e) => e.preventDefault());
+  const refocus = () => frame?.focus();
   gameSel.addEventListener('change', () => {
-    params.set('game', gameSel.value);
+    currentGame = gameSel.value;
+    params.set('game', currentGame);
     history.replaceState(null, '', `?${params}`);
-    loadGame(gameSel.value).catch((e: unknown) => {
-      failure = e instanceof Error ? e.message : String(e);
-      updateDiag();
-    });
+    logLines.length = 0;
+    addLogs([], 0);
+    showError(undefined);
+    send({ type: 'load', game: currentGame });
+    refocus();
   });
   backendSel.addEventListener('change', () => {
     params.set('backend', backendSel.value);
-    params.set('game', gameSel.value);
-    location.search = params.toString();
+    history.replaceState(null, '', `?${params}`);
+    mountFrame();
   });
   speedSel.addEventListener('change', () => {
-    if (host) host.clock.timeScale = Number(speedSel.value);
-    canvas.focus();
+    send({ type: 'speed', value: Number(speedSel.value) });
+    refocus();
   });
-  pauseBtn.addEventListener('click', () => host?.setPaused(!host.paused));
-  stepBtn.addEventListener('click', () => {
-    host?.setPaused(true);
-    host?.stepOnce();
+  pauseBtn.addEventListener('click', () => send({ type: 'pause', paused: !paused }));
+  stepBtn.addEventListener('click', () => send({ type: 'step' }));
+  restartBtn.addEventListener('click', () => {
+    showError(undefined);
+    send({ type: 'restart' });
+    refocus();
   });
-  restartBtn.addEventListener('click', () => start(projectText));
-  dumpBtn.addEventListener('click', () => {
-    dumpEl.textContent = dumpPacket(core.packet(1));
+  reloadBtn.addEventListener('click', () => {
+    send({ type: 'hotReload' });
+    refocus();
   });
-  window.addEventListener('resize', () => {
-    resizeCanvas();
-    host?.requestRedraw();
-  });
-
-  const initial = params.get('game') ?? 'coin-run';
-  gameSel.value = [...gameSel.options].some((o) => o.value === initial) ? initial : 'coin-run';
-  await loadGame(gameSel.value);
-  updateDiag();
-
-  /** Renders the current state (alpha 1) and returns the pixels. */
-  const capture = async () => {
-    const packet = core.packet(1);
-    const res = await renderer.render(packet, { capture: true });
-    if (!res.ok || !res.pixels) throw new Error(res.ok ? 'capture returned no pixels' : res.error);
-    return { width: res.pixels.width, height: res.pixels.height, rgba: toBase64(res.pixels.data), stats: res.stats, packetBytes: packet.byteLength };
-  };
-
-  // Hooks for automated tests (golden frames, replay hashes, CPU timings).
-  const w = window as unknown as Record<string, unknown>;
-  w.retro32Play = {
-    diagnostics: () => renderer.diagnostics,
-    /** Current simulation state, for interactive (keyboard, pointer) tests. */
-    state: () => ({ tick: core.tick, hash: core.hash(), status: core.status(), paused: host?.paused ?? false, droppedMs: host?.clock.droppedMs ?? 0 }),
-    /** Loads `projectText`, runs the replay and captures frames after the listed steps. */
-    async replay(text: string, replay: ReplayFile, captureSteps: number[] = []) {
-      start(text);
-      const captures: Record<number, Awaited<ReturnType<typeof capture>>> = {};
-      if (captureSteps.includes(0)) captures[0] = await capture();
-      const result = await runReplay(core, replay, parseProject(text), async (step) => {
-        if (captureSteps.includes(step)) captures[step] = await capture();
-      });
-      return { ...result, captures, status: core.status() };
-    },
-    /**
-     * CPU time per fixed step and per packet build while running `replay`
-     * (WebAssembly in this browser), and renderer CPU time per frame. GPU
-     * execution is not included, so these are not FPS figures.
-     */
-    async bench(text: string, replay: ReplayFile) {
-      start(text);
-      const stepMs: number[] = [];
-      const packetMs: number[] = [];
-      const renderMs: number[] = [];
-      const inputs = expandInputs(replay, buttonActions(project?.settings.input));
-      for (const input of inputs) {
-        const t0 = performance.now();
-        core.step(input);
-        const t1 = performance.now();
-        const packet = core.packet(0.5);
-        const t2 = performance.now();
-        const res = await renderer.render(packet);
-        if (!res.ok) throw new Error(res.error);
-        stepMs.push(t1 - t0);
-        packetMs.push(t2 - t1);
-        renderMs.push(res.stats.cpuMs);
-      }
-      await capture();
-      return { steps: inputs.length, step: stat(stepMs), packet: stat(packetMs), render: stat(renderMs) };
-    },
-  };
-  w.retro32Ready = true;
+  dumpBtn.addEventListener('click', () => send({ type: 'dump' }));
+  addLogs([], 0);
+  mountFrame();
 }
 
 main().catch((e: unknown) => {
-  const msg = e instanceof Error ? e.message : String(e);
-  diagEl.textContent = `error: ${msg}`;
-  (window as unknown as Record<string, unknown>).retro32Error = msg;
+  diagEl.textContent = `error: ${e instanceof Error ? e.message : String(e)}`;
   console.error(e);
 });

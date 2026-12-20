@@ -11,7 +11,7 @@ interface CoreExports {
   r32_packet_ptr(): number;
 }
 
-export const EXPECTED_ABI = 2;
+export const EXPECTED_ABI = 3;
 export const DemoMode = { TwoD: 0, ThreeD: 1, Hybrid: 2 } as const;
 
 export class Core {

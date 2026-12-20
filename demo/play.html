@@ -14,12 +14,15 @@
       label { display: inline-flex; gap: 0.35rem; align-items: center; font-size: 0.8rem; }
       select, button { font: inherit; font-size: 0.8rem; }
       button { background: #2a2350; color: inherit; border: 1px solid #4a3f86; border-radius: 4px; padding: 0.2rem 0.6rem; cursor: pointer; }
+      button:disabled { opacity: 0.45; cursor: default; }
       main { flex: 1; display: flex; flex-direction: column; }
-      #stage { position: relative; flex: 1; min-height: 50vh; display: flex; }
-      #view { flex: 1; width: 100%; display: block; image-rendering: pixelated; background: #000; outline: none; }
-      #paused { position: absolute; left: 50%; top: 1rem; transform: translateX(-50%); background: rgba(13, 11, 20, 0.85); padding: 0.3rem 0.8rem; border-radius: 4px; font-size: 0.85rem; display: none; pointer-events: none; }
+      #stage { position: relative; flex: 1; min-height: 50vh; display: flex; background: #000; }
+      #stage iframe { flex: 1; width: 100%; border: 0; display: block; }
       #controls { padding: 0.35rem 0.75rem; font-size: 0.75rem; color: #b8f0c0; background: #110e1f; }
       pre { margin: 0; padding: 0.5rem 0.75rem; font-size: 0.75rem; white-space: pre-wrap; background: #110e1f; }
+      #errors { color: #ff9a9a; background: #2a1020; border-left: 3px solid #ff5a7a; }
+      #logs { max-height: 18vh; overflow: auto; color: #c8d4f0; }
+      summary { padding: 0.25rem 0.75rem; font-size: 0.75rem; background: #17132a; cursor: pointer; }
       #dumpout { max-height: 30vh; overflow: auto; color: #9a90c8; }
     </style>
   </head>
@@ -32,16 +35,16 @@
       <button id="pause" type="button">Pause</button>
       <button id="step" type="button">Step</button>
       <button id="restart" type="button">Restart</button>
+      <button id="reload" type="button" title="Load the scripts as they are on the server now into the running game">Reload scripts</button>
       <button id="dump" type="button">Dump packet</button>
       <a href="./index.html">renderer demo</a>
     </header>
     <main>
-      <div id="stage">
-        <canvas id="view" tabindex="0"></canvas>
-        <div id="paused">Paused</div>
-      </div>
+      <div id="stage"></div>
       <div id="controls"></div>
       <pre id="diag">loading…</pre>
+      <pre id="errors" hidden></pre>
+      <details id="logbox" open><summary id="logsummary">Script log</summary><pre id="logs"></pre></details>
       <pre id="dumpout"></pre>
     </main>
     <script type="module" src="./play.js"></script>

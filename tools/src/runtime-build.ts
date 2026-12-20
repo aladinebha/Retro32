@@ -1,0 +1,104 @@
+/**
+ * Builds the runtime origin's files: the runtime page, the script Worker, the
+ * core's WebAssembly, and each game's project file with its compiled scripts.
+ *
+ *   <out>/run.html, run.css, run.js     the runtime page
+ *   <out>/worker.js                     the script Worker
+ *   <out>/retro32_ffi.wasm              the core (the shipped build, without rules)
+ *   <out>/game/<id>/project.json        a game
+ *   <out>/game/<id>/scripts/<asset>.js  its compiled scripts, with `.js.map` next to each
+ *
+ * The test suites call it with other games (hostile ones) and, for the layers
+ * beneath the lockdown, with `noLockdown`, which builds a Worker that leaves
+ * its global scope alone. The shipped build never sets it.
+ */
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { build, type Plugin } from 'esbuild';
+import { type CompiledScript, compileScripts, formatDiagnostic, readProjectScripts } from './script-compiler.ts';
+
+export const root = fileURLToPath(new URL('../../', import.meta.url));
+
+/** Sample game projects shipped with the demo. */
+export const GAMES = ['coin-run', 'gem-garden'] as const;
+
+export interface GameFiles {
+  id: string;
+  /** Project file text. */
+  project: string;
+  scripts: CompiledScript[];
+}
+
+/** Compiles the scripts of a project under `examples/` (and stops with every diagnostic if one does not compile). */
+export async function compileExample(id: string): Promise<GameFiles> {
+  const path = `${root}examples/${id}/project.json`;
+  const result = await compileScripts(readProjectScripts(path), { minify: true });
+  if (result.diagnostics.length > 0) throw new Error(`${id}: scripts do not compile:\n${result.diagnostics.map(formatDiagnostic).join('\n')}`);
+  return { id, project: readFileSync(path, 'utf8'), scripts: result.scripts };
+}
+
+/** Bundles entry points into `out` (cleaned first unless `keep`), returning the size of each output. */
+export async function bundle(
+  out: string,
+  entries: Record<string, string>,
+  opts: { plugins?: Plugin[]; define?: Record<string, string>; wasm?: boolean; keep?: boolean } = {},
+): Promise<Record<string, number>> {
+  if (!opts.keep) rmSync(out, { recursive: true, force: true });
+  mkdirSync(out, { recursive: true });
+  const sizes: Record<string, number> = {};
+  for (const [name, entry] of Object.entries(entries)) {
+    const result = await build({
+      entryPoints: [`${root}${entry}`],
+      bundle: true,
+      format: 'esm',
+      target: 'es2022',
+      minify: true,
+      sourcemap: 'linked',
+      legalComments: 'none',
+      outfile: `${out}/${name}.js`,
+      loader: { '.wgsl': 'text', '.vert': 'text', '.frag': 'text' },
+      metafile: true,
+      logLevel: 'warning',
+      plugins: opts.plugins ?? [],
+      define: opts.define ?? {},
+    });
+    const js = Object.entries(result.metafile.outputs).find(([k]) => k.endsWith(`${name}.js`));
+    sizes[name] = js?.[1].bytes ?? 0;
+  }
+  return sizes;
+}
+
+/** Writes a game's project file and compiled scripts. Old script files of that game are removed first. */
+export function writeGame(out: string, game: GameFiles): void {
+  const dir = `${out}/game/${game.id}`;
+  rmSync(`${dir}/scripts`, { recursive: true, force: true });
+  mkdirSync(`${dir}/scripts`, { recursive: true });
+  writeFileSync(`${dir}/project.json`, game.project);
+  for (const s of game.scripts) {
+    writeFileSync(`${dir}/scripts/${s.id}.js`, s.code);
+    writeFileSync(`${dir}/scripts/${s.id}.js.map`, s.map);
+  }
+}
+
+export interface RuntimeBuildOptions {
+  games: readonly GameFiles[];
+  /** Test only: a Worker that does not lock down its global scope. */
+  noLockdown?: boolean;
+  /** The core to ship. Default: the shipped build. */
+  wasm?: string;
+}
+
+export async function buildRuntime(out: string, opts: RuntimeBuildOptions): Promise<Record<string, number>> {
+  const wasm = opts.wasm ?? `${root}dist/wasm/retro32_ffi.wasm`;
+  if (!existsSync(wasm)) throw new Error(`${wasm} is missing; run \`pnpm build:wasm\` first`);
+  const sizes = await bundle(out, { run: 'demo/src/run.ts' });
+  Object.assign(
+    sizes,
+    await bundle(out, { worker: 'scripting/src/worker.ts' }, { keep: true, define: { R32_TEST_NO_LOCKDOWN: opts.noLockdown ? 'true' : 'false' } }),
+  );
+  copyFileSync(`${root}demo/run.html`, `${out}/run.html`);
+  copyFileSync(`${root}demo/run.css`, `${out}/run.css`);
+  copyFileSync(wasm, `${out}/retro32_ffi.wasm`);
+  for (const g of opts.games) writeGame(out, g);
+  return sizes;
+}

@@ -1,0 +1,37 @@
+:root {
+  color-scheme: dark;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: #000;
+  overflow: hidden;
+}
+#stage {
+  position: fixed;
+  inset: 0;
+  display: flex;
+}
+#view {
+  flex: 1;
+  width: 100%;
+  display: block;
+  image-rendering: pixelated;
+  background: #000;
+  outline: none;
+}
+#paused {
+  position: absolute;
+  left: 50%;
+  top: 1rem;
+  transform: translateX(-50%);
+  background: rgba(13, 11, 20, 0.85);
+  color: #d8d4e8;
+  padding: 0.3rem 0.8rem;
+  border-radius: 4px;
+  font-size: 0.85rem;
+  display: none;
+  pointer-events: none;
+}

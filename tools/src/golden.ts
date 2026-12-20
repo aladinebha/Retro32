@@ -1,10 +1,12 @@
 /**
  * Golden-image tests: renders fixed frames of the renderer demo and of the
  * sample games in headless Chrome for each backend and compares them with
- * committed PNGs. The games page also replays every file in tests/replays
- * through the WebAssembly core and checks the state hashes recorded by the
- * native Rust test, and a short interactive run checks that keyboard, pointer
- * (touch overlay) and pause input reach the game.
+ * committed PNGs. The runtime page also replays every file in tests/replays
+ * through the script Worker (the WebAssembly core plus the game's scripts) and
+ * checks the state hashes recorded for the scripted run, and a short
+ * interactive run through the shell page and its sandboxed iframe checks that
+ * keyboard, pointer (touch overlay), pause and the shell's controls reach the
+ * game.
  *
  *   pnpm golden            compare (exit 1 on failure)
  *   pnpm golden --update   rewrite the golden PNGs
@@ -15,9 +17,10 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
-import puppeteer, { type Browser } from 'puppeteer-core';
+import puppeteer, { type Browser, type Frame, type Page } from 'puppeteer-core';
 import { chromePath } from './chrome.ts';
 import { serve } from './serve.ts';
+import { type Site, serveSite } from './site.ts';
 
 export const CASES = [
   { name: '2d-f0', mode: '2d', frame: 0 },
@@ -191,19 +194,27 @@ function watchConsole(page: Awaited<ReturnType<Browser['newPage']>>, logs: strin
 }
 
 interface ReplayOutcome {
+  scripts: number;
   steps: number;
   hashes: { step: number; hash: string }[];
   failures: string[];
   captures: Record<string, Rendered>;
 }
 
-/** Runs every replay on the games page (one backend) and captures the `GAME_CASES` frames. */
-async function renderGames(browser: Browser, url: string, backend: string) {
+/** The game a replay file belongs to, from its project path (`examples/<id>/project.json`). */
+export function gameOfReplay(project: string): string {
+  const m = /^examples\/([a-z0-9-]+)\/project\.json$/.exec(project);
+  if (!m?.[1]) throw new Error(`replay project path "${project}" is not examples/<id>/project.json`);
+  return m[1];
+}
+
+/** Runs every replay on the runtime page (one backend), in a fresh script Worker each, and captures the `GAME_CASES` frames. */
+async function renderGames(browser: Browser, runtimeUrl: string, backend: string) {
   const page = await browser.newPage();
   const logs: string[] = [];
   const failures: string[] = [];
   watchConsole(page, logs, failures);
-  await page.goto(`${url}play.html?test=1&backend=${backend}`);
+  await page.goto(`${runtimeUrl}/run.html?test=1&backend=${backend}`);
   await page.waitForFunction('window.retro32Ready === true || typeof window.retro32Error === "string"', { timeout: 60_000 });
   const error = await page.evaluate('window.retro32Error');
   if (typeof error === 'string') {
@@ -217,17 +228,18 @@ async function renderGames(browser: Browser, url: string, backend: string) {
     .sort()) {
     const name = file.replace(/\.json$/, '');
     const replay = JSON.parse(readFileSync(`${root}tests/replays/${file}`, 'utf8')) as { project: string };
-    const text = readFileSync(`${root}${replay.project}`, 'utf8');
     const cases = GAME_CASES.filter((c) => c.replay === name);
-    const args = [JSON.stringify(text), JSON.stringify(replay), JSON.stringify(cases.map((c) => c.step))].join(', ');
+    const args = [JSON.stringify(gameOfReplay(replay.project)), JSON.stringify(replay), JSON.stringify(cases.map((c) => c.step))].join(', ');
     const r = (await page.evaluate(`window.retro32Play.replay(${args})`)) as ReplayOutcome;
     replays.push({
       name,
-      ok: r.failures.length === 0,
+      ok: r.failures.length === 0 && r.scripts > 0,
       detail:
         r.failures.length > 0
           ? r.failures.join('; ')
-          : `${r.steps} steps; ${r.hashes.length} state hashes and all status checks match the native run (final ${r.hashes.at(-1)?.hash})`,
+          : r.scripts === 0
+            ? 'no scripts were loaded, so this run proves nothing about them'
+            : `${r.steps} steps with ${r.scripts} script(s) in a Worker; ${r.hashes.length} state hashes and all status checks match the recorded scripted run (final ${r.hashes.at(-1)?.hash})`,
     });
     for (const c of cases) {
       const cap = r.captures[String(c.step)];
@@ -241,37 +253,64 @@ async function renderGames(browser: Browser, url: string, backend: string) {
 interface PlayState {
   tick: number;
   paused: boolean;
-  status: { player?: number[] };
+  status: { player?: number[]; scene?: string };
+  tainted?: boolean;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** The runtime page's frame inside the shell page, once its hooks are ready. */
+export async function runtimeFrame(page: Page, runtimeOrigin: string): Promise<Frame> {
+  const deadline = Date.now() + 60_000;
+  while (Date.now() < deadline) {
+    const frame = page.frames().find((f) => f.url().startsWith(`${runtimeOrigin}/`));
+    if (frame) {
+      await frame.waitForFunction('window.retro32Ready === true || typeof window.retro32Error === "string"', { timeout: 60_000 });
+      const error = (await frame.evaluate('window.retro32Error')) as unknown;
+      if (typeof error === 'string') throw new Error(`the runtime page failed to start: ${error}`);
+      return frame;
+    }
+    await sleep(100);
+  }
+  throw new Error('the shell page never framed the runtime page');
 }
 
 /**
- * Drives the games page like a player (rAF loop running, default backend):
- * held keys, a jump, the pause key and a drag on the touch overlay's stick.
+ * Drives the games page like a player: the shell page with the game in its
+ * sandboxed iframe (rAF loop running, default backend). Held keys, a jump, the
+ * pause key and a drag on the touch overlay's stick reach the game in the
+ * frame, and so do the shell's own controls (pause, step, speed, restart,
+ * game choice), which travel by `postMessage`.
  */
-async function interactiveChecks(browser: Browser, url: string): Promise<{ rows: string[]; failed: number }> {
+async function interactiveChecks(browser: Browser, site: Site): Promise<{ rows: string[]; failed: number }> {
   const rows: string[] = [];
   let failed = 0;
   const check = (name: string, ok: boolean, detail: string) => {
     if (!ok) failed++;
-    rows.push(`| interactive | ${name} | ${ok ? 'pass' : 'FAIL'} | ${detail} |`);
+    rows.push(`| interactive | ${name} | ${ok ? 'pass' : 'FAIL'} | ${detail.replaceAll('|', '/')} |`);
   };
   const page = await browser.newPage();
   const logs: string[] = [];
   const failures: string[] = [];
   watchConsole(page, logs, failures);
-  await page.setViewport({ width: 800, height: 700 });
-  await page.goto(`${url}play.html?game=coin-run&touch=1`);
-  await page.waitForFunction('window.retro32Ready === true || typeof window.retro32Error === "string"', { timeout: 60_000 });
-  const error = await page.evaluate('window.retro32Error');
-  if (typeof error === 'string') {
-    check('games page starts', false, error);
+  await page.setViewport({ width: 800, height: 900 });
+  await page.goto(`${site.shellOrigin}/play.html?game=coin-run&touch=1&hooks=1`);
+  let frame: Frame;
+  try {
+    frame = await runtimeFrame(page, site.runtimeOrigin);
+  } catch (e) {
+    check('games page starts', false, e instanceof Error ? e.message : String(e));
     await page.close();
     return { rows, failed };
   }
-  const state = async () => (await page.evaluate('window.retro32Play.state()')) as PlayState;
-  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const state = async () => {
+    const s = (await frame.evaluate('window.retro32Play.state()')) as PlayState | undefined;
+    if (!s) throw new Error('no game state');
+    return s;
+  };
   const x = (s: PlayState) => s.status.player?.[0] ?? Number.NaN;
   const y = (s: PlayState) => s.status.player?.[1] ?? Number.NaN;
+  const diag = async () => (await page.$eval('#diag', (e) => e.textContent)) ?? '';
 
   const s0 = await state();
   await sleep(500);
@@ -300,7 +339,7 @@ async function interactiveChecks(browser: Browser, url: string): Promise<{ rows:
   await sleep(300);
   const p2 = await state();
   check('P again resumes it', !p2.paused && p2.tick > p1.tick, `paused=${p2.paused}, tick ${p1.tick} -> ${p2.tick}`);
-  const box = await (await page.$('#view'))?.boundingBox();
+  const box = await (await frame.$('#view'))?.boundingBox();
   if (box) {
     const before = await state();
     const sx = box.x + box.width * 0.2;
@@ -315,10 +354,55 @@ async function interactiveChecks(browser: Browser, url: string): Promise<{ rows:
   } else {
     check('dragging the on-screen stick (pointer events) moves the player', false, 'canvas not found');
   }
+
+  // The shell's controls reach the game across the origin boundary.
+  await page.click('#pause');
+  await sleep(300);
+  const a = await state();
+  await sleep(300);
+  const b = await state();
+  check(
+    "the shell's Pause button pauses the game in the frame",
+    a.paused && b.tick === a.tick,
+    `paused=${a.paused}, tick ${a.tick} -> ${b.tick}; button reads "${await page.$eval('#pause', (e) => e.textContent)}"`,
+  );
+  await page.click('#step');
+  await sleep(300);
+  const c = await state();
+  check("the shell's Step button runs exactly one step while paused", c.tick === b.tick + 1 && c.paused, `tick ${b.tick} -> ${c.tick}`);
+  await page.click('#pause');
+  await sleep(300);
+  const d = await state();
+  check("the shell's Resume button resumes it", !d.paused && d.tick > c.tick, `paused=${d.paused}, tick ${c.tick} -> ${d.tick}`);
+  await page.select('#speed', '2');
+  await sleep(1200);
+  const speedText = await diag();
+  check('the speed menu reaches the game', /running 2×/.test(speedText), speedText.split('\n').find((l) => l.startsWith('game:')) ?? 'no game line');
+  await page.select('#speed', '1');
+  const beforeRestart = await state();
+  await page.click('#restart');
+  await sleep(500);
+  const afterRestart = await state();
+  check(
+    'Restart starts a new Worker and a new run',
+    afterRestart.tick < beforeRestart.tick,
+    `tick ${beforeRestart.tick} -> ${afterRestart.tick}; frame still the same page: ${
+      frame.url() ===
+      page
+        .frames()
+        .find((f) => f.url().startsWith(site.runtimeOrigin))
+        ?.url()
+    }`,
+  );
+  await page.select('#game', 'gem-garden');
+  await sleep(2000);
+  const g = await state();
+  const gameLine = (await diag()).split('\n').find((l) => l.startsWith('game:')) ?? '';
+  check('choosing the other game in the shell loads it in the frame', gameLine.startsWith('game: Gem Garden') && g.tick > 5, gameLine);
   check(
     'console clean during interactive play',
     failures.length === 0,
-    failures.length > 0 ? failures.join(' / ').replaceAll('|', '/') : 'no errors or retro32 warnings',
+    failures.length > 0 ? failures.join(' / ') : 'no errors or retro32 warnings (shell page and runtime frame)',
   );
   await page.close();
   return { rows, failed };
@@ -386,10 +470,8 @@ async function main(): Promise<number> {
   const update = process.argv.includes('--update');
   const requireWebGpu = process.env.R32_REQUIRE_WEBGPU === '1';
   mkdirSync(outDir, { recursive: true });
-  const server = await serve(`${root}demo/dist`, 0);
-  const addr = server.address();
-  const port = typeof addr === 'object' && addr ? addr.port : 0;
-  const url = `http://127.0.0.1:${port}/`;
+  const site = await serveSite({ shellDir: `${root}demo/dist`, runtimeDir: `${root}dist/runtime` });
+  const url = `${site.shellOrigin}/`;
   const faultServer = await serve(`${root}dist/test-pages/fault-webgpu`, 0);
   const faultAddr = faultServer.address();
   const faultUrl = `http://127.0.0.1:${typeof faultAddr === 'object' && faultAddr ? faultAddr.port : 0}/`;
@@ -442,7 +524,7 @@ async function main(): Promise<number> {
         report.push(`| ${backend} | ${name} | ${ok ? 'pass' : 'FAIL'} | ${(cmp.ratio * 100).toFixed(4)}% pixels differ, max channel delta ${cmp.maxDelta} |`);
       }
       toggleResults.set(backend, r.toggles);
-      const g = await renderGames(browser, url, backend);
+      const g = await renderGames(browser, site.runtimeOrigin, backend);
       if ('error' in g) {
         failed++;
         report.push(`| ${backend} | games page | FAIL | ${g.error} |`);
@@ -455,7 +537,7 @@ async function main(): Promise<number> {
       if (g.failures.length === 0) report.push(`| ${backend} | games console | pass | no errors or retro32 warnings |`);
       for (const rr of g.replays) {
         if (!rr.ok) failed++;
-        report.push(`| ${backend} | replay ${rr.name} (WebAssembly in Chrome) | ${rr.ok ? 'pass' : 'FAIL'} | ${rr.detail.replaceAll('|', '/')} |`);
+        report.push(`| ${backend} | replay ${rr.name} (scripts in a Worker, in Chrome) | ${rr.ok ? 'pass' : 'FAIL'} | ${rr.detail.replaceAll('|', '/')} |`);
       }
       gameResults.set(backend, g.images);
       for (const c of GAME_CASES) {
@@ -497,7 +579,7 @@ async function main(): Promise<number> {
         );
       }
     }
-    const ia = await interactiveChecks(browser, url);
+    const ia = await interactiveChecks(browser, site);
     report.push(...ia.rows);
     failed += ia.failed;
     const fb = await fallbackChecks(browser, url, faultUrl);
@@ -547,7 +629,7 @@ async function main(): Promise<number> {
     }
   } finally {
     await browser.close();
-    server.close();
+    await site.close();
     faultServer.close();
   }
   const table = ['| backend | case | result | detail |', '|---|---|---|---|', ...report].join('\n');
