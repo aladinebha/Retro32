@@ -3,6 +3,8 @@
  * while a sentinel patrols across it. Touching the sentinel sends the player back to the start and costs two seconds.
  * The scripts are in examples/crystal-rush/scripts (what the agent wrote); this file holds what the agent did with the commands.
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { Command, GameDef, PlayResult, SessionContext } from './session.ts';
 import { filesOf } from './session.ts';
 import type { Agent, JsonObject } from './stack.ts';
@@ -299,8 +301,10 @@ async function approval(ctx: SessionContext): Promise<void> {
   report.check(
     section,
     'the host console shows the person what is asked and by whom',
-    /APPROVAL NEEDED: project\.save, asked by session relay:s-/.test(prompt) && prompt.includes(draft),
-    prompt.split('\n').slice(0, 2).join(' | '),
+    prompt.startsWith(`APPROVAL NEEDED [${confirmation.id}]: project.save, asked by session relay:s-`) &&
+      prompt.includes(draft) &&
+      /\n {2}call: \{\}\n/.test(prompt),
+    prompt.split('\n').slice(0, 3).join(' | '),
   );
   await stack.answer('y');
   const done = await agent.call('project.save', { confirmation: confirmation.id });
@@ -310,6 +314,38 @@ async function approval(ctx: SessionContext): Promise<void> {
     done.ok && done.value.removed === 1 && !filesOf(folder).includes(draft),
     done.ok ? `removed ${String(done.value.removed)} file, ${String(done.value.files)} files remain` : (done.error?.message ?? 'refused'),
   );
+
+  // Losing work asks too: the agent takes the sentinel out of the scene and saves; the host asks; the person says no; the disk is as it was.
+  const projectFile = join(folder, 'project.json');
+  const before = readFileSync(projectFile, 'utf8');
+  const found = await agent.must('entity.list', { scene: 'main', name: 'Sentinel' });
+  const sentinelId = (found.entities as { id: number }[])[0]?.id;
+  if (sentinelId === undefined) {
+    report.check(section, 'the scene has a Sentinel to take out', false, 'entity.list found none');
+    return;
+  }
+  await agent.must('entity.delete', { scene: 'main', id: sentinelId });
+  const lossy = await agent.call('project.save', {});
+  const loss = (lossy.error?.data as { confirmation?: { id: string; state: string; summary: string } } | undefined)?.confirmation;
+  report.check(
+    section,
+    'a save that would lose an entity asks a person and names it: project.save answers CONFIRMATION_REQUIRED and changes nothing',
+    lossy.error?.code === 'CONFIRMATION_REQUIRED' &&
+      loss?.state === 'pending' &&
+      /removes 1 entity \(.*Sentinel.*\) from scene "main"/.test(loss.summary) &&
+      readFileSync(projectFile, 'utf8') === before,
+    loss ? `request ${loss.id}: ${loss.summary}` : (lossy.error?.message ?? 'it was not refused'),
+  );
+  if (!loss) return;
+  await stack.answer('n');
+  const refused = await agent.call('project.save', { confirmation: loss.id });
+  report.check(
+    section,
+    'after the person typed n (typed by this script, standing in for the person) the same call does not go through and the file on disk is as it was',
+    !refused.ok && readFileSync(projectFile, 'utf8') === before,
+    refused.error ? `${refused.error.code}: ${refused.error.message.slice(0, 110)}` : 'it went through',
+  );
+  await agent.must('history.undo', {});
 }
 
 export const crystalRush: GameDef = {
