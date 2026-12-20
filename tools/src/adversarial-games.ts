@@ -223,6 +223,36 @@ export default class extends Behavior {
 }`,
   );
 
+  // Played while the editor's game is stored on the runtime origin (the `edit game` rows of the suite): every way a script could
+  // reach the cache that holds it, the service worker that serves it and the files themselves.
+  add(
+    'adv-edit-probes',
+    'tries to reach the game the editor is playing: the cache that holds it, its service worker and its files',
+    `${PROBES}
+sync('edit_cache_open', () => g.caches.open('retro32-edit-game'));
+sync('edit_cache_match', () => g.caches.match('/game/edit-coin-run/project.json'));
+sync('edit_service_worker', () => g.navigator.serviceWorker.register('/sw.js'));
+later('edit_fetch_project', () => g.fetch('/game/edit-coin-run/project.json'));
+later('edit_fetch_script', () => g.fetch('/game/edit-coin-run/scripts/player-script.js'));
+later('edit_import_project', () => imp('/game/edit-coin-run/project.json'));
+later('edit_import_map', () => imp('/game/edit-coin-run/scripts/player-script.js.map'));
+later('edit_import_service_worker', () => imp('/sw.js'));
+later('edit_import_traversal', () => imp('/game/edit-coin-run/..%2f..%2fsw.js'));
+// The one thing that works, and why it is no way out: a compiled script of the stored game is code of the person's own project,
+// and importing it runs it in this same Worker, with the same lockdown and no network.
+later('edit_import_stored_script', () => imp('/game/edit-coin-run/scripts/player-script.js'));
+let step = 0;
+export default class extends Behavior {
+  onUpdate() {
+    step++;
+    if (step === 30) {
+      for (const [k, v] of Object.entries(results)) vars.set('r_' + k, v);
+      vars.set('reported', 1);
+    }
+  }
+}`,
+  );
+
   add(
     'adv-tamper',
     'tries to change the language and the global object',

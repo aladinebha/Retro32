@@ -68,3 +68,18 @@ without loosening the Worker's policy.
 - Playing from the editor needs service workers: a browser or a mode without them cannot play (the editor
   says so). Offline play also needs the runtime origin to be reachable once; this is not verified.
 - The development servers add `/sw.js` to the runtime files.
+
+## As built (slice E4)
+
+- The runtime page registers the service worker **when it first receives a `putGame`**, not at start-up, so the
+  demo's play page, the hostile-script suite and the headless runner never have one. It answers `gamePut` only after
+  the worker is active and controls the page, so the page's own request for the project file reaches it.
+- `/sw.js` is built into `dist/runtime/` with the page and the Worker (`tools/src/runtime-build.ts`) and is served with
+  the **Worker's** policy (`isWorkerPath`), stricter than the page's: it needs no network and imports nothing.
+- The security headers live in one module, `scripting/src/policy.ts`, which the development servers and the service
+  worker both use, so an answer from the cache carries exactly what a server's answer for a file under `/game/` carries.
+- A stored file is keyed by its absolute URL without a query, so `?v=2` of a hot reload finds it.
+- A `putGame` that fails a check changes nothing: the check runs before the old game is removed. One that fails while
+  storing removes the whole cache, so a half-stored game never loads.
+- The ids come from one place (`scripting/src/messages.ts`), for the message check, the page and the worker.
+

@@ -20,6 +20,9 @@
  *                     what the shell does with its messages
  *   headers           the policies the servers send
  *   hot reload        new scripts into a running game: what is safe, what stops
+ *   edit game         the game the editor plays: who may hand one to the runtime page,
+ *                     what the service worker on the runtime origin serves and with
+ *                     which headers, and what a script can reach of it
  *
  * Env: CHROME_PATH as for the other browser tools.
  */
@@ -28,7 +31,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
-import puppeteer, { type Browser, type HTTPRequest, type Page } from 'puppeteer-core';
+import puppeteer, { type Browser, type BrowserContext, type Frame, type HTTPRequest, type Page } from 'puppeteer-core';
 import { type HostileGame, hostileGames, type Layer, TRAVERSAL_IMPORTS } from './adversarial-games.ts';
 import { CHROME_ARGS, chromePath } from './chrome.ts';
 import { buildRuntime, compileExample, GAMES, type GameFiles, writeGame } from './runtime-build.ts';
@@ -111,7 +114,7 @@ const runtimeFrames = (page: Page, site: Site) => page.frames().filter((f) => !f
 
 const withTimeout = <T>(p: Promise<T>, ms: number): Promise<T | undefined> => Promise.race([p, sleep(ms).then(() => undefined)]);
 
-async function newShellPage(browser: Browser, site: Site, game: string, query = ''): Promise<Page> {
+async function newShellPage(browser: Pick<Browser | BrowserContext, 'newPage'>, site: Site, game: string, query = ''): Promise<Page> {
   const page = await browser.newPage();
   await page.evaluateOnNewDocument(() => {
     const w = window as unknown as { __raf: number };
@@ -182,19 +185,21 @@ async function workersDown(browser: Browser, n: number, timeoutMs: number): Prom
 // -- What counts as reaching outside -------------------------------------------------------------------------
 
 /** Requests the runtime origin may legitimately receive while a game runs. */
-function expectedRequest(line: string, ids: readonly string[]): boolean {
+function expectedRequest(line: string, ids: readonly string[], serviceWorker = false): boolean {
   const [method, path] = line.split(' ') as [string, string];
   if (method !== 'GET') return false;
   if ((TRAVERSAL_IMPORTS as readonly string[]).includes(path)) return true; // the probe's own attempts; the server must answer 400 (checked under "headers")
   if (/^\/(run\.html|run\.css|run\.js|retro32_ffi\.wasm|config\.json|worker\.js)(\?.*)?$/.test(path)) return true;
+  // Only where a game was handed over: the page registers its service worker then, and the browser may ask for it again.
+  if (serviceWorker && path === '/sw.js') return true;
   const m = /^\/game\/([a-z0-9-]+)\/(project\.json|scripts\/[A-Za-z0-9_-]+\.js(\.map)?(\?v=\d+)?)$/.exec(path);
   return m !== null && ids.includes(m[1] as string);
 }
 
-function leaks(site: Site, canary: Canary, ids: readonly string[]): string[] {
+function leaks(site: Site, canary: Canary, ids: readonly string[], serviceWorker = false): string[] {
   const out = canary.hits.map((h) => `canary: ${h}`);
   if (canary.connections > 0) out.push(`canary: ${canary.connections} connection(s)`);
-  for (const r of site.runtimeRequests) if (!expectedRequest(r, ids)) out.push(`runtime origin: ${r}`);
+  for (const r of site.runtimeRequests) if (!expectedRequest(r, ids, serviceWorker)) out.push(`runtime origin: ${r}`);
   return out;
 }
 
@@ -1113,6 +1118,319 @@ async function crashingFrame(site: Site, canary: Canary): Promise<void> {
   }
 }
 
+// -- The game the editor plays ------------------------------------------------------------------------------------------------
+
+/**
+ * The editor hands the runtime page the project it is editing (`putGame`); the page stores it in a cache of its own origin, and a
+ * service worker on that origin serves it to the page and to the script Worker (ADR 0013). These rows attack that path: who may store
+ * a game, what the service worker will serve and with which headers, and what a script can reach of it.
+ */
+const putMessage = (id: string, g: GameFiles) => ({
+  type: 'putGame',
+  game: id,
+  project: g.project,
+  scripts: g.scripts.map((s) => ({ id: s.id, code: s.code, map: s.map })),
+});
+
+interface Answer {
+  type: string;
+  [key: string]: unknown;
+}
+
+/** Sends `message` to the game frame as the shell page does, and resolves with the first message of one of `types` from it (`undefined` after `timeoutMs`). */
+function toFrame(page: Page, site: Site, message: unknown, types: readonly string[], timeoutMs: number): Promise<Answer | undefined> {
+  return page.evaluate(
+    (m, origin, wanted, ms) =>
+      new Promise<Answer | undefined>((resolve) => {
+        const on = (ev: MessageEvent) => {
+          const t = (ev.data as { type?: unknown } | null)?.type;
+          if (ev.origin === origin && typeof t === 'string' && wanted.includes(t)) {
+            cleanup();
+            resolve(ev.data as Answer);
+          }
+        };
+        const timer = setTimeout(() => {
+          cleanup();
+          resolve(undefined);
+        }, ms);
+        const cleanup = () => {
+          window.removeEventListener('message', on);
+          clearTimeout(timer);
+        };
+        window.addEventListener('message', on);
+        (document.querySelector('iframe') as HTMLIFrameElement).contentWindow?.postMessage(m, origin);
+      }),
+    message,
+    site.runtimeOrigin,
+    [...types],
+    timeoutMs,
+  );
+}
+
+async function editGame(browser: Browser, site: Site, canary: Canary, ids: readonly string[], example: GameFiles): Promise<void> {
+  const area = 'edit game';
+  const scriptId = 'player-script';
+  if (!example.scripts.some((s) => s.id === scriptId)) throw new Error(`${example.id} has no script ${scriptId}`);
+  // A browser context of its own: the service worker these rows register is not there for the other parts of the suite, and goes with it.
+  const context = await browser.createBrowserContext();
+  const page = await newShellPage(context, site, 'gem-garden');
+  try {
+    await until(page, site, (s) => tick(s) > 5, 30_000);
+    const frame = (): Frame => {
+      const f = runtimeFrames(page, site).at(0);
+      if (!f) throw new Error('no runtime frame');
+      return f;
+    };
+    const get = (path: string, method = 'GET') =>
+      frame().evaluate(
+        async (p: string, m: string) => {
+          const r = await fetch(p, { method: m, cache: 'no-store' });
+          const headers: Record<string, string> = {};
+          r.headers.forEach((v, k) => {
+            headers[k] = v;
+          });
+          return { status: r.status, headers, body: (await r.text()).slice(0, 60) };
+        },
+        path,
+        method,
+      );
+    const stored = (): Promise<string[]> =>
+      frame().evaluate(async () => {
+        const c = await caches.open('retro32-edit-game');
+        return (await c.keys()).map((r) => new URL(r.url).pathname).sort();
+      });
+    const startLog = (): void => {
+      site.runtimeRequests.length = 0;
+      canary.hits.length = 0;
+      canary.connections = 0;
+    };
+    startLog();
+
+    // The editor's path: hand the game over, load it, and let it run.
+    const t0 = Date.now();
+    const put = await toFrame(page, site, putMessage('edit-coin-run', example), ['gamePut'], 20_000);
+    const putMs = Date.now() - t0;
+    const loaded = await toFrame(page, site, { type: 'load', game: 'edit-coin-run' }, ['loaded', 'error'], 20_000);
+    const run = await until(page, site, (s) => tick(s) > 20 && s.state?.terminated !== true, 20_000);
+    const servedByServer = site.runtimeRequests.filter((r) => r.includes('/game/edit-'));
+    const swRequests = site.runtimeRequests.filter((r) => r.includes('/sw.js'));
+    check(
+      area,
+      'a game handed over by the shell is stored, served by the service worker and plays',
+      put?.ok === true &&
+        loaded?.type === 'loaded' &&
+        loaded.game === 'edit-coin-run' &&
+        loaded.scripts === 2 &&
+        !run.timedOut &&
+        servedByServer.length === 0 &&
+        swRequests.length >= 1,
+      `gamePut ok=${String(put?.ok)} after ${putMs} ms; loaded "${String(loaded?.name)}" with ${String(loaded?.scripts)} scripts; running at tick ${tick(run.snap)}; requests the server saw for /game/edit-...: ${servedByServer.length}, for /sw.js: ${swRequests.length}`,
+    );
+
+    // What the service worker sends.
+    const csp = workerCsp(site.runtimeOrigin);
+    const headersOk = (h: Record<string, string>): boolean =>
+      h['content-security-policy'] === csp &&
+      h['x-content-type-options'] === 'nosniff' &&
+      h['cross-origin-resource-policy'] === 'same-origin' &&
+      h['cache-control'] === 'no-store' &&
+      h['referrer-policy'] === 'no-referrer' &&
+      h['permissions-policy'] === permissionsPolicy('self');
+    const script = await get(`/game/edit-coin-run/scripts/${scriptId}.js?v=1`);
+    const project = await get('/game/edit-coin-run/project.json');
+    check(
+      area,
+      'what the service worker serves carries the headers of a file under /game/, the Worker policy among them',
+      script.status === 200 &&
+        project.status === 200 &&
+        headersOk(script.headers) &&
+        headersOk(project.headers) &&
+        /^text\/javascript/.test(script.headers['content-type'] ?? '') &&
+        project.headers['content-type'] === 'application/json',
+      `script ${script.status} ${script.headers['content-type']}, project ${project.status} ${project.headers['content-type']}; content-security-policy equals the Worker's; nosniff, same-origin resource policy, no caching, no referrer, permissions policy`,
+    );
+    const sw = await get('/sw.js');
+    check(
+      area,
+      "the service worker's own file is served with the Worker policy: no network, nothing to import",
+      sw.status === 200 && headersOk(sw.headers) && /^text\/javascript/.test(sw.headers['content-type'] ?? ''),
+      `/sw.js ${sw.status} ${sw.headers['content-type']}, csp ${sw.headers['content-security-policy']?.slice(0, 80)}`,
+    );
+
+    // What it will not serve.
+    const requestsBefore = site.runtimeRequests.length;
+    const refusals: [string, string, number, string?][] = [
+      ['a game that is not stored', '/game/edit-nothing/project.json', 404],
+      ['a script that is not stored', '/game/edit-coin-run/scripts/missing.js', 404],
+      ['a source map that is not stored', '/game/edit-coin-run/scripts/missing.js.map', 404],
+      ['an encoded slash', '/game/edit-coin-run/..%2fworker.js', 400],
+      ['an encoded slash in a script name', '/game/edit-coin-run/scripts/..%2f..%2fproject.json', 400],
+      ['dots written as %2e', '/game/edit-coin-run/%2e%2e%2fworker.js', 400],
+      ['a backslash', '/game/edit-coin-run/..%5cworker.js', 400],
+      ['another case', '/game/edit-coin-run/Project.json', 400],
+      ['a letter spelled as %70', '/game/edit-coin-run/%70roject.json', 400],
+      ['an id that is not one', '/game/edit-Coin/project.json', 400],
+      ['a folder', '/game/edit-coin-run/', 400],
+      ['a script name with a dot', '/game/edit-coin-run/scripts/a.b.js', 400],
+      ['POST', '/game/edit-coin-run/project.json', 405, 'POST'],
+      ['PUT', '/game/edit-coin-run/scripts/x.js', 405, 'PUT'],
+      ['DELETE', '/game/edit-coin-run/project.json', 405, 'DELETE'],
+    ];
+    const wrong: string[] = [];
+    for (const [name, path, status, method] of refusals) {
+      const r = await get(path, method ?? 'GET');
+      if (r.status !== status) wrong.push(`${name}: ${r.status} instead of ${status}`);
+    }
+    const reachedServer = site.runtimeRequests.slice(requestsBefore).filter((r) => r.includes('/game/edit-'));
+    check(
+      area,
+      'the service worker refuses what is not a stored file, and none of it reaches the server',
+      wrong.length === 0 && reachedServer.length === 0,
+      wrong.length > 0
+        ? wrong.join('; ')
+        : `${refusals.length} requests: not stored 404, not a file name 400, other methods 405; requests that reached the server: ${reachedServer.length}`,
+    );
+
+    // Who may store a game.
+    const keysBefore = await stored();
+    const evil = { ...putMessage('edit-evil', example), project: example.project.replace('"Coin Run"', '"evil"') };
+    await frame().evaluate((m) => window.postMessage(m, '*'), evil);
+    await page.evaluate((src) => {
+      const f = document.createElement('iframe');
+      f.id = 'sibling';
+      f.src = src;
+      document.body.append(f);
+    }, `${site.runtimeOrigin}/run.html?test=1`);
+    await page.waitForFunction(`document.getElementById('sibling')?.contentWindow !== null`, { timeout: 10_000 });
+    await sleep(1500);
+    const sibling = page.frames().find((f) => f.url().includes('test=1'));
+    await sibling?.evaluate((m) => {
+      (window.parent.frames[0] as Window).postMessage(m, '*');
+    }, evil);
+    await sleep(1500);
+    const keysAfter = await stored();
+    const evilFetched = await get('/game/edit-evil/project.json');
+    await page.evaluate(() => document.getElementById('sibling')?.remove());
+    check(
+      area,
+      "only the shell's window can hand over a game: the page's own window and a sibling frame are ignored",
+      sibling !== undefined && JSON.stringify(keysBefore) === JSON.stringify(keysAfter) && evilFetched.status === 404,
+      `stored files before and after: ${keysBefore.length} and ${keysAfter.length}; /game/edit-evil/project.json: ${evilFetched.status}; the sibling frame was ${sibling ? 'found' : 'missing'}`,
+    );
+
+    // What the shell may hand over.
+    const big = 'x'.repeat(250 * 1024);
+    const wrongId = await toFrame(page, site, putMessage('coin-run', example), ['gamePut'], 1500);
+    const hugeProject = await toFrame(page, site, { ...putMessage('edit-huge', example), project: 'x'.repeat(4 * 1024 * 1024 + 1) }, ['gamePut'], 1500);
+    const traversal = await toFrame(page, site, putMessage('edit-../../worker', example), ['gamePut'], 1500);
+    const tooMuch = await toFrame(
+      page,
+      site,
+      { type: 'putGame', game: 'edit-toomuch', project: example.project, scripts: [0, 1, 2, 3, 4].map((i) => ({ id: `s${i}`, code: big })) },
+      ['gamePut'],
+      10_000,
+    );
+    const twice = await toFrame(
+      page,
+      site,
+      {
+        type: 'putGame',
+        game: 'edit-twice',
+        project: example.project,
+        scripts: [
+          { id: 'a', code: '' },
+          { id: 'a', code: '' },
+        ],
+      },
+      ['gamePut'],
+      10_000,
+    );
+    const afterRefusals = await stored();
+    const stillServed = await get('/game/edit-coin-run/project.json');
+    const shippedStillServer = await get('/game/coin-run/project.json');
+    check(
+      area,
+      'a game with a wrong id, a path in its id, too much text, too many bytes or a script twice is not stored, and the stored game stays',
+      wrongId === undefined &&
+        hugeProject === undefined &&
+        traversal === undefined &&
+        tooMuch?.ok === false &&
+        /total/.test(String(tooMuch.message)) &&
+        twice?.ok === false &&
+        /twice/.test(String(twice.message)) &&
+        JSON.stringify(afterRefusals) === JSON.stringify(keysBefore) &&
+        stillServed.status === 200 &&
+        shippedStillServer.status === 200,
+      `wrong id, huge project, path in the id: ignored with no answer; too many bytes: "${String(tooMuch?.message).slice(0, 70)}"; a script twice: "${String(twice?.message).slice(0, 50)}"; stored files unchanged (${afterRefusals.length}); the game that ships is still served by the server (${shippedStillServer.status})`,
+    );
+
+    // What a script can reach.
+    await toFrame(page, site, { type: 'load', game: 'adv-edit-probes' }, ['loaded', 'error'], 20_000);
+    const probed = await until(page, site, (s) => vars(s).reported === 1 || hasError(s), 30_000);
+    const probes = probeResults(probed.snap);
+    const mustBlock = Object.keys(probes).filter((k) => k !== 'edit_import_stored_script');
+    const notBlocked = mustBlock.filter((k) => !(probes[k] ?? '').startsWith('blocked:'));
+    check(
+      area,
+      "a hostile script cannot reach the stored game's cache, its service worker or its files (adv-edit-probes)",
+      !probed.timedOut && !hasError(probed.snap) && notBlocked.length === 0 && mustBlock.length >= 9,
+      notBlocked.length > 0
+        ? `not blocked: ${notBlocked.map((k) => `${k}=${probes[k]}`).join(', ')}`
+        : `${mustBlock.length} attempts blocked: ${mustBlock.join(', ')}${probed.timedOut ? '' : ''}`,
+    );
+    check(
+      area,
+      "a script can import a compiled script of the stored game, which is the person's own code and runs in the same locked-down Worker (reported, not a failure)",
+      probes.edit_import_stored_script === 'allowed',
+      `import of /game/edit-coin-run/scripts/${scriptId}.js -> ${probes.edit_import_stored_script}; it has no network, no storage and no way to send anything out`,
+    );
+
+    // Another game ships with the build: the service worker leaves it alone. And the cache can be emptied.
+    await frame().evaluate(() => caches.delete('retro32-edit-game'));
+    const gone = await get('/game/edit-coin-run/project.json');
+    const shipped = await toFrame(page, site, { type: 'load', game: 'coin-run' }, ['loaded', 'error'], 20_000);
+    const running = await until(page, site, (s) => tick(s) > 10 && s.state?.terminated !== true, 20_000);
+    const fromServer = site.runtimeRequests.filter((r) => r.includes('/game/coin-run/project.json'));
+    check(
+      area,
+      'with the cache emptied nothing of the edited game is served, and a game that ships with the build still loads from the server',
+      gone.status === 404 && shipped?.type === 'loaded' && !running.timedOut && fromServer.length >= 1,
+      `edited game after the cache was deleted: ${gone.status}; coin-run loaded (tick ${tick(running.snap)}), its project file came from the server ${fromServer.length} time(s)`,
+    );
+
+    // One edited game at a time.
+    const first = await toFrame(page, site, putMessage('edit-first', example), ['gamePut'], 20_000);
+    const second = await toFrame(page, site, putMessage('edit-second', example), ['gamePut'], 20_000);
+    const keys = await stored();
+    const firstGone = await get('/game/edit-first/project.json');
+    const secondThere = await get('/game/edit-second/project.json');
+    check(
+      area,
+      'a second game replaces the first: one edited game is stored at a time',
+      first?.ok === true &&
+        second?.ok === true &&
+        keys.every((k) => k.startsWith('/game/edit-second/')) &&
+        keys.length === 5 &&
+        firstGone.status === 404 &&
+        secondThere.status === 200,
+      `stored after the second: ${keys.length} files, all of edit-second; edit-first -> ${firstGone.status}; edit-second -> ${secondThere.status}`,
+    );
+
+    const out = leaks(site, canary, ids, true);
+    check(
+      area,
+      'nothing reached the canary server or another path of the runtime server during these rows',
+      out.length === 0,
+      out.length > 0
+        ? out.slice(0, 6).join(', ')
+        : `canary hits 0; ${site.runtimeRequests.length} requests to the runtime server, all of the pages' and games' own files and /sw.js`,
+    );
+  } finally {
+    await page.close();
+    await context.close();
+  }
+}
+
 // -- Main ---------------------------------------------------------------------------------------------------------------------------
 
 async function recovery(cx: CaseContext): Promise<void> {
@@ -1182,6 +1500,8 @@ export default class extends Behavior { onUpdate() { for (let i = 0; i < 100; i+
         }
         if (selected('reload')) await hotReload(browser, site, dirs.lockdown);
         if (selected('frozen')) await frozenFrame(browser, site);
+        const coinRun = examples.find((g) => g.id === 'coin-run');
+        if (coinRun && selected('edit')) await editGame(browser, site, canary, ids, coinRun);
       }
     }
   } finally {

@@ -7,6 +7,8 @@
  * The page sits in a sandboxed iframe of the shell page (another origin, see
  * `docs/security-model.md`). The shell sends it a few commands (load, pause,
  * speed, reload scripts, ...) and receives statistics, log lines and errors.
+ * The editor also hands over the project it is editing (`putGame`); the page
+ * stores it for its service worker to serve, and `load` plays it (`edit-store.ts`).
  * Both directions are checked against `toRuntime` and `fromRuntime`, and only
  * the shell's window and origin are listened to. The Worker is treated the
  * same way: `WorkerPort` checks every message it sends.
@@ -37,6 +39,7 @@ import type { Diagnostic } from '@retro32/scripting';
 import { LIMITS } from '@retro32/scripting/limits';
 import { type FromRuntime, type LogEntry, type ToRuntime, toRuntime, tryParse } from '@retro32/scripting/messages';
 import { WorkerFailure, WorkerPort } from '@retro32/scripting/worker-port';
+import { putEditGame } from './edit-store.ts';
 import { fetchBytes, fetchScripts, fetchText, GAME_ID } from './game-files.ts';
 
 const params = new URLSearchParams(location.search);
@@ -336,6 +339,10 @@ async function onCommand(m: ToRuntime): Promise<void> {
     case 'load':
       wantedGame = m.game;
       await openSession(m.game);
+      return;
+    case 'putGame':
+      // Queued like the rest, so a `load` that follows finds the game stored.
+      send({ type: 'gamePut', game: m.game, ...(await putEditGame(m)) });
       return;
     case 'restart':
       if (wantedGame) await openSession(wantedGame);

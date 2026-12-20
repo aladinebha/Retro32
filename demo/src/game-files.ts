@@ -4,10 +4,10 @@
  * maps. Paths are built from checked ids only, and every file has a size cap.
  */
 import type { ProjectFile } from '@retro32/runtime';
-import type { ScriptBundle } from '@retro32/scripting/messages';
+import { ASSET_ID_PATTERN, GAME_ID_PATTERN, type ScriptBundle } from '@retro32/scripting/messages';
 
-export const GAME_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
-export const ASSET_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
+export const GAME_ID = GAME_ID_PATTERN;
+export const ASSET_ID = ASSET_ID_PATTERN;
 
 /**
  * Largest text file the page reads from its own origin (project files, scripts, source maps). The command layer refuses a larger game

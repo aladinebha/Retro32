@@ -43,6 +43,14 @@ export const text =
     return v;
   };
 
+/** A string of at most `max` characters that matches `re` (which must not have the `g` or `y` flag, so that testing is stateless). */
+export const pattern =
+  (re: RegExp, max: number, what: string): Check<string> =>
+  (v, path) => {
+    const s = text(max)(v, path);
+    return re.test(s) ? s : fail(path, `must be ${what}`);
+  };
+
 export const int =
   (min: number, max: number): Check<number> =>
   (v, path) => {
@@ -250,8 +258,33 @@ export const runtimeStats = shape({
   status: text(LIMITS.statusChars),
 });
 
+/** A game id as the runtime page accepts it: one path segment under `/game/`. */
+export const GAME_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
+/** The id of a game the editor hands over to be played: `edit-` and a name, 64 characters at most. The runtime page keeps one such game at a time. */
+export const EDIT_GAME_ID_PATTERN = /^edit-[a-z0-9][a-z0-9-]{0,58}$/;
+/** A script's asset id: it becomes a file name (`<id>.js`) and a path segment. */
+export const ASSET_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
+
+/** A script of a game the editor hands over: compiled in the editor's page, so the code comes with its source map. */
+export const editScript = shape({
+  id: pattern(ASSET_ID_PATTERN, 64, 'a plain name: letters, digits, "-" and "_"'),
+  code: text(LIMITS.scriptBytes),
+  map: optional(text(LIMITS.editMapChars)),
+});
+export type EditScript = ReturnType<typeof editScript>;
+
 export const toRuntime = union({
   load: shape({ type: literal('load'), game: text(64) }),
+  /**
+   * Hands over a game that is not on the server (the editor's project, with its scripts compiled in the page), to be
+   * played with `load`. The runtime page keeps it in a cache of its own origin, which only its service worker reads.
+   */
+  putGame: shape({
+    type: literal('putGame'),
+    game: pattern(EDIT_GAME_ID_PATTERN, 64, 'edit- and a name of lower-case letters, digits and "-"'),
+    project: text(LIMITS.editProjectChars),
+    scripts: list(editScript, LIMITS.scripts),
+  }),
   pause: shape({ type: literal('pause'), paused: bool }),
   step: shape({ type: literal('step') }),
   speed: shape({ type: literal('speed'), value: float(0.1, 8) }),
@@ -274,6 +307,8 @@ export const fromRuntime = union({
     abi: int(0, 1000),
     packetVersion: text(16),
   }),
+  /** The answer to `putGame`: the game can be loaded now (`ok`), or `message` says why not. */
+  gamePut: shape({ type: literal('gamePut'), game: text(64), ok: bool, message: text(2000) }),
   stats: shape({ type: literal('stats'), stats: runtimeStats }),
   logs: shape({ type: literal('logs'), logs: list(logEntry, LIMITS.logLinesPerFrame), droppedLogs: int(0, 0x7fff_ffff) }),
   /** `terminated`: the Worker was ended, so only a restart helps; otherwise a reload of the scripts may. */

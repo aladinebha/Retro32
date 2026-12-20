@@ -202,9 +202,10 @@ request it gets, and drives headless Chrome through the real shell page.
 | Headers | The three CSPs, the Permissions-Policy, nosniff, referrer policy, no-store, cross-origin resource policy, method and path rules (including seven spellings of a second name for the Worker file), origin config |
 | Hot reload | A new version replaces the old; a script that cannot load changes nothing; one that fails when it runs stops the game with a position; fixing it recovers; a hanging new script ends the Worker |
 | Dead frames | A frame frozen by a debugger pause; a frame killed by a memory bomb; Restart or choosing a game replaces it |
+| Edit game (Phase 5) | The game the editor plays: who may hand one to the runtime page, what the service worker serves and with which headers, what a script can reach of it (see "Phase 5" below) |
 
 Run only a part with `ADV_ONLY=crash,reload pnpm adversarial` (parts: `scripts`,
-`page`, `headers`, `reload`, `frozen`, `crash`). The full run took 1 min 52 s
+`page`, `headers`, `reload`, `frozen`, `edit`, `crash`). The full run took 1 min 52 s
 on the 4-core container used for the report.
 
 `compileScripts(..., { unchecked: true })` exists so that the suite can compile
@@ -314,3 +315,42 @@ These are the gaps. None is hidden by a passing test.
     session limits (unit tests with a fake clock only); 256 simultaneous connections (the per-address
     and the 64-hosts limits were run, not the total); any MCP client but a scripted one and the official
     TypeScript SDK client; a language-model agent; real devices.
+
+# Phase 5: the editor, and the game it plays
+
+The editor is a page on the shell origin. It holds what is worth protecting: the person's projects, in the
+origin's private file system or IndexedDB. A game's scripts are code somebody wrote (the person, a project
+they opened, an agent), so a game never runs there. The designs are
+[ADR 0012](adr/0012-editor-ui-preact.md), [ADR 0013](adr/0013-editor-play-through-a-service-worker-on-the-runtime-origin.md)
+and [ADR 0014](adr/0014-editor-scripts-compile-in-a-worker.md). This section grows with the slices of the phase;
+what is here is what exists and was run.
+
+## What is protected from what
+
+| Asset | Threat | Protection |
+|---|---|---|
+| The person's projects in the editor's storage | The scripts of the project being played | The game runs on the runtime origin, a different site (the shell refuses a runtime on its own host). The editor sends a copy of the one project being played, with its scripts already compiled in the page; the runtime origin never sees the storage, and the storage is on an origin the game cannot reach (the Phase 3 rows "the shell's storage and cookies are not visible to the frame"). |
+| The runtime origin's one stored game | Another window, or a script, writing or reading it | The cache `retro32-edit-game` is written only by the runtime page, on a `putGame` message from its parent window on the shell's origin whose shape and sizes were checked (`edit-` and a name for the id, plain script ids, at most 4 MiB of project text, 256 KiB and 1 MiB of compiled script, 8 MiB of source maps, no script twice). The Worker that runs scripts has no `caches` and no `navigator` after the lockdown and no network under its policy. |
+| The Worker's policy | The service worker being a way around it | `/sw.js` answers only `GET` and `HEAD` for `/game/edit-<name>/project.json` and `scripts/<id>.js` and `.js.map`, from the cache and never from the network; a path that is not exactly that is a 400, a file that is not stored a 404; it gives no answer for anything else. Its answers carry the headers of a file under `/game/` with the Worker's strict policy, and `/sw.js` itself is served with that policy (no network, nothing to import). The Worker's policy, the allow-list and the lockdown did not change. |
+
+## The layers
+
+| # | Layer | What it enforces | Where | Tested |
+|---|---|---|---|---|
+| E1 | `putGame` | Shape and limits of the message (`toRuntime`), then sizes in bytes and one script per id; sender window and origin as for every message the page takes; a refused game changes nothing, an accepted one replaces the stored game completely | `scripting/src/messages.ts`, `demo/src/edit-store.ts`, `demo/src/run.ts` | `messages.test.ts` "putGame accepts only an edit game id, ..."; `edit-game.test.ts` "a game the editor hands over is checked ..."; `pnpm adversarial` rows "only the shell's window can hand over a game" and "a game with a wrong id, ... is not stored" (the first was seen to fail with the sender check taken out) |
+| E2 | The service worker | Paths, methods, never the network, headers, nothing for other requests | `demo/src/edit-game.ts`, `demo/src/sw.ts`, `scripting/src/policy.ts` | `edit-game.test.ts` (36 spellings of paths that name no file, answers, methods); `pnpm adversarial` rows "what the service worker serves carries the headers ...", "the service worker refuses what is not a stored file, and none of it reaches the server" |
+| E3 | What a script can reach | Nothing of the cache, the service worker or the stored files, with the service worker active and a game stored | the Phase 3 lockdown and policy, unchanged | `pnpm adversarial` row "a hostile script cannot reach the stored game's cache, its service worker or its files" (9 attempts) |
+
+## What is not enforced
+
+1. **A script can import a compiled script of the stored game.** `import('/game/edit-<name>/scripts/<id>.js')`
+   is under `/game/`, which the Worker's policy allows. It is code of the person's own project, it runs in the same
+   locked-down Worker, and nothing it gets can leave (no network, no storage). The row says so and reports it as
+   allowed. The project file and the source maps cannot be imported (they are not JavaScript).
+2. **Playing from the editor needs service workers** and Cache storage for the runtime page when it sits in a frame of
+   another site. A browser or a mode that refuses them cannot play from the editor; the editor says so. Only Chrome 158 was
+   tried, with `localhost` and `127.0.0.1`, which count as secure contexts; a deployed runtime origin has to be HTTPS.
+3. **The stored game lives until replaced.** The runtime origin keeps the last edited game in its cache after the editor
+   closes. It holds the compiled scripts and the project file of a game the person was editing, on an origin that holds
+   nothing else of theirs and that only that game's frame can read. Clearing the site's data removes it.
+

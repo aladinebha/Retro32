@@ -4,6 +4,7 @@
  *
  *   <out>/run.html, run.css, run.js     the runtime page
  *   <out>/worker.js                     the script Worker
+ *   <out>/sw.js                         the service worker that serves the game being edited (ADR 0013)
  *   <out>/retro32_ffi.wasm              the core (the shipped build, without rules)
  *   <out>/game/<id>/project.json        a game
  *   <out>/game/<id>/scripts/<asset>.js  its compiled scripts, with `.js.map` next to each
@@ -96,6 +97,8 @@ export async function buildRuntime(out: string, opts: RuntimeBuildOptions): Prom
     sizes,
     await bundle(out, { worker: 'scripting/src/worker.ts' }, { keep: true, define: { R32_TEST_NO_LOCKDOWN: opts.noLockdown ? 'true' : 'false' } }),
   );
+  // The service worker that serves the game the editor is playing; the runtime page registers it only when asked to play one.
+  Object.assign(sizes, await bundle(out, { sw: 'demo/src/sw.ts' }, { keep: true }));
   copyFileSync(`${root}demo/run.html`, `${out}/run.html`);
   copyFileSync(`${root}demo/run.css`, `${out}/run.css`);
   copyFileSync(wasm, `${out}/retro32_ffi.wasm`);

@@ -42,6 +42,11 @@ export const LIMITS = {
   stepsPerFrame: 16,
   /** Scripts per project. */
   scripts: 256,
+  /** Characters of the project file the editor may hand to the runtime page to play (the same cap as the Worker's `init` message). */
+  editProjectChars: 4 * 1024 * 1024,
+  /** Characters of one script's source map, and of all of a game's together, in a game the editor hands over. */
+  editMapChars: 2 * 1024 * 1024,
+  editMapsTotalChars: 8 * 1024 * 1024,
 } as const;
 
 export type Limits = { -readonly [K in keyof typeof LIMITS]: number };

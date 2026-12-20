@@ -9,6 +9,7 @@
     "./messages": "./src/messages.ts",
     "./worker-port": "./src/worker-port.ts",
     "./limits": "./src/limits.ts",
+    "./policy": "./src/policy.ts",
     "./lockdown": "./src/lockdown.ts"
   },
   "dependencies": {

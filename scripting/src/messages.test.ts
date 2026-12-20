@@ -37,6 +37,16 @@ test('well-formed messages are accepted', () => {
 
 const goodToRuntime = [
   { type: 'load', game: 'coin-run' },
+  { type: 'putGame', game: 'edit-my-game', project: '{}', scripts: [] },
+  {
+    type: 'putGame',
+    game: 'edit-a',
+    project: '{"name":"x"}',
+    scripts: [
+      { id: 'player', code: 'export default class {}' },
+      { id: 'Door_2', code: '', map: '{}' },
+    ],
+  },
   { type: 'pause', paused: true },
   { type: 'step' },
   { type: 'speed', value: 2 },
@@ -76,6 +86,8 @@ const goodFromRuntime = [
   { type: 'paused', paused: true },
   { type: 'dump', text: 'dump' },
   { type: 'reloaded', scripts: 2, ok: false, message: 'could not load' },
+  { type: 'gamePut', game: 'edit-my-game', ok: true, message: '' },
+  { type: 'gamePut', game: 'edit-my-game', ok: false, message: 'this browser cannot run a service worker' },
 ];
 
 test('well-formed messages between the shell and the runtime page are accepted', () => {
@@ -89,7 +101,7 @@ test('messages between the shell and the runtime page that break a rule are refu
     [toRuntime, { type: 'load', game: 'x'.repeat(65) }, /\/game: must be at most 64 characters/],
     [toRuntime, { type: 'pause', paused: 'yes' }, /\/paused: must be true or false/],
     [toRuntime, { type: 'speed', value: 0 }, /\/value: must be between 0.1 and 8/],
-    [toRuntime, { type: 'eval', code: 'alert(1)' }, /\/type: must be one of load, pause, step, speed, restart, hotReload, dump/],
+    [toRuntime, { type: 'eval', code: 'alert(1)' }, /\/type: must be one of load, putGame, pause, step, speed, restart, hotReload, dump/],
     [toRuntime, { type: 'step', extra: 1 }, /\/extra: is not an allowed property/],
     [fromRuntime, { type: 'ready', backend: 'x'.repeat(65), diagnostics: '' }, /\/backend: must be at most 64 characters/],
     [fromRuntime, { type: 'loaded', game: 'a', name: 'A', scripts: 1, controls: '' }, /\/abi: must be an integer/],
@@ -106,6 +118,44 @@ test('messages between the shell and the runtime page that break a rule are refu
     assert.ok(!r.ok, `accepted: ${JSON.stringify(value)?.slice(0, 120)}`);
     assert.match(r.error, pattern);
   }
+});
+
+test('putGame accepts only an edit game id, plain script ids and sizes within the limits', () => {
+  const game = (over: Record<string, unknown>) => ({ type: 'putGame', game: 'edit-a', project: '{}', scripts: [], ...over });
+  const script = (over: Record<string, unknown>) => ({ id: 'a', code: '', ...over });
+  const bad: [unknown, RegExp][] = [
+    [game({ game: 'coin-run' }), /\/game: must be edit- and a name/],
+    [game({ game: 'edit-' }), /\/game: must be edit- and a name/],
+    [game({ game: 'edit-A' }), /\/game: must be edit- and a name/],
+    [game({ game: 'edit-../worker' }), /\/game: must be edit- and a name/],
+    [game({ game: 'edit-a/b' }), /\/game: must be edit- and a name/],
+    [game({ game: 'edit-a\n' }), /\/game: must be edit- and a name/],
+    [game({ game: `edit-${'a'.repeat(60)}` }), /\/game: must be at most 64 characters/],
+    [game({ game: undefined }), /\/game: must be a string/],
+    [game({ project: 'x'.repeat(LIMITS.editProjectChars + 1) }), /\/project: must be at most/],
+    [game({ project: 1 }), /\/project: must be a string/],
+    [game({ scripts: new Array(LIMITS.scripts + 1).fill(script({})) }), /at most 256 items/],
+    [game({ scripts: [script({ id: '../x' })] }), /\/scripts\/0\/id: must be a plain name/],
+    [game({ scripts: [script({ id: 'a.b' })] }), /\/scripts\/0\/id: must be a plain name/],
+    [game({ scripts: [script({ id: '' })] }), /\/scripts\/0\/id: must be a plain name/],
+    [game({ scripts: [script({ id: 'x'.repeat(65) })] }), /\/scripts\/0\/id: must be at most 64/],
+    [game({ scripts: [script({ code: 'x'.repeat(LIMITS.scriptBytes + 1) })] }), /\/scripts\/0\/code: must be at most/],
+    [game({ scripts: [script({ map: 'x'.repeat(LIMITS.editMapChars + 1) })] }), /\/scripts\/0\/map: must be at most/],
+    [game({ scripts: [script({ url: '/game/x.js' })] }), /\/scripts\/0\/url: is not an allowed property/],
+    [game({ scripts: [script({ code: undefined })] }), /\/scripts\/0\/code: must be a string/],
+    [game({ extra: 1 }), /\/extra: is not an allowed property/],
+    [{ type: 'putGame', game: 'edit-a', scripts: [] }, /\/project: must be a string/],
+    [{ type: 'putGame', game: 'edit-a', project: '{}' }, /\/scripts: must be an array/],
+  ];
+  for (const [value, pattern] of bad) {
+    const r = tryParse(toRuntime, value);
+    assert.ok(!r.ok, `accepted: ${JSON.stringify(value)?.slice(0, 120)}`);
+    assert.match(r.error, pattern);
+  }
+  const edge = tryParse(toRuntime, game({ game: `edit-${'a'.repeat(59)}`, scripts: [script({ id: 'Z9_-' })] }));
+  assert.ok(edge.ok, 'a 64-character game id and a mixed-case script id are accepted');
+  const r = tryParse(fromRuntime, { type: 'gamePut', game: 'edit-a', ok: 'yes', message: '' });
+  assert.ok(!r.ok && /\/ok: must be true or false/.test(r.error));
 });
 
 test('parsing returns only the declared fields', () => {

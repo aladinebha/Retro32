@@ -21,7 +21,11 @@
  */
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { isWorkerPath, permissionsPolicy, runtimePageCsp, shellCsp, workerCsp } from '../../scripting/src/policy.ts';
 import { staticHandler } from './static-server.ts';
+
+// The policies are text in `scripting/src/policy.ts`, which the service worker of the runtime origin sends too; the tests import them from here.
+export { isWorkerPath, permissionsPolicy, runtimePageCsp, shellCsp, workerCsp };
 
 export interface SiteOptions {
   shellDir: string;
@@ -48,88 +52,6 @@ export interface Canary {
   /** Page the canary serves at `/embed.html`: a frame of this URL, for testing who may frame what. */
   embed: string | undefined;
   close(): Promise<void>;
-}
-
-/** Features the pages and the Worker never need; denied in every response. */
-const DENIED_FEATURES = [
-  'accelerometer',
-  'autoplay',
-  'camera',
-  'clipboard-read',
-  'clipboard-write',
-  'display-capture',
-  'geolocation',
-  'gyroscope',
-  'hid',
-  'magnetometer',
-  'microphone',
-  'midi',
-  'payment',
-  'publickey-credentials-get',
-  'screen-wake-lock',
-  'serial',
-  'usb',
-  'xr-spatial-tracking',
-];
-
-export function permissionsPolicy(gamepad: string): string {
-  return [...DENIED_FEATURES.map((f) => `${f}=()`), `gamepad=(${gamepad})`].join(', ');
-}
-
-/** The policy of the runtime page (and its files). `shellOrigin` is the only page allowed to frame it. */
-export function runtimePageCsp(shellOrigin: string): string {
-  return [
-    "default-src 'none'",
-    "script-src 'self'",
-    "connect-src 'self'",
-    "worker-src 'self'",
-    "img-src 'self' data: blob:",
-    "style-src 'self'",
-    `frame-ancestors ${shellOrigin}`,
-    "base-uri 'none'",
-    "form-action 'none'",
-    "object-src 'none'",
-  ].join('; ');
-}
-
-/** The policy of the script Worker: scripts may only be imported from `/game/`, and nothing may leave. */
-export function workerCsp(runtimeOrigin: string): string {
-  return [
-    "default-src 'none'",
-    "connect-src 'none'",
-    `script-src ${runtimeOrigin}/game/ 'wasm-unsafe-eval'`,
-    "worker-src 'none'",
-    "img-src 'none'",
-    "base-uri 'none'",
-    "form-action 'none'",
-    "object-src 'none'",
-  ].join('; ');
-}
-
-/**
- * Whether a (clean, decoded) path gets the Worker's policy: the Worker file and everything under
- * `/game/`. Lower-cased, so on a case-insensitive file system `/Worker.js` or `/GAME/x.js` (the same
- * files) cannot get the page's looser policy instead.
- */
-export function isWorkerPath(pathname: string): boolean {
-  const p = pathname.toLowerCase();
-  return p === '/worker.js' || p.startsWith('/game/');
-}
-
-/** The policy of the shell page. */
-export function shellCsp(runtimeOrigin: string): string {
-  return [
-    "default-src 'self'",
-    "script-src 'self' 'wasm-unsafe-eval'",
-    "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob:",
-    "connect-src 'self'",
-    `frame-src ${runtimeOrigin}`,
-    "frame-ancestors 'none'",
-    "base-uri 'none'",
-    "form-action 'none'",
-    "object-src 'none'",
-  ].join('; ');
 }
 
 const listen = (server: Server, port: number): Promise<number> =>

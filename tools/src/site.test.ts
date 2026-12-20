@@ -49,11 +49,11 @@ test('cleanPath: accepts what a browser sends, refuses every second name for a f
   for (const target of refused) assert.equal(cleanPath(target), undefined, JSON.stringify(target));
 });
 
-test('isWorkerPath: the Worker file and /game/, however the case', () => {
-  for (const p of ['/worker.js', '/Worker.js', '/WORKER.JS', '/game/', '/game/coin-run/scripts/a.js', '/GAME/x.js', '/Game/x']) {
+test('isWorkerPath: the Worker file, the service worker and /game/, however the case', () => {
+  for (const p of ['/worker.js', '/Worker.js', '/WORKER.JS', '/sw.js', '/SW.JS', '/game/', '/game/coin-run/scripts/a.js', '/GAME/x.js', '/Game/x']) {
     assert.equal(isWorkerPath(p), true, p);
   }
-  for (const p of ['/', '/index.html', '/run.js', '/gamex/a.js', '/worker.js.map', '/sub/worker.js', '/games/x']) {
+  for (const p of ['/', '/index.html', '/run.js', '/gamex/a.js', '/worker.js.map', '/sw.js.map', '/sub/worker.js', '/sub/sw.js', '/games/x']) {
     assert.equal(isWorkerPath(p), false, p);
   }
 });

@@ -169,6 +169,19 @@ The commands of the play page. They are queued and run one after the other.
 | `type` | `"load"` |
 | `game` | A game id of at most 64 characters (the page accepts lower-case letters, digits and `-`) |
 
+### `toRuntime.putGame`
+
+Hands over a game that is not on the server: the project the editor is editing, with its scripts compiled in the
+editor's page. The runtime page keeps it (one such game at a time; a new one replaces the old) in a cache of its own
+origin that only its service worker reads, and answers with `gamePut`. `load` then plays it like any other game.
+
+| Field | Meaning |
+|---|---|
+| `type` | `"putGame"` |
+| `game` | The game's id: `edit-` and a name of lower-case letters, digits and `-`, 64 characters at most in all |
+| `project` | The project file's text, at most 4,194,304 characters |
+| `scripts` | At most 256 scripts. Each has `id` (letters, digits, `-` and `_`, at most 64 characters; no two alike), `code` (the compiled module, at most 262,144 bytes, and 1,048,576 bytes in all) and, optionally, `map` (the source map's text, at most 2,097,152 characters, and 8,388,608 in all) |
+
 ### `toRuntime.pause`
 
 | Field | Meaning |
@@ -234,6 +247,17 @@ Loads the current compiled scripts into the running game; marks the run as chang
 | `controls` | A description of the controls, at most 1000 characters |
 | `abi` | The core's ABI version |
 | `packetVersion` | Frame packet version text |
+
+### `fromRuntime.gamePut`
+
+The answer to `putGame`.
+
+| Field | Meaning |
+|---|---|
+| `type` | `"gamePut"` |
+| `game` | The id that was sent |
+| `ok` | `true` when the game is stored and can be loaded; `false` when it could not be (too large, no service worker in this browser, the cache refused it) |
+| `message` | Why not, in a sentence (empty when `ok`) |
 
 ### `fromRuntime.stats`
 
