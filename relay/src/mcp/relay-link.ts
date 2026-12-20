@@ -36,17 +36,17 @@ export class RelayLink implements HostLink {
     return () => this.listeners.delete(listener);
   }
 
-  /** Pairs with the code. Throws with the relay's explanation if it does not work. */
+  /** Pairs with the code. Throws with the relay's explanation if it does not work, and then the session that was there stays. */
   pair = async (code: string): Promise<LinkInfo> => {
-    this.conn?.close();
-    this.conn = undefined;
     const conn = await connectAgent({
       url: this.o.url,
       code,
       ...(this.o.label ? { label: this.o.label } : {}),
       ...(this.o.WebSocket ? { WebSocket: this.o.WebSocket } : {}),
     });
+    const old = this.conn;
     this.conn = conn;
+    old?.close();
     void conn.ended.then((reason) => {
       if (this.conn !== conn) return;
       this.lastEnd = reason;

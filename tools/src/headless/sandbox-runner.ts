@@ -19,10 +19,15 @@
  * checked like every other message that comes from where a game runs: nothing
  * is used before it has been checked against its shape and size.
  *
- * What this does not do: it does not limit the CPU or the total memory of the
- * Chrome processes (the heap cap covers the JavaScript heap; the core's memory
- * is capped by its own maximum of 128 MiB), and it has been tried on Chrome
- * only. See `docs/security-model.md`.
+ * What this does not do: it does not limit the CPU of the Chrome processes, and it
+ * cannot stop memory that is allocated faster than it is looked at. The heap cap
+ * covers the JavaScript heap only; the memory behind typed arrays and array
+ * buffers is not in it, so a watchdog reads the Worker's heap and backing-store
+ * sizes (`Runtime.getHeapUsage`) every quarter of a second and ends a game that
+ * holds more than `maxMemoryMb`. A game that allocates a few gigabytes within
+ * one step can still get ahead of it, and Chrome as a whole is not capped (the
+ * core's own memory has its maximum of 128 MiB). It has been tried on Chrome only.
+ * See `docs/security-model.md`.
  */
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -54,6 +59,14 @@ export interface SandboxOptions {
   chrome?: string;
   /** Cap of the JavaScript heap of the browser's processes, in MiB. Default 384. */
   maxHeapMb?: number;
+  /**
+   * What a game's script Worker may hold in all, in MiB: its JavaScript heap plus the memory behind its typed arrays and
+   * array buffers, which the heap cap does not cover. It is looked at every `memoryCheckMs`, so a game that keeps allocating is
+   * stopped; one that allocates gigabytes inside a single step can get ahead of the check. Default 512.
+   */
+  maxMemoryMb?: number;
+  /** How often the memory of a running game is looked at, in ms. Default 250. */
+  memoryCheckMs?: number;
   /** Start Chrome without its own sandbox. Default: only when running as root, where Chrome refuses to start with it. */
   noSandbox?: boolean;
   /** Extra Chrome flags, for tests. */
@@ -126,7 +139,7 @@ export class SandboxRunner implements Runner {
   /** How Chrome was started, for the start-up message and the report. */
   readonly sandboxNote: string;
   private readonly server: RunnerServer;
-  private readonly opts: Required<Pick<SandboxOptions, 'maxHeapMb' | 'launchMs'>> & SandboxOptions;
+  private readonly opts: Required<Pick<SandboxOptions, 'maxHeapMb' | 'launchMs' | 'maxMemoryMb' | 'memoryCheckMs'>> & SandboxOptions;
   private readonly noSandbox: boolean;
   private browser: Browser | undefined;
   private launching: Promise<Browser> | undefined;
@@ -135,7 +148,7 @@ export class SandboxRunner implements Runner {
 
   private constructor(server: RunnerServer, opts: SandboxOptions) {
     this.server = server;
-    this.opts = { maxHeapMb: 384, launchMs: 30_000, ...opts };
+    this.opts = { maxHeapMb: 384, launchMs: 30_000, maxMemoryMb: 512, memoryCheckMs: 250, ...opts };
     this.noSandbox = opts.noSandbox ?? process.getuid?.() === 0;
     this.sandboxNote = this.noSandbox
       ? "Chrome's own sandbox is off (it cannot run as root); the lockdown, the content security policies and the network block are what hold the game in"
@@ -154,6 +167,16 @@ export class SandboxRunner implements Runner {
       throw new RunnerError('RUNNER_UNAVAILABLE', e instanceof Error ? e.message : String(e));
     }
     return new SandboxRunner(await startRunnerServer(dir), opts);
+  }
+
+  /** What a game's Worker may hold, in bytes. */
+  get memoryLimitBytes(): number {
+    return this.opts.maxMemoryMb * 1048576;
+  }
+
+  /** How often the memory of a running game is looked at, in ms. */
+  get memoryCheckMs(): number {
+    return this.opts.memoryCheckMs;
   }
 
   /** The address of the runner's server (the tests look at what it was asked). */
@@ -288,6 +311,10 @@ class SandboxSession implements RunSession {
   private queue: Promise<unknown> = Promise.resolve();
   private readonly seen: string[] = [];
   private readonly waiting = new Set<(e: RunnerError) => void>();
+  private watchdog: ReturnType<typeof setInterval> | undefined;
+  private looking = false;
+  /** The most memory the game's Worker has been seen holding, in bytes (for the tests and the report). */
+  peakMemoryBytes = 0;
 
   constructor(runner: SandboxRunner, page: Page, context: BrowserContext, id: string) {
     this.runner = runner;
@@ -333,6 +360,47 @@ class SandboxSession implements RunSession {
     }
     const ok = check('to open', openOk, raw);
     this.info = { runner: 'sandbox', ...ok.info };
+    this.watchMemory();
+  }
+
+  /** Looks at what the game's Worker holds, and ends the game if that is more than the runner allows. */
+  private watchMemory(): void {
+    const limit = this.runner.memoryLimitBytes;
+    this.watchdog = setInterval(() => {
+      if (this.ended || this.looking) return;
+      this.looking = true;
+      void this.measure()
+        .then((bytes) => {
+          if (bytes === undefined) return;
+          this.peakMemoryBytes = Math.max(this.peakMemoryBytes, bytes);
+          if (bytes > limit && !this.ended) {
+            const mb = Math.round(bytes / 1048576);
+            this.end(
+              new RunnerError(
+                'RUNNER_FAILED',
+                `the game's scripts hold ${mb} MB of memory, more than the ${Math.round(limit / 1048576)} MB a game may use, so it was stopped; the game's state is lost`,
+              ),
+            );
+            void this.page.close().catch(() => undefined);
+          }
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          this.looking = false;
+        });
+    }, this.runner.memoryCheckMs);
+    this.watchdog.unref();
+  }
+
+  /** Bytes the game's Workers hold (heap and the memory behind typed arrays), or undefined if they did not answer in time. */
+  private async measure(): Promise<number | undefined> {
+    let total = 0;
+    for (const w of this.page.workers()) {
+      const answer = await Promise.race([w.client.send('Runtime.getHeapUsage'), new Promise<undefined>((r) => setTimeout(() => r(undefined), 1000).unref())]);
+      if (!answer) return undefined;
+      total += answer.usedSize + answer.backingStorageSize;
+    }
+    return total;
   }
 
   /** Calls one function of the page and gives back what it returned. Calls go one at a time. */
@@ -449,6 +517,7 @@ class SandboxSession implements RunSession {
   }
 
   async close(): Promise<void> {
+    if (this.watchdog) clearInterval(this.watchdog);
     if (!this.ended) {
       this.end(new RunnerError('CLOSED', 'the game was closed'));
       await this.page.evaluate(() => (window as unknown as { retro32Runner: { close(): void } }).retro32Runner.close()).catch(() => undefined);

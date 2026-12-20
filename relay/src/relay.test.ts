@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import net from 'node:net';
 import { afterEach, test } from 'node:test';
 import WebSocket from 'ws';
 import { connectAgent } from './agent-client.ts';
 import { connectHost, type HostConnection, type HostSession } from './host-client.ts';
+import { RelayLink } from './mcp/relay-link.ts';
 import { CODE_LENGTH, normalizeCode, PairingBook } from './pairing.ts';
 import { PROTOCOL, parseFrame, type RpcRequest, type RpcResponse } from './protocol.ts';
 import { type AuditEvent, type RelayLimits, RelayServer } from './server.ts';
@@ -505,4 +507,95 @@ test('pairing codes: 40 random bits in an alphabet without look-alikes; used or 
   const codes = new Set<string>();
   for (let i = 0; i < 2000; i++) codes.add(book.issue(`h${i}`, ['read'], 10, 60).code);
   assert.equal(codes.size, 2000, 'no repeats in 2000 codes');
+});
+
+test('a host that is full does not use the pairing code up: the same code works once a session has ended', async () => {
+  const r = await rig({ sessionsPerHost: 2 });
+  const first = await pairAgent(r, ['read']);
+  await pairAgent(r, ['read']);
+  const { code } = await r.host.pair({ scopes: ['read'] });
+  await assert.rejects(connectAgent({ url: r.relay.url, code }), /already has 2 sessions/);
+  first.agent.close();
+  await until(() => r.relay.stats().sessions === 1, 'the first session to end');
+  const third = await connectAgent({ url: r.relay.url, code });
+  cleanups.push(() => third.close());
+  assert.ok(third.isOpen, 'the code that was turned away is still good');
+});
+
+test('sockets that say nothing are counted from the start and dropped: a flood of them cannot use up the relay', async () => {
+  const r = await rig({ connectionsPerAddress: 2, preUpgradeSeconds: 1 });
+  let closed = 0;
+  const sockets = Array.from({ length: 14 }, () => {
+    const s = net.connect(r.relay.port, '127.0.0.1');
+    s.on('error', () => {});
+    s.on('close', () => closed++);
+    return s;
+  });
+  cleanups.push(() => sockets.forEach((s) => void s.destroy()));
+  // the host already holds one; the limit is the allowance for connections that are WebSockets (2) plus 8 for requests still arriving
+  await until(() => closed >= 5, 'the sockets over the limit to be refused at once', 1500);
+  assert.equal(r.audit.filter((e) => e.event === 'connection.refused').length, 1, 'one audit line for the whole flood');
+  await until(() => closed === 14, 'the silent sockets to be dropped', 5000);
+  // and the relay serves a real agent as before
+  const { agent } = await pairAgent(r, ['read']);
+  assert.ok('result' in (await agent.call('scene.list')));
+});
+
+test('one address may have only so many hosts on the relay', async () => {
+  const r = await rig({ hostsPerAddress: 2 });
+  const handle = async (_s: HostSession, q: RpcRequest): Promise<RpcResponse> => ({ jsonrpc: '2.0', id: q.id, result: {} });
+  const second = await connectHost({ url: r.relay.url, label: 'second', handle });
+  cleanups.push(() => second.close());
+  await assert.rejects(connectHost({ url: r.relay.url, label: 'third', handle }), /already has 2 hosts/);
+  assert.equal(r.relay.stats().hosts, 2);
+});
+
+test('a flood of attempts from a blocked address writes one audit line, then one more that says how many it left out', async () => {
+  const r = await rig({ wrongCodesPerMinute: 2, wrongCodesPerMinuteTotal: 100 });
+  for (let i = 0; i < 2; i++) await assert.rejects(connectAgent({ url: r.relay.url, code: 'AAAA-AAAA' }), /not valid/);
+  for (let i = 0; i < 30; i++) await assert.rejects(connectAgent({ url: r.relay.url, code: 'AAAA-AAAA' }), /too many wrong/);
+  assert.equal(r.audit.filter((e) => e.event === 'pair.blocked').length, 1);
+  r.clock.t += 11_000;
+  await assert.rejects(connectAgent({ url: r.relay.url, code: 'AAAA-AAAA' }), /too many wrong/);
+  const lines = r.audit.filter((e) => e.event === 'pair.blocked');
+  assert.equal(lines.length, 2);
+  assert.equal(lines[1]?.suppressed, 29);
+});
+
+test('parameters nested thousands of levels deep are answered with an error, not passed on, and the session goes on', async () => {
+  const r = await rig({ maxFrameBytes: 1024 * 1024 });
+  const { code } = await r.host.pair({ scopes: ['read'] });
+  const raw = new WebSocket(`${r.relay.url}/agent`);
+  await new Promise((resolve) => raw.once('open', resolve));
+  cleanups.push(() => raw.close());
+  const next = (): Promise<Record<string, unknown>> =>
+    new Promise((resolve) => raw.once('message', (d) => resolve(JSON.parse(String(d)) as Record<string, unknown>)));
+  const paired = next();
+  raw.send(JSON.stringify({ t: 'hello', protocol: PROTOCOL, code }));
+  assert.equal((await paired).t, 'paired');
+  const deep = `${'['.repeat(6000)}${']'.repeat(6000)}`;
+  const answer = next();
+  raw.send(`{"t":"request","rpc":{"jsonrpc":"2.0","id":1,"method":"scene.list","params":{"x":${deep}}}}`);
+  const bad = (await answer).rpc as { error: { data: { code: string } } };
+  assert.equal(bad.error.data.code, 'INVALID_PARAMS');
+  assert.equal(r.seen.length, 0, 'the host never saw it');
+  const again = next();
+  raw.send(JSON.stringify({ t: 'request', rpc: { jsonrpc: '2.0', id: 2, method: 'scene.list', params: {} } }));
+  assert.ok('result' in ((await again).rpc as object), 'the same session still works');
+});
+
+test('a wrong code given to a link that is paired leaves the working session as it was; a good one replaces it', async () => {
+  const r = await rig();
+  const { code } = await r.host.pair({ scopes: ['read'] });
+  const link = new RelayLink({ url: r.relay.url, label: 'link' });
+  cleanups.push(() => link.close());
+  await link.pair(code);
+  assert.ok(link.info());
+  await assert.rejects(link.pair('AAAA-AAAA'), /not valid/);
+  assert.ok(link.info(), 'still paired');
+  assert.ok('result' in (await link.call('scene.list', {})), 'and the session works');
+  const second = await r.host.pair({ scopes: ['read'] });
+  await link.pair(second.code);
+  await until(() => r.relay.stats().sessions === 1, 'the first session to end');
+  assert.ok('result' in (await link.call('scene.list', {})));
 });

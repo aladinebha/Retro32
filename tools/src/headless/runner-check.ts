@@ -328,6 +328,29 @@ async function hostile(sandbox: SandboxRunner, canary: Awaited<ReturnType<typeof
     );
     await s.close().catch(() => undefined);
   }
+  {
+    const t0 = performance.now();
+    const s = await openGame('adv-buffer-bomb');
+    const out = await attempt(() => s.step([{ ...IDLE, steps: 16 }]));
+    const message = String((out as { error?: Error }).error?.message);
+    const seen = (s as unknown as { peakMemoryBytes?: number }).peakMemoryBytes ?? 0;
+    check(
+      area,
+      'adv-buffer-bomb: the memory behind typed arrays, which the heap cap does not cover, is watched and the game is ended with a clear message',
+      !out.ok && codeOf(out.error) === 'RUNNER_FAILED' && /MB of memory/.test(message) && performance.now() - t0 < 20_000,
+      `${ms(performance.now() - t0)}: ${message.slice(0, 120)}; the watchdog saw up to ${Math.round(seen / 1048576)} MB (limit 512 MB)`,
+    );
+    await s.close().catch(() => undefined);
+    const again = await openGame('adv-buffer-bomb');
+    const ok = await attempt(() => again.step([{ ...IDLE, steps: 1 }]));
+    check(
+      area,
+      'the next game on the same Chrome starts and runs after a game was ended for its memory',
+      ok.ok,
+      ok.ok ? 'ran 1 step' : String((ok as { error: Error }).error.message).slice(0, 100),
+    );
+    await again.close().catch(() => undefined);
+  }
   // Probes: every way out.
   {
     canary.hits.length = 0;

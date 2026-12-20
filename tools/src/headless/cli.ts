@@ -10,9 +10,9 @@
  */
 import { appendFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { createInterface } from 'node:readline';
 import { parseArgs } from 'node:util';
 import { type AuditRecord, CommandError, type JsonObject, makeSession, RPC_CODES, type Session } from '@retro32/commands';
+import { boundedLines } from '@retro32/relay';
 import { type Approver, approveAll, terminalApprover } from './approvals.ts';
 import { type CliIo, folderOf, scopesOf, UsageError } from './cli-util.ts';
 import { createHost, type Host } from './host.ts';
@@ -355,12 +355,12 @@ async function cmdServe(io: CliIo, folder: string | undefined, o: StartOptions):
     `retro32 serve: project folder ${folderOf(io, folder)}, scopes ${[...run.session.scopes].join(',')}${run.approver ? '' : ', no terminal for approvals (requests that need a person will not be approved)'}\n`,
   );
   const MAX_LINE = 4_000_000;
-  const reader = createInterface({ input: io.stdin, terminal: false, crlfDelay: Number.POSITIVE_INFINITY });
   try {
-    for await (const line of reader) {
-      if (line.trim() === '') continue;
+    for await (const item of boundedLines(io.stdin, MAX_LINE)) {
+      const line = 'line' in item ? item.line : undefined;
+      if (line !== undefined && line.trim() === '') continue;
       let response: unknown;
-      if (line.length > MAX_LINE)
+      if (line === undefined)
         response = {
           jsonrpc: '2.0',
           id: null,

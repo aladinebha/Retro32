@@ -4,8 +4,8 @@
  * process ends when its input does. Requests are served concurrently (a long
  * game run does not hold up a read), up to a limit.
  */
-import { createInterface } from 'node:readline';
 import type { Readable } from 'node:stream';
+import { boundedLines } from '../lines.ts';
 import type { JsonObject } from '../protocol.ts';
 import type { McpServer } from './server.ts';
 
@@ -31,15 +31,15 @@ export function parseError(message: string, code = -32700): JsonObject {
 export async function serveStdio(o: StdioOptions): Promise<void> {
   const maxLine = o.maxLine ?? MAX_LINE;
   const maxConcurrent = o.maxConcurrent ?? 16;
-  const reader = createInterface({ input: o.input, terminal: false, crlfDelay: Number.POSITIVE_INFINITY });
   const active = new Set<Promise<void>>();
   const write = (message: JsonObject): void => o.output(JSON.stringify(message));
-  for await (const line of reader) {
-    if (line.trim() === '') continue;
-    if (line.length > maxLine) {
+  for await (const item of boundedLines(o.input, maxLine)) {
+    if ('tooLong' in item) {
       write(parseError(`a message may be at most ${maxLine} characters`, -32600));
       continue;
     }
+    const line = item.line;
+    if (line.trim() === '') continue;
     let message: unknown;
     try {
       message = JSON.parse(line);

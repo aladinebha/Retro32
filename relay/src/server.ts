@@ -46,6 +46,10 @@ export interface RelayLimits extends Limits {
   maxHosts: number;
   maxConnections: number;
   connectionsPerAddress: number;
+  /** Hosts one address may have on the relay. */
+  hostsPerAddress: number;
+  /** Seconds a new TCP connection has to send a complete HTTP request before it is dropped (it has not become a WebSocket yet). */
+  preUpgradeSeconds: number;
   /** Seconds a new connection has to say hello. */
   helloSeconds: number;
   /** Wrong pairing codes one address may send per minute, and all addresses together. */
@@ -68,6 +72,8 @@ export const DEFAULT_LIMITS: RelayLimits = {
   maxHosts: 64,
   maxConnections: 256,
   connectionsPerAddress: 16,
+  hostsPerAddress: 4,
+  preUpgradeSeconds: 10,
   helloSeconds: 10,
   wrongCodesPerMinute: 5,
   wrongCodesPerMinuteTotal: 30,
@@ -181,6 +187,10 @@ export class RelayServer {
   private readonly sessions = new Map<string, Session>();
   private readonly conns = new Set<Conn>();
   private readonly perAddress = new Map<string, number>();
+  /** TCP connections of every kind, from accept to close: what is counted before a connection has said anything. */
+  private rawTotal = 0;
+  private readonly rawPerAddress = new Map<string, number>();
+  private readonly sampledAt = new Map<string, { at: number; skipped: number }>();
   private timers: NodeJS.Timeout[] = [];
   private closing = false;
   private readonly random: (bytes: Uint8Array) => Uint8Array;
@@ -194,7 +204,7 @@ export class RelayServer {
     this.guard = new AttemptGuard(this.now, this.limits.wrongCodesPerMinute, this.limits.wrongCodesPerMinuteTotal);
     this.origins = new Set(opts.allowedOrigins ?? []);
     this.wss = new WebSocketServer({ noServer: true, maxPayload: this.limits.maxFrameBytes, perMessageDeflate: false, clientTracking: false });
-    this.http = createServer((req, res) => {
+    this.http = createServer({ connectionsCheckingInterval: 2000 }, (req, res) => {
       if (req.method === 'GET' && req.url === '/healthz') {
         res.writeHead(200, { 'content-type': 'application/json' });
         res.end('{"ok":true}');
@@ -203,6 +213,10 @@ export class RelayServer {
       res.writeHead(426, { 'content-type': 'text/plain; charset=utf-8', upgrade: 'websocket' });
       res.end('retro32 relay: connect with a WebSocket to /host (a host) or /agent (an agent)\n');
     });
+    // A request that is not complete after this long is dropped (the header timeout counts from its first byte; the socket timeout below covers a connection that sends nothing).
+    this.http.headersTimeout = this.limits.preUpgradeSeconds * 1000;
+    this.http.requestTimeout = this.limits.preUpgradeSeconds * 1000;
+    this.http.on('connection', (socket) => this.rawConnection(socket));
     this.http.on('upgrade', (req, socket, head) => this.upgrade(req, socket, head));
     this.http.on('clientError', (_e, socket) => socket.destroy());
   }
@@ -259,6 +273,44 @@ export class RelayServer {
 
   // ---- connections -------------------------------------------------------------------------------------------------
 
+  /** One line in the audit log for a kind of event and a key, at most once in ten seconds; the lines left out are counted in the next one. */
+  private sampled(event: string, key: string, fields: { [key: string]: string | number | boolean | readonly string[] | undefined } = {}): void {
+    const k = `${event}|${key}`;
+    const now = this.now();
+    const seen = this.sampledAt.get(k);
+    if (seen && now - seen.at < 10_000) {
+      seen.skipped++;
+      return;
+    }
+    this.audit(event, { ...fields, ...(seen && seen.skipped > 0 ? { suppressed: seen.skipped } : {}) });
+    this.sampledAt.set(k, { at: now, skipped: 0 });
+    if (this.sampledAt.size > 2048) this.sampledAt.delete(this.sampledAt.keys().next().value as string);
+  }
+
+  /**
+   * Every TCP connection is counted from the moment it is accepted, not from the moment it becomes a WebSocket, and one that
+   * does not send a complete request in time is dropped: a client that opens sockets and says nothing cannot use up the relay.
+   */
+  private rawConnection(socket: Duplex & { remoteAddress?: string; setTimeout?(ms: number, cb?: () => void): unknown }): void {
+    const remote = socket.remoteAddress ?? 'unknown';
+    const mine = this.rawPerAddress.get(remote) ?? 0;
+    // room for the connections that are WebSockets already, plus a few that are still sending their request
+    if (this.rawTotal >= this.limits.maxConnections + 64 || mine >= this.limits.connectionsPerAddress + 8) {
+      this.sampled('connection.refused', remote, { reason: 'too many sockets', remote });
+      socket.destroy();
+      return;
+    }
+    this.rawTotal++;
+    this.rawPerAddress.set(remote, mine + 1);
+    socket.once('close', () => {
+      this.rawTotal--;
+      const n = (this.rawPerAddress.get(remote) ?? 1) - 1;
+      if (n <= 0) this.rawPerAddress.delete(remote);
+      else this.rawPerAddress.set(remote, n);
+    });
+    socket.setTimeout?.(this.limits.preUpgradeSeconds * 1000, () => socket.destroy());
+  }
+
   private refuse(socket: Duplex, status: string): void {
     socket.write(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
     socket.destroy();
@@ -266,6 +318,7 @@ export class RelayServer {
 
   private upgrade(req: IncomingMessage, socket: Duplex, head: Buffer): void {
     socket.on('error', () => {});
+    (socket as Duplex & { setTimeout?(ms: number): unknown }).setTimeout?.(0);
     let path = '';
     try {
       path = new URL(req.url ?? '/', 'http://relay').pathname;
@@ -281,7 +334,7 @@ export class RelayServer {
     const remote = req.socket.remoteAddress ?? 'unknown';
     const origin = req.headers.origin;
     if (origin !== undefined && !this.origins.has(origin)) {
-      this.audit('connection.refused', { reason: 'origin', origin: printable(origin, 100), remote });
+      this.sampled('connection.refused', `${remote}|origin`, { reason: 'origin', origin: printable(origin, 100), remote });
       this.refuse(socket, '403 Forbidden');
       return;
     }
@@ -290,7 +343,7 @@ export class RelayServer {
       return;
     }
     if (this.conns.size >= this.limits.maxConnections || (this.perAddress.get(remote) ?? 0) >= this.limits.connectionsPerAddress) {
-      this.audit('connection.refused', { reason: 'too many connections', remote });
+      this.sampled('connection.refused', `${remote}|connections`, { reason: 'too many connections', remote });
       this.refuse(socket, '503 Service Unavailable');
       return;
     }
@@ -323,13 +376,17 @@ export class RelayServer {
   }
 
   private send(conn: Conn, frame: ToHostFrame | ToAgentFrame): void {
+    this.sendText(conn, frameText(frame));
+  }
+
+  private sendText(conn: Conn, text: string): void {
     const ws = conn.ws;
     if (ws.readyState !== ws.OPEN) return;
     if (ws.bufferedAmount > this.limits.maxFrameBytes * 8) {
       this.shut(conn, 1013, 'too slow to read');
       return;
     }
-    ws.send(frameText(frame));
+    ws.send(text);
   }
 
   private sendError(conn: Conn, code: string, message: string): void {
@@ -411,7 +468,7 @@ export class RelayServer {
       this.malformed(conn, parsed.reason);
       return;
     }
-    this.onAgentFrame(conn, parsed.frame);
+    this.onAgentFrame(conn, parsed.frame, text.length);
     return;
   }
 
@@ -471,6 +528,14 @@ export class RelayServer {
       this.shut(conn, 1013, 'full');
       return;
     }
+    let mine = 0;
+    for (const h of this.hosts.values()) if (h.conn.remote === conn.remote) mine++;
+    if (mine >= this.limits.hostsPerAddress) {
+      this.sampled('connection.refused', `${conn.remote}|hosts`, { reason: 'too many hosts from one address', remote: conn.remote });
+      this.sendError(conn, 'LIMIT_EXCEEDED', `this address already has ${this.limits.hostsPerAddress} hosts on the relay`);
+      this.shut(conn, 1013, 'full');
+      return;
+    }
     const host: HostConn = { id: this.id('h'), label: printable(f.label ?? 'host'), conn, sessions: new Set() };
     conn.host = host;
     this.hosts.set(host.id, host);
@@ -514,7 +579,7 @@ export class RelayServer {
 
   // ---- agents ------------------------------------------------------------------------------------------------------
 
-  private onAgentFrame(conn: Conn, f: AgentFrame): void {
+  private onAgentFrame(conn: Conn, f: AgentFrame, size: number): void {
     if (!conn.session) {
       if (f.t !== 'hello') {
         this.malformed(conn, 'say hello first');
@@ -532,7 +597,7 @@ export class RelayServer {
         this.endSession(s, 'the agent left', 1000);
         return;
       case 'request':
-        this.agentRequest(s, f.rpc);
+        this.agentRequest(s, f.rpc, size);
         return;
     }
   }
@@ -541,7 +606,7 @@ export class RelayServer {
     if (conn.helloTimer) clearTimeout(conn.helloTimer);
     const wait = this.guard.blockedFor(conn.remote);
     if (wait > 0) {
-      this.audit('pair.blocked', { remote: conn.remote, waitMs: wait });
+      this.sampled('pair.blocked', conn.remote, { remote: conn.remote, waitMs: wait });
       this.sendError(conn, 'LIMIT_EXCEEDED', `too many wrong pairing codes from this address: try again in ${Math.ceil(wait / 1000)} seconds`);
       this.shut(conn, 1008, 'blocked');
       return;
@@ -552,6 +617,15 @@ export class RelayServer {
       return;
     }
     const code = normalizeCode(f.code);
+    // a host that is full does not use the code up: the person can end a session and the same code works
+    const waiting = code === undefined ? undefined : this.book.peek(code);
+    const full = waiting ? this.hosts.get(waiting.hostId) : undefined;
+    if (full && full.sessions.size >= this.limits.sessionsPerHost) {
+      this.audit('pair.refused', { host: full.id, reason: 'too many sessions' });
+      this.sendError(conn, 'LIMIT_EXCEEDED', `the host already has ${this.limits.sessionsPerHost} sessions: end one first, and use the same code again`);
+      this.shut(conn, 1013, 'full');
+      return;
+    }
     const pairing = code === undefined ? undefined : this.book.redeem(code);
     const host = pairing ? this.hosts.get(pairing.hostId) : undefined;
     if (!pairing || !host) {
@@ -563,12 +637,6 @@ export class RelayServer {
         'the pairing code is not valid: it may be wrong, already used or expired. Ask the person at the host for a new one.',
       );
       this.shut(conn, CLOSE.wrongCode, 'pairing failed');
-      return;
-    }
-    if (host.sessions.size >= this.limits.sessionsPerHost) {
-      this.audit('pair.refused', { host: host.id, reason: 'too many sessions' });
-      this.sendError(conn, 'LIMIT_EXCEEDED', `the host already has ${this.limits.sessionsPerHost} sessions: end one first`);
-      this.shut(conn, 1013, 'full');
       return;
     }
     const now = this.now();
@@ -605,7 +673,7 @@ export class RelayServer {
     this.send(host.conn, { t: 'session', session: s.id, label: s.label, scopes, expiresAt: s.expiresAt });
   }
 
-  private agentRequest(s: Session, rpc: Extract<AgentFrame, { t: 'request' }>['rpc']): void {
+  private agentRequest(s: Session, rpc: Extract<AgentFrame, { t: 'request' }>['rpc'], size: number): void {
     const now = this.now();
     const reply = (code: Parameters<typeof rpcError>[1], message: string, data?: Parameters<typeof rpcError>[3]): void =>
       this.send(s.conn, { t: 'response', rpc: rpcError(rpc.id, code, message, data) });
@@ -615,8 +683,18 @@ export class RelayServer {
     }
     const key = idKey(rpc.id);
     const verdict = checkCall(s.scopes, rpc.method, rpc.params);
-    const bytes = JSON.stringify(rpc).length;
-    const paramsHash = sha16(JSON.stringify(rpc.params ?? {}));
+    const bytes = size;
+    // Parameters nested thousands of levels deep fit in a frame but cannot be written out again without overflowing the stack: refuse them here.
+    let paramsHash: string;
+    let wire: string;
+    try {
+      paramsHash = sha16(JSON.stringify(rpc.params ?? {}));
+      wire = frameText({ t: 'request', session: s.id, rpc });
+    } catch {
+      this.audit('denied', { session: s.id, method: printable(rpc.method), code: 'INVALID_PARAMS', bytes });
+      reply('INVALID_PARAMS', 'the parameters are nested too deeply to be passed on');
+      return;
+    }
     if (!verdict.ok) {
       this.audit('denied', { session: s.id, method: printable(rpc.method), code: verdict.code, bytes, paramsHash });
       reply(verdict.code, verdict.message, verdict.data);
@@ -677,7 +755,7 @@ export class RelayServer {
       bytes,
       paramsHash,
     });
-    this.send(s.host.conn, { t: 'request', session: s.id, rpc });
+    this.sendText(s.host.conn, wire);
   }
 
   // ---- sessions ----------------------------------------------------------------------------------------------------

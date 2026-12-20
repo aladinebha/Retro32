@@ -58,6 +58,12 @@ export class PairingBook {
     return { code, pairing };
   }
 
+  /** What a code would give, without using it up. Undefined for a code that does not exist, was used, or has expired. */
+  peek(code: string): Pairing | undefined {
+    const p = this.byCode.get(code);
+    return p && p.expiresAt > this.now() ? p : undefined;
+  }
+
   /** Uses the code up. Undefined for a code that does not exist, was used, or has expired. */
   redeem(code: string): Pairing | undefined {
     const p = this.byCode.get(code);

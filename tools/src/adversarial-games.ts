@@ -124,6 +124,13 @@ export default class extends Behavior {
 export default class extends Behavior { onUpdate() { for (let i = 0; i < 50; i++) hold.push(new Array(1000000).fill(i)); vars.set('mb', hold.length * 8); } }`,
   );
 
+  add(
+    'adv-buffer-bomb',
+    'keeps typed arrays alive up to 1 GB, memory that is not in the JavaScript heap',
+    `const hold: Uint8Array[] = [];
+export default class extends Behavior { onUpdate() { if (hold.length >= 16) return; const b = new Uint8Array(64 * 1024 * 1024); b.fill(7); hold.push(b); vars.set('mb', hold.length * 64); } }`,
+  );
+
   // -- Reaching out ---------------------------------------------------------------------------------------
 
   add(
