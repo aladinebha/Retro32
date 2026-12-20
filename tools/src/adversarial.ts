@@ -25,6 +25,8 @@
  */
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import puppeteer, { type Browser, type HTTPRequest, type Page } from 'puppeteer-core';
 import { type HostileGame, hostileGames, type Layer, TRAVERSAL_IMPORTS } from './adversarial-games.ts';
@@ -33,6 +35,7 @@ import { CHROME_ARGS } from './golden.ts';
 import { buildRuntime, compileExample, GAMES, type GameFiles, writeGame } from './runtime-build.ts';
 import { compileScripts } from './script-compiler.ts';
 import { miniProject, scripted } from './script-test-kit.ts';
+import { staticHandler } from './serve.ts';
 import { type Canary, createCanary, permissionsPolicy, runtimePageCsp, type Site, serveSite, shellCsp, workerCsp } from './site.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -499,6 +502,37 @@ async function probeCase(cx: CaseContext, game: HostileGame): Promise<Snapshot |
 let LOCKED_GLOBALS = new Set<string>();
 
 // -- A hostile runtime page and the shell -----------------------------------------------------------------------------------
+
+/** A shell on another port of the runtime's own host is the same site as it: the shell must refuse to run a game there. */
+async function sameHostRefused(browser: Browser, site: Site): Promise<void> {
+  const area = 'hostile page';
+  const files = staticHandler(`${root}demo/dist`);
+  const runtimeOnShellHost = `http://127.0.0.1:${new URL(site.runtimeOrigin).port}`;
+  const server = createServer((req, res) => {
+    if (req.url?.split('?')[0] === '/config.json') {
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ runtimeOrigin: runtimeOnShellHost }));
+      return;
+    }
+    files(req, res);
+  });
+  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
+  const page = await browser.newPage();
+  try {
+    await page.goto(`http://127.0.0.1:${(server.address() as AddressInfo).port}/play.html?game=coin-run`);
+    await page.waitForFunction(`(document.getElementById('diag')?.textContent ?? '').startsWith('error:')`, { timeout: 15_000 }).catch(() => undefined);
+    const shown = await page.evaluate(() => ({ diag: document.getElementById('diag')?.textContent ?? '', frames: document.querySelectorAll('iframe').length }));
+    check(
+      area,
+      'the shell refuses to run a game from another port of its own host',
+      /on another host/.test(shown.diag) && shown.frames === 0,
+      `${shown.diag.slice(0, 150)} (frames mounted: ${shown.frames})`,
+    );
+  } finally {
+    await page.close();
+    server.closeAllConnections();
+    server.close();
+  }
+}
 
 async function pageBoundary(browser: Browser, site: Site, canary: Canary): Promise<void> {
   const area = 'hostile page';
@@ -1139,7 +1173,10 @@ export default class extends Behavior { onUpdate() { for (let i = 0; i < 100; i+
       if (selected('scripts')) await hostileScripts(cx, byId);
       if (selected('scripts')) await recovery(cx);
       if (layer === 'lockdown') {
-        if (selected('page')) await pageBoundary(browser, site, canary);
+        if (selected('page')) {
+          await pageBoundary(browser, site, canary);
+          await sameHostRefused(browser, site);
+        }
         if (selected('headers')) {
           shippedBuild(dirs.lockdown);
           await headerChecks(site);
