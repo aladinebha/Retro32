@@ -9,11 +9,19 @@ The approved licences are MIT, Apache-2.0, BSD, ISC and Zlib
 |---|---|
 | `retro32_ffi.wasm` | none (`cargo tree -p retro32-ffi` lists only the four retro32 crates: ffi, engine, samples, frame-packet) |
 | renderer demo bundle `main.js` | none (esbuild metafile: 0 inputs from `node_modules`; inputs come from protocol, renderer, runtime and demo) |
-| games bundle `play.js` | none (esbuild metafile: 0 inputs from `node_modules`) |
+| shell page `play.js` (frames the game, checks its messages) | none (esbuild metafile: 3 inputs, 0 from `node_modules`) |
+| runtime page `run.js` (renderer, input, loop, Worker port) | none (41 inputs, 0 from `node_modules`) |
+| script Worker `worker.js` (core wrapper, script host, lockdown) | none (22 inputs, 0 from `node_modules`) |
+| compiled game scripts (`game/<id>/scripts/*.js`) | none; bundled from the project's own TypeScript by esbuild at build time |
 
-Phase 2 added no new dependencies, shipped or development. The engine's JSON
-parser, math functions, PRNG and hash are written for this project (ADRs
-0006 and 0007).
+Phase 2 and Phase 3 added no new dependencies, shipped or development
+(Phase 3 added one workspace package, `@retro32/scripting`, which has no
+dependencies of its own besides the other workspace packages). The engine's
+JSON parser, math functions, PRNG and hash are written for this project (ADRs
+0006 and 0007), and so are the message validators and the global lockdown
+(ADR 0008). The script compiler uses the `typescript` package that was
+already a development dependency (its compiler API checks scripts against
+`retro32.d.ts`) and `esbuild` to bundle them; neither ships.
 
 ## Development dependencies (direct)
 

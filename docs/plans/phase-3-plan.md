@@ -1,5 +1,9 @@
 # Phase 3 plan: runtime and scripting
 
+**Status: implemented 2026-12-20.** The result, with evidence and what differs
+from this plan, is in [`../reports/phase-3-report.md`](../reports/phase-3-report.md).
+The text below is the plan as it was written.
+
 Approved by the person on 2026-12-20 ("continue with next phases"). Scope
 and exit criterion come from `docs/MASTER_PROMPT.md` section 29: an isolated
 runtime origin, a sandboxed iframe, a script Worker, a TypeScript API with a

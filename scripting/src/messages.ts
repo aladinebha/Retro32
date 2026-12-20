@@ -89,10 +89,10 @@ export const optional =
 type Optionalize<T> = { [K in keyof T as undefined extends T[K] ? never : K]: T[K] } & { [K in keyof T as undefined extends T[K] ? K : never]?: T[K] };
 type Shaped<S extends Record<string, Check<unknown>>> = Optionalize<{ [K in keyof S]: ReturnType<S[K]> }>;
 
-/** An object with exactly these keys (those whose check accepts `undefined` may be absent). */
-export function shape<S extends Record<string, Check<unknown>>>(s: S): Check<Shaped<S>> {
+/** An object with exactly these keys (those whose check accepts `undefined` may be absent). `fields` lists them, for the tests that keep the protocol document in step. */
+export function shape<S extends Record<string, Check<unknown>>>(s: S): Check<Shaped<S>> & { readonly fields: readonly string[] } {
   const keys = Object.keys(s);
-  return (v, path) => {
+  const check: Check<Shaped<S>> = (v, path) => {
     if (!isPlain(v)) return fail(path, 'must be an object');
     for (const k of Object.keys(v)) if (!keys.includes(k)) return fail(`${path}/${k}`, 'is not an allowed property');
     const out: Record<string, unknown> = {};
@@ -104,16 +104,18 @@ export function shape<S extends Record<string, Check<unknown>>>(s: S): Check<Sha
     }
     return out as Shaped<S>;
   };
+  return Object.assign(check, { fields: keys });
 }
 
-/** Chooses the shape by the message's `type`. */
-export function union<T extends Record<string, Check<{ type: string }>>>(variants: T): Check<ReturnType<T[keyof T]>> {
-  return (v, path) => {
+/** Chooses the shape by the message's `type`. `variants` lists the shapes, for the tests that keep the protocol document in step. */
+export function union<T extends Record<string, Check<{ type: string }>>>(variants: T): Check<ReturnType<T[keyof T]>> & { readonly variants: T } {
+  const check: Check<ReturnType<T[keyof T]>> = (v, path) => {
     if (!isPlain(v)) return fail(path, 'must be an object');
     const type = Object.hasOwn(v, 'type') ? v.type : undefined;
     if (typeof type !== 'string' || !Object.hasOwn(variants, type)) return fail(`${path}/type`, `must be one of ${Object.keys(variants).join(', ')}`);
     return (variants[type] as Check<ReturnType<T[keyof T]>>)(v, path);
   };
+  return Object.assign(check, { variants });
 }
 
 // -- Shared pieces ---------------------------------------------------------------

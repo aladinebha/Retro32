@@ -1,0 +1,174 @@
+# Writing gameplay scripts
+
+Gameplay scripts are TypeScript files that attach behaviors to entities. They
+run inside the game's isolated Worker, one fixed step at a time, and can only
+change the game through the `retro32` module. The full, typed API is
+[`protocol/scripting/retro32.d.ts`](../protocol/scripting/retro32.d.ts) (contract
+version 1); two real scripts are in
+[`examples/coin-run/scripts`](../examples/coin-run/scripts) and
+[`examples/gem-garden/scripts`](../examples/gem-garden/scripts). Why scripts run
+the way they do is in [ADR 0008](adr/0008-scripts-in-a-worker-on-an-isolated-origin.md)
+and [`security-model.md`](security-model.md).
+
+## A script
+
+```ts
+import { Behavior, type Entity, input, vars, world } from 'retro32';
+
+export default class Player extends Behavior {
+  onStart(): void {
+    vars.set('collected', 0);
+  }
+
+  onTriggerEnter(other: Entity): void {
+    if (other.hasTag('coin')) {
+      vars.set('collected', (vars.get('collected') as number) + 1);
+      other.destroy();
+    }
+  }
+
+  onUpdate(dt: number): void {
+    if (input.pressed('jump')) this.entity.playSprite('jump');
+  }
+}
+```
+
+- The default export is a class that extends `Behavior`. The engine creates one
+  instance for every entity that has the script attached, sets `this.entity`
+  and `this.props`, and calls the callbacks you define.
+- A script file may import only from `"retro32"`. Scripts cannot import each
+  other yet (backlog).
+- The API can be used only while the engine is calling your code (inside a
+  callback or something it calls), never while the file loads and never from a
+  promise or a later callback. Asynchronous code is refused by the compiler.
+
+## Wiring a script into a project
+
+A script is an asset of kind `script`, and an entity runs it through a `Script`
+component. Things a script spawns come from `prefabs`, which are entities
+declared once at the top of the project file.
+
+```json
+{
+  "assets": [{ "id": "player-script", "kind": "script", "source": "scripts/player.ts" }],
+  "prefabs": [{ "id": "sparkle", "name": "Sparkle", "components": { "Transform2D": {}, "Script": { "script": "sparkle-script" } } }],
+  "scenes": [{ "id": "level-1", "entities": [
+    { "id": 2, "name": "Player", "components": { "Transform2D": {}, "Script": { "script": "player-script", "props": { "speed": 3 } } } }
+  ] }]
+}
+```
+
+`props` (numbers, booleans, strings and flat arrays of them, at most 2,048
+bytes of JSON) arrive as `this.props`. `pnpm validate:projects` checks that
+every `Script.script` names a script asset. A prefab id that a script passes to
+`world.spawn` is only checked when it runs (an unknown one throws an `api`
+error naming it).
+
+## Callbacks and their order
+
+In one fixed step (`time.dt` seconds) the engine moves characters, advances
+animation, updates transforms and finds trigger overlaps; then your scripts run;
+then the engine settles the world again. Inside the script phase:
+
+1. Events, in the order the engine reports them: animation events (by entity),
+   then `onTriggerEnter` and `onTriggerExit` (by entity pair).
+2. `onUpdate` for every behavior, ordered by entity number.
+
+`onStart` runs once per behavior before its first `onUpdate`; a spawned
+entity's `onStart` runs when the spawning callback returns. `onDestroy` runs
+when its entity is destroyed or its scene is left. Entities you `destroy()` go
+away when the current callback returns.
+
+Scripts must not depend on anything else for order. Keep state that matters
+for replays in `vars` or on entities, not only in class fields: fields are
+re-created by a hot reload and by a restart.
+
+## What a script can use
+
+| Name | What it is |
+|---|---|
+| `world` | `find(name)`, `withTag(tag)`, `get(id)`, `spawn(prefab, { x, y, z, name, parent })`, `loadScene(id)`, `reloadScene()`, `scene` |
+| `Entity` | `transform2D`, `transform3D`, `sprite`, `mesh`, `controller2D`, `controller3D`, `camera2D`, `camera3D` (each `undefined` if the entity lacks it), `playSprite`, `playAnimation`, `teleport`, `destroy`, `hasTag`, `parent`, `tags`, `name`, `alive` |
+| `input` | `down(action)`, `pressed(action)`, `released(action)`, `axis('move' or 'look')` |
+| `time` | `tick`, `dt`, `seconds`, `stepHz` |
+| `rng` | `float()`, `int(limit)`, `range(min, max)`, `chance(p)`, `pick(items)`; from the game's seed |
+| `math` | `PI`, `TAU`, `sin`, `cos`, `tan`, `atan2`, `sqrt`, `clamp`, `lerp` |
+| `physics` | `raycast2D(origin, direction, options)`, `raycast3D(...)` |
+| `vars` | `get`, `set`, `delete`: at most 64 game variables (numbers, booleans, text of up to 128 characters, lists of up to 16 numbers); part of the state hash and of the game status |
+| `log` | `info`, `warn`, `error`: lines in the runtime log |
+
+`Entity` objects are handles. Hold on to the entity, not to numbers you read
+from it, and check `alive` before using one you kept across steps.
+
+## What scripts cannot do
+
+There is no clock, no unseeded randomness, no network, no storage and no DOM;
+the same inputs must always give the same game. The compiler refuses these with
+a stable code and says what to use instead:
+
+| Code | Refused | Use instead |
+|---|---|---|
+| `RETRO32-1001` | `Date`, `performance`, `Intl`, `eval`, `Function`, `fetch`, `XMLHttpRequest`, `WebSocket`, `localStorage`, `indexedDB`, `crypto`, `navigator`, `setTimeout`, `window`, `document`, `Worker`, `postMessage` and the other browser names | `time.tick`, `time.seconds`, `vars`, `rng`, an `onUpdate` that does the work |
+| `RETRO32-1002` | `Math.random`, `Math.sin`, `cos`, `tan`, `atan2`, `sqrt` and the other `Math` functions whose results differ between engines (`pow`, `exp`, `log`, `hypot`, ...) | `rng.float()`, `math.sin`, `math.sqrt`, multiplication |
+| `RETRO32-1003` | An import other than `"retro32"` | |
+| `RETRO32-1004` | The `**` operator (it maps to `Math.pow`) | multiply |
+| `RETRO32-1005` | Top-level `await` | |
+| `RETRO32-1006` | `import()` | |
+| `RETRO32-1007` | `async` callbacks | do the work in the callback |
+| `RETRO32-1008` | No default export that is a class extending `Behavior` | |
+| `RETRO32-1020` | A script over 256 KiB, or all scripts over 1 MiB, or more than 256 scripts | |
+| `RETRO32-1021` | A script path that does not look like `scripts/name.ts` (lower-case letters, digits, `-` and `_`) | |
+| `RETRO32-1030` | The bundler failed | read the message |
+
+Type errors keep the TypeScript code (for example `TS2304`) and appear in the
+same `file:line:column` form. The compiler's checks are advice given early;
+the Worker removes the same things at run time, so a script that gets past the
+compiler still finds them gone.
+
+Freezing the language has one side effect: assigning to a property that an
+object inherits (`obj.toString = f`) throws. Define methods in classes or
+object literals instead.
+
+## Limits
+
+| Limit | Value |
+|---|---|
+| Engine calls in one step | 20,000 |
+| Time of one step's callbacks | 250 ms (checked between callbacks) |
+| The page waits for the Worker | 1.5 s per frame, 10 s while loading |
+| Live entities | 20,000 (`world.spawn` returns `undefined` beyond it and logs a warning) |
+| Spawns in one step | 1,000 (same) |
+| Game variables | 64; names like identifiers of up to 32 characters (not `tick` or `scene`) |
+| Log lines | 200 a second, 500 characters each |
+
+A script that goes over a limit or throws stops the game with its position, as
+`file:line:column`, the callback and the entity: for example
+`limit error at scripts/adv-call-flood.ts:3:93 in onUpdate (entity 2)`.
+
+## Trying a script
+
+- `pnpm build` compiles every project's scripts into `dist/runtime/game/<id>/`
+  and `pnpm serve` serves the games page at `http://127.0.0.1:8032/play.html`
+  (and the runtime on `http://localhost:8033`).
+- **Hot reload:** edit the script, run `pnpm build:scripts`, then choose
+  **Reload scripts** on the page. Entities, variables and the world are kept;
+  the old behaviors get `onDestroy`, new ones are created and get `onStart`
+  (their fields start from scratch). The page marks the run as changed, because it can no longer be
+  replayed from its inputs. A script that does not load changes nothing; one
+  that fails while running stops the game with a position; fix it and reload
+  again.
+- **Tests:** `tools/src/script-test-kit.ts` builds a small project with
+  scripts and runs it in Node through the same host and core that the Worker
+  uses (see `tools/src/script-runner.test.ts` for examples). Replays
+  (`tests/replays/*.json`) record the state hash every 60 steps; the scripted
+  hashes are in each file's `scripted` section, and `pnpm replay:wasm` checks
+  them.
+
+## Determinism rules of thumb
+
+- Take every number from `time`, `input`, `rng` and the entities. Do not keep
+  the only copy of something that matters in a class field.
+- Do not rely on object key order of anything but your own literals, or on the
+  order of `world.withTag` beyond what it documents (it is by entity number).
+- Hot reload and `Reload scripts` never happen in tests or replays; a game
+  that was hot-reloaded cannot be replayed from its inputs.

@@ -1,9 +1,34 @@
-# Implemented architecture (Phase 2)
+# Implemented architecture (Phase 3)
 
 This describes what exists today. The target architecture is in
 `docs/MASTER_PROMPT.md`; differences are listed at the end.
 
+## Where things run
+
+```
+shell origin  http://127.0.0.1:8032      play.html: game and backend pickers, Pause/Step/Restart/Reload
+  │  validates every message from the frame; shows text only; reports a frame that is silent for 5 s
+  └─ iframe  sandbox="allow-scripts allow-same-origin"  allow="gamepad"
+runtime origin http://localhost:8033     run.html: renderer, input, game loop, log batching
+  │  validates every message from the Worker; watchdog 1.5 s; terminates a misbehaving Worker
+  └─ Worker (module, own CSP: no network, no eval, scripts only from /game/)
+        WASM core + script host + compiled game scripts, after the global lockdown
+```
+
+Both origins are served by `tools/src/site.ts` (`pnpm serve`; the tests use the
+same code). Everything that decides what a script can reach is in
+[`security-model.md`](security-model.md); the reasons are in
+[ADR 0008](adr/0008-scripts-in-a-worker-on-an-isolated-origin.md). The messages
+are in [`../protocol/runtime-messages.md`](../protocol/runtime-messages.md). The
+renderer demo page (`index.html`) is unchanged and runs on one origin.
+
 ## Data flow
+
+The diagram shows the core and the renderer as one chain. Since Phase 3 the
+core (with the scripts) runs in the Worker and the renderer on the runtime
+page; between them `WorkerPort` sends the inputs of each displayed frame to
+the Worker and gets back the frame packet (an `ArrayBuffer`, transferred), the
+tick, timings and log lines.
 
 ```
  project.json ──► GameCore.load (runtime/src/engine.ts) ──► r32_game_load
@@ -13,11 +38,12 @@ This describes what exists today. The target architecture is in
      World::load_scene: entities and components into sorted stores
                                                               │
  every fixed step (1/fixedStepHz s):                          │
-   InputMapper.sample() ─► r32_game_step(buttons, move, look) ▼
-     Engine::step: input → controllers + collision → animation clock →
-                   world transforms → triggers → game rules →
-                   re-sample animation → world transforms → cameras →
-                   tick + 1 → scene load if requested
+   InputMapper.sample() ─► r32_game_step_begin(buttons, move, look)       ▼
+     Engine::step_begin: input → controllers + collision → animation clock →
+                   world transforms → triggers
+     script host: events, then onUpdate of every behavior (r32_s_* calls)
+     r32_game_step_end ─► Engine::step_end: re-sample animation → world
+                   transforms → cameras → tick + 1 → scene load if requested
                                                               │
  every displayed frame:                                       ▼
    r32_game_packet(alpha) ─► PacketBuilder (interpolated transforms/cameras)
@@ -61,13 +87,15 @@ for the renderer demo page and its golden images.
 |---|---|
 | `core/crates/frame-packet` | Packet constants and writer. No browser or GPU APIs. |
 | `core/crates/engine` | The engine: JSON parser and project loader, entity/component storage, world and hierarchy, input actions, 2D/3D character controllers, collision, triggers, raycasts, animation clock, cameras, PCG32, state hash, packet builder. `no_std` + `alloc`; depends only on `frame-packet`. |
-| `core/crates/samples` | Rules of the two sample games (score, win, respawn, HUD digits) behind the engine's `Rules` trait. Gameplay scripting (Phase 3) is planned to replace them; the engine has no game-specific code. |
-| `core/crates/ffi` | C-ABI exports, ABI version 2: `r32_game_*` (engine) and `r32_demo_*` (Phase 1 scenes). Single-threaded state in `thread_local` `RefCell`s; every export returns an error code instead of panicking. |
-| `protocol/` | Packet validation, accessors, dump and reference encoder; the project JSON Schema. |
-| `renderer/` | Backend detection and fallback, resource API, pass dispatch, budgets, diagnostics. Unchanged in Phase 2 apart from subpath exports for its pure modules. |
-| `runtime/` | Browser host: `FixedStepClock`, `InputMapper` (keyboard, gamepad, touch), `GameCore` (WASM wrapper), built-in asset sources and `bindAssets`, `GameHost` (rAF loop), touch overlay, replay runner. |
-| `demo/` | `index.html`: Phase 1 renderer demo. `play.html`: the sample games, with test hooks. |
-| `tools/` | Build, size report, benchmark, golden and interactive browser tests, WASM replay check, schema validation, packet dump. |
+| `core/crates/engine` (script side) | `script.rs`: the JSON request dispatcher scripts call through (`spawn`, `scene`, queries, raycasts, variables), a property table for component fields and the caps on live entities (20,000) and spawns per step (1,000); `vars.rs`: up to 64 game variables, part of the state hash and the status. |
+| `core/crates/samples` | The Phase 2 Rust rules of the two sample games. Since Phase 3 they are built only with the `reference-rules` feature (`retro32_ffi_reference.wasm`, tests only) so the scripts can be compared with them step by step; the shipped core has no game-specific code. |
+| `core/crates/ffi` | C-ABI exports, ABI version 3: `r32_game_*` (engine, including `step_begin` / `step_end` and the script calls) and `r32_demo_*` (Phase 1 scenes). Single-threaded state in `thread_local` `RefCell`s; every export returns an error code instead of panicking. |
+| `protocol/` | Packet validation, accessors, dump and reference encoder; the project JSON Schema; the script API (`scripting/retro32.d.ts`); the runtime messages (`runtime-messages.md`). |
+| `renderer/` | Backend detection and fallback, resource API, pass dispatch, budgets, diagnostics. Unchanged in Phase 3. |
+| `runtime/` | Browser host: `FixedStepClock`, `InputMapper` (keyboard, gamepad, touch), `GameCore` (WASM wrapper), built-in asset sources and `bindAssets`, `GameHost` (rAF loop over a `SimulationPort`), touch overlay, replay runner. |
+| `scripting/` | Everything about scripts at run time: the script host (`host.ts`, the `retro32` module and the behavior lifecycle), `Simulation` (core plus host, shared by the Worker and the Node tests), the global `lockdown`, the message validators and rate limiter (`messages.ts`), `WorkerPort` (the page's side of the Worker, with watchdog and limits), source maps, limits (`limits.ts`), the Worker entry (`worker.ts`). |
+| `demo/` | `index.html`: Phase 1 renderer demo. `play.html` (`src/play.ts`): the shell page. `run.html` (`src/run.ts`): the runtime page inside the frame, with test hooks (`?hooks=1`, `?test=1`). |
+| `tools/` | Build (core, shell, runtime, compiled scripts), the script compiler, the two-origin servers (`site.ts`, `serve.ts`), size report, benchmark, golden and adversarial browser tests, WASM replay check, schema validation, packet dump. |
 
 ## Conventions
 
@@ -119,15 +147,19 @@ for the renderer demo page and its golden images.
 5. trigger detection: enter/exit events for overlapping pairs, sorted by
    entity IDs (sweep-and-prune broad phase, at most 16,384 pairs a step;
    steps that hit the cap are counted in `World::trigger_overflow_steps`);
-6. game rules (`Rules::update`) with the step's events (see below);
-7. animation re-sampled and world transforms recomputed (rules may have
-   started clips, spawned or moved entities);
+6. gameplay code with the step's events (see below): the Rust `Rules::update`
+   in the reference build, or the script host in the shipped build (the host
+   runs between `step_begin`, which covers steps 1 to 5, and `step_end`,
+   which covers steps 7 to 9);
+7. animation re-sampled and world transforms recomputed (gameplay code may
+   have started clips, spawned or moved entities);
 8. cameras;
-9. tick + 1; then a scene load or reload requested by the rules.
+9. tick + 1; then a scene load or reload requested by the gameplay code (the
+   script host then starts the new scene's scripts).
 
 ## Events
 
-Rules receive one list of events per step, in this order:
+Rules (and, in the same order, the script host) receive one list of events per step:
 
 1. animation events, sorted by entity ID; for one entity, sprite-clip events
    come before keyframe-clip events, each in playhead order:
@@ -166,6 +198,19 @@ Rules receive one list of events per step, in this order:
   input, expected status values and the expected hash every 60 steps. The same files are checked by
   the native Rust test, by `pnpm replay:wasm` (WASM in Node) and by
   `pnpm golden` (WASM in Chrome on both backends).
+- Scripts add their own variables (`vars`) to the state hash (`state_hash`);
+  `world_hash` covers entities and components only, so a game run by Rust
+  rules and the same game run by scripts have the same world hash at every
+  step, which is what the equivalence test compares. `tests/replays/*.json`
+  record both hashes (`scripted.hashes` holds the script run's `state_hash`
+  every 60 steps; the Rust rules' hashes are the originals).
+- Scripts cannot read a clock, `Math.random`, locale data or any `Math`
+  function whose result differs between browsers: the compiler refuses them and
+  the Worker's lockdown removes them. They get a seeded generator (`rng`) and
+  the engine's own `math`.
+- Hot reload and a debugger-style pause of the frame break nothing in the core,
+  but a game that was hot-reloaded cannot be replayed from its inputs; the page
+  marks it as changed (`tainted`).
 - Phase 1 demo frames are still pure functions of the frame number.
 
 ## Failure handling
@@ -194,14 +239,25 @@ Rules receive one list of events per step, in this order:
   failures fall back to WebGL2 under `auto`, validation errors fail the
   frame, device/context loss is reported and later frames fail.
 - `GameHost` stops its loop on an error and reports it (`onError`).
+- Scripts: a script that throws, misuses the API or goes over a limit stops its
+  game with a diagnostic (kind, message, script, file, line, column, callback,
+  entity) mapped through source maps; the Worker stays up, and a reload of the
+  scripts can recover the game. A Worker that does not answer within 1.5 s is
+  terminated and the game must be restarted. A runtime page that stops
+  reporting for 5 s is reported by the shell, and Restart replaces the frame.
+  Limits and what each layer enforces: [`security-model.md`](security-model.md).
+- Every message between the shell, the runtime page and the Worker is checked
+  against a schema by its receiver; invalid ones are dropped, and a sender that
+  floods or keeps sending them is cut off (the Worker is terminated, the frame
+  is removed).
 
 ## Differences from the target architecture
 
 | Target (master prompt) | Today |
 |---|---|
 | ECS, scene model, fixed-step simulation, physics, input, audio in Rust | ECS, scenes, fixed step, input, kinematic controllers, AABB/circle/sphere collision, triggers (with a sweep-and-prune broad phase) and raycasts exist. Character controllers and raycasts still test every solid collider. Audio, capsules, polygons, triangle meshes and rigid bodies are not built. |
-| Isolated runtime origin, sandboxed iframe, script Workers | Not started (Phase 3). Core and renderer run on the page's main thread. |
-| Gameplay scripting | Not started (Phase 3). The two games' rules are Rust modules in `core/crates/samples`. |
+| Isolated runtime origin, sandboxed iframe, script Workers | Built (Phase 3): two origins, a sandboxed frame, one Worker per loaded game with the core and the scripts. The Worker's JavaScript heap cannot be capped (see `security-model.md`); only Chrome has been tested. |
+| Gameplay scripting | Built (Phase 3): TypeScript behaviors against `retro32.d.ts`, compiled ahead of time; both sample games run on scripts. Scripts cannot import each other yet (backlog). |
 | Resource-update channel/queue | In-process API with stable, non-reused IDs; no serialised message format yet. |
 | Asset pipeline (PNG, glTF import) | Built-in procedural sources only. |
 | `renderer/renderer-2d/{passes,sprites,tilemaps,effects}` folders | Flat modules; tilemaps and effects not implemented. |

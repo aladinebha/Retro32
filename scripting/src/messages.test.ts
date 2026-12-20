@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { LIMITS } from './limits.ts';
 import { fromRuntime, fromWorker, int, list, ProtocolError, RateLimit, shape, text, toRuntime, toWorker, tryParse, union } from './messages.ts';
@@ -333,4 +334,28 @@ test('the rate limit counts events in a sliding second', () => {
   assert.equal(limit.allow(), false, 'still within a second of the first events');
   t = 1001;
   assert.equal(limit.allow(), true, 'the first events have left the window');
+});
+
+test('protocol/runtime-messages.md describes every message type and field, and nothing else', () => {
+  const doc = readFileSync(new URL('../../protocol/runtime-messages.md', import.meta.url), 'utf8');
+  // Sections start with "### `set.type`" and run to the next heading.
+  const sections = new Map<string, string>();
+  for (const part of doc.split(/\n(?=#{2,3} )/)) {
+    const heading = /^### `(\w+\.\w+)`/.exec(part);
+    if (heading) sections.set(heading[1] as string, part);
+  }
+  const sets = { toWorker, fromWorker, toRuntime, fromRuntime };
+  const expected = new Set<string>();
+  for (const [setName, set] of Object.entries(sets)) {
+    for (const [type, variant] of Object.entries(set.variants as Record<string, { fields: readonly string[] }>)) {
+      const key = `${setName}.${type}`;
+      expected.add(key);
+      const section = sections.get(key);
+      assert.ok(section, `the document has no section for ${key}`);
+      for (const field of variant.fields) assert.ok(section.includes(`| \`${field}\` |`), `${key}: the document does not describe the field "${field}"`);
+      const described = [...section.matchAll(/^\| `(\w+)` \|/gm)].map((m) => m[1] as string);
+      for (const name of described) assert.ok(variant.fields.includes(name), `${key}: the document describes "${name}", which the validator does not accept`);
+    }
+  }
+  for (const key of sections.keys()) assert.ok(expected.has(key), `the document describes ${key}, which does not exist`);
 });
