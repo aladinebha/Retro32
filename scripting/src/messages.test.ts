@@ -28,8 +28,79 @@ const goodFromWorker = [
 test('well-formed messages are accepted', () => {
   for (const m of goodToWorker) assert.ok(ok(toWorker, m), JSON.stringify(m));
   for (const m of goodFromWorker) assert.ok(ok(fromWorker, m), JSON.stringify(m));
-  assert.ok(ok(toRuntime, { type: 'speed', value: 2 }));
-  assert.ok(ok(fromRuntime, { type: 'loaded', game: 'coin-run', name: 'Coin Run', scripts: 2, controls: 'Arrows' }));
+});
+
+const goodToRuntime = [
+  { type: 'load', game: 'coin-run' },
+  { type: 'pause', paused: true },
+  { type: 'step' },
+  { type: 'speed', value: 2 },
+  { type: 'restart' },
+  { type: 'hotReload' },
+  { type: 'dump' },
+];
+
+const stats = {
+  tick: 120,
+  hash: '3eaff93b034b61c2',
+  paused: false,
+  tainted: false,
+  fps: 60,
+  droppedMs: 0,
+  steps: 1,
+  packetBytes: 4096,
+  stepMs: 0.3,
+  packetMs: 0.1,
+  renderMs: 1.2,
+  passes: 3,
+  sprites: 40,
+  draws3d: 0,
+  speed: 1,
+  canvas: '640x360',
+  status: 'running',
+};
+
+const diagnostic = { kind: 'script', message: 'x', file: 'scripts/a.ts', line: 1, column: 2, callback: 'onUpdate', entity: 7 };
+
+const goodFromRuntime = [
+  { type: 'ready', backend: 'webgl2', diagnostics: 'a\nb' },
+  { type: 'loaded', game: 'coin-run', name: 'Coin Run', scripts: 2, controls: 'Arrows', abi: 3, packetVersion: '1.0' },
+  { type: 'stats', stats },
+  { type: 'logs', logs: [{ level: 'info', text: 'hi' }], droppedLogs: 4 },
+  { type: 'error', diagnostic, terminated: true },
+  { type: 'paused', paused: true },
+  { type: 'dump', text: 'dump' },
+  { type: 'reloaded', scripts: 2, ok: false, message: 'could not load' },
+];
+
+test('well-formed messages between the shell and the runtime page are accepted', () => {
+  for (const m of goodToRuntime) assert.ok(ok(toRuntime, m), JSON.stringify(m));
+  for (const m of goodFromRuntime) assert.ok(ok(fromRuntime, m), JSON.stringify(m));
+});
+
+test('messages between the shell and the runtime page that break a rule are refused', () => {
+  const bad: [Parameters<typeof tryParse>[0], unknown, RegExp][] = [
+    [toRuntime, { type: 'load' }, /\/game: must be a string/],
+    [toRuntime, { type: 'load', game: 'x'.repeat(65) }, /\/game: must be at most 64 characters/],
+    [toRuntime, { type: 'pause', paused: 'yes' }, /\/paused: must be true or false/],
+    [toRuntime, { type: 'speed', value: 0 }, /\/value: must be between 0.1 and 8/],
+    [toRuntime, { type: 'eval', code: 'alert(1)' }, /\/type: must be one of load, pause, step, speed, restart, hotReload, dump/],
+    [toRuntime, { type: 'step', extra: 1 }, /\/extra: is not an allowed property/],
+    [fromRuntime, { type: 'ready', backend: 'x'.repeat(65), diagnostics: '' }, /\/backend: must be at most 64 characters/],
+    [fromRuntime, { type: 'loaded', game: 'a', name: 'A', scripts: 1, controls: '' }, /\/abi: must be an integer/],
+    [fromRuntime, { type: 'stats', stats: { ...stats, tainted: undefined } }, /\/stats\/tainted: must be true or false/],
+    [fromRuntime, { type: 'stats', stats: { ...stats, fps: Number.NaN } }, /\/stats\/fps: must be a finite number/],
+    [fromRuntime, { type: 'stats', stats: { ...stats, extra: 1 } }, /\/stats\/extra: is not an allowed property/],
+    [fromRuntime, { type: 'error', diagnostic }, /\/terminated: must be true or false/],
+    [fromRuntime, { type: 'logs', logs: new Array(101).fill({ level: 'info', text: 'x' }), droppedLogs: 0 }, /at most 100 items/],
+    [fromRuntime, { type: 'dump', text: 'x'.repeat(200_001) }, /\/text: must be at most 200000 characters/],
+    [fromRuntime, { type: 'reloaded', scripts: 1, ok: 1, message: '' }, /\/ok: must be true or false/],
+  ];
+  for (const [check, value, pattern] of bad) {
+    const r = tryParse(check, value);
+    assert.ok(!r.ok, `accepted: ${JSON.stringify(value)?.slice(0, 120)}`);
+    assert.match(r.error, pattern);
+  }
 });
 
 test('parsing returns only the declared fields', () => {
