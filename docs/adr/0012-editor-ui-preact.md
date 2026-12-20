@@ -14,7 +14,7 @@ sheets and a code editor. Its state is already held by someone else: the command
 
 ## Decision
 
-Use **Preact 10** (MIT, about 4 KB gzipped, plus `preact/hooks`). Write components in TSX,
+Use **Preact 11** (MIT; 11.3.0 is what the lockfile pins; about 4 KB gzipped, plus `preact/hooks`). Write components in TSX,
 compiled by esbuild, which the repository already uses; TypeScript's `jsx: react-jsx` with
 `jsxImportSource: preact` type-checks them. Keep state in one small external store (a value,
 `subscribe`, `getSnapshot`) with a `useStore(selector)` hook, so the document's revision drives

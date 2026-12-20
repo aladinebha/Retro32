@@ -1,0 +1,15 @@
+{
+  "name": "@retro32/editor",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT OR Apache-2.0",
+  "dependencies": {
+    "@retro32/commands": "workspace:*",
+    "@retro32/protocol": "workspace:*",
+    "@retro32/renderer": "workspace:*",
+    "@retro32/runtime": "workspace:*",
+    "@retro32/scripting": "workspace:*",
+    "preact": "^11.3.0"
+  }
+}

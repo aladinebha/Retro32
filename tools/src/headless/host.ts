@@ -9,7 +9,6 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   type AuditRecord,
-  type BuiltinInfo,
   type CommandDef,
   type CompileOutput,
   type ConfirmationOptions,
@@ -18,6 +17,7 @@ import {
   Document,
   documentCommands,
   type JsonObject,
+  measureBuiltins,
   type Pending,
   type RObject,
   type RunnerKind,
@@ -26,7 +26,6 @@ import {
   type Services,
 } from '@retro32/commands';
 import { type RunFiles, type Runner, RunnerError, type RunSession } from '@retro32/commands/runner';
-import { BUILTIN_SOURCES } from '@retro32/runtime';
 import { validateProject } from '../project-validate.ts';
 import { compileScripts } from '../script-compiler.ts';
 import { closeOnExit } from './cleanup.ts';
@@ -39,19 +38,7 @@ const read = (rel: string): string => readFileSync(`${root}${rel}`, 'utf8');
 
 export const ENGINE_VERSION = (JSON.parse(read('package.json')) as { version: string }).version;
 
-let cachedBuiltins: BuiltinInfo[] | undefined;
-/** The size of every built-in source, measured from the source itself. */
-export function measureBuiltins(): readonly BuiltinInfo[] {
-  cachedBuiltins ??= [...BUILTIN_SOURCES].map(([source, b]): BuiltinInfo => {
-    if (b.type === 'image') {
-      const img = b.create();
-      return { source, type: 'image', width: img.width, height: img.height };
-    }
-    const m = b.create();
-    return { source, type: 'mesh', triangles: Math.floor(m.indices.length / 3) };
-  });
-  return cachedBuiltins;
-}
+export { measureBuiltins };
 
 export interface HostOptions {
   /** The project folder. Without one, project.open and project.save are NOT_SUPPORTED. */

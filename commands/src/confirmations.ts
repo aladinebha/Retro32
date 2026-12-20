@@ -140,6 +140,18 @@ export class Confirmations {
     return true;
   }
 
+  /**
+   * The person took a request back without refusing it for good (an editor's Cancel button): the request is forgotten, so the same call
+   * asks again instead of finding a denial that stands until it expires. A host whose person is not the caller keeps using `decide`.
+   * Not reachable from any command.
+   */
+  withdraw(id: string): boolean {
+    const p = this.items.get(id);
+    if (!p || p.state === 'used') return false;
+    this.items.delete(id);
+    return true;
+  }
+
   /** Denies every request a session has waiting (the session ended). */
   cancelSession(session: string, note: string): string[] {
     const ids: string[] = [];

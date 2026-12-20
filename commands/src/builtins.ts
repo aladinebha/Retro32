@@ -5,6 +5,9 @@
  * written by hand, and a test in tools checks that they cover exactly the
  * sources the engine has and that every grid fits its image.
  */
+import { BUILTIN_SOURCES } from '@retro32/runtime';
+import type { BuiltinInfo } from './types.ts';
+
 export interface BuiltinNote {
   source: string;
   /** The asset kinds this source can back. */
@@ -73,3 +76,18 @@ export const BUILTIN_NOTES: readonly BuiltinNote[] = [
   },
   { source: 'builtin:disc', kinds: ['mesh'], description: 'A flat disc of radius 0.5 on the XZ axes facing +Y (16 triangles), meant as a blob shadow.' },
 ];
+
+let cachedBuiltins: BuiltinInfo[] | undefined;
+
+/** The size of every built-in source, measured from the source itself (the host passes this to the commands as `services.builtins`). */
+export function measureBuiltins(): readonly BuiltinInfo[] {
+  cachedBuiltins ??= [...BUILTIN_SOURCES].map(([source, b]): BuiltinInfo => {
+    if (b.type === 'image') {
+      const img = b.create();
+      return { source, type: 'image', width: img.width, height: img.height };
+    }
+    const m = b.create();
+    return { source, type: 'mesh', triangles: Math.floor(m.indices.length / 3) };
+  });
+  return cachedBuiltins;
+}

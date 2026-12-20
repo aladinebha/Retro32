@@ -659,6 +659,20 @@ test('one session cannot bury the person in requests: three wait at a time, the 
   assert.equal(r.prompts.length, 5);
 });
 
+test('a request the person withdrew can be asked again, and one they denied cannot', async () => {
+  const r = rig();
+  const first = await r.fail('test.wipe', { what: 'z' });
+  const id1 = (first.data as { confirmation: { id: string } }).confirmation.id;
+  assert.equal(r.confirmations.withdraw(id1), true);
+  const again = await r.fail('test.wipe', { what: 'z' });
+  assert.match(again.message, /a person has to approve this first/, 'a withdrawn request is asked again');
+  const id2 = (again.data as { confirmation: { id: string } }).confirmation.id;
+  assert.notEqual(id2, id1);
+  assert.equal(r.prompts.length, 2, 'and the person is shown the new one');
+  r.confirmations.decide(id2, false);
+  assert.match((await r.fail('test.wipe', { what: 'z' })).message, /a person denied this request/, 'a denial stands until it expires');
+  assert.equal(r.confirmations.withdraw('c-unknown'), false);
+});
 test('a request that was denied without asking a person says why, and cancelling a session denies what it had waiting', async () => {
   const r = rig();
   const e = await r.fail('test.wipe', { what: 'x' });

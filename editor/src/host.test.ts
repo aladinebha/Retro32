@@ -1,0 +1,154 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { CallError } from './host.ts';
+import type { MemoryBackend } from './storage/backend.ts';
+import { memoryLibrary, newHost, openHost } from './test-kit.ts';
+
+const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+
+test('a created project is saved, listed in the library, and opens again in a new host', async () => {
+  const library = memoryLibrary();
+  const { host, entry } = await newHost(library, { name: 'Coin Dash' });
+  await host.call('project.create', { id: 'coin-dash', name: 'Coin Dash', kind: '2d' });
+  assert.equal(host.state.get().open, true);
+  await host.save();
+  assert.equal(host.state.get().dirty, false);
+  assert.ok(host.state.get().savedAt !== undefined);
+  const listed = await library.list();
+  assert.equal(listed.length, 1);
+  assert.equal(listed[0]?.name, 'Coin Dash');
+  assert.ok((listed[0]?.bytes ?? 0) > 100);
+
+  const again = openHost(library, entry);
+  const opened = await again.call('project.open');
+  assert.equal(opened.id, 'coin-dash');
+  assert.equal(opened.valid, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(again.project)), JSON.parse(JSON.stringify(host.project)));
+});
+
+test('every change goes through the command layer and is on the log; undo and redo are commands too', async () => {
+  const library = memoryLibrary();
+  const { host } = await newHost(library);
+  await host.call('project.create', { id: 'log-test', name: 'Log test', kind: '2d' });
+  const r0 = host.doc.revision;
+  const made = await host.call('entity.create', { scene: 'main', name: 'Player', components: { Transform2D: { position: [10, 20] } } });
+  assert.ok(typeof made.id === 'number');
+  assert.equal(host.doc.revision, r0 + 1);
+  assert.equal(host.state.get().undoLabel !== undefined, true);
+  const before = JSON.stringify(host.project);
+  await host.call('component.set', { scene: 'main', entity: made.id as number, name: 'Transform2D', value: { position: [50, 60] } });
+  assert.notEqual(JSON.stringify(host.project), before);
+  await host.call('history.undo');
+  assert.equal(JSON.stringify(host.project), before);
+  await host.call('history.redo');
+  assert.notEqual(JSON.stringify(host.project), before);
+  const methods = host.log.map((l) => l.method);
+  assert.deepEqual(methods, ['project.create', 'entity.create', 'component.set', 'history.undo', 'history.redo']);
+  assert.ok(host.log.every((l) => l.ok));
+});
+
+test('autosave saves after a quiet moment, and shows the project as saved', async () => {
+  const library = memoryLibrary();
+  const { host } = await newHost(library, { autosaveMs: 20 });
+  await host.call('project.create', { id: 'auto-test', name: 'Auto', kind: '2d' });
+  await host.save();
+  await host.call('entity.create', { scene: 'main', name: 'One' });
+  assert.equal(host.state.get().dirty, true);
+  await sleep(150);
+  assert.equal(host.state.get().dirty, false);
+  assert.equal(host.state.get().saveError, undefined);
+  host.dispose();
+});
+
+test('a save that loses content asks the person; saying no keeps the changes unsaved, saying yes saves', async () => {
+  const library = memoryLibrary();
+  const { host, entry } = await newHost(library);
+  await host.call('project.create', { id: 'loss-test', name: 'Loss', kind: '2d' });
+  const a = await host.call('entity.create', { scene: 'main', name: 'Sentinel' });
+  await host.save();
+  await host.call('entity.delete', { scene: 'main', id: a.id as number });
+  assert.equal(host.state.get().dirty, true);
+
+  const refused = host.save();
+  await sleep(10);
+  const asked = host.state.get().approvals;
+  assert.equal(asked.length, 1);
+  assert.equal(asked[0]?.method, 'project.save');
+  assert.match(asked[0]?.summary ?? '', /removes 1 entity \(.*Sentinel.*\) from scene "main"/);
+  assert.equal(asked[0]?.origin, 'action');
+  host.answer(asked[0]?.id as string, false);
+  await assert.rejects(refused, (e: unknown) => e instanceof CallError && e.code === 'CONFIRMATION_REQUIRED' && e.data?.declined === true);
+  assert.equal(host.state.get().dirty, true);
+  assert.match(host.state.get().saveError ?? '', /needs your approval/);
+  // nothing was written
+  const stored = openHost(library, entry);
+  await stored.call('project.open');
+  assert.equal(stored.project.scenes && (stored.project.scenes as { entities: unknown[] }[])[0]?.entities.length, 2);
+
+  const accepted = host.save();
+  await sleep(10);
+  host.answer(host.state.get().approvals[0]?.id as string, true);
+  await accepted;
+  assert.equal(host.state.get().dirty, false);
+  assert.equal(host.state.get().saveError, undefined);
+});
+
+test('autosave never approves a save: the request waits, marked as coming from autosave', async () => {
+  const library = memoryLibrary();
+  const { host } = await newHost(library, { autosaveMs: 15 });
+  await host.call('project.create', { id: 'auto-loss', name: 'Auto loss', kind: '2d' });
+  const e = await host.call('entity.create', { scene: 'main', name: 'Gone soon' });
+  await host.save();
+  await host.call('entity.delete', { scene: 'main', id: e.id as number });
+  await sleep(120);
+  const waiting = host.state.get().approvals;
+  assert.equal(waiting.length, 1);
+  assert.equal(waiting[0]?.origin, 'autosave');
+  assert.equal(host.state.get().dirty, true);
+  host.answer(waiting[0]?.id as string, true);
+  await sleep(60);
+  assert.equal(host.state.get().dirty, false);
+  host.dispose();
+});
+
+test('a storage failure leaves the project unsaved, says why, and the next save works', async () => {
+  const library = memoryLibrary();
+  const { host, entry } = await newHost(library);
+  await host.call('project.create', { id: 'fail-test', name: 'Fail', kind: '2d' });
+  await host.save();
+  await host.call('entity.create', { scene: 'main', name: 'More' });
+  (library.backend(entry.id) as MemoryBackend).failNextCommit = 'the disk is full';
+  await assert.rejects(host.save(), /disk is full/);
+  assert.equal(host.state.get().dirty, true);
+  assert.match(host.state.get().saveError ?? '', /disk is full/);
+  await host.save();
+  assert.equal(host.state.get().dirty, false);
+  assert.equal(host.state.get().saveError, undefined);
+});
+
+test('a project changed in storage by someone else asks before it is overwritten', async () => {
+  const library = memoryLibrary();
+  const { host, entry } = await newHost(library);
+  await host.call('project.create', { id: 'two-tabs', name: 'Two tabs', kind: '2d' });
+  await host.save();
+  // another tab saves a different version
+  const other = openHost(library, entry);
+  await other.call('project.open');
+  await other.call('entity.create', { scene: 'main', name: 'From the other tab' });
+  await other.save();
+  await host.call('entity.create', { scene: 'main', name: 'From this tab' });
+  const saving = host.save();
+  await sleep(10);
+  const asked = host.state.get().approvals;
+  assert.equal(asked.length, 1);
+  assert.match(asked[0]?.summary ?? '', /overwrite changes made in this browser's storage since this project was opened or last saved/);
+  host.answer(asked[0]?.id as string, false);
+  await assert.rejects(saving);
+});
+
+test('the editor session cannot export and a project that is not open gives a clear error', async () => {
+  const library = memoryLibrary();
+  const { host } = await newHost(library);
+  await assert.rejects(host.call('entity.list', { scene: 'main' }), (e: unknown) => e instanceof CallError && e.code === 'INVALID_STATE');
+  assert.deepEqual([...host.session.scopes].sort(), ['edit', 'read', 'run']);
+});

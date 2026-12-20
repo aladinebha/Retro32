@@ -6,4 +6,5 @@ packages:
   - commands
   - relay
   - demo
+  - editor
   - tools

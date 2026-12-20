@@ -1,0 +1,293 @@
+/**
+ * Project file validation: the semantic checks a JSON Schema cannot express,
+ * and the glue that runs a schema check first. The module does not read files
+ * and does not compile a schema, so it runs in Node (where `tools` compiles the
+ * schema with Ajv) and in the editor's page (where a validator generated at
+ * build time is passed in, because the page's Content Security Policy forbids
+ * the code generation Ajv does at run time). The Rust loader
+ * (`core/crates/engine/src/project.rs`) enforces the same rules at run time;
+ * `pnpm validate:projects` and the Rust parity test run both over the same
+ * example and fixture files.
+ */
+
+/** Checks a value against the project JSON Schema. Returns the problems as `<pointer> <message>` lines, or nothing when the schema accepts it. */
+export type SchemaCheck = (data: unknown) => string[] | undefined;
+
+const F32_MAX = 3.4028234663852886e38;
+const MAX_BUTTON_ACTIONS = 32;
+const MAX_GRID_EXTENT = 4096;
+const MAX_SCRIPT_PROPS_BYTES = 2048;
+
+type Obj = Record<string, unknown>;
+interface Grid {
+  cell: [number, number];
+  origin?: [number, number];
+  columns: number;
+  frames: number;
+}
+interface Asset {
+  id: string;
+  kind: 'atlas' | 'texture' | 'mesh' | 'script';
+  grid?: Grid;
+}
+interface Entity {
+  id: number;
+  parent?: number;
+  components: Obj;
+}
+interface Prefab {
+  id: string;
+  name: string;
+  components: Obj;
+}
+interface Scene {
+  id: string;
+  environment?: { fogNear?: number; fogFar?: number };
+  entities: Entity[];
+}
+interface Project {
+  settings: { input?: { actions?: Obj } };
+  assets?: Asset[];
+  prefabs?: Prefab[];
+  scenes: Scene[];
+  entryScene: string;
+}
+
+/** Every number must fit a 32-bit float, as the engine stores them. */
+function checkNumbers(v: unknown, path: string, errors: string[]): void {
+  if (typeof v === 'number') {
+    if (Math.abs(v) > F32_MAX) errors.push(`${path} must fit a 32-bit float`);
+  } else if (Array.isArray(v)) {
+    for (const [i, x] of v.entries()) checkNumbers(x, `${path}/${i}`, errors);
+  } else if (v !== null && typeof v === 'object') {
+    for (const [k, x] of Object.entries(v)) checkNumbers(x, `${path}/${k}`, errors);
+  }
+}
+
+function checkAssets(p: Project, errors: string[]): Map<string, Asset> {
+  const assets = new Map<string, Asset>();
+  (p.assets ?? []).forEach((a, i) => {
+    if (assets.has(a.id)) errors.push(`/assets/${i}/id asset id "${a.id}" is duplicated`);
+    assets.set(a.id, a);
+    const g = a.grid;
+    if (g) {
+      const [ox, oy] = g.origin ?? [0, 0];
+      const right = ox + Math.min(g.columns, g.frames) * g.cell[0];
+      const bottom = oy + Math.ceil(g.frames / g.columns) * g.cell[1];
+      if (right > MAX_GRID_EXTENT || bottom > MAX_GRID_EXTENT) errors.push(`/assets/${i}/grid grid extends beyond 4096x4096 pixels`);
+    }
+  });
+  return assets;
+}
+
+/** `label` names what is checked in messages, such as `scene "level-1"` or `prefab "sparkle"`. */
+function checkComponents(label: string, e: Entity, path: string, assets: Map<string, Asset>, byId: Map<number, Entity>, errors: string[]): void {
+  const c = e.components as Record<string, Obj | undefined>;
+  const here = `${label}: entity ${e.id}`;
+  const needs = (ok: boolean, what: string, dep: string) => {
+    if (!ok) errors.push(`${here}: ${what} needs ${dep}`);
+  };
+  const ref = (o: Obj, comp: string, key: string, kind: Asset['kind'], article: string): Asset | undefined => {
+    const id = o[key] as string;
+    const a = assets.get(id);
+    if (!a) errors.push(`${path}/${comp}/${key} asset "${id}" does not exist`);
+    else if (a.kind !== kind) errors.push(`${path}/${comp}/${key} asset "${id}" is not ${article} ${kind}`);
+    return a?.kind === kind ? a : undefined;
+  };
+  const sprite = c.SpriteRenderer;
+  let frames = 0;
+  if (sprite) {
+    const atlas = ref(sprite, 'SpriteRenderer', 'atlas', 'atlas', 'an');
+    frames = atlas?.grid?.frames ?? 0;
+    const frame = (sprite.frame as number | undefined) ?? 0;
+    if (atlas && frame >= frames) errors.push(`${path}/SpriteRenderer/frame must be between 0 and ${frames - 1}`);
+  }
+  const animator = c.SpriteAnimator;
+  if (animator) {
+    const clips = animator.clips as Record<string, { frames: number[]; events?: { frame: number }[] }>;
+    if (!(String(animator.clip) in clips)) errors.push(`${path}/SpriteAnimator/clip clip "${animator.clip}" does not exist`);
+    for (const [name, clip] of Object.entries(clips)) {
+      clip.frames.forEach((f, i) => {
+        if (sprite && frames > 0 && f >= frames) errors.push(`${path}/SpriteAnimator/clips/${name}/frames/${i} must be between 0 and ${frames - 1}`);
+      });
+      for (const [i, ev] of (clip.events ?? []).entries()) {
+        if (ev.frame >= clip.frames.length) errors.push(`${path}/SpriteAnimator/clips/${name}/events/${i}/frame event frame must index the clip's frames`);
+      }
+    }
+  }
+  const script = c.Script;
+  if (script) {
+    ref(script, 'Script', 'script', 'script', 'a');
+    const props = script.props;
+    if (props !== undefined && JSON.stringify(props).length > MAX_SCRIPT_PROPS_BYTES)
+      errors.push(`${path}/Script/props at most ${MAX_SCRIPT_PROPS_BYTES} bytes of JSON`);
+  }
+  const mesh = c.MeshRenderer;
+  if (mesh) {
+    ref(mesh, 'MeshRenderer', 'mesh', 'mesh', 'a');
+    if (mesh.texture !== undefined) ref(mesh, 'MeshRenderer', 'texture', 'texture', 'a');
+  }
+  const cam2 = c.Camera2D;
+  const bounds = cam2?.bounds as number[] | undefined;
+  if (bounds && (bounds[2]! <= bounds[0]! || bounds[3]! <= bounds[1]!)) errors.push(`${path}/Camera2D/bounds must be [minX, minY, maxX, maxY] with max > min`);
+  const cam3 = c.Camera3D;
+  if (cam3 && ((cam3.far as number | undefined) ?? 100) <= ((cam3.near as number | undefined) ?? 0.1))
+    errors.push(`${path}/Camera3D far must be greater than near`);
+  const dir = c.Light?.direction as number[] | undefined;
+  if (dir && Math.hypot(dir[0]!, dir[1]!, dir[2]!) <= 1e-6) errors.push(`${path}/Light/direction must not be zero`);
+  const rot = c.Transform3D?.rotation as number[] | undefined;
+  if (rot && rot.reduce((s, x) => s + x * x, 0) <= 1e-6) errors.push(`${path}/Transform3D/rotation must be a non-zero quaternion [x, y, z, w]`);
+  const anim = c.AnimationPlayer;
+  if (anim) {
+    const clips = anim.clips as Record<string, { duration: number; tracks: { keys: [number, number][] }[]; events?: { time: number }[] }>;
+    if (!(String(anim.clip) in clips)) errors.push(`${path}/AnimationPlayer/clip clip "${anim.clip}" does not exist`);
+    for (const [name, clip] of Object.entries(clips)) {
+      for (const [i, ev] of (clip.events ?? []).entries()) {
+        if (ev.time > clip.duration) errors.push(`${path}/AnimationPlayer/clips/${name}/events/${i}/time event time must be within the clip duration`);
+      }
+      clip.tracks.forEach((t, ti) => {
+        t.keys.forEach(([time], ki) => {
+          const kp = `${path}/AnimationPlayer/clips/${name}/tracks/${ti}/keys/${ki}`;
+          if (time < 0 || time > clip.duration) errors.push(`${kp} key time must be within the clip duration`);
+          if (ki > 0 && t.keys[ki - 1]![0] >= time) errors.push(`${kp} key times must increase`);
+        });
+      });
+    }
+  }
+  const t2 = c.Transform2D !== undefined;
+  const t3 = c.Transform3D !== undefined;
+  needs(!sprite || t2, 'SpriteRenderer', 'Transform2D');
+  needs(!animator || !!sprite, 'SpriteAnimator', 'SpriteRenderer');
+  needs(!cam2 || t2, 'Camera2D', 'Transform2D');
+  needs(!c.Collider2D || t2, 'Collider2D', 'Transform2D');
+  needs(!mesh || t3, 'MeshRenderer', 'Transform3D');
+  needs(!cam3 || t3, 'Camera3D', 'Transform3D');
+  needs(!c.Collider3D || t3, 'Collider3D', 'Transform3D');
+  needs(!anim || t2 || t3, 'AnimationPlayer', 'a transform');
+  if (c.CharacterController2D) {
+    const col = c.Collider2D;
+    needs(!!col && col.shape === 'rect' && col.trigger !== true, 'CharacterController2D', 'a non-trigger rect Collider2D');
+    needs(e.parent === undefined, 'CharacterController2D', 'an entity without a parent');
+  }
+  if (c.CharacterController3D) {
+    const col = c.Collider3D;
+    needs(!!col && col.shape === 'box' && col.trigger !== true, 'CharacterController3D', 'a non-trigger box Collider3D');
+    needs(e.parent === undefined, 'CharacterController3D', 'an entity without a parent');
+  }
+  const follow2 = cam2?.follow as number | undefined;
+  if (follow2 !== undefined) needs(byId.get(follow2)?.components.Transform2D !== undefined, 'Camera2D.follow', 'an entity with Transform2D');
+  const follow3 = cam3?.follow as number | undefined;
+  if (follow3 !== undefined) needs(byId.get(follow3)?.components.Transform3D !== undefined, 'Camera3D.follow', 'an entity with Transform3D');
+}
+
+/**
+ * The first object key that occurs twice in the same object of a JSON text,
+ * with its offset (UTF-16 code units). `JSON.parse` silently keeps the last
+ * value, while the engine rejects such files, so validation must look at the
+ * text. Expects otherwise valid JSON.
+ */
+export function findDuplicateKey(text: string): { key: string; offset: number } | undefined {
+  // One entry per open object (its keys so far) or array (null).
+  const open: (Set<string> | null)[] = [];
+  let expectKey = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '"') {
+      let j = i + 1;
+      while (j < text.length && text[j] !== '"') j += text[j] === '\\' ? 2 : 1;
+      const keys = open.at(-1);
+      if (expectKey && keys) {
+        const key = JSON.parse(text.slice(i, j + 1)) as string;
+        if (keys.has(key)) return { key, offset: i };
+        keys.add(key);
+        expectKey = false;
+      }
+      i = j;
+    } else if (ch === '{') {
+      open.push(new Set());
+      expectKey = true;
+    } else if (ch === '[') {
+      open.push(null);
+      expectKey = false;
+    } else if (ch === '}' || ch === ']') {
+      open.pop();
+      expectKey = false;
+    } else if (ch === ',') {
+      expectKey = open.at(-1) instanceof Set;
+    }
+  }
+  return undefined;
+}
+
+/** Validates a project file's text: JSON syntax, duplicate keys, then {@link validateProjectWith}. */
+export function validateProjectTextWith(schema: SchemaCheck, text: string): string[] {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch (e) {
+    return [`invalid JSON: ${(e as Error).message}`];
+  }
+  const dup = findDuplicateKey(text);
+  if (dup) return [`invalid JSON at character ${dup.offset}: duplicate key "${dup.key}"`];
+  return validateProjectWith(schema, data);
+}
+
+export function validateProjectWith(schema: SchemaCheck, data: unknown): string[] {
+  const schemaErrors = schema(data);
+  if (schemaErrors) return schemaErrors;
+  const p = data as Project;
+  const errors: string[] = [];
+  checkNumbers(data, '', errors);
+  const actions = Object.keys(p.settings.input?.actions ?? {});
+  if (actions.filter((a) => a !== 'move' && a !== 'look').length > MAX_BUTTON_ACTIONS)
+    errors.push(`/settings/input/actions at most ${MAX_BUTTON_ACTIONS} button actions`);
+  const assets = checkAssets(p, errors);
+  const prefabIds = new Set<string>();
+  (p.prefabs ?? []).forEach((prefab, pi) => {
+    if (prefabIds.has(prefab.id)) errors.push(`/prefabs/${pi}/id prefab id "${prefab.id}" is duplicated`);
+    prefabIds.add(prefab.id);
+    const c = prefab.components as Record<string, Obj | undefined>;
+    if (c.Camera2D?.follow !== undefined || c.Camera3D?.follow !== undefined)
+      errors.push(`/prefabs/${pi}/components a prefab's camera cannot follow an entity (entity ids belong to scenes)`);
+    // A prefab is checked as a one-entity scene.
+    const entity: Entity = { id: 1, components: prefab.components };
+    checkComponents(`prefab "${prefab.id}"`, entity, `/prefabs/${pi}/components`, assets, new Map([[1, entity]]), errors);
+  });
+  const sceneIds = new Set<string>();
+  p.scenes.forEach((scene, si) => {
+    if (sceneIds.has(scene.id)) errors.push(`scene id "${scene.id}" is duplicated`);
+    sceneIds.add(scene.id);
+    const env = scene.environment;
+    if (env && (env.fogFar ?? 40) <= (env.fogNear ?? 10)) errors.push(`/scenes/${si}/environment fogFar must be greater than fogNear`);
+    const byId = new Map<number, Entity>();
+    for (const e of scene.entities) {
+      if (byId.has(e.id)) errors.push(`scene "${scene.id}": entity id ${e.id} is duplicated`);
+      byId.set(e.id, e);
+    }
+    scene.entities.forEach((e, ei) => {
+      checkComponents(`scene "${scene.id}"`, e, `/scenes/${si}/entities/${ei}/components`, assets, byId, errors);
+      if (e.parent === undefined) return;
+      const parent = byId.get(e.parent);
+      if (!parent) {
+        errors.push(`scene "${scene.id}": entity ${e.id} has missing parent ${e.parent}`);
+        return;
+      }
+      const c = e.components;
+      const pc = parent.components;
+      if ((c.Transform2D !== undefined && pc.Transform2D === undefined) || (c.Transform3D !== undefined && pc.Transform3D === undefined))
+        errors.push(`scene "${scene.id}": entity ${e.id} and its parent ${e.parent} must use the same transform kind`);
+      const seen = new Set<number>([e.id]);
+      let cur: Entity | undefined = parent;
+      while (cur) {
+        if (seen.has(cur.id)) {
+          errors.push(`scene "${scene.id}": entity ${e.id} is part of a parent cycle`);
+          break;
+        }
+        seen.add(cur.id);
+        cur = cur.parent === undefined ? undefined : byId.get(cur.parent);
+      }
+    });
+  });
+  if (!sceneIds.has(p.entryScene)) errors.push(`entryScene "${p.entryScene}" does not exist`);
+  return errors;
+}

@@ -60,6 +60,27 @@ importers:
         specifier: workspace:*
         version: link:../scripting
 
+  editor:
+    dependencies:
+      '@retro32/commands':
+        specifier: workspace:*
+        version: link:../commands
+      '@retro32/protocol':
+        specifier: workspace:*
+        version: link:../protocol
+      '@retro32/renderer':
+        specifier: workspace:*
+        version: link:../renderer
+      '@retro32/runtime':
+        specifier: workspace:*
+        version: link:../runtime
+      '@retro32/scripting':
+        specifier: workspace:*
+        version: link:../scripting
+      preact:
+        specifier: ^11.3.0
+        version: 11.3.0
+
   protocol: {}
 
   relay:
@@ -575,6 +596,14 @@ packages:
     resolution: {integrity: sha512-LKWqWJRhstyYo9pGvgor/ivk2w94eSjE3RGVuzLGlr3NmD8bf7RcYGze1mNdEHRP6TRP6rMuDHk5t44hnTRyow==}
     engines: {node: '>=14.19.0'}
 
+  preact@11.3.0:
+    resolution: {integrity: sha512-wVrk8JgYg6prRFvdGssPI+ZDFNKc5sAlihtovQ/9ZiLYgqctQMGCzlXuPUeYuAO7WwjTPLhvsrD+xMrHZqdKfg==}
+    peerDependencies:
+      preact-render-to-string: '>=6.7.0'
+    peerDependenciesMeta:
+      preact-render-to-string:
+        optional: true
+
   progress@2.0.3:
     resolution: {integrity: sha512-7PiHtLll5LdnKIMw100I+8xJXR5gW2QwWYkT6iJva0bXitZKa/XMrSbdmg3r2Xnaidz9Qumd0VPaMrZlF9V9sA==}
     engines: {node: '>=0.4.0'}
@@ -1085,6 +1114,8 @@ snapshots:
   pend@1.2.0: {}
 
   pngjs@7.0.0: {}
+
+  preact@11.3.0: {}
 
   progress@2.0.3: {}
 

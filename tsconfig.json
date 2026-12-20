@@ -3,7 +3,9 @@
     "target": "ES2022",
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "lib": ["ES2022", "DOM", "DOM.Iterable", "DOM.AsyncIterable"],
+    "jsx": "react-jsx",
+    "jsxImportSource": "preact",
     "types": ["node", "@webgpu/types"],
     "strict": true,
     "noUncheckedIndexedAccess": true,
@@ -18,5 +20,16 @@
     "skipLibCheck": true,
     "resolveJsonModule": true
   },
-  "include": ["protocol/src", "protocol/scripting", "renderer/src", "runtime/src", "scripting/src", "commands/src", "relay/src", "demo/src", "tools/src"]
+  "include": [
+    "protocol/src",
+    "protocol/scripting",
+    "renderer/src",
+    "runtime/src",
+    "scripting/src",
+    "commands/src",
+    "relay/src",
+    "demo/src",
+    "editor/src",
+    "tools/src"
+  ]
 }

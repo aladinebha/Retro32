@@ -15,7 +15,7 @@
     "lint": "biome check .",
     "format": "biome format --write .",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "node --test \"protocol/src/**/*.test.ts\" \"renderer/src/**/*.test.ts\" \"runtime/src/**/*.test.ts\" \"scripting/src/**/*.test.ts\" \"commands/src/**/*.test.ts\" \"relay/src/**/*.test.ts\" \"tools/src/**/*.test.ts\"",
+    "test": "node --test \"protocol/src/**/*.test.ts\" \"renderer/src/**/*.test.ts\" \"runtime/src/**/*.test.ts\" \"scripting/src/**/*.test.ts\" \"commands/src/**/*.test.ts\" \"relay/src/**/*.test.ts\" \"editor/src/**/*.test.ts\" \"tools/src/**/*.test.ts\"",
     "validate:projects": "node tools/src/validate-projects.ts",
     "size": "node tools/src/size-report.ts",
     "dump": "node tools/src/dump-packet.ts",
