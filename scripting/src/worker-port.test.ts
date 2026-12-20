@@ -1,0 +1,206 @@
+/** The page's side of the Worker, against a stand-in Worker that misbehaves in every way a hostile one could. */
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { Diagnostic } from './errors.ts';
+import type { LogEntry, ToWorker } from './messages.ts';
+import { WorkerFailure, type WorkerLike, WorkerPort, type WorkerPortOptions } from './worker-port.ts';
+
+class FakeWorker implements WorkerLike {
+  sent: ToWorker[] = [];
+  terminated = 0;
+  onmessage: ((event: { data: unknown }) => void) | null = null;
+  onerror: ((event: { message?: string; preventDefault?: () => void }) => void) | null = null;
+  onmessageerror: ((event: unknown) => void) | null = null;
+  postMessage(message: unknown): void {
+    this.sent.push(message as ToWorker);
+  }
+  terminate(): void {
+    this.terminated++;
+  }
+  /** What the Worker says to the page. */
+  say(data: unknown): void {
+    this.onmessage?.({ data });
+  }
+  last(): ToWorker {
+    return this.sent.at(-1) as ToWorker;
+  }
+}
+
+const READY = { type: 'ready', stepHz: 60, maxSteps: 5, abi: 3, packetVersion: '1.0', scripts: 1, warnings: [] };
+
+async function open(extra: Partial<WorkerPortOptions> = {}) {
+  const worker = new FakeWorker();
+  const failures: [Diagnostic, boolean][] = [];
+  const logs: [LogEntry[], number][] = [];
+  const pending = WorkerPort.create({
+    spawn: () => worker,
+    wasm: new ArrayBuffer(8),
+    project: '{}',
+    scripts: [],
+    watchdogMs: 40,
+    initWatchdogMs: 60,
+    onFailure: (d, t) => failures.push([d, t]),
+    onLog: (l, d) => logs.push([l, d]),
+    ...extra,
+  });
+  worker.say(READY);
+  const port = await pending;
+  return { worker, port, failures, logs };
+}
+
+const frameAnswer = (seq: number, extra: Record<string, unknown> = {}) => ({
+  type: 'frame',
+  seq,
+  tick: 1,
+  stepMs: 0.1,
+  packetMs: 0.1,
+  logs: [],
+  droppedLogs: 0,
+  ...extra,
+});
+const idle = { buttons: 0, move: [0, 0] as [number, number], look: [0, 0] as [number, number] };
+
+test('the handshake loads the game and takes the step rate from the Worker', async () => {
+  const { worker, port } = await open();
+  assert.equal(worker.sent[0]?.type, 'init');
+  assert.equal(port.stepHz, 60);
+  assert.equal(port.maxStepsPerFrame, 5);
+  assert.deepEqual(port.info?.scripts, 1);
+  port.dispose();
+});
+
+test('a frame request is answered by its sequence number, and the packet arrives as bytes', async () => {
+  const { worker, port } = await open();
+  const p = port.advance([idle, { buttons: 5, move: [127, -127], look: [1, 2] }], 0.25);
+  const m = worker.last();
+  assert.equal(m.type, 'frame');
+  assert.deepEqual(m.type === 'frame' ? m.inputs : [], [0, 0, 0, 0, 0, 5, 127, -127, 1, 2]);
+  assert.equal(m.type === 'frame' ? m.alpha : -1, 0.25);
+  worker.say(frameAnswer(m.type === 'frame' ? m.seq : 0, { packet: new Uint8Array([1, 2, 3]).buffer, tick: 9 }));
+  const f = await p;
+  assert.equal(f.tick, 9);
+  assert.deepEqual([...(f.packet ?? [])], [1, 2, 3]);
+  port.dispose();
+});
+
+test('an invalid message ends the Worker and says why', async () => {
+  const { worker, port, failures } = await open();
+  const p = port.advance([idle], 0);
+  worker.say({ type: 'frame', seq: 'one' });
+  await assert.rejects(p, (e: unknown) => e instanceof WorkerFailure && /invalid message and was ended \(.*\/seq: must be an integer/.test(e.message));
+  assert.equal(worker.terminated, 1);
+  assert.equal(port.terminated?.kind, 'worker');
+  assert.equal(failures.length, 1);
+  assert.equal(failures[0]?.[1], true);
+  await assert.rejects(port.advance([idle], 0), WorkerFailure, 'a terminated port refuses new requests');
+  worker.say(frameAnswer(1));
+  assert.equal(worker.terminated, 1, 'and ignores anything the Worker still says');
+});
+
+test('a Worker that sends too many messages is ended', async () => {
+  let now = 0;
+  const { worker, port } = await open({ now: () => now });
+  for (let i = 0; i < 700 && !port.terminated; i++) {
+    worker.say({ type: 'log', logs: [], droppedLogs: 0 });
+    now += 0.5;
+  }
+  assert.equal(port.terminated?.kind, 'limit');
+  assert.match(port.terminated?.message ?? '', /more than 600 messages in a second/);
+  assert.equal(worker.terminated, 1);
+});
+
+test('a Worker that does not answer in time is ended (an endless loop in a script)', async () => {
+  const { worker, port, failures } = await open();
+  const p = port.advance([idle], 0);
+  await assert.rejects(p, (e: unknown) => e instanceof WorkerFailure && e.diagnostic.kind === 'timeout' && /did not answer within 40 ms/.test(e.message));
+  assert.equal(worker.terminated, 1);
+  assert.equal(failures[0]?.[0].kind, 'timeout');
+});
+
+test('loading the game has its own, longer time limit', async () => {
+  const worker = new FakeWorker();
+  await assert.rejects(
+    WorkerPort.create({ spawn: () => worker, wasm: new ArrayBuffer(8), project: '{}', scripts: [], initWatchdogMs: 30 }),
+    /did not answer within 30 ms/,
+  );
+  assert.equal(worker.terminated, 1);
+});
+
+test('answers nobody asked for, and answers to the wrong kind of request, end the Worker', async () => {
+  const a = await open();
+  for (let i = 0; i < 4; i++) a.worker.say(frameAnswer(500 + i));
+  assert.match(a.port.terminated?.message ?? '', /unrequested "frame" messages/);
+
+  const b = await open();
+  const p = b.port.advance([idle], 0);
+  const seq = b.worker.last().type === 'frame' ? (b.worker.last() as { seq: number }).seq : 0;
+  b.worker.say({ type: 'answer', seq, value: 'x' });
+  await assert.rejects(p, /answered a frame request with "answer"/);
+  assert.equal(b.worker.terminated, 1);
+});
+
+test('a script error rejects its request and stops the game, but not the Worker; a reload recovers', async () => {
+  const { worker, port, failures } = await open();
+  const p = port.advance([idle], 0);
+  const seq = (worker.last() as { seq: number }).seq;
+  worker.say({ type: 'error', seq, diagnostic: { kind: 'script', message: 'boom', file: 'scripts/a.ts', line: 3, column: 5 } });
+  await assert.rejects(p, (e: unknown) => e instanceof WorkerFailure && e.diagnostic.file === 'scripts/a.ts');
+  assert.equal(worker.terminated, 0);
+  assert.equal(port.failure?.message, 'boom');
+  assert.equal(failures.length, 0, 'the caller of the request already heard about it');
+  await assert.rejects(port.advance([idle], 0), /boom/);
+  const r = port.reload([]);
+  worker.say({ type: 'reloaded', seq: (worker.last() as { seq: number }).seq, scripts: 2 });
+  assert.equal(await r, 2);
+  assert.equal(port.failure, undefined);
+  const q = port.advance([idle], 0);
+  worker.say(frameAnswer((worker.last() as { seq: number }).seq));
+  await q;
+  port.dispose();
+});
+
+test('an error nobody was waiting for is reported to the page', async () => {
+  const { worker, failures } = await open();
+  worker.say({ type: 'error', seq: 0, diagnostic: { kind: 'script', message: 'late' } });
+  assert.deepEqual(
+    failures.map(([d, t]) => [d.message, t]),
+    [['late', false]],
+  );
+});
+
+test('log lines are rate limited, and what is dropped is counted', async () => {
+  let now = 0;
+  const { worker, logs } = await open({ now: () => now });
+  const line = { level: 'info', text: 'x' };
+  worker.say({ type: 'log', logs: new Array(100).fill(line), droppedLogs: 0 });
+  worker.say({ type: 'log', logs: new Array(100).fill(line), droppedLogs: 0 });
+  worker.say({ type: 'log', logs: new Array(50).fill(line), droppedLogs: 4 });
+  assert.deepEqual(
+    logs.map(([l, d]) => [l.length, d]),
+    [
+      [100, 0],
+      [100, 0],
+      [0, 54],
+    ],
+  );
+  now = 1500;
+  worker.say({ type: 'log', logs: [line], droppedLogs: 0 });
+  assert.equal(logs.at(-1)?.[0].length, 1, 'the allowance comes back after a second');
+});
+
+test('an error event from the Worker ends it; closing the port ends it quietly', async () => {
+  const a = await open();
+  a.worker.onerror?.({ message: 'script load failed' });
+  assert.match(a.port.terminated?.message ?? '', /the script Worker failed: script load failed/);
+  const b = await open();
+  b.port.dispose();
+  b.port.dispose();
+  assert.equal(b.worker.terminated, 1);
+  assert.equal(b.failures.length, 0);
+});
+
+test('a frame may ask for no more steps than the limit', async () => {
+  const { port } = await open();
+  await assert.rejects(port.advance(new Array(17).fill(idle), 0), /asked for 17 steps/);
+  port.dispose();
+});

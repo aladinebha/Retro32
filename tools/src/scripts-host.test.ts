@@ -1,0 +1,360 @@
+/**
+ * The script host against the real core: callback order, spawning, destroying,
+ * scene changes, API misuse, limits, error positions and hot reload. The
+ * scripts are written inline and compiled by the real compiler.
+ */
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { ScriptFailure } from '@retro32/scripting';
+import type { ScriptedGame } from './script-runner.ts';
+import { IDLE, idle, type MiniEntity, miniProject, scripted, startMini } from './script-test-kit.ts';
+
+const games: ScriptedGame[] = [];
+async function start(...args: Parameters<typeof startMini>): Promise<ScriptedGame> {
+  const g = await startMini(...args);
+  games.push(g);
+  return g;
+}
+test.afterEach(() => {
+  for (const g of games.splice(0)) g.cleanup();
+});
+
+/** Log lines of the frames run so far, in order. */
+function runLogs(game: ScriptedGame, steps: number): string[] {
+  const out: string[] = [];
+  out.push(...game.sim.takeLogs().logs.map((l) => l.text));
+  for (let i = 0; i < steps; i++) out.push(...game.sim.frame([IDLE], undefined).logs.map((l) => l.text));
+  return out;
+}
+
+/** The failure a frame throws, or undefined. */
+function failureOf(game: ScriptedGame, steps = 1): ScriptFailure | undefined {
+  try {
+    idle(game, steps);
+  } catch (e) {
+    if (e instanceof ScriptFailure) return e;
+    throw e;
+  }
+  return undefined;
+}
+
+const RECORDER = `
+import { Behavior, log, time } from 'retro32';
+export default class Recorder extends Behavior<{ tag: string }> {
+  onStart() { log.info('start:' + this.props.tag); }
+  onUpdate() { log.info('update:' + this.props.tag + ':' + time.tick); }
+  onDestroy() { log.info('destroy:' + this.props.tag); }
+}
+`;
+
+test('behaviors start in entity order, then update in entity order every step', async () => {
+  const game = await start(
+    { rec: RECORDER },
+    { entities: [scripted(5, 'B', 'rec', {}, { tag: 'B' }), scripted(2, 'A', 'rec', {}, { tag: 'A' }), scripted(9, 'C', 'rec', {}, { tag: 'C' })] },
+  );
+  assert.deepEqual(runLogs(game, 2), ['start:A', 'start:B', 'start:C', 'update:A:0', 'update:B:0', 'update:C:0', 'update:A:1', 'update:B:1', 'update:C:1']);
+});
+
+test('trigger events reach the lower entity id first, and an exit follows when the other leaves', async () => {
+  const mover = `
+    import { Behavior, type Entity, log, time } from 'retro32';
+    export default class Mover extends Behavior<{ moves?: boolean }> {
+      onUpdate() {
+        if (!this.props.moves) return;
+        if (time.tick === 2) this.entity.teleport(0, 0);
+        if (time.tick === 5) this.entity.teleport(200, 0);
+      }
+      onTriggerEnter(other: Entity) { log.info('enter ' + this.entity.name + ' <- ' + other.name); }
+      onTriggerExit(other: Entity) { log.info('exit ' + this.entity.name + ' <- ' + other.name); }
+    }
+  `;
+  const zone = { Collider2D: { shape: 'circle', radius: 20, trigger: true, layer: 1, mask: 1 } };
+  const body = { Collider2D: { shape: 'circle', radius: 4 } };
+  const game = await start(
+    { mover },
+    {
+      entities: [
+        { id: 1, name: 'Camera', components: { Transform2D: {} } },
+        { id: 4, name: 'Zone', components: { Transform2D: { position: [0, 0] }, Script: { script: 'mover' }, ...zone } },
+        { id: 3, name: 'Body', components: { Transform2D: { position: [200, 0] }, Script: { script: 'mover', props: { moves: true } }, ...body } },
+      ],
+    },
+  );
+  const lines = runLogs(game, 8);
+  assert.deepEqual(
+    lines.filter((l) => l.startsWith('enter') || l.startsWith('exit')),
+    ['enter Body <- Zone', 'enter Zone <- Body', 'exit Body <- Zone', 'exit Zone <- Body'],
+    'the lower id (3, Body) is told first, both times',
+  );
+});
+
+test('a spawned behavior starts after the spawning callback returns and updates from the next step', async () => {
+  const spawner = `
+    import { Behavior, log, time, world } from 'retro32';
+    export default class Spawner extends Behavior {
+      onUpdate() {
+        if (time.tick !== 0) return;
+        const child = world.spawn('child', { x: 10, y: 20 });
+        log.info('spawned ' + (child ? child.name + ' at ' + child.transform2D!.x + ',' + child.transform2D!.y : 'nothing'));
+      }
+    }
+  `;
+  const childScript = `
+    import { Behavior, log, time } from 'retro32';
+    export default class Child extends Behavior {
+      onStart() { log.info('child start'); }
+      onUpdate() { log.info('child update ' + time.tick); }
+    }
+  `;
+  const game = await start(
+    { spawner, child: childScript },
+    {
+      entities: [scripted(1, 'Spawner', 'spawner')],
+      prefabs: [{ id: 'child', name: 'Kid', components: { Transform2D: {}, Script: { script: 'child' } } }],
+    },
+  );
+  assert.deepEqual(runLogs(game, 2), ['spawned Kid at 10,20', 'child start', 'child update 1']);
+});
+
+test('destroy runs onDestroy after the callback, and a destroyed entity refuses API use', async () => {
+  const killer = `
+    import { Behavior, log, time, world } from 'retro32';
+    export default class Killer extends Behavior {
+      onUpdate() {
+        if (time.tick !== 1) return;
+        const victim = world.find('Victim');
+        if (!victim) return;
+        victim.destroy();
+        log.info('alive after destroy: ' + victim.alive + ', world.find: ' + world.find('Victim'));
+      }
+    }
+  `;
+  const game = await start({ killer, rec: RECORDER }, { entities: [scripted(1, 'Killer', 'killer'), scripted(2, 'Victim', 'rec', {}, { tag: 'V' })] });
+  assert.deepEqual(runLogs(game, 3), ['start:V', 'update:V:0', 'alive after destroy: false, world.find: undefined', 'destroy:V']);
+});
+
+test('changing scene destroys the old behaviors and starts the new scene’s; variables persist', async () => {
+  const changer = `
+    import { Behavior, log, time, vars, world } from 'retro32';
+    export default class Changer extends Behavior {
+      onStart() { log.info('start ' + world.scene + ' vars.visits=' + vars.get('visits')); vars.set('visits', ((vars.get('visits') ?? 0) as number) + 1); }
+      onUpdate() { if (time.tick === 1 && world.scene === 'one') world.loadScene('two'); }
+      onDestroy() { log.info('destroy ' + world.scene); }
+    }
+  `;
+  const entity = (id: number) => scripted(id, 'Changer', 'changer');
+  const game = await start(
+    { changer },
+    {
+      scenes: [
+        { id: 'one', name: 'One', entities: [entity(1)] },
+        { id: 'two', name: 'Two', entities: [entity(1)] },
+      ],
+    },
+  );
+  const lines = runLogs(game, 3);
+  assert.deepEqual(lines, ['start one vars.visits=undefined', 'destroy two', 'start two vars.visits=1']);
+  // onDestroy runs after the scene changed, which is why it sees the new scene id; scripts should not read the world there.
+  assert.equal(JSON.parse(game.sim.status()).visits, 2);
+});
+
+test('the API can only be used while the engine calls the script', async () => {
+  await assert.rejects(
+    startMini(
+      { early: `import { Behavior, world } from 'retro32'; world.find('x'); export default class E extends Behavior {}` },
+      { entities: [scripted(1, 'E', 'early')] },
+    ),
+    /only be used while the engine runs your script/,
+  );
+});
+
+test('mistakes in API use are reported with a message that says what to do', async () => {
+  const cases: [string, RegExp, string][] = [
+    [`input.down('nope')`, /unknown input action "nope"; this project has "jump", "confirm", "pause"/, 'api'],
+    [`world.find(42 as unknown as string)`, /world\.find needs an entity name/, 'api'],
+    [`this.entity.transform2D!.x = 'a' as unknown as number`, /transform2d\.position\.x must be set to a number/, 'api'],
+    [`this.entity.transform2D!.x = NaN`, /cannot set transform2d\.position\.x: the value is out of range or not finite/, 'api'],
+    [`this.entity.sprite!.frame = 1`, /Cannot set properties of undefined/, 'script'],
+    [`(this.entity.transform2D as { worldX: number }).worldX = 1`, /Cannot set property worldX/, 'script'],
+    [`vars.set('a', {} as unknown as number)`, /vars\.set\("a"\)/, 'api'],
+    [`rng.int(0)`, /rng\.int needs a whole number from 1 to 4294967295/, 'api'],
+    [`world.spawn('missing')`, /prefab|not found/, 'api'],
+    [`world.loadScene('missing')`, /scene|not found/, 'api'],
+  ];
+  for (const [code, message, kind] of cases) {
+    const text = `import { Behavior, input, rng, vars, world } from 'retro32';
+      export default class T extends Behavior { onUpdate() { ${code}; } }`;
+    const game = await start({ t: text }, { entities: [scripted(1, 'T', 't')] });
+    const f = failureOf(game);
+    assert.ok(f, `expected a failure for: ${code}`);
+    assert.match(f.message, message, code);
+    assert.equal(f.diagnostic.kind, kind, code);
+    assert.equal(f.diagnostic.file, 'scripts/t.ts', code);
+    assert.equal(f.diagnostic.callback, 'onUpdate', code);
+    assert.equal(f.diagnostic.entity, 1, code);
+  }
+});
+
+test('an error in a script is reported with the source file, line and column, and stops the game', async () => {
+  const text = `import { Behavior, time } from 'retro32';
+export default class Thrower extends Behavior {
+  onUpdate() {
+    if (time.tick === 2) {
+      helper(time.tick);
+    }
+  }
+}
+function helper(n: number): never {
+  throw new RangeError('boom ' + n);
+}
+`;
+  const game = await start({ thrower: text }, { entities: [scripted(1, 'T', 'thrower')] });
+  const f = failureOf(game, 5);
+  assert.ok(f);
+  assert.equal(f.diagnostic.kind, 'script');
+  assert.match(f.message, /RangeError: boom 2/);
+  assert.deepEqual([f.diagnostic.file, f.diagnostic.line, f.diagnostic.column], ['scripts/thrower.ts', 10, 9]);
+  assert.match(f.diagnostic.stack ?? '', /at helper \(scripts\/thrower\.ts:10:9\)\nat Thrower\.onUpdate \(scripts\/thrower\.ts:5:7\)/);
+  assert.equal(game.sim.core.tick, 3, 'the interrupted step was finished, so the world stays drawable');
+  assert.throws(() => idle(game), ScriptFailure, 'a stopped game does not run again');
+});
+
+test('callbacks must be plain functions', async () => {
+  const text = `import { Behavior } from 'retro32';
+    export default class A extends Behavior { onUpdate(): any { return Promise.resolve(); } }`;
+  const game = await start({ a: text }, { entities: [scripted(1, 'A', 'a')] });
+  assert.match(failureOf(game)?.message ?? '', /onUpdate returned a promise/);
+});
+
+test('a script file must export a Behavior class, and a Behavior cannot be created by hand', async () => {
+  await assert.rejects(
+    startMini({ n: `export default 5 as unknown as new () => never;` }, { entities: [scripted(1, 'N', 'n')] }),
+    /must export a class that extends Behavior/,
+  );
+  await assert.rejects(
+    startMini({ c: `export default class C {}` }, { entities: [scripted(1, 'C', 'c')] }).then((g) => g.cleanup()),
+    /extends Behavior/,
+  );
+  const hand = `import { Behavior } from 'retro32';
+    export default class H extends Behavior { onUpdate() { new (this.constructor as new () => unknown)(); } }`;
+  const game = await start({ h: hand }, { entities: [scripted(1, 'H', 'h')] });
+  assert.match(failureOf(game)?.message ?? '', /created by the engine/);
+});
+
+test('limits: engine calls per step, and spawns per step', async () => {
+  const chatty = `import { Behavior, world } from 'retro32';
+    export default class Chatty extends Behavior { onUpdate() { for (let i = 0; i < 100; i++) world.find('nobody'); } }`;
+  const g1 = await start({ chatty }, { entities: [scripted(1, 'C', 'chatty')] }, { callsPerStep: 50 });
+  assert.match(failureOf(g1)?.message ?? '', /more than 50 engine calls in one step/);
+  assert.equal(failureOf(g1)?.diagnostic.kind, 'limit');
+
+  const spammer = `import { Behavior, world } from 'retro32';
+    export default class Spammer extends Behavior { onUpdate() { for (let i = 0; i < 1500; i++) world.spawn('dot'); } }`;
+  const g2 = await start(
+    { spammer },
+    { entities: [scripted(1, 'S', 'spammer')], prefabs: [{ id: 'dot', name: 'Dot', components: { Transform2D: {} } }] },
+    { callsPerStep: 100_000 },
+  );
+  const logs = g2.sim.frame([IDLE], undefined).logs.map((l) => l.text);
+  assert.ok(
+    logs.some((l) => /world\.spawn\("dot"\) ignored/.test(l)),
+    `spawn refusals are logged: ${logs.slice(0, 2).join(' | ')}`,
+  );
+  assert.equal(JSON.parse(g2.sim.status()).tick, 1, 'the game went on');
+  // 1,000 spawns per step are allowed; the core refuses the rest without failing the game.
+  assert.ok(g2.sim.core.scriptAlive(1001), 'the 1,000th spawn exists');
+  assert.ok(!g2.sim.core.scriptAlive(1002), 'the 1,001st was refused');
+});
+
+test('limits: game variables are capped and checked', async () => {
+  const hoarder = `import { Behavior, vars } from 'retro32';
+    export default class Hoarder extends Behavior { onUpdate() { for (let i = 0; i < 100; i++) vars.set('k' + i, i); } }`;
+  const game = await start({ hoarder }, { entities: [scripted(1, 'H', 'hoarder')] });
+  const f = failureOf(game);
+  assert.match(f?.message ?? '', /vars\.set\("k64"\)/);
+  assert.equal(f?.diagnostic.kind, 'api');
+});
+
+test('limits: time between callbacks is checked, so many slow callbacks end the step', async () => {
+  const slow = `import { Behavior } from 'retro32';
+    export default class Slow extends Behavior {
+      onUpdate() { const end = Date.now() + 8; while (Date.now() < end) {} }
+    }`.replace('Date.now()', 'Date.now()');
+  // Date is banned for scripts, so this one is compiled unchecked (hostile code reaches the runtime that way in the adversarial tests).
+  const { compileOrThrow, startScriptedGame } = await import('./script-runner.ts');
+  const compiled = await compileOrThrow([{ id: 'slow', file: 'scripts/slow.ts', text: slow }], { unchecked: true });
+  const entities: MiniEntity[] = [1, 2, 3, 4, 5, 6].map((i) => scripted(i, `S${i}`, 'slow'));
+  const game = await startScriptedGame({
+    project: miniProject({ entities, scripts: ['slow'] }),
+    scripts: compiled,
+    limits: { stepBudgetMs: 20, slowCallbackMs: 5 },
+  });
+  games.push(game);
+  const f = failureOf(game);
+  assert.equal(f?.diagnostic.kind, 'limit');
+  assert.match(f?.message ?? '', /more than 20 ms of script time/);
+  assert.ok(
+    game.sim.takeLogs().logs.some((l) => /slow\.onUpdate took/.test(l.text) || /took/.test(l.text)),
+    'a slow callback is logged',
+  );
+});
+
+test('hot reload replaces the scripts between steps and keeps the world and the variables', async () => {
+  const v1 = `import { Behavior, vars } from 'retro32';
+    export default class V extends Behavior {
+      onStart() { vars.set('started', ((vars.get('started') ?? 0) as number) + 1); }
+      onUpdate() { this.entity.transform2D!.x += 1; vars.set('version', 1); }
+    }`;
+  const v2 = v1.replace('x += 1', 'x += 10').replace("'version', 1", "'version', 2");
+  const game = await start({ v: v1 }, { entities: [scripted(1, 'V', 'v')] });
+  idle(game, 3);
+  assert.equal(game.sim.core.scriptGet(1, 0), 3);
+  const { compileOrThrow } = await import('./script-runner.ts');
+  assert.equal(await game.reload(await compileOrThrow([{ id: 'v', file: 'scripts/v.ts', text: v2 }])), 1);
+  idle(game, 2);
+  const status = JSON.parse(game.sim.status());
+  assert.equal(game.sim.core.scriptGet(1, 0), 3 + 20, 'the world kept its state and the new code runs');
+  assert.equal(status.version, 2);
+  assert.equal(status.started, 2, 'onStart runs again after a reload; variables persist');
+
+  // A script that does not load changes nothing.
+  const broken = await compileOrThrow([
+    { id: 'v', file: 'scripts/v.ts', text: `import { Behavior } from 'retro32'; export default 5 as unknown as typeof Behavior;` },
+  ]);
+  await assert.rejects(game.reload(broken), /must export a class that extends Behavior/);
+  idle(game, 1);
+  assert.equal(game.sim.core.scriptGet(1, 0), 33, 'the previous scripts still run after a failed reload');
+});
+
+test('a game stopped by an error runs again after a reload that fixes it', async () => {
+  const bad = `import { Behavior, time } from 'retro32';
+    export default class B extends Behavior { onUpdate() { if (time.tick === 1) throw new Error('bad'); } }`;
+  const good = bad.replace('time.tick === 1', 'time.tick >= 1').replace("throw new Error('bad')", 'this.entity.transform2D!.x = 5');
+  const game = await start({ b: bad }, { entities: [scripted(1, 'B', 'b')] });
+  assert.ok(failureOf(game, 3));
+  const { compileOrThrow } = await import('./script-runner.ts');
+  await game.reload(await compileOrThrow([{ id: 'b', file: 'scripts/b.ts', text: good }]));
+  assert.equal(game.sim.failure, undefined);
+  idle(game, 3);
+  assert.equal(game.sim.core.scriptGet(1, 0), 5);
+});
+
+test('rng and math come from the core, so they repeat for the same seed', async () => {
+  const dice = `import { Behavior, math, rng, vars } from 'retro32';
+    export default class Dice extends Behavior {
+      onUpdate() {
+        vars.set('roll', rng.int(1000));
+        vars.set('f', rng.float());
+        vars.set('s', math.sin(1) + math.sqrt(2) + math.atan2(1, 2));
+      }
+    }`;
+  const run = async (seed: number) => {
+    const g = await start({ dice }, { entities: [scripted(1, 'D', 'dice')], seed });
+    idle(g, 5);
+    return JSON.parse(g.sim.status());
+  };
+  const a = await run(7);
+  assert.deepEqual(await run(7), a);
+  assert.notDeepEqual((await run(8)).roll, a.roll);
+  assert.ok(Math.abs(a.s - (Math.sin(1) + Math.sqrt(2) + Math.atan2(1, 2))) < 1e-6);
+});

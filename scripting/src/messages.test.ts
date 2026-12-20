@@ -1,0 +1,265 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { LIMITS } from './limits.ts';
+import { fromRuntime, fromWorker, int, list, ProtocolError, RateLimit, shape, text, toRuntime, toWorker, tryParse, union } from './messages.ts';
+
+const ok = (check: Parameters<typeof tryParse>[0], v: unknown) => tryParse(check, v).ok;
+
+const goodToWorker = [
+  { type: 'init', wasm: new ArrayBuffer(8), project: '{}', scripts: [{ id: 'a', url: '/game/x/scripts/a.js', map: '{}' }] },
+  { type: 'init', wasm: new ArrayBuffer(8), project: '{}', scripts: [], limits: { watchdogMs: 100, stepBudgetMs: 5, callsPerStep: 10 } },
+  { type: 'frame', seq: 1, inputs: [0, 0, 0, 0, 0, 1, 127, -127, 0, 0], alpha: 0.5 },
+  { type: 'frame', seq: 2, inputs: [] },
+  { type: 'query', seq: 3, what: 'worldHash' },
+  { type: 'reload', seq: 4, scripts: [] },
+  { type: 'shutdown' },
+];
+
+const goodFromWorker = [
+  { type: 'ready', stepHz: 60, maxSteps: 5, abi: 3, packetVersion: '1.0', scripts: 2, warnings: [] },
+  { type: 'frame', seq: 1, tick: 5, stepMs: 0.2, packetMs: 0.1, packet: new ArrayBuffer(64), logs: [{ level: 'info', text: 'hi' }], droppedLogs: 0 },
+  { type: 'frame', seq: 1, tick: 5, stepMs: 0.2, packetMs: 0.1, logs: [], droppedLogs: 3 },
+  { type: 'answer', seq: 2, value: '{"a":1}' },
+  { type: 'reloaded', seq: 3, scripts: 1 },
+  { type: 'error', seq: 0, diagnostic: { kind: 'script', message: 'x', file: 'scripts/a.ts', line: 1, column: 2, callback: 'onUpdate', entity: 7 } },
+  { type: 'log', logs: [{ level: 'warn', text: 'w' }], droppedLogs: 0 },
+];
+
+test('well-formed messages are accepted', () => {
+  for (const m of goodToWorker) assert.ok(ok(toWorker, m), JSON.stringify(m));
+  for (const m of goodFromWorker) assert.ok(ok(fromWorker, m), JSON.stringify(m));
+  assert.ok(ok(toRuntime, { type: 'speed', value: 2 }));
+  assert.ok(ok(fromRuntime, { type: 'loaded', game: 'coin-run', name: 'Coin Run', scripts: 2, controls: 'Arrows' }));
+});
+
+test('parsing returns only the declared fields', () => {
+  const r = tryParse(toWorker, { type: 'frame', seq: 1, inputs: [1, 2, 3, 4, 5] });
+  assert.ok(r.ok);
+  assert.deepEqual(Object.keys(r.value).sort(), ['inputs', 'seq', 'type']);
+});
+
+test('messages that break a rule are refused, each with a message that names the field', () => {
+  const bad: [Parameters<typeof tryParse>[0], unknown, RegExp][] = [
+    [toWorker, null, /must be an object/],
+    [toWorker, 'frame', /must be an object/],
+    [toWorker, [], /must be an object/],
+    [toWorker, {}, /\/type: must be one of init, frame, query, reload, shutdown/],
+    [toWorker, { type: 'frame' }, /\/seq: must be an integer/],
+    [toWorker, { type: 'frame', seq: 0, inputs: [] }, /\/seq: must be between 1 and/],
+    [toWorker, { type: 'frame', seq: 1.5, inputs: [] }, /\/seq: must be an integer/],
+    [toWorker, { type: 'frame', seq: 1, inputs: [1.5] }, /\/inputs\/0: must be an integer/],
+    [toWorker, { type: 'frame', seq: 1, inputs: new Array(LIMITS.stepsPerFrame * 5 + 1).fill(0) }, /at most 80 items/],
+    [toWorker, { type: 'frame', seq: 1, inputs: [], alpha: 2 }, /\/alpha: must be between 0 and 1/],
+    [toWorker, { type: 'frame', seq: 1, inputs: [], alpha: Number.NaN }, /\/alpha: must be a finite number/],
+    [toWorker, { type: 'frame', seq: 1, inputs: [], extra: 1 }, /\/extra: is not an allowed property/],
+    [toWorker, { type: 'frame', seq: 1, inputs: [], alpha: '0.5' }, /\/alpha: must be a finite number/],
+    [toWorker, { type: 'query', seq: 1, what: 'everything' }, /\/what: must be one of hash, worldHash, status/],
+    [toWorker, { type: 'init', wasm: new Uint8Array(8), project: '{}', scripts: [] }, /\/wasm: must be an ArrayBuffer/],
+    [toWorker, { type: 'init', wasm: new ArrayBuffer(17 * 1024 * 1024), project: '{}', scripts: [] }, /\/wasm: must be at most/],
+    [toWorker, { type: 'init', wasm: new ArrayBuffer(8), project: 'x'.repeat(4 * 1024 * 1024 + 1), scripts: [] }, /\/project: must be at most/],
+    [
+      toWorker,
+      { type: 'init', wasm: new ArrayBuffer(8), project: '{}', scripts: new Array(LIMITS.scripts + 1).fill({ id: 'a', url: '/x' }) },
+      /at most 256 items/,
+    ],
+    [
+      toWorker,
+      { type: 'init', wasm: new ArrayBuffer(8), project: '{}', scripts: [{ id: 'a', url: 'x'.repeat(301) }] },
+      /\/scripts\/0\/url: must be at most 300 characters/,
+    ],
+    [fromWorker, { type: 'frame', seq: 1, tick: -1, stepMs: 0, packetMs: 0, logs: [], droppedLogs: 0 }, /\/tick: must be between/],
+    [
+      fromWorker,
+      { type: 'frame', seq: 1, tick: 1, stepMs: 0, packetMs: 0, packet: new ArrayBuffer(LIMITS.packetBytes + 1), logs: [], droppedLogs: 0 },
+      /\/packet: must be at most/,
+    ],
+    [
+      fromWorker,
+      { type: 'frame', seq: 1, tick: 1, stepMs: 0, packetMs: 0, logs: new Array(101).fill({ level: 'info', text: 'x' }), droppedLogs: 0 },
+      /at most 100 items/,
+    ],
+    [
+      fromWorker,
+      { type: 'frame', seq: 1, tick: 1, stepMs: 0, packetMs: 0, logs: [{ level: 'debug', text: 'x' }], droppedLogs: 0 },
+      /\/logs\/0\/level: must be one of info, warn, error/,
+    ],
+    [
+      fromWorker,
+      { type: 'frame', seq: 1, tick: 1, stepMs: Number.POSITIVE_INFINITY, packetMs: 0, logs: [], droppedLogs: 0 },
+      /\/stepMs: must be a finite number/,
+    ],
+    [fromWorker, { type: 'answer', seq: 1, value: 'x'.repeat(LIMITS.textChars + 1) }, /\/value: must be at most 65536 characters/],
+    [fromWorker, { type: 'error', seq: 0, diagnostic: { kind: 'hacked', message: 'x' } }, /\/diagnostic\/kind: must be one of/],
+    [fromWorker, { type: 'error', seq: 0, diagnostic: { kind: 'script', message: 'x'.repeat(2001) } }, /\/diagnostic\/message: must be at most 2000/],
+    [fromWorker, { type: 'error', seq: 0, diagnostic: { kind: 'script', message: 'x', onclick: 'x' } }, /is not an allowed property/],
+    [fromWorker, { type: 'ready', stepHz: 0, maxSteps: 5, abi: 3, packetVersion: '1', scripts: 0, warnings: [] }, /\/stepHz: must be between 1 and 1000/],
+    [fromRuntime, { type: 'stats', stats: {} }, /\/stats\/tick: must be an integer/],
+    [toRuntime, { type: 'load', game: 'x'.repeat(65) }, /\/game: must be at most 64 characters/],
+    [toRuntime, { type: 'speed', value: 100 }, /\/value: must be between 0.1 and 8/],
+  ];
+  for (const [check, value, pattern] of bad) {
+    const r = tryParse(check, value);
+    assert.ok(!r.ok, `accepted: ${JSON.stringify(value)?.slice(0, 120)}`);
+    assert.match(r.error, pattern);
+  }
+});
+
+test('objects with a surprising prototype, getters or inherited fields are not mistaken for messages', () => {
+  assert.ok(!ok(toWorker, Object.create({ type: 'shutdown' })), 'inherited fields do not count');
+  assert.ok(
+    !ok(
+      toWorker,
+      new (class M {
+        type = 'shutdown';
+      })(),
+    ),
+    'class instances are not plain objects',
+  );
+  assert.ok(!ok(toWorker, Object.assign(Object.create(null), { type: 'shutdown', extra: 1 })));
+  assert.ok(ok(toWorker, Object.assign(Object.create(null), { type: 'shutdown' })), 'null-prototype objects are plain');
+  const polluted = JSON.parse('{"type":"shutdown","__proto__":{"admin":true}}');
+  assert.ok(!ok(toWorker, polluted), 'a __proto__ key is an own property and is not allowed');
+  assert.equal(({} as Record<string, unknown>).admin, undefined, 'and nothing was polluted');
+  const withSymbol = { type: 'shutdown', [Symbol('s')]: 1 };
+  assert.ok(ok(toWorker, withSymbol), 'symbol keys cannot cross a message boundary and are ignored');
+  const getter = {
+    get type() {
+      return 'shutdown';
+    },
+  };
+  assert.ok(ok(toWorker, getter), 'a getter is read once, like any property');
+  assert.ok(!ok(toWorker, { type: 'toString' }), 'names from Object.prototype are not message types');
+  assert.ok(!ok(toWorker, { type: 'constructor' }));
+  assert.ok(!ok(toWorker, { type: '__proto__' }));
+});
+
+/** A small deterministic generator (xorshift), so a failing case can be reproduced. */
+function rng(seed: number): () => number {
+  let s = seed >>> 0 || 1;
+  return () => {
+    s ^= s << 13;
+    s >>>= 0;
+    s ^= s >>> 17;
+    s ^= s << 5;
+    s >>>= 0;
+    return s / 0x1_0000_0000;
+  };
+}
+
+function garbage(r: () => number, depth = 0): unknown {
+  const pick = Math.floor(r() * 14);
+  switch (pick) {
+    case 0:
+      return null;
+    case 1:
+      return undefined;
+    case 2:
+      return Math.floor(r() * 2 ** 32) - 2 ** 31;
+    case 3:
+      return [Number.NaN, Number.POSITIVE_INFINITY, -0, 1e308, 5e-324][Math.floor(r() * 5)];
+    case 4:
+      return r() < 0.5;
+    case 5:
+      return 'x'.repeat(Math.floor(r() * 5) === 0 ? 70_000 : Math.floor(r() * 20));
+    case 6:
+      return ['type', 'seq', 'frame', 'init', '__proto__', 'constructor', 'toString', ''][Math.floor(r() * 8)];
+    case 7:
+      return new ArrayBuffer(Math.floor(r() * 64));
+    case 8:
+      return new Uint8Array(4);
+    case 9:
+      return depth > 3 ? 0 : Array.from({ length: Math.floor(r() * 6) }, () => garbage(r, depth + 1));
+    default: {
+      if (depth > 3) return 1;
+      const o: Record<string, unknown> = {};
+      const keys = [
+        'type',
+        'seq',
+        'inputs',
+        'alpha',
+        'what',
+        'scripts',
+        'wasm',
+        'project',
+        'logs',
+        'diagnostic',
+        'kind',
+        'message',
+        'value',
+        'tick',
+        'packet',
+        'stepMs',
+        'level',
+        'text',
+      ];
+      const types = ['frame', 'init', 'query', 'reload', 'shutdown', 'ready', 'answer', 'error', 'log', 'reloaded', 'stats', 'load'];
+      for (let i = Math.floor(r() * 6); i > 0; i--) o[keys[Math.floor(r() * keys.length)] as string] = garbage(r, depth + 1);
+      if (r() < 0.7) o.type = types[Math.floor(r() * types.length)];
+      return o;
+    }
+  }
+}
+
+test('random garbage never gets through a validator, and never makes one throw anything else', () => {
+  const checks: ((v: unknown, path: string) => unknown)[] = [toWorker, fromWorker, toRuntime, fromRuntime];
+  const r = rng(20261220);
+  let accepted = 0;
+  for (let i = 0; i < 40_000; i++) {
+    const v = garbage(r);
+    for (const c of checks) {
+      let result: ReturnType<typeof tryParse>;
+      try {
+        result = tryParse(c, v);
+      } catch (e) {
+        assert.fail(`a validator threw instead of returning an error: ${String(e)} for ${JSON.stringify(v)?.slice(0, 200)}`);
+      }
+      if (result.ok) accepted++;
+    }
+  }
+  // Only the shapes that need nothing but `type` can be hit by chance (shutdown, restart, step, dump).
+  assert.ok(accepted < 40_000 * 4 * 0.2, `${accepted} garbage values were accepted`);
+});
+
+test('mutating one field of a valid message makes it invalid or leaves it valid, never crashes', () => {
+  const r = rng(7);
+  for (let i = 0; i < 5000; i++) {
+    const base = structuredClone(goodToWorker.filter((m) => m.type !== 'init')[Math.floor(r() * 5)]) as Record<string, unknown>;
+    const keys = Object.keys(base);
+    const key = keys[Math.floor(r() * keys.length)] as string;
+    base[key] = garbage(r, 2);
+    const result = tryParse(toWorker, base);
+    if (result.ok) {
+      // Whatever was accepted must satisfy the shape that the type promises.
+      const m = result.value;
+      if (m.type === 'frame') {
+        assert.ok(Number.isInteger(m.seq) && m.seq >= 1);
+        assert.ok(m.inputs.length <= LIMITS.stepsPerFrame * 5 && m.inputs.every(Number.isInteger));
+        assert.ok(m.alpha === undefined || (m.alpha >= 0 && m.alpha <= 1));
+      }
+    } else {
+      assert.ok(result.error.length > 0);
+    }
+  }
+});
+
+test('combinators: nested errors carry their path, and a shape ignores nothing', () => {
+  const nested = shape({ a: list(shape({ b: int(0, 3) }), 2), c: text(3) });
+  assert.throws(
+    () => nested({ a: [{ b: 1 }, { b: 9 }], c: 'x' }, ''),
+    (e: unknown) => e instanceof ProtocolError && /\/a\/1\/b: must be between 0 and 3/.test(e.message),
+  );
+  assert.throws(() => nested({ a: [], c: 'long' }, ''), /\/c: must be at most 3 characters/);
+  assert.throws(() => nested({ a: [], c: 'x', d: 1 }, ''), /\/d: is not an allowed property/);
+  const u = union({ one: shape({ type: text(3) }) });
+  assert.throws(() => u({ type: 'two' }, ''), /must be one of one/);
+});
+
+test('the rate limit counts events in a sliding second', () => {
+  let t = 0;
+  const limit = new RateLimit(3, () => t);
+  assert.deepEqual([limit.allow(), limit.allow(), limit.allow(), limit.allow()], [true, true, true, false]);
+  t = 999;
+  assert.equal(limit.allow(), false, 'still within a second of the first events');
+  t = 1001;
+  assert.equal(limit.allow(), true, 'the first events have left the window');
+});
