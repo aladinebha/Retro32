@@ -5,7 +5,6 @@
  * replays.rs`) and the WebAssembly checks read the same files, so a hash
  * match proves both builds simulate identically.
  */
-import type { GameCore } from './engine.ts';
 import { buttonActions, type StepInput } from './input.ts';
 import type { ProjectFile } from './project.ts';
 
@@ -26,7 +25,18 @@ export interface ReplayFile {
   simulation: { fixedStepHz: number; seed: number };
   inputs: ReplaySegment[];
   checks?: { step: number; status: Record<string, unknown> }[];
+  /** State hashes of the game run by its Rust rules (the reference build of the core). */
   hashes?: { step: number; hash: string }[];
+  /** State hashes of the game run by its scripts, which also cover the game variables. */
+  scripted?: { hashes: { step: number; hash: string }[] };
+}
+
+/** What a replay needs from the simulation. `GameCore` fits, and so do adapters over a Worker. */
+export interface ReplayTarget {
+  readonly stepHz: number;
+  step(input: StepInput): void | Promise<void>;
+  hash(): string | Promise<string>;
+  status(): Record<string, unknown> | Promise<Record<string, unknown>>;
 }
 
 /** Expands run-length segments into one input per step. `buttonNames` is the project's bit order. */
@@ -78,15 +88,18 @@ export interface ReplayResult {
 }
 
 /**
- * Runs a replay on a core that has just loaded `project`, the replay's
+ * Runs a replay on a simulation that has just loaded `project`, the replay's
  * project. Refuses to run if the project's simulation settings differ from
  * the recorded ones. `onStep(step)` runs after each step (for captures).
+ * `expected` chooses the recorded hashes to compare with (default: the Rust
+ * rules' `hashes`; scripted games use `scripted.hashes`).
  */
 export async function runReplay(
-  core: GameCore,
+  core: ReplayTarget,
   replay: ReplayFile,
   project: ProjectFile,
   onStep?: (step: number) => void | Promise<void>,
+  expected: { step: number; hash: string }[] | undefined = replay.hashes,
 ): Promise<ReplayResult> {
   const settings = simulationMismatches(replay, project);
   if (core.stepHz !== project.settings.simulation.fixedStepHz) settings.push(`the core steps at ${core.stepHz} Hz, not the project's rate`);
@@ -95,18 +108,18 @@ export async function runReplay(
   const hashes: { step: number; hash: string }[] = [];
   const failures: string[] = [];
   for (let i = 0; i < inputs.length; i++) {
-    core.step(inputs[i]!);
+    await core.step(inputs[i]!);
     const step = i + 1;
-    if (step % HASH_EVERY === 0 || step === inputs.length) hashes.push({ step, hash: core.hash() });
+    if (step % HASH_EVERY === 0 || step === inputs.length) hashes.push({ step, hash: await core.hash() });
     for (const c of replay.checks ?? []) {
       if (c.step !== step) continue;
-      for (const m of statusMismatches(c.status, core.status())) failures.push(`step ${step}: ${m}`);
+      for (const m of statusMismatches(c.status, await core.status())) failures.push(`step ${step}: ${m}`);
     }
     if (onStep) await onStep(step);
   }
-  const expected = replay.hashes ?? [];
-  if (expected.length !== hashes.length) failures.push(`expected ${expected.length} hashes, computed ${hashes.length}`);
-  expected.forEach((e, i) => {
+  const wanted = expected ?? [];
+  if (wanted.length !== hashes.length) failures.push(`expected ${wanted.length} hashes, computed ${hashes.length}`);
+  wanted.forEach((e, i) => {
     const got = hashes[i];
     if (!got || got.step !== e.step || got.hash !== e.hash)
       failures.push(`hash at step ${e.step}: expected ${e.hash}, got ${got ? `${got.hash} (step ${got.step})` : 'none'}`);

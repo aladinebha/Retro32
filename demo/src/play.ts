@@ -15,6 +15,7 @@ import {
   GameCore,
   GameHost,
   InputMapper,
+  LocalPort,
   type ProjectFile,
   parseProject,
   type ReplayFile,
@@ -147,7 +148,7 @@ async function main(): Promise<void> {
     project = p;
     projectText = text;
     mapper = new InputMapper(p.settings.input);
-    host = new GameHost(core, renderer, mapper, {
+    host = new GameHost(new LocalPort(core), renderer, mapper, {
       onFrame,
       onPauseChange,
       onError: (e) => {

@@ -1,12 +1,13 @@
 /**
- * Browser game loop: a fixed-step clock drives the core, the renderer draws
- * one interpolated packet per displayed frame. Input is sampled once per
- * step; gamepads are polled once per frame.
+ * Browser game loop: a fixed-step clock drives the simulation (through a
+ * `SimulationPort`: the core and the game scripts, in a Worker), and the
+ * renderer draws one interpolated packet per displayed frame. Input is
+ * sampled once per step; gamepads are polled once per frame.
  */
 import type { FrameStats, Renderer } from '@retro32/renderer';
 import { FixedStepClock } from './clock.ts';
-import type { GameCore } from './engine.ts';
-import type { InputMapper } from './input.ts';
+import type { InputMapper, StepInput } from './input.ts';
+import type { SimulationPort } from './sim-port.ts';
 
 export interface FrameInfo {
   /** Steps run this frame (0 while paused, up to the project's `maxStepsPerFrame`). */
@@ -54,7 +55,7 @@ export function attachKeyboard(input: InputMapper, target: Window = window): () 
 
 export class GameHost {
   readonly clock: FixedStepClock;
-  readonly core: GameCore;
+  readonly port: SimulationPort;
   readonly renderer: Renderer;
   readonly input: InputMapper;
   private opts: GameHostOptions;
@@ -67,12 +68,12 @@ export class GameHost {
   private dirty = true;
   private detach: (() => void)[] = [];
 
-  constructor(core: GameCore, renderer: Renderer, input: InputMapper, opts: GameHostOptions = {}) {
-    this.core = core;
+  constructor(port: SimulationPort, renderer: Renderer, input: InputMapper, opts: GameHostOptions = {}) {
+    this.port = port;
     this.renderer = renderer;
     this.input = input;
     this.opts = opts;
-    this.clock = new FixedStepClock({ stepHz: core.stepHz, maxStepsPerFrame: core.maxStepsPerFrame });
+    this.clock = new FixedStepClock({ stepHz: port.stepHz, maxStepsPerFrame: port.maxStepsPerFrame });
     const pause = opts.pauseAction === undefined ? 'pause' : opts.pauseAction;
     input.onPress = pause
       ? (action) => {
@@ -107,15 +108,14 @@ export class GameHost {
   async frame(now: number): Promise<FrameInfo> {
     this.input.poll();
     const { steps, alpha } = this.clock.advance(now);
-    const t0 = performance.now();
-    for (let i = 0; i < steps; i++) this.core.step(this.input.sample());
-    const t1 = performance.now();
-    const info: FrameInfo = { steps, alpha, tick: this.core.tick, packetBytes: 0, stats: undefined, stepMs: t1 - t0, packetMs: 0 };
-    if (steps === 0 && this.clock.paused && !this.dirty) return info;
-    const packet = this.core.packet(alpha);
-    info.packetMs = performance.now() - t1;
-    info.packetBytes = packet.byteLength;
-    const res = await this.renderer.render(packet);
+    const inputs: StepInput[] = [];
+    for (let i = 0; i < steps; i++) inputs.push(this.input.sample());
+    const idle = steps === 0 && this.clock.paused && !this.dirty;
+    const done = await this.port.advance(inputs, idle ? undefined : alpha);
+    const info: FrameInfo = { steps, alpha, tick: done.tick, packetBytes: 0, stats: undefined, stepMs: done.stepMs, packetMs: done.packetMs };
+    if (!done.packet) return info;
+    info.packetBytes = done.packet.byteLength;
+    const res = await this.renderer.render(done.packet);
     if (!res.ok) throw new Error(`frame rejected: ${res.error}`);
     info.stats = res.stats;
     this.dirty = false;

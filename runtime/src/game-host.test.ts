@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Renderer } from '@retro32/renderer';
-import type { GameCore } from './engine.ts';
 import { GameHost } from './game-host.ts';
 import { InputMapper, type StepInput } from './input.ts';
+import type { SimulationPort } from './sim-port.ts';
 
 // Browser globals the host's loop uses, replaced by a manual frame queue.
 const frames: ((now: number) => void)[] = [];
@@ -23,16 +23,15 @@ async function runFrames(now: number): Promise<void> {
 
 function fakeCore() {
   const steps: StepInput[] = [];
-  const core = {
+  const core: SimulationPort = {
     stepHz: 60,
     maxStepsPerFrame: 5,
-    get tick() {
-      return steps.length;
+    advance(inputs, alpha) {
+      steps.push(...inputs);
+      return Promise.resolve({ tick: steps.length, packet: alpha === undefined ? undefined : new Uint8Array(8), stepMs: 0, packetMs: 0 });
     },
-    step: (input: StepInput) => void steps.push(input),
-    packet: () => new Uint8Array(8),
   };
-  return { core: core as unknown as GameCore, steps };
+  return { core, steps };
 }
 
 function fakeRenderer(render: () => Promise<unknown>) {

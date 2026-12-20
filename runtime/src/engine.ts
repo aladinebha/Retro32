@@ -1,11 +1,13 @@
 /**
- * Wrapper for the core's `r32_game_*` WebAssembly exports (ABI version 2).
- * The core owns all game state; the host writes the project JSON once, then
- * calls `step` once per fixed step and `packet` once per displayed frame.
+ * Wrapper for the core's `r32_game_*` and `r32_s_*` WebAssembly exports (ABI
+ * version 3). The core owns all game state; the host writes the project JSON
+ * once, then calls `step` once per fixed step and `packet` once per displayed
+ * frame. Scripted games step in two halves (`stepBegin`, `stepEnd`) with the
+ * script calls (`scriptCall`, `scriptGet`, `scriptSet`, `scriptMath`) between.
  */
 import type { StepInput } from './input.ts';
 
-export const EXPECTED_ABI = 2;
+export const EXPECTED_ABI = 3;
 
 interface GameExports {
   memory: WebAssembly.Memory;
@@ -24,6 +26,17 @@ interface GameExports {
   r32_game_status_ptr(): number;
   r32_error_ptr(): number;
   r32_error_len(): number;
+  r32_game_step_begin(buttons: number, moveX: number, moveY: number, lookX: number, lookY: number): number;
+  r32_game_step_end(): number;
+  r32_game_world_hash(): bigint;
+  r32_s_in_ptr(): number;
+  r32_s_in_cap(): number;
+  r32_s_call(len: number): number;
+  r32_s_out_ptr(): number;
+  r32_s_alive(entity: number): number;
+  r32_s_get(entity: number, prop: number): number;
+  r32_s_set(entity: number, prop: number, value: number): number;
+  r32_s_math(op: number, a: number, b: number): number;
 }
 
 const REQUIRED: readonly (keyof GameExports)[] = [
@@ -43,7 +56,31 @@ const REQUIRED: readonly (keyof GameExports)[] = [
   'r32_game_status_ptr',
   'r32_error_ptr',
   'r32_error_len',
+  'r32_game_step_begin',
+  'r32_game_step_end',
+  'r32_game_world_hash',
+  'r32_s_in_ptr',
+  'r32_s_in_cap',
+  'r32_s_call',
+  'r32_s_out_ptr',
+  'r32_s_alive',
+  'r32_s_get',
+  'r32_s_set',
+  'r32_s_math',
 ];
+
+/** Operation numbers of `scriptMath` (see the core's `script` module). */
+export const MATH_OPS = { sin: 0, cos: 1, tan: 2, atan2: 3, sqrt: 4, rngFloat: 10, rngU32: 11, rngBelow: 12 } as const;
+
+/** Result of `scriptSet`: 0 on success, otherwise one of these codes. */
+export const SET_ERRORS: Readonly<Record<number, string>> = {
+  [-1]: 'no such entity',
+  [-2]: 'the entity does not have that component',
+  [-3]: 'the property is read-only',
+  [-4]: 'the value is out of range or not finite',
+  [-5]: 'unknown property',
+  [-6]: 'no game is loaded',
+};
 
 /** Formats the core's 64-bit state hash like the replay files: 16 lowercase hex digits. */
 export function formatHash(h: bigint): string {
@@ -52,7 +89,9 @@ export function formatHash(h: bigint): string {
 
 export class GameCore {
   private x: GameExports;
+  // Created with the core: scripts lock down the global scope later, and these must keep working.
   private decoder = new TextDecoder();
+  private encoder = new TextEncoder();
   /** 4-byte aligned copy of the latest packet, reused between frames. */
   private scratch = new Uint8Array(new ArrayBuffer(4096));
   private loaded = false;
@@ -95,7 +134,7 @@ export class GameCore {
   /** Loads a project (JSON text) and starts its entry scene. Throws with the core's message on rejection. */
   load(projectJson: string): void {
     this.loaded = false;
-    const bytes = new TextEncoder().encode(projectJson);
+    const bytes = this.encoder.encode(projectJson);
     const ptr = this.x.r32_alloc(bytes.length);
     if (ptr === 0) throw new Error(`project is too large (${bytes.length} bytes)`);
     new Uint8Array(this.x.memory.buffer, ptr, bytes.length).set(bytes);
@@ -110,6 +149,56 @@ export class GameCore {
   step(input: StepInput): void {
     const r = this.x.r32_game_step(input.buttons | 0, input.move[0], input.move[1], input.look[0], input.look[1]);
     if (r !== 0) throw new Error('step failed: no game is loaded');
+  }
+
+  /** First half of a step; gameplay code may now read events and change the world until `stepEnd`. */
+  stepBegin(input: StepInput): void {
+    const r = this.x.r32_game_step_begin(input.buttons | 0, input.move[0], input.move[1], input.look[0], input.look[1]);
+    if (r !== 0) throw new Error('step failed: no game is loaded');
+  }
+
+  /** Second half of a step. Returns true when a scene was (re)loaded, so scripts must start again. */
+  stepEnd(): boolean {
+    const r = this.x.r32_game_step_end();
+    if (r < 0) throw new Error('step failed: no game is loaded');
+    return r === 1;
+  }
+
+  /** Runs a script request (JSON text) and returns the reply text. Error replies start with `{"e":`. */
+  scriptCall(request: string): string {
+    const bytes = this.encoder.encode(request);
+    const cap = this.x.r32_s_in_cap();
+    if (bytes.length > cap) throw new Error(`script request is larger than ${cap} bytes`);
+    const ptr = this.x.r32_s_in_ptr();
+    if (ptr === 0) throw new Error('script call failed: no game is loaded');
+    new Uint8Array(this.x.memory.buffer, ptr, bytes.length).set(bytes);
+    const len = this.x.r32_s_call(bytes.length);
+    if (len < 0) throw new Error('script call failed: no game is loaded');
+    return this.decoder.decode(new Uint8Array(this.x.memory.buffer, this.x.r32_s_out_ptr(), len));
+  }
+
+  scriptAlive(entity: number): boolean {
+    return this.x.r32_s_alive(entity) === 1;
+  }
+
+  /** Reads a component property; NaN when the entity, component or property is missing. */
+  scriptGet(entity: number, prop: number): number {
+    return this.x.r32_s_get(entity, prop);
+  }
+
+  /** Writes a component property. Returns 0 or a negative code (see `SET_ERRORS`). */
+  scriptSet(entity: number, prop: number, value: number): number {
+    return this.x.r32_s_set(entity, prop, value);
+  }
+
+  /** Platform-independent math and seeded random draws (see `MATH_OPS`). */
+  scriptMath(op: number, a = 0, b = 0): number {
+    return this.x.r32_s_math(op, a, b);
+  }
+
+  /** Hash of the entities and components alone (16 hex digits), without game variables and rules. */
+  worldHash(): string {
+    return formatHash(this.x.r32_game_world_hash());
   }
 
   /**
