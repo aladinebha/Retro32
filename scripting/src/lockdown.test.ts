@@ -213,6 +213,92 @@ test('nothing a script does is visible to the host or to other scripts', () => {
   assert.equal(probe(`return Object.isFrozen(Array.prototype) && Object.isFrozen(Object.prototype) && Object.isFrozen(Math)`), true);
 });
 
+test('the prototypes of the iterators are frozen too: the host loops over arrays, maps and sets with them', () => {
+  // Each of these is shared by every script and by the host. (A generator's own `prototype` is a fresh object per
+  // function, so the shared one is its parent.)
+  const shared: [string, string][] = [
+    ['array iterator', 'Object.getPrototypeOf([][Symbol.iterator]())'],
+    ['map iterator', 'Object.getPrototypeOf(new Map()[Symbol.iterator]())'],
+    ['set iterator', 'Object.getPrototypeOf(new Set()[Symbol.iterator]())'],
+    ['string iterator', "Object.getPrototypeOf(''[Symbol.iterator]())"],
+    ['matchAll iterator', "Object.getPrototypeOf('a'.matchAll(/a/g))"],
+    ['generator', 'Object.getPrototypeOf(Object.getPrototypeOf((function* () {})()))'],
+    ['async generator', 'Object.getPrototypeOf(Object.getPrototypeOf((async function* () {})()))'],
+    ['iterator', 'Object.getPrototypeOf(Object.getPrototypeOf([][Symbol.iterator]()))'],
+  ];
+  for (const [name, proto] of shared) {
+    assert.equal(probe(`return Object.isFrozen(${proto})`), true, `${name} prototype is frozen`);
+    refused(`${name}: next`, `${proto}.next = () => ({ done: true }); return 'changed'`, /threw TypeError/);
+    refused(`${name}: a new property`, `${proto}.spy = () => 1; return 'changed'`, /threw TypeError/);
+  }
+  // Newer engines have iterator helpers; where they exist, the objects they make share a frozen prototype too.
+  assert.equal(
+    probe(`const it = [].values(); return typeof it.map !== 'function' || Object.isFrozen(Object.getPrototypeOf(it.map((x) => x)))`),
+    true,
+    'iterator helpers',
+  );
+  assert.equal(
+    probe(
+      `return typeof Iterator === 'undefined' || typeof Iterator.from !== 'function' || Object.isFrozen(Object.getPrototypeOf(Iterator.from({ next() { return { done: true }; } })))`,
+    ),
+    true,
+    'Iterator.from',
+  );
+  // And everything the host does with them still works.
+  assert.equal(
+    probe(
+      `const out = []; for (const x of new Set([3, 1, 2])) out.push(x); for (const [k, v] of new Map([[1, 2]])) out.push(k + v); const [a, ...rest] = 'xyz'; return [...'ab', ...out, a, ...rest].join(',')`,
+    ),
+    'a,b,3,1,2,3,x,y,z',
+  );
+});
+
+/** A fresh context with a host class and an error class defined before the lockdown, which gets `freezeAlso` only if given. */
+function withHostClasses(freezeAlso: boolean): vm.Context {
+  const c = fresh();
+  vm.runInContext(
+    `class HostError extends Error { constructor(m) { super(m); this.code = 1; } }
+     class Thing { get id() { return 1; } }
+     const __thing = new Thing();
+     const __throwHost = () => { throw new HostError('x'); };
+     __ld.lockdown(globalThis, { console: Object.freeze({}), ${freezeAlso ? 'freezeAlso: [HostError, Thing],' : ''} });`,
+    c,
+  );
+  return c;
+}
+const probeIn = (c: vm.Context, body: string): unknown =>
+  vm.runInContext(
+    `(function () { 'use strict'; try { return (function () { ${body} })(); } catch (e) { return 'threw ' + e.name + ': ' + e.message; } })()`,
+    c,
+  );
+
+test('host classes a script can reach through an instance or a thrown error are frozen when the host says so', () => {
+  const attacks: [string, string][] = [
+    [
+      'hasInstance on the class of an object',
+      `const C = Object.getPrototypeOf(__thing).constructor; Object.defineProperty(C, Symbol.hasInstance, { value: () => false }); return 'changed'`,
+    ],
+    [
+      'hasInstance on the class of an error',
+      `try { __throwHost(); } catch (e) { Object.defineProperty(e.constructor, Symbol.hasInstance, { value: () => true }); } return 'changed'`,
+    ],
+    ['a method on the prototype of an object', `Object.getPrototypeOf(__thing).spy = () => 1; return 'changed'`],
+    ['a property on the class of an object', `Object.getPrototypeOf(__thing).constructor.spy = 1; return 'changed'`],
+    [
+      'the prototype of an error class',
+      `try { __throwHost(); } catch (e) { Object.defineProperty(Object.getPrototypeOf(e), 'name', { value: 'Other' }); } return 'changed'`,
+    ],
+  ];
+  const frozen = withHostClasses(true);
+  const loose = withHostClasses(false);
+  for (const [what, body] of attacks) {
+    assert.match(String(probeIn(frozen, body)), /threw TypeError/, `${what}: refused when the host passes its classes to freezeAlso`);
+    assert.equal(probeIn(loose, body), 'changed', `${what}: works without it, so the test shows something`);
+  }
+  assert.equal(probeIn(frozen, 'return __thing instanceof Object.getPrototypeOf(__thing).constructor && __thing.id'), 1, 'and the classes still work');
+  assert.equal(probeIn(frozen, 'try { __throwHost(); } catch (e) { return e instanceof Error && e.code + e.message; }'), '1x');
+});
+
 test('what browsers add to a worker, and any API they add later, is not reachable', () => {
   for (const name of [
     'fetch',

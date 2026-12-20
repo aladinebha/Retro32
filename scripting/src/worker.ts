@@ -15,7 +15,7 @@
  * Every message from the page is checked against `toWorker` before use, and a
  * script cannot send messages: `postMessage` is not reachable from it.
  */
-import { ScriptFailure } from './errors.ts';
+import { ScriptApiError, ScriptFailure, ScriptLimitError } from './errors.ts';
 import { lockdown } from './lockdown.ts';
 import { type FromWorker, toWorker, tryParse } from './messages.ts';
 import { Simulation, toDiagnostic } from './simulation.ts';
@@ -93,7 +93,12 @@ async function handle(data: unknown): Promise<void> {
               (globalThis as Record<string, unknown>).__r32 = host.api;
               return;
             }
-            const report = lockdown(globalThis as unknown as Record<string, unknown>, { console: host.console, expose: { __r32: host.api } });
+            const report = lockdown(globalThis as unknown as Record<string, unknown>, {
+              console: host.console,
+              expose: { __r32: host.api },
+              // Reachable from a script without being exposed: the class of an entity, and of an error a call throws.
+              freezeAlso: [...host.objectClasses(), ScriptApiError, ScriptLimitError, ScriptFailure],
+            });
             if (report.failures.length > 0) {
               throw new ScriptFailure({
                 kind: 'worker',

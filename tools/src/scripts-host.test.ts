@@ -267,6 +267,29 @@ test('limits: engine calls per step, and spawns per step', async () => {
   assert.ok(!g2.sim.core.scriptAlive(1002), 'the 1,001st was refused');
 });
 
+test('the handles a script was given do not pile up for entities that are gone', async () => {
+  const churn = `
+    import { Behavior, world } from 'retro32';
+    let held: { destroy(): void }[] = [];
+    export default class Churn extends Behavior {
+      onUpdate() {
+        for (const e of held) e.destroy();
+        held = [];
+        for (let i = 0; i < 300; i++) {
+          const e = world.spawn('dot');
+          if (e) held.push(e);
+        }
+      }
+    }`;
+  const game = await start({ churn }, { entities: [scripted(1, 'C', 'churn')], prefabs: [{ id: 'dot', name: 'Dot', components: { Transform2D: {} } }] });
+  idle(game, 60); // 18,000 handles were made
+  const cached = game.sim.host.cachedEntities;
+  assert.ok(cached > 0 && cached < 2048, `${cached} handles are cached after 18,000 spawns`);
+  assert.equal(JSON.parse(game.sim.status()).tick, 60, 'and the game went on');
+  assert.ok(game.sim.core.scriptAlive(18_001), 'the latest spawn is alive');
+  assert.ok(!game.sim.core.scriptAlive(17_701), 'the one before the last step was destroyed');
+});
+
 test('limits: game variables are capped and checked', async () => {
   const hoarder = `import { Behavior, vars } from 'retro32';
     export default class Hoarder extends Behavior { onUpdate() { for (let i = 0; i < 100; i++) vars.set('k' + i, i); } }`;

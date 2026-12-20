@@ -169,6 +169,13 @@ export interface LockdownOptions {
   console: object;
   /** Properties to define on the global object (non-writable, non-configurable) before it is frozen. */
   expose?: Readonly<Record<string, unknown>>;
+  /**
+   * Objects the host made that scripts can reach by a route other than `expose`: the class of an entity
+   * (`Object.getPrototypeOf(entity)`, `.constructor`) or of an error that a call throws. They are frozen,
+   * with everything reachable from them, like the language is. A class left out here could have its
+   * `Symbol.hasInstance` replaced, which would change what the host's own `instanceof` checks decide.
+   */
+  freezeAlso?: readonly unknown[];
 }
 
 export interface LockdownReport {
@@ -253,9 +260,41 @@ function freezeDeep(root: unknown, seen: Set<object>, report: LockdownReport, sk
   }
 }
 
+/**
+ * Built-in objects that no global names, which a script reaches through the objects the language makes:
+ * the prototypes of the iterators of arrays, maps, sets, strings, `matchAll` results and generators, and
+ * those of the iterator helpers that newer engines add. The host iterates with `for...of` and spread, and
+ * every such loop calls `next` on one of these, so a script that replaced it would see, and could change,
+ * what the host loops over. One live example of each is made here so the freeze can walk to its prototype.
+ * `iterator` is the global `Iterator` (absent in older engines), read before the global is removed.
+ */
+function iteratorIntrinsics(iterator: unknown): unknown[] {
+  const out: unknown[] = [
+    [][Symbol.iterator](),
+    new Map()[Symbol.iterator](),
+    new Set()[Symbol.iterator](),
+    ''[Symbol.iterator](),
+    'a'.matchAll(/a/g),
+    (function* () {})(),
+    (async function* () {})(),
+    iterator,
+  ];
+  const ending = { next: () => ({ done: true, value: undefined }) };
+  try {
+    const array = [].values() as unknown as { map?: (f: (x: unknown) => unknown) => unknown };
+    if (typeof array.map === 'function') out.push(array.map((x) => x));
+    const from = (iterator as { from?: (o: unknown) => unknown } | undefined)?.from;
+    if (typeof from === 'function') out.push(from.call(iterator, ending));
+  } catch {
+    // An engine without iterator helpers has nothing more to freeze.
+  }
+  return out;
+}
+
 export function lockdown(g: Record<string, unknown>, opts: LockdownOptions): LockdownReport {
   const report: LockdownReport = { removed: [], stubbed: [], frozen: 0, inert: [], failures: [] };
   const keepDenied = new Set(Object.keys(DENIED));
+  const iterator = g.Iterator;
 
   // 1. The prototype chain of the global object (the Worker scope classes): remove everything.
   const chain: object[] = [];
@@ -325,6 +364,8 @@ export function lockdown(g: Record<string, unknown>, opts: LockdownOptions): Loc
   }
   freezeDeep(opts.console, seen, report, skip);
   for (const v of Object.values(opts.expose ?? {})) freezeDeep(v, seen, report, skip);
+  for (const v of opts.freezeAlso ?? []) freezeDeep(v, seen, report, skip);
+  for (const v of iteratorIntrinsics(iterator)) freezeDeep(v, seen, report, skip);
   for (const proto of generators) freezeDeep(proto, seen, report, skip);
   // What is left of the Worker scope's classes is empty; freeze it so a script cannot add names that the host's own lookups would find.
   for (const proto of chain) freezeDeep(proto, seen, report, skip);

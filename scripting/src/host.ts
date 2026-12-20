@@ -182,6 +182,8 @@ export class ScriptHost {
   private behaviors = new Map<number, BehaviorRec>();
   private order: BehaviorRec[] = [];
   private entities = new Map<number, EntityLike>();
+  /** Handles of dead entities are dropped from `entities` when it reaches this size; the size is then set from what is left. */
+  private pruneAt = 1024;
   private pendingStarts: BehaviorRec[] = [];
   private flushing = false;
   private dirty = false;
@@ -307,10 +309,27 @@ export class ScriptHost {
   private entity(id: number): R32.Entity {
     let e = this.entities.get(id);
     if (!e) {
+      if (this.entities.size >= this.pruneAt) this.prune();
       e = this.makeEntity(id);
       this.entities.set(id, e);
     }
     return e as R32.Entity;
+  }
+
+  /** How many entity handles are cached (for tests and diagnostics). */
+  get cachedEntities(): number {
+    return this.entities.size;
+  }
+
+  /**
+   * Forgets the handles of entities that are gone, so a game that spawns and destroys entities all day does not
+   * keep one object for each. Entity ids are never reused, so a forgotten handle cannot come back as another entity.
+   */
+  private prune(): void {
+    for (const id of this.entities.keys()) {
+      if (!this.core.scriptAlive(id)) this.entities.delete(id);
+    }
+    this.pruneAt = Math.max(1024, this.entities.size * 2);
   }
 
   private maybeEntity(id: number): R32.Entity | undefined {
@@ -319,6 +338,15 @@ export class ScriptHost {
 
   /** Builds the `Entity` class and the component accessor classes once; entities are created from them. */
   private makeEntity!: (id: number) => EntityLike;
+  private objectClassList: object[] = [];
+
+  /**
+   * The classes of the objects scripts are handed (entities and component accessors): a script reaches
+   * them with `Object.getPrototypeOf(entity).constructor`. The lockdown freezes them with the language.
+   */
+  objectClasses(): readonly object[] {
+    return this.objectClassList;
+  }
 
   private buildEntityClass(): void {
     const host = this;
@@ -437,6 +465,7 @@ export class ScriptHost {
       }
     }
     Object.freeze(EntityImpl.prototype);
+    this.objectClassList = [EntityImpl, ...accessorClasses.values()];
     this.makeEntity = (id) => new EntityImpl(id) as unknown as EntityLike;
   }
 
