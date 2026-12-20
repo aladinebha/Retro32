@@ -5,8 +5,11 @@
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { memoryLimits } from './wasm-memory.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
+/** 128 MiB in pages of 64 KiB. */
+const MAX_PAGES = 2048;
 const built = `${root}core/target/wasm32-unknown-unknown/release/retro32_ffi.wasm`;
 mkdirSync(`${root}dist/wasm`, { recursive: true });
 
@@ -18,7 +21,16 @@ function build(features: string[], name: string): void {
   const mod = new WebAssembly.Module(readFileSync(dest));
   const imports = WebAssembly.Module.imports(mod);
   if (imports.length > 0) throw new Error(`core must not import anything, found: ${imports.map((i) => `${i.module}.${i.name}`).join(', ')}`);
-  console.log(`wasm: ${dest} (${statSync(dest).size} bytes, ${WebAssembly.Module.exports(mod).length} exports, 0 imports)`);
+  // The memory must have a maximum of 2048 pages (128 MiB, the `--max-memory` flag in core/.cargo/config.toml), so a
+  // script that makes the core allocate without bound ends in a failed allocation and not in the browser's memory.
+  const memories = memoryLimits(readFileSync(dest));
+  const memory = memories[0];
+  if (memories.length !== 1 || memory === undefined || memory.shared || memory.memory64 || memory.maximum === undefined || memory.maximum > MAX_PAGES) {
+    throw new Error(`core memory must be one 32-bit memory capped at ${MAX_PAGES} pages (128 MiB); found ${JSON.stringify(memories)}`);
+  }
+  console.log(
+    `wasm: ${dest} (${statSync(dest).size} bytes, ${WebAssembly.Module.exports(mod).length} exports, 0 imports, memory ${memory.initial} pages growing to at most ${memory.maximum})`,
+  );
 }
 
 build([], 'retro32_ffi.wasm');
