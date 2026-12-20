@@ -198,7 +198,7 @@ export const replayPlay = defineCommand<{ name: string; runner?: RunnerKind; max
   title: 'Play a replay',
   description:
     'Starts the game fresh (ending the running one) with the seed of the replay, gives it the recorded inputs, and compares the state hash at every recorded step. ' +
-    'A game that still behaves the same passes; the first step whose hash differs is where behaviour changed. The game stays running at the end, so you can read its state. ' +
+    'A game that still behaves the same passes. The hashes were taken every 60 steps and after the last step, so the first hash that differs shows that behaviour changed somewhere before that step (and after the one before it), and a deviation that is gone again before the next hash is not seen. The game stays running at the end, so you can read its state. ' +
     '`maxMs` limits the wall-clock time (default 60000); a replay that does not finish in time is not passed.',
   scope: 'run',
   params: S.obj({ name: NAME }, { runner: RUNNER, maxMs: S.int(100, 600_000) }),
@@ -276,7 +276,10 @@ export const testWrite = defineCommand<{ name: string; test: JsonObject }>({
   scope: 'edit',
   transactional: true,
   params: S.obj({ name: NAME, test: TEST_SCHEMA }),
-  result: S.obj({ path: S.str(), steps: S.int(1), replaced: S.bool() }),
+  result: S.obj(
+    { path: S.str(), steps: S.int(1), replaced: S.bool(), checks: S.int(0, undefined, 'How many conditions (assert and until) the test holds.') },
+    { warning: S.str() },
+  ),
   examples: [
     {
       title: 'Walk right and expect to have moved',
@@ -306,7 +309,8 @@ export const testWrite = defineCommand<{ name: string; test: JsonObject }>({
     const replaced = ctx.files.has(path);
     tx.writeFile(path, text);
     ctx.describe(`${replaced ? 'replace' : 'write'} test ${p.name}`);
-    return { path, steps: parsed.steps.length, replaced };
+    const checks = checksOf(parsed);
+    return { path, steps: parsed.steps.length, replaced, checks, ...(checks === 0 ? { warning: `the test was written, but ${UNCHECKED}` } : {}) };
   },
 });
 
@@ -382,7 +386,11 @@ const TEST_FAILURE = S.obj(
 
 const TEST_RESULT = S.obj(
   { name: S.str(), passed: S.bool(), ticks: S.int(0), steps: S.int(0, undefined, 'Steps that passed.'), ms: S.num(0) },
-  { skipped: S.bool('Not run because the time budget of the call ran out.'), failure: TEST_FAILURE },
+  {
+    checks: S.int(0, undefined, 'How many conditions (assert and until) the test holds; 0 means that it passes whatever the game does.'),
+    skipped: S.bool('Not run because the time budget of the call ran out.'),
+    failure: TEST_FAILURE,
+  },
 );
 
 interface TestOutcome {
@@ -391,6 +399,13 @@ interface TestOutcome {
   steps: number;
   failure?: JsonObject;
 }
+
+/** How many conditions a test holds (`assert` and `until`): a test with none passes whatever the game does. */
+function checksOf(test: TestFile): number {
+  return test.steps.reduce((n, step) => n + step.assert.length + step.until.length, 0);
+}
+
+const UNCHECKED = 'it has no conditions to check (no "assert" and no "until" in any step), so it passes whatever the game does: add an assert';
 
 async function runOneTest(rt: RuntimeController, run: Run, test: TestFile, deadline: number): Promise<TestOutcome> {
   const lastLines = async (): Promise<string[]> => {
@@ -496,6 +511,7 @@ export const testRun = defineCommand<{ name?: string; runner?: RunnerKind; maxMs
     const buttons = rt.buttonsOf(ctx.project);
     if (kind === 'trusted' && rt.current?.kind === 'trusted') await rt.stop();
     const tests: JsonObject[] = [];
+    const unchecked: string[] = [];
     let failed = 0;
     let skipped = 0;
     for (const f of files) {
@@ -539,11 +555,14 @@ export const testRun = defineCommand<{ name?: string; runner?: RunnerKind; maxMs
         await rt.release(run);
       }
       if (!outcome.passed) failed++;
+      const checks = checksOf(test);
+      if (outcome.passed && checks === 0) unchecked.push(f.name);
       tests.push({
         name: f.name,
         passed: outcome.passed,
         ticks: outcome.ticks,
         steps: outcome.steps,
+        checks,
         ms: Math.round((performance.now() - t0) * 10) / 10,
         ...(outcome.failure ? { failure: outcome.failure } : {}),
       });
@@ -556,6 +575,11 @@ export const testRun = defineCommand<{ name?: string; runner?: RunnerKind; maxMs
       tests: tests as unknown as Json[],
       runner: kind,
       ms: Math.round((performance.now() - started) * 10) / 10,
+      ...(unchecked.length > 0
+        ? {
+            note: `${unchecked.length === 1 ? 'the test' : 'the tests'} ${unchecked.map((n) => `"${n}"`).join(', ')} passed without checking anything: ${UNCHECKED}`,
+          }
+        : {}),
     };
   },
 });

@@ -49,20 +49,26 @@ directly.
    what it was started with (`--scopes`), and a session through the relay never gets
    the trusted runner.
 5. **Approvals are at the host.** A destructive call answers `CONFIRMATION_REQUIRED`
-   (ADR 0009). The host console shows who asked (session id and label, sanitised)
-   and what (the summary the command wrote), a person types `y` or `n`, and
-   the agent repeats the call with the id. With the console closed, approvals are
-   denied. The agent has no way to answer for the person.
+   (ADR 0009). The host console shows one request at a time: its id, who asked (session
+   id and label, sanitised), what (the summary the command wrote) and the call itself;
+   a person types `y` or `n` (or `y <id>`), and the agent repeats the call with the id. A session can have 3 requests
+   waiting and the console queues at most 8; more are denied at once and never shown. The
+   console keeps taking `revoke`, `sessions` and `pair` while a request shows. With the console
+   closed, approvals are denied at once. The agent has no way to answer for the person.
 6. **Limits and lifetime.** 4 MiB a frame; per session 20 requests a second (bursts of 40)
-   and 16 in flight, 660 s to answer one; 4 sessions per host, 64 hosts, 256
-   connections, 16 per address; 10 s to say hello; a ping every 30 s; a session
+   and 16 in flight, 660 s to answer one; 4 sessions per host, 64 hosts (4 per address), 256
+   connections, 16 per address, counted from accept (a socket that has not finished the WebSocket
+   upgrade or said hello within 10 s is dropped); a ping every 30 s; a session
    ends after 120 minutes, after 30 idle minutes, when the person revokes it, or when
    the host leaves. Browser origins are refused unless allow-listed (the editor will be).
+   Revoking ends the session's waiting approvals, refuses its queued calls and stops a running
+   batch after the command it is in.
 7. **Audit.** The relay and the host each write one record per call (and per pairing
    event, refusal and rate-limit turn-away): who, method, scope, outcome, revisions,
    timing and a **hash** of the parameters, never their content. Labels and
-   summaries are cleaned of control, bidirectional, zero-width and tag characters
-   before they are shown or logged.
+   summaries are cleaned before they are shown or logged: control, format (bidirectional, zero-width, soft
+   hyphen, tag), line and paragraph separator, private-use, unassigned and surrogate characters, and a list of
+   blank-looking letters, are replaced by spaces.
 8. **MCP server.** One server for two protocol eras: the stateless 2026-07-28 revision
    (each request carries its version and capabilities; `server/discover`) and the older
    `initialize` handshake (2025-11-25, 2025-06-18, 2025-03-26, 2024-11-05), over standard
@@ -71,7 +77,8 @@ directly.
    that may need approval, `openWorldHint` false). Results are text plus structured
    content; a screenshot is an image content; a failed command is a tool result with
    `isError` and the command's error (code, message, data), so the agent can read what
-   to do next; an unknown tool is a protocol error. `notifications/cancelled` is honoured.
+   to do next; an unknown tool is a protocol error. `notifications/cancelled` drops the answer to that
+   request; the command is not interrupted and finishes at the host (a command is not stopped half way).
    Nothing in it names a model or a vendor.
 9. **Without a relay.** `retro32 mcp <folder>` serves the same tools directly on a folder on
    the same machine, with approvals at the terminal that started it. `retro32 test`
@@ -102,10 +109,12 @@ directly.
 
 ## Verification
 
-`relay/src/relay.test.ts` (27 tests: pairing, single use, expiry, the attempt limit,
+`relay/src/relay.test.ts` (33 tests: pairing, single use, expiry, the attempt limit,
 scopes, a batch that hides an edit, rate and size limits, expiry and idle with a fake clock,
 revocation, host leaving, request timeout, audit without content, origin refusal, malformed
-frames), `relay/src/mcp/mcp.test.ts` (11), `tools/src/headless/relay-cli.test.ts` (15, through
-the real command line and sockets, including approval prompt forgery), a scratch check with the
+frames, silent sockets, hosts per address, sampled audit lines, a full host that keeps the code,
+deeply nested parameters), `relay/src/mcp/mcp.test.ts` (11), `tools/src/headless/relay-cli.test.ts` (19, through
+the real command line and sockets, including approval prompt forgery, the console queue, revoke
+with queued work), a scratch check with the
 official TypeScript MCP SDK client (v1.32.3, outside the repository), and the exit scenario
 (real processes; a read-only session and a raw relay client are refused; audit logs hold no script text).

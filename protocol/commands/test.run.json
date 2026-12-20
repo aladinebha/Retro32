@@ -71,6 +71,11 @@
               "type": "number",
               "minimum": 0
             },
+            "checks": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "How many conditions (assert and until) the test holds; 0 means that it passes whatever the game does."
+            },
             "skipped": {
               "type": "boolean",
               "description": "Not run because the time budget of the call ran out."

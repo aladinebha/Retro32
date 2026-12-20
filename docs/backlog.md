@@ -119,10 +119,14 @@ authoring tools) are tracked in `docs/roadmap.md` instead.
 
 Commands that the plan or the master prompt mention and that were not built:
 
-- `entity.duplicate`, a command that moves an entity to another scene, and a report of what uses an asset (`asset.usage`) before it is removed.
+- `entity.duplicate` (the editor of Phase 5 needs it first), a command that moves an entity to another scene, and a report of what uses an asset (`asset.usage`) before it is removed.
+- `scene.snapshot` and `scene.diff` for authored scenes (today `runtime.snapshot` and `runtime.diff` compare the state of a running game; an authored scene is compared with `scene.get`).
 - Importing files as assets (PNG, glTF, audio): needs the asset pipeline; until then `asset.add` takes built-in sources only.
 - `project.export` (Phase 7) and the `export` scope has no commands yet.
-- `render.*` commands (render settings preview, picture comparison against a stored image). `runtime.screenshot` returns a picture, but no command compares pictures.
+- `render.*` commands (render settings preview, picture comparison against a stored image). `runtime.screenshot` returns a picture, but no command compares pictures; it also takes no size parameter and does not say the tick and the state hash the picture belongs to.
+- Assertions on frame time and memory (a test cannot say "the step takes under 2 ms" or "the game holds under 64 MB"; `runtime.status` reports both for a person or an agent to read), and hot reload of a changed script into a running game (a script change today means `runtime.run` again).
+- A denser replay check: replays hold a state hash every 60 steps and after the last step, so a deviation that is gone before the next hash is not seen (a mode that hashes every step, or every N, would show it).
+- Remember the next entity id in `project.json`, so that an id is never given out again also after the project was saved and opened (today ids above the highest one that is left can be used again).
 - `runtime.reset` (today: `runtime.run` again), a separate `input.inject` (inputs are parameters of `runtime.step`), `runtime.errors` and `runtime.metrics`
   (a failure is in `runtime.status`, memory and step time are in `runtime.status` and `runtime.step`).
 - Real-time play for an agent (a game that keeps running while the agent thinks, with pause); today a game moves only when `runtime.step` says so.
@@ -136,8 +140,10 @@ The relay, the host and the MCP server:
 
 - End-to-end encrypted sessions between host and agent, so that the relay need not be trusted, and resume tokens so that a restarted agent need not pair again (ADR 0011).
 - A TLS setup guide and a test with the relay on another machine (all runs were on `127.0.0.1`).
-- A cap on the number of different approval requests a session may open, and an approval prompt that shows a difference for overwrites (security model, "What is not enforced").
-- A CPU or wall-clock budget per session, and tamper-evident audit logs.
+- An approval prompt that shows a difference for overwrites (the prompt now names what would be lost, not a diff), and a way for the host to answer by request id from another place than the keyboard (the editor).
+- Authentication of the `/host` side of the relay (anyone who can reach the relay can register as a host and fill its slots; a stranger gets no access to a project).
+- A CPU or wall-clock budget per session (the memory watchdog and the per-call time budget exist), and tamper-evident audit logs.
+- A cap on pairing attempts that does not let a client with many addresses stop all pairing (the global allowance of 30 wrong codes a minute does).
 - Approvals in the editor (Phase 5) in place of the terminal; the terminal approval on Windows was written, not run.
 - A real language-model agent run of the exit scenario, and runs with MCP clients of different makers. The scenario uses a scripted client and the official TypeScript SDK client was checked once outside the repository.
 - The exit scenario takes about 80 seconds. The relay's rate limit turned the agent away on about four in ten of its attempts (108 of 277 in the 2D game, 146 of 360 in the 3D game; it waits as told and asks again), which is part of that time (how much was not measured). A client that paces itself would shorten it.

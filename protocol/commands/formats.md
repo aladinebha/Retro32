@@ -78,7 +78,9 @@ Saved by `replay.save` from the inputs given since `runtime.run`:
 
 `inputs` are runs of equal inputs (each `steps` long). `hashes` hold the state hash every 60
 steps and after the last step. `replay.play` starts a fresh game with that seed, gives it the
-inputs and compares every hash; the first step whose hash differs is where behaviour changed.
+inputs and compares every hash; the first hash that differs shows that behaviour changed somewhere
+between the step before it and that step. Only the steps that hold a hash are compared, so a
+deviation that is gone again before the next hash is not seen (a denser mode is in the backlog).
 `replay.save` refuses when the project or a script changed since the game started
 (start the game again first).
 

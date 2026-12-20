@@ -313,21 +313,24 @@ export async function runGame(game: GameDef, env: Environment): Promise<SessionS
       .filter(Boolean)
       .map((l) => JSON.parse(l) as { event: string });
     const count = (e: string): number => events.filter((x) => x.event === e).length;
-    const leaked = game.scripts.filter((s) => {
-      const line = read(s.file)
-        .split('\n')
-        .find((l) => l.trim().length > 40 && !l.trim().startsWith('*') && !l.trim().startsWith('/'));
-      if (line === undefined) return false;
-      const plain = line.trim();
-      const escaped = JSON.stringify(plain).slice(1, -1);
-      return [relayLog, hostLog].some((log) => log.includes(plain) || log.includes(escaped));
-    });
+    // Every line of every script that is long enough to be distinctive (30 characters), as it is written and as JSON would escape it.
+    let linesChecked = 0;
+    const leaked: string[] = [];
+    for (const s of game.scripts) {
+      for (const line of read(s.file).split('\n')) {
+        const plain = line.trim();
+        if (plain.length < 30) continue;
+        linesChecked++;
+        const escaped = JSON.stringify(plain).slice(1, -1);
+        if ([relayLog, hostLog].some((log) => log.includes(plain) || log.includes(escaped))) leaked.push(`${s.file}: ${plain.slice(0, 40)}`);
+      }
+    }
     const hostEntries = hostLog.split('\n').filter(Boolean).length;
     report.check(
       section,
       'the relay and host audit logs record calls without their content',
       count('call') > 20 && count('call') === count('result') && leaked.length === 0 && hostEntries >= count('call'),
-      `relay: ${count('call')} calls, ${count('result')} results, ${count('limited')} turned away by the rate limit; host: ${hostEntries} entries; script text found in the logs: ${leaked.length}`,
+      `relay: ${count('call')} calls, ${count('result')} results, ${count('limited')} turned away by the rate limit; host: ${hostEntries} entries; ${linesChecked} script lines of 30 or more characters looked for in both logs, found: ${leaked.length}`,
     );
   } finally {
     await stack.stop();
@@ -352,7 +355,9 @@ export async function runGame(game: GameDef, env: Environment): Promise<SessionS
     `exit ${red.code}: ${red.out.trim().split('\n').pop() ?? ''}`,
   );
 
-  // 11. What the agent saved is what examples/ holds.
+  // 11. A repeat of the run saves what examples/ holds. Those files were produced by an earlier run of this same scenario (with --update), so this
+  // shows that the run is repeatable and the saved bytes do not drift; it does not show that the games are good (the tests and the replays do).
+  // (The scripts the scenario types are read from examples/<id>/scripts, so for them this is a round trip through the whole stack, not a comparison with an independent copy.)
   const saved = filesOf(folder);
   const kept = existsSync(example) ? filesOf(example) : [];
   const differs = [...new Set([...saved, ...kept])].filter(
@@ -364,7 +369,7 @@ export async function runGame(game: GameDef, env: Environment): Promise<SessionS
   } else {
     report.check(
       section,
-      `what the agent saved is exactly examples/${game.id}`,
+      `a repeat run saves exactly the files kept in examples/${game.id} (repeatability, not quality)`,
       differs.length === 0,
       differs.length
         ? `differs: ${differs.join(', ')} (run with --update to take the new files)`

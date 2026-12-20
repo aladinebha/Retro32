@@ -1034,7 +1034,7 @@ Result:
 
 ### replay.play
 
-**Play a replay.** Starts the game fresh (ending the running one) with the seed of the replay, gives it the recorded inputs, and compares the state hash at every recorded step. A game that still behaves the same passes; the first step whose hash differs is where behaviour changed. The game stays running at the end, so you can read its state. `maxMs` limits the wall-clock time (default 60000); a replay that does not finish in time is not passed.
+**Play a replay.** Starts the game fresh (ending the running one) with the seed of the replay, gives it the recorded inputs, and compares the state hash at every recorded step. A game that still behaves the same passes. The hashes were taken every 60 steps and after the last step, so the first hash that differs shows that behaviour changed somewhere before that step (and after the one before it), and a deviation that is gone again before the next hash is not seen. The game stays running at the end, so you can read its state. `maxMs` limits the wall-clock time (default 60000); a replay that does not finish in time is not passed.
 
 _scope `run`._
 
@@ -1922,6 +1922,8 @@ Result:
 | `path` | string | required |  |
 | `steps` | integer ≥ 1 | required |  |
 | `replaced` | boolean | required |  |
+| `checks` | integer ≥ 0 | required | How many conditions (assert and until) the test holds. |
+| `warning` | string |  |  |
 | `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |

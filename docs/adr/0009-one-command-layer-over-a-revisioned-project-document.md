@@ -48,23 +48,30 @@ discoverable from the API itself.
    when the whole project would be invalid after the change (`VALIDATION_FAILED`
    lists every problem and nothing changes), `history.undo`/`redo`, and the
    command log (`history.list`). The document is valid after every committed
-   revision. `ifRevision` refuses a change made on an old revision
+   revision of a change; the one exception is `project.open`, which loads a project from disk
+   that has problems (so that an agent can read and fix it), lists the problems, and requires
+   the first change to leave the whole project valid. `ifRevision` refuses a change made on an old revision
    (`REVISION_CONFLICT`).
 5. **Scopes** are `read`, `edit`, `run` and `export`; the last three imply read. The dispatcher
    checks the scope of every command, and of every command inside a batch,
    before it runs. A session gets only the scopes the host gives it.
 6. **Destructive means "removes work that is hard to get back, overwrites data
-   on disk, or discards unsaved work".** Today that is `project.save` when it
-   would overwrite files that changed on disk since they were read or delete files
-   from disk, `project.open` and `project.create` when the document has unsaved
-   changes, and `scene.delete` (always: it removes every entity of the scene;
-   a `commands.batch` that holds one asks too). A plain save of an untouched
-   folder needs nothing. Such a call answers `CONFIRMATION_REQUIRED` with a
+   on disk, or discards unsaved work".** Today that is `project.save` when the folder holds a
+   project this session has not read or that changed since, when it would delete files from
+   disk, or when it would lose content (entities, scenes, assets or prefabs the folder has and the
+   project does not, a `project.json` that shrinks to under half, a file that becomes less than half
+   its size; the request names the losses and is one request for all of the reasons), `project.open` and
+   `project.create` when the document has unsaved changes, and `scene.delete` (always: it removes every
+   entity of the scene; a `commands.batch` that holds one asks too). A save that only adds or changes
+   things needs nothing. (An earlier draft of this ADR defined destructive as "not undoable with `history.undo`";
+   a save to disk is not undoable, and deleting a scene is, so the rule above is what is built.) Such a call
+   answers `CONFIRMATION_REQUIRED` with a
    request id and does nothing. A person approves it where the host runs (a
    terminal prompt now, the editor later); the agent repeats the exact call with
    `confirmation`. A request is single use, bound to the method, the parameters,
-   the revision and the session, expires (60 s; 300 s in the host console), and a
-   denied request stays denied for its life. Approval is a method of the host's
+   the revision, the session and the text the person saw, expires (60 s; 300 s in the host console), and a
+   denied request stays denied for its life. At most 3 requests wait per session; the next is denied
+   at once. Approval is a method of the host's
    own objects, not a command, so no command can reach it.
 7. **Every call is audited and bounded.** An audit record holds the method, scope, outcome,
    revisions, timing and a hash of the parameters, never their content. A token
@@ -73,8 +80,10 @@ discoverable from the API itself.
 8. **The disk store** (`tools/src/headless/disk-store.ts`, the only place the
    command layer touches the file system) builds every path from a name the
    command layer accepted, never from a caller's text, does not follow or write
-   through symbolic links, writes through a temporary file in the same folder
-   and a rename, writes JSON in a canonical form, and remembers what it read
+   through symbolic links, checks a file's size before it reads it, accepts only
+   valid UTF-8, writes every file to a temporary name in the same folder and renames them
+   after all were written (`project.json` last), so that a full disk leaves the old files
+   in place (a crash during the renames could leave a mixture), writes JSON in a canonical form, and remembers what it read
    so that it can tell when a file changed under it.
 
 ## Alternatives considered

@@ -277,6 +277,7 @@ async function cmdTest(
       name: string;
       passed: boolean;
       skipped?: boolean;
+      checks?: number;
       steps: number;
       ticks: number;
       ms: number;
@@ -289,7 +290,7 @@ async function cmdTest(
         passed: t.passed,
         ms: t.ms,
         detail: t.passed
-          ? `${t.steps} step(s), ${t.ticks} ticks`
+          ? `${t.steps} step(s), ${t.ticks} ticks${t.checks === 0 ? ', but it checks nothing (no assert and no until), so it passes whatever the game does' : ''}`
           : t.skipped
             ? 'not run: the time budget ran out'
             : f

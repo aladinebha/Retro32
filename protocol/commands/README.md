@@ -29,6 +29,7 @@ Rules the definitions keep, so that every caller (editor, test, agent) can rely 
   `commands.batch` makes several changes one entry.
 - Scopes are enforced by the dispatcher (host) and, for sessions that come through
   the relay, by the relay as well, from the same table.
-- A command that cannot be undone or that overwrites data on disk answers
-  `CONFIRMATION_REQUIRED` until a person approves the exact call.
+- A command that discards unsaved work, deletes a scene, or saves in a way that overwrites what
+  changed on disk, deletes files or loses content answers `CONFIRMATION_REQUIRED` until a person
+  approves the exact call (`project.save`, `project.open`, `project.create`, `scene.delete`).
 - A result larger than 1,000,000 characters is refused with advice on how to ask for less.

@@ -263,6 +263,25 @@ test('replays and tests are files of the project and are saved with it', async (
   }
 });
 
+test('a test with no conditions says so when it is written and when it is run, because it passes whatever the game does', async (t) => {
+  const r = rig(t);
+  await r.call('project.open');
+  const empty = await r.call('test.write', { name: 'idle', test: { steps: [{ name: 'wait', ticks: 30 }] } });
+  assert.equal(empty.checks, 0);
+  assert.match(
+    String(empty.warning),
+    /^the test was written, but it has no conditions to check \(no "assert" and no "until" in any step\), so it passes whatever the game does: add an assert$/,
+  );
+  await r.call('test.write', { name: 'real', test: { steps: [{ ticks: 30, assert: [{ tick: 30 }] }] } });
+  const ran = await r.call('test.run', { runner: 'trusted' });
+  assert.equal(ran.passed, true, 'it still passes: the report says what it is worth');
+  assert.match(String(ran.note), /^the test "idle" passed without checking anything: it has no conditions/);
+  const checks = Object.fromEntries((ran.tests as { name: string; checks: number }[]).map((x) => [x.name, x.checks]));
+  assert.deepEqual(checks, { idle: 0, real: 1 });
+  const onlyReal = await r.call('test.run', { name: 'real', runner: 'trusted' });
+  assert.equal(onlyReal.note, undefined);
+});
+
 test('tests pass, fail with a report that names the step, the tick and what was found, and are checked when written', async (t) => {
   const r = rig(t);
   await r.call('project.open');
@@ -288,6 +307,8 @@ test('tests pass, fail with a report that names the step, the tick and what was 
     },
   });
   assert.deepEqual({ path: written.path, steps: written.steps, replaced: written.replaced }, { path: 'tests/first-coin.test.json', steps: 2, replaced: false });
+  assert.equal(written.checks, 5, 'three asserts in step one, one until and one assert in step two');
+  assert.equal(written.warning, undefined);
   await r.call('test.write', {
     name: 'too-many',
     test: { steps: [{ name: 'impossible', ticks: 30, assert: [{ var: 'collected', gte: 99, message: 'collect everything' }] }] },
@@ -461,12 +482,20 @@ test('the scopes decide who may start, step and read a game', async (t) => {
   }
   await r.call('runtime.run', { runner: 'trusted' }, runner);
   await r.call('runtime.step', { ticks: 5 }, runner);
+  // what is kept on the host (a snapshot) and what other readers would lose (the log) needs the run scope; looking does not
+  const kept = await r.fail('runtime.snapshot', { name: 'a' }, reader);
+  assert.equal(kept.code, 'PERMISSION_DENIED');
+  assert.match(kept.message, /needs the "run" scope/);
+  const cleared = await r.fail('runtime.logs', { clear: true }, reader);
+  assert.equal(cleared.code, 'PERMISSION_DENIED');
+  assert.match(cleared.message, /may read the log but not clear it/);
+  await r.call('runtime.snapshot', { name: 'a' }, runner);
+  await r.call('runtime.logs', { clear: true }, makeSession('operator', ['read', 'run'], { allowTrusted: true }));
   // read is enough to look
   for (const [method, params] of [
     ['runtime.status', {}],
     ['runtime.state', {}],
     ['runtime.logs', {}],
-    ['runtime.snapshot', { name: 'a' }],
     ['runtime.diff', { from: 'a' }],
     ['runtime.assert', { conditions: [{ tick: 5 }] }],
     ['replay.list', {}],

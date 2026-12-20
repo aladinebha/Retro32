@@ -23,7 +23,10 @@ already required by `pnpm verify` (golden images, adversarial suite).
    exposes as a validated message (`protocol/runtime-messages.md`), and the driver
    checks everything the page reports against a shape before it uses it.
 2. **Chrome is started so that it cannot reach anything else.** A throwaway profile,
-   a capped JavaScript heap (`--max-old-space-size`), background networking,
+   a capped JavaScript heap (`--max-old-space-size`; it caps JavaScript objects, not
+   `ArrayBuffer` memory, so the host also polls the script Worker's heap and buffer memory
+   four times a second and ends a game over 512 MB, which can be overshot for a moment by a
+   burst inside one step), background networking,
    sync and component updates off, and a proxy that nobody listens on
    (`socks5://127.0.0.1:1`) with a bypass list that holds only the runner's port
    (`<-loopback>;127.0.0.1:<port>`; loopback addresses are taken off the implicit
@@ -33,9 +36,11 @@ already required by `pnpm verify` (golden images, adversarial suite).
    Phase 3 limits inside the Worker, and caps on what a call may return.
 4. **A trusted in-process runner exists, off by default.** It runs the scripts
    in the Node process with no lockdown, for fast runs of a person's own projects.
-   It needs the host to be started with `--allow-trusted` **and** the session to
-   ask for it (`--runner trusted`); a session that comes through the relay never
-   gets it.
+   It needs `--allow-trusted` on a command a person runs on their own project (`serve`,
+   `call`, `check`, `test`) **and** the call to ask for it (`runner: "trusted"`, `--runner trusted`)
+   (in `serve` any caller of that session can send the parameter, so the flag is the
+   real gate); `retro32 relay`, `host` and `mcp` refuse the flag and a session that comes through
+   the relay never gets it.
 5. **Not built: a `worker_threads` runner.** Node gives a Worker `import("node:fs")`,
    `process` and the network unless every route is removed one by one, and
    Node's own documentation says that threads and `vm` are not a security
@@ -63,6 +68,10 @@ already required by `pnpm verify` (golden images, adversarial suite).
 - In the development container Chrome runs as root, so its own sandbox is off
   (`--no-sandbox`) and only the layers above remain. That case is the one tested.
   A machine where Chrome's sandbox can be on has one more layer; that has not been run.
+- A game whose files are over 16 MB (a project of three-byte characters can be, below the
+  document's character limit) is refused before Chrome starts, with the file and what to do.
+- Ctrl-C and `kill` end `retro32` after closing Chrome and removing its profile folder
+  (measured with a game running: 1.1 s, nothing left).
 - Determinism holds across runners: every replay of both sample games gives the
   same state hash at every checkpoint in the sandbox runner and in the trusted
   runner.

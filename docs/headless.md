@@ -34,7 +34,10 @@ pass `--allow-empty`. `--json` prints the same as JSON. This is how
 
 Games run in the **sandbox runner** by default: headless Chrome, the same
 script Worker, lockdown and Content Security Policies as the play page,
-a throwaway profile, a capped JavaScript heap, and a proxy setting that leaves
+a throwaway profile, a capped JavaScript heap with a memory watchdog (a game
+that holds more than 512 MB of script memory, buffers included, is stopped; the
+check runs four times a second, so a burst inside one step can overshoot for a
+moment), and a proxy setting that leaves
 only the runner's own loopback port reachable (so even a page that got out of
 its policy could not reach the network or another local port). Chrome is found
 the way the other browser tools find it (`CHROME_PATH`). The **trusted
@@ -61,28 +64,35 @@ keep one process open with `retro32 serve <folder>`, which speaks JSON-RPC 2.0
 
 ## Approvals
 
-A few commands need a **person** to approve them: saving over files that changed
-on disk, saving when that deletes files from the project folder, opening or creating
-a project while the open one has unsaved changes, and deleting a scene. The command answers `CONFIRMATION_REQUIRED`
+A few commands need a **person** to approve them: saving when the folder holds
+something this session has not read or that changed on disk since, saving when that
+deletes files from the project folder, saving when it would lose content (entities,
+scenes, assets or prefabs that the folder has and the project does not, or a file that
+becomes less than half its size; one request says all of it), opening or creating
+a project while the open one has unsaved changes, and deleting a scene. A save that only
+adds or changes things never asks. The command answers `CONFIRMATION_REQUIRED`
 with a request id and changes nothing. Where the CLI runs, it asks the person
 at the terminal:
 
 ```
-APPROVAL NEEDED: project.save, asked by session relay:s-1b2c... ("agent (crystal-rush)"):
+retro32 asks for approval [c-3f9a2b1c07de] (project.save, session relay:s-1b2c... "agent (crystal-rush)"):
   delete 1 file from the project folder "crystal-rush" that this project no longer has: scripts/notes-draft.ts
+  call: {}
 Approve? [y/N]
 ```
 
 and the agent repeats the exact call with `"confirmation": "<id>"`. A request
-is single use, bound to the method, the parameters, the project revision and
-the session, and lives 60 seconds (300 seconds in the host console). A request
-a person denied stays denied: asking again returns the same id, state `denied`,
-and the words "do not ask again unless the person tells you to". With no
-terminal (CI, a pipe) every approval is denied, and the error says so; `--yes`
-approves everything, which removes the person from the loop and is only for
-your own CI. The prompt text is sanitised (control, bidi and invisible
-characters are removed) so that a file name cannot forge a second prompt.
-The agent cannot approve its own request: the approval path is not a command.
+is single use, bound to the method, the parameters, the project revision, the
+session and the text the person was shown, and lives 60 seconds (300 seconds in
+the host console). A session can have 3 requests waiting; a fourth is denied at
+once and never shown. A request a person denied stays denied: asking again returns
+the same id, state `denied`, and the words "do not ask again unless the person tells
+you to". With no terminal (CI, a pipe) every approval is denied the moment it is asked,
+and the error says so; `--yes` approves everything, which removes the person from the
+loop and is only for your own CI. The prompt text is sanitised (control, format,
+separator, private-use and unassigned characters and a list of blank-looking letters
+become spaces) so that a file name cannot forge a second prompt. The agent cannot
+approve its own request: the approval path is not a command.
 
 ## An agent on this machine: `retro32 mcp <folder>`
 
@@ -109,9 +119,10 @@ console that shows every approval, use three programs:
    you give `--audit-log`.
 2. `retro32 host --relay ws://127.0.0.1:7600 /path/to/my-game --scopes read,edit,run`
    keeps the folder on the relay and prints a **pairing code** such as
-   `4NFM-28Y8`. The host is where approvals appear. Its console accepts
-   `pair [scopes] [minutes]` (a new code; never more scopes than `--scopes`),
-   `sessions`, `revoke <id>`, `help` and `quit`.
+   `4NFM-28Y8`. The host is where approvals appear, one at a time; the prompt says
+   how many more are waiting. Its console accepts `y` or `n` (and `y <request id>`)
+   for the request showing and, at any time, `pair [scopes] [minutes]` (a new code;
+   never more scopes than `--scopes`), `sessions`, `revoke <id>`, `help` and `quit`.
 3. The agent's client starts `retro32 mcp --relay ws://127.0.0.1:7600 --code 4NFM-28Y8`
    (or sets `RETRO32_PAIRING_CODE`; without a code the server offers a
    `relay.pair` tool the agent calls with the code you tell it).
@@ -119,11 +130,16 @@ console that shows every approval, use three programs:
 A pairing code is 8 characters of an alphabet without look-alikes (40 bits),
 valid 5 minutes, single use, and only one is valid per host at a time. The
 relay refuses a fifth wrong code a minute from one address. A session lasts at
-most 120 minutes, ends after 30 idle minutes, and ends at once when you type
-`revoke <id>` or leave the host. The **host decides the scopes** and checks
+most 120 minutes, ends after 30 idle minutes, and ends when you type
+`revoke <id>` or leave the host: the requests it has waiting for approval are
+cancelled, calls it has queued are refused when their turn comes, and a
+`commands.batch` it is running stops after the command it is in. The **host decides the scopes** and checks
 them again; so does the relay, before the host sees a call (a `commands.batch`
 is checked command by command; an unknown method is refused). A session never
-gets the trusted runner. The host binds to nothing: it connects out.
+gets the trusted runner (`retro32 relay`, `host` and `mcp` refuse `--allow-trusted`).
+The host connects out to the relay and listens for nothing from the network; while a game runs it
+does listen on `127.0.0.1` on a random port, for the Chrome it started (see
+[the security model](security-model.md#what-is-not-enforced)).
 `ws://` is accepted only for this machine; anything else needs `wss://` (or
 `--allow-insecure`, and then the traffic and the codes are readable on the
 network). The relay refuses browser origins that are not allow-listed.
@@ -158,8 +174,11 @@ and in the 3D session asks to delete a file so that the host console shows an
 approval. Then it runs `retro32 check` and `retro32 test` on the saved folders
 as CI would, checks that a copy with the bug fails with exit code 1, that a
 read-only session and the relay refuse more than they should, that the audit
-logs hold no script text, and that what was saved is byte for byte
-`examples/star-catcher` and `examples/crystal-rush`. `--update` takes the new
+logs hold no script text (every script line of 30 or more characters is looked for),
+and that a repeat run saves exactly the files kept in `examples/star-catcher` and
+`examples/crystal-rush`. That last check shows the run is repeatable, not that the
+games are good: the scenario types the scripts it writes from those same folders, and
+`--update` is how they were produced in the first place. `--update` takes the new
 files into `examples/`; `--keep` keeps the working folder; `--only 2d|3d`
 runs one game; `--json file` writes the numbers.
 

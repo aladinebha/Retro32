@@ -196,6 +196,14 @@
       "replaced": {
         "type": "boolean"
       },
+      "checks": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "How many conditions (assert and until) the test holds."
+      },
+      "warning": {
+        "type": "string"
+      },
       "revision": {
         "type": "integer",
         "minimum": 0,
@@ -229,7 +237,7 @@
         "description": "Dry run only: what a person would have to approve before a real call."
       }
     },
-    "required": ["path", "steps", "replaced", "revision", "changed"],
+    "required": ["path", "steps", "replaced", "checks", "revision", "changed"],
     "additionalProperties": false
   },
   "examples": [
