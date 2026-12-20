@@ -39,7 +39,7 @@ Protocol `retro32-commands/1`. This file is generated from the command definitio
 - **asset**: [`asset.add`](#assetadd), [`asset.builtins`](#assetbuiltins), [`asset.list`](#assetlist), [`asset.remove`](#assetremove), [`asset.update`](#assetupdate)
 - **commands**: [`commands.batch`](#commandsbatch)
 - **component**: [`component.get`](#componentget), [`component.remove`](#componentremove), [`component.set`](#componentset)
-- **entity**: [`entity.create`](#entitycreate), [`entity.delete`](#entitydelete), [`entity.get`](#entityget), [`entity.list`](#entitylist), [`entity.update`](#entityupdate)
+- **entity**: [`entity.create`](#entitycreate), [`entity.delete`](#entitydelete), [`entity.duplicate`](#entityduplicate), [`entity.get`](#entityget), [`entity.list`](#entitylist), [`entity.update`](#entityupdate)
 - **history**: [`history.list`](#historylist), [`history.redo`](#historyredo), [`history.undo`](#historyundo)
 - **prefab**: [`prefab.delete`](#prefabdelete), [`prefab.get`](#prefabget), [`prefab.list`](#prefablist), [`prefab.set`](#prefabset)
 - **project**: [`project.create`](#projectcreate), [`project.get`](#projectget), [`project.open`](#projectopen), [`project.outline`](#projectoutline), [`project.save`](#projectsave), [`project.schema`](#projectschema), [`project.update`](#projectupdate), [`project.validate`](#projectvalidate)
@@ -514,6 +514,48 @@ Result:
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+### entity.duplicate
+
+**Duplicate an entity.** Copies an entity with all its descendants into the same scene, under the same parent. The copies get new ids. Links among the copies point to the copies (a copied child is under the copied parent, a camera that follows a copied entity follows its copy); links to entities that were not copied stay as they were. The copy of `id` is named like the original with " copy" added; its descendants keep their names. Returns the id of the copy of `id` and every pair of original and copy. One change: one undo removes all the copies.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `id` | integer 1–4294967295 | required | An entity id (unique within its scene; not given out again while the project stays loaded). |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | integer 1–4294967295 | required | An entity id (unique within its scene; not given out again while the project stays loaded). |
+| `copies` | list of object | required |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, duplicate a coin:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "entity.duplicate",
+  "params": {
+    "scene": "main",
+    "id": 5
+  }
+}
+```
 
 ### entity.get
 

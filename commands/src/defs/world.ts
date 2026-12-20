@@ -266,6 +266,43 @@ export const entityDelete = defineCommand<{ scene: string; id: number }>({
   },
 });
 
+export const entityDuplicate = defineCommand<{ scene: string; id: number }>({
+  name: 'entity.duplicate',
+  title: 'Duplicate an entity',
+  description:
+    'Copies an entity with all its descendants into the same scene, under the same parent. The copies get new ids. Links among the copies point to the copies (a copied child is under the copied parent, ' +
+    'a camera that follows a copied entity follows its copy); links to entities that were not copied stay as they were. The copy of `id` is named like the original with " copy" added; its descendants keep their names. ' +
+    'Returns the id of the copy of `id` and every pair of original and copy. One change: one undo removes all the copies.',
+  scope: 'edit',
+  transactional: true,
+  params: S.obj({ scene: SCENE_ID, id: ENTITY_ID }),
+  result: S.obj({ id: ENTITY_ID, copies: S.arr(S.obj({ from: ENTITY_ID, id: ENTITY_ID })) }),
+  examples: [{ title: 'Duplicate a coin', params: { scene: 'main', id: 5 } }],
+  handler: (ctx, p) => {
+    const tx = needTx(ctx);
+    const { index: si, scene } = findScene(ctx.project, p.scene);
+    const { entity: root } = findEntity(scene, p.id);
+    const sources = [p.id, ...descendants(scene, p.id)];
+    const copyOf = new Map<number, number>();
+    for (const id of sources) copyOf.set(id, tx.allocEntityId(p.scene));
+    for (const id of sources) {
+      const { entity } = findEntity(scene, id);
+      const components = JSON.parse(JSON.stringify(entity.components ?? {})) as JsonObject;
+      // A camera that follows something that was copied follows the copy.
+      for (const name of ['Camera2D', 'Camera3D']) {
+        const camera = components[name];
+        if (isRObject(camera) && typeof camera.follow === 'number' && copyOf.has(camera.follow))
+          (camera as JsonObject).follow = copyOf.get(camera.follow) as number;
+      }
+      const parent = typeof entity.parent === 'number' ? (copyOf.get(entity.parent) ?? entity.parent) : undefined;
+      const name = id === p.id ? `${String(entity.name)} copy`.slice(0, 128) : String(entity.name);
+      tx.insert(`/scenes/${si}/entities/-`, { id: copyOf.get(id) as number, name, ...(parent !== undefined ? { parent } : {}), components });
+    }
+    ctx.describe(`duplicate entity ${p.id} "${String(root.name)}" in "${p.scene}"${sources.length > 1 ? ` with ${sources.length - 1} descendants` : ''}`);
+    return { id: copyOf.get(p.id) as number, copies: sources.map((from) => ({ from, id: copyOf.get(from) as number })) };
+  },
+});
+
 export const componentGet = defineCommand<{ scene: string; entity: number; name?: string }>({
   name: 'component.get',
   title: 'Get components',
@@ -411,6 +448,7 @@ export const worldCommands = [
   entityCreate,
   entityUpdate,
   entityDelete,
+  entityDuplicate,
   componentGet,
   componentSet,
   componentRemove,

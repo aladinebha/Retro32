@@ -119,7 +119,7 @@ authoring tools) are tracked in `docs/roadmap.md` instead.
 
 Commands that the plan or the master prompt mention and that were not built:
 
-- `entity.duplicate` (the editor of Phase 5 needs it first), a command that moves an entity to another scene, and a report of what uses an asset (`asset.usage`) before it is removed.
+- A command that moves an entity to another scene (`entity.duplicate` was added in Phase 5, for the editor), and a report of what uses an asset (`asset.usage`) before it is removed.
 - `scene.snapshot` and `scene.diff` for authored scenes (today `runtime.snapshot` and `runtime.diff` compare the state of a running game; an authored scene is compared with `scene.get`).
 - Importing files as assets (PNG, glTF, audio): needs the asset pipeline; until then `asset.add` takes built-in sources only.
 - `project.export` (Phase 7) and the `export` scope has no commands yet.

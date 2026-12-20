@@ -23,7 +23,7 @@ additions (such as story authoring tools) are in [`docs/roadmap.md`](docs/roadma
 | `runtime/` | Browser host: fixed-step clock, keyboard/gamepad/touch input, WASM wrapper, built-in art and meshes, game loop, replay runner |
 | `scripting/` | Script host, global lockdown, message validators, the Worker and its port (what runs and guards the gameplay scripts) |
 | `demo/` | Renderer demo (`index.html`), the shell page (`play.html`) and the runtime page it frames (`run.html`) |
-| `commands/` | The command layer: 61 typed commands over a project document with revisions, undo/redo, approvals, scopes, audit records and a JSON-RPC 2.0 dispatcher; the sandbox runner that plays a game in headless Chrome |
+| `commands/` | The command layer: 62 typed commands over a project document with revisions, undo/redo, approvals, scopes, audit records and a JSON-RPC 2.0 dispatcher; the sandbox runner that plays a game in headless Chrome |
 | `relay/` | The relay (pairing codes, scoped sessions, limits, audit logs) and the MCP server that an AI client talks to over standard input and output |
 | `tools/` | Build, script compiler, the two-origin servers, the `retro32` command line and host (`tools/src/headless/`), the exit scenario (`tools/src/scenario/`), size report, benchmark, golden-image, interaction, adversarial and runner tests, WASM replay check, project validation, packet dump |
 | `examples/` | Coin Run (2D) and Gem Garden (3D) projects with their TypeScript scripts, Star Catcher (2D) and Crystal Rush (3D), which the exit scenario's scripted agent built, plus empty 2D, 3D and hybrid projects |

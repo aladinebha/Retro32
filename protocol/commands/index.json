@@ -86,6 +86,13 @@
       "file": "entity.delete.json"
     },
     {
+      "name": "entity.duplicate",
+      "title": "Duplicate an entity",
+      "scope": "edit",
+      "mutates": true,
+      "file": "entity.duplicate.json"
+    },
+    {
       "name": "entity.get",
       "title": "Get an entity",
       "scope": "read",

@@ -14,6 +14,7 @@ export const METHODS = {
   'component.set': { scope: 'edit', mutates: true },
   'entity.create': { scope: 'edit', mutates: true },
   'entity.delete': { scope: 'edit', mutates: true },
+  'entity.duplicate': { scope: 'edit', mutates: true },
   'entity.get': { scope: 'read', mutates: false },
   'entity.list': { scope: 'read', mutates: false },
   'entity.update': { scope: 'edit', mutates: true },

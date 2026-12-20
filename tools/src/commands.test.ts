@@ -212,6 +212,60 @@ test('building a small game: entities, components, assets and a script, all thro
   assert.equal(r.doc.undoDepth > 3, true);
 });
 
+test('duplicating an entity copies its subtree with new ids, keeps the links among the copies, and is one change to undo', async (t) => {
+  const r = rig(t);
+  await smallGame(r);
+  const group = (await r.call('entity.create', { scene: 'main', name: 'Group', components: { Transform2D: {} } })).id as number;
+  const a = (await r.call('entity.create', { scene: 'main', name: 'Child A', parent: group, components: { Transform2D: {}, Tags: ['kid'] } })).id as number;
+  const chase = (await r.call('entity.create', { scene: 'main', name: 'Chase', parent: group, components: { Transform2D: {}, Camera2D: { follow: a } } }))
+    .id as number;
+  const grandchild = (await r.call('entity.create', { scene: 'main', name: 'Grandchild', parent: a, components: { Transform2D: { position: [3, 4] } } }))
+    .id as number;
+  const before = r.doc.undoDepth;
+  const original = JSON.stringify(r.doc.project);
+
+  const done = await r.call('entity.duplicate', { scene: 'main', id: group });
+  const copies = done.copies as { from: number; id: number }[];
+  assert.deepEqual(copies.map((c) => c.from).sort(), [group, a, chase, grandchild].sort());
+  const copy = Object.fromEntries(copies.map((c) => [c.from, c.id]));
+  assert.equal(done.id, copy[group]);
+  assert.ok(
+    copies.every((c) => c.id > grandchild),
+    'new ids are above every id the scene had',
+  );
+  assert.equal(r.doc.undoDepth, before + 1, 'one change');
+
+  const entities = (
+    (await r.call('scene.get', { id: 'main', entities: 'full' })).scene as { entities: { id: number; name: string; parent?: number; components: JsonObject }[] }
+  ).entities;
+  const byId = new Map(entities.map((e) => [e.id, e]));
+  assert.equal(byId.get(copy[group] as number)?.name, 'Group copy');
+  assert.equal(byId.get(copy[a] as number)?.name, 'Child A', 'only the copy of the entity itself is renamed');
+  assert.equal(byId.get(copy[a] as number)?.parent, copy[group], 'a copied child is under the copied parent');
+  assert.equal(byId.get(copy[grandchild] as number)?.parent, copy[a]);
+  assert.deepEqual(byId.get(copy[grandchild] as number)?.components, { Transform2D: { position: [3, 4] } });
+  assert.deepEqual(
+    (byId.get(copy[chase] as number)?.components.Camera2D as { follow: number }).follow,
+    copy[a],
+    'a camera follows the copy of what it followed',
+  );
+  assert.equal((byId.get(chase)?.components.Camera2D as { follow: number }).follow, a, 'the original camera is untouched');
+  assert.deepEqual(byId.get(copy[a] as number)?.components.Tags, ['kid']);
+
+  // A copy of one child stays under its parent, and a copy of something that is followed from outside keeps being followed by the original camera only.
+  const one = await r.call('entity.duplicate', { scene: 'main', id: a });
+  assert.equal(((await r.call('entity.get', { scene: 'main', id: one.id as number })).entity as { parent: number }).parent, group);
+  assert.equal((await r.fail('entity.duplicate', { scene: 'main', id: 999 })).code, 'NOT_FOUND');
+
+  await r.call('history.undo');
+  await r.call('history.undo');
+  assert.equal(JSON.stringify(r.doc.project), original, 'two undos remove both duplications completely');
+  assert.ok(
+    ((await r.call('entity.create', { scene: 'main', name: 'Next' })).id as number) > (one.id as number),
+    'ids of undone copies are not given out again',
+  );
+});
+
 test('prefabs, scenes and the entry scene', async (t) => {
   const r = rig(t);
   await smallGame(r);
@@ -541,6 +595,7 @@ test('a read-only session can look at everything and change nothing; every chang
     ['entity.create', { scene: 'main', name: 'x' }],
     ['entity.update', { scene: 'main', id: 2, name: 'x' }],
     ['entity.delete', { scene: 'main', id: 2 }],
+    ['entity.duplicate', { scene: 'main', id: 2 }],
     ['component.set', { scene: 'main', entity: 2, name: 'Tags', value: [] }],
     ['component.remove', { scene: 'main', entity: 2, name: 'Tags' }],
     ['prefab.set', { id: 'x', name: 'x' }],
