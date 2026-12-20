@@ -70,18 +70,7 @@ impl Status {
         self.buf.push(':');
     }
     fn string(&mut self, s: &str) {
-        self.buf.push('"');
-        for ch in s.chars() {
-            match ch {
-                '"' => self.buf.push_str("\\\""),
-                '\\' => self.buf.push_str("\\\\"),
-                c if (c as u32) < 0x20 => {
-                    let _ = write!(self.buf, "\\u{:04x}", c as u32);
-                }
-                c => self.buf.push(c),
-            }
-        }
-        self.buf.push('"');
+        crate::json::write_string(&mut self.buf, s);
     }
     pub fn int(&mut self, key: &str, v: i64) {
         self.key(key);
@@ -95,6 +84,22 @@ impl Status {
         } else {
             self.buf.push_str("null");
         }
+    }
+    /// A double, as script variables hold them; non-finite becomes `null`.
+    pub fn num64(&mut self, key: &str, v: f64) {
+        self.key(key);
+        crate::json::write_f64(&mut self.buf, v);
+    }
+    pub fn nums64(&mut self, key: &str, values: &[f64]) {
+        self.key(key);
+        self.buf.push('[');
+        for (i, v) in values.iter().enumerate() {
+            if i > 0 {
+                self.buf.push(',');
+            }
+            crate::json::write_f64(&mut self.buf, *v);
+        }
+        self.buf.push(']');
     }
     pub fn boolean(&mut self, key: &str, v: bool) {
         self.key(key);
@@ -164,6 +169,16 @@ impl Engine {
 
     /// Advances the simulation by one fixed step.
     pub fn step(&mut self, input: RawInput) {
+        self.step_begin(input);
+        self.rules
+            .update(&self.project, &mut self.world, &self.events);
+        self.step_end();
+    }
+
+    /// First half of a step: input, controllers, animation clocks and
+    /// triggers. [`Engine::events`] now lists this step's events. Gameplay
+    /// code (rules or scripts) may change the world until [`Engine::step_end`].
+    pub fn step_begin(&mut self, input: RawInput) {
         let w = &mut self.world;
         w.begin_step(input);
         w.run_controllers();
@@ -171,8 +186,15 @@ impl Engine {
         w.run_animation(&mut self.events);
         w.update_world_transforms();
         w.detect_triggers(&mut self.events);
-        self.rules.update(&self.project, w, &self.events);
-        // Rules may have started clips or spawned animated entities.
+    }
+
+    /// Second half of a step: animation offsets, transforms and cameras for
+    /// whatever gameplay code changed, then the tick, then a pending scene
+    /// change. Returns true when a scene was (re)loaded, so a script host
+    /// knows to start its scripts again.
+    pub fn step_end(&mut self) -> bool {
+        let w = &mut self.world;
+        // Gameplay code may have started clips or spawned animated entities.
         w.sample_animations();
         w.update_world_transforms();
         w.update_cameras(&self.project);
@@ -185,8 +207,15 @@ impl Engine {
             if index < self.project.scenes.len() {
                 w.load_scene(&self.project, index);
                 self.rules.start(&self.project, w);
+                return true;
             }
         }
+        false
+    }
+
+    /// Mutable access for the script call interface.
+    pub(crate) fn parts_mut(&mut self) -> (&Project, &mut World, &[Event]) {
+        (&self.project, &mut self.world, &self.events)
     }
 
     /// Frame packet for the current state, blended `alpha` of the way from
@@ -195,11 +224,20 @@ impl Engine {
         self.builder.build(&self.project, &self.world, alpha)
     }
 
-    /// Hash of the complete simulation state (world and rules).
+    /// Hash of the complete simulation state (world, script variables and rules).
     pub fn state_hash(&self) -> u64 {
         let mut h = Fnv64::new();
         self.world.hash_state(&mut h);
+        self.world.vars.write_hash(&mut h);
         self.rules.hash(&mut h);
+        h.finish()
+    }
+
+    /// Hash of the entities and their components alone. Equal for a game
+    /// run by Rust rules and the same game run by scripts.
+    pub fn world_hash(&self) -> u64 {
+        let mut h = Fnv64::new();
+        self.world.hash_state(&mut h);
         h.finish()
     }
 
@@ -214,6 +252,7 @@ impl Engine {
             .map_or("", |sc| sc.id.as_str());
         s.text("scene", scene);
         self.rules.status(&self.world, &mut s);
+        self.world.vars.write_status(&mut s);
         s.finish()
     }
 }

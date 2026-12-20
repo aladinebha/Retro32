@@ -23,6 +23,10 @@ pub const MAX_ENTITIES_PER_SCENE: usize = 10_000;
 pub const MAX_ASSETS: usize = 1024;
 pub const MAX_BUTTON_ACTIONS: usize = 32;
 pub const MAX_CLIP_EVENTS: usize = 64;
+pub const MAX_PREFABS: usize = 64;
+/// Authored script properties: at most this many keys and bytes of canonical JSON.
+pub const MAX_SCRIPT_PROPS: usize = 16;
+pub const MAX_SCRIPT_PROPS_BYTES: usize = 2048;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LoadError {
@@ -135,6 +139,8 @@ pub enum AssetKind {
     Atlas,
     Texture,
     Mesh,
+    /// A gameplay script. Hosts compile and run it; it has no renderer resource.
+    Script,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -213,6 +219,15 @@ pub struct ComponentDefs {
     pub collider3d: Option<Collider3D>,
     pub controller3d: Option<CharacterController3D>,
     pub animation: Option<(AnimationPlayer, StartTime)>,
+    pub script: Option<ScriptRef>,
+}
+
+/// A reusable entity template scripts can spawn by id.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PrefabDef {
+    pub id: String,
+    pub name: String,
+    pub components: ComponentDefs,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -242,6 +257,7 @@ pub struct Project {
     pub actions: Vec<ActionDef>,
     pub assets: Vec<AssetDef>,
     pub scenes: Vec<SceneDef>,
+    pub prefabs: Vec<PrefabDef>,
     pub entry_scene: usize,
     /// `(asset id, handle)` sorted by id, for lookups by binary search.
     asset_index: Vec<(String, AssetHandle)>,
@@ -271,6 +287,9 @@ impl Project {
     }
     pub fn scene_index(&self, id: &str) -> Option<usize> {
         self.scenes.iter().position(|s| s.id == id)
+    }
+    pub fn prefab_index(&self, id: &str) -> Option<usize> {
+        self.prefabs.iter().position(|p| p.id == id)
     }
     /// Name of an animation event.
     pub fn marker_name(&self, m: Marker) -> Option<&str> {
@@ -335,6 +354,18 @@ fn renumber_markers(project: &mut Project, renumber: &[Marker]) {
                 for clip in &mut p.clips {
                     clip.events.iter_mut().for_each(|(_, m)| fix(m));
                 }
+            }
+        }
+    }
+    for prefab in &mut project.prefabs {
+        if let Some(a) = &mut prefab.components.sprite_animator {
+            for clip in &mut a.clips {
+                clip.events.iter_mut().for_each(|(_, m)| fix(m));
+            }
+        }
+        if let Some((p, _)) = &mut prefab.components.animation {
+            for clip in &mut p.clips {
+                clip.events.iter_mut().for_each(|(_, m)| fix(m));
             }
         }
     }
@@ -532,6 +563,7 @@ fn load_value(root: &Value) -> R<Project> {
         "kind",
         "settings",
         "assets",
+        "prefabs",
         "scenes",
         "entryScene",
     ])?;
@@ -624,6 +656,7 @@ fn load_value(root: &Value) -> R<Project> {
         actions,
         assets,
         scenes: Vec::new(),
+        prefabs: Vec::new(),
         entry_scene: 0,
         asset_index,
         marker_names: Vec::new(),
@@ -644,6 +677,9 @@ fn load_value(root: &Value) -> R<Project> {
             );
         }
         project.scenes.push(scene);
+    }
+    if let Some(v) = o.get("prefabs") {
+        project.prefabs = load_prefabs(&project, &mut markers, v, pivot_mode)?;
     }
     let (names, renumber) = markers.finish();
     renumber_markers(&mut project, &renumber);
@@ -1011,22 +1047,32 @@ fn load_assets(v: &Value) -> R<Vec<AssetDef>> {
             "atlas" => AssetKind::Atlas,
             "texture" => AssetKind::Texture,
             "mesh" => AssetKind::Mesh,
+            "script" => AssetKind::Script,
             _ => {
                 return fail(
                     &o.at("kind"),
-                    "must be one of \"atlas\", \"texture\", \"mesh\"",
+                    "must be one of \"atlas\", \"texture\", \"mesh\", \"script\"",
                 );
             }
         };
         let source = string(o.req("source")?, &o.at("source"), 128)?;
-        let builtin_ok = source
-            .strip_prefix("builtin:")
-            .is_some_and(|n| id_pattern(n, b"-"));
-        if !builtin_ok {
-            return fail(
-                &o.at("source"),
-                "must be a built-in source such as \"builtin:hero\" (file import is not available yet)",
-            );
+        if kind == AssetKind::Script {
+            if !script_source_ok(source) {
+                return fail(
+                    &o.at("source"),
+                    "must be a script path such as \"scripts/player.ts\" (lowercase letters, digits, - and _, ending in .ts)",
+                );
+            }
+        } else {
+            let builtin_ok = source
+                .strip_prefix("builtin:")
+                .is_some_and(|n| id_pattern(n, b"-"));
+            if !builtin_ok {
+                return fail(
+                    &o.at("source"),
+                    "must be a built-in source such as \"builtin:hero\" (file import is not available yet)",
+                );
+            }
         }
         let grid = match o.get("grid") {
             Some(g) => {
@@ -1058,6 +1104,29 @@ fn load_assets(v: &Value) -> R<Vec<AssetDef>> {
         });
     }
     Ok(out)
+}
+
+/// `scripts/<dir>/<name>.ts` with lowercase, digit, `-` and `_` segments.
+fn script_source_ok(s: &str) -> bool {
+    let Some(rest) = s
+        .strip_prefix("scripts/")
+        .and_then(|r| r.strip_suffix(".ts"))
+    else {
+        return false;
+    };
+    let mut segments = 0;
+    for seg in rest.split('/') {
+        segments += 1;
+        let b = seg.as_bytes();
+        let ok = !b.is_empty()
+            && (b[0].is_ascii_lowercase() || b[0].is_ascii_digit())
+            && b.iter()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-' || *c == b'_');
+        if !ok {
+            return false;
+        }
+    }
+    segments <= 6
 }
 
 fn load_grid(v: &Value, path: &str) -> R<Grid> {
@@ -1147,7 +1216,7 @@ fn load_scene(
             components,
         });
     }
-    check_scene(&id, path, &entities)?;
+    check_scene(&format!("scene \"{id}\""), path, &entities)?;
     Ok(SceneDef {
         id,
         name,
@@ -1214,7 +1283,8 @@ fn parent_cycles(ents: &[EntityDef], slot: &dyn Fn(u32) -> Option<usize>) -> Vec
 
 /// Semantic checks over one scene: parents, cycles, references and component
 /// dependencies.
-fn check_scene(scene: &str, path: &str, ents: &[EntityDef]) -> R<()> {
+/// `label` names what is checked in messages, such as `scene "level-1"`.
+fn check_scene(label: &str, path: &str, ents: &[EntityDef]) -> R<()> {
     // Sorted (id, index) pairs: lookups are binary searches, so hostile
     // scenes with thousands of entities stay fast.
     let mut index: Vec<(u32, usize)> = ents.iter().enumerate().map(|(i, e)| (e.id, i)).collect();
@@ -1228,7 +1298,7 @@ fn check_scene(scene: &str, path: &str, ents: &[EntityDef]) -> R<()> {
     {
         return fail(
             path,
-            format!("scene \"{scene}\": entity id {} is duplicated", ents[i].id),
+            format!("{label}: entity id {} is duplicated", ents[i].id),
         );
     }
     let slot = |id: u32| {
@@ -1241,7 +1311,7 @@ fn check_scene(scene: &str, path: &str, ents: &[EntityDef]) -> R<()> {
     let on_cycle = parent_cycles(ents, &slot);
     for (i, e) in ents.iter().enumerate() {
         let c = &e.components;
-        let here = format!("scene \"{scene}\": entity {}", e.id);
+        let here = format!("{label}: entity {}", e.id);
         if let Some(pid) = e.parent {
             let Some(parent) = find(pid) else {
                 return fail(path, format!("{here} has missing parent {pid}"));
@@ -1415,6 +1485,7 @@ fn kind_name(k: AssetKind) -> &'static str {
         AssetKind::Atlas => "an atlas",
         AssetKind::Texture => "a texture",
         AssetKind::Mesh => "a mesh",
+        AssetKind::Script => "a script",
     }
 }
 
@@ -1453,6 +1524,7 @@ fn load_components(
         "Collider3D",
         "CharacterController3D",
         "AnimationPlayer",
+        "Script",
     ])?;
     let mut c = ComponentDefs::default();
     if o.get("Transform2D").is_some() && o.get("Transform3D").is_some() {
@@ -1795,7 +1867,138 @@ fn load_components(
     if let Some(v) = o.get("AnimationPlayer") {
         c.animation = Some(load_animation_player(v, &o.at("AnimationPlayer"), markers)?);
     }
+    if let Some(v) = o.get("Script") {
+        c.script = Some(load_script(p, v, &o.at("Script"))?);
+    }
     Ok(c)
+}
+
+fn load_script(p: &Project, v: &Value, path: &str) -> R<ScriptRef> {
+    let o = Obj::new(v, path)?;
+    o.allow(&["script", "props"])?;
+    let asset = asset_ref(p, &o, "script", AssetKind::Script)?;
+    let props = match o.get("props") {
+        Some(v) => canonical_props(v, &o.at("props"))?,
+        None => String::from("{}"),
+    };
+    Ok(ScriptRef { asset, props })
+}
+
+/// Checks script properties (an object of numbers, booleans, strings and
+/// flat arrays of those) and returns them as compact JSON with the keys
+/// sorted, so equal properties always give equal text.
+fn canonical_props(v: &Value, path: &str) -> R<String> {
+    let Value::Object(entries) = v else {
+        return fail(path, format!("must be object, found {}", v.type_name()));
+    };
+    if entries.len() > MAX_SCRIPT_PROPS {
+        return fail(path, format!("at most {MAX_SCRIPT_PROPS} properties"));
+    }
+    let mut sorted: Vec<&(String, Value)> = entries.iter().collect();
+    sort::sort_by(&mut sorted, |a, b| a.0 < b.0);
+    let scalar = |v: &Value, at: &str| -> R<()> {
+        match v {
+            Value::Bool(_) => Ok(()),
+            Value::Number(n) if n.is_finite() => Ok(()),
+            Value::String(s) if s.chars().count() <= 128 => Ok(()),
+            Value::String(_) => fail(at, "strings are at most 128 characters"),
+            other => fail(
+                at,
+                format!(
+                    "must be a number, boolean, string or flat array of those, found {}",
+                    other.type_name()
+                ),
+            ),
+        }
+    };
+    let mut out = String::from("{");
+    for (i, (key, value)) in sorted.iter().map(|e| (&e.0, &e.1)).enumerate() {
+        let at = format!("{path}/{key}");
+        let kb = key.as_bytes();
+        let key_ok = !kb.is_empty()
+            && kb.len() <= 32
+            && (kb[0].is_ascii_alphabetic() || kb[0] == b'_')
+            && kb.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'_')
+            && !matches!(key.as_str(), "__proto__" | "constructor" | "prototype");
+        if !key_ok {
+            return fail(
+                &at,
+                "property names match ^[A-Za-z_][A-Za-z0-9_]{0,31}$ and cannot be __proto__, constructor or prototype",
+            );
+        }
+        match value {
+            Value::Array(items) => {
+                if items.len() > 16 {
+                    return fail(&at, "arrays have at most 16 items");
+                }
+                for (k, item) in items.iter().enumerate() {
+                    scalar(item, &format!("{at}/{k}"))?;
+                }
+            }
+            other => scalar(other, &at)?,
+        }
+        if i > 0 {
+            out.push(',');
+        }
+        json::write_string(&mut out, key);
+        out.push(':');
+        json::write_value(&mut out, value);
+    }
+    out.push('}');
+    if out.len() > MAX_SCRIPT_PROPS_BYTES {
+        return fail(
+            path,
+            format!("at most {MAX_SCRIPT_PROPS_BYTES} bytes of JSON"),
+        );
+    }
+    Ok(out)
+}
+
+fn load_prefabs(
+    p: &Project,
+    markers: &mut MarkerTable,
+    v: &Value,
+    pivot: PivotMode,
+) -> R<Vec<PrefabDef>> {
+    let a = array(v, "/prefabs")?;
+    if a.len() > MAX_PREFABS {
+        return fail("/prefabs", format!("at most {MAX_PREFABS} prefabs"));
+    }
+    let mut out: Vec<PrefabDef> = Vec::new();
+    for (i, item) in a.iter().enumerate() {
+        let path = format!("/prefabs/{i}");
+        let o = Obj::new(item, &path)?;
+        o.allow(&["id", "name", "components"])?;
+        let id = name_id(o.req("id")?, &o.at("id"), b"_-")?.to_string();
+        if out.iter().any(|x| x.id == id) {
+            return fail(&o.at("id"), format!("prefab id \"{id}\" is duplicated"));
+        }
+        let name = string(o.req("name")?, &o.at("name"), 128)?.to_string();
+        let components =
+            load_components(p, markers, o.req("components")?, &o.at("components"), pivot)?;
+        if components.camera2d.is_some_and(|c| c.follow.is_some())
+            || components.camera3d.is_some_and(|c| c.follow.is_some())
+        {
+            return fail(
+                &o.at("components"),
+                "a prefab's camera cannot follow an entity (entity ids belong to scenes)",
+            );
+        }
+        // Reuse the scene checks on a one-entity scene.
+        let single = [EntityDef {
+            id: 1,
+            name: name.clone(),
+            parent: None,
+            components: components.clone(),
+        }];
+        check_scene(&format!("prefab \"{id}\""), &path, &single)?;
+        out.push(PrefabDef {
+            id,
+            name,
+            components,
+        });
+    }
+    Ok(out)
 }
 
 /// Reads a clip's optional `events` list: `(position, name)` pairs where

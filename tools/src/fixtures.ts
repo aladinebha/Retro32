@@ -32,4 +32,12 @@ export const INVALID_FIXTURE_REASONS: Readonly<Record<string, string>> = {
   'duplicate-key.json': 'duplicate key',
   'event-frame-out-of-range.json': "event frame must index the clip's frames",
   'event-after-clip-end.json': 'event time must be within the clip duration',
+  'script-bad-source.json': '/assets/0/source must match pattern',
+  'script-wrong-asset-kind.json': 'asset "hero" is not a script',
+  'script-props-proto.json': '/Script/props property name must be valid',
+  'script-props-nested.json': '/Script/props/a must match a schema in anyOf',
+  'script-props-too-large.json': 'at most 2048 bytes of JSON',
+  'prefab-camera-follow.json': "a prefab's camera cannot follow an entity",
+  'prefab-duplicate-id.json': 'prefab id "p" is duplicated',
+  'prefab-sprite-without-transform.json': 'prefab "p": entity 1: SpriteRenderer needs Transform2D',
 };

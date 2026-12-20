@@ -15,6 +15,7 @@ const validateSchema = ajv.compile(JSON.parse(readFileSync(schemaPath, 'utf8')))
 const F32_MAX = 3.4028234663852886e38;
 const MAX_BUTTON_ACTIONS = 32;
 const MAX_GRID_EXTENT = 4096;
+const MAX_SCRIPT_PROPS_BYTES = 2048;
 
 type Obj = Record<string, unknown>;
 interface Grid {
@@ -25,12 +26,17 @@ interface Grid {
 }
 interface Asset {
   id: string;
-  kind: 'atlas' | 'texture' | 'mesh';
+  kind: 'atlas' | 'texture' | 'mesh' | 'script';
   grid?: Grid;
 }
 interface Entity {
   id: number;
   parent?: number;
+  components: Obj;
+}
+interface Prefab {
+  id: string;
+  name: string;
   components: Obj;
 }
 interface Scene {
@@ -41,6 +47,7 @@ interface Scene {
 interface Project {
   settings: { input?: { actions?: Obj } };
   assets?: Asset[];
+  prefabs?: Prefab[];
   scenes: Scene[];
   entryScene: string;
 }
@@ -72,9 +79,10 @@ function checkAssets(p: Project, errors: string[]): Map<string, Asset> {
   return assets;
 }
 
-function checkComponents(scene: Scene, e: Entity, path: string, assets: Map<string, Asset>, byId: Map<number, Entity>, errors: string[]): void {
+/** `label` names what is checked in messages, such as `scene "level-1"` or `prefab "sparkle"`. */
+function checkComponents(label: string, e: Entity, path: string, assets: Map<string, Asset>, byId: Map<number, Entity>, errors: string[]): void {
   const c = e.components as Record<string, Obj | undefined>;
-  const here = `scene "${scene.id}": entity ${e.id}`;
+  const here = `${label}: entity ${e.id}`;
   const needs = (ok: boolean, what: string, dep: string) => {
     if (!ok) errors.push(`${here}: ${what} needs ${dep}`);
   };
@@ -105,6 +113,13 @@ function checkComponents(scene: Scene, e: Entity, path: string, assets: Map<stri
         if (ev.frame >= clip.frames.length) errors.push(`${path}/SpriteAnimator/clips/${name}/events/${i}/frame event frame must index the clip's frames`);
       }
     }
+  }
+  const script = c.Script;
+  if (script) {
+    ref(script, 'script', 'script', 'a');
+    const props = script.props;
+    if (props !== undefined && JSON.stringify(props).length > MAX_SCRIPT_PROPS_BYTES)
+      errors.push(`${path}/Script/props at most ${MAX_SCRIPT_PROPS_BYTES} bytes of JSON`);
   }
   const mesh = c.MeshRenderer;
   if (mesh) {
@@ -227,6 +242,17 @@ export function validateProject(data: unknown): string[] {
   if (actions.filter((a) => a !== 'move' && a !== 'look').length > MAX_BUTTON_ACTIONS)
     errors.push(`/settings/input/actions at most ${MAX_BUTTON_ACTIONS} button actions`);
   const assets = checkAssets(p, errors);
+  const prefabIds = new Set<string>();
+  (p.prefabs ?? []).forEach((prefab, pi) => {
+    if (prefabIds.has(prefab.id)) errors.push(`/prefabs/${pi}/id prefab id "${prefab.id}" is duplicated`);
+    prefabIds.add(prefab.id);
+    const c = prefab.components as Record<string, Obj | undefined>;
+    if (c.Camera2D?.follow !== undefined || c.Camera3D?.follow !== undefined)
+      errors.push(`/prefabs/${pi}/components a prefab's camera cannot follow an entity (entity ids belong to scenes)`);
+    // A prefab is checked as a one-entity scene.
+    const entity: Entity = { id: 1, components: prefab.components };
+    checkComponents(`prefab "${prefab.id}"`, entity, `/prefabs/${pi}/components`, assets, new Map([[1, entity]]), errors);
+  });
   const sceneIds = new Set<string>();
   p.scenes.forEach((scene, si) => {
     if (sceneIds.has(scene.id)) errors.push(`scene id "${scene.id}" is duplicated`);
@@ -239,7 +265,7 @@ export function validateProject(data: unknown): string[] {
       byId.set(e.id, e);
     }
     scene.entities.forEach((e, ei) => {
-      checkComponents(scene, e, `/scenes/${si}/entities/${ei}/components`, assets, byId, errors);
+      checkComponents(`scene "${scene.id}"`, e, `/scenes/${si}/entities/${ei}/components`, assets, byId, errors);
       if (e.parent === undefined) return;
       const parent = byId.get(e.parent);
       if (!parent) {

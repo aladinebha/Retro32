@@ -26,8 +26,10 @@ pub mod packet;
 pub mod physics;
 pub mod project;
 pub mod rng;
+pub mod script;
 mod sort;
 pub mod state;
+pub mod vars;
 pub mod world;
 
 pub use ecs::Entity;

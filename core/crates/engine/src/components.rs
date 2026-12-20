@@ -19,6 +19,16 @@ use alloc::vec::Vec;
 /// handles directly. Handles are never reused within a session.
 pub type AssetHandle = u32;
 
+/// A gameplay script attached to an entity: the script asset and its authored
+/// properties as canonical JSON text (an object of scalars and flat arrays,
+/// at most [`crate::project::MAX_SCRIPT_PROPS_BYTES`] bytes). The engine only
+/// stores it; the script host runs it. Not part of the state hash.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ScriptRef {
+    pub asset: AssetHandle,
+    pub props: String,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Transform2D {
     pub position: Vec2,

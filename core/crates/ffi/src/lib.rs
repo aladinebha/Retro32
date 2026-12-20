@@ -1,4 +1,4 @@
-//! retro32 WebAssembly exports (ABI version 2).
+//! retro32 WebAssembly exports (ABI version 3).
 //!
 //! The surface is intentionally narrow: plain C-ABI functions taking and
 //! returning integers and floats. Byte data crosses the boundary through
@@ -10,20 +10,26 @@
 //!
 //! Two independent parts:
 //! - `r32_game_*`: the engine. Load a project (JSON bytes), step it with one
-//!   input snapshot per fixed step, build interpolated frame packets, read
-//!   the state hash and a status object.
+//!   input snapshot per fixed step (in one call, or in two halves with
+//!   gameplay code in between), build interpolated frame packets, read the
+//!   state hash and a status object.
+//! - `r32_s_*`: what scripts may ask of the engine (see the engine's `script`
+//!   module). A JSON request/reply pair through two buffers, numeric reads
+//!   and writes of component fields, and platform-independent math. The
+//!   caller is untrusted: every argument is validated in the engine.
 //! - `r32_demo_*` and friends: the Phase 1 deterministic demo scenes, kept
 //!   for the renderer demo page and its golden images.
 
 mod demo;
 mod math;
 
-use retro32_engine::{Engine, RawInput, project};
+use retro32_engine::script::{self, MAX_REQUEST_BYTES};
+use retro32_engine::{Engine, Entity, RawInput, project};
 use std::cell::RefCell;
 
 pub use demo::{DemoState, Style3D};
 
-pub const ABI_VERSION: u32 = 2;
+pub const ABI_VERSION: u32 = 3;
 
 thread_local! {
     static STATE: RefCell<DemoState> = RefCell::new(DemoState::new());
@@ -40,6 +46,23 @@ struct Game {
     status: String,
     /// Location of the latest packet inside the engine's packet writer.
     packet: (usize, usize),
+    /// Script request written by the host (`r32_s_in_ptr`).
+    script_in: Vec<u8>,
+    /// Script reply (`r32_s_out_ptr`).
+    script_out: String,
+}
+
+/// Game rules for a project. Games are scripted, so the shipped build runs
+/// none; the `reference-rules` feature adds the Rust rules of the two sample
+/// games, which the equivalence tests compare the scripts with.
+#[cfg(feature = "reference-rules")]
+fn rules_for(id: &str) -> Box<dyn retro32_engine::Rules> {
+    retro32_samples::rules_for(id)
+}
+
+#[cfg(not(feature = "reference-rules"))]
+fn rules_for(_id: &str) -> Box<dyn retro32_engine::Rules> {
+    Box::new(retro32_engine::NoRules)
 }
 
 fn with_game<T>(fallback: T, f: impl FnOnce(&mut Game) -> T) -> T {
@@ -79,9 +102,12 @@ pub extern "C" fn r32_game_load(len: u32) -> i32 {
         };
         match project::load(bytes) {
             Ok(p) => {
-                let rules = retro32_samples::rules_for(&p.id);
+                let rules = rules_for(&p.id);
                 g.engine = Some(Engine::new(p, rules));
                 g.error.clear();
+                g.script_in.clear();
+                g.script_in.resize(MAX_REQUEST_BYTES, 0);
+                g.script_out.clear();
                 0
             }
             Err(e) => {
@@ -113,6 +139,124 @@ pub extern "C" fn r32_game_step(
             0
         }
         None => -1,
+    })
+}
+
+/// First half of a step (input, controllers, animation, triggers). Gameplay
+/// code may then read events and change the world through `r32_s_*` until
+/// `r32_game_step_end`. Returns 0, or -1 when no game is loaded.
+#[unsafe(no_mangle)]
+pub extern "C" fn r32_game_step_begin(
+    buttons: u32,
+    move_x: i32,
+    move_y: i32,
+    look_x: i32,
+    look_y: i32,
+) -> i32 {
+    with_game(-1, |g| match g.engine.as_mut() {
+        Some(e) => {
+            e.step_begin(RawInput {
+                buttons,
+                move_axis: [move_x, move_y],
+                look_axis: [look_x, look_y],
+            });
+            0
+        }
+        None => -1,
+    })
+}
+
+/// Second half of a step. Returns 0, 1 when a scene was loaded (scripts must
+/// start again), or -1 when no game is loaded.
+#[unsafe(no_mangle)]
+pub extern "C" fn r32_game_step_end() -> i32 {
+    with_game(-1, |g| match g.engine.as_mut() {
+        Some(e) => i32::from(e.step_end()),
+        None => -1,
+    })
+}
+
+/// Hash of the entities and components alone, without script variables and
+/// rules state (0 when no game is loaded).
+#[unsafe(no_mangle)]
+pub extern "C" fn r32_game_world_hash() -> u64 {
+    with_game(0, |g| g.engine.as_ref().map_or(0, Engine::world_hash))
+}
+
+/// Address of the buffer for script requests, `r32_s_in_cap` bytes (null
+/// when no game is loaded). Valid until the next `r32_game_load`.
+#[unsafe(no_mangle)]
+pub extern "C" fn r32_s_in_ptr() -> *mut u8 {
+    with_game(std::ptr::null_mut(), |g| {
+        if g.engine.is_some() {
+            g.script_in.as_mut_ptr()
+        } else {
+            std::ptr::null_mut()
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn r32_s_in_cap() -> u32 {
+    u32::try_from(MAX_REQUEST_BYTES).unwrap_or(0)
+}
+
+/// Runs the JSON request in the first `len` bytes of the request buffer and
+/// returns the length of the JSON reply (read it through `r32_s_out_ptr`
+/// before the next call). Error replies start with `{"e":`. Returns -1 when
+/// no game is loaded or `len` exceeds the buffer.
+#[unsafe(no_mangle)]
+pub extern "C" fn r32_s_call(len: u32) -> i32 {
+    with_game(-1, |g| {
+        let Game {
+            engine,
+            script_in,
+            script_out,
+            ..
+        } = g;
+        let (Some(e), Some(req)) = (engine.as_mut(), script_in.get(..len as usize)) else {
+            return -1;
+        };
+        e.script_call(req, script_out);
+        i32::try_from(script_out.len()).unwrap_or(-1)
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn r32_s_out_ptr() -> *const u8 {
+    with_game(std::ptr::null(), |g| g.script_out.as_ptr())
+}
+
+/// Reads a component property (see `PROPS` in the engine's `script` module).
+/// NaN when the entity, the component or the property does not exist.
+#[unsafe(no_mangle)]
+pub extern "C" fn r32_s_get(entity: u32, prop: u32) -> f64 {
+    with_game(f64::NAN, |g| {
+        g.engine
+            .as_ref()
+            .and_then(|e| script::get_prop(e.world(), Entity(entity), prop as usize))
+            .unwrap_or(f64::NAN)
+    })
+}
+
+/// Writes a component property. Returns 0, or a negative code: -1 no such
+/// entity, -2 the entity lacks the component, -3 read-only, -4 value out of
+/// range or not finite, -5 unknown property, -6 no game loaded.
+#[unsafe(no_mangle)]
+pub extern "C" fn r32_s_set(entity: u32, prop: u32, value: f64) -> i32 {
+    with_game(-6, |g| match g.engine.as_mut() {
+        Some(e) => e.script_set(Entity(entity), prop as usize, value),
+        None => -6,
+    })
+}
+
+/// Platform-independent math and seeded random draws for scripts (operations
+/// are listed in the engine's `script` module). NaN for unknown operations.
+#[unsafe(no_mangle)]
+pub extern "C" fn r32_s_math(op: u32, a: f64, b: f64) -> f64 {
+    with_game(f64::NAN, |g| match g.engine.as_mut() {
+        Some(e) => e.script_math(op, a, b),
+        None => f64::NAN,
     })
 }
 
@@ -327,7 +471,7 @@ mod tests {
         assert_eq!(load(&json), 0, "{}", text(r32_error_ptr(), r32_error_len()));
         assert_eq!((r32_game_step_hz(), r32_game_max_steps()), (60, 5));
         let p = project::load(&json).unwrap();
-        let mut direct = Engine::new(p, retro32_samples::rules_for("coin-run"));
+        let mut direct = Engine::new(p, rules_for("coin-run"));
         for i in 0..120 {
             let right = if i % 50 < 40 { 127 } else { 0 };
             let buttons = u32::from(i % 50 == 45);
@@ -353,6 +497,71 @@ mod tests {
             status.starts_with("{\"tick\":120,\"scene\":\"level-1\""),
             "{status}"
         );
+    }
+
+    fn reply(len: i32) -> String {
+        assert!(len >= 0);
+        text(r32_s_out_ptr(), len as u32)
+    }
+
+    fn call(request: &str) -> String {
+        let ptr = r32_s_in_ptr();
+        assert!(!ptr.is_null());
+        assert!(request.len() <= r32_s_in_cap() as usize);
+        // SAFETY: the request buffer holds r32_s_in_cap bytes.
+        unsafe { std::ptr::copy_nonoverlapping(request.as_ptr(), ptr, request.len()) };
+        reply(r32_s_call(request.len() as u32))
+    }
+
+    #[test]
+    fn script_exports_reach_the_engine() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../examples/coin-run/project.json"
+        );
+        let json = std::fs::read(path).unwrap();
+        assert_eq!(load(&json), 0, "{}", text(r32_error_ptr(), r32_error_len()));
+        let found = call("{\"op\":\"find\",\"name\":\"Player\"}");
+        let id: u32 = found
+            .trim_start_matches("{\"id\":")
+            .trim_end_matches('}')
+            .parse()
+            .unwrap();
+        assert!(id > 0, "{found}");
+        // Numeric access: transform2d.position.x is property 0.
+        let x = r32_s_get(id, 0);
+        assert!(x.is_finite());
+        assert_eq!(r32_s_set(id, 0, x + 2.0), 0);
+        assert_eq!(r32_s_get(id, 0), x + 2.0);
+        assert_eq!(r32_s_set(id, 0, f64::NAN), -4);
+        assert_eq!(r32_s_set(id, 999, 1.0), -5);
+        assert_eq!(r32_s_set(999_999, 0, 1.0), -1);
+        assert!(r32_s_get(999_999, 0).is_nan());
+        assert!(r32_s_get(id, 999).is_nan());
+        // Math and random draws.
+        assert_eq!(r32_s_math(4, 4.0, 0.0), 2.0);
+        assert!(r32_s_math(99, 0.0, 0.0).is_nan());
+        // Errors come back in-band and the request buffer is bounds-checked.
+        assert!(call("{\"op\":\"nope\"}").starts_with("{\"e\":-2,"));
+        assert_eq!(r32_s_call(r32_s_in_cap() + 1), -1);
+        // A step in two halves is a step.
+        assert_eq!(r32_game_step_begin(0, 127, 0, 0, 0), 0);
+        assert_eq!(r32_game_step_end(), 0);
+        assert_eq!(r32_game_tick(), 1);
+        assert_ne!(r32_game_world_hash(), 0);
+    }
+
+    #[test]
+    fn no_game_means_no_script_access() {
+        assert_eq!(load(b"{}"), -1);
+        assert!(r32_s_in_ptr().is_null());
+        assert_eq!(r32_s_call(2), -1);
+        assert!(r32_s_get(1, 0).is_nan());
+        assert_eq!(r32_s_set(1, 0, 1.0), -6);
+        assert!(r32_s_math(0, 1.0, 1.0).is_nan());
+        assert_eq!(r32_game_step_begin(0, 0, 0, 0, 0), -1);
+        assert_eq!(r32_game_step_end(), -1);
+        assert_eq!(r32_game_world_hash(), 0);
     }
 
     #[test]

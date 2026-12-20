@@ -12,7 +12,12 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 retro32-engine = { path = "../engine" }
 retro32-frame-packet = { path = "../frame-packet" }
-retro32-samples = { path = "../samples" }
+retro32-samples = { path = "../samples", optional = true }
+
+[features]
+# Adds the Rust rules of the sample games (Phase 2). Only for the reference
+# build that tests compare the scripts with; the shipped build has no rules.
+reference-rules = ["dep:retro32-samples"]
 
 [lints]
 workspace = true

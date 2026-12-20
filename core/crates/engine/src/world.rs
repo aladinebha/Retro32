@@ -15,12 +15,21 @@ use crate::components::*;
 use crate::ecs::{Entity, Store};
 use crate::input::{InputState, mask};
 use crate::math::{Quat, Vec2, Vec3};
-use crate::project::{Environment, Project, StartTime};
+use crate::project::{ComponentDefs, Environment, Project, StartTime};
 use crate::rng::{Pcg32, WORLD_STREAM};
 use crate::sort;
+use crate::vars::Vars;
 use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
+
+/// Most entities alive at once. A script that spawns in a loop stops here.
+pub const MAX_LIVE_ENTITIES: usize = 20_000;
+/// Most entities one fixed step may spawn (scripts and rules together).
+pub const MAX_SPAWNS_PER_STEP: u32 = 1_000;
+
+/// `World::with_tag` returns at most this many entities.
+pub const MAX_TAG_RESULTS: usize = 8192;
 
 /// Interned tag name, valid for the current scene.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -109,6 +118,10 @@ pub struct World {
     pub environment: Environment,
     pub(crate) entities: Vec<Entity>,
     pub(crate) next_id: u32,
+    /// Entities spawned since the step began (or the scene loaded).
+    spawned_this_step: u32,
+    /// Game variables written by scripts; they persist across scene loads.
+    pub vars: Vars,
     pub(crate) names: Store<String>,
     pub(crate) parents: Store<Entity>,
     pub(crate) tags: Store<Vec<Tag>>,
@@ -130,6 +143,8 @@ pub struct World {
     pub collider3d: Store<Collider3D>,
     pub controller3d: Store<CharacterController3D>,
     pub animation: Store<AnimationPlayer>,
+    /// Scripts attached to entities. Not hashed: the script host owns them.
+    pub scripts: Store<ScriptRef>,
 
     pub(crate) anim_offsets: Store<AnimOffsets>,
     pub(crate) world2d: Store<Transform2D>,
@@ -169,6 +184,8 @@ impl World {
             environment: Environment::default(),
             entities: Vec::new(),
             next_id: 1,
+            spawned_this_step: 0,
+            vars: Vars::default(),
             names: Store::default(),
             parents: Store::default(),
             tags: Store::default(),
@@ -188,6 +205,7 @@ impl World {
             collider3d: Store::default(),
             controller3d: Store::default(),
             animation: Store::default(),
+            scripts: Store::default(),
             anim_offsets: Store::default(),
             world2d: Store::default(),
             prev2d: Store::default(),
@@ -217,84 +235,31 @@ impl World {
         // random start times do not depend on file order.
         let mut defs: Vec<&crate::project::EntityDef> = scene.entities.iter().collect();
         sort::sort_by(&mut defs, |a, b| a.id < b.id);
+        // Prefab tags are interned too, so spawned entities can carry them.
         let mut names: Vec<&str> = defs
             .iter()
-            .flat_map(|d| d.components.tags.iter().map(String::as_str))
+            .map(|d| &d.components)
+            .chain(project.prefabs.iter().map(|p| &p.components))
+            .flat_map(|c| c.tags.iter().map(String::as_str))
             .collect();
         sort::sort(&mut names);
         names.dedup();
         self.tag_names = names.into_iter().map(String::from).collect();
         for def in defs {
             let e = Entity(def.id);
-            let c = &def.components;
             self.entities.push(e);
             self.names.insert(e, def.name.clone());
             if let Some(p) = def.parent {
                 self.parents.insert(e, Entity(p));
             }
-            if !c.tags.is_empty() {
-                let tags = c.tags.iter().filter_map(|t| self.tag(t)).collect();
-                self.tags.insert(e, tags);
-            }
-            if let Some(t) = c.transform2d {
-                self.transform2d.insert(e, t);
-            }
-            if let Some(t) = c.transform3d {
-                self.transform3d.insert(e, t);
-            }
-            if let Some(s) = &c.sprite {
-                let mut s = s.clone();
-                if let Some(a) = &c.sprite_animator {
-                    if let Some(f) = a.clips.get(a.clip).and_then(|clip| clip.frames.first()) {
-                        s.frame = *f;
-                    }
-                    self.sprite_animator.insert(e, a.clone());
-                }
-                self.sprite.insert(e, s);
-            }
-            if let Some(v) = c.camera2d {
-                self.camera2d.insert(e, v);
-            }
-            if let Some(v) = c.collider2d {
-                self.collider2d.insert(e, v);
-            }
-            if let Some(v) = c.controller2d {
-                self.controller2d.insert(e, v);
-            }
-            if let Some(v) = &c.mesh {
-                self.mesh.insert(e, v.clone());
-            }
-            if let Some(v) = c.camera3d {
-                self.camera3d.insert(e, v);
-            }
-            if let Some(v) = c.light {
-                self.light.insert(e, v);
-            }
-            if let Some(v) = c.collider3d {
-                self.collider3d.insert(e, v);
-            }
-            if let Some(v) = c.controller3d {
-                self.controller3d.insert(e, v);
-            }
-            if let Some((player, start)) = &c.animation {
-                let mut player = player.clone();
-                let duration = player
-                    .clips
-                    .get(player.clip)
-                    .map_or(0.0, |clip| clip.duration);
-                player.time = match *start {
-                    StartTime::At(t) => t,
-                    StartTime::Random => self.rng.next_f32() * duration,
-                };
-                self.animation.insert(e, player);
-                self.anim_offsets.insert(e, AnimOffsets::default());
-            }
+            self.insert_components(e, &def.components);
         }
         // Spawned IDs keep counting up across scene loads, so an ID handed
         // out by `spawn` never comes back within a session.
         let above_scene = self.entities.last().map_or(1, |e| e.0.saturating_add(1));
         self.next_id = self.next_id.max(above_scene);
         self.order_dirty = true;
+        self.spawned_this_step = 0;
         self.sample_animations();
         self.update_world_transforms();
         self.update_cameras(project);
@@ -302,6 +267,101 @@ impl World {
         self.prev3d.clone_from(&self.world3d);
         self.prev_view2d = self.view2d;
         self.prev_view3d = self.view3d;
+    }
+
+    /// Adds the components of `c` to entity `e`: tags, sprites (with their
+    /// first animation frame), colliders, controllers, scripts, and
+    /// animation players, whose random start times draw from the world's
+    /// generator.
+    fn insert_components(&mut self, e: Entity, c: &ComponentDefs) {
+        if !c.tags.is_empty() {
+            let tags = c.tags.iter().filter_map(|t| self.tag(t)).collect();
+            self.tags.insert(e, tags);
+        }
+        if let Some(t) = c.transform2d {
+            self.transform2d.insert(e, t);
+        }
+        if let Some(t) = c.transform3d {
+            self.transform3d.insert(e, t);
+        }
+        if let Some(s) = &c.sprite {
+            let mut s = s.clone();
+            if let Some(a) = &c.sprite_animator {
+                if let Some(f) = a.clips.get(a.clip).and_then(|clip| clip.frames.first()) {
+                    s.frame = *f;
+                }
+                self.sprite_animator.insert(e, a.clone());
+            }
+            self.sprite.insert(e, s);
+        }
+        if let Some(v) = c.camera2d {
+            self.camera2d.insert(e, v);
+        }
+        if let Some(v) = c.collider2d {
+            self.collider2d.insert(e, v);
+        }
+        if let Some(v) = c.controller2d {
+            self.controller2d.insert(e, v);
+        }
+        if let Some(v) = &c.mesh {
+            self.mesh.insert(e, v.clone());
+        }
+        if let Some(v) = c.camera3d {
+            self.camera3d.insert(e, v);
+        }
+        if let Some(v) = c.light {
+            self.light.insert(e, v);
+        }
+        if let Some(v) = c.collider3d {
+            self.collider3d.insert(e, v);
+        }
+        if let Some(v) = c.controller3d {
+            self.controller3d.insert(e, v);
+        }
+        if let Some((player, start)) = &c.animation {
+            let mut player = player.clone();
+            let duration = player
+                .clips
+                .get(player.clip)
+                .map_or(0.0, |clip| clip.duration);
+            player.time = match *start {
+                StartTime::At(t) => t,
+                StartTime::Random => self.rng.next_f32() * duration,
+            };
+            self.animation.insert(e, player);
+            self.anim_offsets.insert(e, AnimOffsets::default());
+        }
+        if let Some(v) = &c.script {
+            self.scripts.insert(e, v.clone());
+        }
+    }
+
+    /// Creates an entity from prefab `index` of `project`, optionally under
+    /// `parent`. Returns `None` when the prefab does not exist, the entity
+    /// limits are reached, or the parent would not match the prefab's
+    /// transform kind.
+    pub fn instantiate(
+        &mut self,
+        project: &Project,
+        index: usize,
+        parent: Option<Entity>,
+    ) -> Option<Entity> {
+        let prefab = project.prefabs.get(index)?;
+        if let Some(p) = parent {
+            let c = &prefab.components;
+            let fits = self.is_alive(p)
+                && (c.transform2d.is_none() || self.transform2d.contains(p))
+                && (c.transform3d.is_none() || self.transform3d.contains(p));
+            if !fits || c.controller2d.is_some() || c.controller3d.is_some() {
+                return None;
+            }
+        }
+        let e = self.spawn(&prefab.name)?;
+        if let Some(p) = parent {
+            self.parents.insert(e, p);
+        }
+        self.insert_components(e, &prefab.components);
+        Some(e)
     }
 
     fn clear(&mut self) {
@@ -324,6 +384,7 @@ impl World {
         self.collider3d.clear();
         self.controller3d.clear();
         self.animation.clear();
+        self.scripts.clear();
         self.anim_offsets.clear();
         self.world2d.clear();
         self.prev2d.clear();
@@ -383,12 +444,14 @@ impl World {
         self.tags.get(e).is_some_and(|t| t.contains(&tag))
     }
 
-    /// Live entities with `tag`, in ascending ID order.
+    /// Live entities with `tag`, in ascending ID order (at most
+    /// [`MAX_TAG_RESULTS`]).
     pub fn with_tag(&self, tag: Tag) -> Vec<Entity> {
         self.tags
             .iter()
             .filter(|(_, t)| t.contains(&tag))
             .map(|(e, _)| e)
+            .take(MAX_TAG_RESULTS)
             .collect()
     }
 
@@ -420,12 +483,17 @@ impl World {
     /// Creates an entity with a fresh ID (above every ID used so far) and no
     /// components. Insert components into the public stores afterwards.
     pub fn spawn(&mut self, name: &str) -> Option<Entity> {
+        if self.entities.len() >= MAX_LIVE_ENTITIES || self.spawned_this_step >= MAX_SPAWNS_PER_STEP
+        {
+            return None;
+        }
         let id = self.next_id;
         self.next_id = id.checked_add(1)?;
         let e = Entity(id);
         self.entities.push(e);
         self.names.insert(e, String::from(name));
         self.order_dirty = true;
+        self.spawned_this_step += 1;
         Some(e)
     }
 
@@ -461,6 +529,7 @@ impl World {
         self.collider3d.retain(|e| !gone(e));
         self.controller3d.retain(|e| !gone(e));
         self.animation.retain(|e| !gone(e));
+        self.scripts.retain(|e| !gone(e));
         self.anim_offsets.retain(|e| !gone(e));
         self.world2d.retain(|e| !gone(e));
         self.prev2d.retain(|e| !gone(e));
@@ -588,6 +657,7 @@ impl World {
         self.prev_view2d = self.view2d;
         self.prev_view3d = self.view3d;
         self.no_interp.clear();
+        self.spawned_this_step = 0;
         self.input.latch(raw, self.button_mask);
     }
 

@@ -1,0 +1,1249 @@
+//! What gameplay scripts can ask of the engine.
+//!
+//! Scripts run in JavaScript, outside the core, and are not trusted. They
+//! reach the engine through two narrow doors:
+//!
+//! - a **property table** ([`PROPS`]): numeric reads and writes of component
+//!   fields, addressed by entity ID and property index. Writes are checked
+//!   against the same ranges the project loader enforces, so a script cannot
+//!   put a value into the world that a project file could not.
+//! - a **request/reply protocol** ([`Engine::script_call`]): one JSON object
+//!   in (`{"op": ...}`), one JSON object out. Operations cover everything
+//!   that is not a single number: finding and spawning entities, raycasts,
+//!   events, input, game variables, scene changes. A failed request gets
+//!   `{"e": code, "m": message}`; replies of successful requests never have
+//!   an `e` key.
+//!
+//! Every ID, name, number and size in a request is validated here. The core
+//! never trusts the script side, and nothing in this module can panic.
+
+use crate::components::*;
+use crate::ecs::Entity;
+use crate::engine::Engine;
+use crate::json::{self, Value, write_f64, write_string};
+use crate::math::{self, Quat, Vec2, Vec3};
+use crate::physics::RayFilter;
+use crate::project::{MAX_SCRIPT_PROPS_BYTES, Project};
+use crate::vars::{MAX_VAR_NUMS, Var, VarError, Vars};
+use crate::world::{Event, World};
+use alloc::format;
+use alloc::string::String;
+use alloc::vec::Vec;
+
+/// Largest request the host may send (bytes).
+pub const MAX_REQUEST_BYTES: usize = 16 * 1024;
+/// Largest reply the core writes (bytes). Operations that could exceed it
+/// return a page and say how to ask for the rest.
+pub const MAX_REPLY_BYTES: usize = 128 * 1024;
+/// Events or script attachments per page.
+const PAGE: usize = 256;
+
+// -- Error codes (in replies as `e`) ---------------------------------------
+
+pub const E_BAD_REQUEST: i32 = -1;
+pub const E_UNKNOWN_OP: i32 = -2;
+pub const E_NOT_FOUND: i32 = -3;
+pub const E_LIMIT: i32 = -4;
+pub const E_UNSUPPORTED: i32 = -5;
+pub const E_BAD_VALUE: i32 = -6;
+
+/// Return codes of `set_prop` (the FFI passes them on).
+pub const SET_OK: i32 = 0;
+pub const SET_NO_ENTITY: i32 = -1;
+pub const SET_NO_COMPONENT: i32 = -2;
+pub const SET_READ_ONLY: i32 = -3;
+pub const SET_BAD_VALUE: i32 = -4;
+pub const SET_BAD_PROP: i32 = -5;
+
+struct Fail(i32, &'static str);
+
+type Out = Result<(), Fail>;
+
+fn bad(m: &'static str) -> Fail {
+    Fail(E_BAD_REQUEST, m)
+}
+
+// -- Property table ---------------------------------------------------------
+
+/// How a property's number is read: a float, a boolean (0 or 1) or an
+/// unsigned integer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ty {
+    Float,
+    Bool,
+    Uint,
+}
+
+impl Ty {
+    fn letter(self) -> &'static str {
+        match self {
+            Ty::Float => "f",
+            Ty::Bool => "b",
+            Ty::Uint => "u",
+        }
+    }
+}
+
+const BIG: f64 = f32::MAX as f64;
+const U32_MAX: f64 = u32::MAX as f64;
+
+/// One entry of [`PROPS`].
+pub struct PropDef {
+    pub name: &'static str,
+    pub ty: Ty,
+    pub write: bool,
+    /// Accepted range for writes (inclusive).
+    pub lo: f64,
+    pub hi: f64,
+}
+
+const fn rw(name: &'static str, ty: Ty, lo: f64, hi: f64) -> PropDef {
+    PropDef {
+        name,
+        ty,
+        write: true,
+        lo,
+        hi,
+    }
+}
+
+const fn ro(name: &'static str, ty: Ty) -> PropDef {
+    PropDef {
+        name,
+        ty,
+        write: false,
+        lo: 0.0,
+        hi: 0.0,
+    }
+}
+
+use Ty::{Bool as B, Float as F, Uint as U};
+
+/// Every property scripts can read or write. A property's number is its
+/// index; scripts fetch this table with the `props` operation, so the names
+/// live only here. `get_prop` and `set_prop` match on the same indices (a
+/// test checks the landmarks).
+pub const PROPS: &[PropDef] = &[
+    // 0..5: Transform2D
+    rw("transform2d.position.x", F, -BIG, BIG),
+    rw("transform2d.position.y", F, -BIG, BIG),
+    rw("transform2d.rotation", F, -BIG, BIG),
+    rw("transform2d.scale.x", F, -BIG, BIG),
+    rw("transform2d.scale.y", F, -BIG, BIG),
+    // 5..8: world-space 2D
+    ro("world2d.position.x", F),
+    ro("world2d.position.y", F),
+    ro("world2d.rotation", F),
+    // 8..15: Transform3D
+    rw("transform3d.position.x", F, -BIG, BIG),
+    rw("transform3d.position.y", F, -BIG, BIG),
+    rw("transform3d.position.z", F, -BIG, BIG),
+    rw("transform3d.yaw", F, -BIG, BIG),
+    rw("transform3d.scale.x", F, -BIG, BIG),
+    rw("transform3d.scale.y", F, -BIG, BIG),
+    rw("transform3d.scale.z", F, -BIG, BIG),
+    // 15..18: world-space 3D
+    ro("world3d.position.x", F),
+    ro("world3d.position.y", F),
+    ro("world3d.position.z", F),
+    // 18..25: SpriteRenderer
+    rw("sprite.frame", U, 0.0, U32_MAX),
+    rw("sprite.layer", U, 0.0, 65535.0),
+    rw("sprite.order", U, 0.0, 65535.0),
+    rw("sprite.tint", U, 0.0, U32_MAX),
+    rw("sprite.flipX", B, 0.0, 1.0),
+    rw("sprite.flipY", B, 0.0, 1.0),
+    rw("sprite.visible", B, 0.0, 1.0),
+    // 25..27: MeshRenderer
+    rw("mesh.tint", U, 0.0, U32_MAX),
+    rw("mesh.visible", B, 0.0, 1.0),
+    // 27..39: CharacterController2D
+    rw("controller2d.enabled", B, 0.0, 1.0),
+    rw("controller2d.velocity.x", F, -BIG, BIG),
+    rw("controller2d.velocity.y", F, -BIG, BIG),
+    ro("controller2d.grounded", B),
+    rw("controller2d.coyote", F, 0.0, 1.0),
+    ro("controller2d.facingLeft", B),
+    rw("controller2d.speed", F, 0.0, 1.0e3),
+    rw("controller2d.acceleration", F, 0.0, 1.0e5),
+    rw("controller2d.jumpSpeed", F, 0.0, 1.0e3),
+    rw("controller2d.gravity", F, 0.0, 1.0e4),
+    rw("controller2d.maxFallSpeed", F, 0.0, 1.0e3),
+    rw("controller2d.coyoteTime", F, 0.0, 1.0),
+    // 39..53: CharacterController3D
+    rw("controller3d.enabled", B, 0.0, 1.0),
+    rw("controller3d.velocity.x", F, -BIG, BIG),
+    rw("controller3d.velocity.y", F, -BIG, BIG),
+    rw("controller3d.velocity.z", F, -BIG, BIG),
+    ro("controller3d.grounded", B),
+    rw("controller3d.coyote", F, 0.0, 1.0),
+    rw("controller3d.yaw", F, -BIG, BIG),
+    rw("controller3d.speed", F, 0.0, 1.0e3),
+    rw("controller3d.acceleration", F, 0.0, 1.0e5),
+    rw("controller3d.jumpSpeed", F, 0.0, 1.0e3),
+    rw("controller3d.gravity", F, 0.0, 1.0e4),
+    rw("controller3d.maxFallSpeed", F, 0.0, 1.0e3),
+    rw("controller3d.turnSpeed", F, 0.0, 1.0e3),
+    rw("controller3d.coyoteTime", F, 0.0, 1.0),
+    // 53..60: cameras
+    rw("camera2d.zoom", F, 0.01, 100.0),
+    rw("camera2d.offset.x", F, -BIG, BIG),
+    rw("camera2d.offset.y", F, -BIG, BIG),
+    rw("camera3d.fovY", F, 0.174_532_93, 2.094_395_2),
+    rw("camera3d.offset.x", F, -BIG, BIG),
+    rw("camera3d.offset.y", F, -BIG, BIG),
+    rw("camera3d.offset.z", F, -BIG, BIG),
+];
+
+fn flag(v: bool) -> f64 {
+    if v { 1.0 } else { 0.0 }
+}
+
+fn num(v: f32) -> f64 {
+    f64::from(v)
+}
+
+/// Reads property `prop` of `e`. `None` when the entity or the component
+/// does not exist, or the property number is unknown.
+pub fn get_prop(w: &World, e: Entity, prop: usize) -> Option<f64> {
+    let t2 = || w.transform2d.get(e);
+    let t3 = || w.transform3d.get(e);
+    let w2 = || w.world2d.get(e);
+    let w3 = || w.world3d.get(e);
+    let sp = || w.sprite.get(e);
+    let c2 = || w.controller2d.get(e);
+    let c3 = || w.controller3d.get(e);
+    Some(match prop {
+        0 => num(t2()?.position.x),
+        1 => num(t2()?.position.y),
+        2 => num(t2()?.rotation),
+        3 => num(t2()?.scale.x),
+        4 => num(t2()?.scale.y),
+        5 => num(w2()?.position.x),
+        6 => num(w2()?.position.y),
+        7 => num(w2()?.rotation),
+        8 => num(t3()?.position.x),
+        9 => num(t3()?.position.y),
+        10 => num(t3()?.position.z),
+        11 => {
+            // Rotation about +y; exact for entities that are only yawed.
+            let q = t3()?.rotation;
+            num(math::wrap_angle(2.0 * math::atan2(q.y, q.w)))
+        }
+        12 => num(t3()?.scale.x),
+        13 => num(t3()?.scale.y),
+        14 => num(t3()?.scale.z),
+        15 => num(w3()?.position.x),
+        16 => num(w3()?.position.y),
+        17 => num(w3()?.position.z),
+        18 => f64::from(sp()?.frame),
+        19 => f64::from(sp()?.layer),
+        20 => f64::from(sp()?.order),
+        21 => f64::from(sp()?.tint),
+        22 => flag(sp()?.flip_x),
+        23 => flag(sp()?.flip_y),
+        24 => flag(sp()?.visible),
+        25 => f64::from(w.mesh.get(e)?.tint),
+        26 => flag(w.mesh.get(e)?.visible),
+        27 => flag(c2()?.enabled),
+        28 => num(c2()?.velocity.x),
+        29 => num(c2()?.velocity.y),
+        30 => flag(c2()?.grounded),
+        31 => num(c2()?.coyote),
+        32 => flag(c2()?.facing_left),
+        33 => num(c2()?.speed),
+        34 => num(c2()?.acceleration),
+        35 => num(c2()?.jump_speed),
+        36 => num(c2()?.gravity),
+        37 => num(c2()?.max_fall_speed),
+        38 => num(c2()?.coyote_time),
+        39 => flag(c3()?.enabled),
+        40 => num(c3()?.velocity.x),
+        41 => num(c3()?.velocity.y),
+        42 => num(c3()?.velocity.z),
+        43 => flag(c3()?.grounded),
+        44 => num(c3()?.coyote),
+        45 => num(c3()?.yaw),
+        46 => num(c3()?.speed),
+        47 => num(c3()?.acceleration),
+        48 => num(c3()?.jump_speed),
+        49 => num(c3()?.gravity),
+        50 => num(c3()?.max_fall_speed),
+        51 => num(c3()?.turn_speed),
+        52 => num(c3()?.coyote_time),
+        53 => num(w.camera2d.get(e)?.zoom),
+        54 => num(w.camera2d.get(e)?.offset.x),
+        55 => num(w.camera2d.get(e)?.offset.y),
+        56 => num(w.camera3d.get(e)?.fov_y),
+        57 => num(w.camera3d.get(e)?.offset.x),
+        58 => num(w.camera3d.get(e)?.offset.y),
+        59 => num(w.camera3d.get(e)?.offset.z),
+        _ => return None,
+    })
+}
+
+/// Writes property `prop` of `e`. Returns one of the `SET_*` codes.
+pub fn set_prop(w: &mut World, e: Entity, prop: usize, value: f64) -> i32 {
+    let Some(def) = PROPS.get(prop) else {
+        return SET_BAD_PROP;
+    };
+    if !w.is_alive(e) {
+        return SET_NO_ENTITY;
+    }
+    if !def.write {
+        return SET_READ_ONLY;
+    }
+    let ok = match def.ty {
+        Ty::Float => value.is_finite() && value >= def.lo && value <= def.hi,
+        Ty::Bool => value == 0.0 || value == 1.0,
+        Ty::Uint => value >= def.lo && value <= def.hi && math::floor64(value) == value,
+    };
+    if !ok {
+        return SET_BAD_VALUE;
+    }
+    let x = value as f32;
+    let on = value == 1.0;
+    // `Some(())` when the component exists and the field was written.
+    let done: Option<()> = (|| {
+        match prop {
+            0 => w.transform2d.get_mut(e)?.position.x = x,
+            1 => w.transform2d.get_mut(e)?.position.y = x,
+            2 => w.transform2d.get_mut(e)?.rotation = x,
+            3 => w.transform2d.get_mut(e)?.scale.x = x,
+            4 => w.transform2d.get_mut(e)?.scale.y = x,
+            8 => w.transform3d.get_mut(e)?.position.x = x,
+            9 => w.transform3d.get_mut(e)?.position.y = x,
+            10 => w.transform3d.get_mut(e)?.position.z = x,
+            11 => w.transform3d.get_mut(e)?.rotation = Quat::from_yaw(x),
+            12 => w.transform3d.get_mut(e)?.scale.x = x,
+            13 => w.transform3d.get_mut(e)?.scale.y = x,
+            14 => w.transform3d.get_mut(e)?.scale.z = x,
+            18 => w.sprite.get_mut(e)?.frame = value as u32,
+            19 => w.sprite.get_mut(e)?.layer = value as u16,
+            20 => w.sprite.get_mut(e)?.order = value as u16,
+            21 => w.sprite.get_mut(e)?.tint = value as u32,
+            22 => w.sprite.get_mut(e)?.flip_x = on,
+            23 => w.sprite.get_mut(e)?.flip_y = on,
+            24 => w.sprite.get_mut(e)?.visible = on,
+            25 => w.mesh.get_mut(e)?.tint = value as u32,
+            26 => w.mesh.get_mut(e)?.visible = on,
+            27 => w.controller2d.get_mut(e)?.enabled = on,
+            28 => w.controller2d.get_mut(e)?.velocity.x = x,
+            29 => w.controller2d.get_mut(e)?.velocity.y = x,
+            31 => w.controller2d.get_mut(e)?.coyote = x,
+            33 => w.controller2d.get_mut(e)?.speed = x,
+            34 => w.controller2d.get_mut(e)?.acceleration = x,
+            35 => w.controller2d.get_mut(e)?.jump_speed = x,
+            36 => w.controller2d.get_mut(e)?.gravity = x,
+            37 => w.controller2d.get_mut(e)?.max_fall_speed = x,
+            38 => w.controller2d.get_mut(e)?.coyote_time = x,
+            39 => w.controller3d.get_mut(e)?.enabled = on,
+            40 => w.controller3d.get_mut(e)?.velocity.x = x,
+            41 => w.controller3d.get_mut(e)?.velocity.y = x,
+            42 => w.controller3d.get_mut(e)?.velocity.z = x,
+            44 => w.controller3d.get_mut(e)?.coyote = x,
+            45 => w.controller3d.get_mut(e)?.yaw = x,
+            46 => w.controller3d.get_mut(e)?.speed = x,
+            47 => w.controller3d.get_mut(e)?.acceleration = x,
+            48 => w.controller3d.get_mut(e)?.jump_speed = x,
+            49 => w.controller3d.get_mut(e)?.gravity = x,
+            50 => w.controller3d.get_mut(e)?.max_fall_speed = x,
+            51 => w.controller3d.get_mut(e)?.turn_speed = x,
+            52 => w.controller3d.get_mut(e)?.coyote_time = x,
+            53 => w.camera2d.get_mut(e)?.zoom = x,
+            54 => w.camera2d.get_mut(e)?.offset.x = x,
+            55 => w.camera2d.get_mut(e)?.offset.y = x,
+            56 => w.camera3d.get_mut(e)?.fov_y = x,
+            57 => w.camera3d.get_mut(e)?.offset.x = x,
+            58 => w.camera3d.get_mut(e)?.offset.y = x,
+            59 => w.camera3d.get_mut(e)?.offset.z = x,
+            _ => return None,
+        }
+        Some(())
+    })();
+    if done.is_some() {
+        SET_OK
+    } else {
+        SET_NO_COMPONENT
+    }
+}
+
+// -- Math and random numbers -------------------------------------------------
+
+pub const MATH_SIN: u32 = 0;
+pub const MATH_COS: u32 = 1;
+pub const MATH_TAN: u32 = 2;
+pub const MATH_ATAN2: u32 = 3;
+pub const MATH_SQRT: u32 = 4;
+/// Random float in `[0, 1)`.
+pub const RNG_FLOAT: u32 = 10;
+/// Random 32-bit integer.
+pub const RNG_U32: u32 = 11;
+/// Random integer in `[0, a)`.
+pub const RNG_BELOW: u32 = 12;
+
+/// Platform-independent math for scripts (JavaScript's `Math.sin` and
+/// friends differ between browsers) and draws from the world's seeded
+/// generator. NaN for an unknown operation.
+pub fn script_math(w: &mut World, op: u32, a: f64, b: f64) -> f64 {
+    let (x, y) = (a as f32, b as f32);
+    match op {
+        MATH_SIN => num(math::sin(x)),
+        MATH_COS => num(math::cos(x)),
+        MATH_TAN => num(math::tan(x)),
+        MATH_ATAN2 => num(math::atan2(x, y)),
+        MATH_SQRT => num(math::sqrt(x)),
+        RNG_FLOAT => num(w.rng.next_f32()),
+        RNG_U32 => f64::from(w.rng.next_u32()),
+        RNG_BELOW => {
+            let bound = if a.is_finite() && a >= 0.0 {
+                a as u32
+            } else {
+                0
+            };
+            f64::from(w.rng.below(bound))
+        }
+        _ => f64::NAN,
+    }
+}
+
+// -- Request parsing helpers --------------------------------------------------
+
+struct Req<'a>(&'a Value);
+
+impl Req<'_> {
+    fn str(&self, key: &str) -> Result<&str, Fail> {
+        match self.0.get(key) {
+            Some(Value::String(s)) => Ok(s),
+            _ => Err(bad("a string field is missing or has the wrong type")),
+        }
+    }
+    fn opt_str(&self, key: &str) -> Result<Option<&str>, Fail> {
+        match self.0.get(key) {
+            None | Some(Value::Null) => Ok(None),
+            Some(Value::String(s)) => Ok(Some(s)),
+            Some(_) => Err(bad("a string field has the wrong type")),
+        }
+    }
+    fn num(&self, key: &str) -> Result<f64, Fail> {
+        match self.0.get(key) {
+            Some(Value::Number(n)) => Ok(*n),
+            _ => Err(bad("a number field is missing or has the wrong type")),
+        }
+    }
+    fn opt_num(&self, key: &str) -> Result<Option<f64>, Fail> {
+        match self.0.get(key) {
+            None | Some(Value::Null) => Ok(None),
+            Some(Value::Number(n)) => Ok(Some(*n)),
+            Some(_) => Err(bad("a number field has the wrong type")),
+        }
+    }
+    fn flag(&self, key: &str, default: bool) -> Result<bool, Fail> {
+        match self.0.get(key) {
+            None | Some(Value::Null) => Ok(default),
+            Some(Value::Bool(b)) => Ok(*b),
+            Some(_) => Err(bad("a boolean field has the wrong type")),
+        }
+    }
+    fn entity_of(v: &Value) -> Result<Entity, Fail> {
+        match v {
+            Value::Number(n) if *n >= 1.0 && *n <= U32_MAX && math::floor64(*n) == *n => {
+                Ok(Entity(*n as u32))
+            }
+            _ => Err(bad("an entity id must be an integer from 1 to 4294967295")),
+        }
+    }
+    fn entity(&self, key: &str) -> Result<Entity, Fail> {
+        Req::entity_of(
+            self.0
+                .get(key)
+                .ok_or_else(|| bad("an entity id is missing"))?,
+        )
+    }
+    fn opt_entity(&self, key: &str) -> Result<Option<Entity>, Fail> {
+        match self.0.get(key) {
+            None | Some(Value::Null) => Ok(None),
+            Some(v) => Req::entity_of(v).map(Some),
+        }
+    }
+    /// A vector of exactly `N` finite numbers.
+    fn vector<const N: usize>(&self, key: &str) -> Result<[f32; N], Fail> {
+        let Some(Value::Array(items)) = self.0.get(key) else {
+            return Err(bad("a vector field is missing or is not an array"));
+        };
+        if items.len() != N {
+            return Err(bad("a vector has the wrong number of items"));
+        }
+        let mut out = [0.0f32; N];
+        for (slot, item) in out.iter_mut().zip(items) {
+            let Value::Number(n) = item else {
+                return Err(bad("vector items must be numbers"));
+            };
+            let f = *n as f32;
+            if !f.is_finite() {
+                return Err(Fail(E_BAD_VALUE, "vector items must fit a 32-bit float"));
+            }
+            *slot = f;
+        }
+        Ok(out)
+    }
+    fn index(&self, key: &str) -> Result<usize, Fail> {
+        match self.opt_num(key)? {
+            None => Ok(0),
+            Some(n) if n >= 0.0 && n <= f64::from(u32::MAX) && math::floor64(n) == n => {
+                Ok(n as usize)
+            }
+            Some(_) => Err(Fail(E_BAD_VALUE, "an index is a non-negative integer")),
+        }
+    }
+}
+
+fn push_id(out: &mut String, e: Entity) {
+    out.push_str(&format!("{}", e.0));
+}
+
+fn push_vec<const N: usize>(out: &mut String, v: [f32; N]) {
+    out.push('[');
+    for (i, x) in v.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        write_f64(out, f64::from(*x));
+    }
+    out.push(']');
+}
+
+fn error_reply(out: &mut String, code: i32, message: &str) {
+    out.clear();
+    out.push_str(&format!("{{\"e\":{code},\"m\":"));
+    write_string(out, message);
+    out.push('}');
+}
+
+fn yes_no(out: &mut String, yes: bool) {
+    out.push_str(if yes { "{\"v\":true}" } else { "{\"v\":false}" });
+}
+
+// -- Operations ---------------------------------------------------------------
+
+impl Engine {
+    /// Writes a component property for a script ([`set_prop`]).
+    pub fn script_set(&mut self, e: Entity, prop: usize, value: f64) -> i32 {
+        let (_, world, _) = self.parts_mut();
+        set_prop(world, e, prop, value)
+    }
+
+    /// Math and random draws for scripts ([`script_math`]).
+    pub fn script_math(&mut self, op: u32, a: f64, b: f64) -> f64 {
+        let (_, world, _) = self.parts_mut();
+        script_math(world, op, a, b)
+    }
+
+    /// Runs one script request and writes its JSON reply into `out`
+    /// (cleared first). Returns false when the reply is an error object.
+    pub fn script_call(&mut self, request: &[u8], out: &mut String) -> bool {
+        out.clear();
+        let result = if request.len() > MAX_REQUEST_BYTES {
+            Err(bad("request is larger than 16 KiB"))
+        } else {
+            match json::parse(request) {
+                Ok(v) => self.dispatch(&v, out),
+                Err(_) => Err(bad("request is not valid JSON")),
+            }
+        };
+        let result = match result {
+            Ok(()) if out.len() > MAX_REPLY_BYTES => {
+                Err(Fail(E_LIMIT, "reply is larger than 128 KiB"))
+            }
+            other => other,
+        };
+        match result {
+            Ok(()) => true,
+            Err(Fail(code, message)) => {
+                error_reply(out, code, message);
+                false
+            }
+        }
+    }
+
+    fn dispatch(&mut self, v: &Value, out: &mut String) -> Out {
+        let req = Req(v);
+        let op = req.str("op")?;
+        let (project, world, events) = self.parts_mut();
+        match op {
+            "props" => op_props(out),
+            "find" => {
+                out.push_str("{\"id\":");
+                push_id(out, world.find(req.str("name")?).unwrap_or(Entity(0)));
+                out.push('}');
+                Ok(())
+            }
+            "withTag" => {
+                let ids = world
+                    .tag(req.str("tag")?)
+                    .map(|t| world.with_tag(t))
+                    .unwrap_or_default();
+                out.push_str("{\"ids\":[");
+                for (i, e) in ids.iter().enumerate() {
+                    if i > 0 {
+                        out.push(',');
+                    }
+                    push_id(out, *e);
+                }
+                out.push_str("]}");
+                Ok(())
+            }
+            "info" => op_info(world, req.entity("id")?, out),
+            "hasTag" => {
+                let e = req.entity("id")?;
+                let yes = world
+                    .tag(req.str("tag")?)
+                    .is_some_and(|t| world.has_tag(e, t));
+                yes_no(out, yes);
+                Ok(())
+            }
+            "spawn" => op_spawn(project, world, &req, out),
+            "despawn" => {
+                let e = req.entity("id")?;
+                if !world.is_alive(e) {
+                    return Err(Fail(E_NOT_FOUND, "no such entity"));
+                }
+                world.despawn(e);
+                out.push_str("{}");
+                Ok(())
+            }
+            "playSprite" | "playAnimation" => {
+                let e = req.entity("id")?;
+                if !world.is_alive(e) {
+                    return Err(Fail(E_NOT_FOUND, "no such entity"));
+                }
+                let clip = req.str("clip")?;
+                let ok = if op == "playSprite" {
+                    world.play_sprite_clip(e, clip)
+                } else {
+                    world.play_animation(e, clip)
+                };
+                yes_no(out, ok);
+                Ok(())
+            }
+            "teleport" => op_teleport(world, &req, out),
+            "scene" => {
+                if req.flag("reload", false)? {
+                    world.request_reload();
+                } else {
+                    let Some(i) = project.scene_index(req.str("id")?) else {
+                        return Err(Fail(E_NOT_FOUND, "no such scene"));
+                    };
+                    world.request_scene(i);
+                }
+                out.push_str("{}");
+                Ok(())
+            }
+            "raycast" => op_raycast(world, &req, out),
+            "events" => op_events(project, events, &req, out),
+            "input" => {
+                let i = &world.input;
+                out.push_str(&format!(
+                    "{{\"down\":{},\"pressed\":{},\"released\":{},\"move\":[{},{}],\"look\":[{},{}]}}",
+                    i.down,
+                    i.pressed,
+                    i.released,
+                    i.move_axis[0],
+                    i.move_axis[1],
+                    i.look_axis[0],
+                    i.look_axis[1]
+                ));
+                Ok(())
+            }
+            "varSet" => op_var_set(world, &req, out),
+            "varGet" => {
+                out.push_str("{\"v\":");
+                match world.vars.get(req.str("key")?) {
+                    Some(v) => Vars::write_json(v, out),
+                    None => out.push_str("null"),
+                }
+                out.push('}');
+                Ok(())
+            }
+            "varDelete" => {
+                let had = world.vars.remove(req.str("key")?);
+                yes_no(out, had);
+                Ok(())
+            }
+            "vars" => {
+                out.push_str("{\"vars\":{");
+                for (i, (k, v)) in world.vars.iter().enumerate() {
+                    if i > 0 {
+                        out.push(',');
+                    }
+                    write_string(out, k);
+                    out.push(':');
+                    Vars::write_json(v, out);
+                }
+                out.push_str("}}");
+                Ok(())
+            }
+            "scripts" => op_scripts(project, world, &req, out),
+            "project" => {
+                op_project(project, world, out);
+                Ok(())
+            }
+            _ => Err(Fail(E_UNKNOWN_OP, "unknown operation")),
+        }
+    }
+}
+
+fn op_props(out: &mut String) -> Out {
+    out.push_str("{\"props\":[");
+    for (i, p) in PROPS.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        out.push('[');
+        write_string(out, p.name);
+        out.push(',');
+        write_string(out, p.ty.letter());
+        out.push(',');
+        out.push(if p.write { '1' } else { '0' });
+        out.push(']');
+    }
+    out.push_str("]}");
+    Ok(())
+}
+
+fn op_info(w: &World, e: Entity, out: &mut String) -> Out {
+    out.push_str("{\"alive\":");
+    if !w.is_alive(e) {
+        out.push_str("false}");
+        return Ok(());
+    }
+    out.push_str("true,\"name\":");
+    write_string(out, w.name(e).unwrap_or(""));
+    out.push_str(",\"parent\":");
+    push_id(out, w.parent(e).unwrap_or(Entity(0)));
+    out.push_str(",\"tags\":[");
+    let mut first = true;
+    if let Some(tags) = w.tags.get(e) {
+        for t in tags {
+            if let Some(name) = w.tag_names.get(t.0 as usize) {
+                if !first {
+                    out.push(',');
+                }
+                first = false;
+                write_string(out, name);
+            }
+        }
+    }
+    out.push_str("]}");
+    Ok(())
+}
+
+fn write_script_ref(project: &Project, s: &ScriptRef, out: &mut String) {
+    out.push_str("\"script\":");
+    write_string(out, project.asset(s.asset).map_or("", |a| a.id.as_str()));
+    out.push_str(",\"props\":");
+    out.push_str(&s.props);
+}
+
+fn op_spawn(project: &Project, w: &mut World, req: &Req, out: &mut String) -> Out {
+    let id = req.str("prefab")?;
+    let Some(index) = project.prefab_index(id) else {
+        return Err(Fail(E_NOT_FOUND, "no such prefab"));
+    };
+    let name = req.opt_str("name")?;
+    if name.is_some_and(|n| n.is_empty() || n.chars().count() > 128) {
+        return Err(Fail(E_BAD_VALUE, "an entity name has 1 to 128 characters"));
+    }
+    let parent = req.opt_entity("parent")?;
+    let comps = &project.prefabs[index].components;
+    let position = match req.0.get("position") {
+        None | Some(Value::Null) => None,
+        Some(_) if comps.transform2d.is_some() => Some((Some(req.vector::<2>("position")?), None)),
+        Some(_) if comps.transform3d.is_some() => Some((None, Some(req.vector::<3>("position")?))),
+        Some(_) => return Err(Fail(E_BAD_VALUE, "the prefab has no transform to position")),
+    };
+    if let Some(p) = parent {
+        let fits = w.is_alive(p)
+            && (comps.transform2d.is_none() || w.transform2d.contains(p))
+            && (comps.transform3d.is_none() || w.transform3d.contains(p))
+            && comps.controller2d.is_none()
+            && comps.controller3d.is_none();
+        if !fits {
+            return Err(Fail(E_BAD_VALUE, "the parent does not fit the prefab"));
+        }
+    }
+    let Some(e) = w.instantiate(project, index, parent) else {
+        return Err(Fail(E_LIMIT, "too many entities"));
+    };
+    if let Some(n) = name {
+        w.names.insert(e, String::from(n));
+    }
+    if let Some((p2, p3)) = position {
+        if let (Some([x, y]), Some(t)) = (p2, w.transform2d.get_mut(e)) {
+            t.position = Vec2::new(x, y);
+        }
+        if let (Some([x, y, z]), Some(t)) = (p3, w.transform3d.get_mut(e)) {
+            t.position = Vec3::new(x, y, z);
+        }
+    }
+    out.push_str("{\"id\":");
+    push_id(out, e);
+    if let Some(s) = &comps.script {
+        out.push(',');
+        write_script_ref(project, s, out);
+    }
+    out.push('}');
+    Ok(())
+}
+
+fn op_teleport(w: &mut World, req: &Req, out: &mut String) -> Out {
+    let e = req.entity("id")?;
+    if !w.is_alive(e) {
+        return Err(Fail(E_NOT_FOUND, "no such entity"));
+    }
+    if w.transform2d.contains(e) {
+        let [x, y] = req.vector::<2>("position")?;
+        w.teleport2d(e, Vec2::new(x, y));
+    } else if w.transform3d.contains(e) {
+        let [x, y, z] = req.vector::<3>("position")?;
+        w.teleport3d(e, Vec3::new(x, y, z));
+    } else {
+        return Err(Fail(E_BAD_VALUE, "the entity has no transform"));
+    }
+    out.push_str("{}");
+    Ok(())
+}
+
+fn op_raycast(w: &World, req: &Req, out: &mut String) -> Out {
+    let max = req.num("max")?;
+    if !(max > 0.0 && max <= 1.0e6) {
+        return Err(Fail(
+            E_BAD_VALUE,
+            "max distance must be between 0 and 1000000",
+        ));
+    }
+    let mask = match req.opt_num("mask")? {
+        None => u32::MAX,
+        Some(m) if (0.0..=U32_MAX).contains(&m) && math::floor64(m) == m => m as u32,
+        Some(_) => {
+            return Err(Fail(E_BAD_VALUE, "mask must be an unsigned 32-bit integer"));
+        }
+    };
+    let filter = RayFilter {
+        mask,
+        include_triggers: req.flag("triggers", false)?,
+        ignore: req.opt_entity("ignore")?,
+    };
+    let max = max as f32;
+    let dim = req.num("dim")?;
+    out.push_str("{\"hit\":");
+    if dim == 2.0 {
+        let [ox, oy] = req.vector::<2>("origin")?;
+        let [dx, dy] = req.vector::<2>("direction")?;
+        match w.raycast2d(Vec2::new(ox, oy), Vec2::new(dx, dy), max, filter) {
+            Some(h) => {
+                out.push_str("{\"id\":");
+                push_id(out, h.entity);
+                out.push_str(",\"distance\":");
+                write_f64(out, f64::from(h.distance));
+                out.push_str(",\"point\":");
+                push_vec(out, [h.point.x, h.point.y]);
+                out.push_str(",\"normal\":");
+                push_vec(out, [h.normal.x, h.normal.y]);
+                out.push('}');
+            }
+            None => out.push_str("null"),
+        }
+    } else if dim == 3.0 {
+        let [ox, oy, oz] = req.vector::<3>("origin")?;
+        let [dx, dy, dz] = req.vector::<3>("direction")?;
+        match w.raycast3d(Vec3::new(ox, oy, oz), Vec3::new(dx, dy, dz), max, filter) {
+            Some(h) => {
+                out.push_str("{\"id\":");
+                push_id(out, h.entity);
+                out.push_str(",\"distance\":");
+                write_f64(out, f64::from(h.distance));
+                out.push_str(",\"point\":");
+                push_vec(out, [h.point.x, h.point.y, h.point.z]);
+                out.push_str(",\"normal\":");
+                push_vec(out, [h.normal.x, h.normal.y, h.normal.z]);
+                out.push('}');
+            }
+            None => out.push_str("null"),
+        }
+    } else {
+        return Err(Fail(E_BAD_VALUE, "dim must be 2 or 3"));
+    }
+    out.push('}');
+    Ok(())
+}
+
+fn op_events(project: &Project, events: &[Event], req: &Req, out: &mut String) -> Out {
+    let from = req.index("from")?;
+    out.push_str(&format!("{{\"n\":{},\"ev\":[", events.len()));
+    for (i, ev) in events.iter().skip(from).take(PAGE).enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        match *ev {
+            Event::TriggerEnter(a, b) | Event::TriggerExit(a, b) => {
+                out.push_str(if ev.is_enter() {
+                    "[\"enter\","
+                } else {
+                    "[\"exit\","
+                });
+                push_id(out, a);
+                out.push(',');
+                push_id(out, b);
+                out.push(']');
+            }
+            Event::Marker(e, m) => {
+                out.push_str("[\"marker\",");
+                push_id(out, e);
+                out.push(',');
+                write_string(out, project.marker_name(m).unwrap_or(""));
+                out.push(']');
+            }
+            Event::SpriteFinished(e) => {
+                out.push_str("[\"sprite\",");
+                push_id(out, e);
+                out.push(']');
+            }
+            Event::AnimationFinished(e) => {
+                out.push_str("[\"animation\",");
+                push_id(out, e);
+                out.push(']');
+            }
+        }
+    }
+    out.push_str("]}");
+    Ok(())
+}
+
+fn op_var_set(w: &mut World, req: &Req, out: &mut String) -> Out {
+    let key = req.str("key")?;
+    let value = match req.0.get("value") {
+        Some(Value::Number(n)) => Var::Num(*n),
+        Some(Value::Bool(b)) => Var::Bool(*b),
+        Some(Value::String(s)) => Var::Text(s.clone()),
+        Some(Value::Array(items)) => {
+            if items.len() > MAX_VAR_NUMS {
+                return Err(Fail(E_LIMIT, VarError::TooLong.message()));
+            }
+            let mut nums = Vec::with_capacity(items.len());
+            for item in items {
+                let Value::Number(n) = item else {
+                    return Err(bad("a list variable holds numbers"));
+                };
+                nums.push(*n);
+            }
+            Var::Nums(nums)
+        }
+        _ => {
+            return Err(bad(
+                "a variable is a number, boolean, string or list of numbers",
+            ));
+        }
+    };
+    match w.vars.set(key, value) {
+        Ok(()) => {
+            out.push_str("{}");
+            Ok(())
+        }
+        Err(VarError::TooMany) => Err(Fail(E_LIMIT, VarError::TooMany.message())),
+        Err(e) => Err(Fail(E_BAD_VALUE, e.message())),
+    }
+}
+
+/// Room kept free in a page of attachments for one more entry.
+const ATTACHMENT_ROOM: usize = MAX_SCRIPT_PROPS_BYTES + 256;
+
+fn op_scripts(project: &Project, w: &World, req: &Req, out: &mut String) -> Out {
+    let from = req.index("from")?;
+    out.push_str(&format!("{{\"n\":{},\"s\":[", w.scripts.len()));
+    let mut first = true;
+    for (e, s) in w.scripts.iter().skip(from).take(PAGE) {
+        // Stay under the reply limit; the host asks again for the rest.
+        if out.len() + ATTACHMENT_ROOM > MAX_REPLY_BYTES {
+            break;
+        }
+        if !first {
+            out.push(',');
+        }
+        first = false;
+        out.push_str("{\"id\":");
+        push_id(out, e);
+        out.push(',');
+        write_script_ref(project, s, out);
+        out.push('}');
+    }
+    out.push_str("]}");
+    Ok(())
+}
+
+fn op_project(project: &Project, w: &World, out: &mut String) {
+    out.push_str("{\"id\":");
+    write_string(out, &project.id);
+    out.push_str(&format!(
+        ",\"stepHz\":{},\"seed\":{},\"sceneIndex\":{},\"scene\":",
+        project.simulation.fixed_step_hz,
+        project.simulation.seed,
+        w.scene()
+    ));
+    write_string(
+        out,
+        project.scenes.get(w.scene()).map_or("", |s| s.id.as_str()),
+    );
+    out.push_str(",\"scenes\":[");
+    for (i, s) in project.scenes.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        write_string(out, &s.id);
+    }
+    out.push_str("],\"prefabs\":[");
+    for (i, p) in project.prefabs.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        write_string(out, &p.id);
+    }
+    out.push_str("],\"buttons\":[");
+    for (i, a) in project.actions.iter().filter(|a| !a.axis).enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        write_string(out, &a.name);
+    }
+    out.push_str("]}");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::project;
+    use crate::{NoRules, RawInput};
+    use alloc::boxed::Box;
+
+    fn coin_run() -> Engine {
+        let bytes = include_bytes!("../../../../examples/coin-run/project.json");
+        let p = project::load(bytes).unwrap();
+        Engine::new(p, Box::new(NoRules))
+    }
+
+    fn call(e: &mut Engine, req: &str) -> (bool, String) {
+        let mut out = String::new();
+        let ok = e.script_call(req.as_bytes(), &mut out);
+        (ok, out)
+    }
+
+    #[test]
+    fn property_table_is_consistent() {
+        let mut names: Vec<&str> = PROPS.iter().map(|p| p.name).collect();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), PROPS.len(), "names are unique");
+        // Landmarks: the indices used by get_prop and set_prop.
+        for (i, name) in [
+            (0, "transform2d.position.x"),
+            (5, "world2d.position.x"),
+            (8, "transform3d.position.x"),
+            (11, "transform3d.yaw"),
+            (15, "world3d.position.x"),
+            (18, "sprite.frame"),
+            (22, "sprite.flipX"),
+            (24, "sprite.visible"),
+            (25, "mesh.tint"),
+            (27, "controller2d.enabled"),
+            (30, "controller2d.grounded"),
+            (38, "controller2d.coyoteTime"),
+            (39, "controller3d.enabled"),
+            (43, "controller3d.grounded"),
+            (45, "controller3d.yaw"),
+            (52, "controller3d.coyoteTime"),
+            (53, "camera2d.zoom"),
+            (56, "camera3d.fovY"),
+            (59, "camera3d.offset.z"),
+        ] {
+            assert_eq!(PROPS[i].name, name, "index {i}");
+        }
+        assert_eq!(PROPS.len(), 60);
+    }
+
+    #[test]
+    fn reads_and_writes_follow_the_table() {
+        let mut e = coin_run();
+        let (_, world, _) = e.parts_mut();
+        let player = world.find("Player").unwrap();
+        let x = get_prop(world, player, 0).unwrap();
+        assert!(x.is_finite());
+        assert_eq!(set_prop(world, player, 0, x + 1.0), SET_OK);
+        assert_eq!(get_prop(world, player, 0), Some(x + 1.0));
+        assert_eq!(set_prop(world, player, 30, 1.0), SET_READ_ONLY);
+        assert_eq!(set_prop(world, player, 10, 1.0), SET_NO_COMPONENT);
+        assert_eq!(get_prop(world, player, 10), None);
+        assert_eq!(set_prop(world, player, 0, f64::NAN), SET_BAD_VALUE);
+        assert_eq!(set_prop(world, player, 0, f64::INFINITY), SET_BAD_VALUE);
+        assert_eq!(set_prop(world, player, 0, 1.0e39), SET_BAD_VALUE);
+        assert_eq!(set_prop(world, player, 22, 2.0), SET_BAD_VALUE);
+        assert_eq!(set_prop(world, player, 19, -1.0), SET_BAD_VALUE);
+        assert_eq!(set_prop(world, player, 19, 1.5), SET_BAD_VALUE);
+        assert_eq!(set_prop(world, player, 19, 70_000.0), SET_BAD_VALUE);
+        assert_eq!(set_prop(world, player, 36, 1.0e9), SET_BAD_VALUE);
+        assert_eq!(set_prop(world, player, 999, 1.0), SET_BAD_PROP);
+        assert_eq!(set_prop(world, Entity(999_999), 0, 1.0), SET_NO_ENTITY);
+        assert_eq!(get_prop(world, Entity(999_999), 0), None);
+        assert_eq!(get_prop(world, player, 999), None);
+        assert_eq!(
+            get_prop(world, player, 0),
+            Some(x + 1.0),
+            "failed writes changed nothing"
+        );
+    }
+
+    #[test]
+    fn requests_are_validated() {
+        let mut e = coin_run();
+        for (req, code) in [
+            ("not json", E_BAD_REQUEST),
+            ("{}", E_BAD_REQUEST),
+            ("{\"op\":7}", E_BAD_REQUEST),
+            ("{\"op\":\"nope\"}", E_UNKNOWN_OP),
+            ("{\"op\":\"find\"}", E_BAD_REQUEST),
+            ("{\"op\":\"info\",\"id\":0}", E_BAD_REQUEST),
+            ("{\"op\":\"info\",\"id\":-1}", E_BAD_REQUEST),
+            ("{\"op\":\"info\",\"id\":1.5}", E_BAD_REQUEST),
+            ("{\"op\":\"info\",\"id\":\"1\"}", E_BAD_REQUEST),
+            ("{\"op\":\"info\",\"id\":4294967296}", E_BAD_REQUEST),
+            ("{\"op\":\"despawn\",\"id\":999999}", E_NOT_FOUND),
+            ("{\"op\":\"spawn\",\"prefab\":\"none\"}", E_NOT_FOUND),
+            ("{\"op\":\"scene\",\"id\":\"none\"}", E_NOT_FOUND),
+            ("{\"op\":\"events\",\"from\":-1}", E_BAD_VALUE),
+            (
+                "{\"op\":\"varSet\",\"key\":\"tick\",\"value\":1}",
+                E_BAD_VALUE,
+            ),
+            (
+                "{\"op\":\"varSet\",\"key\":\"a\",\"value\":null}",
+                E_BAD_REQUEST,
+            ),
+            (
+                "{\"op\":\"varSet\",\"key\":\"a\",\"value\":[\"x\"]}",
+                E_BAD_REQUEST,
+            ),
+            (
+                "{\"op\":\"raycast\",\"dim\":2,\"origin\":[0,0],\"direction\":[1,0],\"max\":0}",
+                E_BAD_VALUE,
+            ),
+            (
+                "{\"op\":\"raycast\",\"dim\":4,\"origin\":[0,0],\"direction\":[1,0],\"max\":1}",
+                E_BAD_VALUE,
+            ),
+            (
+                "{\"op\":\"raycast\",\"dim\":2,\"origin\":[0],\"direction\":[1,0],\"max\":1}",
+                E_BAD_REQUEST,
+            ),
+        ] {
+            let (ok, reply) = call(&mut e, req);
+            assert!(!ok, "{req} -> {reply}");
+            assert!(
+                reply.starts_with(&format!("{{\"e\":{code},")),
+                "{req} -> {reply}"
+            );
+        }
+        let big = alloc::vec![b' '; MAX_REQUEST_BYTES + 1];
+        let mut out = String::new();
+        assert!(!e.script_call(&big, &mut out));
+        assert!(out.contains("16 KiB"));
+    }
+
+    #[test]
+    fn finds_reads_and_changes_the_world() {
+        let mut e = coin_run();
+        let (ok, r) = call(&mut e, "{\"op\":\"find\",\"name\":\"Player\"}");
+        assert!(ok, "{r}");
+        assert!(r.starts_with("{\"id\":") && !r.contains("\"id\":0"));
+        let (_, r) = call(&mut e, "{\"op\":\"withTag\",\"tag\":\"coin\"}");
+        assert!(r.starts_with("{\"ids\":[") && r.contains(','), "{r}");
+        let (_, r) = call(&mut e, "{\"op\":\"withTag\",\"tag\":\"no-such-tag\"}");
+        assert_eq!(r, "{\"ids\":[]}");
+        let (_, r) = call(&mut e, "{\"op\":\"project\"}");
+        assert!(
+            r.contains("\"id\":\"coin-run\"") && r.contains("\"buttons\":[\"jump\""),
+            "{r}"
+        );
+        let (_, r) = call(&mut e, "{\"op\":\"props\"}");
+        assert!(r.contains("[\"sprite.flipX\",\"b\",1]"), "{r}");
+        let (_, r) = call(
+            &mut e,
+            "{\"op\":\"varSet\",\"key\":\"score\",\"value\":[1,2]}",
+        );
+        assert_eq!(r, "{}");
+        let (_, r) = call(&mut e, "{\"op\":\"vars\"}");
+        assert_eq!(r, "{\"vars\":{\"score\":[1,2]}}");
+        assert!(e.status_json().contains("\"score\":[1,2]"));
+        let before = e.state_hash();
+        let world_before = e.world_hash();
+        call(
+            &mut e,
+            "{\"op\":\"varSet\",\"key\":\"score\",\"value\":[1,3]}",
+        );
+        assert_ne!(
+            e.state_hash(),
+            before,
+            "variables are part of the state hash"
+        );
+        assert_eq!(e.world_hash(), world_before, "but not of the world hash");
+        let (_, r) = call(&mut e, "{\"op\":\"varDelete\",\"key\":\"score\"}");
+        assert_eq!(r, "{\"v\":true}");
+    }
+
+    #[test]
+    fn steps_in_two_halves_like_one_step() {
+        let mut a = coin_run();
+        let mut b = coin_run();
+        for i in 0..90 {
+            let input = RawInput {
+                buttons: u32::from(i % 40 == 5),
+                move_axis: [if i < 70 { 127 } else { 0 }, 0],
+                look_axis: [0, 0],
+            };
+            a.step(input);
+            b.step_begin(input);
+            assert!(!b.step_end());
+            assert_eq!(a.world_hash(), b.world_hash(), "step {i}");
+        }
+    }
+
+    #[test]
+    fn math_matches_the_engine_and_draws_from_the_world_generator() {
+        let mut e = coin_run();
+        let (_, w, _) = e.parts_mut();
+        assert_eq!(
+            script_math(w, MATH_SIN, 1.0, 0.0),
+            f64::from(math::sin(1.0))
+        );
+        assert_eq!(
+            script_math(w, MATH_ATAN2, 1.0, 2.0),
+            f64::from(math::atan2(1.0, 2.0))
+        );
+        assert_eq!(
+            script_math(w, MATH_SQRT, 2.0, 0.0),
+            f64::from(math::sqrt(2.0))
+        );
+        assert!(script_math(w, 99, 0.0, 0.0).is_nan());
+        let before = w.rng.state();
+        let r = script_math(w, RNG_FLOAT, 0.0, 0.0);
+        assert!((0.0..1.0).contains(&r));
+        assert_ne!(
+            w.rng.state(),
+            before,
+            "the draw advanced the world generator"
+        );
+        for _ in 0..200 {
+            assert!(script_math(w, RNG_BELOW, 6.0, 0.0) < 6.0);
+        }
+        assert_eq!(script_math(w, RNG_BELOW, -3.0, 0.0), 0.0);
+        assert_eq!(script_math(w, RNG_BELOW, f64::NAN, 0.0), 0.0);
+    }
+}

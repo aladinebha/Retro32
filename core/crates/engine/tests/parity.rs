@@ -89,6 +89,38 @@ const EXPECTED: &[(&str, &str)] = &[
         "event-after-clip-end.json",
         "/events/1/time: event time must be within the clip duration",
     ),
+    (
+        "script-bad-source.json",
+        "/assets/0/source: must be a script path such as",
+    ),
+    (
+        "script-wrong-asset-kind.json",
+        "asset \"hero\" is not a script",
+    ),
+    (
+        "script-props-proto.json",
+        "cannot be __proto__, constructor or prototype",
+    ),
+    (
+        "script-props-nested.json",
+        "/Script/props/a: must be a number, boolean, string or flat array",
+    ),
+    (
+        "script-props-too-large.json",
+        "/Script/props: at most 2048 bytes of JSON",
+    ),
+    (
+        "prefab-camera-follow.json",
+        "a prefab's camera cannot follow an entity",
+    ),
+    (
+        "prefab-duplicate-id.json",
+        "/prefabs/1/id: prefab id \"p\" is duplicated",
+    ),
+    (
+        "prefab-sprite-without-transform.json",
+        "prefab \"p\": entity 1: SpriteRenderer needs Transform2D",
+    ),
 ];
 
 fn json_files(dir: &Path) -> Vec<PathBuf> {
