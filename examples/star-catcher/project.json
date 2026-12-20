@@ -1,0 +1,467 @@
+{
+  "schemaVersion": 1,
+  "engineVersion": "0.1.0",
+  "id": "star-catcher",
+  "name": "Star Catcher",
+  "kind": "2d",
+  "settings": {
+    "simulation": {
+      "fixedStepHz": 60,
+      "seed": 1
+    },
+    "render2d": {
+      "virtualWidth": 320,
+      "virtualHeight": 224,
+      "displayAspect": [4, 3],
+      "pixelSnap": true,
+      "scaling": "integer"
+    },
+    "input": {
+      "actions": {
+        "move": {
+          "keys": ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"],
+          "gamepad": ["LeftStick", "DPad"]
+        },
+        "jump": {
+          "keys": ["Space"],
+          "gamepad": ["A"]
+        },
+        "attack": {
+          "keys": ["KeyX"],
+          "gamepad": ["X"]
+        },
+        "pause": {
+          "keys": ["Escape"],
+          "gamepad": ["Start"]
+        }
+      }
+    },
+    "assetDefaults": {
+      "textureFilter": "nearest",
+      "maxTextureSize": 1024,
+      "spritePivot": "bottom-center",
+      "spriteGridCell": [32, 32]
+    }
+  },
+  "assets": [
+    {
+      "id": "catcher-script",
+      "kind": "script",
+      "source": "scripts/catcher.ts"
+    },
+    {
+      "id": "faller-script",
+      "kind": "script",
+      "source": "scripts/faller.ts"
+    },
+    {
+      "id": "director-script",
+      "kind": "script",
+      "source": "scripts/director.ts"
+    },
+    {
+      "id": "hero",
+      "kind": "atlas",
+      "source": "builtin:hero",
+      "grid": {
+        "cell": [32, 32],
+        "columns": 4,
+        "frames": 4
+      }
+    },
+    {
+      "id": "coin",
+      "kind": "atlas",
+      "source": "builtin:coin",
+      "grid": {
+        "cell": [16, 16],
+        "columns": 4,
+        "frames": 4
+      }
+    },
+    {
+      "id": "font",
+      "kind": "atlas",
+      "source": "builtin:font",
+      "grid": {
+        "cell": [8, 8],
+        "columns": 16,
+        "frames": 41
+      }
+    },
+    {
+      "id": "banner",
+      "kind": "atlas",
+      "source": "builtin:banner",
+      "grid": {
+        "cell": [96, 16],
+        "columns": 1,
+        "frames": 4
+      }
+    },
+    {
+      "id": "level",
+      "kind": "atlas",
+      "source": "builtin:level",
+      "grid": {
+        "cell": [32, 32],
+        "columns": 5,
+        "frames": 5
+      }
+    }
+  ],
+  "prefabs": [
+    {
+      "id": "star",
+      "name": "Star",
+      "components": {
+        "Transform2D": {},
+        "SpriteRenderer": {
+          "atlas": "coin",
+          "frame": 0,
+          "layer": 3,
+          "pivot": [8, 8]
+        },
+        "SpriteAnimator": {
+          "clip": "spin",
+          "clips": {
+            "spin": {
+              "frames": [0, 1, 2, 3, 2, 1],
+              "fps": 8
+            }
+          }
+        },
+        "Collider2D": {
+          "shape": "circle",
+          "radius": 6,
+          "trigger": true
+        },
+        "Tags": ["star"],
+        "Script": {
+          "script": "faller-script",
+          "props": {
+            "speed": 70
+          }
+        }
+      }
+    }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "name": "Main",
+      "environment": {
+        "clearColor": "#16213e"
+      },
+      "entities": [
+        {
+          "id": 1,
+          "name": "Camera",
+          "components": {
+            "Transform2D": {
+              "position": [160, 112]
+            },
+            "Camera2D": {},
+            "Tags": ["camera"]
+          }
+        },
+        {
+          "id": 2,
+          "name": "Player",
+          "components": {
+            "Transform2D": {
+              "position": [160, 192]
+            },
+            "SpriteRenderer": {
+              "atlas": "hero",
+              "frame": 0,
+              "layer": 3
+            },
+            "SpriteAnimator": {
+              "clip": "idle",
+              "clips": {
+                "idle": {
+                  "frames": [0],
+                  "fps": 1
+                },
+                "walk": {
+                  "frames": [0, 1, 2, 3],
+                  "fps": 10
+                }
+              }
+            },
+            "Collider2D": {
+              "shape": "rect",
+              "size": [20, 28],
+              "offset": [0, -14]
+            },
+            "Script": {
+              "script": "catcher-script",
+              "props": {
+                "speed": 140
+              }
+            }
+          }
+        },
+        {
+          "id": 3,
+          "name": "Director",
+          "components": {
+            "Transform2D": {
+              "position": [0, 0]
+            },
+            "Script": {
+              "script": "director-script",
+              "props": {
+                "interval": 45
+              }
+            }
+          }
+        },
+        {
+          "id": 4,
+          "name": "HUD caught",
+          "components": {
+            "Transform2D": {
+              "position": [8, 8],
+              "scale": [2, 2]
+            },
+            "SpriteRenderer": {
+              "atlas": "font",
+              "frame": 0,
+              "space": "screen",
+              "layer": 10,
+              "pivot": [0, 0]
+            }
+          }
+        },
+        {
+          "id": 5,
+          "name": "HUD slash",
+          "components": {
+            "Transform2D": {
+              "position": [24, 8],
+              "scale": [2, 2]
+            },
+            "SpriteRenderer": {
+              "atlas": "font",
+              "frame": 10,
+              "space": "screen",
+              "layer": 10,
+              "pivot": [0, 0]
+            }
+          }
+        },
+        {
+          "id": 6,
+          "name": "HUD goal",
+          "components": {
+            "Transform2D": {
+              "position": [40, 8],
+              "scale": [2, 2]
+            },
+            "SpriteRenderer": {
+              "atlas": "font",
+              "frame": 5,
+              "space": "screen",
+              "layer": 10,
+              "pivot": [0, 0]
+            }
+          }
+        },
+        {
+          "id": 7,
+          "name": "HUD x",
+          "components": {
+            "Transform2D": {
+              "position": [264, 8],
+              "scale": [2, 2]
+            },
+            "SpriteRenderer": {
+              "atlas": "font",
+              "frame": 38,
+              "space": "screen",
+              "layer": 10,
+              "pivot": [0, 0]
+            }
+          }
+        },
+        {
+          "id": 8,
+          "name": "HUD misses",
+          "components": {
+            "Transform2D": {
+              "position": [280, 8],
+              "scale": [2, 2]
+            },
+            "SpriteRenderer": {
+              "atlas": "font",
+              "frame": 0,
+              "space": "screen",
+              "layer": 10,
+              "pivot": [0, 0]
+            }
+          }
+        },
+        {
+          "id": 9,
+          "name": "Clear banner",
+          "components": {
+            "Transform2D": {
+              "position": [112, 96]
+            },
+            "SpriteRenderer": {
+              "atlas": "banner",
+              "frame": 0,
+              "space": "screen",
+              "layer": 10,
+              "pivot": [0, 0],
+              "visible": false
+            }
+          }
+        },
+        {
+          "id": 10,
+          "name": "Ground 1",
+          "components": {
+            "Transform2D": {
+              "position": [16, 224]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 11,
+          "name": "Ground 2",
+          "components": {
+            "Transform2D": {
+              "position": [48, 224]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 12,
+          "name": "Ground 3",
+          "components": {
+            "Transform2D": {
+              "position": [80, 224]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 13,
+          "name": "Ground 4",
+          "components": {
+            "Transform2D": {
+              "position": [112, 224]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 14,
+          "name": "Ground 5",
+          "components": {
+            "Transform2D": {
+              "position": [144, 224]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 15,
+          "name": "Ground 6",
+          "components": {
+            "Transform2D": {
+              "position": [176, 224]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 16,
+          "name": "Ground 7",
+          "components": {
+            "Transform2D": {
+              "position": [208, 224]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 17,
+          "name": "Ground 8",
+          "components": {
+            "Transform2D": {
+              "position": [240, 224]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 18,
+          "name": "Ground 9",
+          "components": {
+            "Transform2D": {
+              "position": [272, 224]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 19,
+          "name": "Ground 10",
+          "components": {
+            "Transform2D": {
+              "position": [304, 224]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0,
+              "layer": 1
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "entryScene": "main"
+}

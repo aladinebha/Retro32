@@ -1,0 +1,46 @@
+{
+  "description": "After the clock ran out, Enter starts a fresh game: the clock is full again, all five crystals are back and the game is not lost.",
+  "steps": [
+    {
+      "name": "let the time run out",
+      "ticks": 1600,
+      "until": [
+        {
+          "var": "lost",
+          "equals": true
+        }
+      ],
+      "assert": [
+        {
+          "var": "lost",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "name": "press Enter",
+      "ticks": 3,
+      "buttons": ["confirm"],
+      "assert": [
+        {
+          "var": "lost",
+          "equals": false
+        },
+        {
+          "var": "stepsLeft",
+          "gte": 1490
+        },
+        {
+          "var": "collected",
+          "equals": 0
+        },
+        {
+          "count": {
+            "tag": "crystal"
+          },
+          "equals": 5
+        }
+      ]
+    }
+  ]
+}

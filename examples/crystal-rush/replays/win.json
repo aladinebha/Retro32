@@ -1,0 +1,207 @@
+{
+  "description": "The agent collects the five crystals, crossing the sentinel's row once, and wins with the clock still running.",
+  "simulation": {
+    "fixedStepHz": 60,
+    "seed": 1
+  },
+  "inputs": [
+    {
+      "steps": 48,
+      "move": [-112, 60]
+    },
+    {
+      "steps": 6,
+      "move": [-112, 61]
+    },
+    {
+      "steps": 6,
+      "move": [-112, 60]
+    },
+    {
+      "steps": 12,
+      "move": [-112, 61]
+    },
+    {
+      "steps": 3,
+      "move": [-112, 60]
+    },
+    {
+      "steps": 3,
+      "move": [-112, 61]
+    },
+    {
+      "steps": 3,
+      "move": [44, 119]
+    },
+    {
+      "steps": 3,
+      "move": [62, 111]
+    },
+    {
+      "steps": 3,
+      "move": [76, 102]
+    },
+    {
+      "steps": 3,
+      "move": [85, 94]
+    },
+    {
+      "steps": 3,
+      "move": [90, 89]
+    },
+    {
+      "steps": 3,
+      "move": [71, 69]
+    },
+    {
+      "steps": 6,
+      "move": [127, 3]
+    },
+    {
+      "steps": 72,
+      "move": [127, 2]
+    },
+    {
+      "steps": 6,
+      "move": [127, 1]
+    },
+    {
+      "steps": 6,
+      "move": [127, 2]
+    },
+    {
+      "steps": 6,
+      "move": [127, 1]
+    },
+    {
+      "steps": 6,
+      "move": [127, 2]
+    },
+    {
+      "steps": 6,
+      "move": [127, 1]
+    },
+    {
+      "steps": 3,
+      "move": [127, 2]
+    },
+    {
+      "steps": 3,
+      "move": [127, 1]
+    },
+    {
+      "steps": 3,
+      "move": [127, 2]
+    },
+    {
+      "steps": 3,
+      "move": [104, 1]
+    },
+    {
+      "steps": 3,
+      "move": [67, 1]
+    },
+    {
+      "steps": 6,
+      "move": [96, -83]
+    },
+    {
+      "steps": 6,
+      "move": [90, -89]
+    },
+    {
+      "steps": 6,
+      "move": [4, 127]
+    },
+    {
+      "steps": 6,
+      "move": [-2, 127]
+    },
+    {
+      "steps": 6,
+      "move": [-5, 127]
+    },
+    {
+      "steps": 48,
+      "move": [-6, 127]
+    },
+    {
+      "steps": 3,
+      "move": [-5, 127]
+    },
+    {
+      "steps": 3,
+      "move": [-4, 94]
+    },
+    {
+      "steps": 18,
+      "move": [-29, 124]
+    },
+    {
+      "steps": 6,
+      "move": [-30, 124]
+    },
+    {
+      "steps": 3,
+      "move": [-29, 124]
+    },
+    {
+      "steps": 6,
+      "move": [-115, 54]
+    },
+    {
+      "steps": 57,
+      "move": [-117, 50]
+    },
+    {
+      "steps": 6,
+      "move": [-119, -44]
+    },
+    {
+      "steps": 36,
+      "move": [-118, -48]
+    },
+    {
+      "steps": 6,
+      "move": [-118, -47]
+    },
+    {
+      "steps": 12,
+      "move": [-118, -48]
+    }
+  ],
+  "hashes": [
+    {
+      "step": 60,
+      "hash": "cc798134f1d20d31"
+    },
+    {
+      "step": 120,
+      "hash": "a5c66bc185f756af"
+    },
+    {
+      "step": 180,
+      "hash": "c9c09d07dc6697f6"
+    },
+    {
+      "step": 240,
+      "hash": "1c82ae7efbb59664"
+    },
+    {
+      "step": 300,
+      "hash": "a0821caf7a8eac65"
+    },
+    {
+      "step": 360,
+      "hash": "fbfc84d631cd21cd"
+    },
+    {
+      "step": 420,
+      "hash": "20d8fc5a323abe47"
+    },
+    {
+      "step": 453,
+      "hash": "76b23b38ab906186"
+    }
+  ]
+}

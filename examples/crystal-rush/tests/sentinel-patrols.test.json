@@ -1,0 +1,64 @@
+{
+  "description": "The sentinel walks 7 metres to the east, back to the middle and 7 metres to the west, one round trip every 300 steps.",
+  "steps": [
+    {
+      "name": "a quarter of the way: east end",
+      "ticks": 75,
+      "assert": [
+        {
+          "entity": {
+            "name": "Sentinel"
+          },
+          "component": "Transform3D",
+          "path": "/position/0",
+          "approx": 7,
+          "tolerance": 0.05
+        }
+      ]
+    },
+    {
+      "name": "half way: back in the middle",
+      "ticks": 75,
+      "assert": [
+        {
+          "entity": {
+            "name": "Sentinel"
+          },
+          "component": "Transform3D",
+          "path": "/position/0",
+          "approx": 0,
+          "tolerance": 0.3
+        }
+      ]
+    },
+    {
+      "name": "three quarters: west end",
+      "ticks": 75,
+      "assert": [
+        {
+          "entity": {
+            "name": "Sentinel"
+          },
+          "component": "Transform3D",
+          "path": "/position/0",
+          "approx": -7,
+          "tolerance": 0.05
+        }
+      ]
+    },
+    {
+      "name": "the sentinel stays on its row",
+      "assert": [
+        {
+          "entity": {
+            "name": "Sentinel"
+          },
+          "component": "Transform3D",
+          "path": "/position/2",
+          "approx": 0.5,
+          "tolerance": 0.001
+        }
+      ]
+    }
+  ]
+}

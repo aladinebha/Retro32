@@ -1,0 +1,33 @@
+{
+  "description": "A player who does nothing lets three stars reach the ground and loses.",
+  "steps": [
+    {
+      "name": "wait for the third miss",
+      "ticks": 900,
+      "until": [
+        {
+          "var": "lost",
+          "equals": true
+        }
+      ],
+      "assert": [
+        {
+          "var": "lost",
+          "equals": true
+        },
+        {
+          "var": "misses",
+          "equals": 3
+        },
+        {
+          "var": "won",
+          "equals": false
+        },
+        {
+          "var": "caught",
+          "equals": 0
+        }
+      ]
+    }
+  ]
+}

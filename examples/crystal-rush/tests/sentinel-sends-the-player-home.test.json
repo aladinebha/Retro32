@@ -1,0 +1,57 @@
+{
+  "description": "Walking into the sentinel sends the player back to the start and takes two seconds off the clock.",
+  "steps": [
+    {
+      "name": "wait until the sentinel is near the middle",
+      "ticks": 80
+    },
+    {
+      "name": "walk north across its row",
+      "ticks": 300,
+      "move": [0, 127],
+      "until": [
+        {
+          "var": "hits",
+          "gte": 1
+        }
+      ],
+      "every": 1,
+      "assert": [
+        {
+          "var": "hits",
+          "equals": 1
+        },
+        {
+          "var": "collected",
+          "equals": 0
+        },
+        {
+          "var": "lost",
+          "equals": false
+        },
+        {
+          "entity": {
+            "name": "Player"
+          },
+          "component": "Transform3D",
+          "path": "/position/2",
+          "approx": 7,
+          "tolerance": 0.5
+        },
+        {
+          "entity": {
+            "name": "Player"
+          },
+          "component": "Transform3D",
+          "path": "/position/0",
+          "approx": 0,
+          "tolerance": 0.2
+        },
+        {
+          "var": "stepsLeft",
+          "lt": 1380
+        }
+      ]
+    }
+  ]
+}

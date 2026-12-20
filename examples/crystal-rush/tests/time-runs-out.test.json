@@ -1,0 +1,44 @@
+{
+  "description": "A player who does nothing runs out of the 25 seconds and loses; no crystal is collected.",
+  "steps": [
+    {
+      "name": "wait for the end",
+      "ticks": 1600,
+      "until": [
+        {
+          "var": "lost",
+          "equals": true
+        }
+      ],
+      "every": 10,
+      "assert": [
+        {
+          "var": "lost",
+          "equals": true
+        },
+        {
+          "var": "stepsLeft",
+          "equals": 0
+        },
+        {
+          "var": "collected",
+          "equals": 0
+        },
+        {
+          "var": "hits",
+          "equals": 0
+        },
+        {
+          "var": "won",
+          "equals": false
+        },
+        {
+          "count": {
+            "tag": "crystal"
+          },
+          "equals": 5
+        }
+      ]
+    }
+  ]
+}

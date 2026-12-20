@@ -1,0 +1,78 @@
+{
+  "description": "The recorded playthrough catches five stars before three get past, and the game says it is won.",
+  "steps": [
+    {
+      "name": "play the recorded run",
+      "sequence": [
+        {
+          "ticks": 6
+        },
+        {
+          "ticks": 30,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 6,
+          "move": [-40, 0]
+        },
+        {
+          "ticks": 6,
+          "move": [-5, 0]
+        },
+        {
+          "ticks": 102
+        },
+        {
+          "ticks": 78,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 6,
+          "move": [56, 0]
+        },
+        {
+          "ticks": 6,
+          "move": [6, 0]
+        },
+        {
+          "ticks": 36,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 6,
+          "move": [-63, 0]
+        },
+        {
+          "ticks": 60,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 84,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 6,
+          "move": [121, 0]
+        }
+      ],
+      "assert": [
+        {
+          "var": "won",
+          "equals": true
+        },
+        {
+          "var": "caught",
+          "gte": 5
+        },
+        {
+          "var": "lost",
+          "equals": false
+        },
+        {
+          "status": "won",
+          "equals": true
+        }
+      ]
+    }
+  ]
+}

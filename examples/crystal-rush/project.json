@@ -1,0 +1,836 @@
+{
+  "schemaVersion": 1,
+  "engineVersion": "0.1.0",
+  "id": "crystal-rush",
+  "name": "Crystal Rush",
+  "kind": "3d",
+  "settings": {
+    "simulation": {
+      "fixedStepHz": 60,
+      "seed": 1
+    },
+    "render3d": "authentic-3d-retro",
+    "input": {
+      "actions": {
+        "move": {
+          "keys": ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"],
+          "gamepad": ["LeftStick", "DPad"]
+        },
+        "jump": {
+          "keys": ["Space"],
+          "gamepad": ["A"]
+        },
+        "attack": {
+          "keys": ["KeyX"],
+          "gamepad": ["X"]
+        },
+        "pause": {
+          "keys": ["Escape"],
+          "gamepad": ["Start"]
+        },
+        "confirm": {
+          "keys": ["Enter"]
+        }
+      }
+    }
+  },
+  "assets": [
+    {
+      "id": "runner",
+      "kind": "script",
+      "source": "scripts/runner.ts"
+    },
+    {
+      "id": "sentinel",
+      "kind": "script",
+      "source": "scripts/sentinel.ts"
+    },
+    {
+      "id": "director",
+      "kind": "script",
+      "source": "scripts/director.ts"
+    },
+    {
+      "id": "cube",
+      "kind": "mesh",
+      "source": "builtin:cube"
+    },
+    {
+      "id": "plane",
+      "kind": "mesh",
+      "source": "builtin:plane"
+    },
+    {
+      "id": "gem",
+      "kind": "mesh",
+      "source": "builtin:gem"
+    },
+    {
+      "id": "crate",
+      "kind": "texture",
+      "source": "builtin:crate"
+    },
+    {
+      "id": "checker",
+      "kind": "texture",
+      "source": "builtin:checker",
+      "repeat": true
+    },
+    {
+      "id": "font",
+      "kind": "atlas",
+      "source": "builtin:font",
+      "grid": {
+        "cell": [8, 8],
+        "columns": 16,
+        "frames": 41
+      }
+    },
+    {
+      "id": "banner",
+      "kind": "atlas",
+      "source": "builtin:banner",
+      "grid": {
+        "cell": [96, 16],
+        "columns": 1,
+        "frames": 4
+      }
+    }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "name": "Main",
+      "environment": {
+        "clearColor": "#1d2b4f",
+        "fogColor": "#1d2b4f",
+        "fogNear": 14,
+        "fogFar": 34
+      },
+      "entities": [
+        {
+          "id": 1,
+          "name": "Camera",
+          "components": {
+            "Transform3D": {
+              "position": [0, 8, 16],
+              "rotation": [0, 0, 0, 1]
+            },
+            "Camera3D": {
+              "follow": 3,
+              "offset": [0, 7, 9],
+              "lookOffset": [0, 0.5, 0],
+              "fovY": 58,
+              "near": 0.1,
+              "far": 60
+            },
+            "Tags": ["camera"]
+          }
+        },
+        {
+          "id": 2,
+          "name": "Sun",
+          "components": {
+            "Light": {
+              "direction": [-0.5, -1, -0.35],
+              "color": "#fff1d6",
+              "ambient": "#5a5f80"
+            },
+            "Tags": ["light"]
+          }
+        },
+        {
+          "id": 3,
+          "name": "Player",
+          "components": {
+            "Transform3D": {
+              "position": [0, 0, 7]
+            },
+            "Collider3D": {
+              "shape": "box",
+              "size": [0.7, 1.3, 0.7],
+              "offset": [0, 0.65, 0]
+            },
+            "CharacterController3D": {
+              "speed": 5.5,
+              "acceleration": 40,
+              "jumpSpeed": 8,
+              "gravity": 20,
+              "maxFallSpeed": 25,
+              "turnSpeed": 14,
+              "coyoteTime": 0.1
+            },
+            "Tags": ["player"],
+            "Script": {
+              "script": "runner"
+            }
+          }
+        },
+        {
+          "id": 4,
+          "name": "Player body",
+          "parent": 3,
+          "components": {
+            "Transform3D": {
+              "position": [0, 0.45, 0],
+              "scale": [0.6, 0.8, 0.6]
+            },
+            "MeshRenderer": {
+              "mesh": "cube",
+              "tint": "#2f8fff"
+            }
+          }
+        },
+        {
+          "id": 5,
+          "name": "Player head",
+          "parent": 3,
+          "components": {
+            "Transform3D": {
+              "position": [0, 1.05, 0],
+              "scale": [0.45, 0.45, 0.45]
+            },
+            "MeshRenderer": {
+              "mesh": "cube",
+              "tint": "#ffd9b0"
+            }
+          }
+        },
+        {
+          "id": 6,
+          "name": "Player visor",
+          "parent": 5,
+          "components": {
+            "Transform3D": {
+              "position": [0, 0.05, -0.5],
+              "scale": [0.8, 0.25, 0.1]
+            },
+            "MeshRenderer": {
+              "mesh": "cube",
+              "tint": "#232a66"
+            }
+          }
+        },
+        {
+          "id": 7,
+          "name": "Floor",
+          "components": {
+            "Transform3D": {
+              "scale": [18, 1, 18]
+            },
+            "MeshRenderer": {
+              "mesh": "plane",
+              "texture": "checker"
+            },
+            "Collider3D": {
+              "shape": "box",
+              "size": [18, 1, 18],
+              "offset": [0, -0.5, 0]
+            }
+          }
+        },
+        {
+          "id": 8,
+          "name": "Wall north",
+          "components": {
+            "Transform3D": {
+              "position": [0, 0.4, -9.25],
+              "scale": [18.5, 0.8, 0.5]
+            },
+            "MeshRenderer": {
+              "mesh": "cube",
+              "tint": "#8a7f6a"
+            },
+            "Collider3D": {
+              "shape": "box",
+              "size": [18.5, 0.8, 0.5]
+            }
+          }
+        },
+        {
+          "id": 9,
+          "name": "Wall south",
+          "components": {
+            "Transform3D": {
+              "position": [0, 0.4, 9.25],
+              "scale": [18.5, 0.8, 0.5]
+            },
+            "MeshRenderer": {
+              "mesh": "cube",
+              "tint": "#8a7f6a"
+            },
+            "Collider3D": {
+              "shape": "box",
+              "size": [18.5, 0.8, 0.5]
+            }
+          }
+        },
+        {
+          "id": 10,
+          "name": "Wall west",
+          "components": {
+            "Transform3D": {
+              "position": [-9.25, 0.4, 0],
+              "scale": [0.5, 0.8, 18]
+            },
+            "MeshRenderer": {
+              "mesh": "cube",
+              "tint": "#8a7f6a"
+            },
+            "Collider3D": {
+              "shape": "box",
+              "size": [0.5, 0.8, 18]
+            }
+          }
+        },
+        {
+          "id": 11,
+          "name": "Wall east",
+          "components": {
+            "Transform3D": {
+              "position": [9.25, 0.4, 0],
+              "scale": [0.5, 0.8, 18]
+            },
+            "MeshRenderer": {
+              "mesh": "cube",
+              "tint": "#8a7f6a"
+            },
+            "Collider3D": {
+              "shape": "box",
+              "size": [0.5, 0.8, 18]
+            }
+          }
+        },
+        {
+          "id": 12,
+          "name": "Crate 1",
+          "components": {
+            "Transform3D": {
+              "position": [-3, 0.5, 4]
+            },
+            "MeshRenderer": {
+              "mesh": "cube",
+              "texture": "crate"
+            },
+            "Collider3D": {
+              "shape": "box",
+              "size": [1, 1, 1]
+            }
+          }
+        },
+        {
+          "id": 13,
+          "name": "Crate 2",
+          "components": {
+            "Transform3D": {
+              "position": [3, 0.5, 4.5]
+            },
+            "MeshRenderer": {
+              "mesh": "cube",
+              "texture": "crate"
+            },
+            "Collider3D": {
+              "shape": "box",
+              "size": [1, 1, 1]
+            }
+          }
+        },
+        {
+          "id": 14,
+          "name": "Crate 3",
+          "components": {
+            "Transform3D": {
+              "position": [-3.5, 0.5, -2.5]
+            },
+            "MeshRenderer": {
+              "mesh": "cube",
+              "texture": "crate"
+            },
+            "Collider3D": {
+              "shape": "box",
+              "size": [1, 1, 1]
+            }
+          }
+        },
+        {
+          "id": 15,
+          "name": "Crate 4",
+          "components": {
+            "Transform3D": {
+              "position": [3.5, 0.5, -3]
+            },
+            "MeshRenderer": {
+              "mesh": "cube",
+              "texture": "crate"
+            },
+            "Collider3D": {
+              "shape": "box",
+              "size": [1, 1, 1]
+            }
+          }
+        },
+        {
+          "id": 16,
+          "name": "Pillar",
+          "components": {
+            "Transform3D": {
+              "position": [0, 1.5, -3.5],
+              "scale": [0.8, 3, 0.8]
+            },
+            "MeshRenderer": {
+              "mesh": "cube",
+              "tint": "#b0a890"
+            },
+            "Collider3D": {
+              "shape": "box",
+              "size": [0.8, 3, 0.8]
+            }
+          }
+        },
+        {
+          "id": 17,
+          "name": "Crystal 1",
+          "components": {
+            "Transform3D": {
+              "position": [-6.5, 0.9, 3.5],
+              "scale": [0.6, 0.6, 0.6]
+            },
+            "MeshRenderer": {
+              "mesh": "gem",
+              "tint": "#ff4060"
+            },
+            "AnimationPlayer": {
+              "clip": "spin",
+              "startTime": "random",
+              "clips": {
+                "spin": {
+                  "duration": 2,
+                  "tracks": [
+                    {
+                      "property": "yaw",
+                      "keys": [[0, 0], [2, 6.2831853]]
+                    },
+                    {
+                      "property": "position.y",
+                      "keys": [[0, 0], [1, 0.15], [2, 0]]
+                    }
+                  ]
+                }
+              }
+            },
+            "Collider3D": {
+              "shape": "sphere",
+              "radius": 0.7,
+              "trigger": true
+            },
+            "Tags": ["crystal"]
+          }
+        },
+        {
+          "id": 18,
+          "name": "Crystal 2",
+          "components": {
+            "Transform3D": {
+              "position": [6.5, 0.9, 3.5],
+              "scale": [0.6, 0.6, 0.6]
+            },
+            "MeshRenderer": {
+              "mesh": "gem",
+              "tint": "#40a0ff"
+            },
+            "AnimationPlayer": {
+              "clip": "spin",
+              "startTime": "random",
+              "clips": {
+                "spin": {
+                  "duration": 2,
+                  "tracks": [
+                    {
+                      "property": "yaw",
+                      "keys": [[0, 0], [2, 6.2831853]]
+                    },
+                    {
+                      "property": "position.y",
+                      "keys": [[0, 0], [1, 0.15], [2, 0]]
+                    }
+                  ]
+                }
+              }
+            },
+            "Collider3D": {
+              "shape": "sphere",
+              "radius": 0.7,
+              "trigger": true
+            },
+            "Tags": ["crystal"]
+          }
+        },
+        {
+          "id": 19,
+          "name": "Crystal 3",
+          "components": {
+            "Transform3D": {
+              "position": [-5.5, 0.9, -5],
+              "scale": [0.6, 0.6, 0.6]
+            },
+            "MeshRenderer": {
+              "mesh": "gem",
+              "tint": "#50e070"
+            },
+            "AnimationPlayer": {
+              "clip": "spin",
+              "startTime": "random",
+              "clips": {
+                "spin": {
+                  "duration": 2,
+                  "tracks": [
+                    {
+                      "property": "yaw",
+                      "keys": [[0, 0], [2, 6.2831853]]
+                    },
+                    {
+                      "property": "position.y",
+                      "keys": [[0, 0], [1, 0.15], [2, 0]]
+                    }
+                  ]
+                }
+              }
+            },
+            "Collider3D": {
+              "shape": "sphere",
+              "radius": 0.7,
+              "trigger": true
+            },
+            "Tags": ["crystal"]
+          }
+        },
+        {
+          "id": 20,
+          "name": "Crystal 4",
+          "components": {
+            "Transform3D": {
+              "position": [5.5, 0.9, -5.5],
+              "scale": [0.6, 0.6, 0.6]
+            },
+            "MeshRenderer": {
+              "mesh": "gem",
+              "tint": "#ffd040"
+            },
+            "AnimationPlayer": {
+              "clip": "spin",
+              "startTime": "random",
+              "clips": {
+                "spin": {
+                  "duration": 2,
+                  "tracks": [
+                    {
+                      "property": "yaw",
+                      "keys": [[0, 0], [2, 6.2831853]]
+                    },
+                    {
+                      "property": "position.y",
+                      "keys": [[0, 0], [1, 0.15], [2, 0]]
+                    }
+                  ]
+                }
+              }
+            },
+            "Collider3D": {
+              "shape": "sphere",
+              "radius": 0.7,
+              "trigger": true
+            },
+            "Tags": ["crystal"]
+          }
+        },
+        {
+          "id": 21,
+          "name": "Crystal 5",
+          "components": {
+            "Transform3D": {
+              "position": [0, 0.9, -7.5],
+              "scale": [0.6, 0.6, 0.6]
+            },
+            "MeshRenderer": {
+              "mesh": "gem",
+              "tint": "#c060ff"
+            },
+            "AnimationPlayer": {
+              "clip": "spin",
+              "startTime": "random",
+              "clips": {
+                "spin": {
+                  "duration": 2,
+                  "tracks": [
+                    {
+                      "property": "yaw",
+                      "keys": [[0, 0], [2, 6.2831853]]
+                    },
+                    {
+                      "property": "position.y",
+                      "keys": [[0, 0], [1, 0.15], [2, 0]]
+                    }
+                  ]
+                }
+              }
+            },
+            "Collider3D": {
+              "shape": "sphere",
+              "radius": 0.7,
+              "trigger": true
+            },
+            "Tags": ["crystal"]
+          }
+        },
+        {
+          "id": 22,
+          "name": "Sentinel",
+          "components": {
+            "Transform3D": {
+              "position": [0, 0.5, 0.5]
+            },
+            "MeshRenderer": {
+              "mesh": "cube",
+              "tint": "#e03030"
+            },
+            "Collider3D": {
+              "shape": "box",
+              "size": [1.2, 1.2, 1.2],
+              "trigger": true
+            },
+            "Tags": ["sentinel"],
+            "Script": {
+              "script": "sentinel",
+              "props": {
+                "range": 7,
+                "period": 300
+              }
+            }
+          }
+        },
+        {
+          "id": 23,
+          "name": "Director",
+          "components": {
+            "Transform3D": {
+              "position": [0, 0, 0]
+            },
+            "Script": {
+              "script": "director",
+              "props": {
+                "seconds": 25
+              }
+            }
+          }
+        },
+        {
+          "id": 24,
+          "name": "HUD label",
+          "components": {
+            "Transform2D": {
+              "position": [8, 8]
+            },
+            "SpriteRenderer": {
+              "atlas": "banner",
+              "frame": 2,
+              "space": "screen",
+              "layer": 10,
+              "pivot": [0, 0]
+            }
+          }
+        },
+        {
+          "id": 25,
+          "name": "HUD collected",
+          "components": {
+            "Transform2D": {
+              "position": [48, 8]
+            },
+            "SpriteRenderer": {
+              "atlas": "font",
+              "frame": 0,
+              "space": "screen",
+              "layer": 10,
+              "pivot": [0, 0]
+            }
+          }
+        },
+        {
+          "id": 26,
+          "name": "HUD slash",
+          "components": {
+            "Transform2D": {
+              "position": [56, 8]
+            },
+            "SpriteRenderer": {
+              "atlas": "font",
+              "frame": 10,
+              "space": "screen",
+              "layer": 10,
+              "pivot": [0, 0]
+            }
+          }
+        },
+        {
+          "id": 27,
+          "name": "HUD total",
+          "components": {
+            "Transform2D": {
+              "position": [64, 8]
+            },
+            "SpriteRenderer": {
+              "atlas": "font",
+              "frame": 5,
+              "space": "screen",
+              "layer": 10,
+              "pivot": [0, 0]
+            }
+          }
+        },
+        {
+          "id": 28,
+          "name": "HUD tens",
+          "components": {
+            "Transform2D": {
+              "position": [280, 8]
+            },
+            "SpriteRenderer": {
+              "atlas": "font",
+              "frame": 2,
+              "space": "screen",
+              "layer": 10,
+              "pivot": [0, 0]
+            }
+          }
+        },
+        {
+          "id": 29,
+          "name": "HUD ones",
+          "components": {
+            "Transform2D": {
+              "position": [288, 8]
+            },
+            "SpriteRenderer": {
+              "atlas": "font",
+              "frame": 5,
+              "space": "screen",
+              "layer": 10,
+              "pivot": [0, 0]
+            }
+          }
+        },
+        {
+          "id": 30,
+          "name": "HUD clear",
+          "components": {
+            "Transform2D": {
+              "position": [160, 100]
+            },
+            "SpriteRenderer": {
+              "atlas": "banner",
+              "frame": 0,
+              "space": "screen",
+              "layer": 10,
+              "pivot": [48, 8],
+              "visible": false
+            }
+          }
+        },
+        {
+          "id": 31,
+          "name": "HUD press",
+          "components": {
+            "Transform2D": {
+              "position": [160, 124]
+            },
+            "SpriteRenderer": {
+              "atlas": "banner",
+              "frame": 1,
+              "space": "screen",
+              "layer": 10,
+              "pivot": [44, 4],
+              "visible": false
+            }
+          }
+        },
+        {
+          "id": 32,
+          "name": "HUD lose L",
+          "components": {
+            "Transform2D": {
+              "position": [128, 100],
+              "scale": [2, 2]
+            },
+            "SpriteRenderer": {
+              "atlas": "font",
+              "frame": 26,
+              "space": "screen",
+              "layer": 10,
+              "pivot": [0, 0],
+              "visible": false
+            },
+            "Tags": ["lose-letter"]
+          }
+        },
+        {
+          "id": 33,
+          "name": "HUD lose O",
+          "components": {
+            "Transform2D": {
+              "position": [144, 100],
+              "scale": [2, 2]
+            },
+            "SpriteRenderer": {
+              "atlas": "font",
+              "frame": 29,
+              "space": "screen",
+              "layer": 10,
+              "pivot": [0, 0],
+              "visible": false
+            },
+            "Tags": ["lose-letter"]
+          }
+        },
+        {
+          "id": 34,
+          "name": "HUD lose S",
+          "components": {
+            "Transform2D": {
+              "position": [160, 100],
+              "scale": [2, 2]
+            },
+            "SpriteRenderer": {
+              "atlas": "font",
+              "frame": 33,
+              "space": "screen",
+              "layer": 10,
+              "pivot": [0, 0],
+              "visible": false
+            },
+            "Tags": ["lose-letter"]
+          }
+        },
+        {
+          "id": 35,
+          "name": "HUD lose E",
+          "components": {
+            "Transform2D": {
+              "position": [176, 100],
+              "scale": [2, 2]
+            },
+            "SpriteRenderer": {
+              "atlas": "font",
+              "frame": 19,
+              "space": "screen",
+              "layer": 10,
+              "pivot": [0, 0],
+              "visible": false
+            },
+            "Tags": ["lose-letter"]
+          }
+        }
+      ]
+    }
+  ],
+  "entryScene": "main"
+}

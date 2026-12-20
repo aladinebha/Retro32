@@ -1,0 +1,93 @@
+{
+  "description": "The agent catches five stars before three reach the ground, and the game says it is won.",
+  "simulation": {
+    "fixedStepHz": 60,
+    "seed": 1
+  },
+  "inputs": [
+    {
+      "steps": 6
+    },
+    {
+      "steps": 30,
+      "move": [-127, 0]
+    },
+    {
+      "steps": 6,
+      "move": [-40, 0]
+    },
+    {
+      "steps": 6,
+      "move": [-5, 0]
+    },
+    {
+      "steps": 102
+    },
+    {
+      "steps": 78,
+      "move": [127, 0]
+    },
+    {
+      "steps": 6,
+      "move": [56, 0]
+    },
+    {
+      "steps": 6,
+      "move": [6, 0]
+    },
+    {
+      "steps": 36,
+      "move": [-127, 0]
+    },
+    {
+      "steps": 6,
+      "move": [-63, 0]
+    },
+    {
+      "steps": 60,
+      "move": [-127, 0]
+    },
+    {
+      "steps": 84,
+      "move": [127, 0]
+    },
+    {
+      "steps": 6,
+      "move": [121, 0]
+    }
+  ],
+  "hashes": [
+    {
+      "step": 60,
+      "hash": "3133087a00623715"
+    },
+    {
+      "step": 120,
+      "hash": "86d3bc2971bbd8c8"
+    },
+    {
+      "step": 180,
+      "hash": "afd0ec5d56339808"
+    },
+    {
+      "step": 240,
+      "hash": "25fa4df24595e9c8"
+    },
+    {
+      "step": 300,
+      "hash": "98791cbbeb9c0c84"
+    },
+    {
+      "step": 360,
+      "hash": "3435ce1b1e367e78"
+    },
+    {
+      "step": 420,
+      "hash": "41e1d4c515934bb9"
+    },
+    {
+      "step": 432,
+      "hash": "5f052df49309502b"
+    }
+  ]
+}

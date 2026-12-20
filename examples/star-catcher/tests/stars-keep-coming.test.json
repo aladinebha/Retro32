@@ -1,0 +1,34 @@
+{
+  "description": "A star appears at the start and another every 45 ticks.",
+  "steps": [
+    {
+      "name": "the first star",
+      "ticks": 1,
+      "assert": [
+        {
+          "count": {
+            "tag": "star"
+          },
+          "equals": 1
+        }
+      ]
+    },
+    {
+      "name": "the second star",
+      "ticks": 45,
+      "assert": [
+        {
+          "count": {
+            "tag": "star"
+          },
+          "equals": 2
+        },
+        {
+          "tick": {
+            "gte": 46
+          }
+        }
+      ]
+    }
+  ]
+}
