@@ -28,7 +28,7 @@ export interface AssetGrid {
 
 export interface AssetEntry {
   id: string;
-  kind: 'atlas' | 'texture' | 'mesh';
+  kind: 'atlas' | 'texture' | 'mesh' | 'script';
   source: string;
   grid?: AssetGrid;
   repeat?: boolean;

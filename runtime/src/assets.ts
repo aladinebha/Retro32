@@ -42,14 +42,16 @@ export interface ResourceSink {
 
 export interface BoundAsset {
   id: string;
-  kind: AssetEntry['kind'];
+  kind: Exclude<AssetEntry['kind'], 'script'>;
   /** Renderer resource ID of this asset's kind. */
   handle: number;
   source: string;
 }
 
 /**
- * Creates one renderer resource per project asset. Throws, naming the asset,
+ * Creates one renderer resource per project asset that is art (scripts are
+ * not the renderer's business and are skipped; the handle of an asset is its
+ * position in the project's list plus one either way). Throws, naming the asset,
  * when a source is unknown or of the wrong type, or when the renderer rejects
  * it (for example an atlas grid larger than its image). Call
  * `renderer.resetSession()` first when replacing another project's assets.
@@ -57,6 +59,7 @@ export interface BoundAsset {
 export function bindAssets(sink: ResourceSink, assets: readonly AssetEntry[] = []): BoundAsset[] {
   const out: BoundAsset[] = [];
   assets.forEach((a, i) => {
+    if (a.kind === 'script') return;
     const handle = i + 1;
     const where = `asset "${a.id}" (${a.source})`;
     const src = BUILTIN_SOURCES.get(a.source);

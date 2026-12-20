@@ -182,11 +182,14 @@ export interface LockdownReport {
   failures: string[];
 }
 
+/** Every stub made, so freezing the language leaves them alone: they refuse every operation, including being frozen. */
+const stubs = new WeakSet<object>();
+
 function stub(message: string): unknown {
   const fail = (): never => {
     throw new Error(message);
   };
-  return new Proxy(function stub() {}, {
+  const proxy = new Proxy(function stub() {}, {
     get: fail,
     set: fail,
     apply: fail,
@@ -197,6 +200,8 @@ function stub(message: string): unknown {
     defineProperty: fail,
     deleteProperty: fail,
   });
+  stubs.add(proxy);
+  return proxy;
 }
 
 function deny(name: string, hint: string): unknown {
@@ -218,7 +223,7 @@ function freezeDeep(root: unknown, seen: Set<object>, report: LockdownReport, sk
   const stack: unknown[] = [root];
   while (stack.length > 0) {
     const v = stack.pop();
-    if ((typeof v !== 'object' && typeof v !== 'function') || v === null || seen.has(v) || skip.has(v)) continue;
+    if ((typeof v !== 'object' && typeof v !== 'function') || v === null || seen.has(v) || skip.has(v) || stubs.has(v)) continue;
     seen.add(v);
     for (const key of Reflect.ownKeys(v)) {
       const d = Object.getOwnPropertyDescriptor(v, key);
@@ -319,14 +324,14 @@ export function lockdown(g: Record<string, unknown>, opts: LockdownOptions): Loc
   return report;
 }
 
-/** Own and inherited property names of `g` that a locked-down global must not have (empty when the lockdown worked). */
-export function audit(g: Record<string, unknown>): string[] {
+/** Own and inherited property names of `g` that a locked-down global must not have (empty when the lockdown worked). `exposed` lists the names given to `lockdown`. */
+export function audit(g: Record<string, unknown>, exposed: readonly string[] = []): string[] {
   const bad: string[] = [];
   for (let o: object | null = g; o !== null && o !== Object.prototype; o = Object.getPrototypeOf(o) as object | null) {
     for (const key of Reflect.ownKeys(o)) {
       if (typeof key === 'symbol') continue;
       if (o !== g && key === 'constructor') continue;
-      if (!ALLOWED.has(key) && !(key in DENIED)) bad.push(key);
+      if (!ALLOWED.has(key) && !(key in DENIED) && !exposed.includes(key)) bad.push(key);
     }
   }
   return bad;

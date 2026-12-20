@@ -234,13 +234,16 @@ export class WorkerPort implements SimulationPort {
   private settle(seq: number, m: FromWorker): boolean {
     const p = this.pending.get(seq);
     if (!p) return false;
+    const expected = { frame: 'frame', query: 'answer', reload: 'reloaded', init: 'ready' }[p.type];
+    if (m.type !== 'error' && m.type !== expected) {
+      // Ending the Worker rejects this request too, because it is still pending.
+      this.terminate({ kind: 'worker', message: `the script Worker answered a ${p.type} request with "${m.type}" and was ended` });
+      return true;
+    }
     this.pending.delete(seq);
     clearTimeout(p.timer);
     if (m.type === 'error') p.reject(new WorkerFailure(m.diagnostic));
-    else if (m.type === ({ frame: 'frame', query: 'answer', reload: 'reloaded', init: 'ready' } as const)[p.type]) p.resolve(m);
-    else {
-      this.terminate({ kind: 'worker', message: `the script Worker answered a ${p.type} request with "${m.type}" and was ended` });
-    }
+    else p.resolve(m);
     return true;
   }
 

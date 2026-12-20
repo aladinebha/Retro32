@@ -218,7 +218,8 @@ function makeHost(files: Map<string, string>, options: ts.CompilerOptions): ts.C
 
 function isFromLibrary(program: ts.Program, symbol: ts.Symbol | undefined): boolean {
   const decls = symbol?.declarations ?? [];
-  return decls.length > 0 && decls.every((d) => program.isSourceFileDefaultLibrary(d.getSourceFile()));
+  // A symbol with no declaration is built in (`globalThis`, `undefined`).
+  return decls.every((d) => program.isSourceFileDefaultLibrary(d.getSourceFile()));
 }
 
 /** Does this identifier refer to something that is not declared in a script (a lib global or an undeclared name)? */
@@ -326,6 +327,9 @@ function checkBans(program: ts.Program, checker: ts.TypeChecker, sf: ts.SourceFi
     out.push({ code: CODES.noDefaultExport, file, line: 1, column: 1, message: 'a script must export a class that extends Behavior as its default export' });
 }
 
+/** TypeScript's "Cannot find name" family; for a banned name the friendlier ban message replaces it. */
+const NAME_ERRORS = new Set([2304, 2552, 2580, 2584]);
+
 function typeCheck(sources: readonly ScriptSource[], unchecked: boolean): CompileDiagnostic[] {
   if (unchecked) return [];
   const api = readFileSync(`${root}protocol/scripting/retro32.d.ts`, 'utf8');
@@ -369,7 +373,7 @@ function typeCheck(sources: readonly ScriptSource[], unchecked: boolean): Compil
       const { line, column } = lineCol(sf, d.start);
       const text = ts.flattenDiagnosticMessageText(d.messageText, '\n');
       // "Cannot find name 'fetch'" would repeat the friendlier ban message; "Cannot find module" repeats the import ban.
-      if ((d.code === 2304 || d.code === 2552) && bannedNames.has(sf.text.slice(d.start, d.start + (d.length ?? 0)))) continue;
+      if (NAME_ERRORS.has(d.code) && bannedNames.has(sf.text.slice(d.start, d.start + (d.length ?? 0)))) continue;
       if (d.code === 2307 && seen.has(`${line}:${column}`)) continue;
       if (d.code === 2307 || d.code === 2792) {
         if (mine.some((m) => m.code === CODES.badImport && m.line === line)) continue;
