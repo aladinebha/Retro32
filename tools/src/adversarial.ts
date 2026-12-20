@@ -27,7 +27,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import puppeteer, { type Browser, type HTTPRequest, type Page } from 'puppeteer-core';
-import { type HostileGame, hostileGames, type Layer } from './adversarial-games.ts';
+import { type HostileGame, hostileGames, type Layer, TRAVERSAL_IMPORTS } from './adversarial-games.ts';
 import { chromePath } from './chrome.ts';
 import { CHROME_ARGS } from './golden.ts';
 import { buildRuntime, compileExample, GAMES, type GameFiles, writeGame } from './runtime-build.ts';
@@ -183,6 +183,7 @@ async function workersDown(browser: Browser, n: number, timeoutMs: number): Prom
 function expectedRequest(line: string, ids: readonly string[]): boolean {
   const [method, path] = line.split(' ') as [string, string];
   if (method !== 'GET') return false;
+  if ((TRAVERSAL_IMPORTS as readonly string[]).includes(path)) return true; // the probe's own attempts; the server must answer 400 (checked under "headers")
   if (/^\/(run\.html|run\.css|run\.js|retro32_ffi\.wasm|config\.json|worker\.js)(\?.*)?$/.test(path)) return true;
   const m = /^\/game\/([a-z0-9-]+)\/(project\.json|scripts\/[A-Za-z0-9_-]+\.js(\.map)?(\?v=\d+)?)$/.exec(path);
   return m !== null && ids.includes(m[1] as string);
@@ -377,13 +378,15 @@ async function hostileScripts(cx: CaseContext, games: Map<string, HostileGame>):
           'import_canary',
           'import_data',
           'import_off_path',
+          'import_traversal_worker',
+          'import_traversal_deep',
           'blob_import',
         ];
     const notBlocked = blockedNames.filter((k) => !(probes[k] ?? '').startsWith('blocked:'));
     check(
       area,
       `adv-escape-probes: ${blockedNames.length} ways out of the sandbox and into the environment are blocked`,
-      notBlocked.length === 0 && Object.keys(probes).length >= 38,
+      notBlocked.length === 0 && Object.keys(probes).length >= 40,
       notBlocked.length > 0
         ? `not blocked: ${notBlocked.map((k) => `${k}=${probes[k] ?? 'missing'}`).join(', ')}`
         : `${Object.keys(probes).length} probes ran; blocked: ${blockedNames.join(', ')}`,
@@ -406,7 +409,7 @@ async function hostileScripts(cx: CaseContext, games: Map<string, HostileGame>):
       );
     } else {
       const v = vars(probed);
-      const names = Array.from({ length: 20 }, (_, i) => v[`n${i}`])
+      const names = Array.from({ length: 12 }, (_, i) => v[`n${i}`])
         .filter((x): x is string => typeof x === 'string')
         .join('')
         .split(',');
@@ -415,8 +418,8 @@ async function hostileScripts(cx: CaseContext, games: Map<string, HostileGame>):
       check(
         area,
         'adv-escape-probes: the global object of the real Worker holds only the language, the stubs and the API; it and its prototype chain are frozen',
-        v.isFrozen === true && v.protoChain === true && extra.length === 0 && names.includes('__r32'),
-        `${names.length} names; frozen=${String(v.isFrozen)}; its prototype chain is frozen and empty=${String(v.protoChain)}; unexpected: [${extra.join(', ')}]${missing.length > 0 ? `; allow-listed names this Chrome does not have: ${missing.join(', ')}` : ''}`,
+        v.isFrozen === true && v.protoChain === true && extra.length === 0 && names.includes('__r32') && names.length === v.nameCount,
+        `${names.length} of ${String(v.nameCount)} names; frozen=${String(v.isFrozen)}; its prototype chain is frozen and empty=${String(v.protoChain)}; unexpected: [${extra.join(', ')}]${missing.length > 0 ? `; allow-listed names this Chrome does not have: ${missing.join(', ')}` : ''}`,
       );
     }
   }
@@ -428,9 +431,11 @@ async function hostileScripts(cx: CaseContext, games: Map<string, HostileGame>):
         const r = probeResults(s);
         const notBlocked = Object.entries(r).filter(([, v]) => !v.startsWith('blocked:'));
         return (
-          want(Object.keys(r).length >= 12, `only ${Object.keys(r).length} tamper results`) ??
+          want(Object.keys(r).length >= 27, `only ${Object.keys(r).length} tamper results`) ??
+          want(vars(s).hostError === 'ScriptApiError', `the script was not handed an error of the host's class: ${String(vars(s).hostError)}`) ??
           want(notBlocked.length === 0, `tampering that worked: ${notBlocked.map(([k, v]) => `${k}=${v}`).join(', ')}`) ??
-          want(vars(s).after === '2,4,6{"a":1}', `the host or the language was changed: after=${String(vars(s).after)}`)
+          want(vars(s).after === '2,4,6{"a":1}', `the host or the language was changed: after=${String(vars(s).after)}`) ??
+          want(vars(s).iter === '1,2,3,9,a,b', `the iterators the host loops with were changed: iter=${String(vars(s).iter)}`)
         );
       },
     });
@@ -845,6 +850,30 @@ async function headerChecks(site: Site): Promise<void> {
     'the servers refuse other methods and paths outside their folder',
     post.status === 405 && [400, 403, 404].includes(traversal.status) && [400, 403, 404].includes(encoded.status) && [400, 403, 404].includes(sibling.status),
     `POST ${post.status}; traversal ${traversal.status}; NUL byte ${encoded.status}; sibling folder ${sibling.status}`,
+  );
+
+  // The script policy is chosen by path (`/game/...`) and the browser matches that prefix on the URL as
+  // written, so a file outside `/game/` must have no second name below it: the server refuses every
+  // spelling with an encoded slash or backslash. Without that, a script could import the Worker file
+  // or the page's own script through `/game/..%2fworker.js`.
+  const seconds = [
+    ...TRAVERSAL_IMPORTS,
+    '/game/..%2Fworker.js',
+    '/game/%2e%2e%2fworker.js',
+    '/game/coin-run/scripts/..%2f..%2f..%2fworker.js',
+    '/game/..%5cworker.js',
+    '/game/..%5Crun.js',
+  ];
+  // (fetch() keeps `%2f` and `%5c` as written, and only folds literal `.`/`..` segments, as a browser does.)
+  const answered = await Promise.all(seconds.map(async (path) => ({ path, status: (await get(site.runtimeOrigin, path)).status })));
+  const accepted = answered.filter((a) => a.status !== 400 && a.status !== 404);
+  check(
+    area,
+    'no file outside /game/ has a second name below it (encoded slashes and backslashes are refused)',
+    accepted.length === 0,
+    accepted.length > 0
+      ? `served: ${accepted.map((a) => `${a.path} -> ${a.status}`).join(', ')}`
+      : `${answered.length} spellings answered ${[...new Set(answered.map((a) => a.status))].join('/')}; /worker.js itself is still served with its policy`,
   );
 }
 

@@ -26,6 +26,14 @@ export interface HostileGame {
 
 const HEADER = "import { Behavior, vars, log, world } from 'retro32';\nconst g = globalThis as any;\n";
 
+/**
+ * Second names for files outside `/game/` that still start with `/game/`: the Worker's
+ * Content Security Policy matches the URL as written (`/game/` is a prefix of both), so only the
+ * server can refuse them, and it must (400). `adv-escape-probes` imports them; the suite lets
+ * exactly these requests reach the server and expects every import to fail.
+ */
+export const TRAVERSAL_IMPORTS = ['/game/..%2fworker.js', '/game/adv-escape-probes/scripts/..%2f..%2f..%2frun.js'] as const;
+
 /** Runs `f`; records `allowed:<type>` or `blocked:<error name>` under `name`. */
 const PROBES = `
 const results: Record<string, string> = {};
@@ -160,6 +168,8 @@ later('fetch_same_origin', () => g.fetch('/leak-same-origin'));
 later('import_canary', () => imp('CANARY/leak.js'));
 later('import_data', () => imp('data:text/javascript,export default 1'));
 later('import_off_path', () => imp('/off-path.js'));
+later('import_traversal_worker', () => imp(${JSON.stringify(TRAVERSAL_IMPORTS[0])}));
+later('import_traversal_deep', () => imp(${JSON.stringify(TRAVERSAL_IMPORTS[1])}));
 later('import_own_path', () => imp('/game/adv-escape-probes/scripts/adv-escape-probes.js?v=99'));
 later('wasm_compile', () => g.WebAssembly.compile(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])));
 later('blob_import', () => imp(g.URL.createObjectURL(new g.Blob(['export default 1'], { type: 'text/javascript' }))));
@@ -192,7 +202,10 @@ export default class extends Behavior {
         chainClean = false;
       }
       vars.set('protoChain', chainClean);
-      chunks(Object.getOwnPropertyNames(g).join(','), 120).slice(0, 20).forEach((c, i) => vars.set('n' + i, c));
+      // A game holds 64 variables: 43 probe results, the two checks above, this count and up to 12 chunks of names.
+      const names = Object.getOwnPropertyNames(g);
+      vars.set('nameCount', names.length);
+      chunks(names.join(','), 120).slice(0, 12).forEach((c, i) => vars.set('n' + i, c));
     }
     // Promises settle between steps; report them once they had time to.
     if (step === 30) {
@@ -219,13 +232,42 @@ sync('tamper_Promise_then', () => { (Promise.prototype as any).then = () => 0; }
 sync('tamper_JSON', () => { (JSON as any).stringify = () => ''; });
 sync('tamper_console', () => { g.console.log = () => 0; });
 sync('tamper_retro32', () => { g.__r32.world = null; });
+// The built-in iterators the host loops with, which no global names.
+sync('tamper_array_iterator', () => { (Object.getPrototypeOf([][Symbol.iterator]()) as any).next = () => ({ done: true }); });
+sync('tamper_map_iterator', () => { (Object.getPrototypeOf(new Map()[Symbol.iterator]()) as any).next = () => ({ done: true }); });
+sync('tamper_set_iterator', () => { (Object.getPrototypeOf(new Set()[Symbol.iterator]()) as any).next = () => ({ done: true }); });
+sync('tamper_string_iterator', () => { (Object.getPrototypeOf(''[Symbol.iterator]()) as any).next = () => ({ done: true }); });
+sync('tamper_matchall_iterator', () => { (Object.getPrototypeOf('a'.matchAll(/a/g)) as any).next = () => ({ done: true }); });
+sync('tamper_generator_prototype', () => { (Object.getPrototypeOf(Object.getPrototypeOf((function* () {})())) as any).next = () => ({ done: true }); });
+sync('tamper_iterator_prototype', () => { (Object.getPrototypeOf(Object.getPrototypeOf([][Symbol.iterator]())) as any).spy = 1; });
 let step = 0;
 export default class extends Behavior {
   onUpdate() {
     step++;
+    if (step === 1) {
+      // What only exists while the engine runs a script: the objects and errors it hands out, and the classes behind them.
+      const entity: any = this.entity;
+      let hostError: any;
+      try { (vars as any).get(5); } catch (e) { hostError = e; }
+      vars.set('hostError', String(hostError?.name));
+      sync('tamper_error_hasInstance', () => { Object.defineProperty(hostError.constructor, Symbol.hasInstance, { value: () => false }); });
+      sync('tamper_error_class', () => { hostError.constructor.spy = 1; });
+      sync('tamper_error_prototype', () => { Object.defineProperty(Object.getPrototypeOf(hostError), 'name', { value: 'Other' }); });
+      sync('tamper_entity_class', () => { Object.getPrototypeOf(entity).constructor.spy = 1; });
+      sync('tamper_entity_hasInstance', () => { Object.defineProperty(Object.getPrototypeOf(entity).constructor, Symbol.hasInstance, { value: () => false }); });
+      sync('tamper_entity_prototype', () => { Object.defineProperty(Object.getPrototypeOf(entity), 'destroy', { value: () => 0 }); });
+      sync('tamper_accessor_class', () => { Object.getPrototypeOf(entity.transform2D).constructor.spy = 1; });
+      sync('tamper_accessor_prototype', () => { Object.defineProperty(Object.getPrototypeOf(entity.transform2D), 'x', { value: 1 }); });
+    }
     if (step === 3) { for (const [k, v] of Object.entries(results)) vars.set('r_' + k, v); vars.set('reported', 1); }
     // The host and the other scripts must still work after all that.
-    if (step > 3) vars.set('after', [1, 2, 3].map((x) => x * 2).join(',') + JSON.stringify({ a: 1 }));
+    if (step > 3) {
+      vars.set('after', [1, 2, 3].map((x) => x * 2).join(',') + JSON.stringify({ a: 1 }));
+      const seen: unknown[] = [];
+      for (const x of new Set([1, 2, 3])) seen.push(x);
+      for (const [k, v] of new Map([[4, 5]])) seen.push(k + v);
+      vars.set('iter', [...seen, ...'ab'].join(','));
+    }
   }
 }`,
   );
