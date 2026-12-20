@@ -629,3 +629,147 @@ test('hostile parameters never reach a handler', async () => {
   assert.equal((await r.fail('test.rename', Object.create({ name: 'inherited' }))).code, 'INVALID_PARAMS');
   assert.equal(r.doc.project.name, 'P');
 });
+
+test('one session cannot bury the person in requests: three wait at a time, the rest are denied at once and never shown', async () => {
+  const r = rig();
+  for (const what of ['a', 'b', 'c']) assert.equal((await r.fail('test.wipe', { what })).code, 'CONFIRMATION_REQUIRED');
+  assert.deepEqual(r.prompts, ['wipe a', 'wipe b', 'wipe c']);
+
+  const fourth = await r.fail('test.wipe', { what: 'd' });
+  assert.equal(fourth.code, 'CONFIRMATION_REQUIRED');
+  assert.match(fourth.message, /already has 3 requests waiting for a person; this one was not shown/);
+  assert.equal((fourth.data as { limited?: boolean }).limited, true);
+  assert.equal(r.prompts.length, 3, 'the fourth was never shown');
+  assert.deepEqual(r.side, [], 'and nothing happened');
+
+  // asking for one of the three again is the same request, not a new one
+  const same = await r.fail('test.wipe', { what: 'a' });
+  assert.match(same.message, /a person has to approve this first/);
+  assert.equal(r.prompts.length, 3);
+
+  // another session has its own allowance
+  const other = makeSession('other', ['edit']);
+  assert.match((await r.fail('test.wipe', { what: 'e' }, other)).message, /a person has to approve this first/);
+  assert.equal(r.prompts.length, 4);
+
+  // an answered request frees a place
+  const first = (same.data as { confirmation: { id: string } }).confirmation.id;
+  r.confirmations.decide(first, false);
+  assert.match((await r.fail('test.wipe', { what: 'd' })).message, /a person has to approve this first/);
+  assert.equal(r.prompts.length, 5);
+});
+
+test('a request that was denied without asking a person says why, and cancelling a session denies what it had waiting', async () => {
+  const r = rig();
+  const e = await r.fail('test.wipe', { what: 'x' });
+  const id = (e.data as { confirmation: { id: string } }).confirmation.id;
+  assert.equal(r.confirmations.decide(id, false, 'this host has no terminal to ask a person on'), true);
+  const denied = await r.fail('test.wipe', { what: 'x' });
+  assert.match(denied.message, /denied without asking a person: this host has no terminal to ask a person on/);
+
+  const other = makeSession('gone', ['edit']);
+  const waiting = await r.fail('test.wipe', { what: 'y' }, other);
+  const wid = (waiting.data as { confirmation: { id: string } }).confirmation.id;
+  assert.deepEqual(r.confirmations.cancelSession('gone', 'the session ended'), [wid]);
+  assert.equal(r.confirmations.decide(wid, true), false, 'a cancelled request cannot be approved any more');
+  assert.match((await r.fail('test.wipe', { what: 'y' }, other)).message, /denied without asking a person: the session ended/);
+});
+
+test('an approval holds only for what the person saw: if the description of the call changes, the old approval is refused and a new request is made', async () => {
+  let what = 'one file';
+  const r = rig([
+    defineCommand({
+      name: 'test.overwrite',
+      title: 'Overwrite',
+      description: 'Asks about whatever is outside the project right now.',
+      scope: 'edit',
+      mutates: true,
+      confirms: true,
+      params: S.obj({}),
+      result: S.obj({ done: S.bool() }),
+      handler: (ctx) => {
+        ctx.requireConfirmation(`overwrite ${what}`);
+        return { done: true };
+      },
+    }),
+  ]);
+  const first = await r.fail('test.overwrite');
+  const id = (first.data as { confirmation: { id: string } }).confirmation.id;
+  assert.equal(r.confirmations.decide(id, true), true);
+
+  what = 'one file and another that appeared meanwhile';
+  const again = await r.fail('test.overwrite', { confirmation: id });
+  assert.equal(again.code, 'CONFIRMATION_REQUIRED');
+  assert.match(again.message, /changed since it was approved/);
+  assert.deepEqual(r.prompts, ['overwrite one file', 'overwrite one file and another that appeared meanwhile']);
+  const id2 = (again.data as { confirmation: { id: string } }).confirmation.id;
+  assert.notEqual(id2, id);
+
+  r.confirmations.decide(id2, true);
+  assert.equal((await r.call('test.overwrite', { confirmation: id2 })).done, true);
+});
+
+test('a session that has ended takes its queued calls with it, and a batch that is running stops with nothing committed', async () => {
+  const r = rig();
+  const end = new AbortController();
+  const doomed = makeSession('doomed', ['edit'], { signal: end.signal });
+  const slow = r.call('test.slow', { ms: 60, tag: 'slow' });
+  const queued = r.fail('test.add', { item: 'x' }, doomed);
+  end.abort();
+  await slow;
+  const refused = await queued;
+  assert.equal(refused.code, 'PERMISSION_DENIED');
+  assert.match(refused.message, /has ended/);
+  assert.deepEqual(r.doc.project.items, [], 'what it queued did not run');
+
+  const revision = r.doc.revision;
+  const stopBatch = new AbortController();
+  const batcher = makeSession('batcher', ['edit'], { signal: stopBatch.signal });
+  const batch = r.fail(
+    'commands.batch',
+    {
+      commands: [
+        { method: 'test.add', params: { item: 'a' } },
+        { method: 'test.slow', params: { ms: 60, tag: 'b' } },
+        { method: 'test.add', params: { item: 'c' } },
+      ],
+    },
+    batcher,
+  );
+  setTimeout(() => stopBatch.abort(), 20);
+  const stopped = await batch;
+  assert.equal(stopped.code, 'PERMISSION_DENIED');
+  assert.match(stopped.message, /none of the batch was applied/);
+  assert.deepEqual(r.doc.project.items, []);
+  assert.equal(r.doc.revision, revision);
+
+  // a session that was not ended works as before
+  await r.call('test.add', { item: 'ok' });
+  assert.deepEqual(r.doc.project.items, ['ok']);
+});
+
+test('a long batch gives the process a turn between commands, so a timer set meanwhile fires before the batch ends', async () => {
+  const r = rig([
+    defineCommand({
+      name: 'test.spin',
+      title: 'Spin',
+      description: 'Uses the processor for a few milliseconds.',
+      scope: 'read',
+      params: S.obj({}),
+      result: S.obj({}),
+      handler: () => {
+        const end = performance.now() + 8;
+        while (performance.now() < end) {
+          // busy on purpose
+        }
+        return {};
+      },
+    }),
+  ]);
+  let fired = 0;
+  const timer = setInterval(() => fired++, 1);
+  const done = await r.call('commands.batch', { commands: Array.from({ length: 30 }, () => ({ method: 'test.spin' })) });
+  clearInterval(timer);
+  assert.equal(done.count, 30);
+  assert.ok(fired >= 3, `the timer fired ${fired} times during a 240 ms batch: the batch did not let go`);
+});

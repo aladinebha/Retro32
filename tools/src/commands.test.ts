@@ -4,7 +4,7 @@
  * what must hold however it is driven.
  */
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -69,6 +69,10 @@ function rig(t: { after(fn: () => void): void }, folder = true): Rig {
     return call(method, { ...params, confirmation: id });
   };
   return { ...host, dir, prompts, call, fail, approve };
+}
+
+function cpFolder(from: string, to: string): void {
+  cpSync(from, to, { recursive: true });
 }
 
 const heroScript = "import { Behavior } from 'retro32';\nexport default class Hero extends Behavior {}\n";
@@ -314,6 +318,118 @@ test('save and open: confirmations for what cannot be undone, and nothing else a
   const saved = await r.approve('project.save', {});
   assert.equal(saved.removed, 1);
   assert.equal(existsSync(join(r.dir, 'scripts', 'hero.ts')), false);
+});
+
+test('a save that would lose content asks a person once, says everything it loses, and the approval covers only what was shown', async (t) => {
+  const r = rig(t);
+  await smallGame(r);
+  await r.call('project.save');
+  const file = join(r.dir, 'project.json');
+  /** The person says no to what is on the screen (a session may have only three requests waiting). */
+  const deny = (e: CommandError): void => {
+    assert.equal(r.confirmations.decide((e.data as { confirmation: { id: string } }).confirmation.id, false), true);
+  };
+
+  // adding and changing things is free
+  const extra = await r.call('entity.create', { scene: 'main', name: 'Extra' });
+  await r.call('component.set', { scene: 'main', entity: 2, name: 'Transform2D', value: { position: [7, 7] } });
+  await r.call('project.save');
+  assert.deepEqual(r.prompts, [], 'a save that only adds or changes asks nobody');
+
+  // taking out something that is on disk is not: a person sees what
+  await r.call('entity.delete', { scene: 'main', id: extra.id as number });
+  const asked = await r.fail('project.save');
+  assert.equal(asked.code, 'CONFIRMATION_REQUIRED');
+  deny(asked);
+  assert.match(
+    r.prompts.at(-1) ?? '',
+    /replace what the project folder "[^"]+" holds with a project that loses content: removes 1 entity \("Extra"\) from scene "main"/,
+  );
+  assert.match(JSON.stringify(JSON.parse(readFileSync(file, 'utf8'))), /Extra/, 'nothing was written');
+  await r.call('history.undo');
+  await r.call('project.save'); // the entity is back, so there is nothing to lose any more
+  assert.equal(r.prompts.length, 1, 'no second question');
+
+  // every entity of the scene, in one batch: the agent could not delete the scene, but it can empty it
+  const ids = ((await r.call('entity.list', { scene: 'main' })).entities as { id: number }[]).map((e) => e.id);
+  await r.call('commands.batch', { commands: ids.map((id) => ({ method: 'entity.delete', params: { scene: 'main', id } })) });
+  deny(await r.fail('project.save'));
+  assert.match(r.prompts.at(-1) ?? '', /removes \d+ entities \(.*\) from scene "main" \(\d+ → 0\)/);
+  await r.call('history.undo');
+
+  // a script that is emptied
+  await r.call('script.write', { path: 'scripts/hero.ts', source: `${heroScript}// ${'a long comment so the file is worth keeping '.repeat(12)}\n` });
+  await r.call('project.save');
+  await r.call('script.write', { path: 'scripts/hero.ts', source: 'export {};\n' });
+  deny(await r.fail('project.save'));
+  assert.match(r.prompts.at(-1) ?? '', /makes scripts\/hero\.ts much smaller \(\d+ → 11 characters\)/);
+  await r.call('history.undo');
+
+  // the approval is for what was shown: when the folder changes before the repeat, it is a new question that says both things
+  const doomed = await r.call('entity.create', { scene: 'main', name: 'Doomed' });
+  await r.call('project.save');
+  await r.call('entity.delete', { scene: 'main', id: doomed.id as number });
+  const first = await r.fail('project.save');
+  const id = (first.data as { confirmation: { id: string } }).confirmation.id;
+  assert.equal(r.confirmations.decide(id, true), true);
+  writeFileSync(file, readFileSync(file, 'utf8').replace('"Coin Dash"', '"Coin Dash (by hand)"'));
+  const again = await r.fail('project.save', { confirmation: id });
+  assert.match(again.message, /changed since it was approved/);
+  assert.match(
+    r.prompts.at(-1) ?? '',
+    /overwrite changes made in the project folder[^;]*; replace what the project folder "[^"]+" holds with a project that loses content: removes 1 entity \("Doomed"\)/,
+  );
+  assert.match(readFileSync(file, 'utf8'), /Coin Dash \(by hand\)/, 'the hand edit is still there: nothing was overwritten');
+  const done = await r.approve('project.save', {});
+  assert.equal(done.saved, true);
+  assert.doesNotMatch(readFileSync(file, 'utf8'), /Doomed/);
+});
+
+test('a save is all or nothing for the files: when writing fails, no file has been replaced and no temporary file is left behind', async (t) => {
+  const r = rig(t);
+  await smallGame(r);
+  await r.call('project.save');
+  const before = readFileSync(join(r.dir, 'project.json'), 'utf8');
+  const hero = readFileSync(join(r.dir, 'scripts', 'hero.ts'), 'utf8');
+  await r.call('commands.batch', {
+    commands: [
+      { method: 'script.write', params: { path: 'scripts/hero.ts', source: `${heroScript}// changed\n` } },
+      { method: 'script.write', params: { path: 'scripts/sub/b.ts', source: heroScript } },
+      { method: 'entity.create', params: { scene: 'main', name: 'Late' } },
+    ],
+  });
+  // a plain file where the second script needs a folder: the write fails after the first script was staged
+  writeFileSync(join(r.dir, 'scripts', 'sub'), 'a file where a folder is needed');
+  const failed = await r.fail('project.save');
+  assert.match(failed.message, /could not be written/);
+  assert.match(failed.message, /files that were there are unchanged/);
+  assert.equal(readFileSync(join(r.dir, 'project.json'), 'utf8'), before);
+  assert.equal(readFileSync(join(r.dir, 'scripts', 'hero.ts'), 'utf8'), hero);
+  assert.deepEqual(
+    readdirSync(join(r.dir, 'scripts')).filter((n) => n.includes('.tmp-')),
+    [],
+    'no temporary file is left',
+  );
+  assert.equal(r.doc.dirty, true, 'and the project is still unsaved');
+});
+
+test('files that cannot be read as the project means them are refused before they are read: too large, or not UTF-8 (a save would change their bytes)', async (t) => {
+  const r = rig(t);
+  await smallGame(r);
+  await r.call('project.save');
+
+  writeFileSync(join(r.dir, 'scripts', 'bytes.ts'), Buffer.from([0x65, 0xff, 0xfe, 0x41]));
+  const odd = await rig(t);
+  cpFolder(r.dir, odd.dir);
+  const e = await odd.fail('project.open');
+  assert.equal(e.code, 'VALIDATION_FAILED');
+  assert.match(e.message, /scripts\/bytes\.ts is not valid UTF-8 text/);
+  rmSync(join(odd.dir, 'scripts', 'bytes.ts'));
+
+  writeFileSync(join(odd.dir, 'scripts', 'huge.ts'), Buffer.alloc(4_300_000, 0x61));
+  const big = await odd.fail('project.open');
+  assert.equal(big.code, 'LIMIT_EXCEEDED');
+  assert.match(big.message, /scripts\/huge\.ts is 4300000 bytes/);
 });
 
 test('the project folder is the only place touched: links are not followed, other files are left alone, hostile files are refused', async (t) => {

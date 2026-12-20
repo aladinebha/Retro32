@@ -69,7 +69,7 @@ export interface DispatcherOptions {
 
 export const BATCH_MAX = 200;
 
-export function makeSession(id: string, scopes: Iterable<Scope>, extra: { label?: string; allowTrusted?: boolean } = {}): Session {
+export function makeSession(id: string, scopes: Iterable<Scope>, extra: { label?: string; allowTrusted?: boolean; signal?: AbortSignal } = {}): Session {
   const set = new Set<Scope>(scopes);
   if (set.size > 0) set.add('read');
   return { id, scopes: set, ...extra };
@@ -130,7 +130,8 @@ class Call {
     if (this.confirmed) return;
     if (this.confirmationId !== undefined && !this.dryRun && !this.tried) {
       this.tried = true;
-      const result = this.confirmations.consume(this.confirmationId, this.def.name, this.key, this.session.id);
+      // a call that asks once (everything but a batch) is approved for the description the person saw, and for no other
+      const result = this.confirmations.consume(this.confirmationId, this.def.name, this.key, this.session.id, this.collect ? undefined : summary);
       if (result === 'ok') {
         this.confirmed = true;
         return;
@@ -164,6 +165,9 @@ class Bucket {
     return Math.ceil(((1 - this.tokens) / this.perSecond) * 1000);
   }
 }
+
+/** The longest a batch runs without giving the rest of the process a turn, in milliseconds. */
+const SLICE_MS = 20;
 
 const isBatchable = (d: CommandDef): boolean => d.transactional || (d.scope === 'read' && !d.mutates);
 
@@ -230,6 +234,7 @@ export class Dispatcher {
       requestChars = paramsKey.length;
       dryRun = def.transactional && params.dryRun === true;
       result = await this.queued(async () => {
+        this.alive(session);
         before = this.opts.doc.revision;
         const r = await this.run(def, params, session);
         return this.finish(def, r);
@@ -277,6 +282,13 @@ export class Dispatcher {
       `there is no command "${method}"; api.describe lists them${close.length ? ` (same group: ${close.join(', ')})` : ''}`,
       { available: close },
     );
+  }
+
+  /** A call of a session that has ended while it waited its turn is not run: revoking a session also takes back what it queued. */
+  private alive(session: Session): void {
+    if (session.signal?.aborted) {
+      throw new CommandError('PERMISSION_DENIED', 'this session has ended (it was revoked or it expired), so this call was not run and nothing was changed');
+    }
   }
 
   private authorize(def: CommandDef, session: Session): void {
@@ -349,8 +361,16 @@ export class Dispatcher {
   }
 
   private innerRunner(session: Session, call: Call, tx: Transaction | undefined): NonNullable<Context['inner']> {
+    let sliceStart = performance.now();
     return {
       run: async (method, rawParams) => {
+        // A long batch lets the host breathe: the console, other connections and a revoke are served between commands, and a session
+        // that has been revoked stops here, with nothing committed.
+        if (performance.now() - sliceStart >= SLICE_MS) {
+          await new Promise<void>((resolve) => setTimeout(resolve, 0));
+          sliceStart = performance.now();
+        }
+        this.alive(session);
         const inner = this.catalog.get(method);
         if (!inner) throw this.unknown(method);
         this.authorize(inner, session);
@@ -386,7 +406,7 @@ export class Dispatcher {
     const { confirmation, ifRevision: _ifRevision, dryRun: _dryRun, ...rest } = params;
     const key = canonicalJson({ params: rest as Json, revision: before });
     const call = new Call(def, key, session, typeof confirmation === 'string' ? confirmation : undefined, def.transactional, dryRun, this.opts.confirmations);
-    const ask = (): CommandError => this.confirmationError(def, call, key, session);
+    const ask = (): CommandError => this.confirmationError(def, call, key, session, canonicalJson(rest as Json));
 
     if (!def.transactional) {
       let result: JsonObject;
@@ -431,11 +451,25 @@ export class Dispatcher {
     }
   }
 
-  private confirmationError(def: CommandDef, call: Call, key: string, session: Session): CommandError {
+  private confirmationError(def: CommandDef, call: Call, key: string, session: Session, params: string): CommandError {
     const summary = call.summaries.join('; ');
-    const request = this.opts.confirmations.request(def.name, key, summary, session.id);
+    const request = this.opts.confirmations.request(def.name, key, summary, session.id, params);
     const why = call.refused ? ` (the confirmation you gave could not be used: ${call.refused})` : '';
-    const data = { confirmation: { id: request.id, summary, expiresAt: request.expiresAt, state: request.state } };
+    const data = { confirmation: { id: request.id, summary: request.summary, expiresAt: request.expiresAt, state: request.state } };
+    if (request.state === 'denied' && request.limited) {
+      return new CommandError(
+        'CONFIRMATION_REQUIRED',
+        `${request.note}. Nothing has been changed. Wait until the person has answered those requests or they expire (${this.opts.confirmations.ttlSeconds} seconds), then ask again, and ask for less.`,
+        { ...data, limited: true },
+      );
+    }
+    if (request.state === 'denied' && request.note) {
+      return new CommandError(
+        'CONFIRMATION_REQUIRED',
+        `this request (${request.id}) was denied without asking a person: ${request.note}. Nothing has been changed. Do not ask again until the person has said that this can be approved.`,
+        data,
+      );
+    }
     if (request.state === 'denied') {
       return new CommandError(
         'CONFIRMATION_REQUIRED',

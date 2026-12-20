@@ -269,7 +269,7 @@ test('serve speaks JSON-RPC line by line, and a person approves on the terminal,
   assert.match(id, /^c-[0-9a-f]{12}$/);
   assert.match(
     r.out.stderr,
-    /retro32 asks for approval \(project\.save, session cli\):\n {2}overwrite changes made in .* since this project was opened or last saved\nApprove\? \[y\/N\] /,
+    /retro32 asks for approval \[c-[0-9a-f]{12}\] \(project\.save, session cli\):\n {2}overwrite changes made in .* since this project was opened or last saved\n {2}call: \{\}\nApprove\? \[y\/N\] /,
   );
   // asking again without approval does not get through
   send({ jsonrpc: '2.0', id: 7, method: 'project.save', params: { confirmation: id } });

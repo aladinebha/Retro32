@@ -4,6 +4,7 @@ import { fileKind } from '../document.ts';
 import { S } from '../dsl.ts';
 import { CommandError } from '../errors.ts';
 import { getAt, isRObject, type Json, type JsonObject, PointerError, parsePointer } from '../json.ts';
+import { lossesOf } from '../losses.ts';
 import { newProject, PROJECT_KINDS, type ProjectKind } from '../templates.ts';
 import type { Context, ProjectStore } from '../types.ts';
 import { list, mergePatch, needTx, obj, SCENE_ID, str } from './util.ts';
@@ -85,8 +86,9 @@ export const projectSave = defineCommand({
   name: 'project.save',
   title: 'Save the project to disk',
   description:
-    "Writes the project and its files to the host's project folder. A project with problems is not saved. If the folder holds a project this session has not read, or that changed on disk since it was " +
-    'read or last saved, a person has to approve overwriting it, and approve deleting files from the folder that the project no longer has (CONFIRMATION_REQUIRED).',
+    "Writes the project and its files to the host's project folder. A project with problems is not saved. A person has to approve (CONFIRMATION_REQUIRED, one request that says everything) when the folder " +
+    'holds a project this session has not read or that changed on disk since it was read or last saved, when files the project no longer has would be deleted, and when the save would lose content: ' +
+    'entities, scenes, assets or prefabs that the folder has and the project does not, or a file that becomes less than half its size. A save that only adds or changes things never asks.',
   scope: 'edit',
   mutates: true,
   confirms: true,
@@ -102,9 +104,11 @@ export const projectSave = defineCommand({
         { issues: issues.slice(0, 20), total: issues.length },
       );
     }
+    // Everything a person has to approve is asked in ONE request, so the approval covers exactly what the person was shown.
+    const reasons: string[] = [];
     const onDisk = await store.fingerprint();
     if (onDisk !== undefined && ctx.doc.disk?.fingerprint !== onDisk) {
-      ctx.requireConfirmation(
+      reasons.push(
         ctx.doc.disk === undefined
           ? `overwrite the project that is in ${store.label} with project "${str(ctx.project.id)}" (this session has not read it)`
           : `overwrite changes made in ${store.label} since this project was opened or last saved`,
@@ -112,10 +116,16 @@ export const projectSave = defineCommand({
     }
     const gone = store.removals(new Set(ctx.files.keys()));
     if (gone.length > 0) {
-      ctx.requireConfirmation(
+      reasons.push(
         `delete ${gone.length} file${gone.length === 1 ? '' : 's'} from ${store.label} that this project no longer has: ${gone.slice(0, 5).join(', ')}${gone.length > 5 ? ', …' : ''}`,
       );
     }
+    const previous = onDisk !== undefined ? await store.previous?.() : undefined;
+    if (previous) {
+      const lost = lossesOf(previous, { project: ctx.project, files: ctx.files });
+      if (lost.length > 0) reasons.push(`replace what ${store.label} holds with a project that loses content: ${lost.join('; ')}`);
+    }
+    if (reasons.length > 0) ctx.requireConfirmation(reasons.join('; '));
     const written = await store.write(ctx.project, ctx.files);
     ctx.doc.disk = { fingerprint: written.fingerprint };
     ctx.doc.markSaved();

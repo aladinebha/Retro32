@@ -36,6 +36,7 @@ export {
   type TestFile,
 } from './formats.ts';
 export * from './json.ts';
+export { lossesOf, type SavedState } from './losses.ts';
 export {
   type CompileOutput,
   fromRunnerError,

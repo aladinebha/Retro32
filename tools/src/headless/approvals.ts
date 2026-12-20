@@ -27,7 +27,7 @@ export function terminalApprover(input: Readable, write: (text: string) => void)
         if (closed) return false;
         // what is shown is made of what an agent sent (names, paths, a session label): printable characters only, so it cannot forge a line of this prompt
         write(
-          `\nretro32 asks for approval (${printable(request.method)}, session ${printable(request.session)}):\n  ${printable(request.summary, 500)}\nApprove? [y/N] `,
+          `\nretro32 asks for approval [${printable(request.id)}] (${printable(request.method)}, session ${printable(request.session)}):\n  ${printable(request.summary, 800)}\n  call: ${printable(request.params, 240)}\nApprove? [y/N] `,
         );
         const line = await lines.next();
         const yes = !line.done && /^\s*(y|yes)\s*$/i.test(line.value);

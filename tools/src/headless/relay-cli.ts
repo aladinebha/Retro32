@@ -116,7 +116,8 @@ const HOST_HELP = `commands
   sessions                  who is connected
   revoke <session>          end a session now
   quit                      disconnect and stop
-When an agent asks for something that needs approval it shows here: y approves, anything else denies.
+When an agent asks for something that needs approval it shows here, one request at a time: y approves, n (or an empty line) denies.
+The commands above work while a request is showing; anything else is ignored until you answer. A request ends after 5 minutes.
 `;
 
 /** The host console: keeps a project folder on the relay for agents that have a pairing code, and a person at the keyboard in charge of it. */
@@ -131,50 +132,97 @@ export async function cmdHost(io: CliIo, folderArg: string | undefined, o: HostC
   const hostAudit = appendTo(io, o.auditLog, 'audit log');
 
   let consoleOpen = true;
-  let asking: ((yes: boolean) => void) | undefined;
-  let chain: Promise<unknown> = Promise.resolve();
   const labels = new Map<string, string>();
   const sessions = new Map<string, Session>();
+  const ends = new Map<string, AbortController>();
   let host: Host | undefined;
 
-  const ask = (p: Readonly<Pending>): Promise<boolean> => {
+  // Approval requests wait here and are shown one at a time. A session that ends takes its requests with it.
+  interface Prompt {
+    p: Readonly<Pending>;
+    settle(yes: boolean, note?: string): void;
+  }
+  const waiting: Prompt[] = [];
+  let showing: (Prompt & { timer: ReturnType<typeof setTimeout> }) | undefined;
+  /** Most requests that may wait for this person at once, over all sessions; one more is denied without being shown. */
+  const MAX_WAITING = 8;
+
+  const showNext = (): void => {
+    if (showing) return;
+    for (;;) {
+      const next = waiting.shift();
+      if (!next) return;
+      if (!consoleOpen || next.p.expiresAt <= Date.now()) {
+        next.settle(false, consoleOpen ? 'the request expired before a person could see it' : 'the console is closed');
+        continue;
+      }
+      const who = labels.get(next.p.session);
+      out(
+        `\nAPPROVAL NEEDED [${printable(next.p.id)}]: ${printable(next.p.method)}, asked by session ${printable(next.p.session)}${who ? ` ("${who}")` : ''}:\n` +
+          `  ${printable(next.p.summary, 800)}\n` +
+          `  call: ${printable(next.p.params, 240)}\n` +
+          `${waiting.length > 0 ? `(${waiting.length} more request${waiting.length === 1 ? ' is' : 's are'} waiting after this one)\n` : ''}Approve? [y/N] `,
+      );
+      const timer = setTimeout(
+        () => {
+          if (showing?.p.id === next.p.id) {
+            out('\n(that request has expired)\n');
+            answer(false, 'the request expired before a person answered');
+          }
+        },
+        Math.max(0, next.p.expiresAt - Date.now()),
+      );
+      showing = { ...next, timer };
+      return;
+    }
+  };
+
+  const answer = (yes: boolean, note?: string): void => {
+    const current = showing;
+    if (!current) return;
+    showing = undefined;
+    clearTimeout(current.timer);
+    current.settle(yes, note);
+    showNext();
+  };
+
+  /** A session ended: its requests are denied and leave the screen. */
+  const dropRequests = (sessionId: string, why: string): void => {
+    for (let i = waiting.length - 1; i >= 0; i--) {
+      const w = waiting[i];
+      if (w && w.p.session === sessionId) {
+        waiting.splice(i, 1);
+        w.settle(false, why);
+      }
+    }
+    if (showing && showing.p.session === sessionId) {
+      out(`\n(that request is cancelled: ${why})\n`);
+      answer(false, why);
+    }
+  };
+
+  const ask = (p: Readonly<Pending>): void => {
     if (o.yes) {
       out(`approved automatically (--yes): ${printable(p.method)}: ${printable(p.summary, 300)}\n`);
-      return Promise.resolve(true);
+      host?.confirmations.decide(p.id, true);
+      return;
     }
-    const answer = chain.then(
-      () =>
-        new Promise<boolean>((resolve) => {
-          if (!consoleOpen) {
-            resolve(false);
-            return;
-          }
-          const who = labels.get(p.session);
-          out(
-            `\nAPPROVAL NEEDED: ${printable(p.method)}, asked by session ${printable(p.session)}${who ? ` ("${who}")` : ''}:\n  ${printable(p.summary, 500)}\nApprove? [y/N] `,
-          );
-          const settle = (yes: boolean): void => {
-            clearTimeout(timer);
-            resolve(yes);
-          };
-          const timer = setTimeout(
-            () => {
-              if (asking === settle) {
-                asking = undefined;
-                out('\n(that request has expired)\n');
-                resolve(false);
-              }
-            },
-            Math.max(1000, p.expiresAt - Date.now()),
-          );
-          asking = settle;
-        }),
-    );
-    chain = answer.then(
-      () => undefined,
-      () => undefined,
-    );
-    return answer;
+    const settle = (yes: boolean, note?: string): void => {
+      const ok = host?.confirmations.decide(p.id, yes, note) ?? false;
+      if (yes && !ok) out('(that request is no longer open)\n');
+    };
+    if (!consoleOpen) {
+      settle(false, 'the console of this host is closed, so there is nobody to ask');
+      return;
+    }
+    if (waiting.length + (showing ? 1 : 0) >= MAX_WAITING) {
+      out(`(a request from session ${printable(p.session)} was denied without asking: ${MAX_WAITING} requests are already waiting)\n`);
+      settle(false, `${MAX_WAITING} requests are already waiting for this person`);
+      return;
+    }
+    waiting.push({ p, settle });
+    if (showing) out(`\n(${waiting.length} more request${waiting.length === 1 ? ' is' : 's are'} waiting after this one)\nApprove? [y/N] `);
+    else showNext();
   };
 
   host = createHost({
@@ -182,12 +230,7 @@ export async function cmdHost(io: CliIo, folderArg: string | undefined, o: HostC
     allowTrusted: false,
     confirmationSeconds: 300,
     ...(hostAudit ? { audit: hostAudit } : {}),
-    onConfirmation: (p) => {
-      void ask(p).then((yes) => {
-        const ok = host?.confirmations.decide(p.id, yes) ?? false;
-        if (yes && !ok) out('(that request is no longer open)\n');
-      });
-    },
+    onConfirmation: ask,
   });
   const theHost = host;
 
@@ -197,6 +240,16 @@ export async function cmdHost(io: CliIo, folderArg: string | undefined, o: HostC
     finish = resolve;
   });
   let stopping = false;
+
+  /** Takes back everything a session has: what it queued does not run, its requests leave the screen, and the host forgets it. */
+  const endSession = (id: string, why: string): void => {
+    ends.get(id)?.abort();
+    ends.delete(id);
+    sessions.delete(id);
+    labels.delete(`relay:${id}`);
+    host?.confirmations.cancelSession(`relay:${id}`, why);
+    dropRequests(`relay:${id}`, why);
+  };
 
   let connection: Awaited<ReturnType<typeof connectHost>>;
   try {
@@ -229,14 +282,15 @@ export async function cmdHost(io: CliIo, folderArg: string | undefined, o: HostC
           connection?.revoke(session.id, 'this host does not allow any of the scopes');
           return;
         }
-        sessions.set(session.id, makeSession(id, allowed, { label: session.label }));
+        const end = new AbortController();
+        ends.set(session.id, end);
+        sessions.set(session.id, makeSession(id, allowed, { label: session.label, signal: end.signal }));
         out(
           `session ${session.id} "${session.label}" opened: ${allowed.join(', ')}; ends in ${Math.max(1, Math.round((session.expiresAt - Date.now()) / 60_000))} minutes at the latest\n`,
         );
       },
       onEnded: (id, reason) => {
-        sessions.delete(id);
-        labels.delete(`relay:${id}`);
+        endSession(id, `the session ended: ${reason}`);
         out(`session ${id} ended: ${reason}\n`);
       },
     });
@@ -267,17 +321,32 @@ export async function cmdHost(io: CliIo, folderArg: string | undefined, o: HostC
   };
 
   const onLine = async (line: string): Promise<void> => {
-    if (asking) {
-      const yes = /^\s*(y|yes)\s*$/i.test(line);
-      const settle = asking;
-      asking = undefined;
-      out(yes ? 'approved\n' : 'denied\n');
-      settle(yes);
-      return;
-    }
     const [command = '', ...args] = line.trim().split(/\s+/);
+    const word = command.toLowerCase();
+    if (showing) {
+      // While a request is showing, y approves it and n (or nothing) denies it; the console commands still work.
+      if (word === 'y' || word === 'yes') {
+        const wrong = args[0] !== undefined && !showing.p.id.startsWith(args[0].toLowerCase());
+        if (wrong || args.length > 1) {
+          out(`that is not the request on the screen (it is ${printable(showing.p.id)}); type y to approve it or n to deny it\n`);
+          return;
+        }
+        out('approved\n');
+        answer(true);
+        return;
+      }
+      if (word === '' || word === 'n' || word === 'no') {
+        out('denied\n');
+        answer(false);
+        return;
+      }
+      if (!['help', '?', 'pair', 'sessions', 'revoke', 'quit', 'exit'].includes(word)) {
+        out('a request is waiting: type y to approve it, n to deny it, or revoke <session> to end the session that asked\n');
+        return;
+      }
+    }
     try {
-      switch (command.toLowerCase()) {
+      switch (word) {
         case '':
           return;
         case 'help':
@@ -301,7 +370,9 @@ export async function cmdHost(io: CliIo, folderArg: string | undefined, o: HostC
         case 'revoke': {
           const id = args[0];
           if (!id || !connection.sessions().some((s) => s.id === id)) throw new UsageError('revoke needs the id of a session (see "sessions")');
+          endSession(id, 'revoked at the host console');
           connection.revoke(id, 'revoked at the host console');
+          out(`session ${id} revoked\n`);
           return;
         }
         case 'quit':
@@ -318,11 +389,8 @@ export async function cmdHost(io: CliIo, folderArg: string | undefined, o: HostC
   lines.on('line', (line) => void onLine(line));
   lines.on('close', () => {
     consoleOpen = false;
-    if (asking) {
-      const settle = asking;
-      asking = undefined;
-      settle(false);
-    }
+    if (showing) answer(false, 'the console of this host was closed');
+    showNext();
     if (!o.yes) out('retro32 host: the console is closed, so requests that need approval will be denied\n');
   });
 
@@ -410,6 +478,7 @@ export async function cmdMcp(io: CliIo, folderArg: string | undefined, o: McpCli
       onConfirmation: (p) => {
         if (!approver) {
           log(`"${printable(p.method)}" needs a person's approval (${printable(p.summary, 200)}) and there is no terminal to ask on: it will not be approved`);
+          ref?.confirmations.decide(p.id, false, 'this host has no terminal to ask a person on (start it in a terminal, or use `retro32 host` with a relay)');
           return;
         }
         void approver.ask(p).then((yes) => ref?.confirmations.decide(p.id, yes));

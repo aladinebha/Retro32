@@ -122,6 +122,7 @@ function start(io: CliIo, folder: string | undefined, o: StartOptions): Running 
     onConfirmation: (p) => {
       if (!approver) {
         io.stderr(`retro32: "${p.method}" needs a person's approval (${p.summary}) and there is no terminal to ask on; it will not be approved\n`);
+        ref?.confirmations.decide(p.id, false, 'this host has no terminal to ask a person on (start it in a terminal, or use `retro32 host` with a relay)');
         return;
       }
       void approver.ask(p).then((yes) => ref?.confirmations.decide(p.id, yes));

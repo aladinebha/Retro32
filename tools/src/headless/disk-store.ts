@@ -9,9 +9,13 @@
  *
  * Paths are never taken from a caller: every path is built from a name that
  * `fileKind` accepted, and symbolic links are neither followed nor written
- * through, so nothing outside the folder is read or changed. Files are written
- * to a temporary file in the same folder and renamed, so a crash leaves the old
- * file or the new one, never half of one.
+ * through, so nothing outside the folder is read or changed. A save writes every
+ * file to a temporary file in its own folder first, and only when all of them
+ * are written does it rename them into place (scripts, replays and tests, then
+ * `project.json`). A disk that fills up or a crash while writing leaves the old
+ * files; the renames themselves run back to back, so a crash between two of them
+ * can leave some files new and some old, but never half of one. Text files must be
+ * valid UTF-8 and are checked for size before they are read.
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { type Dirent, existsSync } from 'node:fs';
@@ -88,12 +92,17 @@ export class DiskStore implements ProjectStore {
     if (!(await this.plain(projectPath))) throw new CommandError('INVALID_STATE', `${PROJECT_FILE} is a symbolic link, which is not followed`);
     const info = await lstat(projectPath);
     if (info.size > DOCUMENT_LIMITS.projectChars * 4) throw new CommandError('LIMIT_EXCEEDED', `${PROJECT_FILE} is larger than the limit`);
-    const project = await readFile(projectPath, 'utf8');
+    const project = await this.text(projectPath, PROJECT_FILE);
     const files = new Map<string, string>();
     let total = 0;
     for (const folder of FOLDERS) {
       for (const rel of await this.list(folder, 0)) {
-        const text = await readFile(this.abs(rel), 'utf8');
+        const path = this.abs(rel);
+        // the size is looked at before the file is read: a huge file is refused, not loaded into memory first
+        const size = (await lstat(path)).size;
+        if (size > DOCUMENT_LIMITS.fileChars * 4)
+          throw new CommandError('LIMIT_EXCEEDED', `${rel} is ${size} bytes; a file may have at most ${DOCUMENT_LIMITS.fileChars} characters`);
+        const text = await this.text(path, rel);
         total += text.length;
         if (text.length > DOCUMENT_LIMITS.fileChars)
           throw new CommandError('LIMIT_EXCEEDED', `${rel} is ${text.length} characters; the limit is ${DOCUMENT_LIMITS.fileChars}`);
@@ -103,6 +112,16 @@ export class DiskStore implements ProjectStore {
       }
     }
     return { files, project };
+  }
+
+  /** Reads a text file as UTF-8, and refuses bytes that are not (they would come back changed when saved). A leading byte order mark is kept as it is. */
+  private async text(path: string, rel: string): Promise<string> {
+    const bytes = await readFile(path);
+    try {
+      return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+    } catch {
+      throw new CommandError('VALIDATION_FAILED', `${rel} is not valid UTF-8 text, so it cannot be read without changing it; fix or remove it in the folder`);
+    }
   }
 
   private fingerprintOf(project: string, files: ReadonlyMap<string, string>): string {
@@ -136,6 +155,24 @@ export class DiskStore implements ProjectStore {
     return { project: project as JsonObject, files: found.files, fingerprint: this.fingerprintOf(found.project, found.files) };
   }
 
+  /** What is on disk now, for comparison only: unlike `read`, it does not change what this store thinks it has seen. Undefined if there is nothing, or nothing that reads as a project. */
+  async previous(): Promise<{ project: RObject; files: ReadonlyMap<string, string> } | undefined> {
+    let found: Awaited<ReturnType<DiskStore['scan']>>;
+    try {
+      found = await this.scan();
+    } catch {
+      return undefined;
+    }
+    if (!found) return undefined;
+    try {
+      const project: unknown = JSON.parse(found.project);
+      if (typeof project !== 'object' || project === null || Array.isArray(project)) return undefined;
+      return { project: project as RObject, files: found.files };
+    } catch {
+      return undefined;
+    }
+  }
+
   async fingerprint(): Promise<string | undefined> {
     const found = await this.scan();
     return found ? this.fingerprintOf(found.project, found.files) : undefined;
@@ -149,22 +186,35 @@ export class DiskStore implements ProjectStore {
     if (!(await this.plain(this.root))) throw new CommandError('INVALID_STATE', `${this.label} is a symbolic link, which is not followed`);
     await mkdir(this.root, { recursive: true });
     const text = formatProject(project, this.schema);
-    const outputs: [string, string][] = [[PROJECT_FILE, text], ...[...files.entries()].sort(([a], [b]) => a.localeCompare(b))];
+    // scripts, replays and tests first, the project file last
+    const outputs: [string, string][] = [...[...files.entries()].sort(([a], [b]) => a.localeCompare(b)), [PROJECT_FILE, text]];
     let bytes = 0;
-    for (const [rel, content] of outputs) {
-      const target = this.abs(rel);
-      let dir = this.root;
-      for (const part of rel.split('/').slice(0, -1)) {
-        dir = join(dir, part);
-        if (!(await this.plain(dir))) throw new CommandError('INVALID_STATE', `"${part}" in ${this.label} is a symbolic link, which is not followed`);
-        await mkdir(dir, { recursive: true });
+    const staged: { temp: string; target: string }[] = [];
+    try {
+      for (const [rel, content] of outputs) {
+        const target = this.abs(rel);
+        let dir = this.root;
+        for (const part of rel.split('/').slice(0, -1)) {
+          dir = join(dir, part);
+          if (!(await this.plain(dir))) throw new CommandError('INVALID_STATE', `"${part}" in ${this.label} is a symbolic link, which is not followed`);
+          await mkdir(dir, { recursive: true });
+        }
+        if (!(await this.plain(target))) throw new CommandError('INVALID_STATE', `${rel} is a symbolic link, which is not written through`);
+        const temp = `${target}.tmp-${randomBytes(4).toString('hex')}`;
+        staged.push({ temp, target });
+        await writeFile(temp, content, { encoding: 'utf8', flag: 'wx' });
+        bytes += Buffer.byteLength(content);
       }
-      if (!(await this.plain(target))) throw new CommandError('INVALID_STATE', `${rel} is a symbolic link, which is not written through`);
-      const temp = `${target}.tmp-${randomBytes(4).toString('hex')}`;
-      await writeFile(temp, content, { encoding: 'utf8', flag: 'wx' });
-      await rename(temp, target);
-      bytes += Buffer.byteLength(content);
+    } catch (e) {
+      // nothing has been replaced yet: take the temporary files away and leave the folder as it was
+      await Promise.all(staged.map((f) => rm(f.temp, { force: true }).catch(() => undefined)));
+      if (e instanceof CommandError) throw e;
+      throw new CommandError(
+        'INTERNAL',
+        `the project could not be written to ${this.label}: ${e instanceof Error ? e.message : String(e)}. The files that were there are unchanged.`,
+      );
     }
+    for (const f of staged) await rename(f.temp, f.target);
     let removed = 0;
     for (const rel of this.removals(new Set(files.keys()))) {
       const target = this.abs(rel);

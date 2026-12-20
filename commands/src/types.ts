@@ -12,6 +12,8 @@ export interface Session {
   readonly label?: string;
   /** May run a game in the trusted in-process runner (the host has to allow it too). */
   readonly allowTrusted?: boolean;
+  /** Aborted when the session ends (revoked, expired, closed): calls that have not started are refused, and a batch that is running stops. */
+  readonly signal?: AbortSignal;
 }
 
 export interface StoredProject {
@@ -31,6 +33,8 @@ export interface ProjectStore {
   fingerprint(): Promise<string | undefined>;
   /** The project files on disk that writing this set of files would remove (files this session read or wrote that are no longer in the project). */
   removals(files: ReadonlySet<string>): string[];
+  /** What is on disk now, read for comparison only (nothing about the store changes), or undefined if there is nothing there or it cannot be read as a project. */
+  previous?(): Promise<{ project: RObject; files: ReadonlyMap<string, string> } | undefined>;
   /** Writes the project and its files, and removes what `removals` names. */
   write(project: RObject, files: ReadonlyMap<string, string>): Promise<{ fingerprint: string; bytes: number; files: number; removed: number }>;
 }

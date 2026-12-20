@@ -1,0 +1,95 @@
+/**
+ * What a save would lose. A save that only adds or changes things is the
+ * normal way to work and asks nobody. A save that removes things the folder
+ * holds now (entities, scenes, assets, prefabs) or that makes a file much
+ * smaller is the kind of overwrite that cannot be undone from here (`history.undo`
+ * is memory only), so a person approves it first, and sees what it is.
+ *
+ * The comparison is a plain function of two states, so the same rule applies
+ * wherever a project is saved: the headless host today, the editor later.
+ */
+import { isRObject, type RObject } from './json.ts';
+
+export interface SavedState {
+  project: RObject;
+  files: ReadonlyMap<string, string>;
+}
+
+/** A file counts as emptied when it loses more than half of its characters and at least this many. */
+export const SHRINK_MIN_CHARS = 100;
+/** The project description (`project.json`) counts as emptied when it loses more than half and at least this many. */
+export const PROJECT_SHRINK_MIN_CHARS = 2000;
+
+const MAX_ITEMS = 6;
+
+const rows = (v: unknown): RObject[] => (Array.isArray(v) ? v.filter(isRObject) : []);
+
+const idOf = (o: RObject): string => {
+  const id = o.id;
+  return typeof id === 'string' || typeof id === 'number' ? String(id) : '';
+};
+
+/** Names come from a project file that anyone may have written: show them on one line, without control characters. */
+const clean = (text: string, max = 40): string => {
+  let t = '';
+  for (const ch of text) {
+    const c = ch.codePointAt(0) ?? 0;
+    t += c < 32 || (c >= 127 && c < 160) ? '?' : ch;
+  }
+  return t.length > max ? `${t.slice(0, max - 1)}…` : t;
+};
+
+const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
+
+function removedIds(before: unknown, after: unknown): RObject[] {
+  const kept = new Set(rows(after).map(idOf));
+  return rows(before).filter((o) => !kept.has(idOf(o)));
+}
+
+function named(list: RObject[]): string {
+  const names = list.slice(0, 3).map((o) => `"${clean(typeof o.name === 'string' && o.name !== '' ? o.name : idOf(o), 24)}"`);
+  return `${names.join(', ')}${list.length > 3 ? ', …' : ''}`;
+}
+
+/** Sentences that say what saving `after` over `before` removes or empties. Empty when it removes nothing worth asking about. */
+export function lossesOf(before: SavedState, after: SavedState): string[] {
+  const out: string[] = [];
+
+  const lostScenes = removedIds(before.project.scenes, after.project.scenes);
+  for (const s of lostScenes) {
+    out.push(`removes scene "${clean(idOf(s))}" with ${plural(rows(s.entities).length, 'entity', 'entities')}`);
+  }
+  const afterScenes = new Map(rows(after.project.scenes).map((s) => [idOf(s), s]));
+  for (const s of rows(before.project.scenes)) {
+    const now = afterScenes.get(idOf(s));
+    if (!now) continue;
+    const gone = removedIds(s.entities, now.entities);
+    if (gone.length > 0) {
+      out.push(
+        `removes ${plural(gone.length, 'entity', 'entities')} (${named(gone)}) from scene "${clean(idOf(s))}" (${rows(s.entities).length} → ${rows(now.entities).length})`,
+      );
+    }
+  }
+  for (const [what, key] of [
+    ['asset', 'assets'],
+    ['prefab', 'prefabs'],
+  ] as const) {
+    const gone = removedIds(before.project[key], after.project[key]);
+    if (gone.length > 0) out.push(`removes ${plural(gone.length, what)} (${named(gone)})`);
+  }
+
+  const was = JSON.stringify(before.project).length;
+  const now = JSON.stringify(after.project).length;
+  if (now * 2 < was && was - now >= PROJECT_SHRINK_MIN_CHARS) out.push(`makes the project description much smaller (${was} → ${now} characters)`);
+
+  for (const [path, text] of [...before.files].sort(([a], [b]) => a.localeCompare(b))) {
+    const next = after.files.get(path);
+    if (next === undefined) continue; // a removed file is a separate question (`removals`)
+    if (next.length * 2 < text.length && text.length - next.length >= SHRINK_MIN_CHARS) {
+      out.push(`makes ${clean(path, 60)} much smaller (${text.length} → ${next.length} characters)`);
+    }
+  }
+
+  if (out.length > MAX_ITEMS) return [...out.slice(0, MAX_ITEMS), `and ${out.length - MAX_ITEMS} more`];
+  return out;
+}

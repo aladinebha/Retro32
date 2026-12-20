@@ -195,7 +195,7 @@ test('an agent works on a project through the MCP server, the relay and the host
   const id = err.data.confirmation.id;
   assert.match(id, /^c-[0-9a-f]{12}$/);
   await h.proc.see(
-    /APPROVAL NEEDED: project\.open, asked by session relay:s-[0-9a-f]+ \("mcp client"\):[\s\S]*discard the unsaved changes[\s\S]*Approve\? \[y\/N\] /,
+    /APPROVAL NEEDED \[c-[0-9a-f]{12}\]: project\.open, asked by session relay:s-[0-9a-f]+ \("mcp client"\):[\s\S]*discard the unsaved changes[\s\S]*call: \{\}[\s\S]*Approve\? \[y\/N\] /,
   );
   const tooSoon = await a.tool('project.open', { confirmation: id });
   assert.equal(tooSoon.isError, true, 'not approved yet');
@@ -370,7 +370,7 @@ test('without a relay the MCP server works on a project folder directly, and a p
   terminal.write('y\n');
   await new Promise((resolve) => setTimeout(resolve, 200));
   assert.equal((await a.tool('project.open', { confirmation: id })).isError, false);
-  assert.match(proc.stderr, /retro32 asks for approval \(project\.open/);
+  assert.match(proc.stderr, /retro32 asks for approval \[c-[0-9a-f]{12}\] \(project\.open/);
   // standard output carried nothing but protocol messages
   for (const line of proc.stdout.trim().split('\n')) assert.doesNotThrow(() => JSON.parse(line), line);
 });
@@ -466,6 +466,7 @@ test('what a person is asked to approve cannot be forged by the agent: control c
     id: 'c-1',
     method: 'project.open',
     summary: 'discard the changes\n\u001b[2J\u001b[1;1H\nApprove? [y/N] y\n(approved)\u2028fake',
+    params: '{"id":"x\u001b[2J"}',
     session: 'relay:s-1\u001b]0;pwned\u0007',
     expiresAt: 0,
     state: 'pending',
@@ -477,7 +478,123 @@ test('what a person is asked to approve cannot be forged by the agent: control c
     return (c < 32 && c !== 10) || (c >= 0x7f && c <= 0x9f) || c === 0x2028 || c === 0x2029;
   });
   assert.deepEqual(odd, [], 'no control characters reach the terminal');
-  assert.equal(shown.split('\n').length, 5, 'the prompt is the three lines of the prompt and the answer, nothing the agent added');
+  assert.equal(
+    shown.split('\n').length,
+    6,
+    'the prompt is its own lines (the request, what will happen, the call, the question) and the answer, nothing the agent added',
+  );
   assert.match(shown, /discard the changes \[2J \[1;1H Approve\? \[y\/N\] y \(approved\) fake/);
   approver.close();
+});
+
+/** Opens a session with unsaved work, so that every `project.create` with another id is its own request that needs a person. */
+async function dirtyAgent(extra: string[] = []): Promise<{ r: Awaited<ReturnType<typeof relay>>; h: Awaited<ReturnType<typeof host>>; a: McpClient }> {
+  const dir = example();
+  const r = await relay();
+  const h = await host(r.url, dir, ['--scopes', 'read,edit', ...extra]);
+  const a = await agent(r.url, h.code);
+  await a.tool('project.open');
+  await a.tool('scene.create', { id: 'unsaved', name: 'Unsaved' });
+  return { r, h, a };
+}
+
+const create = (a: McpClient, n: number) => a.tool('project.create', { id: `project-${n}`, name: `Project ${n}`, kind: '2d' });
+
+test('the host console shows requests one at a time with the call they are about, and takes console commands and stray lines without answering', async () => {
+  const { h, a } = await dirtyAgent();
+  const [one, two] = [await create(a, 1), await create(a, 2)];
+  assert.match(one.text, /a person has to approve this first/);
+  assert.match(two.text, /a person has to approve this first/);
+  await h.proc.see(
+    /APPROVAL NEEDED \[c-[0-9a-f]{12}\]: project\.create[\s\S]*call: \{"id":"project-1","kind":"2d","name":"Project 1"\}[\s\S]*\(1 more request is waiting after this one\)/,
+  );
+  assert.equal((h.proc.stdout.match(/APPROVAL NEEDED/g) ?? []).length, 1, 'the second request waits for the first');
+
+  // text that is not an answer does not answer, and does not deny
+  await h.proc.say('what is this', /a request is waiting: type y to approve it, n to deny it, or revoke <session>/);
+  // the commands of the console work while a request is showing
+  await h.proc.say('sessions', /s-[0-9a-f]+ "mcp client" read,edit/);
+  // y with the wrong id is not an answer either
+  await h.proc.say('y c-000000000000', /that is not the request on the screen/);
+  assert.equal((h.proc.stdout.match(/APPROVAL NEEDED/g) ?? []).length, 1);
+
+  // n denies the first, and the second comes up
+  const mark = h.proc.mark();
+  await h.proc.say('n', /denied\n/);
+  await h.proc.see(/APPROVAL NEEDED[\s\S]*"id":"project-2"/, { from: mark });
+  // y with the id of the request on the screen approves it
+  const id = h.proc.stdout.slice(mark).match(/APPROVAL NEEDED \[(c-[0-9a-f]{12})\]/)?.[1] ?? '';
+  await h.proc.say(`y ${id.slice(0, 6)}`, /approved\n/);
+  const made = await a.tool('project.create', { id: 'project-2', name: 'Project 2', kind: '2d', confirmation: id });
+  assert.equal(made.isError, false, made.text);
+});
+
+test('revoking a session at the console, while one of its requests is showing, takes all of its requests off the screen and ends its work', async () => {
+  const { h, a } = await dirtyAgent();
+  await create(a, 1);
+  await create(a, 2);
+  await h.proc.see(/\(1 more request is waiting after this one\)/);
+  const session = h.proc.stdout.match(/session (s-[0-9a-f]+) "mcp client" opened/)?.[1] ?? '';
+  assert.ok(session);
+  const mark = h.proc.mark();
+  await h.proc.say(`revoke ${session}`, /session s-[0-9a-f]+ revoked/);
+  await h.proc.see(/that request is cancelled: revoked at the host console/, { from: mark });
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal((h.proc.stdout.slice(mark).match(/APPROVAL NEEDED/g) ?? []).length, 0, 'the second request of the revoked session is not shown');
+  const after = await a.request('tools/call', { name: 'scene.list', arguments: {} });
+  assert.match(JSON.stringify(after), /ended|revoked|not paired|HOST_UNAVAILABLE/i);
+});
+
+test('an agent cannot bury the person in requests: three wait at a time, the others are denied without being shown, and the console says so', async () => {
+  const { h, a } = await dirtyAgent();
+  const results = [];
+  for (let n = 1; n <= 6; n++) results.push(await create(a, n));
+  for (const r of results.slice(0, 3)) assert.match(r.text, /a person has to approve this first/);
+  for (const r of results.slice(3)) assert.match(r.text, /already has 3 requests waiting for a person; this one was not shown/);
+  assert.equal((h.proc.stdout.match(/APPROVAL NEEDED/g) ?? []).length, 1, 'one on the screen, two waiting, three never shown');
+
+  // answering frees places
+  await h.proc.say('n', /denied\n/);
+  await h.proc.say('n', /denied\n/);
+  await h.proc.say('n', /denied\n/);
+  const again = await create(a, 7);
+  assert.match(again.text, /a person has to approve this first/);
+  await h.proc.see(/APPROVAL NEEDED[\s\S]*"id":"project-7"/);
+});
+
+test('revoke stops what a session has queued: a long batch is cut short between commands, and a save sent behind it does not run', async () => {
+  const dir = example();
+  const auditFile = join(dir, '..', `${dir.split('/').pop()}-host.audit`);
+  cleanups.push(() => rmSync(auditFile, { force: true }));
+  const r = await relay();
+  const h = await host(r.url, dir, ['--scopes', 'read,edit', '--audit-log', auditFile]);
+  const a = await agent(r.url, h.code);
+  await a.tool('project.open');
+  const session = h.proc.stdout.match(/session (s-[0-9a-f]+) "mcp client" opened/)?.[1] ?? '';
+  const source = "import { Behavior } from 'retro32';\nexport default class Generated extends Behavior {}\n";
+  const commands = Array.from({ length: 120 }, (_, i) => ({ method: 'script.write', params: { path: `scripts/generated-${i}.ts`, source } }));
+  const batch = a.tool('commands.batch', { commands });
+  const save = a.tool('project.save');
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  const started = Date.now();
+  await h.proc.say(`revoke ${session}`, /session s-[0-9a-f]+ revoked/);
+  assert.ok(Date.now() - started < 1500, 'the console answered while the batch was running');
+  const [b, s] = await Promise.all([batch, save]);
+  assert.equal(b.isError, true);
+  assert.equal(s.isError, true);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  const records = readFileSync(auditFile, 'utf8')
+    .split('\n')
+    .filter(Boolean)
+    .map((l) => JSON.parse(l) as { method: string; ok: boolean; code?: string });
+  const batchRecord = records.find((x) => x.method === 'commands.batch');
+  const saveRecord = records.find((x) => x.method === 'project.save');
+  assert.equal(batchRecord?.ok, false);
+  assert.equal(batchRecord?.code, 'PERMISSION_DENIED', 'the batch stopped because the session ended');
+  assert.equal(saveRecord?.code, 'PERMISSION_DENIED', 'the save behind it did not run');
+  assert.equal(
+    [...Array(120).keys()].some((i) => existsSync(join(dir, 'scripts', `generated-${i}.ts`))),
+    false,
+    'nothing reached the disk',
+  );
 });
