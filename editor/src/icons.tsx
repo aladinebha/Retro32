@@ -27,3 +27,13 @@ export const IconSave = make(<path d="M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6" /
 export const IconPlay = make(<path d="M8 5l11 7-11 7z" />);
 export const IconClose = make(<path d="M6 6l12 12M18 6L6 18" />);
 export const IconChevron = make(<path d="M9 6l6 6-6 6" />);
+export const IconMove = make(<path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3" />);
+export const IconRotate = make(<path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" />);
+export const IconScale = make(<path d="M4 20V10h10v10zM14 10l6-6M15 4h5v5" />);
+export const IconHand = make(
+  <path d="M8 13V6a1.5 1.5 0 0 1 3 0v5M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V6.5a1.5 1.5 0 0 1 3 0V14c0 4-2 6-5 6-2.5 0-4-1.2-5-3.2L4.6 13.2a1.4 1.4 0 0 1 2.4-1.4L8 13" />,
+);
+export const IconGrid = make(<path d="M4 4h16v16H4zM4 12h16M12 4v16" />);
+export const IconMagnet = make(<path d="M6 3v9a6 6 0 0 0 12 0V3h-4v9a2 2 0 0 1-4 0V3zM6 7h4M14 7h4" />);
+export const IconZoom = make(<path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5" />);
+export const IconDown = make(<path d="M6 9l6 6 6-6" />);

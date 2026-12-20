@@ -14,7 +14,7 @@ that something is built.
 | 2 — Shared engine core | Done; the person reviewed [`reports/phase-2-report.md`](reports/phase-2-report.md) and asked to continue with the next phases on 2026-12-20. |
 | 3 — Runtime and scripting | Done; the person asked to continue to Phase 4 on 2026-12-20. Report: [`reports/phase-3-report.md`](reports/phase-3-report.md). |
 | 4 — Command API, headless testing and MCP | Implemented 2026-12-20 to the plan in [`plans/phase-4-plan.md`](plans/phase-4-plan.md), with deviations listed in the report; awaiting review. The exit criterion is met for the tool surface with a **scripted** client; no language-model agent has been tried. Report: [`reports/phase-4-report.md`](reports/phase-4-report.md); independent review and its dispositions: [`reports/phase-4/review.md`](reports/phase-4/review.md). |
-| 5 — Visual editor | In progress (started 2026-12-20, because the person asked to start the next phase after finishing Phase 4). Plan: [`plans/phase-5-plan.md`](plans/phase-5-plan.md) once written; nothing of the editor exists yet unless this table says so. |
+| 5 — Visual editor | In progress (started 2026-12-20, because the person asked to start the next phase after finishing Phase 4). Plan: [`plans/phase-5-plan.md`](plans/phase-5-plan.md). Built so far: the app shell and storage (E1), the scene tree and inspector (E2) and the 2D viewport (E3); see the rows marked "Editor" under What works. Not built yet: play and console, the script editor, the 3D viewport, the asset browser, ZIP import and export. |
 
 **Next step:** the person reviews Phase 4 and, if they can, tries an AI client on
 `retro32 mcp <folder>` (the one thing the exit criterion needs that was not
@@ -47,6 +47,9 @@ done). Phase 5 continues meanwhile; the person can stop it at any time.
 | **Replays and tests** | Replay files (inputs in ticks, a state hash every 60 steps and after the last) and test files (steps with inputs, `until` and `assert` conditions); `retro32 test` runs both and says which failed and why. Hashes are sampled, so a short deviation between two can pass | 4 example projects pass under the sandboxed runner |
 | **Relay and MCP server** | `relay/` (one dependency, `ws`): pairing codes of 40 bits valid 5 minutes, single use; sessions with scopes checked at the MCP server, the relay and the host; rate, size, count and time limits; audit logs with hashes and no content; no project data kept. The MCP server speaks both protocol eras over standard input and output | 53 tests in the package; the exit scenario; one scratch check with the official TypeScript SDK client |
 | **Exit scenario** | `pnpm exit-scenario`: a **scripted** agent builds, plays, tests, breaks and heals, and saves a 2D and a 3D game through real relay, host and MCP processes; two games kept in `examples/` | 62 of 62 checks; three runs saved identical bytes; [picture of the two games](reports/phase-4/games.png) |
+| **Editor: shell and storage** (E1) | `editor/`, built into `demo/dist/editor/` and served at `/editor/` by the same two-origin site: an installable app (manifest, icons, a service worker that keeps the files for offline use), Preact, the command layer running in the page as one session (`editor`), projects in the browser's private file system (OPFS) with IndexedDB and then memory as fallbacks, a library (new from a template or a sample, open, delete), autosave, and approval cards for what the command layer asks a person to approve | `pnpm editor:check`, groups `shell`, `storage`, `flow`; unit tests of the stores |
+| **Editor: tree and inspector** (E2) | A scene list and an entity tree (add from presets, duplicate, delete, reparent, rename, keyboard), and an inspector built from the project's own JSON Schema (`project.schema`): numbers, angles in degrees, switches, colours, lists, choices, "reset to default", add and remove components; every edit is one command, undo and redo by button and keyboard | `pnpm editor:check`, group `edit` (24 rows); unit tests |
+| **Editor: 2D viewport** (E3) | The picture is the engine's own frame for the scene (the core loads a copy of the project with animations left out) drawn by the engine's own renderer, with the camera of the frame replaced by the editor's. Over it, on a second canvas: a grid, the edge of the game's picture, collision shapes, outlines, and the handles of the active tool. Tools: Move (with axis arrows), Rotate, Scale, Hand; Snap (grid, 15 degrees, 0.25); pan, zoom (wheel, keys, menu), pinch and two-finger pan; select and pass on to what is below; arrow keys; a view for each scene. A drag shows a preview on the copy and sends **one** `component.set` when the pointer is lifted. HUD entities are edited in the game's picture pixels | `pnpm editor:check`, group `viewport` (32 rows, mouse, keyboard and touch events in headless Chrome); 24 unit tests of the geometry, checked against the engine's own numbers |
 | Tooling | `verify` (the local CI; it builds before it tests), `retro32` (the command line), `gen:commands`, `runner:check`, `examples:test`, `exit-scenario`, `adversarial`, `build:scripts`, `size`, `bench`, `golden`, `replay:wasm`, `validate:projects`, `dump`, `serve` (two origins); `build:wasm` fails unless the core's memory cap is in place | This file and `reports/phase-4/` |
 
 
@@ -192,9 +195,10 @@ None yet. The plan, procedures and confirmed reference devices are in
 These are outside Phase 4 or deliberately deferred; see
 [`backlog.md`](backlog.md) and [`roadmap.md`](roadmap.md).
 
-- The editor (Phase 5, in progress: nothing of it exists unless the table at the
-  top says so); character and animation tools (Phase 6); export and templates
-  (Phase 7); beta hardening (Phase 8).
+- The rest of the editor (Phase 5, in progress; what exists is listed under What
+  works): play and the console, the script editor, the 3D viewport, the asset
+  browser, ZIP import and export; character and animation tools (Phase 6); export
+  and templates (Phase 7); beta hardening (Phase 8).
 - Commands that the first command reference deliberately leaves out:
   `entity.duplicate`, `asset.import`, `project.export`, `scene.snapshot` and
   `scene.diff`, and the `render.*` commands. Frame-time and memory assertions in

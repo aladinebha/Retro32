@@ -15,6 +15,9 @@
  *   edit      a scripted person edits a 2D game: the scene tree and the inspector (project, entity and component
  *             fields), adding, duplicating, deleting and moving entities, undo and redo by button and keyboard, a refused
  *             value, a question to approve, autosave and reload
+ *   viewport  the 2D viewport: the engine's own picture, selecting, moving, rotating and scaling with a mouse (one
+ *             command per drag, exact values, snapping, Escape), the keyboard, panning and zooming, collision shapes,
+ *             the HUD, a view for each scene, a browser without WebGL2, and a finger (tap, drag, pinch)
  *   phone     controls are at least 44 CSS pixels at phone sizes, and the editor fits the screen
  *
  * What this is: a program pressing buttons in Chrome. It is not a person, a phone, or another browser; the report says
@@ -25,7 +28,9 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { build } from 'esbuild';
 import type { Browser, BrowserContext } from 'puppeteer-core';
-import { componentOf, Ed, entityNamed, launch, openEditor, PHONE, Report, root, SMALL_PHONE, sleep } from './editor-kit.ts';
+import { frameRect } from '../../editor/src/geometry2d.ts';
+import { fitCrisp, gridStepFor, toScreen, toWorld } from '../../editor/src/view2d.ts';
+import { componentOf, Ed, entityNamed, launch, openEditor, PHONE, type Pixels, Report, root, SMALL_PHONE, sleep } from './editor-kit.ts';
 import { serveSite } from './site.ts';
 
 const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : undefined;
@@ -680,7 +685,7 @@ async function edit(browser: Browser, base: string): Promise<void> {
     oneTag === '["player"]' && entityNamed(saved, 'Hero')?.components.Tags === undefined && componentOf(saved, 'Hero', 'Collider2D')?.trigger === true,
     `after one Undo: ${oneTag}; after three: ${JSON.stringify(entityNamed(saved, 'Hero')?.components.Tags)}`,
   );
-  await ed.page.click('.viewport');
+  await ed.page.click('.topbar .project-name');
   await ed.ctrl('z');
   await ed.ctrl('z');
   saved = await ed.savedUntil((p) => componentOf(p, 'Hero', 'Collider2D')?.shape === 'rect');
@@ -707,7 +712,7 @@ async function edit(browser: Browser, base: string): Promise<void> {
   await ed.ctrl('z');
   const depthAfter = await ed.page.$eval(undoButton, (b) => b.getAttribute('aria-label'));
   report.check(A, 'Ctrl+Z in a text field is left to the field and does not undo the project', depthBefore === depthAfter, `${depthBefore} → ${depthAfter}`);
-  await ed.page.click('.viewport');
+  await ed.page.click('.topbar .project-name');
 
   // Duplicate, move under a parent, fold, delete, and undo the delete from the message.
   await ed.press('.toolbar button', 'Duplicate');
@@ -811,7 +816,7 @@ async function edit(browser: Browser, base: string): Promise<void> {
   // Saving: Ctrl+S does not wait for the autosave, and a reload shows the same project.
   await ed.press('.tree .row-name', 'Hero');
   await ed.type('#entity-name', 'Hero Prime');
-  await ed.page.click('.viewport');
+  await ed.page.click('.topbar .project-name');
   const t0 = Date.now();
   await ed.ctrl('s');
   saved = await ed.savedUntil((p) => entityNamed(p, 'Hero Prime') !== undefined, 700);
@@ -872,7 +877,19 @@ async function phone(browser: Browser, base: string): Promise<void> {
     tooSmall.push(...(await small()));
     await ed.press('.dialog button.choice', 'Coin Run');
     await ed.wait('.editor .workspace');
+    await ed.page.waitForSelector('.vp-area[data-drawn]', { timeout: 20_000 });
     tooSmall.push(...(await small()));
+    // The viewport's tool strip and its View menu.
+    await ed.page.click('.vp-zoom');
+    tooSmall.push(...(await small()));
+    const stripFits = await ed.page.evaluate(() =>
+      [...document.querySelectorAll('.vp-bar button, .vp-menu button')].every((b) => {
+        const r = b.getBoundingClientRect();
+        return r.left >= -0.5 && r.right <= document.documentElement.clientWidth + 0.5 && r.bottom <= innerHeight;
+      }),
+    );
+    await ed.page.click('.vp-zoom');
+    report.check(A, `${label}: the viewport's tool strip and its View menu fit inside the screen`, stripFits, `fits: ${stripFits}`);
     await ed.press('.tabs button', 'Scene');
     await ed.wait('.sheet');
     tooSmall.push(...(await small()));
@@ -919,6 +936,665 @@ async function phone(browser: Browser, base: string): Promise<void> {
   }
 }
 
+// -- viewport ---------------------------------------------------------------------------------------------
+
+const near = (a: number, b: number, eps = 1e-6): boolean => Math.abs(a - b) <= eps;
+const ACCENT = [79, 209, 197];
+
+/** The parity (even or odd) of the places where colours change along the rows and columns of a box: a picture drawn at a whole zoom changes only at the edges of its blocks. */
+function changeParities(shot: Pixels, x0: number, y0: number, w: number, h: number): { edges: number; parities: number } {
+  const seen = new Set<number>();
+  let edges = 0;
+  for (let j = 0; j < h; j++) {
+    for (let i = 1; i < w; i++) {
+      const a = shot.at(x0 + i - 1, y0 + j);
+      const b = shot.at(x0 + i, y0 + j);
+      if (a.some((v, k) => Math.abs(v - (b[k] as number)) > 6)) {
+        edges++;
+        seen.add(i % 2);
+      }
+    }
+  }
+  for (let i = 0; i < w; i++) {
+    for (let j = 1; j < h; j++) {
+      const a = shot.at(x0 + i, y0 + j - 1);
+      const b = shot.at(x0 + i, y0 + j);
+      if (a.some((v, k) => Math.abs(v - (b[k] as number)) > 6)) {
+        edges++;
+        seen.add(2 + (j % 2));
+      }
+    }
+  }
+  return { edges, parities: seen.size };
+}
+
+async function viewport(browser: Browser, base: string): Promise<void> {
+  const A = 'viewport';
+  const context = await fresh(browser);
+  const ed = await openEditor(context, base);
+  ed.page.on('dialog', (d) => void d.accept().catch(() => undefined));
+  await ed.wait('.library');
+  await ed.press('button', 'New project');
+  await ed.wait('.dialog');
+  await ed.press('.dialog button.choice', 'Coin Run');
+  await ed.wait('.editor .workspace');
+  await ed.page.waitForSelector('.vp-area[data-drawn]', { timeout: 20_000 });
+  await ed.frames(3);
+  const { mouse, keyboard } = ed.page;
+
+  const selected = (): Promise<string> => ed.page.evaluate(() => document.querySelector('.tree [role=treeitem][aria-selected=true] .name')?.textContent ?? '');
+  const field = (label: string): Promise<number> => ed.page.$eval(`input[aria-label="${label}"]`, (e) => Number((e as HTMLInputElement).value));
+  const position = async (): Promise<[number, number]> => [await field('Position x'), await field('Position y')];
+  const undoLabel = (): Promise<string> => ed.page.$eval('button[aria-label^="Undo"]', (e) => e.getAttribute('aria-label') ?? '');
+  const gesture = (): Promise<string> => ed.page.$eval('.vp-area', (e) => (e as HTMLElement).dataset.gesture ?? '');
+  /** The entity's position as the inspector shows it once it is `x`, `y` (or after three seconds, whatever it shows then). */
+  const positionIs = async (x: number, y: number): Promise<[number, number]> => {
+    const end = Date.now() + 3000;
+    let p = await position();
+    while ((p[0] !== x || p[1] !== y) && Date.now() < end) {
+      await sleep(40);
+      p = await position();
+    }
+    return p;
+  };
+  const drag = async (from: { x: number; y: number }, to: { x: number; y: number }, o: { button?: 'left' | 'middle'; keep?: boolean } = {}): Promise<void> => {
+    const b = o.button ? { button: o.button } : {};
+    await mouse.move(from.x, from.y);
+    await mouse.down(b);
+    await mouse.move(from.x + (to.x - from.x) * 0.25, from.y + (to.y - from.y) * 0.25);
+    await mouse.move(to.x, to.y, { steps: 6 });
+    if (o.keep) return;
+    await mouse.up(b);
+    await ed.frames(2);
+  };
+  const clickOn = async (wx: number, wy: number): Promise<void> => {
+    const p = await ed.vpPoint(wx, wy);
+    await mouse.click(p.x, p.y);
+    await ed.frames(2);
+  };
+  const press = async (label: string): Promise<void> => {
+    await ed.page.click(`button[aria-label="${label}"]`);
+    await ed.frames(2);
+  };
+  const undo = async (): Promise<void> => {
+    await ed.page.click('button[aria-label^="Undo"]');
+    await ed.frames(2);
+  };
+  /** Puts the keyboard in the viewport, as a click on it does for a person. */
+  const focusView = (): Promise<void> => ed.page.focus('.vp-area');
+
+  // -- the picture ----------------------------------------------------------------------------------------
+  let g = await ed.vp();
+  const frame = { cx: 160, cy: 112, zoom: 1, vw: 320, vh: 224 };
+  const want = fitCrisp(frameRect(frame), { width: g.width, height: g.height });
+  report.check(
+    A,
+    "the viewport opens on the game's own view: the game's picture as large as fits, at a whole zoom, with the first picture drawn",
+    near(g.cx, want.cx) && near(g.cy, want.cy) && near(g.zoom, want.zoom) && Number.isInteger(g.zoom) && (await ed.drawn()) >= 1,
+    `view ${g.cx},${g.cy} at ${g.zoom}x in ${g.width}x${g.height}; expected ${want.cx},${want.cy} at ${want.zoom}x; ${await ed.drawn()} picture(s) drawn`,
+  );
+
+  const lineAt = (): Promise<number[][]> => ed.overlayAt([[(192 - g.cx) * g.zoom + g.width / 2, g.height / 3]]);
+  const gridOn = (await lineAt())[0]?.[3] ?? 0;
+  await press('Grid');
+  const gridOff = (await lineAt())[0]?.[3] ?? 0;
+  report.check(
+    A,
+    'the Grid button shows and hides the grid (a grid line at x = 192 is on the overlay, then not)',
+    gridOn > 10 && gridOff === 0,
+    `alpha of the line pixel: ${gridOn} on, ${gridOff} off`,
+  );
+
+  g = await ed.vp();
+  const shot = await ed.pixels({ x: g.left, y: g.top, width: g.width, height: g.height });
+  const px = (wx: number, wy: number): [number, number] => [(wx - g.cx) * g.zoom + g.width / 2, (wy - g.cy) * g.zoom + g.height / 2];
+  const SKY = [0x5c, 0x94, 0xfc];
+  const inside = shot.at(...px(205, 45));
+  const outside = shot.at(...px(205, -20));
+  const dimmed = [49, 77, 133];
+  const [bx, by] = px(32, 160);
+  const [ex, ey] = px(200, 50);
+  const [hx, hy] = px(8, 6);
+  const playerPixels = shot.countOther(bx, by, 32 * g.zoom, 32 * g.zoom, SKY);
+  const emptyPixels = shot.countOther(ex, ey, 30 * g.zoom, 30 * g.zoom, SKY);
+  const hudPixels = shot.countOther(hx, hy, 16 * g.zoom, 16 * g.zoom, SKY);
+  report.check(
+    A,
+    "the picture is the engine's own: the sky inside the game view is the scene's clear colour, outside it is the same colour dimmed, and sprites are drawn (the player, the HUD coin) where empty sky has none",
+    inside.every((v, k) => Math.abs(v - (SKY[k] as number)) <= 2) &&
+      outside.every((v, k) => Math.abs(v - (dimmed[k] as number)) <= 4) &&
+      playerPixels > 100 &&
+      hudPixels > 40 &&
+      emptyPixels === 0,
+    `sky inside ${inside}, outside ${outside}; player box ${playerPixels} px of sprite, HUD coin box ${hudPixels}, empty sky box ${emptyPixels}`,
+  );
+  const parity = changeParities(shot, Math.round(bx), Math.round(by), 32 * g.zoom, 32 * g.zoom);
+  report.check(
+    A,
+    `at ${g.zoom}x the pixels of the game are whole blocks (every colour change in the player's box is on the same grid of ${g.zoom} device pixels)`,
+    g.zoom >= 2 ? parity.edges > 30 && parity.parities <= 2 : parity.edges > 30,
+    `${parity.edges} colour changes, ${parity.parities} distinct alignments (2 means one for rows, one for columns)`,
+  );
+
+  // -- selecting ------------------------------------------------------------------------------------------
+  await clickOn(144, 176);
+  const first = await selected();
+  g = await ed.vp();
+  const topEdge = (144 - g.cx) * g.zoom + g.width / 2;
+  const topEdgeY = (168 - g.cy) * g.zoom + g.height / 2;
+  const samples = await ed.overlayAt([
+    [topEdge, topEdgeY - 1],
+    [topEdge, topEdgeY],
+    [topEdge, topEdgeY + 1],
+  ]);
+  const best = samples.reduce((a, b) => ((b[3] as number) > (a[3] as number) ? b : a)) as number[];
+  report.check(
+    A,
+    'a click on a coin selects it (the tree and the inspector show it), and its outline is drawn in the accent colour on the overlay',
+    first === 'Coin 1' && best[3] !== undefined && best[3] >= 120 && ACCENT.every((v, k) => Math.abs((best[k] as number) - v) <= 3),
+    `selected: ${first}; outline pixel rgba(${best.join(',')})`,
+  );
+  await clickOn(144, 176);
+  const passed = await selected();
+  await clickOn(205, 45);
+  const none = await selected();
+  report.check(
+    A,
+    'clicking the selected entity again passes the selection to the one below it, and a click on empty sky selects nothing',
+    passed !== 'Coin 1' && passed !== '' && none === '',
+    `after the second click: "${passed}"; after clicking the sky: "${none}"`,
+  );
+  await clickOn(144, 176);
+
+  // -- moving ---------------------------------------------------------------------------------------------
+  const start = await position();
+  const labelBefore = await undoLabel();
+  g = await ed.vp();
+  const from = await ed.vpPoint(144, 176);
+  await drag(from, { x: from.x + 40 * g.zoom, y: from.y + 24 * g.zoom }, { keep: true });
+  const midway = await position();
+  const labelMid = await undoLabel();
+  const mid = await gesture();
+  await mouse.up();
+  await ed.frames(2);
+  const moved = await positionIs(start[0] + 40, start[1] + 24);
+  const labelAfter = await undoLabel();
+  await undo();
+  const restored = await positionIs(start[0], start[1]);
+  report.check(
+    A,
+    'dragging a coin moves it by exactly the distance dragged; nothing is sent while the pointer is down, and one Undo puts it back',
+    mid === 'drag' &&
+      midway.join() === start.join() &&
+      labelMid === labelBefore &&
+      moved.join() === [start[0] + 40, start[1] + 24].join() &&
+      /Transform2D/.test(labelAfter) &&
+      restored.join() === start.join(),
+    `from ${start} by (40, 24): ${moved}; while dragging the inspector still said ${midway} (gesture ${mid}); one Undo: ${restored}; undo label: ${labelAfter}`,
+  );
+
+  // The arrows of the Move tool keep one direction.
+  const o = await ed.vpPoint(...start);
+  await drag({ x: o.x + 64, y: o.y }, { x: o.x + 64 + 20 * g.zoom, y: o.y + 30 * g.zoom });
+  const axis = await positionIs(start[0] + 20, start[1]);
+  report.check(
+    A,
+    "the Move tool's x arrow moves along x only, however the pointer wanders",
+    axis.join() === [start[0] + 20, start[1]].join(),
+    `from ${start}: ${axis} (dragged 20 units right and 30 down)`,
+  );
+  await undo();
+  await positionIs(start[0], start[1]);
+
+  // Snapping: on, to the grid; Shift turns it off for one drag.
+  await press('Snap to the grid');
+  g = await ed.vp();
+  const step = gridStepFor(g.zoom);
+  const snapTo = (v: number): number => Math.round(v / step) * step;
+  const p1 = await ed.vpPoint(...start);
+  await drag(p1, { x: p1.x + 13 * g.zoom, y: p1.y + 9 * g.zoom });
+  const snapped = await positionIs(snapTo(start[0] + 13), snapTo(start[1] + 9));
+  await undo();
+  await positionIs(start[0], start[1]);
+  await keyboard.down('Shift');
+  await drag(p1, { x: p1.x + 13 * g.zoom, y: p1.y + 9 * g.zoom });
+  await keyboard.up('Shift');
+  const free = await positionIs(start[0] + 13, start[1] + 9);
+  await undo();
+  await press('Snap to the grid');
+  report.check(
+    A,
+    `with Snap on a drag lands on the grid (steps of ${step}); holding Shift makes that one drag free`,
+    snapped.join() === [snapTo(start[0] + 13), snapTo(start[1] + 9)].join() && free.join() === [start[0] + 13, start[1] + 9].join(),
+    `13 and 9 units dragged from ${start}: snapped ${snapped}, with Shift ${free}`,
+  );
+
+  // -- rotating and scaling ---------------------------------------------------------------------------------
+  await press('Rotate');
+  const r0 = await ed.vpPoint(...start);
+  await drag({ x: r0.x + 72, y: r0.y }, { x: r0.x, y: r0.y + 72 });
+  const turned = await ed.page.$eval('[id="f-Transform2D.rotation"]', (e) => Number((e as HTMLInputElement).value));
+  const savedTurn = await ed.savedUntil((p) => typeof componentOf(p, 'Coin 1', 'Transform2D')?.rotation === 'number');
+  const rot = componentOf(savedTurn, 'Coin 1', 'Transform2D')?.rotation;
+  report.check(
+    A,
+    'the Rotate tool turns by the angle the pointer moves around the entity: from the right to straight below is a quarter turn clockwise (90 in the field, 1.5708 stored)',
+    Math.abs(turned - 90) < 0.01 && typeof rot === 'number' && Math.abs(rot - Math.PI / 2) < 1e-4,
+    `the field says ${turned}; stored rotation ${rot}`,
+  );
+  await undo();
+  await clickOn(272, 128);
+  await press('Scale');
+  const second = await selected();
+  const [sx0, sy0] = await position();
+  const s0 = await ed.vpPoint(sx0, sy0);
+  await drag({ x: s0.x + 36, y: s0.y }, { x: s0.x + 72, y: s0.y });
+  const scaled = [await field('Scale x'), await field('Scale y')];
+  report.check(
+    A,
+    "the Scale tool's east handle, pulled to twice its distance from the middle, doubles the width and leaves the height (stored as [2, 1])",
+    second === 'Coin 2' && scaled.join() === '2,1',
+    `selected ${second}; scale fields: ${scaled}`,
+  );
+  await undo();
+  await press('Move');
+
+  // Escape.
+  const e0 = await position();
+  const labelE = await undoLabel();
+  const ep = await ed.vpPoint(...e0);
+  await drag(ep, { x: ep.x + 50, y: ep.y + 30 }, { keep: true });
+  const during = await gesture();
+  await keyboard.press('Escape');
+  await mouse.up();
+  await ed.frames(2);
+  const after = await position();
+  report.check(
+    A,
+    'Escape in the middle of a drag cancels it: the entity is where it was and nothing is added to the undo list',
+    during === 'drag' && after.join() === e0.join() && (await undoLabel()) === labelE && (await gesture()) === 'none',
+    `gesture ${during} then ${await gesture()}; position ${after} (was ${e0}); undo label unchanged: ${(await undoLabel()) === labelE}`,
+  );
+
+  // A press on something that is not selected picks it up with a mouse: select and move in one go.
+  await clickOn(205, 45);
+  const c2 = await ed.vpPoint(272, 128);
+  await drag(c2, { x: c2.x + 16 * g.zoom, y: c2.y });
+  const grabbed = await selected();
+  const gp = await positionIs(272 + 16, 128);
+  report.check(
+    A,
+    'with a mouse, pressing on an entity that is not selected and dragging selects it and moves it in one gesture',
+    grabbed === 'Coin 2' && gp.join() === '288,128',
+    `selected ${grabbed}, now at ${gp}`,
+  );
+  await undo();
+  await positionIs(272, 128);
+
+  // -- the keyboard -----------------------------------------------------------------------------------------
+  await clickOn(144, 176);
+  const k0 = await position();
+  const kLabel = await undoLabel();
+  await keyboard.down('ArrowRight');
+  await keyboard.down('ArrowRight');
+  await keyboard.down('ArrowRight');
+  await keyboard.up('ArrowRight');
+  const nudged = await positionIs(k0[0] + 3, k0[1]);
+  await undo();
+  const backK = await positionIs(k0[0], k0[1]);
+  await focusView();
+  await keyboard.down('Shift');
+  await keyboard.press('ArrowDown');
+  await keyboard.up('Shift');
+  const big = await positionIs(k0[0], k0[1] + 10);
+  await undo();
+  report.check(
+    A,
+    'the arrow keys move the selected entity: a key held down is one change (three steps right, one Undo), Shift moves ten at a time',
+    nudged.join() === [k0[0] + 3, k0[1]].join() && backK.join() === k0.join() && big.join() === [k0[0], k0[1] + 10].join() && (await undoLabel()) === kLabel,
+    `from ${k0}: three held steps ${nudged}, after one Undo ${backK}, Shift+Down ${big}`,
+  );
+
+  // -- looking around ---------------------------------------------------------------------------------------
+  await press('Hand');
+  g = await ed.vp();
+  await drag({ x: g.left + 200, y: g.top + 300 }, { x: g.left + 260, y: g.top + 260 });
+  let g2 = await ed.vp();
+  const pannedHand = near(g2.cx, g.cx - 60 / g.zoom) && near(g2.cy, g.cy + 40 / g.zoom) && near(g2.zoom, g.zoom);
+  await press('Move');
+  g = g2;
+  await drag({ x: g.left + 300, y: g.top + 300 }, { x: g.left + 280, y: g.top + 330 }, { button: 'middle' });
+  g2 = await ed.vp();
+  const pannedMiddle = near(g2.cx, g.cx + 20 / g.zoom) && near(g2.cy, g.cy - 30 / g.zoom);
+  g = g2;
+  await keyboard.down('Space');
+  await drag({ x: g.left + 300, y: g.top + 300 }, { x: g.left + 330, y: g.top + 310 });
+  await keyboard.up('Space');
+  g2 = await ed.vp();
+  const pannedSpace = near(g2.cx, g.cx - 30 / g.zoom) && near(g2.cy, g.cy - 10 / g.zoom);
+  report.check(
+    A,
+    'the view is panned by exactly the distance dragged with the Hand tool, with the middle button, and with Space held (the picture follows the pointer)',
+    pannedHand && pannedMiddle && pannedSpace,
+    `hand ${pannedHand}, middle button ${pannedMiddle}, space ${pannedSpace}; now ${g2.cx.toFixed(3)},${g2.cy.toFixed(3)}`,
+  );
+
+  g = await ed.vp();
+  // Whole numbers: the browser gives a wheel event whole-pixel coordinates.
+  const at = { x: Math.round(g.left + g.width * 0.7), y: Math.round(g.top + g.height * 0.4) };
+  const under = await ed.vpWorld(at.x, at.y);
+  await mouse.move(at.x, at.y);
+  await mouse.wheel({ deltaY: -120 });
+  await ed.frames(2);
+  g2 = await ed.vp();
+  const still = await ed.vpWorld(at.x, at.y);
+  report.check(
+    A,
+    'the mouse wheel zooms about the pointer: the point under it stays under it, and one notch scales the zoom by e^(120 x 0.0015)',
+    near(under.x, still.x, 1e-6) && near(under.y, still.y, 1e-6) && near(g2.zoom / g.zoom, Math.exp(0.18), 1e-9),
+    `world point under the pointer: ${under.x.toFixed(4)},${under.y.toFixed(4)} before, ${still.x.toFixed(4)},${still.y.toFixed(4)} after; zoom ${g.zoom} to ${g2.zoom}`,
+  );
+
+  // Zoom keys and the view menu.
+  await focusView();
+  await keyboard.press('0');
+  await ed.frames(2);
+  const real = (await ed.vp()).zoom;
+  await keyboard.press('Equal');
+  await ed.frames(2);
+  const plus = (await ed.vp()).zoom;
+  await keyboard.press('Home');
+  await ed.frames(2);
+  g = await ed.vp();
+  const home = fitCrisp(frameRect(frame), { width: g.width, height: g.height });
+  const gameView = near(g.cx, home.cx) && near(g.cy, home.cy) && near(g.zoom, home.zoom);
+  await keyboard.press('End');
+  await ed.frames(2);
+  g2 = await ed.vp();
+  const left = g2.cx - g2.width / 2 / g2.zoom;
+  const right = g2.cx + g2.width / 2 / g2.zoom;
+  await clickOn(g2.cx, g2.cy);
+  await ed.page.click('.vp-zoom');
+  await ed.press('.vp-menu button', 'Real size');
+  await ed.frames(2);
+  const label = await ed.page.$eval('.vp-zoom', (e) => e.textContent ?? '');
+  report.check(
+    A,
+    'the zoom keys and the View menu: 0 is real size, + steps up (to 2), Home shows the game view, End fits the whole level, and "Real size" in the menu reads 100%',
+    real === 1 && plus === 2 && gameView && left <= 0 && right >= 1280 && g2.zoom < 1 && label.includes('100%'),
+    `0: ${real}x; +: ${plus}x; Home view ok: ${gameView}; End shows x from ${left.toFixed(0)} to ${right.toFixed(0)} at ${g2.zoom.toFixed(3)}x; menu button: "${label}"`,
+  );
+
+  // Frame the selection.
+  await focusView();
+  await keyboard.press('Home');
+  await ed.frames(2);
+  await clickOn(144, 176);
+  await keyboard.press('f');
+  await ed.frames(2);
+  g = await ed.vp();
+  report.check(
+    A,
+    'F frames the selected entity: its centre in the middle of the view, close up (at most 8x)',
+    near(g.cx, 144, 1e-6) && near(g.cy, 176, 1e-6) && g.zoom === 8,
+    `view ${g.cx},${g.cy} at ${g.zoom}x`,
+  );
+  await keyboard.press('Home');
+  await ed.frames(2);
+
+  // Collision shapes.
+  g = await ed.vp();
+  await ed.page.click('.vp-zoom');
+  await ed.press('.vp-menu button', 'collision shapes');
+  await ed.frames(2);
+  const edgePoints: [number, number][] = [];
+  for (let wx = 4; wx < 300; wx += 4) edgePoints.push([(wx - g.cx) * g.zoom + g.width / 2, (192 - g.cy) * g.zoom + g.height / 2]);
+  const row: number[][] = [];
+  for (const dy of [-1, 0, 1]) row.push(...(await ed.overlayAt(edgePoints.map(([x, y]) => [x, y + dy] as [number, number]))));
+  const green = row.filter((p) => (p[3] as number) > 100 && Math.abs((p[1] as number) - 211) < 8 && (p[0] as number) < 140).length;
+  report.check(
+    A,
+    '"Show collision shapes" draws the ground collider (a dashed green line along y = 192)',
+    green > 20,
+    `${green} green pixels along the top edge of the ground collider`,
+  );
+  await ed.page.click('.vp-zoom');
+  await ed.press('.vp-menu button', 'collision shapes');
+  await ed.frames(2);
+
+  // The HUD: drawn in the game's own picture, moved in picture pixels.
+  await clickOn(16, 14);
+  const hudName = await selected();
+  const h0 = await position();
+  const hp = await ed.vpPoint(16, 14);
+  g = await ed.vp();
+  await drag(hp, { x: hp.x + 20 * g.zoom, y: hp.y + 10 * g.zoom });
+  const hm = await positionIs(h0[0] + 20, h0[1] + 10);
+  report.check(
+    A,
+    'an entity of the HUD (drawn on the game picture, not in the world) is selected where it is drawn and moves in the picture pixels the project uses',
+    hudName === 'HUD coin icon' && hm.join() === [h0[0] + 20, h0[1] + 10].join(),
+    `selected "${hudName}" at ${h0}; after dragging 20 right and 10 down: ${hm}`,
+  );
+  await undo();
+  await positionIs(h0[0], h0[1]);
+
+  // Everything above is stored: reload and read the project back.
+  await clickOn(205, 45);
+  await ed.until(() => document.querySelector('.save-status')?.textContent?.startsWith('Saved') === true, 8000, 'the save');
+  const stored = await ed.saved();
+  report.check(
+    A,
+    'after all that dragging, undoing and redoing the stored project is the sample again, with a valid Coin 1 at (144, 176) and no stray transform keys',
+    JSON.stringify(componentOf(stored, 'Coin 1', 'Transform2D')) === '{"position":[144,176]}' &&
+      JSON.stringify(componentOf(stored, 'Coin 2', 'Transform2D')) === '{"position":[272,128]}',
+    `Coin 1: ${JSON.stringify(componentOf(stored, 'Coin 1', 'Transform2D'))}; Coin 2: ${JSON.stringify(componentOf(stored, 'Coin 2', 'Transform2D'))}`,
+  );
+
+  // A view for each scene.
+  await ed.page.click('button[aria-label="Scene options"]');
+  await ed.press('.menu button.choice', 'New scene');
+  await ed.wait('.dialog input[type=text]');
+  await ed.until(() => document.activeElement?.closest('.dialog') !== null, 3000, 'the focus in the dialog');
+  await ed.page.keyboard.type('Level B');
+  await ed.page.keyboard.press('Enter');
+  await ed.until(
+    () => document.querySelector<HTMLSelectElement>('select[aria-label=Scene]')?.selectedOptions[0]?.textContent?.startsWith('Level B') === true,
+    5000,
+    'the new scene',
+  );
+  await ed.frames(3);
+  const b0 = await ed.vp();
+  await focusView();
+  await keyboard.press('Equal');
+  await keyboard.press('Equal');
+  await ed.frames(2);
+  const b1 = await ed.vp();
+  await ed.page.select('select[aria-label=Scene]', await ed.page.$eval('select[aria-label=Scene] option', (o) => (o as HTMLOptionElement).value));
+  await ed.frames(3);
+  const a1 = await ed.vp();
+  await ed.page.select('select[aria-label=Scene]', await ed.page.$$eval('select[aria-label=Scene] option', (o) => (o[1] as HTMLOptionElement).value));
+  await ed.frames(3);
+  const b2 = await ed.vp();
+  report.check(
+    A,
+    'each scene keeps its own view: a second scene starts on its own game view, and going back to the first and again to the second finds each view as it was left',
+    b1.zoom > b0.zoom && near(a1.zoom, want.zoom) && near(a1.cx, want.cx) && near(b2.zoom, b1.zoom) && near(b2.cx, b1.cx) && near(b2.cy, b1.cy),
+    `scene B: ${b0.zoom}x then ${b1.zoom}x, back at ${b2.zoom}x; scene 1 came back at ${a1.zoom}x (${a1.cx},${a1.cy})`,
+  );
+  report.check(
+    A,
+    'the desktop run was clean: no console errors or warnings, no failed requests, no policy violations',
+    ed.problems.length === 0 && (await ed.violations()).length === 0,
+    clean(ed),
+  );
+  await context.close();
+
+  // -- no WebGL2 ------------------------------------------------------------------------------------------------
+  {
+    const ctx2 = await fresh(browser);
+    const e2 = await openEditor(ctx2, base, {
+      before: `const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (type, ...rest) { return /webgl/.test(String(type)) ? null : get.call(this, type, ...rest); };`,
+    });
+    await e2.wait('.library');
+    await e2.press('button', 'New project');
+    await e2.wait('.dialog');
+    await e2.press('.dialog button.choice', 'Coin Run');
+    await e2.wait('.editor .workspace');
+    await e2.wait('.vp-note');
+    await e2.frames(3);
+    const note = await e2.page.$eval('.vp-note', (n) => n.textContent ?? '');
+    await e2.page.waitForFunction(() => document.querySelector('.vp-loading') === null, { timeout: 8000 });
+    const p = await e2.vpPoint(144, 176);
+    await e2.page.mouse.click(p.x, p.y);
+    await e2.frames(2);
+    const pick = await e2.page.evaluate(() => document.querySelector('.tree [role=treeitem][aria-selected=true] .name')?.textContent ?? '');
+    const blank = await e2.pixels((({ left, top, width, height }) => ({ x: left, y: top, width, height }))(await e2.vp()));
+    report.check(
+      A,
+      'in a browser without WebGL2 the viewport says so and still works on outlines: the coin can still be selected by clicking it',
+      /cannot be drawn/.test(note) && pick === 'Coin 1',
+      `note: "${note.slice(0, 120)}"; clicking the coin selected "${pick}"; ${blank.countOther(0, 0, 4, 4, [11, 11, 20], 40)} of 16 corner pixels differ from the background`,
+    );
+    report.check(A, 'that run was clean too (a missing feature is told to the person, not thrown at the console)', e2.problems.length === 0, clean(e2));
+    await ctx2.close();
+  }
+  await viewportTouch(browser, base);
+}
+
+/** The 2D viewport under a finger: a phone-sized screen with touch, driven with real touch events (the browser's own, through its debugging protocol). */
+async function viewportTouch(browser: Browser, base: string): Promise<void> {
+  const A = 'viewport (touch)';
+  const context = await fresh(browser);
+  const ed = await openEditor(context, base, { viewport: PHONE });
+  ed.page.on('dialog', (d) => void d.accept().catch(() => undefined));
+  await ed.wait('.library');
+  await ed.press('button', 'New project');
+  await ed.wait('.dialog');
+  await ed.press('.dialog button.choice', 'Coin Run');
+  await ed.wait('.editor .workspace');
+  await ed.page.waitForSelector('.vp-area[data-drawn]', { timeout: 20_000 });
+  await ed.frames(3);
+  const cdp = await ed.page.createCDPSession();
+  const touch = async (type: 'touchStart' | 'touchMove' | 'touchEnd', points: { x: number; y: number }[]): Promise<void> => {
+    await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map((p, i) => ({ x: p.x, y: p.y, id: i + 1 })) });
+  };
+  const tap = async (p: { x: number; y: number }): Promise<void> => {
+    await touch('touchStart', [p]);
+    await touch('touchEnd', []);
+    await ed.frames(2);
+  };
+  const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, t: number): { x: number; y: number } => ({
+    x: a.x + (b.x - a.x) * t,
+    y: a.y + (b.y - a.y) * t,
+  });
+  const finger = async (a: { x: number; y: number }, b: { x: number; y: number }): Promise<void> => {
+    await touch('touchStart', [a]);
+    for (let i = 1; i <= 6; i++) await touch('touchMove', [lerp(a, b, i / 6)]);
+    await touch('touchEnd', []);
+    await ed.frames(2);
+  };
+  const marked = (): Promise<boolean> => ed.page.$$eval('.tabs button', (b) => b.some((x) => (x.textContent ?? '').includes('●')));
+  const openInspector = async (): Promise<void> => {
+    await ed.press('.tabs button', 'Inspector');
+    await ed.wait('.sheet #entity-name');
+  };
+  const closeSheet = async (): Promise<void> => {
+    await (await ed.wait('.sheet .panel-head button')).click();
+    await ed.frames(2);
+  };
+
+  const tooSmall = await ed.page.$$eval('.vp-bar button', (l) =>
+    l
+      .map((b) => ({ n: b.getAttribute('aria-label') ?? b.textContent ?? '', r: b.getBoundingClientRect() }))
+      .filter(({ r }) => r.width < 43.5 || r.height < 43.5)
+      .map(({ n, r }) => `${n} ${r.width.toFixed(0)}x${r.height.toFixed(0)}`),
+  );
+  report.check(
+    A,
+    'every button of the viewport tool strip is at least 44 x 44 CSS pixels on a phone',
+    tooSmall.length === 0,
+    tooSmall.join('; ') || 'none smaller',
+  );
+
+  let g = await ed.vp();
+  // A finger taps a coin: it is selected (the Inspector tab shows a dot, and the inspector names it).
+  await tap(await ed.vpPoint(144, 176));
+  const dot = await marked();
+  await openInspector();
+  const name = await ed.page.$eval('#entity-name', (e) => (e as HTMLInputElement).value);
+  await closeSheet();
+  report.check(A, 'a tap on a coin with a finger selects it', dot && name === 'Coin 1', `Inspector tab marked: ${dot}; the inspector names "${name}"`);
+
+  // A drag that starts on the selected entity moves it by exactly the distance the finger moved.
+  const p0 = await ed.vpPoint(144, 176);
+  await finger(p0, { x: p0.x + 30 * g.zoom, y: p0.y + 20 * g.zoom });
+  const savedMove = await ed.savedUntil((p) => JSON.stringify(componentOf(p, 'Coin 1', 'Transform2D')?.position) === `[${144 + 30},${176 + 20}]`);
+  report.check(
+    A,
+    'dragging the selected coin with a finger moves it by exactly the distance dragged (one stored change)',
+    JSON.stringify(componentOf(savedMove, 'Coin 1', 'Transform2D')?.position) === '[174,196]',
+    `stored: ${JSON.stringify(componentOf(savedMove, 'Coin 1', 'Transform2D'))}`,
+  );
+
+  // A drag that starts on empty ground moves the view and nothing else.
+  g = await ed.vp();
+  const sky = await ed.vpPoint(205, 45);
+  await finger(sky, { x: sky.x - 40, y: sky.y + 25 });
+  const g2 = await ed.vp();
+  const afterPan = await ed.savedUntil(() => true);
+  report.check(
+    A,
+    'dragging with a finger on empty ground pans the view by exactly the distance moved, and changes nothing in the project',
+    near(g2.cx, g.cx + 40 / g.zoom) &&
+      near(g2.cy, g.cy - 25 / g.zoom) &&
+      JSON.stringify(componentOf(afterPan, 'Coin 1', 'Transform2D')?.position) === '[174,196]',
+    `view ${g.cx.toFixed(3)},${g.cy.toFixed(3)} to ${g2.cx.toFixed(3)},${g2.cy.toFixed(3)} (expected a move of ${(40 / g.zoom).toFixed(3)}, ${(-25 / g.zoom).toFixed(3)})`,
+  );
+
+  // Two fingers: the picture follows the middle of the fingers and the distance sets the zoom.
+  g = await ed.vp();
+  const size = { width: g.width, height: g.height };
+  const m0 = { x: g.left + g.width * 0.5, y: g.top + g.height * 0.45 };
+  const a0 = { x: m0.x - 40, y: m0.y };
+  const b0 = { x: m0.x + 40, y: m0.y };
+  const m1 = { x: m0.x + 30, y: m0.y - 20 };
+  const a1 = { x: m1.x - 80, y: m1.y };
+  const b1 = { x: m1.x + 80, y: m1.y };
+  const world0 = toWorld({ cx: g.cx, cy: g.cy, zoom: g.zoom }, size, m0.x - g.left, m0.y - g.top);
+  await touch('touchStart', [a0]);
+  await touch('touchStart', [a0, b0]);
+  for (let i = 1; i <= 6; i++) await touch('touchMove', [lerp(a0, a1, i / 6), lerp(b0, b1, i / 6)]);
+  const during = await ed.page.$eval('.vp-area', (e) => (e as HTMLElement).dataset.gesture ?? '');
+  await touch('touchEnd', []);
+  await ed.frames(3);
+  const g3 = await ed.vp();
+  const [ux, uy] = toScreen({ cx: g3.cx, cy: g3.cy, zoom: g3.zoom }, size, world0[0], world0[1]);
+  const saved3 = await ed.savedUntil(() => true);
+  report.check(
+    A,
+    'two fingers pinch and pan: spreading them from 80 to 160 pixels apart doubles the zoom, and the point of the scene that was between the fingers stays between them as they move',
+    during === 'pinch' &&
+      near(g3.zoom, g.zoom * 2, 1e-9) &&
+      near(ux, m1.x - g.left, 0.01) &&
+      near(uy, m1.y - g.top, 0.01) &&
+      JSON.stringify(componentOf(saved3, 'Coin 1', 'Transform2D')?.position) === '[174,196]',
+    `gesture while the fingers were down: ${during}; zoom ${g.zoom} to ${g3.zoom}; the scene point lands at ${ux.toFixed(4)},${uy.toFixed(4)}, wanted ${(m1.x - g.left).toFixed(4)},${(m1.y - g.top).toFixed(4)} (within a hundredth of a pixel); the project is unchanged`,
+  );
+
+  // A tap on empty ground selects nothing.
+  await tap(await ed.vpPoint(g3.cx + 10, g3.cy - 60));
+  report.check(A, 'a tap on empty ground clears the selection', !(await marked()), `Inspector tab marked: ${await marked()}`);
+  await ed.page.screenshot({ path: '/tmp/r32gen/viewport-phone.png' });
+  report.check(
+    A,
+    'the phone run was clean: no console errors or warnings, no failed requests, no policy violations',
+    ed.problems.length === 0 && (await ed.violations()).length === 0,
+    clean(ed),
+  );
+  await context.close();
+}
+
 // -- main -------------------------------------------------------------------------------------------------
 
 let site = await serveSite({ shellDir: `${root}demo/dist`, runtimeDir: `${root}dist/runtime` });
@@ -939,6 +1615,7 @@ try {
     storage: () => storage(browser, base),
     flow: () => flow(browser, base),
     edit: () => edit(browser, base),
+    viewport: () => viewport(browser, base),
     phone: () => phone(browser, base),
   };
   for (const [name, run] of Object.entries(groups)) {

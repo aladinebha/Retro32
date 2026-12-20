@@ -61,18 +61,25 @@ export.
    never approves anything: when a save needs approval, the card stays until the person
    answers. This is the Phase 4 rule kept, at the price of one extra click after deleting
    something; if it turns out to be annoying that is a decision for you, not for me.
-3. **Two small additions to the command layer**, both useful to an agent too:
-   `entity.duplicate` (the backlog item; the editor needs it) and a `coalesce` parameter on
-   commands that change the project: "merge this change into the previous history entry if that
-   entry has the same key". A drag in a viewport or a slider then makes one undo step. The
-   command log and the revisions stay as they are: every call is still a revision.
+3. **One small addition to the command layer**, useful to an agent too: `entity.duplicate` (the
+   backlog item; the editor needs it; done, 62 commands). The plan also had a `coalesce`
+   parameter ("merge this change into the previous history entry if that entry has the same
+   key"); **it was dropped while building E3**: a drag shows a preview on the editor's copy of
+   the project and sends one `component.set` with the final values when the pointer is lifted,
+   so a drag is one undo step without any change to the command layer (a held arrow key is
+   handled the same way). The command log and the revisions stay as they are.
 4. **Viewports draw with the real renderer from a copy of the project** that the editor loads
    into its own core instance (no scripts, no stepping): what you see is what the game draws at
-   tick 0, with the game's pixel style. The copy has the game's cameras taken out and one editor
-   camera put in (a fresh entity ID above every existing one, and the only camera). Grid,
-   selection, colliders, the game camera's frame and the gizmos are drawn on a 2D canvas above
-   the picture. Picking is done in TypeScript from component data (sprite frame size, collider
-   shapes, mesh bounds), not by reading pixels.
+   tick 0, with the game's pixel style. **Changed in E3:** the plan was to put an editor camera
+   entity into the copy, but the core takes the camera with the lowest entity ID, so that could
+   not work. Instead the editor takes the engine's own packet and rewrites the world pass's
+   header (size, centre, zoom) and the HUD pass's, in `editor/src/packet-view.ts`; the renderer
+   draws that packet unchanged. The copy has the animations left out (the engine would move an
+   animated entity at the first tick, away from where it is authored). Grid, selection,
+   colliders, the game camera's frame and the handles are drawn on a 2D canvas above the
+   picture. Picking is done in TypeScript from component data (sprite frame size, collider
+   shapes, mesh bounds), not by reading pixels; the unit tests compare that arithmetic with the
+   engine's own numbers (world transforms, the camera's frame, the corners of every sprite).
 5. **Play runs the game in the Phase 3 isolated runtime page, unchanged in what it may do.** The
    editor sends the project and the compiled scripts to the runtime page with a new, validated
    message; the page stores them in the Cache of the runtime origin, and a small service worker

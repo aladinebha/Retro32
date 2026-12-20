@@ -9,6 +9,7 @@
  */
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { PNG } from 'pngjs';
 import puppeteer, { type Browser, type BrowserContext, type ElementHandle, type KeyInput, type Page, type Viewport } from 'puppeteer-core';
 import { CHROME_ARGS, chromePath } from './chrome.ts';
 
@@ -88,6 +89,47 @@ export const PHONE: Viewport = { width: 390, height: 844, isMobile: true, hasTou
 export const SMALL_PHONE: Viewport = { width: 360, height: 640, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
 
 export const sleep = (ms: number): Promise<void> => new Promise((ok) => setTimeout(ok, ms));
+
+/** What the 2D viewport reports of its camera, and where its canvas is on the page. */
+export interface VpGeometry {
+  cx: number;
+  cy: number;
+  zoom: number;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/** A picture as numbers: RGBA, 8 bits each, row by row. */
+export class Pixels {
+  readonly data: Uint8Array;
+  readonly width: number;
+  readonly height: number;
+
+  constructor(data: Uint8Array, width: number, height: number) {
+    this.data = data;
+    this.width = width;
+    this.height = height;
+  }
+
+  at(x: number, y: number): [number, number, number] {
+    const i = (Math.round(y) * this.width + Math.round(x)) * 4;
+    return [this.data[i] as number, this.data[i + 1] as number, this.data[i + 2] as number];
+  }
+
+  /** How many pixels of the box (x, y, w, h) are further than `tolerance` (per channel) from `colour`. */
+  countOther(x: number, y: number, w: number, h: number, colour: readonly number[], tolerance = 3): number {
+    let n = 0;
+    for (let j = 0; j < h; j++) {
+      for (let i = 0; i < w; i++) {
+        const p = this.at(x + i, y + j);
+        if (p.some((v, k) => Math.abs(v - (colour[k] as number)) > tolerance)) n++;
+      }
+    }
+    return n;
+  }
+}
 
 /** A page with its problems recorded. */
 export class Ed {
@@ -202,6 +244,76 @@ export class Ed {
       await sleep(40);
     } while (Date.now() < end);
     return last;
+  }
+
+  /** Waits for the page to draw `n` frames (what a person would see after an action has been drawn). */
+  async frames(n = 2): Promise<void> {
+    await this.page.evaluate(
+      (count) =>
+        new Promise<void>((done) => {
+          const tick = (left: number): void => {
+            if (left <= 0) done();
+            else requestAnimationFrame(() => tick(left - 1));
+          };
+          tick(count);
+        }),
+      n,
+    );
+  }
+
+  /** The 2D viewport: its camera as the page reports it (the world point in the middle, CSS pixels per world unit) and where its canvas is on the page. */
+  async vp(): Promise<VpGeometry> {
+    return this.page.evaluate(() => {
+      const o = document.querySelector<HTMLCanvasElement>('.vp-overlay');
+      if (!o) throw new Error('there is no 2D viewport');
+      const r = o.getBoundingClientRect();
+      const [cx, cy, zoom] = (o.dataset.view ?? '0,0,1').split(',').map(Number);
+      return { cx: cx as number, cy: cy as number, zoom: zoom as number, left: r.left, top: r.top, width: r.width, height: r.height };
+    });
+  }
+
+  /** Where a world point is on the page, in CSS pixels. */
+  async vpPoint(wx: number, wy: number): Promise<{ x: number; y: number }> {
+    const g = await this.vp();
+    return { x: g.left + (wx - g.cx) * g.zoom + g.width / 2, y: g.top + (wy - g.cy) * g.zoom + g.height / 2 };
+  }
+
+  /** The world point under a point of the page. */
+  async vpWorld(px: number, py: number): Promise<{ x: number; y: number }> {
+    const g = await this.vp();
+    return { x: (px - g.left - g.width / 2) / g.zoom + g.cx, y: (py - g.top - g.height / 2) / g.zoom + g.cy };
+  }
+
+  /** The number of pictures the 2D viewport has drawn so far. */
+  async drawn(): Promise<number> {
+    return this.page.evaluate(() => Number(document.querySelector<HTMLElement>('.vp-area')?.dataset.drawn ?? 0));
+  }
+
+  /** The page as pixels (what is on the screen, the WebGL picture and the overlay together), or a part of it given in CSS pixels. */
+  async pixels(clip?: { x: number; y: number; width: number; height: number }): Promise<Pixels> {
+    const shot = await this.page.screenshot({ type: 'png', ...(clip ? { clip } : {}) });
+    const png = PNG.sync.read(Buffer.from(shot));
+    return new Pixels(png.data, png.width, png.height);
+  }
+
+  /** The overlay canvas's own pixels (what the editor drew over the picture), read back from the canvas itself, as [r, g, b, a] at CSS-pixel positions of the canvas. */
+  async overlayAt(points: readonly [number, number][]): Promise<number[][]> {
+    return this.page.evaluate(
+      (pts) => {
+        const o = document.querySelector<HTMLCanvasElement>('.vp-overlay');
+        if (!o) throw new Error('there is no overlay');
+        // Read from a copy made for reading: the editor's own canvas is left alone, and the browser has nothing to say about repeated reads of it.
+        const copy = document.createElement('canvas');
+        copy.width = o.width;
+        copy.height = o.height;
+        const ctx = copy.getContext('2d', { willReadFrequently: true });
+        if (!ctx) throw new Error('no canvas to read with');
+        ctx.drawImage(o, 0, 0);
+        const k = o.width / o.getBoundingClientRect().width;
+        return pts.map(([x, y]) => [...ctx.getImageData(Math.round(x * k), Math.round(y * k), 1, 1).data]);
+      },
+      points as [number, number][],
+    );
   }
 
   /** Waits for a condition that the page evaluates. */

@@ -7,7 +7,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./primitives": "./src/renderer-3d/primitives.ts",
-    "./resources": "./src/shared/resources.ts"
+    "./resources": "./src/shared/resources.ts",
+    "./sprite-batch": "./src/renderer-2d/sprite-batch.ts"
   },
   "dependencies": {
     "@retro32/protocol": "workspace:*"

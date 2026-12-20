@@ -1,0 +1,34 @@
+/**
+ * The project as the viewport draws it: a copy in which every entity stands where it is authored. Animations are left out
+ * (the engine would move an animated entity at the first tick, so the picture would not match the outlines and handles,
+ * which are worked out from the authored values), the scene the person is looking at is the one the core starts, and a drag in
+ * progress is applied, so the picture follows the pointer while only the one change at the end goes to the project. The
+ * project itself is never touched.
+ */
+import type { RObject } from '@retro32/commands';
+import type { EntityView, SceneView } from './project-view.ts';
+
+/** A change that is being dragged but is not committed yet. */
+export interface Preview {
+  scene: string;
+  entity: number;
+  /** The values of the entity's Transform2D that the drag has changed. */
+  transform: { position?: [number, number]; rotation?: number; scale?: [number, number] };
+}
+
+const obj = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+
+export function projectForView(project: RObject, preview?: Preview, scene?: string): RObject {
+  const scenes = ((project.scenes ?? []) as unknown as SceneView[]).map((scene) => ({
+    ...scene,
+    entities: scene.entities.map((e): EntityView => {
+      const previewed = preview !== undefined && preview.scene === scene.id && preview.entity === e.id;
+      if (e.components.AnimationPlayer === undefined && !previewed) return e;
+      const { AnimationPlayer: _animation, ...rest } = e.components;
+      const components = previewed ? { ...rest, Transform2D: { ...obj(rest.Transform2D), ...preview?.transform } } : rest;
+      return { ...e, components };
+    }),
+  }));
+  // The core starts the entry scene; the viewport shows the scene the person is working on.
+  return { ...project, ...(scene !== undefined ? { entryScene: scene } : {}), scenes: scenes as unknown as RObject['scenes'] };
+}

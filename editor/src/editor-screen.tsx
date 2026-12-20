@@ -12,6 +12,7 @@ import { loadSchemas, type SchemaSet } from './schemas.ts';
 import { messageOf, toast } from './toasts.ts';
 import { EditorUi } from './ui-state.ts';
 import { useMedia, useStore } from './use-store.ts';
+import { Viewport } from './viewport.tsx';
 
 export interface EditorScreenProps {
   app: EditorApp;
@@ -55,7 +56,7 @@ export function EditorScreen({ app, session, onLeave }: EditorScreenProps) {
           </aside>
         ) : null}
         <section class="viewport" aria-label="Viewport">
-          <ViewportNote host={host} />
+          {host.project.kind === '3d' ? <ViewportNote host={host} /> : <Viewport host={host} ui={ui} edits={edits} />}
         </section>
         {wide || sheet === 'inspector' ? (
           <aside class={`panel inspector${wide ? '' : ' sheet'}`} aria-label="Inspector">
