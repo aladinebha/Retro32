@@ -7,9 +7,10 @@
   [`docs/plans/phase-4-plan.md`](../plans/phase-4-plan.md). Phase 5 starts right
   after this report because you asked me to start the next phase once this one
   is finished (2026-12-20).
-- **Repository:** local git repository `retro32`, branch `main`, 20 Phase 4
-  commits on top of the 77 from Phases 0 to 3. As you decided, there is no remote
-  and nothing was pushed.
+- **Repository:** local git repository `retro32`, branch `main`. Phase 4 is the 21
+  commits `f446241..0d70bc0` (the 77 commits of Phases 0 to 3 end at `f446241`);
+  later commits in the log belong to Phase 5 or correct these documents. As you
+  decided, there is no remote and nothing was pushed.
 - **Evidence folder:** [`phase-4/`](phase-4/) holds the log of the final
   `pnpm verify` run in a fresh clone, the golden, adversarial, runner and size
   reports, the output of the exit scenario, and the independent review (its
