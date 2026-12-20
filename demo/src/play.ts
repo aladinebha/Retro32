@@ -48,6 +48,13 @@ const logLines: string[] = [];
 let droppedLogs = 0;
 let dropped = 0;
 const limiter = new RateLimit(LIMITS.messagesPerSecond, () => performance.now());
+/** A running game reports statistics several times a second; silence for this long means the frame hung or crashed. */
+const HEARTBEAT_MS = 5000;
+let lastHeard = performance.now();
+/** True while a game is expected to keep reporting (loaded, not stopped by an error). */
+let expectReports = false;
+/** The frame stopped reporting; Restart then replaces the frame instead of messaging it. */
+let silent = false;
 
 function describe(d: Diagnostic): string {
   const where = d.file ? `${d.file}${d.line ? `:${d.line}${d.column ? `:${d.column}` : ''}` : ''}` : (d.script ?? '');
@@ -101,6 +108,8 @@ function cutOff(reason: string): void {
 }
 
 function onRuntime(m: FromRuntime): void {
+  lastHeard = performance.now();
+  silent = false;
   switch (m.type) {
     case 'ready':
       view.renderer = m.diagnostics;
@@ -110,6 +119,7 @@ function onRuntime(m: FromRuntime): void {
       view.core = `core ABI ${m.abi}, packet v${m.packetVersion}`;
       view.stats = undefined;
       controlsEl.textContent = m.controls;
+      expectReports = true;
       showError(undefined);
       paused = false;
       pauseBtn.textContent = 'Pause';
@@ -122,6 +132,7 @@ function onRuntime(m: FromRuntime): void {
       addLogs(m.logs, m.droppedLogs);
       return;
     case 'error':
+      expectReports = false;
       showError(
         `${describe(m.diagnostic)}\n${m.terminated ? '(the game was ended: choose Restart)' : '(the game is stopped: fix the script and choose Reload scripts, or choose Restart)'}`,
       );
@@ -135,10 +146,26 @@ function onRuntime(m: FromRuntime): void {
       return;
     case 'reloaded':
       view.notes = m.ok ? [`scripts reloaded (${m.scripts})`] : [`reload failed: ${m.message}`];
-      if (m.ok) showError(undefined);
+      if (m.ok) {
+        showError(undefined);
+        expectReports = true;
+      }
       break;
   }
   render();
+}
+
+/**
+ * The frame does not answer, so it cannot be asked to load a game: drop it and mount a new one for the current game.
+ * The new frame waits a moment, so the browser can end the old frame's process first instead of putting the new frame
+ * into it (a frame that is stuck in a loop keeps its process).
+ */
+function replaceSilentFrame(): void {
+  silent = false;
+  lastHeard = performance.now() + 2000;
+  frame?.remove();
+  frame = undefined;
+  setTimeout(mountFrame, 1000);
 }
 
 function mountFrame(): void {
@@ -198,6 +225,10 @@ async function main(): Promise<void> {
     logLines.length = 0;
     addLogs([], 0);
     showError(undefined);
+    if (silent) {
+      replaceSilentFrame();
+      return;
+    }
     send({ type: 'load', game: currentGame });
     refocus();
   });
@@ -214,6 +245,10 @@ async function main(): Promise<void> {
   stepBtn.addEventListener('click', () => send({ type: 'step' }));
   restartBtn.addEventListener('click', () => {
     showError(undefined);
+    if (silent) {
+      replaceSilentFrame();
+      return;
+    }
     send({ type: 'restart' });
     refocus();
   });
@@ -222,6 +257,15 @@ async function main(): Promise<void> {
     refocus();
   });
   dumpBtn.addEventListener('click', () => send({ type: 'dump' }));
+  setInterval(() => {
+    if (!frame || !expectReports || silent || document.visibilityState !== 'visible') return;
+    if (performance.now() - lastHeard < HEARTBEAT_MS) return;
+    silent = true;
+    expectReports = false;
+    showError(
+      `The game frame has not reported for ${HEARTBEAT_MS / 1000} seconds: it may have crashed or hung (this page is not affected). Choose Restart to load it again.`,
+    );
+  }, 1000);
   addLogs([], 0);
   mountFrame();
 }

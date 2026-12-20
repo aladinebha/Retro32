@@ -99,10 +99,29 @@ function reportFailure(s: Session | undefined, d: Diagnostic, terminated: boolea
   console.error(`retro32: ${d.kind}: ${d.message}`);
 }
 
+/** Log lines wait here and go to the shell at most ten times a second, however often the Worker writes. */
+const pendingLogs: LogEntry[] = [];
+let pendingDropped = 0;
+let logTimer: ReturnType<typeof setTimeout> | undefined;
+
+function flushLogs(): void {
+  logTimer = undefined;
+  if (pendingLogs.length === 0 && pendingDropped === 0) return;
+  const logs = pendingLogs.splice(0);
+  const droppedLogs = Math.min(pendingDropped, 0x7fff_ffff);
+  pendingDropped = 0;
+  send({ type: 'logs', logs, droppedLogs });
+}
+
 const onLog = (logs: LogEntry[], dropped: number): void => {
   keptLogs.push(...logs);
   if (keptLogs.length > KEPT_LOGS) keptLogs.splice(0, keptLogs.length - KEPT_LOGS);
-  send({ type: 'logs', logs, droppedLogs: dropped });
+  for (const l of logs) {
+    if (pendingLogs.length < LIMITS.logLinesPerFrame) pendingLogs.push(l);
+    else pendingDropped++;
+  }
+  pendingDropped += dropped;
+  if (logTimer === undefined && (pendingLogs.length > 0 || pendingDropped > 0)) logTimer = setTimeout(flushLogs, 100);
 };
 
 // -- Files ------------------------------------------------------------------------------------
@@ -307,13 +326,38 @@ async function dump(): Promise<string> {
   return dumpPacket(f.packet).slice(0, 190_000);
 }
 
+/**
+ * Commands run one after the other: loading a game awaits several things, and a second command that started in the
+ * meantime (a game chosen and Restart pressed at once) would otherwise open a second Worker and lose track of the first.
+ */
+const MAX_PENDING_COMMANDS = 32;
+let pendingCommands = 0;
+let commandQueue: Promise<void> = Promise.resolve();
+/** The game the shell asked for last, so Restart reopens that one even while it is still loading or failed to load. */
+let wantedGame: string | undefined;
+
+function enqueue(m: ToRuntime): void {
+  if (pendingCommands >= MAX_PENDING_COMMANDS) {
+    console.debug(`retro32: dropped a "${m.type}" command, ${pendingCommands} commands are waiting`);
+    return;
+  }
+  pendingCommands++;
+  commandQueue = commandQueue
+    .then(() => onCommand(m))
+    .catch((e: unknown) => reportFailure(session, diagnosticOf(e), session?.port.terminated !== undefined))
+    .finally(() => {
+      pendingCommands--;
+    });
+}
+
 async function onCommand(m: ToRuntime): Promise<void> {
   switch (m.type) {
     case 'load':
+      wantedGame = m.game;
       await openSession(m.game);
       return;
     case 'restart':
-      if (session) await openSession(session.id);
+      if (wantedGame) await openSession(wantedGame);
       return;
     case 'pause':
       session?.host.setPaused(m.paused);
@@ -472,7 +516,7 @@ async function main(): Promise<void> {
       console.debug(`retro32: ignored an invalid message from the shell: ${parsed.error}`);
       return;
     }
-    onCommand(parsed.value).catch((e: unknown) => reportFailure(session, diagnosticOf(e), session?.port.terminated !== undefined));
+    enqueue(parsed.value);
   });
   window.addEventListener('resize', () => {
     resizeCanvas();
@@ -492,7 +536,10 @@ async function main(): Promise<void> {
   });
   if (hooks) installHooks();
   const game = params.get('game');
-  if (game && !testMode) await openSession(game);
+  if (game && !testMode) {
+    wantedGame = game;
+    await openSession(game);
+  }
   (window as unknown as Record<string, unknown>).retro32Ready = true;
 }
 
