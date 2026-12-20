@@ -108,9 +108,13 @@ included.
 The step now includes the scripts and the calls between them and the core, and
 is not directly comparable with Phase 2 (Rust rules on the main thread: 0.020,
 0.014, 0.056 and 0.055 ms); at 60 steps a second it is still about 1% of a
-frame or less on this machine. The WebGL2 Gem Garden render mean (0.840 ms)
-is far above its p95 (0.2 ms), which means a few frames were very slow; see
-the report, section 6.
+frame or less on this machine. A second run
+([`bench-second-run.md`](reports/phase-3/bench-second-run.md)) gave means up to
+about twice as high (step means 0.163, 0.164, 0.284 and 0.357 ms), so on this
+shared container read these as orders of magnitude, not as exact figures. The
+WebGL2 Gem Garden render mean in the table (0.840 ms) is far above its p95
+(0.2 ms), so a few frames were very slow in that run; the same row was 0.106 ms
+in the second run, and the cause was not investigated.
 
 Renderer demo scenes: 600 frames after a 60-frame warm-up.
 
