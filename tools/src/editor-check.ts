@@ -19,6 +19,10 @@
  *             command per drag, exact values, snapping, Escape), the keyboard, panning and zooming, collision shapes,
  *             the HUD, a view for each scene, a browser without WebGL2, and a finger (tap, drag, pinch)
  *   phone     controls are at least 44 CSS pixels at phone sizes, and the editor fits the screen
+ *   play      the Play button: the project is compiled in the page and played in a frame on the other origin; keyboard,
+ *             pause, step and speed; a change made while it runs is played after Restart; a game edited in the editor
+ *             and won with the keyboard; a script with a type error and one that throws, each with file, line and
+ *             column; a hostile game page is removed; the same on a phone-sized screen
  *
  * What this is: a program pressing buttons in Chrome. It is not a person, a phone, or another browser; the report says
  * what stays unchecked. Env: CHROME_PATH as for the other browser tools.
@@ -156,6 +160,8 @@ async function shell(browser: Browser, base: string, restart: () => Promise<void
 
   const reg = await ed.page.evaluate(async () => {
     const r = await navigator.serviceWorker.ready;
+    // `ready` resolves when the worker is active, which can be a moment before its state reads "activated".
+    for (let i = 0; i < 50 && r.active?.state !== 'activated'; i++) await new Promise((done) => setTimeout(done, 100));
     return { scope: r.scope, state: r.active?.state, script: r.active?.scriptURL };
   });
   await ed.page.reload({ waitUntil: 'load' });
@@ -165,7 +171,7 @@ async function shell(browser: Browser, base: string, restart: () => Promise<void
     A,
     'the service worker is active for /editor/ and controls the page after a reload',
     reg.scope === `${base}/editor/` && reg.state === 'activated' && controlled,
-    `scope ${reg.scope}; ${reg.script}; controls the page: ${controlled}`,
+    `scope ${reg.scope}; ${reg.script}; state ${reg.state}; controls the page: ${controlled}`,
   );
 
   const expected = builtFiles(editorDir).filter((p) => p !== 'sw.js');
@@ -1595,6 +1601,513 @@ async function viewportTouch(browser: Browser, base: string): Promise<void> {
   await context.close();
 }
 
+// -- play -------------------------------------------------------------------------------------------------
+
+/** What the editor's play stage says about the game: the game page's own statistics, as the editor shows them. */
+interface Stage {
+  phase: string;
+  tick: number;
+  paused: boolean;
+  speed: string;
+  status: { tick?: number; scene?: string; player?: number[]; collected?: number; total?: number; won?: boolean };
+}
+
+/** Reads until `ok` holds; throws, with the last thing read, when the time is up. */
+async function waitFor<T>(read: () => Promise<T>, ok: (v: T) => boolean, timeout: number, what: string): Promise<T> {
+  const end = Date.now() + timeout;
+  let last: T | undefined;
+  do {
+    last = await read();
+    if (ok(last)) return last;
+    await sleep(60);
+  } while (Date.now() < end);
+  throw new Error(`timed out waiting for ${what}; last read: ${JSON.stringify(last).slice(0, 240)}`);
+}
+
+async function play(browser: Browser, base: string, runtimeOrigin: string): Promise<void> {
+  const A = 'play';
+  const context = await fresh(browser);
+  const ed = await openEditor(context, base);
+  ed.page.on('dialog', (d) => void d.accept().catch(() => undefined));
+  await ed.wait('.library');
+  await ed.press('button', 'New project');
+  await ed.wait('.dialog');
+  await ed.press('.dialog button.choice', 'Coin Run');
+  await ed.wait('.editor .workspace');
+  await ed.page.waitForSelector('.vp-area[data-drawn]', { timeout: 20_000 });
+
+  const stage = (): Promise<Stage> =>
+    ed.page.$eval('.play-stage', (e) => {
+      const d = (e as HTMLElement).dataset;
+      let status: Stage['status'] = {};
+      try {
+        status = JSON.parse(d.status || '{}') as Stage['status'];
+      } catch {
+        // The statistics have not arrived yet.
+      }
+      return { phase: d.phase ?? '', tick: Number(d.tick || -1), paused: d.paused === 'true', speed: d.speed ?? '', status };
+    });
+  const running = (timeout = 30_000): Promise<Stage> => waitFor(stage, (s) => s.phase === 'running' && s.tick >= 0, timeout, 'the game to run');
+  const saved = (): Promise<void> => ed.until(() => document.querySelector('.save-status')?.textContent?.startsWith('Saved') === true, 8000, 'the save');
+  /** Waits until the project is saved, answering "Save anyway" to the question the command layer asks when a save would lose content (here: eight deleted entities). */
+  const savedAfterApproving = async (): Promise<void> => {
+    const end = Date.now() + 20_000;
+    while (Date.now() < end) {
+      const ask = await ed.find('.bar button', 'Save anyway');
+      if (ask) await ask.click();
+      const done = await ed.page.evaluate(() => document.querySelector('.save-status')?.textContent?.startsWith('Saved') === true);
+      if (done && (await ed.find('.bar button', 'Save anyway')) === undefined) return;
+      await sleep(100);
+    }
+    throw new Error('the project did not get saved');
+  };
+  const consoleLines = (): Promise<string[]> => ed.page.$$eval('.console .line', (l) => l.map((x) => (x as HTMLElement).innerText));
+  const runtimeFrame = () => ed.page.frames().find((f) => !f.detached && f.url().startsWith(`${runtimeOrigin}/run.html`));
+  const focusIsInGame = (): Promise<boolean> => ed.page.evaluate(() => document.activeElement?.classList.contains('play-frame') === true);
+  const notes = async (): Promise<string> => ed.page.$eval('.play-note.error', (e) => (e as HTMLElement).innerText).catch(() => '');
+
+  // -- Play ----------------------------------------------------------------------------------------------------
+  const before = await ed.page.$$eval('.topbar button', (b) => b.map((x) => (x.textContent ?? '').trim()));
+  const t0 = Date.now();
+  await ed.press('.topbar button', 'Play');
+  const first = await running();
+  const startedMs = Date.now() - t0;
+  await sleep(500);
+  const later = await stage();
+  report.check(
+    A,
+    'the top bar has a Play button; pressing it compiles the scripts, hands the project to the game page and the game runs (its step counter advances)',
+    before.includes('Play') && first.status.scene === 'level-1' && later.tick > first.tick,
+    `top bar buttons: ${before.filter(Boolean).join(', ')}; running after ${startedMs} ms (this machine, software rendering); scene ${first.status.scene}; step ${first.tick} then ${later.tick} half a second later`,
+  );
+
+  // The frame is on the other origin, sandboxed, and cut off from the editor in both directions.
+  const attrs = await ed.page.$eval('iframe.play-frame', (f) => {
+    const el = f as HTMLIFrameElement;
+    let readable: boolean | string;
+    try {
+      readable = el.contentDocument !== null;
+    } catch {
+      readable = 'threw';
+    }
+    return {
+      src: el.getAttribute('src') ?? '',
+      sandbox: el.getAttribute('sandbox'),
+      allow: el.getAttribute('allow'),
+      referrer: el.getAttribute('referrerpolicy'),
+      readable,
+    };
+  });
+  const frame = runtimeFrame();
+  const inside = await frame?.evaluate(async () => {
+    let parentRead: string;
+    try {
+      void parent.document.title;
+      parentRead = 'readable';
+    } catch (e) {
+      parentRead = (e as Error).name;
+    }
+    let storage: string;
+    try {
+      const root = await navigator.storage.getDirectory();
+      try {
+        await root.getDirectoryHandle('retro32-editor');
+        storage = 'the editor\u2019s projects are visible';
+      } catch {
+        storage = 'no editor storage here';
+      }
+    } catch (e) {
+      storage = `no private file system: ${(e as Error).name}`;
+    }
+    return { parentRead, storage, origin: location.origin };
+  });
+  report.check(
+    A,
+    'the game is in a sandboxed frame on the runtime origin, on another host than the editor: the editor cannot read into it, and it can neither read the editor page nor see the editor\u2019s stored projects',
+    attrs.src.startsWith(`${runtimeOrigin}/run.html`) &&
+      attrs.sandbox === 'allow-scripts allow-same-origin' &&
+      attrs.allow === 'gamepad' &&
+      attrs.referrer === 'no-referrer' &&
+      attrs.readable === false &&
+      new URL(base).hostname !== new URL(runtimeOrigin).hostname &&
+      inside?.origin === runtimeOrigin &&
+      inside.parentRead === 'SecurityError' &&
+      !inside.storage.includes('visible'),
+    `src ${attrs.src}; sandbox="${attrs.sandbox}" allow="${attrs.allow}" referrerpolicy=${attrs.referrer}; editor reading the frame's document: ${attrs.readable}; from inside: parent.document is ${inside?.parentRead}; ${inside?.storage}`,
+  );
+
+  const lines0 = await consoleLines();
+  report.check(
+    A,
+    'the console opens by itself with Play and says what started and which keys play it',
+    lines0.length > 0 && /^Started Coin Run\. Controls: .*jump: Space/.test(lines0[0] ?? ''),
+    `console: ${JSON.stringify(lines0).slice(0, 200)}`,
+  );
+
+  // -- the keyboard goes to the game --------------------------------------------------------------------------------
+  const focused = await focusIsInGame();
+  const s0 = await stage();
+  await ed.page.keyboard.down('ArrowRight');
+  await sleep(700);
+  await ed.page.keyboard.up('ArrowRight');
+  const s1 = await waitFor(stage, (s) => s.tick > s0.tick + 30, 5000, 'the game to move on');
+  const x0 = s0.status.player?.[0] ?? Number.NaN;
+  const x1 = s1.status.player?.[0] ?? Number.NaN;
+  report.check(
+    A,
+    'right after Play the keyboard is in the game: holding the right arrow moves the player to the right',
+    focused && x1 > x0 + 20,
+    `the frame had the focus: ${focused}; the player's x went from ${x0.toFixed(1)} to ${x1.toFixed(1)} (steps ${s0.tick} to ${s1.tick})`,
+  );
+
+  // -- pause, step, resume -----------------------------------------------------------------------------------------------
+  await ed.press('.play-bar button', 'Pause');
+  const p0 = await waitFor(stage, (s) => s.paused, 5000, 'the pause');
+  await sleep(700);
+  const p1 = await stage();
+  await sleep(700);
+  const p2 = await stage();
+  const resumeLabel = (await ed.find('.play-bar button', 'Resume')) !== undefined;
+  const focusKept = await focusIsInGame();
+  await ed.press('.play-bar button', 'Step');
+  const stepped = await waitFor(stage, (s) => s.tick === p2.tick + 1, 5000, 'one step');
+  await sleep(700);
+  const afterStep = await stage();
+  report.check(
+    A,
+    'Pause stops the game (the step counter stands still, the button says Resume), a press with the mouse leaves the keyboard with the game, and Step moves it on by exactly one step',
+    p0.paused && p1.tick === p2.tick && resumeLabel && focusKept && stepped.tick === p2.tick + 1 && afterStep.tick === p2.tick + 1,
+    `paused at step ${p2.tick} (read twice, 0.7 s apart: ${p1.tick}, ${p2.tick}); focus stayed in the game: ${focusKept}; after Step: ${stepped.tick}, a moment later ${afterStep.tick}`,
+  );
+  await ed.press('.play-bar button', 'Resume');
+  const resumed = await waitFor(stage, (s) => !s.paused && s.tick > afterStep.tick + 20, 5000, 'the game to run again');
+  report.check(A, 'Resume runs it again', !resumed.paused, `step ${afterStep.tick} then ${resumed.tick}`);
+
+  // -- speed ---------------------------------------------------------------------------------------------------------------------
+  const speeds: string[] = [];
+  for (const v of ['2', '4', '0.5', '1']) {
+    await ed.page.select('select[aria-label=Speed]', v);
+    await waitFor(stage, (s) => s.speed === v, 5000, `the game to report speed ${v}`);
+    speeds.push(v);
+  }
+  report.check(A, 'the speed menu reaches the game: it reports 2, 4, 0.5 and 1 in turn', speeds.join() === '2,4,0.5,1', `reported: ${speeds.join(', ')}`);
+
+  report.check(
+    A,
+    'the run so far was clean: no console errors or warnings (the game page\u2019s too), no failed requests, no policy violations',
+    ed.problems.length === 0 && (await ed.violations()).length === 0,
+    clean(ed),
+  );
+
+  // -- a change made while it runs, played after Restart ---------------------------------------------------------------------
+  await ed.press('.tree .row-name', 'Player');
+  await ed.type('input[aria-label="Position x"]', '100');
+  await saved();
+  const stale = await waitFor(
+    () => ed.find('.play-stale', 'changed since Play').then((h) => h !== undefined),
+    (v) => v,
+    5000,
+    'the note that the project changed',
+  );
+  const notPushed = await stage();
+  await ed.press('.play-bar button', 'Restart');
+  const restarted = await waitFor(
+    stage,
+    (s) => s.phase === 'running' && s.tick >= 0 && s.tick < 90 && s.status.player !== undefined,
+    15_000,
+    'the restarted game',
+  );
+  const noNote = (await ed.find('.play-stale', 'changed since Play')) === undefined;
+  report.check(
+    A,
+    'a change made while the game runs does not reach it, the bar says the project has changed, and Restart plays the change (the player now starts at x = 100)',
+    stale && (notPushed.status.player?.[0] ?? 0) !== 100 && Math.abs((restarted.status.player?.[0] ?? 0) - 100) < 0.5 && noNote,
+    `before Restart the player was at x ${notPushed.status.player?.[0]?.toFixed(1)}; after: x ${restarted.status.player?.[0]?.toFixed(1)} at step ${restarted.tick}; the note is gone: ${noNote}`,
+  );
+
+  // -- a game edited in the editor and won with the keyboard -----------------------------------------------------------------
+  for (let n = 1; n <= 8; n++) {
+    await ed.press('.tree .row-name', `Coin ${n}`);
+    await ed.page.click('button[aria-label="Delete the selected entity"]');
+    await ed.waitText('.toast', `Deleted Coin ${n}`);
+  }
+  await ed.press('.tree .row-name', 'Goal flag');
+  await ed.type('input[aria-label="Position x"]', '170');
+  await savedAfterApproving();
+  const editedProject = await ed.savedUntil(
+    (p) => entityNamed(p, 'Goal flag') !== undefined && JSON.stringify(componentOf(p, 'Goal flag', 'Transform2D')?.position) === '[170,192]',
+  );
+  await ed.press('.play-bar button', 'Restart');
+  const fresh0 = await waitFor(stage, (s) => s.phase === 'running' && s.tick >= 0 && s.tick < 90 && s.status.total !== undefined, 15_000, 'the edited game');
+  const tWin = Date.now();
+  await ed.page.keyboard.down('ArrowRight');
+  const won = await waitFor(stage, (s) => s.status.won === true, 15_000, 'the game to be won').catch((e: unknown) => e as Error);
+  await ed.page.keyboard.up('ArrowRight');
+  const winMs = Date.now() - tWin;
+  report.check(
+    A,
+    'a game edited in the editor (all eight coins deleted, the flag moved next to the player) is played and won with the keyboard: the game reports won = true',
+    !(won instanceof Error) &&
+      won.status.won === true &&
+      fresh0.status.total === 0 &&
+      !['Coin 1', 'Coin 8'].some((n) => entityNamed(editedProject, n) !== undefined) &&
+      JSON.stringify(componentOf(editedProject, 'Goal flag', 'Transform2D')?.position) === '[170,192]',
+    won instanceof Error
+      ? won.message
+      : `at the start the game counted ${fresh0.status.total} coins to collect; holding the right arrow for ${winMs} ms won it (collected ${won.status.collected} of ${won.status.total}); the stored project has no coins and the flag at ${JSON.stringify(componentOf(editedProject, 'Goal flag', 'Transform2D')?.position)}`,
+  );
+
+  // -- Stop -----------------------------------------------------------------------------------------------------------------------------
+  const linesBeforeStop = (await consoleLines()).length;
+  await ed.press('.topbar button', 'Stop');
+  await ed.wait('.topbar .play-toggle');
+  await ed.until(() => document.querySelector('.play') === null, 5000, 'the game screen to go');
+  const afterStop = {
+    frames: ed.page.frames().filter((f) => f.url().startsWith(`${runtimeOrigin}/`)).length,
+    iframes: await ed.page.$$eval('iframe', (l) => l.length),
+    label: await ed.page.$eval('.topbar .play-toggle', (b) => (b.textContent ?? '').trim()),
+    lines: (await consoleLines()).length,
+    viewport: (await ed.page.$('.vp-area')) !== null,
+  };
+  report.check(
+    A,
+    'Stop takes the game away (no frame left), the button says Play again, the scene view is back, and what the console says stays to be read',
+    afterStop.frames === 0 &&
+      afterStop.iframes === 0 &&
+      afterStop.label === 'Play' &&
+      afterStop.viewport &&
+      afterStop.lines === linesBeforeStop &&
+      linesBeforeStop > 0,
+    `runtime frames: ${afterStop.frames}; iframes: ${afterStop.iframes}; button: ${afterStop.label}; console lines ${linesBeforeStop} then ${afterStop.lines}`,
+  );
+
+  // -- a script that does not compile; a script that throws ----------------------------------------------------------------
+  const url = ed.page.url();
+  const original = await ed.readFile('scripts/player.ts');
+  const reopen = async (): Promise<void> => {
+    await ed.page.goto('about:blank');
+    await ed.page.goto(url, { waitUntil: 'load' });
+    await ed.wait('.editor .workspace');
+  };
+  const quiet = ed.problems.length;
+  const typeError = `${original}\nconst broken: number = 'text';\n`;
+  const typeLines = typeError.split('\n');
+  const typeLine = typeLines.findIndex((l) => l.startsWith('const broken')) + 1;
+  const typeColumn = (typeLines[typeLine - 1] ?? '').indexOf('broken') + 1;
+  await ed.writeFile('scripts/player.ts', typeError);
+  await reopen();
+  await ed.press('.topbar button', 'Play');
+  await ed.wait('.play-note.error');
+  const typeNote = await notes();
+  const typeConsole = await consoleLines();
+  const typeBadge = await ed.page.$eval('.console-toggle .badge', (b) => b.textContent ?? '').catch(() => '');
+  const noFrame = (await ed.page.$('iframe.play-frame')) === null;
+  report.check(
+    A,
+    'a script with a type error is not played: the console names the file, line and column and the TypeScript message, the game page is not even started, and the Console button counts the error',
+    typeConsole.some((l) => l.startsWith(`scripts/player.ts:${typeLine}:${typeColumn} TS2322: Type 'string' is not assignable to type 'number'`)) &&
+      /1 problem in the scripts, so nothing was started/.test(typeNote) &&
+      noFrame &&
+      typeBadge === '1',
+    `console: ${JSON.stringify(typeConsole).slice(0, 220)}; expected position ${typeLine}:${typeColumn}; no frame: ${noFrame}; badge "${typeBadge}"`,
+  );
+  await ed.writeFile('scripts/player.ts', original);
+  await reopen();
+  await ed.press('.topbar button', 'Play');
+  const fixed = await running();
+  report.check(A, 'with the script put right, Play starts the game again', fixed.phase === 'running', `step ${fixed.tick}`);
+  await ed.press('.topbar button', 'Stop');
+
+  const marker = "    if (time.tick === 30) throw new Error('boom from the check');\n";
+  const thrower = original
+    .replace(
+      "import { Behavior, type Entity, input, vars, world } from 'retro32';",
+      "import { Behavior, type Entity, input, time, vars, world } from 'retro32';",
+    )
+    .replace('  onUpdate(): void {\n', `  onUpdate(): void {\n${marker}`);
+  const throwLines = thrower.split('\n');
+  const throwLine = throwLines.findIndex((l) => l.includes('boom from the check')) + 1;
+  const throwColumn = (throwLines[throwLine - 1] ?? '').indexOf('new Error') + 1;
+  if (thrower === original || throwLine < 1) throw new Error('the script to inject was not built');
+  await ed.writeFile('scripts/player.ts', thrower);
+  await reopen();
+  await ed.press('.topbar button', 'Play');
+  await ed.wait('.play-note.error', 30_000);
+  const throwNote = await notes();
+  const throwConsole = await consoleLines();
+  const stopped = await stage();
+  const buttonsOff = await ed.page.$$eval('.play-bar button:disabled', (b) => b.map((x) => (x.textContent ?? '').trim()));
+  const where = `scripts/player.ts:${throwLine}:${throwColumn}`;
+  report.check(
+    A,
+    'a script that throws while the game runs stops it, and the console names the file, line and column of the throw in the TypeScript source (mapped back from the compiled code), the callback and the entity, with the message and the stack',
+    throwNote.startsWith(`script error at ${where} in onUpdate (entity 2): boom from the check`) &&
+      throwConsole.some((l) => l.startsWith(`script error at ${where} in onUpdate (entity 2)\nboom from the check\n`) && l.includes(`(${where})`)) &&
+      stopped.phase === 'error' &&
+      buttonsOff.includes('Pause') &&
+      buttonsOff.includes('Step'),
+    `expected ${where}; note: "${throwNote.slice(0, 150)}"; disabled controls: ${buttonsOff.join(', ')}; console: ${JSON.stringify(throwConsole.at(-1) ?? '').slice(0, 200)}`,
+  );
+  await ed.writeFile('scripts/player.ts', original);
+  await reopen();
+  const intended = ed.problems.slice(quiet);
+  report.check(
+    A,
+    'the only thing those two runs wrote to the browser console was the game page\u2019s own report of the throw, and there was no policy violation',
+    intended.length === 1 && /boom from the check/.test(intended[0] ?? '') && (await ed.violations()).length === 0,
+    intended.join(' / ').slice(0, 240) || 'nothing',
+  );
+
+  // -- a game page that misbehaves ------------------------------------------------------------------------------------------------
+  await ed.press('.topbar button', 'Play');
+  await running();
+  const hostile = runtimeFrame();
+  // From the editor's own window, and not from the frame: not the game page, so it is not listened to and not counted.
+  await ed.page.evaluate(() => {
+    for (let i = 0; i < 60; i++) window.postMessage({ type: 'bogus', i }, '*');
+  });
+  await sleep(400);
+  const stillThere = (await stage()).phase === 'running' && (await consoleLines()).every((l) => !/refused/.test(l));
+  report.check(
+    A,
+    'messages that do not come from the game\u2019s frame (here: sixty from the editor\u2019s own window) are ignored: nothing is counted, the game goes on',
+    stillThere,
+    `phase ${(await stage()).phase}; console: ${JSON.stringify(await consoleLines()).slice(0, 160)}`,
+  );
+  await hostile?.evaluate(() => {
+    for (let i = 0; i < 25; i++) parent.postMessage({ type: 'bogus', i }, '*');
+  });
+  await ed.wait('.play-note.error');
+  const garbage = await notes();
+  const gone1 = (await ed.page.$('iframe.play-frame')) === null;
+  const refusedLines = (await consoleLines()).filter((l) => /refused/.test(l)).length;
+  report.check(
+    A,
+    'a game page that sends garbage (25 messages the protocol does not have) is removed as soon as more than 20 have been refused, with the reason in the console; the editor itself is not affected',
+    /The game page was removed: it sent too many invalid messages/.test(garbage) && gone1 && refusedLines === 21,
+    `note: "${garbage.slice(0, 120)}"; frame removed: ${gone1}; ${refusedLines} refusals in the console`,
+  );
+  await ed.press('.play-bar button', 'Restart');
+  const again = await running();
+  const flooder = runtimeFrame();
+  await flooder?.evaluate(() => {
+    for (let i = 0; i < 700; i++) parent.postMessage({ type: 'paused', paused: i % 2 === 0 }, '*');
+  });
+  await ed.wait('.play-note.error');
+  const flood = await notes();
+  report.check(
+    A,
+    'after that Restart makes a new frame; and one that sends more than 600 well-formed messages in a second is removed too',
+    again.phase === 'running' &&
+      /The game page was removed: it sent more than 600 messages in a second/.test(flood) &&
+      (await ed.page.$('iframe.play-frame')) === null,
+    `note: "${flood.slice(0, 140)}"`,
+  );
+  await ed.press('.play-bar button', 'Restart');
+  await running();
+  await ed.page.click('button[aria-label="Back to your projects"]');
+  await ed.wait('.library');
+  await sleep(300);
+  report.check(
+    A,
+    'leaving the project while the game runs takes the frame away',
+    ed.page.frames().every((f) => !f.url().startsWith(`${runtimeOrigin}/`)) && (await ed.page.$$eval('iframe', (l) => l.length)) === 0,
+    `frames: ${ed.page
+      .frames()
+      .map((f) => f.url().slice(0, 40))
+      .join(', ')}`,
+  );
+  await context.close();
+  await playOnPhone(browser, base);
+}
+
+/** The same on a phone: the buttons are in the bottom bar, the console is a sheet, and the game fits the screen. */
+async function playOnPhone(browser: Browser, base: string): Promise<void> {
+  const A = 'play (phone)';
+  const context = await fresh(browser);
+  const ed = await openEditor(context, base, { viewport: PHONE });
+  ed.page.on('dialog', (d) => void d.accept().catch(() => undefined));
+  await ed.wait('.library');
+  await ed.press('button', 'New project');
+  await ed.wait('.dialog');
+  await ed.press('.dialog button.choice', 'Coin Run');
+  await ed.wait('.editor .workspace');
+  await ed.page.waitForSelector('.vp-area[data-drawn]', { timeout: 20_000 });
+  const stage = (): Promise<{ phase: string; tick: number }> =>
+    ed.page.$eval('.play-stage', (e) => ({ phase: (e as HTMLElement).dataset.phase ?? '', tick: Number((e as HTMLElement).dataset.tick || -1) }));
+  const small = (selector: string): Promise<string[]> =>
+    ed.page.$$eval(selector, (l) =>
+      l
+        .map((b) => ({ n: (b.getAttribute('aria-label') ?? b.textContent ?? '').trim().slice(0, 20), r: b.getBoundingClientRect() }))
+        .filter(({ r }) => r.width < 43.5 || r.height < 43.5)
+        .map(({ n, r }) => `${n} ${r.width.toFixed(0)}x${r.height.toFixed(0)}`),
+    );
+  const tabsSmall = await small('.tabs button');
+  report.check(
+    A,
+    'the bottom bar has Scene, Inspector, Console and Play, each at least 44 x 44 CSS pixels',
+    (await ed.page.$$eval('.tabs button', (b) => b.length)) === 4 && tabsSmall.length === 0 && (await ed.find('.tabs button', 'Play')) !== undefined,
+    tabsSmall.join('; ') || 'none smaller',
+  );
+  await ed.press('.tabs button', 'Play');
+  await waitFor(stage, (s) => s.phase === 'running' && s.tick > 10, 30_000, 'the game on the phone');
+  const barSmall = await small('.play-bar button, .play-bar select');
+  const overflow = await ed.page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, width: window.innerWidth }));
+  const area = await ed.page.$eval('.play-stage', (e) => {
+    const r = e.getBoundingClientRect();
+    return { w: Math.round(r.width), h: Math.round(r.height) };
+  });
+  report.check(
+    A,
+    'Play works on a phone-sized screen: the game runs, every control above it is at least 44 x 44 CSS pixels, and nothing sticks out sideways',
+    barSmall.length === 0 && overflow.scroll <= overflow.width && area.w >= 380 && area.h >= 300,
+    `${barSmall.join('; ') || 'no small control'}; page ${overflow.scroll} px wide in a ${overflow.width} px window; the game area is ${area.w} x ${area.h}`,
+  );
+  await ed.page.screenshot({ path: '/tmp/r32gen/play-phone.png' });
+  await ed.press('.tabs button', 'Console');
+  await ed.wait('.sheet .console .line');
+  const sheet = await ed.page.$$eval('.sheet .console .line', (l) => l.map((x) => (x as HTMLElement).innerText));
+  const sheetOpen = await ed.page.$eval('.tabs .console-toggle', (b) => b.getAttribute('aria-pressed'));
+  await ed.page.click('.sheet button[aria-label="Close the console"]');
+  await ed.frames(2);
+  report.check(
+    A,
+    'the Console tab opens the console as a sheet over the game, with the same lines, and closing it shows the game again',
+    sheet.length > 0 &&
+      /^Started Coin Run/.test(sheet[0] ?? '') &&
+      sheetOpen === 'true' &&
+      (await ed.page.$('.sheet')) === null &&
+      (await stage()).phase === 'running',
+    `sheet: ${JSON.stringify(sheet).slice(0, 140)}`,
+  );
+  await ed.press('.tabs button', 'Stop');
+  await ed.until(() => document.querySelector('.play') === null, 5000, 'the game screen to go');
+
+  // A script that does not compile: the console sheet opens by itself, because that is where the reason is.
+  const url = ed.page.url();
+  const original = await ed.readFile('scripts/player.ts');
+  await ed.writeFile('scripts/player.ts', `${original}\nconst broken: number = 'text';\n`);
+  await ed.page.goto('about:blank');
+  await ed.page.goto(url, { waitUntil: 'load' });
+  await ed.wait('.editor .workspace');
+  await ed.press('.tabs button', 'Play');
+  await ed.wait('.sheet .console .line.error');
+  const err = await ed.page.$$eval('.sheet .console .line.error', (l) => l.map((x) => (x as HTMLElement).innerText));
+  report.check(
+    A,
+    'a script that does not compile brings the console sheet up by itself, with the file, line and column',
+    err.length === 1 && /^scripts\/player\.ts:\d+:\d+ TS2322/.test(err[0] ?? ''),
+    JSON.stringify(err).slice(0, 200),
+  );
+  report.check(
+    A,
+    'the phone run was clean: no console errors or warnings, no failed requests, no policy violations',
+    ed.problems.length === 0 && (await ed.violations()).length === 0,
+    clean(ed),
+  );
+  await context.close();
+}
+
 // -- main -------------------------------------------------------------------------------------------------
 
 let site = await serveSite({ shellDir: `${root}demo/dist`, runtimeDir: `${root}dist/runtime` });
@@ -1617,6 +2130,7 @@ try {
     edit: () => edit(browser, base),
     viewport: () => viewport(browser, base),
     phone: () => phone(browser, base),
+    play: () => play(browser, base, site.runtimeOrigin),
   };
   for (const [name, run] of Object.entries(groups)) {
     if (only && only !== name) continue;

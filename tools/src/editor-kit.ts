@@ -234,6 +234,43 @@ export class Ed {
     return text === undefined ? undefined : (JSON.parse(text) as SavedProject);
   }
 
+  /** A file of the open project as stored in the browser's private file system (read with the raw API, not through the editor). */
+  async readFile(path: string): Promise<string> {
+    const id = new URL(this.page.url()).hash.replace('#/p/', '');
+    return this.page.evaluate(
+      async (pid: string, rel: string) => {
+        const root = await navigator.storage.getDirectory();
+        let dir = await (await (await root.getDirectoryHandle('retro32-editor')).getDirectoryHandle('projects')).getDirectoryHandle(pid);
+        const parts = rel.split('/');
+        const name = parts.pop() as string;
+        for (const part of parts) dir = await dir.getDirectoryHandle(part);
+        return await (await (await dir.getFileHandle(name)).getFile()).text();
+      },
+      id,
+      path,
+    );
+  }
+
+  /** Writes a file of the open project in the browser's private file system, as another tool would; the editor sees it the next time the project is opened. */
+  async writeFile(path: string, text: string): Promise<void> {
+    const id = new URL(this.page.url()).hash.replace('#/p/', '');
+    await this.page.evaluate(
+      async (pid: string, rel: string, body: string) => {
+        const root = await navigator.storage.getDirectory();
+        let dir = await (await (await root.getDirectoryHandle('retro32-editor')).getDirectoryHandle('projects')).getDirectoryHandle(pid);
+        const parts = rel.split('/');
+        const name = parts.pop() as string;
+        for (const part of parts) dir = await dir.getDirectoryHandle(part, { create: true });
+        const w = await (await dir.getFileHandle(name, { create: true })).createWritable();
+        await w.write(body);
+        await w.close();
+      },
+      id,
+      path,
+      text,
+    );
+  }
+
   /** Waits until the stored project satisfies `ok`; returns it, or the last one read when the time runs out (so a check can say what it saw). */
   async savedUntil(ok: (p: SavedProject) => boolean, timeout = 5000): Promise<SavedProject | undefined> {
     const end = Date.now() + timeout;

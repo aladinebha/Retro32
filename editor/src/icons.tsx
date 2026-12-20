@@ -37,3 +37,8 @@ export const IconGrid = make(<path d="M4 4h16v16H4zM4 12h16M12 4v16" />);
 export const IconMagnet = make(<path d="M6 3v9a6 6 0 0 0 12 0V3h-4v9a2 2 0 0 1-4 0V3zM6 7h4M14 7h4" />);
 export const IconZoom = make(<path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5" />);
 export const IconDown = make(<path d="M6 9l6 6 6-6" />);
+export const IconStop = make(<path d="M6 6h12v12H6z" />);
+export const IconPause = make(<path d="M8 5v14M16 5v14" />);
+export const IconStep = make(<path d="M6 5l9 7-9 7zM18 5v14" />);
+export const IconRestart = make(<path d="M4 12a8 8 0 1 1 2.34 5.66M4 20v-5h5" />);
+export const IconConsole = make(<path d="M4 5h16v14H4zM8 10l3 2-3 2M13 14h4" />);

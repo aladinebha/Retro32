@@ -1,17 +1,22 @@
 /** The editing screen: a top bar, the panels around the viewport, and (on a phone) a bar of tabs that opens them as sheets. */
+import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { EditorApp, Session } from './app-state.ts';
 import { Approvals } from './approvals.tsx';
+import { scriptCompiler } from './compile-client.ts';
 import { Edits } from './edit.ts';
 import { formatClock, KIND_LABEL } from './format.ts';
 import { Hierarchy } from './hierarchy.tsx';
 import type { EditorHost } from './host.ts';
 import { IconBack, IconClose, IconRedo, IconSave, IconUndo } from './icons.tsx';
 import { Inspector } from './inspector.tsx';
+import { ConsolePanel, ConsoleToggle, PlayToggle, PlayView } from './play.tsx';
+import { DomFramePort } from './play-frame.ts';
+import { PlaySession, type PlayState } from './play-session.ts';
 import { loadSchemas, type SchemaSet } from './schemas.ts';
 import { messageOf, toast } from './toasts.ts';
 import { EditorUi } from './ui-state.ts';
-import { useMedia, useStore } from './use-store.ts';
+import { useMedia, useSelected, useStore } from './use-store.ts';
 import { Viewport } from './viewport.tsx';
 
 export interface EditorScreenProps {
@@ -21,7 +26,9 @@ export interface EditorScreenProps {
   onLeave(): void;
 }
 
-type Panel = 'scene' | 'inspector';
+type Panel = 'scene' | 'inspector' | 'console';
+
+const phaseOf = (s: PlayState): PlayState['phase'] => s.phase;
 
 export function EditorScreen({ app, session, onLeave }: EditorScreenProps) {
   const { host } = session;
@@ -37,10 +44,42 @@ export function EditorScreen({ app, session, onLeave }: EditorScreenProps) {
   useShortcuts(host, ui, edits);
   useKeepSafe(host);
   const sel = useStore(ui.selection);
+  const port = useMemo(() => new DomFramePort(), [host]);
+  const play = useMemo(
+    () =>
+      new PlaySession({ read: () => ({ project: host.project, files: host.files, revision: host.state.get().revision }), compiler: scriptCompiler(), port }),
+    [host, port],
+  );
+  useEffect(
+    () => () => {
+      play.dispose();
+      port.dispose();
+    },
+    [play, port],
+  );
+  // The screen redraws when the game starts or stops, not for every statistic the game reports.
+  const phase = useSelected(play.state, phaseOf);
+  const playing = phase !== 'idle';
+  const [consoleOpen, setConsoleOpen] = useState(false);
+  // A game that did not start, or stopped with an error, is explained in the console: on a phone it is brought up, on a large screen it is already there.
+  useEffect(() => {
+    if (phase === 'error' && !wide) setSheet('console');
+  }, [phase, wide]);
+  const onPlay = (): void => {
+    if (wide) setConsoleOpen(true);
+    else setSheet(undefined);
+  };
 
   return (
     <div class="screen editor">
-      <TopBar app={app} host={host} edits={edits} onLeave={onLeave} />
+      <TopBar app={app} host={host} edits={edits} onLeave={onLeave}>
+        {wide ? (
+          <>
+            <ConsoleToggle session={play} open={consoleOpen} onToggle={() => setConsoleOpen(!consoleOpen)} />
+            <PlayToggle session={play} onPlay={onPlay} />
+          </>
+        ) : null}
+      </TopBar>
       <Approvals host={host} />
       {session.issues.length > 0 ? (
         <output class="bar warn">
@@ -55,15 +94,27 @@ export function EditorScreen({ app, session, onLeave }: EditorScreenProps) {
             <Hierarchy host={host} ui={ui} edits={edits} />
           </aside>
         ) : null}
-        <section class="viewport" aria-label="Viewport">
-          {host.project.kind === '3d' ? <ViewportNote host={host} /> : <Viewport host={host} ui={ui} edits={edits} />}
-        </section>
+        <div class="stage-col">
+          <section class="viewport" aria-label="Viewport">
+            {/* While the game is on screen the scene view stays where it is, under it, and cannot be reached. */}
+            <div class="vp-holder" inert={playing}>
+              {host.project.kind === '3d' ? <ViewportNote host={host} /> : <Viewport host={host} ui={ui} edits={edits} />}
+            </div>
+            {playing ? <PlayView session={play} host={host} port={port} /> : null}
+          </section>
+          {wide && consoleOpen ? <ConsolePanel session={play} onClose={() => setConsoleOpen(false)} /> : null}
+        </div>
         {wide || sheet === 'inspector' ? (
           <aside class={`panel inspector${wide ? '' : ' sheet'}`} aria-label="Inspector">
             <PanelHead title="Inspector" onClose={wide ? undefined : () => setSheet(undefined)} />
             <Inspector host={host} ui={ui} edits={edits} schemas={schemas} />
           </aside>
         ) : null}
+        {wide || sheet !== 'console' ? null : (
+          <aside class="panel sheet" aria-label="Console">
+            <ConsolePanel session={play} onClose={() => setSheet(undefined)} />
+          </aside>
+        )}
       </div>
       {wide ? null : (
         <nav class="tabs" aria-label="Panels">
@@ -72,6 +123,8 @@ export function EditorScreen({ app, session, onLeave }: EditorScreenProps) {
               {p === 'scene' ? 'Scene' : sel.entity === undefined ? 'Inspector' : 'Inspector ●'}
             </button>
           ))}
+          <ConsoleToggle session={play} open={sheet === 'console'} onToggle={() => setSheet(sheet === 'console' ? undefined : 'console')} />
+          <PlayToggle session={play} onPlay={onPlay} />
         </nav>
       )}
     </div>
@@ -191,7 +244,7 @@ function saveStatus(s: ReturnType<EditorHost['state']['get']>): { text: string; 
   return { text: s.savedAt !== undefined ? `Saved ${formatClock(s.savedAt)}` : 'Saved', tone: 'ok' };
 }
 
-function TopBar({ app, host, edits, onLeave }: { app: EditorApp; host: EditorHost; edits: Edits; onLeave(): void }) {
+function TopBar({ app, host, edits, onLeave, children }: { app: EditorApp; host: EditorHost; edits: Edits; onLeave(): void; children?: ComponentChildren }) {
   const state = useStore(host.state);
   const name = String(host.project.name ?? '');
   const status = saveStatus(state);
@@ -250,6 +303,7 @@ function TopBar({ app, host, edits, onLeave }: { app: EditorApp; host: EditorHos
       >
         <IconSave />
       </button>
+      {children}
     </header>
   );
 }

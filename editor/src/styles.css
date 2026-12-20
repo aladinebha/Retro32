@@ -850,6 +850,257 @@ textarea.json {
   white-space: nowrap;
   border: 0;
 }
+/* -- The game and the console ---------------------------------------------------------------------------- */
+
+.stage-col {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.stage-col > .viewport {
+  flex: 1;
+}
+.vp-holder {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.vp-holder[inert] {
+  visibility: hidden;
+}
+.play {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  background: #000;
+}
+.play-bar {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  padding: 4px 8px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+.play-bar button {
+  padding: 0 10px;
+}
+.play-status {
+  min-width: 6.5em;
+  padding: 0 4px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.play-status.running {
+  color: var(--ok);
+}
+.play-status.error {
+  color: var(--danger);
+}
+.play-speed {
+  width: auto;
+  min-width: 84px;
+  padding: 0 8px;
+}
+.play-stale {
+  font-size: 0.8rem;
+  color: var(--amber);
+}
+.play-readout {
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.play-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: #000;
+}
+.play-frame-slot,
+.play-frame-holder,
+.play-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+  background: #000;
+}
+.play-note {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: 10px;
+  z-index: 2;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  background: rgba(20, 20, 31, 0.94);
+  border: 1px solid var(--line);
+  pointer-events: none;
+}
+.play-note.error {
+  border-color: var(--danger);
+  color: var(--danger);
+  pointer-events: auto;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.console-toggle .badge {
+  min-width: 20px;
+  padding: 0 6px;
+  background: var(--danger);
+  border-color: var(--danger);
+  color: var(--danger-ink);
+  text-align: center;
+}
+.console {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--panel);
+}
+.stage-col > .console {
+  flex: none;
+  height: clamp(150px, 32%, 320px);
+  border-top: 1px solid var(--line);
+}
+.sheet > .console {
+  flex: 1;
+}
+.console-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 2px 8px 2px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.count {
+  padding: 1px 10px;
+  border: 1px solid;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+.count.error {
+  color: var(--danger);
+}
+.count.warn {
+  color: var(--amber);
+}
+.console-lines {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 4px 0;
+  font: 13px / 1.4 var(--mono);
+}
+.console-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.console-empty {
+  margin: 0;
+  padding: 6px 14px;
+  font-family: var(--font);
+}
+.line {
+  display: flex;
+  gap: 10px;
+  padding: 2px 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.line.warn {
+  color: var(--amber);
+}
+.line.error {
+  color: var(--danger);
+  background: rgba(252, 129, 129, 0.08);
+}
+.line.system {
+  color: var(--muted);
+}
+.line .tick {
+  flex: none;
+  min-width: 4ch;
+  text-align: right;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.line .line-text {
+  flex: 1;
+  min-width: 0;
+}
+.line button.line-text {
+  justify-content: flex-start;
+  min-height: 0;
+  padding: 0;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline;
+}
+.line .repeat {
+  flex: none;
+  align-self: flex-start;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.tabs .console-toggle,
+.tabs .play-toggle {
+  flex: none;
+}
+.tabs .console-toggle {
+  min-width: 52px;
+  padding: 0 10px;
+}
+.tabs .console-toggle > span:not(.badge) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.topbar .play-toggle {
+  margin-left: 8px;
+}
+@media (max-width: 599px) {
+  .play-bar button > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .play-bar button {
+    padding: 0;
+  }
+  .play-stale {
+    flex: 1 1 100%;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .turn,
   .switch input::after {
@@ -883,7 +1134,7 @@ textarea.json {
     grid-area: inspector;
     border-left: 1px solid var(--line);
   }
-  .viewport {
+  .stage-col {
     grid-area: viewport;
   }
   .project-name {

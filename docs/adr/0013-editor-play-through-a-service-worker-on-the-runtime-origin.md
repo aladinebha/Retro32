@@ -83,3 +83,21 @@ without loosening the Worker's policy.
   storing removes the whole cache, so a half-stored game never loads.
 - The ids come from one place (`scripting/src/messages.ts`), for the message check, the page and the worker.
 
+### The editor's side (slice E4, second part)
+
+- `editor/src/play-session.ts` runs the steps in order and waits for the game page's answer after each: compile the
+  scripts (a failure lists each problem with file, line and column and starts nothing), mount the frame and wait for
+  `ready`, `putGame` and wait for `gamePut`, `load` and wait for `loaded`. A wait that is not answered in 20 seconds
+  ends the attempt with a sentence; a running game that sends nothing for 5 seconds is reported (a hidden page is not
+  blamed: time spent hidden does not count). The session has no DOM, so its tests run in Node against a game page that is
+  a few lines of code.
+- The frame is held by `editor/src/play-frame.ts` with the same rules as the sample games' page: `sandbox="allow-scripts
+  allow-same-origin"`, `allow="gamepad"`, `referrerpolicy="no-referrer"`, the runtime origin read from the site's
+  `config.json` and refused when its host is the editor's own host. A message counts only when it comes from that frame's
+  window and origin, and then passes `Inbox` (`play-model.ts`): at most 600 a second and each one checked against the
+  protocol; more than 20 refused ones, or a flood, remove the frame.
+- Restart sends the project again and loads it in the same frame, so it plays the project as it is now; a frame that hung
+  is replaced instead, after a second, so the browser can end the old one first.
+- What `putGame` carries is the project as JSON and each script's compiled code and source map; the game id is `edit-`
+  and the project's id. Scripts that the project's assets name but whose files are missing are a problem of the project,
+  told before anything is compiled.
