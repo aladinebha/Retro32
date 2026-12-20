@@ -201,8 +201,8 @@ request it gets, and drives headless Chrome through the real shell page.
 | Dead frames | A frame frozen by a debugger pause; a frame killed by a memory bomb; Restart or choosing a game replaces it |
 
 Run only a part with `ADV_ONLY=crash,reload pnpm adversarial` (parts: `scripts`,
-`page`, `headers`, `reload`, `frozen`, `crash`). The full run takes about four
-minutes.
+`page`, `headers`, `reload`, `frozen`, `crash`). The full run took 1 min 52 s
+on the 4-core container used for the report.
 
 `compileScripts(..., { unchecked: true })` exists so that the suite can compile
 scripts that the compiler would refuse (forbidden globals, imports of other

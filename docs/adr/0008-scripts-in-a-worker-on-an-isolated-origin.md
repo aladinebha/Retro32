@@ -121,5 +121,8 @@ order of effects.
 - `pnpm golden`: both games run their scripts in the Worker behind the
   sandboxed iframe in Chrome, pixel-identical to the Phase 2 images on both
   backends.
-- `pnpm adversarial`: 76 checks in Chrome (see
+- `pnpm adversarial`: 81 checks in Chrome (see
   `docs/reports/phase-3/adversarial-report.md`).
+- An independent review of the boundary by a separate Claude agent, whose
+  findings and fixes are in `docs/reports/phase-3/review.md`. It is not a human
+  audit.

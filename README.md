@@ -53,7 +53,7 @@ pnpm verify           # the full local check (this project's CI): Rust fmt/clipp
 
 Individual steps: `pnpm rust:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test`,
 `pnpm validate:projects`, `pnpm replay:wasm`, `pnpm size`, `pnpm golden`
-(`pnpm golden:update` to re-bless), `pnpm adversarial` (hostile scripts and pages in Chrome; about four
+(`pnpm golden:update` to re-bless), `pnpm adversarial` (hostile scripts and pages in Chrome; about two
 minutes; `ADV_ONLY=crash,reload` runs parts), `pnpm build:scripts` (recompile game scripts, then choose
 Reload scripts on the page), `pnpm bench`, `pnpm dump <packet.bin>`.
 
