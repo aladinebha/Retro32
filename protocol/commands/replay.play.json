@@ -1,0 +1,141 @@
+{
+  "name": "replay.play",
+  "title": "Play a replay",
+  "description": "Starts the game fresh (ending the running one) with the seed of the replay, gives it the recorded inputs, and compares the state hash at every recorded step. A game that still behaves the same passes; the first step whose hash differs is where behaviour changed. The game stays running at the end, so you can read its state. `maxMs` limits the wall-clock time (default 60000); a replay that does not finish in time is not passed.",
+  "scope": "run",
+  "mutates": false,
+  "transactional": false,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "description": "A name: lower-case letters, digits, \"-\" and \"_\" (at most 64), starting with a letter or digit."
+      },
+      "runner": {
+        "type": "string",
+        "enum": ["sandbox", "trusted"],
+        "description": "\"sandbox\" (default): headless Chrome with the network blocked. \"trusted\": in the host process with no protection, only if the person who started the host allowed it."
+      },
+      "maxMs": {
+        "type": "integer",
+        "minimum": 100,
+        "maximum": 600000
+      }
+    },
+    "required": ["name"],
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string"
+      },
+      "passed": {
+        "type": "boolean"
+      },
+      "tick": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "expectedSteps": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "complete": {
+        "type": "boolean",
+        "description": "True if all the recorded inputs were played."
+      },
+      "checked": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "How many recorded hashes were compared."
+      },
+      "mismatches": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "step": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "expected": {
+              "type": "string"
+            },
+            "actual": {
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": ["step", "expected"],
+          "additionalProperties": false
+        },
+        "description": "The hashes that differ (at most 10)."
+      },
+      "failure": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "terminated": {
+            "type": "boolean"
+          },
+          "script": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "line": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "column": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "callback": {
+            "type": "string"
+          },
+          "entity": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "stack": {
+            "type": "string"
+          }
+        },
+        "required": ["kind", "message", "terminated"],
+        "additionalProperties": false,
+        "description": "Why the game stopped: kind \"script\" (a script threw), \"api\" (a script used the API wrongly), \"limit\" (a script went over a limit), \"load\" or \"timeout\". `terminated` means the game was ended and cannot be read any more."
+      },
+      "stoppedBecause": {
+        "type": "string"
+      },
+      "wallMs": {
+        "type": "number",
+        "minimum": 0
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      }
+    },
+    "required": ["name", "passed", "tick", "expectedSteps", "complete", "checked", "mismatches", "revision"],
+    "additionalProperties": false
+  },
+  "examples": []
+}

@@ -1,0 +1,48 @@
+{
+  "name": "runtime.screenshot",
+  "title": "Take a screenshot",
+  "description": "A PNG picture of what the game draws now (base64 text), made by the same renderer the game uses in a browser; headless Chrome draws it in software, so it shows what is drawn, not how fast. Only the sandboxed runner can draw.",
+  "scope": "read",
+  "mutates": false,
+  "transactional": false,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "width": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "height": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "backend": {
+        "type": "string"
+      },
+      "png": {
+        "type": "string",
+        "description": "The PNG file, base64."
+      },
+      "bytes": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      }
+    },
+    "required": ["width", "height", "backend", "png", "bytes", "revision"],
+    "additionalProperties": false
+  },
+  "examples": []
+}

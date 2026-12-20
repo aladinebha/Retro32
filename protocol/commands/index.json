@@ -205,6 +205,111 @@
       "file": "project.validate.json"
     },
     {
+      "name": "replay.delete",
+      "title": "Delete a replay",
+      "scope": "edit",
+      "mutates": true,
+      "file": "replay.delete.json"
+    },
+    {
+      "name": "replay.get",
+      "title": "Get a replay",
+      "scope": "read",
+      "mutates": false,
+      "file": "replay.get.json"
+    },
+    {
+      "name": "replay.list",
+      "title": "List replays",
+      "scope": "read",
+      "mutates": false,
+      "file": "replay.list.json"
+    },
+    {
+      "name": "replay.play",
+      "title": "Play a replay",
+      "scope": "run",
+      "mutates": false,
+      "file": "replay.play.json"
+    },
+    {
+      "name": "replay.save",
+      "title": "Save the run as a replay",
+      "scope": "edit",
+      "mutates": true,
+      "file": "replay.save.json"
+    },
+    {
+      "name": "runtime.assert",
+      "title": "Check the game state",
+      "scope": "read",
+      "mutates": false,
+      "file": "runtime.assert.json"
+    },
+    {
+      "name": "runtime.diff",
+      "title": "Compare game states",
+      "scope": "read",
+      "mutates": false,
+      "file": "runtime.diff.json"
+    },
+    {
+      "name": "runtime.logs",
+      "title": "Read the game log",
+      "scope": "read",
+      "mutates": false,
+      "file": "runtime.logs.json"
+    },
+    {
+      "name": "runtime.run",
+      "title": "Start the game",
+      "scope": "run",
+      "mutates": false,
+      "file": "runtime.run.json"
+    },
+    {
+      "name": "runtime.screenshot",
+      "title": "Take a screenshot",
+      "scope": "read",
+      "mutates": false,
+      "file": "runtime.screenshot.json"
+    },
+    {
+      "name": "runtime.snapshot",
+      "title": "Remember the game state",
+      "scope": "read",
+      "mutates": false,
+      "file": "runtime.snapshot.json"
+    },
+    {
+      "name": "runtime.state",
+      "title": "Read the game state",
+      "scope": "read",
+      "mutates": false,
+      "file": "runtime.state.json"
+    },
+    {
+      "name": "runtime.status",
+      "title": "Status of the game",
+      "scope": "read",
+      "mutates": false,
+      "file": "runtime.status.json"
+    },
+    {
+      "name": "runtime.step",
+      "title": "Advance the game",
+      "scope": "run",
+      "mutates": false,
+      "file": "runtime.step.json"
+    },
+    {
+      "name": "runtime.stop",
+      "title": "End the game",
+      "scope": "run",
+      "mutates": false,
+      "file": "runtime.stop.json"
+    },
+    {
       "name": "scene.create",
       "title": "Create a scene",
       "scope": "edit",
@@ -280,6 +385,41 @@
       "scope": "edit",
       "mutates": true,
       "file": "script.write.json"
+    },
+    {
+      "name": "test.delete",
+      "title": "Delete a test",
+      "scope": "edit",
+      "mutates": true,
+      "file": "test.delete.json"
+    },
+    {
+      "name": "test.get",
+      "title": "Get a test",
+      "scope": "read",
+      "mutates": false,
+      "file": "test.get.json"
+    },
+    {
+      "name": "test.list",
+      "title": "List tests",
+      "scope": "read",
+      "mutates": false,
+      "file": "test.list.json"
+    },
+    {
+      "name": "test.run",
+      "title": "Run tests",
+      "scope": "run",
+      "mutates": false,
+      "file": "test.run.json"
+    },
+    {
+      "name": "test.write",
+      "title": "Write a test",
+      "scope": "edit",
+      "mutates": true,
+      "file": "test.write.json"
     }
   ]
 }

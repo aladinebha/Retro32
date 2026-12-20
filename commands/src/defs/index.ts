@@ -1,10 +1,12 @@
 import { apiDescribe } from './api.ts';
 import { assetCommands } from './assets.ts';
 import { projectCommands } from './project.ts';
+import { runtimeCommands } from './runtime.ts';
+import { testingCommands } from './testing.ts';
 import { worldCommands } from './world.ts';
 
 export { CONVENTIONS, PROTOCOL } from './api.ts';
 export { COMPONENT_NAMES } from './util.ts';
 
 /** The commands that work on the project document. */
-export const documentCommands = [apiDescribe, ...projectCommands, ...worldCommands, ...assetCommands];
+export const documentCommands = [apiDescribe, ...projectCommands, ...worldCommands, ...assetCommands, ...runtimeCommands, ...testingCommands];

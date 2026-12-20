@@ -1,0 +1,142 @@
+{
+  "name": "replay.get",
+  "title": "Get a replay",
+  "description": "Returns the content of a replay file: the simulation settings, the inputs in runs of equal steps, and the state hashes.",
+  "scope": "read",
+  "mutates": false,
+  "transactional": false,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "description": "A name: lower-case letters, digits, \"-\" and \"_\" (at most 64), starting with a letter or digit."
+      }
+    },
+    "required": ["name"],
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string"
+      },
+      "path": {
+        "type": "string"
+      },
+      "replay": {
+        "type": "object",
+        "properties": {
+          "simulation": {
+            "type": "object",
+            "properties": {
+              "fixedStepHz": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000
+              },
+              "seed": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4294967295
+              }
+            },
+            "required": ["fixedStepHz", "seed"],
+            "additionalProperties": false,
+            "description": "The simulation settings the replay was recorded with."
+          },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "steps": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 5000000
+                },
+                "move": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": -127,
+                    "maximum": 127
+                  },
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "description": "Two whole numbers from -127 to 127: x and y (move: right and up are positive; look: the same)."
+                },
+                "look": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": -127,
+                    "maximum": 127
+                  },
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "description": "Two whole numbers from -127 to 127: x and y (move: right and up are positive; look: the same)."
+                },
+                "buttons": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "maxItems": 32,
+                  "uniqueItems": true,
+                  "description": "Names of the button actions that are held down (settings.input.actions of the project; runtime.status lists them)."
+                }
+              },
+              "required": ["steps"],
+              "additionalProperties": false
+            },
+            "maxItems": 200000,
+            "description": "The inputs, in runs of equal steps."
+          },
+          "hashes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "step": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 500000000
+                },
+                "hash": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{16}$",
+                  "description": "A state hash: 16 lower-case hexadecimal digits."
+                }
+              },
+              "required": ["step", "hash"],
+              "additionalProperties": false
+            },
+            "maxItems": 200000
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": ["simulation", "inputs", "hashes"],
+        "additionalProperties": false
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      }
+    },
+    "required": ["name", "path", "replay", "revision"],
+    "additionalProperties": false
+  },
+  "examples": []
+}

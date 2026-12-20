@@ -27,7 +27,28 @@ export {
 export { CONFIRMATION_PARAM, MUTATION_PARAMS, S } from './dsl.ts';
 export { CommandError, type ErrorCode, normalizeScopes, RPC_CODES, SCOPES, type Scope } from './errors.ts';
 export { formatJson, formatProject } from './format.ts';
+export {
+  CONDITION_HELP,
+  formatReplay,
+  parseReplay,
+  parseTest,
+  type ReplayFile,
+  type TestFile,
+} from './formats.ts';
 export * from './json.ts';
+export {
+  type CompileOutput,
+  fromRunnerError,
+  HASH_EVERY,
+  type Prepared,
+  type Run,
+  type RunnerKind,
+  RuntimeController,
+  type RuntimeOptions,
+  type Snapshot,
+  type StepItem,
+  type StepResult,
+} from './runtime.ts';
 export { assertSupported, formatIssues, type Issue, type Schema, validate } from './schema.ts';
 export { newProject, PROJECT_KINDS, type ProjectKind } from './templates.ts';
 export type {

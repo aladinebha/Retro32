@@ -1,0 +1,276 @@
+{
+  "name": "test.write",
+  "title": "Write a test",
+  "description": "Creates or replaces the test tests/<name>.test.json. A test starts the game fresh and runs its `steps` in order; a step holds inputs for some ticks (`ticks` with `move`, `look`, `buttons`, or a `sequence`), may wait `until` conditions hold within those ticks, and then checks its `assert` conditions. The first condition that does not hold fails the test, with what was found. The test is checked when written: the shape, the conditions, and the button names against the project. test.run runs it.",
+  "scope": "edit",
+  "mutates": true,
+  "transactional": true,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "description": "A name: lower-case letters, digits, \"-\" and \"_\" (at most 64), starting with a letter or digit."
+      },
+      "test": {
+        "type": "object",
+        "properties": {
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120,
+                  "description": "Says what the step is for; shown in the report."
+                },
+                "ticks": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 5000000,
+                  "description": "Run this many ticks holding `move`, `look` and `buttons`."
+                },
+                "move": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": -127,
+                    "maximum": 127
+                  },
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "description": "Two whole numbers from -127 to 127: x and y (move: right and up are positive; look: the same)."
+                },
+                "look": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": -127,
+                    "maximum": 127
+                  },
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "description": "Two whole numbers from -127 to 127: x and y (move: right and up are positive; look: the same)."
+                },
+                "buttons": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "maxItems": 32,
+                  "uniqueItems": true,
+                  "description": "Names of the button actions that are held down (settings.input.actions of the project; runtime.status lists them)."
+                },
+                "sequence": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "ticks": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 5000000,
+                        "description": "How many ticks to hold these inputs."
+                      },
+                      "move": {
+                        "type": "array",
+                        "items": {
+                          "type": "integer",
+                          "minimum": -127,
+                          "maximum": 127
+                        },
+                        "minItems": 2,
+                        "maxItems": 2,
+                        "description": "Two whole numbers from -127 to 127: x and y (move: right and up are positive; look: the same)."
+                      },
+                      "look": {
+                        "type": "array",
+                        "items": {
+                          "type": "integer",
+                          "minimum": -127,
+                          "maximum": 127
+                        },
+                        "minItems": 2,
+                        "maxItems": 2,
+                        "description": "Two whole numbers from -127 to 127: x and y (move: right and up are positive; look: the same)."
+                      },
+                      "buttons": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        },
+                        "maxItems": 32,
+                        "uniqueItems": true,
+                        "description": "Names of the button actions that are held down (settings.input.actions of the project; runtime.status lists them)."
+                      }
+                    },
+                    "required": ["ticks"],
+                    "additionalProperties": false,
+                    "description": "Inputs held for some ticks."
+                  },
+                  "minItems": 1,
+                  "maxItems": 500,
+                  "description": "Several items run one after the other (use instead of `ticks`, `move`, `look` and `buttons`)."
+                },
+                "until": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "description": "A condition: an object with one subject and one comparison, such as {\"var\": \"score\", \"gte\": 3} (api.describe lists the forms; runtime.assert explains them)."
+                  },
+                  "minItems": 1,
+                  "maxItems": 50,
+                  "description": "The step must reach a state where all of these hold within its ticks; it stops there. Otherwise the test fails."
+                },
+                "every": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 600,
+                  "description": "With `until`: check every this many ticks (default 10)."
+                },
+                "assert": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "description": "A condition: an object with one subject and one comparison, such as {\"var\": \"score\", \"gte\": 3} (api.describe lists the forms; runtime.assert explains them)."
+                  },
+                  "minItems": 1,
+                  "maxItems": 50,
+                  "description": "Conditions that must hold after the step ran (and `until` was met)."
+                }
+              },
+              "additionalProperties": false,
+              "description": "Runs inputs for some ticks, then checks conditions. A step without ticks only checks."
+            },
+            "minItems": 1,
+            "maxItems": 500
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "seed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295,
+            "description": "Run the game with this seed instead of the project’s."
+          }
+        },
+        "required": ["steps"],
+        "additionalProperties": false,
+        "description": "A test: a game started fresh from the project, then steps in order."
+      },
+      "ifRevision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing."
+      },
+      "dryRun": {
+        "type": "boolean",
+        "description": "Check the change (including validation of the whole project) and report what would happen without changing anything."
+      }
+    },
+    "required": ["name", "test"],
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "path": {
+        "type": "string"
+      },
+      "steps": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "replaced": {
+        "type": "boolean"
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      },
+      "changed": {
+        "type": "boolean",
+        "description": "True if the command made a new revision; false if it changed nothing."
+      },
+      "dryRun": {
+        "type": "boolean",
+        "description": "Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen."
+      },
+      "wouldChange": {
+        "type": "boolean",
+        "description": "Dry run only: true if a real call would make a new revision."
+      },
+      "issues": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED."
+      },
+      "needsConfirmation": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Dry run only: what a person would have to approve before a real call."
+      }
+    },
+    "required": ["path", "steps", "replaced", "revision", "changed"],
+    "additionalProperties": false
+  },
+  "examples": [
+    {
+      "title": "Walk right and expect to have moved",
+      "params": {
+        "name": "walk",
+        "test": {
+          "description": "The hero walks to the right.",
+          "steps": [
+            {
+              "name": "starts at the left",
+              "assert": [
+                {
+                  "entity": {
+                    "name": "Hero"
+                  },
+                  "component": "Transform2D",
+                  "path": "/position/0",
+                  "lt": 40
+                }
+              ]
+            },
+            {
+              "name": "walk for a second",
+              "ticks": 60,
+              "move": [127, 0],
+              "assert": [
+                {
+                  "entity": {
+                    "name": "Hero"
+                  },
+                  "component": "Transform2D",
+                  "path": "/position/0",
+                  "gt": 60
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

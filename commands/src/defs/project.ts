@@ -48,9 +48,10 @@ export const projectCreate = defineCommand<{ id: string; name: string; kind: Pro
   params: S.obj({ id: PROJECT_ID, name: PROJECT_NAME, kind: KIND }),
   result: S.obj({ id: S.str(), name: S.str(), kind: S.str(), scenes: S.int(0), files: S.int(0), entryScene: S.str() }),
   examples: [{ title: 'A 2D game', params: { id: 'coin-dash', name: 'Coin Dash', kind: '2d' } }],
-  handler: (ctx, p) => {
+  handler: async (ctx, p) => {
     if (ctx.doc.isOpen && ctx.doc.dirty) ctx.requireConfirmation(`discard the unsaved changes of project "${str(ctx.project.id)}" and start a new project`);
     ctx.doc.load(newProject(p.kind, p.id, p.name, ctx.services.engineVersion), new Map(), { method: 'project.create', summary: `create project "${p.id}"` });
+    await ctx.services.runtime?.stop();
     return { ...loaded(ctx), entryScene: str(ctx.project.entryScene) ?? '' };
   },
 });
@@ -75,6 +76,7 @@ export const projectOpen = defineCommand({
     if (!stored) throw new CommandError('NOT_FOUND', `there is no project in ${store.label} yet; create one with project.create and save it`);
     const r = ctx.doc.load(stored.project, stored.files, { method: 'project.open', summary: `open project "${str(stored.project.id) ?? '?'}" from disk` });
     ctx.doc.disk = { fingerprint: stored.fingerprint };
+    await ctx.services.runtime?.stop();
     return { ...loaded(ctx), valid: r.issues.length === 0, issues: r.issues.slice(0, 20) };
   },
 });

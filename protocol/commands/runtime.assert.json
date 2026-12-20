@@ -1,0 +1,88 @@
+{
+  "name": "runtime.assert",
+  "title": "Check the game state",
+  "description": "Checks conditions about the running game and reports each one with what was found. A condition that does not hold is a result, not an error (`passed` is false). A condition is an object with one subject and, for most subjects, one comparison (equals, notEquals, gt, gte, lt, lte, or approx with tolerance). Subjects: {\"var\": \"score\", \"gte\": 3} (a game variable; \"path\": \"/x\" looks inside it); {\"status\": \"won\", \"equals\": true} (a field of the game status); {\"entity\": {\"name\": \"Hero\"}, \"component\": \"Transform2D\", \"path\": \"/position/0\", \"approx\": 48, \"tolerance\": 0.5} (a value of one entity picked by id, name or tag); {\"entity\": {\"tag\": \"boss\"}, \"exists\": false}; {\"count\": {\"tag\": \"coin\"}, \"equals\": 0} (entities matching name, tag or has); {\"tick\": {\"gte\": 600}}; {\"event\": {\"kind\": \"enter\", \"a\": 2}, \"since\": 0, \"atLeast\": 1}; {\"hash\": \"<16 hex digits>\"} and {\"worldHash\": \"…\"}; {\"failed\": false}. A \"message\" is shown when the condition fails.",
+  "scope": "read",
+  "mutates": false,
+  "transactional": false,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {
+      "conditions": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "description": "A condition: an object with one subject and one comparison, such as {\"var\": \"score\", \"gte\": 3} (api.describe lists the forms; runtime.assert explains them)."
+        },
+        "minItems": 1,
+        "maxItems": 50
+      }
+    },
+    "required": ["conditions"],
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "passed": {
+        "type": "boolean",
+        "description": "True if every condition holds."
+      },
+      "tick": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "results": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "passed": {
+              "type": "boolean"
+            },
+            "message": {
+              "type": "string"
+            },
+            "actual": {
+              "description": "What was found, when there is something to show."
+            }
+          },
+          "required": ["passed", "message"],
+          "additionalProperties": false
+        }
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      }
+    },
+    "required": ["passed", "tick", "results", "revision"],
+    "additionalProperties": false
+  },
+  "examples": [
+    {
+      "title": "The player collected three coins and stands near x = 48",
+      "params": {
+        "conditions": [
+          {
+            "var": "collected",
+            "gte": 3
+          },
+          {
+            "entity": {
+              "name": "Hero"
+            },
+            "component": "Transform2D",
+            "path": "/position/0",
+            "approx": 48,
+            "tolerance": 1
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -42,8 +42,11 @@ Protocol `retro32-commands/1`. This file is generated from the command definitio
 - **history**: [`history.list`](#historylist), [`history.redo`](#historyredo), [`history.undo`](#historyundo)
 - **prefab**: [`prefab.delete`](#prefabdelete), [`prefab.get`](#prefabget), [`prefab.list`](#prefablist), [`prefab.set`](#prefabset)
 - **project**: [`project.create`](#projectcreate), [`project.get`](#projectget), [`project.open`](#projectopen), [`project.outline`](#projectoutline), [`project.save`](#projectsave), [`project.update`](#projectupdate), [`project.validate`](#projectvalidate)
+- **replay**: [`replay.delete`](#replaydelete), [`replay.get`](#replayget), [`replay.list`](#replaylist), [`replay.play`](#replayplay), [`replay.save`](#replaysave)
+- **runtime**: [`runtime.assert`](#runtimeassert), [`runtime.diff`](#runtimediff), [`runtime.logs`](#runtimelogs), [`runtime.run`](#runtimerun), [`runtime.screenshot`](#runtimescreenshot), [`runtime.snapshot`](#runtimesnapshot), [`runtime.state`](#runtimestate), [`runtime.status`](#runtimestatus), [`runtime.step`](#runtimestep), [`runtime.stop`](#runtimestop)
 - **scene**: [`scene.create`](#scenecreate), [`scene.delete`](#scenedelete), [`scene.get`](#sceneget), [`scene.list`](#scenelist), [`scene.update`](#sceneupdate)
 - **script**: [`script.delete`](#scriptdelete), [`script.getApi`](#scriptgetapi), [`script.list`](#scriptlist), [`script.read`](#scriptread), [`script.validate`](#scriptvalidate), [`script.write`](#scriptwrite)
+- **test**: [`test.delete`](#testdelete), [`test.get`](#testget), [`test.list`](#testlist), [`test.run`](#testrun), [`test.write`](#testwrite)
 
 ## api
 
@@ -938,6 +941,545 @@ Result:
 | `issues` | list of string | required | At most 100. |
 | `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
 
+## replay
+
+### replay.delete
+
+**Delete a replay.** Deletes a replay file from the project (undo brings it back).
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `name` | string (pattern) | required | A name: lower-case letters, digits, "-" and "_" (at most 64), starting with a letter or digit. |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `path` | string | required |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+### replay.get
+
+**Get a replay.** Returns the content of a replay file: the simulation settings, the inputs in runs of equal steps, and the state hashes.
+
+_scope `read`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `name` | string (pattern) | required | A name: lower-case letters, digits, "-" and "_" (at most 64), starting with a letter or digit. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `name` | string | required |  |
+| `path` | string | required |  |
+| `replay` | object | required |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+
+### replay.list
+
+**List replays.** Lists the replays of the project (replays/*.json): how many steps each runs and whether the file is valid.
+
+_scope `read`._
+
+Parameters:
+
+_none_
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `replays` | list of object | required |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+
+### replay.play
+
+**Play a replay.** Starts the game fresh (ending the running one) with the seed of the replay, gives it the recorded inputs, and compares the state hash at every recorded step. A game that still behaves the same passes; the first step whose hash differs is where behaviour changed. The game stays running at the end, so you can read its state. `maxMs` limits the wall-clock time (default 60000); a replay that does not finish in time is not passed.
+
+_scope `run`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `name` | string (pattern) | required | A name: lower-case letters, digits, "-" and "_" (at most 64), starting with a letter or digit. |
+| `runner` | "sandbox" \| "trusted" |  | "sandbox" (default): headless Chrome with the network blocked. "trusted": in the host process with no protection, only if the person who started the host allowed it. |
+| `maxMs` | integer 100–600000 |  |  |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `name` | string | required |  |
+| `passed` | boolean | required |  |
+| `tick` | integer ≥ 0 | required |  |
+| `expectedSteps` | integer ≥ 0 | required |  |
+| `complete` | boolean | required | True if all the recorded inputs were played. |
+| `checked` | integer ≥ 0 | required | How many recorded hashes were compared. |
+| `mismatches` | list of object | required | The hashes that differ (at most 10). |
+| `failure` | object |  | Why the game stopped: kind "script" (a script threw), "api" (a script used the API wrongly), "limit" (a script went over a limit), "load" or "timeout". `terminated` means the game was ended and cannot be read any more. |
+| `stoppedBecause` | string |  |  |
+| `wallMs` | number ≥ 0 |  |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+
+### replay.save
+
+**Save the run as a replay.** Saves what the running game has been given so far as the replay replays/<name>.json: the inputs of every runtime.step since runtime.run, and the state hash every 60 ticks and at the end. replay.play runs it again and says whether the game still reaches the same states, so a replay is a check that nothing changed how the game behaves. Refused when no game is running, when it has not run yet, when a script failed, and when the project or its scripts changed since the game started (start it again first).
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `name` | string (pattern) | required | A name: lower-case letters, digits, "-" and "_" (at most 64), starting with a letter or digit. |
+| `description` | string (at most 500 characters) |  | What the replay shows. |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `path` | string | required |  |
+| `steps` | integer ≥ 1 | required |  |
+| `inputRuns` | integer ≥ 1 | required |  |
+| `hashes` | integer ≥ 1 | required |  |
+| `replaced` | boolean | required |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, save the run that cleared the level:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "replay.save",
+  "params": {
+    "name": "clear",
+    "description": "Collects every coin and reaches the flag."
+  }
+}
+```
+
+## runtime
+
+### runtime.assert
+
+**Check the game state.** Checks conditions about the running game and reports each one with what was found. A condition that does not hold is a result, not an error (`passed` is false). A condition is an object with one subject and, for most subjects, one comparison (equals, notEquals, gt, gte, lt, lte, or approx with tolerance). Subjects: {"var": "score", "gte": 3} (a game variable; "path": "/x" looks inside it); {"status": "won", "equals": true} (a field of the game status); {"entity": {"name": "Hero"}, "component": "Transform2D", "path": "/position/0", "approx": 48, "tolerance": 0.5} (a value of one entity picked by id, name or tag); {"entity": {"tag": "boss"}, "exists": false}; {"count": {"tag": "coin"}, "equals": 0} (entities matching name, tag or has); {"tick": {"gte": 600}}; {"event": {"kind": "enter", "a": 2}, "since": 0, "atLeast": 1}; {"hash": "<16 hex digits>"} and {"worldHash": "…"}; {"failed": false}. A "message" is shown when the condition fails.
+
+_scope `read`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `conditions` | list of object (any content) | required |  |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `passed` | boolean | required | True if every condition holds. |
+| `tick` | integer ≥ 0 | required |  |
+| `results` | list of object | required |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+
+Example, the player collected three coins and stands near x = 48:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "runtime.assert",
+  "params": {
+    "conditions": [
+      {
+        "var": "collected",
+        "gte": 3
+      },
+      {
+        "entity": {
+          "name": "Hero"
+        },
+        "component": "Transform2D",
+        "path": "/position/0",
+        "approx": 48,
+        "tolerance": 1
+      }
+    ]
+  }
+}
+```
+
+### runtime.diff
+
+**Compare game states.** Compares a snapshot with another snapshot or with the game now (`to` "current", the default; taken with the same filter as `from`): the status and variables that differ, the entities that appeared or vanished, and, for every entity that changed, the values that are different. Lists at most 200 entities and 20 values each; `truncated` says when there are more.
+
+_scope `read`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `from` | string (pattern) | required | A name of 1 to 40 letters, digits, "-" and "_". |
+| `to` | string (at most 40 characters) |  | A snapshot name or "current" (default). |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `from` | object | required |  |
+| `to` | object | required |  |
+| `identical` | boolean | required | True if nothing differs. |
+| `status` | list of object | required |  |
+| `vars` | list of object | required |  |
+| `added` | list of object | required |  |
+| `removed` | list of object | required |  |
+| `changed` | list of object | required |  |
+| `truncated` | boolean | required |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+
+### runtime.logs
+
+**Read the game log.** The lines the game wrote with `log` (at most 500 are kept, the newest last), with the tick each was written at. `clear` forgets them after reading, so the next call shows only new lines.
+
+_scope `read`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `limit` | integer 1–500 |  | Lines to return (default 100). |
+| `clear` | boolean |  | Forget the lines that were returned. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `lines` | list of object | required |  |
+| `total` | integer ≥ 0 | required |  |
+| `dropped` | integer ≥ 0 | required |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+
+### runtime.run
+
+**Start the game.** Starts the project as a game, from tick 0, ending the game that was running. The scripts are compiled first (VALIDATION_FAILED with diagnostics if they do not compile). The game runs in headless Chrome with no way to reach the network and does not move by itself: advance it with runtime.step. It runs the project as it is now; after changing the project, start it again (runtime.status says when the game is out of date).
+
+_scope `run`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `seed` | integer 0–4294967295 |  | Seed of the random numbers of the game; default: the seed in the project settings. |
+| `runner` | "sandbox" \| "trusted" |  | "sandbox" (default): headless Chrome with the network blocked. "trusted": in this process with no protection, only if the person who started the host allowed it. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `runId` | integer ≥ 1 | required |  |
+| `runner` | string | required |  |
+| `seed` | integer ≥ 0 | required |  |
+| `stepHz` | integer ≥ 1 | required |  |
+| `tick` | integer ≥ 0 | required |  |
+| `scene` | string | required |  |
+| `hash` | string | required | State hash: equal hashes mean equal states. |
+| `scripts` | integer ≥ 0 | required |  |
+| `buttons` | list of string | required | The button actions that `buttons` can name, in the order of the project settings. |
+| `warnings` | list of string | required |  |
+| `ms` | number ≥ 0 | required |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+
+Example, start with another seed:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "runtime.run",
+  "params": {
+    "seed": 7
+  }
+}
+```
+
+### runtime.screenshot
+
+**Take a screenshot.** A PNG picture of what the game draws now (base64 text), made by the same renderer the game uses in a browser; headless Chrome draws it in software, so it shows what is drawn, not how fast. Only the sandboxed runner can draw.
+
+_scope `read`._
+
+Parameters:
+
+_none_
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `width` | integer ≥ 1 | required |  |
+| `height` | integer ≥ 1 | required |  |
+| `backend` | string | required |  |
+| `png` | string | required | The PNG file, base64. |
+| `bytes` | integer ≥ 0 | required |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+
+### runtime.snapshot
+
+**Remember the game state.** Takes a snapshot of the game now (entities and components, status, variables) and keeps it under `name` until the host ends, to compare with runtime.diff. At most 8 snapshots are kept; using a name again replaces that snapshot. A filter (`tag`, `has`, `entityName`) takes part of the world.
+
+_scope `read`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `name` | string (pattern) | required | A name of 1 to 40 letters, digits, "-" and "_". |
+| `tag` | string (at most 64 characters) |  | Only entities with this tag. |
+| `has` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Script" |  | A component name. |
+| `entityName` | string (at most 128 characters) |  | Only entities with exactly this name. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `name` | string | required |  |
+| `tick` | integer ≥ 0 | required |  |
+| `entities` | integer ≥ 0 | required |  |
+| `chars` | integer ≥ 0 | required |  |
+| `hash` | string | required |  |
+| `replaced` | boolean | required |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+
+### runtime.state
+
+**Read the game state.** Reads the running game: its entities with their components, the game status and variables, and the events (trigger overlaps, animation markers) since a tick. Pick entities by `ids`, `name`, `tag` or `has` (a component), choose components with `fields`, and page with `limit` and `after` (the `next` of the previous page). This reads without changing the game. The answer is at most 60,000 characters; parts that do not fit are named in `omitted`.
+
+_scope `read`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `ids` | list of integer 1–4294967295 |  | Only these entities. |
+| `name` | string (at most 128 characters) |  | Only entities with exactly this name. |
+| `tag` | string (at most 64 characters) |  | Only entities with this tag. |
+| `has` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Script" |  | A component name. |
+| `fields` | list of "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Script" |  | Only these components (default: all; an empty list gives none). |
+| `limit` | integer 1–500 |  | Entities per page (default 25). |
+| `after` | integer 0–4294967295 |  | Continue after this entity id. |
+| `entities` | boolean |  | Include entities (default true). |
+| `status` | boolean |  | Include the game status (default true). |
+| `vars` | boolean |  | Include the game variables (default true). |
+| `events` | object |  | Include the events that happened at or after tick `since`. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `tick` | integer ≥ 0 | required |  |
+| `hash` | string | required |  |
+| `worldHash` | string | required |  |
+| `scene` | string |  |  |
+| `memoryBytes` | integer ≥ 0 |  |  |
+| `total` | integer ≥ 0 |  | How many entities match. |
+| `entities` | list of object (any content) |  |  |
+| `next` | integer ≥ 0 |  | Pass as `after` to get the next page. |
+| `status` | object (any content) |  |  |
+| `vars` | object (any content) |  |  |
+| `events` | list of object (any content) |  |  |
+| `omitted` | list of string |  |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+
+Example, where is the player?:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "runtime.state",
+  "params": {
+    "name": "Hero",
+    "fields": [
+      "Transform2D"
+    ]
+  }
+}
+```
+
+Example, only the status and variables:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "runtime.state",
+  "params": {
+    "entities": false
+  }
+}
+```
+
+### runtime.status
+
+**Status of the game.** Says whether a game is running and where it is: tick, scene, state hash, memory, the button actions, whether a script failed, and whether the project changed since the game started (`stale`: start it again to run the new project).
+
+_scope `read`._
+
+Parameters:
+
+_none_
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `running` | boolean | required |  |
+| `runId` | integer ≥ 1 |  |  |
+| `runner` | string |  |  |
+| `seed` | integer ≥ 0 |  |  |
+| `stepHz` | integer ≥ 1 |  |  |
+| `tick` | integer ≥ 0 |  |  |
+| `scene` | string |  |  |
+| `hash` | string |  |  |
+| `worldHash` | string |  | Hash of the entities and components alone (the game variables are not in it). |
+| `memoryBytes` | integer ≥ 0 |  |  |
+| `scripts` | integer ≥ 0 |  |  |
+| `buttons` | list of string |  |  |
+| `stale` | boolean |  |  |
+| `failure` | object |  | Why the game stopped: kind "script" (a script threw), "api" (a script used the API wrongly), "limit" (a script went over a limit), "load" or "timeout". `terminated` means the game was ended and cannot be read any more. |
+| `status` | object (any content) |  |  |
+| `totals` | object |  |  |
+| `recorded` | object |  | What runtime.step has recorded so far, for replay.save. |
+| `snapshots` | list of string |  |  |
+| `blocked` | list of string |  | What the sandbox stopped the game from doing (network requests, policy violations). |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+
+### runtime.step
+
+**Advance the game.** Advances the running game by `ticks` fixed steps (60 per second of game time by default) while holding the inputs `move`, `look` and `buttons`; or by a `sequence` of such items. Input is deterministic: the same inputs from the same start give the same game. With `until` (conditions, see runtime.assert) the call stops as soon as all of them hold, checked every `every` ticks (default 10; the game may run up to `every - 1` ticks past the moment they became true); `stoppedBecause` says why it stopped: "ticks" (ran them all), "condition", "failure" (a script failed: the game stays readable) or "time" (`maxMs` was reached: call again to continue). The result carries the state hash and the status of the game.
+
+_scope `run`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `ticks` | integer 1–5000000 |  | How many ticks to run, holding `move`, `look` and `buttons`. |
+| `move` | list of exactly 2 of integer -127–127 |  | Two whole numbers from -127 to 127: x and y (move: right and up are positive; look: the same). |
+| `look` | list of exactly 2 of integer -127–127 |  | Two whole numbers from -127 to 127: x and y (move: right and up are positive; look: the same). |
+| `buttons` | list of string (at most 64 characters) |  | Names of the button actions that are held down (settings.input.actions of the project; runtime.status lists them). |
+| `sequence` | list of object |  | Several items run one after the other (use instead of `ticks`, `move`, `look` and `buttons`). |
+| `until` | list of object (any content) |  | Stop as soon as all of these hold. |
+| `every` | integer 1–600 |  | With `until`: check every this many ticks (default 10). |
+| `maxMs` | integer 100–120000 |  | Wall-clock budget of the call in milliseconds (default 20000). |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `tick` | integer ≥ 0 | required |  |
+| `steps` | integer ≥ 0 | required | Ticks run by this call. |
+| `complete` | boolean | required | True if the call did what it was asked: ran all the ticks, or `until` was met. |
+| `stoppedBecause` | "ticks" \| "condition" \| "failure" \| "time" | required |  |
+| `stepMs` | number ≥ 0 | required | CPU time of the simulation inside the game, in milliseconds. |
+| `wallMs` | number ≥ 0 | required |  |
+| `until` | list of object |  | The conditions as last checked. |
+| `failure` | object |  | Why the game stopped: kind "script" (a script threw), "api" (a script used the API wrongly), "limit" (a script went over a limit), "load" or "timeout". `terminated` means the game was ended and cannot be read any more. |
+| `hash` | string |  |  |
+| `status` | object (any content) |  | The game status (score, state, ...). Read more with runtime.state. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+
+Example, run right for one second:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "runtime.step",
+  "params": {
+    "ticks": 60,
+    "move": [
+      127,
+      0
+    ]
+  }
+}
+```
+
+Example, jump, then wait until the game is won:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "runtime.step",
+  "params": {
+    "sequence": [
+      {
+        "ticks": 20,
+        "buttons": [
+          "jump"
+        ]
+      },
+      {
+        "ticks": 600,
+        "move": [
+          127,
+          0
+        ]
+      }
+    ],
+    "until": [
+      {
+        "status": "won",
+        "equals": true
+      }
+    ]
+  }
+}
+```
+
+### runtime.stop
+
+**End the game.** Ends the running game and frees what it used. Snapshots taken before stay available.
+
+_scope `run`._
+
+Parameters:
+
+_none_
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `stopped` | boolean | required |  |
+| `tick` | integer ≥ 0 |  | The tick the game had reached. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+
 ## scene
 
 ### scene.create
@@ -1224,6 +1766,189 @@ Example, a script that does nothing yet:
     "path": "scripts/player.ts",
     "asset": "player",
     "source": "import { Behavior } from 'retro32';\nexport default class Player extends Behavior {}\n"
+  }
+}
+```
+
+## test
+
+### test.delete
+
+**Delete a test.** Deletes a test file from the project (undo brings it back).
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `name` | string (pattern) | required | A name: lower-case letters, digits, "-" and "_" (at most 64), starting with a letter or digit. |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `path` | string | required |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+### test.get
+
+**Get a test.** Returns the content of a test file: its description, seed and steps, exactly as test.write took them.
+
+_scope `read`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `name` | string (pattern) | required | A name: lower-case letters, digits, "-" and "_" (at most 64), starting with a letter or digit. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `name` | string | required |  |
+| `path` | string | required |  |
+| `test` | object | required | A test: a game started fresh from the project, then steps in order. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+
+### test.list
+
+**List tests.** Lists the tests of the project (tests/*.test.json) with the number of steps and whether the file is valid.
+
+_scope `read`._
+
+Parameters:
+
+_none_
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `tests` | list of object | required |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+
+### test.run
+
+**Run tests.** Runs one test (`name`) or all tests of the project. Every test starts its own fresh game from the project as it is now, so tests do not affect each other or the game you are running (with the trusted runner, the running game is ended first). A test fails at its first condition that does not hold, and the report says the step, the tick, the condition and what was found, with the game status and the last log lines. `maxMs` is the wall-clock budget of the whole call (default 60000); tests that did not get their turn are reported as skipped.
+
+_scope `run`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `name` | string (pattern) |  | A name: lower-case letters, digits, "-" and "_" (at most 64), starting with a letter or digit. |
+| `runner` | "sandbox" \| "trusted" |  | "sandbox" (default): headless Chrome with the network blocked. "trusted": in the host process with no protection, only if the person who started the host allowed it. |
+| `maxMs` | integer 100–600000 |  |  |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `passed` | boolean | required | True if tests ran, all passed and none was skipped. |
+| `ran` | integer ≥ 0 | required |  |
+| `failed` | integer ≥ 0 | required |  |
+| `skipped` | integer ≥ 0 | required |  |
+| `tests` | list of object | required |  |
+| `runner` | string | required |  |
+| `ms` | number ≥ 0 | required |  |
+| `note` | string |  |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+
+Example, run all tests:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "test.run",
+  "params": {}
+}
+```
+
+### test.write
+
+**Write a test.** Creates or replaces the test tests/<name>.test.json. A test starts the game fresh and runs its `steps` in order; a step holds inputs for some ticks (`ticks` with `move`, `look`, `buttons`, or a `sequence`), may wait `until` conditions hold within those ticks, and then checks its `assert` conditions. The first condition that does not hold fails the test, with what was found. The test is checked when written: the shape, the conditions, and the button names against the project. test.run runs it.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `name` | string (pattern) | required | A name: lower-case letters, digits, "-" and "_" (at most 64), starting with a letter or digit. |
+| `test` | object | required | A test: a game started fresh from the project, then steps in order. |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `path` | string | required |  |
+| `steps` | integer ≥ 1 | required |  |
+| `replaced` | boolean | required |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, walk right and expect to have moved:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "test.write",
+  "params": {
+    "name": "walk",
+    "test": {
+      "description": "The hero walks to the right.",
+      "steps": [
+        {
+          "name": "starts at the left",
+          "assert": [
+            {
+              "entity": {
+                "name": "Hero"
+              },
+              "component": "Transform2D",
+              "path": "/position/0",
+              "lt": 40
+            }
+          ]
+        },
+        {
+          "name": "walk for a second",
+          "ticks": 60,
+          "move": [
+            127,
+            0
+          ],
+          "assert": [
+            {
+              "entity": {
+                "name": "Hero"
+              },
+              "component": "Transform2D",
+              "path": "/position/0",
+              "gt": 60
+            }
+          ]
+        }
+      ]
+    }
   }
 }
 ```

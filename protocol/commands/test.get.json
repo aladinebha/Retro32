@@ -1,0 +1,196 @@
+{
+  "name": "test.get",
+  "title": "Get a test",
+  "description": "Returns the content of a test file: its description, seed and steps, exactly as test.write took them.",
+  "scope": "read",
+  "mutates": false,
+  "transactional": false,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "description": "A name: lower-case letters, digits, \"-\" and \"_\" (at most 64), starting with a letter or digit."
+      }
+    },
+    "required": ["name"],
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string"
+      },
+      "path": {
+        "type": "string"
+      },
+      "test": {
+        "type": "object",
+        "properties": {
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120,
+                  "description": "Says what the step is for; shown in the report."
+                },
+                "ticks": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 5000000,
+                  "description": "Run this many ticks holding `move`, `look` and `buttons`."
+                },
+                "move": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": -127,
+                    "maximum": 127
+                  },
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "description": "Two whole numbers from -127 to 127: x and y (move: right and up are positive; look: the same)."
+                },
+                "look": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": -127,
+                    "maximum": 127
+                  },
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "description": "Two whole numbers from -127 to 127: x and y (move: right and up are positive; look: the same)."
+                },
+                "buttons": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "maxItems": 32,
+                  "uniqueItems": true,
+                  "description": "Names of the button actions that are held down (settings.input.actions of the project; runtime.status lists them)."
+                },
+                "sequence": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "ticks": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 5000000,
+                        "description": "How many ticks to hold these inputs."
+                      },
+                      "move": {
+                        "type": "array",
+                        "items": {
+                          "type": "integer",
+                          "minimum": -127,
+                          "maximum": 127
+                        },
+                        "minItems": 2,
+                        "maxItems": 2,
+                        "description": "Two whole numbers from -127 to 127: x and y (move: right and up are positive; look: the same)."
+                      },
+                      "look": {
+                        "type": "array",
+                        "items": {
+                          "type": "integer",
+                          "minimum": -127,
+                          "maximum": 127
+                        },
+                        "minItems": 2,
+                        "maxItems": 2,
+                        "description": "Two whole numbers from -127 to 127: x and y (move: right and up are positive; look: the same)."
+                      },
+                      "buttons": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        },
+                        "maxItems": 32,
+                        "uniqueItems": true,
+                        "description": "Names of the button actions that are held down (settings.input.actions of the project; runtime.status lists them)."
+                      }
+                    },
+                    "required": ["ticks"],
+                    "additionalProperties": false,
+                    "description": "Inputs held for some ticks."
+                  },
+                  "minItems": 1,
+                  "maxItems": 500,
+                  "description": "Several items run one after the other (use instead of `ticks`, `move`, `look` and `buttons`)."
+                },
+                "until": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "description": "A condition: an object with one subject and one comparison, such as {\"var\": \"score\", \"gte\": 3} (api.describe lists the forms; runtime.assert explains them)."
+                  },
+                  "minItems": 1,
+                  "maxItems": 50,
+                  "description": "The step must reach a state where all of these hold within its ticks; it stops there. Otherwise the test fails."
+                },
+                "every": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 600,
+                  "description": "With `until`: check every this many ticks (default 10)."
+                },
+                "assert": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "description": "A condition: an object with one subject and one comparison, such as {\"var\": \"score\", \"gte\": 3} (api.describe lists the forms; runtime.assert explains them)."
+                  },
+                  "minItems": 1,
+                  "maxItems": 50,
+                  "description": "Conditions that must hold after the step ran (and `until` was met)."
+                }
+              },
+              "additionalProperties": false,
+              "description": "Runs inputs for some ticks, then checks conditions. A step without ticks only checks."
+            },
+            "minItems": 1,
+            "maxItems": 500
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "seed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295,
+            "description": "Run the game with this seed instead of the project’s."
+          }
+        },
+        "required": ["steps"],
+        "additionalProperties": false,
+        "description": "A test: a game started fresh from the project, then steps in order."
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      }
+    },
+    "required": ["name", "path", "test", "revision"],
+    "additionalProperties": false
+  },
+  "examples": []
+}

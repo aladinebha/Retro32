@@ -1,0 +1,90 @@
+{
+  "name": "runtime.snapshot",
+  "title": "Remember the game state",
+  "description": "Takes a snapshot of the game now (entities and components, status, variables) and keeps it under `name` until the host ends, to compare with runtime.diff. At most 8 snapshots are kept; using a name again replaces that snapshot. A filter (`tag`, `has`, `entityName`) takes part of the world.",
+  "scope": "read",
+  "mutates": false,
+  "transactional": false,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string",
+        "pattern": "^[a-zA-Z0-9_-]{1,40}$",
+        "description": "A name of 1 to 40 letters, digits, \"-\" and \"_\"."
+      },
+      "tag": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "Only entities with this tag."
+      },
+      "has": {
+        "type": "string",
+        "enum": [
+          "Transform2D",
+          "Transform3D",
+          "Tags",
+          "SpriteRenderer",
+          "SpriteAnimator",
+          "Camera2D",
+          "Collider2D",
+          "CharacterController2D",
+          "MeshRenderer",
+          "Camera3D",
+          "Light",
+          "Collider3D",
+          "CharacterController3D",
+          "AnimationPlayer",
+          "Script"
+        ],
+        "description": "A component name."
+      },
+      "entityName": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "description": "Only entities with exactly this name."
+      }
+    },
+    "required": ["name"],
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string"
+      },
+      "tick": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "entities": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "chars": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "hash": {
+        "type": "string"
+      },
+      "replaced": {
+        "type": "boolean"
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      }
+    },
+    "required": ["name", "tick", "entities", "chars", "hash", "replaced", "revision"],
+    "additionalProperties": false
+  },
+  "examples": []
+}

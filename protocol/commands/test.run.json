@@ -1,0 +1,207 @@
+{
+  "name": "test.run",
+  "title": "Run tests",
+  "description": "Runs one test (`name`) or all tests of the project. Every test starts its own fresh game from the project as it is now, so tests do not affect each other or the game you are running (with the trusted runner, the running game is ended first). A test fails at its first condition that does not hold, and the report says the step, the tick, the condition and what was found, with the game status and the last log lines. `maxMs` is the wall-clock budget of the whole call (default 60000); tests that did not get their turn are reported as skipped.",
+  "scope": "run",
+  "mutates": false,
+  "transactional": false,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "description": "A name: lower-case letters, digits, \"-\" and \"_\" (at most 64), starting with a letter or digit."
+      },
+      "runner": {
+        "type": "string",
+        "enum": ["sandbox", "trusted"],
+        "description": "\"sandbox\" (default): headless Chrome with the network blocked. \"trusted\": in the host process with no protection, only if the person who started the host allowed it."
+      },
+      "maxMs": {
+        "type": "integer",
+        "minimum": 100,
+        "maximum": 600000
+      }
+    },
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "passed": {
+        "type": "boolean",
+        "description": "True if tests ran, all passed and none was skipped."
+      },
+      "ran": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "failed": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "skipped": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "tests": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "passed": {
+              "type": "boolean"
+            },
+            "ticks": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "steps": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Steps that passed."
+            },
+            "ms": {
+              "type": "number",
+              "minimum": 0
+            },
+            "skipped": {
+              "type": "boolean",
+              "description": "Not run because the time budget of the call ran out."
+            },
+            "failure": {
+              "type": "object",
+              "properties": {
+                "step": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "The step (1-based) that failed; 0 if the test could not start."
+                },
+                "tick": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": ["assert", "until", "game", "time", "start", "invalid"]
+                },
+                "message": {
+                  "type": "string"
+                },
+                "stepName": {
+                  "type": "string"
+                },
+                "results": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "passed": {
+                        "type": "boolean"
+                      },
+                      "message": {
+                        "type": "string"
+                      },
+                      "actual": {
+                        "description": "What was found, when there is something to show."
+                      }
+                    },
+                    "required": ["passed", "message"],
+                    "additionalProperties": false
+                  },
+                  "description": "The conditions of the step that did not hold, with what was found."
+                },
+                "failure": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "terminated": {
+                      "type": "boolean"
+                    },
+                    "script": {
+                      "type": "string"
+                    },
+                    "file": {
+                      "type": "string"
+                    },
+                    "line": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "column": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "callback": {
+                      "type": "string"
+                    },
+                    "entity": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "stack": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["kind", "message", "terminated"],
+                  "additionalProperties": false,
+                  "description": "Why the game stopped: kind \"script\" (a script threw), \"api\" (a script used the API wrongly), \"limit\" (a script went over a limit), \"load\" or \"timeout\". `terminated` means the game was ended and cannot be read any more."
+                },
+                "status": {
+                  "type": "object",
+                  "description": "The game status when the test failed."
+                },
+                "logs": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The last lines the game logged."
+                }
+              },
+              "required": ["step", "tick", "kind", "message"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["name", "passed", "ticks", "steps", "ms"],
+          "additionalProperties": false
+        }
+      },
+      "runner": {
+        "type": "string"
+      },
+      "ms": {
+        "type": "number",
+        "minimum": 0
+      },
+      "note": {
+        "type": "string"
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      }
+    },
+    "required": ["passed", "ran", "failed", "skipped", "tests", "runner", "ms", "revision"],
+    "additionalProperties": false
+  },
+  "examples": [
+    {
+      "title": "Run all tests",
+      "params": {}
+    }
+  ]
+}

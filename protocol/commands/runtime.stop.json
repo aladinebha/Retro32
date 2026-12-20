@@ -1,0 +1,37 @@
+{
+  "name": "runtime.stop",
+  "title": "End the game",
+  "description": "Ends the running game and frees what it used. Snapshots taken before stay available.",
+  "scope": "run",
+  "mutates": false,
+  "transactional": false,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "stopped": {
+        "type": "boolean"
+      },
+      "tick": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "The tick the game had reached."
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      }
+    },
+    "required": ["stopped", "revision"],
+    "additionalProperties": false
+  },
+  "examples": []
+}

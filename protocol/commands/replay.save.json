@@ -1,0 +1,103 @@
+{
+  "name": "replay.save",
+  "title": "Save the run as a replay",
+  "description": "Saves what the running game has been given so far as the replay replays/<name>.json: the inputs of every runtime.step since runtime.run, and the state hash every 60 ticks and at the end. replay.play runs it again and says whether the game still reaches the same states, so a replay is a check that nothing changed how the game behaves. Refused when no game is running, when it has not run yet, when a script failed, and when the project or its scripts changed since the game started (start it again first).",
+  "scope": "edit",
+  "mutates": true,
+  "transactional": true,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "description": "A name: lower-case letters, digits, \"-\" and \"_\" (at most 64), starting with a letter or digit."
+      },
+      "description": {
+        "type": "string",
+        "maxLength": 500,
+        "description": "What the replay shows."
+      },
+      "ifRevision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing."
+      },
+      "dryRun": {
+        "type": "boolean",
+        "description": "Check the change (including validation of the whole project) and report what would happen without changing anything."
+      }
+    },
+    "required": ["name"],
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "path": {
+        "type": "string"
+      },
+      "steps": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "inputRuns": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "hashes": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "replaced": {
+        "type": "boolean"
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      },
+      "changed": {
+        "type": "boolean",
+        "description": "True if the command made a new revision; false if it changed nothing."
+      },
+      "dryRun": {
+        "type": "boolean",
+        "description": "Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen."
+      },
+      "wouldChange": {
+        "type": "boolean",
+        "description": "Dry run only: true if a real call would make a new revision."
+      },
+      "issues": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED."
+      },
+      "needsConfirmation": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Dry run only: what a person would have to approve before a real call."
+      }
+    },
+    "required": ["path", "steps", "inputRuns", "hashes", "replaced", "revision", "changed"],
+    "additionalProperties": false
+  },
+  "examples": [
+    {
+      "title": "Save the run that cleared the level",
+      "params": {
+        "name": "clear",
+        "description": "Collects every coin and reaches the flag."
+      }
+    }
+  ]
+}

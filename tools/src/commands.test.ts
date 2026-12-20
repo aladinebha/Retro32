@@ -393,6 +393,17 @@ test('a read-only session can look at everything and change nothing; every chang
     ['script.read', { path: 'scripts/hero.ts' }],
     ['script.validate', {}],
     ['script.getApi', {}],
+    ['runtime.status', {}],
+    ['runtime.state', {}],
+    ['runtime.logs', {}],
+    ['runtime.screenshot', {}],
+    ['runtime.snapshot', { name: 'a' }],
+    ['runtime.diff', { from: 'a' }],
+    ['runtime.assert', { conditions: [{ tick: 0 }] }],
+    ['replay.list', {}],
+    ['replay.get', { name: 'x' }],
+    ['test.list', {}],
+    ['test.get', { name: 'x' }],
   ];
   for (const [m, p] of reads) {
     const e = await r.call(m, p, reader).then(
@@ -424,6 +435,15 @@ test('a read-only session can look at everything and change nothing; every chang
     ['script.write', { path: 'scripts/x.ts', source: '' }],
     ['script.delete', { path: 'scripts/hero.ts' }],
     ['commands.batch', { commands: [{ method: 'scene.list' }] }],
+    ['runtime.run', {}],
+    ['runtime.stop', {}],
+    ['runtime.step', { ticks: 1 }],
+    ['replay.save', { name: 'x' }],
+    ['replay.delete', { name: 'x' }],
+    ['replay.play', { name: 'x' }],
+    ['test.write', { name: 'x', test: { steps: [{ assert: [{ tick: 0 }] }] } }],
+    ['test.delete', { name: 'x' }],
+    ['test.run', {}],
   ];
   for (const [m, p] of writes) assert.equal((await r.fail(m, p, reader)).code, 'PERMISSION_DENIED', m);
   assert.equal(r.doc.revision, rev);

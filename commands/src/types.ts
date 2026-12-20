@@ -2,6 +2,7 @@
 import type { Document, Transaction } from './document.ts';
 import type { Scope } from './errors.ts';
 import type { JsonObject, RObject } from './json.ts';
+import type { RuntimeController } from './runtime.ts';
 import type { Schema } from './schema.ts';
 
 /** Who is calling: one connection (a terminal, an MCP session) with the scopes it was given. */
@@ -70,6 +71,8 @@ export interface Services {
   readonly store?: ProjectStore;
   readonly builtins?: readonly BuiltinInfo[];
   readonly scripts?: ScriptService;
+  /** Starts, steps and reads the game (`runtime.*`, `replay.*`, `test.*`). */
+  readonly runtime?: RuntimeController;
 }
 
 export interface Context {

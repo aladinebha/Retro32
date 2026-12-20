@@ -1,0 +1,207 @@
+{
+  "name": "runtime.state",
+  "title": "Read the game state",
+  "description": "Reads the running game: its entities with their components, the game status and variables, and the events (trigger overlaps, animation markers) since a tick. Pick entities by `ids`, `name`, `tag` or `has` (a component), choose components with `fields`, and page with `limit` and `after` (the `next` of the previous page). This reads without changing the game. The answer is at most 60,000 characters; parts that do not fit are named in `omitted`.",
+  "scope": "read",
+  "mutates": false,
+  "transactional": false,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {
+      "ids": {
+        "type": "array",
+        "items": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295
+        },
+        "minItems": 1,
+        "maxItems": 64,
+        "description": "Only these entities."
+      },
+      "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "description": "Only entities with exactly this name."
+      },
+      "tag": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "Only entities with this tag."
+      },
+      "has": {
+        "type": "string",
+        "enum": [
+          "Transform2D",
+          "Transform3D",
+          "Tags",
+          "SpriteRenderer",
+          "SpriteAnimator",
+          "Camera2D",
+          "Collider2D",
+          "CharacterController2D",
+          "MeshRenderer",
+          "Camera3D",
+          "Light",
+          "Collider3D",
+          "CharacterController3D",
+          "AnimationPlayer",
+          "Script"
+        ],
+        "description": "A component name."
+      },
+      "fields": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "Transform2D",
+            "Transform3D",
+            "Tags",
+            "SpriteRenderer",
+            "SpriteAnimator",
+            "Camera2D",
+            "Collider2D",
+            "CharacterController2D",
+            "MeshRenderer",
+            "Camera3D",
+            "Light",
+            "Collider3D",
+            "CharacterController3D",
+            "AnimationPlayer",
+            "Script"
+          ],
+          "description": "A component name."
+        },
+        "maxItems": 16,
+        "uniqueItems": true,
+        "description": "Only these components (default: all; an empty list gives none)."
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 500,
+        "description": "Entities per page (default 25)."
+      },
+      "after": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 4294967295,
+        "description": "Continue after this entity id."
+      },
+      "entities": {
+        "type": "boolean",
+        "description": "Include entities (default true)."
+      },
+      "status": {
+        "type": "boolean",
+        "description": "Include the game status (default true)."
+      },
+      "vars": {
+        "type": "boolean",
+        "description": "Include the game variables (default true)."
+      },
+      "events": {
+        "type": "object",
+        "properties": {
+          "since": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          }
+        },
+        "required": ["since"],
+        "additionalProperties": false,
+        "description": "Include the events that happened at or after tick `since`."
+      }
+    },
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "tick": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "hash": {
+        "type": "string"
+      },
+      "worldHash": {
+        "type": "string"
+      },
+      "scene": {
+        "type": "string"
+      },
+      "memoryBytes": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "total": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "How many entities match."
+      },
+      "entities": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        }
+      },
+      "next": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Pass as `after` to get the next page."
+      },
+      "status": {
+        "type": "object"
+      },
+      "vars": {
+        "type": "object"
+      },
+      "events": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        }
+      },
+      "omitted": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      }
+    },
+    "required": ["tick", "hash", "worldHash", "revision"],
+    "additionalProperties": false
+  },
+  "examples": [
+    {
+      "title": "Where is the player?",
+      "params": {
+        "name": "Hero",
+        "fields": ["Transform2D"]
+      }
+    },
+    {
+      "title": "Only the status and variables",
+      "params": {
+        "entities": false
+      }
+    }
+  ]
+}

@@ -1,0 +1,166 @@
+{
+  "name": "runtime.status",
+  "title": "Status of the game",
+  "description": "Says whether a game is running and where it is: tick, scene, state hash, memory, the button actions, whether a script failed, and whether the project changed since the game started (`stale`: start it again to run the new project).",
+  "scope": "read",
+  "mutates": false,
+  "transactional": false,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "running": {
+        "type": "boolean"
+      },
+      "runId": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "runner": {
+        "type": "string"
+      },
+      "seed": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "stepHz": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "tick": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "scene": {
+        "type": "string"
+      },
+      "hash": {
+        "type": "string"
+      },
+      "worldHash": {
+        "type": "string",
+        "description": "Hash of the entities and components alone (the game variables are not in it)."
+      },
+      "memoryBytes": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "scripts": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "buttons": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "stale": {
+        "type": "boolean"
+      },
+      "failure": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "terminated": {
+            "type": "boolean"
+          },
+          "script": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "line": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "column": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "callback": {
+            "type": "string"
+          },
+          "entity": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "stack": {
+            "type": "string"
+          }
+        },
+        "required": ["kind", "message", "terminated"],
+        "additionalProperties": false,
+        "description": "Why the game stopped: kind \"script\" (a script threw), \"api\" (a script used the API wrongly), \"limit\" (a script went over a limit), \"load\" or \"timeout\". `terminated` means the game was ended and cannot be read any more."
+      },
+      "status": {
+        "type": "object"
+      },
+      "totals": {
+        "type": "object",
+        "properties": {
+          "stepMs": {
+            "type": "number",
+            "minimum": 0
+          },
+          "wallMs": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": ["stepMs", "wallMs"],
+        "additionalProperties": false
+      },
+      "recorded": {
+        "type": "object",
+        "properties": {
+          "inputRuns": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "hashes": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": ["inputRuns", "hashes"],
+        "additionalProperties": false,
+        "description": "What runtime.step has recorded so far, for replay.save."
+      },
+      "snapshots": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "blocked": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "What the sandbox stopped the game from doing (network requests, policy violations)."
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      }
+    },
+    "required": ["running", "revision"],
+    "additionalProperties": false
+  },
+  "examples": []
+}
