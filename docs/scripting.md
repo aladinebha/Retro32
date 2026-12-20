@@ -119,6 +119,7 @@ a stable code and says what to use instead:
 | `RETRO32-1020` | A script over 256 KiB, or all scripts over 1 MiB, or more than 256 scripts | |
 | `RETRO32-1021` | A script path that does not look like `scripts/name.ts` (lower-case letters, digits, `-` and `_`), or an asset id that is not lower-case letters, digits, `-` and `_` (at most 64 characters): the id becomes a file name and a URL | |
 | `RETRO32-1030` | The bundler failed | read the message |
+| `RETRO32-1040` | The editor's checker could not run (its Worker failed or did not answer), so the script was saved without being checked | change the script again, or reload the page |
 
 Type errors keep the TypeScript code (for example `TS2304`) and appear in the
 same `file:line:column` form. The compiler's checks are advice given early;

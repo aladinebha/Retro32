@@ -12,8 +12,11 @@ import { IconBack, IconClose, IconRedo, IconSave, IconUndo } from './icons.tsx';
 import { Inspector } from './inspector.tsx';
 import { ConsolePanel, ConsoleToggle, PlayToggle, PlayView } from './play.tsx';
 import { DomFramePort } from './play-frame.ts';
+import type { Where } from './play-model.ts';
 import { PlaySession, type PlayState } from './play-session.ts';
 import { loadSchemas, type SchemaSet } from './schemas.ts';
+import { type BufferState, ScriptBuffer } from './script-buffer.ts';
+import { CodeScreen, ScriptList } from './scripts.tsx';
 import { messageOf, toast } from './toasts.ts';
 import { EditorUi } from './ui-state.ts';
 import { useMedia, useSelected, useStore } from './use-store.ts';
@@ -29,26 +32,36 @@ export interface EditorScreenProps {
 type Panel = 'scene' | 'inspector' | 'console';
 
 const phaseOf = (s: PlayState): PlayState['phase'] => s.phase;
+const isOpen = (s: BufferState): boolean => s.path !== undefined;
+const atOf = (s: BufferState): BufferState['at'] => s.at;
 
 export function EditorScreen({ app, session, onLeave }: EditorScreenProps) {
   const { host } = session;
   const wide = useMedia('(min-width: 900px)');
   const [sheet, setSheet] = useState<Panel | undefined>(undefined);
   const ui = useMemo(() => new EditorUi(host), [host]);
-  const edits = useMemo(() => new Edits(host, ui), [host, ui]);
+  const scripts = useMemo(() => new ScriptBuffer(host), [host]);
+  const edits = useMemo(() => new Edits(host, ui, scripts), [host, ui, scripts]);
   useEffect(() => () => ui.dispose(), [ui]);
+  useEffect(() => () => scripts.dispose(), [scripts]);
   useEffect(() => {
     if (wide) setSheet(undefined);
   }, [wide]);
   const schemas = useSchemas(host);
   useShortcuts(host, ui, edits);
-  useKeepSafe(host);
+  useKeepSafe(host, scripts);
   const sel = useStore(ui.selection);
   const port = useMemo(() => new DomFramePort(), [host]);
   const play = useMemo(
     () =>
-      new PlaySession({ read: () => ({ project: host.project, files: host.files, revision: host.state.get().revision }), compiler: scriptCompiler(), port }),
-    [host, port],
+      new PlaySession({
+        read: () => ({ project: host.project, files: host.files, revision: host.state.get().revision }),
+        compiler: scriptCompiler(),
+        port,
+        // What is being typed goes into the project before the game is made from it.
+        before: () => scripts.flush(),
+      }),
+    [host, port, scripts],
   );
   useEffect(
     () => () => {
@@ -61,6 +74,13 @@ export function EditorScreen({ app, session, onLeave }: EditorScreenProps) {
   const phase = useSelected(play.state, phaseOf);
   const playing = phase !== 'idle';
   const [consoleOpen, setConsoleOpen] = useState(false);
+  const [left, setLeft] = useState<'scene' | 'scripts'>('scene');
+  const codeOpen = useSelected(scripts.state, isOpen);
+  const at = useSelected(scripts.state, atOf);
+  // A script that is opened (from the list, or from a line of the console) is what the person wants to see: the panels over it make way.
+  useEffect(() => {
+    if (codeOpen || at) setSheet((cur) => (cur === 'scene' || cur === 'console' ? undefined : cur));
+  }, [codeOpen, at]);
   // A game that did not start, or stopped with an error, is explained in the console: on a phone it is brought up, on a large screen it is already there.
   useEffect(() => {
     if (phase === 'error' && !wide) setSheet('console');
@@ -68,11 +88,14 @@ export function EditorScreen({ app, session, onLeave }: EditorScreenProps) {
   const onPlay = (): void => {
     if (wide) setConsoleOpen(true);
     else setSheet(undefined);
+    // The game takes the place of the code.
+    void scripts.close();
   };
+  const openFromConsole = (where: Where): void => void edits.openScript(where.file, { line: where.line, column: where.column });
 
   return (
     <div class="screen editor">
-      <TopBar app={app} host={host} edits={edits} onLeave={onLeave}>
+      <TopBar app={app} host={host} edits={edits} scripts={scripts} onLeave={onLeave}>
         {wide ? (
           <>
             <ConsoleToggle session={play} open={consoleOpen} onToggle={() => setConsoleOpen(!consoleOpen)} />
@@ -89,20 +112,30 @@ export function EditorScreen({ app, session, onLeave }: EditorScreenProps) {
       ) : null}
       <div class={`workspace ${wide ? 'wide' : 'narrow'}`}>
         {wide || sheet === 'scene' ? (
-          <aside class={`panel scene${wide ? '' : ' sheet'}`} aria-label="Scene">
-            <PanelHead title="Scene" onClose={wide ? undefined : () => setSheet(undefined)} />
-            <Hierarchy host={host} ui={ui} edits={edits} />
+          <aside class={`panel scene${wide ? '' : ' sheet'}`} aria-label="Project">
+            <PanelHead title={left === 'scene' ? 'Scene' : 'Scripts'} onClose={wide ? undefined : () => setSheet(undefined)} />
+            <fieldset class="seg">
+              <legend class="sr-only">Show</legend>
+              <button type="button" aria-pressed={left === 'scene'} onClick={() => setLeft('scene')}>
+                Scene
+              </button>
+              <button type="button" aria-pressed={left === 'scripts'} onClick={() => setLeft('scripts')}>
+                Scripts
+              </button>
+            </fieldset>
+            {left === 'scene' ? <Hierarchy host={host} ui={ui} edits={edits} /> : <ScriptList host={host} buffer={scripts} edits={edits} />}
           </aside>
         ) : null}
         <div class="stage-col">
           <section class="viewport" aria-label="Viewport">
             {/* While the game is on screen the scene view stays where it is, under it, and cannot be reached. */}
-            <div class="vp-holder" inert={playing}>
+            <div class="vp-holder" inert={playing || codeOpen}>
               {host.project.kind === '3d' ? <ViewportNote host={host} /> : <Viewport host={host} ui={ui} edits={edits} />}
             </div>
-            {playing ? <PlayView session={play} host={host} port={port} /> : null}
+            {playing ? <PlayView session={play} host={host} port={port} inert={codeOpen} /> : null}
+            {codeOpen ? <CodeScreen host={host} buffer={scripts} edits={edits} /> : null}
           </section>
-          {wide && consoleOpen ? <ConsolePanel session={play} onClose={() => setConsoleOpen(false)} /> : null}
+          {wide && consoleOpen ? <ConsolePanel session={play} onClose={() => setConsoleOpen(false)} onOpen={openFromConsole} /> : null}
         </div>
         {wide || sheet === 'inspector' ? (
           <aside class={`panel inspector${wide ? '' : ' sheet'}`} aria-label="Inspector">
@@ -112,7 +145,7 @@ export function EditorScreen({ app, session, onLeave }: EditorScreenProps) {
         ) : null}
         {wide || sheet !== 'console' ? null : (
           <aside class="panel sheet" aria-label="Console">
-            <ConsolePanel session={play} onClose={() => setSheet(undefined)} />
+            <ConsolePanel session={play} onClose={() => setSheet(undefined)} onOpen={openFromConsole} />
           </aside>
         )}
       </div>
@@ -200,15 +233,21 @@ function useShortcuts(host: EditorHost, ui: EditorUi, edits: Edits): void {
  * with unsaved work is closed. A save that has to be approved cannot finish by itself, and a page that is closing may
  * not get to finish one at all, which is why the warning exists.
  */
-function useKeepSafe(host: EditorHost): void {
+function useKeepSafe(host: EditorHost, scripts: ScriptBuffer): void {
   useEffect(() => {
+    // What is typed in the code editor goes into the project first, then the project is saved.
+    const saveAll = (): void =>
+      void scripts
+        .flush()
+        .then(() => host.save('autosave'))
+        .catch(() => undefined);
     const flush = (): void => {
-      if (document.visibilityState === 'hidden') void host.save('autosave').catch(() => undefined);
+      if (document.visibilityState === 'hidden') saveAll();
     };
-    const leave = (): void => void host.save('autosave').catch(() => undefined);
+    const leave = saveAll;
     const warn = (e: BeforeUnloadEvent): void => {
       const s = host.state.get();
-      if (s.dirty || s.saving || s.saveError) {
+      if (s.dirty || s.saving || s.saveError || scripts.pending) {
         e.preventDefault();
         e.returnValue = '';
       }
@@ -221,7 +260,7 @@ function useKeepSafe(host: EditorHost): void {
       removeEventListener('pagehide', leave);
       removeEventListener('beforeunload', warn);
     };
-  }, [host]);
+  }, [host, scripts]);
 }
 
 function PanelHead({ title, onClose }: { title: string; onClose?: (() => void) | undefined }) {
@@ -244,7 +283,21 @@ function saveStatus(s: ReturnType<EditorHost['state']['get']>): { text: string; 
   return { text: s.savedAt !== undefined ? `Saved ${formatClock(s.savedAt)}` : 'Saved', tone: 'ok' };
 }
 
-function TopBar({ app, host, edits, onLeave, children }: { app: EditorApp; host: EditorHost; edits: Edits; onLeave(): void; children?: ComponentChildren }) {
+function TopBar({
+  app,
+  host,
+  edits,
+  scripts,
+  onLeave,
+  children,
+}: {
+  app: EditorApp;
+  host: EditorHost;
+  edits: Edits;
+  scripts: ScriptBuffer;
+  onLeave(): void;
+  children?: ComponentChildren;
+}) {
   const state = useStore(host.state);
   const name = String(host.project.name ?? '');
   const status = saveStatus(state);
@@ -260,6 +313,7 @@ function TopBar({ app, host, edits, onLeave, children }: { app: EditorApp; host:
         onClick={async () => {
           setLeaving(true);
           try {
+            await scripts.flush();
             if (await app.close()) onLeave();
           } finally {
             setLeaving(false);

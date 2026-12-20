@@ -103,7 +103,7 @@ test('adding a component brings what it needs, as one change, and says what is m
   assert.equal(await edits.addComponent(e, 'Transform3D'), false);
   assert.match(messages().at(-1) ?? '', /not both/);
   assert.equal(await edits.addComponent(e, 'Script'), false);
-  assert.match(messages().at(-1) ?? '', /needs a script asset/);
+  assert.match(messages().at(-1) ?? '', /needs a script\. Open Scripts and press New script/);
   assert.equal(await edits.addComponent(e, 'Tags'), true);
   assert.equal(await edits.addComponent(e, 'SpriteAnimator'), true);
   await host.call('history.undo');

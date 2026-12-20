@@ -42,7 +42,13 @@ compiler (a development dependency since Phase 2, Apache-2.0) into a Worker of i
 checked and compiled in the browser with the same checks as the command line
 ([ADR 0014](adr/0014-editor-scripts-compile-in-a-worker.md)); that file is 4.06 MB minified (the compiler and the
 text of the ES2022 library files), loaded only when a script is first checked or played, and not part of
-the engine or of an exported game. No other package was added to a build that ships.
+the engine or of an exported game. Slice E5 (the script editor) added **CodeMirror 6**
+([ADR 0015](adr/0015-editor-code-editor-codemirror.md)), all MIT: `@codemirror/state` 6.7.6, `view` 6.44.3, `commands` 6.11.2,
+`language` 6.13.1, `lang-javascript` 6.2.5, `lint` 6.9.8, `search` 6.7.3, `autocomplete` 6.20.4 and `@lezer/highlight` 1.2.5
+as direct dependencies of the editor, and `@lezer/common` 1.5.7, `@lezer/lr` 1.4.14, `@lezer/javascript` 1.5.8, `crelt` 1.0.7,
+`style-mod` 4.1.5, `w3c-keyname` 2.2.8 and `@marijn/find-cluster-break` 1.0.4 below them (licences read from each
+package's `package.json`). They are in a chunk of their own, loaded when a script is first opened: 508,360 bytes
+minified, 170,415 bytes gzipped (level 6), in this build. No other package was added to a build that ships.
 
 ## Development dependencies (direct)
 

@@ -221,7 +221,12 @@ export function planAddComponent(project: RObject, scene: string, entity: Entity
     if (!has('Transform3D')) steps.push(set('Transform3D', { position: [0, 0, 0] }));
   };
   const asset = (kind: AssetKind, what: string): string | Problem =>
-    first(project, kind) ?? { problem: `${what} needs ${kind === 'atlas' ? 'an atlas' : `a ${kind}`} asset. Add one in Assets first.` };
+    first(project, kind) ?? {
+      problem:
+        kind === 'script'
+          ? `${what} needs a script. Open Scripts and press New script first.`
+          : `${what} needs ${kind === 'atlas' ? 'an atlas' : `a ${kind}`} asset. Add one in Assets first.`,
+    };
   switch (name) {
     case 'Transform2D':
       if (hasTransform3D(entity)) return { problem: 'An entity has a Transform2D or a Transform3D, not both.' };

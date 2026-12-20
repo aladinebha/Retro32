@@ -23,6 +23,11 @@
  *             pause, step and speed; a change made while it runs is played after Restart; a game edited in the editor
  *             and won with the keyboard; a script with a type error and one that throws, each with file, line and
  *             column; a hostile game page is removed; the same on a phone-sized screen
+ *   script    the script editor: the list of scripts, a new script from a name, the code editor loaded when first used,
+ *             typing with the keyboard (one stored change for a burst of typing), problems drawn in the text and listed,
+ *             suggestions from the script API, leaving the text with the keyboard, undo by the project's own button,
+ *             attaching a script to an entity and playing it, a console line that opens the script at its line, deleting
+ *             a script that is used and one that is not; the same on a phone-sized screen with the extra keys
  *
  * What this is: a program pressing buttons in Chrome. It is not a person, a phone, or another browser; the report says
  * what stays unchecked. Env: CHROME_PATH as for the other browser tools.
@@ -33,8 +38,9 @@ import type { AddressInfo } from 'node:net';
 import { build } from 'esbuild';
 import type { Browser, BrowserContext } from 'puppeteer-core';
 import { frameRect } from '../../editor/src/geometry2d.ts';
+import { scriptTemplate } from '../../editor/src/script-model.ts';
 import { fitCrisp, gridStepFor, toScreen, toWorld } from '../../editor/src/view2d.ts';
-import { componentOf, Ed, entityNamed, launch, openEditor, PHONE, type Pixels, Report, root, SMALL_PHONE, sleep } from './editor-kit.ts';
+import { componentOf, Ed, entityNamed, launch, openEditor, opened, PHONE, type Pixels, Report, root, SMALL_PHONE, shotPath, sleep } from './editor-kit.ts';
 import { serveSite } from './site.ts';
 
 const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : undefined;
@@ -1591,7 +1597,7 @@ async function viewportTouch(browser: Browser, base: string): Promise<void> {
   // A tap on empty ground selects nothing.
   await tap(await ed.vpPoint(g3.cx + 10, g3.cy - 60));
   report.check(A, 'a tap on empty ground clears the selection', !(await marked()), `Inspector tab marked: ${await marked()}`);
-  await ed.page.screenshot({ path: '/tmp/r32gen/viewport-phone.png' });
+  await ed.page.screenshot({ path: shotPath('viewport-phone.png') });
   report.check(
     A,
     'the phone run was clean: no console errors or warnings, no failed requests, no policy violations',
@@ -1862,8 +1868,11 @@ async function play(browser: Browser, base: string, runtimeOrigin: string): Prom
   await ed.press('.topbar button', 'Stop');
   await ed.wait('.topbar .play-toggle');
   await ed.until(() => document.querySelector('.play') === null, 5000, 'the game screen to go');
+  // The browser reports a removed frame to this program a moment after the page has removed it.
+  const framesLeft = (): number => ed.page.frames().filter((f) => f.url().startsWith(`${runtimeOrigin}/`)).length;
+  for (let i = 0; i < 40 && framesLeft() > 0; i++) await sleep(50);
   const afterStop = {
-    frames: ed.page.frames().filter((f) => f.url().startsWith(`${runtimeOrigin}/`)).length,
+    frames: framesLeft(),
     iframes: await ed.page.$$eval('iframe', (l) => l.length),
     label: await ed.page.$eval('.topbar .play-toggle', (b) => (b.textContent ?? '').trim()),
     lines: (await consoleLines()).length,
@@ -2063,7 +2072,7 @@ async function playOnPhone(browser: Browser, base: string): Promise<void> {
     barSmall.length === 0 && overflow.scroll <= overflow.width && area.w >= 380 && area.h >= 300,
     `${barSmall.join('; ') || 'no small control'}; page ${overflow.scroll} px wide in a ${overflow.width} px window; the game area is ${area.w} x ${area.h}`,
   );
-  await ed.page.screenshot({ path: '/tmp/r32gen/play-phone.png' });
+  await ed.page.screenshot({ path: shotPath('play-phone.png') });
   await ed.press('.tabs button', 'Console');
   await ed.wait('.sheet .console .line');
   const sheet = await ed.page.$$eval('.sheet .console .line', (l) => l.map((x) => (x as HTMLElement).innerText));
@@ -2108,6 +2117,466 @@ async function playOnPhone(browser: Browser, base: string): Promise<void> {
   await context.close();
 }
 
+// -- script -----------------------------------------------------------------------------------------------
+
+/** What the script checks read and do in the code editor, for a page. */
+function codeKit(ed: Ed) {
+  const status = (): Promise<string> => ed.page.$eval('.code-status', (e) => (e as HTMLElement).innerText).catch(() => '');
+  const waitStatus = (re: RegExp, ms = 20_000): Promise<string> => waitFor(status, (v) => re.test(v), ms, `the script's status to match ${re}`);
+  /** The text of the code editor, line by line as CodeMirror draws it (innerText would add a line break for every empty line). */
+  const doc = (): Promise<string> => ed.page.$$eval('.cm-content .cm-line', (l) => l.map((x) => x.textContent ?? '').join('\n'));
+  /** The text of the cursor's line before the cursor (so "where is the cursor" does not depend on how CodeMirror splits the line into pieces). */
+  const caretBefore = (): Promise<string> =>
+    ed.page.evaluate(() => {
+      const sel = document.getSelection();
+      const line = sel?.anchorNode?.parentElement?.closest('.cm-line');
+      if (!sel?.anchorNode || !line) return '(no cursor in the text)';
+      const r = document.createRange();
+      r.setStart(line, 0);
+      r.setEnd(sel.anchorNode, sel.anchorOffset);
+      return r.toString();
+    });
+  const activeLine = (): Promise<string> => ed.page.$eval('.cm-activeLine', (e) => (e as HTMLElement).innerText).catch(() => '');
+  const type = async (text: string): Promise<void> => {
+    await ed.page.keyboard.type(text);
+  };
+  const key = async (k: Parameters<Ed['page']['keyboard']['press']>[0], mods: ('Control' | 'Shift')[] = []): Promise<void> => {
+    for (const m of mods) await ed.page.keyboard.down(m);
+    await ed.page.keyboard.press(k);
+    for (const m of [...mods].reverse()) await ed.page.keyboard.up(m);
+  };
+  const focusInText = (): Promise<boolean> => ed.page.evaluate(() => document.activeElement?.closest('.cm-editor') != null);
+  return { status, waitStatus, doc, caretBefore, activeLine, type, key, focusInText };
+}
+
+/** Controls matching `selector` that are smaller than 44 x 44 CSS pixels, as "name WxH". */
+function tooSmall(ed: Ed, selector: string): Promise<string[]> {
+  return ed.page.$$eval(selector, (l) =>
+    l
+      .map((b) => ({ n: (b.getAttribute('aria-label') ?? b.textContent ?? '').trim().slice(0, 20), r: b.getBoundingClientRect() }))
+      .filter(({ r }) => r.width < 43.5 || r.height < 43.5)
+      .map(({ n, r }) => `${n} ${r.width.toFixed(0)}x${r.height.toFixed(0)}`),
+  );
+}
+
+async function script(browser: Browser, base: string): Promise<void> {
+  const A = 'script';
+  const context = await fresh(browser);
+  const ed = await openEditor(context, base);
+  ed.page.on('dialog', (d) => void d.accept().catch(() => undefined));
+  await ed.wait('.library');
+  await createEmpty(ed, 'Script test', 'Empty 2D game');
+  await ed.wait('.editor .workspace');
+  await ed.waitText('.save-status', 'Saved');
+
+  const { waitStatus, status, doc, caretBefore, activeLine, type, key, focusInText } = codeKit(ed);
+  const toasts = (): Promise<string> => ed.page.$$eval('.toast', (l) => l.map((e) => e.textContent ?? '').join(' | '));
+  const fileUntil = async (path: string, ok: (text: string) => boolean, timeout = 8000): Promise<string> => {
+    const end = Date.now() + timeout;
+    let last = '';
+    while (Date.now() < end) {
+      last = await ed.readFile(path).catch(() => '');
+      if (ok(last)) return last;
+      await sleep(80);
+    }
+    return last;
+  };
+  const resources = (): Promise<string[]> =>
+    ed.page.evaluate(() =>
+      performance
+        .getEntriesByType('resource')
+        .map((r) => r.name)
+        .filter((n) => n.includes('code-editor')),
+    );
+  const template = scriptTemplate('Spinner');
+  const lastLine = template.split('\n').length;
+
+  // The list, and a new script.
+  await ed.press('fieldset.seg button', 'Scripts');
+  await ed.wait('.toolbar button.primary');
+  const emptyNote = await ed.page.$eval('.panel.scene .panel-body', (e) => (e as HTMLElement).innerText);
+  const early = await resources();
+  report.check(
+    A,
+    'the Scripts tab of a new project has no scripts and says what to do; the code editor has not been loaded yet (it loads when a script is first opened)',
+    /no scripts yet/.test(emptyNote) && early.length === 0 && (await ed.page.$('.cm-editor')) === null,
+    `list says: ${emptyNote.replace(/\s+/g, ' ').slice(0, 90)}; code editor files fetched so far: ${early.length}`,
+  );
+  await ed.press('.toolbar button.primary', 'New script');
+  await ed.wait('.dialog');
+  await ed.type('.dialog input[type=text]', 'Spinner');
+  await ed.wait('.code .cm-content', 20_000);
+  await waitStatus(/No problems/);
+  const files = await resources();
+  const opened = await doc();
+  let stored = await fileUntil('scripts/spinner.ts', (t) => t === template);
+  let project = await ed.savedUntil((p) => (p as unknown as { assets: { id: string }[] }).assets.some((a) => a.id === 'spinner-script'));
+  const asset = (project as unknown as { assets: { id: string; kind: string; source: string }[] }).assets.find((a) => a.id === 'spinner-script');
+  report.check(
+    A,
+    'New script asks for a name and makes scripts/spinner.ts from a template together with the asset spinner-script, opens it in the code editor (CodeMirror, fetched now), and the compiler finds no problem in the template',
+    opened.includes('export default class Spinner extends Behavior') &&
+      stored === template &&
+      asset?.kind === 'script' &&
+      asset.source === 'scripts/spinner.ts' &&
+      files.length === 1 &&
+      (await ed.page.$eval('.code-name', (e) => e.textContent)) === 'scripts/spinner.ts',
+    `file stored: ${stored === template ? 'the template' : JSON.stringify(stored.slice(0, 60))}; asset: ${JSON.stringify(asset)}; fetched: ${files.map((f) => f.split('/').pop()).join(', ')}`,
+  );
+  await ed.page.screenshot({ path: shotPath('script-desktop.png') });
+
+  // Typing: a mistake is drawn in the text and listed; a burst of typing is one change.
+  await ed.page.click('.cm-content');
+  await key('End', ['Control']);
+  const undoBefore = await ed.page.$eval('.topbar button[aria-label^="Undo"]', (b) => b.getAttribute('aria-label'));
+  await type("const broken: number = 'text';");
+  const problemStatus = await waitStatus(/1 problem/);
+  const row = await ed.page.$eval('.problems li button', (b) => (b as HTMLElement).innerText.replace(/\s+/g, ' '));
+  const marks = await ed.page.$$eval('.cm-lint-marker-error', (m) => m.length);
+  const ranges = await ed.page.$$eval('.cm-lintRange-error', (m) => m.length);
+  stored = await fileUntil('scripts/spinner.ts', (t) => t.includes("const broken: number = 'text';"));
+  const undoAfter = await ed.page.$eval('.topbar button[aria-label^="Undo"]', (b) => b.getAttribute('aria-label'));
+  report.check(
+    A,
+    'typing a mistake with the keyboard shows "1 problem", a marker in the gutter, the word underlined and a row "line:column message code" under the text; the file is stored with the typed text',
+    problemStatus === '1 problem' &&
+      marks === 1 &&
+      ranges >= 1 &&
+      new RegExp(`^${lastLine}:7 .*not assignable to type 'number'.* TS2322$`).test(row) &&
+      stored.endsWith("const broken: number = 'text';"),
+    `status "${problemStatus}"; markers ${marks}, underlined ${ranges}; row "${row}"; stored ends with: ${JSON.stringify(stored.slice(-40))}`,
+  );
+  report.check(
+    A,
+    'the whole burst of typing is one change of the project: the Undo button now reads "Undo change script scripts/spinner.ts"',
+    /^Undo change script scripts\/spinner\.ts$/.test(undoAfter ?? '') && undoBefore !== undoAfter,
+    `before typing: ${undoBefore}; after: ${undoAfter}`,
+  );
+
+  // The project's own Undo and Redo take the burst back and bring it again, and the editor shows it.
+  await ed.page.click('.topbar button[aria-label^="Undo"]');
+  await waitFor(doc, (t) => !t.includes('broken'), 8000, 'the editor to show the text before the typing');
+  const afterUndo = await waitStatus(/No problems/);
+  const undone = await doc();
+  await ed.page.click('.topbar button[aria-label^="Redo"]');
+  await waitFor(doc, (t) => t.includes('broken'), 8000, 'the editor to show the typing again');
+  const afterRedo = await waitStatus(/1 problem/);
+  report.check(
+    A,
+    'the top bar\u2019s Undo takes back the typing (the editor shows the earlier text, no problems) and Redo brings it again with its problem',
+    !undone.includes('broken') && undone.includes('export default class Spinner') && afterUndo === 'No problems' && afterRedo === '1 problem',
+    `after Undo: "${afterUndo}", ${undone.includes('broken') ? 'still has the typing' : 'text as before'}; after Redo: "${afterRedo}"`,
+  );
+
+  // Fixing it by typing.
+  await ed.page.click('.cm-content');
+  await key('End', ['Control']);
+  await key('Home', ['Shift']);
+  await key('Backspace');
+  await waitStatus(/No problems/);
+  const fixed = await fileUntil('scripts/spinner.ts', (t) => !t.includes('broken'));
+  report.check(
+    A,
+    'deleting the mistake with the keyboard clears the problem (status, marker, list) and the stored file has no trace of it',
+    (await ed.page.$$eval('.cm-lint-marker-error', (m) => m.length)) === 0 && (await ed.page.$('.problems')) === null && !fixed.includes('broken'),
+    `status: ${await status()}; stored has "broken": ${fixed.includes('broken')}`,
+  );
+
+  // Suggestions from the script API, then the keyboard way out.
+  await key('End', ['Control']);
+  await key('ArrowUp');
+  await key('ArrowUp');
+  await key('ArrowUp');
+  await key('End');
+  await key('Enter');
+  await type('world.');
+  await ed.page.waitForSelector('.cm-tooltip-autocomplete li', { timeout: 8000 });
+  const offered = await ed.page.$$eval('.cm-tooltip-autocomplete li', (l) => l.map((x) => (x.textContent ?? '').trim()));
+  await key('Escape');
+  await ed.frames(2);
+  const gone = (await ed.page.$('.cm-tooltip-autocomplete')) === null;
+  report.check(
+    A,
+    'typing "world." offers the members of the script API (find, spawn, loadScene...) with their signatures, and Escape closes the list',
+    ['find', 'spawn', 'loadScene', 'withTag'].every((n) => offered.some((o) => o.startsWith(n))) && gone,
+    `offered: ${offered.slice(0, 7).join(' | ').slice(0, 200)}`,
+  );
+  // The editor's own undo (Ctrl+Z) takes the typing back, step by step, to the template.
+  for (let i = 0; i < 8 && (await doc()).trimEnd() !== template.trimEnd(); i++) await key('z', ['Control']);
+  await waitStatus(/No problems/);
+  const before = await doc();
+  await key('Tab');
+  const tabbed = await doc();
+  const stayed = await focusInText();
+  await key('z', ['Control']);
+  await key('Escape');
+  await key('Tab');
+  await ed.frames(2);
+  const left = !(await focusInText());
+  report.check(
+    A,
+    'Tab indents inside the text and keeps the focus there, and Escape then Tab moves the focus on to the next control (the keyboard is not trapped)',
+    tabbed !== before && stayed && left,
+    `Tab changed the text: ${tabbed !== before}; focus stayed in the text: ${stayed}; Escape then Tab left it: ${left}`,
+  );
+  await waitFor(status, (v) => /No problems/.test(v), 20_000, 'the script to settle');
+
+  // Attaching the script to an entity and playing it.
+  await ed.press('fieldset.seg button', 'Scene');
+  await ed.press('.toolbar button.primary', 'Add');
+  await ed.press('.menu button.choice', 'Empty 2D entity');
+  await ed.page.click('.add-component > button');
+  await ed.press('.menu button.choice', 'Script');
+  await ed.wait('[id="f-Script.script"]');
+  project = await ed.savedUntil((p) => componentOf(p, 'Entity', 'Script')?.script === 'spinner-script');
+  const attached = componentOf(project, 'Entity', 'Script');
+  report.check(
+    A,
+    'Add component \u2192 Script on a new entity picks the script asset the person made, and the stored entity refers to it',
+    attached?.script === 'spinner-script',
+    `stored: ${JSON.stringify(attached)}`,
+  );
+  await ed.press('.topbar button', 'Play');
+  const stage = (): Promise<{ phase: string; tick: number }> =>
+    ed.page.$eval('.play-stage', (e) => ({ phase: (e as HTMLElement).dataset.phase ?? '', tick: Number((e as HTMLElement).dataset.tick || -1) }));
+  await waitFor(stage, (v) => v.phase === 'running' && v.tick >= 0, 30_000, 'the game to run');
+  const lines = await waitFor(
+    () => ed.page.$$eval('.console .line', (l) => l.map((x) => (x as HTMLElement).innerText)),
+    (l) => l.some((x) => x.includes('Entity started')),
+    10_000,
+    'the script\u2019s log line in the console',
+  ).catch(() => ed.page.$$eval('.console .line', (l) => l.map((x) => (x as HTMLElement).innerText)));
+  report.check(
+    A,
+    'Play with the script attached: the script\u2019s own log line "Entity started" appears in the console, and the code editor made way for the game',
+    lines.some((l) => l.includes('Entity started')) && (await ed.page.$('.code')) === null,
+    `console: ${JSON.stringify(lines).slice(0, 200)}`,
+  );
+  await ed.press('.topbar button', 'Stop');
+  await ed.until(() => document.querySelector('.play') === null, 5000, 'the game screen to go');
+
+  // A script that does not compile: Play says so in the console, and the console line opens the script at that place.
+  await ed.press('fieldset.seg button', 'Scripts');
+  await ed.press('.script-open', 'spinner');
+  await ed.wait('.code .cm-content');
+  await ed.page.click('.cm-content');
+  await key('End', ['Control']);
+  await type("const broken: number = 'text';");
+  await waitStatus(/1 problem/);
+  await ed.press('.topbar button', 'Play');
+  await ed.wait('.console .line.error');
+  const errorLine = await ed.page.$eval('.console .line.error', (e) => (e as HTMLElement).innerText);
+  const noGame = (await ed.page.$('.code')) === null;
+  await ed.press('.console .line.error button', 'scripts/spinner.ts');
+  await ed.wait('.code .cm-content');
+  await waitFor(activeLine, (t) => t.includes('const broken'), 8000, 'the cursor to be on the line with the error');
+  const caret = await caretBefore();
+  report.check(
+    A,
+    'Play with a mistake in the script does not start the game and writes "file:line:column code message" in the console; clicking that line opens the script with the cursor on the word it names',
+    new RegExp(`^scripts/spinner\\.ts:${lastLine}:7 TS2322`).test(errorLine) && noGame && caret === 'const ',
+    `console line: ${errorLine.slice(0, 80)}; the cursor is after "${caret}" on the line "${await activeLine()}"`,
+  );
+  await key('Home');
+  await key('End', ['Shift']);
+  await key('Backspace');
+  await waitStatus(/No problems/);
+  await ed.press('.topbar button', 'Stop');
+  await ed.until(() => document.querySelector('.play') === null, 5000, 'the game screen to go');
+
+  // A script that throws while the game runs: the console line opens the script at the throwing line.
+  await ed.page.click('.cm-content');
+  await key('End', ['Control']);
+  await key('Home', ['Control']);
+  for (let i = 0; i < 4; i++) await key('ArrowDown');
+  await key('End');
+  await key('Enter');
+  await type("throw new Error('boom from the check');");
+  await waitStatus(/No problems/);
+  await ed.press('.topbar button', 'Play');
+  await ed.wait('.console .line.error', 30_000);
+  const thrown = await ed.page.$eval('.console .line.error', (e) => (e as HTMLElement).innerText.replace(/\s+/g, ' '));
+  await ed.press('.console .line.error button', 'scripts/spinner.ts');
+  await ed.wait('.code .cm-content');
+  await waitFor(activeLine, (t) => t.includes('throw new Error'), 8000, 'the cursor to be on the throwing line');
+  report.check(
+    A,
+    'a script that throws while the game runs: the console says where (file, line, column, callback), and clicking it opens the script on the throwing line',
+    /scripts\/spinner\.ts:6:11/.test(thrown) &&
+      /boom from the check/.test(thrown) &&
+      (await activeLine()).includes('throw new Error') &&
+      (await caretBefore()) === '    throw ',
+    `console: ${thrown.slice(0, 160)}; the cursor is after "${await caretBefore()}"`,
+  );
+  await ed.press('.topbar button', 'Stop').catch(() => undefined);
+
+  // Deleting: a script that an entity uses stays; one that nothing uses goes, and Undo brings it back.
+  await ed.page.click('button[aria-label="Close the script"]');
+  await ed.until(() => document.querySelector('.code') === null, 5000, 'the code editor to close');
+  await ed.press('fieldset.seg button', 'Scripts');
+  await ed.page.click('button[aria-label="Delete spinner"]');
+  await ed.wait('.toast.error');
+  const refused = await toasts();
+  const stillThere = (await ed.page.$$('.script-list li')).length === 1;
+  report.check(
+    A,
+    'deleting a script that an entity uses is refused with the entity\u2019s name and what to do first; the script stays',
+    /Entity uses spinner\. Remove the Script component first/.test(refused) && stillThere,
+    `message: ${refused.slice(0, 120)}; scripts listed: ${(await ed.page.$$('.script-list li')).length}`,
+  );
+  await ed.press('fieldset.seg button', 'Scene');
+  await ed.press('.tree .row-name', 'Entity');
+  await ed.page.click('button[aria-label="Remove Script"]');
+  await ed.press('fieldset.seg button', 'Scripts');
+  await ed.page.click('button[aria-label="Delete spinner"]');
+  await ed.until(() => document.querySelectorAll('.script-list li').length === 0, 5000, 'the script to leave the list');
+  const deletedToast = (await ed.page.$$eval('.toast', (l) => l.map((e) => e.textContent ?? ''))).at(-1) ?? '';
+  // Saving a deletion is a question to the person: it removes a file and an asset.
+  const ask = await waitFor(
+    () => ed.page.$$eval('.bar', (l) => l.map((x) => (x as HTMLElement).innerText).join(' ')),
+    (t) => /Save anyway/.test(t),
+    10_000,
+    'the question about saving the deletion',
+  );
+  await ed.press('.bar button', 'Save anyway');
+  project = await ed.savedUntil((p) => !(p as unknown as { assets: { id: string }[] }).assets.some((a) => a.id === 'spinner-script'));
+  const gone2 = await fileUntil('scripts/spinner.ts', (t) => t === '', 6000);
+  const undoLabel = await ed.page.$eval('.topbar button[aria-label^="Undo"]', (b) => b.getAttribute('aria-label'));
+  await ed.page.click('.topbar button[aria-label^="Undo"]');
+  await ed.wait('.script-list li');
+  const restored = await fileUntil('scripts/spinner.ts', (t) => t.includes('class Spinner'));
+  project = await ed.savedUntil((p) => (p as unknown as { assets: { id: string }[] }).assets.some((a) => a.id === 'spinner-script'));
+  report.check(
+    A,
+    'a script that nothing uses is deleted at once (the message says so and offers Undo); saving the deletion asks the person first, because it removes a file and an asset, and after "Save anyway" both are gone from storage; the top bar\u2019s Undo brings back the file and the asset',
+    /Deleted spinner/.test(deletedToast) &&
+      /delete 1 file/.test(ask) &&
+      /scripts\/spinner\.ts/.test(ask) &&
+      gone2 === '' &&
+      /^Undo delete script scripts\/spinner\.ts$/.test(undoLabel ?? '') &&
+      restored.includes('class Spinner') &&
+      (project as unknown as { assets: { id: string }[] }).assets.some((a) => a.id === 'spinner-script'),
+    `message: ${deletedToast.slice(0, 40)}; question: ${ask.replace(/\s+/g, ' ').slice(0, 130)}; after the answer the file was ${gone2 === '' ? 'gone' : 'still there'}; Undo button: "${undoLabel}"; after Undo the file is ${restored.includes('class Spinner') ? 'back' : 'missing'}`,
+  );
+  const violations = await ed.violations();
+  report.check(
+    A,
+    'the whole run was clean: no console errors or warnings (the game\u2019s own error was a console line, not a browser error), no failed requests, no policy violations',
+    violations.length === 0 && ed.problems.filter((p) => !/boom from the check/.test(p)).length === 0,
+    `policy violations: ${violations.length}; ${clean(ed)}`,
+  );
+  await context.close();
+}
+
+async function scriptOnPhone(browser: Browser, base: string): Promise<void> {
+  const A = 'script (phone)';
+  const context = await fresh(browser);
+  const ed = await openEditor(context, base, { viewport: PHONE });
+  ed.page.on('dialog', (d) => void d.accept().catch(() => undefined));
+  await ed.wait('.library');
+  await createEmpty(ed, 'Phone scripts', 'Empty 2D game');
+  await ed.wait('.editor .workspace');
+  await ed.waitText('.save-status', 'Saved');
+  const { status, waitStatus, doc, caretBefore, type, focusInText } = codeKit(ed);
+
+  await ed.press('.tabs button', 'Scene');
+  await ed.press('.sheet fieldset.seg button', 'Scripts');
+  await ed.wait('.sheet .toolbar button.primary');
+  const listSmall = await tooSmall(ed, '.sheet fieldset.seg button, .sheet .toolbar button, .sheet .panel-head button');
+  await ed.press('.sheet .toolbar button.primary', 'New script');
+  await ed.wait('.dialog');
+  await ed.type('.dialog input[type=text]', 'Phone');
+  await ed.wait('.code .cm-content', 20_000);
+  await waitStatus(/No problems/);
+  const sheetGone = (await ed.page.$('.sheet')) === null;
+  const headSmall = await tooSmall(ed, '.code-head button');
+  const keysSmall = await tooSmall(ed, '.keys button');
+  const keyCount = await ed.page.$$eval('.keys button', (b) => b.length);
+  const overflow = await ed.page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, width: window.innerWidth }));
+  const area = await ed.page.$eval('.code', (e) => {
+    const r = e.getBoundingClientRect();
+    return { w: Math.round(r.width), h: Math.round(r.height) };
+  });
+  const fontSize = await ed.page.$eval('.cm-content', (e) => getComputedStyle(e).fontSize);
+  report.check(
+    A,
+    'the Scripts tab and New script work from the bottom bar\u2019s Scene sheet; the sheet makes way for the code; the controls (tabs, close, 11 extra keys) are at least 44 x 44 CSS pixels; nothing sticks out sideways; the text is 16 px or larger',
+    listSmall.length === 0 &&
+      sheetGone &&
+      headSmall.length === 0 &&
+      keysSmall.length === 0 &&
+      keyCount === 11 &&
+      overflow.scroll <= overflow.width &&
+      area.w === 390 &&
+      area.h >= 400 &&
+      Number.parseFloat(fontSize) >= 16,
+    `small controls: ${[...listSmall, ...headSmall, ...keysSmall].join('; ') || 'none'}; sheet closed: ${sheetGone}; ${keyCount} keys; page ${overflow.scroll} px in a ${overflow.width} px window; code area ${area.w} x ${area.h}; text ${fontSize}`,
+  );
+  await ed.page.screenshot({ path: shotPath('script-phone.png') });
+
+  // The extra keys put text at the cursor and leave the focus in the text (so a soft keyboard would stay up).
+  await ed.page.click('.cm-content');
+  await ed.page.keyboard.down('Control');
+  await ed.page.keyboard.press('End');
+  await ed.page.keyboard.up('Control');
+  const before = await doc();
+  await ed.page.click('.keys button[aria-label="Parentheses"]');
+  const withPair = await doc();
+  const focusKept = await focusInText();
+  await ed.page.click('.keys button[aria-label="Undo typing"]');
+  const afterUndo = await doc();
+  await ed.page.click('.keys button[aria-label="Redo typing"]');
+  const afterRedo = await doc();
+  await ed.page.click('.keys button[aria-label="Undo typing"]');
+  report.check(
+    A,
+    'the Parentheses key types "()" at the cursor, the focus stays in the text, and the Undo and Redo keys take it back and bring it again',
+    withPair === `${before}()` && focusKept && afterUndo === before && afterRedo === `${before}()`,
+    `after the key: ${JSON.stringify(withPair.slice(-12))}; focus in the text: ${focusKept}; after Undo: ${afterUndo === before ? 'as before' : 'different'}; after Redo: ${afterRedo === `${before}()` ? 'again' : 'different'}`,
+  );
+
+  // A mistake typed with the keyboard: its row is big enough to tap, and tapping it puts the cursor there.
+  await type("const broken: number = 'text';");
+  await waitStatus(/1 problem/);
+  const rowSmall = await tooSmall(ed, '.problems li button');
+  await ed.page.click('.cm-content');
+  await ed.page.keyboard.down('Control');
+  await ed.page.keyboard.press('Home');
+  await ed.page.keyboard.up('Control');
+  await ed.page.click('.problems li button');
+  await ed.frames(2);
+  const caret = await caretBefore();
+  report.check(
+    A,
+    'a problem is a row of at least 44 x 44 CSS pixels with line, column, message and code; tapping it puts the cursor on the word',
+    rowSmall.length === 0 && caret === 'const ' && /^1 problem$/.test(await status()),
+    `row small: ${rowSmall.join('; ') || 'no'}; the cursor is after "${caret}"`,
+  );
+
+  // Play with the mistake: the console sheet opens by itself, and tapping its line opens the script at the place.
+  await ed.press('.tabs button', 'Play');
+  await ed.wait('.sheet .console .line.error');
+  const line = await ed.page.$eval('.sheet .console .line.error', (e) => (e as HTMLElement).innerText);
+  const codeGone = (await ed.page.$('.code')) === null;
+  await ed.press('.sheet .console .line.error button', 'scripts/phone.ts');
+  await ed.wait('.code .cm-content');
+  await ed.until(() => document.querySelector('.sheet') === null, 5000, 'the console sheet to make way');
+  await waitFor(caretBefore, (t) => t === 'const ', 8000, 'the cursor to be on the word in error');
+  report.check(
+    A,
+    'Play with the mistake brings the console up; tapping the line closes the console and opens the script with the cursor on the word',
+    /^scripts\/phone\.ts:\d+:7 TS2322/.test(line) && codeGone && (await ed.page.$('.sheet')) === null,
+    `console line: ${line.slice(0, 70)}; the cursor is after "${await caretBefore()}"`,
+  );
+  report.check(
+    A,
+    'the phone run was clean: no console errors or warnings, no failed requests, no policy violations',
+    ed.problems.length === 0 && (await ed.violations()).length === 0,
+    clean(ed),
+  );
+  await context.close();
+}
+
 // -- main -------------------------------------------------------------------------------------------------
 
 let site = await serveSite({ shellDir: `${root}demo/dist`, runtimeDir: `${root}dist/runtime` });
@@ -2131,13 +2600,29 @@ try {
     viewport: () => viewport(browser, base),
     phone: () => phone(browser, base),
     play: () => play(browser, base, site.runtimeOrigin),
+    script: async () => {
+      await script(browser, base);
+      await scriptOnPhone(browser, base);
+    },
   };
   for (const [name, run] of Object.entries(groups)) {
     if (only && only !== name) continue;
     try {
       await run();
     } catch (e) {
-      report.check(name, 'the group ran to its end', false, e instanceof Error ? (e.stack ?? e.message).split('\n').slice(0, 4).join(' / ') : String(e));
+      // The screen the failed step was looking at, and what it said, for whoever reads the failure.
+      const last = opened.at(-1);
+      const shot = shotPath(`failure-${name}.png`);
+      const seen = await last?.page.screenshot({ path: shot }).then(
+        () => ` / screenshot: ${shot}`,
+        () => '',
+      );
+      report.check(
+        name,
+        'the group ran to its end',
+        false,
+        `${e instanceof Error ? (e.stack ?? e.message).split('\n').slice(0, 4).join(' / ') : String(e)}${seen ?? ''}`,
+      );
     }
   }
   report.notVerified(

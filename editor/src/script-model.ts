@@ -1,0 +1,179 @@
+/**
+ * The script editor's plain logic, apart from the screen: which scripts a project has and who uses them, what a new
+ * script is called and starts as, and where a compiler's line and column are in the text.
+ */
+import type { RObject } from '@retro32/commands';
+import { assetsOf, scenesOf } from './project-view.ts';
+
+/** The command layer's rule for a script's path (`scripts/` and a name, lower-case, with `.ts`). */
+export const SCRIPT_PATH = /^scripts\/[a-z0-9][a-z0-9_-]*(\/[a-z0-9][a-z0-9_-]*){0,5}\.ts$/;
+
+export const isScriptPath = (path: string): boolean => path.length <= 128 && SCRIPT_PATH.test(path);
+
+/** The name shown for a script: its path without the folder and the ending. */
+export const scriptName = (path: string): string => path.replace(/^scripts\//, '').replace(/\.ts$/, '');
+
+/** A problem found by the compiler, as the command layer reports it (`line` and `column` count from 1; line 0 is the file as a whole). */
+export interface Problem {
+  code: string;
+  line: number;
+  column: number;
+  message: string;
+}
+
+export interface ScriptEntry {
+  path: string;
+  name: string;
+  /** The id of the script asset that names this file (what a `Script` component refers to), if there is one. */
+  asset: string | undefined;
+  chars: number;
+  lines: number;
+  /** Who uses it: entities' names (and `prefab …`) whose `Script` component refers to the asset. */
+  users: readonly string[];
+}
+
+/** Who has a `Script` component, by the id of the asset it refers to: the names of the entities of all scenes and the prefabs. */
+export function scriptUsers(project: RObject): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  const add = (asset: unknown, who: string): void => {
+    if (typeof asset !== 'string') return;
+    const list = out.get(asset) ?? [];
+    list.push(who);
+    out.set(asset, list);
+  };
+  const scriptOf = (components: { [name: string]: unknown } | undefined): unknown => (components?.Script as { script?: unknown } | undefined)?.script;
+  for (const scene of scenesOf(project)) for (const e of scene.entities) add(scriptOf(e.components), e.name);
+  const prefabs = (project.prefabs ?? []) as unknown as { name: string; components?: { [name: string]: unknown } }[];
+  for (const p of prefabs) add(scriptOf(p.components), `prefab ${p.name}`);
+  return out;
+}
+
+/** The lines of a text as a person counts them: a final line break ends a line, it does not start another. */
+const lineCount = (text: string): number => (text === '' ? 0 : text.split('\n').length - (text.endsWith('\n') ? 1 : 0));
+
+/** The project's scripts by path, with the asset that registers each and who uses it. */
+export function scriptEntries(project: RObject, files: ReadonlyMap<string, string>): ScriptEntry[] {
+  const assetOf = new Map<string, string>();
+  for (const a of assetsOf(project, 'script')) if (!assetOf.has(a.source)) assetOf.set(a.source, a.id);
+  const users = scriptUsers(project);
+  return [...files.entries()]
+    .filter(([path]) => isScriptPath(path))
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([path, text]) => {
+      const asset = assetOf.get(path);
+      return {
+        path,
+        name: scriptName(path),
+        asset,
+        chars: text.length,
+        lines: lineCount(text),
+        users: asset === undefined ? [] : (users.get(asset) ?? []),
+      };
+    });
+}
+
+/** Line endings the way the editor shows them: one `\n`. */
+export const normalizeText = (text: string): string => text.replace(/\r\n?/g, '\n');
+
+// -- new scripts ---------------------------------------------------------------------------------------
+
+/** Lower-case letters, digits and "-" for a name a person typed. */
+export function slugFor(name: string): string {
+  return (
+    name
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 56)
+      .replace(/-+$/, '') || 'script'
+  );
+}
+
+/** A class name for a slug: `enemy-slime` is `EnemySlime`. It never is `Behavior`, which the script imports. */
+export function classNameFor(slug: string): string {
+  const words = slug.split(/[^a-z0-9]+/).filter((w) => w !== '');
+  const name = words.map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join('');
+  const safe = /^[A-Za-z]/.test(name) ? name : `Script${name}`;
+  return safe === 'Behavior' ? 'BehaviorScript' : safe;
+}
+
+/** What a new script starts as: it says that it ran, and shows where the work goes. */
+export function scriptTemplate(className: string): string {
+  return `import { Behavior, log } from 'retro32';
+
+export default class ${className} extends Behavior {
+  onStart(): void {
+    log.info(\`\${this.entity.name} started\`);
+  }
+
+  onUpdate(dt: number): void {
+    // Runs on every step of the game. dt is the length of a step in seconds.
+    // Try: const t = this.entity.transform2D; if (t) t.x += 20 * dt;
+  }
+}
+`;
+}
+
+export interface NewScript {
+  path: string;
+  /** The id of the script asset to make for it. */
+  asset: string;
+  source: string;
+}
+
+/** The file, the asset and the text for a new script called `name`; names that are taken get a number. */
+export function newScriptPlan(name: string, project: RObject, files: ReadonlyMap<string, string>): NewScript {
+  const slug = slugFor(name);
+  const assets = new Set(assetsOf(project).map((a) => a.id));
+  let base = slug;
+  for (let n = 2; files.has(`scripts/${base}.ts`) || assets.has(`${base}-script`); n++) base = `${slug.slice(0, 56 - String(n).length - 1)}-${n}`;
+  return { path: `scripts/${base}.ts`, asset: `${base}-script`, source: scriptTemplate(classNameFor(base)) };
+}
+
+// -- where a problem is --------------------------------------------------------------------------------
+
+/** Keeps the problems of one file, by position. */
+export function problemsOf(diagnostics: readonly { file: string; code: string; line: number; column: number; message: string }[], path: string): Problem[] {
+  return diagnostics
+    .filter((d) => d.file === path)
+    .map(({ code, line, column, message }) => ({ code, line, column, message }))
+    .sort((a, b) => a.line - b.line || a.column - b.column);
+}
+
+/**
+ * The part of `text` a problem at `line` and `column` (counted from 1) is about: the word that starts there, the string
+ * that starts there, or the one character. A problem at the very end (a missing brace) is shown on the character before it. `undefined` for a problem
+ * about the file as a whole (line 0).
+ */
+export function rangeAt(text: string, line: number, column: number): { from: number; to: number } | undefined {
+  if (line < 1 || text.length === 0) return undefined;
+  let start = 0;
+  let found = true;
+  for (let n = 1; n < line && found; n++) {
+    const next = text.indexOf('\n', start);
+    if (next < 0) found = false;
+    else start = next + 1;
+  }
+  if (!found) start = text.length;
+  let end = text.indexOf('\n', start);
+  if (end < 0) end = text.length;
+  const from = Math.min(start + Math.max(column - 1, 0), end);
+  let to = from;
+  const quote = text.charAt(from);
+  if (quote === "'" || quote === '"' || quote === '`') {
+    // A string: all of it, as far as its end on this line.
+    to = from + 1;
+    while (to < end && text.charAt(to) !== quote) to += text.charAt(to) === '\\' ? 2 : 1;
+    to = Math.min(to + 1, end);
+  } else {
+    while (to < end && /[\w$]/.test(text.charAt(to))) to++;
+    if (to === from && to < end) to++;
+  }
+  if (to > from) return { from, to };
+  // Nothing is there (the end of a line or of the text): the last character before it that is not a line break.
+  let last = from - 1;
+  while (last > 0 && text.charAt(last) === '\n') last--;
+  return last >= 0 ? { from: last, to: last + 1 } : undefined;
+}

@@ -1120,6 +1120,184 @@ textarea.json {
   margin: 0;
 }
 
+/* -- The script editor ----------------------------------------------------------------------------------- */
+
+.seg {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 12px 0;
+  border: 0;
+  min-inline-size: 0;
+}
+.seg button {
+  flex: 1;
+}
+.script-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.script-list li {
+  display: flex;
+  align-items: center;
+  min-height: var(--target);
+  border-radius: var(--radius);
+}
+.script-list li.selected {
+  background: var(--panel-2);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.script-open {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  justify-items: start;
+  gap: 0;
+  padding: 4px 10px;
+  background: transparent;
+  border-color: transparent;
+  text-align: left;
+}
+.script-open .name,
+.script-open .note {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.script-open .note {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.code {
+  position: absolute;
+  inset: 0;
+  z-index: 16;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+.code-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+.code-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 600 0.95rem var(--mono);
+}
+.code-status {
+  flex: none;
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.code-status.ok {
+  color: var(--ok);
+}
+.code-status.warn {
+  color: var(--amber);
+}
+.code-status.error {
+  color: var(--danger);
+}
+.code-slot {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+.code-slot > .cm-editor {
+  position: absolute;
+  inset: 0;
+}
+.code-slot > p {
+  padding: 16px;
+}
+.problems {
+  flex: none;
+  max-height: 34%;
+  overflow: auto;
+  border-top: 2px solid var(--danger);
+  background: var(--panel);
+}
+.problems.stale {
+  opacity: 0.7;
+}
+.problems ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.problems li {
+  border-bottom: 1px solid var(--line);
+}
+.problems li p {
+  margin: 0;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: var(--target);
+  padding: 4px 12px;
+}
+.problems li button {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 4px 12px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  text-align: left;
+}
+.problems .where {
+  flex: none;
+  min-width: 3.6em;
+  font-family: var(--mono);
+  color: var(--danger);
+}
+.problems .what {
+  flex: 1;
+  min-width: 0;
+}
+.problems .code-id {
+  flex: none;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.keys {
+  flex: none;
+  display: flex;
+  gap: 6px;
+  padding: 6px 8px;
+  overflow-x: auto;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+}
+.keys button {
+  flex: none;
+  padding: 0 12px;
+  font-family: var(--mono);
+}
+@media (max-width: 899px) {
+  /* A phone zooms into a text field whose text is smaller than 16 px when it gets the focus. */
+  .code .cm-editor {
+    font-size: 16px;
+  }
+}
+
 @media (min-width: 900px) {
   .workspace {
     display: grid;

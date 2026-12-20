@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { ScriptService } from '@retro32/commands';
+import { Edits } from './edit.ts';
+import { ScriptBuffer } from './script-buffer.ts';
+import { scriptEntries, scriptTemplate } from './script-model.ts';
+import { memoryLibrary, newHost } from './test-kit.ts';
+import { toasts } from './toasts.ts';
+import { EditorUi } from './ui-state.ts';
+
+const quiet: ScriptService = { check: async () => [] };
+
+async function rig() {
+  toasts.set([]);
+  const { host } = await newHost(memoryLibrary(), { scripts: quiet });
+  await host.call('project.create', { id: 'edit-scripts', name: 'Edit scripts', kind: '2d' });
+  const ui = new EditorUi(host);
+  const buffer = new ScriptBuffer(host, { debounceMs: 10_000 });
+  const edits = new Edits(host, ui, buffer);
+  const messages = () => toasts.get().map((t) => `${t.kind}: ${t.text}`);
+  return { host, ui, buffer, edits, messages };
+}
+
+test('a new script is a file, an asset and a template, made in one change, and it opens in the buffer', async () => {
+  const { host, buffer, edits } = await rig();
+  const depth = host.doc.undoDepth;
+  const path = await edits.newScript('  Enemy Slime ');
+  assert.equal(path, 'scripts/enemy-slime.ts');
+  assert.equal(host.doc.undoDepth, depth + 1, 'the file and the asset are one change');
+  assert.equal(host.files.get('scripts/enemy-slime.ts'), scriptTemplate('EnemySlime'));
+  assert.deepEqual(
+    (host.project.assets as { id: string; kind: string; source: string }[]).filter((a) => a.kind === 'script'),
+    [{ id: 'enemy-slime-script', kind: 'script', source: 'scripts/enemy-slime.ts' }],
+  );
+  assert.equal(buffer.path, 'scripts/enemy-slime.ts');
+  assert.equal(buffer.state.get().text, scriptTemplate('EnemySlime'));
+  // the same name again is a new script with a number
+  assert.equal(await edits.newScript('Enemy Slime'), 'scripts/enemy-slime-2.ts');
+  assert.equal(await edits.newScript('   '), undefined);
+  assert.equal(scriptEntries(host.project, host.files).length, 2);
+});
+
+test('what is typed is sent before an undo, a redo or a save', async () => {
+  const { host, buffer, edits } = await rig();
+  await edits.newScript('Hero');
+  buffer.type('// typed\n');
+  assert.equal(host.files.get('scripts/hero.ts'), scriptTemplate('Hero'), 'nothing is sent while the person pauses less than the delay');
+  await edits.save();
+  assert.equal(host.files.get('scripts/hero.ts'), '// typed\n', 'saving sends it first');
+  assert.equal(host.doc.dirty, false);
+  buffer.type('// typed again\n');
+  assert.equal(await edits.undo(), true);
+  // the typing was sent (one change), and then undone: the script is what it was before that burst
+  assert.equal(host.files.get('scripts/hero.ts'), '// typed\n');
+  assert.equal(buffer.state.get().text, '// typed\n');
+  assert.equal(await edits.redo(), true);
+  assert.equal(host.files.get('scripts/hero.ts'), '// typed again\n');
+  assert.equal(buffer.state.get().text, '// typed again\n');
+});
+
+test('a script that an entity uses is not deleted, and the message names who uses it', async () => {
+  const { host, ui, edits, messages } = await rig();
+  await edits.newScript('Hero');
+  const scene = ui.scene;
+  await host.call('entity.create', { scene, name: 'Player', components: { Transform2D: {}, Script: { script: 'hero-script' } } });
+  await host.call('entity.create', { scene, name: 'Buddy', components: { Transform2D: {}, Script: { script: 'hero-script' } } });
+  assert.equal(await edits.deleteScript('scripts/hero.ts'), false);
+  assert.match(messages().at(-1) ?? '', /error: Player, Buddy use hero\. Remove the Script component first/);
+  assert.equal(host.files.has('scripts/hero.ts'), true);
+});
+
+test('a script nothing uses is deleted with its asset, the editor closes it, and Undo brings everything back', async () => {
+  const { host, buffer, edits, messages } = await rig();
+  await edits.newScript('Hero');
+  buffer.type('// my work\n');
+  assert.equal(await edits.deleteScript('scripts/hero.ts'), true);
+  assert.equal(host.files.has('scripts/hero.ts'), false);
+  assert.equal(
+    (host.project.assets as { kind: string }[]).some((a) => a.kind === 'script'),
+    false,
+  );
+  assert.equal(buffer.path, undefined, 'the script that was open is closed');
+  assert.match(messages().at(-1) ?? '', /info: Deleted hero/);
+  toasts.get().at(-1)?.action?.run();
+  await new Promise((ok) => setTimeout(ok, 30));
+  assert.equal(host.files.get('scripts/hero.ts'), '// my work\n', 'what was typed before deleting is part of what comes back');
+  assert.equal(
+    (host.project.assets as { id: string }[]).some((a) => a.id === 'hero-script'),
+    true,
+  );
+});
+
+test('opening a script that does not exist says so, and one cannot be left while its text cannot be sent', async () => {
+  const { host, buffer, edits, messages } = await rig();
+  await edits.newScript('Hero');
+  await edits.newScript('Other');
+  assert.equal(await edits.openScript('scripts/none.ts'), false);
+  assert.match(messages().at(-1) ?? '', /error: There is no script scripts\/none\.ts/);
+  // a text the command layer refuses (too long) stays in the editor, and the person is told why the other script did not open
+  await edits.openScript('scripts/hero.ts');
+  buffer.type('x'.repeat(262_144 + 1));
+  assert.equal(await edits.openScript('scripts/other.ts'), false);
+  assert.match(messages().at(-1) ?? '', /error: scripts\/hero\.ts could not be saved: .*at most 262144/);
+  assert.equal(await edits.closeScript(), false);
+  assert.equal(buffer.path, 'scripts/hero.ts');
+  assert.equal(host.files.get('scripts/hero.ts'), scriptTemplate('Hero'));
+});

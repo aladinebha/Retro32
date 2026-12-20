@@ -7,13 +7,25 @@
  * screen, and read the result from the screen and from the browser's own storage. That is a program driving the interface,
  * not a human trying it, and the report says so.
  */
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
 import puppeteer, { type Browser, type BrowserContext, type ElementHandle, type KeyInput, type Page, type Viewport } from 'puppeteer-core';
 import { CHROME_ARGS, chromePath } from './chrome.ts';
 
 export const root = fileURLToPath(new URL('../../', import.meta.url));
+
+/** Where the checks leave screenshots (for a person to look at; nothing reads them back). Made when first asked for. */
+export function shotPath(name: string): string {
+  const dir = join(tmpdir(), 'retro32-editor-check');
+  mkdirSync(dir, { recursive: true });
+  return join(dir, name);
+}
+
+/** The editors the run has opened, newest last: when a group fails, the screen of the newest is what the failure was looking at. */
+export const opened: { page: Page }[] = [];
 
 /** What the checks read of a stored project. */
 export interface SavedProject {
@@ -375,6 +387,7 @@ export interface OpenOptions {
 export async function openEditor(context: BrowserContext, base: string, opts: OpenOptions = {}): Promise<Ed> {
   const page = await context.newPage();
   const ed = new Ed(page);
+  opened.push(ed);
   await page.setViewport(opts.viewport ?? DESKTOP);
   await page.evaluateOnNewDocument(`
     globalThis.__csp = [];

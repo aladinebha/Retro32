@@ -112,6 +112,8 @@ export interface PlayDeps {
   compiler: { compile(sources: readonly ScriptSource[]): Promise<CompileResult> };
   port: FramePort;
   timers?: Timers;
+  /** Called first in every start: whatever is being typed must be in the project before the game is made from it. */
+  before?: () => Promise<void>;
 }
 
 /** An attempt that ended in a way the person can be told about. `logged`: the console already has the details. */
@@ -175,6 +177,11 @@ export class PlaySession {
     const gen = ++this.generation;
     this.cancelWaiters(new PlayFailure('another attempt started'));
     this.beating();
+    if (this.deps.before) {
+      this.patch({ phase: 'compiling', problem: undefined });
+      await this.deps.before().catch(() => undefined);
+      if (gen !== this.generation || this.disposed) return;
+    }
     const { project, files, revision } = this.deps.read();
     const reuse = this.up && !this.silent;
     const afterSilence = this.mounted && this.silent;

@@ -150,7 +150,7 @@ interface Rig {
   revision: number;
 }
 
-function rig(options: { compile?: (s: readonly ScriptSource[]) => Promise<CompileResult> } = {}): Rig {
+function rig(options: { compile?: (s: readonly ScriptSource[]) => Promise<CompileResult>; before?: () => Promise<void> } = {}): Rig {
   const port = new FakePort();
   const timers = new FakeTimers();
   const compiled: ScriptSource[][] = [];
@@ -171,6 +171,7 @@ function rig(options: { compile?: (s: readonly ScriptSource[]) => Promise<Compil
     },
     port,
     timers,
+    ...(options.before ? { before: options.before } : {}),
   });
   const out: Rig = {
     session,
@@ -766,4 +767,44 @@ test('after dispose the frame is gone, the clock is clear and nothing the page s
   assert.equal(r.timers.waiting, 0);
   await r.session.start();
   assert.equal(r.port.mounts, 1, 'a disposed session does not start again');
+});
+
+// -- What is being typed -------------------------------------------------------------------------------------------
+
+test('a hook that runs first lets what is being typed reach the project before the game is made from it, and a newer start replaces a waiting one', async () => {
+  const releases: (() => void)[] = [];
+  const holder: { r?: Rig } = {};
+  const r = rig({
+    before: () =>
+      new Promise<void>((ok) =>
+        releases.push(() => {
+          // what the typing buffer does: the project gets the latest text before the hook says it is done
+          holder.r?.setProject(
+            projectWith([{ id: 'player', kind: 'script', source: 'scripts/player.ts' }]),
+            new Map([['scripts/player.ts', '// typed just now\n']]),
+          );
+          ok();
+        }),
+      ),
+  });
+  holder.r = r;
+  const first = r.session.start();
+  await flush();
+  assert.equal(r.session.state.get().phase, 'compiling', 'the screen says that something is happening while the text is sent');
+  assert.equal(r.compiled.length, 0, 'nothing is compiled before the hook is done');
+  assert.equal(r.port.prepares, 0);
+  const second = r.session.start();
+  await flush();
+  assert.equal(releases.length, 2);
+  releases[0]?.();
+  await first;
+  await flush();
+  assert.equal(r.compiled.length, 0, 'the start that was replaced stops after its hook');
+  releases[1]?.();
+  await second;
+  await flush();
+  assert.equal(r.compiled.length, 1);
+  assert.equal(r.compiled[0]?.[0]?.text, '// typed just now\n', 'the game is made from the text the hook delivered');
+  assert.equal(r.session.state.get().phase, 'running');
+  r.session.dispose();
 });

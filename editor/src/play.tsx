@@ -69,7 +69,7 @@ function statusText(s: PlayState): string {
 }
 
 /** The game's screen, over the viewport, with the controls above it. */
-export function PlayView({ session, host, port }: { session: PlaySession; host: EditorHost; port: DomFramePort }) {
+export function PlayView({ session, host, port, inert }: { session: PlaySession; host: EditorHost; port: DomFramePort; inert?: boolean }) {
   const s = useStore(session.state);
   const { revision } = useStore(host.state);
   const slot = useRef<HTMLDivElement>(null);
@@ -89,7 +89,7 @@ export function PlayView({ session, host, port }: { session: PlaySession; host: 
     if (e.detail > 0) session.focusGame();
   };
   return (
-    <section class="play" aria-label="Game">
+    <section class="play" aria-label="Game" inert={inert}>
       <div class="play-bar" role="toolbar" aria-label="Game controls">
         <output class={`play-status ${s.phase}`}>{statusText(s)}</output>
         <button

@@ -4,7 +4,7 @@
  * request starts a new one.
  */
 import type { ScriptDiagnostic, ScriptService } from '@retro32/commands';
-import type { CompileDiagnostic, CompileResult, ScriptSource } from '@retro32/scripting/script-check';
+import { CODES, type CompileDiagnostic, type CompileResult, type ScriptSource } from '@retro32/scripting/script-check';
 import { type CompileReply, isCompileReply } from './compile-protocol.ts';
 
 /** How long a check or a compile may take. The first one also loads the compiler, which takes the longest. */
@@ -33,10 +33,17 @@ export class CompileClient implements ScriptService {
     this.timeoutMs = options.timeoutMs ?? TIMEOUT_MS;
   }
 
-  /** The diagnostics of these scripts: the limits, the type check and the bans. */
+  /**
+   * The diagnostics of these scripts: the limits, the type check and the bans. A checker that cannot answer (its Worker
+   * failed, or took too long) is a diagnostic of its own, `RETRO32-1040`, not an error: `script.write` writes the script
+   * either way, and a person's typing must not be lost because the checker had a bad moment.
+   */
   async check(sources: readonly ScriptSource[]): Promise<ScriptDiagnostic[]> {
     const reply = await this.ask('check', sources);
-    if (!reply.ok) throw new Error(reply.error);
+    if (!reply.ok) {
+      const message = `the script was not checked: ${reply.error}`;
+      return sources.map((s) => ({ code: CODES.checkerUnavailable, file: s.file, line: 0, column: 0, message }));
+    }
     return reply.diagnostics satisfies CompileDiagnostic[];
   }
 

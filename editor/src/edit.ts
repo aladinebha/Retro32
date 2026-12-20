@@ -8,6 +8,8 @@ import type { Json, JsonObject } from '@retro32/commands';
 import { CallError, type EditorHost } from './host.ts';
 import { type AddPlan, type EntityPreset, type Problem, planAddComponent } from './presets.ts';
 import { entityOf, sceneOf, scenesOf } from './project-view.ts';
+import type { ScriptBuffer } from './script-buffer.ts';
+import { newScriptPlan, scriptEntries } from './script-model.ts';
 import { messageOf, toast } from './toasts.ts';
 import type { EditorUi } from './ui-state.ts';
 
@@ -41,10 +43,13 @@ export function sceneIdFor(name: string, taken: ReadonlySet<string>): string {
 export class Edits {
   private readonly host: EditorHost;
   private readonly ui: EditorUi;
+  private readonly scripts: ScriptBuffer | undefined;
 
-  constructor(host: EditorHost, ui: EditorUi) {
+  /** `scripts` is the code editor's buffer: what is typed there is sent to the project before an undo, a redo or a save. */
+  constructor(host: EditorHost, ui: EditorUi, scripts?: ScriptBuffer) {
     this.host = host;
     this.ui = ui;
+    this.scripts = scripts;
   }
 
   private get scene(): string {
@@ -55,16 +60,19 @@ export class Edits {
     return attempt(() => this.host.call(method, params));
   }
 
-  undo(): Promise<boolean> {
-    return this.call('history.undo', {}).then((r) => r !== undefined);
+  async undo(): Promise<boolean> {
+    await this.scripts?.flush();
+    return (await this.call('history.undo', {})) !== undefined;
   }
 
-  redo(): Promise<boolean> {
-    return this.call('history.redo', {}).then((r) => r !== undefined);
+  async redo(): Promise<boolean> {
+    await this.scripts?.flush();
+    return (await this.call('history.redo', {})) !== undefined;
   }
 
   /** Saves now. The command layer may ask the person first; saying no is not a failure, and the project stays unsaved. */
   async save(): Promise<boolean> {
+    await this.scripts?.flush();
     const saved = await attempt(async () => {
       await this.host.save();
       return true;
@@ -187,6 +195,57 @@ export class Edits {
     const r = await this.call('scene.delete', { id });
     if (!r) return false;
     toast('info', 'Scene deleted.', { action: { label: 'Undo', run: () => void this.undo() } });
+    return true;
+  }
+
+  // -- scripts -------------------------------------------------------------------------------------
+
+  /** Opens a script in the code editor, at a line and column if given. Says why when it cannot (what is open could not be saved, or there is no such script). */
+  async openScript(path: string, at?: { line: number; column: number }): Promise<boolean> {
+    if (!this.scripts) return false;
+    if (await this.scripts.open(path, at)) return true;
+    const s = this.scripts.state.get();
+    if (s.path !== undefined && s.dirty) toast('error', `${s.path} could not be saved${s.error ? `: ${s.error}` : ''}. It stays open until it can.`);
+    else toast('error', `There is no script ${path}.`);
+    return false;
+  }
+
+  /** Closes the code editor (after sending what was typed). */
+  async closeScript(): Promise<boolean> {
+    if (!this.scripts) return true;
+    if (await this.scripts.close()) return true;
+    const s = this.scripts.state.get();
+    toast('error', `${s.path ?? 'The script'} could not be saved${s.error ? `: ${s.error}` : ''}. It stays open until it can.`);
+    return false;
+  }
+
+  /** Makes a script (the file, and the asset that lets entities use it) from a name, and opens it. */
+  async newScript(name: string): Promise<string | undefined> {
+    const clean = name.trim();
+    if (clean === '') {
+      toast('error', 'A script needs a name.');
+      return undefined;
+    }
+    const plan = newScriptPlan(clean, this.host.project, this.host.files);
+    const r = await this.call('script.write', { path: plan.path, source: plan.source, asset: plan.asset });
+    if (!r) return undefined;
+    await this.openScript(plan.path);
+    return plan.path;
+  }
+
+  /** Deletes a script and its asset. A script that entities use is not deleted: it says who uses it. */
+  async deleteScript(path: string): Promise<boolean> {
+    const entry = scriptEntries(this.host.project, this.host.files).find((s) => s.path === path);
+    if (!entry) return false;
+    if (entry.users.length > 0) {
+      const names = entry.users.length > 3 ? `${entry.users.slice(0, 3).join(', ')} and ${entry.users.length - 3} more` : entry.users.join(', ');
+      toast('error', `${names} ${entry.users.length === 1 ? 'uses' : 'use'} ${entry.name}. Remove the Script component first, then delete the script.`);
+      return false;
+    }
+    if (this.scripts?.path === path && !(await this.closeScript())) return false;
+    const r = await this.call('script.delete', { path, removeAsset: true });
+    if (!r) return false;
+    toast('info', `Deleted ${entry.name}.`, { action: { label: 'Undo', run: () => void this.undo() } });
     return true;
   }
 }

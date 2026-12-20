@@ -66,6 +66,7 @@ export const CODES = {
   size: 'RETRO32-1020',
   badPath: 'RETRO32-1021',
   bundle: 'RETRO32-1030',
+  checkerUnavailable: 'RETRO32-1040',
 } as const;
 
 /** Globals scripts may not use, with what to do instead. */
