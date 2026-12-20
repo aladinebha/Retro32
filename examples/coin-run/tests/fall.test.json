@@ -1,0 +1,59 @@
+{
+  "description": "Walks right into the first pit without jumping: the player falls, returns to the start and keeps the coin collected on the way.",
+  "steps": [
+    {
+      "name": "until tick 49",
+      "sequence": [
+        {
+          "ticks": 49,
+          "move": [127, 0]
+        }
+      ],
+      "assert": [
+        {
+          "status": "collected",
+          "approx": 1,
+          "tolerance": 0.01
+        },
+        {
+          "status": "falls",
+          "approx": 0,
+          "tolerance": 0.01
+        }
+      ]
+    },
+    {
+      "name": "until tick 290",
+      "sequence": [
+        {
+          "ticks": 181,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 60
+        }
+      ],
+      "assert": [
+        {
+          "status": "collected",
+          "approx": 1,
+          "tolerance": 0.01
+        },
+        {
+          "status": "falls",
+          "approx": 1,
+          "tolerance": 0.01
+        },
+        {
+          "status": "won",
+          "equals": false
+        },
+        {
+          "status": "player",
+          "approx": [48, 192],
+          "tolerance": 0.01
+        }
+      ]
+    }
+  ]
+}

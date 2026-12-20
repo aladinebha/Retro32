@@ -1,0 +1,38 @@
+{
+  "description": "Walks right into the first pit without jumping: the player falls, returns to the start and keeps the coin collected on the way.",
+  "simulation": {
+    "fixedStepHz": 60,
+    "seed": 20261219
+  },
+  "inputs": [
+    {
+      "steps": 230,
+      "move": [127, 0]
+    },
+    {
+      "steps": 60
+    }
+  ],
+  "hashes": [
+    {
+      "step": 60,
+      "hash": "dfb596da7a0330ae"
+    },
+    {
+      "step": 120,
+      "hash": "673a58dabf7ddba5"
+    },
+    {
+      "step": 180,
+      "hash": "c05e8e8d174e459f"
+    },
+    {
+      "step": 240,
+      "hash": "c370e5f745790d45"
+    },
+    {
+      "step": 290,
+      "hash": "e240855fa69d8dbe"
+    }
+  ]
+}

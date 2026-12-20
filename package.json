@@ -23,13 +23,15 @@
     "golden:update": "node tools/src/golden.ts --update",
     "serve": "node tools/src/serve.ts",
     "rust:check": "cd core && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test",
-    "verify": "pnpm rust:check && pnpm lint && pnpm typecheck && pnpm build:wasm && pnpm test && pnpm validate:projects && pnpm build && pnpm replay:wasm && pnpm size && pnpm golden && pnpm adversarial && pnpm runner:check",
+    "verify": "pnpm rust:check && pnpm lint && pnpm typecheck && pnpm build:wasm && pnpm test && pnpm validate:projects && pnpm build && pnpm replay:wasm && pnpm size && pnpm golden && pnpm adversarial && pnpm runner:check && pnpm examples:test",
     "bench": "node tools/src/bench.ts",
     "replay:wasm": "node tools/src/replay-wasm.ts",
     "replay:record-scripted": "node tools/src/replay-wasm.ts --record-scripted",
     "adversarial": "node tools/src/adversarial.ts",
     "runner:check": "node tools/src/headless/runner-check.ts",
+    "examples:test": "node tools/src/retro32.ts test examples/coin-run && node tools/src/retro32.ts test examples/gem-garden",
     "gen:commands": "node tools/src/gen-commands.ts",
+    "retro32": "node tools/src/retro32.ts",
     "build:scripts": "node tools/src/build-demo.ts --scripts"
   },
   "devDependencies": {

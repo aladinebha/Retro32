@@ -1,0 +1,34 @@
+{
+  "description": "Walks off the east edge of the arena: the player falls into the void, returns to the start and the fall is counted.",
+  "simulation": {
+    "fixedStepHz": 60,
+    "seed": 1999
+  },
+  "inputs": [
+    {
+      "steps": 135,
+      "move": [127, 0]
+    },
+    {
+      "steps": 95
+    }
+  ],
+  "hashes": [
+    {
+      "step": 60,
+      "hash": "dfb217a15be93840"
+    },
+    {
+      "step": 120,
+      "hash": "ff65190a0af05a88"
+    },
+    {
+      "step": 180,
+      "hash": "4a7a21c4f40288c8"
+    },
+    {
+      "step": 230,
+      "hash": "be674bc8cebad4a8"
+    }
+  ]
+}

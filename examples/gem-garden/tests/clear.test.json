@@ -1,0 +1,378 @@
+{
+  "description": "Collects all six gems: two on the ground, one on top of a two-crate stack, one on the raised ledge reached from a crate, and two more on the ground; then confirms to restart.",
+  "steps": [
+    {
+      "name": "until tick 672",
+      "sequence": [
+        {
+          "ticks": 29,
+          "move": [127, 127]
+        },
+        {
+          "ticks": 7,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 7,
+          "move": [127, 127]
+        },
+        {
+          "ticks": 7,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 4,
+          "move": [127, 127]
+        },
+        {
+          "ticks": 32,
+          "move": [127, -127]
+        },
+        {
+          "ticks": 7,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 7,
+          "move": [127, -127]
+        },
+        {
+          "ticks": 7,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 6,
+          "move": [127, -127]
+        },
+        {
+          "ticks": 5,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 5,
+          "move": [127, -127]
+        },
+        {
+          "ticks": 1,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 37,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 7,
+          "move": [-127, 127]
+        },
+        {
+          "ticks": 7,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 7,
+          "move": [-127, 127]
+        },
+        {
+          "ticks": 7,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 7,
+          "move": [-127, 127]
+        },
+        {
+          "ticks": 7,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 7,
+          "move": [-127, 127]
+        },
+        {
+          "ticks": 20,
+          "move": [0, 127],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 9,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 4,
+          "move": [127, 127]
+        },
+        {
+          "ticks": 6
+        },
+        {
+          "ticks": 20,
+          "move": [0, 127],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 3,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 1,
+          "move": [-127, 127]
+        },
+        {
+          "ticks": 23,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 1,
+          "move": [-127, 127]
+        },
+        {
+          "ticks": 91,
+          "move": [-127, -127]
+        },
+        {
+          "ticks": 7,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 7,
+          "move": [-127, -127]
+        },
+        {
+          "ticks": 7,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 6,
+          "move": [-127, -127]
+        },
+        {
+          "ticks": 5,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 5,
+          "move": [-127, -127]
+        },
+        {
+          "ticks": 5,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 5,
+          "move": [-127, -127]
+        },
+        {
+          "ticks": 5,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 5,
+          "move": [-127, -127]
+        },
+        {
+          "ticks": 6,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 7,
+          "move": [-127, -127]
+        },
+        {
+          "ticks": 20,
+          "move": [0, 127],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 2,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 6,
+          "move": [127, 127]
+        },
+        {
+          "ticks": 5,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 1,
+          "move": [127, 127]
+        },
+        {
+          "ticks": 5
+        },
+        {
+          "ticks": 20,
+          "move": [0, 127],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 11,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 30,
+          "move": [-127, -127]
+        },
+        {
+          "ticks": 7,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 7,
+          "move": [-127, -127]
+        },
+        {
+          "ticks": 7,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 7,
+          "move": [-127, -127]
+        },
+        {
+          "ticks": 7,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 7,
+          "move": [-127, -127]
+        },
+        {
+          "ticks": 7,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 1,
+          "move": [-127, -127]
+        },
+        {
+          "ticks": 21,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 6,
+          "move": [127, -127]
+        },
+        {
+          "ticks": 5,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 5,
+          "move": [127, -127]
+        },
+        {
+          "ticks": 5,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 5,
+          "move": [127, -127]
+        },
+        {
+          "ticks": 5,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 4,
+          "move": [127, -127]
+        },
+        {
+          "ticks": 3,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 3,
+          "move": [127, -127]
+        },
+        {
+          "ticks": 2,
+          "move": [0, -127]
+        }
+      ],
+      "assert": [
+        {
+          "status": "collected",
+          "approx": 5,
+          "tolerance": 0.01
+        },
+        {
+          "status": "won",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "name": "until tick 673",
+      "sequence": [
+        {
+          "ticks": 1,
+          "move": [0, -127]
+        }
+      ],
+      "assert": [
+        {
+          "status": "collected",
+          "approx": 6,
+          "tolerance": 0.01
+        },
+        {
+          "status": "won",
+          "equals": true
+        },
+        {
+          "status": "falls",
+          "approx": 0,
+          "tolerance": 0.01
+        }
+      ]
+    },
+    {
+      "name": "until tick 704",
+      "sequence": [
+        {
+          "ticks": 30
+        },
+        {
+          "ticks": 1,
+          "buttons": ["confirm"]
+        }
+      ],
+      "assert": [
+        {
+          "status": "collected",
+          "approx": 0,
+          "tolerance": 0.01
+        },
+        {
+          "status": "won",
+          "equals": false
+        },
+        {
+          "status": "scene",
+          "equals": "garden"
+        }
+      ]
+    },
+    {
+      "name": "until tick 734",
+      "sequence": [
+        {
+          "ticks": 30
+        }
+      ],
+      "assert": [
+        {
+          "status": "total",
+          "approx": 6,
+          "tolerance": 0.01
+        },
+        {
+          "status": "won",
+          "equals": false
+        }
+      ]
+    }
+  ]
+}

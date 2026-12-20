@@ -1,0 +1,161 @@
+{
+  "description": "Runs right, collects all eight coins (two over pits, three on platforms), touches the flag, then confirms to restart the level.",
+  "steps": [
+    {
+      "name": "until tick 638",
+      "sequence": [
+        {
+          "ticks": 83,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 25,
+          "move": [127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 109,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 25,
+          "move": [127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 41,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 25,
+          "move": [127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 104,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 25,
+          "move": [127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 49,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 25,
+          "move": [127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 127,
+          "move": [127, 0]
+        }
+      ],
+      "assert": [
+        {
+          "status": "collected",
+          "approx": 8,
+          "tolerance": 0.01
+        },
+        {
+          "status": "won",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "name": "until tick 639",
+      "sequence": [
+        {
+          "ticks": 1,
+          "move": [127, 0]
+        }
+      ],
+      "assert": [
+        {
+          "status": "collected",
+          "approx": 8,
+          "tolerance": 0.01
+        },
+        {
+          "status": "won",
+          "equals": true
+        },
+        {
+          "status": "falls",
+          "approx": 0,
+          "tolerance": 0.01
+        }
+      ]
+    },
+    {
+      "name": "until tick 741",
+      "sequence": [
+        {
+          "ticks": 72,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 30
+        }
+      ],
+      "assert": [
+        {
+          "status": "won",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "name": "until tick 742",
+      "sequence": [
+        {
+          "ticks": 1,
+          "buttons": ["confirm"]
+        }
+      ],
+      "assert": [
+        {
+          "status": "collected",
+          "approx": 0,
+          "tolerance": 0.01
+        },
+        {
+          "status": "won",
+          "equals": false
+        },
+        {
+          "status": "scene",
+          "equals": "level-1"
+        }
+      ]
+    },
+    {
+      "name": "until tick 772",
+      "sequence": [
+        {
+          "ticks": 30
+        }
+      ],
+      "assert": [
+        {
+          "status": "collected",
+          "approx": 0,
+          "tolerance": 0.01
+        },
+        {
+          "status": "won",
+          "equals": false
+        },
+        {
+          "status": "total",
+          "approx": 8,
+          "tolerance": 0.01
+        }
+      ]
+    }
+  ]
+}

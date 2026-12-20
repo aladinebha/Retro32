@@ -1,0 +1,122 @@
+{
+  "description": "Runs right, collects all eight coins (two over pits, three on platforms), touches the flag, then confirms to restart the level.",
+  "simulation": {
+    "fixedStepHz": 60,
+    "seed": 20261219
+  },
+  "inputs": [
+    {
+      "steps": 83,
+      "move": [127, 0]
+    },
+    {
+      "steps": 25,
+      "move": [127, 0],
+      "buttons": ["jump"]
+    },
+    {
+      "steps": 109,
+      "move": [127, 0]
+    },
+    {
+      "steps": 25,
+      "move": [127, 0],
+      "buttons": ["jump"]
+    },
+    {
+      "steps": 41,
+      "move": [127, 0]
+    },
+    {
+      "steps": 25,
+      "move": [127, 0],
+      "buttons": ["jump"]
+    },
+    {
+      "steps": 104,
+      "move": [127, 0]
+    },
+    {
+      "steps": 25,
+      "move": [127, 0],
+      "buttons": ["jump"]
+    },
+    {
+      "steps": 49,
+      "move": [127, 0]
+    },
+    {
+      "steps": 25,
+      "move": [127, 0],
+      "buttons": ["jump"]
+    },
+    {
+      "steps": 200,
+      "move": [127, 0]
+    },
+    {
+      "steps": 30
+    },
+    {
+      "steps": 1,
+      "buttons": ["confirm"]
+    },
+    {
+      "steps": 30
+    }
+  ],
+  "hashes": [
+    {
+      "step": 60,
+      "hash": "dfb596da7a0330ae"
+    },
+    {
+      "step": 120,
+      "hash": "a885600faac05f11"
+    },
+    {
+      "step": 180,
+      "hash": "c6c8486cca093eb1"
+    },
+    {
+      "step": 240,
+      "hash": "e8eb7871aa6bed75"
+    },
+    {
+      "step": 300,
+      "hash": "fec19bea1c66b48c"
+    },
+    {
+      "step": 360,
+      "hash": "f8ce608866b04e20"
+    },
+    {
+      "step": 420,
+      "hash": "95de3cd255f86200"
+    },
+    {
+      "step": 480,
+      "hash": "2849962c036ec8fb"
+    },
+    {
+      "step": 540,
+      "hash": "f5a1935c37a8cee8"
+    },
+    {
+      "step": 600,
+      "hash": "7c111e28067024b3"
+    },
+    {
+      "step": 660,
+      "hash": "b18dc662b1ce4bee"
+    },
+    {
+      "step": 720,
+      "hash": "528e16dfcef6ac23"
+    },
+    {
+      "step": 772,
+      "hash": "3eaff93b034b61c2"
+    }
+  ]
+}

@@ -1,0 +1,359 @@
+{
+  "description": "Collects all six gems: two on the ground, one on top of a two-crate stack, one on the raised ledge reached from a crate, and two more on the ground; then confirms to restart.",
+  "simulation": {
+    "fixedStepHz": 60,
+    "seed": 1999
+  },
+  "inputs": [
+    {
+      "steps": 29,
+      "move": [127, 127]
+    },
+    {
+      "steps": 7,
+      "move": [0, 127]
+    },
+    {
+      "steps": 7,
+      "move": [127, 127]
+    },
+    {
+      "steps": 7,
+      "move": [0, 127]
+    },
+    {
+      "steps": 4,
+      "move": [127, 127]
+    },
+    {
+      "steps": 32,
+      "move": [127, -127]
+    },
+    {
+      "steps": 7,
+      "move": [127, 0]
+    },
+    {
+      "steps": 7,
+      "move": [127, -127]
+    },
+    {
+      "steps": 7,
+      "move": [127, 0]
+    },
+    {
+      "steps": 6,
+      "move": [127, -127]
+    },
+    {
+      "steps": 5,
+      "move": [127, 0]
+    },
+    {
+      "steps": 5,
+      "move": [127, -127]
+    },
+    {
+      "steps": 1,
+      "move": [127, 0]
+    },
+    {
+      "steps": 37,
+      "move": [0, 127]
+    },
+    {
+      "steps": 7,
+      "move": [-127, 127]
+    },
+    {
+      "steps": 7,
+      "move": [0, 127]
+    },
+    {
+      "steps": 7,
+      "move": [-127, 127]
+    },
+    {
+      "steps": 7,
+      "move": [0, 127]
+    },
+    {
+      "steps": 7,
+      "move": [-127, 127]
+    },
+    {
+      "steps": 7,
+      "move": [0, 127]
+    },
+    {
+      "steps": 7,
+      "move": [-127, 127]
+    },
+    {
+      "steps": 20,
+      "move": [0, 127],
+      "buttons": ["jump"]
+    },
+    {
+      "steps": 9,
+      "move": [0, 127]
+    },
+    {
+      "steps": 4,
+      "move": [127, 127]
+    },
+    {
+      "steps": 6
+    },
+    {
+      "steps": 20,
+      "move": [0, 127],
+      "buttons": ["jump"]
+    },
+    {
+      "steps": 3,
+      "move": [0, 127]
+    },
+    {
+      "steps": 1,
+      "move": [-127, 127]
+    },
+    {
+      "steps": 23,
+      "move": [0, 127]
+    },
+    {
+      "steps": 1,
+      "move": [-127, 127]
+    },
+    {
+      "steps": 91,
+      "move": [-127, -127]
+    },
+    {
+      "steps": 7,
+      "move": [-127, 0]
+    },
+    {
+      "steps": 7,
+      "move": [-127, -127]
+    },
+    {
+      "steps": 7,
+      "move": [-127, 0]
+    },
+    {
+      "steps": 6,
+      "move": [-127, -127]
+    },
+    {
+      "steps": 5,
+      "move": [-127, 0]
+    },
+    {
+      "steps": 5,
+      "move": [-127, -127]
+    },
+    {
+      "steps": 5,
+      "move": [-127, 0]
+    },
+    {
+      "steps": 5,
+      "move": [-127, -127]
+    },
+    {
+      "steps": 5,
+      "move": [-127, 0]
+    },
+    {
+      "steps": 5,
+      "move": [-127, -127]
+    },
+    {
+      "steps": 6,
+      "move": [-127, 0]
+    },
+    {
+      "steps": 7,
+      "move": [-127, -127]
+    },
+    {
+      "steps": 20,
+      "move": [0, 127],
+      "buttons": ["jump"]
+    },
+    {
+      "steps": 2,
+      "move": [0, 127]
+    },
+    {
+      "steps": 6,
+      "move": [127, 127]
+    },
+    {
+      "steps": 5,
+      "move": [0, 127]
+    },
+    {
+      "steps": 1,
+      "move": [127, 127]
+    },
+    {
+      "steps": 5
+    },
+    {
+      "steps": 20,
+      "move": [0, 127],
+      "buttons": ["jump"]
+    },
+    {
+      "steps": 11,
+      "move": [0, 127]
+    },
+    {
+      "steps": 30,
+      "move": [-127, -127]
+    },
+    {
+      "steps": 7,
+      "move": [0, -127]
+    },
+    {
+      "steps": 7,
+      "move": [-127, -127]
+    },
+    {
+      "steps": 7,
+      "move": [0, -127]
+    },
+    {
+      "steps": 7,
+      "move": [-127, -127]
+    },
+    {
+      "steps": 7,
+      "move": [0, -127]
+    },
+    {
+      "steps": 7,
+      "move": [-127, -127]
+    },
+    {
+      "steps": 7,
+      "move": [0, -127]
+    },
+    {
+      "steps": 1,
+      "move": [-127, -127]
+    },
+    {
+      "steps": 21,
+      "move": [0, -127]
+    },
+    {
+      "steps": 6,
+      "move": [127, -127]
+    },
+    {
+      "steps": 5,
+      "move": [0, -127]
+    },
+    {
+      "steps": 5,
+      "move": [127, -127]
+    },
+    {
+      "steps": 5,
+      "move": [0, -127]
+    },
+    {
+      "steps": 5,
+      "move": [127, -127]
+    },
+    {
+      "steps": 5,
+      "move": [0, -127]
+    },
+    {
+      "steps": 4,
+      "move": [127, -127]
+    },
+    {
+      "steps": 3,
+      "move": [0, -127]
+    },
+    {
+      "steps": 3,
+      "move": [127, -127]
+    },
+    {
+      "steps": 3,
+      "move": [0, -127]
+    },
+    {
+      "steps": 30
+    },
+    {
+      "steps": 1,
+      "buttons": ["confirm"]
+    },
+    {
+      "steps": 30
+    }
+  ],
+  "hashes": [
+    {
+      "step": 60,
+      "hash": "be3e2122259391fa"
+    },
+    {
+      "step": 120,
+      "hash": "094b96d300350497"
+    },
+    {
+      "step": 180,
+      "hash": "c876416ee982894d"
+    },
+    {
+      "step": 240,
+      "hash": "8195d3d9f1b1a59d"
+    },
+    {
+      "step": 300,
+      "hash": "65aee0a90a95803b"
+    },
+    {
+      "step": 360,
+      "hash": "a8dee14b77e3fe0a"
+    },
+    {
+      "step": 420,
+      "hash": "a14e17430f5972fc"
+    },
+    {
+      "step": 480,
+      "hash": "849fb7ee081d4a10"
+    },
+    {
+      "step": 540,
+      "hash": "c8107afdb1573972"
+    },
+    {
+      "step": 600,
+      "hash": "570c0e0dc189a358"
+    },
+    {
+      "step": 660,
+      "hash": "93d3b2f2893b5ea5"
+    },
+    {
+      "step": 720,
+      "hash": "d4509e94d7f35ee4"
+    },
+    {
+      "step": 734,
+      "hash": "e0dd3cb83b178e70"
+    }
+  ]
+}

@@ -1,0 +1,438 @@
+/**
+ * The command line: `retro32 describe | call | check | test | serve`. It runs
+ * the same host as the editor and the MCP relay (`host.ts`) on a project folder,
+ * with no editor and no network, so a person's own CI can build, check and test
+ * a game the way an agent does. `main` takes its streams as arguments and
+ * returns the exit code, so the tests run it without a process.
+ *
+ * Exit codes: 0 everything passed; 1 something failed (a test, a replay, the
+ * project); 2 the command could not run (bad arguments, no project, no browser).
+ */
+import { appendFileSync, statSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { createInterface } from 'node:readline';
+import type { Readable } from 'node:stream';
+import { parseArgs } from 'node:util';
+import { type AuditRecord, CommandError, type JsonObject, makeSession, RPC_CODES, SCOPES, type Scope, type Session } from '@retro32/commands';
+import { type Approver, approveAll, terminalApprover } from './approvals.ts';
+import { createHost, type Host } from './host.ts';
+
+export interface CliIo {
+  stdin: Readable;
+  stdout(text: string): void;
+  stderr(text: string): void;
+  cwd: string;
+  /** True if standard input is a person at a keyboard (approvals can be asked there). */
+  stdinIsTerminal: boolean;
+  /** The terminal of the process, for when standard input carries something else. */
+  terminal(): Readable | undefined;
+}
+
+const OPTIONS = {
+  folder: { type: 'string' },
+  scopes: { type: 'string' },
+  runner: { type: 'string' },
+  'allow-trusted': { type: 'boolean' },
+  yes: { type: 'boolean' },
+  'audit-log': { type: 'string' },
+  'max-ms': { type: 'string' },
+  json: { type: 'boolean' },
+  'allow-empty': { type: 'boolean' },
+  help: { type: 'boolean', short: 'h' },
+} as const;
+
+export const USAGE = `retro32 — build, check and test a retro32 game from a terminal
+
+  retro32 describe [command]             list the commands, or describe one in full (JSON)
+  retro32 call <command> [json|-]        run one command on the project in --folder (default: the current folder)
+  retro32 check [folder]                 open the project, validate it and compile its scripts
+  retro32 test [folder]                  run the project's tests and replays; exit 1 if any fails
+  retro32 serve [folder]                 JSON-RPC 2.0 over standard input and output, one JSON message per line
+
+options
+  --scopes read,edit,run     what the session may do (default: all three)
+  --runner sandbox|trusted   where games run: "sandbox" (default) is headless Chrome with the network blocked;
+                             "trusted" runs the scripts in this process with no protection (needs --allow-trusted)
+  --allow-trusted            allow the trusted runner (only for projects you wrote or trust)
+  --yes                      approve every request for approval without asking (for your own CI; it removes the person from the loop)
+  --audit-log <file>         append a record of every call (method, scope, result, hashes of the parameters) to this file
+  --max-ms <n>               time budget of test runs in milliseconds (default 600000)
+  --json                     machine-readable output
+  --allow-empty              test: a project without tests or replays is not an error
+
+exit codes: 0 passed, 1 failed, 2 could not run
+`;
+
+class UsageError extends Error {}
+
+function folderOf(io: CliIo, given: string | undefined): string {
+  const dir = resolve(io.cwd, given ?? '.');
+  let ok = false;
+  try {
+    ok = statSync(dir).isDirectory();
+  } catch {
+    // reported below
+  }
+  if (!ok) throw new UsageError(`"${given ?? '.'}" is not a folder`);
+  return dir;
+}
+
+function scopesOf(text: string | undefined): Scope[] {
+  const names = (text ?? 'read,edit,run')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  for (const n of names) if (!(SCOPES as readonly string[]).includes(n)) throw new UsageError(`"${n}" is not a scope; the scopes are ${SCOPES.join(', ')}`);
+  if (names.length === 0) throw new UsageError('--scopes needs at least one scope');
+  return names as Scope[];
+}
+
+interface Running {
+  host: Host;
+  session: Session;
+  approver: Approver | undefined;
+  call(method: string, params?: unknown): Promise<JsonObject>;
+  close(): Promise<void>;
+}
+
+interface StartOptions {
+  scopes?: string;
+  allowTrusted?: boolean;
+  yes?: boolean;
+  auditLog?: string;
+  /** Standard input carries the protocol: ask for approvals on the terminal of the process instead. */
+  terminalInput?: boolean;
+}
+
+/** The host a command runs on: this folder, these scopes, and a person (or `--yes`) to approve. */
+function start(io: CliIo, folder: string | undefined, o: StartOptions): Running {
+  const scopes = scopesOf(o.scopes);
+  let approver: Approver | undefined;
+  if (o.yes) approver = approveAll();
+  else {
+    const input = o.terminalInput ? io.terminal() : io.stdinIsTerminal ? io.stdin : undefined;
+    if (input) approver = terminalApprover(input, (t) => io.stderr(t));
+  }
+  let ref: Host | undefined;
+  const host = createHost({
+    ...(folder ? { folder } : {}),
+    allowTrusted: o.allowTrusted ?? false,
+    ...(o.auditLog
+      ? {
+          audit: (record: AuditRecord) => {
+            try {
+              appendFileSync(o.auditLog as string, `${JSON.stringify(record)}\n`);
+            } catch (e) {
+              io.stderr(`retro32: the audit log could not be written: ${e instanceof Error ? e.message : String(e)}\n`);
+            }
+          },
+        }
+      : {}),
+    onConfirmation: (p) => {
+      if (!approver) {
+        io.stderr(`retro32: "${p.method}" needs a person's approval (${p.summary}) and there is no terminal to ask on; it will not be approved\n`);
+        return;
+      }
+      void approver.ask(p).then((yes) => ref?.confirmations.decide(p.id, yes));
+    },
+  });
+  ref = host;
+  const session = makeSession('cli', scopes, { label: 'command line', allowTrusted: o.allowTrusted ?? false });
+  return {
+    host,
+    session,
+    approver,
+    call: (method, params = {}) => host.dispatcher.execute(method, params, session),
+    close: async () => {
+      approver?.close();
+      await host.close();
+    },
+  };
+}
+
+const ms = (n: number): string => (n >= 1000 ? `${(n / 1000).toFixed(1)} s` : `${Math.round(n)} ms`);
+
+function describeList(result: JsonObject): string {
+  const commands = result.commands as { name: string; scope: string; mutates: boolean; summary: string }[];
+  const lines = [`retro32 commands (${String(result.protocol)}), ${commands.length} in all`, ''];
+  let group = '';
+  for (const c of commands) {
+    const g = c.name.split('.')[0] ?? '';
+    if (g !== group) {
+      group = g;
+      lines.push(group);
+    }
+    lines.push(`  ${c.name.padEnd(22)} ${c.scope.padEnd(5)} ${c.mutates ? 'changes ' : '        '}${c.summary}`);
+  }
+  lines.push('', 'retro32 describe <command> shows one in full.');
+  return `${lines.join('\n')}\n`;
+}
+
+async function cmdDescribe(io: CliIo, method: string | undefined, json: boolean): Promise<number> {
+  const run = start(io, undefined, {});
+  try {
+    const r = await run.call('api.describe', method ? { method } : {});
+    io.stdout(method || json ? `${JSON.stringify(method ? r.command : r, null, 2)}\n` : describeList(r));
+    return 0;
+  } finally {
+    await run.close();
+  }
+}
+
+async function readParams(io: CliIo, text: string | undefined): Promise<unknown> {
+  if (text === undefined) return {};
+  let raw = text;
+  if (text === '-') {
+    raw = '';
+    for await (const chunk of io.stdin) raw += String(chunk);
+  }
+  try {
+    return JSON.parse(raw);
+  } catch (e) {
+    throw new UsageError(`the parameters are not valid JSON: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
+function printError(io: CliIo, e: unknown): void {
+  if (e instanceof CommandError) {
+    io.stderr(`${e.code}: ${e.message}\n`);
+    if (e.data && e.code === 'VALIDATION_FAILED') io.stderr(`${JSON.stringify(e.data)}\n`);
+  } else io.stderr(`${e instanceof Error ? e.message : String(e)}\n`);
+}
+
+async function cmdCall(io: CliIo, method: string, paramsText: string | undefined, folder: string | undefined, o: StartOptions): Promise<number> {
+  const params = await readParams(io, paramsText);
+  const run = start(io, folderOf(io, folder), o);
+  try {
+    const r = await run.call('project.open').then(
+      (x) => x,
+      (e: unknown) => {
+        if (e instanceof CommandError && e.code === 'NOT_FOUND') return undefined; // a folder without a project yet
+        throw e;
+      },
+    );
+    void r;
+    io.stdout(`${JSON.stringify(await run.call(method, params), null, 2)}\n`);
+    return 0;
+  } catch (e) {
+    printError(io, e);
+    return e instanceof CommandError &&
+      ['PERMISSION_DENIED', 'CONFIRMATION_REQUIRED', 'NOT_FOUND', 'VALIDATION_FAILED', 'INVALID_STATE', 'INVALID_PARAMS'].includes(e.code)
+      ? 1
+      : 2;
+  } finally {
+    await run.close();
+  }
+}
+
+async function cmdCheck(io: CliIo, folder: string | undefined, json: boolean, o: StartOptions): Promise<number> {
+  const run = start(io, folderOf(io, folder), o);
+  try {
+    const opened = await run.call('project.open');
+    const scripts = await run.call('script.validate');
+    const issues = (opened.issues as string[]) ?? [];
+    const diagnostics = (scripts.diagnostics as { file: string; line: number; column: number; code: string; message: string }[]) ?? [];
+    const ok = issues.length === 0 && diagnostics.length === 0;
+    if (json) io.stdout(`${JSON.stringify({ ok, project: opened.id, issues, diagnostics }, null, 2)}\n`);
+    else {
+      io.stdout(
+        `project ${String(opened.id)} "${String(opened.name)}": ${String(opened.scenes)} scene(s), ${String(opened.files)} file(s), ${String(scripts.checked)} script(s) checked\n`,
+      );
+      for (const i of issues) io.stdout(`  problem: ${i}\n`);
+      for (const d of diagnostics) io.stdout(`  ${d.file}${d.line > 0 ? `:${d.line}:${d.column}` : ''} ${d.code}: ${d.message}\n`);
+      io.stdout(ok ? 'ok\n' : 'not ok\n');
+    }
+    return ok ? 0 : 1;
+  } catch (e) {
+    printError(io, e);
+    return e instanceof CommandError && e.code === 'NOT_FOUND' ? 2 : 2;
+  } finally {
+    await run.close();
+  }
+}
+
+interface TestRow {
+  kind: 'test' | 'replay';
+  name: string;
+  passed: boolean;
+  detail: string;
+  ms?: number;
+}
+
+async function cmdTest(
+  io: CliIo,
+  folder: string | undefined,
+  o: StartOptions & { runner?: string; json: boolean; maxMs?: string; allowEmpty: boolean },
+): Promise<number> {
+  const runner = o.runner ?? 'sandbox';
+  if (runner !== 'sandbox' && runner !== 'trusted') throw new UsageError('--runner is "sandbox" or "trusted"');
+  if (runner === 'trusted' && !o.allowTrusted)
+    throw new UsageError('--runner trusted runs the scripts of the project in this process with no protection: add --allow-trusted if you trust them');
+  const maxMs = o.maxMs === undefined ? 600_000 : Number(o.maxMs);
+  if (!Number.isInteger(maxMs) || maxMs < 100 || maxMs > 600_000) throw new UsageError('--max-ms is a whole number from 100 to 600000');
+  const dir = folderOf(io, folder);
+  const run = start(io, dir, o);
+  const started = performance.now();
+  try {
+    const opened = await run.call('project.open');
+    if (opened.valid !== true) {
+      io.stderr(`the project has problems:\n${(opened.issues as string[]).map((i) => `  ${i}`).join('\n')}\n`);
+      return 1;
+    }
+    const rows: TestRow[] = [];
+    const tests = await run.call('test.run', { runner, maxMs });
+    for (const t of tests.tests as {
+      name: string;
+      passed: boolean;
+      skipped?: boolean;
+      steps: number;
+      ticks: number;
+      ms: number;
+      failure?: { step: number; stepName?: string; tick: number; message: string; kind: string };
+    }[]) {
+      const f = t.failure;
+      rows.push({
+        kind: 'test',
+        name: t.name,
+        passed: t.passed,
+        ms: t.ms,
+        detail: t.passed
+          ? `${t.steps} step(s), ${t.ticks} ticks`
+          : t.skipped
+            ? 'not run: the time budget ran out'
+            : f
+              ? `${f.kind}${f.step > 0 ? ` in step ${f.step}${f.stepName ? ` "${f.stepName}"` : ''}` : ''} at tick ${f.tick}: ${f.message}`
+              : 'failed',
+      });
+    }
+    const replays = (await run.call('replay.list')).replays as { name: string; valid: boolean; problem?: string }[];
+    for (const rp of replays) {
+      if (!rp.valid) {
+        rows.push({ kind: 'replay', name: rp.name, passed: false, detail: rp.problem ?? 'not a valid replay' });
+        continue;
+      }
+      const t0 = performance.now();
+      const r = await run.call('replay.play', { name: rp.name, runner, maxMs });
+      const bad = (r.mismatches as { step: number; expected: string; actual?: string; reason?: string }[])[0];
+      rows.push({
+        kind: 'replay',
+        name: rp.name,
+        passed: r.passed === true,
+        ms: performance.now() - t0,
+        detail:
+          r.passed === true
+            ? `${String(r.tick)} steps, ${String(r.checked)} state hashes match`
+            : r.failure
+              ? `the game failed at step ${String(r.tick)}: ${String((r.failure as JsonObject).message)}`
+              : bad
+                ? `the game no longer reaches the recorded state: step ${bad.step} expected ${bad.expected}, ${bad.actual ? `got ${bad.actual}` : (bad.reason ?? '')}`
+                : `did not finish (${String(r.stoppedBecause)} at step ${String(r.tick)} of ${String(r.expectedSteps)})`,
+      });
+    }
+    const failed = rows.filter((r) => !r.passed).length;
+    const empty = rows.length === 0;
+    if (o.json) {
+      io.stdout(
+        `${JSON.stringify({ project: opened.id, runner, passed: failed === 0 && !(empty && !o.allowEmpty), results: rows, ms: Math.round(performance.now() - started) }, null, 2)}\n`,
+      );
+    } else {
+      io.stdout(`retro32 test: project "${String(opened.id)}", runner ${runner}\n`);
+      for (const r of rows) io.stdout(`  ${r.passed ? 'pass' : 'FAIL'}  ${r.kind} ${r.name}${r.ms !== undefined ? ` (${ms(r.ms)})` : ''}: ${r.detail}\n`);
+      if (empty) io.stdout('  there are no tests or replays (tests/*.test.json, replays/*.json)\n');
+      io.stdout(`${rows.length - failed} passed, ${failed} failed (${ms(performance.now() - started)})\n`);
+    }
+    if (empty && !o.allowEmpty) {
+      io.stderr('nothing to run: write tests with test.write or save a replay with replay.save (or pass --allow-empty)\n');
+      return 1;
+    }
+    return failed === 0 ? 0 : 1;
+  } catch (e) {
+    printError(io, e);
+    if (e instanceof CommandError && e.code === 'RUNNER_UNAVAILABLE')
+      io.stderr('the sandboxed runner needs Chrome or Chromium: set CHROME_PATH, or run with --runner trusted --allow-trusted if you trust the project\n');
+    return 2;
+  } finally {
+    await run.close();
+  }
+}
+
+/** JSON-RPC 2.0 over standard input and output, one message per line. */
+async function cmdServe(io: CliIo, folder: string | undefined, o: StartOptions): Promise<number> {
+  const run = start(io, folderOf(io, folder), { ...o, terminalInput: true });
+  io.stderr(
+    `retro32 serve: project folder ${folderOf(io, folder)}, scopes ${[...run.session.scopes].join(',')}${run.approver ? '' : ', no terminal for approvals (requests that need a person will not be approved)'}\n`,
+  );
+  const MAX_LINE = 4_000_000;
+  const reader = createInterface({ input: io.stdin, terminal: false, crlfDelay: Number.POSITIVE_INFINITY });
+  try {
+    for await (const line of reader) {
+      if (line.trim() === '') continue;
+      let response: unknown;
+      if (line.length > MAX_LINE)
+        response = {
+          jsonrpc: '2.0',
+          id: null,
+          error: { code: RPC_CODES.INVALID_REQUEST, message: `a message may be at most ${MAX_LINE} characters`, data: { code: 'LIMIT_EXCEEDED' } },
+        };
+      else {
+        let message: unknown;
+        try {
+          message = JSON.parse(line);
+        } catch {
+          response = { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'parse error: the line is not valid JSON', data: { code: 'PARSE_ERROR' } } };
+        }
+        if (response === undefined) response = await run.host.dispatcher.handle(message, run.session);
+      }
+      if (response !== undefined) io.stdout(`${JSON.stringify(response)}\n`);
+    }
+    return 0;
+  } finally {
+    await run.close();
+  }
+}
+
+export async function main(argv: readonly string[], io: CliIo): Promise<number> {
+  try {
+    const { values, positionals } = parseArgs({ args: [...argv], options: OPTIONS, allowPositionals: true, strict: true });
+    const [command, ...rest] = positionals;
+    if (values.help || command === undefined || command === 'help') {
+      io.stdout(USAGE);
+      return command === undefined && !values.help ? 2 : 0;
+    }
+    const o = {
+      ...(values.scopes !== undefined ? { scopes: values.scopes } : {}),
+      allowTrusted: values['allow-trusted'] ?? false,
+      yes: values.yes ?? false,
+      ...(values['audit-log'] !== undefined ? { auditLog: resolve(io.cwd, values['audit-log']) } : {}),
+    };
+    switch (command) {
+      case 'describe':
+        return await cmdDescribe(io, rest[0], values.json ?? false);
+      case 'call': {
+        if (rest[0] === undefined) throw new UsageError('call needs a command name: retro32 call <command> [json]');
+        return await cmdCall(io, rest[0], rest[1], values.folder, o);
+      }
+      case 'check':
+        return await cmdCheck(io, rest[0] ?? values.folder, values.json ?? false, o);
+      case 'test':
+        return await cmdTest(io, rest[0] ?? values.folder, {
+          ...o,
+          ...(values.runner !== undefined ? { runner: values.runner } : {}),
+          ...(values['max-ms'] !== undefined ? { maxMs: values['max-ms'] } : {}),
+          json: values.json ?? false,
+          allowEmpty: values['allow-empty'] ?? false,
+        });
+      case 'serve':
+        return await cmdServe(io, rest[0] ?? values.folder, o);
+      default:
+        throw new UsageError(`unknown command "${command}"\n\n${USAGE}`);
+    }
+  } catch (e) {
+    if (e instanceof UsageError || (e instanceof TypeError && 'code' in e && String((e as { code: unknown }).code).startsWith('ERR_PARSE_ARGS'))) {
+      io.stderr(`retro32: ${e instanceof Error ? e.message : String(e)}\n`);
+      return 2;
+    }
+    printError(io, e);
+    return 2;
+  }
+}

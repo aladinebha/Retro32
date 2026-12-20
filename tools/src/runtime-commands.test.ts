@@ -26,7 +26,11 @@ interface Rig extends Host {
 /** A host whose project folder is a copy of an example project. */
 function rig(t: { after(fn: () => void | Promise<void>): void }, o: { example?: string; allowTrusted?: boolean } = {}): Rig {
   const dir = mkdtempSync(join(tmpdir(), 'r32-rt-'));
-  if (o.example !== 'none') cpSync(`${root}examples/${o.example ?? 'coin-run'}`, dir, { recursive: true });
+  if (o.example !== 'none') {
+    // the example's own tests and replays are left behind: these tests write their own
+    const from = `${root}examples/${o.example ?? 'coin-run'}`;
+    cpSync(from, dir, { recursive: true, filter: (path) => !/^\/(tests|replays)(\/|$)/.test(path.slice(from.length)) });
+  }
   const prompts: string[] = [];
   const host = createHost({
     folder: dir,
