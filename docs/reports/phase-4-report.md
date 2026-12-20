@@ -39,6 +39,12 @@ is that the tools are sufficient and that every step works through the real
 processes. Trying it with an AI client is the first item under "Recommended next
 step".
 
+[A picture of the two games](phase-4/games.png) as they stand in `examples/`: each
+at tick 0 and after its saved winning replay, taken with `runtime.screenshot` through
+`retro32 serve` (headless Chrome, drawn in software). It shows that the games run and
+that the replays win them; it does not show that they are good games. The art is the
+built-in procedural art that Phase 3 already had.
+
 Every automated check passes in a fresh clone (`pnpm install --frozen-lockfile`,
 then `pnpm verify`, 5 min 38 s): 96 Rust tests, **421 TypeScript unit tests**
 (205 in Phase 3), 86 golden and browser checks, 81 adversarial checks, **60 runner
