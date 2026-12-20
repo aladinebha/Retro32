@@ -23,10 +23,12 @@
     "golden:update": "node tools/src/golden.ts --update",
     "serve": "node tools/src/serve.ts",
     "rust:check": "cd core && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test",
-    "verify": "pnpm rust:check && pnpm lint && pnpm typecheck && pnpm build:wasm && pnpm test && pnpm validate:projects && pnpm build && pnpm replay:wasm && pnpm size && pnpm golden",
+    "verify": "pnpm rust:check && pnpm lint && pnpm typecheck && pnpm build:wasm && pnpm test && pnpm validate:projects && pnpm build && pnpm replay:wasm && pnpm size && pnpm golden && pnpm adversarial",
     "bench": "node tools/src/bench.ts",
     "replay:wasm": "node tools/src/replay-wasm.ts",
-    "replay:record-scripted": "node tools/src/replay-wasm.ts --record-scripted"
+    "replay:record-scripted": "node tools/src/replay-wasm.ts --record-scripted",
+    "adversarial": "node tools/src/adversarial.ts",
+    "build:scripts": "node tools/src/build-demo.ts --scripts"
   },
   "devDependencies": {
     "@biomejs/biome": "~2.3.15",
