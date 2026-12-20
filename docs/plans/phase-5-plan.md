@@ -1,0 +1,144 @@
+# Phase 5 plan: visual editor
+
+**Status: in progress (started 2026-12-20).** The result will be in
+`../reports/phase-5-report.md` when the phase ends. The text below is the plan as it
+was written; the report lists what differs.
+
+Started because you asked me to start the next phase straight after finishing Phase 4
+(2026-12-20). Scope and exit criterion come from `docs/MASTER_PROMPT.md` sections 7.4,
+24 and 29.
+
+**Exit:** a human can create, edit, play and save a simple 2D and 3D game in the browser.
+
+I cannot be that human. What I can show is a **scripted person**: a program that uses
+the editor in real Chrome with mouse and touch events, at a desktop size and at a phone
+size, creates a 2D and a 3D game, edits them, plays them, saves, reloads the page and finds
+the games again. That is evidence about the editor's behaviour, not about whether a person
+finds it usable; the report keeps the two apart and says what a real person has to try.
+
+## Objective
+
+An installable, mobile-first editor (a PWA) that edits a project **only through the Phase 4
+command layer**, in the page, with the project stored in the browser (OPFS, IndexedDB as the
+fallback). Hierarchy and inspector, a 2D and a 3D viewport with tools and gizmos, an asset
+browser, a script editor, a console with play controls, undo and redo, and ZIP import and
+export.
+
+## What the code already gives me (found by reading it, not assumed)
+
+- `commands/` has no Node imports: a `Dispatcher` over a `Document`, with `Services`
+  (`store`, `builtins`, `scripts`, `runtime`, `projectSchema`, `scriptApi`) that the host
+  provides. The editor is a second host next to the command line.
+- `project.schema` lists every component field with its type and limits, so the inspector can
+  be generated from it instead of hand-written per component.
+- `GameCore.load(projectJson)` followed by `packet(1)` gives the frame of a project at tick 0 with
+  no stepping; the shell origin's CSP already allows WebAssembly. The renderer draws that packet.
+- The runtime page loads a game from `/game/<id>/…` on the runtime origin and its Worker imports
+  scripts from there only (CSP `script-src <runtime>/game/`). A project being edited is in the
+  editor's storage, not on that server. This is the one hard problem of the phase (ADR 0013).
+- Scripts are compiled by `tools/src/script-compiler.ts` with the TypeScript checker, an AST pass
+  that bans things, and esbuild. esbuild and Node's `typescript` loading from disk do not run in
+  a page (ADR 0014).
+- The core picks the camera that is the live entity with the lowest ID that has a camera
+  component, so an editor camera cannot be added to a copy of the project by giving it an ID.
+- `history.undo` takes a number of steps, but every command is its own history entry, so a drag
+  that sends thirty `component.set` calls would need thirty undos.
+
+## Decisions that shape the plan
+
+1. **Preact, no other UI library** (ADR 0012). 4 KB, JSX through esbuild which the repository
+   already uses, no compiler plugin. State is one small external store with a `useStore` hook;
+   no router, no state library. Svelte and Solid need a compiler in the build; neither is
+   needed here.
+2. **The editor calls commands, and only commands, to change anything.** It runs a
+   `Dispatcher` in the page with a browser store. It reads the committed project straight from
+   the `Document` for display (the viewport needs the whole scene on every change, and
+   paging `entity.list` for that would be slow and pointless), and it writes with commands.
+   The editor is one session, label `editor`, with the scopes `read`, `edit` and `run`.
+   Approvals the command layer asks for (deleting a scene, opening a project over unsaved
+   changes, a save that loses content) become a card that shows the command's own summary
+   text and has **Approve** and **Cancel**; the person's click is the approval. Autosave
+   never approves anything: when a save needs approval, the card stays until the person
+   answers. This is the Phase 4 rule kept, at the price of one extra click after deleting
+   something; if it turns out to be annoying that is a decision for you, not for me.
+3. **Two small additions to the command layer**, both useful to an agent too:
+   `entity.duplicate` (the backlog item; the editor needs it) and a `coalesce` parameter on
+   commands that change the project: "merge this change into the previous history entry if that
+   entry has the same key". A drag in a viewport or a slider then makes one undo step. The
+   command log and the revisions stay as they are: every call is still a revision.
+4. **Viewports draw with the real renderer from a copy of the project** that the editor loads
+   into its own core instance (no scripts, no stepping): what you see is what the game draws at
+   tick 0, with the game's pixel style. The copy has the game's cameras taken out and one editor
+   camera put in (a fresh entity ID above every existing one, and the only camera). Grid,
+   selection, colliders, the game camera's frame and the gizmos are drawn on a 2D canvas above
+   the picture. Picking is done in TypeScript from component data (sprite frame size, collider
+   shapes, mesh bounds), not by reading pixels.
+5. **Play runs the game in the Phase 3 isolated runtime page, unchanged in what it may do.** The
+   editor sends the project and the compiled scripts to the runtime page with a new, validated
+   message; the page stores them in the Cache of the runtime origin, and a small service worker
+   of that origin answers `/game/edit-…` from that cache (ADR 0013). The Worker's CSP does not
+   change, and a script still cannot reach the cache or the worker.
+6. **Scripts compile in a lazily loaded module Worker** that has the TypeScript compiler, the
+   same checks and bans as `tools/src/script-compiler.ts` (one shared module, the compiler passed in),
+   and a TypeScript-based replacement for the esbuild bundling step (ADR 0014). A test compiles
+   the four example projects both ways and plays their replays with both: the hashes must match.
+7. **Storage is OPFS first and IndexedDB second**, both behind the command layer's
+   `ProjectStore`, plus a project library (list, create, rename, delete, import, export). ZIP is
+   written and read by us (store and deflate through `CompressionStream`), with path, count,
+   size and ratio limits, tested with hostile archives.
+8. **CodeMirror 6 is loaded when the first script opens**, as its own file. Everything else is in
+   the first bundle, whose size is measured and reported.
+9. **Layout:** the viewport gets the screen; the hierarchy, inspector, assets, scripts and
+   console are bottom sheets on a narrow screen and side panels on a wide one; every control a
+   person touches is at least 44 CSS pixels tall on a narrow screen.
+
+## Slices
+
+Each slice is a commit (or a few), with its own checks in real Chrome where it has a screen,
+and `STATUS.md` kept true after each. The order puts a working editor first and widens it.
+
+| # | Slice | Done when (checked by) |
+|---|---|---|
+| E1 | `editor/` package, build into `demo/dist/editor/`, served at `/editor/`; PWA manifest, icons and service worker; app shell with the responsive layout; the editor's command host in the page; browser store (OPFS, IndexedDB fallback) and project library; New, Open, Save | unit tests of both stores; Chrome: the page loads with a clean console, the manifest is valid and the service worker takes control, a project is created, saved, and found again after a reload |
+| E2 | Hierarchy, inspector (generated from `project.schema`), scene list, create, delete, duplicate, rename, reparent, undo and redo, history list, autosave with the approval card | Chrome: every action goes through the command log (the log is read back and compared with what the test did); undo and redo restore the project byte for byte; a lossy save shows its card |
+| E3 | 2D viewport: pan, zoom, select, move, rotate, scale, snap, grid, collider and camera overlays, touch gestures | geometry unit tests (picking, snapping, handles); Chrome: select by click and tap, drag one entity, one undo step undoes the drag |
+| E4 | Play: runtime message and service worker, script compile in the Worker, Play, Pause, Step, Restart, speed, console with logs and errors | Chrome: Coin Run edited in the editor plays and is won with the keyboard; a script error shows file, line and column; the hostile-script suite still passes unchanged; a test that a script cannot read the cache |
+| E5 | Script editor: CodeMirror, TypeScript highlighting, diagnostics, new script, attach to an entity, API completions | Chrome: type a script, see the diagnostic, fix it, play it, hot reload while playing; initial bundle does not contain CodeMirror (measured) |
+| E6 | 3D viewport: orbit, pan, zoom, picking, translate, rotate and scale gizmos, light and camera helpers | math unit tests; Chrome: select and move a crate in Gem Garden; one undo step |
+| E7 | Asset browser: built-in sources with previews, add, rename, remove (with the use count), use an asset on an entity | Chrome: add a sprite sheet and a mesh and put them in the scene |
+| E8 | ZIP import and export, share nothing: the file goes to a download; hostile archives; installability checks; mobile layout polish | hostile-archive tests; Chrome at 390 by 844: every control reachable, targets at least 44 px, no horizontal scroll |
+| E9 | The scripted-person scenario: build a 2D and a 3D game from the templates, edit, play, save, reload, export and import, at both sizes; screenshots | `pnpm editor:check`, part of `pnpm verify` |
+| E10 | Independent review, report, STATUS, README, copy to your PC | as in Phases 3 and 4 |
+
+## Verification
+
+`pnpm editor:check` starts the two origins, launches Chrome and drives the editor, as
+`pnpm golden` and `pnpm runner:check` do for the other parts. It reports automated results only. Unit
+tests (`node --test`) cover the pure parts: stores, ZIP, geometry, inspector field mapping,
+selection and snapping, the layout rules that do not need a browser. `pnpm verify` gets the
+new steps, and the final run is again in a fresh clone.
+
+**Not verifiable here, and listed as not verified at the end:** a real touch screen, any
+browser but Chrome 158, OPFS and the PWA install flow on real devices, screen readers and
+keyboard-only use beyond what the tests press, offline use of the play mode (the runtime origin
+is a second origin), a real person's use of the editor.
+
+## Not in Phase 5
+
+Sprite and animation tools, tilemap tools and the character tools (Phase 6; the renderer has
+no tilemap pass yet), asset import from files (PNG, glTF; the asset pipeline), audio, the AI
+connection panel (the editor has no relay connection yet; it is listed in the backlog), export of
+a game as a static site (Phase 7), live inspection of a running game, a storyboard or
+dialogue view (story authoring tools, planned later).
+
+## Risks
+
+- **Play from the editor is the part most likely to go wrong.** It adds a service worker and a
+  message to the isolation boundary. Mitigation: the plan keeps the Worker's CSP as it is, the
+  adversarial suite runs unchanged, and new adversarial rows cover the cache and the worker.
+- **The TypeScript compiler is large** (several MB). It loads only when a script is edited or
+  a game with scripts is played. The size is reported, not hidden.
+- **Two script bundlers** (esbuild in Node, TypeScript in the page) can differ. The hash test
+  on four games is evidence for those games, not a proof for every script.
+- **Editor scope is large for one phase.** If a slice does not reach its check, it is cut from the
+  report's claims and listed, not described as done.
