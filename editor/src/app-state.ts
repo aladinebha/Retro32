@@ -1,0 +1,180 @@
+/**
+ * What the editor as a whole is doing: which projects the library holds, which one is open, and what is going on
+ * (opening, creating, a problem to show). Everything about a project's contents goes through the project's
+ * `EditorHost`; this file is only about choosing, creating, opening, closing and deleting projects.
+ */
+
+import type { ExampleBundle, Kind } from './examples.ts';
+import { projectIdFor } from './format.ts';
+import type { EditorHost, HostOptions } from './host.ts';
+import type { LibraryEntry } from './storage/backend.ts';
+import type { Library } from './storage/library.ts';
+import { Store } from './store.ts';
+
+export interface Session {
+  entry: LibraryEntry;
+  host: EditorHost;
+  /** Problems the project had when it was opened (it opens anyway; the first change has to fix them). */
+  issues: readonly string[];
+}
+
+export interface AppState {
+  /** The library is being read. */
+  loading: boolean;
+  projects: readonly LibraryEntry[];
+  current: Session | undefined;
+  /** A sentence about what is happening now ("Opening Coin Run…"), while it takes a moment. */
+  busy: string | undefined;
+  /** The last thing that went wrong, in a sentence. */
+  error: string | undefined;
+}
+
+export interface AppDeps {
+  library: Library;
+  /** Makes the command host for a library entry; `EditorHost`'s options except where the project lives. */
+  makeHost(entry: LibraryEntry): EditorHost;
+  now(): number;
+}
+
+const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+export class EditorApp {
+  readonly state = new Store<AppState>({ loading: true, projects: [], current: undefined, busy: undefined, error: undefined });
+  private readonly deps: AppDeps;
+  /** Operations run one at a time: opening a project while another is being created would leave two hosts behind. */
+  private queue: Promise<unknown> = Promise.resolve();
+
+  constructor(deps: AppDeps) {
+    this.deps = deps;
+  }
+
+  private patch(change: Partial<AppState>): void {
+    this.state.set({ ...this.state.get(), ...change });
+  }
+
+  private exclusive<T>(busy: string, work: () => Promise<T>): Promise<T | undefined> {
+    const run = this.queue.then(async () => {
+      this.patch({ busy, error: undefined });
+      try {
+        return await work();
+      } catch (e) {
+        this.patch({ error: message(e) });
+        return undefined;
+      } finally {
+        this.patch({ busy: undefined });
+      }
+    });
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
+
+  async refresh(): Promise<void> {
+    try {
+      this.patch({ projects: await this.deps.library.list(), loading: false });
+    } catch (e) {
+      this.patch({ loading: false, error: `The project list could not be read: ${message(e)}` });
+    }
+  }
+
+  clearError(): void {
+    this.patch({ error: undefined });
+  }
+
+  /** Makes a project from a template, saves it, and opens it. */
+  create(name: string, kind: Kind): Promise<boolean> {
+    const title = name.trim() || 'My game';
+    return this.exclusive(`Creating ${title}…`, async () => {
+      await this.closeCurrent();
+      const entry = await this.deps.library.allocate(title, kind, this.deps.now());
+      const host = this.deps.makeHost(entry);
+      try {
+        await host.call('project.create', { id: projectIdFor(title), name: title.slice(0, 128), kind });
+        // The first save writes the files (nothing is in the way, so nothing needs approving).
+        await host.save();
+      } catch (e) {
+        host.dispose();
+        await this.deps.library.remove(entry.id).catch(() => undefined);
+        throw e;
+      }
+      this.patch({ current: { entry, host, issues: [] } });
+      await this.refresh();
+      return true;
+    }).then((ok) => ok === true);
+  }
+
+  /** Copies a sample project into the library and opens the copy. */
+  createFromExample(bundle: ExampleBundle): Promise<boolean> {
+    return this.exclusive(`Copying ${bundle.name}…`, async () => {
+      await this.closeCurrent();
+      const entry = await this.deps.library.allocate(bundle.name, bundle.kind, this.deps.now());
+      try {
+        await this.deps.library.backend(entry.id).commit(bundle.files, []);
+        await this.openEntry(entry);
+      } catch (e) {
+        await this.deps.library.remove(entry.id).catch(() => undefined);
+        throw e;
+      }
+      await this.refresh();
+      return true;
+    }).then((ok) => ok === true);
+  }
+
+  /** Opens a project of the library. Returns false (and says why in `state.error`) if it could not. */
+  open(id: string): Promise<boolean> {
+    return this.exclusive('Opening…', async () => {
+      const entry = (await this.deps.library.list()).find((e) => e.id === id);
+      if (!entry) throw new Error('That project is not in this browser any more (it may have been deleted in another tab).');
+      if (this.state.get().current?.entry.id === id) return true;
+      await this.closeCurrent();
+      await this.openEntry(entry);
+      return true;
+    }).then((ok) => ok === true);
+  }
+
+  private async openEntry(entry: LibraryEntry): Promise<void> {
+    const host = this.deps.makeHost(entry);
+    try {
+      const opened = await host.call('project.open', {});
+      const issues = Array.isArray(opened.issues) ? opened.issues.filter((i): i is string => typeof i === 'string') : [];
+      this.patch({ current: { entry, host, issues } });
+    } catch (e) {
+      host.dispose();
+      throw e;
+    }
+  }
+
+  /** Saves and closes the open project. Returns false (the project stays open, and `state.error` says why) if it could not be saved. */
+  close(): Promise<boolean> {
+    return this.exclusive('Saving…', async () => {
+      await this.closeCurrent();
+      await this.refresh();
+      return true;
+    }).then((ok) => ok === true);
+  }
+
+  /** Saves what changed, then lets the host go. A save that fails (or that the person does not approve) keeps the project open. */
+  private async closeCurrent(): Promise<void> {
+    const current = this.state.get().current;
+    if (!current) return;
+    await current.host.save();
+    current.host.dispose();
+    this.patch({ current: undefined });
+  }
+
+  /** Deletes a project and its files. The caller asks the person first. */
+  remove(id: string): Promise<boolean> {
+    return this.exclusive('Deleting…', async () => {
+      if (this.state.get().current?.entry.id === id) {
+        const current = this.state.get().current;
+        current?.host.dispose();
+        this.patch({ current: undefined });
+      }
+      await this.deps.library.remove(id);
+      await this.refresh();
+      return true;
+    }).then((ok) => ok === true);
+  }
+}
+
+/** The options the browser's page gives every host (the library adds where the project lives). */
+export type PageHostOptions = Omit<HostOptions, 'store'>;

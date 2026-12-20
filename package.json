@@ -11,7 +11,8 @@
   "scripts": {
     "build:wasm": "node tools/src/build-wasm.ts",
     "build:demo": "node tools/src/build-demo.ts",
-    "build": "pnpm build:wasm && pnpm build:demo",
+    "build:editor": "node tools/src/build-editor.ts",
+    "build": "pnpm build:wasm && pnpm build:demo && pnpm build:editor",
     "lint": "biome check .",
     "format": "biome format --write .",
     "typecheck": "tsc -p tsconfig.json",
@@ -31,6 +32,7 @@
     "runner:check": "node tools/src/headless/runner-check.ts",
     "examples:test": "node tools/src/retro32.ts test examples/coin-run && node tools/src/retro32.ts test examples/gem-garden && node tools/src/retro32.ts test examples/star-catcher && node tools/src/retro32.ts test examples/crystal-rush",
     "exit-scenario": "node tools/src/exit-scenario.ts",
+    "editor:check": "node tools/src/editor-check.ts",
     "gen:commands": "node tools/src/gen-commands.ts",
     "retro32": "node tools/src/retro32.ts",
     "build:scripts": "node tools/src/build-demo.ts --scripts"

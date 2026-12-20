@@ -15,5 +15,6 @@ const site = await serveSite({
   shellPort: Number(process.env.PORT ?? 8032),
   runtimePort: Number(process.env.RUNTIME_PORT ?? 8033),
 });
+console.log(`editor:  ${site.shellOrigin}/editor/`);
 console.log(`shell:   ${site.shellOrigin}/play.html   (renderer demo: ${site.shellOrigin}/)`);
 console.log(`runtime: ${site.runtimeOrigin}/   (the game runs here, in a sandboxed iframe of the shell)`);
