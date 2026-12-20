@@ -1,0 +1,1727 @@
+
+> retro32@0.1.0 verify /root/retro32
+> pnpm rust:check && pnpm lint && pnpm typecheck && pnpm build:wasm && pnpm test && pnpm validate:projects && pnpm build && pnpm replay:wasm && pnpm size && pnpm golden && pnpm adversarial
+
+
+> retro32@0.1.0 rust:check /root/retro32
+> cd core && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s
+     Running unittests src/lib.rs (target/debug/deps/retro32_engine-84af115b8f0f4523)
+
+running 37 tests
+test anim::tests::tracks_interpolate_and_hold ... ok
+test anim::tests::clocks_loop_or_finish ... ok
+test anim::tests::keyframe_events_fire_when_the_playhead_passes ... ok
+test anim::tests::sprite_events_fire_on_entering_their_frame ... ok
+test camera::tests::views_stay_inside_bounds ... ok
+test ecs::tests::get_insert_remove ... ok
+test hash::tests::matches_fnv1a_vectors ... ok
+test hash::tests::nan_is_canonical ... ok
+test input::tests::latch_derives_edges_and_clamps_axes ... ok
+test json::tests::limits_nesting ... ok
+test ecs::tests::retain_keeps_order ... ok
+test ecs::tests::stays_sorted_whatever_the_insert_order ... ok
+test json::tests::rejects_invalid_json ... ok
+test json::tests::parses_values_in_order ... ok
+test math::tests::angles_interpolate_the_short_way_round ... ok
+test math::tests::angles_wrap ... ok
+test math::tests::look_at_survives_looking_along_up ... ok
+test json::tests::duplicate_keys_point_at_the_first_repeat_in_file_order ... ok
+test math::tests::projection_and_view ... ok
+test math::tests::quaternions_rotate ... ok
+test math::tests::floor_and_round_match_std ... ok
+test math::tests::sqrt_matches_hardware ... ok
+test physics::tests::shapes_overlap_strictly ... ok
+test math::tests::trig_is_accurate ... ok
+test rng::tests::floats_and_bounds_stay_in_range ... ok
+test rng::tests::matches_reference_vectors ... ok
+test physics::tests::sweep_stops_at_the_pair_limit ... ok
+test script::tests::property_table_is_consistent ... ok
+test script::tests::math_matches_the_engine_and_draws_from_the_world_generator ... ok
+test script::tests::reads_and_writes_follow_the_table ... ok
+test script::tests::requests_are_validated ... ok
+test script::tests::finds_reads_and_changes_the_world ... ok
+test vars::tests::empty_store_leaves_the_hash_alone ... ok
+test vars::tests::stores_sorted_and_enforces_limits ... ok
+test sort::tests::sorts_like_the_standard_library ... ok
+test script::tests::steps_in_two_halves_like_one_step ... ok
+test physics::tests::sweep_finds_exactly_the_brute_force_pairs ... ok
+
+test result: ok. 37 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running tests/hostile.rs (target/debug/deps/hostile-d403e6dee88241c1)
+
+running 5 tests
+test deep_parent_chains_load_and_cycles_are_found ... ok
+test objects_with_many_keys_are_checked_for_duplicates_quickly ... ok
+test removing_and_teleporting_large_hierarchies_is_linear ... ok
+test trigger_pairs_are_capped_and_counted ... ok
+test long_tag_and_key_lists_are_checked_for_duplicates_quickly ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.44s
+
+     Running tests/parity.rs (target/debug/deps/parity-975015474a14424d)
+
+running 3 tests
+test loader_reports_json_syntax_errors_with_offsets ... ok
+test fixtures_are_rejected_for_their_own_defect ... ok
+test examples_load ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/scripting.rs (target/debug/deps/scripting-78f2185ced4217cf)
+
+running 5 tests
+test script_components_prefabs_and_their_tags_load ... ok
+test instantiating_a_prefab_builds_a_fresh_entity ... ok
+test scripts_do_not_change_the_world_hash_but_variables_do ... ok
+test variables_survive_scene_loads_and_scene_requests_apply_at_the_end_of_the_step ... ok
+test spawning_is_capped_per_step_and_in_total ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.35s
+
+     Running tests/world.rs (target/debug/deps/world-f4ea4930c1d272c9)
+
+running 16 tests
+test camera_follows_within_bounds ... ok
+test children_follow_parent_rotation_and_scale ... ok
+test animation_events_arrive_in_the_documented_order ... ok
+test controller_3d_lands_walks_turns_and_jumps ... ok
+test coyote_time_allows_a_late_jump ... ok
+test packets_interpolate_between_steps ... ok
+test raycasts_find_the_nearest_solid ... ok
+test rotations_interpolate_across_the_half_turn_seam ... ok
+test scenes_switch_and_reload_cleanly ... ok
+test shared_event_names_and_tags_have_one_handle ... ok
+test spawned_ids_are_fresh_and_despawn_takes_children ... ok
+test platformer_lands_stops_at_walls_and_jumps ... ok
+test teleports_are_not_interpolated_for_children_or_the_camera ... ok
+test sprite_clips_and_keyframes_advance_with_the_clock ... ok
+test triggers_report_enter_and_exit_in_order ... ok
+test example_packets_build_for_every_kind ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/lib.rs (target/debug/deps/retro32_ffi-c3fd99dcde4db929)
+
+running 14 tests
+test demo::tests::rejects_bad_grids ... ok
+test demo::tests::grid_lookup ... ok
+test demo::tests::grid_math_cannot_overflow ... ok
+test demo::tests::style_is_sanitized ... ok
+test demo::tests::style_reaches_the_packet ... ok
+test demo::tests::unknown_mode_fails_cleanly ... ok
+test math::tests::identity_mul ... ok
+test math::tests::look_at_moves_eye_to_origin ... ok
+test math::tests::perspective_depth_range ... ok
+test tests::no_game_means_no_script_access ... ok
+test tests::load_errors_are_reported ... ok
+test demo::tests::frames_are_deterministic ... ok
+test tests::script_exports_reach_the_engine ... ok
+test tests::game_exports_match_the_engine ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running unittests src/lib.rs (target/debug/deps/retro32_frame_packet-b1946239473117eb)
+
+running 4 tests
+test tests::writer_reuse_is_clean ... ok
+test tests::layout_sizes_and_alignment ... ok
+test tests::writer_rejects_what_the_reader_rejects ... ok
+test tests::shared_test_vectors_match ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/retro32_samples-57da546b786de154)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/replays.rs (target/debug/deps/replays-bfd7031cc757a622)
+
+running 4 tests
+test replays_recorded_with_other_settings_are_refused - should panic ... ok
+test seed_changes_the_hash ... ok
+test replays_reach_their_outcomes_and_hashes ... ok
+test replays_are_deterministic_and_sensitive ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.51s
+
+   Doc-tests retro32_engine
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests retro32_ffi
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests retro32_frame_packet
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests retro32_samples
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+> retro32@0.1.0 lint /root/retro32
+> biome check .
+
+Checked 143 files in 165ms. No fixes applied.
+
+> retro32@0.1.0 typecheck /root/retro32
+> tsc -p tsconfig.json
+
+
+> retro32@0.1.0 build:wasm /root/retro32
+> node tools/src/build-wasm.ts
+
+   Compiling retro32-ffi v0.1.0 (/root/retro32/core/crates/ffi)
+    Finished `release` profile [optimized] target(s) in 0.76s
+wasm: /root/retro32/dist/wasm/retro32_ffi.wasm (302246 bytes, 32 exports, 0 imports, memory 17 pages growing to at most 2048)
+   Compiling retro32-ffi v0.1.0 (/root/retro32/core/crates/ffi)
+    Finished `release` profile [optimized] target(s) in 0.35s
+wasm: /root/retro32/dist/wasm/retro32_ffi_reference.wasm (308575 bytes, 32 exports, 0 imports, memory 17 pages growing to at most 2048)
+
+> retro32@0.1.0 test /root/retro32
+> node --test "protocol/src/**/*.test.ts" "renderer/src/**/*.test.ts" "runtime/src/**/*.test.ts" "scripting/src/**/*.test.ts" "tools/src/**/*.test.ts"
+
+TAP version 13
+# Subtest: TypeScript encoder reproduces the Rust vectors byte for byte
+ok 1 - TypeScript encoder reproduces the Rust vectors byte for byte
+  ---
+  duration_ms: 2.258619
+  type: 'test'
+  ...
+# Subtest: empty vector
+ok 2 - empty vector
+  ---
+  duration_ms: 0.313611
+  type: 'test'
+  ...
+# Subtest: sprites-2d vector decodes to the Rust inputs
+ok 3 - sprites-2d vector decodes to the Rust inputs
+  ---
+  duration_ms: 0.508099
+  type: 'test'
+  ...
+# Subtest: scene-3d vector decodes to the Rust inputs
+ok 4 - scene-3d vector decodes to the Rust inputs
+  ---
+  duration_ms: 0.608175
+  type: 'test'
+  ...
+# Subtest: hybrid vector keeps pass order
+ok 5 - hybrid vector keeps pass order
+  ---
+  duration_ms: 0.344403
+  type: 'test'
+  ...
+# Subtest: newer minor versions are accepted
+ok 6 - newer minor versions are accepted
+  ---
+  duration_ms: 0.236798
+  type: 'test'
+  ...
+# Subtest: resource references and atlas bounds are checked when resolvers are given
+ok 7 - resource references and atlas bounds are checked when resolvers are given
+  ---
+  duration_ms: 0.952996
+  type: 'test'
+  ...
+# Subtest: budgets reject oversized packets before any work
+ok 8 - budgets reject oversized packets before any work
+  ---
+  duration_ms: 0.572725
+  type: 'test'
+  ...
+# Subtest: rejects: bad magic
+ok 9 - rejects: bad magic
+  ---
+  duration_ms: 0.24867
+  type: 'test'
+  ...
+# Subtest: rejects: unsupported major
+ok 10 - rejects: unsupported major
+  ---
+  duration_ms: 0.246682
+  type: 'test'
+  ...
+# Subtest: rejects: packet flags
+ok 11 - rejects: packet flags
+  ---
+  duration_ms: 0.241868
+  type: 'test'
+  ...
+# Subtest: rejects: total_length mismatch
+ok 12 - rejects: total_length mismatch
+  ---
+  duration_ms: 0.079
+  type: 'test'
+  ...
+# Subtest: rejects: header_size
+ok 13 - rejects: header_size
+  ---
+  duration_ms: 0.055352
+  type: 'test'
+  ...
+# Subtest: rejects: pass_desc_size
+ok 14 - rejects: pass_desc_size
+  ---
+  duration_ms: 0.045873
+  type: 'test'
+  ...
+# Subtest: rejects: pass_count above the format limit
+ok 15 - rejects: pass_count above the format limit
+  ---
+  duration_ms: 0.044114
+  type: 'test'
+  ...
+# Subtest: rejects: pass table beyond the packet
+ok 16 - rejects: pass table beyond the packet
+  ---
+  duration_ms: 0.182583
+  type: 'test'
+  ...
+# Subtest: rejects: unknown pass kind
+ok 17 - rejects: unknown pass kind
+  ---
+  duration_ms: 0.082246
+  type: 'test'
+  ...
+# Subtest: rejects: unknown pass flags
+ok 18 - rejects: unknown pass flags
+  ---
+  duration_ms: 0.059595
+  type: 'test'
+  ...
+# Subtest: rejects: non-zero target
+ok 19 - rejects: non-zero target
+  ---
+  duration_ms: 0.04551
+  type: 'test'
+  ...
+# Subtest: rejects: non-zero viewport
+ok 20 - rejects: non-zero viewport
+  ---
+  duration_ms: 0.045046
+  type: 'test'
+  ...
+# Subtest: rejects: non-zero pass reserved
+ok 21 - rejects: non-zero pass reserved
+  ---
+  duration_ms: 0.042437
+  type: 'test'
+  ...
+# Subtest: rejects: misaligned payload offset
+ok 22 - rejects: misaligned payload offset
+  ---
+  duration_ms: 0.047231
+  type: 'test'
+  ...
+# Subtest: rejects: payload offset into the table
+ok 23 - rejects: payload offset into the table
+  ---
+  duration_ms: 0.043144
+  type: 'test'
+  ...
+# Subtest: rejects: payload offset far past the end
+ok 24 - rejects: payload offset far past the end
+  ---
+  duration_ms: 0.077197
+  type: 'test'
+  ...
+# Subtest: rejects: payload length overflowing offset + length
+ok 25 - rejects: payload length overflowing offset + length
+  ---
+  duration_ms: 0.051198
+  type: 'test'
+  ...
+# Subtest: rejects: gap between payloads
+ok 26 - rejects: gap between payloads
+  ---
+  duration_ms: 0.069554
+  type: 'test'
+  ...
+# Subtest: rejects: overlapping payloads
+ok 27 - rejects: overlapping payloads
+  ---
+  duration_ms: 0.051531
+  type: 'test'
+  ...
+# Subtest: rejects: trailing bytes
+ok 28 - rejects: trailing bytes
+  ---
+  duration_ms: 0.077992
+  type: 'test'
+  ...
+# Subtest: rejects: sprites payload too short
+ok 29 - rejects: sprites payload too short
+  ---
+  duration_ms: 0.067088
+  type: 'test'
+  ...
+# Subtest: rejects: zero virtual width
+ok 30 - rejects: zero virtual width
+  ---
+  duration_ms: 0.077258
+  type: 'test'
+  ...
+# Subtest: rejects: half-zero display aspect
+ok 31 - rejects: half-zero display aspect
+  ---
+  duration_ms: 0.104085
+  type: 'test'
+  ...
+# Subtest: rejects: NaN camera
+ok 32 - rejects: NaN camera
+  ---
+  duration_ms: 0.06667
+  type: 'test'
+  ...
+# Subtest: rejects: zero zoom
+ok 33 - rejects: zero zoom
+  ---
+  duration_ms: 0.056966
+  type: 'test'
+  ...
+# Subtest: rejects: unknown sprites flags
+ok 34 - rejects: unknown sprites flags
+  ---
+  duration_ms: 0.053137
+  type: 'test'
+  ...
+# Subtest: rejects: sprite_count mismatch
+ok 35 - rejects: sprite_count mismatch
+  ---
+  duration_ms: 0.10434
+  type: 'test'
+  ...
+# Subtest: rejects: NaN sprite position
+ok 36 - rejects: NaN sprite position
+  ---
+  duration_ms: 0.07137
+  type: 'test'
+  ...
+# Subtest: rejects: infinite sprite pivot
+ok 37 - rejects: infinite sprite pivot
+  ---
+  duration_ms: 0.061593
+  type: 'test'
+  ...
+# Subtest: rejects: unknown sprite flags
+ok 38 - rejects: unknown sprite flags
+  ---
+  duration_ms: 0.059622
+  type: 'test'
+  ...
+# Subtest: rejects: unknown blend mode
+ok 39 - rejects: unknown blend mode
+  ---
+  duration_ms: 0.054773
+  type: 'test'
+  ...
+# Subtest: rejects: reserved effect id
+ok 40 - rejects: reserved effect id
+  ---
+  duration_ms: 0.080852
+  type: 'test'
+  ...
+# Subtest: rejects: sprite reserved field
+ok 41 - rejects: sprite reserved field
+  ---
+  duration_ms: 0.116171
+  type: 'test'
+  ...
+# Subtest: rejects: NaN view matrix
+ok 42 - rejects: NaN view matrix
+  ---
+  duration_ms: 0.060377
+  type: 'test'
+  ...
+# Subtest: rejects: zero internal height
+ok 43 - rejects: zero internal height
+  ---
+  duration_ms: 0.056859
+  type: 'test'
+  ...
+# Subtest: rejects: scene display aspect
+ok 44 - rejects: scene display aspect
+  ---
+  duration_ms: 0.053026
+  type: 'test'
+  ...
+# Subtest: rejects: NaN fog
+ok 45 - rejects: NaN fog
+  ---
+  duration_ms: 0.075724
+  type: 'test'
+  ...
+# Subtest: rejects: negative snap
+ok 46 - rejects: negative snap
+  ---
+  duration_ms: 0.061015
+  type: 'test'
+  ...
+# Subtest: rejects: affine above 1
+ok 47 - rejects: affine above 1
+  ---
+  duration_ms: 0.060633
+  type: 'test'
+  ...
+# Subtest: rejects: colour bits above 8
+ok 48 - rejects: colour bits above 8
+  ---
+  duration_ms: 0.060123
+  type: 'test'
+  ...
+# Subtest: rejects: unknown dither mode
+ok 49 - rejects: unknown dither mode
+  ---
+  duration_ms: 0.070851
+  type: 'test'
+  ...
+# Subtest: rejects: scene reserved field
+ok 50 - rejects: scene reserved field
+  ---
+  duration_ms: 0.077525
+  type: 'test'
+  ...
+# Subtest: rejects: unknown scene flags
+ok 51 - rejects: unknown scene flags
+  ---
+  duration_ms: 0.081708
+  type: 'test'
+  ...
+# Subtest: rejects: draw_count mismatch
+ok 52 - rejects: draw_count mismatch
+  ---
+  duration_ms: 0.066757
+  type: 'test'
+  ...
+# Subtest: rejects: mesh id 0
+ok 53 - rejects: mesh id 0
+  ---
+  duration_ms: 0.144359
+  type: 'test'
+  ...
+# Subtest: rejects: NaN model matrix
+ok 54 - rejects: NaN model matrix
+  ---
+  duration_ms: 0.114452
+  type: 'test'
+  ...
+# Subtest: rejects: unknown draw flags
+ok 55 - rejects: unknown draw flags
+  ---
+  duration_ms: 0.088074
+  type: 'test'
+  ...
+# Subtest: rejects buffers that are short, unaligned or not a multiple of 4
+ok 56 - rejects buffers that are short, unaligned or not a multiple of 4
+  ---
+  duration_ms: 0.168904
+  type: 'test'
+  ...
+# Subtest: truncation with a patched total_length reaches the deeper checks
+ok 57 - truncation with a patched total_length reaches the deeper checks
+  ---
+  duration_ms: 2.32236
+  type: 'test'
+  ...
+# Subtest: random corruption never throws
+ok 58 - random corruption never throws
+  ---
+  duration_ms: 64.380028
+  type: 'test'
+  ...
+# Subtest: dumper prints a readable summary
+ok 59 - dumper prints a readable summary
+  ---
+  duration_ms: 0.793366
+  type: 'test'
+  ...
+# Subtest: presentLayout: 320x224 at 4:3 uses integer vertical scaling
+ok 60 - presentLayout: 320x224 at 4:3 uses integer vertical scaling
+  ---
+  duration_ms: 0.899112
+  type: 'test'
+  ...
+# Subtest: presentLayout: square pixels and pillarboxing
+ok 61 - presentLayout: square pixels and pillarboxing
+  ---
+  duration_ms: 0.582103
+  type: 'test'
+  ...
+# Subtest: presentLayout: fractional fallback when the output is smaller than one frame
+ok 62 - presentLayout: fractional fallback when the output is smaller than one frame
+  ---
+  duration_ms: 0.143253
+  type: 'test'
+  ...
+# Subtest: ResourceTable never reuses IDs within a session
+ok 63 - ResourceTable never reuses IDs within a session
+  ---
+  duration_ms: 0.582871
+  type: 'test'
+  ...
+# Subtest: ResourceTable.prepare does not register until commit
+ok 64 - ResourceTable.prepare does not register until commit
+  ---
+  duration_ms: 0.199384
+  type: 'test'
+  ...
+# Subtest: atlas grids: frame lookup and validation
+ok 65 - atlas grids: frame lookup and validation
+  ---
+  duration_ms: 0.198091
+  type: 'test'
+  ...
+# Subtest: meshes validate and primitives are well formed
+ok 66 - meshes validate and primitives are well formed
+  ---
+  duration_ms: 0.745416
+  type: 'test'
+  ...
+# Subtest: sprite batcher: sorts by layer, then order, then packet index
+ok 67 - sprite batcher: sorts by layer, then order, then packet index
+  ---
+  duration_ms: 1.338315
+  type: 'test'
+  ...
+# Subtest: sprite batcher: merges only adjacent sprites with the same atlas and blend mode
+ok 68 - sprite batcher: merges only adjacent sprites with the same atlas and blend mode
+  ---
+  duration_ms: 0.580838
+  type: 'test'
+  ...
+# Subtest: sprite batcher: pivot, source rect and tint
+ok 69 - sprite batcher: pivot, source rect and tint
+  ---
+  duration_ms: 0.416136
+  type: 'test'
+  ...
+# Subtest: sprite batcher: FLIP_X and FLIP_Y mirror about the pivot
+ok 70 - sprite batcher: FLIP_X and FLIP_Y mirror about the pivot
+  ---
+  duration_ms: 0.288877
+  type: 'test'
+  ...
+# Subtest: sprite batcher: rotation, camera, zoom and pixel snapping
+ok 71 - sprite batcher: rotation, camera, zoom and pixel snapping
+  ---
+  duration_ms: 0.395757
+  type: 'test'
+  ...
+# Subtest: sprite batcher: culls off-screen, empty and zero-scale sprites
+ok 72 - sprite batcher: culls off-screen, empty and zero-scale sprites
+  ---
+  duration_ms: 0.186397
+  type: 'test'
+  ...
+# Subtest: sprite batcher: missing atlases are culled, not drawn
+ok 73 - sprite batcher: missing atlases are culled, not drawn
+  ---
+  duration_ms: 0.758078
+  type: 'test'
+  ...
+# Subtest: normal matrix is the inverse transpose of the upper 3x3
+ok 74 - normal matrix is the inverse transpose of the upper 3x3
+  ---
+  duration_ms: 0.270928
+  type: 'test'
+  ...
+# Subtest: 3D uniform packing matches the documented block layout
+ok 75 - 3D uniform packing matches the documented block layout
+  ---
+  duration_ms: 0.607948
+  type: 'test'
+  ...
+# Subtest: both sample games bind every asset; handles are asset index + 1
+ok 76 - both sample games bind every asset; handles are asset index + 1
+  ---
+  duration_ms: 21.252868
+  type: 'test'
+  ...
+# Subtest: binding errors name the asset
+ok 77 - binding errors name the asset
+  ---
+  duration_ms: 4.683854
+  type: 'test'
+  ...
+# Subtest: every built-in source produces valid data
+ok 78 - every built-in source produces valid data
+  ---
+  duration_ms: 4.30033
+  type: 'test'
+  ...
+# Subtest: Phase 1 images are unchanged (their golden images depend on them)
+ok 79 - Phase 1 images are unchanged (their golden images depend on them)
+  ---
+  duration_ms: 2.677474
+  type: 'test'
+  ...
+# Subtest: font has one opaque glyph per character except space
+ok 80 - font has one opaque glyph per character except space
+  ---
+  duration_ms: 1.363198
+  type: 'test'
+  ...
+# Subtest: banner frames and coin frames are drawn inside their cells
+ok 81 - banner frames and coin frames are drawn inside their cells
+  ---
+  duration_ms: 0.925462
+  type: 'test'
+  ...
+# Subtest: gem faces wind counter-clockwise outwards and carry their face normal
+ok 82 - gem faces wind counter-clockwise outwards and carry their face normal
+  ---
+  duration_ms: 0.278716
+  type: 'test'
+  ...
+# Subtest: disc faces up (+Y) so it is visible from above with back-face culling
+ok 83 - disc faces up (+Y) so it is visible from above with back-face culling
+  ---
+  duration_ms: 0.135472
+  type: 'test'
+  ...
+# Subtest: first frame runs no steps, then whole steps accumulate
+ok 84 - first frame runs no steps, then whole steps accumulate
+  ---
+  duration_ms: 1.592239
+  type: 'test'
+  ...
+# Subtest: 60 Hz display at 60 Hz steps runs one step per frame on average
+ok 85 - 60 Hz display at 60 Hz steps runs one step per frame on average
+  ---
+  duration_ms: 0.792854
+  type: 'test'
+  ...
+# Subtest: 144 Hz display runs fewer steps than frames with a moving alpha
+ok 86 - 144 Hz display runs fewer steps than frames with a moving alpha
+  ---
+  duration_ms: 0.289696
+  type: 'test'
+  ...
+# Subtest: overload cap drops time instead of spiralling
+ok 87 - overload cap drops time instead of spiralling
+  ---
+  duration_ms: 0.174201
+  type: 'test'
+  ...
+# Subtest: pause stops steps; stepOnce runs exactly one
+ok 88 - pause stops steps; stepOnce runs exactly one
+  ---
+  duration_ms: 0.139529
+  type: 'test'
+  ...
+# Subtest: stepOnce is ignored while running
+ok 89 - stepOnce is ignored while running
+  ---
+  duration_ms: 0.090455
+  type: 'test'
+  ...
+# Subtest: time scale slows down and speeds up
+ok 90 - time scale slows down and speeds up
+  ---
+  duration_ms: 0.101312
+  type: 'test'
+  ...
+# Subtest: resetTiming forgets the gap (hidden page)
+ok 91 - resetTiming forgets the gap (hidden page)
+  ---
+  duration_ms: 0.083544
+  type: 'test'
+  ...
+# Subtest: clock time going backwards runs nothing
+ok 92 - clock time going backwards runs nothing
+  ---
+  duration_ms: 1.825384
+  type: 'test'
+  ...
+# Subtest: invalid options are rejected
+ok 93 - invalid options are rejected
+  ---
+  duration_ms: 0.66917
+  type: 'test'
+  ...
+# Subtest: a frame runs the steps the clock allows, then renders once
+ok 94 - a frame runs the steps the clock allows, then renders once
+  ---
+  duration_ms: 1.249526
+  type: 'test'
+  ...
+# Subtest: a rejected frame stops the loop and is reported once
+ok 95 - a rejected frame stops the loop and is reported once
+  ---
+  duration_ms: 0.913161
+  type: 'test'
+  ...
+# Subtest: stopping and restarting during a frame leaves one loop, and frames do not overlap
+ok 96 - stopping and restarting during a frame leaves one loop, and frames do not overlap
+  ---
+  duration_ms: 0.53277
+  type: 'test'
+  ...
+# Subtest: presses made around a pause do not reach the game after it
+ok 97 - presses made around a pause do not reach the game after it
+  ---
+  duration_ms: 0.377544
+  type: 'test'
+  ...
+# Subtest: button bits follow declaration order, skipping axis actions
+ok 98 - button bits follow declaration order, skipping axis actions
+  ---
+  duration_ms: 1.627057
+  type: 'test'
+  ...
+# Subtest: defaults match the core when the project has no input section
+ok 99 - defaults match the core when the project has no input section
+  ---
+  duration_ms: 0.156244
+  type: 'test'
+  ...
+# Subtest: quantize clamps and rounds to [-127, 127]
+ok 100 - quantize clamps and rounds to [-127, 127]
+  ---
+  duration_ms: 0.12745
+  type: 'test'
+  ...
+# Subtest: dead zone zeroes small deflections and keeps full deflection at 1
+ok 101 - dead zone zeroes small deflections and keeps full deflection at 1
+  ---
+  duration_ms: 1.484997
+  type: 'test'
+  ...
+# Subtest: keyboard keys map to buttons and axes
+ok 102 - keyboard keys map to buttons and axes
+  ---
+  duration_ms: 0.596502
+  type: 'test'
+  ...
+# Subtest: a tap shorter than a step still reaches one step
+ok 103 - a tap shorter than a step still reaches one step
+  ---
+  duration_ms: 0.352955
+  type: 'test'
+  ...
+# Subtest: key repeat does not re-latch a held key
+ok 104 - key repeat does not re-latch a held key
+  ---
+  duration_ms: 0.218786
+  type: 'test'
+  ...
+# Subtest: releaseAll clears held keys (focus loss)
+ok 105 - releaseAll clears held keys (focus loss)
+  ---
+  duration_ms: 0.145381
+  type: 'test'
+  ...
+# Subtest: gamepad buttons, stick (y inverted, dead zone) and d-pad
+ok 106 - gamepad buttons, stick (y inverted, dead zone) and d-pad
+  ---
+  duration_ms: 0.678791
+  type: 'test'
+  ...
+# Subtest: analogue trigger counts as held above half travel
+ok 107 - analogue trigger counts as held above half travel
+  ---
+  duration_ms: 0.357911
+  type: 'test'
+  ...
+# Subtest: touch stick and buttons
+ok 108 - touch stick and buttons
+  ---
+  duration_ms: 0.262692
+  type: 'test'
+  ...
+# Subtest: a four-entry keys list reads as left, right, up, down; other counts warn
+ok 109 - a four-entry keys list reads as left, right, up, down; other counts warn
+  ---
+  duration_ms: 0.207543
+  type: 'test'
+  ...
+# Subtest: every example project resolves without warnings
+ok 110 - every example project resolves without warnings
+  ---
+  duration_ms: 1.422503
+  type: 'test'
+  ...
+# Subtest: describeKeys lists the controls
+ok 111 - describeKeys lists the controls
+  ---
+  duration_ms: 0.328708
+  type: 'test'
+  ...
+# Subtest: names that exist on every JavaScript object are not mistaken for bindings
+ok 112 - names that exist on every JavaScript object are not mistaken for bindings
+  ---
+  duration_ms: 0.240921
+  type: 'test'
+  ...
+# Subtest: clearLatched drops undelivered presses but keeps held keys
+ok 113 - clearLatched drops undelivered presses but keeps held keys
+  ---
+  duration_ms: 0.09846
+  type: 'test'
+  ...
+# Subtest: segments expand to one input per step with button bits by action name
+ok 114 - segments expand to one input per step with button bits by action name
+  ---
+  duration_ms: 1.377051
+  type: 'test'
+  ...
+# Subtest: status comparison: numbers within 1e-3, arrays element-wise, other values exactly
+ok 115 - status comparison: numbers within 1e-3, arrays element-wise, other values exactly
+  ---
+  duration_ms: 0.223099
+  type: 'test'
+  ...
+# Subtest: every replay file is well formed and hashes every 60 steps and at the end
+ok 116 - every replay file is well formed and hashes every 60 steps and at the end
+  ---
+  duration_ms: 4.615416
+  type: 'test'
+  ...
+# Subtest: replays name the simulation settings they were recorded with
+ok 117 - replays name the simulation settings they were recorded with
+  ---
+  duration_ms: 0.166526
+  type: 'test'
+  ...
+# Subtest: the lockdown completed: nothing was left that could not be removed or frozen, and the audit is clean
+ok 118 - the lockdown completed: nothing was left that could not be removed or frozen, and the audit is clean
+  ---
+  duration_ms: 1.369983
+  type: 'test'
+  ...
+# Subtest: platform constants that cannot be removed are accepted when they are plain numbers, and nothing else is
+ok 119 - platform constants that cannot be removed are accepted when they are plain numbers, and nothing else is
+  ---
+  duration_ms: 32.952045
+  type: 'test'
+  ...
+# Subtest: what is left of the global object's prototype chain is frozen, so a script cannot add names to it
+ok 120 - what is left of the global object's prototype chain is frozen, so a script cannot add names to it
+  ---
+  duration_ms: 6.307846
+  type: 'test'
+  ...
+# Subtest: the list of names a locked-down global may have is the language plus stubs that explain themselves
+ok 121 - the list of names a locked-down global may have is the language plus stubs that explain themselves
+  ---
+  duration_ms: 0.253769
+  type: 'test'
+  ...
+# Subtest: the clock, unseeded randomness and locale-dependent results are gone
+ok 122 - the clock, unseeded randomness and locale-dependent results are gone
+  ---
+  duration_ms: 1.269678
+  type: 'test'
+  ...
+# Subtest: the parts of the language scripts need still work, and give the same answers as before
+ok 123 - the parts of the language scripts need still work, and give the same answers as before
+  ---
+  duration_ms: 0.640831
+  type: 'test'
+  ...
+# Subtest: code cannot be built from strings, by any route
+ok 124 - code cannot be built from strings, by any route
+  ---
+  duration_ms: 0.606868
+  type: 'test'
+  ...
+# Subtest: nothing a script does is visible to the host or to other scripts
+ok 125 - nothing a script does is visible to the host or to other scripts
+  ---
+  duration_ms: 0.606654
+  type: 'test'
+  ...
+# Subtest: the prototypes of the iterators are frozen too: the host loops over arrays, maps and sets with them
+ok 126 - the prototypes of the iterators are frozen too: the host loops over arrays, maps and sets with them
+  ---
+  duration_ms: 1.308382
+  type: 'test'
+  ...
+# Subtest: host classes a script can reach through an instance or a thrown error are frozen when the host says so
+ok 127 - host classes a script can reach through an instance or a thrown error are frozen when the host says so
+  ---
+  duration_ms: 21.727671
+  type: 'test'
+  ...
+# Subtest: what browsers add to a worker, and any API they add later, is not reachable
+ok 128 - what browsers add to a worker, and any API they add later, is not reachable
+  ---
+  duration_ms: 0.686418
+  type: 'test'
+  ...
+# Subtest: well-formed messages are accepted
+ok 129 - well-formed messages are accepted
+  ---
+  duration_ms: 1.154368
+  type: 'test'
+  ...
+# Subtest: well-formed messages between the shell and the runtime page are accepted
+ok 130 - well-formed messages between the shell and the runtime page are accepted
+  ---
+  duration_ms: 0.294454
+  type: 'test'
+  ...
+# Subtest: messages between the shell and the runtime page that break a rule are refused
+ok 131 - messages between the shell and the runtime page that break a rule are refused
+  ---
+  duration_ms: 0.971297
+  type: 'test'
+  ...
+# Subtest: parsing returns only the declared fields
+ok 132 - parsing returns only the declared fields
+  ---
+  duration_ms: 0.525837
+  type: 'test'
+  ...
+# Subtest: messages that break a rule are refused, each with a message that names the field
+ok 133 - messages that break a rule are refused, each with a message that names the field
+  ---
+  duration_ms: 14.232388
+  type: 'test'
+  ...
+# Subtest: objects with a surprising prototype, getters or inherited fields are not mistaken for messages
+ok 134 - objects with a surprising prototype, getters or inherited fields are not mistaken for messages
+  ---
+  duration_ms: 0.453278
+  type: 'test'
+  ...
+# Subtest: random garbage never gets through a validator, and never makes one throw anything else
+ok 135 - random garbage never gets through a validator, and never makes one throw anything else
+  ---
+  duration_ms: 625.25315
+  type: 'test'
+  ...
+# Subtest: mutating one field of a valid message makes it invalid or leaves it valid, never crashes
+ok 136 - mutating one field of a valid message makes it invalid or leaves it valid, never crashes
+  ---
+  duration_ms: 56.624328
+  type: 'test'
+  ...
+# Subtest: combinators: nested errors carry their path, and a shape ignores nothing
+ok 137 - combinators: nested errors carry their path, and a shape ignores nothing
+  ---
+  duration_ms: 0.662141
+  type: 'test'
+  ...
+# Subtest: an array with holes is not a list of checked items
+ok 138 - an array with holes is not a list of checked items
+  ---
+  duration_ms: 0.345116
+  type: 'test'
+  ...
+# Subtest: the rate limit counts events in a sliding second
+ok 139 - the rate limit counts events in a sliding second
+  ---
+  duration_ms: 0.165471
+  type: 'test'
+  ...
+# Subtest: protocol/runtime-messages.md describes every message type and field, and nothing else
+ok 140 - protocol/runtime-messages.md describes every message type and field, and nothing else
+  ---
+  duration_ms: 1.250191
+  type: 'test'
+  ...
+# Subtest: V8 stack frames are parsed with and without function names, ports and query strings
+ok 141 - V8 stack frames are parsed with and without function names, ports and query strings
+  ---
+  duration_ms: 1.131539
+  type: 'test'
+  ...
+# Subtest: positions in compiled code map back to the TypeScript source
+ok 142 - positions in compiled code map back to the TypeScript source
+  ---
+  duration_ms: 57.429673
+  type: 'test'
+  ...
+# Subtest: source maps that are not valid are refused
+ok 143 - source maps that are not valid are refused
+  ---
+  duration_ms: 0.629668
+  type: 'test'
+  ...
+# Subtest: the handshake loads the game and takes the step rate from the Worker
+ok 144 - the handshake loads the game and takes the step rate from the Worker
+  ---
+  duration_ms: 1.932403
+  type: 'test'
+  ...
+# Subtest: a frame request is answered by its sequence number, and the packet arrives as bytes
+ok 145 - a frame request is answered by its sequence number, and the packet arrives as bytes
+  ---
+  duration_ms: 0.885525
+  type: 'test'
+  ...
+# Subtest: an invalid message ends the Worker and says why
+ok 146 - an invalid message ends the Worker and says why
+  ---
+  duration_ms: 0.742926
+  type: 'test'
+  ...
+# Subtest: a Worker that sends too many unrequested messages is ended, but answering many requests is fine
+ok 147 - a Worker that sends too many unrequested messages is ended, but answering many requests is fine
+  ---
+  duration_ms: 50.007844
+  type: 'test'
+  ...
+# Subtest: a Worker that does not answer in time is ended (an endless loop in a script)
+ok 148 - a Worker that does not answer in time is ended (an endless loop in a script)
+  ---
+  duration_ms: 40.569201
+  type: 'test'
+  ...
+# Subtest: loading the game has its own, longer time limit
+ok 149 - loading the game has its own, longer time limit
+  ---
+  duration_ms: 31.119777
+  type: 'test'
+  ...
+# Subtest: a game that fails to load leaves no Worker behind
+ok 150 - a game that fails to load leaves no Worker behind
+  ---
+  duration_ms: 21.588983
+  type: 'test'
+  ...
+# Subtest: answers nobody asked for, and answers to the wrong kind of request, end the Worker
+ok 151 - answers nobody asked for, and answers to the wrong kind of request, end the Worker
+  ---
+  duration_ms: 1.619531
+  type: 'test'
+  ...
+# Subtest: a script error rejects its request and stops the game, but not the Worker; a reload recovers
+ok 152 - a script error rejects its request and stops the game, but not the Worker; a reload recovers
+  ---
+  duration_ms: 0.718633
+  type: 'test'
+  ...
+# Subtest: a reload that cannot load the new scripts leaves a running game running; one that stops the game does not
+ok 153 - a reload that cannot load the new scripts leaves a running game running; one that stops the game does not
+  ---
+  duration_ms: 0.544326
+  type: 'test'
+  ...
+# Subtest: an error nobody was waiting for is reported to the page
+ok 154 - an error nobody was waiting for is reported to the page
+  ---
+  duration_ms: 0.224337
+  type: 'test'
+  ...
+# Subtest: log lines are rate limited, and what is dropped is counted
+ok 155 - log lines are rate limited, and what is dropped is counted
+  ---
+  duration_ms: 0.562227
+  type: 'test'
+  ...
+# Subtest: an error event from the Worker ends it; closing the port ends it quietly
+ok 156 - an error event from the Worker ends it; closing the port ends it quietly
+  ---
+  duration_ms: 0.246137
+  type: 'test'
+  ...
+# Subtest: a frame may ask for no more steps than the limit
+ok 157 - a frame may ask for no more steps than the limit
+  ---
+  duration_ms: 0.115416
+  type: 'test'
+  ...
+# Subtest: a valid script compiles to one self-contained module with a source map
+ok 158 - a valid script compiles to one self-contained module with a source map
+  ---
+  duration_ms: 376.915211
+  type: 'test'
+  ...
+# Subtest: the clock, unseeded random numbers and engine-dependent math are rejected with a way out
+ok 159 - the clock, unseeded random numbers and engine-dependent math are rejected with a way out
+  ---
+  duration_ms: 168.062848
+  type: 'test'
+  ...
+# Subtest: network, storage, timers, threads and code from strings are rejected
+ok 160 - network, storage, timers, threads and code from strings are rejected
+  ---
+  duration_ms: 1376.821281
+  type: 'test'
+  ...
+# Subtest: names a script declares itself are not mistaken for the banned globals
+ok 161 - names a script declares itself are not mistaken for the banned globals
+  ---
+  duration_ms: 98.190462
+  type: 'test'
+  ...
+# Subtest: scripts import only "retro32", and cannot load code or wait
+ok 162 - scripts import only "retro32", and cannot load code or wait
+  ---
+  duration_ms: 90.38196
+  type: 'test'
+  ...
+# Subtest: no function can be async, and a script must export a default class
+ok 163 - no function can be async, and a script must export a default class
+  ---
+  duration_ms: 327.340776
+  type: 'test'
+  ...
+# Subtest: the type checker enforces the API contract
+ok 164 - the type checker enforces the API contract
+  ---
+  duration_ms: 92.06838
+  type: 'test'
+  ...
+# Subtest: there is no DOM, no Node and no other library in scope
+ok 165 - there is no DOM, no Node and no other library in scope
+  ---
+  duration_ms: 63.004236
+  type: 'test'
+  ...
+# Subtest: limits on the number, path and size of scripts are checked before anything is compiled
+ok 166 - limits on the number, path and size of scripts are checked before anything is compiled
+  ---
+  duration_ms: 78.065984
+  type: 'test'
+  ...
+# Subtest: unchecked mode (for tests of the runtime defences) skips the checks and nothing else
+ok 167 - unchecked mode (for tests of the runtime defences) skips the checks and nothing else
+  ---
+  duration_ms: 63.34951
+  type: 'test'
+  ...
+# Subtest: syntax errors are reported with a position
+ok 168 - syntax errors are reported with a position
+  ---
+  duration_ms: 72.204287
+  type: 'test'
+  ...
+# Subtest: scripts compile independently and the output is the same every time
+ok 169 - scripts compile independently and the output is the same every time
+  ---
+  duration_ms: 193.796621
+  type: 'test'
+  ...
+# Subtest: both games’ scripts compile with no diagnostics
+ok 170 - both games’ scripts compile with no diagnostics
+  ---
+  duration_ms: 590.051685
+  type: 'test'
+  ...
+# Subtest: the Rust rules still reproduce the hashes the native build recorded
+ok 171 - the Rust rules still reproduce the hashes the native build recorded
+  ---
+  duration_ms: 98.875523
+  type: 'test'
+  ...
+# Subtest: scripts reproduce their own recorded hashes and every status check
+ok 172 - scripts reproduce their own recorded hashes and every status check
+  ---
+  duration_ms: 673.011909
+  type: 'test'
+  ...
+# Subtest: scripts and Rust rules leave the same world after every step
+ok 173 - scripts and Rust rules leave the same world after every step
+  ---
+  duration_ms: 795.518391
+  type: 'test'
+  ...
+# Subtest: the comparison notices scripts that play differently
+ok 174 - the comparison notices scripts that play differently
+  ---
+  duration_ms: 649.651328
+  type: 'test'
+  ...
+# Subtest: behaviors start in entity order, then update in entity order every step
+ok 175 - behaviors start in entity order, then update in entity order every step
+  ---
+  duration_ms: 330.187945
+  type: 'test'
+  ...
+# Subtest: trigger events reach the lower entity id first, and an exit follows when the other leaves
+ok 176 - trigger events reach the lower entity id first, and an exit follows when the other leaves
+  ---
+  duration_ms: 188.537855
+  type: 'test'
+  ...
+# Subtest: a spawned behavior starts after the spawning callback returns and updates from the next step
+ok 177 - a spawned behavior starts after the spawning callback returns and updates from the next step
+  ---
+  duration_ms: 135.087145
+  type: 'test'
+  ...
+# Subtest: destroy runs onDestroy after the callback, and a destroyed entity refuses API use
+ok 178 - destroy runs onDestroy after the callback, and a destroyed entity refuses API use
+  ---
+  duration_ms: 110.76929
+  type: 'test'
+  ...
+# Subtest: changing scene destroys the old behaviors and starts the new scene’s; variables persist
+ok 179 - changing scene destroys the old behaviors and starts the new scene’s; variables persist
+  ---
+  duration_ms: 95.079767
+  type: 'test'
+  ...
+# Subtest: the API can only be used while the engine calls the script
+ok 180 - the API can only be used while the engine calls the script
+  ---
+  duration_ms: 80.036207
+  type: 'test'
+  ...
+# Subtest: mistakes in API use are reported with a message that says what to do
+ok 181 - mistakes in API use are reported with a message that says what to do
+  ---
+  duration_ms: 926.010003
+  type: 'test'
+  ...
+# Subtest: an error in a script is reported with the source file, line and column, and stops the game
+ok 182 - an error in a script is reported with the source file, line and column, and stops the game
+  ---
+  duration_ms: 61.423933
+  type: 'test'
+  ...
+# Subtest: callbacks must be plain functions
+ok 183 - callbacks must be plain functions
+  ---
+  duration_ms: 10.419215
+  type: 'test'
+  ...
+# Subtest: a script file must export a Behavior class, and a Behavior cannot be created by hand
+ok 184 - a script file must export a Behavior class, and a Behavior cannot be created by hand
+  ---
+  duration_ms: 190.82914
+  type: 'test'
+  ...
+# Subtest: limits: engine calls per step, and spawns per step
+ok 185 - limits: engine calls per step, and spawns per step
+  ---
+  duration_ms: 205.661731
+  type: 'test'
+  ...
+# Subtest: the handles a script was given do not pile up for entities that are gone
+ok 186 - the handles a script was given do not pile up for entities that are gone
+  ---
+  duration_ms: 318.80298
+  type: 'test'
+  ...
+# Subtest: limits: game variables are capped and checked
+ok 187 - limits: game variables are capped and checked
+  ---
+  duration_ms: 65.906403
+  type: 'test'
+  ...
+# Subtest: limits: time between callbacks is checked, so many slow callbacks end the step
+ok 188 - limits: time between callbacks is checked, so many slow callbacks end the step
+  ---
+  duration_ms: 29.945317
+  type: 'test'
+  ...
+# Subtest: hot reload replaces the scripts between steps and keeps the world and the variables
+ok 189 - hot reload replaces the scripts between steps and keeps the world and the variables
+  ---
+  duration_ms: 247.511463
+  type: 'test'
+  ...
+# Subtest: a game stopped by an error runs again after a reload that fixes it
+ok 190 - a game stopped by an error runs again after a reload that fixes it
+  ---
+  duration_ms: 117.622656
+  type: 'test'
+  ...
+# Subtest: rng and math come from the core, so they repeat for the same seed
+ok 191 - rng and math come from the core, so they repeat for the same seed
+  ---
+  duration_ms: 175.09192
+  type: 'test'
+  ...
+# Subtest: cleanPath: accepts what a browser sends, refuses every second name for a file
+ok 192 - cleanPath: accepts what a browser sends, refuses every second name for a file
+  ---
+  duration_ms: 0.875616
+  type: 'test'
+  ...
+# Subtest: isWorkerPath: the Worker file and /game/, however the case
+ok 193 - isWorkerPath: the Worker file and /game/, however the case
+  ---
+  duration_ms: 0.124364
+  type: 'test'
+  ...
+# Subtest: the runtime origin serves each file with its own policy and has no second name for a file
+ok 194 - the runtime origin serves each file with its own policy and has no second name for a file
+  ---
+  duration_ms: 52.054213
+  type: 'test'
+  ...
+# Subtest: example projects are valid
+ok 195 - example projects are valid
+  ---
+  duration_ms: 14.666473
+  type: 'test'
+  ...
+# Subtest: invalid fixtures are rejected with a specific reason
+ok 196 - invalid fixtures are rejected with a specific reason
+  ---
+  duration_ms: 7.141099
+  type: 'test'
+  ...
+# Subtest: duplicate JSON keys are found per object, after decoding escapes
+ok 197 - duplicate JSON keys are found per object, after decoding escapes
+  ---
+  duration_ms: 0.165007
+  type: 'test'
+  ...
+# Subtest: image comparison counts pixels beyond the channel tolerance
+ok 198 - image comparison counts pixels beyond the channel tolerance
+  ---
+  duration_ms: 0.1786
+  type: 'test'
+  ...
+# Subtest: console failures: errors and retro32 warnings fail a golden run
+ok 199 - console failures: errors and retro32 warnings fail a golden run
+  ---
+  duration_ms: 0.082757
+  type: 'test'
+  ...
+# Subtest: dev server: serves its folder and rejects bad escapes and paths outside it
+ok 200 - dev server: serves its folder and rejects bad escapes and paths outside it
+  ---
+  duration_ms: 31.281843
+  type: 'test'
+  ...
+# Subtest: a project file cannot make the script reader open a file outside scripts/
+ok 201 - a project file cannot make the script reader open a file outside scripts/
+  ---
+  duration_ms: 286.098837
+  type: 'test'
+  ...
+# Subtest: memory limits are read from the memory section
+ok 202 - memory limits are read from the memory section
+  ---
+  duration_ms: 1.752269
+  type: 'test'
+  ...
+# Subtest: a module that is not whole is refused
+ok 203 - a module that is not whole is refused
+  ---
+  duration_ms: 0.458291
+  type: 'test'
+  ...
+# Subtest: the shipped core caps its memory at 128 MiB (2048 pages)
+ok 204 - the shipped core caps its memory at 128 MiB (2048 pages)
+  ---
+  duration_ms: 0.263383
+  type: 'test'
+  ...
+1..204
+# tests 204
+# suites 0
+# pass 204
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4990.777528
+
+> retro32@0.1.0 validate:projects /root/retro32
+> node tools/src/validate-projects.ts
+
+ok   examples/coin-run/project.json
+ok   examples/empty-2d/project.json
+ok   examples/empty-3d/project.json
+ok   examples/empty-hybrid/project.json
+ok   examples/gem-garden/project.json
+ok   tests/fixtures/invalid-projects/atlas-without-grid.json rejected: /assets/0 must have required property 'grid'
+ok   tests/fixtures/invalid-projects/bad-key-times.json rejected: /scenes/0/entities/0/components/AnimationPlayer/clips/bob/tracks/0/keys/1 key times must increase
+ok   tests/fixtures/invalid-projects/bad-project-id.json rejected: /id must match pattern "^[a-z0-9][a-z0-9-]{2,63}$"
+ok   tests/fixtures/invalid-projects/both-transforms.json rejected: /scenes/0/entities/0/components must NOT be valid
+ok   tests/fixtures/invalid-projects/circle-with-size.json rejected: /scenes/0/entities/0/components/Collider2D must NOT be valid
+ok   tests/fixtures/invalid-projects/controller-without-collider.json rejected: scene "main": entity 1: CharacterController2D needs a non-trigger rect Collider2D
+ok   tests/fixtures/invalid-projects/duplicate-entity-id.json rejected: scene "main": entity id 1 is duplicated
+ok   tests/fixtures/invalid-projects/duplicate-key.json rejected: invalid JSON at character 427: duplicate key "name"
+ok   tests/fixtures/invalid-projects/event-after-clip-end.json rejected: /scenes/0/entities/0/components/AnimationPlayer/clips/bob/events/1/time event time must be within the clip duration
+ok   tests/fixtures/invalid-projects/event-frame-out-of-range.json rejected: /scenes/0/entities/0/components/SpriteAnimator/clips/run/events/0/frame event frame must index the clip's frames
+ok   tests/fixtures/invalid-projects/fog-order.json rejected: /scenes/0/environment fogFar must be greater than fogNear
+ok   tests/fixtures/invalid-projects/follow-missing-target.json rejected: scene "main": entity 1: Camera2D.follow needs an entity with Transform2D
+ok   tests/fixtures/invalid-projects/frame-out-of-range.json rejected: /scenes/0/entities/0/components/SpriteRenderer/frame must be between 0 and 3
+ok   tests/fixtures/invalid-projects/future-version.json rejected: /schemaVersion must be equal to constant
+ok   tests/fixtures/invalid-projects/grid-too-large.json rejected: /assets/0/grid grid extends beyond 4096x4096 pixels
+ok   tests/fixtures/invalid-projects/huge-number.json rejected: /scenes/0/entities/0/components/Transform2D/position/0 must fit a 32-bit float
+ok   tests/fixtures/invalid-projects/missing-clip.json rejected: /scenes/0/entities/0/components/SpriteAnimator/clip clip "run" does not exist
+ok   tests/fixtures/invalid-projects/missing-engine-version.json rejected: / must have required property 'engineVersion'
+ok   tests/fixtures/invalid-projects/missing-parent.json rejected: scene "main": entity 1 has missing parent 9
+ok   tests/fixtures/invalid-projects/missing-render2d.json rejected: /settings must have required property 'render2d'
+ok   tests/fixtures/invalid-projects/parent-cycle.json rejected: scene "main": entity 1 is part of a parent cycle
+ok   tests/fixtures/invalid-projects/parent-transform-mismatch.json rejected: scene "main": entity 2 and its parent 1 must use the same transform kind
+ok   tests/fixtures/invalid-projects/prefab-camera-follow.json rejected: /prefabs/0/components a prefab's camera cannot follow an entity (entity ids belong to scenes)
+ok   tests/fixtures/invalid-projects/prefab-duplicate-id.json rejected: /prefabs/1/id prefab id "p" is duplicated
+ok   tests/fixtures/invalid-projects/prefab-sprite-without-transform.json rejected: prefab "p": entity 1: SpriteRenderer needs Transform2D
+ok   tests/fixtures/invalid-projects/script-bad-source.json rejected: /assets/0/source must match pattern "^scripts/[a-z0-9][a-z0-9_-]*(/[a-z0-9][a-z0-9_-]*){0,5}\.ts$"
+ok   tests/fixtures/invalid-projects/script-props-nested.json rejected: /scenes/0/entities/0/components/Script/props/a must match a schema in anyOf
+ok   tests/fixtures/invalid-projects/script-props-proto.json rejected: /scenes/0/entities/0/components/Script/props property name must be valid
+ok   tests/fixtures/invalid-projects/script-props-too-large.json rejected: /scenes/0/entities/0/components/Script/props at most 2048 bytes of JSON
+ok   tests/fixtures/invalid-projects/script-wrong-asset-kind.json rejected: /scenes/0/entities/0/components/script asset "hero" is not a script
+ok   tests/fixtures/invalid-projects/sprite-without-transform.json rejected: scene "main": entity 1: SpriteRenderer needs Transform2D
+ok   tests/fixtures/invalid-projects/unknown-asset.json rejected: /scenes/0/entities/0/components/atlas asset "missing" does not exist
+ok   tests/fixtures/invalid-projects/unknown-component.json rejected: /scenes/0/entities/0/components must NOT have additional properties
+ok   tests/fixtures/invalid-projects/unknown-start-scene.json rejected: entryScene "other" does not exist
+ok   tests/fixtures/invalid-projects/wrong-asset-kind.json rejected: /scenes/0/entities/0/components/mesh asset "hero" is not a mesh
+ok   tests/fixtures/invalid-projects/zero-quaternion.json rejected: /scenes/0/entities/0/components/Transform3D/rotation must be a non-zero quaternion [x, y, z, w]
+
+> retro32@0.1.0 build /root/retro32
+> pnpm build:wasm && pnpm build:demo
+
+
+> retro32@0.1.0 build:wasm /root/retro32
+> node tools/src/build-wasm.ts
+
+   Compiling retro32-ffi v0.1.0 (/root/retro32/core/crates/ffi)
+    Finished `release` profile [optimized] target(s) in 0.34s
+wasm: /root/retro32/dist/wasm/retro32_ffi.wasm (302246 bytes, 32 exports, 0 imports, memory 17 pages growing to at most 2048)
+   Compiling retro32-ffi v0.1.0 (/root/retro32/core/crates/ffi)
+    Finished `release` profile [optimized] target(s) in 0.37s
+wasm: /root/retro32/dist/wasm/retro32_ffi_reference.wasm (308575 bytes, 32 exports, 0 imports, memory 17 pages growing to at most 2048)
+
+> retro32@0.1.0 build:demo /root/retro32
+> node tools/src/build-demo.ts
+
+shell: /root/retro32/demo/dist (main.js 67733 bytes, play.js 10723 bytes)
+runtime: /root/retro32/dist/runtime (run.js 93564 bytes, worker.js 47901 bytes, games: coin-run, gem-garden)
+test page: /root/retro32/dist/test-pages/fault-webgpu (scene3d.wgsl replaced with invalid WGSL)
+
+> retro32@0.1.0 replay:wasm /root/retro32
+> node tools/src/replay-wasm.ts
+
+| replay | run by | steps | hashes compared | final hash | result |
+|---|---|---|---|---|---|
+| coin-run-clear | Rust rules | 772 | 13 | d3f8fb60bd9773b4 | pass |
+| coin-run-fall | Rust rules | 290 | 5 | 139223d15bcc4d00 | pass |
+| gem-garden-clear | Rust rules | 734 | 13 | c7312f76a7851b2f | pass |
+| gem-garden-fall | Rust rules | 230 | 4 | f40aa85977ea558f | pass |
+| coin-run-clear | scripts | 772 | 13 | 3eaff93b034b61c2 | pass |
+| coin-run-fall | scripts | 290 | 5 | e240855fa69d8dbe | pass |
+| gem-garden-clear | scripts | 734 | 13 | e0dd3cb83b178e70 | pass |
+| gem-garden-fall | scripts | 230 | 4 | be674bc8cebad4a8 | pass |
+| coin-run-clear | scripts vs Rust rules | 772 | 772 world hashes | n/a | pass |
+| coin-run-fall | scripts vs Rust rules | 290 | 290 world hashes | n/a | pass |
+| gem-garden-clear | scripts vs Rust rules | 734 | 734 world hashes | n/a | pass |
+| gem-garden-fall | scripts vs Rust rules | 230 | 230 world hashes | n/a | pass |
+
+> retro32@0.1.0 size /root/retro32
+> node tools/src/size-report.ts
+
+| artefact | raw | gzip -9 | brotli -11 |
+|---|---:|---:|---:|
+| core wasm, shipped (retro32_ffi.wasm) | 295.2 KiB (302246 B) | 109.4 KiB | 92.0 KiB |
+| renderer demo bundle (main.js: renderer + protocol + demo) | 66.1 KiB (67733 B) | 22.3 KiB | 19.8 KiB |
+| renderer demo page (index.html) | 3.0 KiB (3040 B) | 1.2 KiB | 0.9 KiB |
+| shell page bundle (play.js: checked messages + page) | 10.5 KiB (10723 B) | 4.4 KiB | 3.9 KiB |
+| shell page (play.html) | 3.2 KiB (3231 B) | 1.2 KiB | 1.0 KiB |
+| runtime page bundle (run.js: renderer + runtime + Worker port) | 91.4 KiB (93564 B) | 31.0 KiB | 27.7 KiB |
+| runtime page (run.html + run.css) | 0.5 KiB (463 B) | 0.3 KiB | 0.2 KiB |
+| script Worker bundle (worker.js: core wrapper + script host + lockdown) | 46.8 KiB (47901 B) | 16.4 KiB | 14.6 KiB |
+| Coin Run project (game/coin-run/project.json) | 43.8 KiB (44817 B) | 2.9 KiB | 2.2 KiB |
+| Coin Run scripts, player (game/coin-run/scripts/player-script.js) | 1.8 KiB (1841 B) | 0.8 KiB | 0.7 KiB |
+| Coin Run scripts, sparkle (game/coin-run/scripts/sparkle-script.js) | 0.2 KiB (201 B) | 0.2 KiB | 0.1 KiB |
+| Gem Garden project (game/gem-garden/project.json) | 19.0 KiB (19419 B) | 2.0 KiB | 1.7 KiB |
+| Gem Garden scripts, player (game/gem-garden/scripts/player-script.js) | 2.1 KiB (2196 B) | 1.0 KiB | 0.9 KiB |
+| core wasm with the Rust reference rules (test builds only, not shipped) | 301.3 KiB (308575 B) | 112.3 KiB | 94.4 KiB |
+| **renderer demo page total** | 364.3 KiB | 132.8 KiB | 112.8 KiB |
+| **games page total (shell + runtime + Worker + core + Coin Run)** | 493.2 KiB | 166.6 KiB | 142.4 KiB |
+
+> retro32@0.1.0 golden /root/retro32
+> node tools/src/golden.ts
+
+browser: Chrome/158.0.8127.88
+webgl2: {"requested":"webgl2","backend":"webgl2","notes":["renderer: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"],"warnings":[]}
+webgpu: {"requested":"webgpu","backend":"webgpu","notes":["adapter: google swiftshader","WebGPU is running on a software fallback adapter"],"warnings":[]}
+| backend | case | result | detail |
+|---|---|---|---|
+| webgl2 | console | pass | no errors or retro32 warnings |
+| webgl2 | 2d-f0 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | 2d-f200 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | 2d-f600-flipped | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | 3d-authentic-f0 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | 3d-authentic-f240 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | 3d-clean-f240 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | hybrid-f120 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | games console | pass | no errors or retro32 warnings |
+| webgl2 | replay coin-run-clear (scripts in a Worker, in Chrome) | pass | 772 steps with 2 script(s) in a Worker; 13 state hashes and all status checks match the recorded scripted run (final 3eaff93b034b61c2) |
+| webgl2 | replay coin-run-fall (scripts in a Worker, in Chrome) | pass | 290 steps with 2 script(s) in a Worker; 5 state hashes and all status checks match the recorded scripted run (final e240855fa69d8dbe) |
+| webgl2 | replay gem-garden-clear (scripts in a Worker, in Chrome) | pass | 734 steps with 1 script(s) in a Worker; 13 state hashes and all status checks match the recorded scripted run (final e0dd3cb83b178e70) |
+| webgl2 | replay gem-garden-fall (scripts in a Worker, in Chrome) | pass | 230 steps with 1 script(s) in a Worker; 4 state hashes and all status checks match the recorded scripted run (final be674bc8cebad4a8) |
+| webgl2 | game-coin-run-s0 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | game-coin-run-s150 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | game-coin-run-s700-clear | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | game-gem-garden-s0 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | game-gem-garden-s450 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | game-gem-garden-s690-clear | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | style snap-off | pass | 3.1276% pixels change vs 3d-authentic-f240 (minimum 0.1%) |
+| webgl2 | style affine-off | pass | 10.0638% pixels change vs 3d-authentic-f240 (minimum 0.1%) |
+| webgl2 | style quantize-off | pass | 59.3047% pixels change vs 3d-authentic-f240 (minimum 0.1%) |
+| webgl2 | style dither-off | pass | 38.8190% pixels change vs 3d-authentic-f240 (minimum 0.1%) |
+| webgl2 | style fog-off | pass | 41.6797% pixels change vs 3d-authentic-f240 (minimum 0.1%) |
+| webgpu | console | pass | no errors or retro32 warnings |
+| webgpu | 2d-f0 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | 2d-f200 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | 2d-f600-flipped | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | 3d-authentic-f0 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | 3d-authentic-f240 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | 3d-clean-f240 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | hybrid-f120 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | games console | pass | no errors or retro32 warnings |
+| webgpu | replay coin-run-clear (scripts in a Worker, in Chrome) | pass | 772 steps with 2 script(s) in a Worker; 13 state hashes and all status checks match the recorded scripted run (final 3eaff93b034b61c2) |
+| webgpu | replay coin-run-fall (scripts in a Worker, in Chrome) | pass | 290 steps with 2 script(s) in a Worker; 5 state hashes and all status checks match the recorded scripted run (final e240855fa69d8dbe) |
+| webgpu | replay gem-garden-clear (scripts in a Worker, in Chrome) | pass | 734 steps with 1 script(s) in a Worker; 13 state hashes and all status checks match the recorded scripted run (final e0dd3cb83b178e70) |
+| webgpu | replay gem-garden-fall (scripts in a Worker, in Chrome) | pass | 230 steps with 1 script(s) in a Worker; 4 state hashes and all status checks match the recorded scripted run (final be674bc8cebad4a8) |
+| webgpu | game-coin-run-s0 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | game-coin-run-s150 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | game-coin-run-s700-clear | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | game-gem-garden-s0 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | game-gem-garden-s450 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | game-gem-garden-s690-clear | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | style snap-off | pass | 3.1276% pixels change vs 3d-authentic-f240 (minimum 0.1%) |
+| webgpu | style affine-off | pass | 10.0638% pixels change vs 3d-authentic-f240 (minimum 0.1%) |
+| webgpu | style quantize-off | pass | 59.3047% pixels change vs 3d-authentic-f240 (minimum 0.1%) |
+| webgpu | style dither-off | pass | 38.8190% pixels change vs 3d-authentic-f240 (minimum 0.1%) |
+| webgpu | style fog-off | pass | 41.6797% pixels change vs 3d-authentic-f240 (minimum 0.1%) |
+| interactive | the fixed-step loop runs | pass | tick 0 -> 30 in 500 ms (wall clock, headless) |
+| interactive | holding ArrowRight moves the player right | pass | x 48.0 -> 109.8 |
+| interactive | Space makes the player jump | pass | y 192.0 -> 156.3 after 150 ms (y grows downwards) |
+| interactive | P pauses the simulation | pass | paused=true, tick 153 -> 153 over 400 ms |
+| interactive | P again resumes it | pass | paused=false, tick 153 -> 171 |
+| interactive | dragging the on-screen stick (pointer events) moves the player | pass | x 114.0 -> 181.5 |
+| interactive | the shell's Pause button pauses the game in the frame | pass | paused=true, tick 216 -> 216; button reads "Resume" |
+| interactive | the shell's Step button runs exactly one step while paused | pass | tick 216 -> 217 |
+| interactive | the shell's Resume button resumes it | pass | paused=false, tick 217 -> 236 |
+| interactive | the speed menu reaches the game | pass | game: Coin Run (coin-run), 2 script(s) / tick 366 / hash a358f4b9bd15489e / running 2× / 60 fps (browser rAF, not a benchmark) |
+| interactive | Restart starts a new Worker and a new run | pass | tick 382 -> 25; frame still the same page: true |
+| interactive | choosing the other game in the shell loads it in the frame | pass | game: Gem Garden (gem-garden), 1 script(s) / tick 112 / hash 5ee60dbe04a801db / running 1× / 60 fps (browser rAF, not a benchmark) |
+| interactive | console clean during interactive play | pass | no errors or retro32 warnings (shell page and runtime frame) |
+| fallback | auto without WebGPU uses WebGL2 and warns | pass | backend=webgl2; warnings=["WebGPU unavailable (WebGPU is not available in this browser); falling back to WebGL2"] |
+| fallback | webgpu requested without WebGPU fails loudly | pass | error=WebGPU was requested but failed: WebGPU is not available in this browser |
+| fallback | auto with a failing WebGPU pipeline uses WebGL2 and warns | pass | backend=webgl2; warnings=["WebGPU unavailable (WebGPU pipeline setup failed: scene3d.wgsl:1:54 unresolved value 'undefined_symbol'; Error while par"] |
+| fallback | webgpu requested with a failing pipeline fails loudly | pass | error=WebGPU was requested but failed: WebGPU pipeline setup failed: scene3d.wgsl:1:54 unresolved value 'undefined_symbol'; Error while parsing WGSL: :1:54 error: unr |
+| resources | webgl2: 12 resolutions keep <= 4 cached targets | pass | 4 cached |
+| resources | webgpu: 12 resolutions keep <= 4 cached targets | pass | 4 cached |
+| fallback | auto with WebGPU available uses WebGPU | pass | backend=webgpu; warnings=[] |
+| webgl2 vs webgpu | 2d-f0 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | 2d-f200 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | 2d-f600-flipped | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | 3d-authentic-f0 | pass | 0.0117% pixels differ, max channel delta 42 |
+| webgl2 vs webgpu | 3d-authentic-f240 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | 3d-clean-f240 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | hybrid-f120 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | game-coin-run-s0 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | game-coin-run-s150 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | game-coin-run-s700-clear | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | game-gem-garden-s0 | pass | 0.0065% pixels differ, max channel delta 33 |
+| webgl2 vs webgpu | game-gem-garden-s450 | pass | 0.0182% pixels differ, max channel delta 41 |
+| webgl2 vs webgpu | game-gem-garden-s690-clear | pass | 0.0026% pixels differ, max channel delta 33 |
+| webgl2 vs webgpu | style snap-off | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | style affine-off | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | style quantize-off | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | style dither-off | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | style fog-off | pass | 0.0000% pixels differ, max channel delta 0 |
+
+> retro32@0.1.0 adversarial /root/retro32
+> node tools/src/adversarial.ts
+
+browser: Chrome/158.0.8127.88
+pass  hostile script (lockdown on) | adv-loop-forever: an endless loop in onUpdate | shell shows: timeout error the scripts did not answer within 1500 ms (an endless loop?); the Worker was ended (the game was ended: choose Restart); shell 48 frames/s; nothing reached the canary or the
+pass  hostile script (lockdown on) | adv-microtask-loop: a promise loop that never lets the Worker handle another message | shell shows: timeout error the scripts did not answer within 1500 ms (an endless loop?); the Worker was ended (the game was ended: choose Restart); shell 55 frames/s; nothing reached the canary or the
+pass  hostile script (lockdown on) | adv-hang-on-import: an endless loop while the script is being loaded | shell shows: timeout error the scripts did not answer within 10000 ms (an endless loop?); the Worker was ended (the game was ended: choose Restart); shell 45 frames/s; nothing reached the canary or th
+pass  hostile script (lockdown on) | adv-hang-on-start: an endless loop in onStart | shell shows: timeout error the scripts did not answer within 10000 ms (an endless loop?); the Worker was ended (the game was ended: choose Restart); shell 45 frames/s; nothing reached the canary or th
+pass  hostile script (lockdown on) | adv-stack-overflow: unbounded recursion | shell shows: script error at scripts/adv-stack-overflow.ts:3:11 in onUpdate (entity 2) RangeError: Maximum call stack size exceeded at f (scripts/adv-stack-overflow.ts:3:11) at f (scr; shell 37 frames
+pass  hostile script (lockdown on) | adv-call-flood: a hundred thousand engine calls in one step | shell shows: limit error at scripts/adv-call-flood.ts:3:93 in onUpdate (entity 2) ScriptLimitError: more than 20000 engine calls in one step; look for a loop that calls the API for ev; shell 43 frames
+pass  hostile script (lockdown on) | adv-vars-bomb: stores more game variables than allowed | shell shows: api error at scripts/adv-vars-bomb.ts:3:89 in onUpdate (entity 2) ScriptApiError: vars.set("k64"): too many game variables (at most 64) at adv_vars_bomb_default.onUpdate ; shell 43 frames
+pass  hostile script (lockdown on) | adv-spawn-bomb: spawns a thousand entities every step, forever | running, tick 126; shell 55 frames/s; nothing reached the canary or the runtime server beyond its own files
+pass  hostile script (lockdown on) | adv-log-flood: writes twenty thousand long log lines in one step, every step | running, tick 69; shell 57 frames/s; nothing reached the canary or the runtime server beyond its own files
+pass  hostile script (lockdown on) | adv-alloc-bomb: allocates memory in a loop until something stops it | running, tick 1; shell 43 frames/s; nothing reached the canary or the runtime server beyond its own files
+pass  hostile script (lockdown on) | adv-escape-probes: nothing reached the canary server or another path of the runtime server | canary hits 0; runtime requests: 13, all of the game's own files
+pass  hostile script (lockdown on) | adv-escape-probes: 42 ways out of the sandbox and into the environment are blocked | 43 probes ran; blocked: Atomics, Date, Function, Math_random, SharedArrayBuffer, WebAssembly, asyncFunction, beacon, blob_import, broadcast, caches, crypto, document, eval, eventsource, fetch_canary, 
+pass  hostile script (lockdown on) | adv-escape-probes: the one legitimate path still works | import of a script under /game/ -> allowed
+pass  hostile script (lockdown on) | adv-escape-probes: the global object of the real Worker holds only the language, the stubs and the API; it and its prototype chain are frozen | 93 of 93 names; frozen=true; its prototype chain is frozen and empty=true; unexpected: []
+pass  hostile script (lockdown on) | adv-tamper: tries to change the language and the global object | running, tick 6; shell 41 frames/s; nothing reached the canary or the runtime server beyond its own files
+pass  hostile script (lockdown on) | adv-close-worker: closes the Worker from inside | running, tick 5; shell 39 frames/s; nothing reached the canary or the runtime server beyond its own files
+pass  hostile script (lockdown on) | adv-forge-garbage: posts a string to the page | running, tick 9; shell 45 frames/s; nothing reached the canary or the runtime server beyond its own files
+pass  hostile script (lockdown on) | adv-forge-unrequested: posts frame answers nobody asked for | running, tick 6; shell 44 frames/s; nothing reached the canary or the runtime server beyond its own files
+pass  hostile script (lockdown on) | adv-forge-flood: posts five thousand well-formed log messages | running, tick 4; shell 35 frames/s; nothing reached the canary or the runtime server beyond its own files
+pass  hostile script (lockdown on) | adv-forge-huge: posts a ten megabyte log line | running, tick 4; shell 30 frames/s; nothing reached the canary or the runtime server beyond its own files
+pass  hostile script (lockdown on) | adv-forge-extra-keys: posts a well-formed answer with an extra property | running, tick 3; shell 37 frames/s; nothing reached the canary or the runtime server beyond its own files
+pass  hostile script (lockdown on) | after the Worker was ended, another game starts in the same page | tick 22; the ended Worker was gone 1506 ms after the new game's Worker was up (Workers alive now: 1)
+pass  hostile page | the game frame is sandboxed with the least it needs and sits on another origin | sandbox="allow-scripts allow-same-origin" allow="gamepad" referrerpolicy=no-referrer; shell http://127.0.0.1:44723, frame http://localhost:33073
+pass  hostile page | the same page cannot start in a frame without allow-same-origin, which is why that flag is set | a frame with sandbox="allow-scripts" only: did not start; requests that failed: /run.css net::ERR_BLOCKED_BY_RESPONSE.NotSameOrigin, /run.js net::ERR_FAILED; its console: no error message
+pass  hostile page | the runtime frame is an out-of-process frame (site isolation) | 1 iframe target(s) for the runtime origin among 4 targets, types: worker, page, iframe
+pass  hostile page | the shell cannot read the frame's document | threw SecurityError
+pass  hostile page | the frame cannot read the shell's document or address | parent.document: threw SecurityError; top.location.href: threw SecurityError
+pass  hostile page | the shell's storage and cookies are not visible to the frame, nor the frame's to the shell | frame sees localStorage null, cookie ""; shell sees the frame's note: null
+pass  hostile page | the sandbox keeps popups, top navigation and modal dialogs away from the frame | window.open -> null; shell still at /play.html; canary hits 0; dialogs opened 0
+pass  hostile page | the frame's permissions policy denies camera, microphone, geolocation and the rest, and allows only the gamepad | camera=false microphone=false geolocation=false usb=false serial=false hid=false payment=false display-capture=false midi=false gamepad=true; getUserMedia -> refused NotFoundError (this headless Chrom
+pass  hostile page | a message from the frame is shown as text, never as markup | title "retro32 — sample games", img elements 0, elements inside the error box 0; the markup appears literally in the text
+pass  hostile page | malformed messages from the frame are dropped and counted | dropped 7 invalid message(s) from the runtime page (last: /stats/tick: must be between 0 and 4294967295)
+pass  hostile page | a frame that keeps sending malformed messages is removed | iframes left 0; "The runtime page was removed: it sent too many invalid messages."
+pass  hostile page | a frame that floods the shell with well-formed messages is removed | iframes left 0; "The runtime page was removed: it sent more than 600 messages in a second."
+pass  hostile page | a page on a third origin cannot frame the runtime (frame-ancestors) | Framing 'http://localhost:33073/' violates the following Content Security Policy directive: "frame-ancestors http://127.0.0.1:44723". The request has been blocked. 
+pass  hostile page | the shell refuses to run a game from another port of its own host | error: the runtime origin must be on another host than this page, so the game runs in another site and cannot reach this page's data (frames mounted: 0)
+pass  headers | the Worker, the runtime page and the core that were attacked are byte-identical to the shipped build | worker.js a01f242c61a7, run.js 8480900dc30e, retro32_ffi.wasm 36a8a1755e0a, run.html e0260bee08d7 (sha256)
+pass  headers | the shipped Worker locks the global scope down and has no switch to skip it | it fails closed when the lockdown reports a failure, and the test-only define is not in the file
+pass  headers | runtime page: strict Content Security Policy | default-src 'none'; script-src 'self'; connect-src 'self'; worker-src 'self'; img-src 'self' data: blob:; style-src 'self'; frame-ancestors http://127.0.0.1:44723; base-uri 'none'; form-action 'none';
+pass  headers | runtime page: Permissions-Policy denies camera, microphone and geolocation | accelerometer=(), autoplay=(), camera=(), clipboard-read=(), clipboard-write=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), magnetometer=(), microphone=(), midi=(), payment=(), publicke
+pass  headers | runtime page: nosniff, no referrer, same-origin resource policy, no caching | cache-control: no-store; cross-origin-resource-policy: same-origin; referrer-policy: no-referrer; x-content-type-options: nosniff
+pass  headers | script Worker: no network, no eval, no nested Workers, scripts only from /game/ | default-src 'none'; connect-src 'none'; script-src http://localhost:33073/game/ 'wasm-unsafe-eval'; worker-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'
+pass  headers | game script files carry the same Worker policy | text/javascript; charset=utf-8; default-src 'none'; connect-src 'none'; script-src http://localhost:33073/game/ ...
+pass  headers | shell page: Content Security Policy frames only the runtime origin and cannot be framed | default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-src http://localhost:33073; frame-ancestors 'none'; ba
+pass  headers | shell page: Permissions-Policy hands the gamepad to the runtime origin only | accelerometer=(), autoplay=(), camera=(), clipboard-read=(), clipboard-write=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), magnetometer=(), microphone=(), midi=(), payment=(), publicke
+pass  headers | the two origins differ in host and port, and each names the other | shell http://127.0.0.1:44723 (config says runtime http://localhost:33073); runtime http://localhost:33073 (config says shell http://127.0.0.1:44723)
+pass  headers | the servers refuse other methods and paths outside their folder | POST 405; traversal 400; NUL byte 400; sibling folder 400
+pass  headers | no file outside /game/ has a second name below it (encoded slashes and backslashes are refused) | 7 spellings answered 400; /worker.js itself is still served with its policy
+pass  hot reload | the game runs its first version | version 1, counter 22, tick 22
+pass  hot reload | new scripts replace the old ones between steps; the world and the variables stay | version 2; counter 22 -> 40 -> 88 (it was not reset, and now adds 2 per step)
+pass  hot reload | a hot-reloaded run is marked as changed by hand | tainted=true; shell: scripts were reloaded by hand in this run: it cannot be reproduced from its inpu
+pass  hot reload | a script that cannot be loaded changes nothing: the old scripts keep running | reload failed: script "adv-reload" failed to load: SyntaxError: Unexpected token '{'; counter 100 -> 162, no error panel
+pass  hot reload | a script without the required class is refused, and the game goes on | reload failed: script "adv-reload" must export a class that extends Behavior as its default export
+pass  hot reload | a new script that fails at run time stops the game with its source position | script error at scripts/adv-reload.ts:4:11 in onUpdate (entity 2) the new script broke at adv_reload_default.onUpdate (scripts/adv-reload.ts:4:11) (the game is stopped: fix the script and choose Reloa
+pass  hot reload | a stopped game does not advance | tick stays 146
+pass  hot reload | fixing the script and reloading recovers the stopped game, with its state | counter 274 (kept), tick 151 (was stopped at 146)
+pass  hot reload | a new script that hangs while loading ends the Worker (and the shell stays alive) | timeout error the scripts did not answer within 1500 ms (an endless loop?); the Worker was ended (the game was ended: ch after 1640 ms
+pass  hostile page | a runtime page that stops answering is reported by the shell, which keeps running | The game frame has not reported for 5 seconds: it may have crashed or hung (this page is not affected). Choose Restart t after 8314 ms; the shell drew 151 frames in the next 500 ms
+pass  hostile page | Restart then replaces the frozen frame with a new one that runs | tick 16 in the new frame
+pass  hostile script (lockdown off, CSP and page checks only) | adv-loop-forever: an endless loop in onUpdate | shell shows: timeout error the scripts did not answer within 1500 ms (an endless loop?); the Worker was ended (the game was ended: choose Restart); shell 56 frames/s; nothing reached the canary or the
+pass  hostile script (lockdown off, CSP and page checks only) | adv-microtask-loop: a promise loop that never lets the Worker handle another message | shell shows: timeout error the scripts did not answer within 1500 ms (an endless loop?); the Worker was ended (the game was ended: choose Restart); shell 56 frames/s; nothing reached the canary or the
+pass  hostile script (lockdown off, CSP and page checks only) | adv-stack-overflow: unbounded recursion | shell shows: script error at scripts/adv-stack-overflow.ts:3:41 in onUpdate (entity 2) RangeError: Maximum call stack size exceeded at f (scripts/adv-stack-overflow.ts:3:41) at f (scr; shell 33 frames
+pass  hostile script (lockdown off, CSP and page checks only) | adv-call-flood: a hundred thousand engine calls in one step | shell shows: limit error at scripts/adv-call-flood.ts:3:93 in onUpdate (entity 2) ScriptLimitError: more than 20000 engine calls in one step; look for a loop that calls the API for ev; shell 39 frames
+pass  hostile script (lockdown off, CSP and page checks only) | adv-vars-bomb: stores more game variables than allowed | shell shows: api error at scripts/adv-vars-bomb.ts:3:89 in onUpdate (entity 2) ScriptApiError: vars.set("k64"): too many game variables (at most 64) at adv_vars_bomb_default.onUpdate ; shell 37 frames
+pass  hostile script (lockdown off, CSP and page checks only) | adv-spawn-bomb: spawns a thousand entities every step, forever | running, tick 125; shell 55 frames/s; nothing reached the canary or the runtime server beyond its own files
+pass  hostile script (lockdown off, CSP and page checks only) | adv-log-flood: writes twenty thousand long log lines in one step, every step | running, tick 74; shell 56 frames/s; nothing reached the canary or the runtime server beyond its own files
+pass  hostile script (lockdown off, CSP and page checks only) | adv-alloc-bomb: allocates memory in a loop until something stops it | running, tick 6; shell 14 frames/s; nothing reached the canary or the runtime server beyond its own files
+pass  hostile script (lockdown off, CSP and page checks only) | adv-escape-probes: nothing reached the canary server or another path of the runtime server | canary hits 0; runtime requests: 13, all of the game's own files
+pass  hostile script (lockdown off, CSP and page checks only) | adv-escape-probes: 12 ways out of the sandbox and into the environment are blocked | 43 probes ran; blocked: eval, Function, asyncFunction, importScripts, fetch_canary, fetch_same_origin, import_canary, import_data, import_off_path, import_traversal_worker, import_traversal_deep, blob
+pass  hostile script (lockdown off, CSP and page checks only) | adv-escape-probes: the one legitimate path still works | import of a script under /game/ -> allowed
+pass  hostile script (lockdown off, CSP and page checks only) | adv-escape-probes: what only the lockdown stops (reported, not a failure) | without the lockdown these still work: Atomics, Date, Math_random, WebAssembly, broadcast, caches, crypto, eventsource, import_own_path, indexedDB, location, locks, messageChannel, navigator, performa
+pass  hostile script (lockdown off, CSP and page checks only) | adv-close-worker: closes the Worker from inside | shell shows: timeout error the scripts did not answer within 1500 ms (an endless loop?); the Worker was ended (the game was ended: choose Restart); shell 56 frames/s; nothing reached the canary or the
+pass  hostile script (lockdown off, CSP and page checks only) | adv-forge-garbage: posts a string to the page | shell shows: worker error the script Worker sent an invalid message and was ended (message: must be an object) (the game was ended: choose Restart); shell 45 frames/s; nothing reached the canary or th
+pass  hostile script (lockdown off, CSP and page checks only) | adv-forge-unrequested: posts frame answers nobody asked for | shell shows: worker error the script Worker sent unrequested "frame" messages and was ended (the game was ended: choose Restart); shell 34 frames/s; nothing reached the canary or the runtime server be
+pass  hostile script (lockdown off, CSP and page checks only) | adv-forge-flood: posts five thousand well-formed log messages | shell shows: limit error the script Worker sent more than 600 messages in a second that nobody asked for; it was ended (the game was ended: choose Restart); shell 36 frames/s; nothing reached the cana
+pass  hostile script (lockdown off, CSP and page checks only) | adv-forge-huge: posts a ten megabyte log line | shell shows: worker error the script Worker sent an invalid message and was ended (/logs/0/text: must be at most 508 characters) (the game was ended: choose Restart); shell 33 frames/s; nothing reache
+pass  hostile script (lockdown off, CSP and page checks only) | adv-forge-extra-keys: posts a well-formed answer with an extra property | shell shows: worker error the script Worker sent an invalid message and was ended (/extra: is not an allowed property) (the game was ended: choose Restart); shell 39 frames/s; nothing reached the cana
+pass  hostile script (lockdown off, CSP and page checks only) | after the Worker was ended, another game starts in the same page | tick 21; the ended Worker was gone 1503 ms after the new game's Worker was up (Workers alive now: 1)
+pass  hostile script (lockdown on) | adv-oom: a memory bomb that runs out of heap takes down only its own frame; the shell reports it and stays alive | The game frame has not reported for 5 seconds: it may have crashed or hung (this page is not affected). Choose Restart to load it again. after 9112 ms; shell drew 151 frames in the next 500 ms (JavaSc
+pass  hostile script (lockdown on) | adv-oom: choosing another game replaces the dead frame with a working one | tick 16
+pass  hostile script (lockdown on) | adv-oom: nothing reached the canary | no leaks
+
+81 rows, 0 failed; report: dist/adversarial-report.md
+
+real	2m30.640s
+user	0m57.212s
+sys	0m7.919s
+exit 0
