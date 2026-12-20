@@ -5,10 +5,11 @@ arcade games and PlayStation-era-inspired low-poly games. These consoles are
 visual inspirations only: retro32 does not emulate hardware or run ROMs.
 
 **Status:** Phases 0 (foundations), 1 (dual rendering proof), 2 (shared
-engine core) and 3 (runtime and scripting) are implemented; Phase 3 is awaiting
-review ([report](docs/reports/phase-3-report.md)). See
-[`docs/STATUS.md`](docs/STATUS.md) for what works, what was measured and
-what is not verified. The product vision is in
+engine core), 3 (runtime and scripting) and 4 (command API, headless testing
+and MCP) are implemented; Phase 4 is awaiting review
+([report](docs/reports/phase-4-report.md)) and Phase 5 (the visual editor) is in
+progress. See [`docs/STATUS.md`](docs/STATUS.md) for what works, what was
+measured and what is not verified. The product vision is in
 [`docs/MASTER_PROMPT.md`](docs/MASTER_PROMPT.md); phase status and approved
 additions (such as story authoring tools) are in [`docs/roadmap.md`](docs/roadmap.md).
 
@@ -22,10 +23,12 @@ additions (such as story authoring tools) are in [`docs/roadmap.md`](docs/roadma
 | `runtime/` | Browser host: fixed-step clock, keyboard/gamepad/touch input, WASM wrapper, built-in art and meshes, game loop, replay runner |
 | `scripting/` | Script host, global lockdown, message validators, the Worker and its port (what runs and guards the gameplay scripts) |
 | `demo/` | Renderer demo (`index.html`), the shell page (`play.html`) and the runtime page it frames (`run.html`) |
-| `tools/` | Build, script compiler, the two-origin servers, size report, benchmark, golden-image, interaction and adversarial tests, WASM replay check, project validation, packet dump |
-| `examples/` | Coin Run (2D) and Gem Garden (3D) projects with their TypeScript scripts, plus empty 2D, 3D and hybrid projects |
+| `commands/` | The command layer: 61 typed commands over a project document with revisions, undo/redo, approvals, scopes, audit records and a JSON-RPC 2.0 dispatcher; the sandbox runner that plays a game in headless Chrome |
+| `relay/` | The relay (pairing codes, scoped sessions, limits, audit logs) and the MCP server that an AI client talks to over standard input and output |
+| `tools/` | Build, script compiler, the two-origin servers, the `retro32` command line and host (`tools/src/headless/`), the exit scenario (`tools/src/scenario/`), size report, benchmark, golden-image, interaction, adversarial and runner tests, WASM replay check, project validation, packet dump |
+| `examples/` | Coin Run (2D) and Gem Garden (3D) projects with their TypeScript scripts, Star Catcher (2D) and Crystal Rush (3D), which the exit scenario's scripted agent built, plus empty 2D, 3D and hybrid projects |
 | `tests/` | Golden images, replays, invalid-project fixtures and the device test plan (`tests/devices.md`) |
-| `docs/` | Status, roadmap, architecture, security model, scripting guide, ADRs, backlog, dependencies, credits |
+| `docs/` | Status, roadmap, architecture, security model, scripting guide, command reference (`commands.md`), headless guide (`headless.md`), ADRs, backlog, dependencies, credits, plans and reports |
 
 ## Requirements
 
@@ -47,15 +50,31 @@ pnpm build            # Rust → WASM, then the shell pages into demo/dist and t
 pnpm serve            # two origins: http://127.0.0.1:8032/ (renderer demo, /play.html the games page) and the
                       # runtime it frames at http://localhost:8033/
 node tools/src/serve.ts   # the same servers without pnpm install, if the build output exists
-pnpm verify           # the full local check (this project's CI): Rust fmt/clippy/tests, lint, typecheck,
-                      # unit tests, project validation, build, WASM replays, size, golden images, adversarial tests
+pnpm verify           # the full local check (this project's CI): Rust fmt/clippy/tests, lint, typecheck, build,
+                      # unit tests, project validation, WASM replays, size, golden images, adversarial tests,
+                      # runner checks, example tests and the exit scenario (about 6 minutes in a fresh clone)
 ```
 
 Individual steps: `pnpm rust:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test`,
 `pnpm validate:projects`, `pnpm replay:wasm`, `pnpm size`, `pnpm golden`
 (`pnpm golden:update` to re-bless), `pnpm adversarial` (hostile scripts and pages in Chrome; about two
-minutes; `ADV_ONLY=crash,reload` runs parts), `pnpm build:scripts` (recompile game scripts, then choose
-Reload scripts on the page), `pnpm bench`, `pnpm dump <packet.bin>`.
+minutes; `ADV_ONLY=crash,reload` runs parts), `pnpm runner:check` (the headless runners against real
+Chrome), `pnpm examples:test` (the tests that ship with each example), `pnpm exit-scenario` (a scripted
+agent builds and tests a 2D and a 3D game through the relay and MCP; about 80 seconds),
+`pnpm gen:commands` (regenerate the command reference after changing a command),
+`pnpm build:scripts` (recompile game scripts, then choose Reload scripts on the page), `pnpm bench`,
+`pnpm dump <packet.bin>`.
+
+### Command line (Phase 4)
+
+`pnpm retro32 help` lists the commands of the `retro32` tool: `describe` (the command reference), `call` (one
+command), `check` and `test` (validate a project and run its tests and replays: local CI with no editor and no
+network), `serve` (JSON-RPC over standard input and output), `mcp <folder>` (an MCP server for an AI client on
+this machine) and `relay`, `host` and `mcp --relay` (an AI client reaches a project through a relay, with a person
+approving the risky calls at the host's terminal). Games run in headless Chrome by default. The guide is
+[`docs/headless.md`](docs/headless.md); the commands are in [`docs/commands.md`](docs/commands.md); what the
+sandbox does and does not stop is in [`docs/security-model.md`](docs/security-model.md). No language-model agent has
+been tried with it yet (see `docs/STATUS.md`, "Not verified").
 
 Demo URL parameters: `backend=auto|webgpu|webgl2`, `mode=2d|3d|hybrid`,
 `frame=<n>`, `autoplay=0`.

@@ -1,0 +1,3221 @@
+commit 8f698cc
++ puppeteer-core 24.43.1
++ typescript 5.9.3
+
+Done in 800ms using pnpm v10.28.0
+
+> retro32@0.1.0 verify /tmp/r32gen/fresh-p4c
+> pnpm rust:check && pnpm lint && pnpm typecheck && pnpm build && pnpm test && pnpm validate:projects && pnpm replay:wasm && pnpm size && pnpm golden && pnpm adversarial && pnpm runner:check && pnpm examples:test && pnpm exit-scenario
+
+
+> retro32@0.1.0 rust:check /tmp/r32gen/fresh-p4c
+> cd core && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+
+    Checking retro32-frame-packet v0.1.0 (/tmp/r32gen/fresh-p4c/core/crates/frame-packet)
+    Checking retro32-engine v0.1.0 (/tmp/r32gen/fresh-p4c/core/crates/engine)
+    Checking retro32-samples v0.1.0 (/tmp/r32gen/fresh-p4c/core/crates/samples)
+    Checking retro32-ffi v0.1.0 (/tmp/r32gen/fresh-p4c/core/crates/ffi)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.11s
+   Compiling retro32-frame-packet v0.1.0 (/tmp/r32gen/fresh-p4c/core/crates/frame-packet)
+   Compiling retro32-engine v0.1.0 (/tmp/r32gen/fresh-p4c/core/crates/engine)
+   Compiling retro32-samples v0.1.0 (/tmp/r32gen/fresh-p4c/core/crates/samples)
+   Compiling retro32-ffi v0.1.0 (/tmp/r32gen/fresh-p4c/core/crates/ffi)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.27s
+     Running unittests src/lib.rs (target/debug/deps/retro32_engine-84af115b8f0f4523)
+
+running 45 tests
+test anim::tests::keyframe_events_fire_when_the_playhead_passes ... ok
+test anim::tests::clocks_loop_or_finish ... ok
+test anim::tests::sprite_events_fire_on_entering_their_frame ... ok
+test anim::tests::tracks_interpolate_and_hold ... ok
+test camera::tests::views_stay_inside_bounds ... ok
+test ecs::tests::get_insert_remove ... ok
+test ecs::tests::retain_keeps_order ... ok
+test ecs::tests::stays_sorted_whatever_the_insert_order ... ok
+test hash::tests::matches_fnv1a_vectors ... ok
+test hash::tests::nan_is_canonical ... ok
+test input::tests::latch_derives_edges_and_clamps_axes ... ok
+test inspect::tests::colours_and_units_match_the_file ... ok
+test inspect::tests::hostile_requests_are_refused ... ok
+test inspect::tests::filters_select_by_name_tag_component_and_id ... ok
+test inspect::tests::inspecting_changes_nothing_and_is_repeatable ... ok
+test inspect::tests::pages_cover_every_entity_exactly_once ... ok
+test inspect::tests::lists_every_entity_of_both_games_as_valid_json ... ok
+test json::tests::duplicate_keys_point_at_the_first_repeat_in_file_order ... ok
+test json::tests::parses_values_in_order ... ok
+test json::tests::limits_nesting ... ok
+test json::tests::rejects_invalid_json ... ok
+test math::tests::angles_interpolate_the_short_way_round ... ok
+test math::tests::angles_wrap ... ok
+test math::tests::look_at_survives_looking_along_up ... ok
+test math::tests::projection_and_view ... ok
+test math::tests::quaternions_rotate ... ok
+test math::tests::floor_and_round_match_std ... ok
+test math::tests::sqrt_matches_hardware ... ok
+test physics::tests::shapes_overlap_strictly ... ok
+test inspect::tests::values_agree_with_the_property_table ... ok
+test physics::tests::sweep_stops_at_the_pair_limit ... ok
+test rng::tests::floats_and_bounds_stay_in_range ... ok
+test rng::tests::matches_reference_vectors ... ok
+test math::tests::trig_is_accurate ... ok
+test script::tests::finds_reads_and_changes_the_world ... ok
+test script::tests::property_table_is_consistent ... ok
+test inspect::tests::a_reply_stays_inside_the_byte_budget ... ok
+test script::tests::math_matches_the_engine_and_draws_from_the_world_generator ... ok
+test script::tests::reads_and_writes_follow_the_table ... ok
+test script::tests::requests_are_validated ... ok
+test vars::tests::empty_store_leaves_the_hash_alone ... ok
+test vars::tests::stores_sorted_and_enforces_limits ... ok
+test sort::tests::sorts_like_the_standard_library ... ok
+test script::tests::steps_in_two_halves_like_one_step ... ok
+test physics::tests::sweep_finds_exactly_the_brute_force_pairs ... ok
+
+test result: ok. 45 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+     Running tests/hostile.rs (target/debug/deps/hostile-d403e6dee88241c1)
+
+running 5 tests
+test deep_parent_chains_load_and_cycles_are_found ... ok
+test removing_and_teleporting_large_hierarchies_is_linear ... ok
+test objects_with_many_keys_are_checked_for_duplicates_quickly ... ok
+test trigger_pairs_are_capped_and_counted ... ok
+test long_tag_and_key_lists_are_checked_for_duplicates_quickly ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.62s
+
+     Running tests/parity.rs (target/debug/deps/parity-975015474a14424d)
+
+running 3 tests
+test loader_reports_json_syntax_errors_with_offsets ... ok
+test fixtures_are_rejected_for_their_own_defect ... ok
+test examples_load ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/scripting.rs (target/debug/deps/scripting-78f2185ced4217cf)
+
+running 5 tests
+test instantiating_a_prefab_builds_a_fresh_entity ... ok
+test script_components_prefabs_and_their_tags_load ... ok
+test variables_survive_scene_loads_and_scene_requests_apply_at_the_end_of_the_step ... ok
+test scripts_do_not_change_the_world_hash_but_variables_do ... ok
+test spawning_is_capped_per_step_and_in_total ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.46s
+
+     Running tests/world.rs (target/debug/deps/world-f4ea4930c1d272c9)
+
+running 16 tests
+test camera_follows_within_bounds ... ok
+test children_follow_parent_rotation_and_scale ... ok
+test animation_events_arrive_in_the_documented_order ... ok
+test coyote_time_allows_a_late_jump ... ok
+test packets_interpolate_between_steps ... ok
+test raycasts_find_the_nearest_solid ... ok
+test rotations_interpolate_across_the_half_turn_seam ... ok
+test scenes_switch_and_reload_cleanly ... ok
+test shared_event_names_and_tags_have_one_handle ... ok
+test controller_3d_lands_walks_turns_and_jumps ... ok
+test spawned_ids_are_fresh_and_despawn_takes_children ... ok
+test platformer_lands_stops_at_walls_and_jumps ... ok
+test sprite_clips_and_keyframes_advance_with_the_clock ... ok
+test teleports_are_not_interpolated_for_children_or_the_camera ... ok
+test triggers_report_enter_and_exit_in_order ... ok
+test example_packets_build_for_every_kind ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/lib.rs (target/debug/deps/retro32_ffi-c3fd99dcde4db929)
+
+running 14 tests
+test demo::tests::rejects_bad_grids ... ok
+test demo::tests::grid_math_cannot_overflow ... ok
+test demo::tests::style_is_sanitized ... ok
+test demo::tests::frames_are_deterministic ... ok
+test demo::tests::grid_lookup ... ok
+test demo::tests::style_reaches_the_packet ... ok
+test demo::tests::unknown_mode_fails_cleanly ... ok
+test math::tests::identity_mul ... ok
+test math::tests::look_at_moves_eye_to_origin ... ok
+test math::tests::perspective_depth_range ... ok
+test tests::load_errors_are_reported ... ok
+test tests::no_game_means_no_script_access ... ok
+test tests::script_exports_reach_the_engine ... ok
+test tests::game_exports_match_the_engine ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running unittests src/lib.rs (target/debug/deps/retro32_frame_packet-b1946239473117eb)
+
+running 4 tests
+test tests::writer_reuse_is_clean ... ok
+test tests::shared_test_vectors_match ... ok
+test tests::layout_sizes_and_alignment ... ok
+test tests::writer_rejects_what_the_reader_rejects ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/retro32_samples-57da546b786de154)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/replays.rs (target/debug/deps/replays-bfd7031cc757a622)
+
+running 4 tests
+test replays_recorded_with_other_settings_are_refused - should panic ... ok
+test seed_changes_the_hash ... ok
+test replays_reach_their_outcomes_and_hashes ... ok
+test replays_are_deterministic_and_sensitive ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.72s
+
+   Doc-tests retro32_engine
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests retro32_ffi
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests retro32_frame_packet
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests retro32_samples
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+> retro32@0.1.0 lint /tmp/r32gen/fresh-p4c
+> biome check .
+
+Checked 255 files in 397ms. No fixes applied.
+
+> retro32@0.1.0 typecheck /tmp/r32gen/fresh-p4c
+> tsc -p tsconfig.json
+
+
+> retro32@0.1.0 build /tmp/r32gen/fresh-p4c
+> pnpm build:wasm && pnpm build:demo
+
+
+> retro32@0.1.0 build:wasm /tmp/r32gen/fresh-p4c
+> node tools/src/build-wasm.ts
+
+   Compiling retro32-frame-packet v0.1.0 (/tmp/r32gen/fresh-p4c/core/crates/frame-packet)
+   Compiling retro32-engine v0.1.0 (/tmp/r32gen/fresh-p4c/core/crates/engine)
+   Compiling retro32-ffi v0.1.0 (/tmp/r32gen/fresh-p4c/core/crates/ffi)
+    Finished `release` profile [optimized] target(s) in 4.75s
+wasm: /tmp/r32gen/fresh-p4c/dist/wasm/retro32_ffi.wasm (318507 bytes, 32 exports, 0 imports, memory 17 pages growing to at most 2048)
+   Compiling retro32-samples v0.1.0 (/tmp/r32gen/fresh-p4c/core/crates/samples)
+   Compiling retro32-ffi v0.1.0 (/tmp/r32gen/fresh-p4c/core/crates/ffi)
+    Finished `release` profile [optimized] target(s) in 0.60s
+wasm: /tmp/r32gen/fresh-p4c/dist/wasm/retro32_ffi_reference.wasm (324703 bytes, 32 exports, 0 imports, memory 17 pages growing to at most 2048)
+
+> retro32@0.1.0 build:demo /tmp/r32gen/fresh-p4c
+> node tools/src/build-demo.ts
+
+shell: /tmp/r32gen/fresh-p4c/demo/dist (main.js 67733 bytes, play.js 11271 bytes)
+runtime: /tmp/r32gen/fresh-p4c/dist/runtime (run.js 94605 bytes, worker.js 50271 bytes, games: coin-run, gem-garden)
+headless runner: /tmp/r32gen/fresh-p4c/dist/headless (runner.js 77003 bytes, worker.js 50271 bytes)
+test page: /tmp/r32gen/fresh-p4c/dist/test-pages/fault-webgpu (scene3d.wgsl replaced with invalid WGSL)
+
+> retro32@0.1.0 test /tmp/r32gen/fresh-p4c
+> node --test "protocol/src/**/*.test.ts" "renderer/src/**/*.test.ts" "runtime/src/**/*.test.ts" "scripting/src/**/*.test.ts" "commands/src/**/*.test.ts" "relay/src/**/*.test.ts" "tools/src/**/*.test.ts"
+
+TAP version 13
+# Subtest: a read returns its result with the revision; unknown commands and parameters are refused with a pointer to the fix
+ok 1 - a read returns its result with the revision; unknown commands and parameters are refused with a pointer to the fix
+  ---
+  duration_ms: 19.972437
+  type: 'test'
+  ...
+# Subtest: scopes are checked first: read cannot edit, edit includes read, run is its own scope
+ok 2 - scopes are checked first: read cannot edit, edit includes read, run is its own scope
+  ---
+  duration_ms: 3.55712
+  type: 'test'
+  ...
+# Subtest: a change makes one revision, reports changed, and ifRevision protects against stale writers
+ok 3 - a change makes one revision, reports changed, and ifRevision protects against stale writers
+  ---
+  duration_ms: 5.173126
+  type: 'test'
+  ...
+# Subtest: a command that fails halfway, or leaves the project invalid, changes nothing
+ok 4 - a command that fails halfway, or leaves the project invalid, changes nothing
+  ---
+  duration_ms: 4.418603
+  type: 'test'
+  ...
+# Subtest: dryRun says what would happen and changes nothing
+ok 5 - dryRun says what would happen and changes nothing
+  ---
+  duration_ms: 2.897121
+  type: 'test'
+  ...
+# Subtest: what needs a person is held back until one approves exactly this call
+ok 6 - what needs a person is held back until one approves exactly this call
+  ---
+  duration_ms: 7.835902
+  type: 'test'
+  ...
+# Subtest: a refused or expired confirmation does not run the call
+ok 7 - a refused or expired confirmation does not run the call
+  ---
+  duration_ms: 5.601407
+  type: 'test'
+  ...
+# Subtest: a command with effects outside the project does nothing before approval
+ok 8 - a command with effects outside the project does nothing before approval
+  ---
+  duration_ms: 11.326332
+  type: 'test'
+  ...
+# Subtest: a batch is one change: applied together, undone together, validated once
+ok 9 - a batch is one change: applied together, undone together, validated once
+  ---
+  duration_ms: 8.614728
+  type: 'test'
+  ...
+# Subtest: a batch that fails anywhere applies nothing and says which command failed
+ok 10 - a batch that fails anywhere applies nothing and says which command failed
+  ---
+  duration_ms: 3.567459
+  type: 'test'
+  ...
+# Subtest: what a batch may hold: no batch, nothing outside the project, no ifRevision or confirmation of its own, and the caller's scopes still apply
+ok 11 - what a batch may hold: no batch, nothing outside the project, no ifRevision or confirmation of its own, and the caller's scopes still apply
+  ---
+  duration_ms: 15.875443
+  type: 'test'
+  ...
+# Subtest: a batch with several things that need approval shows all of them to the person, once
+ok 12 - a batch with several things that need approval shows all of them to the person, once
+  ---
+  duration_ms: 2.951997
+  type: 'test'
+  ...
+# Subtest: commands run one at a time, in the order they arrive
+ok 13 - commands run one at a time, in the order they arrive
+  ---
+  duration_ms: 53.635464
+  type: 'test'
+  ...
+# Subtest: a command that needs a project says so when there is none, and the others still work
+ok 14 - a command that needs a project says so when there is none, and the others still work
+  ---
+  duration_ms: 1.126255
+  type: 'test'
+  ...
+# Subtest: results: always an object with the revision; too large a read is refused; a result that breaks its schema is a bug that is reported
+ok 15 - results: always an object with the revision; too large a read is refused; a result that breaks its schema is a bug that is reported
+  ---
+  duration_ms: 3.794927
+  type: 'test'
+  ...
+# Subtest: a result too large for a change that was made says the change was made
+ok 16 - a result too large for a change that was made says the change was made
+  ---
+  duration_ms: 0.784011
+  type: 'test'
+  ...
+# Subtest: the audit log has one record per call, with hashes and no content
+ok 17 - the audit log has one record per call, with hashes and no content
+  ---
+  duration_ms: 2.671761
+  type: 'test'
+  ...
+# Subtest: a session that sends too much is slowed down, others are not
+ok 18 - a session that sends too much is slowed down, others are not
+  ---
+  duration_ms: 2.471858
+  type: 'test'
+  ...
+# Subtest: JSON-RPC: results, errors with the code in data, notifications that are not run, and malformed requests
+ok 19 - JSON-RPC: results, errors with the code in data, notifications that are not run, and malformed requests
+  ---
+  duration_ms: 2.297606
+  type: 'test'
+  ...
+# Subtest: hostile parameters never reach a handler
+ok 20 - hostile parameters never reach a handler
+  ---
+  duration_ms: 3.115901
+  type: 'test'
+  ...
+# Subtest: one session cannot bury the person in requests: three wait at a time, the rest are denied at once and never shown
+ok 21 - one session cannot bury the person in requests: three wait at a time, the rest are denied at once and never shown
+  ---
+  duration_ms: 3.219356
+  type: 'test'
+  ...
+# Subtest: a request that was denied without asking a person says why, and cancelling a session denies what it had waiting
+ok 22 - a request that was denied without asking a person says why, and cancelling a session denies what it had waiting
+  ---
+  duration_ms: 1.509246
+  type: 'test'
+  ...
+# Subtest: an approval holds only for what the person saw: if the description of the call changes, the old approval is refused and a new request is made
+ok 23 - an approval holds only for what the person saw: if the description of the call changes, the old approval is refused and a new request is made
+  ---
+  duration_ms: 1.328465
+  type: 'test'
+  ...
+# Subtest: a session that has ended takes its queued calls with it, and a batch that is running stops with nothing committed
+ok 24 - a session that has ended takes its queued calls with it, and a batch that is running stops with nothing committed
+  ---
+  duration_ms: 124.410978
+  type: 'test'
+  ...
+# Subtest: a long batch gives the process a turn between commands, so a timer set meanwhile fires before the batch ends
+ok 25 - a long batch gives the process a turn between commands, so a timer set meanwhile fires before the batch ends
+  ---
+  duration_ms: 259.566016
+  type: 'test'
+  ...
+# Subtest: a commit makes a new revision, the committed project is frozen and old readers keep their copy
+ok 26 - a commit makes a new revision, the committed project is frozen and old readers keep their copy
+  ---
+  duration_ms: 6.45539
+  type: 'test'
+  ...
+# Subtest: a change that sets what is already there makes no revision
+ok 27 - a change that sets what is already there makes no revision
+  ---
+  duration_ms: 3.963586
+  type: 'test'
+  ...
+# Subtest: a failed transaction leaves the document as it was
+ok 28 - a failed transaction leaves the document as it was
+  ---
+  duration_ms: 0.964092
+  type: 'test'
+  ...
+# Subtest: a commit that would leave the project invalid changes nothing and says why
+ok 29 - a commit that would leave the project invalid changes nothing and says why
+  ---
+  duration_ms: 0.471952
+  type: 'test'
+  ...
+# Subtest: operations: set, insert, remove on objects and arrays, with the pointer rules
+ok 30 - operations: set, insert, remove on objects and arrays, with the pointer rules
+  ---
+  duration_ms: 2.138462
+  type: 'test'
+  ...
+# Subtest: undo and redo walk back and forth, each as a new revision, and redo is cleared by a new change
+ok 31 - undo and redo walk back and forth, each as a new revision, and redo is cleared by a new change
+  ---
+  duration_ms: 1.090006
+  type: 'test'
+  ...
+# Subtest: a random walk of edits, undos and redos always lands on the state it should
+ok 32 - a random walk of edits, undos and redos always lands on the state it should
+  ---
+  duration_ms: 33.827133
+  type: 'test'
+  ...
+# Subtest: files: kinds, limits and the rule that a script asset needs its file
+ok 33 - files: kinds, limits and the rule that a script asset needs its file
+  ---
+  duration_ms: 0.638585
+  type: 'test'
+  ...
+# Subtest: dirty follows the saved state through edits, undo and redo
+ok 34 - dirty follows the saved state through edits, undo and redo
+  ---
+  duration_ms: 0.603243
+  type: 'test'
+  ...
+# Subtest: the history is bounded, and the oldest changes stop being undoable first
+ok 35 - the history is bounded, and the oldest changes stop being undoable first
+  ---
+  duration_ms: 1.597099
+  type: 'test'
+  ...
+# Subtest: entity ids are never handed out twice, also after a removal or an undo
+ok 36 - entity ids are never handed out twice, also after a removal or an undo
+  ---
+  duration_ms: 0.583032
+  type: 'test'
+  ...
+# Subtest: loading keeps the revision counting, starts the history again and allows a project that is not valid yet
+ok 37 - loading keeps the revision counting, starts the history again and allows a project that is not valid yet
+  ---
+  duration_ms: 0.37623
+  type: 'test'
+  ...
+# Subtest: undo that would give back an invalid project is refused and changes nothing
+ok 38 - undo that would give back an invalid project is refused and changes nothing
+  ---
+  duration_ms: 0.214536
+  type: 'test'
+  ...
+# Subtest: only one transaction at a time, and none before a project is loaded
+ok 39 - only one transaction at a time, and none before a project is loaded
+  ---
+  duration_ms: 0.190006
+  type: 'test'
+  ...
+# Subtest: values put into the project are copies: the caller keeps no way to change it later
+ok 40 - values put into the project are copies: the caller keeps no way to change it later
+  ---
+  duration_ms: 0.133963
+  type: 'test'
+  ...
+# Subtest: a save that only adds or changes things loses nothing
+ok 41 - a save that only adds or changes things loses nothing
+  ---
+  duration_ms: 9.668001
+  type: 'test'
+  ...
+# Subtest: removed entities, scenes, assets and prefabs are named
+ok 42 - removed entities, scenes, assets and prefabs are named
+  ---
+  duration_ms: 0.711558
+  type: 'test'
+  ...
+# Subtest: a file that becomes less than half its size is reported; a small file or a modest cut is not
+ok 43 - a file that becomes less than half its size is reported; a small file or a modest cut is not
+  ---
+  duration_ms: 0.522327
+  type: 'test'
+  ...
+# Subtest: a project description that collapses is reported
+ok 44 - a project description that collapses is reported
+  ---
+  duration_ms: 0.388786
+  type: 'test'
+  ...
+# Subtest: names come from files anyone may have written: control characters are replaced and long names cut
+ok 45 - names come from files anyone may have written: control characters are replaced and long names cut
+  ---
+  duration_ms: 0.307992
+  type: 'test'
+  ...
+# Subtest: a long list is cut after six items
+ok 46 - a long list is cut after six items
+  ---
+  duration_ms: 0.571579
+  type: 'test'
+  ...
+# Subtest: odd shapes do not throw: missing lists, non-objects, ids that are not strings or numbers
+ok 47 - odd shapes do not throw: missing lists, non-objects, ids that are not strings or numbers
+  ---
+  duration_ms: 0.369041
+  type: 'test'
+  ...
+# Subtest: a game within the limit may run; one over it is refused with a sentence that says which file and what to do
+ok 48 - a game within the limit may run; one over it is refused with a sentence that says which file and what to do
+  ---
+  duration_ms: 80.304299
+  type: 'test'
+  ...
+# Subtest: the limit counts bytes, not characters: a project of three-byte characters can be over it while it is under the character limit of the document
+ok 49 - the limit counts bytes, not characters: a project of three-byte characters can be over it while it is under the character limit of the document
+  ---
+  duration_ms: 47.330716
+  type: 'test'
+  ...
+# Subtest: start compiles the scripts, applies the seed and reads the button actions
+ok 50 - start compiles the scripts, applies the seed and reads the button actions
+  ---
+  duration_ms: 2.409278
+  type: 'test'
+  ...
+# Subtest: scripts that do not compile are a validation failure with the diagnostics, and no game starts
+ok 51 - scripts that do not compile are a validation failure with the diagnostics, and no game starts
+  ---
+  duration_ms: 0.71285
+  type: 'test'
+  ...
+# Subtest: steps run in chunks that end at multiples of 60 and a hash is recorded at each
+ok 52 - steps run in chunks that end at multiples of 60 and a hash is recorded at each
+  ---
+  duration_ms: 2.10901
+  type: 'test'
+  ...
+# Subtest: inputs are logged in runs of equal input, with button names
+ok 53 - inputs are logged in runs of equal input, with button names
+  ---
+  duration_ms: 0.58755
+  type: 'test'
+  ...
+# Subtest: an unknown button name is refused before the game moves
+ok 54 - an unknown button name is refused before the game moves
+  ---
+  duration_ms: 0.334055
+  type: 'test'
+  ...
+# Subtest: until stops at the first check where all conditions hold
+ok 55 - until stops at the first check where all conditions hold
+  ---
+  duration_ms: 2.240261
+  type: 'test'
+  ...
+# Subtest: a call that runs out of time stops and says so
+ok 56 - a call that runs out of time stops and says so
+  ---
+  duration_ms: 51.023966
+  type: 'test'
+  ...
+# Subtest: a script failure ends the call, is remembered, and the game can still be read
+ok 57 - a script failure ends the call, is remembered, and the game can still be read
+  ---
+  duration_ms: 1.051827
+  type: 'test'
+  ...
+# Subtest: a runner that breaks becomes a command error and the game is dropped
+ok 58 - a runner that breaks becomes a command error and the game is dropped
+  ---
+  duration_ms: 1.114198
+  type: 'test'
+  ...
+# Subtest: stop ends the game, keeps the snapshots, and release ends a launched game without touching the current one
+ok 59 - stop ends the game, keeps the snapshots, and release ends a launched game without touching the current one
+  ---
+  duration_ms: 1.206181
+  type: 'test'
+  ...
+# Subtest: stale says whether the project or the scripts it runs changed
+ok 60 - stale says whether the project or the scripts it runs changed
+  ---
+  duration_ms: 0.416729
+  type: 'test'
+  ...
+# Subtest: snapshots hold the world and diff says what changed
+ok 61 - snapshots hold the world and diff says what changed
+  ---
+  duration_ms: 1.101526
+  type: 'test'
+  ...
+# Subtest: at most eight snapshots are kept and a name can be reused
+ok 62 - at most eight snapshots are kept and a name can be reused
+  ---
+  duration_ms: 1.663694
+  type: 'test'
+  ...
+# Subtest: conditions are parsed strictly and the messages say what to write
+ok 63 - conditions are parsed strictly and the messages say what to write
+  ---
+  duration_ms: 3.693333
+  type: 'test'
+  ...
+# Subtest: conditions are described in words
+ok 64 - conditions are described in words
+  ---
+  duration_ms: 1.858375
+  type: 'test'
+  ...
+# Subtest: comparisons
+ok 65 - comparisons
+  ---
+  duration_ms: 0.370789
+  type: 'test'
+  ...
+# Subtest: conditions are evaluated against the game and say what was found
+ok 66 - conditions are evaluated against the game and say what was found
+  ---
+  duration_ms: 2.233229
+  type: 'test'
+  ...
+# Subtest: answers about the game are reused until it moves
+ok 67 - answers about the game are reused until it moves
+  ---
+  duration_ms: 0.364477
+  type: 'test'
+  ...
+# Subtest: replay files are checked
+ok 68 - replay files are checked
+  ---
+  duration_ms: 2.207476
+  type: 'test'
+  ...
+# Subtest: test files are checked, with the buttons of the project
+ok 69 - test files are checked, with the buttons of the project
+  ---
+  duration_ms: 1.129128
+  type: 'test'
+  ...
+# Subtest: every corpus schema is supported, and Ajv and the validator agree on every value
+ok 70 - every corpus schema is supported, and Ajv and the validator agree on every value
+  ---
+  duration_ms: 77.696252
+  type: 'test'
+  ...
+# Subtest: Ajv and the validator agree on 20000 generated values against every corpus schema
+ok 71 - Ajv and the validator agree on 20000 generated values against every corpus schema
+  ---
+  duration_ms: 54.503669
+  type: 'test'
+  ...
+# Subtest: issues name the path and the rule, and stop at twenty
+ok 72 - issues name the path and the rule, and stop at twenty
+  ---
+  duration_ms: 0.573813
+  type: 'test'
+  ...
+# Subtest: a schema that uses something the validator does not implement is refused, not ignored
+ok 73 - a schema that uses something the validator does not implement is refused, not ignored
+  ---
+  duration_ms: 3.555578
+  type: 'test'
+  ...
+# Subtest: hostile values: prototype keys are plain data to the validator, and nothing is polluted
+ok 74 - hostile values: prototype keys are plain data to the validator, and nothing is polluted
+  ---
+  duration_ms: 0.272406
+  type: 'test'
+  ...
+# Subtest: TypeScript encoder reproduces the Rust vectors byte for byte
+ok 75 - TypeScript encoder reproduces the Rust vectors byte for byte
+  ---
+  duration_ms: 2.462854
+  type: 'test'
+  ...
+# Subtest: empty vector
+ok 76 - empty vector
+  ---
+  duration_ms: 0.482701
+  type: 'test'
+  ...
+# Subtest: sprites-2d vector decodes to the Rust inputs
+ok 77 - sprites-2d vector decodes to the Rust inputs
+  ---
+  duration_ms: 0.744513
+  type: 'test'
+  ...
+# Subtest: scene-3d vector decodes to the Rust inputs
+ok 78 - scene-3d vector decodes to the Rust inputs
+  ---
+  duration_ms: 0.616569
+  type: 'test'
+  ...
+# Subtest: hybrid vector keeps pass order
+ok 79 - hybrid vector keeps pass order
+  ---
+  duration_ms: 0.366642
+  type: 'test'
+  ...
+# Subtest: newer minor versions are accepted
+ok 80 - newer minor versions are accepted
+  ---
+  duration_ms: 0.247584
+  type: 'test'
+  ...
+# Subtest: resource references and atlas bounds are checked when resolvers are given
+ok 81 - resource references and atlas bounds are checked when resolvers are given
+  ---
+  duration_ms: 0.655802
+  type: 'test'
+  ...
+# Subtest: budgets reject oversized packets before any work
+ok 82 - budgets reject oversized packets before any work
+  ---
+  duration_ms: 0.749884
+  type: 'test'
+  ...
+# Subtest: rejects: bad magic
+ok 83 - rejects: bad magic
+  ---
+  duration_ms: 0.331592
+  type: 'test'
+  ...
+# Subtest: rejects: unsupported major
+ok 84 - rejects: unsupported major
+  ---
+  duration_ms: 0.389678
+  type: 'test'
+  ...
+# Subtest: rejects: packet flags
+ok 85 - rejects: packet flags
+  ---
+  duration_ms: 0.165826
+  type: 'test'
+  ...
+# Subtest: rejects: total_length mismatch
+ok 86 - rejects: total_length mismatch
+  ---
+  duration_ms: 0.094121
+  type: 'test'
+  ...
+# Subtest: rejects: header_size
+ok 87 - rejects: header_size
+  ---
+  duration_ms: 0.073136
+  type: 'test'
+  ...
+# Subtest: rejects: pass_desc_size
+ok 88 - rejects: pass_desc_size
+  ---
+  duration_ms: 0.065551
+  type: 'test'
+  ...
+# Subtest: rejects: pass_count above the format limit
+ok 89 - rejects: pass_count above the format limit
+  ---
+  duration_ms: 0.122196
+  type: 'test'
+  ...
+# Subtest: rejects: pass table beyond the packet
+ok 90 - rejects: pass table beyond the packet
+  ---
+  duration_ms: 0.219226
+  type: 'test'
+  ...
+# Subtest: rejects: unknown pass kind
+ok 91 - rejects: unknown pass kind
+  ---
+  duration_ms: 0.124085
+  type: 'test'
+  ...
+# Subtest: rejects: unknown pass flags
+ok 92 - rejects: unknown pass flags
+  ---
+  duration_ms: 0.079723
+  type: 'test'
+  ...
+# Subtest: rejects: non-zero target
+ok 93 - rejects: non-zero target
+  ---
+  duration_ms: 0.066034
+  type: 'test'
+  ...
+# Subtest: rejects: non-zero viewport
+ok 94 - rejects: non-zero viewport
+  ---
+  duration_ms: 0.117154
+  type: 'test'
+  ...
+# Subtest: rejects: non-zero pass reserved
+ok 95 - rejects: non-zero pass reserved
+  ---
+  duration_ms: 0.07087
+  type: 'test'
+  ...
+# Subtest: rejects: misaligned payload offset
+ok 96 - rejects: misaligned payload offset
+  ---
+  duration_ms: 0.074397
+  type: 'test'
+  ...
+# Subtest: rejects: payload offset into the table
+ok 97 - rejects: payload offset into the table
+  ---
+  duration_ms: 0.061903
+  type: 'test'
+  ...
+# Subtest: rejects: payload offset far past the end
+ok 98 - rejects: payload offset far past the end
+  ---
+  duration_ms: 0.109551
+  type: 'test'
+  ...
+# Subtest: rejects: payload length overflowing offset + length
+ok 99 - rejects: payload length overflowing offset + length
+  ---
+  duration_ms: 0.07389
+  type: 'test'
+  ...
+# Subtest: rejects: gap between payloads
+ok 100 - rejects: gap between payloads
+  ---
+  duration_ms: 0.103049
+  type: 'test'
+  ...
+# Subtest: rejects: overlapping payloads
+ok 101 - rejects: overlapping payloads
+  ---
+  duration_ms: 0.085818
+  type: 'test'
+  ...
+# Subtest: rejects: trailing bytes
+ok 102 - rejects: trailing bytes
+  ---
+  duration_ms: 0.104597
+  type: 'test'
+  ...
+# Subtest: rejects: sprites payload too short
+ok 103 - rejects: sprites payload too short
+  ---
+  duration_ms: 0.095277
+  type: 'test'
+  ...
+# Subtest: rejects: zero virtual width
+ok 104 - rejects: zero virtual width
+  ---
+  duration_ms: 0.122386
+  type: 'test'
+  ...
+# Subtest: rejects: half-zero display aspect
+ok 105 - rejects: half-zero display aspect
+  ---
+  duration_ms: 0.075341
+  type: 'test'
+  ...
+# Subtest: rejects: NaN camera
+ok 106 - rejects: NaN camera
+  ---
+  duration_ms: 0.074099
+  type: 'test'
+  ...
+# Subtest: rejects: zero zoom
+ok 107 - rejects: zero zoom
+  ---
+  duration_ms: 0.071749
+  type: 'test'
+  ...
+# Subtest: rejects: unknown sprites flags
+ok 108 - rejects: unknown sprites flags
+  ---
+  duration_ms: 0.101205
+  type: 'test'
+  ...
+# Subtest: rejects: sprite_count mismatch
+ok 109 - rejects: sprite_count mismatch
+  ---
+  duration_ms: 0.110556
+  type: 'test'
+  ...
+# Subtest: rejects: NaN sprite position
+ok 110 - rejects: NaN sprite position
+  ---
+  duration_ms: 0.085115
+  type: 'test'
+  ...
+# Subtest: rejects: infinite sprite pivot
+ok 111 - rejects: infinite sprite pivot
+  ---
+  duration_ms: 0.091564
+  type: 'test'
+  ...
+# Subtest: rejects: unknown sprite flags
+ok 112 - rejects: unknown sprite flags
+  ---
+  duration_ms: 0.075818
+  type: 'test'
+  ...
+# Subtest: rejects: unknown blend mode
+ok 113 - rejects: unknown blend mode
+  ---
+  duration_ms: 0.072532
+  type: 'test'
+  ...
+# Subtest: rejects: reserved effect id
+ok 114 - rejects: reserved effect id
+  ---
+  duration_ms: 0.118979
+  type: 'test'
+  ...
+# Subtest: rejects: sprite reserved field
+ok 115 - rejects: sprite reserved field
+  ---
+  duration_ms: 0.085843
+  type: 'test'
+  ...
+# Subtest: rejects: NaN view matrix
+ok 116 - rejects: NaN view matrix
+  ---
+  duration_ms: 0.067594
+  type: 'test'
+  ...
+# Subtest: rejects: zero internal height
+ok 117 - rejects: zero internal height
+  ---
+  duration_ms: 0.06295
+  type: 'test'
+  ...
+# Subtest: rejects: scene display aspect
+ok 118 - rejects: scene display aspect
+  ---
+  duration_ms: 0.066462
+  type: 'test'
+  ...
+# Subtest: rejects: NaN fog
+ok 119 - rejects: NaN fog
+  ---
+  duration_ms: 0.097854
+  type: 'test'
+  ...
+# Subtest: rejects: negative snap
+ok 120 - rejects: negative snap
+  ---
+  duration_ms: 0.088223
+  type: 'test'
+  ...
+# Subtest: rejects: affine above 1
+ok 121 - rejects: affine above 1
+  ---
+  duration_ms: 0.090043
+  type: 'test'
+  ...
+# Subtest: rejects: colour bits above 8
+ok 122 - rejects: colour bits above 8
+  ---
+  duration_ms: 0.081077
+  type: 'test'
+  ...
+# Subtest: rejects: unknown dither mode
+ok 123 - rejects: unknown dither mode
+  ---
+  duration_ms: 0.07849
+  type: 'test'
+  ...
+# Subtest: rejects: scene reserved field
+ok 124 - rejects: scene reserved field
+  ---
+  duration_ms: 0.135719
+  type: 'test'
+  ...
+# Subtest: rejects: unknown scene flags
+ok 125 - rejects: unknown scene flags
+  ---
+  duration_ms: 0.097595
+  type: 'test'
+  ...
+# Subtest: rejects: draw_count mismatch
+ok 126 - rejects: draw_count mismatch
+  ---
+  duration_ms: 0.080746
+  type: 'test'
+  ...
+# Subtest: rejects: mesh id 0
+ok 127 - rejects: mesh id 0
+  ---
+  duration_ms: 0.077786
+  type: 'test'
+  ...
+# Subtest: rejects: NaN model matrix
+ok 128 - rejects: NaN model matrix
+  ---
+  duration_ms: 0.12333
+  type: 'test'
+  ...
+# Subtest: rejects: unknown draw flags
+ok 129 - rejects: unknown draw flags
+  ---
+  duration_ms: 0.089743
+  type: 'test'
+  ...
+# Subtest: rejects buffers that are short, unaligned or not a multiple of 4
+ok 130 - rejects buffers that are short, unaligned or not a multiple of 4
+  ---
+  duration_ms: 0.175876
+  type: 'test'
+  ...
+# Subtest: truncation with a patched total_length reaches the deeper checks
+ok 131 - truncation with a patched total_length reaches the deeper checks
+  ---
+  duration_ms: 2.447526
+  type: 'test'
+  ...
+# Subtest: random corruption never throws
+ok 132 - random corruption never throws
+  ---
+  duration_ms: 61.874535
+  type: 'test'
+  ...
+# Subtest: dumper prints a readable summary
+ok 133 - dumper prints a readable summary
+  ---
+  duration_ms: 0.721253
+  type: 'test'
+  ...
+# Subtest: lines are split on newlines, with or without a carriage return, and the last line need not end with one
+ok 134 - lines are split on newlines, with or without a carriage return, and the last line need not end with one
+  ---
+  duration_ms: 4.31038
+  type: 'test'
+  ...
+# Subtest: a multi-byte character split across two chunks arrives whole
+ok 135 - a multi-byte character split across two chunks arrives whole
+  ---
+  duration_ms: 1.382568
+  type: 'test'
+  ...
+# Subtest: a line over the limit is dropped as it arrives, reported once, and the next line is read normally
+ok 136 - a line over the limit is dropped as it arrives, reported once, and the next line is read normally
+  ---
+  duration_ms: 1.065374
+  type: 'test'
+  ...
+# Subtest: memory stays bounded while a line that never ends keeps coming
+ok 137 - memory stays bounded while a line that never ends keeps coming
+  ---
+  duration_ms: 12.082034
+  type: 'test'
+  ...
+# Subtest: a final line that is too long is reported too
+ok 138 - a final line that is too long is reported too
+  ---
+  duration_ms: 0.795809
+  type: 'test'
+  ...
+# Subtest: a line of exactly the limit is accepted
+ok 139 - a line of exactly the limit is accepted
+  ---
+  duration_ms: 0.610533
+  type: 'test'
+  ...
+# Subtest: server/discover describes the server, with what to cache and how to start
+ok 140 - server/discover describes the server, with what to cache and how to start
+  ---
+  duration_ms: 3.438347
+  type: 'test'
+  ...
+# Subtest: tools/list: every command is a tool with its schema, annotations say what it does, unusable entries are left out
+ok 141 - tools/list: every command is a tool with its schema, annotations say what it does, unusable entries are left out
+  ---
+  duration_ms: 0.632511
+  type: 'test'
+  ...
+# Subtest: tools/call returns the result as text and as structured content, and passes the arguments through
+ok 142 - tools/call returns the result as text and as structured content, and passes the arguments through
+  ---
+  duration_ms: 0.570854
+  type: 'test'
+  ...
+# Subtest: a command error is a tool error that says what happened, with its code and data
+ok 143 - a command error is a tool error that says what happened, with its code and data
+  ---
+  duration_ms: 0.417296
+  type: 'test'
+  ...
+# Subtest: a screenshot comes back as an image and the text leaves the picture out
+ok 144 - a screenshot comes back as an image and the text leaves the picture out
+  ---
+  duration_ms: 0.318599
+  type: 'test'
+  ...
+# Subtest: requests that are not valid are answered with JSON-RPC errors
+ok 145 - requests that are not valid are answered with JSON-RPC errors
+  ---
+  duration_ms: 0.481921
+  type: 'test'
+  ...
+# Subtest: the older protocol opens with initialize and has no stateless extras
+ok 146 - the older protocol opens with initialize and has no stateless extras
+  ---
+  duration_ms: 1.05264
+  type: 'test'
+  ...
+# Subtest: a modern client is not told about changes it cannot receive
+ok 147 - a modern client is not told about changes it cannot receive
+  ---
+  duration_ms: 0.270242
+  type: 'test'
+  ...
+# Subtest: a request the client cancels gets no answer
+ok 148 - a request the client cancels gets no answer
+  ---
+  duration_ms: 20.837932
+  type: 'test'
+  ...
+# Subtest: if the host cannot describe itself, listing fails with a clear error and the next try asks again
+ok 149 - if the host cannot describe itself, listing fails with a clear error and the next try asks again
+  ---
+  duration_ms: 0.694426
+  type: 'test'
+  ...
+# Subtest: stdio: one message per line in, one per line out, nothing else; slow calls do not block fast ones; it ends with its input
+ok 150 - stdio: one message per line in, one per line out, nothing else; slow calls do not block fast ones; it ends with its input
+  ---
+  duration_ms: 106.743658
+  type: 'test'
+  ...
+# Subtest: printable keeps ordinary text, accents, other scripts and emoji
+ok 151 - printable keeps ordinary text, accents, other scripts and emoji
+  ---
+  duration_ms: 2.084392
+  type: 'test'
+  ...
+# Subtest: printable replaces what prints nothing or reorders text: controls, escapes, bidirectional and zero-width characters, fillers and variation selectors
+ok 152 - printable replaces what prints nothing or reorders text: controls, escapes, bidirectional and zero-width characters, fillers and variation selectors
+  ---
+  duration_ms: 3.59994
+  type: 'test'
+  ...
+# Subtest: printable puts a name on one line, cuts it at the limit and cannot forge a prompt
+ok 153 - printable puts a name on one line, cuts it at the limit and cannot forge a prompt
+  ---
+  duration_ms: 0.464573
+  type: 'test'
+  ...
+# Subtest: a host pairs an agent with a code and requests and answers cross the relay
+ok 154 - a host pairs an agent with a code and requests and answers cross the relay
+  ---
+  duration_ms: 76.721268
+  type: 'test'
+  ...
+# Subtest: a code works once: the same code does not open a second session
+ok 155 - a code works once: the same code does not open a second session
+  ---
+  duration_ms: 11.389279
+  type: 'test'
+  ...
+# Subtest: a new code replaces the one before it
+ok 156 - a new code replaces the one before it
+  ---
+  duration_ms: 20.272
+  type: 'test'
+  ...
+# Subtest: a code expires
+ok 157 - a code expires
+  ---
+  duration_ms: 6.791678
+  type: 'test'
+  ...
+# Subtest: wrong codes are limited per address; a blocked address learns nothing even from a right code
+ok 158 - wrong codes are limited per address; a blocked address learns nothing even from a right code
+  ---
+  duration_ms: 12.525377
+  type: 'test'
+  ...
+# Subtest: a code that cannot be a code is refused and counted
+ok 159 - a code that cannot be a code is refused and counted
+  ---
+  duration_ms: 12.217978
+  type: 'test'
+  ...
+# Subtest: scopes are enforced by the relay before the host sees a request
+ok 160 - scopes are enforced by the relay before the host sees a request
+  ---
+  duration_ms: 8.004895
+  type: 'test'
+  ...
+# Subtest: a batch is checked command by command
+ok 161 - a batch is checked command by command
+  ---
+  duration_ms: 6.70524
+  type: 'test'
+  ...
+# Subtest: requests per second are limited per session, in flight too
+ok 162 - requests per second are limited per session, in flight too
+  ---
+  duration_ms: 21.669454
+  type: 'test'
+  ...
+# Subtest: a request larger than the relay allows is refused by the client; a frame that is too large closes the connection
+ok 163 - a request larger than the relay allows is refused by the client; a frame that is too large closes the connection
+  ---
+  duration_ms: 18.470104
+  type: 'test'
+  ...
+# Subtest: a session ends when its time is up, and when it is idle
+ok 164 - a session ends when its time is up, and when it is idle
+  ---
+  duration_ms: 13.328413
+  type: 'test'
+  ...
+# Subtest: a request on an expired session is not passed on even before the sweep runs
+ok 165 - a request on an expired session is not passed on even before the sweep runs
+  ---
+  duration_ms: 7.122726
+  type: 'test'
+  ...
+# Subtest: the host revokes a session
+ok 166 - the host revokes a session
+  ---
+  duration_ms: 16.175471
+  type: 'test'
+  ...
+# Subtest: the host cannot revoke or answer for a session that is not its own
+ok 167 - the host cannot revoke or answer for a session that is not its own
+  ---
+  duration_ms: 109.701476
+  type: 'test'
+  ...
+# Subtest: when the host leaves, its sessions end; when the agent leaves, the host is told
+ok 168 - when the host leaves, its sessions end; when the agent leaves, the host is told
+  ---
+  duration_ms: 37.973056
+  type: 'test'
+  ...
+# Subtest: a host holds only so many sessions
+ok 169 - a host holds only so many sessions
+  ---
+  duration_ms: 9.097744
+  type: 'test'
+  ...
+# Subtest: a request the host never answers gets an error after the time allowed, and a late answer is dropped
+ok 170 - a request the host never answers gets an error after the time allowed, and a late answer is dropped
+  ---
+  duration_ms: 1116.940943
+  type: 'test'
+  ...
+# Subtest: the audit log has calls, results and sessions, and never what the parameters said
+ok 171 - the audit log has calls, results and sessions, and never what the parameters said
+  ---
+  duration_ms: 21.712431
+  type: 'test'
+  ...
+# Subtest: the relay keeps nothing between sessions: no codes, hosts or sessions once everyone has left
+ok 172 - the relay keeps nothing between sessions: no codes, hosts or sessions once everyone has left
+  ---
+  duration_ms: 19.118686
+  type: 'test'
+  ...
+# Subtest: a connection from a browser page is refused unless its origin is allowed
+ok 173 - a connection from a browser page is refused unless its origin is allowed
+  ---
+  duration_ms: 16.391362
+  type: 'test'
+  ...
+# Subtest: malformed frames are refused and a connection that keeps sending them is closed
+ok 174 - malformed frames are refused and a connection that keeps sending them is closed
+  ---
+  duration_ms: 13.49586
+  type: 'test'
+  ...
+# Subtest: a connection that never says hello is dropped
+ok 175 - a connection that never says hello is dropped
+  ---
+  duration_ms: 1008.378925
+  type: 'test'
+  ...
+# Subtest: a host cannot send requests or answers before hello, and the relay speaks one protocol version
+ok 176 - a host cannot send requests or answers before hello, and the relay speaks one protocol version
+  ---
+  duration_ms: 4.821125
+  type: 'test'
+  ...
+# Subtest: the relay answers plain HTTP with a hint and a health check
+ok 177 - the relay answers plain HTTP with a hint and a health check
+  ---
+  duration_ms: 34.928529
+  type: 'test'
+  ...
+# Subtest: closing the relay ends every session and the clients see it
+ok 178 - closing the relay ends every session and the clients see it
+  ---
+  duration_ms: 7.70173
+  type: 'test'
+  ...
+# Subtest: frames are parsed strictly
+ok 179 - frames are parsed strictly
+  ---
+  duration_ms: 0.470948
+  type: 'test'
+  ...
+# Subtest: pairing codes: 40 random bits in an alphabet without look-alikes; used or expired codes are gone
+ok 180 - pairing codes: 40 random bits in an alphabet without look-alikes; used or expired codes are gone
+  ---
+  duration_ms: 22.308725
+  type: 'test'
+  ...
+# Subtest: a host that is full does not use the pairing code up: the same code works once a session has ended
+ok 181 - a host that is full does not use the pairing code up: the same code works once a session has ended
+  ---
+  duration_ms: 25.811545
+  type: 'test'
+  ...
+# Subtest: sockets that say nothing are counted from the start and dropped: a flood of them cannot use up the relay
+ok 182 - sockets that say nothing are counted from the start and dropped: a flood of them cannot use up the relay
+  ---
+  duration_ms: 1019.560867
+  type: 'test'
+  ...
+# Subtest: one address may have only so many hosts on the relay
+ok 183 - one address may have only so many hosts on the relay
+  ---
+  duration_ms: 19.541669
+  type: 'test'
+  ...
+# Subtest: a flood of attempts from a blocked address writes one audit line, then one more that says how many it left out
+ok 184 - a flood of attempts from a blocked address writes one audit line, then one more that says how many it left out
+  ---
+  duration_ms: 73.299129
+  type: 'test'
+  ...
+# Subtest: parameters nested thousands of levels deep are answered with an error, not passed on, and the session goes on
+ok 185 - parameters nested thousands of levels deep are answered with an error, not passed on, and the session goes on
+  ---
+  duration_ms: 10.719694
+  type: 'test'
+  ...
+# Subtest: a wrong code given to a link that is paired leaves the working session as it was; a good one replaces it
+ok 186 - a wrong code given to a link that is paired leaves the working session as it was; a good one replaces it
+  ---
+  duration_ms: 21.968807
+  type: 'test'
+  ...
+# Subtest: presentLayout: 320x224 at 4:3 uses integer vertical scaling
+ok 187 - presentLayout: 320x224 at 4:3 uses integer vertical scaling
+  ---
+  duration_ms: 2.573176
+  type: 'test'
+  ...
+# Subtest: presentLayout: square pixels and pillarboxing
+ok 188 - presentLayout: square pixels and pillarboxing
+  ---
+  duration_ms: 0.782028
+  type: 'test'
+  ...
+# Subtest: presentLayout: fractional fallback when the output is smaller than one frame
+ok 189 - presentLayout: fractional fallback when the output is smaller than one frame
+  ---
+  duration_ms: 0.13896
+  type: 'test'
+  ...
+# Subtest: ResourceTable never reuses IDs within a session
+ok 190 - ResourceTable never reuses IDs within a session
+  ---
+  duration_ms: 2.198687
+  type: 'test'
+  ...
+# Subtest: ResourceTable.prepare does not register until commit
+ok 191 - ResourceTable.prepare does not register until commit
+  ---
+  duration_ms: 0.240114
+  type: 'test'
+  ...
+# Subtest: atlas grids: frame lookup and validation
+ok 192 - atlas grids: frame lookup and validation
+  ---
+  duration_ms: 0.225692
+  type: 'test'
+  ...
+# Subtest: meshes validate and primitives are well formed
+ok 193 - meshes validate and primitives are well formed
+  ---
+  duration_ms: 0.948706
+  type: 'test'
+  ...
+# Subtest: sprite batcher: sorts by layer, then order, then packet index
+ok 194 - sprite batcher: sorts by layer, then order, then packet index
+  ---
+  duration_ms: 1.553285
+  type: 'test'
+  ...
+# Subtest: sprite batcher: merges only adjacent sprites with the same atlas and blend mode
+ok 195 - sprite batcher: merges only adjacent sprites with the same atlas and blend mode
+  ---
+  duration_ms: 0.652362
+  type: 'test'
+  ...
+# Subtest: sprite batcher: pivot, source rect and tint
+ok 196 - sprite batcher: pivot, source rect and tint
+  ---
+  duration_ms: 0.390215
+  type: 'test'
+  ...
+# Subtest: sprite batcher: FLIP_X and FLIP_Y mirror about the pivot
+ok 197 - sprite batcher: FLIP_X and FLIP_Y mirror about the pivot
+  ---
+  duration_ms: 0.321014
+  type: 'test'
+  ...
+# Subtest: sprite batcher: rotation, camera, zoom and pixel snapping
+ok 198 - sprite batcher: rotation, camera, zoom and pixel snapping
+  ---
+  duration_ms: 0.439787
+  type: 'test'
+  ...
+# Subtest: sprite batcher: culls off-screen, empty and zero-scale sprites
+ok 199 - sprite batcher: culls off-screen, empty and zero-scale sprites
+  ---
+  duration_ms: 0.146097
+  type: 'test'
+  ...
+# Subtest: sprite batcher: missing atlases are culled, not drawn
+ok 200 - sprite batcher: missing atlases are culled, not drawn
+  ---
+  duration_ms: 0.434978
+  type: 'test'
+  ...
+# Subtest: normal matrix is the inverse transpose of the upper 3x3
+ok 201 - normal matrix is the inverse transpose of the upper 3x3
+  ---
+  duration_ms: 0.232783
+  type: 'test'
+  ...
+# Subtest: 3D uniform packing matches the documented block layout
+ok 202 - 3D uniform packing matches the documented block layout
+  ---
+  duration_ms: 0.699161
+  type: 'test'
+  ...
+# Subtest: both sample games bind every asset; handles are asset index + 1
+ok 203 - both sample games bind every asset; handles are asset index + 1
+  ---
+  duration_ms: 30.35422
+  type: 'test'
+  ...
+# Subtest: binding errors name the asset
+ok 204 - binding errors name the asset
+  ---
+  duration_ms: 0.872011
+  type: 'test'
+  ...
+# Subtest: every built-in source produces valid data
+ok 205 - every built-in source produces valid data
+  ---
+  duration_ms: 5.02806
+  type: 'test'
+  ...
+# Subtest: Phase 1 images are unchanged (their golden images depend on them)
+ok 206 - Phase 1 images are unchanged (their golden images depend on them)
+  ---
+  duration_ms: 3.546295
+  type: 'test'
+  ...
+# Subtest: font has one opaque glyph per character except space
+ok 207 - font has one opaque glyph per character except space
+  ---
+  duration_ms: 0.81593
+  type: 'test'
+  ...
+# Subtest: banner frames and coin frames are drawn inside their cells
+ok 208 - banner frames and coin frames are drawn inside their cells
+  ---
+  duration_ms: 0.864106
+  type: 'test'
+  ...
+# Subtest: gem faces wind counter-clockwise outwards and carry their face normal
+ok 209 - gem faces wind counter-clockwise outwards and carry their face normal
+  ---
+  duration_ms: 0.374698
+  type: 'test'
+  ...
+# Subtest: disc faces up (+Y) so it is visible from above with back-face culling
+ok 210 - disc faces up (+Y) so it is visible from above with back-face culling
+  ---
+  duration_ms: 0.222215
+  type: 'test'
+  ...
+# Subtest: first frame runs no steps, then whole steps accumulate
+ok 211 - first frame runs no steps, then whole steps accumulate
+  ---
+  duration_ms: 1.685753
+  type: 'test'
+  ...
+# Subtest: 60 Hz display at 60 Hz steps runs one step per frame on average
+ok 212 - 60 Hz display at 60 Hz steps runs one step per frame on average
+  ---
+  duration_ms: 0.417158
+  type: 'test'
+  ...
+# Subtest: 144 Hz display runs fewer steps than frames with a moving alpha
+ok 213 - 144 Hz display runs fewer steps than frames with a moving alpha
+  ---
+  duration_ms: 0.309146
+  type: 'test'
+  ...
+# Subtest: overload cap drops time instead of spiralling
+ok 214 - overload cap drops time instead of spiralling
+  ---
+  duration_ms: 0.177202
+  type: 'test'
+  ...
+# Subtest: pause stops steps; stepOnce runs exactly one
+ok 215 - pause stops steps; stepOnce runs exactly one
+  ---
+  duration_ms: 0.183535
+  type: 'test'
+  ...
+# Subtest: stepOnce is ignored while running
+ok 216 - stepOnce is ignored while running
+  ---
+  duration_ms: 0.143569
+  type: 'test'
+  ...
+# Subtest: time scale slows down and speeds up
+ok 217 - time scale slows down and speeds up
+  ---
+  duration_ms: 1.212678
+  type: 'test'
+  ...
+# Subtest: resetTiming forgets the gap (hidden page)
+ok 218 - resetTiming forgets the gap (hidden page)
+  ---
+  duration_ms: 0.175621
+  type: 'test'
+  ...
+# Subtest: clock time going backwards runs nothing
+ok 219 - clock time going backwards runs nothing
+  ---
+  duration_ms: 0.340426
+  type: 'test'
+  ...
+# Subtest: invalid options are rejected
+ok 220 - invalid options are rejected
+  ---
+  duration_ms: 0.640691
+  type: 'test'
+  ...
+# Subtest: a frame runs the steps the clock allows, then renders once
+ok 221 - a frame runs the steps the clock allows, then renders once
+  ---
+  duration_ms: 1.614689
+  type: 'test'
+  ...
+# Subtest: a rejected frame stops the loop and is reported once
+ok 222 - a rejected frame stops the loop and is reported once
+  ---
+  duration_ms: 1.367094
+  type: 'test'
+  ...
+# Subtest: stopping and restarting during a frame leaves one loop, and frames do not overlap
+ok 223 - stopping and restarting during a frame leaves one loop, and frames do not overlap
+  ---
+  duration_ms: 0.629382
+  type: 'test'
+  ...
+# Subtest: presses made around a pause do not reach the game after it
+ok 224 - presses made around a pause do not reach the game after it
+  ---
+  duration_ms: 0.421359
+  type: 'test'
+  ...
+# Subtest: button bits follow declaration order, skipping axis actions
+ok 225 - button bits follow declaration order, skipping axis actions
+  ---
+  duration_ms: 1.730809
+  type: 'test'
+  ...
+# Subtest: defaults match the core when the project has no input section
+ok 226 - defaults match the core when the project has no input section
+  ---
+  duration_ms: 0.161118
+  type: 'test'
+  ...
+# Subtest: quantize clamps and rounds to [-127, 127]
+ok 227 - quantize clamps and rounds to [-127, 127]
+  ---
+  duration_ms: 1.302002
+  type: 'test'
+  ...
+# Subtest: dead zone zeroes small deflections and keeps full deflection at 1
+ok 228 - dead zone zeroes small deflections and keeps full deflection at 1
+  ---
+  duration_ms: 0.308843
+  type: 'test'
+  ...
+# Subtest: keyboard keys map to buttons and axes
+ok 229 - keyboard keys map to buttons and axes
+  ---
+  duration_ms: 0.604777
+  type: 'test'
+  ...
+# Subtest: a tap shorter than a step still reaches one step
+ok 230 - a tap shorter than a step still reaches one step
+  ---
+  duration_ms: 0.359031
+  type: 'test'
+  ...
+# Subtest: key repeat does not re-latch a held key
+ok 231 - key repeat does not re-latch a held key
+  ---
+  duration_ms: 0.208684
+  type: 'test'
+  ...
+# Subtest: releaseAll clears held keys (focus loss)
+ok 232 - releaseAll clears held keys (focus loss)
+  ---
+  duration_ms: 0.142341
+  type: 'test'
+  ...
+# Subtest: gamepad buttons, stick (y inverted, dead zone) and d-pad
+ok 233 - gamepad buttons, stick (y inverted, dead zone) and d-pad
+  ---
+  duration_ms: 0.612228
+  type: 'test'
+  ...
+# Subtest: analogue trigger counts as held above half travel
+ok 234 - analogue trigger counts as held above half travel
+  ---
+  duration_ms: 0.33842
+  type: 'test'
+  ...
+# Subtest: touch stick and buttons
+ok 235 - touch stick and buttons
+  ---
+  duration_ms: 0.251997
+  type: 'test'
+  ...
+# Subtest: a four-entry keys list reads as left, right, up, down; other counts warn
+ok 236 - a four-entry keys list reads as left, right, up, down; other counts warn
+  ---
+  duration_ms: 0.24384
+  type: 'test'
+  ...
+# Subtest: every example project resolves without warnings
+ok 237 - every example project resolves without warnings
+  ---
+  duration_ms: 0.782885
+  type: 'test'
+  ...
+# Subtest: describeKeys lists the controls
+ok 238 - describeKeys lists the controls
+  ---
+  duration_ms: 0.2586
+  type: 'test'
+  ...
+# Subtest: names that exist on every JavaScript object are not mistaken for bindings
+ok 239 - names that exist on every JavaScript object are not mistaken for bindings
+  ---
+  duration_ms: 0.218556
+  type: 'test'
+  ...
+# Subtest: clearLatched drops undelivered presses but keeps held keys
+ok 240 - clearLatched drops undelivered presses but keeps held keys
+  ---
+  duration_ms: 0.14068
+  type: 'test'
+  ...
+# Subtest: segments expand to one input per step with button bits by action name
+ok 241 - segments expand to one input per step with button bits by action name
+  ---
+  duration_ms: 1.856309
+  type: 'test'
+  ...
+# Subtest: status comparison: numbers within 1e-3, arrays element-wise, other values exactly
+ok 242 - status comparison: numbers within 1e-3, arrays element-wise, other values exactly
+  ---
+  duration_ms: 0.26212
+  type: 'test'
+  ...
+# Subtest: every replay file is well formed and hashes every 60 steps and at the end
+ok 243 - every replay file is well formed and hashes every 60 steps and at the end
+  ---
+  duration_ms: 2.795517
+  type: 'test'
+  ...
+# Subtest: replays name the simulation settings they were recorded with
+ok 244 - replays name the simulation settings they were recorded with
+  ---
+  duration_ms: 0.160859
+  type: 'test'
+  ...
+# Subtest: the lockdown completed: nothing was left that could not be removed or frozen, and the audit is clean
+ok 245 - the lockdown completed: nothing was left that could not be removed or frozen, and the audit is clean
+  ---
+  duration_ms: 1.632691
+  type: 'test'
+  ...
+# Subtest: platform constants that cannot be removed are accepted when they are plain numbers, and nothing else is
+ok 246 - platform constants that cannot be removed are accepted when they are plain numbers, and nothing else is
+  ---
+  duration_ms: 29.049826
+  type: 'test'
+  ...
+# Subtest: what is left of the global object's prototype chain is frozen, so a script cannot add names to it
+ok 247 - what is left of the global object's prototype chain is frozen, so a script cannot add names to it
+  ---
+  duration_ms: 11.24655
+  type: 'test'
+  ...
+# Subtest: the list of names a locked-down global may have is the language plus stubs that explain themselves
+ok 248 - the list of names a locked-down global may have is the language plus stubs that explain themselves
+  ---
+  duration_ms: 0.296211
+  type: 'test'
+  ...
+# Subtest: the clock, unseeded randomness and locale-dependent results are gone
+ok 249 - the clock, unseeded randomness and locale-dependent results are gone
+  ---
+  duration_ms: 1.052842
+  type: 'test'
+  ...
+# Subtest: the parts of the language scripts need still work, and give the same answers as before
+ok 250 - the parts of the language scripts need still work, and give the same answers as before
+  ---
+  duration_ms: 0.649759
+  type: 'test'
+  ...
+# Subtest: code cannot be built from strings, by any route
+ok 251 - code cannot be built from strings, by any route
+  ---
+  duration_ms: 0.913679
+  type: 'test'
+  ...
+# Subtest: nothing a script does is visible to the host or to other scripts
+ok 252 - nothing a script does is visible to the host or to other scripts
+  ---
+  duration_ms: 0.667487
+  type: 'test'
+  ...
+# Subtest: the prototypes of the iterators are frozen too: the host loops over arrays, maps and sets with them
+ok 253 - the prototypes of the iterators are frozen too: the host loops over arrays, maps and sets with them
+  ---
+  duration_ms: 1.250984
+  type: 'test'
+  ...
+# Subtest: host classes a script can reach through an instance or a thrown error are frozen when the host says so
+ok 254 - host classes a script can reach through an instance or a thrown error are frozen when the host says so
+  ---
+  duration_ms: 17.457371
+  type: 'test'
+  ...
+# Subtest: what browsers add to a worker, and any API they add later, is not reachable
+ok 255 - what browsers add to a worker, and any API they add later, is not reachable
+  ---
+  duration_ms: 1.198802
+  type: 'test'
+  ...
+# Subtest: well-formed messages are accepted
+ok 256 - well-formed messages are accepted
+  ---
+  duration_ms: 1.441543
+  type: 'test'
+  ...
+# Subtest: well-formed messages between the shell and the runtime page are accepted
+ok 257 - well-formed messages between the shell and the runtime page are accepted
+  ---
+  duration_ms: 0.288524
+  type: 'test'
+  ...
+# Subtest: messages between the shell and the runtime page that break a rule are refused
+ok 258 - messages between the shell and the runtime page that break a rule are refused
+  ---
+  duration_ms: 2.333066
+  type: 'test'
+  ...
+# Subtest: parsing returns only the declared fields
+ok 259 - parsing returns only the declared fields
+  ---
+  duration_ms: 0.692025
+  type: 'test'
+  ...
+# Subtest: messages that break a rule are refused, each with a message that names the field
+ok 260 - messages that break a rule are refused, each with a message that names the field
+  ---
+  duration_ms: 13.959411
+  type: 'test'
+  ...
+# Subtest: objects with a surprising prototype, getters or inherited fields are not mistaken for messages
+ok 261 - objects with a surprising prototype, getters or inherited fields are not mistaken for messages
+  ---
+  duration_ms: 0.392122
+  type: 'test'
+  ...
+# Subtest: random garbage never gets through a validator, and never makes one throw anything else
+ok 262 - random garbage never gets through a validator, and never makes one throw anything else
+  ---
+  duration_ms: 756.20055
+  type: 'test'
+  ...
+# Subtest: mutating one field of a valid message makes it invalid or leaves it valid, never crashes
+ok 263 - mutating one field of a valid message makes it invalid or leaves it valid, never crashes
+  ---
+  duration_ms: 72.611047
+  type: 'test'
+  ...
+# Subtest: combinators: nested errors carry their path, and a shape ignores nothing
+ok 264 - combinators: nested errors carry their path, and a shape ignores nothing
+  ---
+  duration_ms: 1.261252
+  type: 'test'
+  ...
+# Subtest: an array with holes is not a list of checked items
+ok 265 - an array with holes is not a list of checked items
+  ---
+  duration_ms: 0.652632
+  type: 'test'
+  ...
+# Subtest: the rate limit counts events in a sliding second
+ok 266 - the rate limit counts events in a sliding second
+  ---
+  duration_ms: 0.334217
+  type: 'test'
+  ...
+# Subtest: protocol/runtime-messages.md describes every message type and field, and nothing else
+ok 267 - protocol/runtime-messages.md describes every message type and field, and nothing else
+  ---
+  duration_ms: 1.221955
+  type: 'test'
+  ...
+# Subtest: V8 stack frames are parsed with and without function names, ports and query strings
+ok 268 - V8 stack frames are parsed with and without function names, ports and query strings
+  ---
+  duration_ms: 1.55479
+  type: 'test'
+  ...
+# Subtest: positions in compiled code map back to the TypeScript source
+ok 269 - positions in compiled code map back to the TypeScript source
+  ---
+  duration_ms: 60.680783
+  type: 'test'
+  ...
+# Subtest: source maps that are not valid are refused
+ok 270 - source maps that are not valid are refused
+  ---
+  duration_ms: 0.824893
+  type: 'test'
+  ...
+# Subtest: the handshake loads the game and takes the step rate from the Worker
+ok 271 - the handshake loads the game and takes the step rate from the Worker
+  ---
+  duration_ms: 2.390521
+  type: 'test'
+  ...
+# Subtest: a frame request is answered by its sequence number, and the packet arrives as bytes
+ok 272 - a frame request is answered by its sequence number, and the packet arrives as bytes
+  ---
+  duration_ms: 0.891955
+  type: 'test'
+  ...
+# Subtest: an invalid message ends the Worker and says why
+ok 273 - an invalid message ends the Worker and says why
+  ---
+  duration_ms: 1.884416
+  type: 'test'
+  ...
+# Subtest: a Worker that sends too many unrequested messages is ended, but answering many requests is fine
+ok 274 - a Worker that sends too many unrequested messages is ended, but answering many requests is fine
+  ---
+  duration_ms: 33.297421
+  type: 'test'
+  ...
+# Subtest: a Worker that does not answer in time is ended (an endless loop in a script)
+ok 275 - a Worker that does not answer in time is ended (an endless loop in a script)
+  ---
+  duration_ms: 40.454206
+  type: 'test'
+  ...
+# Subtest: loading the game has its own, longer time limit
+ok 276 - loading the game has its own, longer time limit
+  ---
+  duration_ms: 30.970214
+  type: 'test'
+  ...
+# Subtest: a game that fails to load leaves no Worker behind
+ok 277 - a game that fails to load leaves no Worker behind
+  ---
+  duration_ms: 21.79287
+  type: 'test'
+  ...
+# Subtest: answers nobody asked for, and answers to the wrong kind of request, end the Worker
+ok 278 - answers nobody asked for, and answers to the wrong kind of request, end the Worker
+  ---
+  duration_ms: 1.847552
+  type: 'test'
+  ...
+# Subtest: a script error rejects its request and stops the game, but not the Worker; a reload recovers
+ok 279 - a script error rejects its request and stops the game, but not the Worker; a reload recovers
+  ---
+  duration_ms: 0.865206
+  type: 'test'
+  ...
+# Subtest: a reload that cannot load the new scripts leaves a running game running; one that stops the game does not
+ok 280 - a reload that cannot load the new scripts leaves a running game running; one that stops the game does not
+  ---
+  duration_ms: 0.642329
+  type: 'test'
+  ...
+# Subtest: an inspect request is answered with the text the Worker produced, and sends the query as given
+ok 281 - an inspect request is answered with the text the Worker produced, and sends the query as given
+  ---
+  duration_ms: 0.372725
+  type: 'test'
+  ...
+# Subtest: a question the core refused does not stop the game; any other failure while answering does
+ok 282 - a question the core refused does not stop the game; any other failure while answering does
+  ---
+  duration_ms: 0.313279
+  type: 'test'
+  ...
+# Subtest: a malformed inspect query is refused before it is sent, and the game is not touched
+ok 283 - a malformed inspect query is refused before it is sent, and the game is not touched
+  ---
+  duration_ms: 0.325323
+  type: 'test'
+  ...
+# Subtest: an inspect request answered with something other than an answer ends the Worker
+ok 284 - an inspect request answered with something other than an answer ends the Worker
+  ---
+  duration_ms: 0.172089
+  type: 'test'
+  ...
+# Subtest: an error nobody was waiting for is reported to the page
+ok 285 - an error nobody was waiting for is reported to the page
+  ---
+  duration_ms: 0.241491
+  type: 'test'
+  ...
+# Subtest: log lines are rate limited, and what is dropped is counted
+ok 286 - log lines are rate limited, and what is dropped is counted
+  ---
+  duration_ms: 0.613626
+  type: 'test'
+  ...
+# Subtest: an error event from the Worker ends it; closing the port ends it quietly
+ok 287 - an error event from the Worker ends it; closing the port ends it quietly
+  ---
+  duration_ms: 0.210464
+  type: 'test'
+  ...
+# Subtest: a frame may ask for no more steps than the limit
+ok 288 - a frame may ask for no more steps than the limit
+  ---
+  duration_ms: 0.151335
+  type: 'test'
+  ...
+# Subtest: every command has a schema the validator supports, and every example is a call its own schema accepts
+ok 289 - every command has a schema the validator supports, and every example is a call its own schema accepts
+  ---
+  duration_ms: 23.156056
+  type: 'test'
+  ...
+# Subtest: the component names the commands know are the ones the project schema has
+ok 290 - the component names the commands know are the ones the project schema has
+  ---
+  duration_ms: 0.479493
+  type: 'test'
+  ...
+# Subtest: the notes on built-in assets cover exactly the built-in sources, and every suggested grid fits its image
+ok 291 - the notes on built-in assets cover exactly the built-in sources, and every suggested grid fits its image
+  ---
+  duration_ms: 0.457408
+  type: 'test'
+  ...
+# Subtest: the example projects are in canonical form, so saving a project that did not change changes no byte
+ok 292 - the example projects are in canonical form, so saving a project that did not change changes no byte
+  ---
+  duration_ms: 22.327716
+  type: 'test'
+  ...
+# Subtest: each template makes a valid project, and the project can be saved, opened again and saved again with the same bytes
+ok 293 - each template makes a valid project, and the project can be saved, opened again and saved again with the same bytes
+  ---
+  duration_ms: 89.339446
+  type: 'test'
+  ...
+# Subtest: building a small game: entities, components, assets and a script, all through commands
+ok 294 - building a small game: entities, components, assets and a script, all through commands
+  ---
+  duration_ms: 280.638949
+  type: 'test'
+  ...
+# Subtest: prefabs, scenes and the entry scene
+ok 295 - prefabs, scenes and the entry scene
+  ---
+  duration_ms: 124.004986
+  type: 'test'
+  ...
+# Subtest: undo and redo through the commands, with the whole history
+ok 296 - undo and redo through the commands, with the whole history
+  ---
+  duration_ms: 151.035566
+  type: 'test'
+  ...
+# Subtest: save and open: confirmations for what cannot be undone, and nothing else asks
+ok 297 - save and open: confirmations for what cannot be undone, and nothing else asks
+  ---
+  duration_ms: 194.00054
+  type: 'test'
+  ...
+# Subtest: a save that would lose content asks a person once, says everything it loses, and the approval covers only what was shown
+ok 298 - a save that would lose content asks a person once, says everything it loses, and the approval covers only what was shown
+  ---
+  duration_ms: 375.595438
+  type: 'test'
+  ...
+# Subtest: a save is all or nothing for the files: when writing fails, no file has been replaced and no temporary file is left behind
+ok 299 - a save is all or nothing for the files: when writing fails, no file has been replaced and no temporary file is left behind
+  ---
+  duration_ms: 281.3969
+  type: 'test'
+  ...
+# Subtest: files that cannot be read as the project means them are refused before they are read: too large, or not UTF-8 (a save would change their bytes)
+ok 300 - files that cannot be read as the project means them are refused before they are read: too large, or not UTF-8 (a save would change their bytes)
+  ---
+  duration_ms: 87.107815
+  type: 'test'
+  ...
+# Subtest: the project folder is the only place touched: links are not followed, other files are left alone, hostile files are refused
+ok 301 - the project folder is the only place touched: links are not followed, other files are left alone, hostile files are refused
+  ---
+  duration_ms: 306.678235
+  type: 'test'
+  ...
+# Subtest: a read-only session can look at everything and change nothing; every changing command says so
+ok 302 - a read-only session can look at everything and change nothing; every changing command says so
+  ---
+  duration_ms: 153.973666
+  type: 'test'
+  ...
+# Subtest: a hundred entities in one batch: one revision, fast, and undone in one step
+ok 303 - a hundred entities in one batch: one revision, fast, and undone in one step
+  ---
+  duration_ms: 31.636308
+  type: 'test'
+  ...
+# Subtest: script commands: write, diagnostics, read, delete and the API text
+ok 304 - script commands: write, diagnostics, read, delete and the API text
+  ---
+  duration_ms: 307.852478
+  type: 'test'
+  ...
+# Subtest: a batch is atomic across everything it touches, files included
+ok 305 - a batch is atomic across everything it touches, files included
+  ---
+  duration_ms: 142.096476
+  type: 'test'
+  ...
+# Subtest: hostile parameters: prototype keys, path tricks and oversize values are refused with nothing changed
+ok 306 - hostile parameters: prototype keys, path tricks and oversize values are refused with nothing changed
+  ---
+  duration_ms: 101.468765
+  type: 'test'
+  ...
+# Subtest: the published command description (protocol/commands, docs/commands.md) is up to date with the definitions
+ok 307 - the published command description (protocol/commands, docs/commands.md) is up to date with the definitions
+  ---
+  duration_ms: 17.703068
+  type: 'test'
+  ...
+# Subtest: project.schema tells an agent every field it may write, with the references filled in
+ok 308 - project.schema tells an agent every field it may write, with the references filled in
+  ---
+  duration_ms: 7.730614
+  type: 'test'
+  ...
+# Subtest: usage: help, unknown commands and bad options
+ok 309 - usage: help, unknown commands and bad options
+  ---
+  duration_ms: 20.706543
+  type: 'test'
+  ...
+# Subtest: --allow-trusted is refused for relay, host and mcp: an agent that arrives through them never gets the unprotected runner
+ok 310 - --allow-trusted is refused for relay, host and mcp: an agent that arrives through them never gets the unprotected runner
+  ---
+  duration_ms: 0.588113
+  type: 'test'
+  ...
+# Subtest: describe lists the commands and shows one in full
+ok 311 - describe lists the commands and shows one in full
+  ---
+  duration_ms: 3.2133
+  type: 'test'
+  ...
+# Subtest: call runs one command on the project folder
+ok 312 - call runs one command on the project folder
+  ---
+  duration_ms: 103.169886
+  type: 'test'
+  ...
+# Subtest: check reports the problems of a project and the diagnostics of its scripts
+ok 313 - check reports the problems of a project and the diagnostics of its scripts
+  ---
+  duration_ms: 812.692243
+  type: 'test'
+  ...
+# Subtest: test runs the tests and the replays of a project and says which failed and why
+ok 314 - test runs the tests and the replays of a project and says which failed and why
+  ---
+  duration_ms: 731.209118
+  type: 'test'
+  ...
+# Subtest: test with the sandboxed runner, and what happens without permission for the trusted one
+ok 315 - test with the sandboxed runner, and what happens without permission for the trusted one
+  ---
+  duration_ms: 2289.419135
+  type: 'test'
+  ...
+# Subtest: the audit log records every call with hashes of the parameters
+ok 316 - the audit log records every call with hashes of the parameters
+  ---
+  duration_ms: 11.722596
+  type: 'test'
+  ...
+# Subtest: serve speaks JSON-RPC line by line, and a person approves on the terminal, not through the protocol
+ok 317 - serve speaks JSON-RPC line by line, and a person approves on the terminal, not through the protocol
+  ---
+  duration_ms: 130.750851
+  type: 'test'
+  ...
+# Subtest: serve without a terminal never approves, and --yes is the person saying yes to everything
+ok 318 - serve without a terminal never approves, and --yes is the person saying yes to everything
+  ---
+  duration_ms: 162.970206
+  type: 'test'
+  ...
+# Subtest: the example projects ship tests and replays that pass
+ok 319 - the example projects ship tests and replays that pass
+  ---
+  duration_ms: 674.160634
+  type: 'test'
+  ...
+# Subtest: the runner page accepts files as large as the command layer lets a game be (the two numbers are written in two packages)
+ok 320 - the runner page accepts files as large as the command layer lets a game be (the two numbers are written in two packages)
+  ---
+  duration_ms: 0.80461
+  type: 'test'
+  ...
+# Subtest: an agent works on a project through the MCP server, the relay and the host console, and a person approves what needs approval
+ok 321 - an agent works on a project through the MCP server, the relay and the host console, and a person approves what needs approval
+  ---
+  duration_ms: 250.026892
+  type: 'test'
+  ...
+# Subtest: the scopes a person chooses at the host are what the agent gets, in the tool list and when it calls anyway
+ok 322 - the scopes a person chooses at the host are what the agent gets, in the tool list and when it calls anyway
+  ---
+  duration_ms: 42.667805
+  type: 'test'
+  ...
+# Subtest: the host never lets a relay session run games unprotected
+ok 323 - the host never lets a relay session run games unprotected
+  ---
+  duration_ms: 67.345189
+  type: 'test'
+  ...
+# Subtest: the person at the host can see sessions, end one, and make a new code; an ended session says so
+ok 324 - the person at the host can see sessions, end one, and make a new code; an ended session says so
+  ---
+  duration_ms: 54.867965
+  type: 'test'
+  ...
+# Subtest: with the console closed nobody can approve, and --yes approves everything and says so
+ok 325 - with the console closed nobody can approve, and --yes approves everything and says so
+  ---
+  duration_ms: 215.956395
+  type: 'test'
+  ...
+# Subtest: the audit logs record mutations by hash, never what was written
+ok 326 - the audit logs record mutations by hash, never what was written
+  ---
+  duration_ms: 446.155664
+  type: 'test'
+  ...
+# Subtest: without a relay the MCP server works on a project folder directly, and a person can approve on the terminal of the process
+ok 327 - without a relay the MCP server works on a project folder directly, and a person can approve on the terminal of the process
+  ---
+  duration_ms: 230.49371
+  type: 'test'
+  ...
+# Subtest: without a terminal a local MCP server says that it cannot ask a person
+ok 328 - without a terminal a local MCP server says that it cannot ask a person
+  ---
+  duration_ms: 24.300167
+  type: 'test'
+  ...
+# Subtest: an agent that starts without a code can pair later with relay.pair
+ok 329 - an agent that starts without a code can pair later with relay.pair
+  ---
+  duration_ms: 32.831435
+  type: 'test'
+  ...
+# Subtest: the pairing code can come from the environment, so it need not be in a process list
+ok 330 - the pairing code can come from the environment, so it need not be in a process list
+  ---
+  duration_ms: 24.5422
+  type: 'test'
+  ...
+# Subtest: a relay on another machine needs wss:// or an explicit decision
+ok 331 - a relay on another machine needs wss:// or an explicit decision
+  ---
+  duration_ms: 6.306696
+  type: 'test'
+  ...
+# Subtest: the relay refuses to run where it cannot be reached and prints a warning when it is open to the network
+ok 332 - the relay refuses to run where it cannot be reached and prints a warning when it is open to the network
+  ---
+  duration_ms: 1.868816
+  type: 'test'
+  ...
+# Subtest: the relay passes only what the host knows: its table of commands equals the host catalog
+ok 333 - the relay passes only what the host knows: its table of commands equals the host catalog
+  ---
+  duration_ms: 1.183508
+  type: 'test'
+  ...
+# Subtest: api.describe with full returns every command a session may call, in full
+ok 334 - api.describe with full returns every command a session may call, in full
+  ---
+  duration_ms: 4.74597
+  type: 'test'
+  ...
+# Subtest: what a person is asked to approve cannot be forged by the agent: control characters and line breaks are removed
+ok 335 - what a person is asked to approve cannot be forged by the agent: control characters and line breaks are removed
+  ---
+  duration_ms: 1.436769
+  type: 'test'
+  ...
+# Subtest: the host console shows requests one at a time with the call they are about, and takes console commands and stray lines without answering
+ok 336 - the host console shows requests one at a time with the call they are about, and takes console commands and stray lines without answering
+  ---
+  duration_ms: 44.456138
+  type: 'test'
+  ...
+# Subtest: revoking a session at the console, while one of its requests is showing, takes all of its requests off the screen and ends its work
+ok 337 - revoking a session at the console, while one of its requests is showing, takes all of its requests off the screen and ends its work
+  ---
+  duration_ms: 146.788535
+  type: 'test'
+  ...
+# Subtest: an agent cannot bury the person in requests: three wait at a time, the others are denied without being shown, and the console says so
+ok 338 - an agent cannot bury the person in requests: three wait at a time, the others are denied without being shown, and the console says so
+  ---
+  duration_ms: 80.135972
+  type: 'test'
+  ...
+# Subtest: revoke stops what a session has queued: a long batch is cut short between commands, and a save sent behind it does not run
+ok 339 - revoke stops what a session has queued: a long batch is cut short between commands, and a save sent behind it does not run
+  ---
+  duration_ms: 839.69619
+  type: 'test'
+  ...
+# Subtest: equal consecutive steps become one segment, and the segments expand to the same steps
+ok 340 - equal consecutive steps become one segment, and the segments expand to the same steps
+  ---
+  duration_ms: 5.757771
+  type: 'test'
+  ...
+# Subtest: Chrome starts with the network block, the heap cap, and its own sandbox unless told otherwise
+ok 341 - Chrome starts with the network block, the heap cap, and its own sandbox unless told otherwise
+  ---
+  duration_ms: 0.21142
+  type: 'test'
+  ...
+# Subtest: the trusted runner plays a recorded playthrough to the recorded hash, reads its state and closes
+ok 342 - the trusted runner plays a recorded playthrough to the recorded hash, reads its state and closes
+  ---
+  duration_ms: 626.611854
+  type: 'test'
+  ...
+# Subtest: the trusted runner reports a script failure as a result, keeps the game readable, and a game that cannot start as START_FAILED
+ok 343 - the trusted runner reports a script failure as a result, keeps the game readable, and a game that cannot start as START_FAILED
+  ---
+  duration_ms: 328.584416
+  type: 'test'
+  ...
+# Subtest: the trusted runner refuses calls that ask for more steps than allowed and stops a long call at its time limit
+ok 344 - the trusted runner refuses calls that ask for more steps than allowed and stops a long call at its time limit
+  ---
+  duration_ms: 190.593869
+  type: 'test'
+  ...
+# Subtest: the runner server gives its own files from disk and each run's files from memory, and nothing else
+ok 345 - the runner server gives its own files from disk and each run's files from memory, and nothing else
+  ---
+  duration_ms: 40.719708
+  type: 'test'
+  ...
+# Subtest: run ids: a chosen id must be a plain name and unused, and only a few runs fit at once
+ok 346 - run ids: a chosen id must be a plain name and unused, and only a few runs fit at once
+  ---
+  duration_ms: 1.83583
+  type: 'test'
+  ...
+# Subtest: an inspection lists the entities of a game with the hashes and the memory in use
+ok 347 - an inspection lists the entities of a game with the hashes and the memory in use
+  ---
+  duration_ms: 365.876002
+  type: 'test'
+  ...
+# Subtest: filters narrow the entities, and a page continues where the last one stopped
+ok 348 - filters narrow the entities, and a page continues where the last one stopped
+  ---
+  duration_ms: 141.103554
+  type: 'test'
+  ...
+# Subtest: an inspection can leave the entities out and carry the game variables and status instead
+ok 349 - an inspection can leave the entities out and carry the game variables and status instead
+  ---
+  duration_ms: 130.553789
+  type: 'test'
+  ...
+# Subtest: inspecting changes nothing: the hashes, the memory and the next steps are the same with and without it
+ok 350 - inspecting changes nothing: the hashes, the memory and the next steps are the same with and without it
+  ---
+  duration_ms: 312.976889
+  type: 'test'
+  ...
+# Subtest: the log lines of a step say which step wrote them
+ok 351 - the log lines of a step say which step wrote them
+  ---
+  duration_ms: 87.696541
+  type: 'test'
+  ...
+# Subtest: trigger events are listed with the step that produced them, and can be read again from a given step on
+ok 352 - trigger events are listed with the step that produced them, and can be read again from a given step on
+  ---
+  duration_ms: 92.336166
+  type: 'test'
+  ...
+# Subtest: what does not fit in one reply is left out of it and named
+ok 353 - what does not fit in one reply is left out of it and named
+  ---
+  duration_ms: 143.978783
+  type: 'test'
+  ...
+# Subtest: a request the core refuses is an error of the script API and leaves the game as it was
+ok 354 - a request the core refuses is an error of the script API and leaves the game as it was
+  ---
+  duration_ms: 126.168519
+  type: 'test'
+  ...
+# Subtest: a game is started, stepped and read through commands (trusted runner)
+ok 355 - a game is started, stepped and read through commands (trusted runner)
+  ---
+  duration_ms: 425.044044
+  type: 'test'
+  ...
+# Subtest: the same inputs give the same game on every start, and the seed can be changed
+ok 356 - the same inputs give the same game on every start, and the seed can be changed
+  ---
+  duration_ms: 216.033013
+  type: 'test'
+  ...
+# Subtest: what runtime.step takes is checked
+ok 357 - what runtime.step takes is checked
+  ---
+  duration_ms: 143.584539
+  type: 'test'
+  ...
+# Subtest: until stops the call when the game reaches the state, and says when it did not
+ok 358 - until stops the call when the game reaches the state, and says when it did not
+  ---
+  duration_ms: 153.364946
+  type: 'test'
+  ...
+# Subtest: a replay recorded from a run plays again to the same hashes, and notices when the game changed
+ok 359 - a replay recorded from a run plays again to the same hashes, and notices when the game changed
+  ---
+  duration_ms: 257.951688
+  type: 'test'
+  ...
+# Subtest: replays and tests are files of the project and are saved with it
+ok 360 - replays and tests are files of the project and are saved with it
+  ---
+  duration_ms: 349.132763
+  type: 'test'
+  ...
+# Subtest: a test with no conditions says so when it is written and when it is run, because it passes whatever the game does
+ok 361 - a test with no conditions says so when it is written and when it is run, because it passes whatever the game does
+  ---
+  duration_ms: 151.953531
+  type: 'test'
+  ...
+# Subtest: tests pass, fail with a report that names the step, the tick and what was found, and are checked when written
+ok 362 - tests pass, fail with a report that names the step, the tick and what was found, and are checked when written
+  ---
+  duration_ms: 165.309874
+  type: 'test'
+  ...
+# Subtest: a test file that was edited by hand and is wrong is reported as a failed test, not a crash
+ok 363 - a test file that was edited by hand and is wrong is reported as a failed test, not a crash
+  ---
+  duration_ms: 130.99227
+  type: 'test'
+  ...
+# Subtest: scripts that do not compile stop the game from starting, and a script that fails mid-game is reported and leaves the game readable
+ok 364 - scripts that do not compile stop the game from starting, and a script that fails mid-game is reported and leaves the game readable
+  ---
+  duration_ms: 301.074668
+  type: 'test'
+  ...
+# Subtest: project.open and project.create end the running game
+ok 365 - project.open and project.create end the running game
+  ---
+  duration_ms: 134.601947
+  type: 'test'
+  ...
+# Subtest: the scopes decide who may start, step and read a game
+ok 366 - the scopes decide who may start, step and read a game
+  ---
+  duration_ms: 102.686648
+  type: 'test'
+  ...
+# Subtest: the trusted runner needs the host and the session to allow it
+ok 367 - the trusted runner needs the host and the session to allow it
+  ---
+  duration_ms: 28.472011
+  type: 'test'
+  ...
+# Subtest: an invalid project does not run
+ok 368 - an invalid project does not run
+  ---
+  duration_ms: 5.688701
+  type: 'test'
+  ...
+# Subtest: the default runner is the sandbox: same hashes as the trusted runner, a picture, no network
+ok 369 - the default runner is the sandbox: same hashes as the trusted runner, a picture, no network
+  ---
+  duration_ms: 1870.994967
+  type: 'test'
+  ...
+# Subtest: tests run in their own games and leave the game you are running alone
+ok 370 - tests run in their own games and leave the game you are running alone
+  ---
+  duration_ms: 1661.372704
+  type: 'test'
+  ...
+# Subtest: a game that never ends is cut off and reported, and the host stays usable
+ok 371 - a game that never ends is cut off and reported, and the host stays usable
+  ---
+  duration_ms: 2861.347522
+  type: 'test'
+  ...
+# Subtest: latency reports the median, the 95th percentile and the extremes of the round trips
+ok 372 - latency reports the median, the 95th percentile and the extremes of the round trips
+  ---
+  duration_ms: 9.756354
+  type: 'test'
+  ...
+# Subtest: a report shows each check as it is made and lists the failures
+ok 373 - a report shows each check as it is made and lists the failures
+  ---
+  duration_ms: 0.21525
+  type: 'test'
+  ...
+# Subtest: a valid script compiles to one self-contained module with a source map
+ok 374 - a valid script compiles to one self-contained module with a source map
+  ---
+  duration_ms: 299.119412
+  type: 'test'
+  ...
+# Subtest: the clock, unseeded random numbers and engine-dependent math are rejected with a way out
+ok 375 - the clock, unseeded random numbers and engine-dependent math are rejected with a way out
+  ---
+  duration_ms: 153.889266
+  type: 'test'
+  ...
+# Subtest: network, storage, timers, threads and code from strings are rejected
+ok 376 - network, storage, timers, threads and code from strings are rejected
+  ---
+  duration_ms: 1086.52554
+  type: 'test'
+  ...
+# Subtest: names a script declares itself are not mistaken for the banned globals
+ok 377 - names a script declares itself are not mistaken for the banned globals
+  ---
+  duration_ms: 94.93234
+  type: 'test'
+  ...
+# Subtest: scripts import only "retro32", and cannot load code or wait
+ok 378 - scripts import only "retro32", and cannot load code or wait
+  ---
+  duration_ms: 125.60368
+  type: 'test'
+  ...
+# Subtest: no function can be async, and a script must export a default class
+ok 379 - no function can be async, and a script must export a default class
+  ---
+  duration_ms: 403.302554
+  type: 'test'
+  ...
+# Subtest: the type checker enforces the API contract
+ok 380 - the type checker enforces the API contract
+  ---
+  duration_ms: 110.506821
+  type: 'test'
+  ...
+# Subtest: there is no DOM, no Node and no other library in scope
+ok 381 - there is no DOM, no Node and no other library in scope
+  ---
+  duration_ms: 78.846742
+  type: 'test'
+  ...
+# Subtest: limits on the number, path and size of scripts are checked before anything is compiled
+ok 382 - limits on the number, path and size of scripts are checked before anything is compiled
+  ---
+  duration_ms: 95.099576
+  type: 'test'
+  ...
+# Subtest: unchecked mode (for tests of the runtime defences) skips the checks and nothing else
+ok 383 - unchecked mode (for tests of the runtime defences) skips the checks and nothing else
+  ---
+  duration_ms: 100.993151
+  type: 'test'
+  ...
+# Subtest: syntax errors are reported with a position
+ok 384 - syntax errors are reported with a position
+  ---
+  duration_ms: 113.749435
+  type: 'test'
+  ...
+# Subtest: scripts compile independently and the output is the same every time
+ok 385 - scripts compile independently and the output is the same every time
+  ---
+  duration_ms: 229.898385
+  type: 'test'
+  ...
+# Subtest: both games’ scripts compile with no diagnostics
+ok 386 - both games’ scripts compile with no diagnostics
+  ---
+  duration_ms: 634.280621
+  type: 'test'
+  ...
+# Subtest: the Rust rules still reproduce the hashes the native build recorded
+ok 387 - the Rust rules still reproduce the hashes the native build recorded
+  ---
+  duration_ms: 129.779451
+  type: 'test'
+  ...
+# Subtest: scripts reproduce their own recorded hashes and every status check
+ok 388 - scripts reproduce their own recorded hashes and every status check
+  ---
+  duration_ms: 987.683989
+  type: 'test'
+  ...
+# Subtest: scripts and Rust rules leave the same world after every step
+ok 389 - scripts and Rust rules leave the same world after every step
+  ---
+  duration_ms: 1171.968217
+  type: 'test'
+  ...
+# Subtest: the comparison notices scripts that play differently
+ok 390 - the comparison notices scripts that play differently
+  ---
+  duration_ms: 966.477687
+  type: 'test'
+  ...
+# Subtest: behaviors start in entity order, then update in entity order every step
+ok 391 - behaviors start in entity order, then update in entity order every step
+  ---
+  duration_ms: 494.134537
+  type: 'test'
+  ...
+# Subtest: trigger events reach the lower entity id first, and an exit follows when the other leaves
+ok 392 - trigger events reach the lower entity id first, and an exit follows when the other leaves
+  ---
+  duration_ms: 262.498349
+  type: 'test'
+  ...
+# Subtest: a spawned behavior starts after the spawning callback returns and updates from the next step
+ok 393 - a spawned behavior starts after the spawning callback returns and updates from the next step
+  ---
+  duration_ms: 143.123919
+  type: 'test'
+  ...
+# Subtest: destroy runs onDestroy after the callback, and a destroyed entity refuses API use
+ok 394 - destroy runs onDestroy after the callback, and a destroyed entity refuses API use
+  ---
+  duration_ms: 115.027364
+  type: 'test'
+  ...
+# Subtest: changing scene destroys the old behaviors and starts the new scene’s; variables persist
+ok 395 - changing scene destroys the old behaviors and starts the new scene’s; variables persist
+  ---
+  duration_ms: 100.131788
+  type: 'test'
+  ...
+# Subtest: the API can only be used while the engine calls the script
+ok 396 - the API can only be used while the engine calls the script
+  ---
+  duration_ms: 126.77738
+  type: 'test'
+  ...
+# Subtest: mistakes in API use are reported with a message that says what to do
+ok 397 - mistakes in API use are reported with a message that says what to do
+  ---
+  duration_ms: 996.229952
+  type: 'test'
+  ...
+# Subtest: an error in a script is reported with the source file, line and column, and stops the game
+ok 398 - an error in a script is reported with the source file, line and column, and stops the game
+  ---
+  duration_ms: 110.080034
+  type: 'test'
+  ...
+# Subtest: callbacks must be plain functions
+ok 399 - callbacks must be plain functions
+  ---
+  duration_ms: 10.711493
+  type: 'test'
+  ...
+# Subtest: a script file must export a Behavior class, and a Behavior cannot be created by hand
+ok 400 - a script file must export a Behavior class, and a Behavior cannot be created by hand
+  ---
+  duration_ms: 237.973505
+  type: 'test'
+  ...
+# Subtest: limits: engine calls per step, and spawns per step
+ok 401 - limits: engine calls per step, and spawns per step
+  ---
+  duration_ms: 197.445187
+  type: 'test'
+  ...
+# Subtest: the handles a script was given do not pile up for entities that are gone
+ok 402 - the handles a script was given do not pile up for entities that are gone
+  ---
+  duration_ms: 452.409711
+  type: 'test'
+  ...
+# Subtest: limits: game variables are capped and checked
+ok 403 - limits: game variables are capped and checked
+  ---
+  duration_ms: 123.28912
+  type: 'test'
+  ...
+# Subtest: limits: time between callbacks is checked, so many slow callbacks end the step
+ok 404 - limits: time between callbacks is checked, so many slow callbacks end the step
+  ---
+  duration_ms: 29.021941
+  type: 'test'
+  ...
+# Subtest: hot reload replaces the scripts between steps and keeps the world and the variables
+ok 405 - hot reload replaces the scripts between steps and keeps the world and the variables
+  ---
+  duration_ms: 233.404838
+  type: 'test'
+  ...
+# Subtest: a game stopped by an error runs again after a reload that fixes it
+ok 406 - a game stopped by an error runs again after a reload that fixes it
+  ---
+  duration_ms: 152.336369
+  type: 'test'
+  ...
+# Subtest: rng and math come from the core, so they repeat for the same seed
+ok 407 - rng and math come from the core, so they repeat for the same seed
+  ---
+  duration_ms: 248.011451
+  type: 'test'
+  ...
+# Subtest: cleanPath: accepts what a browser sends, refuses every second name for a file
+ok 408 - cleanPath: accepts what a browser sends, refuses every second name for a file
+  ---
+  duration_ms: 1.0942
+  type: 'test'
+  ...
+# Subtest: isWorkerPath: the Worker file and /game/, however the case
+ok 409 - isWorkerPath: the Worker file and /game/, however the case
+  ---
+  duration_ms: 0.145393
+  type: 'test'
+  ...
+# Subtest: the runtime origin serves each file with its own policy and has no second name for a file
+ok 410 - the runtime origin serves each file with its own policy and has no second name for a file
+  ---
+  duration_ms: 68.476569
+  type: 'test'
+  ...
+# Subtest: `node tools/src/serve.ts` starts the shell and the runtime origins
+ok 411 - `node tools/src/serve.ts` starts the shell and the runtime origins
+  ---
+  duration_ms: 181.665079
+  type: 'test'
+  ...
+# Subtest: example projects are valid
+ok 412 - example projects are valid
+  ---
+  duration_ms: 22.419294
+  type: 'test'
+  ...
+# Subtest: invalid fixtures are rejected with a specific reason
+ok 413 - invalid fixtures are rejected with a specific reason
+  ---
+  duration_ms: 3.468721
+  type: 'test'
+  ...
+# Subtest: duplicate JSON keys are found per object, after decoding escapes
+ok 414 - duplicate JSON keys are found per object, after decoding escapes
+  ---
+  duration_ms: 0.298691
+  type: 'test'
+  ...
+# Subtest: image comparison counts pixels beyond the channel tolerance
+ok 415 - image comparison counts pixels beyond the channel tolerance
+  ---
+  duration_ms: 0.587281
+  type: 'test'
+  ...
+# Subtest: console failures: errors and retro32 warnings fail a golden run
+ok 416 - console failures: errors and retro32 warnings fail a golden run
+  ---
+  duration_ms: 0.256564
+  type: 'test'
+  ...
+# Subtest: dev server: serves its folder and rejects bad escapes and paths outside it
+ok 417 - dev server: serves its folder and rejects bad escapes and paths outside it
+  ---
+  duration_ms: 39.088603
+  type: 'test'
+  ...
+# Subtest: a project file cannot make the script reader open a file outside scripts/
+ok 418 - a project file cannot make the script reader open a file outside scripts/
+  ---
+  duration_ms: 418.873197
+  type: 'test'
+  ...
+# Subtest: memory limits are read from the memory section
+ok 419 - memory limits are read from the memory section
+  ---
+  duration_ms: 1.547678
+  type: 'test'
+  ...
+# Subtest: a module that is not whole is refused
+ok 420 - a module that is not whole is refused
+  ---
+  duration_ms: 0.487107
+  type: 'test'
+  ...
+# Subtest: the shipped core caps its memory at 128 MiB (2048 pages)
+ok 421 - the shipped core caps its memory at 128 MiB (2048 pages)
+  ---
+  duration_ms: 0.260741
+  type: 'test'
+  ...
+1..421
+# tests 421
+# suites 0
+# pass 421
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 23473.818011
+
+> retro32@0.1.0 validate:projects /tmp/r32gen/fresh-p4c
+> node tools/src/validate-projects.ts
+
+ok   examples/coin-run/project.json
+ok   examples/crystal-rush/project.json
+ok   examples/empty-2d/project.json
+ok   examples/empty-3d/project.json
+ok   examples/empty-hybrid/project.json
+ok   examples/gem-garden/project.json
+ok   examples/star-catcher/project.json
+ok   tests/fixtures/invalid-projects/atlas-without-grid.json rejected: /assets/0 must have required property 'grid'
+ok   tests/fixtures/invalid-projects/bad-key-times.json rejected: /scenes/0/entities/0/components/AnimationPlayer/clips/bob/tracks/0/keys/1 key times must increase
+ok   tests/fixtures/invalid-projects/bad-project-id.json rejected: /id must match pattern "^[a-z0-9][a-z0-9-]{2,63}$"
+ok   tests/fixtures/invalid-projects/both-transforms.json rejected: /scenes/0/entities/0/components must NOT be valid
+ok   tests/fixtures/invalid-projects/circle-with-size.json rejected: /scenes/0/entities/0/components/Collider2D must NOT be valid
+ok   tests/fixtures/invalid-projects/controller-without-collider.json rejected: scene "main": entity 1: CharacterController2D needs a non-trigger rect Collider2D
+ok   tests/fixtures/invalid-projects/duplicate-entity-id.json rejected: scene "main": entity id 1 is duplicated
+ok   tests/fixtures/invalid-projects/duplicate-key.json rejected: invalid JSON at character 427: duplicate key "name"
+ok   tests/fixtures/invalid-projects/event-after-clip-end.json rejected: /scenes/0/entities/0/components/AnimationPlayer/clips/bob/events/1/time event time must be within the clip duration
+ok   tests/fixtures/invalid-projects/event-frame-out-of-range.json rejected: /scenes/0/entities/0/components/SpriteAnimator/clips/run/events/0/frame event frame must index the clip's frames
+ok   tests/fixtures/invalid-projects/fog-order.json rejected: /scenes/0/environment fogFar must be greater than fogNear
+ok   tests/fixtures/invalid-projects/follow-missing-target.json rejected: scene "main": entity 1: Camera2D.follow needs an entity with Transform2D
+ok   tests/fixtures/invalid-projects/frame-out-of-range.json rejected: /scenes/0/entities/0/components/SpriteRenderer/frame must be between 0 and 3
+ok   tests/fixtures/invalid-projects/future-version.json rejected: /schemaVersion must be equal to constant
+ok   tests/fixtures/invalid-projects/grid-too-large.json rejected: /assets/0/grid grid extends beyond 4096x4096 pixels
+ok   tests/fixtures/invalid-projects/huge-number.json rejected: /scenes/0/entities/0/components/Transform2D/position/0 must fit a 32-bit float
+ok   tests/fixtures/invalid-projects/missing-clip.json rejected: /scenes/0/entities/0/components/SpriteAnimator/clip clip "run" does not exist
+ok   tests/fixtures/invalid-projects/missing-engine-version.json rejected: / must have required property 'engineVersion'
+ok   tests/fixtures/invalid-projects/missing-parent.json rejected: scene "main": entity 1 has missing parent 9
+ok   tests/fixtures/invalid-projects/missing-render2d.json rejected: /settings must have required property 'render2d'
+ok   tests/fixtures/invalid-projects/parent-cycle.json rejected: scene "main": entity 1 is part of a parent cycle
+ok   tests/fixtures/invalid-projects/parent-transform-mismatch.json rejected: scene "main": entity 2 and its parent 1 must use the same transform kind
+ok   tests/fixtures/invalid-projects/prefab-camera-follow.json rejected: /prefabs/0/components a prefab's camera cannot follow an entity (entity ids belong to scenes)
+ok   tests/fixtures/invalid-projects/prefab-duplicate-id.json rejected: /prefabs/1/id prefab id "p" is duplicated
+ok   tests/fixtures/invalid-projects/prefab-sprite-without-transform.json rejected: prefab "p": entity 1: SpriteRenderer needs Transform2D
+ok   tests/fixtures/invalid-projects/script-bad-source.json rejected: /assets/0/source must match pattern "^scripts/[a-z0-9][a-z0-9_-]*(/[a-z0-9][a-z0-9_-]*){0,5}\.ts$"
+ok   tests/fixtures/invalid-projects/script-props-nested.json rejected: /scenes/0/entities/0/components/Script/props/a must match a schema in anyOf
+ok   tests/fixtures/invalid-projects/script-props-proto.json rejected: /scenes/0/entities/0/components/Script/props property name must be valid
+ok   tests/fixtures/invalid-projects/script-props-too-large.json rejected: /scenes/0/entities/0/components/Script/props at most 2048 bytes of JSON
+ok   tests/fixtures/invalid-projects/script-wrong-asset-kind.json rejected: /scenes/0/entities/0/components/Script/script asset "hero" is not a script
+ok   tests/fixtures/invalid-projects/sprite-without-transform.json rejected: scene "main": entity 1: SpriteRenderer needs Transform2D
+ok   tests/fixtures/invalid-projects/unknown-asset.json rejected: /scenes/0/entities/0/components/SpriteRenderer/atlas asset "missing" does not exist
+ok   tests/fixtures/invalid-projects/unknown-component.json rejected: /scenes/0/entities/0/components must NOT have additional properties
+ok   tests/fixtures/invalid-projects/unknown-start-scene.json rejected: entryScene "other" does not exist
+ok   tests/fixtures/invalid-projects/wrong-asset-kind.json rejected: /scenes/0/entities/0/components/MeshRenderer/mesh asset "hero" is not a mesh
+ok   tests/fixtures/invalid-projects/zero-quaternion.json rejected: /scenes/0/entities/0/components/Transform3D/rotation must be a non-zero quaternion [x, y, z, w]
+
+> retro32@0.1.0 replay:wasm /tmp/r32gen/fresh-p4c
+> node tools/src/replay-wasm.ts
+
+| replay | run by | steps | hashes compared | final hash | result |
+|---|---|---|---|---|---|
+| coin-run-clear | Rust rules | 772 | 13 | d3f8fb60bd9773b4 | pass |
+| coin-run-fall | Rust rules | 290 | 5 | 139223d15bcc4d00 | pass |
+| gem-garden-clear | Rust rules | 734 | 13 | c7312f76a7851b2f | pass |
+| gem-garden-fall | Rust rules | 230 | 4 | f40aa85977ea558f | pass |
+| coin-run-clear | scripts | 772 | 13 | 3eaff93b034b61c2 | pass |
+| coin-run-fall | scripts | 290 | 5 | e240855fa69d8dbe | pass |
+| gem-garden-clear | scripts | 734 | 13 | e0dd3cb83b178e70 | pass |
+| gem-garden-fall | scripts | 230 | 4 | be674bc8cebad4a8 | pass |
+| coin-run-clear | scripts vs Rust rules | 772 | 772 world hashes | n/a | pass |
+| coin-run-fall | scripts vs Rust rules | 290 | 290 world hashes | n/a | pass |
+| gem-garden-clear | scripts vs Rust rules | 734 | 734 world hashes | n/a | pass |
+| gem-garden-fall | scripts vs Rust rules | 230 | 230 world hashes | n/a | pass |
+
+> retro32@0.1.0 size /tmp/r32gen/fresh-p4c
+> node tools/src/size-report.ts
+
+| artefact | raw | gzip -9 | brotli -11 |
+|---|---:|---:|---:|
+| core wasm, shipped (retro32_ffi.wasm) | 311.0 KiB (318507 B) | 115.4 KiB | 96.6 KiB |
+| renderer demo bundle (main.js: renderer + protocol + demo) | 66.1 KiB (67733 B) | 22.3 KiB | 19.8 KiB |
+| renderer demo page (index.html) | 3.0 KiB (3040 B) | 1.2 KiB | 0.9 KiB |
+| shell page bundle (play.js: checked messages + page) | 11.0 KiB (11271 B) | 4.6 KiB | 4.1 KiB |
+| shell page (play.html) | 3.2 KiB (3231 B) | 1.2 KiB | 1.0 KiB |
+| runtime page bundle (run.js: renderer + runtime + Worker port) | 92.4 KiB (94605 B) | 31.3 KiB | 28.0 KiB |
+| runtime page (run.html + run.css) | 0.5 KiB (463 B) | 0.3 KiB | 0.2 KiB |
+| script Worker bundle (worker.js: core wrapper + script host + lockdown) | 49.1 KiB (50271 B) | 17.2 KiB | 15.3 KiB |
+| Coin Run project (game/coin-run/project.json) | 43.8 KiB (44811 B) | 2.9 KiB | 2.2 KiB |
+| Coin Run scripts, player (game/coin-run/scripts/player-script.js) | 1.8 KiB (1841 B) | 0.8 KiB | 0.7 KiB |
+| Coin Run scripts, sparkle (game/coin-run/scripts/sparkle-script.js) | 0.2 KiB (201 B) | 0.2 KiB | 0.1 KiB |
+| Gem Garden project (game/gem-garden/project.json) | 19.0 KiB (19417 B) | 2.0 KiB | 1.7 KiB |
+| Gem Garden scripts, player (game/gem-garden/scripts/player-script.js) | 2.1 KiB (2196 B) | 1.0 KiB | 0.9 KiB |
+| core wasm with the Rust reference rules (test builds only, not shipped) | 317.1 KiB (324703 B) | 117.9 KiB | 98.9 KiB |
+| **renderer demo page total** | 380.2 KiB | 138.9 KiB | 117.4 KiB |
+| **games page total (shell + runtime + Worker + core + Coin Run)** | 512.9 KiB | 174.0 KiB | 148.3 KiB |
+
+> retro32@0.1.0 golden /tmp/r32gen/fresh-p4c
+> node tools/src/golden.ts
+
+browser: Chrome/158.0.8127.88
+webgl2: {"requested":"webgl2","backend":"webgl2","notes":["renderer: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"],"warnings":[]}
+webgpu: {"requested":"webgpu","backend":"webgpu","notes":["adapter: google swiftshader","WebGPU is running on a software fallback adapter"],"warnings":[]}
+| backend | case | result | detail |
+|---|---|---|---|
+| webgl2 | console | pass | no errors or retro32 warnings |
+| webgl2 | 2d-f0 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | 2d-f200 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | 2d-f600-flipped | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | 3d-authentic-f0 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | 3d-authentic-f240 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | 3d-clean-f240 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | hybrid-f120 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | games console | pass | no errors or retro32 warnings |
+| webgl2 | replay coin-run-clear (scripts in a Worker, in Chrome) | pass | 772 steps with 2 script(s) in a Worker; 13 state hashes and all status checks match the recorded scripted run (final 3eaff93b034b61c2) |
+| webgl2 | replay coin-run-fall (scripts in a Worker, in Chrome) | pass | 290 steps with 2 script(s) in a Worker; 5 state hashes and all status checks match the recorded scripted run (final e240855fa69d8dbe) |
+| webgl2 | replay gem-garden-clear (scripts in a Worker, in Chrome) | pass | 734 steps with 1 script(s) in a Worker; 13 state hashes and all status checks match the recorded scripted run (final e0dd3cb83b178e70) |
+| webgl2 | replay gem-garden-fall (scripts in a Worker, in Chrome) | pass | 230 steps with 1 script(s) in a Worker; 4 state hashes and all status checks match the recorded scripted run (final be674bc8cebad4a8) |
+| webgl2 | game-coin-run-s0 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | game-coin-run-s150 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | game-coin-run-s700-clear | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | game-gem-garden-s0 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | game-gem-garden-s450 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | game-gem-garden-s690-clear | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | style snap-off | pass | 3.1276% pixels change vs 3d-authentic-f240 (minimum 0.1%) |
+| webgl2 | style affine-off | pass | 10.0638% pixels change vs 3d-authentic-f240 (minimum 0.1%) |
+| webgl2 | style quantize-off | pass | 59.3047% pixels change vs 3d-authentic-f240 (minimum 0.1%) |
+| webgl2 | style dither-off | pass | 38.8190% pixels change vs 3d-authentic-f240 (minimum 0.1%) |
+| webgl2 | style fog-off | pass | 41.6797% pixels change vs 3d-authentic-f240 (minimum 0.1%) |
+| webgpu | console | pass | no errors or retro32 warnings |
+| webgpu | 2d-f0 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | 2d-f200 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | 2d-f600-flipped | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | 3d-authentic-f0 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | 3d-authentic-f240 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | 3d-clean-f240 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | hybrid-f120 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | games console | pass | no errors or retro32 warnings |
+| webgpu | replay coin-run-clear (scripts in a Worker, in Chrome) | pass | 772 steps with 2 script(s) in a Worker; 13 state hashes and all status checks match the recorded scripted run (final 3eaff93b034b61c2) |
+| webgpu | replay coin-run-fall (scripts in a Worker, in Chrome) | pass | 290 steps with 2 script(s) in a Worker; 5 state hashes and all status checks match the recorded scripted run (final e240855fa69d8dbe) |
+| webgpu | replay gem-garden-clear (scripts in a Worker, in Chrome) | pass | 734 steps with 1 script(s) in a Worker; 13 state hashes and all status checks match the recorded scripted run (final e0dd3cb83b178e70) |
+| webgpu | replay gem-garden-fall (scripts in a Worker, in Chrome) | pass | 230 steps with 1 script(s) in a Worker; 4 state hashes and all status checks match the recorded scripted run (final be674bc8cebad4a8) |
+| webgpu | game-coin-run-s0 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | game-coin-run-s150 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | game-coin-run-s700-clear | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | game-gem-garden-s0 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | game-gem-garden-s450 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | game-gem-garden-s690-clear | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | style snap-off | pass | 3.1276% pixels change vs 3d-authentic-f240 (minimum 0.1%) |
+| webgpu | style affine-off | pass | 10.0638% pixels change vs 3d-authentic-f240 (minimum 0.1%) |
+| webgpu | style quantize-off | pass | 59.3047% pixels change vs 3d-authentic-f240 (minimum 0.1%) |
+| webgpu | style dither-off | pass | 38.8190% pixels change vs 3d-authentic-f240 (minimum 0.1%) |
+| webgpu | style fog-off | pass | 41.6797% pixels change vs 3d-authentic-f240 (minimum 0.1%) |
+| interactive | the fixed-step loop runs | pass | tick 0 -> 29 in 500 ms (wall clock, headless) |
+| interactive | holding ArrowRight moves the player right | pass | x 48.0 -> 107.9 |
+| interactive | Space makes the player jump | pass | y 192.0 -> 153.0 after 150 ms (y grows downwards) |
+| interactive | P pauses the simulation | pass | paused=true, tick 152 -> 152 over 400 ms |
+| interactive | P again resumes it | pass | paused=false, tick 152 -> 170 |
+| interactive | dragging the on-screen stick (pointer events) moves the player | pass | x 112.2 -> 179.7 |
+| interactive | the shell's Pause button pauses the game in the frame | pass | paused=true, tick 214 -> 214; button reads "Resume" |
+| interactive | the shell's Step button runs exactly one step while paused | pass | tick 214 -> 215 |
+| interactive | the shell's Resume button resumes it | pass | paused=false, tick 215 -> 233 |
+| interactive | the speed menu reaches the game | pass | game: Coin Run (coin-run), 2 script(s) / tick 355 / hash bd3a1dbf3703b2e9 / running 2× / 60 fps (browser rAF, not a benchmark) |
+| interactive | Restart starts a new Worker and a new run | pass | tick 381 -> 25; frame still the same page: true |
+| interactive | choosing the other game in the shell loads it in the frame | pass | game: Gem Garden (gem-garden), 1 script(s) / tick 110 / hash 19cfdc6832d9794c / running 1× / 60 fps (browser rAF, not a benchmark) |
+| interactive | console clean during interactive play | pass | no errors or retro32 warnings (shell page and runtime frame) |
+| fallback | auto without WebGPU uses WebGL2 and warns | pass | backend=webgl2; warnings=["WebGPU unavailable (WebGPU is not available in this browser); falling back to WebGL2"] |
+| fallback | webgpu requested without WebGPU fails loudly | pass | error=WebGPU was requested but failed: WebGPU is not available in this browser |
+| fallback | auto with a failing WebGPU pipeline uses WebGL2 and warns | pass | backend=webgl2; warnings=["WebGPU unavailable (WebGPU pipeline setup failed: scene3d.wgsl:1:54 unresolved value 'undefined_symbol'; Error while par"] |
+| fallback | webgpu requested with a failing pipeline fails loudly | pass | error=WebGPU was requested but failed: WebGPU pipeline setup failed: scene3d.wgsl:1:54 unresolved value 'undefined_symbol'; Error while parsing WGSL: :1:54 error: unr |
+| resources | webgl2: 12 resolutions keep <= 4 cached targets | pass | 4 cached |
+| resources | webgpu: 12 resolutions keep <= 4 cached targets | pass | 4 cached |
+| fallback | auto with WebGPU available uses WebGPU | pass | backend=webgpu; warnings=[] |
+| webgl2 vs webgpu | 2d-f0 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | 2d-f200 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | 2d-f600-flipped | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | 3d-authentic-f0 | pass | 0.0117% pixels differ, max channel delta 42 |
+| webgl2 vs webgpu | 3d-authentic-f240 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | 3d-clean-f240 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | hybrid-f120 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | game-coin-run-s0 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | game-coin-run-s150 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | game-coin-run-s700-clear | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | game-gem-garden-s0 | pass | 0.0065% pixels differ, max channel delta 33 |
+| webgl2 vs webgpu | game-gem-garden-s450 | pass | 0.0182% pixels differ, max channel delta 41 |
+| webgl2 vs webgpu | game-gem-garden-s690-clear | pass | 0.0026% pixels differ, max channel delta 33 |
+| webgl2 vs webgpu | style snap-off | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | style affine-off | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | style quantize-off | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | style dither-off | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | style fog-off | pass | 0.0000% pixels differ, max channel delta 0 |
+
+> retro32@0.1.0 adversarial /tmp/r32gen/fresh-p4c
+> node tools/src/adversarial.ts
+
+browser: Chrome/158.0.8127.88
+pass  hostile script (lockdown on) | adv-loop-forever: an endless loop in onUpdate | shell shows: timeout error the scripts did not answer within 1500 ms (an endless loop?); the Worker was ended (the game was ended: choose Restart); shell 49 frames/s; nothing reached the canary or the
+pass  hostile script (lockdown on) | adv-microtask-loop: a promise loop that never lets the Worker handle another message | shell shows: timeout error the scripts did not answer within 1500 ms (an endless loop?); the Worker was ended (the game was ended: choose Restart); shell 54 frames/s; nothing reached the canary or the
+pass  hostile script (lockdown on) | adv-hang-on-import: an endless loop while the script is being loaded | shell shows: timeout error the scripts did not answer within 10000 ms (an endless loop?); the Worker was ended (the game was ended: choose Restart); shell 45 frames/s; nothing reached the canary or th
+pass  hostile script (lockdown on) | adv-hang-on-start: an endless loop in onStart | shell shows: timeout error the scripts did not answer within 10000 ms (an endless loop?); the Worker was ended (the game was ended: choose Restart); shell 45 frames/s; nothing reached the canary or th
+pass  hostile script (lockdown on) | adv-stack-overflow: unbounded recursion | shell shows: script error at scripts/adv-stack-overflow.ts:3:11 in onUpdate (entity 2) RangeError: Maximum call stack size exceeded at f (scripts/adv-stack-overflow.ts:3:11) at f (scr; shell 35 frames
+pass  hostile script (lockdown on) | adv-call-flood: a hundred thousand engine calls in one step | shell shows: limit error at scripts/adv-call-flood.ts:3:93 in onUpdate (entity 2) ScriptLimitError: more than 20000 engine calls in one step; look for a loop that calls the API for ev; shell 38 frames
+pass  hostile script (lockdown on) | adv-vars-bomb: stores more game variables than allowed | shell shows: api error at scripts/adv-vars-bomb.ts:3:89 in onUpdate (entity 2) ScriptApiError: vars.set("k64"): too many game variables (at most 64) at adv_vars_bomb_default.onUpdate ; shell 36 frames
+pass  hostile script (lockdown on) | adv-spawn-bomb: spawns a thousand entities every step, forever | running, tick 121; shell 56 frames/s; nothing reached the canary or the runtime server beyond its own files
+pass  hostile script (lockdown on) | adv-log-flood: writes twenty thousand long log lines in one step, every step | running, tick 74; shell 55 frames/s; nothing reached the canary or the runtime server beyond its own files
+pass  hostile script (lockdown on) | adv-alloc-bomb: allocates memory in a loop until something stops it | running, tick 6; shell 15 frames/s; nothing reached the canary or the runtime server beyond its own files
+pass  hostile script (lockdown on) | adv-escape-probes: nothing reached the canary server or another path of the runtime server | canary hits 0; runtime requests: 13, all of the game's own files
+pass  hostile script (lockdown on) | adv-escape-probes: 42 ways out of the sandbox and into the environment are blocked | 43 probes ran; blocked: Atomics, Date, Function, Math_random, SharedArrayBuffer, WebAssembly, asyncFunction, beacon, blob_import, broadcast, caches, crypto, document, eval, eventsource, fetch_canary, 
+pass  hostile script (lockdown on) | adv-escape-probes: the one legitimate path still works | import of a script under /game/ -> allowed
+pass  hostile script (lockdown on) | adv-escape-probes: the global object of the real Worker holds only the language, the stubs and the API; it and its prototype chain are frozen | 93 of 93 names; frozen=true; its prototype chain is frozen and empty=true; unexpected: []
+pass  hostile script (lockdown on) | adv-tamper: tries to change the language and the global object | running, tick 8; shell 47 frames/s; nothing reached the canary or the runtime server beyond its own files
+pass  hostile script (lockdown on) | adv-close-worker: closes the Worker from inside | running, tick 2; shell 35 frames/s; nothing reached the canary or the runtime server beyond its own files
+pass  hostile script (lockdown on) | adv-forge-garbage: posts a string to the page | running, tick 7; shell 34 frames/s; nothing reached the canary or the runtime server beyond its own files
+pass  hostile script (lockdown on) | adv-forge-unrequested: posts frame answers nobody asked for | running, tick 7; shell 41 frames/s; nothing reached the canary or the runtime server beyond its own files
+pass  hostile script (lockdown on) | adv-forge-flood: posts five thousand well-formed log messages | running, tick 8; shell 35 frames/s; nothing reached the canary or the runtime server beyond its own files
+pass  hostile script (lockdown on) | adv-forge-huge: posts a ten megabyte log line | running, tick 6; shell 41 frames/s; nothing reached the canary or the runtime server beyond its own files
+pass  hostile script (lockdown on) | adv-forge-extra-keys: posts a well-formed answer with an extra property | running, tick 7; shell 42 frames/s; nothing reached the canary or the runtime server beyond its own files
+pass  hostile script (lockdown on) | after the Worker was ended, another game starts in the same page | tick 21; the ended Worker was gone 1505 ms after the new game's Worker was up (Workers alive now: 1)
+pass  hostile page | the game frame is sandboxed with the least it needs and sits on another origin | sandbox="allow-scripts allow-same-origin" allow="gamepad" referrerpolicy=no-referrer; shell http://127.0.0.1:42443, frame http://localhost:34475
+pass  hostile page | the same page cannot start in a frame without allow-same-origin, which is why that flag is set | a frame with sandbox="allow-scripts" only: did not start; requests that failed: /run.css net::ERR_BLOCKED_BY_RESPONSE.NotSameOrigin, /run.js net::ERR_FAILED; its console: no error message
+pass  hostile page | the runtime frame is an out-of-process frame (site isolation) | 1 iframe target(s) for the runtime origin among 4 targets, types: worker, page, iframe
+pass  hostile page | the shell cannot read the frame's document | threw SecurityError
+pass  hostile page | the frame cannot read the shell's document or address | parent.document: threw SecurityError; top.location.href: threw SecurityError
+pass  hostile page | the shell's storage and cookies are not visible to the frame, nor the frame's to the shell | frame sees localStorage null, cookie ""; shell sees the frame's note: null
+pass  hostile page | the sandbox keeps popups, top navigation and modal dialogs away from the frame | window.open -> null; shell still at /play.html; canary hits 0; dialogs opened 0
+pass  hostile page | the frame's permissions policy denies camera, microphone, geolocation and the rest, and allows only the gamepad | camera=false microphone=false geolocation=false usb=false serial=false hid=false payment=false display-capture=false midi=false gamepad=true; getUserMedia -> refused NotFoundError (this headless Chrom
+pass  hostile page | a message from the frame is shown as text, never as markup | title "retro32 — sample games", img elements 0, elements inside the error box 0; the markup appears literally in the text
+pass  hostile page | malformed messages from the frame are dropped and counted | dropped 7 invalid message(s) from the runtime page (last: /stats/tick: must be between 0 and 4294967295)
+pass  hostile page | a frame that keeps sending malformed messages is removed | iframes left 0; "The runtime page was removed: it sent too many invalid messages."
+pass  hostile page | a frame that floods the shell with well-formed messages is removed | iframes left 0; "The runtime page was removed: it sent more than 600 messages in a second."
+pass  hostile page | a page on a third origin cannot frame the runtime (frame-ancestors) | Framing 'http://localhost:34475/' violates the following Content Security Policy directive: "frame-ancestors http://127.0.0.1:42443". The request has been blocked. 
+pass  hostile page | the shell refuses to run a game from another port of its own host | error: the runtime origin must be on another host than this page, so the game runs in another site and cannot reach this page's data (frames mounted: 0)
+pass  headers | the Worker, the runtime page and the core that were attacked are byte-identical to the shipped build | worker.js fdaa261bebdc, run.js f7dae5b97ded, retro32_ffi.wasm 5dcd6415e3e3, run.html e0260bee08d7 (sha256)
+pass  headers | the shipped Worker locks the global scope down and has no switch to skip it | it fails closed when the lockdown reports a failure, and the test-only define is not in the file
+pass  headers | runtime page: strict Content Security Policy | default-src 'none'; script-src 'self'; connect-src 'self'; worker-src 'self'; img-src 'self' data: blob:; style-src 'self'; frame-ancestors http://127.0.0.1:42443; base-uri 'none'; form-action 'none';
+pass  headers | runtime page: Permissions-Policy denies camera, microphone and geolocation | accelerometer=(), autoplay=(), camera=(), clipboard-read=(), clipboard-write=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), magnetometer=(), microphone=(), midi=(), payment=(), publicke
+pass  headers | runtime page: nosniff, no referrer, same-origin resource policy, no caching | cache-control: no-store; cross-origin-resource-policy: same-origin; referrer-policy: no-referrer; x-content-type-options: nosniff
+pass  headers | script Worker: no network, no eval, no nested Workers, scripts only from /game/ | default-src 'none'; connect-src 'none'; script-src http://localhost:34475/game/ 'wasm-unsafe-eval'; worker-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'
+pass  headers | game script files carry the same Worker policy | text/javascript; charset=utf-8; default-src 'none'; connect-src 'none'; script-src http://localhost:34475/game/ ...
+pass  headers | shell page: Content Security Policy frames only the runtime origin and cannot be framed | default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-src http://localhost:34475; frame-ancestors 'none'; ba
+pass  headers | shell page: Permissions-Policy hands the gamepad to the runtime origin only | accelerometer=(), autoplay=(), camera=(), clipboard-read=(), clipboard-write=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), magnetometer=(), microphone=(), midi=(), payment=(), publicke
+pass  headers | the two origins differ in host and port, and each names the other | shell http://127.0.0.1:42443 (config says runtime http://localhost:34475); runtime http://localhost:34475 (config says shell http://127.0.0.1:42443)
+pass  headers | the servers refuse other methods and paths outside their folder | POST 405; traversal 400; NUL byte 400; sibling folder 400
+pass  headers | no file outside /game/ has a second name below it (encoded slashes and backslashes are refused) | 7 spellings answered 400; /worker.js itself is still served with its policy
+pass  hot reload | the game runs its first version | version 1, counter 25, tick 25
+pass  hot reload | new scripts replace the old ones between steps; the world and the variables stay | version 2; counter 25 -> 37 -> 89 (it was not reset, and now adds 2 per step)
+pass  hot reload | a hot-reloaded run is marked as changed by hand | tainted=true; shell: scripts were reloaded by hand in this run: it cannot be reproduced from its inpu
+pass  hot reload | a script that cannot be loaded changes nothing: the old scripts keep running | reload failed: script "adv-reload" failed to load: SyntaxError: Unexpected token '{'; counter 105 -> 165, no error panel
+pass  hot reload | a script without the required class is refused, and the game goes on | reload failed: script "adv-reload" must export a class that extends Behavior as its default export
+pass  hot reload | a new script that fails at run time stops the game with its source position | script error at scripts/adv-reload.ts:4:11 in onUpdate (entity 2) the new script broke at adv_reload_default.onUpdate (scripts/adv-reload.ts:4:11) (the game is stopped: fix the script and choose Reloa
+pass  hot reload | a stopped game does not advance | tick stays 147
+pass  hot reload | fixing the script and reloading recovers the stopped game, with its state | counter 275 (kept), tick 152 (was stopped at 147)
+pass  hot reload | a new script that hangs while loading ends the Worker (and the shell stays alive) | timeout error the scripts did not answer within 1500 ms (an endless loop?); the Worker was ended (the game was ended: ch after 1638 ms
+pass  hostile page | a runtime page that stops answering is reported by the shell, which keeps running | The game frame has not reported for 5 seconds: it may have crashed or hung (this page is not affected). Choose Restart t after 8309 ms; the shell drew 150 frames in the next 500 ms
+pass  hostile page | Restart then replaces the frozen frame with a new one that runs | tick 15 in the new frame
+pass  hostile script (lockdown off, CSP and page checks only) | adv-loop-forever: an endless loop in onUpdate | shell shows: timeout error the scripts did not answer within 1500 ms (an endless loop?); the Worker was ended (the game was ended: choose Restart); shell 55 frames/s; nothing reached the canary or the
+pass  hostile script (lockdown off, CSP and page checks only) | adv-microtask-loop: a promise loop that never lets the Worker handle another message | shell shows: timeout error the scripts did not answer within 1500 ms (an endless loop?); the Worker was ended (the game was ended: choose Restart); shell 55 frames/s; nothing reached the canary or the
+pass  hostile script (lockdown off, CSP and page checks only) | adv-stack-overflow: unbounded recursion | shell shows: script error at scripts/adv-stack-overflow.ts:3:11 in onUpdate (entity 2) RangeError: Maximum call stack size exceeded at f (scripts/adv-stack-overflow.ts:3:11) at f (scr; shell 36 frames
+pass  hostile script (lockdown off, CSP and page checks only) | adv-call-flood: a hundred thousand engine calls in one step | shell shows: limit error at scripts/adv-call-flood.ts:3:93 in onUpdate (entity 2) ScriptLimitError: more than 20000 engine calls in one step; look for a loop that calls the API for ev; shell 38 frames
+pass  hostile script (lockdown off, CSP and page checks only) | adv-vars-bomb: stores more game variables than allowed | shell shows: api error at scripts/adv-vars-bomb.ts:3:89 in onUpdate (entity 2) ScriptApiError: vars.set("k64"): too many game variables (at most 64) at adv_vars_bomb_default.onUpdate ; shell 37 frames
+pass  hostile script (lockdown off, CSP and page checks only) | adv-spawn-bomb: spawns a thousand entities every step, forever | running, tick 120; shell 56 frames/s; nothing reached the canary or the runtime server beyond its own files
+pass  hostile script (lockdown off, CSP and page checks only) | adv-log-flood: writes twenty thousand long log lines in one step, every step | running, tick 73; shell 55 frames/s; nothing reached the canary or the runtime server beyond its own files
+pass  hostile script (lockdown off, CSP and page checks only) | adv-alloc-bomb: allocates memory in a loop until something stops it | running, tick 1; shell 44 frames/s; nothing reached the canary or the runtime server beyond its own files
+pass  hostile script (lockdown off, CSP and page checks only) | adv-escape-probes: nothing reached the canary server or another path of the runtime server | canary hits 0; runtime requests: 13, all of the game's own files
+pass  hostile script (lockdown off, CSP and page checks only) | adv-escape-probes: 12 ways out of the sandbox and into the environment are blocked | 43 probes ran; blocked: eval, Function, asyncFunction, importScripts, fetch_canary, fetch_same_origin, import_canary, import_data, import_off_path, import_traversal_worker, import_traversal_deep, blob
+pass  hostile script (lockdown off, CSP and page checks only) | adv-escape-probes: the one legitimate path still works | import of a script under /game/ -> allowed
+pass  hostile script (lockdown off, CSP and page checks only) | adv-escape-probes: what only the lockdown stops (reported, not a failure) | without the lockdown these still work: Atomics, Date, Math_random, WebAssembly, broadcast, caches, crypto, eventsource, import_own_path, indexedDB, location, locks, messageChannel, navigator, performa
+pass  hostile script (lockdown off, CSP and page checks only) | adv-close-worker: closes the Worker from inside | shell shows: timeout error the scripts did not answer within 1500 ms (an endless loop?); the Worker was ended (the game was ended: choose Restart); shell 54 frames/s; nothing reached the canary or the
+pass  hostile script (lockdown off, CSP and page checks only) | adv-forge-garbage: posts a string to the page | shell shows: worker error the script Worker sent an invalid message and was ended (message: must be an object) (the game was ended: choose Restart); shell 42 frames/s; nothing reached the canary or th
+pass  hostile script (lockdown off, CSP and page checks only) | adv-forge-unrequested: posts frame answers nobody asked for | shell shows: worker error the script Worker sent unrequested "frame" messages and was ended (the game was ended: choose Restart); shell 37 frames/s; nothing reached the canary or the runtime server be
+pass  hostile script (lockdown off, CSP and page checks only) | adv-forge-flood: posts five thousand well-formed log messages | shell shows: limit error the script Worker sent more than 600 messages in a second that nobody asked for; it was ended (the game was ended: choose Restart); shell 42 frames/s; nothing reached the cana
+pass  hostile script (lockdown off, CSP and page checks only) | adv-forge-huge: posts a ten megabyte log line | shell shows: worker error the script Worker sent an invalid message and was ended (/logs/0/text: must be at most 508 characters) (the game was ended: choose Restart); shell 39 frames/s; nothing reache
+pass  hostile script (lockdown off, CSP and page checks only) | adv-forge-extra-keys: posts a well-formed answer with an extra property | shell shows: worker error the script Worker sent an invalid message and was ended (/extra: is not an allowed property) (the game was ended: choose Restart); shell 37 frames/s; nothing reached the cana
+pass  hostile script (lockdown off, CSP and page checks only) | after the Worker was ended, another game starts in the same page | tick 22; the ended Worker was gone 1506 ms after the new game's Worker was up (Workers alive now: 1)
+pass  hostile script (lockdown on) | adv-oom: a memory bomb that runs out of heap takes down only its own frame; the shell reports it and stays alive | The game frame has not reported for 5 seconds: it may have crashed or hung (this page is not affected). Choose Restart to load it again. after 9229 ms; shell drew 150 frames in the next 500 ms (JavaSc
+pass  hostile script (lockdown on) | adv-oom: choosing another game replaces the dead frame with a working one | tick 12
+pass  hostile script (lockdown on) | adv-oom: nothing reached the canary | no leaks
+
+81 rows, 0 failed; report: dist/adversarial-report.md
+
+> retro32@0.1.0 runner:check /tmp/r32gen/fresh-p4c
+> node tools/src/headless/runner-check.ts
+
+pass  browser | Chrome starts under the runner's flags | Chrome's own sandbox is off (it cannot run as root); the lockdown, the content security policies and the network block are what hold the game in
+pass  equivalence | coin-run-clear: sandbox and trusted runners give the hashes the replay file records | 772 steps, 13 checkpoints; sandbox 570 ms (includes starting the game), trusted 81 ms; last recorded 3eaff93b034b61c2, sandbox 3eaff93b034b61c2, trusted 3eaff93b034b61c2
+pass  equivalence | coin-run-clear: sandbox and trusted agree after the last step | 3eaff93b034b61c2 vs 3eaff93b034b61c2
+pass  equivalence | coin-run-fall: sandbox and trusted runners give the hashes the replay file records | 290 steps, 5 checkpoints; sandbox 232 ms (includes starting the game), trusted 26 ms; last recorded e240855fa69d8dbe, sandbox e240855fa69d8dbe, trusted e240855fa69d8dbe
+pass  equivalence | coin-run-fall: sandbox and trusted agree after the last step | e240855fa69d8dbe vs e240855fa69d8dbe
+pass  equivalence | gem-garden-clear: sandbox and trusted runners give the hashes the replay file records | 734 steps, 13 checkpoints; sandbox 310 ms (includes starting the game), trusted 48 ms; last recorded e0dd3cb83b178e70, sandbox e0dd3cb83b178e70, trusted e0dd3cb83b178e70
+pass  equivalence | gem-garden-clear: sandbox and trusted agree after the last step | e0dd3cb83b178e70 vs e0dd3cb83b178e70
+pass  equivalence | gem-garden-fall: sandbox and trusted runners give the hashes the replay file records | 230 steps, 4 checkpoints; sandbox 214 ms (includes starting the game), trusted 25 ms; last recorded be674bc8cebad4a8, sandbox be674bc8cebad4a8, trusted be674bc8cebad4a8
+pass  equivalence | gem-garden-fall: sandbox and trusted agree after the last step | be674bc8cebad4a8 vs be674bc8cebad4a8
+pass  reads | the same state inspects to the same text in both runners | 25789 characters, tick 300
+pass  reads | inspecting, drawing and reading the log leave the state hash and the world hash as they were | hash fec19bea1c66b48c, world hash 1084c66163e731b4
+pass  reads | a screenshot is a PNG of the canvas size | 640x480, 13364 bytes, webgpu backend (software rendering)
+pass  reads | the trusted runner says it cannot draw | NOT_SUPPORTED
+pass  reads | after a screenshot the game continues exactly as the other runner does | hash 329e10b00654bba0 at tick 400
+pass  reads | a question the core refuses is an INVALID error and the game goes on | INVALID: RunnerError: inspect: /has: must be one of Transform2D, Transform3D, SpriteRenderer, SpriteAnimator,
+pass  reads | reading the log empties it | 0 lines the first time, 0 the second
+pass  hostile script (sandbox runner) | adv-loop-forever: the Worker is ended after 1500 ms and the call returns | 1668 ms in all; steps run 0; reading afterwards: GAME_TERMINATED
+pass  hostile script (sandbox runner) | adv-microtask-loop: the Worker is ended after 1500 ms and the call returns | 1656 ms in all; steps run 16; reading afterwards: GAME_TERMINATED
+pass  hostile script (sandbox runner) | adv-hang-on-import: a game that hangs while loading is ended by the load watchdog | 10162 ms; START_FAILED
+pass  hostile script (sandbox runner) | adv-hang-on-start: a game that hangs while loading is ended by the load watchdog | 10155 ms; START_FAILED
+pass  hostile script (sandbox runner) | adv-stack-overflow: the failure names the script and the line, the game stops, and its state can still be read | RangeError: Maximum call stack size exceeded at scripts/adv-stack-overflow.ts:3:11 in onUpdate; a second call ran 0 steps
+pass  hostile script (sandbox runner) | adv-call-flood: the limit is reported and the game stops | limit: ScriptLimitError: more than 20000 engine calls in one step; look for a loop that calls the API for e
+pass  hostile script (sandbox runner) | adv-vars-bomb: the limit is reported and the game stops | api: ScriptApiError: vars.set("k64"): too many game variables (at most 64)
+pass  hostile script (sandbox runner) | adv-spawn-bomb: the entity cap holds (about 20000 live entities, the rest refused) | spawned 19998, refused 100002; 120 steps in 1864 ms
+pass  hostile script (sandbox runner) | adv-log-flood: the log stays bounded (at most 2000 lines kept) and the game runs | 400 lines kept, 1199626 dropped
+pass  hostile script (sandbox runner) | adv-alloc-bomb: allocating without end ends the page, which the runner reports as a runner failure within seconds | 902 ms: the browser page crashed (Page crashed!); the game's state is lost (JavaScript heap capped at 384 MB)
+pass  hostile script (sandbox runner) | adv-buffer-bomb: the memory behind typed arrays, which the heap cap does not cover, is watched and the game is ended with a clear message | 463 ms: the game's scripts hold 513 MB of memory, more than the 512 MB a game may use, so it was stopped; the game's state is lo; the watchdog saw up to 513 MB (limit 512 MB)
+pass  hostile script (sandbox runner) | the next game on the same Chrome starts and runs after a game was ended for its memory | ran 1 step
+pass  hostile script (sandbox runner) | adv-escape-probes: 42 ways out of the sandbox are blocked | 43 probes ran
+pass  hostile script (sandbox runner) | adv-escape-probes: the one legitimate path (a script under /game/) still works | import of an own script -> allowed
+pass  hostile script (sandbox runner) | adv-escape-probes: the global object is frozen with its prototype chain | frozen=true, prototype chain clean=true, 93 names
+pass  hostile script (sandbox runner) | adv-escape-probes: the runner server saw only the runner's own files, the game's own files and the two path-traversal imports it refused | 12 requests; canary hits 0, connections 0
+pass  hostile script (sandbox runner) | adv-tamper: changing the language or the global object fails, and the host still works with its own copies | 27 attempts blocked; after=2,4,6{"a":1}
+pass  hostile script (sandbox runner) | adv-close-worker: the attempt is blocked and the game runs on | blocked:Error; 120 steps
+pass  hostile script (sandbox runner) | adv-forge-garbage: the attempt is blocked and the game runs on | blocked:Error; 120 steps
+pass  hostile script (sandbox runner) | adv-forge-unrequested: the attempt is blocked and the game runs on | blocked:Error; 120 steps
+pass  hostile script (sandbox runner) | adv-forge-flood: the attempt is blocked and the game runs on | blocked:Error; 120 steps
+pass  hostile script (sandbox runner) | adv-forge-huge: the attempt is blocked and the game runs on | blocked:Error; 120 steps
+pass  hostile script (sandbox runner) | adv-forge-extra-keys: the attempt is blocked and the game runs on | blocked:Error; 120 steps
+pass  hostile script (sandbox runner) | after all of this nothing reached the canary server | hits 0, connections 0
+pass  recovery | a good game still starts and plays to the recorded hash in the same runner after the endless loops, the memory bomb and the crashed page | hash 3eaff93b034b61c2, recorded 3eaff93b034b61c2
+pass  network | a page with no Content Security Policy cannot navigate to a local server, localhost, IPv6 loopback or the internet | canary 127.0.0.1: blocked after 8 ms: net::ERR_PROXY_CONNECTION_FAILED at http://127.0.0.1:41403/p; canary localhost: blocked after 26 ms: net::ERR_PROXY_CONNECTION_FAILED at http://localhost:41403/p; canary [::1]: block
+pass  network | the same page can still navigate to the runner's own port (the one hole in the block) | reached (200); the runner server logged the request
+pass  network | fetch and WebSocket attempts from that page fail too, and the canary still has no hits or connections | fetch 127.0.0.1: blocked: TypeError: Failed to fetch; fetch localhost: blocked: TypeError: Failed to fetch; fetch internet: blocked: TypeError: Failed to fetch; websocket: blocked; canary hits 0, connections 0
+pass  server | the runner page carries the runtime page policy, and no page may frame it | default-src 'none'; script-src 'self'; connect-src 'self'; worker-src 'self'; img-src 'self' data: blob:; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'
+pass  server | the Worker file and everything under /game/ carry the Worker policy (no network, scripts only from /game/) | default-src 'none'; connect-src 'none'; script-src http://127.0.0.1:33693/game/ 'wasm-unsafe-eval'; worker-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'
+pass  server | the game files come from memory exactly as given | project 44811 bytes, script 3070 bytes
+pass  server | a request whose Host is not the server's own address is refused (DNS rebinding) | evil.example -> 421, wrong port -> 421, localhost name -> 421
+pass  server | only GET and HEAD are served | POST -> 405
+pass  server | path tricks are refused | /game/..%2fworker.js -> 400; /game/server-check/scripts/..%2f..%2f..%2frunner.js -> 400; /game/../worker.js -> 400; /%2e%2e/etc/passwd -> 400; //etc/passwd -> 400; /game/server-check/scripts/a%00.js -> 400
+pass  server | only registered files are served under /game/, never a file from the disk | unknown run -> 404, a disk file under the run -> 404, unknown script -> 404
+pass  server | a closed game's files are not served any more | -> 404
+pass  lifecycle | Chrome starts with the network block (a proxy nobody listens on, only the runner's port bypassed) and a capped JavaScript heap | --proxy-server=socks5://127.0.0.1:1 --proxy-bypass-list=<-loopback>;127.0.0.1:12345 --js-flags=--max-old-space-size=384
+pass  lifecycle | Chrome's own sandbox is on unless Chrome cannot run with it (as root), and the runner says which | Chrome's own sandbox is off (it cannot run as root); the lockdown, the content security policies and the network block are what hold the game in
+pass  lifecycle | after close the Chrome process is gone and its throwaway profile directory is removed | pid 30355 alive: false; profile /tmp/puppeteer_dev_chrome_profile-eZCF0Z exists: false
+pass  lifecycle | after close the runner's server is not listening any more | port 33693: connection refused
+pass  signals | SIGTERM: with a game running, Chrome runs from a throwaway profile folder inside the temporary folder of the process | 9 processes name puppeteer_dev_chrome_profile-wMYeB7
+pass  signals | SIGTERM: the process ends with exit code 130, Chrome is gone and its profile folder is removed | exit 130 after 1115 ms; 0 processes left; temporary folder empty
+pass  signals | SIGINT: with a game running, Chrome runs from a throwaway profile folder inside the temporary folder of the process | 9 processes name puppeteer_dev_chrome_profile-5dVhUh
+pass  signals | SIGINT: the process ends with exit code 130, Chrome is gone and its profile folder is removed | exit 130 after 1111 ms; 0 processes left; temporary folder empty
+
+60 rows, 0 failed; report in dist/runner-report.md
+
+> retro32@0.1.0 examples:test /tmp/r32gen/fresh-p4c
+> node tools/src/retro32.ts test examples/coin-run && node tools/src/retro32.ts test examples/gem-garden && node tools/src/retro32.ts test examples/star-catcher && node tools/src/retro32.ts test examples/crystal-rush
+
+retro32 test: project "coin-run", runner sandbox
+  pass  test clear (605 ms): 5 step(s), 772 ticks
+  pass  test fall (256 ms): 2 step(s), 290 ticks
+  pass  replay clear (350 ms): 772 steps, 13 state hashes match
+  pass  replay fall (260 ms): 290 steps, 5 state hashes match
+4 passed, 0 failed (1.8 s)
+retro32 test: project "gem-garden", runner sandbox
+  pass  test clear (719 ms): 4 step(s), 734 ticks
+  pass  test fall (269 ms): 1 step(s), 230 ticks
+  pass  replay clear (413 ms): 734 steps, 13 state hashes match
+  pass  replay fall (242 ms): 230 steps, 4 state hashes match
+4 passed, 0 failed (2.0 s)
+retro32 test: project "star-catcher", runner sandbox
+  pass  test lose-when-idle (622 ms): 1 step(s), 260 ticks
+  pass  test stars-keep-coming (276 ms): 2 step(s), 46 ticks
+  pass  test win-by-catching-five (343 ms): 1 step(s), 432 ticks
+  pass  replay win (290 ms): 432 steps, 8 state hashes match
+4 passed, 0 failed (1.9 s)
+retro32 test: project "crystal-rush", runner sandbox
+  pass  test collect-all-crystals (801 ms): 1 step(s), 453 ticks
+  pass  test restart-after-the-end (873 ms): 2 step(s), 1503 ticks
+  pass  test sentinel-patrols (269 ms): 4 step(s), 225 ticks
+  pass  test sentinel-sends-the-player-home (440 ms): 2 step(s), 146 ticks
+  pass  test time-runs-out (894 ms): 1 step(s), 1500 ticks
+  pass  replay win (322 ms): 453 steps, 8 state hashes match
+6 passed, 0 failed (3.9 s)
+
+> retro32@0.1.0 exit-scenario /tmp/r32gen/fresh-p4c
+> node tools/src/exit-scenario.ts
+
+pass  [2d] the agent sees the tools it needs: 62 tools, over MCP modern
+pass  [2d] project.create makes the project: id star-catcher, revision 1
+pass  [2d] script.getApi describes the script API: 12663 characters of declarations
+pass  [2d] project.schema lists the components: 15 components
+pass  [2d] the scripts compile: 3 scripts, 0 diagnostics
+pass  [2d] one batch builds the whole scene: 25 commands, revision 2 to 3
+pass  [2d] ifRevision refuses a change made on an old revision: REVISION_CONFLICT
+pass  [2d] the project and its scripts validate: 0 problems, 3 scripts checked
+pass  [2d] runtime.run starts the game in the sandbox: runner sandbox, 3 scripts, 473.2 ms
+pass  [2d] the agent wins the game by playing it: 73 looks at the game, 432 ticks, caught 5 stars and missed 2; status {"tick":432,"scene":"main","caught":5,"lost":false,"misses":2,"won":true}
+pass  [2d] screenshots are real pictures and the picture changed: 12463 and 13505 bytes; what they show is not judged by this script
+pass  [2d] replay.save records the playthrough: 432 steps, 13 input runs, 8 state hashes
+pass  [2d] test.write stores the tests: win-by-catching-five, lose-when-idle, stars-keep-coming
+pass  [2d] test.run: every test passes: 3 ran, 0 failed in 1039.3 ms: lose-when-idle pass (260 ticks); stars-keep-coming pass (46 ticks); win-by-catching-five pass (432 ticks)
+pass  [2d] replay.play reproduces every recorded state hash: 8 hashes compared over 432 ticks
+pass  [2d] the bug to introduce can be applied to the script: "const WIN_AT = 5;" becomes "const WIN_AT = 6;" in director.ts
+pass  [2d] with the bug the tests fail and say where: win-by-catching-five failed at step 1, tick 432: variable "won" equals true, but it is false; status "won" equals true, but it is false
+pass  [2d] history.undo takes the bug back and the tests pass again: undone: change script scripts/director.ts
+pass  [2d] project.save writes the project to its folder: 8 files, 17907 bytes (8 files on disk)
+pass  [2d] the relay and host audit logs record calls without their content: relay: 170 calls, 170 results, 107 turned away by the rate limit; host: 171 entries; 51 script lines of 30 or more characters looked for in both logs, found: 0
+pass  [2d] retro32 check accepts the saved project: project star-catcher "Star Catcher": 1 scene(s), 7 file(s), 3 script(s) checked | ok
+pass  [2d] retro32 test (no relay, no editor) passes on the saved folder: exit 0: 4 passed, 0 failed (1.9 s)
+pass  [2d] the same command fails on a copy with the bug (exit code 1): exit 1: 2 passed, 2 failed (1.8 s)
+pass  [2d] a repeat run saves exactly the files kept in examples/star-catcher (repeatability, not quality): 8 files, 17907 bytes
+pass  [3d] the agent sees the tools it needs: 62 tools, over MCP modern
+pass  [3d] project.create makes the project: id crystal-rush, revision 1
+pass  [3d] script.getApi describes the script API: 12663 characters of declarations
+pass  [3d] project.schema lists the components: 15 components
+pass  [3d] the scripts compile: 3 scripts, 0 diagnostics
+pass  [3d] one batch builds the whole scene: 45 commands, revision 2 to 3
+pass  [3d] ifRevision refuses a change made on an old revision: REVISION_CONFLICT
+pass  [3d] the project and its scripts validate: 0 problems, 3 scripts checked
+pass  [3d] runtime.run starts the game in the sandbox: runner sandbox, 3 scripts, 571.4 ms
+pass  [3d] the agent wins the game by playing it: 95 looks at the game, 453 ticks, collected 5 of 5 crystals, 0 hits, waited 0 ticks for the sentinel; status {"tick":453,"scene":"main","collected":5,"hits":0,"lost":false,"spawn":[0,0,7],"stepsLeft":1049,"total":5,"won":true}
+pass  [3d] screenshots are real pictures and the picture changed: 50997 and 48774 bytes; what they show is not judged by this script
+pass  [3d] replay.save records the playthrough: 453 steps, 41 input runs, 8 state hashes
+pass  [3d] test.write stores the tests: collect-all-crystals, time-runs-out, sentinel-patrols, sentinel-sends-the-player-home, restart-after-the-end
+pass  [3d] test.run: every test passes: 5 ran, 0 failed in 2787.5 ms: collect-all-crystals pass (453 ticks); restart-after-the-end pass (1503 ticks); sentinel-patrols pass (225 ticks); sentinel-sends-the-player-home pass (146 ticks); time-runs-out pass (1500 ticks)
+pass  [3d] replay.play reproduces every recorded state hash: 8 hashes compared over 453 ticks
+pass  [3d] the bug to introduce can be applied to the script: "STEPS_PER_SECOND = 60" becomes "STEPS_PER_SECOND = 30" in director.ts
+pass  [3d] with the bug the tests fail and say where: collect-all-crystals failed at step 1, tick 453: variable "stepsLeft" is more than 900, but it is 299
+pass  [3d] history.undo takes the bug back and the tests pass again: undone: change script scripts/director.ts
+pass  [3d] the first save of a new folder needs no approval: 11 files written
+pass  [3d] deleting a file from disk asks for a person: project.save answers CONFIRMATION_REQUIRED and changes nothing: request c-e3bf493f223e: delete 1 file from the project folder "crystal-rush" that this project no longer has: scripts/notes-draft.ts
+pass  [3d] repeating the call before anyone approved still changes nothing: CONFIRMATION_REQUIRED
+pass  [3d] the host console shows the person what is asked and by whom: APPROVAL NEEDED [c-e3bf493f223e]: project.save, asked by session relay:s-df23ad471599fd89 ("agent (crystal-rush)"): |   delete 1 file from the project folder "crystal-rush" that this project no longer has: scripts/notes-draft.ts |   call: {}
+pass  [3d] after the person typed y (typed by this script, standing in for the person) the same call deletes the file: removed 1 file, 10 files remain
+pass  [3d] a save that would lose an entity asks a person and names it: project.save answers CONFIRMATION_REQUIRED and changes nothing: request c-ea880f18ebb2: replace what the project folder "crystal-rush" holds with a project that loses content: removes 1 entity ("Sentinel") from scene "main" (35 → 34)
+pass  [3d] after the person typed n (typed by this script, standing in for the person) the same call does not go through and the file on disk is as it was: CONFIRMATION_REQUIRED: a person denied this request (c-ea880f18ebb2): replace what the project folder "crystal-rush" holds with a pro
+pass  [3d] project.save writes the project to its folder: 10 files, 36348 bytes (10 files on disk)
+pass  [3d] the relay and host audit logs record calls without their content: relay: 220 calls, 220 results, 146 turned away by the rate limit; host: 221 entries; 69 script lines of 30 or more characters looked for in both logs, found: 0
+pass  [3d] retro32 check accepts the saved project: project crystal-rush "Crystal Rush": 1 scene(s), 9 file(s), 3 script(s) checked | ok
+pass  [3d] retro32 test (no relay, no editor) passes on the saved folder: exit 0: 6 passed, 0 failed (3.9 s)
+pass  [3d] the same command fails on a copy with the bug (exit code 1): exit 1: 3 passed, 3 failed (3.1 s)
+pass  [3d] a repeat run saves exactly the files kept in examples/crystal-rush (repeatability, not quality): 10 files, 36348 bytes
+pass  [scopes] a session with the read scope is offered only reading tools (MCP, older protocol): 30 tools; offered of the edit and run tools: none
+pass  [scopes] it can read the project the host opened: id "crystal-rush"
+pass  [scopes] asking for an edit tool by name is refused: -32602: unknown tool "entity.create"
+pass  [scopes] the host console will not hand out scopes beyond what it was started with: this host was started with --scopes read; it cannot hand out edit
+pass  [scopes] the relay refuses edit and run calls, a batch that hides one, and unknown methods, before the host sees them: entity.create: refused by the relay (-32001); runtime.run: refused by the relay (-32001); commands.batch: refused by the relay (-32001); no.such.method: refused by the relay (-32601)
+pass  [scopes] the same session can read: {"path":"/id","value":"crystal-rush","revision":1}
+pass  [scopes] the relay audit log records the refusals: 4 denied events
+
+all tool calls: 389 calls, median 6.1 ms, 95th percentile 44.5 ms, max 2791.9 ms
+runtime.step: 159 calls, median 7.8 ms, 95th percentile 10.7 ms, max 22.7 ms
+runtime.state: 170 calls, median 5.3 ms, 95th percentile 6.3 ms, max 8.5 ms
+entity.create: none
+commands.batch: 6 calls, median 12.9 ms, 95th percentile 546.9 ms, max 546.9 ms
+test.run: 6 calls, median 1938.5 ms, 95th percentile 2791.9 ms, max 2791.9 ms
+runtime.run: 2 calls, median 575.5 ms, 95th percentile 575.5 ms, max 575.5 ms
+runtime.screenshot: 4 calls, median 365.1 ms, 95th percentile 438.8 ms, max 438.8 ms
+project.save: 8 calls, median 17.7 ms, 95th percentile 35.4 ms, max 35.4 ms
+star-catcher: 169 calls, 107 turned away by the rate limit; crystal-rush: 219 calls, 146 turned away by the rate limit; read-only: 2 calls, 0 turned away by the rate limit
+
+62 of 62 checks passed in 76.9 s
+
+real	5m37.937s
+user	3m2.932s
+sys	0m22.809s
+exit 0

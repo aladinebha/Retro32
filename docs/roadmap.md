@@ -3,7 +3,9 @@
 The phases and their exit criteria are defined in `docs/MASTER_PROMPT.md`
 (Part X, section 29). This file tracks where the project stands against them
 and records additions the person has approved since the master prompt was
-written. Each phase still needs explicit human approval before it starts.
+written. Each phase needed the person's approval to start. On 2026-12-20 the
+person asked for the next phase to start straight after the one before it,
+without waiting; they can say "stop" at any time.
 
 | Phase | Scope (summary) | State |
 |---|---|---|
@@ -12,7 +14,7 @@ written. Each phase still needs explicit human approval before it starts.
 | 2 — Shared engine core | ECS, scene model, fixed-step simulation, PRNG and state hash, transforms, collision, input, animation clock, resource handles, packets from engine state | implemented 2026-12-19; the person approved continuing on 2026-12-20 ([report](reports/phase-2-report.md)) |
 | 3 — Runtime and scripting | isolated runtime origin, sandboxed iframe, script Worker, `retro32.d.ts` | implemented 2026-12-20; the person asked to continue ([report](reports/phase-3-report.md)) |
 | 4 — Command API, headless testing and MCP | typed command layer, deterministic stepping, assertions, MCP relay | implemented 2026-12-20; awaiting review ([report](reports/phase-4-report.md)) |
-| 5 — Visual editor | PWA editor: scene editor, inspector, asset browser, playtest | not started |
+| 5 — Visual editor | PWA editor: scene editor, inspector, asset browser, playtest | in progress (started 2026-12-20) |
 | 6 — Character and animation tools | sprite and 3D character tools, animation clips | not started |
 | 7 — Export and templates | static game export, templates | not started |
 | 8 — Beta and optimisation | performance, device validation, hardening | not started |

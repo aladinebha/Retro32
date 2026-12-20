@@ -1,8 +1,8 @@
 # Phase 4 plan: command API, headless testing and MCP
 
-**Status: in progress (started 2026-12-20).** The result will be in
-`../reports/phase-4-report.md` when the phase ends. The text below is the plan as it
-was written; the report lists what differs.
+**Status: implemented 2026-12-20.** The result is in
+`../reports/phase-4-report.md`. The text below is the plan as it was written; the
+report lists what differs.
 
 Approved by the person on 2026-12-20 ("continue with next phases"; Phase 3 had just been
 reported). Scope and exit criterion come from `docs/MASTER_PROMPT.md` sections 19 to 22

@@ -12,11 +12,13 @@ that something is built.
 | 0 — Foundations | Done. CI is the local `pnpm verify` run (ADR 0004); nothing is pushed. |
 | 1 — Dual rendering proof | Done; the person reviewed [`reports/phase-1-report.md`](reports/phase-1-report.md) and approved continuing on 2026-12-19. |
 | 2 — Shared engine core | Done; the person reviewed [`reports/phase-2-report.md`](reports/phase-2-report.md) and asked to continue with the next phases on 2026-12-20. |
-| 3 — Runtime and scripting | Implemented 2026-12-20 to the plan in [`plans/phase-3-plan.md`](plans/phase-3-plan.md); awaiting review. Report: [`reports/phase-3-report.md`](reports/phase-3-report.md). |
+| 3 — Runtime and scripting | Done; the person asked to continue to Phase 4 on 2026-12-20. Report: [`reports/phase-3-report.md`](reports/phase-3-report.md). |
+| 4 — Command API, headless testing and MCP | Implemented 2026-12-20 to the plan in [`plans/phase-4-plan.md`](plans/phase-4-plan.md), with deviations listed in the report; awaiting review. The exit criterion is met for the tool surface with a **scripted** client; no language-model agent has been tried. Report: [`reports/phase-4-report.md`](reports/phase-4-report.md); independent review and its dispositions: [`reports/phase-4/review.md`](reports/phase-4/review.md). |
+| 5 — Visual editor | In progress (started 2026-12-20, because the person asked to start the next phase after finishing Phase 4). Plan: [`plans/phase-5-plan.md`](plans/phase-5-plan.md) once written; nothing of the editor exists yet unless this table says so. |
 
-**Next step:** the person reviews Phase 3. Phase 4 (command API, headless
-testing and MCP) follows, as the person asked on 2026-12-20; nothing of it
-exists yet, and the person can stop it at any time.
+**Next step:** the person reviews Phase 4 and, if they can, tries an AI client on
+`retro32 mcp <folder>` (the one thing the exit criterion needs that was not
+done). Phase 5 continues meanwhile; the person can stop it at any time.
 
 ## What works
 
@@ -38,27 +40,39 @@ exists yet, and the person can stop it at any time.
 | Games page | `demo/play.html` (the shell) with game, backend and speed selectors, Pause, Step, Restart, Reload scripts, Dump packet, a script log and error panel; keyboard, gamepad and touch controls | 13 interactive checks in Chrome that drive the shell and the framed game; [screenshot](reports/phase-3/games.png) |
 | Sample games | Coin Run (2D platformer: 8 coins and a flag) and Gem Garden (3D: 6 gems, crates and platforms, 2D HUD); project files and TypeScript scripts in `examples/`. The Phase 2 Rust rules stay in `core/crates/samples` behind the `reference-rules` feature, in test builds only | Replays clear both games and test falling and respawning; golden frames at three steps of each game on both backends |
 | Story authoring | Data model design only ([`design/story-data-model.md`](design/story-data-model.md)); nothing built | — |
-| Tooling | `verify` (the local CI), `adversarial`, `build:scripts`, `size`, `bench`, `golden`, `replay:wasm`, `validate:projects`, `dump`, `serve` (two origins); `build:wasm` fails unless the core's memory cap is in place | This file and `reports/phase-3/` |
+| **State inspection** | `inspect`, a read-only operation of the Rust core (`inspect.rs`), returns entities, components with values, variables, status and events as JSON with filters, paging and a byte budget; the Worker carries it as a validated message. The FFI is unchanged (32 exports) | 8 Rust tests; read through the commands in the exit scenario |
+| **Command layer** | `commands/`: JSON-RPC 2.0 dispatcher; the project as a **document with revisions** (small operations with inverses: atomic batches of up to 200, dry runs, rollback on an invalid project, undo/redo, `ifRevision`, a command log); scopes `read`, `edit`, `run`, `export`; approvals; an audit record per call; a rate limit; a result cap. **61 commands** defined once and generated into `protocol/commands/*.json` and [`commands.md`](commands.md) | 74 tests in the package; drift tests; every example validates against its own schema |
+| **Headless runners** | The **sandboxed runner** (default): headless Chrome, throwaway profile, the Phase 3 Worker, lockdown and policies, a dead proxy that leaves only the runner's own port reachable, a capped heap plus a memory watchdog, closed on Ctrl-C. The **trusted runner**: in the Node process with no lockdown, only with `--allow-trusted` on `serve`, `call`, `check` or `test`; never through a relay or MCP | `pnpm runner:check`: 60 rows against real Chrome; both runners give the same hash at every checkpoint of 4 replays |
+| **Command line and host** | `retro32` with the commands `describe`, `call`, `check`, `test`, `serve`, `relay`, `host` and `mcp`; `check` and `test` are local CI (Node and Chrome, no relay). The host's disk store builds paths from checked names, follows no links, checks sizes before reading, accepts UTF-8 only, and writes through temporary files and renames; a save that overwrites what changed, deletes files or loses content asks a person | `tools/src/headless/*.test.ts`; exit scenario |
+| **Replays and tests** | Replay files (inputs in ticks, a state hash every 60 steps and after the last) and test files (steps with inputs, `until` and `assert` conditions); `retro32 test` runs both and says which failed and why. Hashes are sampled, so a short deviation between two can pass | 4 example projects pass under the sandboxed runner |
+| **Relay and MCP server** | `relay/` (one dependency, `ws`): pairing codes of 40 bits valid 5 minutes, single use; sessions with scopes checked at the MCP server, the relay and the host; rate, size, count and time limits; audit logs with hashes and no content; no project data kept. The MCP server speaks both protocol eras over standard input and output | 53 tests in the package; the exit scenario; one scratch check with the official TypeScript SDK client |
+| **Exit scenario** | `pnpm exit-scenario`: a **scripted** agent builds, plays, tests, breaks and heals, and saves a 2D and a 3D game through real relay, host and MCP processes; two games kept in `examples/` | 62 of 62 checks; three runs saved identical bytes |
+| Tooling | `verify` (the local CI; it builds before it tests), `retro32` (the command line), `gen:commands`, `runner:check`, `examples:test`, `exit-scenario`, `adversarial`, `build:scripts`, `size`, `bench`, `golden`, `replay:wasm`, `validate:projects`, `dump`, `serve` (two origins); `build:wasm` fails unless the core's memory cap is in place | This file and `reports/phase-4/` |
+
 
 ## Latest automated results
 
 Run on 2026-12-20 in a Linux x64 container (Ubuntu 24.04.5, 4 cores, no GPU)
 with rustc 1.97.0, Node 22.23.5, pnpm 10.28.0 and Chrome for Testing
-158.0.8127.88. Full log: [`reports/phase-3/verify-output.txt`](reports/phase-3/verify-output.txt).
+158.0.8127.88, in a fresh clone of commit `8f698cc`. Full log:
+[`reports/phase-4/verify-output.txt`](reports/phase-4/verify-output.txt).
 
 | Check | Command | Result |
 |---|---|---|
-| Rust format, Clippy (`-D warnings`), tests | `pnpm rust:check` | pass; 88 tests (engine: 37 unit, 16 world, 5 hostile, 5 scripting, 3 parity; ffi 14; frame-packet 4; samples: 4 replay tests) |
-| Lint and format | `pnpm lint` | pass (Biome, 144 files) |
+| Rust format, Clippy (`-D warnings`), tests | `pnpm rust:check` | pass; 96 tests (engine: 45 unit, 16 world, 5 hostile, 5 scripting, 3 parity; ffi 14; frame-packet 4; samples: 4 replay tests) |
+| Lint and format | `pnpm lint` | pass (Biome, 255 files) |
 | Type check | `pnpm typecheck` | pass (`tsc`, strict) |
-| Unit tests | `pnpm test` | 205 of 205 pass (protocol 59, renderer 16, runtime 42, scripting 40, tools 48) |
-| Project validation | `pnpm validate:projects` | 5 examples valid; 36 invalid fixtures rejected, each for its expected reason |
-| Build | `pnpm build` | pass; core WASM 302,246 B with 32 exports, 0 imports and a 2,048-page memory maximum |
+| Build | `pnpm build` | pass; core WASM 318,507 B with 32 exports, 0 imports and a 2,048-page memory maximum; the runner bundle 77,003 B |
+| Unit tests | `pnpm test` | 421 of 421 pass (protocol 59, renderer 16, runtime 42, scripting 44, commands 74, relay 53, tools 133) |
+| Project validation | `pnpm validate:projects` | 7 examples valid; 36 invalid fixtures rejected, each for its expected reason |
 | WASM replays in Node | `pnpm replay:wasm` | 12 of 12 pass (4 Rust-rule replays, 4 script replays, 4 script-against-Rust world-hash comparisons over 2,026 steps) |
 | Size report | `pnpm size` | see below |
-| Golden images and browser checks | `pnpm golden` | 86 of 86 pass ([report](reports/phase-3/golden-report.md)) |
-| Adversarial tests | `pnpm adversarial` | 81 of 81 pass ([report](reports/phase-3/adversarial-report.md)) |
-| CI | `pnpm verify` | local only by decision (ADR 0004); passes in about 3 minutes (2 min 44 s in the working tree, 2 min 50 s in a fresh clone after `pnpm install --frozen-lockfile`, which rebuilt a byte-identical core WASM file) |
+| Golden images and browser checks | `pnpm golden` | 86 of 86 pass ([report](reports/phase-4/golden-report.md)) |
+| Adversarial tests | `pnpm adversarial` | 81 of 81 pass ([report](reports/phase-4/adversarial-report.md)) |
+| Runner checks against real Chrome | `pnpm runner:check` | 60 of 60 pass ([report](reports/phase-4/runner-report.md)) |
+| Example projects under the sandboxed runner | `pnpm examples:test` | 4 projects: 4, 4, 4 and 6 tests and replays pass |
+| Exit scenario | `pnpm exit-scenario` | 62 of 62 checks in 76.9 s ([output](reports/phase-4/exit-scenario-output.txt)) |
+| CI | `pnpm verify` | local only by decision (ADR 0004); passes in a fresh clone in 5 min 38 s after `pnpm install --frozen-lockfile` |
 
 ## Measurements
 
@@ -69,27 +83,35 @@ real-device results yet.
 
 | Artefact | Raw | gzip -9 | Brotli -11 |
 |---|---:|---:|---:|
-| Core WASM (`retro32_ffi.wasm`) | 302,246 B | 109.4 KiB | 92.0 KiB |
-| Runtime page bundle (`run.js`: renderer + runtime + Worker port) | 93,564 B | 31.0 KiB | 27.7 KiB |
-| Script Worker bundle (`worker.js`: core wrapper + script host + lockdown) | 47,901 B | 16.4 KiB | 14.6 KiB |
-| Shell page bundle (`play.js`: checked messages + page) | 10,723 B | 4.4 KiB | 3.9 KiB |
+| Core WASM (`retro32_ffi.wasm`) | 318,507 B | 115.4 KiB | 96.6 KiB |
+| Runtime page bundle (`run.js`: renderer + runtime + Worker port) | 94,605 B | 31.3 KiB | 28.0 KiB |
+| Script Worker bundle (`worker.js`: core wrapper + script host + lockdown) | 50,271 B | 17.2 KiB | 15.3 KiB |
+| Shell page bundle (`play.js`: checked messages + page) | 11,271 B | 4.6 KiB | 4.1 KiB |
 | Renderer demo bundle (`main.js`) | 67,733 B | 22.3 KiB | 19.8 KiB |
-| Coin Run project and its two scripts | 44,817 B + 2,042 B | 2.9 + 1.0 KiB | 2.2 + 0.8 KiB |
-| Gem Garden project and its script | 19,419 B + 2,196 B | 2.0 + 1.0 KiB | 1.7 + 0.9 KiB |
-| **Games page total** (shell, runtime page, Worker, core, Coin Run) | 493.2 KiB | 166.6 KiB | 142.4 KiB |
-| **Renderer demo page total** | 364.3 KiB | 132.8 KiB | 112.8 KiB |
+| Coin Run project and its two scripts | 44,811 B + 2,042 B | 2.9 + 1.0 KiB | 2.2 + 0.8 KiB |
+| Gem Garden project and its script | 19,417 B + 2,196 B | 2.0 + 1.0 KiB | 1.7 + 0.9 KiB |
+| **Games page total** (shell, runtime page, Worker, core, Coin Run) | 512.9 KiB | 174.0 KiB | 148.3 KiB |
+| **Renderer demo page total** | 380.2 KiB | 138.9 KiB | 117.4 KiB |
 
 Targets from the master prompt: core WASM ≤ 500 KB Brotli, runtime and
 renderer JavaScript ≤ 180 KB Brotli. Both are met (the three games-page
-bundles add up to 46.2 KiB Brotli). The core grew by 35,693 B in Phase 3
-(266,553 B at the end of Phase 2); [`backlog.md`](backlog.md) lists where the
-bytes went. The games page grew from 110.8 to 142.4 KiB Brotli because the
-script host, the lockdown, the message validators and the second page were
-added. Phase 3 added no third-party dependency.
+bundles add up to 47.4 KiB Brotli). The core grew by 16,261 B in Phase 4
+(302,246 B at the end of Phase 3); the only Rust change in the phase is the
+read-only `inspect` operation (`inspect.rs`). The games page grew from 142.4 to
+148.3 KiB Brotli: the core by 4.6 KiB, the runtime page by 0.3, the Worker by 0.7
+and the shell page by 0.2. The two example project files differ by a few bytes
+from Phase 3 because the command layer's writer saved them (it writes numbers
+such as `224.0` as `224` and puts some keys in its own order); the same replays
+pass on them. Phase 4 added one dependency to the shipped
+tools, `ws` (MIT), for the relay; it is not in any game bundle. The headless
+runner's bundle (`dist/headless/runner.js`, 77,003 B) is a developer-tool file
+that the sandboxed runner serves to its own Chrome; it is not part of a game.
 
 ### CPU time per frame (`pnpm bench`)
 
-Headless Chrome 158 with SwiftShader (software). Times are CPU milliseconds;
+**Measured in Phase 3 and not re-run in Phase 4**, so these figures describe the
+Phase 3 code (the core has since grown by 16,261 B and the Worker has one more
+message). Headless Chrome 158 with SwiftShader (software). Times are CPU milliseconds;
 GPU execution time is not included, so these are not frame rates. Chrome
 rounds `performance.now()` to 0.1 ms here, so the means are the meaningful
 figures. Report: [`reports/phase-3/bench.md`](reports/phase-3/bench.md).
@@ -127,6 +149,35 @@ Renderer demo scenes: 600 frames after a 60-frame warm-up.
 | WebGPU | 3D | 0.023 | 0.195 | 0.500 |
 | WebGPU | hybrid | 0.023 | 0.254 | 0.700 |
 
+### Command latency (`pnpm exit-scenario`)
+
+Measured by the scripted agent in the exit scenario, as wall-clock time from the
+agent's call to its answer: through the MCP server, the relay and the host, and
+for the game commands through the sandboxed runner's headless Chrome. The
+relay's rate limit (50 calls at once, 25 a second) turned away 253 more attempts
+(about 4 in 10), which the client waited out and repeated; they are not in the
+table. Groups of six calls or fewer have no meaningful 95th percentile (it is
+their largest value). Machine as above; no network; one run (the same figures
+within a few milliseconds are not claimed for another machine).
+
+| Call | Count | Median | 95th percentile | Largest |
+|---|---:|---:|---:|---:|
+| All tool calls | 389 | 6.1 ms | 44.5 ms | 2,791.9 ms |
+| `runtime.step` | 159 | 7.8 ms | 10.7 ms | 22.7 ms |
+| `runtime.state` | 170 | 5.3 ms | 6.3 ms | 8.5 ms |
+| `project.save` | 8 | 17.7 ms | 35.4 ms | 35.4 ms |
+| `commands.batch` (the batches that build a scene) | 6 | 12.9 ms | 546.9 ms | 546.9 ms |
+| `runtime.screenshot` | 4 | 365.1 ms | 438.8 ms | 438.8 ms |
+| `runtime.run` (starts Chrome) | 2 | 575.5 ms | 575.5 ms | 575.5 ms |
+| `test.run` (a game's tests) | 6 | 1,938.5 ms | 2,791.9 ms | 2,791.9 ms |
+
+The memory watchdog was probed by hand (not part of `pnpm verify`): a script
+that adds a 64 MB buffer on every step was stopped at 833 MB against a 512 MB
+limit after 700 ms, and a probe with a 600 MB limit stopped at 641 MB in 526 ms;
+Chrome's resident memory peaked near 1.5 GB in that probe. Ctrl-C took 3.5 s
+and left two temporary folders before the fix, and takes 1.1 s and leaves none
+after it (`pnpm runner:check`, group "signals").
+
 ### Device results
 
 None yet. The plan, procedures and confirmed reference devices are in
@@ -138,14 +189,22 @@ None yet. The plan, procedures and confirmed reference devices are in
 
 ## Not implemented
 
-These are outside Phase 3 or deliberately deferred; see
+These are outside Phase 4 or deliberately deferred; see
 [`backlog.md`](backlog.md) and [`roadmap.md`](roadmap.md).
 
-- Command API, headless testing, MCP relay (Phase 4); editor (Phase 5);
-  character and animation tools (Phase 6); export and templates (Phase 7);
-  beta hardening (Phase 8). The script runner used by `pnpm replay:wasm` and the
-  tests runs scripts in the Node process **without** the lockdown; a sandboxed
-  headless runner is a Phase 4 requirement.
+- The editor (Phase 5, in progress: nothing of it exists unless the table at the
+  top says so); character and animation tools (Phase 6); export and templates
+  (Phase 7); beta hardening (Phase 8).
+- Commands that the first command reference deliberately leaves out:
+  `entity.duplicate`, `asset.import`, `project.export`, `scene.snapshot` and
+  `scene.diff`, and the `render.*` commands. Frame-time and memory assertions in
+  tests; replay hashes denser than every 60 steps; authentication of a host to
+  the relay; a CPU budget per session; a persisted next entity id; a diff in an
+  approval prompt ([`backlog.md`](backlog.md)).
+- `pnpm replay:wasm` and the trusted runner (`--allow-trusted`) still run scripts
+  in the Node process **without** the lockdown. The sandboxed runner is the
+  default for everything an agent can reach; the relay, the host and the MCP
+  server refuse the trusted flag.
 - Scripts importing each other (a script may import only `"retro32"`).
 - Audio.
 - Capsule, polygon and triangle-mesh colliders, slopes, one-way and moving
@@ -174,7 +233,23 @@ These are outside Phase 3 or deliberately deferred; see
 - A hard memory limit for a script. A Worker's JavaScript heap cannot be capped
   from the page. The memory-bomb test runs only in a Chrome whose JavaScript heap
   is capped at 48 MB (WebGL2); what an uncapped bomb does on a small device is
-  not verified.
+  not verified. The headless runner adds a watchdog that looks four times a
+  second (default limit 512 MB); a buffer bomb went 321 MB over before it was
+  stopped, and that is the only run of it.
+- **Any language-model agent, and any MCP client product.** The exit criterion
+  was exercised by a scripted client. One scratch check connected the official
+  TypeScript SDK's MCP client (version 1.32.3) to `retro32 mcp` and listed and
+  called tools; no AI product has been tried, so how well the tool descriptions
+  and error sentences work for a model is not known.
+- Terminal approval on Windows (the code asks `\\.\CONIN$`; it was not run) and
+  writing files whose names Windows reserves (the names are refused by a rule
+  that is unit tested as text, not on a Windows filesystem).
+- The relay over a real network or with TLS (it ran on loopback only); the 660 s
+  request timeout and the 30-minute idle and 120-minute session limits (unit
+  tests with a fake clock only); 256 simultaneous connections (the per-address
+  and 64-host limits were run, not the total).
+- Chrome's own sandbox: it is off in the development container (Chrome runs as
+  root there), so the headless runner was exercised with `--no-sandbox` only.
 - A physical gamepad: gamepad mapping is tested with synthetic gamepad
   objects. Touch is tested with pointer events in headless Chrome, not on a
   touch screen.
@@ -184,8 +259,10 @@ These are outside Phase 3 or deliberately deferred; see
   refused `getUserMedia` call proves little by itself.
 - The tooling on Windows or macOS (`tools/src/chrome.ts` looks for Chrome
   there, but it has only run on Linux).
-- A human security audit or a professional penetration test. The one review
-  of the boundary was by a separate Claude agent ([`reports/phase-3/review.md`](reports/phase-3/review.md)).
+- A human security audit or a professional penetration test. The reviews of the
+  Phase 3 boundary and of the Phase 4 command, relay and runner layers were by
+  separate Claude agents ([`reports/phase-3/review.md`](reports/phase-3/review.md),
+  [`reports/phase-4/review.md`](reports/phase-4/review.md)).
 
 ## Risks
 
@@ -209,6 +286,27 @@ These are outside Phase 3 or deliberately deferred; see
 - WebGPU submits once per pass; hybrid passes of different aspect ratios
   share one presentation rectangle; budgets (`DEFAULT_LIMITS`) are chosen,
   not measured on devices.
+- The agent surface was shown with a script, which does not misread a tool
+  description. A model may fail where the script passed; the first real client
+  run is the test of the 61 command descriptions and their error sentences.
+- A session with the `read` scope can read the whole project, its scripts and
+  its replays, and screenshots and logs; a project must not hold secrets. The
+  audit logs hold hashes of parameters, which do not hide a short or guessable
+  value ([`security-model.md`](security-model.md), "What is not enforced").
+- A person who is asked to approve many times may approve without reading; an
+  approval's text is the command's own summary, not a diff; `--yes` takes the
+  person out of the loop and is for a person's own CI.
+- Anyone who can reach the relay's port can register as a host (there is no
+  password on that side) and can fill its 64 host slots; keep the relay on
+  loopback or behind something that knows who may connect.
+- While a game runs, the host listens on `127.0.0.1` on a random port that any
+  program on the same machine can find.
+- Replay hashes are sampled (every 60 steps and after the last step), so a short
+  deviation between two samples can pass a replay.
+- The tests and checks that start real processes and Chrome
+  (`runner:check`, `examples:test`, `exit-scenario`) took 5 min 38 s with the rest
+  of `pnpm verify` and passed in every run since the last fix; they were not run
+  on a slower machine, where their time limits may be tight.
 
 ## Decisions
 
@@ -221,7 +319,19 @@ Made by the person on 2026-12-19 and 2026-12-20:
    history only, and `pnpm verify` is the CI (ADR 0004).
 5. Story authoring tools added to the roadmap; Phase 2 designed only their
    data model.
+6. Continue with Phase 4 after Phase 3 (2026-12-20), and start the next phase
+   straight after finishing the one before it, without waiting for approval,
+   the person being able to say "stop" at any time (2026-12-20).
 
 Made within the approved Phase 3 plan, open to revision at review: scripts in
 a Worker on an isolated origin (ADR 0008), with the core and the scripts
 sharing the Worker so script calls are synchronous.
+
+Made within the approved Phase 4 plan, open to revision at review: one command
+layer over a project document with revisions, small invertible operations and a
+command log, which the editor, the tests and the agents all call (ADR 0009);
+games run for the command API in headless Chrome with the network blocked, the
+in-process runner only on explicit request (ADR 0010); a relay that passes
+messages and keeps no project data, pairing codes, scoped sessions, and an MCP
+server on the agent's side (ADR 0011). Deviations from the plan are listed in
+[`reports/phase-4-report.md`](reports/phase-4-report.md).
