@@ -13,5 +13,14 @@
     { "step": 180, "hash": "f28ce2312727c536" },
     { "step": 240, "hash": "5368b4bed6b7cdcc" },
     { "step": 290, "hash": "139223d15bcc4d00" }
-  ]
+  ],
+  "scripted": {
+    "hashes": [
+      { "step": 60, "hash": "dfb596da7a0330ae" },
+      { "step": 120, "hash": "673a58dabf7ddba5" },
+      { "step": 180, "hash": "c05e8e8d174e459f" },
+      { "step": 240, "hash": "c370e5f745790d45" },
+      { "step": 290, "hash": "e240855fa69d8dbe" }
+    ]
+  }
 }

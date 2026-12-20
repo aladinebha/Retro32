@@ -98,5 +98,22 @@
     { "step": 660, "hash": "ec7610e3868d38bb" },
     { "step": 720, "hash": "8fb5a5b87236f15b" },
     { "step": 734, "hash": "c7312f76a7851b2f" }
-  ]
+  ],
+  "scripted": {
+    "hashes": [
+      { "step": 60, "hash": "be3e2122259391fa" },
+      { "step": 120, "hash": "094b96d300350497" },
+      { "step": 180, "hash": "c876416ee982894d" },
+      { "step": 240, "hash": "8195d3d9f1b1a59d" },
+      { "step": 300, "hash": "65aee0a90a95803b" },
+      { "step": 360, "hash": "a8dee14b77e3fe0a" },
+      { "step": 420, "hash": "a14e17430f5972fc" },
+      { "step": 480, "hash": "849fb7ee081d4a10" },
+      { "step": 540, "hash": "c8107afdb1573972" },
+      { "step": 600, "hash": "570c0e0dc189a358" },
+      { "step": 660, "hash": "93d3b2f2893b5ea5" },
+      { "step": 720, "hash": "d4509e94d7f35ee4" },
+      { "step": 734, "hash": "e0dd3cb83b178e70" }
+    ]
+  }
 }

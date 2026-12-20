@@ -9,5 +9,13 @@
     { "step": 120, "hash": "e2bc3d64667ce932" },
     { "step": 180, "hash": "45e910555dbb432f" },
     { "step": 230, "hash": "f40aa85977ea558f" }
-  ]
+  ],
+  "scripted": {
+    "hashes": [
+      { "step": 60, "hash": "dfb217a15be93840" },
+      { "step": 120, "hash": "ff65190a0af05a88" },
+      { "step": 180, "hash": "4a7a21c4f40288c8" },
+      { "step": 230, "hash": "be674bc8cebad4a8" }
+    ]
+  }
 }
