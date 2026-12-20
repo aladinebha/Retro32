@@ -10,7 +10,8 @@ penetration test**; it found real problems, which is the reason to keep it, and
 it can have missed others.
 
 **Scope.** `scripting/`, `demo/src/run.ts`, `demo/src/play.ts`,
-`tools/src/site.ts`, `tools/src/serve.ts`, `tools/src/runtime-build.ts`, the
+`tools/src/site.ts`, `tools/src/serve.ts` (its file server has since moved to
+`static-server.ts`), `tools/src/runtime-build.ts`, the
 compiler, and the claims in `docs/security-model.md`.
 
 **Result.** No high-severity finding was confirmed (no way for a script to reach

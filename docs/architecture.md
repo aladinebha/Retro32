@@ -95,7 +95,7 @@ for the renderer demo page and its golden images.
 | `runtime/` | Browser host: `FixedStepClock`, `InputMapper` (keyboard, gamepad, touch), `GameCore` (WASM wrapper), built-in asset sources and `bindAssets`, `GameHost` (rAF loop over a `SimulationPort`), touch overlay, replay runner. |
 | `scripting/` | Everything about scripts at run time: the script host (`host.ts`, the `retro32` module and the behavior lifecycle), `Simulation` (core plus host, shared by the Worker and the Node tests), the global `lockdown`, the message validators and rate limiter (`messages.ts`), `WorkerPort` (the page's side of the Worker, with watchdog and limits), source maps, limits (`limits.ts`), the Worker entry (`worker.ts`). |
 | `demo/` | `index.html`: Phase 1 renderer demo. `play.html` (`src/play.ts`): the shell page. `run.html` (`src/run.ts`): the runtime page inside the frame, with test hooks (`?hooks=1`, `?test=1`). |
-| `tools/` | Build (core, shell, runtime, compiled scripts), the script compiler, the two-origin servers (`site.ts`, `serve.ts`), size report, benchmark, golden and adversarial browser tests, WASM replay check, schema validation, packet dump. |
+| `tools/` | Build (core, shell, runtime, compiled scripts), the script compiler, the two-origin servers (`site.ts`, `static-server.ts`, and `serve.ts`, the command that starts them), size report, benchmark, golden and adversarial browser tests, WASM replay check, schema validation, packet dump. |
 
 ## Conventions
 
