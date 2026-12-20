@@ -9,14 +9,12 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
 import { chromePath } from './chrome.ts';
-import { CHROME_ARGS } from './golden.ts';
-import { serve } from './serve.ts';
+import { CHROME_ARGS, gameOfReplay } from './golden.ts';
+import { serveSite } from './site.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const FRAMES = Number(process.env.R32_BENCH_FRAMES ?? 600);
-const server = await serve(`${root}demo/dist`, 0);
-const addr = server.address();
-const port = typeof addr === 'object' && addr ? addr.port : 0;
+const site = await serveSite({ shellDir: `${root}demo/dist`, runtimeDir: `${root}dist/runtime` });
 const browser = await puppeteer.launch({ executablePath: chromePath(), headless: true, args: CHROME_ARGS });
 interface Stat {
   mean: number;
@@ -30,7 +28,7 @@ const gameRows: { backend: string; replay: string; steps: number; step: Stat; pa
 try {
   for (const backend of ['webgl2', 'webgpu']) {
     const page = await browser.newPage();
-    await page.goto(`http://127.0.0.1:${port}/?test=1&backend=${backend}`);
+    await page.goto(`${site.shellOrigin}/?test=1&backend=${backend}`);
     await page.waitForFunction('window.retro32Ready === true || typeof window.retro32Error === "string"', { timeout: 60_000 });
     for (const mode of ['2d', '3d', 'hybrid']) {
       await page.evaluate(`window.retro32Bench(${JSON.stringify(mode)}, 60)`); // warm-up
@@ -39,11 +37,11 @@ try {
     }
     await page.close();
     const games = await browser.newPage();
-    await games.goto(`http://127.0.0.1:${port}/play.html?test=1&backend=${backend}`);
+    await games.goto(`${site.runtimeOrigin}/run.html?test=1&backend=${backend}`);
     await games.waitForFunction('window.retro32Ready === true || typeof window.retro32Error === "string"', { timeout: 60_000 });
     for (const name of GAME_REPLAYS) {
       const replay = JSON.parse(readFileSync(`${root}tests/replays/${name}.json`, 'utf8')) as { project: string };
-      const args = `${JSON.stringify(readFileSync(`${root}${replay.project}`, 'utf8'))}, ${JSON.stringify(replay)}`;
+      const args = `${JSON.stringify(gameOfReplay(replay.project))}, ${JSON.stringify(replay)}`;
       await games.evaluate(`window.retro32Play.bench(${args})`); // warm-up
       const r = (await games.evaluate(`window.retro32Play.bench(${args})`)) as { steps: number; step: Stat; packet: Stat; render: Stat };
       gameRows.push({ backend, replay: name, ...r });
@@ -64,8 +62,8 @@ try {
         `| ${r.backend} | ${r.mode} | ${f(r.core.mean)} | ${f(r.core.p95)} | ${f(r.render.mean)} | ${f(r.render.p50)} | ${f(r.render.p95)} | ${f(r.render.max)} |`,
     ),
     '',
-    'Sample games: one row per recorded replay, one fixed step + one packet (alpha 0.5) + one rendered frame per replay step, after a warm-up run.',
-    '"step" = WASM simulation step; "packet" = WASM packet build + copy out; "render" as above.',
+    'Sample games: one row per recorded replay, one fixed step + one packet (alpha 0.5) + one rendered frame per replay step, after a warm-up run. The game runs in its script Worker; step and packet times are measured inside the Worker.',
+    '"step" = one simulation step including the game scripts; "packet" = packet build + copy out; "render" as above. Message passing between page and Worker is not included.',
     '',
     '| backend | replay | steps | step mean | step p95 | packet mean | packet p95 | render mean | render p95 |',
     '|---|---|---:|---:|---:|---:|---:|---:|---:|',
@@ -79,5 +77,5 @@ try {
   console.log(md);
 } finally {
   await browser.close();
-  server.close();
+  await site.close();
 }

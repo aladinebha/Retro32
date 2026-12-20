@@ -16,8 +16,8 @@
  * somehow started a Worker from one of them would find no network there
  * either. The tests read the headers back from a real browser and from here.
  *
- * With `canary`, a third origin counts every request it receives. Tests aim
- * hostile scripts at it and expect it to stay at zero.
+ * `createCanary` makes a third origin that counts every request it receives.
+ * Tests aim hostile scripts at it and expect it to stay at zero.
  */
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -29,17 +29,24 @@ export interface SiteOptions {
   /** 0 picks a free port. */
   shellPort?: number;
   runtimePort?: number;
-  canary?: boolean;
 }
 
 export interface Site {
   shellOrigin: string;
   runtimeOrigin: string;
-  canaryOrigin: string | undefined;
   /** "METHOD url" of every request the runtime origin received (all of them, so the tests can see what a game reached). */
   runtimeRequests: string[];
-  /** Same for the canary origin. */
-  canaryHits: string[];
+  close(): Promise<void>;
+}
+
+export interface Canary {
+  origin: string;
+  /** "METHOD url" of every request received. */
+  hits: string[];
+  /** TCP connections accepted, including ones that never sent a request (a refused WebSocket upgrade, say). */
+  connections: number;
+  /** Page the canary serves at `/embed.html`: a frame of this URL, for testing who may frame what. */
+  embed: string | undefined;
   close(): Promise<void>;
 }
 
@@ -122,9 +129,8 @@ const listen = (server: Server, port: number): Promise<number> =>
   });
 
 export async function serveSite(opts: SiteOptions): Promise<Site> {
-  const origins = { shell: '', runtime: '', canary: '' };
+  const origins = { shell: '', runtime: '' };
   const runtimeRequests: string[] = [];
-  const canaryHits: string[] = [];
   const common = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' };
 
   const config = (body: () => unknown, inner: ReturnType<typeof staticHandler>): Server =>
@@ -160,36 +166,47 @@ export async function serveSite(opts: SiteOptions): Promise<Site> {
     ),
   );
   const servers: Server[] = [shell, runtime];
-  let canary: Server | undefined;
-  if (opts.canary) {
-    canary = createServer((req, res) => {
-      canaryHits.push(`${req.method} ${req.url}`);
-      res.writeHead(200, { 'access-control-allow-origin': '*', 'content-type': 'text/javascript' });
-      res.end('export default class {}');
-    });
-    servers.push(canary);
-  }
   const shellPort = await listen(shell, opts.shellPort ?? 0);
   const runtimePort = await listen(runtime, opts.runtimePort ?? 0);
   origins.shell = `http://127.0.0.1:${shellPort}`;
   origins.runtime = `http://localhost:${runtimePort}`;
-  if (canary) origins.canary = `http://127.0.0.1:${await listen(canary, 0)}`;
   return {
     shellOrigin: origins.shell,
     runtimeOrigin: origins.runtime,
-    canaryOrigin: canary ? origins.canary : undefined,
     runtimeRequests,
-    canaryHits,
-    async close() {
-      await Promise.all(
-        servers.map(
-          (s) =>
-            new Promise<void>((ok) => {
-              s.closeAllConnections();
-              s.close(() => ok());
-            }),
-        ),
-      );
-    },
+    close: () => closeAll(servers),
   };
+}
+
+function closeAll(servers: Server[]): Promise<void> {
+  return Promise.all(
+    servers.map(
+      (s) =>
+        new Promise<void>((ok) => {
+          s.closeAllConnections();
+          s.close(() => ok());
+        }),
+    ),
+  ).then(() => undefined);
+}
+
+/** A server nobody should ever reach. It answers everything (with permissive CORS, so a leak would succeed) and keeps a list of what it was asked. */
+export async function createCanary(): Promise<Canary> {
+  const canary: Canary = { origin: '', hits: [], connections: 0, embed: undefined, close: () => closeAll([server]) };
+  const server = createServer((req, res) => {
+    if (req.url === '/embed.html' && canary.embed) {
+      // Not a leak: the test's own page, which tries to frame the runtime from a third origin.
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.end(`<!doctype html><title>embedder</title><iframe id="f" src="${canary.embed}" width="300" height="200"></iframe>`);
+      return;
+    }
+    canary.hits.push(`${req.method} ${req.url}`);
+    res.writeHead(200, { 'access-control-allow-origin': '*', 'content-type': 'text/javascript' });
+    res.end('export default class {}');
+  });
+  server.on('connection', () => {
+    canary.connections++;
+  });
+  canary.origin = `http://127.0.0.1:${await listen(server, 0)}`;
+  return canary;
 }

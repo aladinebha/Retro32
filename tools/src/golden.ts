@@ -263,7 +263,10 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export async function runtimeFrame(page: Page, runtimeOrigin: string): Promise<Frame> {
   const deadline = Date.now() + 60_000;
   while (Date.now() < deadline) {
-    const frame = page.frames().find((f) => f.url().startsWith(`${runtimeOrigin}/`));
+    const frame = page
+      .frames()
+      .filter((f) => !f.detached && f.url().startsWith(`${runtimeOrigin}/`))
+      .at(-1);
     if (frame) {
       await frame.waitForFunction('window.retro32Ready === true || typeof window.retro32Error === "string"', { timeout: 60_000 });
       const error = (await frame.evaluate('window.retro32Error')) as unknown;
