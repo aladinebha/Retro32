@@ -22,10 +22,10 @@ import {
   str,
 } from './util.ts';
 
-const ENVIRONMENT = S.free('Scene environment: clearColor, fogColor, fogNear, fogFar (see the project schema).');
+const ENVIRONMENT = S.free('Scene environment: clearColor, fogColor, fogNear, fogFar (project.schema with part "environment" describes it).');
 
 const COMPONENTS = S.free(
-  `Components by name. Names: ${COMPONENT_NAMES.join(', ')}. Each value follows the project schema (protocol/project-schema/project.schema.json); the whole project is validated when the change is committed.`,
+  `Components by name. Names: ${COMPONENT_NAMES.join(', ')}. Each value follows the schema that project.schema shows for that name; the whole project is validated when the change is committed.`,
 );
 
 const ENTITY_SUMMARY = S.obj({ id: ENTITY_ID, name: NAME, components: S.arr(S.str()) }, { parent: ENTITY_ID, tags: S.arr(S.str()) });

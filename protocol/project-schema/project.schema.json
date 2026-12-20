@@ -575,6 +575,7 @@
           "type": "object",
           "additionalProperties": false,
           "required": ["mesh"],
+          "description": "Draws a mesh asset (built-in cube, plane, gem, disc or an imported one) at the entity's world transform, optionally textured and tinted.",
           "properties": {
             "mesh": {
               "$ref": "#/$defs/assetId"
@@ -1006,6 +1007,7 @@
         },
         "Tags": {
           "type": "array",
+          "description": "Free labels (a list of strings) that scripts, queries, conditions and tests use to find entities, for example [\"coin\"].",
           "items": {
             "type": "string",
             "minLength": 1,

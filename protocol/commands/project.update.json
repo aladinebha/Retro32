@@ -27,7 +27,7 @@
       },
       "settings": {
         "type": "object",
-        "description": "A merge patch for /settings (see the project schema)."
+        "description": "A merge patch for /settings (project.schema with part \"settings\" describes it)."
       },
       "ifRevision": {
         "type": "integer",

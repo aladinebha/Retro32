@@ -379,6 +379,7 @@ test('a read-only session can look at everything and change nothing; every chang
     ['project.outline', {}],
     ['project.validate', {}],
     ['project.get', { path: '/settings' }],
+    ['project.schema', {}],
     ['history.list', {}],
     ['scene.list', {}],
     ['scene.get', { id: 'main' }],
@@ -568,4 +569,39 @@ test('the published command description (protocol/commands, docs/commands.md) is
   const listed = new Set([...files.keys()].filter((f) => f.startsWith('protocol/commands/')).map((f) => f.slice('protocol/commands/'.length)));
   const present = readdirSync(`${root}protocol/commands`).filter((f) => f.endsWith('.json'));
   assert.deepEqual(present.sort(), [...listed].sort(), 'protocol/commands holds a file for a command that no longer exists');
+});
+
+test('project.schema tells an agent every field it may write, with the references filled in', async (t) => {
+  const r = rig(t, false);
+  const parts = (await r.call('project.schema', {}, reader)).parts as string[];
+  for (const name of COMPONENT_NAMES) assert.ok(parts.includes(name), `${name} can be asked for`);
+  for (const p of ['components', 'settings', 'scene', 'environment', 'entity', 'prefab', 'asset']) assert.ok(parts.includes(p), p);
+  const list = (await r.call('project.schema', { part: 'components' }, reader)).components as { name: string; summary: string }[];
+  assert.deepEqual(list.map((c) => c.name).sort(), [...COMPONENT_NAMES].sort());
+  assert.match(list.find((c) => c.name === 'Collider2D')?.summary ?? '', /collision shape/i);
+  for (const part of parts.filter((x) => x !== 'components')) {
+    const out = (await r.call('project.schema', { part }, reader)).schema as JsonObject;
+    assert.ok(out && typeof out === 'object', part);
+    assert.ok(!JSON.stringify(out).includes('"$ref"'), `${part}: every reference is filled in`);
+  }
+  const sprite = (await r.call('project.schema', { part: 'SpriteRenderer' }, reader)).schema as {
+    required: string[];
+    properties: Record<string, { type?: string; pattern?: string }>;
+  };
+  assert.deepEqual(sprite.required, ['atlas']);
+  assert.equal(sprite.properties.atlas?.type, 'string', 'an asset id is a string, not a reference to another definition');
+  assert.ok(sprite.properties.atlas?.pattern);
+  const e = await r.fail('project.schema', { part: 'Wizard' }, reader);
+  assert.equal(e.code, 'NOT_FOUND');
+  assert.match(e.message, /Collider2D/);
+  // the schema it hands out is the one the project is checked against: a value that follows it is accepted
+  const game = rig(t);
+  await game.call('project.create', { id: 'schema-check', name: 'Schema check', kind: '2d' });
+  await game.call('asset.add', { id: 'hero', kind: 'atlas', source: 'builtin:hero' });
+  const made = await game.call('entity.create', {
+    scene: 'main',
+    name: 'Hero',
+    components: { Transform2D: { position: [10, 10] }, SpriteRenderer: { atlas: 'hero', frame: 1, layer: 2 } },
+  });
+  assert.ok((made.id as number) > 0);
 });

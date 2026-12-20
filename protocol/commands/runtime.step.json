@@ -106,7 +106,7 @@
         "type": "array",
         "items": {
           "type": "object",
-          "description": "A condition: an object with one subject and one comparison, such as {\"var\": \"score\", \"gte\": 3} (api.describe lists the forms; runtime.assert explains them)."
+          "description": "A condition: an object with one subject and one comparison, such as {\"var\": \"score\", \"gte\": 3} (runtime.assert explains the forms)."
         },
         "minItems": 1,
         "maxItems": 50,

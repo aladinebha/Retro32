@@ -218,7 +218,15 @@ export const projectUpdate = defineCommand<{ name?: string; kind?: ProjectKind; 
     'Example: {"settings":{"render2d":{"virtualWidth":256},"input":{"actions":{"fire":{"keys":["KeyX"]}}}}}.',
   scope: 'edit',
   transactional: true,
-  params: S.obj({}, { name: PROJECT_NAME, kind: KIND, entryScene: SCENE_ID, settings: S.free('A merge patch for /settings (see the project schema).') }),
+  params: S.obj(
+    {},
+    {
+      name: PROJECT_NAME,
+      kind: KIND,
+      entryScene: SCENE_ID,
+      settings: S.free('A merge patch for /settings (project.schema with part "settings" describes it).'),
+    },
+  ),
   result: S.obj({}),
   handler: (ctx, p) => {
     const tx = needTx(ctx);
@@ -291,6 +299,76 @@ export const historyRedo = defineCommand<{ steps?: number }>({
   },
 });
 
+const SCHEMA_PARTS = ['components', 'settings', 'scene', 'environment', 'entity', 'prefab', 'asset'] as const;
+
+/** Replaces every `{"$ref": "#/$defs/name"}` by the definition itself, so an agent reads one self-contained piece. */
+function inlineRefs(node: Json, defs: JsonObject, seen: readonly string[] = []): Json {
+  if (Array.isArray(node)) return node.map((x) => inlineRefs(x, defs, seen));
+  if (node === null || typeof node !== 'object') return node;
+  const ref = node.$ref;
+  if (typeof ref === 'string' && ref.startsWith('#/$defs/')) {
+    const name = ref.slice('#/$defs/'.length);
+    const target = defs[name];
+    if (target === undefined || seen.includes(name)) return { description: `see "${name}" in the project schema` };
+    const { $ref: _ref, ...extra } = node;
+    const resolved = inlineRefs(target, defs, [...seen, name]);
+    return typeof resolved === 'object' && resolved !== null && !Array.isArray(resolved)
+      ? { ...resolved, ...(inlineRefs(extra, defs, seen) as JsonObject) }
+      : resolved;
+  }
+  return Object.fromEntries(Object.entries(node).map(([k, v]) => [k, inlineRefs(v, defs, seen)]));
+}
+
+const firstSentence = (text: unknown): string => (typeof text === 'string' ? (text.split(/(?<=[.!?])\s/)[0] ?? text).slice(0, 200) : '');
+
+export const projectSchema = defineCommand<{ part?: string }>({
+  name: 'project.schema',
+  title: 'Describe the parts of a project',
+  description:
+    'The JSON Schema of the parts of a project, so you can write them correctly the first time. `part` is "components" (the list of component names with what each is for), ' +
+    'a component name such as "SpriteRenderer" or "Collider2D" (its fields, their types and limits), or "settings", "scene", "environment", "entity", "prefab" or "asset". ' +
+    'References inside the schema are already filled in. The schema is what the project is validated against whenever a change is committed.',
+  scope: 'read',
+  noProject: true,
+  params: S.obj(
+    {},
+    { part: S.str({ max: 32, description: `"components", a component name, or one of ${SCHEMA_PARTS.slice(1).join(', ')}. Without it: the list of parts.` }) },
+  ),
+  result: S.obj(
+    {},
+    {
+      parts: S.arr(S.str(), { description: 'Without `part`: what can be asked for.' }),
+      part: S.str(),
+      components: S.arr(S.obj({ name: S.str(), summary: S.str() })),
+      schema: S.free('The JSON Schema of the part.'),
+    },
+  ),
+  handler: (ctx, p): JsonObject => {
+    const root = ctx.services.projectSchema;
+    if (!root) throw new CommandError('NOT_SUPPORTED', 'this host has no project schema to describe');
+    const defs = root.$defs as JsonObject | undefined;
+    const componentDefs = ((defs?.components as JsonObject | undefined)?.properties ?? {}) as JsonObject;
+    const names = Object.keys(componentDefs);
+    if (p.part === undefined) return { parts: [...SCHEMA_PARTS, ...names] };
+    if (p.part === 'components') {
+      return {
+        part: 'components',
+        components: names.map((name) => ({ name, summary: firstSentence((componentDefs[name] as JsonObject).description) })),
+      };
+    }
+    let node: Json | undefined;
+    if (names.includes(p.part)) node = componentDefs[p.part];
+    else if (p.part === 'settings') node = (root.properties as JsonObject | undefined)?.settings;
+    else if (p.part === 'environment') node = ((defs?.scene as JsonObject | undefined)?.properties as JsonObject | undefined)?.environment;
+    else if ((SCHEMA_PARTS as readonly string[]).includes(p.part)) node = defs?.[p.part];
+    if (node === undefined)
+      throw new CommandError('NOT_FOUND', `there is no part "${p.part}" to describe; ask for one of: ${[...SCHEMA_PARTS, ...names].join(', ')}`, {
+        parts: [...SCHEMA_PARTS, ...names],
+      });
+    return { part: p.part, schema: inlineRefs(node, defs ?? {}) };
+  },
+});
+
 export const projectCommands = [
   projectCreate,
   projectOpen,
@@ -299,6 +377,7 @@ export const projectCommands = [
   projectOutline,
   projectGet,
   projectUpdate,
+  projectSchema,
   historyList,
   historyUndo,
   historyRedo,

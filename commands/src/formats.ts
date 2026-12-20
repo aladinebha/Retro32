@@ -40,7 +40,7 @@ export const SEQUENCE: Schema = S.arr(STEP_ITEM, {
 });
 
 export const CONDITION: Schema = S.free(
-  'A condition: an object with one subject and one comparison, such as {"var": "score", "gte": 3} (api.describe lists the forms; runtime.assert explains them).',
+  'A condition: an object with one subject and one comparison, such as {"var": "score", "gte": 3} (runtime.assert explains the forms).',
 );
 
 /** The condition forms, for the description of the commands that take conditions. */

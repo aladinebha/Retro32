@@ -41,7 +41,7 @@ Protocol `retro32-commands/1`. This file is generated from the command definitio
 - **entity**: [`entity.create`](#entitycreate), [`entity.delete`](#entitydelete), [`entity.get`](#entityget), [`entity.list`](#entitylist), [`entity.update`](#entityupdate)
 - **history**: [`history.list`](#historylist), [`history.redo`](#historyredo), [`history.undo`](#historyundo)
 - **prefab**: [`prefab.delete`](#prefabdelete), [`prefab.get`](#prefabget), [`prefab.list`](#prefablist), [`prefab.set`](#prefabset)
-- **project**: [`project.create`](#projectcreate), [`project.get`](#projectget), [`project.open`](#projectopen), [`project.outline`](#projectoutline), [`project.save`](#projectsave), [`project.update`](#projectupdate), [`project.validate`](#projectvalidate)
+- **project**: [`project.create`](#projectcreate), [`project.get`](#projectget), [`project.open`](#projectopen), [`project.outline`](#projectoutline), [`project.save`](#projectsave), [`project.schema`](#projectschema), [`project.update`](#projectupdate), [`project.validate`](#projectvalidate)
 - **replay**: [`replay.delete`](#replaydelete), [`replay.get`](#replayget), [`replay.list`](#replaylist), [`replay.play`](#replayplay), [`replay.save`](#replaysave)
 - **runtime**: [`runtime.assert`](#runtimeassert), [`runtime.diff`](#runtimediff), [`runtime.logs`](#runtimelogs), [`runtime.run`](#runtimerun), [`runtime.screenshot`](#runtimescreenshot), [`runtime.snapshot`](#runtimesnapshot), [`runtime.state`](#runtimestate), [`runtime.status`](#runtimestatus), [`runtime.step`](#runtimestep), [`runtime.stop`](#runtimestop)
 - **scene**: [`scene.create`](#scenecreate), [`scene.delete`](#scenedelete), [`scene.get`](#sceneget), [`scene.list`](#scenelist), [`scene.update`](#sceneupdate)
@@ -418,7 +418,7 @@ Parameters:
 | `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
 | `name` | string (at most 128 characters) | required | A name of 1 to 128 characters. |
 | `parent` | integer 1–4294967295 |  | An entity id (unique within its scene, never reused). |
-| `components` | object (any content) |  | Components by name. Names: Transform2D, Transform3D, Tags, SpriteRenderer, SpriteAnimator, Camera2D, Collider2D, CharacterController2D, MeshRenderer, Camera3D, Light, Collider3D, CharacterController3D, AnimationPlayer, Script. Each value follows the project schema (protocol/project-schema/project.schema.json); the whole project is validated when the change is committed. |
+| `components` | object (any content) |  | Components by name. Names: Transform2D, Transform3D, Tags, SpriteRenderer, SpriteAnimator, Camera2D, Collider2D, CharacterController2D, MeshRenderer, Camera3D, Light, Collider3D, CharacterController3D, AnimationPlayer, Script. Each value follows the schema that project.schema shows for that name; the whole project is validated when the change is committed. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
 | `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
 
@@ -733,7 +733,7 @@ Parameters:
 |---|---|---|---|
 | `id` | string (pattern) | required | A prefab id (lower-case letters, digits, "-", "_"). |
 | `name` | string (at most 128 characters) | required | A name of 1 to 128 characters. |
-| `components` | object (any content) |  | Components by name. Names: Transform2D, Transform3D, Tags, SpriteRenderer, SpriteAnimator, Camera2D, Collider2D, CharacterController2D, MeshRenderer, Camera3D, Light, Collider3D, CharacterController3D, AnimationPlayer, Script. Each value follows the project schema (protocol/project-schema/project.schema.json); the whole project is validated when the change is committed. |
+| `components` | object (any content) |  | Components by name. Names: Transform2D, Transform3D, Tags, SpriteRenderer, SpriteAnimator, Camera2D, Collider2D, CharacterController2D, MeshRenderer, Camera3D, Light, Collider3D, CharacterController3D, AnimationPlayer, Script. Each value follows the schema that project.schema shows for that name; the whole project is validated when the change is committed. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
 | `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
 
@@ -896,6 +896,28 @@ Result:
 | `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 
+### project.schema
+
+**Describe the parts of a project.** The JSON Schema of the parts of a project, so you can write them correctly the first time. `part` is "components" (the list of component names with what each is for), a component name such as "SpriteRenderer" or "Collider2D" (its fields, their types and limits), or "settings", "scene", "environment", "entity", "prefab" or "asset". References inside the schema are already filled in. The schema is what the project is validated against whenever a change is committed.
+
+_scope `read`; works without an open project._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `part` | string (at most 32 characters) |  | "components", a component name, or one of settings, scene, environment, entity, prefab, asset. Without it: the list of parts. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `parts` | list of string |  | Without `part`: what can be asked for. |
+| `part` | string |  |  |
+| `components` | list of object |  |  |
+| `schema` | object (any content) |  | The JSON Schema of the part. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+
 ### project.update
 
 **Change project settings.** Changes the name, the kind, the scene the game starts in, or the settings (simulation rate and seed, render2d, render3d, input actions, asset defaults). `settings` is a merge patch: objects are merged key by key, a value replaces the old one, `null` removes a key. Example: {"settings":{"render2d":{"virtualWidth":256},"input":{"actions":{"fire":{"keys":["KeyX"]}}}}}.
@@ -909,7 +931,7 @@ Parameters:
 | `name` | string (at most 128 characters) |  |  |
 | `kind` | "2d" \| "3d" \| "hybrid" |  | The project kind: 2d (sprites), 3d (meshes) or hybrid (both). |
 | `entryScene` | string (pattern) |  | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
-| `settings` | object (any content) |  | A merge patch for /settings (see the project schema). |
+| `settings` | object (any content) |  | A merge patch for /settings (project.schema with part "settings" describes it). |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
 | `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
 
@@ -1496,7 +1518,7 @@ Parameters:
 |---|---|---|---|
 | `id` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
 | `name` | string (at most 128 characters) | required | A name of 1 to 128 characters. |
-| `environment` | object (any content) |  | Scene environment: clearColor, fogColor, fogNear, fogFar (see the project schema). |
+| `environment` | object (any content) |  | Scene environment: clearColor, fogColor, fogNear, fogFar (project.schema with part "environment" describes it). |
 | `setEntry` | boolean |  |  |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
 | `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
@@ -1605,7 +1627,7 @@ Parameters:
 |---|---|---|---|
 | `id` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
 | `name` | string (at most 128 characters) |  | A name of 1 to 128 characters. |
-| `environment` | object (any content) |  | Scene environment: clearColor, fogColor, fogNear, fogFar (see the project schema). |
+| `environment` | object (any content) |  | Scene environment: clearColor, fogColor, fogNear, fogFar (project.schema with part "environment" describes it). |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
 | `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
 

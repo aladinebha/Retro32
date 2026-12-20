@@ -23,7 +23,7 @@
       },
       "environment": {
         "type": "object",
-        "description": "Scene environment: clearColor, fogColor, fogNear, fogFar (see the project schema)."
+        "description": "Scene environment: clearColor, fogColor, fogNear, fogFar (project.schema with part \"environment\" describes it)."
       },
       "ifRevision": {
         "type": "integer",

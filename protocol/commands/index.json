@@ -191,6 +191,13 @@
       "file": "project.save.json"
     },
     {
+      "name": "project.schema",
+      "title": "Describe the parts of a project",
+      "scope": "read",
+      "mutates": false,
+      "file": "project.schema.json"
+    },
+    {
       "name": "project.update",
       "title": "Change project settings",
       "scope": "edit",

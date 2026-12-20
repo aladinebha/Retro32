@@ -29,6 +29,7 @@ export const METHODS = {
   'project.open': { scope: 'edit', mutates: true },
   'project.outline': { scope: 'read', mutates: false },
   'project.save': { scope: 'edit', mutates: true },
+  'project.schema': { scope: 'read', mutates: false },
   'project.update': { scope: 'edit', mutates: true },
   'project.validate': { scope: 'read', mutates: false },
   'replay.delete': { scope: 'edit', mutates: true },
