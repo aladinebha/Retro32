@@ -227,6 +227,16 @@ pub extern "C" fn r32_s_out_ptr() -> *const u8 {
     with_game(std::ptr::null(), |g| g.script_out.as_ptr())
 }
 
+/// 1 when the entity is alive in the current scene, else 0.
+#[unsafe(no_mangle)]
+pub extern "C" fn r32_s_alive(entity: u32) -> u32 {
+    with_game(0, |g| {
+        g.engine
+            .as_ref()
+            .map_or(0, |e| u32::from(e.world().is_alive(Entity(entity))))
+    })
+}
+
 /// Reads a component property (see `PROPS` in the engine's `script` module).
 /// NaN when the entity, the component or the property does not exist.
 #[unsafe(no_mangle)]
@@ -538,6 +548,7 @@ mod tests {
         assert_eq!(r32_s_set(999_999, 0, 1.0), -1);
         assert!(r32_s_get(999_999, 0).is_nan());
         assert!(r32_s_get(id, 999).is_nan());
+        assert_eq!((r32_s_alive(id), r32_s_alive(999_999)), (1, 0));
         // Math and random draws.
         assert_eq!(r32_s_math(4, 4.0, 0.0), 2.0);
         assert!(r32_s_math(99, 0.0, 0.0).is_nan());

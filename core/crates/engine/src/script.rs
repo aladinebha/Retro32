@@ -161,7 +161,7 @@ pub const PROPS: &[PropDef] = &[
     rw("controller2d.enabled", B, 0.0, 1.0),
     rw("controller2d.velocity.x", F, -BIG, BIG),
     rw("controller2d.velocity.y", F, -BIG, BIG),
-    ro("controller2d.grounded", B),
+    rw("controller2d.grounded", B, 0.0, 1.0),
     rw("controller2d.coyote", F, 0.0, 1.0),
     ro("controller2d.facingLeft", B),
     rw("controller2d.speed", F, 0.0, 1.0e3),
@@ -175,7 +175,7 @@ pub const PROPS: &[PropDef] = &[
     rw("controller3d.velocity.x", F, -BIG, BIG),
     rw("controller3d.velocity.y", F, -BIG, BIG),
     rw("controller3d.velocity.z", F, -BIG, BIG),
-    ro("controller3d.grounded", B),
+    rw("controller3d.grounded", B, 0.0, 1.0),
     rw("controller3d.coyote", F, 0.0, 1.0),
     rw("controller3d.yaw", F, -BIG, BIG),
     rw("controller3d.speed", F, 0.0, 1.0e3),
@@ -330,6 +330,7 @@ pub fn set_prop(w: &mut World, e: Entity, prop: usize, value: f64) -> i32 {
             27 => w.controller2d.get_mut(e)?.enabled = on,
             28 => w.controller2d.get_mut(e)?.velocity.x = x,
             29 => w.controller2d.get_mut(e)?.velocity.y = x,
+            30 => w.controller2d.get_mut(e)?.grounded = on,
             31 => w.controller2d.get_mut(e)?.coyote = x,
             33 => w.controller2d.get_mut(e)?.speed = x,
             34 => w.controller2d.get_mut(e)?.acceleration = x,
@@ -341,6 +342,7 @@ pub fn set_prop(w: &mut World, e: Entity, prop: usize, value: f64) -> i32 {
             40 => w.controller3d.get_mut(e)?.velocity.x = x,
             41 => w.controller3d.get_mut(e)?.velocity.y = x,
             42 => w.controller3d.get_mut(e)?.velocity.z = x,
+            43 => w.controller3d.get_mut(e)?.grounded = on,
             44 => w.controller3d.get_mut(e)?.coyote = x,
             45 => w.controller3d.get_mut(e)?.yaw = x,
             46 => w.controller3d.get_mut(e)?.speed = x,
@@ -1079,7 +1081,10 @@ mod tests {
         assert!(x.is_finite());
         assert_eq!(set_prop(world, player, 0, x + 1.0), SET_OK);
         assert_eq!(get_prop(world, player, 0), Some(x + 1.0));
-        assert_eq!(set_prop(world, player, 30, 1.0), SET_READ_ONLY);
+        assert_eq!(set_prop(world, player, 32, 1.0), SET_READ_ONLY);
+        assert_eq!(set_prop(world, player, 30, 0.0), SET_OK);
+        assert_eq!(get_prop(world, player, 30), Some(0.0));
+        assert_eq!(set_prop(world, player, 43, 0.0), SET_NO_COMPONENT);
         assert_eq!(set_prop(world, player, 10, 1.0), SET_NO_COMPONENT);
         assert_eq!(get_prop(world, player, 10), None);
         assert_eq!(set_prop(world, player, 0, f64::NAN), SET_BAD_VALUE);

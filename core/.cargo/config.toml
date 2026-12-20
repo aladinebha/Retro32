@@ -1,0 +1,5 @@
+# Cap the WebAssembly linear memory of the core at 128 MiB (2048 pages). A
+# script that makes the engine allocate without bound then fails to grow
+# memory and the module traps, instead of taking the browser's memory.
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "link-arg=--max-memory=134217728"]
