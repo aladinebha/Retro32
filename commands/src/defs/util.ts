@@ -35,7 +35,7 @@ export const ASSET_ID = S.str({
   pattern: ID_PATTERN,
   description: 'An asset id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit.',
 });
-export const ENTITY_ID = S.int(1, 4294967295, 'An entity id (unique within its scene, never reused).');
+export const ENTITY_ID = S.int(1, 4294967295, 'An entity id (unique within its scene; not given out again while the project stays loaded).');
 export const NAME = S.str({ min: 1, max: 128, description: 'A name of 1 to 128 characters.' });
 export const COMPONENT = S.enums(COMPONENT_NAMES, 'A component name.');
 

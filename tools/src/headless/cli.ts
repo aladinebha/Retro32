@@ -397,6 +397,11 @@ export async function main(argv: readonly string[], io: CliIo): Promise<number> 
       yes: values.yes ?? false,
       ...(values['audit-log'] !== undefined ? { auditLog: resolve(io.cwd, values['audit-log']) } : {}),
     };
+    if (values['allow-trusted'] && (command === 'relay' || command === 'host' || command === 'mcp')) {
+      throw new UsageError(
+        `--allow-trusted does not apply to \`retro32 ${command}\`: an agent that reaches a project through a relay or the MCP server always gets the sandboxed runner. It is for \`serve\`, \`call\`, \`check\` and \`test\`, which a person runs on their own project.`,
+      );
+    }
     switch (command) {
       case 'describe':
         return await cmdDescribe(io, rest[0], values.json ?? false);

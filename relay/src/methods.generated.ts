@@ -42,7 +42,7 @@ export const METHODS = {
   'runtime.logs': { scope: 'read', mutates: false },
   'runtime.run': { scope: 'run', mutates: false },
   'runtime.screenshot': { scope: 'read', mutates: false },
-  'runtime.snapshot': { scope: 'read', mutates: false },
+  'runtime.snapshot': { scope: 'run', mutates: false },
   'runtime.state': { scope: 'read', mutates: false },
   'runtime.status': { scope: 'read', mutates: false },
   'runtime.step': { scope: 'run', mutates: false },

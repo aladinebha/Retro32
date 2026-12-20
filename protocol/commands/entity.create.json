@@ -1,7 +1,7 @@
 {
   "name": "entity.create",
   "title": "Create an entity",
-  "description": "Adds an entity to a scene and returns its id (ids are assigned by the project, start at 1 and are never reused). `components` are given by name, for example {\"Transform2D\":{\"position\":[32,32]},\"SpriteRenderer\":{\"atlas\":\"hero\"}}. A child needs a `parent` that exists in the same scene. Use commands.batch to create several entities as one change.",
+  "description": "Adds an entity to a scene and returns its id (ids are assigned by the project and start at 1; the number of a deleted entity is not given out again while the project stays loaded). `components` are given by name, for example {\"Transform2D\":{\"position\":[32,32]},\"SpriteRenderer\":{\"atlas\":\"hero\"}}. A child needs a `parent` that exists in the same scene. Use commands.batch to create several entities as one change.",
   "scope": "edit",
   "mutates": true,
   "transactional": true,
@@ -25,7 +25,7 @@
         "type": "integer",
         "minimum": 1,
         "maximum": 4294967295,
-        "description": "An entity id (unique within its scene, never reused)."
+        "description": "An entity id (unique within its scene; not given out again while the project stays loaded)."
       },
       "components": {
         "type": "object",
@@ -52,7 +52,7 @@
         "type": "integer",
         "minimum": 1,
         "maximum": 4294967295,
-        "description": "An entity id (unique within its scene, never reused)."
+        "description": "An entity id (unique within its scene; not given out again while the project stays loaded)."
       },
       "scene": {
         "type": "string",

@@ -99,6 +99,15 @@ test('usage: help, unknown commands and bad options', async () => {
   assert.match(noFolder.stderr, /is not a folder/);
 });
 
+test('--allow-trusted is refused for relay, host and mcp: an agent that arrives through them never gets the unprotected runner', async () => {
+  for (const command of ['relay', 'host', 'mcp']) {
+    const r = await run([command, '.', '--allow-trusted']);
+    assert.equal(r.code, 2, `${command}: usage error`);
+    assert.match(r.stderr, new RegExp(`--allow-trusted does not apply to \`retro32 ${command}\``));
+    assert.match(r.stderr, /always gets the sandboxed runner/);
+  }
+});
+
 test('describe lists the commands and shows one in full', async () => {
   const list = await run(['describe']);
   assert.equal(list.code, 0);

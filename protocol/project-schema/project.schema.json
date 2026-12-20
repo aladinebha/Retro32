@@ -398,7 +398,7 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 4294967295,
-          "description": "Stable entity ID, unique within its scene and never reused."
+          "description": "Entity ID, unique within its scene and stable for as long as the entity exists. The number of a deleted entity is not given out again while the project stays loaded; after a save and an open, numbers above the highest one that is left can be used again."
         },
         "name": {
           "type": "string",

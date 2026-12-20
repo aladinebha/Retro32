@@ -220,18 +220,33 @@ export function frameText(frame: HostFrame | AgentFrame | ToHostFrame | ToAgentF
   return JSON.stringify(frame);
 }
 
-/** Characters that print nothing, move the cursor or reorder text: a name that holds them could forge a line in a terminal or a log. */
-function unsafe(c: number): boolean {
-  return (
-    c < 0x20 ||
-    (c >= 0x7f && c <= 0x9f) ||
-    (c >= 0x200b && c <= 0x200f) ||
-    (c >= 0x2028 && c <= 0x202e) ||
-    (c >= 0x2060 && c <= 0x2069) ||
-    c === 0xfeff ||
-    (c >= 0xe0000 && c <= 0xe007f)
-  );
-}
+/**
+ * Characters that print nothing, move the cursor, reorder text or only look like a space: control and format characters
+ * (that is every bidirectional mark and zero-width character, soft hyphens and tag characters), line and paragraph
+ * separators, private-use, unassigned and surrogate code points, and the few blank-looking letters and variation selectors
+ * that are not in those classes (Braille blank, Hangul fillers, Khmer inherent vowels, Mongolian and other variation selectors,
+ * the combining grapheme joiner, the object replacement character). A name that holds them could forge a line in a terminal or a log.
+ */
+const UNSAFE_CLASSES = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}\p{Cs}]/u;
+
+/** Blank-looking code points that the classes above do not hold (see the list in the comment). */
+const UNSAFE_OTHERS: readonly (number | readonly [number, number])[] = [
+  0x034f,
+  0x115f,
+  0x1160,
+  0x17b4,
+  0x17b5,
+  [0x180b, 0x180f],
+  0x2800,
+  0x3164,
+  [0xfe00, 0xfe0f],
+  0xffa0,
+  0xfffc,
+  [0xe0100, 0xe01ef],
+];
+
+const unsafe = (c: number): boolean =>
+  UNSAFE_CLASSES.test(String.fromCodePoint(c)) || UNSAFE_OTHERS.some((o) => (typeof o === 'number' ? c === o : c >= o[0] && c <= o[1]));
 
 /** A label shown to a person (in a terminal, in a log): printable characters only, so a name cannot forge a line or an escape sequence. */
 export function printable(text: string, max = 64): string {

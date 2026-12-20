@@ -514,7 +514,6 @@ test('a read-only session can look at everything and change nothing; every chang
     ['runtime.state', {}],
     ['runtime.logs', {}],
     ['runtime.screenshot', {}],
-    ['runtime.snapshot', { name: 'a' }],
     ['runtime.diff', { from: 'a' }],
     ['runtime.assert', { conditions: [{ tick: 0 }] }],
     ['replay.list', {}],
@@ -555,6 +554,7 @@ test('a read-only session can look at everything and change nothing; every chang
     ['runtime.run', {}],
     ['runtime.stop', {}],
     ['runtime.step', { ticks: 1 }],
+    ['runtime.snapshot', { name: 'a' }],
     ['replay.save', { name: 'x' }],
     ['replay.delete', { name: 'x' }],
     ['replay.play', { name: 'x' }],
@@ -563,6 +563,9 @@ test('a read-only session can look at everything and change nothing; every chang
     ['test.run', {}],
   ];
   for (const [m, p] of writes) assert.equal((await r.fail(m, p, reader)).code, 'PERMISSION_DENIED', m);
+  const cleared = await r.fail('runtime.logs', { clear: true }, reader);
+  assert.equal(cleared.code, 'PERMISSION_DENIED', 'a read-only session may read the log but not clear it');
+  assert.match(cleared.message, /"run" scope/);
   assert.equal(r.doc.revision, rev);
   const described = await r.call('api.describe', {}, reader);
   assert.ok(

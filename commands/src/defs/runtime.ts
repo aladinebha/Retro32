@@ -105,7 +105,7 @@ export const runtimeRun = defineCommand<{ seed?: number; runner?: RunnerKind }>(
     if (kind === 'trusted' && !(ctx.session.allowTrusted && rt.allowTrusted)) {
       throw new CommandError(
         'PERMISSION_DENIED',
-        'the trusted runner runs the scripts in the host process with no protection; the person who starts the host has to allow it (retro32 host --allow-trusted) and this session needs to be allowed too. Use the default sandboxed runner.',
+        'the trusted runner runs the scripts in the host process with no protection, and a session cannot ask for it: only a person who runs `retro32 serve`, `call`, `check` or `test` on their own project with --allow-trusted gets it, and never a session of a relay or of the MCP server. Use the default sandboxed runner.',
       );
     }
     const issues = ctx.doc.validate();
@@ -392,11 +392,18 @@ export const runtimeLogs = defineCommand<{ limit?: number; clear?: boolean }>({
   name: 'runtime.logs',
   title: 'Read the game log',
   description:
-    'The lines the game wrote with `log` (at most 500 are kept, the newest last), with the tick each was written at. `clear` forgets them after reading, so the next call shows only new lines.',
+    'The lines the game wrote with `log` (at most 500 are kept, the newest last), with the tick each was written at. `clear` forgets them after reading, so the next call shows only new lines; only a session that may run the game (scope "run") can use it, because it changes what the next reader sees.',
   scope: 'read',
   params: S.obj({}, { limit: S.int(1, 500, 'Lines to return (default 100).'), clear: S.bool('Forget the lines that were returned.') }),
   result: S.obj({ lines: S.arr(S.obj({ level: S.enums(['info', 'warn', 'error']), text: S.str() }, { tick: S.int(0) })), total: S.int(0), dropped: S.int(0) }),
   handler: async (ctx, p) => {
+    if (p.clear && !ctx.session.scopes.has('run')) {
+      throw new CommandError(
+        'PERMISSION_DENIED',
+        'this session may read the log but not clear it: clearing changes what other readers see and needs the "run" scope',
+        { required: 'run', granted: [...ctx.session.scopes] },
+      );
+    }
     const rt = runtimeOf(ctx);
     const run = rt.need();
     await rt.collectLogs(run);
@@ -435,8 +442,8 @@ export const runtimeSnapshot = defineCommand<{ name: string; tag?: string; has?:
   title: 'Remember the game state',
   description:
     'Takes a snapshot of the game now (entities and components, status, variables) and keeps it under `name` until the host ends, to compare with runtime.diff. At most 8 snapshots are kept; using a name again replaces that snapshot. ' +
-    'A filter (`tag`, `has`, `entityName`) takes part of the world.',
-  scope: 'read',
+    'A filter (`tag`, `has`, `entityName`) takes part of the world. It keeps something on the host, so it needs the "run" scope; reading the game (runtime.state, runtime.diff) does not.',
+  scope: 'run',
   params: S.obj(
     { name: NAME_OF_SNAPSHOT },
     { ...ENTITY_FILTER, entityName: S.str({ min: 1, max: 128, description: 'Only entities with exactly this name.' }) },

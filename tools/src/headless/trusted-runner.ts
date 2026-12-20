@@ -4,7 +4,7 @@
  * fast, and it protects nothing: a script can read files, start programs and
  * reach the network. It exists for a person's own projects in local CI, and a
  * host offers it only when the person who started the host asked for it
- * (`--allow-trusted-runs`). It cannot draw.
+ * (`--allow-trusted`). It cannot draw.
  *
  * One game at a time: the scripts reach the script API through a global that
  * belongs to the game being run.

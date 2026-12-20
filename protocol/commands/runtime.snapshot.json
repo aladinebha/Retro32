@@ -1,8 +1,8 @@
 {
   "name": "runtime.snapshot",
   "title": "Remember the game state",
-  "description": "Takes a snapshot of the game now (entities and components, status, variables) and keeps it under `name` until the host ends, to compare with runtime.diff. At most 8 snapshots are kept; using a name again replaces that snapshot. A filter (`tag`, `has`, `entityName`) takes part of the world.",
-  "scope": "read",
+  "description": "Takes a snapshot of the game now (entities and components, status, variables) and keeps it under `name` until the host ends, to compare with runtime.diff. At most 8 snapshots are kept; using a name again replaces that snapshot. A filter (`tag`, `has`, `entityName`) takes part of the world. It keeps something on the host, so it needs the \"run\" scope; reading the game (runtime.state, runtime.diff) does not.",
+  "scope": "run",
   "mutates": false,
   "transactional": false,
   "needsApproval": false,

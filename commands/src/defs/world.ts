@@ -192,7 +192,7 @@ export const entityCreate = defineCommand<{ scene: string; name: string; parent?
   name: 'entity.create',
   title: 'Create an entity',
   description:
-    'Adds an entity to a scene and returns its id (ids are assigned by the project, start at 1 and are never reused). `components` are given by name, for example ' +
+    'Adds an entity to a scene and returns its id (ids are assigned by the project and start at 1; the number of a deleted entity is not given out again while the project stays loaded). `components` are given by name, for example ' +
     '{"Transform2D":{"position":[32,32]},"SpriteRenderer":{"atlas":"hero"}}. A child needs a `parent` that exists in the same scene. ' +
     'Use commands.batch to create several entities as one change.',
   scope: 'edit',

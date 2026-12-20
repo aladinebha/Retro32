@@ -49,7 +49,7 @@
         "type": "integer",
         "minimum": 1,
         "maximum": 4294967295,
-        "description": "An entity id (unique within its scene, never reused)."
+        "description": "An entity id (unique within its scene; not given out again while the project stays loaded)."
       },
       "limit": {
         "type": "integer",
@@ -60,7 +60,7 @@
         "type": "integer",
         "minimum": 1,
         "maximum": 4294967295,
-        "description": "An entity id (unique within its scene, never reused)."
+        "description": "An entity id (unique within its scene; not given out again while the project stays loaded)."
       }
     },
     "required": ["scene"],
@@ -83,7 +83,7 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 4294967295,
-              "description": "An entity id (unique within its scene, never reused)."
+              "description": "An entity id (unique within its scene; not given out again while the project stays loaded)."
             },
             "name": {
               "type": "string",
@@ -101,7 +101,7 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 4294967295,
-              "description": "An entity id (unique within its scene, never reused)."
+              "description": "An entity id (unique within its scene; not given out again while the project stays loaded)."
             },
             "tags": {
               "type": "array",
@@ -123,7 +123,7 @@
         "type": "integer",
         "minimum": 1,
         "maximum": 4294967295,
-        "description": "An entity id (unique within its scene, never reused)."
+        "description": "An entity id (unique within its scene; not given out again while the project stays loaded)."
       },
       "revision": {
         "type": "integer",

@@ -8,10 +8,11 @@ Protocol `retro32-commands/1`. This file is generated from the command definitio
 - A command that changes the project also returns "changed". All changes are all-or-nothing: the whole project is validated, and if it would be invalid nothing happens (VALIDATION_FAILED).
 - Pass "ifRevision" to a changing command to make it fail with REVISION_CONFLICT if the project is no longer at that revision. Pass "dryRun": true to see what would happen.
 - Group changes that belong together with commands.batch: one revision, one undo step, validated once at the end.
-- Entities are identified by scene id and entity id. Entity ids start at 1 within each scene and are never reused.
+- Entities are identified by scene id and entity id. Entity ids start at 1 within each scene. The number of a deleted entity is not given out again while the project stays loaded; after the project is saved and opened again, the numbers above the highest one that is left can be used again.
 - Some commands need a person to approve them (CONFIRMATION_REQUIRED). Nothing has happened yet. Tell the person, wait for them to approve in the retro32 host, then repeat the exact call with the "confirmation" id from the error.
 - Errors name what went wrong and what to do next. The symbolic code is in error.data.code.
 - Reads are cheap. The project is small enough to read part by part (project.outline, scene.get, entity.get, component.get).
+- A command that is not in the list does not exist in this version: there is no entity.duplicate, asset.import, project.export, scene.snapshot or render.* yet. Build the same result with the listed commands (for example entity.get, then entity.create with the same components).
 
 ### Errors
 
@@ -296,7 +297,7 @@ Parameters:
 | name | type | | description |
 |---|---|---|---|
 | `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
-| `entity` | integer 1–4294967295 | required | An entity id (unique within its scene, never reused). |
+| `entity` | integer 1–4294967295 | required | An entity id (unique within its scene; not given out again while the project stays loaded). |
 | `name` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Script" |  | A component name. |
 
 Result:
@@ -317,7 +318,7 @@ Parameters:
 | name | type | | description |
 |---|---|---|---|
 | `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
-| `entity` | integer 1–4294967295 | required | An entity id (unique within its scene, never reused). |
+| `entity` | integer 1–4294967295 | required | An entity id (unique within its scene; not given out again while the project stays loaded). |
 | `name` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Script" | required | A component name. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
 | `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
@@ -344,7 +345,7 @@ Parameters:
 | name | type | | description |
 |---|---|---|---|
 | `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
-| `entity` | integer 1–4294967295 | required | An entity id (unique within its scene, never reused). |
+| `entity` | integer 1–4294967295 | required | An entity id (unique within its scene; not given out again while the project stays loaded). |
 | `name` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Script" | required | A component name. |
 | `value` | object (any content) or list of any value | required |  |
 | `replace` | boolean |  |  |
@@ -407,7 +408,7 @@ Example, tag an entity:
 
 ### entity.create
 
-**Create an entity.** Adds an entity to a scene and returns its id (ids are assigned by the project, start at 1 and are never reused). `components` are given by name, for example {"Transform2D":{"position":[32,32]},"SpriteRenderer":{"atlas":"hero"}}. A child needs a `parent` that exists in the same scene. Use commands.batch to create several entities as one change.
+**Create an entity.** Adds an entity to a scene and returns its id (ids are assigned by the project and start at 1; the number of a deleted entity is not given out again while the project stays loaded). `components` are given by name, for example {"Transform2D":{"position":[32,32]},"SpriteRenderer":{"atlas":"hero"}}. A child needs a `parent` that exists in the same scene. Use commands.batch to create several entities as one change.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -417,7 +418,7 @@ Parameters:
 |---|---|---|---|
 | `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
 | `name` | string (at most 128 characters) | required | A name of 1 to 128 characters. |
-| `parent` | integer 1–4294967295 |  | An entity id (unique within its scene, never reused). |
+| `parent` | integer 1–4294967295 |  | An entity id (unique within its scene; not given out again while the project stays loaded). |
 | `components` | object (any content) |  | Components by name. Names: Transform2D, Transform3D, Tags, SpriteRenderer, SpriteAnimator, Camera2D, Collider2D, CharacterController2D, MeshRenderer, Camera3D, Light, Collider3D, CharacterController3D, AnimationPlayer, Script. Each value follows the schema that project.schema shows for that name; the whole project is validated when the change is committed. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
 | `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
@@ -426,7 +427,7 @@ Result:
 
 | name | type | | description |
 |---|---|---|---|
-| `id` | integer 1–4294967295 | required | An entity id (unique within its scene, never reused). |
+| `id` | integer 1–4294967295 | required | An entity id (unique within its scene; not given out again while the project stays loaded). |
 | `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
 | `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
@@ -498,7 +499,7 @@ Parameters:
 | name | type | | description |
 |---|---|---|---|
 | `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
-| `id` | integer 1–4294967295 | required | An entity id (unique within its scene, never reused). |
+| `id` | integer 1–4294967295 | required | An entity id (unique within its scene; not given out again while the project stays loaded). |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
 | `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
 
@@ -525,7 +526,7 @@ Parameters:
 | name | type | | description |
 |---|---|---|---|
 | `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
-| `id` | integer 1–4294967295 | required | An entity id (unique within its scene, never reused). |
+| `id` | integer 1–4294967295 | required | An entity id (unique within its scene; not given out again while the project stays loaded). |
 
 Result:
 
@@ -548,9 +549,9 @@ Parameters:
 | `name` | string (at most 128 characters) |  | Part of the name (case-insensitive). |
 | `tag` | string (at most 64 characters) |  |  |
 | `has` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Script" |  | A component name. |
-| `parent` | integer 1–4294967295 |  | An entity id (unique within its scene, never reused). |
+| `parent` | integer 1–4294967295 |  | An entity id (unique within its scene; not given out again while the project stays loaded). |
 | `limit` | integer 1–500 |  |  |
-| `after` | integer 1–4294967295 |  | An entity id (unique within its scene, never reused). |
+| `after` | integer 1–4294967295 |  | An entity id (unique within its scene; not given out again while the project stays loaded). |
 
 Result:
 
@@ -559,7 +560,7 @@ Result:
 | `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
 | `entities` | list of object | required |  |
 | `total` | integer ≥ 0 | required | How many entities match. |
-| `next` | integer 1–4294967295 |  | An entity id (unique within its scene, never reused). |
+| `next` | integer 1–4294967295 |  | An entity id (unique within its scene; not given out again while the project stays loaded). |
 | `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
 
 ### entity.update
@@ -573,7 +574,7 @@ Parameters:
 | name | type | | description |
 |---|---|---|---|
 | `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
-| `id` | integer 1–4294967295 | required | An entity id (unique within its scene, never reused). |
+| `id` | integer 1–4294967295 | required | An entity id (unique within its scene; not given out again while the project stays loaded). |
 | `name` | string (at most 128 characters) |  | A name of 1 to 128 characters. |
 | `parent` | integer 1–4294967295 or null |  |  |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
@@ -1186,7 +1187,7 @@ Result:
 
 ### runtime.logs
 
-**Read the game log.** The lines the game wrote with `log` (at most 500 are kept, the newest last), with the tick each was written at. `clear` forgets them after reading, so the next call shows only new lines.
+**Read the game log.** The lines the game wrote with `log` (at most 500 are kept, the newest last), with the tick each was written at. `clear` forgets them after reading, so the next call shows only new lines; only a session that may run the game (scope "run") can use it, because it changes what the next reader sees.
 
 _scope `read`._
 
@@ -1272,9 +1273,9 @@ Result:
 
 ### runtime.snapshot
 
-**Remember the game state.** Takes a snapshot of the game now (entities and components, status, variables) and keeps it under `name` until the host ends, to compare with runtime.diff. At most 8 snapshots are kept; using a name again replaces that snapshot. A filter (`tag`, `has`, `entityName`) takes part of the world.
+**Remember the game state.** Takes a snapshot of the game now (entities and components, status, variables) and keeps it under `name` until the host ends, to compare with runtime.diff. At most 8 snapshots are kept; using a name again replaces that snapshot. A filter (`tag`, `has`, `entityName`) takes part of the world. It keeps something on the host, so it needs the "run" scope; reading the game (runtime.state, runtime.diff) does not.
 
-_scope `read`._
+_scope `run`._
 
 Parameters:
 

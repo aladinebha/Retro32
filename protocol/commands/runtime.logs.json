@@ -1,7 +1,7 @@
 {
   "name": "runtime.logs",
   "title": "Read the game log",
-  "description": "The lines the game wrote with `log` (at most 500 are kept, the newest last), with the tick each was written at. `clear` forgets them after reading, so the next call shows only new lines.",
+  "description": "The lines the game wrote with `log` (at most 500 are kept, the newest last), with the tick each was written at. `clear` forgets them after reading, so the next call shows only new lines; only a session that may run the game (scope \"run\") can use it, because it changes what the next reader sees.",
   "scope": "read",
   "mutates": false,
   "transactional": false,
