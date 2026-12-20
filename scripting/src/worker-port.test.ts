@@ -134,6 +134,32 @@ test('loading the game has its own, longer time limit', async () => {
   assert.equal(worker.terminated, 1);
 });
 
+test('a game that fails to load leaves no Worker behind', async () => {
+  const failed = new FakeWorker();
+  const pending = WorkerPort.create({ spawn: () => failed, wasm: new ArrayBuffer(8), project: '{}', scripts: [] });
+  failed.say({ type: 'error', seq: 0, diagnostic: { kind: 'load', message: 'script "a" threw while loading: boom' } });
+  await assert.rejects(pending, (e: unknown) => e instanceof WorkerFailure && e.diagnostic.kind === 'load');
+  assert.equal(failed.terminated, 1, 'the Worker was ended, not just forgotten');
+  assert.equal(failed.onmessage, null, 'and it is no longer listened to');
+
+  const wrong = new FakeWorker();
+  const other = WorkerPort.create({ spawn: () => wrong, wasm: new ArrayBuffer(8), project: '{}', scripts: [] });
+  wrong.say({ type: 'answer', seq: 0, value: 'x' });
+  await assert.rejects(other, WorkerFailure);
+  assert.equal(wrong.terminated, 1);
+
+  const stuck = new FakeWorker();
+  await assert.rejects(WorkerPort.create({ spawn: () => stuck, wasm: new ArrayBuffer(8), project: '{}', scripts: [], initWatchdogMs: 20 }), WorkerFailure);
+  assert.equal(stuck.terminated, 1, 'ended once, by the watchdog; ending it again is harmless');
+
+  const broken = new FakeWorker();
+  broken.postMessage = () => {
+    throw new Error('DataCloneError');
+  };
+  await assert.rejects(WorkerPort.create({ spawn: () => broken, wasm: new ArrayBuffer(8), project: '{}', scripts: [] }), /could not send to the Worker/);
+  assert.equal(broken.terminated, 1);
+});
+
 test('answers nobody asked for, and answers to the wrong kind of request, end the Worker', async () => {
   const a = await open();
   for (let i = 0; i < 4; i++) a.worker.say(frameAnswer(500 + i));

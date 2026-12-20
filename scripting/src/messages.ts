@@ -70,7 +70,10 @@ export const list =
   (v, path) => {
     if (!Array.isArray(v)) return fail(path, 'must be an array');
     if (v.length > max) return fail(path, `must have at most ${max} items`);
-    return v.map((x, i) => item(x, `${path}/${i}`));
+    // An index loop, not `map`: `map` skips the holes of a sparse array, and a hole is an item nobody checked.
+    const out: T[] = [];
+    for (let i = 0; i < v.length; i++) out.push(item(v[i], `${path}/${i}`));
+    return out;
   };
 
 export const buffer =
@@ -223,7 +226,7 @@ export const runtimeStats = shape({
   draws3d: int(0, 1e9),
   speed: float(0, 100),
   canvas: text(32),
-  status: text(),
+  status: text(LIMITS.statusChars),
 });
 
 export const toRuntime = union({

@@ -17,7 +17,11 @@ export const LIMITS = {
   watchdogMs: 1500,
   /** The page allows the first requests (loading the game) this long (ms). */
   initWatchdogMs: 10_000,
-  /** Log lines per second the page accepts from the Worker. */
+  /**
+   * Log lines per second a script may write: the script host enforces it, and the page applies the same limit to
+   * the log messages the Worker sends on its own. The log lines that ride on a frame answer are bounded by
+   * `logLinesPerFrame` and, on their way to the shell, by the page's batching (see `docs/security-model.md`).
+   */
   logLinesPerSecond: 200,
   /** Characters kept of one log line. */
   logLineChars: 500,
@@ -29,6 +33,8 @@ export const LIMITS = {
   packetBytes: 8 * 1024 * 1024,
   /** Largest JSON text in one message (characters). */
   textChars: 64 * 1024,
+  /** Characters of the game status the runtime page shows the shell (the shell draws it every few frames). */
+  statusChars: 4096,
   /** Source files: size of one compiled script and of all of a project's (bytes). */
   scriptBytes: 256 * 1024,
   totalScriptBytes: 1024 * 1024,

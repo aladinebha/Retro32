@@ -107,18 +107,25 @@ export class WorkerPort implements SimulationPort {
   /** Starts a Worker, loads the game into it and resolves when the Worker says it is ready. */
   static async create(opts: WorkerPortOptions): Promise<WorkerPort> {
     const port = new WorkerPort(opts);
-    // Seq 0 is the answer to `init`, which has no sequence number of its own.
-    const ready = port.request(0, 'init', opts.initWatchdogMs ?? LIMITS.initWatchdogMs, () => {
-      const msg: ToWorker = { type: 'init', wasm: opts.wasm, project: opts.project, scripts: opts.scripts, limits: opts.limits };
-      port.worker.postMessage(msg, [opts.wasm]);
-    });
-    const m = await ready;
-    if (m.type !== 'ready') throw new WorkerFailure({ kind: 'worker', message: `the Worker answered init with "${m.type}"` });
-    const { type: _t, ...info } = m;
-    port.info = info;
-    port.stepHz = m.stepHz;
-    port.maxStepsPerFrame = m.maxSteps;
-    return port;
+    try {
+      // Seq 0 is the answer to `init`, which has no sequence number of its own.
+      const ready = port.request(0, 'init', opts.initWatchdogMs ?? LIMITS.initWatchdogMs, () => {
+        const msg: ToWorker = { type: 'init', wasm: opts.wasm, project: opts.project, scripts: opts.scripts, limits: opts.limits };
+        port.worker.postMessage(msg, [opts.wasm]);
+      });
+      const m = await ready;
+      if (m.type !== 'ready') throw new WorkerFailure({ kind: 'worker', message: `the Worker answered init with "${m.type}"` });
+      const { type: _t, ...info } = m;
+      port.info = info;
+      port.stepHz = m.stepHz;
+      port.maxStepsPerFrame = m.maxSteps;
+      return port;
+    } catch (e) {
+      // The caller gets no port, so nobody else can end this Worker: a game that fails to load (a script
+      // that throws while loading, say) would otherwise leave a live Worker, and its core, behind.
+      port.dispose();
+      throw e;
+    }
   }
 
   // -- Requests ------------------------------------------------------------------

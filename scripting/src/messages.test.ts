@@ -326,6 +326,17 @@ test('combinators: nested errors carry their path, and a shape ignores nothing',
   assert.throws(() => u({ type: 'two' }, ''), /must be one of one/);
 });
 
+test('an array with holes is not a list of checked items', () => {
+  const sparse = new Array(5);
+  assert.throws(() => list(int(0, 9), 10)(sparse, ''), /\/0: must be an integer/);
+  const gap: number[] = [];
+  gap[0] = 1;
+  gap[2] = 3; // index 1 is a hole
+  assert.throws(() => list(int(0, 9), 10)(gap, ''), /\/1: must be an integer/);
+  assert.throws(() => toWorker({ type: 'frame', seq: 1, inputs: new Array(10) }, ''), /inputs\/0: must be an integer/);
+  assert.deepEqual(list(int(0, 9), 10)([1, 2], ''), [1, 2]);
+});
+
 test('the rate limit counts events in a sliding second', () => {
   let t = 0;
   const limit = new RateLimit(3, () => t);
