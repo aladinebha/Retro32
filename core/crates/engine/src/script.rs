@@ -55,11 +55,11 @@ pub const SET_READ_ONLY: i32 = -3;
 pub const SET_BAD_VALUE: i32 = -4;
 pub const SET_BAD_PROP: i32 = -5;
 
-struct Fail(i32, &'static str);
+pub(crate) struct Fail(pub(crate) i32, pub(crate) &'static str);
 
-type Out = Result<(), Fail>;
+pub(crate) type Out = Result<(), Fail>;
 
-fn bad(m: &'static str) -> Fail {
+pub(crate) fn bad(m: &'static str) -> Fail {
     Fail(E_BAD_REQUEST, m)
 }
 
@@ -596,6 +596,7 @@ impl Engine {
                 Ok(())
             }
             "info" => op_info(world, req.entity("id")?, out),
+            "inspect" => crate::inspect::op_inspect(project, world, v, out),
             "hasTag" => {
                 let e = req.entity("id")?;
                 let yes = world

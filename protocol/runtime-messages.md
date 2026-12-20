@@ -66,6 +66,21 @@ Runs fixed steps and optionally builds a packet; answered by `frame`.
 | `seq` | Request number |
 | `what` | `"hash"`, `"worldHash"` or `"status"` |
 
+### `toWorker.inspect`
+
+Asks what the world looks like, between frames, without changing anything. The page that sends it is the host
+(the runner of the command layer, a test); scripts cannot send it. The answer is an `answer` whose `value` is a
+JSON object of at most 60,000 characters: the entities that the core lists
+(`core/crates/engine/src/inspect.rs`), the state hashes, the size of the core's memory, and, if asked for and
+if they fit, the game status, the game variables and the recent trigger and animation events (what does not fit is
+named in `omitted`). A question that cannot be answered is answered with an `error` that does not stop the game.
+
+| Field | Meaning |
+|---|---|
+| `type` | `"inspect"` |
+| `seq` | Request number |
+| `query` | Object with only these optional members: `entities` (`false` leaves the entities out), `ids` (at most 64 entity ids), `name`, `tag`, `has` (a component name), `fields` (component names to write; `[]` writes none), `after` (continue after this entity id), `limit` (1 to 500), `vars`, `status`, `events` (`since` tick and `limit` 1 to 200) |
+
 ### `toWorker.reload`
 
 Loads new compiled scripts into the running game between steps (hot reload).
@@ -106,7 +121,7 @@ Loads new compiled scripts into the running game between steps (hot reload).
 | `stepMs` | Time the steps took, in the Worker |
 | `packetMs` | Time the packet took |
 | `packet` | Optional frame packet bytes, an `ArrayBuffer` of at most 8 MiB, transferred |
-| `logs` | Up to 100 lines: `level` (`info`, `warn`, `error`) and `text` |
+| `logs` | Up to 100 lines: `level` (`info`, `warn`, `error`), `text` and the `tick` of the step in which the line was written |
 | `droppedLogs` | Lines that were left out because of the log limits |
 
 ### `fromWorker.answer`
@@ -115,7 +130,7 @@ Loads new compiled scripts into the running game between steps (hot reload).
 |---|---|
 | `type` | `"answer"` |
 | `seq` | The request this answers |
-| `value` | Text, at most 64 KiB |
+| `value` | Text, at most 64 KiB (the answer to a `query` or an `inspect`) |
 
 ### `fromWorker.reloaded`
 

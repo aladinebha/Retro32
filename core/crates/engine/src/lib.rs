@@ -20,6 +20,7 @@ pub mod ecs;
 pub mod engine;
 pub mod hash;
 pub mod input;
+pub mod inspect;
 pub mod json;
 pub mod math;
 pub mod packet;

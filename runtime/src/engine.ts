@@ -224,6 +224,11 @@ export class GameCore {
     return this.x.r32_game_tick();
   }
 
+  /** Size of the core's WebAssembly memory now (bytes); it grows in 64 KiB pages and never shrinks. */
+  get memoryBytes(): number {
+    return this.x.memory.buffer.byteLength;
+  }
+
   get stepHz(): number {
     return this.x.r32_game_step_hz();
   }

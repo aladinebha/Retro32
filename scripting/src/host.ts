@@ -19,6 +19,7 @@ import type { StepInput } from '@retro32/runtime';
 import { MATH_OPS, SET_ERRORS } from '@retro32/runtime/engine';
 import type * as R32 from 'retro32';
 import { type Diagnostic, ScriptApiError, ScriptFailure, ScriptLimitError } from './errors.ts';
+import type { EventRecord } from './inspect.ts';
 import { LIMITS, type Limits } from './limits.ts';
 import { parseStack, type SourceMap } from './sourcemap.ts';
 
@@ -33,6 +34,9 @@ export interface CoreBridge {
   scriptSet(entity: number, prop: number, value: number): number;
   scriptMath(op: number, a?: number, b?: number): number;
 }
+
+/** Events kept for inspection. */
+const MAX_EVENT_LOG = 1000;
 
 export type LogLevel = 'info' | 'warn' | 'error';
 
@@ -197,6 +201,10 @@ export class ScriptHost {
   private inStep = false;
   /** Callbacks and API calls of the current step, for diagnostics. */
   private stats = { slow: 0 };
+  /** The last events the core reported, oldest first (for inspection; scripts cannot read it). */
+  private eventLog: EventRecord[] = [];
+  /** The highest tick of an event that was dropped from `eventLog`, or -1. */
+  private eventsLostThrough = -1;
 
   constructor(core: CoreBridge, opts: HostOptions) {
     this.core = core;
@@ -754,8 +762,24 @@ export class ScriptHost {
     }
   }
 
+  /** Keeps what the core reported, bounded, so that tests and agents can ask what happened in the last steps. */
+  private record(kind: EventRecord['kind'], a: number, b: number | string | undefined): void {
+    this.eventLog.push(b === undefined ? { tick: this.core.tick, kind, a } : { tick: this.core.tick, kind, a, b });
+    if (this.eventLog.length > MAX_EVENT_LOG + 200) {
+      const dropped = this.eventLog.splice(0, this.eventLog.length - MAX_EVENT_LOG);
+      this.eventsLostThrough = Math.max(this.eventsLostThrough, dropped[dropped.length - 1]?.tick ?? -1);
+    }
+  }
+
+  /** Events at or after tick `since`, oldest first, at most `limit`. `lost` means older events than the log keeps may have been missed. */
+  eventsSince(since: number, limit: number): { events: EventRecord[]; more: boolean; lost: boolean } {
+    const matching = this.eventLog.filter((e) => e.tick >= since);
+    return { events: matching.slice(0, limit), more: matching.length > limit, lost: this.eventsLostThrough >= since };
+  }
+
   private deliver(ev: [string, number, (number | string)?]): void {
     const [kind, a, b] = ev;
+    this.record(kind as EventRecord['kind'], a, b);
     switch (kind) {
       case 'enter':
       case 'exit': {

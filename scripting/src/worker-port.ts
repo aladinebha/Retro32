@@ -12,6 +12,7 @@
  */
 import type { PortFrame, SimulationPort, StepInput } from '@retro32/runtime';
 import type { Diagnostic } from './errors.ts';
+import type { InspectQuery } from './inspect.ts';
 import { LIMITS } from './limits.ts';
 import { type FromWorker, fromWorker, type LogEntry, RateLimit, type ScriptBundle, type ToWorker, tryParse } from './messages.ts';
 
@@ -61,7 +62,7 @@ export class WorkerFailure extends Error {
 }
 
 interface Pending {
-  type: 'frame' | 'query' | 'reload' | 'init';
+  type: 'frame' | 'query' | 'inspect' | 'reload' | 'init';
   resolve(m: FromWorker): void;
   reject(e: WorkerFailure): void;
   timer: ReturnType<typeof setTimeout>;
@@ -182,6 +183,20 @@ export class WorkerPort implements SimulationPort {
     return m.value;
   }
 
+  /**
+   * Asks the running game what its world looks like (see `inspect.ts`). Reads only. A refused or failed question
+   * is an error of the question: it does not stop the game.
+   */
+  async inspect(query: InspectQuery): Promise<string> {
+    const seq = this.next();
+    const m = await this.request(seq, 'inspect', this.opts.watchdogMs ?? LIMITS.watchdogMs, () => {
+      const msg: ToWorker = { type: 'inspect', seq, query };
+      this.worker.postMessage(msg);
+    });
+    if (m.type !== 'answer') throw new WorkerFailure({ kind: 'worker', message: `the Worker answered an inspect request with "${m.type}"` });
+    return m.value;
+  }
+
   /** Swaps in new compiled scripts (see `Simulation.reload`). On success a failed game may run again. */
   async reload(scripts: ScriptBundle[]): Promise<number> {
     const seq = this.next();
@@ -218,7 +233,10 @@ export class WorkerPort implements SimulationPort {
         return;
       case 'error': {
         // A reload that could not load the new scripts changes nothing: the game keeps running with the old ones.
-        const harmless = m.diagnostic.kind === 'load' && this.pending.get(m.seq)?.type === 'reload';
+        // A question about the world that the core refused (an `api` error) changes nothing about the game; any other
+        // failure while answering, a trap in the core for one, means the game cannot be trusted any more.
+        const asked = this.pending.get(m.seq)?.type;
+        const harmless = (m.diagnostic.kind === 'load' && asked === 'reload') || (m.diagnostic.kind === 'api' && asked === 'inspect');
         if (!harmless) this.failure = m.diagnostic;
         const waiting = m.seq === 0 && !this.pending.has(0) ? [...this.pending.keys()] : [m.seq];
         let delivered = false;
@@ -254,10 +272,13 @@ export class WorkerPort implements SimulationPort {
   private settle(seq: number, m: FromWorker): boolean {
     const p = this.pending.get(seq);
     if (!p) return false;
-    const expected = { frame: 'frame', query: 'answer', reload: 'reloaded', init: 'ready' }[p.type];
+    const expected = { frame: 'frame', query: 'answer', inspect: 'answer', reload: 'reloaded', init: 'ready' }[p.type];
     if (m.type !== 'error' && m.type !== expected) {
       // Ending the Worker rejects this request too, because it is still pending.
-      this.terminate({ kind: 'worker', message: `the script Worker answered a ${p.type} request with "${m.type}" and was ended` });
+      this.terminate({
+        kind: 'worker',
+        message: `the script Worker answered ${p.type === 'inspect' || p.type === 'init' ? 'an' : 'a'} ${p.type} request with "${m.type}" and was ended`,
+      });
       return true;
     }
     this.pending.delete(seq);

@@ -211,6 +211,46 @@ test('a reload that cannot load the new scripts leaves a running game running; o
   port.dispose();
 });
 
+test('an inspect request is answered with the text the Worker produced, and sends the query as given', async () => {
+  const { worker, port } = await open();
+  const query = { limit: 5, fields: ['Transform2D' as const], events: { since: 3 } };
+  const p = port.inspect(query);
+  const m = worker.last();
+  assert.equal(m.type, 'inspect');
+  assert.deepEqual(m.type === 'inspect' ? m.query : undefined, query);
+  worker.say({ type: 'answer', seq: (m as { seq: number }).seq, value: '{"tick":3}' });
+  assert.equal(await p, '{"tick":3}');
+  assert.equal(port.failure, undefined);
+  port.dispose();
+});
+
+test('a question the core refused does not stop the game; any other failure while answering does', async () => {
+  const { worker, port } = await open();
+  const failureOf = () => port.failure;
+  const p = port.inspect({ limit: 5 });
+  worker.say({ type: 'error', seq: (worker.last() as { seq: number }).seq, diagnostic: { kind: 'api', message: 'inspect: unknown component' } });
+  await assert.rejects(p, /unknown component/);
+  assert.equal(failureOf(), undefined, 'the game was not touched');
+  assert.equal(worker.terminated, 0);
+  const q = port.advance([idle], 0);
+  worker.say(frameAnswer((worker.last() as { seq: number }).seq));
+  await q;
+
+  const r = port.inspect({});
+  worker.say({ type: 'error', seq: (worker.last() as { seq: number }).seq, diagnostic: { kind: 'worker', message: 'RuntimeError: unreachable' } });
+  await assert.rejects(r, /unreachable/);
+  assert.equal(failureOf()?.message, 'RuntimeError: unreachable', 'a trap in the core while answering stops the game');
+  port.dispose();
+});
+
+test('an inspect request answered with something other than an answer ends the Worker', async () => {
+  const { worker, port } = await open();
+  const p = port.inspect({});
+  worker.say(frameAnswer((worker.last() as { seq: number }).seq));
+  await assert.rejects(p, /answered an inspect request with "frame"/);
+  assert.equal(worker.terminated, 1);
+});
+
 test('an error nobody was waiting for is reported to the page', async () => {
   const { worker, failures } = await open();
   worker.say({ type: 'error', seq: 0, diagnostic: { kind: 'script', message: 'late' } });

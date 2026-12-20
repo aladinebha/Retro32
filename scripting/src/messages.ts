@@ -16,6 +16,7 @@
  * code serves the tests that throw random garbage at them.
  */
 import type { Diagnostic } from './errors.ts';
+import { COMPONENT_NAMES } from './inspect.ts';
 import { LIMITS } from './limits.ts';
 
 export class ProtocolError extends Error {
@@ -140,6 +141,8 @@ export const diagnostic: Check<Diagnostic> = shape({
 export const logEntry = shape({
   level: literal('info', 'warn', 'error'),
   text: text(LIMITS.logLineChars + 8),
+  /** The step (`time.tick`) in which the line was written. */
+  tick: optional(int(0, 0xffff_ffff)),
 });
 export type LogEntry = ReturnType<typeof logEntry>;
 
@@ -151,6 +154,23 @@ export const scriptBundle = shape({
   map: optional(text(2 * 1024 * 1024)),
 });
 export type ScriptBundle = ReturnType<typeof scriptBundle>;
+
+const componentName = literal(...COMPONENT_NAMES);
+
+/** What a host may ask of a running game (see `inspect.ts`). */
+export const inspectQuery = shape({
+  entities: optional(bool),
+  ids: optional(list(int(1, 0xffff_ffff), 64)),
+  name: optional(text(128)),
+  tag: optional(text(128)),
+  has: optional(componentName),
+  fields: optional(list(componentName, COMPONENT_NAMES.length)),
+  after: optional(int(0, 0xffff_ffff)),
+  limit: optional(int(1, 500)),
+  vars: optional(bool),
+  status: optional(bool),
+  events: optional(shape({ since: int(0, 0xffff_ffff), limit: optional(int(1, 200)) })),
+});
 
 // -- Page -> Worker -------------------------------------------------------------------
 
@@ -171,6 +191,7 @@ export const toWorker = union({
     alpha: optional(float(0, 1)),
   }),
   query: shape({ type: literal('query'), seq: int(1, 0x7fff_ffff), what: literal('hash', 'worldHash', 'status') }),
+  inspect: shape({ type: literal('inspect'), seq: int(1, 0x7fff_ffff), query: inspectQuery }),
   reload: shape({ type: literal('reload'), seq: int(1, 0x7fff_ffff), scripts: list(scriptBundle, LIMITS.scripts) }),
   shutdown: shape({ type: literal('shutdown') }),
 });

@@ -7,12 +7,14 @@
  */
 export { type Diagnostic, type DiagnosticKind, ScriptApiError, ScriptFailure, ScriptLimitError } from './errors.ts';
 export { type BehaviorClass, type CoreBridge, type HostOptions, type LogLevel, ScriptHost } from './host.ts';
+export { COMPONENT_NAMES, type ComponentName, type EventRecord, INSPECT_REPLY_CHARS, type InspectQuery } from './inspect.ts';
 export { LIMITS, type Limits } from './limits.ts';
 export {
   type FromRuntime,
   type FromWorker,
   fromRuntime,
   fromWorker,
+  inspectQuery,
   type LogEntry,
   ProtocolError,
   RateLimit,

@@ -7,6 +7,7 @@
 import { GameCore, type StepInput } from '@retro32/runtime';
 import { type Diagnostic, ScriptApiError, ScriptFailure } from './errors.ts';
 import { type BehaviorClass, ScriptHost } from './host.ts';
+import { INSPECT_REPLY_CHARS, type InspectQuery } from './inspect.ts';
 import { LIMITS, type Limits } from './limits.ts';
 import type { LogEntry, ScriptBundle } from './messages.ts';
 import { SourceMap } from './sourcemap.ts';
@@ -89,7 +90,7 @@ export class Simulation {
       this.droppedLogs++;
       return;
     }
-    this.logs.push({ level, text });
+    this.logs.push({ level, text, tick: this.core.tick });
   }
 
   /** Imports every script module and checks that its default export is a class. */
@@ -185,6 +186,55 @@ export class Simulation {
 
   hash(): string {
     return this.core.hash();
+  }
+
+  /**
+   * Answers an inspection (see `inspect.ts`) as JSON text of at most `INSPECT_REPLY_CHARS` characters: the entities the
+   * core lists, then the game variables, the status and the recent events if they were asked for and still fit (what
+   * does not is named in `omitted`). Reads only; the state hash is the same before and after.
+   */
+  inspect(q: InspectQuery): string {
+    const parts: string[] = [`"hash":"${this.core.hash()}"`, `"worldHash":"${this.core.worldHash()}"`, `"memoryBytes":${this.core.memoryBytes}`];
+    let head = `{"tick":${this.core.tick}`;
+    if (q.entities !== false) {
+      const request: Record<string, unknown> = { op: 'inspect' };
+      for (const key of ['ids', 'name', 'tag', 'has', 'fields', 'after', 'limit'] as const) if (q[key] !== undefined) request[key] = q[key];
+      const reply = this.core.scriptCall(JSON.stringify(request));
+      if (reply.startsWith('{"e":')) {
+        const e = JSON.parse(reply) as { m?: string };
+        throw new ScriptApiError(`inspect: ${e.m ?? 'the core refused the request'}`);
+      }
+      // The reply is one JSON object that starts with the tick; its other members become ours.
+      head = reply.slice(0, -1);
+    }
+    const optional: [string, () => string][] = [];
+    if (q.status) optional.push(['status', () => `"status":${this.status()}`]);
+    if (q.vars) optional.push(['vars', () => `"vars":${this.vars()}`]);
+    if (q.events) {
+      const { since, limit } = q.events;
+      optional.push([
+        'events',
+        () => {
+          const r = this.host.eventsSince(since, limit ?? 100);
+          return `"events":${JSON.stringify(r.events)}${r.more ? ',"eventsMore":true' : ''}${r.lost ? ',"eventsLost":true' : ''}`;
+        },
+      ]);
+    }
+    const omitted: string[] = [];
+    let text = `${head},${parts.join(',')}`;
+    for (const [name, make] of optional) {
+      const piece = make();
+      if (text.length + piece.length + 100 > INSPECT_REPLY_CHARS) omitted.push(name);
+      else text += `,${piece}`;
+    }
+    if (omitted.length > 0) text += `,"omitted":${JSON.stringify(omitted)}`;
+    return `${text}}`;
+  }
+
+  private vars(): string {
+    const r = this.core.scriptCall('{"op":"vars"}');
+    const v = JSON.parse(r) as { vars?: unknown };
+    return JSON.stringify(v.vars ?? {});
   }
 
   worldHash(): string {

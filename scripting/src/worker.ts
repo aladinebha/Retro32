@@ -146,6 +146,15 @@ async function handle(data: unknown): Promise<void> {
       }
       return;
     }
+    case 'inspect': {
+      if (!sim) return fail(m.seq, new ScriptFailure({ kind: 'worker', message: 'inspect before the game was loaded' }));
+      try {
+        send({ type: 'answer', seq: m.seq, value: sim.inspect(m.query) });
+      } catch (e) {
+        fail(m.seq, e);
+      }
+      return;
+    }
     case 'reload': {
       if (!sim) return fail(m.seq, new ScriptFailure({ kind: 'worker', message: 'reload before the game was loaded' }));
       try {
