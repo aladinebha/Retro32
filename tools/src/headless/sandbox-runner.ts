@@ -43,6 +43,7 @@ import {
   type RunSession,
   type Screenshot,
   type StepOutcome,
+  tooLargeToRun,
 } from '@retro32/commands/runner';
 import { type InspectQuery, LIMITS } from '@retro32/scripting';
 import { bool, diagnostic, float, int, list, logEntry, optional, shape, text, tryParse } from '@retro32/scripting/messages';
@@ -232,6 +233,8 @@ export class SandboxRunner implements Runner {
 
   /** `opts.runId` picks the path the game's files are served under (tests that need a known path); otherwise it is random. */
   async open(files: RunFiles, opts: { runId?: string } = {}): Promise<RunSession> {
+    const tooLarge = tooLargeToRun(files);
+    if (tooLarge) throw new RunnerError('RUNNER_FAILED', tooLarge);
     const browser = await this.ensureBrowser();
     const id = this.server.add(files, opts.runId);
     let context: BrowserContext | undefined;

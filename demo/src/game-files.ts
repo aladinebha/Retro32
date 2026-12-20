@@ -9,8 +9,11 @@ import type { ScriptBundle } from '@retro32/scripting/messages';
 export const GAME_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 export const ASSET_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 
-/** Largest text file the page reads from its own origin (project files, scripts, source maps). */
-export const MAX_FILE_BYTES = 4 * 1024 * 1024;
+/**
+ * Largest text file the page reads from its own origin (project files, scripts, source maps). The command layer refuses a larger game
+ * before it starts (`MAX_RUN_FILE_BYTES` in commands/src/runner.ts); a test keeps the two numbers equal.
+ */
+export const MAX_FILE_BYTES = 16 * 1024 * 1024;
 
 export async function fetchBytes(path: string): Promise<ArrayBuffer> {
   const res = await fetch(path, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' });

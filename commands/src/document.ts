@@ -59,16 +59,20 @@ const TEST_FILE = /^tests\/[a-z0-9][a-z0-9_-]{0,63}\.test\.json$/;
 
 export type FileKind = 'script' | 'replay' | 'test';
 
+/** Names Windows treats as devices, with or without an extension (`con.ts` is the console): a project that holds one cannot be saved there. */
+const WINDOWS_DEVICE = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/;
+
 /** Which kind of project file a path names, or `undefined` if it is not a path a project may hold. */
 export function fileKind(path: string): FileKind | undefined {
-  if (SCRIPT_FILE.test(path)) return 'script';
-  if (REPLAY_FILE.test(path)) return 'replay';
-  if (TEST_FILE.test(path)) return 'test';
-  return undefined;
+  const kind = SCRIPT_FILE.test(path) ? 'script' : REPLAY_FILE.test(path) ? 'replay' : TEST_FILE.test(path) ? 'test' : undefined;
+  if (kind === undefined) return undefined;
+  for (const part of path.split('/')) if (WINDOWS_DEVICE.test(part.split('.')[0] ?? '')) return undefined;
+  return kind;
 }
 
 /** What a project file path may look like, for messages. */
-export const FILE_PATH_HELP = 'scripts/<name>.ts, replays/<name>.json or tests/<name>.test.json (lower-case letters, digits, "-" and "_")';
+export const FILE_PATH_HELP =
+  'scripts/<name>.ts, replays/<name>.json or tests/<name>.test.json (lower-case letters, digits, "-" and "_"; not con, prn, aux, nul, com0-com9 or lpt0-lpt9, which Windows treats as devices)';
 
 export interface Rules {
   /** Problems with the project JSON (schema and semantic rules) as sentences; empty when it is valid. */

@@ -1,14 +1,17 @@
 /** The `retro32` command: see `headless/cli.ts`. */
 
 import { openTerminal } from './headless/approvals.ts';
+import { closeAll } from './headless/cleanup.ts';
 import { main } from './headless/cli.ts';
 
-// Ctrl-C and `kill` ask the commands that run until stopped (relay, host) to finish; whatever still runs after three seconds is ended.
+// Ctrl-C and `kill` ask the commands that run until stopped (relay, host) to finish. Whatever is still open a moment later (a game
+// that `serve` or `test` runs in Chrome, and Chrome's throwaway profile folder) is closed, and then the process ends. A second Ctrl-C
+// ends it at once, as usual.
 const stop = new AbortController();
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => {
     stop.abort();
-    setTimeout(() => process.exit(130), 3000).unref();
+    setTimeout(() => void closeAll(3500).finally(() => process.exit(130)), 1000).unref();
   });
 }
 

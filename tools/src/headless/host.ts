@@ -29,6 +29,7 @@ import { type RunFiles, type Runner, RunnerError, type RunSession } from '@retro
 import { BUILTIN_SOURCES } from '@retro32/runtime';
 import { validateProject } from '../project-validate.ts';
 import { compileScripts } from '../script-compiler.ts';
+import { closeOnExit } from './cleanup.ts';
 import { DiskStore } from './disk-store.ts';
 import { type SandboxOptions, SandboxRunner } from './sandbox-runner.ts';
 import { TrustedRunner } from './trusted-runner.ts';
@@ -166,5 +167,16 @@ export function createHost(options: HostOptions = {}): Host {
     ...(options.onInternalError ? { onInternalError: options.onInternalError } : {}),
     ...(options.validateResults ? { validateResults: true } : {}),
   });
-  return { doc, confirmations, dispatcher, services, runtime, close: () => runtime.close() };
+  const forget = closeOnExit(() => runtime.close());
+  return {
+    doc,
+    confirmations,
+    dispatcher,
+    services,
+    runtime,
+    close: async () => {
+      forget();
+      await runtime.close();
+    },
+  };
 }

@@ -262,6 +262,25 @@ test('files: kinds, limits and the rule that a script asset needs its file', () 
   for (const bad of ['scripts/../x.ts', 'scripts/a.js', '/scripts/a.ts', 'scripts/A.ts', 'x/scripts/a.ts', 'replays/a b.json', 'tests/a.json']) {
     assert.equal(fileKind(bad), undefined, bad);
   }
+  // names Windows treats as devices cannot be written there, so a project must not hold them (in the name or in a folder name)
+  for (const device of [
+    'scripts/con.ts',
+    'scripts/aux.ts',
+    'scripts/nul.ts',
+    'scripts/prn.ts',
+    'scripts/com1.ts',
+    'scripts/lpt9.ts',
+    'scripts/com0.ts',
+    'scripts/con/a.ts',
+    'scripts/a/nul.ts',
+    'replays/con.json',
+    'tests/aux.test.json',
+  ]) {
+    assert.equal(fileKind(device), undefined, device);
+  }
+  for (const fine of ['scripts/console.ts', 'scripts/com10.ts', 'scripts/lpt.ts', 'scripts/aux-2.ts', 'scripts/nul_x.ts', 'tests/concat.test.json']) {
+    assert.notEqual(fileKind(fine), undefined, fine);
+  }
   const doc = make();
   assert.equal(
     codeOf(() => edit(doc, (tx) => tx.insert('/assets/-', { id: 'p', kind: 'script', source: 'scripts/player.ts' }))),

@@ -17,6 +17,30 @@
 import type { Diagnostic, InspectQuery } from '@retro32/scripting';
 import type { LogEntry } from '@retro32/scripting/messages';
 
+/**
+ * The largest file (project file, compiled script, source map) the runner page reads, in bytes. The page has the same number
+ * (`MAX_FILE_BYTES` in demo/src/game-files.ts); a test keeps them equal. A project that is over it is refused with this
+ * sentence before Chrome starts, instead of failing inside the page.
+ */
+export const MAX_RUN_FILE_BYTES = 16 * 1024 * 1024;
+
+/** Why a game's files are too large to run, or `undefined` if they are not. */
+export function tooLargeToRun(files: RunFiles): string | undefined {
+  const big = (what: string, text: string): string | undefined => {
+    const bytes = new TextEncoder().encode(text).length;
+    return bytes > MAX_RUN_FILE_BYTES
+      ? `${what} is ${(bytes / 1048576).toFixed(1)} MB, more than the ${MAX_RUN_FILE_BYTES / 1048576} MB a file of a running game may be; make it smaller (fewer or simpler entities, scripts or assets) and run it again`
+      : undefined;
+  };
+  const project = big('the project', files.project);
+  if (project) return project;
+  for (const s of files.scripts) {
+    const found = big(`the script "${s.id}"`, s.code) ?? big(`the source map of the script "${s.id}"`, s.map);
+    if (found) return found;
+  }
+  return undefined;
+}
+
 /** A project as the runner needs it: the project file's text and the compiled scripts. */
 export interface RunFiles {
   project: string;

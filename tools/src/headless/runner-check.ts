@@ -4,7 +4,7 @@
  *
  *   pnpm runner:check
  *
- * Six groups, each row printed as `| area | case | result | evidence |` and
+ * Seven groups, each row printed as `| area | case | result | evidence |` and
  * written to dist/runner-report.md. The exit code is 1 if any row fails.
  *
  *   equivalence  every recorded replay of both sample games through the sandbox
@@ -19,12 +19,17 @@
  *                that is not under any Content Security Policy
  *   server       the runner's own server: host check, methods, paths, headers
  *   lifecycle    how Chrome was started, and that nothing is left after close
+ *   signals      `retro32 serve` with a game running in Chrome is ended with SIGTERM and with SIGINT: Chrome and its
+ *                throwaway profile folder are gone afterwards, and the exit code says it was interrupted
  *
  * Env: CHROME_PATH as for the other browser tools.
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { type ChildProcess, spawn } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type InputSegment, type RunFiles, type RunnerError, type RunSession, toSegments } from '@retro32/commands/runner';
 import { buttonActions, expandInputs, parseProject, type ReplayFile } from '@retro32/runtime';
@@ -684,6 +689,104 @@ async function lifecycle(runner: SandboxRunner): Promise<void> {
   check(area, "after close the runner's server is not listening any more", !refused.ok, `port ${port}: ${refused.ok ? 'still answers' : 'connection refused'}`);
 }
 
+// -- Signals --------------------------------------------------------------------------------------------------
+
+/** The processes whose command line names `needle` (Linux: read from /proc). */
+function processesWith(needle: string): number[] {
+  const found: number[] = [];
+  for (const name of readdirSync('/proc')) {
+    if (!/^\d+$/.test(name)) continue;
+    try {
+      if (readFileSync(`/proc/${name}/cmdline`, 'utf8').includes(needle)) found.push(Number(name));
+    } catch {
+      // the process ended while it was being read
+    }
+  }
+  return found;
+}
+
+/** Starts `retro32 serve` on a copy of a sample game with its own temporary folder, and runs the game in Chrome. */
+async function serveWithGame(
+  work: string,
+  temp: string,
+): Promise<{ child: ChildProcess; exited: Promise<{ code: number | null; signal: string | null; ms: number }> }> {
+  const folder = join(work, 'game');
+  cpSync(`${root}examples/coin-run`, folder, { recursive: true });
+  const child = spawn(process.execPath, [`${root}tools/src/retro32.ts`, 'serve', folder], {
+    env: { ...process.env, TMPDIR: temp },
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  let out = '';
+  child.stdout?.on('data', (d: Buffer) => {
+    out += d.toString();
+  });
+  child.stderr?.resume();
+  let asked = 0;
+  const ask = async (method: string): Promise<string> => {
+    const id = ++asked;
+    child.stdin?.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params: {} })}\n`);
+    for (let i = 0; i < 600; i++) {
+      const line = out.split('\n').find((l) => l.startsWith(`{"jsonrpc":"2.0","id":${id},`));
+      if (line) return line;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    throw new Error(`no answer to ${method}: ${out.slice(0, 300)}`);
+  };
+  const opened = await ask('project.open');
+  const ran = await ask('runtime.run');
+  if (!opened.includes('"result"') || !ran.includes('"result"')) throw new Error(`the game did not start: ${ran.slice(0, 300)}`);
+  const started = performance.now();
+  const exited = new Promise<{ code: number | null; signal: string | null; ms: number }>((resolve) => {
+    child.on('exit', (code, signal) => resolve({ code, signal, ms: performance.now() - started }));
+  });
+  return { child, exited };
+}
+
+async function signals(): Promise<void> {
+  const area = 'signals';
+  if (process.platform !== 'linux') {
+    notVerified(area, 'ending `retro32 serve` with a game running leaves no Chrome behind', 'the check reads /proc and is written for Linux');
+    return;
+  }
+  for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+    const work = mkdtempSync(join(tmpdir(), 'retro32-signal-'));
+    const temp = join(work, 'tmp');
+    mkdirSync(temp);
+    let child: ChildProcess | undefined;
+    try {
+      const run = await serveWithGame(work, temp);
+      child = run.child;
+      const before = processesWith(temp);
+      const profiles = readdirSync(temp).filter((n) => n.startsWith('puppeteer_dev_chrome_profile-'));
+      check(
+        area,
+        `${signal}: with a game running, Chrome runs from a throwaway profile folder inside the temporary folder of the process`,
+        before.length > 0 && profiles.length === 1,
+        `${before.length} processes name ${profiles[0] ?? 'no profile folder'}`,
+      );
+      child.kill(signal);
+      const timeout = new Promise<'timeout'>((resolve) => setTimeout(() => resolve('timeout'), 15_000).unref());
+      const result = await Promise.race([run.exited, timeout]);
+      if (result === 'timeout') {
+        check(area, `${signal}: the process ends`, false, 'still running after 15 s');
+        continue;
+      }
+      await new Promise((r) => setTimeout(r, 500));
+      const after = processesWith(temp);
+      const left = readdirSync(temp);
+      check(
+        area,
+        `${signal}: the process ends with exit code 130, Chrome is gone and its profile folder is removed`,
+        result.code === 130 && after.length === 0 && left.length === 0,
+        `exit ${result.code ?? result.signal} after ${ms(result.ms)}; ${after.length} processes left; ${left.length === 0 ? 'temporary folder empty' : `left: ${left.join(', ')}`}`,
+      );
+    } finally {
+      if (child && child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+      rmSync(work, { recursive: true, force: true });
+    }
+  }
+}
+
 // -- Main ----------------------------------------------------------------------------------------------------
 
 async function main(): Promise<number> {
@@ -699,6 +802,7 @@ async function main(): Promise<number> {
     await network(sandbox, canary);
     await server(sandbox);
     await lifecycle(sandbox);
+    await signals();
   } finally {
     await sandbox.close().catch(() => undefined);
     await canary.close();
