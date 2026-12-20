@@ -26,13 +26,13 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { fileURLToPath } from 'node:url';
+import { type InputSegment, type RunFiles, type RunnerError, type RunSession, toSegments } from '@retro32/commands/runner';
 import { buttonActions, expandInputs, parseProject, type ReplayFile } from '@retro32/runtime';
 import { hostileGames, TRAVERSAL_IMPORTS } from '../adversarial-games.ts';
 import { compileScripts } from '../script-compiler.ts';
 import { compileProject } from '../script-runner.ts';
 import { miniProject, scripted } from '../script-test-kit.ts';
 import { createCanary, runtimePageCsp, workerCsp } from '../site.ts';
-import { type InputSegment, type RunFiles, type RunnerError, type RunSession, toSegments } from './runner.ts';
 import { chromeArgs, SandboxRunner } from './sandbox-runner.ts';
 import { TrustedRunner } from './trusted-runner.ts';
 

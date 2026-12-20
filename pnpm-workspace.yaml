@@ -3,5 +3,6 @@ packages:
   - renderer
   - runtime
   - scripting
+  - commands
   - demo
   - tools

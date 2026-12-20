@@ -9,10 +9,7 @@
  * One game at a time: the scripts reach the script API through a global that
  * belongs to the game being run.
  */
-import type { InspectQuery } from '@retro32/scripting';
-import { ScriptFailure } from '@retro32/scripting';
-import type { LogEntry } from '@retro32/scripting/messages';
-import { type ScriptedGame, startScriptedGame } from '../script-runner.ts';
+
 import {
   DEFAULT_CALL_MS,
   type Failure,
@@ -25,7 +22,11 @@ import {
   type RunSession,
   type Screenshot,
   type StepOutcome,
-} from './runner.ts';
+} from '@retro32/commands/runner';
+import type { InspectQuery } from '@retro32/scripting';
+import { ScriptFailure } from '@retro32/scripting';
+import type { LogEntry } from '@retro32/scripting/messages';
+import { type ScriptedGame, startScriptedGame } from '../script-runner.ts';
 
 /** Steps per request, as in the sandbox (and as the frame message allows). */
 const CHUNK = 16;

@@ -26,10 +26,6 @@
  */
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { type InspectQuery, LIMITS } from '@retro32/scripting';
-import { bool, diagnostic, float, int, list, logEntry, optional, shape, text, tryParse } from '@retro32/scripting/messages';
-import puppeteer, { type Browser, type BrowserContext, type Page } from 'puppeteer-core';
-import { chromePath, SOFTWARE_GPU_ARGS } from '../chrome.ts';
 import {
   DEFAULT_CALL_MS,
   type Failure,
@@ -42,7 +38,11 @@ import {
   type RunSession,
   type Screenshot,
   type StepOutcome,
-} from './runner.ts';
+} from '@retro32/commands/runner';
+import { type InspectQuery, LIMITS } from '@retro32/scripting';
+import { bool, diagnostic, float, int, list, logEntry, optional, shape, text, tryParse } from '@retro32/scripting/messages';
+import puppeteer, { type Browser, type BrowserContext, type Page } from 'puppeteer-core';
+import { chromePath, SOFTWARE_GPU_ARGS } from '../chrome.ts';
 import { type RunnerServer, startRunnerServer } from './runner-server.ts';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));

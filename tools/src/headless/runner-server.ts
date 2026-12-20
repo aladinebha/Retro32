@@ -13,9 +13,9 @@
 import { randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import type { RunFiles } from '@retro32/commands/runner';
 import { permissionsPolicy, runtimePageCsp, workerCsp } from '../site.ts';
 import { cleanPath, staticHandler } from '../static-server.ts';
-import type { RunFiles } from './runner.ts';
 
 export interface RunnerServer {
   /** `http://127.0.0.1:<port>` */
