@@ -17,8 +17,41 @@ const TYPES: Record<string, string> = {
   '.png': 'image/png',
 };
 
-/** Extra response headers for one URL path. */
+/** Extra response headers for one URL path. The path it gets is always clean (see `cleanPath`). */
 export type HeaderPolicy = (pathname: string) => Record<string, string>;
+
+/**
+ * The path of a request target, decoded, or `undefined` when the target is not
+ * one a browser would send for a file below the root.
+ *
+ * Browsers resolve `.` and `..` themselves and never send an encoded slash for
+ * a path separator, so a target with any of these was made by hand. Two names
+ * for one file are how a header policy chosen by the path gets bypassed (the
+ * script policy applies to `/game/...`, and `/game/..%2fworker.js` is the
+ * Worker file under another name), so they are refused instead of normalised:
+ *
+ * - an encoded slash or backslash (`%2f`, `%5c`), or a literal backslash;
+ * - a NUL, or a malformed percent escape;
+ * - a `.` or `..` segment, an empty segment (`//`), or a target that is not a path.
+ */
+export function cleanPath(target: string): string | undefined {
+  if (!target.startsWith('/') || target.startsWith('//')) return undefined;
+  const raw = target.split(/[?#]/, 1)[0] ?? '';
+  if (/%2f|%5c|\\/i.test(raw)) return undefined;
+  let path: string;
+  try {
+    path = decodeURIComponent(raw);
+  } catch {
+    return undefined;
+  }
+  if (path.includes('\0') || path.includes('\\')) return undefined;
+  const segments = path.split('/').slice(1);
+  const last = segments.length - 1;
+  for (const [i, s] of segments.entries()) {
+    if (s === '.' || s === '..' || (s === '' && i !== last)) return undefined;
+  }
+  return path;
+}
 
 /** A request handler that serves files below `dir`, and nothing outside it. */
 export function staticHandler(
@@ -33,17 +66,12 @@ export function staticHandler(
       res.writeHead(405, { allow: 'GET, HEAD' }).end();
       return;
     }
-    let path: string;
-    let pathname: string;
-    try {
-      const url = new URL(req.url ?? '/', 'http://localhost');
-      pathname = decodeURIComponent(url.pathname);
-      if (pathname.includes('\0')) throw new Error('NUL in path');
-      path = normalize(join(base, pathname));
-    } catch {
+    const pathname = cleanPath(req.url ?? '/');
+    if (pathname === undefined) {
       res.writeHead(400).end('bad request');
       return;
     }
+    let path = normalize(join(base, pathname));
     // Compare whole path segments, so a sibling such as `dist-other/` is outside `dist/`.
     if (path !== base && !path.startsWith(base + sep)) {
       res.writeHead(403).end();

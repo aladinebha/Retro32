@@ -69,8 +69,10 @@ test('dev server: serves its folder and rejects bad escapes and paths outside it
     assert.equal(await status('/'), 200);
     assert.equal(await status('/missing.js'), 404);
     assert.equal(await status('/%E0%A4%A'), 400);
-    assert.equal(await status('/..%2fsite-private/secret.txt'), 403);
-    assert.equal(await status('/..%2f..%2f..%2fetc/hosts'), 403);
+    // An encoded slash is refused outright (400), not resolved and then checked (it was a way to
+    // reach a file under a second name); the folder check behind it still has the last word.
+    assert.equal(await status('/..%2fsite-private/secret.txt'), 400);
+    assert.equal(await status('/..%2f..%2f..%2fetc/hosts'), 400);
   } finally {
     server.closeAllConnections();
     server.close();

@@ -106,6 +106,16 @@ export function workerCsp(runtimeOrigin: string): string {
   ].join('; ');
 }
 
+/**
+ * Whether a (clean, decoded) path gets the Worker's policy: the Worker file and everything under
+ * `/game/`. Lower-cased, so on a case-insensitive file system `/Worker.js` or `/GAME/x.js` (the same
+ * files) cannot get the page's looser policy instead.
+ */
+export function isWorkerPath(pathname: string): boolean {
+  const p = pathname.toLowerCase();
+  return p === '/worker.js' || p.startsWith('/game/');
+}
+
 /** The policy of the shell page. */
 export function shellCsp(runtimeOrigin: string): string {
   return [
@@ -160,7 +170,7 @@ export async function serveSite(opts: SiteOptions): Promise<Site> {
         ...common,
         'permissions-policy': permissionsPolicy('self'),
         'cross-origin-resource-policy': 'same-origin',
-        'content-security-policy': pathname === '/worker.js' || pathname.startsWith('/game/') ? workerCsp(origins.runtime) : runtimePageCsp(origins.shell),
+        'content-security-policy': isWorkerPath(pathname) ? workerCsp(origins.runtime) : runtimePageCsp(origins.shell),
       }),
       (line) => runtimeRequests.push(line),
     ),
