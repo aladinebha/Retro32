@@ -8,25 +8,17 @@
  * Exit codes: 0 everything passed; 1 something failed (a test, a replay, the
  * project); 2 the command could not run (bad arguments, no project, no browser).
  */
-import { appendFileSync, statSync } from 'node:fs';
+import { appendFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createInterface } from 'node:readline';
-import type { Readable } from 'node:stream';
 import { parseArgs } from 'node:util';
-import { type AuditRecord, CommandError, type JsonObject, makeSession, RPC_CODES, SCOPES, type Scope, type Session } from '@retro32/commands';
+import { type AuditRecord, CommandError, type JsonObject, makeSession, RPC_CODES, type Session } from '@retro32/commands';
 import { type Approver, approveAll, terminalApprover } from './approvals.ts';
+import { type CliIo, folderOf, scopesOf, UsageError } from './cli-util.ts';
 import { createHost, type Host } from './host.ts';
+import { cmdHost, cmdMcp, cmdRelay } from './relay-cli.ts';
 
-export interface CliIo {
-  stdin: Readable;
-  stdout(text: string): void;
-  stderr(text: string): void;
-  cwd: string;
-  /** True if standard input is a person at a keyboard (approvals can be asked there). */
-  stdinIsTerminal: boolean;
-  /** The terminal of the process, for when standard input carries something else. */
-  terminal(): Readable | undefined;
-}
+export type { CliIo } from './cli-util.ts';
 
 const OPTIONS = {
   folder: { type: 'string' },
@@ -38,6 +30,15 @@ const OPTIONS = {
   'max-ms': { type: 'string' },
   json: { type: 'boolean' },
   'allow-empty': { type: 'boolean' },
+  relay: { type: 'string' },
+  code: { type: 'string' },
+  port: { type: 'string' },
+  bind: { type: 'string' },
+  'allow-origin': { type: 'string', multiple: true },
+  minutes: { type: 'string' },
+  name: { type: 'string' },
+  'no-pair': { type: 'boolean' },
+  'allow-insecure': { type: 'boolean' },
   help: { type: 'boolean', short: 'h' },
 } as const;
 
@@ -49,6 +50,12 @@ export const USAGE = `retro32 — build, check and test a retro32 game from a te
   retro32 test [folder]                  run the project's tests and replays; exit 1 if any fails
   retro32 serve [folder]                 JSON-RPC 2.0 over standard input and output, one JSON message per line
 
+  retro32 relay                          run a relay: where hosts and agents meet (--port, --bind, --allow-origin, --audit-log)
+  retro32 host --relay <ws://…> [folder] keep a project folder on a relay; a person pairs agents and approves their requests here
+  retro32 mcp [--relay <ws://…> [--code <code>]]
+  retro32 mcp [folder]                   the MCP server for an AI client: through a relay (pair with the code the host shows,
+                                         or with the relay.pair tool), or straight on a project folder on this machine
+
 options
   --scopes read,edit,run     what the session may do (default: all three)
   --runner sandbox|trusted   where games run: "sandbox" (default) is headless Chrome with the network blocked;
@@ -59,33 +66,17 @@ options
   --max-ms <n>               time budget of test runs in milliseconds (default 600000)
   --json                     machine-readable output
   --allow-empty              test: a project without tests or replays is not an error
+  --relay <address>          host, mcp: the relay, ws://127.0.0.1:7600 for example (ws:// only on this machine; use wss:// elsewhere)
+  --code <code>              mcp: the pairing code the host shows (or set RETRO32_PAIRING_CODE)
+  --minutes <n>              host: how long a session lasts at most (default: the relay's limit, 120)
+  --name <label>             host, mcp: the name shown to the other side
+  --no-pair                  host: do not make a pairing code at start (type "pair" later)
+  --port <n> --bind <addr>   relay: where to listen (default 127.0.0.1:7600)
+  --allow-origin <origin>    relay: a browser origin that may connect (the editor); repeat for more
+  --allow-insecure           host, mcp: allow ws:// to another machine (traffic and codes are then readable on the network)
 
 exit codes: 0 passed, 1 failed, 2 could not run
 `;
-
-class UsageError extends Error {}
-
-function folderOf(io: CliIo, given: string | undefined): string {
-  const dir = resolve(io.cwd, given ?? '.');
-  let ok = false;
-  try {
-    ok = statSync(dir).isDirectory();
-  } catch {
-    // reported below
-  }
-  if (!ok) throw new UsageError(`"${given ?? '.'}" is not a folder`);
-  return dir;
-}
-
-function scopesOf(text: string | undefined): Scope[] {
-  const names = (text ?? 'read,edit,run')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
-  for (const n of names) if (!(SCOPES as readonly string[]).includes(n)) throw new UsageError(`"${n}" is not a scope; the scopes are ${SCOPES.join(', ')}`);
-  if (names.length === 0) throw new UsageError('--scopes needs at least one scope');
-  return names as Scope[];
-}
 
 interface Running {
   host: Host;
@@ -424,6 +415,34 @@ export async function main(argv: readonly string[], io: CliIo): Promise<number> 
         });
       case 'serve':
         return await cmdServe(io, rest[0] ?? values.folder, o);
+      case 'relay':
+        return await cmdRelay(io, {
+          ...(values.port !== undefined ? { port: values.port } : {}),
+          ...(values.bind !== undefined ? { bind: values.bind } : {}),
+          origins: values['allow-origin'] ?? [],
+          ...(o.auditLog ? { auditLog: o.auditLog } : {}),
+        });
+      case 'host':
+        return await cmdHost(io, rest[0] ?? values.folder, {
+          ...(values.relay !== undefined ? { relay: values.relay } : {}),
+          ...(values.scopes !== undefined ? { scopes: values.scopes } : {}),
+          ...(values.minutes !== undefined ? { minutes: values.minutes } : {}),
+          ...(values.name !== undefined ? { name: values.name } : {}),
+          noPair: values['no-pair'] ?? false,
+          yes: o.yes,
+          ...(o.auditLog ? { auditLog: o.auditLog } : {}),
+          allowInsecure: values['allow-insecure'] ?? false,
+        });
+      case 'mcp':
+        return await cmdMcp(io, rest[0] ?? values.folder, {
+          ...(values.relay !== undefined ? { relay: values.relay } : {}),
+          ...(values.code !== undefined ? { code: values.code } : {}),
+          ...(values.scopes !== undefined ? { scopes: values.scopes } : {}),
+          ...(values.name !== undefined ? { name: values.name } : {}),
+          yes: o.yes,
+          ...(o.auditLog ? { auditLog: o.auditLog } : {}),
+          allowInsecure: values['allow-insecure'] ?? false,
+        });
       default:
         throw new UsageError(`unknown command "${command}"\n\n${USAGE}`);
     }

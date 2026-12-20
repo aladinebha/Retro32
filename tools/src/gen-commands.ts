@@ -15,4 +15,4 @@ for (const [rel, text] of files) {
 // A command that no longer exists must not leave its description behind.
 const dir = `${root}protocol/commands`;
 for (const name of readdirSync(dir)) if (name.endsWith('.json') && !files.has(`protocol/commands/${name}`)) rmSync(`${dir}/${name}`);
-console.log(`wrote ${files.size} files (${files.size - 2} commands)`);
+console.log(`wrote ${files.size} files (${files.size - 3} commands)`);

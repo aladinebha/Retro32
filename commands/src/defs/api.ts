@@ -25,15 +25,16 @@ function summaryOf(d: CommandDef): { [key: string]: Json } {
   return { name: d.name, title: d.title, scope: d.scope, mutates: d.mutates, summary: first.slice(0, 200) };
 }
 
-export const apiDescribe = defineCommand<{ method?: string; group?: string }>({
+export const apiDescribe = defineCommand<{ method?: string; group?: string; full?: boolean }>({
   name: 'api.describe',
   title: 'Describe the commands',
   description:
     'Without parameters: the list of commands you may call (name, scope, one-line summary) with the conventions that apply to all of them. With `method`: the full description of one command, ' +
-    'with the JSON Schema of its parameters and result and examples. With `group` (the part before the dot, for example "entity"): the full descriptions of that group.',
+    'with the JSON Schema of its parameters and result and examples. With `group` (the part before the dot, for example "entity"): the full descriptions of that group. ' +
+    'With `full: true`: the full descriptions of every command you may call, in one result (the MCP tool list is built from it).',
   scope: 'read',
   noProject: true,
-  params: S.obj({}, { method: S.str({ max: 64 }), group: S.str({ max: 32 }) }),
+  params: S.obj({}, { method: S.str({ max: 64 }), group: S.str({ max: 32 }), full: S.bool() }),
   result: S.obj(
     { protocol: S.str() },
     {
@@ -44,6 +45,7 @@ export const apiDescribe = defineCommand<{ method?: string; group?: string }>({
       commands: S.arr(SUMMARY),
       command: S.free('One command in full.'),
       commandsInGroup: S.arr(S.free()),
+      commandsInFull: S.arr(S.free(), { description: 'With `full`: every command this session may call, in full.' }),
     },
   ),
   handler: (ctx, p): JsonObject => {
@@ -77,6 +79,7 @@ export const apiDescribe = defineCommand<{ method?: string; group?: string }>({
         );
       return { protocol: PROTOCOL, commandsInGroup: group.map(full) };
     }
+    if (p.full === true) return { protocol: PROTOCOL, commandsInFull: all.map(full) };
     return {
       protocol: PROTOCOL,
       ...(ctx.services.engineVersion ? { engineVersion: ctx.services.engineVersion } : {}),

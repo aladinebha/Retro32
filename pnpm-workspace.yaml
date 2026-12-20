@@ -4,5 +4,6 @@ packages:
   - runtime
   - scripting
   - commands
+  - relay
   - demo
   - tools

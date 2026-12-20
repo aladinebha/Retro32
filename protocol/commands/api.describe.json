@@ -1,7 +1,7 @@
 {
   "name": "api.describe",
   "title": "Describe the commands",
-  "description": "Without parameters: the list of commands you may call (name, scope, one-line summary) with the conventions that apply to all of them. With `method`: the full description of one command, with the JSON Schema of its parameters and result and examples. With `group` (the part before the dot, for example \"entity\"): the full descriptions of that group.",
+  "description": "Without parameters: the list of commands you may call (name, scope, one-line summary) with the conventions that apply to all of them. With `method`: the full description of one command, with the JSON Schema of its parameters and result and examples. With `group` (the part before the dot, for example \"entity\"): the full descriptions of that group. With `full: true`: the full descriptions of every command you may call, in one result (the MCP tool list is built from it).",
   "scope": "read",
   "mutates": false,
   "transactional": false,
@@ -17,6 +17,9 @@
       "group": {
         "type": "string",
         "maxLength": 32
+      },
+      "full": {
+        "type": "boolean"
       }
     },
     "additionalProperties": false
@@ -82,6 +85,13 @@
         "items": {
           "type": "object"
         }
+      },
+      "commandsInFull": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        },
+        "description": "With `full`: every command this session may call, in full."
       },
       "revision": {
         "type": "integer",

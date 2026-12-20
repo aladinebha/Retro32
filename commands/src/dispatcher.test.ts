@@ -351,10 +351,21 @@ test('a refused or expired confirmation does not run the call', async () => {
   const denied = await r.fail('test.clear', { confirmation: id1 });
   assert.match(denied.message, /denied/);
   assert.deepEqual(r.doc.project.items, ['a']);
+  // asking again for the same thing is not a second question to the person: it hears the answer it already gave
+  const prompts = r.prompts.length;
+  const again = await r.fail('test.clear');
+  assert.equal((again.data as { confirmation: { id: string; state: string } }).confirmation.id, id1);
+  assert.equal((again.data as { confirmation: { state: string } }).confirmation.state, 'denied');
+  assert.match(again.message, /a person denied this request.*Do not ask again/);
+  assert.equal(r.prompts.length, prompts);
+  r.clock.now += 61_000;
 
   const e2 = await r.fail('test.clear');
   const id2 = (e2.data as { confirmation: { id: string } }).confirmation.id;
+  assert.notEqual(id2, id1, 'after the denial has run out a new request can be made');
   r.confirmations.decide(id2, true);
+  const unnamed = await r.fail('test.clear');
+  assert.match(unnamed.message, /approved this \(c-[0-9a-f]+\) but the call did not name it/);
   r.clock.now += 61_000;
   const expired = await r.fail('test.clear', { confirmation: id2 });
   assert.match(expired.message, /expired/);

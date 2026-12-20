@@ -18,5 +18,5 @@
     "skipLibCheck": true,
     "resolveJsonModule": true
   },
-  "include": ["protocol/src", "protocol/scripting", "renderer/src", "runtime/src", "scripting/src", "commands/src", "demo/src", "tools/src"]
+  "include": ["protocol/src", "protocol/scripting", "renderer/src", "runtime/src", "scripting/src", "commands/src", "relay/src", "demo/src", "tools/src"]
 }

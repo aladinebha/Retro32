@@ -8,6 +8,7 @@ import { createReadStream, openSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import type { Readable } from 'node:stream';
 import type { Pending } from '@retro32/commands';
+import { printable } from '@retro32/relay';
 
 export interface Approver {
   /** Shows the request and waits for the person. Resolves true only for an explicit yes. */
@@ -24,7 +25,10 @@ export function terminalApprover(input: Readable, write: (text: string) => void)
     ask(request) {
       const answer = queue.then(async () => {
         if (closed) return false;
-        write(`\nretro32 asks for approval (${request.method}, session ${request.session}):\n  ${request.summary}\nApprove? [y/N] `);
+        // what is shown is made of what an agent sent (names, paths, a session label): printable characters only, so it cannot forge a line of this prompt
+        write(
+          `\nretro32 asks for approval (${printable(request.method)}, session ${printable(request.session)}):\n  ${printable(request.summary, 500)}\nApprove? [y/N] `,
+        );
         const line = await lines.next();
         const yes = !line.done && /^\s*(y|yes)\s*$/i.test(line.value);
         write(yes ? 'approved\n' : 'denied\n');

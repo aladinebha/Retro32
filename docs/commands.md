@@ -52,7 +52,7 @@ Protocol `retro32-commands/1`. This file is generated from the command definitio
 
 ### api.describe
 
-**Describe the commands.** Without parameters: the list of commands you may call (name, scope, one-line summary) with the conventions that apply to all of them. With `method`: the full description of one command, with the JSON Schema of its parameters and result and examples. With `group` (the part before the dot, for example "entity"): the full descriptions of that group.
+**Describe the commands.** Without parameters: the list of commands you may call (name, scope, one-line summary) with the conventions that apply to all of them. With `method`: the full description of one command, with the JSON Schema of its parameters and result and examples. With `group` (the part before the dot, for example "entity"): the full descriptions of that group. With `full: true`: the full descriptions of every command you may call, in one result (the MCP tool list is built from it).
 
 _scope `read`; works without an open project._
 
@@ -62,6 +62,7 @@ Parameters:
 |---|---|---|---|
 | `method` | string (at most 64 characters) |  |  |
 | `group` | string (at most 32 characters) |  |  |
+| `full` | boolean |  |  |
 
 Result:
 
@@ -75,6 +76,7 @@ Result:
 | `commands` | list of object |  |  |
 | `command` | object (any content) |  | One command in full. |
 | `commandsInGroup` | list of object (any content) |  |  |
+| `commandsInFull` | list of object (any content) |  | With `full`: every command this session may call, in full. |
 | `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
 
 ## asset

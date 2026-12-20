@@ -435,11 +435,27 @@ export class Dispatcher {
     const summary = call.summaries.join('; ');
     const request = this.opts.confirmations.request(def.name, key, summary, session.id);
     const why = call.refused ? ` (the confirmation you gave could not be used: ${call.refused})` : '';
+    const data = { confirmation: { id: request.id, summary, expiresAt: request.expiresAt, state: request.state } };
+    if (request.state === 'denied') {
+      return new CommandError(
+        'CONFIRMATION_REQUIRED',
+        `a person denied this request (${request.id}): ${summary}. Nothing has been changed. Do not ask again unless the person tells you to: the denial stands until ${request.id} expires, ` +
+          `within ${this.opts.confirmations.ttlSeconds} seconds, and a changed project makes a new request.`,
+        data,
+      );
+    }
+    if (request.state === 'approved') {
+      return new CommandError(
+        'CONFIRMATION_REQUIRED',
+        `a person approved this (${request.id}) but the call did not name it: repeat this exact call with "confirmation": "${request.id}". Nothing has been changed yet.`,
+        data,
+      );
+    }
     return new CommandError(
       'CONFIRMATION_REQUIRED',
       `a person has to approve this first: ${summary}${why}. The request is ${request.id} and stays open for ${this.opts.confirmations.ttlSeconds} seconds. ` +
         `Nothing has been changed. After a person has approved it in the retro32 host, repeat this exact call with "confirmation": "${request.id}".`,
-      { confirmation: { id: request.id, summary, expiresAt: request.expiresAt, state: request.state } },
+      data,
     );
   }
 

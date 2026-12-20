@@ -23,6 +23,18 @@ JSON parser, math functions, PRNG and hash are written for this project (ADRs
 already a development dependency (its compiler API checks scripts against
 `retro32.d.ts`) and `esbuild` to bundle them; neither ships.
 
+Phase 4 added one runtime dependency, to one package that never ships with a
+game: **`ws` 8.23.4** (MIT, no dependencies of its own; its two optional native
+speed-ups, `bufferutil` and `utf-8-validate`, are not installed) in
+`@retro32/relay`, the relay server (a WebSocket server is not in Node's
+standard library). It is 208 KB on disk. The relay's clients (the host client,
+the agent client) and the MCP server use only standard APIs: the global
+`WebSocket` of Node 22 and of browsers, and `node:readline`. `@types/ws` (MIT,
+types only) is a development dependency. puppeteer-core already depended on
+`ws`, so the installed tree got one package version that was already there and
+one type package. The MCP server and the JSON-RPC layer are written for this
+project; no MCP SDK is used, so there is no AI-provider or vendor dependency.
+
 ## Development dependencies (direct)
 
 | Package | Version | Licence | Purpose | Footprint / notes | Alternatives |
@@ -31,7 +43,7 @@ already a development dependency (its compiler API checks scripts against
 | @biomejs/biome | 2.3 | MIT OR Apache-2.0 | lint + format | native binary, no JS deps | ESLint + Prettier (many deps) |
 | esbuild | 0.27 | MIT | bundle demo, text-load shaders | native binary; postinstall only verifies the binary | Rollup, Vite |
 | @webgpu/types | 0.1 | BSD-3-Clause | WebGPU type definitions | types only | TS DOM lib (incomplete) |
-| @types/node, @types/pngjs | — | MIT | type definitions | types only | — |
+| @types/node, @types/pngjs, @types/ws | — | MIT | type definitions | types only | — |
 | ajv | 8.20 | MIT | JSON Schema 2020-12 validation of project files | 4 small deps (fast-deep-equal, fast-uri, json-schema-traverse, require-from-string) | hand-written validation |
 | pngjs | 7 | MIT | read/write golden PNGs | no deps | sharp (native, large) |
 | puppeteer-core | 24 | Apache-2.0 | drive headless Chrome for golden tests and benchmarks | largest tree (80 transitive packages per `pnpm list`); does not download a browser | Playwright (larger), raw CDP |
