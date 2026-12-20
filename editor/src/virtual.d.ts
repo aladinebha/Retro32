@@ -13,5 +13,10 @@ declare module 'virtual:script-api' {
   const text: string;
   export default text;
 }
+declare module 'virtual:ts-libs' {
+  /** The TypeScript library files the script checker needs (ES2022 and what it references), by file name. */
+  const libs: Record<string, string>;
+  export default libs;
+}
 /** The version in the repository's package.json. */
 declare const __ENGINE_VERSION__: string;

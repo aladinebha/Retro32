@@ -10,6 +10,8 @@
     "./worker-port": "./src/worker-port.ts",
     "./limits": "./src/limits.ts",
     "./policy": "./src/policy.ts",
+    "./script-check": "./src/script-check.ts",
+    "./script-transpile": "./src/script-transpile.ts",
     "./lockdown": "./src/lockdown.ts"
   },
   "dependencies": {

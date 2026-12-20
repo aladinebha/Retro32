@@ -43,3 +43,26 @@ same diagnostics (the script editor shows them) and compiled scripts (Play runs 
 - Two bundlers exist. A script construct that they lower differently would give different compiled text;
   the replay test is the guard, and `docs/STATUS.md` says it is evidence for four games.
 - `typescript` becomes a build input of the editor (it is already a development dependency).
+
+## As built (slice E4)
+
+- The shared part is `scripting/src/script-check.ts` (limits, codes, bans, the type check, diagnostics) and the browser's
+  bundler is `scripting/src/script-transpile.ts`; the Node tool (`tools/src/script-compiler.ts`) keeps esbuild. Both take
+  the TypeScript module as an argument, plus the text of `retro32.d.ts` and a way to read library files by name, so the same
+  code ran from disk in Node and from memory in the Worker.
+- The type check's host is built from memory in both (the earlier Node-only host that read the library from disk is gone), so the two
+  see the same files. All 12 earlier tests of the Node compiler pass unchanged.
+- Imports and re-exports of `"retro32"` become reads of `globalThis.__r32` in a transformer: `import { a as b }`, `import * as ns`,
+  `export { a as b } from`, `export * from` and `export * as ns from` were each compared with esbuild's module by what they bind
+  (`tools/src/page-compile.test.ts`). A re-export is a hidden constant exported under the wanted name, so it cannot clash with a name
+  the script imports.
+- The source map names the script by its project path (`scripts/player.ts`) and carries the source, so an error in the running
+  game shows the file, line and column the person wrote (tested by mapping a thrown error back).
+- The page-compiled output is not minified. The sizes are checked against the same limits (256 KiB a script, 1 MiB in all).
+- `compile-worker.js` is 4,063,226 bytes minified: TypeScript 5.9.3 (3.56 MB) and the ES2022 library files. It makes no `eval` and
+  no `new Function` and runs under the shell's Content Security Policy; the first compile in a fresh Worker (compiler loaded) took 544 ms
+  and the next check 83 ms in headless Chrome 158 on the development container. Those two numbers are one measurement each.
+- The evidence that the two bundlers agree is this: the same diagnostics for 18 scripts and 7 limit cases, the same bindings for
+  10 import and export forms, and the same state hashes at every checkpoint of all 6 replays of the 4 example games (3,000-odd steps).
+  It is evidence for those games and those forms.
+

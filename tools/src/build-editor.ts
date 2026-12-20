@@ -3,6 +3,7 @@
  *
  *   index.html, editor.js, editor.css   the page, its code (split: the heavier parts load when first used) and styles
  *   chunks/                             the lazily loaded parts of the code
+ *   compile-worker.js                   the script checker and compiler: TypeScript with its library files (loaded when first used)
  *   sw.js                               the service worker that makes the editor installable and usable offline
  *   manifest.webmanifest, icons/        the web app manifest and its icons
  *   examples/<id>.json                  the sample projects, as `{ id, name, kind, files }`, for "start from an example"
@@ -10,14 +11,18 @@
  *
  * The page's Content Security Policy forbids `eval` and `new Function`, so two things the Node tools do at run time are
  * done here instead: Ajv generates the project schema's validator as plain code (a virtual module), and the script
- * checker (a later slice) is bundled into a Worker. Run `pnpm build:demo` first (it empties `demo/dist`).
+ * checker and compiler (the TypeScript compiler with its library files, ADR 0014) are bundled into a Worker of their own,
+ * `compile-worker.js`, which the page starts the first time it checks or plays a script. Run `pnpm build:demo` first (it
+ * empties `demo/dist`).
  */
 import { createHash } from 'node:crypto';
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import standalone from 'ajv/dist/standalone/index.js';
 import { build, type Plugin } from 'esbuild';
+import ts from 'typescript';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const out = `${root}demo/dist/editor`;
@@ -36,12 +41,30 @@ export function schemaValidatorSource(): string {
   return standalone.default(ajv, ajv.compile(schema));
 }
 
+/**
+ * The TypeScript library files the script checker reads: ES2022 and every file it refers to (`/// <reference lib="..." />`), by name.
+ * Scripts are checked against these alone, as the Node tool does: no DOM, no Node.
+ */
+export function scriptLibs(): Record<string, string> {
+  const dir = dirname(ts.getDefaultLibFilePath({}));
+  const libs: Record<string, string> = {};
+  const visit = (name: string): void => {
+    if (name in libs) return;
+    const text = readFileSync(`${dir}/${name}`, 'utf8');
+    libs[name] = text;
+    for (const m of text.matchAll(/\/\/\/\s*<reference\s+lib="([^"]+)"\s*\/>/g)) visit(`lib.${m[1]}.d.ts`);
+  };
+  visit('lib.es2022.d.ts');
+  return libs;
+}
+
 /** Modules that exist only at build time: their source is made here and bundled like any other. */
 function virtualModules(): Plugin {
   const sources: Record<string, () => string> = {
     'virtual:project-schema-validator': schemaValidatorSource,
     'virtual:project-schema': () => `export default ${readFileSync(`${root}protocol/project-schema/project.schema.json`, 'utf8')};`,
     'virtual:script-api': () => `export default ${JSON.stringify(readFileSync(`${root}protocol/scripting/retro32.d.ts`, 'utf8'))};`,
+    'virtual:ts-libs': () => `export default ${JSON.stringify(scriptLibs())};`,
   };
   return {
     name: 'retro32-virtual',
@@ -97,6 +120,20 @@ async function main(): Promise<void> {
     define: { __ENGINE_VERSION__: JSON.stringify(version) },
   });
 
+  // The script checker and compiler: its own file, so the editor's first load does not pay for it. No source map: the bulk of it is TypeScript's.
+  await build({
+    entryPoints: { 'compile-worker': `${root}editor/src/compile-worker.ts` },
+    outdir: out,
+    bundle: true,
+    format: 'esm',
+    platform: 'browser',
+    target: 'es2022',
+    minify: true,
+    legalComments: 'none',
+    logLevel: 'warning',
+    plugins: [virtualModules()],
+  });
+
   copyFileSync(`${root}editor/index.html`, `${out}/index.html`);
   copyFileSync(`${root}editor/manifest.webmanifest`, `${out}/manifest.webmanifest`);
   cpSync(`${root}editor/icons`, `${out}/icons`, { recursive: true });
@@ -135,7 +172,7 @@ async function main(): Promise<void> {
   const size = (p: string): number => statSync(`${out}/${p}`).size;
   const initial = Object.entries(app.metafile.outputs).filter(([k]) => /chunks\/|editor\.js$/.test(k));
   console.log(
-    `editor: ${out} (editor.js ${size('editor.js')} bytes, editor.css ${size('editor.css')} bytes, ${initial.length - 1} chunks, ${precache.length} files kept offline, build ${buildId})`,
+    `editor: ${out} (editor.js ${size('editor.js')} bytes, editor.css ${size('editor.css')} bytes, compile-worker.js ${size('compile-worker.js')} bytes, ${initial.length - 1} chunks, ${precache.length} files kept offline, build ${buildId})`,
   );
 }
 

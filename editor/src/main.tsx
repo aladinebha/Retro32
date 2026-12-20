@@ -6,6 +6,7 @@ import { measureBuiltins } from '@retro32/commands';
 import { render } from 'preact';
 import { App } from './app.tsx';
 import { EditorApp } from './app-state.ts';
+import { scriptCompiler } from './compile-client.ts';
 import { EditorHost } from './host.ts';
 import { schemaCheck } from './schema-check.ts';
 import { Library, openStorage } from './storage/library.ts';
@@ -26,6 +27,7 @@ async function start(): Promise<void> {
         schemaCheck,
         projectSchema,
         scriptApi,
+        scripts: scriptCompiler(),
         engineVersion: __ENGINE_VERSION__,
         builtins,
       }),

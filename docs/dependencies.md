@@ -35,6 +35,15 @@ types only) is a development dependency. puppeteer-core already depended on
 one type package. The MCP server and the JSON-RPC layer are written for this
 project; no MCP SDK is used, so there is no AI-provider or vendor dependency.
 
+Phase 5 (the editor, in progress) adds one runtime dependency to the editor package, which ships in
+the editor's page and nowhere else: **`preact` 11** (MIT, no dependencies of its own; the page's UI
+library, [ADR 0012](adr/0012-editor-ui-preact.md)). The editor also bundles the **`typescript`**
+compiler (a development dependency since Phase 2, Apache-2.0) into a Worker of its own so that scripts are
+checked and compiled in the browser with the same checks as the command line
+([ADR 0014](adr/0014-editor-scripts-compile-in-a-worker.md)); that file is 4.06 MB minified (the compiler and the
+text of the ES2022 library files), loaded only when a script is first checked or played, and not part of
+the engine or of an exported game. No other package was added to a build that ships.
+
 ## Development dependencies (direct)
 
 | Package | Version | Licence | Purpose | Footprint / notes | Alternatives |
