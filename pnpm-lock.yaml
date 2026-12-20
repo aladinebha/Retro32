@@ -65,6 +65,15 @@ importers:
         specifier: workspace:*
         version: link:../renderer
 
+  scripting:
+    dependencies:
+      '@retro32/protocol':
+        specifier: workspace:*
+        version: link:../protocol
+      '@retro32/runtime':
+        specifier: workspace:*
+        version: link:../runtime
+
   tools:
     dependencies:
       '@retro32/protocol':
@@ -73,6 +82,9 @@ importers:
       '@retro32/runtime':
         specifier: workspace:*
         version: link:../runtime
+      '@retro32/scripting':
+        specifier: workspace:*
+        version: link:../scripting
 
 packages:
 

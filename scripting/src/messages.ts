@@ -1,0 +1,277 @@
+/**
+ * Messages between the parts of the runtime, and the code that checks them.
+ *
+ * Three boundaries carry messages, and each receiver treats the sender as
+ * untrusted:
+ *
+ *   shell page (editor, play page)       origin A
+ *     <-> runtime page (renderer, input, loop)   origin B, in a sandboxed iframe
+ *           <-> script Worker (core and scripts)  origin B, own CSP
+ *
+ * Every message is a plain object whose shape is checked here before any
+ * field is used: exact type, allowed keys only, numbers in range, strings and
+ * arrays bounded, buffers capped. A message that fails a check is dropped and
+ * counted; a Worker or page that keeps sending them is stopped. The checks
+ * are written as small combinators so the shapes stay readable and the same
+ * code serves the tests that throw random garbage at them.
+ */
+import type { Diagnostic } from './errors.ts';
+import { LIMITS } from './limits.ts';
+
+export class ProtocolError extends Error {
+  override name = 'ProtocolError';
+}
+
+type Check<T> = (v: unknown, path: string) => T;
+
+function fail(path: string, message: string): never {
+  throw new ProtocolError(`${path || 'message'}: ${message}`);
+}
+
+const isPlain = (v: unknown): v is Record<string, unknown> => {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
+  const proto = Object.getPrototypeOf(v);
+  return proto === Object.prototype || proto === null;
+};
+
+export const text =
+  (max = LIMITS.textChars): Check<string> =>
+  (v, path) => {
+    if (typeof v !== 'string') return fail(path, `must be a string, found ${typeof v}`);
+    if (v.length > max) return fail(path, `must be at most ${max} characters`);
+    return v;
+  };
+
+export const int =
+  (min: number, max: number): Check<number> =>
+  (v, path) => {
+    if (typeof v !== 'number' || !Number.isInteger(v)) return fail(path, 'must be an integer');
+    if (v < min || v > max) return fail(path, `must be between ${min} and ${max}`);
+    return v;
+  };
+
+export const float =
+  (min: number, max: number): Check<number> =>
+  (v, path) => {
+    if (typeof v !== 'number' || !Number.isFinite(v)) return fail(path, 'must be a finite number');
+    if (v < min || v > max) return fail(path, `must be between ${min} and ${max}`);
+    return v;
+  };
+
+export const bool: Check<boolean> = (v, path) => (typeof v === 'boolean' ? v : fail(path, 'must be true or false'));
+
+export const literal =
+  <const T extends string>(...allowed: T[]): Check<T> =>
+  (v, path) =>
+    typeof v === 'string' && (allowed as string[]).includes(v) ? (v as T) : fail(path, `must be one of ${allowed.join(', ')}`);
+
+export const list =
+  <T>(item: Check<T>, max: number): Check<T[]> =>
+  (v, path) => {
+    if (!Array.isArray(v)) return fail(path, 'must be an array');
+    if (v.length > max) return fail(path, `must have at most ${max} items`);
+    return v.map((x, i) => item(x, `${path}/${i}`));
+  };
+
+export const buffer =
+  (max: number): Check<ArrayBuffer> =>
+  (v, path) => {
+    if (!(v instanceof ArrayBuffer)) return fail(path, 'must be an ArrayBuffer');
+    if (v.byteLength > max) return fail(path, `must be at most ${max} bytes`);
+    return v;
+  };
+
+export const optional =
+  <T>(c: Check<T>): Check<T | undefined> =>
+  (v, path) =>
+    v === undefined ? undefined : c(v, path);
+
+type Optionalize<T> = { [K in keyof T as undefined extends T[K] ? never : K]: T[K] } & { [K in keyof T as undefined extends T[K] ? K : never]?: T[K] };
+type Shaped<S extends Record<string, Check<unknown>>> = Optionalize<{ [K in keyof S]: ReturnType<S[K]> }>;
+
+/** An object with exactly these keys (those whose check accepts `undefined` may be absent). */
+export function shape<S extends Record<string, Check<unknown>>>(s: S): Check<Shaped<S>> {
+  const keys = Object.keys(s);
+  return (v, path) => {
+    if (!isPlain(v)) return fail(path, 'must be an object');
+    for (const k of Object.keys(v)) if (!keys.includes(k)) return fail(`${path}/${k}`, 'is not an allowed property');
+    const out: Record<string, unknown> = {};
+    for (const k of keys) {
+      const c = s[k] as Check<unknown>;
+      const value = Object.hasOwn(v, k) ? v[k] : undefined;
+      const checked = c(value, `${path}/${k}`);
+      if (checked !== undefined) out[k] = checked;
+    }
+    return out as Shaped<S>;
+  };
+}
+
+/** Chooses the shape by the message's `type`. */
+export function union<T extends Record<string, Check<{ type: string }>>>(variants: T): Check<ReturnType<T[keyof T]>> {
+  return (v, path) => {
+    if (!isPlain(v)) return fail(path, 'must be an object');
+    const type = Object.hasOwn(v, 'type') ? v.type : undefined;
+    if (typeof type !== 'string' || !Object.hasOwn(variants, type)) return fail(`${path}/type`, `must be one of ${Object.keys(variants).join(', ')}`);
+    return (variants[type] as Check<ReturnType<T[keyof T]>>)(v, path);
+  };
+}
+
+// -- Shared pieces ---------------------------------------------------------------
+
+const nameText = text(128);
+
+export const diagnostic: Check<Diagnostic> = shape({
+  kind: literal('script', 'api', 'limit', 'load', 'timeout', 'worker'),
+  message: text(2000),
+  script: optional(nameText),
+  file: optional(text(256)),
+  line: optional(int(0, 10_000_000)),
+  column: optional(int(0, 10_000_000)),
+  callback: optional(nameText),
+  entity: optional(int(0, 0xffff_ffff)),
+  stack: optional(text(4000)),
+}) as Check<Diagnostic>;
+
+export const logEntry = shape({
+  level: literal('info', 'warn', 'error'),
+  text: text(LIMITS.logLineChars + 8),
+});
+export type LogEntry = ReturnType<typeof logEntry>;
+
+export const scriptBundle = shape({
+  id: text(64),
+  /** Where the Worker imports the compiled script from; always a path on the runtime origin. */
+  url: text(300),
+  /** Source map JSON text, if any. */
+  map: optional(text(2 * 1024 * 1024)),
+});
+export type ScriptBundle = ReturnType<typeof scriptBundle>;
+
+// -- Page -> Worker -------------------------------------------------------------------
+
+export const toWorker = union({
+  init: shape({
+    type: literal('init'),
+    wasm: buffer(16 * 1024 * 1024),
+    project: text(4 * 1024 * 1024),
+    scripts: list(scriptBundle, LIMITS.scripts),
+    limits: optional(shape({ watchdogMs: optional(int(1, 600_000)), stepBudgetMs: optional(int(1, 600_000)), callsPerStep: optional(int(1, 10_000_000)) })),
+  }),
+  frame: shape({
+    type: literal('frame'),
+    seq: int(1, 0x7fff_ffff),
+    /** Five numbers per step: buttons, move x and y, look x and y. */
+    inputs: list(int(-0x8000_0000, 0xffff_ffff), LIMITS.stepsPerFrame * 5),
+    /** The interpolation factor for the packet, or absent when no packet is wanted. */
+    alpha: optional(float(0, 1)),
+  }),
+  query: shape({ type: literal('query'), seq: int(1, 0x7fff_ffff), what: literal('hash', 'worldHash', 'status') }),
+  reload: shape({ type: literal('reload'), seq: int(1, 0x7fff_ffff), scripts: list(scriptBundle, LIMITS.scripts) }),
+  shutdown: shape({ type: literal('shutdown') }),
+});
+export type ToWorker = ReturnType<typeof toWorker>;
+
+// -- Worker -> page ---------------------------------------------------------------------
+
+export const fromWorker = union({
+  ready: shape({
+    type: literal('ready'),
+    stepHz: int(1, 1000),
+    maxSteps: int(1, 100),
+    abi: int(0, 1000),
+    packetVersion: text(16),
+    scripts: int(0, LIMITS.scripts),
+    warnings: list(text(500), 50),
+  }),
+  frame: shape({
+    type: literal('frame'),
+    seq: int(1, 0x7fff_ffff),
+    tick: int(0, 0xffff_ffff),
+    stepMs: float(0, 1e9),
+    packetMs: float(0, 1e9),
+    packet: optional(buffer(LIMITS.packetBytes)),
+    logs: list(logEntry, LIMITS.logLinesPerFrame),
+    droppedLogs: int(0, 0x7fff_ffff),
+  }),
+  answer: shape({ type: literal('answer'), seq: int(1, 0x7fff_ffff), value: text() }),
+  reloaded: shape({ type: literal('reloaded'), seq: int(1, 0x7fff_ffff), scripts: int(0, LIMITS.scripts) }),
+  error: shape({ type: literal('error'), seq: int(0, 0x7fff_ffff), diagnostic }),
+  log: shape({ type: literal('log'), logs: list(logEntry, LIMITS.logLinesPerFrame), droppedLogs: int(0, 0x7fff_ffff) }),
+});
+export type FromWorker = ReturnType<typeof fromWorker>;
+
+// -- Shell <-> runtime page ----------------------------------------------------------------
+
+/** Frame statistics the runtime page reports to the shell a few times a second. */
+export const runtimeStats = shape({
+  tick: int(0, 0xffff_ffff),
+  hash: text(16),
+  paused: bool,
+  fps: float(0, 100_000),
+  droppedMs: float(0, 1e12),
+  steps: int(0, 1000),
+  packetBytes: int(0, 0x7fff_ffff),
+  stepMs: float(0, 1e9),
+  packetMs: float(0, 1e9),
+  renderMs: float(0, 1e9),
+  passes: int(0, 1e6),
+  sprites: int(0, 1e9),
+  draws3d: int(0, 1e9),
+  status: text(),
+});
+
+export const toRuntime = union({
+  load: shape({ type: literal('load'), game: text(64) }),
+  pause: shape({ type: literal('pause'), paused: bool }),
+  step: shape({ type: literal('step') }),
+  speed: shape({ type: literal('speed'), value: float(0.1, 8) }),
+  restart: shape({ type: literal('restart') }),
+  hotReload: shape({ type: literal('hotReload') }),
+  dump: shape({ type: literal('dump') }),
+});
+export type ToRuntime = ReturnType<typeof toRuntime>;
+
+export const fromRuntime = union({
+  ready: shape({
+    type: literal('ready'),
+    abi: int(0, 1000),
+    backend: text(64),
+    diagnostics: text(8000),
+  }),
+  loaded: shape({ type: literal('loaded'), game: text(64), name: text(200), scripts: int(0, LIMITS.scripts), controls: text(1000) }),
+  stats: shape({ type: literal('stats'), stats: runtimeStats }),
+  logs: shape({ type: literal('logs'), logs: list(logEntry, LIMITS.logLinesPerFrame), droppedLogs: int(0, 0x7fff_ffff) }),
+  error: shape({ type: literal('error'), diagnostic }),
+  paused: shape({ type: literal('paused'), paused: bool }),
+  dump: shape({ type: literal('dump'), text: text(200_000) }),
+  reloaded: shape({ type: literal('reloaded'), scripts: int(0, LIMITS.scripts), ok: bool, message: text(2000) }),
+});
+export type FromRuntime = ReturnType<typeof fromRuntime>;
+
+/** Parses with a checker and returns `undefined` instead of throwing, for receivers that drop bad messages. */
+export function tryParse<T>(check: Check<T>, data: unknown): { ok: true; value: T } | { ok: false; error: string } {
+  try {
+    return { ok: true, value: check(data, '') };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** Counts events per sliding second; used to stop listening to a sender that floods. */
+export class RateLimit {
+  private stamps: number[] = [];
+  private readonly perSecond: number;
+  private readonly now: () => number;
+  constructor(perSecond: number, now: () => number) {
+    this.perSecond = perSecond;
+    this.now = now;
+  }
+  /** Records one event; false when the limit for the last second is exceeded. */
+  allow(): boolean {
+    const t = this.now();
+    while (this.stamps.length > 0 && (this.stamps[0] as number) < t - 1000) this.stamps.shift();
+    if (this.stamps.length >= this.perSecond) return false;
+    this.stamps.push(t);
+    return true;
+  }
+}

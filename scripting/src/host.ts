@@ -1,0 +1,894 @@
+/**
+ * The script host: implements the `retro32` module for gameplay scripts and
+ * runs their behaviors in step with the core.
+ *
+ * It runs inside the Worker, next to the WebAssembly core, so every script
+ * call is a direct, synchronous call into the core: no message round trips,
+ * no stale snapshots, and the same order of effects on every run. Scripts
+ * only ever see the objects built here (`Behavior`, `world`, `input`, ...);
+ * the core bridge, the property table and the behavior registry stay in
+ * closures and `#private` fields that script code cannot reach.
+ *
+ * One fixed step with scripts is: `stepBegin` in the core, trigger and
+ * animation events delivered to behaviors in the order the core reports
+ * them, `onUpdate` for every behavior by entity id, `stepEnd` in the core.
+ * An exception or a limit violation stops the step and is reported with the
+ * script file, line and column.
+ */
+import type { StepInput } from '@retro32/runtime';
+import { MATH_OPS, SET_ERRORS } from '@retro32/runtime/engine';
+import type * as R32 from 'retro32';
+import { type Diagnostic, ScriptApiError, ScriptFailure, ScriptLimitError } from './errors.ts';
+import { LIMITS, type Limits } from './limits.ts';
+import { parseStack, type SourceMap } from './sourcemap.ts';
+
+/** The part of the core a script host needs. `GameCore` provides it. */
+export interface CoreBridge {
+  readonly tick: number;
+  stepBegin(input: StepInput): void;
+  stepEnd(): boolean;
+  scriptCall(request: string): string;
+  scriptAlive(entity: number): boolean;
+  scriptGet(entity: number, prop: number): number;
+  scriptSet(entity: number, prop: number, value: number): number;
+  scriptMath(op: number, a?: number, b?: number): number;
+}
+
+export type LogLevel = 'info' | 'warn' | 'error';
+
+export interface HostOptions {
+  log(level: LogLevel, text: string): void;
+  /** Monotonic milliseconds. Captured before scripts load, because scripts cannot read a clock. */
+  now(): number;
+  limits?: Partial<Limits>;
+}
+
+type Callback = 'onStart' | 'onUpdate' | 'onTriggerEnter' | 'onTriggerExit' | 'onAnimationEvent' | 'onSpriteFinished' | 'onAnimationFinished' | 'onDestroy';
+
+/** A script class as exported by a compiled script module. */
+export type BehaviorClass = new () => R32.Behavior;
+
+interface BehaviorRec {
+  id: number;
+  script: string;
+  inst: R32.Behavior;
+  live: boolean;
+}
+
+/** Which prop of the core's table each field of a component accessor reads (the first one decides if the component exists). */
+const ACCESSORS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  transform2D: {
+    x: 'transform2d.position.x',
+    y: 'transform2d.position.y',
+    rotation: 'transform2d.rotation',
+    scaleX: 'transform2d.scale.x',
+    scaleY: 'transform2d.scale.y',
+    worldX: 'world2d.position.x',
+    worldY: 'world2d.position.y',
+    worldRotation: 'world2d.rotation',
+  },
+  transform3D: {
+    x: 'transform3d.position.x',
+    y: 'transform3d.position.y',
+    z: 'transform3d.position.z',
+    yaw: 'transform3d.yaw',
+    scaleX: 'transform3d.scale.x',
+    scaleY: 'transform3d.scale.y',
+    scaleZ: 'transform3d.scale.z',
+    worldX: 'world3d.position.x',
+    worldY: 'world3d.position.y',
+    worldZ: 'world3d.position.z',
+  },
+  sprite: {
+    frame: 'sprite.frame',
+    layer: 'sprite.layer',
+    order: 'sprite.order',
+    tint: 'sprite.tint',
+    flipX: 'sprite.flipX',
+    flipY: 'sprite.flipY',
+    visible: 'sprite.visible',
+  },
+  mesh: { tint: 'mesh.tint', visible: 'mesh.visible' },
+  controller2D: {
+    enabled: 'controller2d.enabled',
+    velocityX: 'controller2d.velocity.x',
+    velocityY: 'controller2d.velocity.y',
+    grounded: 'controller2d.grounded',
+    coyote: 'controller2d.coyote',
+    facingLeft: 'controller2d.facingLeft',
+    speed: 'controller2d.speed',
+    acceleration: 'controller2d.acceleration',
+    jumpSpeed: 'controller2d.jumpSpeed',
+    gravity: 'controller2d.gravity',
+    maxFallSpeed: 'controller2d.maxFallSpeed',
+    coyoteTime: 'controller2d.coyoteTime',
+  },
+  controller3D: {
+    enabled: 'controller3d.enabled',
+    velocityX: 'controller3d.velocity.x',
+    velocityY: 'controller3d.velocity.y',
+    velocityZ: 'controller3d.velocity.z',
+    grounded: 'controller3d.grounded',
+    coyote: 'controller3d.coyote',
+    yaw: 'controller3d.yaw',
+    speed: 'controller3d.speed',
+    acceleration: 'controller3d.acceleration',
+    jumpSpeed: 'controller3d.jumpSpeed',
+    gravity: 'controller3d.gravity',
+    maxFallSpeed: 'controller3d.maxFallSpeed',
+    turnSpeed: 'controller3d.turnSpeed',
+    coyoteTime: 'controller3d.coyoteTime',
+  },
+  camera2D: { zoom: 'camera2d.zoom', offsetX: 'camera2d.offset.x', offsetY: 'camera2d.offset.y' },
+  camera3D: { fovY: 'camera3d.fovY', offsetX: 'camera3d.offset.x', offsetY: 'camera3d.offset.y', offsetZ: 'camera3d.offset.z' },
+};
+
+interface PropDef {
+  name: string;
+  type: 'f' | 'b' | 'u';
+  write: boolean;
+}
+
+/** Construction context for `Behavior`: set by the host just before it creates an instance. */
+let constructing: { entity: R32.Entity; props: R32.Props } | undefined;
+
+class BehaviorBase {
+  readonly entity: R32.Entity;
+  readonly props: R32.Props;
+  constructor() {
+    if (constructing === undefined)
+      throw new ScriptApiError('Behavior instances are created by the engine; attach the script to an entity instead of using new');
+    this.entity = constructing.entity;
+    this.props = constructing.props;
+  }
+}
+
+function formatArg(v: unknown): string {
+  switch (typeof v) {
+    case 'string':
+      return v;
+    case 'function':
+      return '[function]';
+    case 'object': {
+      if (v === null) return 'null';
+      if (v instanceof Error) return `${v.name}: ${v.message}`;
+      try {
+        return JSON.stringify(v) ?? '[object]';
+      } catch {
+        return '[object]';
+      }
+    }
+    default:
+      return String(v);
+  }
+}
+
+export class ScriptHost {
+  /** The module scripts import as `retro32`. */
+  readonly api: typeof R32;
+  /** The replacement for `console` in scripts. */
+  readonly console: Readonly<Record<'log' | 'info' | 'warn' | 'error' | 'debug', (...args: unknown[]) => void>>;
+
+  private core: CoreBridge;
+  private opts: HostOptions;
+  private limits: Limits;
+  private props: PropDef[] = [];
+  private propIndex = new Map<string, number>();
+  private buttons: string[] = [];
+  private stepHz = 60;
+  private dt = 1 / 60;
+  private classes = new Map<string, BehaviorClass>();
+  private maps = new Map<string, { script: string; map: SourceMap | undefined }>();
+  private behaviors = new Map<number, BehaviorRec>();
+  private order: BehaviorRec[] = [];
+  private entities = new Map<number, EntityLike>();
+  private pendingStarts: BehaviorRec[] = [];
+  private flushing = false;
+  private dirty = false;
+  private current: { rec: BehaviorRec | undefined; name: string } | undefined;
+  private calls = 0;
+  private stepStart = 0;
+  private inputCache: { down: number; pressed: number; released: number; move: [number, number]; look: [number, number] } | undefined;
+  /** Set once an error stopped the game; further calls are refused. */
+  private halted = false;
+  /** True between the core's `stepBegin` and `stepEnd`. */
+  private inStep = false;
+  /** Callbacks and API calls of the current step, for diagnostics. */
+  private stats = { slow: 0 };
+
+  constructor(core: CoreBridge, opts: HostOptions) {
+    this.core = core;
+    this.opts = opts;
+    this.limits = { ...LIMITS, ...opts.limits };
+    this.readTables();
+    this.console = Object.freeze({
+      log: (...a: unknown[]) => this.writeLog('info', a),
+      info: (...a: unknown[]) => this.writeLog('info', a),
+      debug: (...a: unknown[]) => this.writeLog('info', a),
+      warn: (...a: unknown[]) => this.writeLog('warn', a),
+      error: (...a: unknown[]) => this.writeLog('error', a),
+    });
+    this.api = this.buildApi();
+  }
+
+  // -- Setup -----------------------------------------------------------------
+
+  private readTables(): void {
+    const props = this.rawCall({ op: 'props' }) as { props: [string, 'f' | 'b' | 'u', 0 | 1][] };
+    this.props = props.props.map(([name, type, write]) => ({ name, type, write: write === 1 }));
+    this.props.forEach((p, i) => {
+      this.propIndex.set(p.name, i);
+    });
+    for (const [component, fields] of Object.entries(ACCESSORS)) {
+      for (const [field, name] of Object.entries(fields)) {
+        if (!this.propIndex.has(name))
+          throw new Error(`the core has no property "${name}" (script accessor ${component}.${field}); the script host and the core are out of step`);
+      }
+    }
+    const project = this.rawCall({ op: 'project' }) as { stepHz: number; buttons: string[] };
+    this.stepHz = project.stepHz;
+    this.dt = Math.fround(1 / project.stepHz);
+    this.buttons = project.buttons;
+  }
+
+  /** Registers the compiled script classes by asset id, replacing earlier ones. */
+  setScripts(classes: ReadonlyMap<string, BehaviorClass>): void {
+    this.classes = new Map(classes);
+  }
+
+  /** Tells the host which URL a script runs from, so error stacks can be mapped to source files. */
+  registerSource(url: string, script: string, map: SourceMap | undefined): void {
+    this.maps.set(url.replace(/\?.*$/, ''), { script, map });
+  }
+
+  // -- Calls into the core -----------------------------------------------------
+
+  private count(): void {
+    if (this.halted) throw new ScriptLimitError('the game was stopped by an earlier error');
+    if (this.current === undefined) {
+      throw new ScriptApiError(
+        'the retro32 API can only be used while the engine runs your script (in onStart, onUpdate and the other callbacks), not while the file loads or later',
+      );
+    }
+    if (++this.calls > this.limits.callsPerStep) {
+      throw new ScriptLimitError(`more than ${this.limits.callsPerStep} engine calls in one step; look for a loop that calls the API for every entity`);
+    }
+  }
+
+  /** A request with no context checks, for setup. */
+  private rawCall(req: Record<string, unknown>): Record<string, unknown> {
+    const text = this.core.scriptCall(JSON.stringify(req));
+    const reply = JSON.parse(text) as Record<string, unknown>;
+    if (text.startsWith('{"e":')) throw new ScriptApiError(String(reply.m), Number(reply.e));
+    return reply;
+  }
+
+  private call(req: Record<string, unknown>): Record<string, unknown> {
+    this.count();
+    return this.rawCall(req);
+  }
+
+  private read(id: number, prop: number): number {
+    this.count();
+    const v = this.core.scriptGet(id, prop);
+    if (Number.isNaN(v)) throw new ScriptApiError(`entity ${id} is no longer alive`);
+    return v;
+  }
+
+  private write(id: number, prop: number, value: unknown): void {
+    this.count();
+    const def = this.props[prop];
+    if (!def) throw new ScriptApiError('unknown property');
+    let n: number;
+    if (def.type === 'b') {
+      if (typeof value !== 'boolean') throw new ScriptApiError(`${def.name} must be set to true or false`);
+      n = value ? 1 : 0;
+    } else {
+      if (typeof value !== 'number') throw new ScriptApiError(`${def.name} must be set to a number`);
+      n = value;
+    }
+    const code = this.core.scriptSet(id, prop, n);
+    if (code !== 0) {
+      const why = SET_ERRORS[code] ?? `error ${code}`;
+      throw new ScriptApiError(
+        code === -1 ? `entity ${id} is no longer alive` : `cannot set ${def.name}: ${why}${code === -4 ? ` (got ${String(value)})` : ''}`,
+        code,
+      );
+    }
+  }
+
+  private mathOp(op: number, a = 0, b = 0): number {
+    this.count();
+    return this.core.scriptMath(op, a, b);
+  }
+
+  // -- Entities --------------------------------------------------------------
+
+  private entity(id: number): R32.Entity {
+    let e = this.entities.get(id);
+    if (!e) {
+      e = this.makeEntity(id);
+      this.entities.set(id, e);
+    }
+    return e as R32.Entity;
+  }
+
+  private maybeEntity(id: number): R32.Entity | undefined {
+    return id > 0 ? this.entity(id) : undefined;
+  }
+
+  /** Builds the `Entity` class and the component accessor classes once; entities are created from them. */
+  private makeEntity!: (id: number) => EntityLike;
+
+  private buildEntityClass(): void {
+    const host = this;
+    const accessorClasses = new Map<string, new (id: number) => object>();
+    for (const [component, fields] of Object.entries(ACCESSORS)) {
+      class Access {
+        readonly id: number;
+        constructor(id: number) {
+          this.id = id;
+        }
+      }
+      for (const [field, name] of Object.entries(fields)) {
+        const idx = this.propIndex.get(name) as number;
+        const def = this.props[idx] as PropDef;
+        Object.defineProperty(Access.prototype, field, {
+          enumerable: true,
+          get(this: Access) {
+            const v = host.read(this.id, idx);
+            return def.type === 'b' ? v === 1 : v;
+          },
+          set: def.write
+            ? function (this: Access, value: unknown) {
+                host.write(this.id, idx, value);
+              }
+            : undefined,
+        });
+      }
+      Object.freeze(Access.prototype);
+      accessorClasses.set(component, Access);
+    }
+    const probes = new Map<string, number>();
+    for (const [component, fields] of Object.entries(ACCESSORS)) probes.set(component, this.propIndex.get(Object.values(fields)[0] as string) as number);
+
+    class EntityImpl {
+      readonly id: number;
+      #access = new Map<string, object | null>();
+      constructor(id: number) {
+        this.id = id;
+      }
+      #component(name: string): object | undefined {
+        let a = this.#access.get(name);
+        if (a === undefined) {
+          const alive = host.core.scriptAlive(this.id);
+          host.count();
+          const probe = alive ? host.core.scriptGet(this.id, probes.get(name) as number) : Number.NaN;
+          const Cls = accessorClasses.get(name) as new (id: number) => object;
+          a = Number.isNaN(probe) ? null : new Cls(this.id);
+          if (alive) this.#access.set(name, a);
+        }
+        return a ?? undefined;
+      }
+      get alive(): boolean {
+        host.count();
+        return host.core.scriptAlive(this.id);
+      }
+      #info(): { name: string; parent: number; tags: string[] } | undefined {
+        const r = host.call({ op: 'info', id: this.id }) as { alive: boolean; name: string; parent: number; tags: string[] };
+        return r.alive ? r : undefined;
+      }
+      get name(): string {
+        return this.#info()?.name ?? '';
+      }
+      get parent(): R32.Entity | undefined {
+        const p = this.#info()?.parent ?? 0;
+        return host.maybeEntity(p);
+      }
+      get tags(): readonly string[] {
+        return Object.freeze([...(this.#info()?.tags ?? [])]);
+      }
+      hasTag(tag: string): boolean {
+        if (typeof tag !== 'string') throw new ScriptApiError('hasTag needs a tag name');
+        return (host.call({ op: 'hasTag', id: this.id, tag }) as { v: boolean }).v;
+      }
+      get transform2D() {
+        return this.#component('transform2D');
+      }
+      get transform3D() {
+        return this.#component('transform3D');
+      }
+      get sprite() {
+        return this.#component('sprite');
+      }
+      get mesh() {
+        return this.#component('mesh');
+      }
+      get controller2D() {
+        return this.#component('controller2D');
+      }
+      get controller3D() {
+        return this.#component('controller3D');
+      }
+      get camera2D() {
+        return this.#component('camera2D');
+      }
+      get camera3D() {
+        return this.#component('camera3D');
+      }
+      playSprite(clip: string): boolean {
+        if (typeof clip !== 'string') throw new ScriptApiError('playSprite needs a clip name');
+        return (host.call({ op: 'playSprite', id: this.id, clip }) as { v: boolean }).v;
+      }
+      playAnimation(clip: string): boolean {
+        if (typeof clip !== 'string') throw new ScriptApiError('playAnimation needs a clip name');
+        return (host.call({ op: 'playAnimation', id: this.id, clip }) as { v: boolean }).v;
+      }
+      teleport(x: number, y: number, z?: number): void {
+        const position = z === undefined ? [x, y] : [x, y, z];
+        host.call({ op: 'teleport', id: this.id, position });
+      }
+      destroy(): void {
+        host.call({ op: 'despawn', id: this.id });
+        host.dirty = true;
+      }
+      equals(other: R32.Entity | undefined): boolean {
+        return other !== undefined && other !== null && other.id === this.id;
+      }
+    }
+    Object.freeze(EntityImpl.prototype);
+    this.makeEntity = (id) => new EntityImpl(id) as unknown as EntityLike;
+  }
+
+  // -- The retro32 module ------------------------------------------------------
+
+  private buildApi(): typeof R32 {
+    this.buildEntityClass();
+    const host = this;
+    const world: R32.WorldApi = {
+      get scene() {
+        return (host.call({ op: 'project' }) as { scene: string }).scene;
+      },
+      find(name) {
+        if (typeof name !== 'string') throw new ScriptApiError('world.find needs an entity name');
+        return host.maybeEntity((host.call({ op: 'find', name }) as { id: number }).id);
+      },
+      withTag(tag) {
+        if (typeof tag !== 'string') throw new ScriptApiError('world.withTag needs a tag name');
+        return (host.call({ op: 'withTag', tag }) as { ids: number[] }).ids.map((id) => host.entity(id));
+      },
+      get(id) {
+        if (typeof id !== 'number') throw new ScriptApiError('world.get needs an entity number');
+        if (!Number.isInteger(id) || id < 1 || id > 0xffff_ffff) return undefined;
+        host.count();
+        return host.core.scriptAlive(id) ? host.entity(id) : undefined;
+      },
+      spawn(prefab, options = {}) {
+        if (typeof prefab !== 'string') throw new ScriptApiError('world.spawn needs a prefab id');
+        const req: Record<string, unknown> = { op: 'spawn', prefab };
+        const { x, y, z, name, parent } = options;
+        if (z !== undefined) req.position = [x ?? 0, y ?? 0, z];
+        else if (x !== undefined || y !== undefined) req.position = [x ?? 0, y ?? 0];
+        if (name !== undefined) req.name = name;
+        if (parent !== undefined) req.parent = parent.id;
+        host.count();
+        let reply: Record<string, unknown>;
+        try {
+          reply = host.rawCall(req);
+        } catch (e) {
+          if (e instanceof ScriptApiError && e.code === -4) {
+            host.opts.log('warn', `world.spawn("${prefab}") ignored: ${e.message}`);
+            return undefined;
+          }
+          throw e;
+        }
+        const id = reply.id as number;
+        const e = host.entity(id);
+        if (typeof reply.script === 'string') host.attach(id, reply.script, reply.props as R32.Props, true);
+        return e;
+      },
+      loadScene(id) {
+        if (typeof id !== 'string') throw new ScriptApiError('world.loadScene needs a scene id');
+        host.call({ op: 'scene', id });
+      },
+      reloadScene() {
+        host.call({ op: 'scene', reload: true });
+      },
+    };
+    const button = (action: string): number => {
+      const bit = host.buttons.indexOf(action);
+      if (bit < 0) throw new ScriptApiError(`unknown input action "${String(action)}"; this project has ${host.buttons.map((b) => `"${b}"`).join(', ')}`);
+      return bit;
+    };
+    const frame = () => {
+      host.count();
+      host.inputCache ??= host.rawCall({ op: 'input' }) as unknown as NonNullable<ScriptHost['inputCache']>;
+      return host.inputCache;
+    };
+    const input: R32.InputApi = {
+      down: (a) => ((frame().down >>> button(a)) & 1) === 1,
+      pressed: (a) => ((frame().pressed >>> button(a)) & 1) === 1,
+      released: (a) => ((frame().released >>> button(a)) & 1) === 1,
+      axis(a) {
+        if (a !== 'move' && a !== 'look') throw new ScriptApiError('input.axis takes "move" or "look"');
+        const [x, y] = frame()[a];
+        return { x: Math.fround(x / 127), y: Math.fround(y / 127) };
+      },
+    };
+    const time: R32.TimeApi = {
+      get tick() {
+        return host.core.tick;
+      },
+      get dt() {
+        return host.dt;
+      },
+      get seconds() {
+        return host.core.tick * host.dt;
+      },
+      get stepHz() {
+        return host.stepHz;
+      },
+    };
+    const rng: R32.RngApi = {
+      float: () => host.mathOp(MATH_OPS.rngFloat),
+      int(limit) {
+        if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > 0xffff_ffff)
+          throw new ScriptApiError('rng.int needs a whole number from 1 to 4294967295');
+        return host.mathOp(MATH_OPS.rngBelow, limit);
+      },
+      range: (min, max) => min + host.mathOp(MATH_OPS.rngFloat) * (max - min),
+      chance: (p) => host.mathOp(MATH_OPS.rngFloat) < p,
+      pick(items) {
+        if (!Array.isArray(items) || items.length === 0) throw new ScriptApiError('rng.pick needs a non-empty array');
+        return items[host.mathOp(MATH_OPS.rngBelow, items.length)] as never;
+      },
+    };
+    const math: R32.MathApi = {
+      PI: Math.PI,
+      TAU: Math.PI * 2,
+      sin: (x) => host.mathOp(MATH_OPS.sin, x),
+      cos: (x) => host.mathOp(MATH_OPS.cos, x),
+      tan: (x) => host.mathOp(MATH_OPS.tan, x),
+      atan2: (y, x) => host.mathOp(MATH_OPS.atan2, y, x),
+      sqrt: (x) => host.mathOp(MATH_OPS.sqrt, x),
+      clamp: (x, min, max) => (x < min ? min : x > max ? max : x),
+      lerp: (a, b, t) => a + (b - a) * t,
+    };
+    const rayRequest = (dim: 2 | 3, origin: object, direction: object, o: R32.RayOptions = {}): Record<string, unknown> => {
+      const vec = (v: object) => {
+        const p = v as Record<string, number>;
+        return dim === 2 ? [p.x, p.y] : [p.x, p.y, p.z];
+      };
+      const req: Record<string, unknown> = { op: 'raycast', dim, origin: vec(origin), direction: vec(direction), max: o.maxDistance ?? 1000 };
+      if (o.mask !== undefined) req.mask = o.mask;
+      if (o.includeTriggers) req.triggers = true;
+      if (o.ignore) req.ignore = o.ignore.id;
+      return req;
+    };
+    const physics: R32.PhysicsApi = {
+      raycast2D(origin, direction, options) {
+        const r = host.call(rayRequest(2, origin, direction, options)) as { hit: { id: number; distance: number; point: number[]; normal: number[] } | null };
+        if (!r.hit) return undefined;
+        const { id, distance, point, normal } = r.hit;
+        return {
+          entity: host.entity(id),
+          distance,
+          point: { x: point[0] as number, y: point[1] as number },
+          normal: { x: normal[0] as number, y: normal[1] as number },
+        };
+      },
+      raycast3D(origin, direction, options) {
+        const r = host.call(rayRequest(3, origin, direction, options)) as { hit: { id: number; distance: number; point: number[]; normal: number[] } | null };
+        if (!r.hit) return undefined;
+        const { id, distance, point, normal } = r.hit;
+        const v3 = (a: number[]) => ({ x: a[0] as number, y: a[1] as number, z: a[2] as number });
+        return { entity: host.entity(id), distance, point: v3(point), normal: v3(normal) };
+      },
+    };
+    const vars: R32.VarsApi = {
+      get(name) {
+        if (typeof name !== 'string') throw new ScriptApiError('vars.get needs a name');
+        const v = (host.call({ op: 'varGet', key: name }) as { v: R32.VarValue | null }).v;
+        return v === null ? undefined : v;
+      },
+      set(name, value) {
+        if (typeof name !== 'string') throw new ScriptApiError('vars.set needs a name');
+        try {
+          host.call({ op: 'varSet', key: name, value });
+        } catch (e) {
+          if (e instanceof ScriptApiError && e.code !== 0) throw new ScriptApiError(`vars.set("${name}"): ${e.message}`, e.code);
+          throw e;
+        }
+      },
+      delete(name) {
+        if (typeof name !== 'string') throw new ScriptApiError('vars.delete needs a name');
+        return (host.call({ op: 'varDelete', key: name }) as { v: boolean }).v;
+      },
+    };
+    const log: R32.LogApi = {
+      info: (...a) => host.writeLog('info', a),
+      warn: (...a) => host.writeLog('warn', a),
+      error: (...a) => host.writeLog('error', a),
+    };
+    const api = { Behavior: BehaviorBase as unknown as typeof R32.Behavior, world, input, time, rng, math, physics, vars, log };
+    for (const part of Object.values(api)) {
+      if (typeof part === 'function') Object.freeze(part.prototype);
+      Object.freeze(part);
+    }
+    return Object.freeze(api) as typeof R32;
+  }
+
+  private writeLog(level: LogLevel, args: unknown[]): void {
+    let text = args.map(formatArg).join(' ');
+    if (text.length > this.limits.logLineChars) text = `${text.slice(0, this.limits.logLineChars)}…`;
+    this.opts.log(level, text);
+  }
+
+  // -- Behaviors ---------------------------------------------------------------
+
+  /** Creates the behavior of entity `id` from script asset `script`. */
+  private attach(id: number, script: string, props: R32.Props, queueStart: boolean): void {
+    const Cls = this.classes.get(script);
+    if (!Cls) throw this.failure({ kind: 'load', message: `script "${script}" was not loaded (entity ${id})`, script });
+    const entity = this.entity(id);
+    let inst: R32.Behavior | undefined;
+    const rec: BehaviorRec = { id, script, inst: undefined as unknown as R32.Behavior, live: true };
+    const previous = this.current;
+    this.current = { rec, name: 'constructor' };
+    constructing = { entity, props: Object.freeze({ ...props }) };
+    try {
+      inst = new Cls();
+    } catch (e) {
+      throw this.fail(e, rec, 'constructor');
+    } finally {
+      constructing = undefined;
+      this.current = previous;
+    }
+    if (!(inst instanceof BehaviorBase))
+      throw this.failure({ kind: 'load', message: `the default export of script "${script}" must be a class that extends Behavior`, script });
+    rec.inst = inst;
+    this.behaviors.set(id, rec);
+    this.order.push(rec);
+    if (queueStart) this.pendingStarts.push(rec);
+  }
+
+  /** Creates the behaviors of every script attached in the current scene and starts them. */
+  start(): void {
+    this.destroyAll();
+    this.entities.clear();
+    this.beginStep();
+    let from = 0;
+    for (;;) {
+      const r = this.rawCall({ op: 'scripts', from }) as { n: number; s: { id: number; script: string; props: R32.Props }[] };
+      this.current = { rec: undefined, name: 'start' };
+      try {
+        for (const s of r.s) this.attach(s.id, s.script, s.props, false);
+      } finally {
+        this.current = undefined;
+      }
+      from += r.s.length;
+      if (r.s.length === 0 || from >= r.n) break;
+    }
+    this.order.sort((a, b) => a.id - b.id);
+    this.pendingStarts = [...this.order];
+    this.flush();
+  }
+
+  private beginStep(): void {
+    this.stepStart = this.opts.now();
+    this.calls = 0;
+    this.inputCache = undefined;
+  }
+
+  /** Runs one fixed step with scripts. Returns true when the step loaded a scene. */
+  step(input: StepInput): boolean {
+    this.beginStep();
+    this.core.stepBegin(input);
+    this.inStep = true;
+    this.dispatchEvents();
+    for (const rec of this.order.slice()) this.invoke(rec, 'onUpdate', this.dt);
+    this.inStep = false;
+    const changed = this.core.stepEnd();
+    if (changed) this.start();
+    return changed;
+  }
+
+  /** After a failure: refuses further script calls and finishes an interrupted step in the core, so the world stays consistent and drawable. */
+  halt(): void {
+    this.halted = true;
+    if (this.inStep) {
+      this.inStep = false;
+      try {
+        this.core.stepEnd();
+      } catch {
+        // The core has no game; there is nothing to finish.
+      }
+    }
+  }
+
+  /** Allows script calls again after `halt` (hot reload recovers a failed game this way). */
+  resume(): void {
+    this.halted = false;
+  }
+
+  get stopped(): boolean {
+    return this.halted;
+  }
+
+  private dispatchEvents(): void {
+    let from = 0;
+    for (;;) {
+      const r = this.rawCall({ op: 'events', from }) as { n: number; ev: [string, number, (number | string)?][] };
+      for (const ev of r.ev) this.deliver(ev);
+      from += r.ev.length;
+      if (r.ev.length === 0 || from >= r.n) break;
+    }
+  }
+
+  private deliver(ev: [string, number, (number | string)?]): void {
+    const [kind, a, b] = ev;
+    switch (kind) {
+      case 'enter':
+      case 'exit': {
+        const name = kind === 'enter' ? 'onTriggerEnter' : 'onTriggerExit';
+        const other = b as number;
+        const first = this.behaviors.get(a);
+        if (first) this.invoke(first, name, this.entity(other));
+        const second = this.behaviors.get(other);
+        if (second) this.invoke(second, name, this.entity(a));
+        break;
+      }
+      case 'marker': {
+        const rec = this.behaviors.get(a);
+        if (rec) this.invoke(rec, 'onAnimationEvent', b as string);
+        break;
+      }
+      case 'sprite': {
+        const rec = this.behaviors.get(a);
+        if (rec) this.invoke(rec, 'onSpriteFinished');
+        break;
+      }
+      case 'animation': {
+        const rec = this.behaviors.get(a);
+        if (rec) this.invoke(rec, 'onAnimationFinished');
+        break;
+      }
+    }
+  }
+
+  private invoke(rec: BehaviorRec, name: Callback, ...args: unknown[]): void {
+    if (!rec.live) return;
+    const fn = (rec.inst as unknown as Record<string, unknown>)[name];
+    if (typeof fn !== 'function') return;
+    const t0 = this.opts.now();
+    if (t0 - this.stepStart > this.limits.stepBudgetMs) {
+      throw this.failure({
+        kind: 'limit',
+        message: `the step used more than ${this.limits.stepBudgetMs} ms of script time; stopped before ${rec.script}.${name}`,
+        script: rec.script,
+        callback: name,
+        entity: rec.id,
+      });
+    }
+    const previous = this.current;
+    this.current = { rec, name };
+    try {
+      const result: unknown = Reflect.apply(fn, rec.inst, args);
+      if (result instanceof Promise) throw new ScriptApiError(`${name} returned a promise; callbacks must be plain functions (async work is not available)`);
+    } catch (e) {
+      throw this.fail(e, rec, name);
+    } finally {
+      this.current = previous;
+    }
+    const took = this.opts.now() - t0;
+    if (took > this.limits.slowCallbackMs) {
+      this.stats.slow++;
+      this.opts.log('warn', `${rec.script}.${name} took ${took.toFixed(1)} ms (entity ${rec.id})`);
+    }
+    this.flush();
+  }
+
+  /** After a callback: start behaviors spawned meanwhile and finish those whose entity is gone. */
+  private flush(): void {
+    if (this.flushing) return;
+    this.flushing = true;
+    try {
+      let head = 0;
+      for (;;) {
+        const next = this.pendingStarts[head];
+        if (next) {
+          head++;
+          this.invoke(next, 'onStart');
+          continue;
+        }
+        this.pendingStarts = [];
+        if (this.dirty) {
+          this.dirty = false;
+          this.sweep();
+          if (this.pendingStarts.length > 0) {
+            head = 0;
+            continue;
+          }
+        }
+        break;
+      }
+    } finally {
+      this.flushing = false;
+    }
+  }
+
+  private sweep(): void {
+    for (const rec of this.order.slice()) {
+      if (rec.live && !this.core.scriptAlive(rec.id)) this.finish(rec);
+    }
+    this.order = this.order.filter((r) => r.live);
+  }
+
+  /** Calls `onDestroy` for a behavior whose entity is gone and forgets it. */
+  private finish(rec: BehaviorRec): void {
+    const fn = (rec.inst as unknown as Record<string, unknown>).onDestroy;
+    rec.live = false;
+    this.behaviors.delete(rec.id);
+    this.entities.delete(rec.id);
+    if (typeof fn !== 'function') return;
+    const previous = this.current;
+    this.current = { rec, name: 'onDestroy' };
+    try {
+      Reflect.apply(fn, rec.inst, []);
+    } catch (e) {
+      throw this.fail(e, rec, 'onDestroy');
+    } finally {
+      this.current = previous;
+    }
+  }
+
+  private destroyAll(): void {
+    const old = this.order;
+    this.order = [];
+    this.pendingStarts = [];
+    this.behaviors.clear();
+    for (const rec of old) {
+      if (rec.live) this.finish(rec);
+    }
+  }
+
+  // -- Errors ------------------------------------------------------------------
+
+  private failure(d: Diagnostic): ScriptFailure {
+    return new ScriptFailure(d);
+  }
+
+  /** Turns anything a script threw into a diagnostic with a source position. */
+  private fail(e: unknown, rec: BehaviorRec, callback: string): ScriptFailure {
+    if (e instanceof ScriptFailure) return e;
+    const err = e instanceof Error ? e : new Error(String(e));
+    const kind = err instanceof ScriptLimitError ? 'limit' : err instanceof ScriptApiError ? 'api' : 'script';
+    const d: Diagnostic = { kind, message: `${err.name === 'Error' ? '' : `${err.name}: `}${err.message}`, script: rec.script, callback, entity: rec.id };
+    const mapped = this.mapStack(typeof err.stack === 'string' ? err.stack : '');
+    if (mapped.top) {
+      d.file = mapped.top.source;
+      d.line = mapped.top.line;
+      d.column = mapped.top.column;
+    }
+    if (mapped.text) d.stack = mapped.text;
+    return new ScriptFailure(d);
+  }
+
+  /** Rewrites positions inside script modules to source files; frames elsewhere are dropped. */
+  private mapStack(stack: string): { top: { source: string; line: number; column: number } | undefined; text: string } {
+    let top: { source: string; line: number; column: number } | undefined;
+    const lines: string[] = [];
+    for (const f of parseStack(stack)) {
+      const known = this.maps.get(f.url.replace(/\?.*$/, ''));
+      if (!known) continue;
+      const pos = known.map?.originalPosition(f.line, f.column);
+      const where = pos ? `${pos.source}:${pos.line}:${pos.column}` : `${known.script}:${f.line}:${f.column}`;
+      top ??= pos;
+      lines.push(`at ${f.fn ? `${f.fn} (${where})` : where}`);
+    }
+    return { top, text: lines.join('\n') };
+  }
+}
+
+/** What accessors of an entity look like inside the host (the public type is `Entity`). */
+type EntityLike = object & { readonly id: number };

@@ -1,0 +1,340 @@
+/**
+ * The retro32 scripting API (contract version 1).
+ *
+ * Gameplay scripts are TypeScript files that `import ... from "retro32"`.
+ * They run in an isolated Worker with no access to the page, the network,
+ * storage, the clock or unseeded randomness, so that the same inputs always
+ * give the same game. Everything a script can do to the game goes through
+ * this module. Names are stable within contract version 1; additions are
+ * backwards compatible, removals and changes bump the version.
+ *
+ * Rules every script follows:
+ * - The default export of a script file is a class that extends `Behavior`.
+ * - The API can only be used while the engine is calling the script (inside
+ *   `onStart`, `onUpdate` and the other callbacks, or code they call), never
+ *   while the module loads and never from promises or later callbacks.
+ * - Callbacks run in a fixed order, so scripts must not depend on anything
+ *   else for order: events first (in the order the engine reports them),
+ *   then `onUpdate` for every script, by entity id.
+ * - Angles are radians; 2D units are pixels with +y down; 3D units are
+ *   metres with +y up. Entity numbers are never reused within a session.
+ */
+declare module 'retro32' {
+  /** A value in a script's `props`: a number, boolean, string or a flat array of them. */
+  export type PropValue = number | boolean | string | readonly number[] | readonly boolean[] | readonly string[];
+
+  /** Properties authored on the entity's `Script` component. */
+  export type Props = Readonly<Record<string, PropValue | undefined>>;
+
+  export interface Vec2 {
+    x: number;
+    y: number;
+  }
+
+  export interface Vec3 {
+    x: number;
+    y: number;
+    z: number;
+  }
+
+  /** Local position, rotation and scale of an entity with a `Transform2D`; the `world*` fields are read-only results of the last transform update. */
+  export interface Transform2DAccess {
+    x: number;
+    y: number;
+    rotation: number;
+    scaleX: number;
+    scaleY: number;
+    readonly worldX: number;
+    readonly worldY: number;
+    readonly worldRotation: number;
+  }
+
+  /** Local transform of an entity with a `Transform3D`. `yaw` is the rotation about +y; setting it replaces the whole rotation, so use it for entities that only turn left and right. */
+  export interface Transform3DAccess {
+    x: number;
+    y: number;
+    z: number;
+    yaw: number;
+    scaleX: number;
+    scaleY: number;
+    scaleZ: number;
+    readonly worldX: number;
+    readonly worldY: number;
+    readonly worldZ: number;
+  }
+
+  export interface SpriteAccess {
+    /** Frame index in the atlas. A playing sprite clip overwrites it every step. */
+    frame: number;
+    layer: number;
+    order: number;
+    /** 0xRRGGBBAA as an unsigned number. */
+    tint: number;
+    flipX: boolean;
+    flipY: boolean;
+    visible: boolean;
+  }
+
+  export interface MeshAccess {
+    tint: number;
+    visible: boolean;
+  }
+
+  export interface Controller2DAccess {
+    /** A disabled controller does not read input or move the entity. */
+    enabled: boolean;
+    velocityX: number;
+    velocityY: number;
+    /** True while standing on something. The controller updates it every step; a script may set it, for example to false after launching or teleporting the entity into the air. */
+    grounded: boolean;
+    coyote: number;
+    readonly facingLeft: boolean;
+    speed: number;
+    acceleration: number;
+    jumpSpeed: number;
+    gravity: number;
+    maxFallSpeed: number;
+    coyoteTime: number;
+  }
+
+  export interface Controller3DAccess {
+    enabled: boolean;
+    velocityX: number;
+    velocityY: number;
+    velocityZ: number;
+    /** See `Controller2DAccess.grounded`. */
+    grounded: boolean;
+    coyote: number;
+    yaw: number;
+    speed: number;
+    acceleration: number;
+    jumpSpeed: number;
+    gravity: number;
+    maxFallSpeed: number;
+    turnSpeed: number;
+    coyoteTime: number;
+  }
+
+  export interface Camera2DAccess {
+    zoom: number;
+    offsetX: number;
+    offsetY: number;
+  }
+
+  export interface Camera3DAccess {
+    /** Vertical field of view in radians (10 to 120 degrees). */
+    fovY: number;
+    offsetX: number;
+    offsetY: number;
+    offsetZ: number;
+  }
+
+  /**
+   * An entity in the running game. Objects are cheap handles: keep the entity
+   * (not its numbers) and read it again when you need it. Component accessors
+   * are `undefined` when the entity has no such component.
+   */
+  export interface Entity {
+    /** Engine-assigned number, unique for the whole session. */
+    readonly id: number;
+    /** False once the entity was destroyed (or its scene was left). Reading a dead entity gives `undefined` accessors and empty values. */
+    readonly alive: boolean;
+    readonly name: string;
+    readonly parent: Entity | undefined;
+    readonly tags: readonly string[];
+    hasTag(tag: string): boolean;
+    readonly transform2D: Transform2DAccess | undefined;
+    readonly transform3D: Transform3DAccess | undefined;
+    readonly sprite: SpriteAccess | undefined;
+    readonly mesh: MeshAccess | undefined;
+    readonly controller2D: Controller2DAccess | undefined;
+    readonly controller3D: Controller3DAccess | undefined;
+    readonly camera2D: Camera2DAccess | undefined;
+    readonly camera3D: Camera3DAccess | undefined;
+    /** Switches the sprite animation to the clip, restarting it only if it is a different clip. Returns false if the entity has no such clip. */
+    playSprite(clip: string): boolean;
+    /** Starts a keyframe clip from its beginning. Returns false if the entity has no such clip. */
+    playAnimation(clip: string): boolean;
+    /** Moves the entity (and its children) without smoothing the jump on screen. Pass `z` for 3D entities. */
+    teleport(x: number, y: number, z?: number): void;
+    /** Removes the entity and its children at the end of the current callback. Behaviors of removed entities get `onDestroy`. */
+    destroy(): void;
+    /** True when `other` is the same entity. */
+    equals(other: Entity | undefined): boolean;
+  }
+
+  export interface SpawnOptions {
+    /** Starting position. 2D prefabs use `x` and `y`, 3D prefabs `x`, `y` and `z`. */
+    x?: number;
+    y?: number;
+    z?: number;
+    /** Replaces the prefab's entity name. */
+    name?: string;
+    /** Makes the new entity a child of this one. */
+    parent?: Entity;
+  }
+
+  export interface WorldApi {
+    /** Id of the scene that is running. */
+    readonly scene: string;
+    /** The first entity (lowest id) with this name. */
+    find(name: string): Entity | undefined;
+    /** Entities with the tag, by id (at most 8192). */
+    withTag(tag: string): Entity[];
+    /** The entity with this number, if it is alive. */
+    get(id: number): Entity | undefined;
+    /**
+     * Creates an entity from a prefab declared in the project. Returns
+     * `undefined` when the game already has too many entities (20,000 alive
+     * or 1,000 spawned in one step); throws for unknown prefabs and bad
+     * options. A spawned entity's `Script` starts (`onStart`) when the
+     * current callback returns.
+     */
+    spawn(prefab: string, options?: SpawnOptions): Entity | undefined;
+    /** Switches to another scene when the current step ends. */
+    loadScene(id: string): void;
+    /** Restarts the current scene when the current step ends. */
+    reloadScene(): void;
+  }
+
+  export interface InputApi {
+    /** True while the action's button is held, in this step. */
+    down(action: string): boolean;
+    /** True only in the first step the button is held. */
+    pressed(action: string): boolean;
+    /** True only in the first step after the button was let go. */
+    released(action: string): boolean;
+    /** The `move` or `look` stick, each axis from -1 to 1, +y up. */
+    axis(action: 'move' | 'look'): Vec2;
+  }
+
+  export interface TimeApi {
+    /** Fixed steps since the game started. */
+    readonly tick: number;
+    /** Seconds per step. */
+    readonly dt: number;
+    /** Simulated seconds since the game started. */
+    readonly seconds: number;
+    readonly stepHz: number;
+  }
+
+  /** Random numbers from the game's seeded generator: the same seed and inputs give the same numbers. */
+  export interface RngApi {
+    /** A number in [0, 1). */
+    float(): number;
+    /** An integer in [0, limit). `limit` is a positive integer below 2^32. */
+    int(limit: number): number;
+    /** A number in [min, max). */
+    range(min: number, max: number): number;
+    /** True with probability `p`. */
+    chance(p: number): boolean;
+    /** A random item of a non-empty array. */
+    pick<T>(items: readonly T[]): T;
+  }
+
+  /** Math that gives the same result in every browser. `Math.sin`, `Math.pow` and the other functions that differ between browsers are not available in scripts. */
+  export interface MathApi {
+    readonly PI: number;
+    readonly TAU: number;
+    sin(x: number): number;
+    cos(x: number): number;
+    tan(x: number): number;
+    atan2(y: number, x: number): number;
+    sqrt(x: number): number;
+    clamp(x: number, min: number, max: number): number;
+    lerp(a: number, b: number, t: number): number;
+  }
+
+  export interface RayOptions {
+    /** Farthest hit, in world units (default 1000, at most 1,000,000). */
+    maxDistance?: number;
+    /** Collision layers to hit, bit n is layer n (default all). */
+    mask?: number;
+    /** Also hit trigger colliders (default false). */
+    includeTriggers?: boolean;
+    /** An entity to skip, typically the caster. */
+    ignore?: Entity;
+  }
+
+  export interface RayHit2D {
+    entity: Entity;
+    distance: number;
+    point: Vec2;
+    /** Surface normal; the opposite of the ray when it started inside. */
+    normal: Vec2;
+  }
+
+  export interface RayHit3D {
+    entity: Entity;
+    distance: number;
+    point: Vec3;
+    normal: Vec3;
+  }
+
+  export interface PhysicsApi {
+    raycast2D(origin: Vec2, direction: Vec2, options?: RayOptions): RayHit2D | undefined;
+    raycast3D(origin: Vec3, direction: Vec3, options?: RayOptions): RayHit3D | undefined;
+  }
+
+  /** A game variable: a number, boolean, string (128 characters at most) or a list of up to 16 numbers. */
+  export type VarValue = number | boolean | string | readonly number[];
+
+  /**
+   * Game variables. Unlike fields of your behavior, they belong to the game:
+   * they are part of the state hash, shown in the status object, kept across
+   * scene changes and visible to tests and replays. At most 64 variables;
+   * names look like identifiers of up to 32 characters.
+   */
+  export interface VarsApi {
+    get(name: string): VarValue | undefined;
+    set(name: string, value: VarValue): void;
+    delete(name: string): boolean;
+  }
+
+  /** Log lines appear in the runtime log of the editor and test runs (at most 200 per second, 500 characters each). */
+  export interface LogApi {
+    info(...args: unknown[]): void;
+    warn(...args: unknown[]): void;
+    error(...args: unknown[]): void;
+  }
+
+  /**
+   * Base class of gameplay scripts. The engine creates one instance per
+   * entity that has the script attached, sets `entity` and `props` and
+   * calls the lifecycle methods you define. Do not call the constructor
+   * yourself, and do not keep state you need in replays only in fields:
+   * put it in `vars` or on entities.
+   */
+  export abstract class Behavior<P extends Props = Props> {
+    /** The entity this script is attached to. */
+    readonly entity: Entity;
+    /** The properties authored on the `Script` component (empty if none). */
+    readonly props: P;
+    constructor();
+    /** Once, when the entity (or the scene) starts, before its first `onUpdate`. */
+    onStart?(): void;
+    /** Every fixed step, after events, for all scripts in entity order. `dt` is the step length in seconds. */
+    onUpdate?(dt: number): void;
+    /** A trigger collider overlap with `other` began. */
+    onTriggerEnter?(other: Entity): void;
+    /** A trigger collider overlap with `other` ended (not sent when `other` was destroyed). */
+    onTriggerExit?(other: Entity): void;
+    /** A named event of one of this entity's animation clips fired. */
+    onAnimationEvent?(name: string): void;
+    /** This entity's non-looping sprite clip finished. */
+    onSpriteFinished?(): void;
+    /** This entity's non-looping keyframe clip finished. */
+    onAnimationFinished?(): void;
+    /** The entity was destroyed or its scene ended. The entity is already gone: do not use the API on it. */
+    onDestroy?(): void;
+  }
+
+  export const world: WorldApi;
+  export const input: InputApi;
+  export const time: TimeApi;
+  export const rng: RngApi;
+  export const math: MathApi;
+  export const physics: PhysicsApi;
+  export const vars: VarsApi;
+  export const log: LogApi;
+}

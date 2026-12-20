@@ -1,0 +1,197 @@
+/**
+ * The simulation that runs inside the script Worker: the WebAssembly core,
+ * the script host and the compiled game scripts, driven one frame request at
+ * a time. The Worker entry (`worker.ts`) wraps it in messages; tests and the
+ * headless tools use it directly.
+ */
+import { GameCore, type StepInput } from '@retro32/runtime';
+import { type Diagnostic, ScriptApiError, ScriptFailure } from './errors.ts';
+import { type BehaviorClass, ScriptHost } from './host.ts';
+import { LIMITS, type Limits } from './limits.ts';
+import type { LogEntry, ScriptBundle } from './messages.ts';
+import { SourceMap } from './sourcemap.ts';
+
+export interface SimulationOptions {
+  /** The core's WebAssembly bytes. */
+  wasm: BufferSource;
+  /** Project file text. */
+  project: string;
+  /** Compiled scripts to load, by asset id. */
+  scripts: readonly ScriptBundle[];
+  /** Loads a compiled script module from its URL. In the Worker this is dynamic `import()`. */
+  importModule(url: string): Promise<unknown>;
+  /** Monotonic milliseconds, read before scripts could replace it. */
+  now(): number;
+  /** Makes a script URL absolute, as it appears in stack traces. Defaults to the URL itself. */
+  resolveUrl?(url: string): string;
+  limits?: Partial<Limits>;
+  /** Called after the host exists and before any script is loaded: the place to lock down the global scope. */
+  beforeScripts?(host: ScriptHost): void;
+}
+
+export interface FrameResult {
+  tick: number;
+  stepMs: number;
+  packetMs: number;
+  /** A copy of the packet that the caller owns (to transfer), if one was wanted. */
+  packet: ArrayBuffer | undefined;
+  logs: LogEntry[];
+  droppedLogs: number;
+}
+
+/** Turns anything thrown out of the host into a diagnostic. */
+export function toDiagnostic(e: unknown): Diagnostic {
+  if (e instanceof ScriptFailure) return e.diagnostic;
+  if (e instanceof ScriptApiError) return { kind: 'api', message: e.message };
+  const err = e instanceof Error ? e : new Error(String(e));
+  return { kind: 'worker', message: `${err.name}: ${err.message}` };
+}
+
+export class Simulation {
+  readonly core: GameCore;
+  readonly host: ScriptHost;
+  /** Set when a script failed; the game does not run any more. */
+  failure: Diagnostic | undefined;
+  private logs: LogEntry[] = [];
+  private droppedLogs = 0;
+  private opts: SimulationOptions;
+  private limits: Limits;
+  readonly warnings: string[] = [];
+  scriptCount = 0;
+
+  private constructor(core: GameCore, opts: SimulationOptions) {
+    this.core = core;
+    this.opts = opts;
+    this.limits = { ...LIMITS, ...opts.limits };
+    this.host = new ScriptHost(core, { log: (level, text) => this.log(level, text), now: opts.now, limits: opts.limits });
+  }
+
+  /** Loads the core and the project, locks down (via `beforeScripts`), loads the scripts and starts the first scene. */
+  static async create(opts: SimulationOptions): Promise<Simulation> {
+    const core = await GameCore.fromBytes(opts.wasm);
+    core.load(opts.project);
+    const sim = new Simulation(core, opts);
+    opts.beforeScripts?.(sim.host);
+    const classes = await sim.loadScripts(opts.scripts);
+    sim.host.setScripts(classes);
+    sim.scriptCount = classes.size;
+    try {
+      sim.host.start();
+    } catch (e) {
+      sim.fail(e);
+      throw e;
+    }
+    return sim;
+  }
+
+  private log(level: LogEntry['level'], text: string): void {
+    if (this.logs.length >= LIMITS.logLinesPerFrame) {
+      this.droppedLogs++;
+      return;
+    }
+    this.logs.push({ level, text });
+  }
+
+  /** Imports every script module and checks that its default export is a class. */
+  private async loadScripts(bundles: readonly ScriptBundle[]): Promise<Map<string, BehaviorClass>> {
+    const classes = new Map<string, BehaviorClass>();
+    let total = 0;
+    for (const b of bundles) {
+      let map: SourceMap | undefined;
+      if (b.map !== undefined) {
+        try {
+          map = new SourceMap(JSON.parse(b.map));
+        } catch (e) {
+          this.warnings.push(`script "${b.id}": ignoring its source map (${e instanceof Error ? e.message : String(e)})`);
+        }
+      }
+      total += b.map?.length ?? 0;
+      this.host.registerSource(this.opts.resolveUrl?.(b.url) ?? b.url, b.id, map);
+      let mod: { default?: unknown };
+      try {
+        mod = (await this.opts.importModule(b.url)) as { default?: unknown };
+      } catch (e) {
+        const err = e instanceof Error ? e : new Error(String(e));
+        throw new ScriptFailure({ kind: 'load', message: `script "${b.id}" failed to load: ${err.name}: ${err.message}`, script: b.id });
+      }
+      if (typeof mod.default !== 'function') {
+        throw new ScriptFailure({ kind: 'load', message: `script "${b.id}" must export a class that extends Behavior as its default export`, script: b.id });
+      }
+      classes.set(b.id, mod.default as BehaviorClass);
+    }
+    if (total > this.limits.totalScriptBytes * 2) throw new ScriptFailure({ kind: 'load', message: 'source maps are too large' });
+    return classes;
+  }
+
+  /**
+   * Replaces the game's scripts with new ones, between steps. The world and
+   * the game variables stay as they are; every behavior is destroyed and
+   * created again from the new code, so script-private state starts over.
+   * If a new script fails to load, nothing changes. A game stopped by an
+   * error runs again if the new scripts start.
+   */
+  async reload(bundles: readonly ScriptBundle[]): Promise<number> {
+    const classes = await this.loadScripts(bundles);
+    this.host.setScripts(classes);
+    this.scriptCount = classes.size;
+    this.failure = undefined;
+    this.host.resume();
+    try {
+      this.host.start();
+    } catch (e) {
+      throw this.fail(e);
+    }
+    return classes.size;
+  }
+
+  /** Runs `inputs.length` fixed steps with scripts, then builds a packet for `alpha` if one is wanted. */
+  frame(inputs: readonly StepInput[], alpha: number | undefined): FrameResult {
+    if (this.failure) throw new ScriptFailure(this.failure);
+    const t0 = this.opts.now();
+    try {
+      for (const input of inputs) this.host.step(input);
+    } catch (e) {
+      throw this.fail(e);
+    }
+    const t1 = this.opts.now();
+    let packet: ArrayBuffer | undefined;
+    if (alpha !== undefined) {
+      const view = this.core.packet(alpha);
+      packet = view.slice().buffer as ArrayBuffer;
+    }
+    const t2 = this.opts.now();
+    const logs = this.logs;
+    const droppedLogs = this.droppedLogs;
+    this.logs = [];
+    this.droppedLogs = 0;
+    return { tick: this.core.tick, stepMs: t1 - t0, packetMs: t2 - t1, packet, logs, droppedLogs };
+  }
+
+  /** Records the failure, stops the scripts and finishes the interrupted step in the core so the last state can still be drawn. */
+  fail(e: unknown): ScriptFailure {
+    const d = toDiagnostic(e);
+    this.failure ??= d;
+    this.host.halt();
+    return e instanceof ScriptFailure ? e : new ScriptFailure(d);
+  }
+
+  /** Logs written since the last frame (for failures, which end the frame early). */
+  takeLogs(): { logs: LogEntry[]; droppedLogs: number } {
+    const out = { logs: this.logs, droppedLogs: this.droppedLogs };
+    this.logs = [];
+    this.droppedLogs = 0;
+    return out;
+  }
+
+  hash(): string {
+    return this.core.hash();
+  }
+
+  worldHash(): string {
+    return this.core.worldHash();
+  }
+
+  status(): string {
+    return JSON.stringify(this.core.status());
+  }
+}

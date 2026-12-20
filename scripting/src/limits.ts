@@ -1,0 +1,41 @@
+/**
+ * Limits on what scripts and the Worker that runs them may do. Everything
+ * here is enforced by code that does not trust the script: the core (entity,
+ * variable and request sizes), the script host (calls, time between
+ * callbacks, log volume) and the page (time per frame, message sizes and
+ * rates). A limit that cannot be enforced is not listed; see
+ * `docs/security-model.md` for what is not.
+ */
+export const LIMITS = {
+  /** Calls into the core (reads, writes, requests) one fixed step may make. */
+  callsPerStep: 20_000,
+  /** Time one step's callbacks may take in total; checked between callbacks (ms). */
+  stepBudgetMs: 250,
+  /** A callback slower than this is reported as a warning (ms). */
+  slowCallbackMs: 40,
+  /** The page terminates a Worker that does not answer a request within this time (ms). */
+  watchdogMs: 1500,
+  /** The page allows the first requests (loading the game) this long (ms). */
+  initWatchdogMs: 10_000,
+  /** Log lines per second the page accepts from the Worker. */
+  logLinesPerSecond: 200,
+  /** Characters kept of one log line. */
+  logLineChars: 500,
+  /** Log lines one frame may carry. */
+  logLinesPerFrame: 100,
+  /** Messages per second the page accepts from the Worker before it stops listening. */
+  messagesPerSecond: 600,
+  /** Largest frame packet the page hands to the renderer (bytes). */
+  packetBytes: 8 * 1024 * 1024,
+  /** Largest JSON text in one message (characters). */
+  textChars: 64 * 1024,
+  /** Source files: size of one compiled script and of all of a project's (bytes). */
+  scriptBytes: 256 * 1024,
+  totalScriptBytes: 1024 * 1024,
+  /** Fixed steps one frame request may ask for. */
+  stepsPerFrame: 16,
+  /** Scripts per project. */
+  scripts: 256,
+} as const;
+
+export type Limits = { -readonly [K in keyof typeof LIMITS]: number };
