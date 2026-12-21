@@ -64,8 +64,9 @@ and what was left as it is on purpose.
     moment before, the colour field's own refusal and the bar's word for unsaved work (two of the seven were "noticed" in some runs, by luck, by
     the racy row of finding M6). Rows were added for each of those six changes, the racy row waits for the focus, and `pnpm editor:mutants` now
     holds 11 copies (the author's 4 and the review's 7, the gate counted twice), each run against the group that is meant to notice it and
-    counted as noticed only when a row **about the broken thing** fails. All 11 behave as expected (the unchanged copy passes; each of the 10
-    broken ones fails on its own row). The review's other 12 copies are not in the tool; they were noticed already.
+    counted as noticed only when a row **about the broken thing** fails. All 11 behave as expected in the final run (the unchanged copy passes; each
+    of the 10 broken ones fails on a row that says what was broken; three of them also stop their group on a timeout, and for "no scripts in Play"
+    that stop is the only failing row, with the message that the game never ran). The review's other 12 copies are not in the tool; they were noticed already.
 
 ## Left as it is, on purpose
 
@@ -102,7 +103,7 @@ and what was left as it is on purpose.
 - Opening any project the engine can load can no longer take the page down; one the engine cannot load is refused at the door, with the engine's
   own words.
 - The documents' claims about checks are now closer to the checks: ADR 0018 says "refuses an archive with two ends" and a row proves it.
-- `pnpm editor:mutants` takes about 17 minutes now (11 copies; not part of `pnpm verify`).
+- `pnpm editor:mutants` takes about 6 minutes now (369 s for 11 copies in the final run; not part of `pnpm verify`).
 - Contrast and boundaries are measured on the phone sweep's screens only (emulated sizes of one browser); they are computed from the CSS the
   browser reports, so text over a picture or a gradient and the code editor's own text are not covered (the counts are in the report).
 

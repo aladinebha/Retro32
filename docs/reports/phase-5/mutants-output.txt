@@ -1,0 +1,74 @@
+
+== unchanged: nothing (the control: a copy that must pass)
+   copy: /tmp/r32-mutant-unchanged-QMP70z
+   26 rows passed, 0 failed, exit 0
+
+== no-autosave: the project is never saved: the editor looks fine and loses everything when the page is closed
+   copy: /tmp/r32-mutant-no-autosave-BoC1Vj
+   4 rows passed, 4 failed, exit 1
+   FAIL  scenario: a 2D game | the hero sprite sheet from the asset list is added and put in the scene: the stored project has the sheet and an entity that draws it | assets: nothing; Hero: nothing
+   FAIL  scenario: a 2D game | a script is made with New script and its text replaced: the compiler finds no problem and the stored file has exactly that text | compiler: No problems; stored file equal to the text: false
+   FAIL  scenario: a 2D game | the script is put on the sprite with Add component, Script | Hero's Script: nothing
+   FAIL  scenario | the group ran to its end | Error: timed out waiting for the project to be saved /     at Ed.until (file:///root/retro32/tools/src/editor-kit.ts:479:11) /     at async game2d (file:///root/retro32/tools/src/editor-check-scenario.ts:401:3) /     at async scenario (file
+
+== bad-zip: the ZIP writer writes a wrong signature for the central directory: the editor reads its own files back, other tools refuse them
+   copy: /tmp/r32-mutant-bad-zip-6XF0Kh
+   24 rows passed, 2 failed, exit 1
+   FAIL  scenario: a 2D game | Download on the project card gives a ZIP file that `unzip` accepts, with project.json and the script, and the script in it is the text that was written | /tmp/r32-scenario-6qZ9JT/sprite-walker.zip: error [/tmp/r32-scenario-6qZ9JT/sprite-walker.zip]:  start of central dire
+   FAIL  scenario: a 2D game on a phone | Download ZIP in the Inspector sheet gives a file that `unzip` accepts, with the script as it was written | /tmp/r32-scenario-phone-w6cshX/pocket-walker.zip: see the file
+
+== no-scripts-in-play: Play hands the game no compiled scripts: a game that uses a script cannot start
+   copy: /tmp/r32-mutant-no-scripts-in-play-oLNdxl
+   4 rows passed, 1 failed, exit 1
+   FAIL  scenario | the group ran to its end | Error: timed out waiting for the game to run; last read: {"phase":"error","tick":-1,"status":{}} /     at until (file:///root/retro32/tools/src/editor-check-scenario.ts:58:9) /     at async game2d (file:///root/retro32/tools/src/editor-chec
+
+== frame-origin-unchecked: the editor takes messages from the game frame’s window whatever origin they come from
+   copy: /tmp/r32-mutant-frame-origin-unchecked-XHzn72
+   27 rows passed, 1 failed, exit 1
+   FAIL  play | the gate asks for both the frame’s own window and the runtime’s origin: five messages with one condition wrong (three from the frame’s own window with another origin, one with the right origin from the editor’s window, one with the right origin and no window) leave no trace, and the sam
+
+== frame-source-unchecked: the editor takes messages from any window of the runtime’s origin, not only from the game frame
+   copy: /tmp/r32-mutant-frame-source-unchecked-MeZSbQ
+   27 rows passed, 1 failed, exit 1
+   FAIL  play | the gate asks for both the frame’s own window and the runtime’s origin: five messages with one condition wrong (three from the frame’s own window with another origin, one with the right origin from the editor’s window, one with the right origin and no window) leave no trace, and the sam
+
+== zip-crc-unchecked: the ZIP reader does not compare a file with its checksum
+   copy: /tmp/r32-mutant-zip-crc-unchecked-O8bw5o
+   42 rows passed, 1 failed, exit 1
+   FAIL  zip files | refused: a file whose checksum is not the one the list gives; the message says why, and nothing is added to the library | 71 ms: The project in this ZIP file has 6 problems, so it was not imported. First: / must have required property 'schemaVersion'
+
+== zip-overlap-unchecked: the ZIP reader accepts entries whose data share bytes (the way a small archive is made to unpack to gigabytes)
+   copy: /tmp/r32-mutant-zip-overlap-unchecked-VAkgyJ
+   42 rows passed, 1 failed, exit 1
+   FAIL  zip files | refused: two entries whose data share bytes (the second one lies inside the first); the message says why, and nothing is added to the library | 55 ms: replays/a.json is not valid UTF-8 text, so it cannot be read without changing it
+
+== play-no-flush: Play does not first send what is being typed in the code editor to the project: the game runs the text from before the typing
+   copy: /tmp/r32-mutant-play-no-flush-wYktVm
+   11 rows passed, 2 failed, exit 1
+   FAIL  script | a script that throws while the game runs, typed and played at once (Play sends the typed text to the project first): the console says where (file, line, column, callback), and clicking it opens the script on the throwing line | Play pressed 35 ms after the last key; the throw was neve
+   FAIL  script | the group ran to its end | Error: the game never reported the throw that was typed just before Play /     at script (file:///root/retro32/tools/src/editor-check.ts:2775:11) /     at async script (file:///root/retro32/tools/src/editor-check.ts:2992:7) /     at async f
+
+== colour-any: the colour field accepts any text as far as the field is concerned (its pattern is "anything")
+   copy: /tmp/r32-mutant-colour-any-vzGTFP
+   25 rows passed, 1 failed, exit 1
+   FAIL  edit | a colour field refuses "zzz" in its own words (a colour looks like #rrggbb or #rrggbbaa) with nothing stored, and takes "#FF8800" and stores it as "#ff8800" | message: "nothing was changed: the project would be invalid (1 problem), first: /scenes/0/environment/clearColor must ma"; the c
+
+== never-unsaved: the top bar never says "Unsaved changes": it says Saved while changes are waiting
+   copy: /tmp/r32-mutant-never-unsaved-dH6dtD
+   25 rows passed, 1 failed, exit 1
+   FAIL  edit | the bar tells the truth about saving: right after a change it says "Unsaved changes" (not "Saved"), and once the change is stored it says "Saved" with the time | after the rename: "Saved 01:30 PM"; after Ctrl+S: "Saved 01:30 PM"
+
+as expected  unchanged                scenario  passes: nothing (the control: a copy that must pass)
+as expected  no-autosave              scenario  fails: the project is never saved: the editor looks fine and loses everything when the page is closed
+as expected  bad-zip                  scenario  fails: the ZIP writer writes a wrong signature for the central directory: the editor reads its own files back, other tools refuse them
+as expected  no-scripts-in-play       scenario  fails: Play hands the game no compiled scripts: a game that uses a script cannot start
+as expected  frame-origin-unchecked   play      fails: the editor takes messages from the game frame’s window whatever origin they come from
+as expected  frame-source-unchecked   play      fails: the editor takes messages from any window of the runtime’s origin, not only from the game frame
+as expected  zip-crc-unchecked        zip       fails: the ZIP reader does not compare a file with its checksum
+as expected  zip-overlap-unchecked    zip       fails: the ZIP reader accepts entries whose data share bytes (the way a small archive is made to unpack to gigabytes)
+as expected  play-no-flush            script    fails: Play does not first send what is being typed in the code editor to the project: the game runs the text from before the typing
+as expected  colour-any               edit      fails: the colour field accepts any text as far as the field is concerned (its pattern is "anything")
+as expected  never-unsaved            edit      fails: the top bar never says "Unsaved changes": it says Saved while changes are waiting
+
+every copy behaved as it should
+MUTANTS-EXIT 0 after 369 s

@@ -148,3 +148,33 @@ The relay, the host and the MCP server:
 - A real language-model agent run of the exit scenario, and runs with MCP clients of different makers. The scenario uses a scripted client and the official TypeScript SDK client was checked once outside the repository.
 - The exit scenario takes about 80 seconds. The relay's rate limit turned the agent away on about four in ten of its attempts (108 of 277 in the 2D game, 146 of 360 in the 3D game; it waits as told and asks again), which is part of that time (how much was not measured). A client that paces itself would shorten it.
 - Tests for the browser clients of the relay (the clients use the platform `WebSocket`, so they should run in a page, but only Node was used).
+
+## Visual editor (Phase 5)
+
+Planned for Phase 5 and not built (the Phase 5 report, section 8, and STATUS, "Not implemented", say the same):
+
+- The story tools of the roadmap (storyboard, chapters, dialogue and cutscene views).
+- Importing the person's own pictures, models and sounds (needs the asset pipeline, see the Command API section), and dragging an asset from the
+  asset list into the viewport (an opened asset is put in the scene with **Add to scene** today).
+- A history-list panel (undo and redo work, the list of steps is not shown), hot reload of a changed script into a running game, tilemap
+  tools (they need the `TILEMAP_2D` renderer pass, Phase 6), and an AI connection panel (the editor has no relay connection).
+- A lock between tabs (Web Locks) so that two tabs cannot work on one project at the same time; today the editor notices a change made in
+  another tab and asks, and "Save anyway" can overwrite the other tab's work.
+
+Found by the review and the checks, and left open:
+
+- Check a script beside `script.write` instead of holding the command queue for the length of the TypeScript check (review M5: 12 s for a
+  183 KiB script on the author's machine, and every command waits).
+- A retry timer for a save that failed (review L5 was half fixed: the bar says *Not saved* and the next change or Ctrl+S tries again, nothing
+  tries again on its own, and the one-line fix to the message has no test of its own).
+- A virtualised scene tree and asset list; the editor refuses more than 4,096 entities (`EDITOR_LIMITS`) and was timed to 83 entities by the
+  author and 20,000 flat entities by the reviewer before that limit existed.
+- Pick a 2D sprite by its pixels, not its rectangle; draw animations and HUD in the 2D view (the view copy leaves them out); let the 3D
+  viewport use WebGPU where there is one (it forces WebGL2 today).
+- Take the inspector's hints for unset values from the engine (they are a copy of the engine's defaults and are not generated from them).
+- Make one 2D plus 3D game end to end in the editor and play it (the checks cover a 2D game, a 3D game and a phone-sized 2D game).
+- Compare the runtime and editor origins by registrable domain (`runtimeOriginFrom` compares host names only) and run Play on a deployed
+  origin over HTTPS; only `localhost` and `127.0.0.1` were run.
+- Look through the editor check for other rows that read the page right after an action: two rows raced in the final runs (the gutter marker
+  that CodeMirror draws one measure after the status line; a Delete button that is disabled while the library saves) and were fixed.
+- A smaller compile worker (4,063,260 bytes, loaded only when a script is first edited or played).

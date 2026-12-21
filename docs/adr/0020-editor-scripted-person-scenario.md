@@ -36,9 +36,9 @@ updates, the phone sweep), most of them starting from a sample project and with 
   moments, and after a reload it plays again. *A 2D game on a phone* (390 by 844, touch): the same by taps in the sheets, a finger dragged on the
   stick walks the sprite, reload, and Download ZIP in the Inspector sheet is read by `unzip`.
   Every path ends by asking whether the whole run was clean: no console error or warning, no failed request, no policy violation.
-- **What a row measures is a change, not a constant.** "The sprite walks" is x before and after (160 to 207 in 785 ms in the run of 2026-12-21) and
-  again after the key is let go; "the picture agrees" is the leftmost drawn column of the frame in screen pixels (323 to 414); "the mesh
-  turns" is the angle of the game's own value (0.47 to 1.65 in about 700 ms) and the number of shades and of differing samples in the frame.
+- **What a row measures is a change, not a constant.** "The sprite walks" is x before and after (160 to 207 in 785 ms in one run on 2026-12-21 and 160 to 205 in 768 ms in the final one) and
+  again after the key is let go; "the picture agrees" is the leftmost drawn column of the frame in screen pixels (323 to 414, then 323 to 412); "the mesh
+  turns" is the angle of the game's own value (0.47 to 1.65, then 0.52 to 1.67, in about 700 ms) and the number of shades and of differing samples in the frame.
 - **The script text is pasted in one piece**, by one text input event after Select All, not typed key by key: a script of a few hundred
   characters typed through the code editor takes minutes, and typing is what the `script` group checks. The names of projects and of scripts are
   typed.
@@ -47,8 +47,8 @@ updates, the phone sweep), most of them starting from a sample project and with 
   yes-or-no questions, the Add asset sheet) now take the focus in a layout effect, before the browser paints; a person who types at once
   keeps all their letters. The scenario still clicks into a field before typing, as a person does.
 - **The editor check is now part of `pnpm verify`** (after `exit-scenario`). It needs Chrome, as `golden`, `runner:check` and `exit-scenario` do,
-  and adds about ten minutes.
-- **Copies of the build that are broken on purpose** (`pnpm editor:mutants`, not part of `verify` because it adds about seventeen minutes and
+  and adds about six minutes (6 min 7 s in the final fresh-clone run; about ten on a busier machine earlier).
+- **Copies of the build that are broken on purpose** (`pnpm editor:mutants`, not part of `verify` because it adds about six minutes (369 s in the final run) and
   checks the check, not the product). Each copy of `demo/dist` has one place in the built `editor.js` changed, found by something that survives
   minifying and required to occur exactly once, so that a later build that moves it stops the tool with a message instead of "breaking"
   nothing. The scenario is run against each copy with the new `--dist <dir>` option of `editor:check` (which also keeps the real report
@@ -83,14 +83,14 @@ updates, the phone sweep), most of them starting from a sample project and with 
    verdict change from run to run, so it cannot be part of `verify`. Not done; recorded as a way to learn more once it is available.
 4. **Mutation testing of the source** (a tool that changes operators in the TypeScript files and runs the unit tests). Many hundreds of runs and
    mostly noise for a user interface; the copies here break one thing a person would notice, in the built file, and name it.
-5. **Put `editor:mutants` into `verify`.** About seventeen more minutes on every run for something that changes only when a check or the build's shape
+5. **Put `editor:mutants` into `verify`.** About six more minutes on every run for something that changes only when a check or the build's shape
    changes. It is run at the end of each phase, and its output goes into the phase report.
 
 ## Consequences
 
 - A bug in the part of the editor a first-time person touches (a name, a sprite, a script, Play, a reload, a file out and in) now fails the
   check at the step where it shows, with the screen's text and a screenshot of the page, not three groups away.
-- `pnpm verify` takes about ten minutes longer.
+- `pnpm verify` takes about six minutes longer (11 min 46 s in all in the final run).
 - The scenario is the author's own idea of what a person does. A person who clicks the wrong thing, changes their mind, undoes, drags a
   thing off the screen or reads a message and does something else is covered only by the earlier groups, each on its part (refusals, undo,
   the question before a lossy save, hostile files).

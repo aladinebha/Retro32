@@ -55,8 +55,9 @@ pnpm serve            # two origins: http://127.0.0.1:8032/ (renderer demo, /pla
 node tools/src/serve.ts   # the same servers without pnpm install, if the build output exists
 pnpm verify           # the full local check (this project's CI): Rust fmt/clippy/tests, lint, typecheck, build,
                       # unit tests, project validation, WASM replays, size, golden images, adversarial tests,
-                      # runner checks, example tests, the exit scenario and the editor check (about 6 minutes in a
-                      # fresh clone before the editor check, which adds about ten more)
+                      # runner checks, example tests, the exit scenario and the editor check (11 min 46 s in a fresh
+                      # clone on the development container: about 5 min 40 s for the steps before the editor
+                      # check and about 6 min for the editor check)
 ```
 
 The editor is at `http://127.0.0.1:8032/editor/` while `pnpm serve` runs (the game it plays comes from the
@@ -70,9 +71,9 @@ minutes; `ADV_ONLY=crash,reload` runs parts), `pnpm runner:check` (the headless 
 Chrome), `pnpm examples:test` (the tests that ship with each example), `pnpm exit-scenario` (a scripted
 agent builds and tests a 2D and a 3D game through the relay and MCP; about 80 seconds),
 `pnpm editor:check` (a scripted person drives the editor in headless Chrome: groups `shell storage flow edit
-viewport viewport3d assets zip pwa sweep scenario crash phone play script`; `--only <group>` runs one and
-overwrites `dist/editor-report.md` with just that group), `pnpm editor:mutants` (runs the check against
-copies of the built editor that are broken on purpose, to show it can fail; about 17 minutes, not part of
+viewport viewport3d assets zip pwa sweep scenario crash phone play script`, about 6 minutes; `--only <group>` runs one
+and overwrites `dist/editor-report.md` with just that group; `--dist <copy of demo/dist>` runs against a copy and writes no report), `pnpm editor:mutants` (runs the check against
+copies of the built editor that are broken on purpose, to show it can fail; about 6 minutes, not part of
 `pnpm verify`), `pnpm build:editor` (only the editor; run it again after every change to `editor/`),
 `pnpm gen:commands` (regenerate the command reference after changing a command),
 `pnpm build:scripts` (recompile game scripts, then choose Reload scripts on the page), `pnpm bench`,

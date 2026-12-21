@@ -57,33 +57,38 @@ can supply. Phase 6 starts meanwhile; the person can stop it at any time.
 | **Editor: asset browser** (E7) | A third tab in the left panel (Scene \| Assets \| Scripts; on a phone the same bottom sheet) lists the project's assets in groups, each with a drawn picture, what it is made of and who uses it. **Add asset** lists the engine's **13 built-in sources** (nine pictures, four meshes) with a drawn preview, size and description, and buttons that say what the press makes (sprite sheet, texture, mesh); the sheet stays open for several in turn; ids never collide. An opened asset shows its large picture (a sprite sheet with every frame outlined and numbered, a mesh as shaded triangles), the frame fields (width, height, per row, count, start), **Made from**, a texture's Repeat switch, who uses it, and the actions **Add to scene** (a sprite at the middle of the screen, a mesh at the origin, a texture on a cube, a script on an entity), **Use on <selected entity>**, **Open** (a script), **Rename** and **Remove**. Every change is a command and one undo step; Rename is one batch (new asset, every use, old asset removed) and asks nothing at save; Remove is refused while something uses the asset (naming who), a removal asks at save, a script asset's file stays and the Scripts tab offers **Make asset**. The command layer now refuses a frame grid that does not fit its picture and a source of the wrong type (found while testing; before, such a project was valid and failed to load in the game). Previews are drawn in the page (Canvas 2D), not by the renderer. **Not built**: importing the person's own files, drag and drop from the list. [ADR 0017](adr/0017-editor-asset-browser.md) | `pnpm editor:check --only assets` (44 rows, headless Chrome 158 with software rendering: a 2D game, a 3D game and phone size with emulated touch events; every preview really drawn, grids stored and refused, Add to scene and Use on in 2D and 3D, rename updates every use and asks nothing at save, removal refused while used, script assets, 44 px targets, clean console); 22 new unit tests (`asset-model` 8, `asset-preview` 4, `edit-assets` 7, `commands` 1, `losses` 1, `app-state` 1: leaving a project shows the library in one step); 616 tests in all |
 | **Editor: ZIP export and import** (E8) | **Download ZIP** on every project card and in the Inspector's Project block saves the project's files (`project.json`, `scripts/`, `replays/`, `tests/`) as one ZIP file through the browser's own download; nothing is sent anywhere. **Import ZIP** in the library (an icon on a phone) reads a ZIP file the person chooses, opens it as a new project and says what it ignored (`__MACOSX/`, `.DS_Store`, a wrapper folder). The ZIP code is the editor's own (`zip.ts` about 500 lines, no new dependency) and treats an archive as hostile: limits on archive size (32 MiB), entry count (2,000), one file (16 MiB), all files (64 MiB), name length and depth, a compression ratio of at most 500 above 1 MiB, only stored and deflate, no encryption, ZIP64 or multi-disk, no links, a path that leaves the project, a backslash, a control or direction character, a case or Unicode duplicate, entries that share bytes, sizes and CRC-32 that disagree with the data. Only `project.json`, `scripts/`, `replays/` and `tests/` files are accepted and the project must pass the command layer's checks (a project that would open with problems is refused, nothing is left in storage). A ZIP written by the editor is deterministic and re-imports byte for byte. A save is finished only when the library knows the new name, so a download right after a rename has the new name. [ADR 0018](adr/0018-editor-zip-import-export.md) | `pnpm editor:check --only zip` (43 rows plus one not-verified, headless Chrome 158: a real download read by `unzip` and Python, a file-chooser import with all 7 files identical, 20 hostile files each refused with its message and nothing left in storage (the review added a second archive hidden in the comment, a wrong checksum, entries that share bytes, 601 files and a scene of 10,001 entities), a rename then Download from the Inspector, phone size with emulated touch taps, clean console); 39 unit tests when this slice was done (`zip` 23, `project-zip` 10, `app-state` 6), more after the review |
 | **Editor: updates, install and phone use** (E8) | A page that stays open looks for a newer editor when it comes back on screen or the network returns (at most every five minutes); when a new build has taken over, a bar over the library and over an open project says **A new version of the editor is ready**, with **Reload** (saves the open project first, and does not reload when the save fails or asks a question) and **Later**. The browser's install offer is kept and shown as **Install app** in the library's top bar (an icon on a phone); nothing is shown where the browser sends no offer (Safari). On a touch screen the editor tells the game's frame (`touch=1`), so the game shows its stick and buttons (a check with emulated touch events drags the stick and presses the jump button; no finger on a real phone has). A message no longer takes taps meant for what is under it, and a message with an Undo button goes when its project is closed. Colour and tag fields have names for screen readers. A copied sample or an imported ZIP file is listed with its size, not "not saved yet". [ADR 0019](adr/0019-editor-updates-install-and-phone-sweep.md) | `pnpm editor:check --only pwa` (16 rows; the second build is a copy of the build with another build id in the worker file, the install offer is an event made by the check), `--only sweep` (21 rows: 23 screens at 390 by 844 and at 360 by 640, about 870 controls each, every one at least 44 px, inside the screen, reachable and named, and since the review the text colours reach the contrast WCAG 2.2 asks for and every field and button shows its edge or its fill at 3:1, computed from the page's CSS on those emulated screens; the code editor's own text and the viewport's focus area are not audited, and text over pictures and gradients is not covered; the audit is tested on planted defects), `--only play` (2 new rows: fingers on the stick and the jump button move and lift the player); 10 new unit tests when this slice was done |
-| **Editor: the scripted-person scenario** (E9) | A program plays the part of a person in headless Chrome and uses the editor's screens only: it types names into dialogs, clicks, pastes script text into the code editor, holds a key and puts a finger on the game's stick, and reads what happened from the screen, the game's own status and the browser's storage. **2D, desktop:** a project from the empty 2D template named by typing, the hero sprite sheet added and put in the scene, a script made with New script and attached with Add component, Play (the sprite starts at x 160, walks right while the arrow key is held, 160 to 207 in 785 ms, and stops when it is let go; the leftmost drawn column of the frame moves 323 to 414), the page left and opened again (everything is there; the game walks the same), Download gives a ZIP that `unzip` accepts with the script as written, Import ZIP through the file chooser makes a second project that plays the same. **3D:** the empty 3D template, the gem mesh, a script that turns it (the game's angle 0.47 to 1.65 in about 700 ms, 6 shades, two moments of the frame differ), reload, plays again. **Phone (390 by 844, touch):** the same by taps in the sheets, a finger dragged on the stick walks the sprite (x 160 to 200), reload, Download ZIP in the Inspector sheet is read by `unzip`. Each path ends with a clean console. A finding fixed on the way: keys typed the moment a dialog opened went to the page behind it, so the dialogs now take the focus before the first paint. `pnpm editor:check` is now part of `pnpm verify`. `pnpm editor:mutants` runs the checks against 11 copies of the build that are broken on purpose, each against the group meant to notice it: the unchanged copy passes (26 rows); with autosave off 4 rows fail; with a wrong ZIP signature exactly the 2 `unzip` rows fail; with no scripts handed to Play the game does not start and the run stops there; and, added after the review found that no check noticed them, the frame's message gate with the window or the origin left unchecked, the ZIP checksum and the overlap check left out, Play not sending what was just typed, a colour field that takes any text and a bar that never says "Unsaved changes" each fail the row written for them. **A program, not a person**: the paths are the author's idea of what a person does, the script is pasted in one piece, the keys and fingers are sent by the browser's debugging protocol. [ADR 0020](adr/0020-editor-scripted-person-scenario.md) | `pnpm editor:check --only scenario` (26 rows and one not-verified row), `pnpm editor:mutants` (11 copies, each behaves as expected; the full run took about 17 minutes) |
+| **Editor: the scripted-person scenario** (E9) | A program plays the part of a person in headless Chrome and uses the editor's screens only: it types names into dialogs, clicks, pastes script text into the code editor, holds a key and puts a finger on the game's stick, and reads what happened from the screen, the game's own status and the browser's storage. **2D, desktop:** a project from the empty 2D template named by typing, the hero sprite sheet added and put in the scene, a script made with New script and attached with Add component, Play (the sprite starts at x 160, walks right while the arrow key is held, 160 to 205 in 768 ms in the final run, and stops when it is let go; the leftmost drawn column of the frame moves 323 to 412), the page left and opened again (everything is there; the game walks the same), Download gives a ZIP that `unzip` accepts with the script as written, Import ZIP through the file chooser makes a second project that plays the same. **3D:** the empty 3D template, the gem mesh, a script that turns it (the game's angle 0.52 to 1.67 in about 700 ms in the final run, 6 shades, two moments of the frame differ), reload, plays again. **Phone (390 by 844, touch):** the same by taps in the sheets, a finger dragged on the stick walks the sprite (x 160 to 199), reload, Download ZIP in the Inspector sheet is read by `unzip`. Each path ends with a clean console. A finding fixed on the way: keys typed the moment a dialog opened went to the page behind it, so the dialogs now take the focus before the first paint. `pnpm editor:check` is now part of `pnpm verify`. `pnpm editor:mutants` runs the checks against 11 copies of the build that are broken on purpose, each against the group meant to notice it: the unchanged copy passes (26 rows); with autosave off 4 rows fail; with a wrong ZIP signature exactly the 2 `unzip` rows fail; with no scripts handed to Play the game does not start and the run stops there; and, added after the review found that no check noticed them, the frame's message gate with the window or the origin left unchecked, the ZIP checksum and the overlap check left out, Play not sending what was just typed, a colour field that takes any text and a bar that never says "Unsaved changes" each fail the row written for them. **A program, not a person**: the paths are the author's idea of what a person does, the script is pasted in one piece, the keys and fingers are sent by the browser's debugging protocol. [ADR 0020](adr/0020-editor-scripted-person-scenario.md) | `pnpm editor:check --only scenario` (26 rows and one not-verified row), `pnpm editor:mutants` (11 copies, each behaves as expected; the full run took 369 s) |
 | Tooling | `verify` (the local CI; it builds before it tests), `retro32` (the command line), `gen:commands`, `runner:check`, `examples:test`, `exit-scenario`, `adversarial`, `build:scripts`, `size`, `bench`, `golden`, `replay:wasm`, `validate:projects`, `dump`, `serve` (two origins); `build:wasm` fails unless the core's memory cap is in place | This file and `reports/phase-4/` |
 
 
 ## Latest automated results
 
-Run on 2026-12-20 in a Linux x64 container (Ubuntu 24.04.5, 4 cores, no GPU)
+Run on 2026-12-21 in a Linux x64 container (Ubuntu 24.04.5, 4 cores, no GPU)
 with rustc 1.97.0, Node 22.23.5, pnpm 10.28.0 and Chrome for Testing
-158.0.8127.88, in a fresh clone of commit `8f698cc`. Full log:
-[`reports/phase-4/verify-output.txt`](reports/phase-4/verify-output.txt).
+158.0.8127.88, in a fresh clone of commit `8468860`. Full log:
+[`reports/phase-5/verify-output.txt`](reports/phase-5/verify-output.txt). It is the
+third run: the first two each stopped on one row of the editor check that raced with the
+page (see [`reports/phase-5-report.md`](reports/phase-5-report.md), §5; their logs are
+`verify-output-run1.txt` and `verify-output-run2.txt` in the same folder).
 
 | Check | Command | Result |
 |---|---|---|
 | Rust format, Clippy (`-D warnings`), tests | `pnpm rust:check` | pass; 96 tests (engine: 45 unit, 16 world, 5 hostile, 5 scripting, 3 parity; ffi 14; frame-packet 4; samples: 4 replay tests) |
-| Lint and format | `pnpm lint` | pass (Biome, 255 files) |
+| Lint and format | `pnpm lint` | pass (Biome, 379 files) |
 | Type check | `pnpm typecheck` | pass (`tsc`, strict) |
-| Build | `pnpm build` | pass; core WASM 318,507 B with 32 exports, 0 imports and a 2,048-page memory maximum; the runner bundle 77,003 B |
-| Unit tests | `pnpm test` | 665 of 665 pass (protocol 59, renderer 16, runtime 42, scripting 45, demo 5, commands 76, relay 53, editor 223, tools 146) |
+| Build | `pnpm build` | pass; core WASM 318,507 B with 32 exports, 0 imports and a 2,048-page memory maximum; the runner bundle 77,539 B; the editor 546,592 B (`editor.js`), build `acd786e13261` |
+| Unit tests | `pnpm test` | 685 of 685 pass (protocol 59, renderer 16, runtime 42, scripting 45, demo 5, commands 77, relay 53, editor 238, tools 150) |
 | Project validation | `pnpm validate:projects` | 7 examples valid; 36 invalid fixtures rejected, each for its expected reason |
 | WASM replays in Node | `pnpm replay:wasm` | 12 of 12 pass (4 Rust-rule replays, 4 script replays, 4 script-against-Rust world-hash comparisons over 2,026 steps) |
 | Size report | `pnpm size` | see below |
-| Golden images and browser checks | `pnpm golden` | 86 of 86 pass ([report](reports/phase-4/golden-report.md)) |
-| Adversarial tests | `pnpm adversarial` | 92 of 92 pass in the current tree: the 81 of the Phase 4 report ([report](reports/phase-4/adversarial-report.md)) and 11 new `edit game` rows for Phase 5 |
-| Runner checks against real Chrome | `pnpm runner:check` | 60 of 60 pass ([report](reports/phase-4/runner-report.md)) |
+| Golden images and browser checks | `pnpm golden` | 86 of 86 pass ([report](reports/phase-5/golden-report.md)) |
+| Adversarial tests | `pnpm adversarial` | 92 of 92 pass ([report](reports/phase-5/adversarial-report.md)) |
+| Runner checks against real Chrome | `pnpm runner:check` | 60 of 60 pass ([report](reports/phase-5/runner-report.md)) |
 | Example projects under the sandboxed runner | `pnpm examples:test` | 4 projects: 4, 4, 4 and 6 tests and replays pass |
-| Exit scenario | `pnpm exit-scenario` | 62 of 62 checks in 76.9 s ([output](reports/phase-4/exit-scenario-output.txt)) |
-| CI | `pnpm verify` | local only by decision (ADR 0004); passes in a fresh clone in 5 min 38 s after `pnpm install --frozen-lockfile` |
+| Exit scenario | `pnpm exit-scenario` | 62 of 62 checks in 69.5 s |
+| The editor, driven by a scripted person in headless Chrome | `pnpm editor:check` | **361 rows pass, 0 fail, 5 recorded as not verified** ([report](reports/phase-5/editor-report.md); shell 10, storage 33, flow 14, edit 26, viewport 32, viewport3d 34, assets 44, zip 43, pwa 16, sweep 21, scenario 26, crash 6, phone 8, play 28, script 20) |
+| Broken copies of the build | `pnpm editor:mutants` (not part of `verify`) | 11 copies, run in 369 s on the final code: the unchanged copy passes its 26 rows and each of the 10 broken ones fails on a row that says what was broken (rows that failed: autosave off 4, bad ZIP signature 2, no scripts in Play 1, frame gate by origin 1, frame gate by window 1, ZIP checksum 1, ZIP overlap 1, Play without the typed text 2, colour field 1, the bar's word for unsaved work 1). Three copies also stop their group on a timeout, and for "no scripts in Play" that stop is the only failing row (its message says the game never ran) ([output](reports/phase-5/mutants-output.txt)) |
+| CI | `pnpm verify` | local only by decision (ADR 0004); passes in a fresh clone in 11 min 46 s (706 s) after `pnpm install --frozen-lockfile` |
 
 ## Measurements
 
@@ -92,30 +97,45 @@ real-device results yet.
 
 ### Sizes (`pnpm size`)
 
+From the final fresh clone of Phase 5, commit `8468860` ([`reports/phase-5/size-report.md`](reports/phase-5/size-report.md)).
+
 | Artefact | Raw | gzip -9 | Brotli -11 |
 |---|---:|---:|---:|
 | Core WASM (`retro32_ffi.wasm`) | 318,507 B | 115.4 KiB | 96.6 KiB |
-| Runtime page bundle (`run.js`: renderer + runtime + Worker port) | 94,605 B | 31.3 KiB | 28.0 KiB |
-| Script Worker bundle (`worker.js`: core wrapper + script host + lockdown) | 50,271 B | 17.2 KiB | 15.3 KiB |
-| Shell page bundle (`play.js`: checked messages + page) | 11,271 B | 4.6 KiB | 4.1 KiB |
+| Runtime page bundle (`run.js`: renderer + runtime + Worker port) | 97,375 B | 32.3 KiB | 28.9 KiB |
+| Script Worker bundle (`worker.js`: core wrapper + script host + lockdown) | 50,830 B | 17.5 KiB | 15.6 KiB |
+| Shell page bundle (`play.js`: checked messages + page) | 11,830 B | 4.8 KiB | 4.3 KiB |
 | Renderer demo bundle (`main.js`) | 67,733 B | 22.3 KiB | 19.8 KiB |
 | Coin Run project and its two scripts | 44,811 B + 2,042 B | 2.9 + 1.0 KiB | 2.2 + 0.8 KiB |
 | Gem Garden project and its script | 19,417 B + 2,196 B | 2.0 + 1.0 KiB | 1.7 + 0.9 KiB |
-| **Games page total** (shell, runtime page, Worker, core, Coin Run) | 512.9 KiB | 174.0 KiB | 148.3 KiB |
+| **Games page total** (shell, runtime page, Worker, core, Coin Run) | 516.7 KiB | 175.3 KiB | 149.6 KiB |
 | **Renderer demo page total** | 380.2 KiB | 138.9 KiB | 117.4 KiB |
+| **Editor, initial JavaScript** (the entry `editor.js` and the four chunks it imports at once) | 556.0 KiB | 139.7 KiB | 111.3 KiB |
+| **Editor, first load** (initial JavaScript, styles and page) | 577.4 KiB | 145.1 KiB | 115.9 KiB |
+| Editor with a 2D project open (first load, 2D viewport, core) | 969.6 KiB | 287.6 KiB | 236.8 KiB |
+| Editor with a 3D project open (first load, 3D viewport, core) | 996.5 KiB | 297.3 KiB | 245.5 KiB |
+| Editor, lazy: the code editor (CodeMirror), loaded with the first script | 496.4 KiB | 167.2 KiB | 141.0 KiB |
+| Editor, lazy: the TypeScript compiler (`compile-worker.js`), loaded at the first Play or script check | 3,968.0 KiB | 1,056.3 KiB | 816.4 KiB |
+| Editor, lazy: the 2D and the 3D viewport controllers | 14.7 and 41.6 KiB | 5.0 and 14.7 KiB | 4.5 and 13.2 KiB |
 
-Targets from the master prompt: core WASM ≤ 500 KB Brotli, runtime and
-renderer JavaScript ≤ 180 KB Brotli. Both are met (the three games-page
-bundles add up to 47.4 KiB Brotli). The core grew by 16,261 B in Phase 4
-(302,246 B at the end of Phase 3); the only Rust change in the phase is the
-read-only `inspect` operation (`inspect.rs`). The games page grew from 142.4 to
-148.3 KiB Brotli: the core by 4.6 KiB, the runtime page by 0.3, the Worker by 0.7
-and the shell page by 0.2. The two example project files differ by a few bytes
-from Phase 3 because the command layer's writer saved them (it writes numbers
-such as `224.0` as `224` and puts some keys in its own order); the same replays
-pass on them. Phase 4 added one dependency to the shipped
-tools, `ws` (MIT), for the relay; it is not in any game bundle. The headless
-runner's bundle (`dist/headless/runner.js`, 77,003 B) is a developer-tool file
+Targets from the master prompt: core WASM ≤ 500 KB Brotli, runtime and renderer
+JavaScript ≤ 180 KB Brotli, initial editor JavaScript ≤ 250 KB Brotli without the
+lazy code editor. All three are met (96.6 KiB; the three games-page bundles add up
+to 48.8 KiB; 111.3 KiB). The compiler is not in the initial editor JavaScript and
+is the biggest file the editor can load (816.4 KiB Brotli); it is fetched at the
+first Play or script check, and on a slow connection that is the first wait a
+person will notice (not measured on a phone).
+
+History: the core grew by 16,261 B in Phase 4 (302,246 B at the end of Phase 3)
+and did not change in Phase 5. The games page grew from 142.4 to 148.3 KiB Brotli
+in Phase 4 and to 149.6 KiB in Phase 5 (`run.js` +2,770 B, `play.js` and
+`worker.js` +559 B each since Phase 4). The two example project files differ by a
+few bytes from Phase 3 because the command layer's writer saved them (it writes
+numbers such as `224.0` as `224` and puts some keys in its own order); the same
+replays pass on them. Phase 4 added one dependency to the shipped tools, `ws`
+(MIT), for the relay; it is not in any game bundle; Phase 5 added Preact and
+CodeMirror to the editor only ([`dependencies.md`](dependencies.md)). The headless
+runner's bundle (`dist/headless/runner.js`, 77,539 B) is a developer-tool file
 that the sandboxed runner serves to its own Chrome; it is not part of a game.
 
 ### CPU time per frame (`pnpm bench`)

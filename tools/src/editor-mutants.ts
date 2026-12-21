@@ -10,7 +10,7 @@
  * A copy is made by changing one place in the built `editor.js`. The place is found by something that survives minifying (the name of a property,
  * a constant, the shape of one call) and must occur exactly once, so that a change of the build that moves it makes this stop loudly instead of
  * "breaking" nothing. The real build under demo/dist is never touched, and the report in dist/ is not written (see `--dist` in editor-check.ts).
- * Needs `pnpm build` first. Takes between half a minute and a minute for each copy (the whole list, about ten minutes).
+ * Needs `pnpm build` first. Takes about half a minute for each copy (all 11 took 369 s in the last full run of Phase 5).
  *
  * The first four copies were chosen by the author. The next seven are the changes that an independent review made to the build and that the checks
  * of that day did not notice (message gate, ZIP checks, Play and typed text, colour field, the bar's word for unsaved work); each now has a row.
