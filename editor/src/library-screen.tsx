@@ -1,7 +1,7 @@
 /** The first screen: the projects in this browser, and a way to start a new one. */
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import type { EditorApp } from './app-state.ts';
-import { Confirm, useEscape } from './dialogs.tsx';
+import { Confirm, useEscape, useModal } from './dialogs.tsx';
 import { downloadProject } from './download.ts';
 import { EXAMPLE_INFO, fetchExample, type Kind, TEMPLATES } from './examples.ts';
 import { formatBytes, formatWhen, KIND_LABEL } from './format.ts';
@@ -181,15 +181,13 @@ export function LibraryScreen({ app, storageNote, storageKind, onOpened, updates
 
 function NewProject({ onClose, onCreate, onCopy }: { onClose(): void; onCreate(name: string, kind: Kind): void; onCopy(exampleId: string): void }) {
   const [name, setName] = useState('My game');
+  const dialog = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
-  useLayoutEffect(() => {
-    input.current?.focus();
-    input.current?.select();
-  }, []);
+  useModal(dialog, input);
   useEscape(onClose);
   return (
     <div class="scrim">
-      <div class="dialog wide" role="dialog" aria-modal="true" aria-labelledby="new-title">
+      <div class="dialog wide" ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="new-title">
         <h2 id="new-title">New project</h2>
         <label class="field">
           <span>Name</span>

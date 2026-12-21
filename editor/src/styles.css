@@ -7,6 +7,8 @@
   --panel: #1b1b2b;
   --panel-2: #25253d;
   --line: #36365a;
+  /* The edge of a field or a button: 3:1 or more against the panel (3.97), the page (4.27) and the lighter button fill (3.48), as WCAG 2.2 asks of what shows a control. */
+  --control-line: #7676a6;
   --text: #e8e8f4;
   --muted: #a3a3c2;
   --accent: #4fd1c5;
@@ -109,7 +111,7 @@ button {
   padding: 0 14px;
   background: var(--panel-2);
   color: inherit;
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-line);
   border-radius: var(--radius);
   font: inherit;
   cursor: pointer;
@@ -166,10 +168,15 @@ textarea {
   padding: 0 12px;
   background: var(--bg);
   color: inherit;
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-line);
   border-radius: var(--radius);
   font: inherit;
   width: 100%;
+}
+/* A hint (the default that applies when the field is left empty) is read like any other text: the browser's own grey is 3.96:1 on this background. */
+::placeholder {
+  color: var(--muted);
+  opacity: 1;
 }
 .field {
   display: grid;
@@ -393,6 +400,10 @@ textarea {
   border: 1px solid var(--line);
   border-radius: 14px;
   padding: 20px;
+}
+/* The dialog takes the focus itself when it has nothing to give it to (see `useModal`); it needs no ring then. */
+.dialog:focus {
+  outline: none;
 }
 .dialog.wide {
   width: min(94vw, 580px);
@@ -861,7 +872,7 @@ textarea {
   height: var(--target);
   padding: 3px;
   background: var(--bg);
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-line);
   border-radius: var(--radius);
 }
 .tags .chips {

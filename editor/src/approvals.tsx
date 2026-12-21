@@ -5,7 +5,8 @@
  * raised by autosave is a bar at the top that does not take focus: the person is busy doing something else, and
  * nothing is saved until they answer.
  */
-import { useEffect, useRef } from 'preact/hooks';
+import { useRef } from 'preact/hooks';
+import { useModal } from './dialogs.tsx';
 import type { Approval, EditorHost } from './host.ts';
 import { useStore } from './use-store.ts';
 
@@ -16,16 +17,21 @@ export function Approvals({ host }: { host: EditorHost }) {
   const first = approvals[0];
   if (!first) return null;
   const more = approvals.length - 1;
-  return first.origin === 'autosave' ? <AutosaveBar host={host} approval={first} more={more} /> : <Question host={host} approval={first} more={more} />;
+  return first.origin === 'autosave' ? (
+    <AutosaveBar host={host} approval={first} more={more} />
+  ) : (
+    <Question key={first.id} host={host} approval={first} more={more} />
+  );
 }
 
 function Question({ host, approval, more }: { host: EditorHost; approval: Approval; more: number }) {
   // The safe answer has the focus, so pressing Enter by habit cancels.
+  const dialog = useRef<HTMLDivElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
-  useEffect(() => cancel.current?.focus(), [approval.id]);
+  useModal(dialog, cancel);
   return (
     <div class="scrim">
-      <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="ask-title" aria-describedby="ask-text">
+      <div class="dialog" ref={dialog} tabIndex={-1} role="alertdialog" aria-modal="true" aria-labelledby="ask-title" aria-describedby="ask-text">
         <h2 id="ask-title">Please confirm</h2>
         <p id="ask-text">{sentence(approval.summary)}.</p>
         {more > 0 ? (

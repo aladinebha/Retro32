@@ -103,6 +103,15 @@ async function fresh(browser: Browser): Promise<BrowserContext> {
   return browser.createBrowserContext();
 }
 
+/** True when a dialog is open, it can be reached, and every control outside it (but the messages) is inert: no focus, no clicks. */
+const pageBehindIsOutOfReach = (ed: Ed): Promise<boolean> =>
+  ed.page.evaluate(() => {
+    const dialog = document.querySelector('.dialog');
+    if (!dialog || dialog.closest('[inert]')) return false;
+    const rest = [...document.querySelectorAll('button, a[href], input, select, textarea, [tabindex]')].filter((c) => !c.closest('.dialog, .toasts'));
+    return rest.length > 0 && rest.every((c) => c.closest('[inert]') !== null);
+  });
+
 const clean = (ed: Ed): string =>
   ed.problems.length === 0 ? 'no console errors, warnings, failed requests or error responses' : ed.problems.join(' / ').slice(0, 300);
 
@@ -403,6 +412,91 @@ async function storage(browser: Browser, base: string): Promise<void> {
   report.check(A, 'the in-memory run was clean', mem.problems.length === 0, clean(mem));
   await ctx3.close();
 
+  // Two tabs on one storage: a project that another tab deleted is not quietly brought back, neither by opening its address nor by this tab's autosave.
+  const folderOf = (page: Ed, pid: string): Promise<string[] | undefined> =>
+    page.page.evaluate(async (id: string) => {
+      try {
+        const root = await navigator.storage.getDirectory();
+        const dir = await (await (await root.getDirectoryHandle('retro32-editor')).getDirectoryHandle('projects')).getDirectoryHandle(id);
+        const names: string[] = [];
+        for await (const [n] of dir.entries()) names.push(n);
+        return names.sort();
+      } catch {
+        return undefined;
+      }
+    }, pid);
+  const ctx5 = await fresh(browser);
+  const tabA = await openEditor(ctx5, base);
+  await tabA.wait('.library');
+  await createEmpty(tabA, 'Two tabs', 'Empty 2D game');
+  await tabA.wait('.editor .workspace');
+  await tabA.waitText('.save-status', 'Saved');
+  const twoId = new URL(tabA.page.url()).hash.replace('#/p/', '');
+  const tabB = await openEditor(ctx5, base);
+  await tabB.wait('.library');
+  await tabB.waitText('.card', 'Two tabs');
+  await tabB.page.click('button[aria-label="Delete Two tabs"]');
+  await tabB.wait('.dialog[role=alertdialog]');
+  await tabB.press('.dialog button.danger', 'Delete');
+  await tabB.until(() => !document.body.innerText.includes('Two tabs'), 5000, 'the card to go');
+  const goneAfterDelete = await folderOf(tabB, twoId);
+  // A third tab follows an old address to the deleted project.
+  const tabC = await openEditor(ctx5, base, { path: `/editor/#/p/${twoId}` });
+  await tabC.wait('.library');
+  const opened = (await tabC.text()).replace(/\s+/g, ' ');
+  const afterOpening = await folderOf(tabC, twoId);
+  report.check(
+    A,
+    'another tab deleted the project: opening its old address says it is not in this browser, and the read leaves no empty folder behind',
+    goneAfterDelete === undefined && /not in this browser/.test(opened) && afterOpening === undefined,
+    `after the delete: ${JSON.stringify(goneAfterDelete)}; the page: "${opened.slice(0, 80)}"; after opening the address: ${JSON.stringify(afterOpening)}`,
+  );
+  await tabC.page.close();
+
+  // The first tab still has the project open, and edits it.
+  await tabA.page.bringToFront();
+  await tabA.press('.tree .row-name', 'Camera');
+  await tabA.type('#entity-name', 'Camera of tab A');
+  await tabA.waitText('.bar.warn', 'put the project back', 8000).catch(() => undefined);
+  const bar = ((await (await tabA.find('.bar.warn', ''))?.evaluate((e) => (e as HTMLElement).innerText)) ?? '').replace(/\s+/g, ' ');
+  const status = (await tabA.page.$eval('.save-status', (e) => e.textContent ?? '')).trim();
+  const afterAutosave = await folderOf(tabA, twoId);
+  report.check(
+    A,
+    "this tab's autosave does not put the deleted project back: a bar asks first (in the command layer's words), nothing is written, and the status does not say Saved",
+    /put the project back in this browser's storage: it was removed from there/.test(bar) && afterAutosave === undefined && !/^Saved/.test(status),
+    `bar: "${bar.slice(0, 190)}"; status: "${status}"; folder: ${JSON.stringify(afterAutosave)}`,
+  );
+  await tabA.press('.bar.warn button', 'Not now');
+  await tabA.until(() => document.querySelector('.bar.warn') === null, 3000, 'the question to go');
+  await sleep(1300);
+  const afterNo = await folderOf(tabA, twoId);
+  const statusNo = (await tabA.page.$eval('.save-status', (e) => e.textContent ?? '')).trim();
+  report.check(
+    A,
+    '"Not now" keeps it out: still nothing in storage after the next autosave moment, and the bar says the work is not saved',
+    afterNo === undefined && /^Not saved|^Unsaved/.test(statusNo),
+    `folder: ${JSON.stringify(afterNo)}; status: "${statusNo}"`,
+  );
+  await tabA.press('.tree .row-name', 'Camera');
+  await tabA.type('#entity-name', 'Camera, again');
+  await tabA.waitText('.bar.warn', 'put the project back', 8000);
+  await tabA.press('.bar.warn button', 'Save anyway');
+  await tabA.waitText('.save-status', 'Saved');
+  const back = await tabA.savedUntil((p) => entityNamed(p, 'Camera, again') !== undefined, 3000);
+  await tabB.page.bringToFront();
+  await tabB.page.reload({ waitUntil: 'load' });
+  await tabB.wait('.library');
+  const listed = (await tabB.text()).includes('Two tabs');
+  report.check(
+    A,
+    '"Save anyway" brings the project back, with the new edit, and the library lists it again',
+    entityNamed(back, 'Camera, again') !== undefined && listed,
+    `stored entity: ${entityNamed(back, 'Camera, again') ? 'Camera, again' : 'missing'}; the library lists it: ${listed}`,
+  );
+  report.check(A, 'the two-tabs run was clean', tabA.problems.length === 0 && tabB.problems.length === 0, `${clean(tabA)} / ${clean(tabB)}`);
+  await ctx5.close();
+
   // The storage contract on the real OPFS and IndexedDB.
   const bundle = await build({
     stdin: {
@@ -568,6 +662,42 @@ async function flow(browser: Browser, base: string): Promise<void> {
     'deleting asks first (the safe button has the focus), Cancel keeps the project and Delete removes it',
     focused === 'Cancel' && afterCancel === n && !(await ed.find('.card', 'Star Catcher')),
     `focus on "${focused}"; ${n} → ${afterCancel} → ${(await ed.page.$$('.card')).length}`,
+  );
+  // A dialog holds the keyboard: Tab goes round inside it (also after a click on the backdrop took the focus away), the page behind is out of reach,
+  // and when it closes the focus goes back to the button that opened it.
+  await ed.press('button', 'New project');
+  await ed.wait('.dialog[role=dialog]');
+  const inDialog = (): Promise<boolean> => ed.page.evaluate(() => document.activeElement?.closest('.dialog') != null);
+  const outside: string[] = [];
+  const visited = new Set<string>();
+  for (const [key, shift] of [
+    ['Tab', false],
+    ['Tab', true],
+  ] as const) {
+    for (let i = 0; i < 16; i++) {
+      if (shift) await ed.page.keyboard.down('Shift');
+      await ed.page.keyboard.press(key);
+      if (shift) await ed.page.keyboard.up('Shift');
+      if (!(await inDialog())) outside.push(`${shift ? 'Shift+' : ''}Tab ${i + 1}`);
+      visited.add(await ed.page.evaluate(() => `${document.activeElement?.tagName}:${(document.activeElement?.textContent ?? '').slice(0, 12)}`));
+    }
+  }
+  await ed.page.mouse.click(4, 4);
+  const lostByClick = !(await inDialog());
+  await ed.page.keyboard.press('Tab');
+  const backIn = await inDialog();
+  const behindNew = await pageBehindIsOutOfReach(ed);
+  await ed.page.keyboard.press('Escape');
+  await ed.until(() => document.querySelector('.dialog') === null, 3000, 'the dialog to close');
+  const afterClose = await ed.page.evaluate(() => ({
+    inert: document.querySelectorAll('[inert]').length,
+    focus: (document.activeElement?.textContent ?? '').trim().slice(0, 20),
+  }));
+  report.check(
+    A,
+    'a dialog holds the keyboard: 32 presses of Tab and Shift+Tab never leave it, a click on the backdrop and then Tab comes back into it, the page behind is out of reach, and closing it gives the focus back to the button that opened it',
+    outside.length === 0 && visited.size >= 5 && lostByClick && backIn && behindNew && afterClose.inert === 0 && afterClose.focus === 'New project',
+    `left the dialog at: ${outside.join(', ') || 'never'}; ${visited.size} different controls reached; focus lost by the click: ${lostByClick}, back by Tab: ${backIn}; page behind inert: ${behindNew}; after Escape: ${afterClose.inert} inert, focus on "${afterClose.focus}"`,
   );
   report.check(A, 'the flow run was clean', ed.problems.length === 0, clean(ed));
   await context.close();
@@ -848,7 +978,10 @@ async function edit(browser: Browser, base: string): Promise<void> {
   await ed.press('.menu button.choice', 'Delete this scene');
   await ed.wait('.dialog[role=alertdialog]');
   const question = await ed.page.$eval('.dialog[role=alertdialog] p', (e) => e.textContent ?? '');
+  // The focus is set as the dialog is drawn; the wait only covers the browser's own timing, and what is read afterwards is what the person has.
+  await ed.until(() => document.activeElement?.textContent === 'Cancel', 3000, 'the focus on Cancel').catch(() => undefined);
   const focused = await ed.page.evaluate(() => document.activeElement?.textContent);
+  const behind = await pageBehindIsOutOfReach(ed);
   await ed.press('.dialog button', 'Cancel');
   await sleep(150);
   const stillThere = (await ed.page.$$eval('select[aria-label=Scene] option', (o) => o.map((x) => x.textContent ?? ''))).some((t) => t.startsWith('Level B'));
@@ -860,9 +993,9 @@ async function edit(browser: Browser, base: string): Promise<void> {
   const afterDelete = (await ed.page.$$eval('select[aria-label=Scene] option', (o) => o.map((x) => x.textContent ?? ''))).join();
   report.check(
     A,
-    'deleting a scene asks first, in the command layer’s words, with Cancel focused; Cancel keeps it and "Go ahead" deletes it, and the editor shows the other scene',
-    /delete scene/i.test(question) && focused === 'Cancel' && stillThere && !/Level B/.test(afterDelete) && (await names()).includes('Hero'),
-    `question: "${question}"; focus: ${focused}; scenes afterwards: ${afterDelete}`,
+    'deleting a scene asks first, in the command layer’s words, with Cancel focused and the page behind out of reach; Cancel keeps it and "Go ahead" deletes it, and the editor shows the other scene',
+    /delete scene/i.test(question) && focused === 'Cancel' && behind && stillThere && !/Level B/.test(afterDelete) && (await names()).includes('Hero'),
+    `question: "${question}"; focus: ${focused}; page behind inert: ${behind}; scenes afterwards: ${afterDelete}`,
   );
 
   // Saving: Ctrl+S does not wait for the autosave, and a reload shows the same project.

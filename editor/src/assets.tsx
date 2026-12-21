@@ -4,7 +4,7 @@
  * pictures and meshes. It reads the project and sends commands through `Edits`; it keeps nothing of its own but what is open.
  */
 import type { JsonObject } from '@retro32/commands';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   ASSET_KIND_LABEL,
   type AssetEntry,
@@ -18,7 +18,7 @@ import {
   whoUses,
 } from './asset-model.ts';
 import { drawAtlas, drawCrop, drawMesh, drawThumb, imageOfSource, meshOfSource, thumbCrop } from './asset-preview.ts';
-import { Prompt, useEscape } from './dialogs.tsx';
+import { Prompt, useEscape, useModal } from './dialogs.tsx';
 import type { Edits } from './edit.ts';
 import type { EditorHost } from './host.ts';
 import { IconPlus } from './icons.tsx';
@@ -380,8 +380,9 @@ function GridFields({ asset, edits }: { asset: AssetView; edits: Edits }) {
 function AddAssetDialog({ host, edits, onClose }: { host: EditorHost; edits: Edits; onClose(): void }) {
   useStore(host.state);
   const builtins = useBuiltins(host);
+  const dialog = useRef<HTMLDivElement>(null);
   const done = useRef<HTMLButtonElement>(null);
-  useLayoutEffect(() => done.current?.focus(), []);
+  useModal(dialog, done);
   useEscape(onClose);
   const existing = assetsOf(host.project);
   const row = (b: BuiltinEntry) => {
@@ -419,7 +420,7 @@ function AddAssetDialog({ host, edits, onClose }: { host: EditorHost; edits: Edi
   };
   return (
     <div class="scrim">
-      <div class="dialog wide" role="dialog" aria-modal="true" aria-labelledby="add-asset-title">
+      <div class="dialog wide" ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="add-asset-title">
         <h2 id="add-asset-title">Add an asset</h2>
         <p class="muted">
           What comes with the engine. Adding one puts it in your project, where you can cut it into frames or put it in the scene. Your own files cannot be

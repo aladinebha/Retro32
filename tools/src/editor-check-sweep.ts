@@ -8,7 +8,10 @@
  *   - the control is at least 44 x 44 CSS pixels;
  *   - the control lies inside the screen sideways, and the page does not scroll sideways;
  *   - the control can be reached: scrolled into view, the point at its middle belongs to it and not to something laid over it;
- *   - the control has a name that a screen reader would say.
+ *   - the control has a name that a screen reader would say;
+ *   - the text on the screen has the contrast WCAG 2.2 asks for (4.5:1, 3:1 for large text) and a field or button has a boundary of 3:1
+ *     against what is behind it. These two are computed from the colours the browser reports for each element, layer by layer; text over
+ *     a picture or a gradient cannot be computed that way and is counted, not guessed.
  * A dialog that holds the focus (a modal) is audited alone, because what lies under its backdrop is out of reach on purpose.
  */
 import type { Browser } from 'puppeteer-core';
@@ -24,6 +27,17 @@ interface Audit {
   unnamed: string[];
   pageSideways: boolean;
   scrollers: string[];
+  /** Text below the contrast WCAG asks for, with the ratio found. */
+  lowText: string[];
+  /** Pieces of text measured, and how many could not be (a picture or a gradient behind them). */
+  texts: number;
+  textsUnknown: number;
+  /** Fields and buttons whose edge or fill is less than 3:1 against what is behind them. */
+  noBoundary: string[];
+  /** Fields and buttons with an edge or a fill that were measured. */
+  bounded: number;
+  /** Fields and buttons that have neither a border nor a fill: their text or glyph is what shows them (counted, not failed). */
+  bare: number;
 }
 
 /** Measures the screen as it is now. `scope` limits the controls to those inside it (a modal dialog). */
@@ -45,7 +59,21 @@ function audit(ed: Ed, scope: string | undefined): Promise<Audit> {
       if (field.labels && field.labels.length > 0) return true;
       return false;
     };
-    const result: Audit = { controls: 0, small: [], outside: [], covered: [], unnamed: [], pageSideways: false, scrollers: [] };
+    const result: Audit = {
+      controls: 0,
+      small: [],
+      outside: [],
+      covered: [],
+      unnamed: [],
+      pageSideways: false,
+      scrollers: [],
+      lowText: [],
+      texts: 0,
+      textsUnknown: 0,
+      noBoundary: [],
+      bounded: 0,
+      bare: 0,
+    };
     const seen = new Set<Element>();
     const list = [...root.querySelectorAll(selector)];
     if (root instanceof Element && root.matches(selector)) list.unshift(root);
@@ -77,6 +105,127 @@ function audit(ed: Ed, scope: string | undefined): Promise<Audit> {
       if (!hit || !(hit === e || e.contains(hit) || hit.contains(e))) {
         result.covered.push(`${name} under ${hit ? label(hit) : 'nothing'}`);
       }
+    }
+
+    // -- colour -----------------------------------------------------------------------------------------------------------------------------
+    type Rgb = [number, number, number];
+    const parse = (css: string): [number, number, number, number] | undefined => {
+      const m = /^rgba?\(([^)]*)\)$/.exec(css.trim());
+      if (!m) return undefined;
+      const n = (m[1] ?? '')
+        .split(/[\s,/]+/)
+        .filter(Boolean)
+        .map(Number);
+      if (n.length < 3 || n.some((x) => Number.isNaN(x))) return undefined;
+      return [n[0] ?? 0, n[1] ?? 0, n[2] ?? 0, n[3] ?? 1];
+    };
+    const mix = (top: [number, number, number, number], under: Rgb): Rgb =>
+      [0, 1, 2].map((i) => (top[i] ?? 0) * top[3] + (under[i] ?? 0) * (1 - top[3])) as Rgb;
+    const relative = (c: Rgb): number => {
+      const [r = 0, g = 0, b = 0] = c.map((v) => {
+        const x = v / 255;
+        return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const ratio = (a: Rgb, b: Rgb): number => {
+      const [hi, lo] = [relative(a), relative(b)].sort((x, y) => y - x);
+      return ((hi ?? 0) + 0.05) / ((lo ?? 0) + 0.05);
+    };
+    /** What is behind an element's own box (layers of background-color up to the first opaque one); `known` is false when a picture or gradient is in the way. */
+    const behind = (start: Element | null, includeSelf: boolean): { rgb: Rgb; known: boolean } => {
+      const layers: [number, number, number, number][] = [];
+      let known = true;
+      for (let n = includeSelf ? start : (start?.parentElement ?? null); n; n = n.parentElement) {
+        const st = getComputedStyle(n);
+        if (st.backgroundImage !== 'none') known = false;
+        const c = parse(st.backgroundColor);
+        if (!c) {
+          known = false;
+          continue;
+        }
+        if (c[3] > 0) layers.push(c);
+        if (c[3] >= 1) break;
+      }
+      let rgb: Rgb = [255, 255, 255];
+      for (const layer of layers.reverse()) rgb = mix(layer, rgb);
+      return { rgb, known };
+    };
+    const opacityOf = (e: Element): number => {
+      let o = 1;
+      for (let n: Element | null = e; n; n = n.parentElement) o *= Number(getComputedStyle(n).opacity);
+      return o;
+    };
+    const visible = (e: Element): boolean => {
+      if (e.closest('[hidden], [aria-hidden="true"], .cm-editor')) return false;
+      const st = getComputedStyle(e);
+      if (st.visibility === 'hidden' || st.display === 'none') return false;
+      const box = e.getBoundingClientRect();
+      return box.width > 0 && box.height > 0;
+    };
+    const off = (e: Element): boolean =>
+      e.closest('button:disabled, input:disabled, select:disabled, textarea:disabled, fieldset:disabled, [aria-disabled="true"]') !== null;
+
+    // Text: every element that holds text of its own, and every field that shows a value or a hint.
+    const texty = [...root.querySelectorAll('*')];
+    if (root instanceof Element) texty.unshift(root);
+    for (const e of texty) {
+      if (['SCRIPT', 'STYLE', 'OPTION', 'OPTGROUP', 'SVG', 'CANVAS'].includes(e.tagName.toUpperCase()) || e instanceof SVGElement) continue;
+      const field = e as HTMLInputElement;
+      const isField = e instanceof HTMLInputElement || e instanceof HTMLTextAreaElement || e instanceof HTMLSelectElement;
+      const hasText = [...e.childNodes].some((c) => c.nodeType === 3 && (c.textContent ?? '').trim() !== '');
+      const shownValue =
+        isField &&
+        (e instanceof HTMLSelectElement ||
+          (field.type !== 'color' && field.type !== 'range' && field.type !== 'checkbox' && field.type !== 'radio' && field.value !== ''));
+      const hint = isField && !(e instanceof HTMLSelectElement) && field.value === '' && (field.placeholder ?? '') !== '';
+      if (!hasText && !shownValue && !hint) continue;
+      if (!visible(e) || off(e)) continue;
+      const st = getComputedStyle(e, hint ? '::placeholder' : null);
+      const fg = parse(st.color);
+      const bg = behind(e, true);
+      if (!fg || !bg.known) {
+        result.textsUnknown++;
+        continue;
+      }
+      const alpha = fg[3] * opacityOf(e);
+      const text = mix([fg[0], fg[1], fg[2], alpha], bg.rgb);
+      const size = Number.parseFloat(getComputedStyle(e).fontSize);
+      const bold = Number.parseInt(getComputedStyle(e).fontWeight, 10) >= 700;
+      const need = size >= 24 || (size >= 18.66 && bold) ? 3 : 4.5;
+      const got = ratio(text, bg.rgb);
+      result.texts++;
+      if (got < need) result.lowText.push(`${label(e)} ${got.toFixed(2)}:1 (needs ${need}:1)`);
+    }
+
+    // Boundaries: a field or a button is found by its edge or its fill. A control with neither is found by its text or glyph, and is counted.
+    for (const e of list) {
+      if (!seen.has(e) || e.closest('.cm-editor, [hidden], [inert], [aria-hidden="true"]') || !visible(e) || off(e)) continue;
+      if (
+        !(
+          e instanceof HTMLButtonElement ||
+          e instanceof HTMLSelectElement ||
+          e instanceof HTMLTextAreaElement ||
+          (e instanceof HTMLInputElement && e.type !== 'file' && e.type !== 'checkbox' && e.type !== 'radio' && e.type !== 'range')
+        )
+      )
+        continue;
+      if (e.classList.contains('vp-area')) continue;
+      const st = getComputedStyle(e);
+      const outside = behind(e, false);
+      const fill = parse(st.backgroundColor);
+      const edge = parse(st.borderTopColor);
+      const hasEdge = Number.parseFloat(st.borderTopWidth) > 0 && st.borderTopStyle !== 'none' && edge !== undefined && edge[3] > 0;
+      const hasFill = fill !== undefined && fill[3] > 0;
+      if (!hasEdge && !hasFill) {
+        result.bare++;
+        continue;
+      }
+      result.bounded++;
+      if (!outside.known) continue;
+      const fillRatio = hasFill ? ratio(mix(fill as [number, number, number, number], outside.rgb), outside.rgb) : 0;
+      const edgeRatio = hasEdge ? ratio(mix(edge as [number, number, number, number], outside.rgb), outside.rgb) : 0;
+      if (Math.max(fillRatio, edgeRatio) < 3) result.noBoundary.push(`${label(e)} edge ${edgeRatio.toFixed(2)}:1, fill ${fillRatio.toFixed(2)}:1`);
     }
     result.pageSideways = document.documentElement.scrollWidth > width;
     // Boxes that scroll sideways by themselves, listed for the reader (the code's lines do on purpose).
@@ -303,15 +452,18 @@ async function selfTest(browser: Browser, base: string, report: Report): Promise
       <button type="button" style="position:fixed;left:10px;top:400px;width:60px;height:60px">hidden</button>
       <div style="position:fixed;left:0;top:390px;width:100px;height:80px;z-index:9999"></div>
       <input style="position:fixed;left:10px;top:500px;width:120px;height:50px">
-      <button type="button" style="position:fixed;left:200px;top:600px;width:60px;height:60px">fine</button>`;
+      <button type="button" style="position:fixed;left:200px;top:600px;width:60px;height:60px">fine</button>
+      <p style="position:fixed;left:10px;top:70px;margin:0;color:#4a4a6a;background:#1b1b2b">faint words</p>
+      <p style="position:fixed;left:10px;top:100px;margin:0;color:#e8e8f4;background:#1b1b2b">clear words</p>
+      <input type="text" aria-label="faint field" style="position:fixed;left:200px;top:700px;width:120px;height:50px;background:#14141f;border:1px solid #1b1b2b">`;
     document.body.append(box);
   });
   const found = await audit(ed, '#audit-probe');
   await context.close();
   report.check(
     A,
-    'the audit finds what it looks for: on a page with a 20 px button, a button half off the screen, a button under another box and a field without a name, it reports each of them and nothing more',
-    found.controls === 5 &&
+    'the audit finds what it looks for: on a page with a 20 px button, a button half off the screen, a button under another box, a field without a name, grey words on a dark panel and a field whose edge fades into its surroundings, it reports each of them and nothing more',
+    found.controls === 6 &&
       found.small.length === 1 &&
       /tiny/.test(found.small[0] ?? '') &&
       found.outside.length === 1 &&
@@ -319,8 +471,12 @@ async function selfTest(browser: Browser, base: string, report: Report): Promise
       found.covered.length === 1 &&
       /hidden/.test(found.covered[0] ?? '') &&
       found.unnamed.length === 1 &&
-      /input/.test(found.unnamed[0] ?? ''),
-    `controls ${found.controls}; small: ${found.small.join('; ')}; outside: ${found.outside.join('; ')}; covered: ${found.covered.join('; ')}; unnamed: ${found.unnamed.join('; ')}`,
+      /input/.test(found.unnamed[0] ?? '') &&
+      found.lowText.length === 1 &&
+      /faint words/.test(found.lowText[0] ?? '') &&
+      found.noBoundary.length === 1 &&
+      /faint field/.test(found.noBoundary[0] ?? ''),
+    `controls ${found.controls}; small: ${found.small.join('; ')}; outside: ${found.outside.join('; ')}; covered: ${found.covered.join('; ')}; unnamed: ${found.unnamed.join('; ')}; low text: ${found.lowText.join('; ')}; no boundary: ${found.noBoundary.join('; ')}`,
   );
 }
 
@@ -363,12 +519,28 @@ export async function sweep(browser: Browser, base: string, report: Report, clea
       `covered: ${listing((a) => a.covered)}`,
     );
     report.check(A, `${label}: every control has a name a screen reader can say`, sum((a) => a.unnamed) === 0, `unnamed: ${listing((a) => a.unnamed)}`);
+    const texts = screens.reduce((t, s) => t + s.audit.texts, 0);
+    const unknown = screens.reduce((t, s) => t + s.audit.textsUnknown, 0);
+    const bare = screens.reduce((t, s) => t + s.audit.bare, 0);
+    const bounded = screens.reduce((t, s) => t + s.audit.bounded, 0);
+    report.check(
+      A,
+      `${label}: the text on every screen has the contrast WCAG 2.2 asks for, 4.5:1 (3:1 for large text), computed from the colours in the CSS (${texts} pieces of text; ${unknown} over a picture or a gradient not computed)`,
+      sum((a) => a.lowText) === 0 && texts > 100,
+      `below: ${listing((a) => a.lowText)}`,
+    );
+    report.check(
+      A,
+      `${label}: every field and button shows its edge or its fill at 3:1 or more against what is behind it (${bounded} measured; ${bare} have neither and are found by their text or glyph)`,
+      sum((a) => a.noBoundary) === 0,
+      `weak: ${listing((a) => a.noBoundary)}`,
+    );
     const scrollers = [...new Set(screens.flatMap((s) => s.audit.scrollers))];
     report.check(A, `${label}: boxes that scroll sideways by themselves are listed (information, not a failure)`, true, scrollers.join('; ') || 'none');
   }
   report.notVerified(
     A,
-    'text that is cut off or too small to read, colour contrast, the soft keyboard covering a field, landscape orientation, the notch and home-bar areas of real phones, pinch-zoom of the page, a person\u2019s thumb reaching the controls',
+    'text that is cut off or too small to read, the colour contrast of text over a picture or a gradient and of the code editor\u2019s own text, how the colours look on a real screen, the soft keyboard covering a field, landscape orientation, the notch and home-bar areas of real phones, pinch-zoom of the page, a person\u2019s thumb reaching the controls',
     'the sweep measures boxes and hit points in emulated phone sizes; it cannot see how a screen looks to a person (screenshots were taken and are in the report folder, but looking at them was a person\u2019s job)',
   );
 }
