@@ -2472,6 +2472,20 @@ async function playOnPhone(browser: Browser, base: string): Promise<void> {
 function codeKit(ed: Ed) {
   const status = (): Promise<string> => ed.page.$eval('.code-status', (e) => (e as HTMLElement).innerText).catch(() => '');
   const waitStatus = (re: RegExp, ms = 20_000): Promise<string> => waitFor(status, (v) => re.test(v), ms, `the script's status to match ${re}`);
+  /**
+   * How many of a kind of thing the code editor draws, once it has drawn what it is going to: the status line is the page's own and shows the new
+   * problem count a moment before CodeMirror has put its markers in the gutter (its gutters are drawn in the view's next measure). Gives the last
+   * count it saw after three seconds, so that a row that is wrong fails with the number and does not stop the group.
+   */
+  const drawn = async (selector: string, want: (n: number) => boolean): Promise<number> => {
+    const end = Date.now() + 3000;
+    let n = await ed.page.$$eval(selector, (m) => m.length);
+    while (!want(n) && Date.now() < end) {
+      await sleep(50);
+      n = await ed.page.$$eval(selector, (m) => m.length);
+    }
+    return n;
+  };
   /** The text of the code editor, line by line as CodeMirror draws it (innerText would add a line break for every empty line). */
   const doc = (): Promise<string> => ed.page.$$eval('.cm-content .cm-line', (l) => l.map((x) => x.textContent ?? '').join('\n'));
   /** The text of the cursor's line before the cursor (so "where is the cursor" does not depend on how CodeMirror splits the line into pieces). */
@@ -2495,7 +2509,7 @@ function codeKit(ed: Ed) {
     for (const m of [...mods].reverse()) await ed.page.keyboard.up(m);
   };
   const focusInText = (): Promise<boolean> => ed.page.evaluate(() => document.activeElement?.closest('.cm-editor') != null);
-  return { status, waitStatus, doc, caretBefore, activeLine, type, key, focusInText };
+  return { status, waitStatus, drawn, doc, caretBefore, activeLine, type, key, focusInText };
 }
 
 /** Controls matching `selector` that are smaller than 44 x 44 CSS pixels, as "name WxH". */
@@ -2518,7 +2532,7 @@ async function script(browser: Browser, base: string): Promise<void> {
   await ed.wait('.editor .workspace');
   await ed.waitText('.save-status', 'Saved');
 
-  const { waitStatus, status, doc, caretBefore, activeLine, type, key, focusInText } = codeKit(ed);
+  const { waitStatus, status, drawn, doc, caretBefore, activeLine, type, key, focusInText } = codeKit(ed);
   const toasts = (): Promise<string> => ed.page.$$eval('.toast', (l) => l.map((e) => e.textContent ?? '').join(' | '));
   const fileUntil = async (path: string, ok: (text: string) => boolean, timeout = 8000): Promise<string> => {
     const end = Date.now() + timeout;
@@ -2581,8 +2595,8 @@ async function script(browser: Browser, base: string): Promise<void> {
   await type("const broken: number = 'text';");
   const problemStatus = await waitStatus(/1 problem/);
   const row = await ed.page.$eval('.problems li button', (b) => (b as HTMLElement).innerText.replace(/\s+/g, ' '));
-  const marks = await ed.page.$$eval('.cm-lint-marker-error', (m) => m.length);
-  const ranges = await ed.page.$$eval('.cm-lintRange-error', (m) => m.length);
+  const marks = await drawn('.cm-lint-marker-error', (n) => n === 1);
+  const ranges = await drawn('.cm-lintRange-error', (n) => n >= 1);
   stored = await fileUntil('scripts/spinner.ts', (t) => t.includes("const broken: number = 'text';"));
   const undoAfter = await ed.page.$eval('.topbar button[aria-label^="Undo"]', (b) => b.getAttribute('aria-label'));
   report.check(
@@ -2627,7 +2641,7 @@ async function script(browser: Browser, base: string): Promise<void> {
   report.check(
     A,
     'deleting the mistake with the keyboard clears the problem (status, marker, list) and the stored file has no trace of it',
-    (await ed.page.$$eval('.cm-lint-marker-error', (m) => m.length)) === 0 && (await ed.page.$('.problems')) === null && !fixed.includes('broken'),
+    (await drawn('.cm-lint-marker-error', (n) => n === 0)) === 0 && (await ed.page.$('.problems')) === null && !fixed.includes('broken'),
     `status: ${await status()}; stored has "broken": ${fixed.includes('broken')}`,
   );
 
