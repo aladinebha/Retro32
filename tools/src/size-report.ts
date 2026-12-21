@@ -3,7 +3,7 @@
  * dist/size-report.json and dist/size-report.md. Numbers are measured from
  * the files on disk; nothing is estimated.
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 
@@ -42,6 +42,69 @@ const pages = [
     ],
   },
 ];
+/**
+ * The files the editor's entry file loads before it can draw anything: itself and every chunk it imports with a static `import` (a dynamic `import()`
+ * is lazy and is not followed). The build writes them as `import{...}from"./chunks/x.js"` and `import"./chunks/x.js"`.
+ */
+function staticClosure(entry: string): string[] {
+  const seen = new Set<string>();
+  const visit = (path: string): void => {
+    if (seen.has(path)) return;
+    seen.add(path);
+    const text = readFileSync(`${root}${path}`, 'utf8');
+    const dir = path.slice(0, path.lastIndexOf('/'));
+    for (const m of text.matchAll(/(?:^|[;}\n])\s*(?:import|export)\s*(?:[^'"()]*?\bfrom\s*)?["'](\.{1,2}\/[^"']+\.js)["']/g)) {
+      const rel = m[1] ?? '';
+      visit(rel.startsWith('./') ? `${dir}/${rel.slice(2)}` : `${dir.slice(0, dir.lastIndexOf('/'))}/${rel.slice(3)}`);
+    }
+  };
+  visit(entry);
+  return [...seen];
+}
+
+// -- the editor -------------------------------------------------------------------------------------------------------------------------
+const EDITOR = 'demo/dist/editor';
+/** The one chunk of the editor build whose file name starts with `prefix` (the build adds a hash). */
+function chunk(prefix: string): string {
+  const hit = readdirSync(`${root}${EDITOR}/chunks`).filter((f) => f.startsWith(prefix) && f.endsWith('.js'));
+  if (hit.length !== 1) throw new Error(`expected one ${prefix}*.js in ${EDITOR}/chunks, found ${hit.length}`);
+  return `${EDITOR}/chunks/${hit[0]}`;
+}
+const union = (...lists: string[][]): string[] => [...new Set(lists.flat())];
+const editorEntry = `${EDITOR}/editor.js`;
+const editorInitial = staticClosure(editorEntry);
+const viewport2d = chunk('viewport-controller-');
+const viewport3d = chunk('viewport3d-controller-');
+const codeEditor = chunk('code-editor-');
+const editorPage = [`${EDITOR}/editor.css`, `${EDITOR}/index.html`];
+const editorCore = `${EDITOR}/retro32_ffi.wasm`;
+const editorFiles = [
+  { name: 'editor entry (editor.js)', path: editorEntry },
+  ...editorInitial.filter((p) => p !== editorEntry).map((p) => ({ name: `editor chunk imported at once (${p.split('/').pop()})`, path: p })),
+  { name: 'editor styles (editor.css)', path: `${EDITOR}/editor.css` },
+  { name: 'editor page (index.html)', path: `${EDITOR}/index.html` },
+  { name: 'editor, lazy: opening a 2D project (viewport-controller)', path: viewport2d },
+  { name: 'editor, lazy: opening a 3D project (viewport3d-controller)', path: viewport3d },
+  { name: 'editor, lazy: opening a script (code editor with CodeMirror)', path: codeEditor },
+  { name: 'editor, lazy: the first Play (compile-worker.js, the TypeScript compiler)', path: `${EDITOR}/compile-worker.js` },
+  { name: 'editor, lazy: the core, when a viewport opens (retro32_ffi.wasm)', path: editorCore },
+  { name: 'editor service worker (sw.js)', path: `${EDITOR}/sw.js` },
+];
+const editorPages = [
+  { name: 'editor initial JavaScript (the entry and the chunks it imports at once)', paths: editorInitial },
+  { name: 'editor first load (initial JavaScript, styles and page)', paths: union(editorInitial, editorPage) },
+  {
+    name: 'editor with a 2D project open (first load, the 2D viewport and the core)',
+    paths: union(editorInitial, editorPage, staticClosure(viewport2d), [editorCore]),
+  },
+  {
+    name: 'editor with a 3D project open (first load, the 3D viewport and the core)',
+    paths: union(editorInitial, editorPage, staticClosure(viewport3d), [editorCore]),
+  },
+];
+/** The master prompt's budget: the initial editor JavaScript, without the lazy code editor, at most 250 KB (decimal, the stricter reading) with Brotli. */
+const EDITOR_INITIAL_BUDGET = 250_000;
+
 function measure(path: string) {
   const data = readFileSync(`${root}${path}`);
   return {
@@ -51,8 +114,8 @@ function measure(path: string) {
     brotli: brotliCompressSync(data, { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }).byteLength,
   };
 }
-const rows = files.map(({ name, path }) => ({ name, ...measure(path) }));
-const totals = pages.map((p) => {
+const rows = [...files, ...editorFiles].map(({ name, path }) => ({ name, ...measure(path) }));
+const totals = [...pages, ...editorPages].map((p) => {
   const parts = p.paths.map(measure);
   return {
     name: p.name,
@@ -71,3 +134,9 @@ const md = [
 writeFileSync(`${root}dist/size-report.json`, `${JSON.stringify({ generated: new Date().toISOString(), rows, totals }, null, 2)}\n`);
 writeFileSync(`${root}dist/size-report.md`, `${md}\n`);
 console.log(md);
+const initial = totals.find((t) => t.name.startsWith('editor initial JavaScript'));
+if (initial) {
+  const met = initial.brotli <= EDITOR_INITIAL_BUDGET;
+  console.log(`\nInitial editor JavaScript: ${initial.brotli} B with Brotli; the budget is ${EDITOR_INITIAL_BUDGET} B (250 KB): ${met ? 'met' : 'NOT MET'}`);
+  if (!met) process.exitCode = 1;
+}
