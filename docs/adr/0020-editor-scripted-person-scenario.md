@@ -48,18 +48,31 @@ updates, the phone sweep), most of them starting from a sample project and with 
   keeps all their letters. The scenario still clicks into a field before typing, as a person does.
 - **The editor check is now part of `pnpm verify`** (after `exit-scenario`). It needs Chrome, as `golden`, `runner:check` and `exit-scenario` do,
   and adds about ten minutes.
-- **Copies of the build that are broken on purpose** (`pnpm editor:mutants`, not part of `verify` because it adds eleven minutes and checks the
-  check, not the product). Each copy of `demo/dist` has one place in the built `editor.js` changed, found by something that survives
+- **Copies of the build that are broken on purpose** (`pnpm editor:mutants`, not part of `verify` because it adds about seventeen minutes and
+  checks the check, not the product). Each copy of `demo/dist` has one place in the built `editor.js` changed, found by something that survives
   minifying and required to occur exactly once, so that a later build that moves it stops the tool with a message instead of "breaking"
   nothing. The scenario is run against each copy with the new `--dist <dir>` option of `editor:check` (which also keeps the real report
-  file from being overwritten). The tool expects a failing row that names what was broken, and expects a copy changed in no way to pass.
+  file from being overwritten). The tool runs the group the copy is meant to be seen by,
+  expects a failing row whose name matches a pattern written for that copy, and expects a copy changed in no way to pass. A copy is
+  removed again after it behaved as expected and kept, with its path printed, when it did not.
 
-  | Copy | What is broken | What the scenario said (run of 2026-12-21) |
-  |---|---|---|
-  | `unchanged` | nothing | 26 rows pass |
-  | `no-autosave` | the project is never saved | 4 failures: the sheet is not in the stored project, the stored script is not the text, the script is not attached, and the run stops at "timed out waiting for the project to be saved" |
-  | `bad-zip` | the ZIP writer writes a wrong signature for the central directory | 2 failures, exactly the rows where `unzip` reads the downloaded file (the desktop card and the phone sheet); 24 rows pass, among them the import of the same file, because the editor's own reader trusts what its own writer wrote |
-  | `no-scripts-in-play` | Play hands the game no compiled scripts | the run stops at "timed out waiting for the game to run" with the game's phase `error` (a game that names a script it was not given does not start) |
+  The first four copies were chosen in slice E9. The independent review of Phase 5 broke the build in 19 places of its own; the check meant for
+  the break **did not notice seven of them** (six changes: the message gate counts twice, once for the window and once for the origin).
+  Each got a row, and its copy was added here (the last seven rows of the table).
+
+  | Copy | Group | What is broken | What the check said (run of 2026-12-21) |
+  |---|---|---|---|
+  | `unchanged` | scenario | nothing | 26 rows pass |
+  | `no-autosave` | scenario | the project is never saved | 4 failures: the sheet is not in the stored project, the stored script is not the text, the script is not attached, and the run stops at "timed out waiting for the project to be saved" |
+  | `bad-zip` | scenario | the ZIP writer writes a wrong signature for the central directory | 2 failures, exactly the rows where `unzip` reads the downloaded file (the desktop card and the phone sheet); 24 rows pass, among them the import of the same file, because the editor's own reader trusts what its own writer wrote |
+  | `no-scripts-in-play` | scenario | Play hands the game no compiled scripts | the run stops at "timed out waiting for the game to run" with the game's phase `error` (a game that names a script it was not given does not start) |
+  | `frame-origin-unchecked` | play | the editor takes messages from the game frame's window whatever origin they come from | 1 failure: the row for the message gate (27 rows pass) |
+  | `frame-source-unchecked` | play | the editor takes messages from any window of the runtime's origin, not only from the game frame | 1 failure: the same row (27 rows pass); the two copies fail it for different messages |
+  | `zip-crc-unchecked` | zip | the ZIP reader does not compare a file with its checksum | 1 failure: the row for a wrong checksum (42 rows pass); the file was then refused for another reason, which the row's pattern does not accept |
+  | `zip-overlap-unchecked` | zip | the ZIP reader accepts entries whose data share bytes | 1 failure: the row for two entries that share bytes (42 rows pass); the file was then refused as invalid text instead |
+  | `play-no-flush` | script | Play does not first send what is being typed in the code editor to the project | 2 failures: the row where a script that throws is typed and played at once, and the end of the group (11 rows pass) |
+  | `colour-any` | edit | the colour field's own pattern is "anything" | 1 failure: the colour row (25 rows pass); the command layer still refused "zzz", with its own, less helpful, sentence, and the row asks for the field's sentence |
+  | `never-unsaved` | edit | the top bar never says "Unsaved changes" | 1 failure: the row for the bar's word right after a change (25 rows pass); the bar said "Saved" while the change was waiting |
 
 ## Alternatives considered
 
@@ -70,7 +83,7 @@ updates, the phone sweep), most of them starting from a sample project and with 
    verdict change from run to run, so it cannot be part of `verify`. Not done; recorded as a way to learn more once it is available.
 4. **Mutation testing of the source** (a tool that changes operators in the TypeScript files and runs the unit tests). Many hundreds of runs and
    mostly noise for a user interface; the copies here break one thing a person would notice, in the built file, and name it.
-5. **Put `editor:mutants` into `verify`.** Eleven more minutes on every run for something that changes only when a check or the build's shape
+5. **Put `editor:mutants` into `verify`.** About seventeen more minutes on every run for something that changes only when a check or the build's shape
    changes. It is run at the end of each phase, and its output goes into the phase report.
 
 ## Consequences
@@ -99,5 +112,5 @@ updates, the phone sweep), most of them starting from a sample project and with 
   sound, animations, 3D movement by keys, a 2D + 3D game), the editor's other tools in the same run (moving things in the viewport, the
   undo history, the asset browser's own preview and rename), a ZIP made by another program (the exported ZIP is read by `unzip`; the hostile
   archives are in the `zip` group), a project larger than the samples, and the time a person would take (the scenario is faster than any person, and its
-  waits are those of a program: a poll every 80 to 200 milliseconds). The broken copies are four things of many; a break of another
-  kind may go unseen.
+  waits are those of a program: a poll every 80 to 200 milliseconds). The broken copies are eleven things of many (the review found
+  six changes that no check noticed, which is the reason to expect more); a break of another kind may go unseen.

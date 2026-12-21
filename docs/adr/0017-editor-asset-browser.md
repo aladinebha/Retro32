@@ -86,7 +86,8 @@ Two facts shape the slice.
 
 ## Consequences
 
-- A person can build a simple game out of the engine's own pictures and meshes without leaving the editor, on a phone too. The
+- A person can build a simple game out of the engine's own pictures and meshes without leaving the editor. The sheets that hold the same
+  screens on a phone were driven by emulated touch events in headless Chrome and not by a finger on a phone. The
   catalogue is small (13 sources); the ADR for the asset pipeline will replace the "Made from" list by the person's own files.
 - The browser relies on `asset.builtins`, so it works against any host that implements the command. The tightening of
   `asset.add` and `asset.update` applies only when the host measures built-ins (the editor's does); a host that does not still

@@ -20,20 +20,29 @@ small and simple (a few text files: `project.json`, `scripts/`, `replays/`, `tes
   (deflate through the browser's `CompressionStream('deflate-raw')`, stored when that does not make the entry smaller or the browser has no
   such stream), UTF-8 names, CRC-32, no extra fields, no ZIP64, no encryption, Unix mode `rw-r--r--`. It is deterministic: the same files and
   date are the same bytes. The reader reads the same and nothing else.
-- **The reader treats every byte as hostile.** It finds the end record (and refuses an archive with two, which is how a second archive is
-  hidden in the comment of the first), then reads the whole list of files, then checks each local header against the list, and only then
-  unpacks. It refuses, with a sentence that names the file and the reason:
+- **The reader treats every byte as hostile.** It finds the end record and refuses an archive that has two, which is how a second archive is
+  hidden in the comment of the first. (A second end record counts when its comment reaches the end of the file, and also when it stops
+  short of it but its own fields make sense: one disk, the same number of files on it as in all, a list of files that ends before it. Four
+  bytes that merely look like the signature are not enough; the independent review found that the first version of this check missed the
+  second kind.) Then it reads the whole list of files, checks each local header against the list, and only then unpacks. It refuses, with a
+  sentence that names the file and the reason:
   - a name that is absolute, has a drive letter, a backslash, a colon or other characters some systems forbid, a `.` or `..` part, an empty
     part, a part ending in a dot or a space, control or text-direction characters, invalid UTF-8, more than 200 bytes or 8 parts;
   - the same name twice, names that differ only in letter case or in Unicode form, a name that is a file and also a folder;
   - an archive over 32 MiB, over 2,000 entries, a file over 16 MiB or a total over 64 MiB when unpacked, and a file of 1 MiB or more that is
     more than 500 times bigger than its packed bytes (all of these are decided from the list of files, before anything is unpacked);
-  - entries whose bytes overlap (the construction that makes a small archive unpack to gigabytes), a local header that names another file or
-    uses another method than the list does, data that lies outside the archive, a list that does not end where the end record says;
+  - entries whose bytes overlap (the construction that makes a small archive unpack to gigabytes; two entries that share bytes are refused
+    from the list alone, before either is unpacked), a local header that names another file or uses another method than the list does, data
+    that lies outside the archive, a list that does not end where the end record says;
   - ZIP64, encryption, several disks, methods other than stored and deflate, links and special files (Unix mode bits), folders with data;
   - a file that unpacks to more bytes than it said (unpacking stops at that size, so a file that lies can not take more memory than it
     declared) or fewer, and a file whose CRC-32 is not the one in the list.
   Nothing partial is returned: one problem refuses the whole archive.
+- **What a project may hold is checked on the way in as well, before the first write.** A project's own limits (600 files besides
+  `project.json`, 1 MiB each, 8 MiB in all, 4 MiB for `project.json`, the engine's 256 scenes, 10,000 entities in a scene, 1,024 assets, 64
+  prefabs) are the engine's own; the review found that the editor accepted a project the game then could not load, and that an archive with
+  more files than a project may hold was only noticed while it was being written to storage. Both are now refused up front, with the
+  sentence for the limit, and nothing is written.
 - **A project's ZIP file is exactly its files**, `project.json` first and then the others by path, so that unpacking it gives a folder the
   command line opens. On the way in, the editor takes the project out of a single wrapping folder (what "compress this folder" makes) and leaves
   out the files an operating system adds (`__MACOSX/`, `.DS_Store`, `Thumbs.db`, `desktop.ini`), and says so in a message. Anything else that a
@@ -89,28 +98,31 @@ small and simple (a few text files: `project.json`, `scripts/`, `replays/`, `tes
   `app-state.ts` (`importZip`, `exportZip`, and `close()` shown in one step), `library-screen.tsx` (Import ZIP, a Download button on each card),
   `inspector.tsx` and `editor-screen.tsx` (Download ZIP on the project's page), `icons.tsx`, `styles.css`, `storage/browser-store.ts` and
   `storage/library.ts` (the save waits for the library entry).
-- Unit tests, 39 new (655 in all): `zip` 23 (round trips with text, binary and empty files; deflate by another tool; every refusal above, one
+- Unit tests, 39 new (655 in all when this slice was done; the independent review's fixes added more, see ADR 0021): `zip` 23 (round trips with text, binary and empty files; deflate by another tool; every refusal above, one
   test per family, with archives built byte by byte so that each field can be wrong; no result when any entry is bad), `project-zip` 10 (all
   seven sample projects go out and come back byte for byte, a byte order mark and CRLF survive, a wrapper folder, OS files, files a project may not
   hold, text that is not UTF-8, JSON that is not a project, a missing kind or name), `app-state` 6 (export then import opens with no problems; an
   open project is saved first; refusals leave the library and the open project alone; an invalid project leaves nothing behind; a save is finished
   when the library knows), plus the earlier one for `close()`.
-- Checked in Chrome (`pnpm editor:check --only zip`, 35 rows, headless Chrome 158, a scripted person, not a human): a download from the library
+- Checked in Chrome (`pnpm editor:check --only zip`, 35 rows when this slice was done and 43 now, headless Chrome 158, a scripted person, not a
+  human): a download from the library
   card and from the project's page; the file starts and ends like a ZIP file; **`unzip -t` finds no errors**, lists `project.json` first and the
   rest by path, and **every file it unpacks equals, byte for byte, what the editor stores**; **Python's `zipfile`** tests every CRC and sees the same
   names; the file chooser imports it as a new project with the same 83 entities and a message, and **all seven files of the copy equal the
   original's**; a ZIP file made by Python with the project in a folder and with `__MACOSX` and `.DS_Store` imports, and the person is told what
-  was left out; an in-editor download after a rename that was not yet saved has the new name inside and in its file name; fourteen hostile
+  was left out; an in-editor download after a rename that was not yet saved has the new name inside and in its file name; twenty hostile
   files made by a separate writer (a name that climbs out, an absolute name, backslashes, a 20 MiB and an 8 MiB file of zeros packed into about
   20 and 8 KB, a 4 MiB file that says it is 100 bytes, a link, an encrypted entry, two names that differ in case, a file a project may not
-  have, a `project.json` that is not a project, a text file called `.zip`, an empty file, an archive with its end cut off, and a 40 MiB file) are
-  each refused in under 70 ms with the right sentence, and the browser's storage holds the same three project folders afterwards; at 390 by 844
+  have, a `project.json` that is not a project, a text file called `.zip`, an empty file, an archive with its end cut off, a 40 MiB file,
+  and, added after the review, a second archive hidden in the comment, a file whose checksum is wrong, two entries that share bytes, 601 files
+  where a project holds 600, and a scene of 10,001 entities where the engine loads 10,000) are each refused with the right sentence (the
+  time of each is in the report; none was near the 3 s the check allows), and the browser's storage holds the same three project folders afterwards; at 390 by 844
   with touch events: the library with Import, New project and the card buttons fits, every button is at least 44 CSS pixels, a tap downloads a
   file that `unzip` accepts, a tap on Import with the file chosen opens the project, and the Inspector sheet's Download ZIP is 158 by 44 pixels and
   works; a clean console in every run.
 - **Not checked**: a real phone or tablet (iOS Safari shows a downloaded blob in a viewer or a share sheet, and may not save a ZIP file the way
   Chrome does), any browser but Chrome 158, a native file chooser (the check answers Chrome's chooser through DevTools), more than one download
   from the same page in a row (see the consequences), ZIP files of gigabytes or built to unpack into gigabytes (the largest given to the browser
-  was 40 MiB; overlapping entries and every limit are covered by unit tests only), names with letters outside ASCII in a project's name (the file
+  was 40 MiB; every limit is also covered by unit tests, and the browser sees one file of each kind that is refused, not each limit), names with letters outside ASCII in a project's name (the file
   name keeps only letters and digits of the Latin alphabet, and falls back to `project.zip`), and import into a library that already holds a
   project of the same name (it makes a second one).

@@ -40,7 +40,7 @@ use) and the later slices checked their own screens at phone size. Three things 
 - **The editor tells the game's frame that it is on a touch screen.** The game page shows its stick and buttons when `touch=1` is in its
   address or its own `(pointer: coarse)` matches. In the check's emulated phone the frame, which is on another site, did not see the touch
   screen the editor page saw (`maxTouchPoints` 0 inside the frame), so no controls appeared. The editor now adds `touch=1` to the frame's
-  address when its own page matches `(pointer: coarse)`. On a real phone both agree; the change takes away a way for them to disagree. The
+  address when its own page matches `(pointer: coarse)`. Whether a real phone's browser shows the frame the same touch screen as the page was not tried (no phone was available); the change takes away a way for them to disagree. The
   address is built by one small function, `gameFrameUrl`.
 - **A message does not take taps meant for what is under it.** A message (Saved, Deleted ... Undo) stays up for 3.5 to 9 seconds over the lower
   part of the screen. It took every tap in its box, so a dialog's own buttons under it did not work, which the sweep found by a step that
