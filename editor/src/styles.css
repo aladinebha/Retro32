@@ -320,6 +320,21 @@ textarea {
   align-self: center;
   margin-right: 4px;
 }
+.card > .icon + .icon {
+  margin-left: -2px;
+}
+/* On a phone the heading and the label of Import make way, so that New project and Import still fit beside the logo. */
+@media (max-width: 520px) {
+  .library .topbar h1,
+  .library .topbar .import .label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}
 .choices {
   list-style: none;
   margin: 0;

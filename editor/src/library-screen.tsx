@@ -2,9 +2,10 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { EditorApp } from './app-state.ts';
 import { Confirm, useEscape } from './dialogs.tsx';
+import { downloadProject } from './download.ts';
 import { EXAMPLE_INFO, fetchExample, type Kind, TEMPLATES } from './examples.ts';
 import { formatBytes, formatWhen, KIND_LABEL } from './format.ts';
-import { IconPlus, IconTrash } from './icons.tsx';
+import { IconDownload, IconPlus, IconTrash, IconUpload } from './icons.tsx';
 import type { LibraryEntry } from './storage/backend.ts';
 import { messageOf, toast } from './toasts.ts';
 import { useStore } from './use-store.ts';
@@ -27,6 +28,14 @@ export function LibraryScreen({ app, storageNote, storageKind, onOpened }: Libra
   const open = async (id: string): Promise<void> => {
     if (await app.open(id)) onOpened(id);
   };
+  const picker = useRef<HTMLInputElement>(null);
+  const importFile = async (file: File): Promise<void> => {
+    const done = await app.importZip(file);
+    if (!done) return;
+    onOpened(done.id);
+    toast('info', `Imported ${done.name}: ${done.files} file${done.files === 1 ? '' : 's'}.`);
+    for (const note of done.notes) toast('info', note, { ms: 9000 });
+  };
 
   return (
     <div class="screen library">
@@ -34,6 +43,26 @@ export function LibraryScreen({ app, storageNote, storageKind, onOpened }: Libra
         <img src="./icons/icon.svg" alt="" width="32" height="32" class="logo" />
         <h1>retro32 editor</h1>
         <span class="grow" />
+        <input
+          ref={picker}
+          type="file"
+          hidden
+          accept=".zip,application/zip,application/x-zip-compressed"
+          onChange={(e) => {
+            const file = e.currentTarget.files?.[0];
+            e.currentTarget.value = '';
+            if (file) void importFile(file);
+          }}
+        />
+        <button
+          type="button"
+          class="import"
+          aria-label="Import a project from a ZIP file"
+          onClick={() => picker.current?.click()}
+          disabled={state.busy !== undefined}
+        >
+          <IconUpload /> <span class="label">Import ZIP</span>
+        </button>
         <button type="button" class="primary" onClick={() => setCreating(true)} disabled={state.busy !== undefined}>
           <IconPlus /> New project
         </button>
@@ -65,6 +94,9 @@ export function LibraryScreen({ app, storageNote, storageKind, onOpened }: Libra
             <p>Make a small game from a template, or copy one of the sample games and change it. Everything stays in this browser.</p>
             <button type="button" class="primary" onClick={() => setCreating(true)}>
               <IconPlus /> New project
+            </button>{' '}
+            <button type="button" aria-label="Import a project from a ZIP file" onClick={() => picker.current?.click()}>
+              <IconUpload /> Import ZIP
             </button>
           </section>
         ) : (
@@ -75,6 +107,16 @@ export function LibraryScreen({ app, storageNote, storageKind, onOpened }: Libra
                   <span class="card-title">{p.name}</span>
                   <span class="badge">{KIND_LABEL[p.kind]}</span>
                   <span class="muted">{p.bytes > 0 ? `${formatWhen(p.updatedAt, now)} · ${formatBytes(p.bytes)}` : 'not saved yet'}</span>
+                </button>
+                <button
+                  type="button"
+                  class="icon"
+                  aria-label={`Download ${p.name} as a ZIP file`}
+                  title="Download as a ZIP file"
+                  onClick={() => void downloadProject(app, p.id)}
+                  disabled={state.busy !== undefined}
+                >
+                  <IconDownload />
                 </button>
                 <button
                   type="button"

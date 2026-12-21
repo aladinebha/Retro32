@@ -75,7 +75,7 @@ export class Library {
         entry.kind = kind;
         entry.updatedAt = now();
         entry.bytes = bytes;
-        void this.storage.put({ ...entry });
+        return this.storage.put({ ...entry });
       },
     });
   }

@@ -51,6 +51,7 @@ import { scriptTemplate } from '../../editor/src/script-model.ts';
 import { fitCrisp, gridStepFor, toScreen, toWorld } from '../../editor/src/view2d.ts';
 import { viewport3d, viewport3dTouch } from './editor-check-3d.ts';
 import { assets } from './editor-check-assets.ts';
+import { zip } from './editor-check-zip.ts';
 import { componentOf, Ed, entityNamed, launch, openEditor, opened, PHONE, type Pixels, Report, root, SMALL_PHONE, shotPath, sleep } from './editor-kit.ts';
 import { serveSite } from './site.ts';
 
@@ -2627,6 +2628,7 @@ try {
       await viewport3dTouch(browser, base, report, clean);
     },
     assets: () => assets(browser, base, report, clean),
+    zip: () => zip(browser, base, report, clean),
     phone: () => phone(browser, base),
     play: () => play(browser, base, site.runtimeOrigin),
     script: async () => {

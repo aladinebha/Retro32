@@ -7,7 +7,8 @@
 import type { ExampleBundle, Kind } from './examples.ts';
 import { projectIdFor } from './format.ts';
 import type { EditorHost, HostOptions } from './host.ts';
-import type { LibraryEntry } from './storage/backend.ts';
+import { baseName, tooBigToRead, unzipProject, zipFileName, zipProject } from './project-zip.ts';
+import { type LibraryEntry, PROJECT_FILE } from './storage/backend.ts';
 import type { Library } from './storage/library.ts';
 import { Store } from './store.ts';
 
@@ -16,6 +17,15 @@ export interface Session {
   host: EditorHost;
   /** Problems the project had when it was opened (it opens anyway; the first change has to fix them). */
   issues: readonly string[];
+}
+
+/** What an import made. */
+export interface ImportedProject {
+  id: string;
+  name: string;
+  files: number;
+  /** What was done to the ZIP file to read it, for the person to hear. */
+  notes: string[];
 }
 
 export interface AppState {
@@ -117,6 +127,58 @@ export class EditorApp {
       await this.refresh();
       return true;
     }).then((ok) => ok === true);
+  }
+
+  /**
+   * Makes a project of a ZIP file and opens it. The file is read and checked before anything else happens (an open project stays open if
+   * the file is refused as a ZIP file or as a project); a file whose project does not open, or opens with problems, leaves nothing in the
+   * library. On failure the answer is `undefined` and `state.error` says why.
+   */
+  importZip(file: { name: string; size: number; arrayBuffer(): Promise<ArrayBuffer> }): Promise<ImportedProject | undefined> {
+    return this.exclusive(`Reading ${file.name.slice(0, 60)}…`, async () => {
+      const big = tooBigToRead(file.name, file.size);
+      if (big !== undefined) throw new Error(big);
+      const bundle = await unzipProject(new Uint8Array(await file.arrayBuffer()), baseName(file.name));
+      await this.closeCurrent();
+      const entry = await this.deps.library.allocate(bundle.name, bundle.kind, this.deps.now());
+      try {
+        await this.deps.library.backend(entry.id).commit(bundle.files, []);
+        await this.openEntry(entry);
+        // A project from outside is held to more than one from this library: opening one with problems is for repairing what was made
+        // here, and a file the person did not make is not brought in to be repaired.
+        const issues = this.state.get().current?.issues ?? [];
+        if (issues.length > 0)
+          throw new Error(
+            `The project in this ZIP file has ${issues.length} problem${issues.length === 1 ? '' : 's'}, so it was not imported. First: ${issues[0]}`,
+          );
+      } catch (e) {
+        const open = this.state.get().current;
+        if (open?.entry.id === entry.id) {
+          open.host.dispose();
+          this.patch({ current: undefined });
+        }
+        await this.deps.library.remove(entry.id).catch(() => undefined);
+        throw e;
+      }
+      await this.refresh();
+      return { id: entry.id, name: bundle.name, files: bundle.files.size, notes: bundle.notes };
+    });
+  }
+
+  /**
+   * The ZIP file of a project, as it is saved: an open project is saved first, so that what is downloaded is what the editor shows (a
+   * save that the person does not approve is no download). On failure the answer is `undefined` and `state.error` says why.
+   */
+  exportZip(id: string): Promise<{ fileName: string; bytes: Uint8Array } | undefined> {
+    return this.exclusive('Preparing the ZIP file…', async () => {
+      const current = this.state.get().current;
+      if (current?.entry.id === id) await current.host.save();
+      const entry = (await this.deps.library.list()).find((e) => e.id === id);
+      if (!entry) throw new Error('That project is not in this browser any more (it may have been deleted in another tab).');
+      const files = await this.deps.library.backend(id).readAll();
+      if (!files?.has(PROJECT_FILE)) throw new Error(`${entry.name} has no saved files yet, so there is nothing to download. Open it, and it is saved.`);
+      return { fileName: zipFileName(entry.name), bytes: await zipProject(files, new Date(entry.updatedAt)) };
+    });
   }
 
   /** Opens a project of the library. Returns false (and says why in `state.error`) if it could not. */

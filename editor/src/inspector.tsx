@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Edits } from './edit.ts';
 import { KIND_LABEL } from './format.ts';
 import type { EditorHost } from './host.ts';
-import { IconChevron, IconClose, IconPlus } from './icons.tsx';
+import { IconChevron, IconClose, IconDownload, IconPlus } from './icons.tsx';
 import { addableComponents, adjustPatch, COMPONENT_BLURB, COMPONENT_GROUP, type Kind } from './presets.ts';
 import { type EntityView, entityOf, type SceneView, sceneOf, scenesOf, subtreeIds } from './project-view.ts';
 import { commitKeys, Fields, type FormContext, isObject, type JSchema, setText, Whole } from './schema-form.tsx';
@@ -24,16 +24,18 @@ interface Props {
   edits: Edits;
   /** The schemas the fields are made from; they are asked of the command layer when the project opens. */
   schemas: SchemaSet | undefined;
+  /** Downloads the project as a ZIP file; the project's own page offers it when this is given. */
+  onDownload?: (() => void) | undefined;
 }
 
-export function Inspector({ host, ui, edits, schemas }: Props) {
+export function Inspector({ host, ui, edits, schemas, onDownload }: Props) {
   useStore(host.state);
   const sel = useStore(ui.selection);
   const scene = sceneOf(host.project, sel.scene);
   const entity = entityOf(scene, sel.entity);
   if (!schemas) return <p class="muted panel-body">Reading what the project allows…</p>;
   if (scene && entity) return <EntityInspector key={`${scene.id}/${entity.id}`} host={host} edits={edits} schemas={schemas} scene={scene} entity={entity} />;
-  return <ProjectInspector key={scene?.id ?? ''} host={host} edits={edits} schemas={schemas} scene={scene} />;
+  return <ProjectInspector key={scene?.id ?? ''} host={host} edits={edits} schemas={schemas} scene={scene} onDownload={onDownload} />;
 }
 
 // -- shared bits --------------------------------------------------------------------------------------
@@ -234,7 +236,19 @@ function EntityInspector({ host, edits, schemas, scene, entity }: EntityProps) {
 
 // -- the project and the scene -----------------------------------------------------------------------
 
-function ProjectInspector({ host, edits, schemas, scene }: { host: EditorHost; edits: Edits; schemas: SchemaSet; scene: SceneView | undefined }) {
+function ProjectInspector({
+  host,
+  edits,
+  schemas,
+  scene,
+  onDownload,
+}: {
+  host: EditorHost;
+  edits: Edits;
+  schemas: SchemaSet;
+  scene: SceneView | undefined;
+  onDownload: (() => void) | undefined;
+}) {
   const project = host.project;
   const kind = host.project.kind as Kind;
   const scenes = scenesOf(project);
@@ -269,6 +283,14 @@ function ProjectInspector({ host, edits, schemas, scene }: { host: EditorHost; e
           <dt>Files</dt>
           <dd>{host.files.size}</dd>
         </dl>
+        {onDownload ? (
+          <div class="actions">
+            <button type="button" onClick={onDownload}>
+              <IconDownload /> Download ZIP
+            </button>
+            <p class="muted">A ZIP file of this project's files, saved by your browser. Nothing is sent anywhere.</p>
+          </div>
+        ) : null}
       </Block>
       {scene ? (
         <Block id="p-scene" title={`Scene: ${scene.name}`} open={isOpen('p-scene')} onToggle={() => toggle('p-scene')}>

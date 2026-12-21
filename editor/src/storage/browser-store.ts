@@ -29,8 +29,12 @@ export interface BrowserStoreOptions {
   label?: string;
   /** The project file's key order (the canonical writer follows it). */
   schema?: Schema;
-  /** Called after every save with the project as written. The library uses it to update the project's name and date. */
-  onSaved?: (info: SavedInfo) => void;
+  /**
+   * Called after every save with the project as written. The library uses it to update the project's name and date. A save is not
+   * finished until what this returns is, so that a list read right after a save shows the project as it was saved. An error is warned
+   * about and does not undo the save: the files are written, and only what the library shows is out of date.
+   */
+  onSaved?: (info: SavedInfo) => void | Promise<void>;
 }
 
 async function sha256Hex(text: string): Promise<string> {
@@ -42,7 +46,7 @@ export class BrowserStore implements ProjectStore {
   readonly label: string;
   private readonly backend: FileBackend;
   private readonly schema: Schema | undefined;
-  private readonly onSaved: ((info: SavedInfo) => void) | undefined;
+  private readonly onSaved: ((info: SavedInfo) => void | Promise<void>) | undefined;
   /** Files this store has read or written, so a save removes only those and never one it has not seen. */
   private known = new Set<string>();
 
@@ -143,7 +147,11 @@ export class BrowserStore implements ProjectStore {
     this.known = new Set(files.keys());
     let bytes = 0;
     for (const t of outputs.values()) bytes += new TextEncoder().encode(t).length;
-    this.onSaved?.({ project, bytes });
+    try {
+      await this.onSaved?.({ project, bytes });
+    } catch (e) {
+      console.warn('the project is saved, but the library could not be told:', e);
+    }
     return { fingerprint: await this.fingerprintOf(text, files), bytes, files: outputs.size, removed: remove.length };
   }
 }

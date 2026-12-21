@@ -4,8 +4,10 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { EditorApp } from './app-state.ts';
 import { parseExample } from './examples.ts';
+import { unzipProject } from './project-zip.ts';
 import type { MemoryBackend } from './storage/backend.ts';
 import { memoryLibrary, openHost } from './test-kit.ts';
+import { writeZip } from './zip.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -75,6 +77,121 @@ test('leaving a project shows the library in one step: the list is current and n
     assert.equal(s.busy, undefined, 'the library was shown while busy');
     assert.deepEqual(s.names, ['Seen from the library']);
   }
+});
+
+const zipFile = (bytes: Uint8Array, name = 'game.zip'): File => new File([bytes as Uint8Array<ArrayBuffer>], name, { type: 'application/zip' });
+
+test('a project is downloaded as a ZIP file and a ZIP file is imported as a project, which opens like any other', async () => {
+  const { app } = appOver();
+  await app.refresh();
+  await app.createFromExample(example('coin-run'));
+  const id = app.state.get().current?.entry.id ?? '';
+  const out = await app.exportZip(id);
+  assert.equal(out?.fileName, 'coin-run.zip');
+  assert.ok(out && out.bytes.length > 1000);
+  assert.equal(await app.close(), true);
+  const imported = await app.importZip(zipFile(out?.bytes ?? new Uint8Array(0), 'coin-run.zip'));
+  assert.ok(imported, app.state.get().error);
+  assert.equal(imported.name, 'Coin Run');
+  assert.ok(imported.files >= 5);
+  const s = app.state.get();
+  assert.equal(s.error, undefined);
+  assert.equal(s.current?.entry.id, imported.id, 'the imported project is the open one');
+  assert.deepEqual(s.current?.issues, [], 'it opened with no problems');
+  assert.equal(s.projects.length, 2, 'the original is still there');
+  assert.notEqual(imported.id, id);
+  const entities = (s.current?.host.project.scenes as { entities: unknown[] }[])[0]?.entities.length;
+  assert.ok((entities ?? 0) > 50, `${entities} entities`);
+});
+
+test('downloading an open project saves it first: what is in the ZIP file is what the editor shows', async () => {
+  const { app } = appOver();
+  await app.create('Fresh changes', '2d');
+  const host = app.state.get().current?.host;
+  assert.ok(host);
+  await host.call('entity.create', { scene: 'main', name: 'Just added', components: { Transform2D: { position: [4, 5] } } });
+  assert.equal(host.state.get().dirty, true);
+  const out = await app.exportZip(app.state.get().current?.entry.id ?? '');
+  assert.ok(out);
+  assert.equal(host.state.get().dirty, false);
+  const bundle = await unzipProject(out.bytes, 'x');
+  assert.match(bundle.files.get('project.json') ?? '', /Just added/);
+});
+
+test('a ZIP file that is refused leaves the library as it was and the open project open, and says why', async () => {
+  const { app } = appOver();
+  await app.create('Stays open', '2d');
+  const before = app.state.get();
+  const evil = await writeZip([{ path: 'project.json', bytes: new TextEncoder().encode('{}') }]);
+  // The same archive with a name that leaves the project, made by changing one byte of the name.
+  const at = evil.indexOf(0x70); // the "p" of project.json in the local header
+  const bad = evil.slice();
+  bad[at] = 0x2e;
+  bad[at + 1] = 0x2e;
+  bad[at + 2] = 0x2f; // "../oject.json" in the local header only, the list still says project.json
+  assert.equal(await app.importZip(zipFile(bad)), undefined);
+  assert.match(app.state.get().error ?? '', /named differently|not opened|damaged/);
+  assert.equal(app.state.get().projects.length, before.projects.length);
+  assert.equal(app.state.get().current?.entry.id, before.current?.entry.id);
+  // A file that is not a ZIP file at all, one that is not a project, one that is too big.
+  assert.equal(await app.importZip(zipFile(new TextEncoder().encode('just text, not a ZIP file at all, nothing in it'))), undefined);
+  assert.match(app.state.get().error ?? '', /not a ZIP file/);
+  assert.equal(await app.importZip(zipFile(await writeZip([{ path: 'readme.txt', bytes: new TextEncoder().encode('hi') }]))), undefined);
+  assert.match(app.state.get().error ?? '', /no project\.json/);
+  let read = false;
+  const huge = {
+    name: 'huge.zip',
+    size: 100 * 1024 * 1024,
+    arrayBuffer: async (): Promise<ArrayBuffer> => {
+      read = true;
+      return new ArrayBuffer(0);
+    },
+  };
+  assert.equal(await app.importZip(huge), undefined);
+  assert.match(app.state.get().error ?? '', /huge\.zip is 100\.0 MiB/);
+  assert.equal(read, false, 'a file that is too big is not read at all');
+  assert.equal(app.state.get().projects.length, before.projects.length);
+  assert.equal(app.state.get().current?.entry.id, before.current?.entry.id, 'still open');
+});
+
+test('a ZIP file whose project.json is not a valid project leaves nothing in the library', async () => {
+  const { app, library } = appOver();
+  await app.refresh();
+  const notAProject = await writeZip([{ path: 'project.json', bytes: new TextEncoder().encode('{"name":"Broken","kind":"2d"}') }]);
+  assert.equal(await app.importZip(zipFile(notAProject, 'broken.zip')), undefined);
+  assert.match(app.state.get().error ?? '', /has \d+ problems?, so it was not imported\. First: /);
+  assert.equal((await library.list()).length, 0, 'nothing is left in the library');
+  assert.equal(app.state.get().current, undefined);
+  assert.equal(app.state.get().busy, undefined);
+});
+
+test('a save is finished when the library knows about it: the list read right after shows the new name, and so does the file name of a download', async () => {
+  const library = memoryLibrary();
+  const put = library.storage.put.bind(library.storage);
+  // A storage that takes its time to write the library entry, as a real one does.
+  library.storage.put = async (entry) => {
+    await new Promise((r) => setTimeout(r, 30));
+    return put(entry);
+  };
+  const { app } = appOver(library);
+  await app.create('Before', '2d');
+  const host = app.state.get().current?.host;
+  assert.ok(host);
+  await host.call('project.update', { name: 'After the rename' });
+  await host.save();
+  assert.deepEqual(
+    (await library.list()).map((e) => e.name),
+    ['After the rename'],
+  );
+  const out = await app.exportZip(app.state.get().current?.entry.id ?? '');
+  assert.equal(out?.fileName, 'after-the-rename.zip');
+});
+
+test('downloading a project that is not there says so', async () => {
+  const { app } = appOver();
+  await app.refresh();
+  assert.equal(await app.exportZip('p-0000000000'), undefined);
+  assert.match(app.state.get().error ?? '', /not in this browser any more/);
 });
 
 test('a sample project is copied into the library and opens without problems; the copy can be changed without touching the sample', async () => {

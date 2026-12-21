@@ -5,6 +5,7 @@ import type { EditorApp, Session } from './app-state.ts';
 import { Approvals } from './approvals.tsx';
 import { AssetList } from './assets.tsx';
 import { scriptCompiler } from './compile-client.ts';
+import { downloadProject } from './download.ts';
 import { Edits } from './edit.ts';
 import { formatClock } from './format.ts';
 import { Hierarchy } from './hierarchy.tsx';
@@ -151,7 +152,7 @@ export function EditorScreen({ app, session, onLeave }: EditorScreenProps) {
         {wide || sheet === 'inspector' ? (
           <aside class={`panel inspector${wide ? '' : ' sheet'}`} aria-label="Inspector">
             <PanelHead title="Inspector" onClose={wide ? undefined : () => setSheet(undefined)} />
-            <Inspector host={host} ui={ui} edits={edits} schemas={schemas} />
+            <Inspector host={host} ui={ui} edits={edits} schemas={schemas} onDownload={() => void downloadProject(app, session.entry.id)} />
           </aside>
         ) : null}
         {wide || sheet !== 'console' ? null : (
