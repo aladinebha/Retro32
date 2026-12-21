@@ -82,8 +82,13 @@ export class CallError extends Error {
   }
 }
 
+/** How a question ended: the person said yes, said no (or the screen was closed), or the project changed while it was open and the question no longer fits it. */
+type Answer = 'approved' | 'declined' | 'stale';
+
 interface Waiting extends Approval {
-  settle(approved: boolean): void;
+  /** The project's revision when the question was asked: an answer holds for that project and no other. */
+  revision: number;
+  settle(answer: Answer): void;
 }
 
 export class EditorHost {
@@ -189,8 +194,17 @@ export class EditorHost {
       if (e instanceof CommandError && e.code === 'CONFIRMATION_REQUIRED') {
         const c = (e.data as { confirmation?: { id?: string; summary?: string; state?: string } } | undefined)?.confirmation;
         if (c?.id && c.state === 'pending') {
-          const approved = await this.ask({ id: c.id, method, summary: c.summary ?? method, origin: options.origin ?? 'action' });
-          if (!approved) throw new CallError('CONFIRMATION_REQUIRED', `${method} was not approved`, { declined: true });
+          const answer = await this.ask({ id: c.id, method, summary: c.summary ?? method, origin: options.origin ?? 'action' });
+          if (answer === 'stale')
+            throw new CallError(
+              'CONFIRMATION_REQUIRED',
+              'The project changed while the question was open, so nothing was saved; it is saved again a moment after the change.',
+              {
+                declined: true,
+                stale: true,
+              },
+            );
+          if (answer !== 'approved') throw new CallError('CONFIRMATION_REQUIRED', `${method} was not approved`, { declined: true });
           try {
             const result = await this.dispatcher.execute(method, { ...params, confirmation: c.id }, this.session);
             this.afterCall(method);
@@ -214,14 +228,30 @@ export class EditorHost {
 
   private afterCall(method: string): void {
     if (method !== 'project.save') this.scheduleSave();
+    this.withdrawStale();
     this.publish();
   }
 
-  private ask(a: Approval): Promise<boolean> {
+  private ask(a: Approval): Promise<Answer> {
     return new Promise((settle) => {
-      this.waiting.push({ ...a, settle });
+      this.waiting.push({ ...a, revision: this.doc.revision, settle });
       this.publish();
     });
+  }
+
+  /**
+   * A question about saving was asked about the project as it was. When the project has changed since (an edit, an Undo that put things back
+   * as they were stored), the question is about something that no longer exists: it goes away, and the save that waited for it ends. The change
+   * that made it stale has set the next autosave going, which asks again if there is still something to ask.
+   */
+  private withdrawStale(): void {
+    const stale = this.waiting.filter((w) => w.method === 'project.save' && w.revision !== this.doc.revision);
+    if (stale.length === 0) return;
+    this.waiting = this.waiting.filter((w) => !stale.includes(w));
+    for (const w of stale) {
+      this.confirmations.withdraw(w.id);
+      w.settle('stale');
+    }
   }
 
   /** The person's answer to the oldest request, or to the one with this id. */
@@ -232,7 +262,7 @@ export class EditorHost {
     // Cancel is "not now", not "never": the request is taken back so that the next attempt asks again (a denial would stand until it expires).
     if (approved) this.confirmations.decide(w.id, true);
     else this.confirmations.withdraw(w.id);
-    w.settle(approved);
+    w.settle(approved ? 'approved' : 'declined');
     this.publish();
   }
 
@@ -266,7 +296,15 @@ export class EditorHost {
         this.savedAt = this.now();
       } catch (e) {
         const declined = e instanceof CallError && e.data?.declined === true;
-        this.saveError = declined ? 'Saving needs your approval; the changes are not saved yet.' : e instanceof Error ? e.message : String(e);
+        const stale = e instanceof CallError && e.data?.stale === true;
+        // A question that went stale is not a failure: the change that made it stale has already set the next autosave going.
+        this.saveError = stale
+          ? undefined
+          : declined
+            ? 'Saving needs your approval; the changes are not saved yet.'
+            : e instanceof Error
+              ? e.message
+              : String(e);
         throw e;
       }
     })();
@@ -288,7 +326,7 @@ export class EditorHost {
     if (this.saveTimer) clearTimeout(this.saveTimer);
     for (const w of this.waiting) {
       this.confirmations.withdraw(w.id);
-      w.settle(false);
+      w.settle('declined');
     }
     this.waiting = [];
   }

@@ -54,9 +54,10 @@ async function readText(dir: FileSystemDirectoryHandle, name: string, label: str
 
 export class OpfsBackend implements FileBackend {
   readonly kind = 'opfs';
-  private readonly dir: () => Promise<FileSystemDirectoryHandle>;
+  /** The project's folder; with `create` false it is `undefined` when there is none (reading must not make one: a project that was removed would come back empty). */
+  private readonly dir: (create: boolean) => Promise<FileSystemDirectoryHandle | undefined>;
 
-  constructor(dir: () => Promise<FileSystemDirectoryHandle>) {
+  constructor(dir: (create: boolean) => Promise<FileSystemDirectoryHandle | undefined>) {
     this.dir = dir;
   }
 
@@ -72,7 +73,8 @@ export class OpfsBackend implements FileBackend {
   }
 
   async readAll(): Promise<Map<string, string> | undefined> {
-    const dir = await this.dir();
+    const dir = await this.dir(false);
+    if (!dir) return undefined;
     const project = await readText(dir, PROJECT_FILE, PROJECT_FILE);
     if (project === undefined) return undefined;
     const out = new Map<string, string>([[PROJECT_FILE, project]]);
@@ -84,7 +86,7 @@ export class OpfsBackend implements FileBackend {
   }
 
   async commit(files: ReadonlyMap<string, string>, remove: readonly string[]): Promise<void> {
-    const root = await this.dir();
+    const root = (await this.dir(true)) as FileSystemDirectoryHandle;
     for (const [path, text] of writeOrder(files)) {
       const parts = path.split('/');
       let dir = root;
@@ -157,9 +159,9 @@ export class OpfsStorage implements ProjectStorage {
   }
 
   backend(id: string): FileBackend {
-    return new OpfsBackend(async () => {
-      const projects = await this.projects(true);
-      return (await child(projects as FileSystemDirectoryHandle, id, true)) as FileSystemDirectoryHandle;
+    return new OpfsBackend(async (create) => {
+      const projects = await this.projects(create);
+      return projects ? child(projects, id, create) : undefined;
     });
   }
 }

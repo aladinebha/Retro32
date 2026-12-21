@@ -7,7 +7,6 @@ import { AssetList } from './assets.tsx';
 import { scriptCompiler } from './compile-client.ts';
 import { downloadProject } from './download.ts';
 import { Edits } from './edit.ts';
-import { formatClock } from './format.ts';
 import { Hierarchy } from './hierarchy.tsx';
 import type { EditorHost } from './host.ts';
 import { IconBack, IconClose, IconRedo, IconSave, IconUndo } from './icons.tsx';
@@ -16,6 +15,7 @@ import { ConsolePanel, ConsoleToggle, PlayToggle, PlayView } from './play.tsx';
 import { DomFramePort } from './play-frame.ts';
 import type { Where } from './play-model.ts';
 import { PlaySession, type PlayState } from './play-session.ts';
+import { saveStatus } from './save-status.ts';
 import { loadSchemas, type SchemaSet } from './schemas.ts';
 import { type BufferState, ScriptBuffer } from './script-buffer.ts';
 import { CodeScreen, ScriptList } from './scripts.tsx';
@@ -311,13 +311,6 @@ function PanelHead({ title, onClose }: { title: string; onClose?: (() => void) |
   );
 }
 
-function saveStatus(s: ReturnType<EditorHost['state']['get']>): { text: string; tone: 'ok' | 'busy' | 'warn' | 'error' } {
-  if (s.saveError) return { text: `Not saved: ${s.saveError}`, tone: 'error' };
-  if (s.saving) return { text: 'Saving…', tone: 'busy' };
-  if (s.dirty) return { text: 'Unsaved changes', tone: 'warn' };
-  return { text: s.savedAt !== undefined ? `Saved ${formatClock(s.savedAt)}` : 'Saved', tone: 'ok' };
-}
-
 function TopBar({
   app,
   host,
@@ -335,7 +328,8 @@ function TopBar({
 }) {
   const state = useStore(host.state);
   const name = String(host.project.name ?? '');
-  const status = saveStatus(state);
+  const typing = useStore(scripts.state);
+  const status = saveStatus(state, typing);
   const [leaving, setLeaving] = useState(false);
   return (
     <header class="topbar">

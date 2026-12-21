@@ -87,7 +87,8 @@ export const projectSave = defineCommand({
   title: 'Save the project to disk',
   description:
     "Writes the project and its files to the host's project folder. A project with problems is not saved. A person has to approve (CONFIRMATION_REQUIRED, one request that says everything) when the folder " +
-    'holds a project this session has not read or that changed on disk since it was read or last saved, when files the project no longer has would be deleted, and when the save would lose content: ' +
+    'holds a project this session has not read or that changed on disk since it was read or last saved, when the project that was read or saved is no longer there (it was removed by someone else), ' +
+    'when files the project no longer has would be deleted, and when the save would lose content: ' +
     'entities, scenes, assets or prefabs that the folder has and the project does not, or a file that becomes less than half its size. A save that only adds or changes things never asks.',
   scope: 'edit',
   mutates: true,
@@ -113,6 +114,10 @@ export const projectSave = defineCommand({
           ? `overwrite the project that is in ${store.label} with project "${str(ctx.project.id)}" (this session has not read it)`
           : `overwrite changes made in ${store.label} since this project was opened or last saved`,
       );
+    } else if (onDisk === undefined && ctx.doc.disk !== undefined) {
+      // The session read or wrote this project, and now nothing is there: someone removed it (another tab, another program). Saving would bring
+      // back what was thrown away, silently, so a person decides.
+      reasons.push(`put the project back in ${store.label}: it was removed from there since it was opened or last saved`);
     }
     const gone = store.removals(new Set(ctx.files.keys()));
     if (gone.length > 0) {

@@ -146,6 +146,99 @@ test('a project changed in storage by someone else asks before it is overwritten
   await assert.rejects(saving);
 });
 
+test('a project that someone else removed is not put back without asking', async () => {
+  const library = memoryLibrary();
+  const { host, entry } = await newHost(library);
+  await host.call('project.create', { id: 'removed', name: 'Removed', kind: '2d' });
+  await host.save();
+  // another tab removes the project: its files and its place in the library
+  const files = library.backend(entry.id) as MemoryBackend;
+  const stored = () => files.files;
+  await library.remove(entry.id);
+  files.files = undefined;
+  assert.equal((await library.list()).length, 0);
+
+  await host.call('entity.create', { scene: 'main', name: 'Typed after the removal' });
+  const saving = host.save();
+  await sleep(10);
+  const asked = host.state.get().approvals;
+  assert.equal(asked.length, 1);
+  assert.match(asked[0]?.summary ?? '', /put the project back in this browser's storage: it was removed from there since it was opened or last saved/);
+  host.answer(asked[0]?.id as string, false);
+  await assert.rejects(saving, (e: unknown) => e instanceof CallError && e.data?.declined === true);
+  assert.equal(stored(), undefined, 'saying no wrote nothing');
+  assert.equal((await library.list()).length, 0, 'and the project did not come back in the library');
+  assert.equal(host.state.get().dirty, true);
+
+  const again = host.save();
+  await sleep(10);
+  host.answer(host.state.get().approvals[0]?.id as string, true);
+  await again;
+  assert.equal(host.state.get().dirty, false);
+  assert.ok(stored()?.has('project.json'));
+  assert.equal((await library.list()).length, 1, 'saying yes brings it back, and it is listed again');
+});
+
+test('autosave does not put a removed project back: the question waits for a person', async () => {
+  const library = memoryLibrary();
+  const { host, entry } = await newHost(library, { autosaveMs: 15 });
+  await host.call('project.create', { id: 'removed-auto', name: 'Removed auto', kind: '2d' });
+  await host.save();
+  const files = library.backend(entry.id) as MemoryBackend;
+  await library.remove(entry.id);
+  files.files = undefined;
+  await host.call('entity.create', { scene: 'main', name: 'More' });
+  await sleep(120);
+  const waiting = host.state.get().approvals;
+  assert.equal(waiting.length, 1);
+  assert.equal(waiting[0]?.origin, 'autosave');
+  assert.equal(files.files, undefined);
+  assert.equal(host.state.get().dirty, true);
+  host.dispose();
+});
+
+test('a question about saving that no longer fits the project goes away, and that is not a failed save', async () => {
+  const library = memoryLibrary();
+  const { host } = await newHost(library);
+  await host.call('project.create', { id: 'stale', name: 'Stale', kind: '2d' });
+  const a = await host.call('entity.create', { scene: 'main', name: 'Sentinel' });
+  await host.save();
+  await host.call('entity.delete', { scene: 'main', id: a.id as number });
+  const saving = host.save();
+  await sleep(10);
+  assert.equal(host.state.get().approvals.length, 1);
+
+  // Undo puts the project back as it is stored: the question was about a deletion that is no longer there
+  await host.call('history.undo');
+  assert.equal(host.state.get().approvals.length, 0, 'the card is withdrawn');
+  await assert.rejects(saving, (e: unknown) => e instanceof CallError && e.data?.stale === true);
+  assert.equal(host.state.get().saveError, undefined, 'it is not shown as an error');
+  assert.equal(host.state.get().saving, false);
+
+  // and the next save, which loses nothing, goes through without a question
+  await host.save();
+  assert.equal(host.state.get().dirty, false);
+  assert.equal(host.state.get().approvals.length, 0);
+});
+
+test('a question about saving stays while nothing changes, and an unrelated command does not withdraw it', async () => {
+  const library = memoryLibrary();
+  const { host } = await newHost(library);
+  await host.call('project.create', { id: 'stays', name: 'Stays', kind: '2d' });
+  const a = await host.call('entity.create', { scene: 'main', name: 'Sentinel' });
+  await host.save();
+  await host.call('entity.delete', { scene: 'main', id: a.id as number });
+  const saving = host.save();
+  await sleep(10);
+  const id = host.state.get().approvals[0]?.id as string;
+  await host.call('project.outline');
+  await host.call('scene.list');
+  assert.equal(host.state.get().approvals[0]?.id, id, 'reading changes nothing, so the question stands');
+  host.answer(id, true);
+  await saving;
+  assert.equal(host.state.get().dirty, false);
+});
+
 test('the editor session cannot export and a project that is not open gives a clear error', async () => {
   const library = memoryLibrary();
   const { host } = await newHost(library);

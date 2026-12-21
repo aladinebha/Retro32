@@ -1,7 +1,7 @@
 {
   "name": "project.save",
   "title": "Save the project to disk",
-  "description": "Writes the project and its files to the host's project folder. A project with problems is not saved. A person has to approve (CONFIRMATION_REQUIRED, one request that says everything) when the folder holds a project this session has not read or that changed on disk since it was read or last saved, when files the project no longer has would be deleted, and when the save would lose content: entities, scenes, assets or prefabs that the folder has and the project does not, or a file that becomes less than half its size. A save that only adds or changes things never asks.",
+  "description": "Writes the project and its files to the host's project folder. A project with problems is not saved. A person has to approve (CONFIRMATION_REQUIRED, one request that says everything) when the folder holds a project this session has not read or that changed on disk since it was read or last saved, when the project that was read or saved is no longer there (it was removed by someone else), when files the project no longer has would be deleted, and when the save would lose content: entities, scenes, assets or prefabs that the folder has and the project does not, or a file that becomes less than half its size. A save that only adds or changes things never asks.",
   "scope": "edit",
   "mutates": true,
   "transactional": false,

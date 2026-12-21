@@ -139,9 +139,11 @@ export class BrowserStore implements ProjectStore {
     try {
       await this.backend.commit(outputs, remove);
     } catch (e) {
+      // The browser's own sentence often ends with a full stop already.
+      const why = (e instanceof Error ? e.message : String(e)).replace(/[.\s]+$/, '');
       throw new CommandError(
         'INTERNAL',
-        `the project could not be written to ${this.label}: ${e instanceof Error ? e.message : String(e)}. The files that were there are unchanged or, if the storage was interrupted, may be partly new.`,
+        `the project could not be written to ${this.label}: ${why}. The files that were there are unchanged or, if the storage was interrupted, may be partly new.`,
       );
     }
     this.known = new Set(files.keys());
