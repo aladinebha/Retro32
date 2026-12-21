@@ -319,7 +319,7 @@ async function desktop(browser: Browser, base: string, report: Report, clean: (e
 
   // -- going out ---------------------------------------------------------------------------------------------------
   const before = snapshot(dir);
-  await ed.page.click('button[aria-label="Download Coin Run as a ZIP file"]');
+  await ed.click('button[aria-label="Download Coin Run as a ZIP file"]');
   const exported = await newDownload(dir, before);
   const exportedBytes = readFileSync(exported);
   const told = await toastsOf(ed);

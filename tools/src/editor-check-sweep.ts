@@ -424,7 +424,7 @@ async function walk(browser: Browser, base: string, viewport: typeof PHONE, labe
     `messages with Undo left: ${staleUndo}; cards: ${cards.join(' | ')}`,
   );
   await look('library, with projects');
-  await ed.page.click('.card button[aria-label^="Delete"]');
+  await ed.click('.card button[aria-label^="Delete"]');
   await ed.wait('.dialog');
   await look('Delete dialog', '.dialog');
   report.check(A, `${label}: the walk reached every screen without a script error or a stuck step`, true, `${screens.length} screens audited`);

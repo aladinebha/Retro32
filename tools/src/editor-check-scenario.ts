@@ -446,7 +446,7 @@ async function game2d(browser: Browser, base: string, report: Report, clean: (ed
   await ed.page.click('button[aria-label="Back to your projects"]');
   await ed.wait('.library');
   const before0 = snapshot(downloads);
-  await ed.page.click('button[aria-label="Download Sprite Walker as a ZIP file"]');
+  await ed.click('button[aria-label="Download Sprite Walker as a ZIP file"]');
   const file = await newDownload(downloads, before0);
   const listing = tool('unzip', ['-Z1', file]);
   const script = tool('unzip', ['-p', file, 'scripts/walker.ts']);

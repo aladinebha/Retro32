@@ -435,7 +435,7 @@ async function storage(browser: Browser, base: string): Promise<void> {
   const tabB = await openEditor(ctx5, base);
   await tabB.wait('.library');
   await tabB.waitText('.card', 'Two tabs');
-  await tabB.page.click('button[aria-label="Delete Two tabs"]');
+  await tabB.click('button[aria-label="Delete Two tabs"]');
   await tabB.wait('.dialog[role=alertdialog]');
   await tabB.press('.dialog button.danger', 'Delete');
   await tabB.until(() => !document.body.innerText.includes('Two tabs'), 5000, 'the card to go');
@@ -647,14 +647,16 @@ async function flow(browser: Browser, base: string): Promise<void> {
   report.check(A, "the browser's back button returns from a project to the library", ed.page.url().endsWith('#/'), ed.page.url());
 
   // Deleting asks first.
+  // (The library is on screen the moment the address changes, with its buttons greyed out while the project is saved and the list is read; a
+  // person waits for them, and so does the check: a click on a greyed-out button does nothing.)
   const n = (await ed.page.$$('.card')).length;
-  await ed.page.click('button[aria-label="Delete Star Catcher"]');
+  await ed.click('button[aria-label="Delete Star Catcher"]');
   await ed.wait('.dialog[role=alertdialog]');
   await ed.until(() => document.activeElement?.textContent === 'Cancel', 3000, 'the focus on Cancel').catch(() => undefined);
   const focused = await ed.page.evaluate(() => document.activeElement?.textContent);
   await ed.press('.dialog button', 'Cancel');
   const afterCancel = (await ed.page.$$('.card')).length;
-  await ed.page.click('button[aria-label="Delete Star Catcher"]');
+  await ed.click('button[aria-label="Delete Star Catcher"]');
   await ed.press('.dialog button.danger', 'Delete');
   await ed.until(() => document.querySelectorAll('.card').length === 6, 5000, 'the card to go');
   report.check(

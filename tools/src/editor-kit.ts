@@ -109,6 +109,11 @@ export const SMALL_PHONE: Viewport = { width: 360, height: 640, isMobile: true, 
 
 export const sleep = (ms: number): Promise<void> => new Promise((ok) => setTimeout(ok, ms));
 
+/** Whether a control is greyed out: a disabled button or field, or one that says it is (`aria-disabled`). A click on it does nothing. */
+function isGreyedOut(h: ElementHandle): Promise<boolean> {
+  return h.evaluate((e) => (e as HTMLButtonElement).disabled === true || e.getAttribute('aria-disabled') === 'true');
+}
+
 /** What the 2D viewport reports of its camera, and where its canvas is on the page. */
 export interface VpGeometry {
   cx: number;
@@ -228,16 +233,44 @@ export class Ed {
     return undefined;
   }
 
-  /** Waits until an element with that text exists, then presses it. */
+  /**
+   * Waits until an element with that text exists and is not greyed out, then presses it. A person does the same: the library's buttons are greyed
+   * while the editor saves and reads the list (after the Back button, after a delete), a click on one does nothing, and they click again when it
+   * is back. A control that stays greyed out is reported as such.
+   */
   async press(selector: string, text: string, timeout = 10_000): Promise<void> {
     const end = Date.now() + timeout;
+    let greyed = false;
     for (;;) {
       const h = await this.find(selector, text);
       if (h) {
+        if (!(await isGreyedOut(h))) {
+          await h.click();
+          return;
+        }
+        greyed = true;
+      }
+      if (Date.now() > end) throw new Error(`nothing to press: ${selector} containing "${text}"${greyed ? ' (it stays greyed out)' : ''}`);
+      await sleep(50);
+    }
+  }
+
+  /** As `press`, for a control that has no text of its own (an icon with a name): the first visible one that matches `selector`. */
+  async click(selector: string, timeout = 10_000): Promise<void> {
+    const end = Date.now() + timeout;
+    let greyed = false;
+    for (;;) {
+      for (const h of await this.page.$$(selector)) {
+        const visible = await h.evaluate((e) => (e as HTMLElement).offsetParent !== null || getComputedStyle(e).position === 'fixed');
+        if (!visible) continue;
+        if (await isGreyedOut(h)) {
+          greyed = true;
+          continue;
+        }
         await h.click();
         return;
       }
-      if (Date.now() > end) throw new Error(`nothing to press: ${selector} containing "${text}"`);
+      if (Date.now() > end) throw new Error(`nothing to click: ${selector}${greyed ? ' (it stays greyed out)' : ''}`);
       await sleep(50);
     }
   }
