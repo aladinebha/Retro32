@@ -1,7 +1,7 @@
 /**
  * The game's frame, as the editor's page holds it: an iframe on the runtime origin, sandboxed, that the page and the game
  * talk across with `postMessage` only. The same rules as the sample games' page (`demo/src/play.ts`, `docs/security-model.md`):
- * the frame is on another site than the editor (the hosts differ), it can run scripts and has its own origin and nothing more
+ * the frame is on another host than the editor (the hosts differ, so it is kept apart from the editor's data), it can run scripts and has its own origin and nothing more
  * (no forms, popups, downloads, dialogs or navigation of the editor), and a message counts only when it comes from that
  * frame's own window and origin. What passes is handed to the session, which checks its shape and rate before using it.
  */

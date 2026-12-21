@@ -16,7 +16,7 @@
  * of that day did not notice (message gate, ZIP checks, Play and typed text, colour field, the bar's word for unsaved work); each now has a row.
  */
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -144,6 +144,9 @@ for (const m of chosen) {
   if (!ok) wrong++;
   console.log(`   ${passed} rows passed, ${failing.length} failed, exit ${run.status}${run.error ? `, ${run.error.message}` : ''}`);
   for (const l of failing.slice(0, 4)) console.log(`   ${l.slice(0, 300)}`);
+  // The copy was made by this tool in the system's temporary folder and nobody else reads it: it goes when it has behaved as expected (one that
+  // did not is kept, with its path printed above, for whoever looks into it).
+  if (ok) rmSync(dir, { recursive: true, force: true });
   lines.push(
     `${ok ? 'as expected' : 'WRONG      '}  ${m.name.padEnd(24)} ${(m.group ?? 'scenario').padEnd(9)} ${expectPass ? 'passes' : 'fails'}: ${m.broken}`,
   );

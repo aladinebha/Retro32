@@ -62,8 +62,10 @@ export function scriptSources(project: RObject, files: ReadonlyMap<string, strin
 
 /**
  * The runtime origin the site's `config.json` names, checked: an http or https origin on another host than the editor's page.
- * The sandbox only protects the editor if the game runs in another site; a different port or scheme on the same host is the
- * same site (it shares a browser process and cookies with the editor), so the hosts must differ. Throws a sentence.
+ * The sandbox only protects the editor if the game page is kept apart from the editor's data; a different port or scheme on the same
+ * host is the same site (it shares a browser process and cookies with the editor), so the hosts must differ. Only the host names are
+ * compared: two hosts under one registrable domain are different origins but one site, which this does not tell apart (see the security model).
+ * Throws a sentence.
  */
 export function runtimeOriginFrom(config: unknown, pageHost: string): string {
   const named = typeof config === 'object' && config !== null && !Array.isArray(config) ? (config as { runtimeOrigin?: unknown }).runtimeOrigin : undefined;
@@ -76,7 +78,9 @@ export function runtimeOriginFrom(config: unknown, pageHost: string): string {
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error(`the runtime origin must be http or https, not ${url.protocol}`);
   if (url.hostname === pageHost) {
-    throw new Error("the runtime origin must be on another host than the editor, so the game runs in another site and cannot reach the editor's data");
+    throw new Error(
+      'the runtime origin must be on another host than the editor: a game page on the same host (another port is not enough) shares a browser process and cookies with the editor, so it is not kept apart from the editor\u2019s data',
+    );
   }
   return url.origin;
 }
