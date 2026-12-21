@@ -2,7 +2,7 @@
  * The 2D viewport as the person sees it: a strip of tools and the picture. The behaviour is in `viewport-controller.ts`,
  * which carries the renderer and the core, so it is loaded when a scene is first shown and not with the first screen.
  */
-import type { JSX, TargetedMouseEvent } from 'preact';
+import type { ComponentChildren, JSX, TargetedMouseEvent } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Edits } from './edit.ts';
 import type { Tool } from './geometry2d.ts';
@@ -28,9 +28,11 @@ export interface ViewportProps {
   host: EditorHost;
   ui: EditorUi;
   edits: Edits;
+  /** What goes at the start of the strip of tools (a hybrid project's switch between its 2D and 3D views). */
+  lead?: ComponentChildren;
 }
 
-export function Viewport({ host, ui, edits }: ViewportProps) {
+export function Viewport({ host, ui, edits, lead }: ViewportProps) {
   const area = useRef<HTMLDivElement>(null);
   const picture = useRef<HTMLCanvasElement>(null);
   const overlay = useRef<HTMLCanvasElement>(null);
@@ -71,7 +73,7 @@ export function Viewport({ host, ui, edits }: ViewportProps) {
   const note = failure ?? state.note;
   return (
     <div class="vp">
-      <Tools controller={controller} state={state} refocus={() => area.current?.focus({ preventScroll: true })} />
+      <Tools controller={controller} state={state} lead={lead} refocus={() => area.current?.focus({ preventScroll: true })} />
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a drawing surface that handles its own keys is what role="application" is for; every action also has a button or a field */}
       <div class="vp-area" ref={area} tabIndex={0} role="application" aria-label="Scene view" aria-describedby="vp-help">
         <canvas ref={picture} class="vp-picture" />
@@ -80,7 +82,7 @@ export function Viewport({ host, ui, edits }: ViewportProps) {
         {note ? (
           <output class="vp-note warn">{note}</output>
         ) : hybrid ? (
-          <output class="vp-note muted">The 3D part of this scene is not drawn here yet; its sprites are.</output>
+          <output class="vp-note muted">This is the 2D part of the scene: its sprites. Switch to 3D to see and change the rest.</output>
         ) : null}
       </div>
       <p id="vp-help" class="sr-only">
@@ -91,7 +93,8 @@ export function Viewport({ host, ui, edits }: ViewportProps) {
   );
 }
 
-function useDismiss(open: boolean, close: () => void, within: { current: HTMLElement | null }): void {
+/** Closes a menu when something else is pressed or Escape is. */
+export function useDismiss(open: boolean, close: () => void, within: { current: HTMLElement | null }): void {
   useEffect(() => {
     if (!open) return;
     const away = (e: PointerEvent): void => {
@@ -109,7 +112,17 @@ function useDismiss(open: boolean, close: () => void, within: { current: HTMLEle
   }, [open, close, within]);
 }
 
-function Tools({ controller, state, refocus }: { controller: ViewportController | undefined; state: ViewportState; refocus(): void }) {
+function Tools({
+  controller,
+  state,
+  lead,
+  refocus,
+}: {
+  controller: ViewportController | undefined;
+  state: ViewportState;
+  lead: ComponentChildren;
+  refocus(): void;
+}) {
   const [menu, setMenu] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useDismiss(menu, () => setMenu(false), box);
@@ -125,6 +138,7 @@ function Tools({ controller, state, refocus }: { controller: ViewportController 
   const run = act;
   return (
     <div class="vp-bar" role="toolbar" aria-label="Scene tools">
+      {lead}
       {TOOLS.map(({ id, label, key, Icon }) => (
         <button
           key={id}

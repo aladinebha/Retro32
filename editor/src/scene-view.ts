@@ -7,10 +7,12 @@ import type { RObject } from '@retro32/commands';
 import { Renderer } from '@retro32/renderer';
 import { type AssetEntry, bindAssets, GameCore } from '@retro32/runtime';
 import type { GameFrame } from './geometry2d.ts';
-import { EDITOR_LIMITS, gameFrameOf, packetFor2D, type View2DParams } from './packet-view.ts';
+import { EDITOR_LIMITS, type Game3D, game3DOf, gameFrameOf, packetFor2D, packetFor3D, type View2DParams, type View3DParams } from './packet-view.ts';
 
-export type Loaded = { ok: true; frame: GameFrame } | { ok: false; error: string };
+/** The engine's own picture of the scene: its 2D frame (where its camera is, and the size of its picture) and its 3D pass, whichever of them the project has. */
+export type Loaded = { ok: true; frame: GameFrame | undefined; game3d: Game3D | undefined } | { ok: false; error: string };
 export type Drawn = { ok: true; sprites: number } | { ok: false; error: string };
+export type Drawn3D = { ok: true; draws: number; picture: { width: number; height: number } } | { ok: false; error: string };
 
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
@@ -41,9 +43,10 @@ export class ScenePicture {
 
   /**
    * Gives the core the project as the viewport shows it. The art is bound again only when the project's asset list changed.
-   * Returns the game's own frame (where its camera is, and the size of its picture), or why the core did not take the project.
+   * Returns what the game's own frame holds (where its 2D camera is and the size of its picture, and its 3D pass), or why the core
+   * did not take the project. `need` is what the viewport cannot do without: the 2D viewport a 2D frame, the 3D viewport a 3D pass.
    */
-  load(project: RObject): Loaded {
+  load(project: RObject, need: '2d' | '3d' = '2d'): Loaded {
     const assets = (project.assets ?? []) as unknown as readonly AssetEntry[];
     const key = JSON.stringify(assets);
     if (key !== this.assetsKey) {
@@ -64,11 +67,12 @@ export class ScenePicture {
       return { ok: false, error: message(e) };
     }
     const frame = gameFrameOf(this.base);
-    if (!frame) {
+    const game3d = game3DOf(this.base);
+    if (need === '2d' ? !frame : !game3d) {
       this.base = undefined;
-      return { ok: false, error: 'the engine made no 2D picture for this scene' };
+      return { ok: false, error: need === '2d' ? 'the engine made no 2D picture for this scene' : 'the engine made no 3D picture for this scene' };
     }
-    return { ok: true, frame };
+    return { ok: true, frame, game3d };
   }
 
   /** Draws the loaded scene through the viewport's camera. The drawing is issued before this returns a promise; the promise says how it went. */
@@ -80,6 +84,20 @@ export class ScenePicture {
       const result = await this.renderer.render(made.packet);
       if (!result.ok) return { ok: false, error: this.assetError ?? result.error };
       return { ok: true, sprites: made.sprites };
+    } catch (e) {
+      return { ok: false, error: message(e) };
+    }
+  }
+
+  /** Draws the loaded scene's 3D pass through the viewport's camera (see `packetFor3D`). */
+  async draw3D(view: View3DParams): Promise<Drawn3D> {
+    const base = this.base;
+    if (!base) return { ok: false, error: 'there is no picture to draw yet' };
+    try {
+      const made = packetFor3D(base, view);
+      const result = await this.renderer.render(made.packet);
+      if (!result.ok) return { ok: false, error: this.assetError ?? result.error };
+      return { ok: true, draws: made.draws, picture: made.picture };
     } catch (e) {
       return { ok: false, error: message(e) };
     }

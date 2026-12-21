@@ -302,7 +302,8 @@ function drawHandles(ctx: CanvasRenderingContext2D, m: OverlayModel): void {
   for (const h of m.handles) knob(ctx, h, active(h.id));
 }
 
-function drawReadout(ctx: CanvasRenderingContext2D, readout: { text: string; at: Pt }, size: Size): void {
+/** A line of text next to the pointer while something is dragged (the 3D overlay draws the same). */
+export function drawReadout(ctx: CanvasRenderingContext2D, readout: { text: string; at: Pt }, size: Size): void {
   ctx.font = FONT;
   const w = ctx.measureText(readout.text).width + 14;
   const h = 22;

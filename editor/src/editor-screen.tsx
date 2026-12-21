@@ -5,7 +5,7 @@ import type { EditorApp, Session } from './app-state.ts';
 import { Approvals } from './approvals.tsx';
 import { scriptCompiler } from './compile-client.ts';
 import { Edits } from './edit.ts';
-import { formatClock, KIND_LABEL } from './format.ts';
+import { formatClock } from './format.ts';
 import { Hierarchy } from './hierarchy.tsx';
 import type { EditorHost } from './host.ts';
 import { IconBack, IconClose, IconRedo, IconSave, IconUndo } from './icons.tsx';
@@ -21,6 +21,7 @@ import { messageOf, toast } from './toasts.ts';
 import { EditorUi } from './ui-state.ts';
 import { useMedia, useSelected, useStore } from './use-store.ts';
 import { Viewport } from './viewport.tsx';
+import { Viewport3D } from './viewport3d.tsx';
 
 export interface EditorScreenProps {
   app: EditorApp;
@@ -130,7 +131,7 @@ export function EditorScreen({ app, session, onLeave }: EditorScreenProps) {
           <section class="viewport" aria-label="Viewport">
             {/* While the game is on screen the scene view stays where it is, under it, and cannot be reached. */}
             <div class="vp-holder" inert={playing || codeOpen}>
-              {host.project.kind === '3d' ? <ViewportNote host={host} /> : <Viewport host={host} ui={ui} edits={edits} />}
+              <SceneViewport host={host} ui={ui} edits={edits} />
             </div>
             {playing ? <PlayView session={play} host={host} port={port} inert={codeOpen} /> : null}
             {codeOpen ? <CodeScreen host={host} buffer={scripts} edits={edits} /> : null}
@@ -164,12 +165,28 @@ export function EditorScreen({ app, session, onLeave }: EditorScreenProps) {
   );
 }
 
-function ViewportNote({ host }: { host: EditorHost }) {
-  useStore(host.state);
-  return (
-    <p class="muted center">
-      {String(host.project.name ?? '')} · {KIND_LABEL[host.project.kind as keyof typeof KIND_LABEL] ?? ''}
-    </p>
+/** The scene as the project's kind has it: a 2D game's 2D view, a 3D game's 3D view, and for a game that is both, either one (the 3D view first). */
+function SceneViewport({ host, ui, edits }: { host: EditorHost; ui: EditorUi; edits: Edits }) {
+  const [part, setPart] = useState<'2d' | '3d'>('3d');
+  const kind = host.project.kind;
+  const lead =
+    kind === 'hybrid' ? (
+      <>
+        <fieldset class="vp-dim">
+          <legend class="sr-only">Part of the scene</legend>
+          {(['3d', '2d'] as const).map((d) => (
+            <button key={d} type="button" aria-pressed={part === d} onClick={() => setPart(d)}>
+              {d === '3d' ? '3D' : '2D'}
+            </button>
+          ))}
+        </fieldset>
+        <span class="vp-sep" aria-hidden="true" />
+      </>
+    ) : undefined;
+  return kind === '3d' || (kind === 'hybrid' && part === '3d') ? (
+    <Viewport3D host={host} ui={ui} edits={edits} lead={lead} />
+  ) : (
+    <Viewport host={host} ui={ui} edits={edits} lead={lead} />
   );
 }
 

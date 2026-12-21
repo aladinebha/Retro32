@@ -18,6 +18,11 @@
  *   viewport  the 2D viewport: the engine's own picture, selecting, moving, rotating and scaling with a mouse (one
  *             command per drag, exact values, snapping, Escape), the keyboard, panning and zooming, collision shapes,
  *             the HUD, a view for each scene, a browser without WebGL2, and a finger (tap, drag, pinch)
+ *   viewport3d  the 3D viewport on Gem Garden: the engine's own picture, the picture and the overlay agreeing to the pixel, selecting
+ *             (front-most, then the one below, floor, sky), moving along an axis and over the ground (exact values with snapping,
+ *             one change, one undo), turning and scaling, the arrow keys, Escape, turning, sliding and zooming the view, the game
+ *             camera, a following camera's handles, a light's handle, collision shapes, a 2D + 3D game's switch, a browser without
+ *             WebGL2, and a finger (tap, drag, pinch)
  *   phone     controls are at least 44 CSS pixels at phone sizes, and the editor fits the screen
  *   play      the Play button: the project is compiled in the page and played in a frame on the other origin; keyboard,
  *             pause, step and speed; a change made while it runs is played after Restart; a game edited in the editor
@@ -40,6 +45,7 @@ import type { Browser, BrowserContext } from 'puppeteer-core';
 import { frameRect } from '../../editor/src/geometry2d.ts';
 import { scriptTemplate } from '../../editor/src/script-model.ts';
 import { fitCrisp, gridStepFor, toScreen, toWorld } from '../../editor/src/view2d.ts';
+import { viewport3d, viewport3dTouch } from './editor-check-3d.ts';
 import { componentOf, Ed, entityNamed, launch, openEditor, opened, PHONE, type Pixels, Report, root, SMALL_PHONE, shotPath, sleep } from './editor-kit.ts';
 import { serveSite } from './site.ts';
 
@@ -2598,6 +2604,10 @@ try {
     flow: () => flow(browser, base),
     edit: () => edit(browser, base),
     viewport: () => viewport(browser, base),
+    viewport3d: async () => {
+      await viewport3d(browser, base, report, clean);
+      await viewport3dTouch(browser, base, report, clean);
+    },
     phone: () => phone(browser, base),
     play: () => play(browser, base, site.runtimeOrigin),
     script: async () => {

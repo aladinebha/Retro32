@@ -113,6 +113,42 @@ export interface VpGeometry {
   height: number;
 }
 
+/** What the 3D viewport reports of its camera (the point looked at, how it is turned, how far, its field of view and the shape of the picture), and where its canvas is on the page. */
+export interface Vp3Geometry {
+  target: [number, number, number];
+  yaw: number;
+  pitch: number;
+  distance: number;
+  fovY: number;
+  aspect: number;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Where a world point is on the page (CSS pixels), by the textbook formula for a camera that looks at a point from a distance: written again here, and not
+ * taken from the editor, so that it is a check of the editor and not a copy of it. `depth` is how far in front of the camera the point is.
+ */
+export function projectWith(g: Vp3Geometry, p: readonly [number, number, number]): { x: number; y: number; depth: number } {
+  const cp = Math.cos(g.pitch);
+  const dir = [cp * Math.sin(g.yaw), Math.sin(g.pitch), cp * Math.cos(g.yaw)] as const;
+  const eye = [g.target[0] + g.distance * dir[0], g.target[1] + g.distance * dir[1], g.target[2] + g.distance * dir[2]] as const;
+  const f = [-dir[0], -dir[1], -dir[2]] as const;
+  // right = f x up (0, 1, 0) = (-f.z, 0, f.x), normalised; up' = right x f
+  const rl = Math.hypot(f[2], f[0]) || 1;
+  const right = [-f[2] / rl, 0, f[0] / rl] as const;
+  const up = [right[1] * f[2] - right[2] * f[1], right[2] * f[0] - right[0] * f[2], right[0] * f[1] - right[1] * f[0]] as const;
+  const rel = [p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]] as const;
+  const dot = (a: readonly number[], b: readonly number[]): number => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
+  const depth = dot(rel, f);
+  const t = Math.tan(g.fovY / 2);
+  const nx = dot(rel, right) / (depth * t * g.aspect);
+  const ny = dot(rel, up) / (depth * t);
+  return { x: g.left + (nx * 0.5 + 0.5) * g.width, y: g.top + (0.5 - ny * 0.5) * g.height, depth };
+}
+
 /** A picture as numbers: RGBA, 8 bits each, row by row. */
 export class Pixels {
   readonly data: Uint8Array;
@@ -331,6 +367,34 @@ export class Ed {
   async vpWorld(px: number, py: number): Promise<{ x: number; y: number }> {
     const g = await this.vp();
     return { x: (px - g.left - g.width / 2) / g.zoom + g.cx, y: (py - g.top - g.height / 2) / g.zoom + g.cy };
+  }
+
+  /** The 3D viewport: its camera as the page reports it, and where its canvas is on the page. */
+  async vp3(): Promise<Vp3Geometry> {
+    return this.page.evaluate(() => {
+      const o = document.querySelector<HTMLCanvasElement>('.vp-overlay');
+      if (!o) throw new Error('there is no viewport');
+      const r = o.getBoundingClientRect();
+      const n = (o.dataset.view ?? '').split(',').map(Number);
+      if (n.length !== 8 || n.some((v) => !Number.isFinite(v))) throw new Error(`the overlay does not report a 3D camera: "${o.dataset.view}"`);
+      return {
+        target: [n[0], n[1], n[2]] as [number, number, number],
+        yaw: n[3] as number,
+        pitch: n[4] as number,
+        distance: n[5] as number,
+        fovY: n[6] as number,
+        aspect: n[7] as number,
+        left: r.left,
+        top: r.top,
+        width: r.width,
+        height: r.height,
+      };
+    });
+  }
+
+  /** Where a world point is on the page, in CSS pixels, for the 3D viewport's camera as it is now. */
+  async vp3Point(x: number, y: number, z: number): Promise<{ x: number; y: number; depth: number }> {
+    return projectWith(await this.vp3(), [x, y, z]);
   }
 
   /** The number of pictures the 2D viewport has drawn so far. */

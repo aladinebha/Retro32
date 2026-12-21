@@ -480,6 +480,26 @@ textarea {
   width: 100%;
   justify-content: flex-start;
 }
+.vp-menu.wide {
+  width: min(320px, calc(100vw - 16px));
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+.vp-menu.wide .choice {
+  padding: 0 10px;
+}
+.vp-dim {
+  display: flex;
+  gap: 2px;
+  margin: 0 2px 0 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+.vp-dim button {
+  padding: 0 10px;
+  font-weight: 600;
+}
 .vp-area {
   position: relative;
   flex: 1;

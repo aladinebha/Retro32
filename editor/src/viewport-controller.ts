@@ -393,7 +393,7 @@ export class ViewportController {
     let override: Map<number, T2> | undefined;
     if (preview) {
       const local = localOf(entityOf(scene, preview.entity)?.components ?? {});
-      if (local) override = new Map([[preview.entity, withPatch(local, preview.transform)]]);
+      if (local) override = new Map([[preview.entity, withPatch(local, preview.value as TransformPatch)]]);
     }
     this.world = worldTransforms(scene, override);
     let frame: GameFrame | undefined;
@@ -727,7 +727,7 @@ export class ViewportController {
 
   private showPreview(drag: Drag): void {
     drag.patch = transformPatch(drag.tool, drag.start, drag.end);
-    this.preview = { scene: drag.scene, entity: drag.entity, transform: drag.patch };
+    this.preview = { scene: drag.scene, entity: drag.entity, component: 'Transform2D', value: { ...drag.patch } };
     this.invalidate('project');
   }
 

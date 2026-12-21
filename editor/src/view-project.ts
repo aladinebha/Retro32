@@ -12,8 +12,10 @@ import type { EntityView, SceneView } from './project-view.ts';
 export interface Preview {
   scene: string;
   entity: number;
-  /** The values of the entity's Transform2D that the drag has changed. */
-  transform: { position?: [number, number]; rotation?: number; scale?: [number, number] };
+  /** The component the drag changes: Transform2D or Transform3D (moving, turning, scaling), Camera3D (where a following camera is) or Light (which way it shines). */
+  component: string;
+  /** The values of that component that the drag has changed. */
+  value: { [key: string]: unknown };
 }
 
 const obj = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
@@ -25,7 +27,7 @@ export function projectForView(project: RObject, preview?: Preview, scene?: stri
       const previewed = preview !== undefined && preview.scene === scene.id && preview.entity === e.id;
       if (e.components.AnimationPlayer === undefined && !previewed) return e;
       const { AnimationPlayer: _animation, ...rest } = e.components;
-      const components = previewed ? { ...rest, Transform2D: { ...obj(rest.Transform2D), ...preview?.transform } } : rest;
+      const components = previewed && preview ? { ...rest, [preview.component]: { ...obj(rest[preview.component]), ...preview.value } } : rest;
       return { ...e, components };
     }),
   }));
