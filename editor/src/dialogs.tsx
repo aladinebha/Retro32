@@ -1,5 +1,5 @@
 /** Small dialogs: ask yes or no, ask for a short text. The safe answer has the focus, Escape cancels. */
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 
 export function useEscape(close: () => void): void {
   useEffect(() => {
@@ -13,7 +13,8 @@ export function useEscape(close: () => void): void {
 
 export function Confirm(props: { title: string; text: string; action: string; danger?: boolean; onCancel(): void; onConfirm(): void }) {
   const cancel = useRef<HTMLButtonElement>(null);
-  useEffect(() => cancel.current?.focus(), []);
+  // Focus before the browser paints, so that a key pressed the moment the dialog shows goes to the dialog and not to the page behind it.
+  useLayoutEffect(() => cancel.current?.focus(), []);
   useEscape(props.onCancel);
   return (
     <div class="scrim">
@@ -35,7 +36,7 @@ export function Confirm(props: { title: string; text: string; action: string; da
 
 export function Prompt(props: { title: string; label: string; initial: string; action: string; max?: number; onCancel(): void; onSubmit(text: string): void }) {
   const input = useRef<HTMLInputElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     input.current?.focus();
     input.current?.select();
   }, []);

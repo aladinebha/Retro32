@@ -2,7 +2,7 @@
  * Checks of the editor in a real browser: headless Chrome, the real build in `demo/dist/editor/`, served by the real
  * two-origin site.
  *
- *   pnpm editor:check [--only <group>]
+ *   pnpm editor:check [--only <group>] [--dist <copy of demo/dist>]
  *
  * Groups (each row is printed as `| area | check | result | evidence |` and written to dist/editor-report.md; the exit
  * code is 1 if a row fails):
@@ -31,6 +31,8 @@
  *   pwa       the update bar (a simulated second build, the browser's own update and takeover) and the install button
  *   sweep     the phone sweep: every screen of the editor at 390 x 844 and 360 x 640, every control measured (44 pixels, inside the
  *             screen, reachable, named)
+ *   scenario  the scripted person: makes a 2D game and a 3D game from the templates (an asset, a script, play, save, reopen, ZIP out and
+ *             back in), and the 2D path again on a phone-sized screen with taps and a finger
  *   phone     controls are at least 44 CSS pixels at phone sizes, and the editor fits the screen
  *   play      the Play button: the project is compiled in the page and played in a frame on the other origin; keyboard,
  *             pause, step and speed; a change made while it runs is played after Restart; a game edited in the editor
@@ -56,15 +58,32 @@ import { fitCrisp, gridStepFor, toScreen, toWorld } from '../../editor/src/view2
 import { viewport3d, viewport3dTouch } from './editor-check-3d.ts';
 import { assets } from './editor-check-assets.ts';
 import { pwa } from './editor-check-pwa.ts';
+import { scenario } from './editor-check-scenario.ts';
 import { sweep } from './editor-check-sweep.ts';
 import { zip } from './editor-check-zip.ts';
-import { componentOf, Ed, entityNamed, launch, openEditor, opened, PHONE, type Pixels, Report, root, SMALL_PHONE, shotPath, sleep } from './editor-kit.ts';
+import {
+  componentOf,
+  distArg,
+  Ed,
+  entityNamed,
+  launch,
+  openEditor,
+  opened,
+  PHONE,
+  type Pixels,
+  Report,
+  root,
+  SMALL_PHONE,
+  shellDir,
+  shotPath,
+  sleep,
+} from './editor-kit.ts';
 import { serveSite } from './site.ts';
 
 const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : undefined;
 const report = new Report();
-const editorDir = `${root}demo/dist/editor`;
-if (!existsSync(`${editorDir}/index.html`)) throw new Error('demo/dist/editor is missing; run `pnpm build` first');
+const editorDir = `${shellDir}/editor`;
+if (!existsSync(`${editorDir}/index.html`)) throw new Error(`${editorDir} is missing; run \`pnpm build\` first`);
 
 const WITHOUT_OPFS = 'delete StorageManager.prototype.getDirectory;';
 const WITHOUT_STORAGE = `${WITHOUT_OPFS} Object.defineProperty(globalThis, 'indexedDB', { value: undefined, configurable: true });`;
@@ -2702,7 +2721,7 @@ async function scriptOnPhone(browser: Browser, base: string): Promise<void> {
 
 // -- main -------------------------------------------------------------------------------------------------
 
-let site = await serveSite({ shellDir: `${root}demo/dist`, runtimeDir: `${root}dist/runtime` });
+let site = await serveSite({ shellDir, runtimeDir: `${root}dist/runtime` });
 const ports = { shell: Number(new URL(site.shellOrigin).port), runtime: Number(new URL(site.runtimeOrigin).port) };
 const base = site.shellOrigin;
 const browser = await launch();
@@ -2713,7 +2732,7 @@ try {
         browser,
         base,
         async () => {
-          site = await serveSite({ shellDir: `${root}demo/dist`, runtimeDir: `${root}dist/runtime`, shellPort: ports.shell, runtimePort: ports.runtime });
+          site = await serveSite({ shellDir, runtimeDir: `${root}dist/runtime`, shellPort: ports.shell, runtimePort: ports.runtime });
         },
         () => site.close(),
       ),
@@ -2729,6 +2748,7 @@ try {
     zip: () => zip(browser, base, report, clean),
     pwa: () => pwa(browser, base, report, clean),
     sweep: () => sweep(browser, base, report, clean),
+    scenario: () => scenario(browser, base, report, clean),
     phone: () => phone(browser, base),
     play: () => play(browser, base, site.runtimeOrigin),
     script: async () => {
@@ -2766,10 +2786,14 @@ try {
   await site.close().catch(() => undefined);
   await sleep(50);
 }
-report.write(
-  `${root}dist/editor-report.md`,
-  'Editor checks',
-  "A program drives headless Chrome against the real build: it presses buttons and types the way a person would, and reads results from the screen and from the browser's own storage. It is not a human test.",
-);
+if (distArg === undefined) {
+  report.write(
+    `${root}dist/editor-report.md`,
+    'Editor checks',
+    "A program drives headless Chrome against the real build: it presses buttons and types the way a person would, and reads results from the screen and from the browser's own storage. It is not a human test.",
+  );
+} else {
+  console.log(`\n(run against ${shellDir}: dist/editor-report.md was not written)`);
+}
 console.log(`\n${report.rows.filter((r) => r.status === 'pass').length} passed, ${report.failed} failed`);
 process.exit(report.failed === 0 ? 0 : 1);

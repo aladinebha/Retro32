@@ -10,7 +10,7 @@ import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Browser } from 'puppeteer-core';
-import { type Ed, openEditor, PHONE, type Report, root, shotPath, sleep } from './editor-kit.ts';
+import { type Ed, openEditor, PHONE, type Report, root, shellDir, shotPath, sleep } from './editor-kit.ts';
 import { serveSite } from './site.ts';
 
 const A = 'update and install';
@@ -135,7 +135,7 @@ const comeBack = (ed: Ed): Promise<unknown> => ed.page.evaluate("document.dispat
 
 async function updateBar(browser: Browser, report: Report, clean: (ed: Ed) => string): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), 'r32-pwa-'));
-  cpSync(`${root}demo/dist`, dir, { recursive: true });
+  cpSync(shellDir, dir, { recursive: true });
   const site = await serveSite({ shellDir: dir, runtimeDir: `${root}dist/runtime` });
   try {
     const first = buildOf(dir);

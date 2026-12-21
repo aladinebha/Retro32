@@ -9,13 +9,20 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
 import puppeteer, { type Browser, type BrowserContext, type ElementHandle, type KeyInput, type Page, type Viewport } from 'puppeteer-core';
 import { CHROME_ARGS, chromePath } from './chrome.ts';
 
 export const root = fileURLToPath(new URL('../../', import.meta.url));
+
+/**
+ * The built site the checks serve: `demo/dist`, or the copy named after `--dist <dir>`, for example one that was made to be broken on purpose,
+ * to see that the checks notice. A run against another copy prints its report and does not write `dist/editor-report.md`.
+ */
+export const distArg: string | undefined = process.argv.includes('--dist') ? process.argv[process.argv.indexOf('--dist') + 1] : undefined;
+export const shellDir: string = distArg === undefined ? `${root}demo/dist` : resolve(distArg);
 
 /** Where the checks leave screenshots (for a person to look at; nothing reads them back). Made when first asked for. */
 export function shotPath(name: string): string {

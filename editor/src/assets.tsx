@@ -4,7 +4,7 @@
  * pictures and meshes. It reads the project and sends commands through `Edits`; it keeps nothing of its own but what is open.
  */
 import type { JsonObject } from '@retro32/commands';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import {
   ASSET_KIND_LABEL,
   type AssetEntry,
@@ -381,7 +381,7 @@ function AddAssetDialog({ host, edits, onClose }: { host: EditorHost; edits: Edi
   useStore(host.state);
   const builtins = useBuiltins(host);
   const done = useRef<HTMLButtonElement>(null);
-  useEffect(() => done.current?.focus(), []);
+  useLayoutEffect(() => done.current?.focus(), []);
   useEscape(onClose);
   const existing = assetsOf(host.project);
   const row = (b: BuiltinEntry) => {

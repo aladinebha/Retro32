@@ -78,7 +78,7 @@ function rawZip(members: readonly Member[]): Buffer {
 // -- tools that are not ours --------------------------------------------------------------------------------------
 
 /** What a tool printed, or `undefined` when it is not installed. A tool that fails gives its output and `failed`. */
-function tool(command: string, args: string[]): { out: Buffer; failed: boolean } | undefined {
+export function tool(command: string, args: string[]): { out: Buffer; failed: boolean } | undefined {
   try {
     return { out: execFileSync(command, args, { stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 }), failed: false };
   } catch (e) {
@@ -108,7 +108,7 @@ with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as zout:
 // -- the page -----------------------------------------------------------------------------------------------------
 
 /** Every file of a stored project, by path, as text. */
-async function stored(ed: Ed, id: string): Promise<Record<string, string>> {
+export async function stored(ed: Ed, id: string): Promise<Record<string, string>> {
   return ed.page.evaluate(async (pid: string) => {
     const root = await navigator.storage.getDirectory();
     const dir = await (await (await root.getDirectoryHandle('retro32-editor')).getDirectoryHandle('projects')).getDirectoryHandle(pid);
@@ -135,14 +135,14 @@ async function projectDirs(ed: Ed): Promise<string[]> {
   });
 }
 
-const idOf = (ed: Ed): string => new URL(ed.page.url()).hash.replace('#/p/', '');
+export const idOf = (ed: Ed): string => new URL(ed.page.url()).hash.replace('#/p/', '');
 const cards = (ed: Ed): Promise<number> => ed.page.$$eval('.cards .card', (c) => c.length);
 const toastsOf = (ed: Ed): Promise<string[]> => ed.page.$$eval('.toast', (els) => els.map((e) => e.textContent ?? ''));
 
 /** What the download folder holds now, with each file's time: the browser replaces a file of the same name, so a name alone does not say a file is new. */
-const snapshot = (dir: string): Map<string, number> => new Map(readdirSync(dir).map((n) => [n, statSync(join(dir, n)).mtimeMs]));
+export const snapshot = (dir: string): Map<string, number> => new Map(readdirSync(dir).map((n) => [n, statSync(join(dir, n)).mtimeMs]));
 
-async function newDownload(dir: string, before: ReadonlyMap<string, number>, ms = 20_000): Promise<string> {
+export async function newDownload(dir: string, before: ReadonlyMap<string, number>, ms = 20_000): Promise<string> {
   const end = Date.now() + ms;
   while (Date.now() < end) {
     const fresh = readdirSync(dir).filter((n) => !before.has(n) || statSync(join(dir, n)).mtimeMs > (before.get(n) ?? 0));
@@ -160,7 +160,7 @@ async function newDownload(dir: string, before: ReadonlyMap<string, number>, ms 
 }
 
 /** Sends the context's downloads to a folder, and keeps the names the browser was asked to save, in order. */
-async function downloadsTo(browser: Browser, context: BrowserContext, dir: string): Promise<string[]> {
+export async function downloadsTo(browser: Browser, context: BrowserContext, dir: string): Promise<string[]> {
   const control = await browser.target().createCDPSession();
   const asked: string[] = [];
   control.on('Browser.downloadWillBegin', (e) => asked.push(String((e as { suggestedFilename?: string }).suggestedFilename)));
@@ -169,7 +169,7 @@ async function downloadsTo(browser: Browser, context: BrowserContext, dir: strin
 }
 
 /** Presses the control that opens the file chooser, and answers it with a file. */
-async function chooseFile(ed: Ed, press: () => Promise<void>, path: string): Promise<void> {
+export async function chooseFile(ed: Ed, press: () => Promise<void>, path: string): Promise<void> {
   const [chooser] = await Promise.all([ed.page.waitForFileChooser({ timeout: 10_000 }), press()]);
   await chooser.accept([path]);
 }

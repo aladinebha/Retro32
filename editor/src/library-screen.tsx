@@ -1,5 +1,5 @@
 /** The first screen: the projects in this browser, and a way to start a new one. */
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { EditorApp } from './app-state.ts';
 import { Confirm, useEscape } from './dialogs.tsx';
 import { downloadProject } from './download.ts';
@@ -182,7 +182,7 @@ export function LibraryScreen({ app, storageNote, storageKind, onOpened, updates
 function NewProject({ onClose, onCreate, onCopy }: { onClose(): void; onCreate(name: string, kind: Kind): void; onCopy(exampleId: string): void }) {
   const [name, setName] = useState('My game');
   const input = useRef<HTMLInputElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     input.current?.focus();
     input.current?.select();
   }, []);
