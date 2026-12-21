@@ -1,14 +1,19 @@
 /**
- * Does the scripted-person scenario notice a broken editor? A check that has only ever passed proves little. This makes copies of the real
- * build that are broken on purpose, one thing each, and runs the scenario against every copy: each broken copy must FAIL, for the reason it was
- * broken, and a copy changed in no way must still pass.
+ * Do the editor checks notice a broken editor? A check that has only ever passed proves little. This makes copies of the real build that are
+ * broken on purpose, one thing each, and runs the group of checks that is meant to notice it (the scripted-person scenario unless the copy says
+ * otherwise) against every copy: each broken copy must FAIL, on a row that is about the thing that was broken, and a copy changed in no way must
+ * still pass. A copy that fails only because the group fell over (a timeout, a missing element) is not counted as noticed unless its failing
+ * row says what was broken.
  *
  *   pnpm editor:mutants [--only <name>]
  *
  * A copy is made by changing one place in the built `editor.js`. The place is found by something that survives minifying (the name of a property,
  * a constant, the shape of one call) and must occur exactly once, so that a change of the build that moves it makes this stop loudly instead of
  * "breaking" nothing. The real build under demo/dist is never touched, and the report in dist/ is not written (see `--dist` in editor-check.ts).
- * Needs `pnpm build` first. Takes about three minutes for each copy.
+ * Needs `pnpm build` first. Takes between half a minute and a minute for each copy (the whole list, about ten minutes).
+ *
+ * The first four copies were chosen by the author. The next seven are the changes that an independent review made to the build and that the checks
+ * of that day did not notice (message gate, ZIP checks, Play and typed text, colour field, the bar's word for unsaved work); each now has a row.
  */
 import { spawnSync } from 'node:child_process';
 import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -24,7 +29,9 @@ interface Mutant {
   broken: string;
   /** Changes the built editor.js; throws unless the place is found exactly once. */
   change(js: string): string;
-  /** A failing row must match this: the scenario noticed the thing that was broken, not something else. */
+  /** The group of `editor-check.ts` that is meant to notice it. */
+  group?: string;
+  /** A failing row must match this: the check noticed the thing that was broken, not something else. */
   noticed: RegExp;
 }
 
@@ -53,13 +60,62 @@ const MUTANTS: Mutant[] = [
     name: 'bad-zip',
     broken: 'the ZIP writer writes a wrong signature for the central directory: the editor reads its own files back, other tools refuse them',
     change: (js) => once(js, /33639248/, '33639249'),
-    noticed: /ZIP|unzip/i,
+    noticed: /unzip/,
   },
   {
     name: 'no-scripts-in-play',
     broken: 'Play hands the game no compiled scripts: a game that uses a script cannot start',
     change: (js) => once(js, /scripts:[\w$]+\.scripts\.map\(/, 'scripts:[].map('),
-    noticed: /game to run|Play/i,
+    noticed: /game to run/,
+  },
+  {
+    name: 'frame-origin-unchecked',
+    broken: 'the editor takes messages from the game frame\u2019s window whatever origin they come from',
+    group: 'play',
+    change: (js) => once(js, /&&[\w$]+!==void 0&&[\w$]+\.origin===[\w$]+\}/, '}'),
+    noticed: /gate asks for both/,
+  },
+  {
+    name: 'frame-source-unchecked',
+    broken: 'the editor takes messages from any window of the runtime\u2019s origin, not only from the game frame',
+    group: 'play',
+    change: (js) => once(js, /!=null&&[\w$]+\.source===[\w$]+&&/, '!=null&&'),
+    noticed: /gate asks for both/,
+  },
+  {
+    name: 'zip-crc-unchecked',
+    broken: 'the ZIP reader does not compare a file with its checksum',
+    group: 'zip',
+    change: (js) => once(js, /if\([\w$]+\([\w$]+\)!==[\w$]+\.crc\)throw/, 'if(!1)throw'),
+    noticed: /whose checksum is not the one the list gives/,
+  },
+  {
+    name: 'zip-overlap-unchecked',
+    broken: 'the ZIP reader accepts entries whose data share bytes (the way a small archive is made to unpack to gigabytes)',
+    group: 'zip',
+    change: (js) => once(js, /if\([\w$]+\.from<[\w$]+\.to\)throw/, 'if(!1)throw'),
+    noticed: /two entries whose data share bytes/,
+  },
+  {
+    name: 'play-no-flush',
+    broken: 'Play does not first send what is being typed in the code editor to the project: the game runs the text from before the typing',
+    group: 'script',
+    change: (js) => once(js, /before:\(\)=>[\w$]+\.flush\(\)/, 'before:()=>Promise.resolve()'),
+    noticed: /typed and played at once/,
+  },
+  {
+    name: 'colour-any',
+    broken: 'the colour field accepts any text as far as the field is concerned (its pattern is "anything")',
+    group: 'edit',
+    change: (js) => once(js, /pattern:[\w$]+\.source,max:9/, 'pattern:".*",max:9'),
+    noticed: /colour field refuses/,
+  },
+  {
+    name: 'never-unsaved',
+    broken: 'the top bar never says "Unsaved changes": it says Saved while changes are waiting',
+    group: 'edit',
+    change: (js) => once(js, /[\w$]+\.dirty\|\|[\w$]+\.dirty\?\{text:"Unsaved changes",tone:"warn"\}:/, ''),
+    noticed: /bar tells the truth about saving/,
   },
 ];
 
@@ -75,7 +131,7 @@ for (const m of chosen) {
   const file = `${dir}/editor/editor.js`;
   writeFileSync(file, m.change(readFileSync(file, 'utf8')));
   console.log(`\n== ${m.name}: ${m.broken}\n   copy: ${dir}`);
-  const run = spawnSync('node', ['tools/src/editor-check.ts', '--only', 'scenario', '--dist', dir], {
+  const run = spawnSync('node', ['tools/src/editor-check.ts', '--only', m.group ?? 'scenario', '--dist', dir], {
     cwd: root,
     encoding: 'utf8',
     timeout: 9 * 60_000,
@@ -88,7 +144,9 @@ for (const m of chosen) {
   if (!ok) wrong++;
   console.log(`   ${passed} rows passed, ${failing.length} failed, exit ${run.status}${run.error ? `, ${run.error.message}` : ''}`);
   for (const l of failing.slice(0, 4)) console.log(`   ${l.slice(0, 300)}`);
-  lines.push(`${ok ? 'as expected' : 'WRONG      '}  ${m.name.padEnd(20)} ${expectPass ? 'passes' : 'fails'}: ${m.broken}`);
+  lines.push(
+    `${ok ? 'as expected' : 'WRONG      '}  ${m.name.padEnd(24)} ${(m.group ?? 'scenario').padEnd(9)} ${expectPass ? 'passes' : 'fails'}: ${m.broken}`,
+  );
 }
 console.log(`\n${lines.join('\n')}\n\n${wrong === 0 ? 'every copy behaved as it should' : `${wrong} copy(ies) did not`}`);
 process.exit(wrong === 0 ? 0 : 1);

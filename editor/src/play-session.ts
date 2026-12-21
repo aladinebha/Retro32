@@ -177,6 +177,8 @@ export class PlaySession {
     const gen = ++this.generation;
     this.cancelWaiters(new PlayFailure('another attempt started'));
     this.beating();
+    // The console shows this run and no other from the moment Play is pressed, not from when the typed text has been sent and checked (which can take seconds).
+    this.console.set(clearConsole(this.console.get()));
     if (this.deps.before) {
       this.patch({ phase: 'compiling', problem: undefined });
       await this.deps.before().catch(() => undefined);
@@ -186,7 +188,6 @@ export class PlaySession {
     const reuse = this.up && !this.silent;
     const afterSilence = this.mounted && this.silent;
     this.expectReports = false;
-    this.console.set(clearConsole(this.console.get()));
     this.patch({ phase: 'compiling', problem: undefined, paused: false, stats: undefined, name: undefined, controls: '', revision });
     try {
       const { sources, problems } = scriptSources(project, files);

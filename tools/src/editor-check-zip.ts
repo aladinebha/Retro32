@@ -29,6 +29,10 @@ interface Member {
   /** The "version made by" (host in the high byte) and the external attributes, for links. */
   made?: number;
   attributes?: number;
+  /** Where the list says the entry starts, when it is not where it was written. */
+  offset?: number;
+  /** The entry is in the list only: its header and data are not written (they are meant to be found inside another entry's data). */
+  skipLocal?: boolean;
 }
 
 /** A ZIP file written byte by byte from the specification, with the fields a hostile archive would change. */
@@ -52,7 +56,7 @@ function rawZip(members: readonly Member[], comment: Buffer = Buffer.alloc(0)): 
     local.writeUInt32LE(data.length, 18);
     local.writeUInt32LE(size, 22);
     local.writeUInt16LE(name.length, 26);
-    parts.push(local, name, data);
+    if (!m.skipLocal) parts.push(local, name, data);
     const entry = Buffer.alloc(46);
     entry.writeUInt32LE(0x02014b50, 0);
     entry.writeUInt16LE(m.made ?? 20, 4);
@@ -64,9 +68,9 @@ function rawZip(members: readonly Member[], comment: Buffer = Buffer.alloc(0)): 
     entry.writeUInt32LE(size, 24);
     entry.writeUInt16LE(name.length, 28);
     entry.writeUInt32LE(m.attributes ?? 0, 38);
-    entry.writeUInt32LE(offset, 42);
+    entry.writeUInt32LE(m.offset ?? offset, 42);
     list.push(entry, name);
-    offset += 30 + name.length + data.length;
+    if (!m.skipLocal) offset += 30 + name.length + data.length;
   }
   const directory = Buffer.concat(list);
   const end = Buffer.alloc(22);
@@ -90,6 +94,26 @@ function chainProject(n: number): string {
   for (let i = 0; i < n - 1; i++)
     entities.push({ id: i + 2, ...(i > 0 ? { parent: i + 1 } : {}), name: `Link ${i + 1}`, components: { Transform2D: { position: [i % 300, 0] } } });
   return JSON.stringify(project);
+}
+
+/**
+ * The way a small archive is made to unpack to a lot: the second entry's header and data lie inside the first entry's data, so the same bytes are
+ * unpacked twice (and, with more entries, again and again). The list gives both entries, at places that share bytes.
+ */
+function overlapping(project: string): { file: string; bytes: Buffer; says: RegExp; what: string } {
+  const inner = rawZip([{ name: 'replays/b.json', data: '[]' }]).subarray(0, 30 + 'replays/b.json'.length + 2);
+  const first = Buffer.concat([Buffer.from('1234'), inner, Buffer.from('5678')]);
+  const start = 30 + 'project.json'.length + Buffer.byteLength(project) + 30 + 'replays/a.json'.length;
+  return {
+    file: 'overlap.zip',
+    bytes: rawZip([
+      { name: 'project.json', data: project },
+      { name: 'replays/a.json', data: first },
+      { name: 'replays/b.json', data: '[]', skipLocal: true, offset: start + 4 },
+    ]),
+    says: /share bytes/,
+    what: 'two entries whose data share bytes (the second one lies inside the first)',
+  };
 }
 
 // -- tools that are not ours --------------------------------------------------------------------------------------
@@ -516,6 +540,7 @@ async function desktop(browser: Browser, base: string, report: Report, clean: (e
       says: /more than one end/,
       what: 'a second archive in the comment, whose own end record stops short of the end of the file (other tools list it)',
     },
+    overlapping(project),
     {
       file: 'many-files.zip',
       bytes: rawZip([{ name: 'project.json', data: project }, ...Array.from({ length: 601 }, (_, i) => ({ name: `scripts/s${i}.ts`, data: 'x' }))]),
@@ -592,7 +617,7 @@ async function desktop(browser: Browser, base: string, report: Report, clean: (e
   report.notVerified(
     A,
     'archives of gigabytes, and archives built to unpack into gigabytes',
-    'the biggest file given to the browser was 40 MiB and the biggest declared size 20 MiB; the limits themselves, and overlapping entries, are checked by unit tests',
+    'the biggest file given to the browser was 40 MiB and the biggest declared size 20 MiB; the limits themselves are checked by unit tests',
   );
   await ed.page.close();
   await insideEditor(context, base, report, clean, dir, asked);

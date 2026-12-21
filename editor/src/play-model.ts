@@ -82,6 +82,15 @@ export function runtimeOriginFrom(config: unknown, pageHost: string): string {
 }
 
 /**
+ * Whether a message from `window.postMessage` counts as the game's. It does when it comes from the frame's own window AND from the
+ * runtime's origin: either alone is not enough (a page that is the right origin can be another window of it; the right window can be sent to
+ * another address after the frame was made). A frame that has no window (taken away) matches nothing, also not a message that has no source.
+ */
+export function fromTheGame(message: { source: unknown; origin: string }, frameWindow: unknown, runtimeOrigin: string | undefined): boolean {
+  return frameWindow != null && message.source === frameWindow && runtimeOrigin !== undefined && message.origin === runtimeOrigin;
+}
+
+/**
  * The address the game's frame loads. A game page decides by itself whether to show its on-screen controls (a stick and
  * buttons) from its own `(pointer: coarse)`; a frame on another site does not always see the device's touch screen the way the
  * editor's page does (a browser's touch emulation reaches only the top page), so when the editor's own page is on a touch screen

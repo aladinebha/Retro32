@@ -732,6 +732,30 @@ async function edit(browser: Browser, base: string): Promise<void> {
     `stored name: ${saved?.name}`,
   );
 
+  // A colour is typed as #rrggbb or #rrggbbaa. The field refuses anything else itself, in its own words and before the command layer is asked
+  // (the command layer would refuse it too, so the words are what shows that the field did).
+  const clear = (p: unknown): unknown => (p as { scenes?: { environment?: { clearColor?: unknown } }[] } | undefined)?.scenes?.[0]?.environment?.clearColor;
+  const clearField = '[id="f-environment.clearColor-hex"]';
+  const clearBefore = clear(saved);
+  await ed.type(clearField, 'zzz');
+  await ed.waitText('.toast', 'is not allowed here', 5000).catch(() => undefined);
+  const refusedWords = await toastText();
+  await sleep(1300);
+  const clearAfterRefusal = clear(await ed.saved());
+  await ed.type(clearField, '#FF8800');
+  const coloured = await ed.savedUntil((p) => clear(p) === '#ff8800');
+  report.check(
+    A,
+    'a colour field refuses "zzz" in its own words (a colour looks like #rrggbb or #rrggbbaa) with nothing stored, and takes "#FF8800" and stores it as "#ff8800"',
+    /"zzz" is not allowed here \(a colour looks like #rrggbb or #rrggbbaa\)/.test(refusedWords) &&
+      clearAfterRefusal === clearBefore &&
+      clear(coloured) === '#ff8800',
+    `message: "${refusedWords.slice(0, 110)}"; the clear colour was ${JSON.stringify(clearBefore)}, after "zzz" ${JSON.stringify(clearAfterRefusal)}, after "#FF8800" ${JSON.stringify(clear(coloured))}`,
+  );
+  await ed.page.evaluate(() => {
+    for (const b of document.querySelectorAll<HTMLButtonElement>('.toast button[aria-label="Dismiss"]')) b.click();
+  });
+
   // Adding an entity.
   await ed.press('.toolbar button.primary', 'Add');
   const presetNames = await ed.page.$$eval('.menu button.choice strong', (l) => l.map((e) => e.textContent ?? ''));
@@ -896,6 +920,8 @@ async function edit(browser: Browser, base: string): Promise<void> {
   report.check(A, 'Ctrl+Z in a text field is left to the field and does not undo the project', depthBefore === depthAfter, `${depthBefore} → ${depthAfter}`);
   await ed.page.click('.topbar .project-name');
 
+  await ed.page.click('.topbar .project-name');
+
   // Duplicate, move under a parent, fold, delete, and undo the delete from the message.
   await ed.press('.toolbar button', 'Duplicate');
   await ed.waitText('.tree .row-name', 'Hero copy');
@@ -1001,6 +1027,7 @@ async function edit(browser: Browser, base: string): Promise<void> {
   // Saving: Ctrl+S does not wait for the autosave, and a reload shows the same project.
   await ed.press('.tree .row-name', 'Hero');
   await ed.type('#entity-name', 'Hero Prime');
+  const waiting = (await ed.page.$eval('.save-status', (e) => e.textContent ?? '')).trim();
   await ed.page.click('.topbar .project-name');
   const t0 = Date.now();
   await ed.ctrl('s');
@@ -1012,6 +1039,13 @@ async function edit(browser: Browser, base: string): Promise<void> {
     `${Date.now() - t0} ms`,
   );
   await ed.waitText('.save-status', 'Saved');
+  const doneStatus = (await ed.page.$eval('.save-status', (e) => e.textContent ?? '')).trim();
+  report.check(
+    A,
+    'the bar tells the truth about saving: right after a change it says "Unsaved changes" (not "Saved"), and once the change is stored it says "Saved" with the time',
+    waiting === 'Unsaved changes' && /^Saved \d/.test(doneStatus),
+    `after the rename: "${waiting}"; after Ctrl+S: "${doneStatus}"`,
+  );
   const before = JSON.stringify(await ed.saved());
   const treeBefore = (await names()).join();
   await ed.page.reload({ waitUntil: 'load' });
@@ -2188,6 +2222,43 @@ async function play(browser: Browser, base: string, runtimeOrigin: string): Prom
   );
   await ed.press('.play-bar button', 'Restart');
   await running();
+
+  // The gate for messages has two conditions and each has to hold on its own: the frame's own window, and the runtime's origin. Real messages
+  // from another window or another origin cannot be made to match one and not the other, so these are made by hand and dispatched in the editor's
+  // page. Their shape is invalid on purpose: a message that gets through the gate is counted as a refusal in the console, one that does not
+  // leaves no trace.
+  const fake = (origin: string, from: 'frame' | 'editor' | 'none'): Promise<void> =>
+    ed.page.evaluate(
+      (o, f) => {
+        const frame = document.querySelector<HTMLIFrameElement>('iframe.play-frame');
+        const source = f === 'frame' ? (frame?.contentWindow ?? null) : f === 'editor' ? window : null;
+        window.dispatchEvent(new MessageEvent('message', { data: { type: 'bogus', fake: true }, origin: o, source }));
+      },
+      origin,
+      from,
+    );
+  const refusals = async (): Promise<number> => (await consoleLines()).filter((l) => /refused/.test(l)).length;
+  const refusedBefore = await refusals();
+  await fake('http://evil.example', 'frame');
+  await fake('null', 'frame');
+  await fake(`${runtimeOrigin}.evil.example`, 'frame');
+  await fake(runtimeOrigin, 'editor');
+  await fake(runtimeOrigin, 'none');
+  await sleep(400);
+  const leaked = (await refusals()) - refusedBefore;
+  await fake(runtimeOrigin, 'frame');
+  const letIn = await waitFor(refusals, (n) => n - refusedBefore === 1, 3000, 'the control message to be counted').then(
+    (n) => n - refusedBefore,
+    () => -1,
+  );
+  report.check(
+    A,
+    'the gate asks for both the frame\u2019s own window and the runtime\u2019s origin: five messages with one condition wrong (three from the frame\u2019s own window with another origin, one with the right origin from the editor\u2019s window, one with the right origin and no window) leave no trace, and the same message with both right is let in, as a control (it is counted by its shape)',
+    leaked === 0 && letIn === 1 && (await stage()).phase === 'running',
+    `let in by the wrong ones: ${leaked}; let in with both right: ${letIn}; phase ${(await stage()).phase}`,
+  );
+  await ed.press('.play-bar button', 'Restart');
+  await running();
   await ed.page.click('button[aria-label="Back to your projects"]');
   await ed.wait('.library');
   await sleep(300);
@@ -2670,21 +2741,34 @@ async function script(browser: Browser, base: string): Promise<void> {
   await key('End');
   await key('Enter');
   await type("throw new Error('boom from the check');");
-  await waitStatus(/No problems/);
+  // Play at once, before the typed text has reached the project (it gets there a moment after the typing stops): Play sends it first.
+  const typedAt = Date.now();
   await ed.press('.topbar button', 'Play');
-  await ed.wait('.console .line.error', 30_000);
-  const thrown = await ed.page.$eval('.console .line.error', (e) => (e as HTMLElement).innerText.replace(/\s+/g, ' '));
+  const pressedAfter = Date.now() - typedAt;
+  // The console still shows the last run's error for a moment after Play is pressed, so what is waited for is the throw itself.
+  const errorLines = (): Promise<string[]> => ed.page.$$eval('.console .line.error', (l) => l.map((e) => (e as HTMLElement).innerText.replace(/\s+/g, ' ')));
+  const reported = await waitFor(errorLines, (l) => l.some((x) => /boom from the check/.test(x)), 30_000, 'the throw to be reported').catch(() => undefined);
+  const thrown = reported?.find((x) => /boom from the check/.test(x)) ?? (await errorLines()).join(' | ');
+  if (reported === undefined) {
+    report.check(
+      A,
+      'a script that throws while the game runs, typed and played at once (Play sends the typed text to the project first): the console says where (file, line, column, callback), and clicking it opens the script on the throwing line',
+      false,
+      `Play pressed ${pressedAfter} ms after the last key; the throw was never reported; the console shows: ${thrown.slice(0, 200)}`,
+    );
+    throw new Error('the game never reported the throw that was typed just before Play');
+  }
   await ed.press('.console .line.error button', 'scripts/spinner.ts');
   await ed.wait('.code .cm-content');
   await waitFor(activeLine, (t) => t.includes('throw new Error'), 8000, 'the cursor to be on the throwing line');
   report.check(
     A,
-    'a script that throws while the game runs: the console says where (file, line, column, callback), and clicking it opens the script on the throwing line',
+    'a script that throws while the game runs, typed and played at once (Play sends the typed text to the project first): the console says where (file, line, column, callback), and clicking it opens the script on the throwing line',
     /scripts\/spinner\.ts:6:11/.test(thrown) &&
       /boom from the check/.test(thrown) &&
       (await activeLine()).includes('throw new Error') &&
       (await caretBefore()) === '    throw ',
-    `console: ${thrown.slice(0, 160)}; the cursor is after "${await caretBefore()}"`,
+    `Play pressed ${pressedAfter} ms after the last key; console: ${thrown.slice(0, 160)}; the cursor is after "${await caretBefore()}"`,
   );
   await ed.press('.topbar button', 'Stop').catch(() => undefined);
 

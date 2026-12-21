@@ -12,6 +12,7 @@ import {
   consoleText,
   editGameId,
   emptyConsole,
+  fromTheGame,
   gameFrameUrl,
   HEARTBEAT_MS,
   Inbox,
@@ -333,6 +334,27 @@ test('the game frame loads the game page, and says so when the editor itself is 
 });
 
 // -- The gate for messages from the frame ------------------------------------------------------------------------------
+
+test('a message counts as the game\u2019s only when it comes from the frame\u2019s own window and from the runtime\u2019s origin, both', () => {
+  const frame = { name: 'the frame' };
+  const editor = { name: 'the editor' };
+  const origin = 'http://localhost:8081';
+  assert.equal(fromTheGame({ source: frame, origin }, frame, origin), true);
+  // the right window from another origin, and the right origin from another window: each alone is refused
+  assert.equal(fromTheGame({ source: frame, origin: 'http://evil.example' }, frame, origin), false);
+  assert.equal(fromTheGame({ source: frame, origin: 'null' }, frame, origin), false);
+  assert.equal(fromTheGame({ source: frame, origin: 'http://localhost:8082' }, frame, origin), false);
+  assert.equal(fromTheGame({ source: frame, origin: 'http://localhost:8081.evil.example' }, frame, origin), false);
+  assert.equal(fromTheGame({ source: editor, origin }, frame, origin), false);
+  assert.equal(fromTheGame({ source: { name: 'another frame' }, origin }, frame, origin), false);
+  // nothing matches a frame that is not there, even a message with no source (null equals null)
+  assert.equal(fromTheGame({ source: null, origin }, null, origin), false);
+  assert.equal(fromTheGame({ source: undefined, origin }, undefined, origin), false);
+  assert.equal(fromTheGame({ source: frame, origin }, null, origin), false);
+  // and nothing matches before the runtime's origin is known
+  assert.equal(fromTheGame({ source: frame, origin: 'undefined' }, frame, undefined), false);
+  assert.equal(fromTheGame({ source: frame, origin: '' }, frame, undefined), false);
+});
 
 test('a message from the frame is let in only when it has the shape the protocol allows, at a rate that is not a flood', () => {
   const got: string[] = [];
@@ -812,5 +834,19 @@ test('a hook that runs first lets what is being typed reach the project before t
   assert.equal(r.compiled.length, 1);
   assert.equal(r.compiled[0]?.[0]?.text, '// typed just now\n', 'the game is made from the text the hook delivered');
   assert.equal(r.session.state.get().phase, 'running');
+  r.session.dispose();
+});
+
+test('the console is cleared at the moment Play is pressed, not after the typed text has been sent and checked (which can take seconds)', async () => {
+  let release: (() => void) | undefined;
+  const r = rig({ before: () => new Promise<void>((ok) => (release = ok)) });
+  r.session.console.set({ ...r.session.console.get(), lines: [{ id: 1, level: 'error', text: 'the last run failed', repeat: 1 }], errors: 1 });
+  const started = r.session.start();
+  await flush();
+  assert.equal(r.session.state.get().phase, 'compiling');
+  assert.equal(r.session.console.get().lines.length, 0, 'the last run\u2019s lines are gone while the text is still being sent');
+  assert.equal(r.session.console.get().errors, 0);
+  release?.();
+  await started;
   r.session.dispose();
 });

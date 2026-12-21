@@ -6,7 +6,7 @@
  * frame's own window and origin. What passes is handed to the session, which checks its shape and rate before using it.
  */
 import type { ToRuntime } from '@retro32/scripting/messages';
-import { gameFrameUrl, runtimeOriginFrom } from './play-model.ts';
+import { fromTheGame, gameFrameUrl, runtimeOriginFrom } from './play-model.ts';
 import type { FramePort } from './play-session.ts';
 
 /** Asks the site where the game page is (`config.json`, one level above the editor) and checks the answer. */
@@ -38,8 +38,7 @@ export class DomFramePort implements FramePort {
     this.element = document.createElement('div');
     this.element.className = 'play-frame-holder';
     this.onMessage = (ev) => {
-      const frame = this.frame;
-      if (!frame || ev.source !== frame.contentWindow || ev.origin !== this.origin) return;
+      if (!fromTheGame(ev, this.frame?.contentWindow, this.origin)) return;
       this.receive?.(ev.data);
     };
     addEventListener('message', this.onMessage);
