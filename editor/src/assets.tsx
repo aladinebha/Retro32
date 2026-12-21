@@ -1,0 +1,450 @@
+/**
+ * The asset browser: the assets of the project with a picture of each, what uses them and what can be done with them (put in the
+ * scene, put on the selected entity, cut into frames differently, renamed, removed), and the sheet that adds the engine's built-in
+ * pictures and meshes. It reads the project and sends commands through `Edits`; it keeps nothing of its own but what is open.
+ */
+import type { JsonObject } from '@retro32/commands';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import {
+  ASSET_KIND_LABEL,
+  type AssetEntry,
+  assetGroups,
+  assetNote,
+  type BuiltinEntry,
+  builtinName,
+  type Grid,
+  parseBuiltins,
+  sizeNote,
+  whoUses,
+} from './asset-model.ts';
+import { drawAtlas, drawCrop, drawMesh, drawThumb, imageOfSource, meshOfSource, thumbCrop } from './asset-preview.ts';
+import { Prompt, useEscape } from './dialogs.tsx';
+import type { Edits } from './edit.ts';
+import type { EditorHost } from './host.ts';
+import { IconPlus } from './icons.tsx';
+import { type AssetView, assetsOf, entityOf, sceneOf } from './project-view.ts';
+import { NumberInput, Switch } from './schema-form.tsx';
+import { messageOf, toast } from './toasts.ts';
+import type { EditorUi } from './ui-state.ts';
+import { useStore } from './use-store.ts';
+
+// -- what the engine offers ----------------------------------------------------------------------------
+
+const offers = new WeakMap<EditorHost, Promise<BuiltinEntry[]>>();
+
+/** The built-in sources, asked of the command layer once for each open project. */
+function builtinsOf(host: EditorHost): Promise<BuiltinEntry[]> {
+  let p = offers.get(host);
+  if (!p) {
+    p = host.call('asset.builtins', {}).then(parseBuiltins);
+    offers.set(host, p);
+    p.catch(() => offers.delete(host));
+  }
+  return p;
+}
+
+function useBuiltins(host: EditorHost): BuiltinEntry[] | undefined {
+  const [list, setList] = useState<BuiltinEntry[] | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    builtinsOf(host).then(
+      (b) => live && setList(b),
+      (e) => toast('error', `Could not read the pictures and shapes that come with the engine: ${messageOf(e)}`),
+    );
+    return () => {
+      live = false;
+    };
+  }, [host]);
+  return list;
+}
+
+// -- pictures ------------------------------------------------------------------------------------------
+
+const gridKey = (g: Grid | undefined): string => (g ? `${g.cell.join('x')}@${(g.origin ?? [0, 0]).join(',')}/${g.columns}/${g.frames}` : '');
+
+/** A small picture of an asset; a script has none, and gets a mark for a file. */
+function Thumb({ asset, side }: { asset: Pick<AssetView, 'kind' | 'source' | 'grid'>; side: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const key = gridKey(asset.grid);
+  useEffect(() => {
+    const canvas = ref.current;
+    if (canvas) canvas.dataset.drawn = drawThumb(canvas, asset, side) ? 'yes' : 'no';
+  }, [asset.kind, asset.source, key, side]);
+  if (asset.kind === 'script') {
+    return (
+      <span class="thumb-box file" aria-hidden="true">
+        TS
+      </span>
+    );
+  }
+  return (
+    <span class="thumb-box" aria-hidden="true">
+      <canvas ref={ref} data-drawn="no" />
+    </span>
+  );
+}
+
+/** The large picture of the open asset: a sprite sheet with its frames outlined and numbered, a texture, a mesh. */
+function Picture({ asset }: { asset: AssetView }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const key = gridKey(asset.grid);
+  useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas) return;
+    let drawn = false;
+    if (asset.kind === 'mesh') {
+      const mesh = meshOfSource(asset.source);
+      drawn = mesh ? drawMesh(canvas, mesh, 168) : false;
+    } else {
+      const image = imageOfSource(asset.source);
+      if (image)
+        drawn =
+          asset.kind === 'atlas'
+            ? drawAtlas(canvas, image, asset.grid, { w: 300, h: 168 })
+            : drawCrop(canvas, image, thumbCrop('texture', undefined, image), { w: 300, h: 168 });
+    }
+    canvas.dataset.drawn = drawn ? 'yes' : 'no';
+  }, [asset.kind, asset.source, key]);
+  if (asset.kind === 'script') return null;
+  return (
+    <div class="asset-picture">
+      <canvas
+        ref={ref}
+        data-drawn="no"
+        role="img"
+        aria-label={`${asset.id}: ${ASSET_KIND_LABEL[asset.kind].one.toLowerCase()} from ${builtinName(asset.source)}`}
+      />
+    </div>
+  );
+}
+
+// -- the list ------------------------------------------------------------------------------------------
+
+/** The assets of the project: look at one, put it to use, change it, remove it; add the engine's. */
+export function AssetList({ host, ui, edits }: { host: EditorHost; ui: EditorUi; edits: Edits }) {
+  useStore(host.state);
+  const open = useStore(ui.asset);
+  const builtins = useBuiltins(host);
+  const groups = assetGroups(host.project);
+  const [adding, setAdding] = useState(false);
+  return (
+    <div class="panel-body tree-panel">
+      <div class="toolbar">
+        <button type="button" class="primary" onClick={() => setAdding(true)}>
+          <IconPlus /> Add asset
+        </button>
+      </div>
+      {groups.length === 0 ? (
+        <p class="muted">
+          This project has no assets yet. Assets are the pictures and 3D shapes a game draws, and the scripts it runs. Press Add asset to take some of the ones
+          that come with the engine. Bringing in your own files is not built yet.
+        </p>
+      ) : (
+        groups.map((g) => (
+          <section key={g.kind} aria-labelledby={`assets-${g.kind}`}>
+            <h3 class="group-title" id={`assets-${g.kind}`}>
+              {g.label}
+            </h3>
+            <ul class="asset-list">
+              {g.entries.map((e) => (
+                <AssetItem key={e.asset.id} entry={e} open={open === e.asset.id} builtins={builtins} host={host} ui={ui} edits={edits} />
+              ))}
+            </ul>
+          </section>
+        ))
+      )}
+      {adding ? <AddAssetDialog host={host} edits={edits} onClose={() => setAdding(false)} /> : null}
+    </div>
+  );
+}
+
+function AssetItem(p: { entry: AssetEntry; open: boolean; builtins: BuiltinEntry[] | undefined; host: EditorHost; ui: EditorUi; edits: Edits }) {
+  const { asset, uses } = p.entry;
+  const row = useRef<HTMLLIElement>(null);
+  const info = p.builtins?.find((b) => b.source === asset.source);
+  useEffect(() => {
+    if (p.open) row.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [p.open]);
+  const used = uses.length === 0 ? 'not used yet' : `used by ${whoUses(uses, 2)}`;
+  return (
+    <li ref={row} class={p.open ? 'selected' : ''} data-asset={asset.id}>
+      <button type="button" class="asset-open" aria-expanded={p.open} onClick={() => p.ui.selectAsset(p.open ? undefined : asset.id)}>
+        <Thumb asset={asset} side={44} />
+        <span class="text">
+          <span class="name">{asset.id}</span>
+          <span class="note">{`${assetNote(asset, info)} · ${used}`}</span>
+        </span>
+      </button>
+      {p.open ? <AssetDetail entry={p.entry} info={info} builtins={p.builtins} host={p.host} ui={p.ui} edits={p.edits} /> : null}
+    </li>
+  );
+}
+
+// -- one asset -----------------------------------------------------------------------------------------
+
+const MAX_USES_SHOWN = 5;
+
+function AssetDetail(p: {
+  entry: AssetEntry;
+  info: BuiltinEntry | undefined;
+  builtins: BuiltinEntry[] | undefined;
+  host: EditorHost;
+  ui: EditorUi;
+  edits: Edits;
+}) {
+  const { asset, uses } = p.entry;
+  const { host, ui, edits } = p;
+  const sel = useStore(ui.selection);
+  const [renaming, setRenaming] = useState(false);
+  const entity = entityOf(sceneOf(host.project, sel.scene), sel.entity);
+  const makes: Record<AssetView['kind'], string> = {
+    atlas: 'A sprite of this picture at the middle of the screen',
+    texture: 'A mesh painted with this texture',
+    mesh: 'This mesh at the origin',
+    script: 'An entity that runs this script',
+  };
+  const hasFile = asset.kind === 'script' && host.files.has(asset.source);
+  const sources = (p.builtins ?? []).filter((b) => (asset.kind === 'mesh' ? b.type === 'mesh' : b.type === 'image'));
+  return (
+    <section class="asset-detail" aria-label={`${asset.id}`}>
+      <Picture asset={asset} />
+      {p.info?.description ? <p class="muted">{p.info.description}</p> : null}
+      {asset.kind === 'script' ? (
+        <p class="muted">
+          The file <code>{asset.source}</code>
+          {hasFile ? '' : ' is missing from the project'}.
+        </p>
+      ) : (
+        <div class="field-row">
+          <div class="field-head">
+            <label for={`asset-source-${asset.id}`}>Made from</label>
+          </div>
+          <select
+            id={`asset-source-${asset.id}`}
+            value={asset.source}
+            onChange={(e) => {
+              const select = e.currentTarget;
+              const next = sources.find((b) => b.source === select.value);
+              void edits
+                .updateAsset(asset.id, { source: select.value, ...(asset.kind === 'atlas' && next?.grid ? { grid: next.grid as unknown as JsonObject } : {}) })
+                .then((ok) => {
+                  if (!ok) select.value = asset.source;
+                });
+            }}
+          >
+            {sources.some((b) => b.source === asset.source) ? null : <option value={asset.source}>{builtinName(asset.source)}</option>}
+            {sources.map((b) => (
+              <option key={b.source} value={b.source}>
+                {`${builtinName(b.source)} (${sizeNote(b)})`}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+      {asset.kind === 'atlas' ? <GridFields asset={asset} edits={edits} /> : null}
+      {asset.kind === 'texture' ? (
+        <div class="field-row">
+          <div class="field-head">
+            <label for={`asset-repeat-${asset.id}`}>Repeat past the edge</label>
+          </div>
+          <Switch
+            id={`asset-repeat-${asset.id}`}
+            value={asset.repeat}
+            fallback={true}
+            onCommit={(next) => void edits.updateAsset(asset.id, { repeat: next === true })}
+          />
+        </div>
+      ) : null}
+      <div class="uses">
+        <h4>{uses.length === 0 ? 'Not used yet' : `Used by ${new Set(uses.map((u) => u.who)).size}`}</h4>
+        {uses.length > 0 ? (
+          <ul>
+            {uses.slice(0, MAX_USES_SHOWN).map((u) => (
+              <li key={`${u.scene ?? u.prefab}/${u.entity ?? ''}/${u.component}.${u.field}`}>
+                <span class="text">
+                  <span class="name">{u.who}</span>
+                  <span class="note">{`${u.component}.${u.field}`}</span>
+                </span>
+                {u.scene !== undefined && u.entity !== undefined ? (
+                  <button
+                    type="button"
+                    aria-label={`Select ${u.who}`}
+                    onClick={() => {
+                      ui.showScene(u.scene as string);
+                      ui.select(u.entity);
+                    }}
+                  >
+                    Select
+                  </button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {uses.length > MAX_USES_SHOWN ? <p class="muted">{`and ${uses.length - MAX_USES_SHOWN} more`}</p> : null}
+      </div>
+      <div class="actions">
+        <button type="button" class="primary" title={makes[asset.kind]} onClick={() => void edits.useAsset(asset.id, 'new')}>
+          Add to scene
+        </button>
+        <button type="button" onClick={() => void edits.useAsset(asset.id, 'selected')}>
+          {entity ? `Use on ${entity.name}` : 'Use on selected'}
+        </button>
+        {hasFile ? (
+          <button type="button" onClick={() => void edits.openScript(asset.source)}>
+            Open
+          </button>
+        ) : null}
+        <button type="button" onClick={() => setRenaming(true)}>
+          Rename
+        </button>
+        <button type="button" class="danger" onClick={() => void edits.removeAsset(asset.id)}>
+          Remove
+        </button>
+      </div>
+      {renaming ? (
+        <Prompt
+          title={`Rename ${asset.id}`}
+          label="Name"
+          initial={asset.id}
+          action="Rename"
+          max={64}
+          onCancel={() => setRenaming(false)}
+          onSubmit={(name) => {
+            setRenaming(false);
+            void edits.renameAsset(asset.id, name);
+          }}
+        />
+      ) : null}
+    </section>
+  );
+}
+
+/** How a sprite sheet is cut into frames: the size of a frame, how many to a row, how many in all, and where the first starts. */
+function GridFields({ asset, edits }: { asset: AssetView; edits: Edits }) {
+  const g = asset.grid;
+  // A field the person emptied is shown again as the project has it.
+  const [again, setAgain] = useState(0);
+  if (!g) return <p class="muted">This sprite sheet has no grid.</p>;
+  const [ox, oy] = g.origin ?? [0, 0];
+  const fields: { key: string; label: string; value: number; min: number; max: number }[] = [
+    { key: 'w', label: 'Frame width', value: g.cell[0], min: 1, max: 1024 },
+    { key: 'h', label: 'Frame height', value: g.cell[1], min: 1, max: 1024 },
+    { key: 'columns', label: 'Frames per row', value: g.columns, min: 1, max: 256 },
+    { key: 'frames', label: 'Frames', value: g.frames, min: 1, max: 4096 },
+    { key: 'ox', label: 'Starts at x', value: ox, min: 0, max: 4096 },
+    { key: 'oy', label: 'Starts at y', value: oy, min: 0, max: 4096 },
+  ];
+  const commit = (key: string, n: number): void => {
+    const v = { w: g.cell[0], h: g.cell[1], columns: g.columns, frames: g.frames, ox, oy, [key]: n };
+    const grid: JsonObject = {
+      cell: [v.w, v.h],
+      columns: v.columns,
+      frames: v.frames,
+      ...(v.ox !== 0 || v.oy !== 0 || g.origin ? { origin: [v.ox, v.oy] } : {}),
+    };
+    void edits.updateAsset(asset.id, { grid }).then((ok) => {
+      if (!ok) setAgain((n) => n + 1);
+    });
+  };
+  return (
+    <fieldset class="grid-fields" key={again}>
+      <legend>Frames</legend>
+      {fields.map((f) => (
+        <div class="field-row" key={f.key}>
+          <div class="field-head">
+            <label for={`asset-grid-${asset.id}-${f.key}`}>{f.label}</label>
+          </div>
+          <NumberInput
+            id={`asset-grid-${asset.id}-${f.key}`}
+            value={f.value}
+            integer
+            min={f.min}
+            max={f.max}
+            onCommit={(n) => {
+              if (n === null) {
+                toast('error', `${f.label} needs a number.`);
+                setAgain((x) => x + 1);
+              } else commit(f.key, n);
+            }}
+          />
+        </div>
+      ))}
+    </fieldset>
+  );
+}
+
+// -- adding --------------------------------------------------------------------------------------------
+
+/** The sheet that adds the engine's built-in pictures and meshes. It stays open, so that several can be added; the rows say what has been. */
+function AddAssetDialog({ host, edits, onClose }: { host: EditorHost; edits: Edits; onClose(): void }) {
+  useStore(host.state);
+  const builtins = useBuiltins(host);
+  const done = useRef<HTMLButtonElement>(null);
+  useEffect(() => done.current?.focus(), []);
+  useEscape(onClose);
+  const existing = assetsOf(host.project);
+  const row = (b: BuiltinEntry) => {
+    const name = builtinName(b.source);
+    const have = existing.filter((a) => a.source === b.source);
+    const add = (kind: 'atlas' | 'texture' | 'mesh') => () => void edits.addAsset(b.source, kind);
+    return (
+      <li class="builtin" key={b.source} data-source={b.source}>
+        <Thumb asset={{ kind: b.type === 'mesh' ? 'mesh' : 'texture', source: b.source, grid: undefined }} side={56} />
+        <div class="text">
+          <span class="name">{name}</span>
+          <span class="note">{sizeNote(b)}</span>
+          <span class="desc">{b.description}</span>
+          {have.length > 0 ? <span class="added">{`In this project as ${have.map((a) => a.id).join(', ')}`}</span> : null}
+        </div>
+        <div class="actions">
+          {b.kinds.includes('atlas') && b.grid ? (
+            <button type="button" aria-label={`Add ${name} as a sprite sheet`} onClick={add('atlas')}>
+              Sprite sheet
+            </button>
+          ) : null}
+          {b.kinds.includes('texture') ? (
+            <button type="button" aria-label={`Add ${name} as a texture`} onClick={add('texture')}>
+              Texture
+            </button>
+          ) : null}
+          {b.kinds.includes('mesh') ? (
+            <button type="button" aria-label={`Add ${name} as a mesh`} onClick={add('mesh')}>
+              Add
+            </button>
+          ) : null}
+        </div>
+      </li>
+    );
+  };
+  return (
+    <div class="scrim">
+      <div class="dialog wide" role="dialog" aria-modal="true" aria-labelledby="add-asset-title">
+        <h2 id="add-asset-title">Add an asset</h2>
+        <p class="muted">
+          What comes with the engine. Adding one puts it in your project, where you can cut it into frames or put it in the scene. Your own files cannot be
+          brought in yet.
+        </p>
+        {builtins === undefined ? (
+          <output class="muted">Loading…</output>
+        ) : (
+          <>
+            <h3 class="group-title">Pictures</h3>
+            <ul class="builtin-list" aria-label="Pictures">
+              {builtins.filter((b) => b.type === 'image').map(row)}
+            </ul>
+            <h3 class="group-title">3D shapes</h3>
+            <ul class="builtin-list" aria-label="3D shapes">
+              {builtins.filter((b) => b.type === 'mesh').map(row)}
+            </ul>
+          </>
+        )}
+        <div class="row end">
+          <button type="button" class="primary" ref={done} onClick={onClose}>
+            Done
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

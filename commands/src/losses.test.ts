@@ -49,6 +49,23 @@ test('removed entities, scenes, assets and prefabs are named', () => {
   assert.deepEqual(lossesOfDrafts(before, gone), ['removes scene "main" with 3 entities']);
 });
 
+test('an asset renamed (the same picture, grid and kind under another id) is not a loss; one removed, or replaced by something else, is', () => {
+  const before = base();
+  const renamed = base();
+  const hero = (renamed.project.assets as RObject[])[0] as RObject;
+  renamed.project.assets = [{ ...hero, id: 'player' }];
+  assert.deepEqual(lossesOfDrafts(before, renamed), []);
+  const changed = base();
+  changed.project.assets = [{ ...hero, id: 'player', source: 'builtin:coin' }];
+  assert.deepEqual(lossesOfDrafts(before, changed), ['removes 1 asset ("hero")']);
+  // two assets that were the same, one renamed and one removed: one of them is lost
+  const twins = base();
+  twins.project.assets = [hero, { ...hero, id: 'hero2' }];
+  const oneGone = base();
+  oneGone.project.assets = [{ ...hero, id: 'player' }];
+  assert.deepEqual(lossesOfDrafts(twins, oneGone), ['removes 1 asset ("hero2")']);
+});
+
 test('a file that becomes less than half its size is reported; a small file or a modest cut is not', () => {
   const before = base();
   const half = base();

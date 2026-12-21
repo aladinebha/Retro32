@@ -84,7 +84,7 @@ Result:
 
 ### asset.add
 
-**Add an asset.** Adds an asset to the project. Art and meshes use a built-in source (see asset.builtins); an atlas without a `grid` gets the built-in's suggested grid. A script asset names a script file that exists (write it with script.write first, or use script.write with `asset`). Components refer to assets by id.
+**Add an asset.** Adds an asset to the project. Art and meshes use a built-in source (see asset.builtins); an atlas without a `grid` gets the built-in's suggested grid, and a grid has to fit the source's picture; a source that is not a built-in of the right type is refused. A script asset names a script file that exists (write it with script.write first, or use script.write with `asset`). Components refer to assets by id.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -192,7 +192,7 @@ Result:
 
 ### asset.update
 
-**Change an asset.** Changes the source, the grid (atlases) or `repeat` (textures) of an asset. A grid replaces the old one. Frames that components use must still exist: the change is refused otherwise.
+**Change an asset.** Changes the source, the grid (atlases) or `repeat` (textures) of an asset. A grid replaces the old one. Frames that components use must still exist, the source must be a built-in of the right type, and the frames must lie inside its picture: the change is refused otherwise.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 

@@ -4,7 +4,7 @@
  * pointing at something that exists.
  */
 import type { EditorHost } from './host.ts';
-import { entityOf, sceneOf, scenesOf } from './project-view.ts';
+import { assetsOf, entityOf, sceneOf, scenesOf } from './project-view.ts';
 import { Store } from './store.ts';
 
 export interface Selection {
@@ -15,6 +15,8 @@ export interface Selection {
 export class EditorUi {
   readonly selection: Store<Selection>;
   readonly folded = new Store<ReadonlySet<number>>(new Set());
+  /** The asset open in the asset browser. */
+  readonly asset = new Store<string | undefined>(undefined);
   private readonly host: EditorHost;
   private readonly unsubscribe: () => void;
 
@@ -44,6 +46,10 @@ export class EditorUi {
     if (scene !== this.scene) this.selection.set({ scene, entity: undefined });
   }
 
+  selectAsset(id: string | undefined): void {
+    if (this.asset.get() !== id) this.asset.set(id);
+  }
+
   toggleFolded(id: number): void {
     const next = new Set(this.folded.get());
     if (!next.delete(id)) next.add(id);
@@ -54,6 +60,8 @@ export class EditorUi {
   repair(): void {
     const cur = this.selection.get();
     const project = this.host.project;
+    const asset = this.asset.get();
+    if (asset !== undefined && !assetsOf(project).some((a) => a.id === asset)) this.asset.set(undefined);
     let scene = sceneOf(project, cur.scene);
     if (!scene) {
       const entry = typeof project.entryScene === 'string' ? sceneOf(project, project.entryScene) : undefined;

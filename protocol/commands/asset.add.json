@@ -1,7 +1,7 @@
 {
   "name": "asset.add",
   "title": "Add an asset",
-  "description": "Adds an asset to the project. Art and meshes use a built-in source (see asset.builtins); an atlas without a `grid` gets the built-in's suggested grid. A script asset names a script file that exists (write it with script.write first, or use script.write with `asset`). Components refer to assets by id.",
+  "description": "Adds an asset to the project. Art and meshes use a built-in source (see asset.builtins); an atlas without a `grid` gets the built-in's suggested grid, and a grid has to fit the source's picture; a source that is not a built-in of the right type is refused. A script asset names a script file that exists (write it with script.write first, or use script.write with `asset`). Components refer to assets by id.",
   "scope": "edit",
   "mutates": true,
   "transactional": true,

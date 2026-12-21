@@ -143,11 +143,24 @@ export class EditorApp {
     }
   }
 
-  /** Saves and closes the open project. Returns false (the project stays open, and `state.error` says why) if it could not be saved. */
+  /**
+   * Saves and closes the open project. Returns false (the project stays open, and `state.error` says why) if it could not be saved.
+   * The library appears in one step, with the list as it is now and nothing busy: showing it first and filling it in a moment later
+   * left a screen with a list that was out of date and a New project button that did nothing for as long as the list took to read.
+   */
   close(): Promise<boolean> {
     return this.exclusive('Saving…', async () => {
-      await this.closeCurrent();
-      await this.refresh();
+      const current = this.state.get().current;
+      if (current) {
+        await current.host.save();
+        current.host.dispose();
+      }
+      try {
+        const projects = await this.deps.library.list();
+        this.patch({ current: undefined, projects, loading: false, busy: undefined });
+      } catch (e) {
+        this.patch({ current: undefined, busy: undefined, loading: false, error: `The project list could not be read: ${message(e)}` });
+      }
       return true;
     }).then((ok) => ok === true);
   }

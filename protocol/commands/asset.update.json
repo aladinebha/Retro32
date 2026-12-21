@@ -1,7 +1,7 @@
 {
   "name": "asset.update",
   "title": "Change an asset",
-  "description": "Changes the source, the grid (atlases) or `repeat` (textures) of an asset. A grid replaces the old one. Frames that components use must still exist: the change is refused otherwise.",
+  "description": "Changes the source, the grid (atlases) or `repeat` (textures) of an asset. A grid replaces the old one. Frames that components use must still exist, the source must be a built-in of the right type, and the frames must lie inside its picture: the change is refused otherwise.",
   "scope": "edit",
   "mutates": true,
   "transactional": true,

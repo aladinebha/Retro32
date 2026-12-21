@@ -60,6 +60,23 @@ test('closing saves, and the project opens again with its changes', async () => 
   assert.equal(app.state.get().current?.host.doc.nextUndo, undefined);
 });
 
+test('leaving a project shows the library in one step: the list is current and nothing is busy, so that no button of it is dead for a moment', async () => {
+  const { app } = appOver();
+  await app.create('Seen from the library', '2d');
+  const states: { current: boolean; busy: string | undefined; names: string[] }[] = [];
+  app.state.subscribe(() => {
+    const s = app.state.get();
+    states.push({ current: s.current !== undefined, busy: s.busy, names: s.projects.map((p) => p.name) });
+  });
+  assert.equal(await app.close(), true);
+  const shown = states.filter((s) => !s.current);
+  assert.ok(shown.length > 0);
+  for (const s of shown) {
+    assert.equal(s.busy, undefined, 'the library was shown while busy');
+    assert.deepEqual(s.names, ['Seen from the library']);
+  }
+});
+
 test('a sample project is copied into the library and opens without problems; the copy can be changed without touching the sample', async () => {
   const { app, library } = appOver();
   const bundle = example('coin-run');

@@ -77,8 +77,8 @@ export const normalizeText = (text: string): string => text.replace(/\r\n?/g, '\
 
 // -- new scripts ---------------------------------------------------------------------------------------
 
-/** Lower-case letters, digits and "-" for a name a person typed. */
-export function slugFor(name: string): string {
+/** Lower-case letters, digits and "-" for a name a person typed; `fallback` when nothing of it is left. */
+export function slugFor(name: string, fallback = 'script'): string {
   return (
     name
       .normalize('NFKD')
@@ -87,7 +87,7 @@ export function slugFor(name: string): string {
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '')
       .slice(0, 56)
-      .replace(/-+$/, '') || 'script'
+      .replace(/-+$/, '') || fallback
   );
 }
 

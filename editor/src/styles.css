@@ -1342,3 +1342,168 @@ textarea.json {
     max-width: 24vw;
   }
 }
+
+/* -- The asset browser ----------------------------------------------------------------------------------- */
+
+.group-title {
+  margin: 14px 0 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.asset-list,
+.builtin-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.asset-list > li {
+  border-radius: var(--radius);
+}
+.asset-list > li.selected {
+  background: var(--panel-2);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.asset-open {
+  width: 100%;
+  min-height: 56px;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 4px 10px 4px 8px;
+  background: transparent;
+  border-color: transparent;
+  text-align: left;
+}
+.asset-open .text,
+.builtin .text,
+.uses .text {
+  min-width: 0;
+  display: grid;
+  gap: 0;
+}
+.asset-open .name,
+.asset-open .note,
+.uses .name,
+.uses .note {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.asset-open .note,
+.uses .note,
+.builtin .note {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.thumb-box {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: repeating-conic-gradient(#2a2e44 0% 25%, #22253a 0% 50%) 0 0 / 12px 12px;
+}
+.thumb-box canvas {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+}
+.thumb-box.file {
+  font:
+    700 0.8rem / 1 ui-monospace,
+    monospace;
+  color: var(--muted);
+}
+.asset-detail {
+  display: grid;
+  gap: 8px;
+  padding: 2px 12px 14px;
+}
+.asset-picture {
+  justify-self: start;
+  max-width: 100%;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: repeating-conic-gradient(#2a2e44 0% 25%, #22253a 0% 50%) 0 0 / 12px 12px;
+}
+.asset-picture canvas {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+.asset-detail select {
+  width: 100%;
+}
+.asset-detail h4 {
+  margin: 6px 0 2px;
+  font-size: 0.85rem;
+}
+.grid-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+.grid-fields legend {
+  padding: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.grid-fields .field-row {
+  margin: 4px 0;
+}
+.uses ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.uses li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: var(--target);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.builtin {
+  display: grid;
+  grid-template-columns: 56px 1fr;
+  gap: 6px 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.builtin .thumb-box {
+  width: 56px;
+  height: 56px;
+}
+.builtin .name {
+  font-weight: 600;
+}
+.builtin .desc {
+  font-size: 0.85rem;
+}
+.builtin .added {
+  font-size: 0.8rem;
+  color: var(--accent);
+}
+.builtin .actions {
+  grid-column: 1 / -1;
+}
+.script-list li > button:not(.script-open, .icon) {
+  flex: none;
+  margin-right: 4px;
+}

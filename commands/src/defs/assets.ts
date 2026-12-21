@@ -29,6 +29,48 @@ const MAX_SCRIPTS = 256;
 
 const bytes = (text: string): number => new TextEncoder().encode(text).length;
 
+/**
+ * A picture or a mesh has to come from a built-in source of the right type: the project's own rules only check how the name is written, and a source that does
+ * not exist, or is a mesh where a picture is needed, would be a valid project that fails when the game loads. Checked when the host measures the built-in sources
+ * (`services.builtins`).
+ */
+function checkSource(ctx: Context, id: string, kind: string, source: string): void {
+  const builtins = ctx.services.builtins;
+  if (!builtins || kind === 'script') return;
+  const info = builtins.find((b) => b.source === source);
+  if (!info)
+    throw new CommandError('INVALID_PARAMS', `asset "${id}": "${source}" is not a built-in source; they are ${builtins.map((b) => b.source).join(', ')}`);
+  const need = kind === 'mesh' ? 'mesh' : 'image';
+  if (info.type !== need)
+    throw new CommandError(
+      'INVALID_PARAMS',
+      `asset "${id}": ${source} is a ${info.type}, and ${kind === 'mesh' ? 'a mesh asset needs a mesh' : `${kind === 'atlas' ? 'an atlas' : 'a texture'} needs a picture`}`,
+    );
+}
+
+/**
+ * The rule the renderer applies when it cuts a picture into frames (`validateGrid`): every frame lies inside the picture. The project's own rules
+ * cannot know a picture's size, so without this a grid that is too big would be a valid project that fails when the game loads. It is checked for the
+ * built-in sources, whose size the host measures (`services.builtins`); a source the host does not know is not checked.
+ */
+function checkGridFits(ctx: Context, id: string, source: string, grid: unknown): void {
+  const info = (ctx.services.builtins ?? []).find((b) => b.source === source);
+  if (!info || info.type !== 'image' || info.width === undefined || info.height === undefined || !isRObject(grid)) return;
+  const cell = Array.isArray(grid.cell) ? grid.cell : [];
+  const origin = Array.isArray(grid.origin) ? grid.origin : [];
+  const [cw, ch, ox, oy] = [Number(cell[0]), Number(cell[1]), Number(origin[0] ?? 0), Number(origin[1] ?? 0)];
+  const [columns, frames] = [Number(grid.columns), Number(grid.frames)];
+  if (![cw, ch, ox, oy, columns, frames].every((n) => Number.isFinite(n)) || columns < 1) return;
+  const needW = ox + Math.min(columns, frames) * cw;
+  const needH = oy + Math.ceil(frames / columns) * ch;
+  if (needW > info.width || needH > info.height) {
+    throw new CommandError(
+      'INVALID_PARAMS',
+      `the grid of asset "${id}" does not fit its picture: ${frames} frames of ${cw}x${ch}, ${columns} to a row, starting at ${ox},${oy}, need ${needW}x${needH} pixels, and ${source} is ${info.width}x${info.height}`,
+    );
+  }
+}
+
 export const assetList = defineCommand<{ kind?: string }>({
   name: 'asset.list',
   title: 'List assets',
@@ -84,7 +126,7 @@ export const assetAdd = defineCommand<{ id: string; kind: 'atlas' | 'texture' | 
   name: 'asset.add',
   title: 'Add an asset',
   description:
-    "Adds an asset to the project. Art and meshes use a built-in source (see asset.builtins); an atlas without a `grid` gets the built-in's suggested grid. " +
+    "Adds an asset to the project. Art and meshes use a built-in source (see asset.builtins); an atlas without a `grid` gets the built-in's suggested grid, and a grid has to fit the source's picture; a source that is not a built-in of the right type is refused. " +
     'A script asset names a script file that exists (write it with script.write first, or use script.write with `asset`). Components refer to assets by id.',
   scope: 'edit',
   transactional: true,
@@ -109,6 +151,8 @@ export const assetAdd = defineCommand<{ id: string; kind: 'atlas' | 'texture' | 
         throw new CommandError('INVALID_PARAMS', `${p.source} has no suggested grid: give a grid yourself ({"cell":[w,h],"columns":n,"frames":n})`);
       grid = { cell: [...note.grid.cell], columns: note.grid.columns, frames: note.grid.frames };
     }
+    checkSource(ctx, p.id, p.kind, p.source);
+    if (p.kind === 'atlas') checkGridFits(ctx, p.id, p.source, grid);
     if (p.kind === 'script' && !ctx.files.has(p.source)) {
       throw new CommandError(
         'NOT_FOUND',
@@ -131,14 +175,16 @@ export const assetUpdate = defineCommand<{ id: string; source?: string; grid?: J
   name: 'asset.update',
   title: 'Change an asset',
   description:
-    'Changes the source, the grid (atlases) or `repeat` (textures) of an asset. A grid replaces the old one. Frames that components use must still exist: the change is refused otherwise.',
+    'Changes the source, the grid (atlases) or `repeat` (textures) of an asset. A grid replaces the old one. Frames that components use must still exist, the source must be a built-in of the right type, and the frames must lie inside its picture: the change is refused otherwise.',
   scope: 'edit',
   transactional: true,
   params: S.obj({ id: ASSET_ID }, { source: S.str({ min: 1, max: 128 }), grid: GRID, repeat: S.bool() }),
   result: S.obj({}),
   handler: (ctx, p) => {
     const tx = needTx(ctx);
-    const { index } = findAsset(ctx.project, p.id);
+    const { index, asset } = findAsset(ctx.project, p.id);
+    if (p.source !== undefined && asset.kind !== 'script') checkSource(ctx, p.id, str(asset.kind) ?? '', p.source);
+    if (asset.kind === 'atlas') checkGridFits(ctx, p.id, p.source ?? str(asset.source) ?? '', p.grid ?? asset.grid);
     if (p.source !== undefined) tx.set(`/assets/${index}/source`, p.source);
     if (p.grid !== undefined) tx.set(`/assets/${index}/grid`, p.grid as Json);
     if (p.repeat !== undefined) tx.set(`/assets/${index}/repeat`, p.repeat);

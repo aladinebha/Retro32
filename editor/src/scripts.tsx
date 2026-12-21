@@ -52,6 +52,11 @@ export function ScriptList({ host, buffer, edits }: { host: EditorHost; buffer: 
                 <span class="name">{s.name}</span>
                 <span class="note">{noteOf(s)}</span>
               </button>
+              {s.asset === undefined ? (
+                <button type="button" aria-label={`Make ${s.name} an asset, so that entities can run it`} onClick={() => void edits.addScriptAsset(s.path)}>
+                  Make asset
+                </button>
+              ) : null}
               <button type="button" class="icon" aria-label={`Delete ${s.name}`} title="Delete" onClick={() => void edits.deleteScript(s.path)}>
                 <IconTrash />
               </button>

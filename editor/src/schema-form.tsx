@@ -470,7 +470,7 @@ function Render3dInput(p: { value: unknown; schema: JSchema; ctx: FormContext; o
   );
 }
 
-function Switch(p: { id: string; value: boolean | undefined; fallback: boolean; onCommit(next: Json): void }) {
+export function Switch(p: { id: string; value: boolean | undefined; fallback: boolean; onCommit(next: Json): void }) {
   const on = p.value ?? p.fallback;
   return (
     <label class="switch" for={p.id}>

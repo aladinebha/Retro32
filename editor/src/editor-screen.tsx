@@ -3,6 +3,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { EditorApp, Session } from './app-state.ts';
 import { Approvals } from './approvals.tsx';
+import { AssetList } from './assets.tsx';
 import { scriptCompiler } from './compile-client.ts';
 import { Edits } from './edit.ts';
 import { formatClock } from './format.ts';
@@ -75,7 +76,7 @@ export function EditorScreen({ app, session, onLeave }: EditorScreenProps) {
   const phase = useSelected(play.state, phaseOf);
   const playing = phase !== 'idle';
   const [consoleOpen, setConsoleOpen] = useState(false);
-  const [left, setLeft] = useState<'scene' | 'scripts'>('scene');
+  const [left, setLeft] = useState<'scene' | 'scripts' | 'assets'>('scene');
   const codeOpen = useSelected(scripts.state, isOpen);
   const at = useSelected(scripts.state, atOf);
   // A script that is opened (from the list, or from a line of the console) is what the person wants to see: the panels over it make way.
@@ -114,17 +115,26 @@ export function EditorScreen({ app, session, onLeave }: EditorScreenProps) {
       <div class={`workspace ${wide ? 'wide' : 'narrow'}`}>
         {wide || sheet === 'scene' ? (
           <aside class={`panel scene${wide ? '' : ' sheet'}`} aria-label="Project">
-            <PanelHead title={left === 'scene' ? 'Scene' : 'Scripts'} onClose={wide ? undefined : () => setSheet(undefined)} />
+            <PanelHead title={left === 'scene' ? 'Scene' : left === 'scripts' ? 'Scripts' : 'Assets'} onClose={wide ? undefined : () => setSheet(undefined)} />
             <fieldset class="seg">
               <legend class="sr-only">Show</legend>
               <button type="button" aria-pressed={left === 'scene'} onClick={() => setLeft('scene')}>
                 Scene
               </button>
+              <button type="button" aria-pressed={left === 'assets'} onClick={() => setLeft('assets')}>
+                Assets
+              </button>
               <button type="button" aria-pressed={left === 'scripts'} onClick={() => setLeft('scripts')}>
                 Scripts
               </button>
             </fieldset>
-            {left === 'scene' ? <Hierarchy host={host} ui={ui} edits={edits} /> : <ScriptList host={host} buffer={scripts} edits={edits} />}
+            {left === 'scene' ? (
+              <Hierarchy host={host} ui={ui} edits={edits} />
+            ) : left === 'assets' ? (
+              <AssetList host={host} ui={ui} edits={edits} />
+            ) : (
+              <ScriptList host={host} buffer={scripts} edits={edits} />
+            )}
           </aside>
         ) : null}
         <div class="stage-col">

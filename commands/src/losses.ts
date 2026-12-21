@@ -46,6 +46,32 @@ function removedIds(before: unknown, after: unknown): RObject[] {
   return rows(before).filter((o) => !kept.has(idOf(o)));
 }
 
+/** What an asset is apart from its id: renaming one (the same thing under another id) loses nothing. */
+function assetContent(o: RObject): string {
+  const grid = isRObject(o.grid) ? o.grid : undefined;
+  const cell = Array.isArray(grid?.cell) ? grid.cell.join('x') : '';
+  const origin = Array.isArray(grid?.origin) ? grid.origin.join(',') : '0,0';
+  return JSON.stringify([o.kind, o.source, grid ? [cell, origin, grid.columns, grid.frames] : null, o.repeat ?? null]);
+}
+
+/** The removed assets that no asset added in their place stands for (an asset with the same content under another id is a rename, one for one). */
+function lostAssets(before: unknown, after: unknown): RObject[] {
+  const known = new Set(rows(before).map(idOf));
+  const unclaimed = new Map<string, number>();
+  for (const a of rows(after)) {
+    if (known.has(idOf(a))) continue;
+    const key = assetContent(a);
+    unclaimed.set(key, (unclaimed.get(key) ?? 0) + 1);
+  }
+  return removedIds(before, after).filter((a) => {
+    const key = assetContent(a);
+    const left = unclaimed.get(key) ?? 0;
+    if (left === 0) return true;
+    unclaimed.set(key, left - 1);
+    return false;
+  });
+}
+
 function named(list: RObject[]): string {
   const names = list.slice(0, 3).map((o) => `"${clean(typeof o.name === 'string' && o.name !== '' ? o.name : idOf(o), 24)}"`);
   return `${names.join(', ')}${list.length > 3 ? ', …' : ''}`;
@@ -74,7 +100,7 @@ export function lossesOf(before: SavedState, after: SavedState): string[] {
     ['asset', 'assets'],
     ['prefab', 'prefabs'],
   ] as const) {
-    const gone = removedIds(before.project[key], after.project[key]);
+    const gone = key === 'assets' ? lostAssets(before.project.assets, after.project.assets) : removedIds(before.project[key], after.project[key]);
     if (gone.length > 0) out.push(`removes ${plural(gone.length, what)} (${named(gone)})`);
   }
 

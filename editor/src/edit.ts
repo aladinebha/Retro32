@@ -5,11 +5,12 @@
  * method says so by returning false or undefined.
  */
 import type { Json, JsonObject } from '@retro32/commands';
+import { ASSET_ID, assetIdFor, assetUses, planNewEntity, planRename, planUseOn, whoUses } from './asset-model.ts';
 import { CallError, type EditorHost } from './host.ts';
 import { type AddPlan, type EntityPreset, type Problem, planAddComponent } from './presets.ts';
-import { entityOf, sceneOf, scenesOf } from './project-view.ts';
+import { assetsOf, entityOf, sceneOf, scenesOf } from './project-view.ts';
 import type { ScriptBuffer } from './script-buffer.ts';
-import { newScriptPlan, scriptEntries } from './script-model.ts';
+import { newScriptPlan, scriptEntries, scriptName, slugFor } from './script-model.ts';
 import { messageOf, toast } from './toasts.ts';
 import type { EditorUi } from './ui-state.ts';
 
@@ -154,9 +155,14 @@ export class Edits {
       toast('error', plan.problem);
       return false;
     }
-    const only = plan.steps[0];
-    if (plan.steps.length === 1 && only) return (await this.call(only.method, only.params)) !== undefined;
-    return (await this.call('commands.batch', { commands: plan.steps.map((s) => ({ method: s.method, params: s.params })) })) !== undefined;
+    return this.run(plan.steps);
+  }
+
+  /** Runs commands as one change: a single one as it is, several as a batch that is all done or not at all. */
+  private async run(steps: readonly { method: string; params: JsonObject }[]): Promise<boolean> {
+    const only = steps[0];
+    if (steps.length === 1 && only) return (await this.call(only.method, only.params)) !== undefined;
+    return (await this.call('commands.batch', { commands: steps.map((s) => ({ method: s.method, params: s.params })) })) !== undefined;
   }
 
   // -- project and scenes --------------------------------------------------------------------------
@@ -247,5 +253,101 @@ export class Edits {
     if (!r) return false;
     toast('info', `Deleted ${entry.name}.`, { action: { label: 'Undo', run: () => void this.undo() } });
     return true;
+  }
+
+  // -- assets --------------------------------------------------------------------------------------
+
+  /** Adds a built-in picture or mesh to the project as an asset of this kind, with an id made from its name, and shows it in the browser. */
+  async addAsset(source: string, kind: 'atlas' | 'texture' | 'mesh'): Promise<string | undefined> {
+    const taken = new Set(assetsOf(this.host.project).map((a) => a.id));
+    const id = assetIdFor(source, kind, taken);
+    const r = await this.call('asset.add', { id, kind, source });
+    if (!r) return undefined;
+    this.ui.selectAsset(id);
+    return id;
+  }
+
+  /** Makes a script file that no asset names into an asset, so that entities can run it. */
+  async addScriptAsset(path: string): Promise<string | undefined> {
+    const taken = new Set(assetsOf(this.host.project).map((a) => a.id));
+    const base = slugFor(scriptName(path).replaceAll('/', '-'), 'script').slice(0, 50);
+    let id = `${base}-script`;
+    for (let n = 2; taken.has(id); n++) id = `${base}-${n}-script`;
+    const r = await this.call('asset.add', { id, kind: 'script', source: path });
+    if (!r) return undefined;
+    this.ui.selectAsset(id);
+    return id;
+  }
+
+  /** Changes what an asset is made of: its source, the grid that cuts a sprite sheet into frames, whether a texture repeats. */
+  async updateAsset(id: string, patch: { source?: string; grid?: JsonObject; repeat?: boolean }): Promise<boolean> {
+    return (await this.call('asset.update', { id, ...patch })) !== undefined;
+  }
+
+  /** Removes an asset nothing uses; one that is used is not, and the message names who uses it. */
+  async removeAsset(id: string): Promise<boolean> {
+    const asset = assetsOf(this.host.project).find((a) => a.id === id);
+    if (!asset) return false;
+    const uses = assetUses(this.host.project).get(id) ?? [];
+    if (uses.length > 0) {
+      const many = new Set(uses.map((u) => u.who)).size > 1;
+      toast(
+        'error',
+        `${whoUses(uses)} ${many ? 'use' : 'uses'} ${id}. Point ${many ? 'them' : 'it'} at another asset, or remove ${many ? 'them' : 'it'}, first.`,
+      );
+      return false;
+    }
+    const r = await this.call('asset.remove', { id });
+    if (!r) return false;
+    const text = asset.kind === 'script' ? `Removed ${id} from the assets. The file ${asset.source} is still in the project.` : `Removed ${id}.`;
+    toast('info', text, { action: { label: 'Undo', run: () => void this.undo() } });
+    return true;
+  }
+
+  /**
+   * Gives an asset another id, everywhere it is named, as one change. The text is made into an id (lower-case letters, digits, "-" and "_");
+   * the asset moves to the end of the list, which changes the number the engine gives it. Returns the new id.
+   */
+  async renameAsset(id: string, text: string): Promise<string | undefined> {
+    const next = slugFor(text, 'asset').slice(0, 64);
+    if (next === id) return id;
+    if (!ASSET_ID.test(next)) {
+      toast('error', 'An asset name is lower-case letters, digits, "-" and "_", up to 64 characters.');
+      return undefined;
+    }
+    const plan = planRename(this.host.project, id, next);
+    if ('problem' in plan) {
+      toast('error', plan.problem);
+      return undefined;
+    }
+    if (!(await this.run(plan.steps))) return undefined;
+    this.ui.selectAsset(next);
+    return next;
+  }
+
+  /** Puts an asset into the scene: as a new entity (`new`), or on the selected entity (`selected`). Says why when it cannot. */
+  async useAsset(id: string, mode: 'new' | 'selected'): Promise<boolean> {
+    const project = this.host.project;
+    const asset = assetsOf(project).find((a) => a.id === id);
+    if (!asset) return false;
+    if (mode === 'new') {
+      const plan = planNewEntity(project, asset);
+      if ('problem' in plan) {
+        toast('error', plan.problem);
+        return false;
+      }
+      return (await this.createEntity(plan.name, plan.components)) !== undefined;
+    }
+    const entity = entityOf(sceneOf(project, this.scene), this.ui.entity);
+    if (!entity) {
+      toast('error', 'Select an entity first, or use Add to scene.');
+      return false;
+    }
+    const plan = planUseOn(project, this.scene, entity, asset);
+    if ('problem' in plan) {
+      toast('error', plan.problem);
+      return false;
+    }
+    return this.run(plan.steps);
   }
 }

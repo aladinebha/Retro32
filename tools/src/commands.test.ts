@@ -779,3 +779,38 @@ test('project.schema tells an agent every field it may write, with the reference
   });
   assert.ok((made.id as number) > 0);
 });
+
+test('assets: a source of the wrong type, one that does not exist, and a grid that does not fit its picture are refused, and nothing changes', async (t) => {
+  const r = rig(t);
+  await r.call('project.create', { id: 'assets-fit', name: 'Assets fit', kind: 'hybrid' });
+  const before = r.doc.revision;
+  // the wrong type of source, and a built-in that does not exist
+  for (const params of [
+    { id: 'a', kind: 'mesh', source: 'builtin:hero' },
+    { id: 'a', kind: 'texture', source: 'builtin:cube' },
+    { id: 'a', kind: 'atlas', source: 'builtin:cube', grid: { cell: [1, 1], columns: 1, frames: 1 } },
+    { id: 'a', kind: 'texture', source: 'builtin:nothing' },
+  ])
+    assert.equal((await r.fail('asset.add', params)).code, 'INVALID_PARAMS', JSON.stringify(params));
+  // a grid that is larger than the 128 x 32 picture, from the start or from `origin`
+  const hero = { id: 'hero', kind: 'atlas', source: 'builtin:hero' };
+  assert.match(
+    (await r.fail('asset.add', { ...hero, grid: { cell: [64, 32], columns: 4, frames: 4 } })).message,
+    /does not fit its picture: 4 frames of 64x32, 4 to a row.*need 256x32 pixels, and builtin:hero is 128x32/,
+  );
+  assert.equal((await r.fail('asset.add', { ...hero, grid: { cell: [32, 32], origin: [0, 1], columns: 4, frames: 4 } })).code, 'INVALID_PARAMS');
+  assert.equal(
+    (await r.fail('asset.add', { ...hero, grid: { cell: [32, 16], columns: 4, frames: 9 } })).code,
+    'INVALID_PARAMS',
+    'three rows of 16 do not fit in 32',
+  );
+  assert.equal(r.doc.revision, before, 'nothing was added');
+  // the edge is allowed
+  await r.call('asset.add', { ...hero, grid: { cell: [32, 16], columns: 4, frames: 8 } });
+  assert.equal((await r.fail('asset.update', { id: 'hero', grid: { cell: [32, 32], columns: 5, frames: 5 } })).code, 'INVALID_PARAMS');
+  assert.equal((await r.fail('asset.update', { id: 'hero', source: 'builtin:cube' })).code, 'INVALID_PARAMS');
+  assert.equal((await r.fail('asset.update', { id: 'hero', source: 'builtin:crate' })).code, 'INVALID_PARAMS', 'the old grid does not fit a 32x32 picture');
+  await r.call('asset.update', { id: 'hero', source: 'builtin:crate', grid: { cell: [16, 16], columns: 2, frames: 4 } });
+  await r.call('asset.add', { id: 'cube', kind: 'mesh', source: 'builtin:cube' });
+  assert.equal((await r.fail('asset.update', { id: 'cube', source: 'builtin:hero' })).code, 'INVALID_PARAMS');
+});

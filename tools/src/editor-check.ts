@@ -23,6 +23,10 @@
  *             one change, one undo), turning and scaling, the arrow keys, Escape, turning, sliding and zooming the view, the game
  *             camera, a following camera's handles, a light's handle, collision shapes, a 2D + 3D game's switch, a browser without
  *             WebGL2, and a finger (tap, drag, pinch)
+ *   assets    the asset browser: what the engine offers with a picture of each, adding, the frames of a sprite sheet (and a grid
+ *             that does not fit refused), changing the source, rename (one change, everywhere), remove (refused while used),
+ *             Add to scene and Use on the selected entity in a 2D and a 3D game, scripts as assets, and the same on a
+ *             phone-sized screen with taps
  *   phone     controls are at least 44 CSS pixels at phone sizes, and the editor fits the screen
  *   play      the Play button: the project is compiled in the page and played in a frame on the other origin; keyboard,
  *             pause, step and speed; a change made while it runs is played after Restart; a game edited in the editor
@@ -46,6 +50,7 @@ import { frameRect } from '../../editor/src/geometry2d.ts';
 import { scriptTemplate } from '../../editor/src/script-model.ts';
 import { fitCrisp, gridStepFor, toScreen, toWorld } from '../../editor/src/view2d.ts';
 import { viewport3d, viewport3dTouch } from './editor-check-3d.ts';
+import { assets } from './editor-check-assets.ts';
 import { componentOf, Ed, entityNamed, launch, openEditor, opened, PHONE, type Pixels, Report, root, SMALL_PHONE, shotPath, sleep } from './editor-kit.ts';
 import { serveSite } from './site.ts';
 
@@ -1334,7 +1339,8 @@ async function viewport(browser: Browser, base: string): Promise<void> {
   await clickOn(g2.cx, g2.cy);
   await ed.page.click('.vp-zoom');
   await ed.press('.vp-menu button', 'Real size');
-  await ed.frames(2);
+  // The button's text follows the view a frame or two later; wait for it rather than for a fixed number of frames.
+  await ed.until(() => (document.querySelector('.vp-zoom')?.textContent ?? '').includes('100%'), 3000, 'the zoom button to read 100%').catch(() => undefined);
   const label = await ed.page.$eval('.vp-zoom', (e) => e.textContent ?? '');
   report.check(
     A,
@@ -2079,8 +2085,20 @@ async function playOnPhone(browser: Browser, base: string): Promise<void> {
     `${barSmall.join('; ') || 'no small control'}; page ${overflow.scroll} px wide in a ${overflow.width} px window; the game area is ${area.w} x ${area.h}`,
   );
   await ed.page.screenshot({ path: shotPath('play-phone.png') });
+  const consoleBefore = await ed.page.$eval('.tabs .console-toggle', (b) => b.getAttribute('aria-pressed'));
   await ed.press('.tabs button', 'Console');
-  await ed.wait('.sheet .console .line');
+  try {
+    await ed.wait('.sheet .console .line');
+  } catch (e) {
+    const seen = await ed.page.evaluate(() => ({
+      pressed: document.querySelector('.tabs .console-toggle')?.getAttribute('aria-pressed'),
+      sheet: document.querySelector('.sheet') !== null,
+      lines: document.querySelectorAll('.console .line').length,
+    }));
+    throw new Error(
+      `the Console tab showed no lines (before the press its state was ${consoleBefore}; now ${JSON.stringify(seen)}): ${e instanceof Error ? e.message.slice(0, 60) : e}`,
+    );
+  }
   const sheet = await ed.page.$$eval('.sheet .console .line', (l) => l.map((x) => (x as HTMLElement).innerText));
   const sheetOpen = await ed.page.$eval('.tabs .console-toggle', (b) => b.getAttribute('aria-pressed'));
   await ed.page.click('.sheet button[aria-label="Close the console"]');
@@ -2608,6 +2626,7 @@ try {
       await viewport3d(browser, base, report, clean);
       await viewport3dTouch(browser, base, report, clean);
     },
+    assets: () => assets(browser, base, report, clean),
     phone: () => phone(browser, base),
     play: () => play(browser, base, site.runtimeOrigin),
     script: async () => {
