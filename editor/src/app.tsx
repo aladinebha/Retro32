@@ -4,6 +4,7 @@ import type { EditorApp } from './app-state.ts';
 import { EditorScreen } from './editor-screen.tsx';
 import { LibraryScreen } from './library-screen.tsx';
 import { dismiss, type Toast, toast, toasts } from './toasts.ts';
+import type { InstallOffer, UpdateWatch } from './update.ts';
 import { useStore } from './use-store.ts';
 
 /** The project the address names, if it names one. */
@@ -26,7 +27,19 @@ function useRoute(): string | undefined {
   return id;
 }
 
-export function App({ app, storageKind, storageNote }: { app: EditorApp; storageKind: string; storageNote: string | undefined }) {
+export function App({
+  app,
+  storageKind,
+  storageNote,
+  updates,
+  install,
+}: {
+  app: EditorApp;
+  storageKind: string;
+  storageNote: string | undefined;
+  updates?: UpdateWatch | undefined;
+  install?: InstallOffer | undefined;
+}) {
   const state = useStore(app.state);
   const routeId = useRoute();
 
@@ -59,9 +72,16 @@ export function App({ app, storageKind, storageNote }: { app: EditorApp; storage
   return (
     <>
       {showing ? (
-        <EditorScreen key={showing.entry.id} app={app} session={showing} onLeave={() => navigate('/')} />
+        <EditorScreen key={showing.entry.id} app={app} session={showing} updates={updates} onLeave={() => navigate('/')} />
       ) : (
-        <LibraryScreen app={app} storageKind={storageKind} storageNote={storageNote} onOpened={(id) => navigate(`/p/${id}`)} />
+        <LibraryScreen
+          app={app}
+          storageKind={storageKind}
+          storageNote={storageNote}
+          updates={updates}
+          install={install}
+          onOpened={(id) => navigate(`/p/${id}`)}
+        />
       )}
       <Toasts />
     </>

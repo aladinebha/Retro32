@@ -27,6 +27,10 @@
  *             that does not fit refused), changing the source, rename (one change, everywhere), remove (refused while used),
  *             Add to scene and Use on the selected entity in a 2D and a 3D game, scripts as assets, and the same on a
  *             phone-sized screen with taps
+ *   zip       ZIP export and import: real downloads read by other tools, the file chooser, hostile archives, the round trip
+ *   pwa       the update bar (a simulated second build, the browser's own update and takeover) and the install button
+ *   sweep     the phone sweep: every screen of the editor at 390 x 844 and 360 x 640, every control measured (44 pixels, inside the
+ *             screen, reachable, named)
  *   phone     controls are at least 44 CSS pixels at phone sizes, and the editor fits the screen
  *   play      the Play button: the project is compiled in the page and played in a frame on the other origin; keyboard,
  *             pause, step and speed; a change made while it runs is played after Restart; a game edited in the editor
@@ -51,6 +55,8 @@ import { scriptTemplate } from '../../editor/src/script-model.ts';
 import { fitCrisp, gridStepFor, toScreen, toWorld } from '../../editor/src/view2d.ts';
 import { viewport3d, viewport3dTouch } from './editor-check-3d.ts';
 import { assets } from './editor-check-assets.ts';
+import { pwa } from './editor-check-pwa.ts';
+import { sweep } from './editor-check-sweep.ts';
 import { zip } from './editor-check-zip.ts';
 import { componentOf, Ed, entityNamed, launch, openEditor, opened, PHONE, type Pixels, Report, root, SMALL_PHONE, shotPath, sleep } from './editor-kit.ts';
 import { serveSite } from './site.ts';
@@ -2086,6 +2092,98 @@ async function playOnPhone(browser: Browser, base: string): Promise<void> {
     `${barSmall.join('; ') || 'no small control'}; page ${overflow.scroll} px wide in a ${overflow.width} px window; the game area is ${area.w} x ${area.h}`,
   );
   await ed.page.screenshot({ path: shotPath('play-phone.png') });
+
+  // -- the game's own on-screen controls, worked with fingers ------------------------------------------------------------------
+  // On a touch screen the game page shows a stick (the left half of the picture, drawn while a finger is on it) and round buttons;
+  // the editor says "touch screen" to the frame because a browser's touch emulation does not reach a frame on another site.
+  const gameFrame = ed.page.frames().find((f) => !f.detached && f.url().includes('/run.html'));
+  const controls = await gameFrame?.evaluate(() => {
+    const root = document.querySelector('.r32-touch');
+    const kids = root ? ([...root.children] as HTMLElement[]) : [];
+    const box = (e: HTMLElement) => {
+      const r = e.getBoundingClientRect();
+      return { x: r.left, y: r.top, w: r.width, h: r.height };
+    };
+    return {
+      present: root !== null,
+      zone: kids[0] ? box(kids[0]) : undefined,
+      buttons: kids.slice(1).map((e) => ({ name: (e.textContent ?? '').trim(), ...box(e) })),
+      frameWidth: innerWidth,
+      frameHeight: innerHeight,
+    };
+  });
+  const frameAt = await ed.page.$eval('.play-frame', (e) => {
+    const r = e.getBoundingClientRect();
+    return { x: r.left, y: r.top };
+  });
+  const jumpButton = controls?.buttons.find((b) => b.name === 'jump');
+  const badButtons = (controls?.buttons ?? []).filter(
+    (b) => b.w < 43.5 || b.h < 43.5 || b.x < 0 || b.y < 0 || b.x + b.w > (controls?.frameWidth ?? 0) || b.y + b.h > (controls?.frameHeight ?? 0),
+  );
+  report.check(
+    A,
+    'on a touch screen the game shows its on-screen controls: a stick area on the left half and round buttons, each button at least 44 x 44 CSS pixels and inside the frame',
+    controls?.present === true &&
+      controls.zone !== undefined &&
+      controls.zone.w >= controls.frameWidth * 0.45 &&
+      controls.buttons.length >= 2 &&
+      jumpButton !== undefined &&
+      badButtons.length === 0,
+    controls
+      ? `stick area ${controls.zone?.w.toFixed(0)} x ${controls.zone?.h.toFixed(0)} in a frame of ${controls.frameWidth} x ${controls.frameHeight}; buttons: ${controls.buttons.map((b) => `${b.name} ${b.w.toFixed(0)}x${b.h.toFixed(0)}`).join(', ')}; outside or small: ${badButtons.map((b) => b.name).join(', ') || 'none'}`
+      : 'the game frame was not found',
+  );
+  const touchCdp = await ed.page.createCDPSession();
+  const finger = async (type: 'touchStart' | 'touchMove' | 'touchEnd', points: { x: number; y: number }[]): Promise<void> => {
+    await touchCdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map((p, i) => ({ x: p.x, y: p.y, id: i + 1 })) });
+  };
+  const player = async (): Promise<number[]> =>
+    ed.page.$eval('.play-stage', (e) => {
+      try {
+        return (JSON.parse((e as HTMLElement).dataset.status || '{}') as { player?: number[] }).player ?? [];
+      } catch {
+        return [];
+      }
+    });
+  if (controls?.zone && jumpButton) {
+    // The stick: a finger down on the left half, then dragged to the right, moves the player to the right; lifting it stops the player.
+    const zoneMid = { x: frameAt.x + controls.zone.x + controls.zone.w * 0.3, y: frameAt.y + controls.zone.y + controls.zone.h * 0.5 };
+    const x0 = (await player())[0] ?? Number.NaN;
+    await finger('touchStart', [zoneMid]);
+    for (let i = 1; i <= 4; i++) await finger('touchMove', [{ x: zoneMid.x + i * 14, y: zoneMid.y }]);
+    const moved = await waitFor(player, (p) => (p[0] ?? 0) > x0 + 12, 8000, 'the player to move right under the stick').catch((e: unknown) => e as Error);
+    const knobShown = await gameFrame?.evaluate(() => {
+      const k = document.querySelector('.r32-touch > div > div') as HTMLElement | null;
+      return k !== null && getComputedStyle(k).display !== 'none';
+    });
+    await finger('touchEnd', []);
+    await sleep(500);
+    const stopAt = (await player())[0] ?? Number.NaN;
+    await sleep(700);
+    const stoppedAt = (await player())[0] ?? Number.NaN;
+    report.check(
+      A,
+      'a finger dragged right on the left half of the game moves the player right, shows the stick knob while down, and lifting the finger stops the player',
+      !(moved instanceof Error) && knobShown === true && Math.abs(stoppedAt - stopAt) < 0.5,
+      moved instanceof Error
+        ? moved.message
+        : `x ${x0.toFixed(1)} -> ${(moved[0] ?? 0).toFixed(1)} while down; knob shown: ${knobShown}; after lifting, x ${stopAt.toFixed(1)} then ${stoppedAt.toFixed(1)}`,
+    );
+    // The jump button: a finger on it lifts the player off the ground.
+    const y0 = (await player())[1] ?? Number.NaN;
+    await finger('touchStart', [{ x: frameAt.x + jumpButton.x + jumpButton.w / 2, y: frameAt.y + jumpButton.y + jumpButton.h / 2 }]);
+    const jumped = await waitFor(player, (p) => (p[1] ?? 1e9) < y0 - 4, 5000, 'the player to jump').catch((e: unknown) => e as Error);
+    await finger('touchEnd', []);
+    report.check(
+      A,
+      'a finger on the jump button makes the player jump',
+      !(jumped instanceof Error),
+      jumped instanceof Error ? jumped.message : `y ${y0.toFixed(1)} -> ${(jumped[1] ?? 0).toFixed(1)} while the finger was down`,
+    );
+  } else {
+    report.check(A, 'the stick and the jump button can be worked with fingers', false, 'the controls were not found, so no finger was put on them');
+  }
+  await ed.page.screenshot({ path: shotPath('play-phone-touched.png') });
   const consoleBefore = await ed.page.$eval('.tabs .console-toggle', (b) => b.getAttribute('aria-pressed'));
   await ed.press('.tabs button', 'Console');
   try {
@@ -2629,6 +2727,8 @@ try {
     },
     assets: () => assets(browser, base, report, clean),
     zip: () => zip(browser, base, report, clean),
+    pwa: () => pwa(browser, base, report, clean),
+    sweep: () => sweep(browser, base, report, clean),
     phone: () => phone(browser, base),
     play: () => play(browser, base, site.runtimeOrigin),
     script: async () => {

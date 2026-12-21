@@ -8,6 +8,8 @@ import { formatBytes, formatWhen, KIND_LABEL } from './format.ts';
 import { IconDownload, IconPlus, IconTrash, IconUpload } from './icons.tsx';
 import type { LibraryEntry } from './storage/backend.ts';
 import { messageOf, toast } from './toasts.ts';
+import type { InstallOffer, UpdateWatch } from './update.ts';
+import { InstallButton, UpdateBar } from './update-bar.tsx';
 import { useStore } from './use-store.ts';
 
 export interface LibraryScreenProps {
@@ -17,9 +19,12 @@ export interface LibraryScreenProps {
   storageKind: string;
   /** Called once a project has been created or opened, with its library id. */
   onOpened(id: string): void;
+  /** Whether a newer editor has taken over (the bar that says so), and the browser's offer to install the editor as an app (the button). */
+  updates?: UpdateWatch | undefined;
+  install?: InstallOffer | undefined;
 }
 
-export function LibraryScreen({ app, storageNote, storageKind, onOpened }: LibraryScreenProps) {
+export function LibraryScreen({ app, storageNote, storageKind, onOpened, updates, install }: LibraryScreenProps) {
   const state = useStore(app.state);
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<LibraryEntry | undefined>(undefined);
@@ -54,6 +59,7 @@ export function LibraryScreen({ app, storageNote, storageKind, onOpened }: Libra
             if (file) void importFile(file);
           }}
         />
+        <InstallButton offer={install} />
         <button
           type="button"
           class="import"
@@ -68,6 +74,7 @@ export function LibraryScreen({ app, storageNote, storageKind, onOpened }: Libra
         </button>
       </header>
       <main class="content">
+        <UpdateBar watch={updates} />
         {state.busy ? <output class="bar info">{state.busy}</output> : null}
         {state.error ? (
           <p class="bar error" role="alert">

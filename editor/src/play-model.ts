@@ -81,6 +81,16 @@ export function runtimeOriginFrom(config: unknown, pageHost: string): string {
   return url.origin;
 }
 
+/**
+ * The address the game's frame loads. A game page decides by itself whether to show its on-screen controls (a stick and
+ * buttons) from its own `(pointer: coarse)`; a frame on another site does not always see the device's touch screen the way the
+ * editor's page does (a browser's touch emulation reaches only the top page), so when the editor's own page is on a touch screen
+ * it says so with `touch=1`, which the game page already understands (the sample games' page uses the same switch).
+ */
+export function gameFrameUrl(origin: string, touchScreen: boolean): string {
+  return `${origin}/run.html?backend=auto${touchScreen ? '&touch=1' : ''}`;
+}
+
 // -- Console ---------------------------------------------------------------------------------------------------
 
 /** Where in a script something happened; the script editor opens here. */

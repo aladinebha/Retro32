@@ -209,6 +209,21 @@ test('a sample project is copied into the library and opens without problems; th
   assert.equal(bundle.files.get('project.json')?.includes('"Extra"'), false);
 });
 
+test('a copied sample and an imported ZIP file are listed as stored, with their size and date, before anything is saved', async () => {
+  const { app, library } = appOver();
+  await app.refresh();
+  const before = Date.now();
+  await app.createFromExample(example('coin-run'));
+  const copy = (await library.list())[0];
+  assert.ok(copy && copy.bytes > 1000, `the copy's size is ${copy?.bytes}`);
+  assert.ok(copy.updatedAt >= before);
+  const out = await app.exportZip(copy.id);
+  await app.close();
+  const imported = await app.importZip(zipFile(out?.bytes ?? new Uint8Array(0), 'again.zip'));
+  const listed = (await library.list()).find((e) => e.id === imported?.id);
+  assert.ok(listed && listed.bytes === copy.bytes, `the import's size is ${listed?.bytes}, the copy's ${copy.bytes}`);
+});
+
 test('opening a project that is not in the library, or has no files, says so and opens nothing', async () => {
   const { app, library } = appOver();
   assert.equal(await app.open('p-0000000000'), false);

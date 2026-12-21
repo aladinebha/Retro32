@@ -20,6 +20,14 @@ export function dismiss(id: number): void {
   toasts.set(toasts.get().filter((x) => x.id !== id));
 }
 
+/**
+ * Takes away the messages that have a button (an Undo). Such a button belongs to the project that was open when the message was shown;
+ * after that project is closed it would act on something that is gone.
+ */
+export function dismissActionToasts(): void {
+  for (const t of toasts.get()) if (t.action) dismiss(t.id);
+}
+
 export function toast(kind: Toast['kind'], text: string, options: { ms?: number; action?: Toast['action'] } = {}): void {
   const id = next++;
   const ms = options.ms ?? (kind === 'error' || options.action ? 9000 : 3500);

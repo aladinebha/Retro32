@@ -326,7 +326,8 @@ textarea {
 /* On a phone the heading and the label of Import make way, so that New project and Import still fit beside the logo. */
 @media (max-width: 520px) {
   .library .topbar h1,
-  .library .topbar .import .label {
+  .library .topbar .import .label,
+  .library .topbar .install .label {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -392,8 +393,9 @@ textarea {
   z-index: 80;
   pointer-events: none;
 }
+/* A message does not take taps meant for what lies under it (a dialog's buttons, the bottom of a sheet); only its own buttons do. */
 .toast {
-  pointer-events: auto;
+  pointer-events: none;
   margin: 0;
   padding: 10px 6px 10px 14px;
   border-radius: var(--radius);
@@ -407,6 +409,9 @@ textarea {
 }
 .toast.error {
   border-left-color: var(--danger);
+}
+.toast button {
+  pointer-events: auto;
 }
 .toast span {
   flex: 1;

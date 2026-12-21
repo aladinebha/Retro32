@@ -118,7 +118,7 @@ export class EditorApp {
       await this.closeCurrent();
       const entry = await this.deps.library.allocate(bundle.name, bundle.kind, this.deps.now());
       try {
-        await this.deps.library.backend(entry.id).commit(bundle.files, []);
+        await this.deps.library.install(entry, bundle.files, this.deps.now());
         await this.openEntry(entry);
       } catch (e) {
         await this.deps.library.remove(entry.id).catch(() => undefined);
@@ -142,7 +142,7 @@ export class EditorApp {
       await this.closeCurrent();
       const entry = await this.deps.library.allocate(bundle.name, bundle.kind, this.deps.now());
       try {
-        await this.deps.library.backend(entry.id).commit(bundle.files, []);
+        await this.deps.library.install(entry, bundle.files, this.deps.now());
         await this.openEntry(entry);
         // A project from outside is held to more than one from this library: opening one with problems is for repairing what was made
         // here, and a file the person did not make is not brought in to be repaired.

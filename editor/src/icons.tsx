@@ -44,3 +44,4 @@ export const IconRestart = make(<path d="M4 12a8 8 0 1 1 2.34 5.66M4 20v-5h5" />
 export const IconConsole = make(<path d="M4 5h16v14H4zM8 10l3 2-3 2M13 14h4" />);
 export const IconDownload = make(<path d="M12 4v11M7 11l5 5 5-5M5 20h14" />);
 export const IconUpload = make(<path d="M12 16V5M7 9l5-5 5 5M5 20h14" />);
+export const IconInstall = make(<path d="M5 3h14v18H5zM12 7v7M9 11l3 3 3-3M10 18h4" />);

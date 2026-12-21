@@ -11,6 +11,25 @@ import { EditorHost } from './host.ts';
 import { schemaCheck } from './schema-check.ts';
 import { Library, openStorage } from './storage/library.ts';
 import './styles.css';
+import { type InstallEvent, InstallOffer, UpdateWatch } from './update.ts';
+
+// The browser's offer to install the editor as an app arrives early, before the page has drawn; it is kept for the library's button.
+const installOffer = new InstallOffer();
+addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault();
+  installOffer.offer(event as InstallEvent);
+});
+addEventListener('appinstalled', () => installOffer.installed());
+
+// A page that stays open for days would never look for a newer editor, so it looks when it comes back on screen or the network returns.
+const updates = 'serviceWorker' in navigator ? new UpdateWatch(navigator.serviceWorker) : undefined;
+if (updates) {
+  const look = (): void => void updates.check();
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') look();
+  });
+  addEventListener('online', look);
+}
 
 async function start(): Promise<void> {
   const root = document.getElementById('app');
@@ -34,7 +53,7 @@ async function start(): Promise<void> {
   });
   await app.refresh();
   root.replaceChildren();
-  render(<App app={app} storageKind={storage.kind} storageNote={note} />, root);
+  render(<App app={app} storageKind={storage.kind} storageNote={note} updates={updates} install={installOffer} />, root);
 }
 
 start().catch((e) => {

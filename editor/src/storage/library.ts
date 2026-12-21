@@ -60,6 +60,19 @@ export class Library {
     return entry;
   }
 
+  /**
+   * Writes the files of a project that did not come from a save (a copied sample, an imported ZIP file) and records their size and date,
+   * so that the library lists a stored project as stored and not as "not saved yet".
+   */
+  async install(entry: LibraryEntry, files: ReadonlyMap<string, string>, now: number): Promise<void> {
+    await this.storage.backend(entry.id).commit(files, []);
+    let bytes = 0;
+    for (const text of files.values()) bytes += new TextEncoder().encode(text).length;
+    entry.bytes = bytes;
+    entry.updatedAt = now;
+    await this.storage.put({ ...entry });
+  }
+
   backend(id: string): FileBackend {
     return this.storage.backend(id);
   }

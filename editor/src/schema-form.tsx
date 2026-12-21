@@ -267,7 +267,15 @@ function Editor(p: EditorProps): ComponentChildren {
   }
   if (t === 'string') {
     if (schema.pattern && COLOR.source === schema.pattern)
-      return <ColorInput id={id} value={typeof value === 'string' ? value : undefined} fallback={typeof dflt === 'string' ? dflt : '#ffffff'} onCommit={set} />;
+      return (
+        <ColorInput
+          id={id}
+          value={typeof value === 'string' ? value : undefined}
+          fallback={typeof dflt === 'string' ? dflt : '#ffffff'}
+          label={humanize(scope.split('.').pop() ?? '')}
+          onCommit={set}
+        />
+      );
     return <TextInput id={id} value={typeof value === 'string' ? value : undefined} pattern={schema.pattern} max={schema.maxLength} onCommit={set} />;
   }
   if (
@@ -294,7 +302,7 @@ function Editor(p: EditorProps): ComponentChildren {
     return <Fields schema={schema} value={isObject(value) ? value : undefined} scope={scope} ctx={ctx} commit={set} />;
   }
   if (t === 'array' && typeOf(schema.items ?? {}) === 'string')
-    return <TagsInput id={id} value={Array.isArray(value) ? (value as string[]) : []} onCommit={set} />;
+    return <TagsInput id={id} value={Array.isArray(value) ? (value as string[]) : []} label={humanize(scope.split('.').pop() ?? '')} onCommit={set} />;
   return <JsonInput id={id} value={value} onCommit={set} />;
 }
 
@@ -530,7 +538,17 @@ function EntitySelect(p: { id: string; value: number | undefined; needs: 'Transf
   );
 }
 
-function TextInput(p: { id: string; value: string | undefined; pattern: string | undefined; max: number | undefined; onCommit(next: Json): void }) {
+function TextInput(p: {
+  id: string;
+  value: string | undefined;
+  pattern: string | undefined;
+  max: number | undefined;
+  onCommit(next: Json): void;
+  /** What a screen reader says for the box when no visible label belongs to it. */
+  label?: string;
+  /** What is allowed, in words, for the message about a refused value. */
+  rule?: string;
+}) {
   const ref = useRef<HTMLInputElement>(null);
   const text = p.value ?? '';
   useEffect(() => {
@@ -543,6 +561,7 @@ function TextInput(p: { id: string; value: string | undefined; pattern: string |
       type="text"
       defaultValue={text}
       maxLength={p.max}
+      aria-label={p.label}
       autoComplete="off"
       spellcheck={false}
       onKeyDown={(e) => commitKeys(e, () => setText(ref.current, text))}
@@ -550,7 +569,7 @@ function TextInput(p: { id: string; value: string | undefined; pattern: string |
         const v = e.currentTarget.value;
         if (v === '') return p.onCommit(null);
         if (p.pattern && !new RegExp(p.pattern).test(v)) {
-          toast('error', `"${v}" is not allowed here (lower-case letters, digits, "-" and "_").`);
+          toast('error', `"${v}" is not allowed here (${p.rule ?? 'lower-case letters, digits, "-" and "_"'}).`);
           e.currentTarget.value = text;
           return;
         }
@@ -560,7 +579,7 @@ function TextInput(p: { id: string; value: string | undefined; pattern: string |
   );
 }
 
-function ColorInput(p: { id: string; value: string | undefined; fallback: string; onCommit(next: Json): void }) {
+function ColorInput(p: { id: string; value: string | undefined; fallback: string; label: string; onCommit(next: Json): void }) {
   const shown = p.value ?? p.fallback;
   const rgb = `#${shown.slice(1, 7)}`.toLowerCase();
   return (
@@ -569,15 +588,23 @@ function ColorInput(p: { id: string; value: string | undefined; fallback: string
         id={p.id}
         type="color"
         value={rgb}
-        aria-label="Colour"
+        aria-label={`${p.label}: pick a colour`}
         onChange={(e) => p.onCommit(`${e.currentTarget.value}${shown.length === 9 ? shown.slice(7) : ''}`)}
       />
-      <TextInput id={`${p.id}-hex`} value={p.value} pattern={COLOR.source} max={9} onCommit={(v) => p.onCommit(typeof v === 'string' ? v.toLowerCase() : v)} />
+      <TextInput
+        id={`${p.id}-hex`}
+        value={p.value}
+        pattern={COLOR.source}
+        max={9}
+        label={`${p.label}: colour code`}
+        rule="a colour looks like #rrggbb or #rrggbbaa"
+        onCommit={(v) => p.onCommit(typeof v === 'string' ? v.toLowerCase() : v)}
+      />
     </span>
   );
 }
 
-function TagsInput(p: { id: string; value: string[]; onCommit(next: Json): void }) {
+function TagsInput(p: { id: string; value: string[]; label: string; onCommit(next: Json): void }) {
   const [draft, setDraft] = useState('');
   const add = (): void => {
     const tag = draft.trim();
@@ -605,6 +632,7 @@ function TagsInput(p: { id: string; value: string[]; onCommit(next: Json): void 
           type="text"
           value={draft}
           placeholder="new tag"
+          aria-label={`${p.label}: new tag`}
           autoComplete="off"
           onInput={(e) => setDraft(e.currentTarget.value)}
           onKeyDown={(e) => {

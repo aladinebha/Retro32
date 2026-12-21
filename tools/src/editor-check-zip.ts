@@ -590,7 +590,10 @@ async function onPhone(browser: Browser, base: string, report: Report, clean: (e
   );
   const before2 = snapshot(dir);
   await download?.tap();
-  const soon = sleep(1200).then(() => toastsOf(page2));
+  // Read only to explain a failure; the page may be gone by then, and that must not become an unhandled rejection that ends the whole run.
+  const soon = sleep(1200)
+    .then(() => toastsOf(page2))
+    .catch(() => [] as string[]);
   const third = await newDownload(dir, before2).catch(async (e: unknown) => {
     throw new Error(
       `${e instanceof Error ? e.message : e}; the browser was asked to save: ${asked.join(', ') || 'nothing'}; messages soon after the tap: ${(await soon).join(' | ') || 'none'}`,

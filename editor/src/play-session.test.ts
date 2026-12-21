@@ -12,6 +12,7 @@ import {
   consoleText,
   editGameId,
   emptyConsole,
+  gameFrameUrl,
   HEARTBEAT_MS,
   Inbox,
   LOAD_MS,
@@ -324,6 +325,11 @@ test('the runtime origin comes from the site\u2019s config and must be another h
   ] as const) {
     assert.throws(() => runtimeOriginFrom(config, host), problem, JSON.stringify(config));
   }
+});
+
+test('the game frame loads the game page, and says so when the editor itself is on a touch screen', () => {
+  assert.equal(gameFrameUrl('http://localhost:8081', false), 'http://localhost:8081/run.html?backend=auto');
+  assert.equal(gameFrameUrl('http://localhost:8081', true), 'http://localhost:8081/run.html?backend=auto&touch=1');
 });
 
 // -- The gate for messages from the frame ------------------------------------------------------------------------------

@@ -19,8 +19,10 @@ import { PlaySession, type PlayState } from './play-session.ts';
 import { loadSchemas, type SchemaSet } from './schemas.ts';
 import { type BufferState, ScriptBuffer } from './script-buffer.ts';
 import { CodeScreen, ScriptList } from './scripts.tsx';
-import { messageOf, toast } from './toasts.ts';
+import { dismissActionToasts, messageOf, toast } from './toasts.ts';
 import { EditorUi } from './ui-state.ts';
+import type { UpdateWatch } from './update.ts';
+import { UpdateBar } from './update-bar.tsx';
 import { useMedia, useSelected, useStore } from './use-store.ts';
 import { Viewport } from './viewport.tsx';
 import { Viewport3D } from './viewport3d.tsx';
@@ -30,6 +32,8 @@ export interface EditorScreenProps {
   session: Session;
   /** Called when the person leaves the project (after it has been saved). */
   onLeave(): void;
+  /** Whether a newer editor has taken over; the bar that says so reloads only after saving this project. */
+  updates?: UpdateWatch | undefined;
 }
 
 type Panel = 'scene' | 'inspector' | 'console';
@@ -38,7 +42,7 @@ const phaseOf = (s: PlayState): PlayState['phase'] => s.phase;
 const isOpen = (s: BufferState): boolean => s.path !== undefined;
 const atOf = (s: BufferState): BufferState['at'] => s.at;
 
-export function EditorScreen({ app, session, onLeave }: EditorScreenProps) {
+export function EditorScreen({ app, session, onLeave, updates }: EditorScreenProps) {
   const { host } = session;
   const wide = useMedia('(min-width: 900px)');
   const [sheet, setSheet] = useState<Panel | undefined>(undefined);
@@ -46,6 +50,8 @@ export function EditorScreen({ app, session, onLeave }: EditorScreenProps) {
   const scripts = useMemo(() => new ScriptBuffer(host), [host]);
   const edits = useMemo(() => new Edits(host, ui, scripts), [host, ui, scripts]);
   useEffect(() => () => ui.dispose(), [ui]);
+  // A message with an Undo button is about this project; it must not outlive it.
+  useEffect(() => dismissActionToasts, []);
   useEffect(() => () => scripts.dispose(), [scripts]);
   useEffect(() => {
     if (wide) setSheet(undefined);
@@ -107,6 +113,7 @@ export function EditorScreen({ app, session, onLeave }: EditorScreenProps) {
         ) : null}
       </TopBar>
       <Approvals host={host} />
+      <UpdateBar watch={updates} beforeReload={() => edits.save()} />
       {session.issues.length > 0 ? (
         <output class="bar warn">
           This project opened with {session.issues.length} problem{session.issues.length === 1 ? '' : 's'}; the first change has to fix{' '}
