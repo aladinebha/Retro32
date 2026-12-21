@@ -117,16 +117,23 @@ export function mergePatch(tx: Transaction, pointer: string, current: RJson | un
 
 /** Entities that have `id` as an ancestor (children, grandchildren, …), not including `id`. */
 export function descendants(scene: RObject, id: number): number[] {
-  const entities = list(scene.entities).filter(isRObject);
+  // One pass to find every entity's children, then a walk that touches each entity once: a scene may be one chain of 10,000 entities.
+  const children = new Map<number, number[]>();
+  for (const e of list(scene.entities).filter(isRObject)) {
+    if (typeof e.id !== 'number' || typeof e.parent !== 'number') continue;
+    const siblings = children.get(e.parent);
+    if (siblings) siblings.push(e.id);
+    else children.set(e.parent, [e.id]);
+  }
   const out: number[] = [];
+  const seen = new Set<number>([id]);
   const queue = [id];
-  while (queue.length > 0) {
-    const cur = queue.shift() as number;
-    for (const e of entities) {
-      if (e.parent === cur && typeof e.id === 'number' && !out.includes(e.id)) {
-        out.push(e.id);
-        queue.push(e.id);
-      }
+  for (let at = 0; at < queue.length; at++) {
+    for (const kid of children.get(queue[at] as number) ?? []) {
+      if (seen.has(kid)) continue;
+      seen.add(kid);
+      out.push(kid);
+      queue.push(kid);
     }
   }
   return out;

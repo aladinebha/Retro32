@@ -33,6 +33,8 @@
  *             screen, reachable, named)
  *   scenario  the scripted person: makes a 2D game and a 3D game from the templates (an asset, a script, play, save, reopen, ZIP out and
  *             back in), and the 2D path again on a phone-sized screen with taps and a finger
+ *   crash     the page when drawing fails: a copy of the build that throws in the entity tree, and what the person sees (words and a way back,
+ *             not an empty page)
  *   phone     controls are at least 44 CSS pixels at phone sizes, and the editor fits the screen
  *   play      the Play button: the project is compiled in the page and played in a frame on the other origin; keyboard,
  *             pause, step and speed; a change made while it runs is played after Restart; a game edited in the editor
@@ -57,6 +59,7 @@ import { scriptTemplate } from '../../editor/src/script-model.ts';
 import { fitCrisp, gridStepFor, toScreen, toWorld } from '../../editor/src/view2d.ts';
 import { viewport3d, viewport3dTouch } from './editor-check-3d.ts';
 import { assets } from './editor-check-assets.ts';
+import { crash } from './editor-check-crash.ts';
 import { pwa } from './editor-check-pwa.ts';
 import { scenario } from './editor-check-scenario.ts';
 import { sweep } from './editor-check-sweep.ts';
@@ -2749,6 +2752,7 @@ try {
     pwa: () => pwa(browser, base, report, clean),
     sweep: () => sweep(browser, base, report, clean),
     scenario: () => scenario(browser, base, report, clean),
+    crash: () => crash(browser, report, clean),
     phone: () => phone(browser, base),
     play: () => play(browser, base, site.runtimeOrigin),
     script: async () => {

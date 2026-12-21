@@ -138,3 +138,31 @@ test('a file too big to read is said so before it is read', () => {
   assert.equal(tooBigToRead('a.zip', 100), undefined);
   assert.match(tooBigToRead('huge.zip', 40 * 1024 * 1024) ?? '', /huge\.zip is 40\.0 MiB, and the editor opens ZIP files up to 32\.0 MiB/);
 });
+
+/** Text that is not one repeated letter, which the ZIP reader would refuse for how well it packs. */
+function noise(chars: number, seed = 1): string {
+  let x = seed * 2_654_435_761;
+  let out = '';
+  for (let i = 0; i < chars; i++) {
+    x = (Math.imul(x, 1_103_515_245) + 12_345) >>> 0;
+    out += String.fromCharCode(97 + ((x >>> 16) % 26));
+  }
+  return out;
+}
+
+test('a ZIP file that holds more than a project may is refused with the number that is too big, before anything is written', async () => {
+  const many: Record<string, string> = { 'project.json': PROJECT };
+  for (let i = 0; i < 601; i++) many[`scripts/s${i}.ts`] = 'x';
+  await assert.rejects(unzipProject(await zipOf(many), 'f'), /holds 601 files besides project\.json, and a project holds at most 600/);
+  const long = noise(1_048_577);
+  await assert.rejects(
+    unzipProject(await zipOf({ 'project.json': PROJECT, 'scripts/long.ts': long }), 'f'),
+    /scripts\/long\.ts in this ZIP file is 1048577 characters long.*at most 1048576 characters each/,
+  );
+  // Nine files of 1,000,000 characters: each is allowed, and together they are more than a project may hold (8,388,608).
+  const wide: Record<string, string> = { 'project.json': PROJECT };
+  for (let i = 0; i < 9; i++) wide[`scripts/w${i}.ts`] = noise(1_000_000, i + 1);
+  await assert.rejects(unzipProject(await zipOf(wide), 'f'), /hold 9000\d+ characters in all.*at most 8388608 together/);
+  const big = JSON.stringify({ id: 'x', name: 'Big', kind: '2d', note: noise(4 * 1024 * 1024 + 1) });
+  await assert.rejects(unzipProject(await zipOf({ 'project.json': big }), 'f'), /project\.json in this ZIP file is 4\.0 MiB.*at most 4\.0 MiB/);
+});

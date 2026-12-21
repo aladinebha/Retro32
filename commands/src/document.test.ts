@@ -446,3 +446,24 @@ test('values put into the project are copies: the caller keeps no way to change 
   assert.equal(e?.name, 'Z');
   assert.deepEqual(e?.tags, ['a']);
 });
+
+test('a project file the engine would refuse for its size is refused when the change that made it is committed (the file is the formatted text, in bytes)', () => {
+  const doc = make();
+  // 2 million three-byte characters: 2 M characters, which is under the character limit, and 6 MB of file, which is over the engine's 4 MiB.
+  assert.ok(2_000_000 < DOCUMENT_LIMITS.projectChars);
+  const refused = (() => {
+    try {
+      edit(doc, (tx) => tx.set('/note', '\u20ac'.repeat(2_000_000)));
+      return undefined;
+    } catch (e) {
+      return e instanceof CommandError ? e : undefined;
+    }
+  })();
+  assert.equal(refused?.code, 'VALIDATION_FAILED');
+  assert.match(refused?.message ?? '', /project file would be \d+ bytes long; the engine loads at most 4194304/);
+  assert.equal(doc.project.note, undefined, 'nothing was changed');
+  // Plain characters up to the limit are fine: 3 million bytes of text is a big project and a loadable one.
+  edit(doc, (tx) => tx.set('/note', 'x'.repeat(3_000_000)));
+  const note: unknown = doc.project.note;
+  assert.equal(typeof note === 'string' ? note.length : -1, 3_000_000);
+});

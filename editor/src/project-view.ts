@@ -35,36 +35,60 @@ export const entityOf = (scene: SceneView | undefined, id: number | undefined): 
 export const hasTransform2D = (e: EntityView): boolean => e.components.Transform2D !== undefined;
 export const hasTransform3D = (e: EntityView): boolean => e.components.Transform3D !== undefined;
 
-/** Parents before their children, each child right after its parent, in the order the project lists them. An entity whose parent is missing is shown as a root. */
+/**
+ * Parents before their children, each child right after its parent, in the order the project lists them. An entity whose parent is missing is shown
+ * as a root. It works with a stack of its own and never calls itself: a scene may be one chain of as many entities as a scene holds (10,000), and a
+ * call for each level would run out of stack long before that.
+ */
 export function orderForTree<E extends { id: number; parent?: number }>(
   entities: readonly E[],
   collapsed: ReadonlySet<number> = new Set(),
 ): { entity: E; depth: number; hasChildren: boolean }[] {
+  const ids = new Set<number>();
+  for (const e of entities) ids.add(e.id);
   const byParent = new Map<number | undefined, E[]>();
-  const ids = new Set(entities.map((e) => e.id));
   for (const e of entities) {
     const key = e.parent !== undefined && ids.has(e.parent) ? e.parent : undefined;
-    byParent.set(key, [...(byParent.get(key) ?? []), e]);
+    const siblings = byParent.get(key);
+    if (siblings) siblings.push(e);
+    else byParent.set(key, [e]);
   }
   const out: { entity: E; depth: number; hasChildren: boolean }[] = [];
   const seen = new Set<number>();
-  const visit = (parent: number | undefined, depth: number): void => {
-    for (const e of byParent.get(parent) ?? []) {
-      if (seen.has(e.id)) continue;
-      seen.add(e.id);
-      const kids = byParent.get(e.id) ?? [];
-      out.push({ entity: e, depth, hasChildren: kids.length > 0 });
-      if (!collapsed.has(e.id)) visit(e.id, depth + 1);
+  const stack: { list: readonly E[]; next: number; depth: number }[] = [{ list: byParent.get(undefined) ?? [], next: 0, depth: 0 }];
+  for (let top = stack.at(-1); top; top = stack.at(-1)) {
+    const e = top.list[top.next++];
+    if (e === undefined) {
+      stack.pop();
+      continue;
     }
-  };
-  visit(undefined, 0);
+    if (seen.has(e.id)) continue;
+    seen.add(e.id);
+    const kids = byParent.get(e.id) ?? [];
+    out.push({ entity: e, depth: top.depth, hasChildren: kids.length > 0 });
+    if (kids.length > 0 && !collapsed.has(e.id)) stack.push({ list: kids, next: 0, depth: top.depth + 1 });
+  }
   return out;
 }
 
 /** `id` and everything below it. */
 export function subtreeIds(scene: SceneView, id: number): number[] {
+  const children = new Map<number, number[]>();
+  for (const e of scene.entities) {
+    if (e.parent === undefined) continue;
+    const siblings = children.get(e.parent);
+    if (siblings) siblings.push(e.id);
+    else children.set(e.parent, [e.id]);
+  }
   const out = [id];
-  for (let i = 0; i < out.length; i++) for (const e of scene.entities) if (e.parent === out[i] && !out.includes(e.id)) out.push(e.id);
+  const seen = new Set<number>(out);
+  for (let i = 0; i < out.length; i++) {
+    for (const kid of children.get(out[i] as number) ?? []) {
+      if (seen.has(kid)) continue;
+      seen.add(kid);
+      out.push(kid);
+    }
+  }
   return out;
 }
 

@@ -7,6 +7,7 @@ import { render } from 'preact';
 import { App } from './app.tsx';
 import { EditorApp } from './app-state.ts';
 import { scriptCompiler } from './compile-client.ts';
+import { ErrorBoundary } from './error-boundary.tsx';
 import { EditorHost } from './host.ts';
 import { schemaCheck } from './schema-check.ts';
 import { Library, openStorage } from './storage/library.ts';
@@ -53,7 +54,12 @@ async function start(): Promise<void> {
   });
   await app.refresh();
   root.replaceChildren();
-  render(<App app={app} storageKind={storage.kind} storageNote={note} updates={updates} install={installOffer} />, root);
+  render(
+    <ErrorBoundary>
+      <App app={app} storageKind={storage.kind} storageNote={note} updates={updates} install={installOffer} />
+    </ErrorBoundary>,
+    root,
+  );
 }
 
 start().catch((e) => {

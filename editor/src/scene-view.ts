@@ -22,6 +22,8 @@ export class ScenePicture {
   private base: Uint8Array | undefined;
   private assetsKey: string | undefined;
   private assetError: string | undefined;
+  /** Why the engine did not take the project the last time (its own words), so that the viewport can say it instead of "no picture yet". */
+  private loadError: string | undefined;
 
   private constructor(renderer: Renderer, core: GameCore) {
     this.renderer = renderer;
@@ -62,15 +64,18 @@ export class ScenePicture {
     try {
       this.core.load(JSON.stringify(project));
       this.base = this.core.packet(1).slice();
+      this.loadError = undefined;
     } catch (e) {
       this.base = undefined;
-      return { ok: false, error: message(e) };
+      this.loadError = message(e);
+      return { ok: false, error: this.loadError };
     }
     const frame = gameFrameOf(this.base);
     const game3d = game3DOf(this.base);
     if (need === '2d' ? !frame : !game3d) {
       this.base = undefined;
-      return { ok: false, error: need === '2d' ? 'the engine made no 2D picture for this scene' : 'the engine made no 3D picture for this scene' };
+      this.loadError = need === '2d' ? 'the engine made no 2D picture for this scene' : 'the engine made no 3D picture for this scene';
+      return { ok: false, error: this.loadError };
     }
     return { ok: true, frame, game3d };
   }
@@ -78,7 +83,7 @@ export class ScenePicture {
   /** Draws the loaded scene through the viewport's camera. The drawing is issued before this returns a promise; the promise says how it went. */
   async draw(view: View2DParams): Promise<Drawn> {
     const base = this.base;
-    if (!base) return { ok: false, error: 'there is no picture to draw yet' };
+    if (!base) return { ok: false, error: this.loadError ?? 'there is no picture to draw yet' };
     try {
       const made = packetFor2D(base, view);
       const result = await this.renderer.render(made.packet);
@@ -92,7 +97,7 @@ export class ScenePicture {
   /** Draws the loaded scene's 3D pass through the viewport's camera (see `packetFor3D`). */
   async draw3D(view: View3DParams): Promise<Drawn3D> {
     const base = this.base;
-    if (!base) return { ok: false, error: 'there is no picture to draw yet' };
+    if (!base) return { ok: false, error: this.loadError ?? 'there is no picture to draw yet' };
     try {
       const made = packetFor3D(base, view);
       const result = await this.renderer.render(made.packet);

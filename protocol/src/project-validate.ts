@@ -232,6 +232,39 @@ export function validateProjectTextWith(schema: SchemaCheck, text: string): stri
   return validateProjectWith(schema, data);
 }
 
+/**
+ * The ids of the entities whose chain of parents never ends at an entity without a parent: the ones in a cycle and the ones that hang from one.
+ * One pass over the entities, however long the chains are (a walk that starts again at every entity costs the square of the length of a chain,
+ * and a scene may be a single chain of 10,000 entities).
+ */
+function inParentCycle(byId: ReadonlyMap<number, Entity>): Set<number> {
+  const walked = new Map<number, 'on the walk' | 'ends' | 'cycles'>();
+  const cyclic = new Set<number>();
+  for (const start of byId.values()) {
+    if (walked.has(start.id)) continue;
+    const path: Entity[] = [];
+    let verdict: 'ends' | 'cycles' = 'ends';
+    for (let cur: Entity | undefined = start; cur; cur = cur.parent === undefined ? undefined : byId.get(cur.parent)) {
+      const known = walked.get(cur.id);
+      if (known === 'on the walk') {
+        verdict = 'cycles';
+        break;
+      }
+      if (known !== undefined) {
+        verdict = known;
+        break;
+      }
+      walked.set(cur.id, 'on the walk');
+      path.push(cur);
+    }
+    for (const e of path) {
+      walked.set(e.id, verdict);
+      if (verdict === 'cycles') cyclic.add(e.id);
+    }
+  }
+  return cyclic;
+}
+
 export function validateProjectWith(schema: SchemaCheck, data: unknown): string[] {
   const schemaErrors = schema(data);
   if (schemaErrors) return schemaErrors;
@@ -264,6 +297,7 @@ export function validateProjectWith(schema: SchemaCheck, data: unknown): string[
       if (byId.has(e.id)) errors.push(`scene "${scene.id}": entity id ${e.id} is duplicated`);
       byId.set(e.id, e);
     }
+    const cyclic = inParentCycle(byId);
     scene.entities.forEach((e, ei) => {
       checkComponents(`scene "${scene.id}"`, e, `/scenes/${si}/entities/${ei}/components`, assets, byId, errors);
       if (e.parent === undefined) return;
@@ -276,16 +310,7 @@ export function validateProjectWith(schema: SchemaCheck, data: unknown): string[
       const pc = parent.components;
       if ((c.Transform2D !== undefined && pc.Transform2D === undefined) || (c.Transform3D !== undefined && pc.Transform3D === undefined))
         errors.push(`scene "${scene.id}": entity ${e.id} and its parent ${e.parent} must use the same transform kind`);
-      const seen = new Set<number>([e.id]);
-      let cur: Entity | undefined = parent;
-      while (cur) {
-        if (seen.has(cur.id)) {
-          errors.push(`scene "${scene.id}": entity ${e.id} is part of a parent cycle`);
-          break;
-        }
-        seen.add(cur.id);
-        cur = cur.parent === undefined ? undefined : byId.get(cur.parent);
-      }
+      if (cyclic.has(e.id)) errors.push(`scene "${scene.id}": entity ${e.id} is part of a parent cycle`);
     });
   });
   if (!sceneIds.has(p.entryScene)) errors.push(`entryScene "${p.entryScene}" does not exist`);

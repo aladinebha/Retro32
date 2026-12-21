@@ -6,7 +6,7 @@
  * is decided where every project is, when it is opened (the schema and the rules of the command layer), and an import that fails there
  * leaves nothing in the library.
  */
-import { fileKind } from '@retro32/commands';
+import { DOCUMENT_LIMITS, fileKind } from '@retro32/commands';
 import type { Kind } from './examples.ts';
 import { formatBytes } from './format.ts';
 import { slugFor } from './script-model.ts';
@@ -75,6 +75,7 @@ export async function unzipProject(archive: Uint8Array, fallbackName: string, li
 
   const files = new Map<string, string>();
   for (const e of usable) files.set(e.path, decodeUtf8(e.bytes, e.path));
+  tooMuchForAProject(files, usable);
   let parsed: unknown;
   try {
     parsed = JSON.parse(files.get(PROJECT_FILE) as string);
@@ -87,6 +88,37 @@ export async function unzipProject(archive: Uint8Array, fallbackName: string, li
   if (kind !== '2d' && kind !== '3d' && kind !== 'hybrid')
     throw new Error('The project.json in this ZIP file does not say whether the game is 2D, 3D or both ("kind"), so the project cannot be read.');
   return { name: typeof name === 'string' && name.trim() !== '' ? name.trim().slice(0, 128) : fallbackName, kind, files, notes };
+}
+
+/**
+ * What a project may hold, held against what the ZIP file holds before anything is written: a ZIP file is allowed more files and more bytes than a
+ * project is (the limits of the project are those of the command layer), and a project that is too big is better refused with the number that is
+ * too big than found out when it is stored and read back.
+ */
+function tooMuchForAProject(files: ReadonlyMap<string, string>, entries: readonly { path: string; bytes: Uint8Array }[]): void {
+  // The limits of the command layer count the files besides project.json, which has its own limit (what the engine loads).
+  const others = [...files].filter(([path]) => path !== PROJECT_FILE);
+  if (others.length > DOCUMENT_LIMITS.files)
+    throw new Error(
+      `This ZIP file holds ${others.length} files besides project.json, and a project holds at most ${DOCUMENT_LIMITS.files}. Take some out of the ZIP file and try again.`,
+    );
+  let total = 0;
+  for (const [path, text] of others) {
+    total += text.length;
+    if (text.length > DOCUMENT_LIMITS.fileChars)
+      throw new Error(
+        `${path} in this ZIP file is ${text.length} characters long, and a project's files may be at most ${DOCUMENT_LIMITS.fileChars} characters each.`,
+      );
+  }
+  if (total > DOCUMENT_LIMITS.totalFileChars)
+    throw new Error(
+      `The files in this ZIP file hold ${total} characters in all, and a project's files may hold at most ${DOCUMENT_LIMITS.totalFileChars} together.`,
+    );
+  const project = entries.find((e) => e.path === PROJECT_FILE);
+  if (project && project.bytes.length > DOCUMENT_LIMITS.projectBytes)
+    throw new Error(
+      `The project.json in this ZIP file is ${formatBytes(project.bytes.length)}, and the engine loads a project file of at most ${formatBytes(DOCUMENT_LIMITS.projectBytes)}.`,
+    );
 }
 
 /** What a ZIP file may be before it is even read: a sentence when it is too big, `undefined` when it is not. */

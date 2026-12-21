@@ -8,6 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { crc32, deflateRawSync } from 'node:zlib';
 import type { Browser, BrowserContext } from 'puppeteer-core';
 import { type Ed, openEditor, PHONE, type Report, shotPath, sleep } from './editor-kit.ts';
@@ -22,6 +23,8 @@ interface Member {
   deflate?: boolean;
   /** What the headers say the size is, when it is not the real one. */
   declared?: number;
+  /** The CRC-32 the headers give, when it is not the real one. */
+  crc?: number;
   flags?: number;
   /** The "version made by" (host in the high byte) and the external attributes, for links. */
   made?: number;
@@ -29,7 +32,7 @@ interface Member {
 }
 
 /** A ZIP file written byte by byte from the specification, with the fields a hostile archive would change. */
-function rawZip(members: readonly Member[]): Buffer {
+function rawZip(members: readonly Member[], comment: Buffer = Buffer.alloc(0)): Buffer {
   const parts: Buffer[] = [];
   const list: Buffer[] = [];
   let offset = 0;
@@ -37,7 +40,7 @@ function rawZip(members: readonly Member[]): Buffer {
     const name = Buffer.from(m.name, 'utf8');
     const content = Buffer.isBuffer(m.data) ? m.data : Buffer.from(m.data, 'utf8');
     const data = m.deflate ? deflateRawSync(content) : content;
-    const crc = m.declared === undefined ? crc32(content) : 0;
+    const crc = m.crc ?? (m.declared === undefined ? crc32(content) : 0);
     const size = m.declared ?? content.length;
     const method = m.deflate ? 8 : 0;
     const local = Buffer.alloc(30);
@@ -68,11 +71,25 @@ function rawZip(members: readonly Member[]): Buffer {
   const directory = Buffer.concat(list);
   const end = Buffer.alloc(22);
   end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(comment.length, 20);
   end.writeUInt16LE(members.length, 8);
   end.writeUInt16LE(members.length, 10);
   end.writeUInt32LE(directory.length, 12);
   end.writeUInt32LE(offset, 16);
-  return Buffer.concat([...parts, directory, end]);
+  return Buffer.concat([...parts, directory, end, comment]);
+}
+
+const EMPTY_2D = JSON.parse(readFileSync(fileURLToPath(new URL('../../examples/empty-2d/project.json', import.meta.url)), 'utf8')) as {
+  scenes: { entities: unknown[] }[];
+};
+
+/** The text of a valid 2D project whose scene is one chain of `n` entities, the Camera first and then each entity the parent of the next. */
+function chainProject(n: number): string {
+  const project = structuredClone(EMPTY_2D);
+  const entities = project.scenes[0]?.entities as unknown[];
+  for (let i = 0; i < n - 1; i++)
+    entities.push({ id: i + 2, ...(i > 0 ? { parent: i + 1 } : {}), name: `Link ${i + 1}`, components: { Transform2D: { position: [i % 300, 0] } } });
+  return JSON.stringify(project);
 }
 
 // -- tools that are not ours --------------------------------------------------------------------------------------
@@ -191,10 +208,79 @@ async function newProject(ed: Ed, template: string): Promise<string> {
   return idOf(ed);
 }
 
+/**
+ * A project at the most the engine loads, one chain of 10,000 entities, each the parent of the next. The page drew a tree by a call for each
+ * level and ran out of stack at about 6,000, and showed an empty page, again at every reload of the project's address (found by the independent review).
+ */
+async function atTheLimit(browser: Browser, base: string, report: Report, clean: (ed: Ed) => string, given: string): Promise<void> {
+  const B = 'zip files: a project at the limits of the engine';
+  const path = join(given, 'chain.zip');
+  writeFileSync(path, rawZip([{ name: 'project.json', data: chainProject(10_000), deflate: true }]));
+  const context = await browser.createBrowserContext();
+  const ed = await openEditor(context, base);
+  await ed.wait('.library');
+  const rowsOf = (): Promise<{ rows: number; deepest: number }> =>
+    ed.page.evaluate(() => {
+      const rows = [...document.querySelectorAll<HTMLElement>('.tree [role="treeitem"]')];
+      return { rows: rows.length, deepest: Math.max(0, ...rows.map((r) => Number(r.getAttribute('aria-level') ?? 0))) };
+    });
+  /** The rows of the tree, once the page has drawn them all (or when a minute has passed). */
+  const drawn = async (): Promise<{ rows: number; deepest: number }> => {
+    const end = Date.now() + 60_000;
+    let now = await rowsOf();
+    while (now.rows < 10_000 && Date.now() < end) {
+      await sleep(250);
+      now = await rowsOf();
+    }
+    return now;
+  };
+  const t0 = Date.now();
+  await chooseFile(ed, () => ed.press('button', 'Import ZIP'), path);
+  let opened = true;
+  try {
+    await ed.wait('.editor .workspace', 90_000);
+  } catch {
+    opened = false;
+  }
+  const ms = Date.now() - t0;
+  const first = opened ? await drawn() : { rows: 0, deepest: 0 };
+  report.check(
+    B,
+    'a scene that is one chain of 10,000 entities (the most the engine loads) is imported and its tree is drawn: 10,000 rows, no error in the page',
+    opened && first.rows === 10_000 && ed.problems.length === 0,
+    `${ms} ms; ${first.rows} rows, the deepest at level ${first.deepest}; ${ed.problems.length} page problems${ed.problems[0] ? `: ${ed.problems[0].slice(0, 120)}` : ''}`,
+  );
+  const address = ed.page.url();
+  await ed.page.goto('about:blank');
+  await ed.page.goto(address, { waitUntil: 'load' });
+  let again = true;
+  try {
+    await ed.wait('.editor .workspace', 90_000);
+  } catch {
+    again = false;
+  }
+  const second = again ? await drawn() : { rows: 0, deepest: 0 };
+  const blank = again ? '' : (await ed.text()).slice(0, 100);
+  report.check(
+    B,
+    'the address of that project opens it again after the page is left and loaded anew (it used to leave an empty page, at every reload)',
+    again && second.rows === 10_000,
+    again ? `${second.rows} rows` : `no workspace; the page shows ${JSON.stringify(blank)}`,
+  );
+  report.check(
+    B,
+    'that project was imported and opened without anything the console or the policy objects to',
+    ed.problems.length === 0 && (await ed.violations()).length === 0,
+    clean(ed),
+  );
+  await context.close();
+}
+
 export async function zip(browser: Browser, base: string, report: Report, clean: (ed: Ed) => string): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), 'r32-zip-'));
   const given = mkdtempSync(join(tmpdir(), 'r32-zip-given-'));
   await desktop(browser, base, report, clean, dir, given);
+  await atTheLimit(browser, base, report, clean, given);
   await onPhone(browser, base, report, clean, mkdtempSync(join(tmpdir(), 'r32-zip-phone-')));
 }
 
@@ -414,6 +500,33 @@ async function desktop(browser: Browser, base: string, report: Report, clean: (e
       bytes: rawZip([{ name: 'project.json', data: JSON.stringify({ name: 'Broken', kind: '2d' }) }]),
       says: /has \d+ problems?, so it was not imported/,
       what: 'a project.json that is not a valid project',
+    },
+    {
+      file: 'bad-crc.zip',
+      bytes: rawZip([
+        { name: 'project.json', data: project },
+        { name: 'scripts/a.ts', data: 'let a = 1;', crc: 0x12345678 },
+      ]),
+      says: /does not match its checksum/,
+      what: 'a file whose checksum is not the one the list gives',
+    },
+    {
+      file: 'hidden-end.zip',
+      bytes: rawZip([{ name: 'project.json', data: project }], Buffer.concat([rawZip([{ name: 'scripts/evil.ts', data: 'x' }]), Buffer.from('end')])),
+      says: /more than one end/,
+      what: 'a second archive in the comment, whose own end record stops short of the end of the file (other tools list it)',
+    },
+    {
+      file: 'many-files.zip',
+      bytes: rawZip([{ name: 'project.json', data: project }, ...Array.from({ length: 601 }, (_, i) => ({ name: `scripts/s${i}.ts`, data: 'x' }))]),
+      says: /holds 601 files besides project\.json, and a project holds at most 600/,
+      what: '601 script files (a project holds 600)',
+    },
+    {
+      file: 'too-many-entities.zip',
+      bytes: rawZip([{ name: 'project.json', data: chainProject(10_001), deflate: true }]),
+      says: /not imported\. First: \/scenes\/0\/entities must NOT have more than 10000 items/,
+      what: 'a scene of 10,001 entities (the engine loads 10,000)',
     },
     {
       file: 'notes.zip',

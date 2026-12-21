@@ -336,18 +336,36 @@ interface Listed {
   offset: number;
 }
 
+/** Whether the four bytes at `at` that read as an end record hold the fields of one: one disk, the same number of entries on it as in all, a list of files that ends before it. */
+function looksLikeEnd(view: DataView, at: number): boolean {
+  const disk = view.getUint16(at + 4, true);
+  const directoryDisk = view.getUint16(at + 6, true);
+  const onDisk = view.getUint16(at + 8, true);
+  const count = view.getUint16(at + 10, true);
+  const size = view.getUint32(at + 12, true);
+  const start = view.getUint32(at + 16, true);
+  return disk === 0 && directoryDisk === 0 && onDisk === count && start + size <= at;
+}
+
 function findEnd(view: DataView): number {
   const length = view.byteLength;
   if (length < 22) throw new ZipError('not-zip', 'This is not a ZIP file (it is too short to be one).');
   const found: number[] = [];
-  for (let i = length - 22; i >= Math.max(0, length - 22 - 0xffff); i--)
-    if (view.getUint32(i, true) === SIG_END && i + 22 + view.getUint16(i + 20, true) === length) found.push(i);
+  const lookalikes: number[] = [];
+  for (let i = length - 22; i >= Math.max(0, length - 22 - 0xffff); i--) {
+    if (view.getUint32(i, true) !== SIG_END) continue;
+    if (i + 22 + view.getUint16(i + 20, true) === length) found.push(i);
+    // An end record whose comment does not reach the end of the file is the end of another archive hidden in this one's comment: a
+    // tool that accepts it lists other files than this reader does. Four bytes alike are not enough to be one: its fields must make sense.
+    else if (looksLikeEnd(view, i)) lookalikes.push(i);
+  }
   if (found.length === 0) {
     if (view.getUint32(0, true) === SIG_LOCAL)
       throw new ZipError('damaged', 'This ZIP file is cut short: the end of it, where the list of files is, is missing.');
     throw new ZipError('not-zip', 'This is not a ZIP file.');
   }
-  if (found.length > 1) throw new ZipError('damaged', 'This ZIP file has more than one end in it, so it is not clear what it holds, and it is not opened.');
+  if (found.length > 1 || lookalikes.length > 0)
+    throw new ZipError('damaged', 'This ZIP file has more than one end in it, so it is not clear what it holds, and it is not opened.');
   return found[0] as number;
 }
 

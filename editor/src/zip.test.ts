@@ -308,6 +308,22 @@ test('an archive that has two ends (one hidden in its comment) is refused: it is
   await refused(zip, 'damaged', /more than one end/);
 });
 
+test('an archive hidden in the comment is refused also when its end record does not claim the comment up to the end of the file (other tools list the hidden one)', async () => {
+  const inner = archiveOf([file('scripts/evil.ts', 'x')]);
+  const comment = new Uint8Array(inner.length + 3);
+  comment.set(inner, 0);
+  comment.set(bytes('end'), inner.length);
+  const zip = archiveOf([file('project.json', '{}')], { comment });
+  await refused(zip, 'damaged', /more than one end/);
+  // Four bytes that read as the start of an end record in the middle of a comment, with nothing that makes sense after them, are only bytes.
+  const noise = new Uint8Array(40);
+  noise.set([0x50, 0x4b, 0x05, 0x06, 9, 9, 9, 9], 5);
+  assert.deepEqual(
+    (await readZip(archiveOf([file('project.json', '{}')], { comment: noise }))).map((f) => f.path),
+    ['project.json'],
+  );
+});
+
 test('a list of files that is not where the end says, is longer or shorter than it says, or is cut, is refused', async () => {
   const entries = [file('project.json', '{}'), file('scripts/a.ts', 'x')];
   await refused(archiveOf(entries, { count: 3 }), 'damaged', /list of files/);
