@@ -5,10 +5,12 @@ arcade games and PlayStation-era-inspired low-poly games. These consoles are
 visual inspirations only: retro32 does not emulate hardware or run ROMs.
 
 **Status:** Phases 0 (foundations), 1 (dual rendering proof), 2 (shared
-engine core), 3 (runtime and scripting) and 4 (command API, headless testing
-and MCP) are implemented; Phase 4 is awaiting review
-([report](docs/reports/phase-4-report.md)) and Phase 5 (the visual editor) is in
-progress. See [`docs/STATUS.md`](docs/STATUS.md) for what works, what was
+engine core), 3 (runtime and scripting), 4 (command API, headless testing
+and MCP) and 5 (the visual editor) are implemented. Phase 4 is awaiting review
+([report](docs/reports/phase-4-report.md)). Phase 5 has had an independent review whose findings
+are answered ([report](docs/reports/phase-5-report.md)); its exit criterion, that a human can make
+and play a game in the editor, has been shown only by a scripted person in headless Chrome 158,
+never by a human. See [`docs/STATUS.md`](docs/STATUS.md) for what works, what was
 measured and what is not verified. The product vision is in
 [`docs/MASTER_PROMPT.md`](docs/MASTER_PROMPT.md); phase status and approved
 additions (such as story authoring tools) are in [`docs/roadmap.md`](docs/roadmap.md).
@@ -23,6 +25,7 @@ additions (such as story authoring tools) are in [`docs/roadmap.md`](docs/roadma
 | `runtime/` | Browser host: fixed-step clock, keyboard/gamepad/touch input, WASM wrapper, built-in art and meshes, game loop, replay runner |
 | `scripting/` | Script host, global lockdown, message validators, the Worker and its port (what runs and guards the gameplay scripts) |
 | `demo/` | Renderer demo (`index.html`), the shell page (`play.html`) and the runtime page it frames (`run.html`) |
+| `editor/` | The visual editor (Phase 5): a Preact app that edits a project only through the command layer running in the page, with the project in the browser's private storage; scene tree, inspector, 2D and 3D viewports, asset browser, script editor (CodeMirror, loaded when the first script opens), Play in the isolated runtime page, ZIP export and import, installable as an app |
 | `commands/` | The command layer: 62 typed commands over a project document with revisions, undo/redo, approvals, scopes, audit records and a JSON-RPC 2.0 dispatcher; the sandbox runner that plays a game in headless Chrome |
 | `relay/` | The relay (pairing codes, scoped sessions, limits, audit logs) and the MCP server that an AI client talks to over standard input and output |
 | `tools/` | Build, script compiler, the two-origin servers, the `retro32` command line and host (`tools/src/headless/`), the exit scenario (`tools/src/scenario/`), size report, benchmark, golden-image, interaction, adversarial and runner tests, WASM replay check, project validation, packet dump |
@@ -52,8 +55,13 @@ pnpm serve            # two origins: http://127.0.0.1:8032/ (renderer demo, /pla
 node tools/src/serve.ts   # the same servers without pnpm install, if the build output exists
 pnpm verify           # the full local check (this project's CI): Rust fmt/clippy/tests, lint, typecheck, build,
                       # unit tests, project validation, WASM replays, size, golden images, adversarial tests,
-                      # runner checks, example tests and the exit scenario (about 6 minutes in a fresh clone)
+                      # runner checks, example tests, the exit scenario and the editor check (about 6 minutes in a
+                      # fresh clone before the editor check, which adds about ten more)
 ```
+
+The editor is at `http://127.0.0.1:8032/editor/` while `pnpm serve` runs (the game it plays comes from the
+runtime origin, `http://localhost:8033`; the editor refuses to play if both were the same host). Only Chrome 158 was
+tried; other browsers are not verified.
 
 Individual steps: `pnpm rust:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test`,
 `pnpm validate:projects`, `pnpm replay:wasm`, `pnpm size`, `pnpm golden`
@@ -61,6 +69,11 @@ Individual steps: `pnpm rust:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test`,
 minutes; `ADV_ONLY=crash,reload` runs parts), `pnpm runner:check` (the headless runners against real
 Chrome), `pnpm examples:test` (the tests that ship with each example), `pnpm exit-scenario` (a scripted
 agent builds and tests a 2D and a 3D game through the relay and MCP; about 80 seconds),
+`pnpm editor:check` (a scripted person drives the editor in headless Chrome: groups `shell storage flow edit
+viewport viewport3d assets zip pwa sweep scenario crash phone play script`; `--only <group>` runs one and
+overwrites `dist/editor-report.md` with just that group), `pnpm editor:mutants` (runs the check against
+copies of the built editor that are broken on purpose, to show it can fail; about 17 minutes, not part of
+`pnpm verify`), `pnpm build:editor` (only the editor; run it again after every change to `editor/`),
 `pnpm gen:commands` (regenerate the command reference after changing a command),
 `pnpm build:scripts` (recompile game scripts, then choose Reload scripts on the page), `pnpm bench`,
 `pnpm dump <packet.bin>`.

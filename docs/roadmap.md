@@ -14,7 +14,7 @@ without waiting; they can say "stop" at any time.
 | 2 — Shared engine core | ECS, scene model, fixed-step simulation, PRNG and state hash, transforms, collision, input, animation clock, resource handles, packets from engine state | implemented 2026-12-19; the person approved continuing on 2026-12-20 ([report](reports/phase-2-report.md)) |
 | 3 — Runtime and scripting | isolated runtime origin, sandboxed iframe, script Worker, `retro32.d.ts` | implemented 2026-12-20; the person asked to continue ([report](reports/phase-3-report.md)) |
 | 4 — Command API, headless testing and MCP | typed command layer, deterministic stepping, assertions, MCP relay | implemented 2026-12-20; awaiting review ([report](reports/phase-4-report.md)) |
-| 5 — Visual editor | PWA editor: scene editor, inspector, asset browser, playtest | in progress (started 2026-12-20) |
+| 5 — Visual editor | PWA editor: scene editor, inspector, asset browser, playtest | implemented 2026-12-21; awaiting review ([report](reports/phase-5-report.md)); shown by a scripted person in headless Chrome, not by a human |
 | 6 — Character and animation tools | sprite and 3D character tools, animation clips | not started |
 | 7 — Export and templates | static game export, templates | not started |
 | 8 — Beta and optimisation | performance, device validation, hardening | not started |
@@ -30,9 +30,9 @@ planned and played back as a story before final art exists.
 
 | Capability | What it covers | Planned phase |
 |---|---|---|
-| Story structure | Chapters and scenes as building blocks; a flow view showing how they connect and branch | 5 (editor), data model designed in 2 |
-| Storyboard view | Each scene as a sequence of panels using rough sketches or placeholder sprites, playable before final art | 5 |
-| Dialogue and events | A simple script format and visual editor for conversations, choices, flags and triggers | data format and runtime in 3–4, editor in 5 |
+| Story structure | Chapters and scenes as building blocks; a flow view showing how they connect and branch | planned for 5 (editor), **not built in it**; data model designed in 2 |
+| Storyboard view | Each scene as a sequence of panels using rough sketches or placeholder sprites, playable before final art | planned for 5, **not built in it** |
+| Dialogue and events | A simple script format and visual editor for conversations, choices, flags and triggers | data format and runtime in 3–4, editor planned for 5 and **not built in it** |
 | Small animations and cutscenes | A timeline for sprites, cameras, text boxes and effects, saved as data the engine plays directly | runtime playback in 2–3 (animation clock), timeline editor in 6 |
 
 Architectural constraints that follow from the master prompt:

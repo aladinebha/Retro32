@@ -322,8 +322,9 @@ The editor is a page on the shell origin. It holds what is worth protecting: the
 origin's private file system or IndexedDB. A game's scripts are code somebody wrote (the person, a project
 they opened, an agent), so a game never runs there. The designs are
 [ADR 0012](adr/0012-editor-ui-preact.md), [ADR 0013](adr/0013-editor-play-through-a-service-worker-on-the-runtime-origin.md)
-and [ADR 0014](adr/0014-editor-scripts-compile-in-a-worker.md). This section grows with the slices of the phase;
-what is here is what exists and was run.
+and [ADR 0014](adr/0014-editor-scripts-compile-in-a-worker.md); the fixes after the phase's independent review are in
+[ADR 0021](adr/0021-editor-review-fixes.md). What is here is what exists and was run; every check named below is an
+automated one in headless Chrome 158 or Node, not a person's.
 
 ## What is protected from what
 
@@ -331,6 +332,8 @@ what is here is what exists and was run.
 |---|---|---|
 | The person's projects in the editor's storage | The scripts of the project being played | The game runs on the runtime origin, a different site (the shell refuses a runtime on its own host). The editor sends a copy of the one project being played, with its scripts already compiled in the page; the runtime origin never sees the storage, and the storage is on an origin the game cannot reach (the Phase 3 rows "the shell's storage and cookies are not visible to the frame"). |
 | The runtime origin's one stored game | Another window, or a script, writing or reading it | The cache `retro32-edit-game` is written only by the runtime page, on a `putGame` message from its parent window on the shell's origin whose shape and sizes were checked (`edit-` and a name for the id, plain script ids, at most 4 MiB of project text, 256 KiB and 1 MiB of compiled script, 8 MiB of source maps, no script twice). The Worker that runs scripts has no `caches` and no `navigator` after the lockdown and no network under its policy. |
+| The editor page, and with it every project in the storage | A message from the game's frame, or from any other window | The editor takes a message only when it comes from the game frame's own window **and** from the runtime origin (`fromTheGame`, one function with its own tests); anything else leaves no trace. The frame is removed when it sends more than 600 messages in a second or more than 20 that are refused. The frame's sandbox is `allow-scripts allow-same-origin` and nothing more. An independent review ran eleven attacks from a hostile game page (reading or navigating the editor, a popup, forms, a nested frame, every subresource channel, a service worker of its own) at a server that logs requests; none reached it. |
+| The person's projects in the editor's storage | A ZIP file or a project from outside, made to take paths, memory, time or the page down | The reader treats a ZIP file as hostile ([ADR 0018](adr/0018-editor-zip-import-export.md)): names, counts, sizes and growth, overlapping entries, a second archive hidden in the comment, checksums, links, encryption. What is inside is held to the engine's own limits (4 MiB, 256 scenes, 10,000 entities in a scene, 1,024 assets, 64 prefabs) **before the first write**, ordered and checked without recursion, so a chain of 10,000 entities opens in about a second; a project that would open with problems is not imported and leaves nothing in storage. If drawing fails anyway, an error screen keeps the project in storage and offers a way back. |
 | The Worker's policy | The service worker being a way around it | `/sw.js` answers only `GET` and `HEAD` for `/game/edit-<name>/project.json` and `scripts/<id>.js` and `.js.map`, from the cache and never from the network; a path that is not exactly that is a 400, a file that is not stored a 404; it gives no answer for anything else. Its answers carry the headers of a file under `/game/` with the Worker's strict policy, and `/sw.js` itself is served with that policy (no network, nothing to import). The Worker's policy, the allow-list and the lockdown did not change. |
 
 ## The layers
@@ -340,6 +343,9 @@ what is here is what exists and was run.
 | E1 | `putGame` | Shape and limits of the message (`toRuntime`), then sizes in bytes and one script per id; sender window and origin as for every message the page takes; a refused game changes nothing, an accepted one replaces the stored game completely | `scripting/src/messages.ts`, `demo/src/edit-store.ts`, `demo/src/run.ts` | `messages.test.ts` "putGame accepts only an edit game id, ..."; `edit-game.test.ts` "a game the editor hands over is checked ..."; `pnpm adversarial` rows "only the shell's window can hand over a game" and "a game with a wrong id, ... is not stored" (the first was seen to fail with the sender check taken out) |
 | E2 | The service worker | Paths, methods, never the network, headers, nothing for other requests | `demo/src/edit-game.ts`, `demo/src/sw.ts`, `scripting/src/policy.ts` | `edit-game.test.ts` (36 spellings of paths that name no file, answers, methods); `pnpm adversarial` rows "what the service worker serves carries the headers ...", "the service worker refuses what is not a stored file, and none of it reaches the server" |
 | E3 | What a script can reach | Nothing of the cache, the service worker or the stored files, with the service worker active and a game stored | the Phase 3 lockdown and policy, unchanged | `pnpm adversarial` row "a hostile script cannot reach the stored game's cache, its service worker or its files" (9 attempts) |
+| E4 | The editor's gate for the frame's messages | The sender's window is the frame's own **and** its origin is the runtime origin; a missing window matches nothing; a flood or many refused messages removes the frame | `editor/src/play-model.ts` (`fromTheGame`), `editor/src/play-frame.ts` | `play-session.test.ts` (the gate); `pnpm editor:check --only play`, a row that sends hand-made messages with each condition wrong (none leaves a trace) and one with both right (it does); `pnpm editor:mutants` copies `frame-origin-unchecked` and `frame-source-unchecked` each fail that row |
+| E5 | The ZIP reader and the project's limits | Everything listed in the row above | `editor/src/zip.ts`, `editor/src/project-zip.ts`, the project schema and the command layer (`commands/src/`) | `zip.test.ts`, `project-zip.test.ts`; `pnpm editor:check --only zip`: 20 hostile files, each refused with its own sentence and nothing left in storage; copies `zip-crc-unchecked` and `zip-overlap-unchecked` each fail their row |
+| E6 | Saving a project that was removed | `project.save` asks the person before it puts back a project that is no longer in storage (a tab that deleted it, a cleared site); a question that no longer fits the project is withdrawn | `commands/src/defs/project.ts`, `editor/src/host.ts` | `host.test.ts`; `pnpm editor:check --only storage` (two tabs, 5 rows) |
 
 ## What is not enforced
 
@@ -353,4 +359,23 @@ what is here is what exists and was run.
 3. **The stored game lives until replaced.** The runtime origin keeps the last edited game in its cache after the editor
    closes. It holds the compiled scripts and the project file of a game the person was editing, on an origin that holds
    nothing else of theirs and that only that game's frame can read. Clearing the site's data removes it.
+4. **Two tabs on one project are not a supported way to work.** The question "overwrite changes made in this browser's
+   storage since this project was opened or last saved" is about the words of the question and this tab's project, not about
+   what another tab stored in the meantime; if the other tab saves again before the answer, "Save anyway" overwrites that too
+   (review L4). A lock between tabs is the proper fix and has not been built.
+5. **A valid but slow TypeScript check holds up every command while it runs.** `script.write` returns the compiler's
+   problems, so it waits for the check, and commands run one at a time. A script that is valid and costly to check (a mapped
+   type of 5,000 keys, 183 KiB) took 12 s to check and 10 s for a rename to show; the bar says *Saving…* meanwhile and the 90 s
+   limit ends a check that never finishes. Not measured on a phone (review M5).
+6. **The tree draws every row.** A scene of 10,000 entities (the most the engine loads, now enforced at the door) opens, but
+   the editor has no virtualisation. The reviewer drew 20,000 flat entities (more than the engine accepts) in about 2.5 s
+   with 80,000 page elements; the author measured the editor's drawing only up to 83 entities.
+7. **The frame can make Chrome open a connection that sends no request.** When a hostile game page navigates its frame to
+   another address (a nested frame, `location.href`, a meta refresh) the editor's policy blocks the navigation, yet in 3 of
+   the reviewer's 11 runs Chrome opened one TCP connection to that address and sent nothing. It tells that host that an
+   address looked at it, not what the page held. `<link rel=preconnect>` and `dns-prefetch` are not covered by the policy at
+   all; they made no connection in headless Chrome, which says nothing about a desktop browser (read, not shown).
+8. **The rule that keeps the game's address off the editor's host compares host names only** (`runtimeOriginFrom`): two
+   subdomains of one registrable domain are one site, as in item 9 of the Phase 3 list above. The message the editor
+   shows when the hosts are equal now says that another port is not enough.
 
