@@ -30,5 +30,25 @@ export {
   simulationMismatches,
   statusMismatches,
 } from './replay.ts';
+export {
+  type CutOptions,
+  clipPosition,
+  clipSeconds,
+  cutPicture,
+  cutProblem,
+  type DefaultPivot,
+  type FrameData,
+  frameBounds,
+  frameCount,
+  framePivot,
+  frameRect,
+  layoutClip,
+  MAX_FRAME_SIDE,
+  MAX_FRAMES,
+  type Rect4,
+  type Sheet,
+  type SheetClip,
+  type SheetGrid,
+} from './sheet.ts';
 export { LocalPort, type PortFrame, type SimulationPort } from './sim-port.ts';
 export { attachTouchControls, type TouchControlsOptions } from './touch.ts';

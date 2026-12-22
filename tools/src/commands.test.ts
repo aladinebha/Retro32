@@ -15,61 +15,18 @@ import {
   CommandError,
   formatProject,
   type JsonObject,
-  makeSession,
   newProject,
   type Schema,
-  type Session,
   validate,
 } from '@retro32/commands';
 import { BUILTIN_SOURCES } from '@retro32/runtime';
+import { type Rig, reader, rig } from './command-rig.ts';
 import { generatedFiles } from './commands-docs.ts';
-import { createHost, type Host, measureBuiltins } from './headless/host.ts';
+import { createHost, measureBuiltins } from './headless/host.ts';
 import { validateProject } from './project-validate.ts';
 
 const root = new URL('../../', import.meta.url).pathname;
 const schema = JSON.parse(readFileSync(`${root}protocol/project-schema/project.schema.json`, 'utf8')) as Schema;
-
-const editor = makeSession('editor', ['edit']);
-const reader = makeSession('reader', ['read']);
-
-interface Rig extends Host {
-  dir: string;
-  prompts: string[];
-  call(method: string, params?: unknown, session?: Session): Promise<JsonObject>;
-  fail(method: string, params?: unknown, session?: Session): Promise<CommandError>;
-  /** Approves the open request for a call and repeats it with the confirmation id. */
-  approve(method: string, params: JsonObject): Promise<JsonObject>;
-}
-
-function rig(t: { after(fn: () => void): void }, folder = true): Rig {
-  const dir = mkdtempSync(join(tmpdir(), 'r32-cmd-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const prompts: string[] = [];
-  const host = createHost({
-    ...(folder ? { folder: dir } : {}),
-    validateResults: true,
-    onConfirmation: (p) => prompts.push(p.summary),
-    rate: { perSecond: 100000, burst: 100000 },
-  });
-  const call = (method: string, params: unknown = {}, session = editor) => host.dispatcher.execute(method, params, session);
-  const fail = async (method: string, params: unknown = {}, session = editor): Promise<CommandError> => {
-    try {
-      await call(method, params, session);
-    } catch (e) {
-      assert.ok(e instanceof CommandError, `a CommandError was expected, got ${String(e)}`);
-      return e;
-    }
-    assert.fail(`${method} should have failed`);
-  };
-  const approve = async (method: string, params: JsonObject): Promise<JsonObject> => {
-    const e = await fail(method, params);
-    assert.equal(e.code, 'CONFIRMATION_REQUIRED', e.message);
-    const id = (e.data as { confirmation: { id: string } }).confirmation.id;
-    assert.equal(host.confirmations.decide(id, true), true);
-    return call(method, { ...params, confirmation: id });
-  };
-  return { ...host, dir, prompts, call, fail, approve };
-}
 
 function cpFolder(from: string, to: string): void {
   cpSync(from, to, { recursive: true });
@@ -560,6 +517,8 @@ test('a read-only session can look at everything and change nothing; every chang
     ['prefab.get', { id: 'none' }],
     ['asset.list', {}],
     ['asset.builtins', {}],
+    ['sprite.get', { id: 'hero' }],
+    ['animation2D.preview', { id: 'hero', name: 'x' }],
     ['script.list', {}],
     ['script.read', { path: 'scripts/hero.ts' }],
     ['script.validate', {}],
@@ -603,6 +562,12 @@ test('a read-only session can look at everything and change nothing; every chang
     ['asset.add', { id: 'x', kind: 'mesh', source: 'builtin:cube' }],
     ['asset.update', { id: 'hero', repeat: true }],
     ['asset.remove', { id: 'hero' }],
+    ['sprite.slice', { id: 'hero', cell: [32, 32] }],
+    ['sprite.setFrameMetadata', { id: 'hero', pivot: null }],
+    ['animation2D.create', { id: 'hero', name: 'x', frames: [0] }],
+    ['animation2D.setFrames', { id: 'hero', name: 'x', fps: 1 }],
+    ['animation2D.rename', { id: 'hero', name: 'x', to: 'y' }],
+    ['animation2D.delete', { id: 'hero', name: 'x' }],
     ['script.write', { path: 'scripts/x.ts', source: '' }],
     ['script.delete', { path: 'scripts/hero.ts' }],
     ['commands.batch', { commands: [{ method: 'scene.list' }] }],
@@ -796,7 +761,7 @@ test('assets: a source of the wrong type, one that does not exist, and a grid th
   const hero = { id: 'hero', kind: 'atlas', source: 'builtin:hero' };
   assert.match(
     (await r.fail('asset.add', { ...hero, grid: { cell: [64, 32], columns: 4, frames: 4 } })).message,
-    /does not fit its picture: 4 frames of 64x32, 4 to a row.*need 256x32 pixels, and builtin:hero is 128x32/,
+    /do not fit its picture: 4 frames of 64x32, 4 to a row.*need 256x32 pixels, and builtin:hero is 128x32/,
   );
   assert.equal((await r.fail('asset.add', { ...hero, grid: { cell: [32, 32], origin: [0, 1], columns: 4, frames: 4 } })).code, 'INVALID_PARAMS');
   assert.equal(

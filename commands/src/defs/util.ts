@@ -81,6 +81,12 @@ export function findAsset(project: RObject, id: string): { index: number; asset:
   return { index, asset };
 }
 
+/** The size of the picture behind a source, for the sources the host can measure. */
+export function pictureSize(ctx: Context, source: string): { width: number; height: number } | undefined {
+  const info = ctx.services.builtins?.find((b) => b.source === source);
+  return info?.type === 'image' && info.width !== undefined && info.height !== undefined ? { width: info.width, height: info.height } : undefined;
+}
+
 export function entityPointer(sceneIndex: number, entityIndex: number): string {
   return `/scenes/${sceneIndex}/entities/${entityIndex}`;
 }

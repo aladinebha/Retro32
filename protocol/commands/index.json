@@ -2,6 +2,41 @@
   "protocol": "retro32-commands/1",
   "commands": [
     {
+      "name": "animation2D.create",
+      "title": "Make an animation clip",
+      "scope": "edit",
+      "mutates": true,
+      "file": "animation2D.create.json"
+    },
+    {
+      "name": "animation2D.delete",
+      "title": "Delete an animation clip",
+      "scope": "edit",
+      "mutates": true,
+      "file": "animation2D.delete.json"
+    },
+    {
+      "name": "animation2D.preview",
+      "title": "See when a clip shows what",
+      "scope": "read",
+      "mutates": false,
+      "file": "animation2D.preview.json"
+    },
+    {
+      "name": "animation2D.rename",
+      "title": "Rename an animation clip",
+      "scope": "edit",
+      "mutates": true,
+      "file": "animation2D.rename.json"
+    },
+    {
+      "name": "animation2D.setFrames",
+      "title": "Change an animation clip",
+      "scope": "edit",
+      "mutates": true,
+      "file": "animation2D.setFrames.json"
+    },
+    {
       "name": "api.describe",
       "title": "Describe the commands",
       "scope": "read",
@@ -399,6 +434,27 @@
       "scope": "edit",
       "mutates": true,
       "file": "script.write.json"
+    },
+    {
+      "name": "sprite.get",
+      "title": "Read a sprite sheet",
+      "scope": "read",
+      "mutates": false,
+      "file": "sprite.get.json"
+    },
+    {
+      "name": "sprite.setFrameMetadata",
+      "title": "Set the pivot and the solid part of frames",
+      "scope": "edit",
+      "mutates": true,
+      "file": "sprite.setFrameMetadata.json"
+    },
+    {
+      "name": "sprite.slice",
+      "title": "Cut a sprite sheet into frames",
+      "scope": "edit",
+      "mutates": true,
+      "file": "sprite.slice.json"
     },
     {
       "name": "test.delete",

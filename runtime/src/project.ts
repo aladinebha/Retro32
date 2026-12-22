@@ -3,6 +3,7 @@
  * is `protocol/project-schema/project.schema.json`; the core validates the
  * whole file when it loads it, so the host only relies on these fields.
  */
+import type { Sheet } from './sheet.ts';
 
 export interface KeyBinding {
   /** `KeyboardEvent.code` values, e.g. "Space", "KeyZ", "ArrowLeft". */
@@ -19,18 +20,10 @@ export interface InputSettings {
   actions?: Record<string, AxisBinding>;
 }
 
-export interface AssetGrid {
-  cell: [number, number];
-  origin?: [number, number];
-  columns: number;
-  frames: number;
-}
-
-export interface AssetEntry {
+export interface AssetEntry extends Sheet {
   id: string;
   kind: 'atlas' | 'texture' | 'mesh' | 'script';
   source: string;
-  grid?: AssetGrid;
   repeat?: boolean;
 }
 

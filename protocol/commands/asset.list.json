@@ -1,7 +1,7 @@
 {
   "name": "asset.list",
   "title": "List assets",
-  "description": "Lists the assets of the project. `handle` is the number the engine uses for the asset (its position in the list plus one).",
+  "description": "Lists the assets of the project. `handle` is the number the engine uses for the asset (its position in the list plus one). For sprite sheets it gives the number of frames and the names of the clips; sprite.get has the rest.",
   "scope": "read",
   "mutates": false,
   "transactional": false,
@@ -36,6 +36,10 @@
               "type": "string"
             },
             "handle": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "frames": {
               "type": "integer",
               "minimum": 1
             },
@@ -78,6 +82,12 @@
               "required": ["cell", "columns", "frames"],
               "additionalProperties": false,
               "description": "How an atlas image is cut into frames: frame i is at column i mod columns and row i div columns."
+            },
+            "clips": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             },
             "repeat": {
               "type": "boolean"

@@ -1,0 +1,164 @@
+{
+  "name": "sprite.slice",
+  "title": "Cut a sprite sheet into frames",
+  "description": "Cuts the picture of a sprite sheet again. Give `cell` (the size of one frame) for equal frames, as many as fit, row by row, with `origin` and `spacing` if the sheet has a border or gaps; or `rects` for frames of any size. Clips and the pivots of frames that still exist stay as they are; the data of frames that are gone is dropped. Refused if a clip or an entity uses a frame that would be gone (the message says where), or if a frame lies outside the picture.",
+  "scope": "edit",
+  "mutates": true,
+  "transactional": true,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "description": "An asset id: lower-case letters, digits, \"-\" and \"_\", at most 64 characters, starting with a letter or digit."
+      },
+      "cell": {
+        "type": "array",
+        "items": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1024
+        },
+        "minItems": 2,
+        "maxItems": 2,
+        "description": "Frame size [width, height] in pixels."
+      },
+      "origin": {
+        "type": "array",
+        "items": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4095
+        },
+        "minItems": 2,
+        "maxItems": 2,
+        "description": "With `cell`: where the first frame starts; default [0, 0]."
+      },
+      "spacing": {
+        "type": "array",
+        "items": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1024
+        },
+        "minItems": 2,
+        "maxItems": 2,
+        "description": "With `cell`: empty pixels between frames [across, down]; default [0, 0]."
+      },
+      "frames": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 4096,
+        "description": "With `cell`: how many frames to make, when the last row is not full."
+      },
+      "rects": {
+        "type": "array",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4095
+          },
+          "minItems": 4,
+          "maxItems": 4,
+          "description": "[x, y, width, height] in the pixels of the picture."
+        },
+        "minItems": 1,
+        "maxItems": 4096,
+        "description": "Frames cut by hand: frame i is the i-th rectangle."
+      },
+      "ifRevision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing."
+      },
+      "dryRun": {
+        "type": "boolean",
+        "description": "Check the change (including validation of the whole project) and report what would happen without changing anything."
+      }
+    },
+    "required": ["id"],
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "frameCount": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "cut": {
+        "type": "string",
+        "enum": ["grid", "rects"]
+      },
+      "dropped": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "How many frames lost the pivot or bounds they had of their own, because they are gone."
+      },
+      "columns": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "rows": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      },
+      "changed": {
+        "type": "boolean",
+        "description": "True if the command made a new revision; false if it changed nothing."
+      },
+      "dryRun": {
+        "type": "boolean",
+        "description": "Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen."
+      },
+      "wouldChange": {
+        "type": "boolean",
+        "description": "Dry run only: true if a real call would make a new revision."
+      },
+      "issues": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED."
+      },
+      "needsConfirmation": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Dry run only: what a person would have to approve before a real call."
+      }
+    },
+    "required": ["frameCount", "cut", "dropped", "revision", "changed"],
+    "additionalProperties": false
+  },
+  "examples": [
+    {
+      "title": "Frames of 32 by 32 pixels, as many as fit",
+      "params": {
+        "id": "hero",
+        "cell": [32, 32]
+      }
+    },
+    {
+      "title": "Two frames of different sizes",
+      "params": {
+        "id": "hero",
+        "rects": [[0, 0, 32, 32], [32, 8, 24, 24]]
+      }
+    }
+  ]
+}

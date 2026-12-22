@@ -1,0 +1,94 @@
+{
+  "name": "animation2D.preview",
+  "title": "See when a clip shows what",
+  "description": "The frames of a clip in the order they are shown, with the time each one appears and its place in the picture, and the events with their times: once through, there and back for \"pingpong\". The game plays the same (runtime.screenshot shows it as a picture).",
+  "scope": "read",
+  "mutates": false,
+  "transactional": false,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "description": "An asset id: lower-case letters, digits, \"-\" and \"_\", at most 64 characters, starting with a letter or digit."
+      },
+      "name": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "description": "A clip name: lower-case letters, digits, \"-\" and \"_\"."
+      }
+    },
+    "required": ["id", "name"],
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "seconds": {
+        "type": "number",
+        "description": "How long it takes once through."
+      },
+      "loop": {
+        "description": "true, false or \"pingpong\"."
+      },
+      "shown": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "at": {
+              "type": "number",
+              "description": "Seconds from the start."
+            },
+            "frame": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "rect": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "minItems": 4,
+              "maxItems": 4
+            }
+          },
+          "required": ["at", "frame", "rect"],
+          "additionalProperties": false
+        }
+      },
+      "events": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "at": {
+              "type": "number"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": ["at", "name"],
+          "additionalProperties": false
+        }
+      },
+      "next": {
+        "type": "string"
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      }
+    },
+    "required": ["seconds", "loop", "shown", "events", "revision"],
+    "additionalProperties": false
+  },
+  "examples": []
+}

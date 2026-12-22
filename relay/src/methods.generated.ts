@@ -2,6 +2,11 @@
 import type { MethodInfo } from './scopes.ts';
 
 export const METHODS = {
+  'animation2D.create': { scope: 'edit', mutates: true },
+  'animation2D.delete': { scope: 'edit', mutates: true },
+  'animation2D.preview': { scope: 'read', mutates: false },
+  'animation2D.rename': { scope: 'edit', mutates: true },
+  'animation2D.setFrames': { scope: 'edit', mutates: true },
   'api.describe': { scope: 'read', mutates: false },
   'asset.add': { scope: 'edit', mutates: true },
   'asset.builtins': { scope: 'read', mutates: false },
@@ -59,6 +64,9 @@ export const METHODS = {
   'script.read': { scope: 'read', mutates: false },
   'script.validate': { scope: 'read', mutates: false },
   'script.write': { scope: 'edit', mutates: true },
+  'sprite.get': { scope: 'read', mutates: false },
+  'sprite.setFrameMetadata': { scope: 'edit', mutates: true },
+  'sprite.slice': { scope: 'edit', mutates: true },
   'test.delete': { scope: 'edit', mutates: true },
   'test.get': { scope: 'read', mutates: false },
   'test.list': { scope: 'read', mutates: false },

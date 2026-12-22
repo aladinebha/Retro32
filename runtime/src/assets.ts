@@ -10,6 +10,7 @@ import type { AtlasDesc, ImageData8, MeshData, TextureDesc } from '@retro32/rend
 import { bannerAtlas, checkerTexture, coinAtlas, crateTexture, flagAtlas, fontAtlas, heroAtlas, levelAtlas, tilesAtlas } from './art.ts';
 import { discMesh, gemMesh } from './meshes.ts';
 import type { AssetEntry } from './project.ts';
+import { cutProblem, frameCount } from './sheet.ts';
 
 export type BuiltinSource = { type: 'image'; create: () => ImageData8 } | { type: 'mesh'; create: () => MeshData };
 
@@ -53,7 +54,7 @@ export interface BoundAsset {
  * not the renderer's business and are skipped; the handle of an asset is its
  * position in the project's list plus one either way). Throws, naming the asset,
  * when a source is unknown or of the wrong type, or when the renderer rejects
- * it (for example an atlas grid larger than its image). Call
+ * it, or when an atlas has a frame outside its picture. Call
  * `renderer.resetSession()` first when replacing another project's assets.
  */
 export function bindAssets(sink: ResourceSink, assets: readonly AssetEntry[] = []): BoundAsset[] {
@@ -71,19 +72,12 @@ export function bindAssets(sink: ResourceSink, assets: readonly AssetEntry[] = [
       } else {
         if (src.type !== 'image') throw new Error(`is a mesh, not an image for a ${a.kind}`);
         if (a.kind === 'atlas') {
-          const g = a.grid;
-          if (!g) throw new Error('atlas has no grid');
-          sink.createAtlas(handle, {
-            image: src.create(),
-            grid: {
-              originX: g.origin?.[0] ?? 0,
-              originY: g.origin?.[1] ?? 0,
-              cellWidth: g.cell[0],
-              cellHeight: g.cell[1],
-              columns: g.columns,
-              frames: g.frames,
-            },
-          });
+          if (frameCount(a) === 0) throw new Error('atlas has no frames (a grid or a list of rects)');
+          const picture = src.create();
+          const problem = cutProblem(a, picture);
+          if (problem) throw new Error(`${problem}, and the picture is ${picture.width}x${picture.height}`);
+          // The core says which part of the picture every sprite shows, so the renderer needs the picture alone.
+          sink.createAtlas(handle, { image: picture });
         } else {
           sink.createTexture(handle, { image: src.create(), repeat: a.repeat ?? true });
         }

@@ -8,7 +8,7 @@
  * The comparison is a plain function of two states, so the same rule applies
  * wherever a project is saved: the headless host today, the editor later.
  */
-import { isRObject, type RObject } from './json.ts';
+import { isRObject, type RJson, type RObject } from './json.ts';
 
 export interface SavedState {
   project: RObject;
@@ -51,7 +51,19 @@ function assetContent(o: RObject): string {
   const grid = isRObject(o.grid) ? o.grid : undefined;
   const cell = Array.isArray(grid?.cell) ? grid.cell.join('x') : '';
   const origin = Array.isArray(grid?.origin) ? grid.origin.join(',') : '0,0';
-  return JSON.stringify([o.kind, o.source, grid ? [cell, origin, grid.columns, grid.frames] : null, o.repeat ?? null]);
+  const rest = ['kind', 'source', 'repeat', 'rects', 'pivot', 'bounds', 'frameData', 'clips'].map((k) => sorted(o[k] ?? null));
+  return JSON.stringify([grid ? [cell, origin, grid.columns, grid.frames] : null, ...rest]);
+}
+
+/** The same value with the keys of every object in order, so two that differ only in the order of their keys read the same. */
+function sorted(v: RJson): RJson {
+  if (Array.isArray(v)) return (v as readonly RJson[]).map(sorted);
+  if (!isRObject(v)) return v;
+  return Object.fromEntries(
+    Object.keys(v)
+      .sort()
+      .map((k) => [k, sorted(v[k] as RJson)]),
+  );
 }
 
 /** The removed assets that no asset added in their place stands for (an asset with the same content under another id is a rename, one for one). */

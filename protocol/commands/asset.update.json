@@ -1,7 +1,7 @@
 {
   "name": "asset.update",
   "title": "Change an asset",
-  "description": "Changes the source, the grid (atlases) or `repeat` (textures) of an asset. A grid replaces the old one. Frames that components use must still exist, the source must be a built-in of the right type, and the frames must lie inside its picture: the change is refused otherwise.",
+  "description": "Changes the source, the cut (atlases: `grid`, or `rects` for frames cut by hand) or `repeat` (textures) of an asset. A new cut replaces the old one; sprite.slice works one out from the size of the picture. Frames that components use must still exist, the source must be a built-in of the right type, and the frames must lie inside its picture: the change is refused otherwise.",
   "scope": "edit",
   "mutates": true,
   "transactional": true,
@@ -59,6 +59,22 @@
         "required": ["cell", "columns", "frames"],
         "additionalProperties": false,
         "description": "How an atlas image is cut into frames: frame i is at column i mod columns and row i div columns."
+      },
+      "rects": {
+        "type": "array",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4095
+          },
+          "minItems": 4,
+          "maxItems": 4
+        },
+        "minItems": 1,
+        "maxItems": 4096,
+        "description": "Frames cut by hand, instead of a grid: frame i is the i-th rectangle [x, y, width, height] in the pixels of the picture."
       },
       "repeat": {
         "type": "boolean"

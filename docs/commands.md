@@ -35,6 +35,7 @@ Protocol `retro32-commands/1`. This file is generated from the command definitio
 
 ## Commands
 
+- **animation2D**: [`animation2D.create`](#animation2dcreate), [`animation2D.delete`](#animation2ddelete), [`animation2D.preview`](#animation2dpreview), [`animation2D.rename`](#animation2drename), [`animation2D.setFrames`](#animation2dsetframes)
 - **api**: [`api.describe`](#apidescribe)
 - **asset**: [`asset.add`](#assetadd), [`asset.builtins`](#assetbuiltins), [`asset.list`](#assetlist), [`asset.remove`](#assetremove), [`asset.update`](#assetupdate)
 - **commands**: [`commands.batch`](#commandsbatch)
@@ -47,7 +48,217 @@ Protocol `retro32-commands/1`. This file is generated from the command definitio
 - **runtime**: [`runtime.assert`](#runtimeassert), [`runtime.diff`](#runtimediff), [`runtime.logs`](#runtimelogs), [`runtime.run`](#runtimerun), [`runtime.screenshot`](#runtimescreenshot), [`runtime.snapshot`](#runtimesnapshot), [`runtime.state`](#runtimestate), [`runtime.status`](#runtimestatus), [`runtime.step`](#runtimestep), [`runtime.stop`](#runtimestop)
 - **scene**: [`scene.create`](#scenecreate), [`scene.delete`](#scenedelete), [`scene.get`](#sceneget), [`scene.list`](#scenelist), [`scene.update`](#sceneupdate)
 - **script**: [`script.delete`](#scriptdelete), [`script.getApi`](#scriptgetapi), [`script.list`](#scriptlist), [`script.read`](#scriptread), [`script.validate`](#scriptvalidate), [`script.write`](#scriptwrite)
+- **sprite**: [`sprite.get`](#spriteget), [`sprite.setFrameMetadata`](#spritesetframemetadata), [`sprite.slice`](#spriteslice)
 - **test**: [`test.delete`](#testdelete), [`test.get`](#testget), [`test.list`](#testlist), [`test.run`](#testrun), [`test.write`](#testwrite)
+
+## animation2D
+
+### animation2D.create
+
+**Make an animation clip.** Adds a named clip to a sprite sheet. Every entity that shows the sheet and has a SpriteAnimator can play it: name it in the animator's `clip` to start with it, or play it from a script (`this.entity.playSprite("walk")`). true starts again at the end, false plays once, "pingpong" plays there and back.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | An asset id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `name` | string (pattern) | required | A clip name: lower-case letters, digits, "-" and "_". |
+| `frames` | list of integer 0–4095 | required | Frame numbers of the sheet, in the order they are shown; a number may come more than once. |
+| `fps` | number 0.01–120 |  | Frames per second; default 8. |
+| `loop` | boolean or any value |  |  |
+| `next` | string (pattern) |  | With `loop` false: the clip that plays after this one. |
+| `events` | list of object |  | Names sent to scripts (`onAnimationEvent`) when the clip reaches a frame. |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `seconds` | number | required | How long the clip takes once through. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, a walk that sends "step" when a foot comes down:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "animation2D.create",
+  "params": {
+    "id": "hero",
+    "name": "walk",
+    "frames": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "fps": 8,
+    "events": [
+      {
+        "frame": 1,
+        "name": "step"
+      }
+    ]
+  }
+}
+```
+
+Example, a blink that goes back to standing:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "animation2D.create",
+  "params": {
+    "id": "hero",
+    "name": "blink",
+    "frames": [
+      1,
+      0
+    ],
+    "fps": 10,
+    "loop": false,
+    "next": "walk"
+  }
+}
+```
+
+### animation2D.delete
+
+**Delete an animation clip.** Removes a clip from a sprite sheet. Refused (and nothing changes) while an animator starts with it or another clip goes on with it: the message names where.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | An asset id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `name` | string (pattern) | required | A clip name: lower-case letters, digits, "-" and "_". |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `scripts` | list of string | required | Script files that have the name in quotes and may play the clip; they are not changed. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+### animation2D.preview
+
+**See when a clip shows what.** The frames of a clip in the order they are shown, with the time each one appears and its place in the picture, and the events with their times: once through, there and back for "pingpong". The game plays the same (runtime.screenshot shows it as a picture).
+
+_scope `read`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | An asset id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `name` | string (pattern) | required | A clip name: lower-case letters, digits, "-" and "_". |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `seconds` | number | required | How long it takes once through. |
+| `loop` | any value | required | true, false or "pingpong". |
+| `shown` | list of object | required |  |
+| `events` | list of object | required |  |
+| `next` | string |  |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+
+### animation2D.rename
+
+**Rename an animation clip.** Gives a clip another name and changes everything in the project that names it: the animators that start with it and the clips that go on with it. Scripts are not changed; the result lists those that may name it.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | An asset id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `name` | string (pattern) | required | A clip name: lower-case letters, digits, "-" and "_". |
+| `to` | string (pattern) | required | A clip name: lower-case letters, digits, "-" and "_". |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `updated` | integer ≥ 0 | required | How many animators and clips were changed with it. |
+| `scripts` | list of string | required | Script files that have the name in quotes and may play the clip; they are not changed. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+### animation2D.setFrames
+
+**Change an animation clip.** Changes the frames, the speed, how the clip repeats, what follows it, or its events; what is left out stays. An empty `events` list removes them and null removes `next`. true starts again at the end, false plays once, "pingpong" plays there and back.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | An asset id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `name` | string (pattern) | required | A clip name: lower-case letters, digits, "-" and "_". |
+| `frames` | list of integer 0–4095 |  | Frame numbers of the sheet, in the order they are shown; a number may come more than once. |
+| `fps` | number 0.01–120 |  | Frames per second. |
+| `loop` | boolean or any value |  |  |
+| `next` | string (pattern) or null |  |  |
+| `events` | list of object |  | Names sent to scripts (`onAnimationEvent`) when the clip reaches a frame. |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `seconds` | number | required |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, faster:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "animation2D.setFrames",
+  "params": {
+    "id": "hero",
+    "name": "walk",
+    "fps": 12
+  }
+}
+```
 
 ## api
 
@@ -84,7 +295,7 @@ Result:
 
 ### asset.add
 
-**Add an asset.** Adds an asset to the project. Art and meshes use a built-in source (see asset.builtins); an atlas without a `grid` gets the built-in's suggested grid, and a grid has to fit the source's picture; a source that is not a built-in of the right type is refused. A script asset names a script file that exists (write it with script.write first, or use script.write with `asset`). Components refer to assets by id.
+**Add an asset.** Adds an asset to the project. Art and meshes use a built-in source (see asset.builtins); an atlas without a `grid` (or `rects`, frames cut by hand) gets the built-in's suggested grid, and the frames have to fit the source's picture; a source that is not a built-in of the right type is refused. A script asset names a script file that exists (write it with script.write first, or use script.write with `asset`). Components refer to assets by id.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -96,6 +307,7 @@ Parameters:
 | `kind` | "atlas" \| "texture" \| "mesh" \| "script" | required | atlas: an image cut into frames (sprites); texture: an image for meshes; mesh: 3D geometry; script: a gameplay script. |
 | `source` | string (at most 128 characters) | required |  |
 | `grid` | object |  | How an atlas image is cut into frames: frame i is at column i mod columns and row i div columns. |
+| `rects` | list of list of exactly 4 of integer 0–4095 |  | Frames cut by hand, instead of a grid: frame i is the i-th rectangle [x, y, width, height] in the pixels of the picture. |
 | `repeat` | boolean |  | Textures only: repeat (wrap) the image when UVs go past 1; default true. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
 | `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
@@ -147,7 +359,7 @@ Result:
 
 ### asset.list
 
-**List assets.** Lists the assets of the project. `handle` is the number the engine uses for the asset (its position in the list plus one).
+**List assets.** Lists the assets of the project. `handle` is the number the engine uses for the asset (its position in the list plus one). For sprite sheets it gives the number of frames and the names of the clips; sprite.get has the rest.
 
 _scope `read`._
 
@@ -192,7 +404,7 @@ Result:
 
 ### asset.update
 
-**Change an asset.** Changes the source, the grid (atlases) or `repeat` (textures) of an asset. A grid replaces the old one. Frames that components use must still exist, the source must be a built-in of the right type, and the frames must lie inside its picture: the change is refused otherwise.
+**Change an asset.** Changes the source, the cut (atlases: `grid`, or `rects` for frames cut by hand) or `repeat` (textures) of an asset. A new cut replaces the old one; sprite.slice works one out from the size of the picture. Frames that components use must still exist, the source must be a built-in of the right type, and the frames must lie inside its picture: the change is refused otherwise.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -203,6 +415,7 @@ Parameters:
 | `id` | string (pattern) | required | An asset id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
 | `source` | string (at most 128 characters) |  |  |
 | `grid` | object |  | How an atlas image is cut into frames: frame i is at column i mod columns and row i div columns. |
+| `rects` | list of list of exactly 4 of integer 0–4095 |  | Frames cut by hand, instead of a grid: frame i is the i-th rectangle [x, y, width, height] in the pixels of the picture. |
 | `repeat` | boolean |  |  |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
 | `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
@@ -1833,6 +2046,196 @@ Example, a script that does nothing yet:
     "path": "scripts/player.ts",
     "asset": "player",
     "source": "import { Behavior } from 'retro32';\nexport default class Player extends Behavior {}\n"
+  }
+}
+```
+
+## sprite
+
+### sprite.get
+
+**Read a sprite sheet.** How a sprite sheet (an atlas asset) is cut into frames, where their pivots and solid parts are, its animation clips, and which entities show it. Lists up to 256 frames from `from` on. `pivot` is left out for frames that use the project's default pivot (settings.assetDefaults.spritePivot).
+
+_scope `read`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | An asset id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `from` | integer 0–4095 |  | The first frame to list; default 0. |
+| `limit` | integer 1–256 |  |  |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string | required |  |
+| `source` | string | required |  |
+| `cut` | "grid" \| "rects" | required | grid: equal frames that touch; rects: a rectangle for each frame. |
+| `frameCount` | integer ≥ 1 | required |  |
+| `frames` | list of object | required |  |
+| `clips` | list of object | required |  |
+| `usedBy` | list of object | required | At most 100 are listed. |
+| `picture` | object |  |  |
+| `columns` | integer ≥ 1 |  |  |
+| `pivot` | list of exactly 2 of number |  | For every frame without its own. |
+| `bounds` | list of exactly 4 of number |  | For every frame without its own. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+
+Example, the frames and clips of a sheet:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "sprite.get",
+  "params": {
+    "id": "hero"
+  }
+}
+```
+
+### sprite.setFrameMetadata
+
+**Set the pivot and the solid part of frames.** Sets the pivot (the pixel that lands on the entity's position) and the bounds (the solid part) of the listed frames, or of the whole sheet when `frames` is left out. A frame without its own values uses the sheet's. null removes a value. A SpriteRenderer with a `pivot` of its own keeps that one.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | An asset id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `frames` | list of integer 0–4095 |  | The frames to change; left out: the values of the whole sheet. |
+| `pivot` | list of exactly 2 of number -4096–4096 or null |  |  |
+| `bounds` | list of exactly 4 of number -4096–4096 or null |  |  |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, feet in the middle of the bottom edge, for every frame:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "sprite.setFrameMetadata",
+  "params": {
+    "id": "hero",
+    "pivot": [
+      16,
+      32
+    ]
+  }
+}
+```
+
+Example, one frame leans forward:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "sprite.setFrameMetadata",
+  "params": {
+    "id": "hero",
+    "frames": [
+      2
+    ],
+    "pivot": [
+      14,
+      32
+    ]
+  }
+}
+```
+
+### sprite.slice
+
+**Cut a sprite sheet into frames.** Cuts the picture of a sprite sheet again. Give `cell` (the size of one frame) for equal frames, as many as fit, row by row, with `origin` and `spacing` if the sheet has a border or gaps; or `rects` for frames of any size. Clips and the pivots of frames that still exist stay as they are; the data of frames that are gone is dropped. Refused if a clip or an entity uses a frame that would be gone (the message says where), or if a frame lies outside the picture.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | An asset id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `cell` | list of exactly 2 of integer 1–1024 |  | Frame size [width, height] in pixels. |
+| `origin` | list of exactly 2 of integer 0–4095 |  | With `cell`: where the first frame starts; default [0, 0]. |
+| `spacing` | list of exactly 2 of integer 0–1024 |  | With `cell`: empty pixels between frames [across, down]; default [0, 0]. |
+| `frames` | integer 1–4096 |  | With `cell`: how many frames to make, when the last row is not full. |
+| `rects` | list of list of exactly 4 of integer 0–4095 |  | Frames cut by hand: frame i is the i-th rectangle. |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `frameCount` | integer ≥ 1 | required |  |
+| `cut` | "grid" \| "rects" | required |  |
+| `dropped` | integer ≥ 0 | required | How many frames lost the pivot or bounds they had of their own, because they are gone. |
+| `columns` | integer ≥ 1 |  |  |
+| `rows` | integer ≥ 1 |  |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, frames of 32 by 32 pixels, as many as fit:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "sprite.slice",
+  "params": {
+    "id": "hero",
+    "cell": [
+      32,
+      32
+    ]
+  }
+}
+```
+
+Example, two frames of different sizes:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "sprite.slice",
+  "params": {
+    "id": "hero",
+    "rects": [
+      [
+        0,
+        0,
+        32,
+        32
+      ],
+      [
+        32,
+        8,
+        24,
+        24
+      ]
+    ]
   }
 }
 ```

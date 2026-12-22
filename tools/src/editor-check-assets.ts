@@ -300,7 +300,7 @@ export async function assets(browser: Browser, base: string, report: Report, cle
   report.check(
     A,
     'a frame width that does not fit the picture is refused with the reason, the field goes back, and the project is unchanged',
-    refused.some((t) => /does not fit its picture/.test(t)) && (assetOf(kept as Stored, 'hero')?.grid?.cell ?? [])[0] === 32 && wField === '32',
+    refused.some((t) => /do not fit its picture/.test(t)) && (assetOf(kept as Stored, 'hero')?.grid?.cell ?? [])[0] === 32 && wField === '32',
     `message: ${refused.find((t) => /fit/.test(t))?.slice(0, 160)}; stored width ${(assetOf(kept as Stored, 'hero')?.grid?.cell ?? [])[0]}; field "${wField}"`,
   );
   await undo(ed);
