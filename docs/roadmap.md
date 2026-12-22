@@ -15,11 +15,24 @@ without waiting; they can say "stop" at any time.
 | 3 — Runtime and scripting | isolated runtime origin, sandboxed iframe, script Worker, `retro32.d.ts` | implemented 2026-12-20; the person asked to continue ([report](reports/phase-3-report.md)) |
 | 4 — Command API, headless testing and MCP | typed command layer, deterministic stepping, assertions, MCP relay | implemented 2026-12-20; awaiting review ([report](reports/phase-4-report.md)) |
 | 5 — Visual editor | PWA editor: scene editor, inspector, asset browser, playtest | implemented 2026-12-21; awaiting review ([report](reports/phase-5-report.md)); shown by a scripted person in headless Chrome, not by a human |
-| 6 — Character and animation tools | sprite and 3D character tools, animation clips | not started |
-| 7 — Export and templates | static game export, templates | not started |
+| 6 — Character and animation tools | sprite and 3D character tools, animation clips; the genre templates below | started 2026-12-22 ([plan](plans/phase-6-plan.md)) |
+| 7 — Export and templates | static game export (the genre templates come earlier, in Phase 6) | not started |
 | 8 — Beta and optimisation | performance, device validation, hardening | not started |
 
 ## Approved additions
+
+### Templates for the main genres (asked for 2026-12-22)
+
+The person asked for "good templates for main genres, like infinite runner games, board games, similar to Ren'Py games", and for the
+whole thing to feel smooth. They are built in the middle of Phase 6, after its 2D tools and before its 3D ones
+([plan](plans/phase-6-plan.md)); Phase 7 keeps the export.
+
+| Template | What it shows | What the engine needs first |
+|---|---|---|
+| Endless runner | a world made while you run, speed that grows, score, parallax background | clips on sheets, parallax, text |
+| Board game | a board, turns, tapping a square, a computer opponent | tap and mouse input, text |
+| Visual novel | backgrounds, portraits, dialogue, choices, more than one ending | text, tap input, the dialogue player, pictures of your own |
+| Platformer, top-down adventure, 3D explorer | the genres the engine already plays, as starting points | tile maps |
 
 ### Story authoring tools (approved 2026-12-19)
 
