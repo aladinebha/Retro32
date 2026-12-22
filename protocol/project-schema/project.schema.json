@@ -485,7 +485,7 @@
             },
             "pivot": {
               "$ref": "#/$defs/vec2",
-              "description": "Pixel in the frame placed at the entity's position (default from assetDefaults.spritePivot)."
+              "description": "Pixel in the frame placed at the entity's position. Left out: the sheet's pivot for the frame, or the project's default (assetDefaults.spritePivot)."
             },
             "tint": {
               "$ref": "#/$defs/color"
@@ -507,65 +507,16 @@
         "SpriteAnimator": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["clips", "clip"],
-          "description": "Frame animation for the entity's SpriteRenderer.",
+          "required": ["clip"],
+          "description": "Frame animation for the entity's SpriteRenderer. It plays the clips of the entity's sheet; clips of its own are optional and win when a name is the same.",
           "properties": {
             "clip": {
-              "$ref": "#/$defs/clipName"
+              "$ref": "#/$defs/clipName",
+              "description": "The clip it starts with."
             },
             "clips": {
-              "type": "object",
-              "minProperties": 1,
-              "maxProperties": 64,
-              "propertyNames": {
-                "$ref": "#/$defs/clipName"
-              },
-              "additionalProperties": {
-                "type": "object",
-                "additionalProperties": false,
-                "required": ["frames", "fps"],
-                "properties": {
-                  "frames": {
-                    "type": "array",
-                    "minItems": 1,
-                    "maxItems": 256,
-                    "items": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 4095
-                    }
-                  },
-                  "fps": {
-                    "type": "number",
-                    "minimum": 0.01,
-                    "maximum": 120
-                  },
-                  "loop": {
-                    "type": "boolean",
-                    "description": "Default true."
-                  },
-                  "events": {
-                    "type": "array",
-                    "maxItems": 64,
-                    "description": "Animation events. Each fires in the step in which the clip enters its frame (an index into frames); events on the first frame fire in the clip's first step.",
-                    "items": {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "required": ["frame", "name"],
-                      "properties": {
-                        "frame": {
-                          "type": "integer",
-                          "minimum": 0,
-                          "maximum": 255
-                        },
-                        "name": {
-                          "$ref": "#/$defs/eventName"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
+              "$ref": "#/$defs/spriteClips",
+              "description": "Clips only this entity has. Usually left out: the clips of the sheet are there already."
             },
             "playing": {
               "type": "boolean",
@@ -639,8 +590,11 @@
                     "maximum": 3600
                   },
                   "loop": {
-                    "type": "boolean",
-                    "description": "Default true."
+                    "$ref": "#/$defs/clipLoop"
+                  },
+                  "next": {
+                    "$ref": "#/$defs/clipName",
+                    "description": "Clips that play once (loop: false): the clip that starts when this one ends."
                   },
                   "tracks": {
                     "type": "array",
@@ -1065,6 +1019,76 @@
       "type": "string",
       "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
     },
+    "clipLoop": {
+      "oneOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "const": "pingpong"
+        }
+      ],
+      "description": "true (the default) starts again at the end, false plays once, \"pingpong\" plays there and back."
+    },
+    "spriteClips": {
+      "description": "Animation clips by name.",
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 64,
+      "propertyNames": {
+        "$ref": "#/$defs/clipName"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["frames", "fps"],
+        "properties": {
+          "frames": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 256,
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4095
+            },
+            "description": "Frames of the sheet in the order they are shown. A frame shown twice as long is listed twice."
+          },
+          "fps": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 120
+          },
+          "loop": {
+            "$ref": "#/$defs/clipLoop"
+          },
+          "next": {
+            "$ref": "#/$defs/clipName",
+            "description": "Clips that play once (loop: false): the clip that starts when this one ends."
+          },
+          "events": {
+            "type": "array",
+            "maxItems": 64,
+            "description": "Animation events. Each fires in the step in which the clip enters its frame (an index into frames); events on the first frame fire in the clip's first step.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["frame", "name"],
+              "properties": {
+                "frame": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                "name": {
+                  "$ref": "#/$defs/eventName"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "eventName": {
       "type": "string",
       "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
@@ -1127,6 +1151,15 @@
         }
       }
     },
+    "frameBounds": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 4,
+      "maxItems": 4,
+      "description": "[x, y, width, height] in the frame's pixels: the solid part of what is drawn. Tools make colliders from it."
+    },
     "asset": {
       "type": "object",
       "additionalProperties": false,
@@ -1146,6 +1179,58 @@
         "grid": {
           "$ref": "#/$defs/grid"
         },
+        "rects": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4096,
+          "description": "Atlases cut by hand, instead of grid: frame i is the i-th rectangle [x, y, width, height] in the picture's pixels.",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4095
+            },
+            "minItems": 4,
+            "maxItems": 4
+          }
+        },
+        "pivot": {
+          "$ref": "#/$defs/vec2",
+          "description": "Atlases only: the pixel of a frame that lands on the entity's position, for every frame without its own."
+        },
+        "bounds": {
+          "$ref": "#/$defs/frameBounds",
+          "description": "Atlases only: the solid part of every frame without its own."
+        },
+        "frameData": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4096,
+          "description": "Atlases only: what differs from the sheet for single frames, in the order of the frames.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["frame"],
+            "properties": {
+              "frame": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4095
+              },
+              "pivot": {
+                "$ref": "#/$defs/vec2"
+              },
+              "bounds": {
+                "$ref": "#/$defs/frameBounds"
+              }
+            }
+          }
+        },
+        "clips": {
+          "$ref": "#/$defs/spriteClips",
+          "description": "Atlases only: the clips every entity on this sheet can play."
+        },
         "repeat": {
           "type": "boolean",
           "description": "Textures only: wrap UVs (default true)."
@@ -1162,9 +1247,23 @@
             }
           },
           "then": {
-            "required": ["grid"],
+            "anyOf": [
+              {
+                "required": ["grid"]
+              },
+              {
+                "required": ["rects"]
+              }
+            ],
             "not": {
-              "required": ["repeat"]
+              "anyOf": [
+                {
+                  "required": ["grid", "rects"]
+                },
+                {
+                  "required": ["repeat"]
+                }
+              ]
             },
             "properties": {
               "source": {
@@ -1184,7 +1283,26 @@
           },
           "then": {
             "not": {
-              "required": ["grid"]
+              "anyOf": [
+                {
+                  "required": ["grid"]
+                },
+                {
+                  "required": ["rects"]
+                },
+                {
+                  "required": ["pivot"]
+                },
+                {
+                  "required": ["bounds"]
+                },
+                {
+                  "required": ["frameData"]
+                },
+                {
+                  "required": ["clips"]
+                }
+              ]
             },
             "properties": {
               "source": {
@@ -1207,6 +1325,21 @@
               "anyOf": [
                 {
                   "required": ["grid"]
+                },
+                {
+                  "required": ["rects"]
+                },
+                {
+                  "required": ["pivot"]
+                },
+                {
+                  "required": ["bounds"]
+                },
+                {
+                  "required": ["frameData"]
+                },
+                {
+                  "required": ["clips"]
                 },
                 {
                   "required": ["repeat"]
@@ -1234,6 +1367,21 @@
               "anyOf": [
                 {
                   "required": ["grid"]
+                },
+                {
+                  "required": ["rects"]
+                },
+                {
+                  "required": ["pivot"]
+                },
+                {
+                  "required": ["bounds"]
+                },
+                {
+                  "required": ["frameData"]
+                },
+                {
+                  "required": ["clips"]
                 },
                 {
                   "required": ["repeat"]

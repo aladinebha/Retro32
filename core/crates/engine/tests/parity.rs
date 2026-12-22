@@ -121,6 +121,54 @@ const EXPECTED: &[(&str, &str)] = &[
         "prefab-sprite-without-transform.json",
         "prefab \"p\": entity 1: SpriteRenderer needs Transform2D",
     ),
+    (
+        "atlas-grid-and-rects.json",
+        "/assets/0: must NOT have both grid and rects",
+    ),
+    (
+        "rect-outside.json",
+        "/assets/0/rects/0: rectangle extends beyond 4096x4096 pixels",
+    ),
+    (
+        "rect-empty.json",
+        "/assets/0/rects/1/2: must be between 1 and 1024",
+    ),
+    (
+        "frame-data-order.json",
+        "/assets/0/frameData/1/frame: frames must increase",
+    ),
+    (
+        "frame-data-out-of-range.json",
+        "/assets/0/frameData/0/frame: must be between 0 and 3",
+    ),
+    (
+        "bounds-empty.json",
+        "/assets/0/bounds: width and height must be at least 0.01",
+    ),
+    (
+        "sheet-clip-frame-out-of-range.json",
+        "/assets/0/clips/walk/frames/0: must be between 0 and 3",
+    ),
+    (
+        "clip-loop-word.json",
+        "/assets/0/clips/walk/loop: must be true, false or \"pingpong\"",
+    ),
+    (
+        "clip-next-on-loop.json",
+        "/assets/0/clips/walk/next: only a clip that plays once has a next clip",
+    ),
+    (
+        "clip-next-missing.json",
+        "/assets/0/clips/jump/next: clip \"land\" does not exist",
+    ),
+    (
+        "keyframe-next-missing.json",
+        "/AnimationPlayer/clips/a/next: clip \"b\" does not exist",
+    ),
+    (
+        "texture-with-clips.json",
+        "/assets/1/clips: only atlases have clips",
+    ),
 ];
 
 fn json_files(dir: &Path) -> Vec<PathBuf> {
@@ -145,6 +193,18 @@ fn examples_load() {
         n += 1;
     }
     assert!(n >= 5, "found {n} examples");
+}
+
+/// Small projects that use what the examples do not.
+#[test]
+fn valid_fixtures_load() {
+    let files = json_files(&root().join("tests/fixtures/valid-projects"));
+    assert!(!files.is_empty());
+    for path in files {
+        if let Err(e) = project::load(&std::fs::read(&path).unwrap()) {
+            panic!("{} rejected: {e}", path.display());
+        }
+    }
 }
 
 #[test]

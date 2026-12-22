@@ -1,4 +1,4 @@
-// Validates every examples/*/project.json and checks that invalid fixtures are rejected.
+// Validates every examples/*/project.json and the valid fixtures, and checks that invalid fixtures are rejected.
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { INVALID_FIXTURE_REASONS as EXPECTED_REASON } from './fixtures.ts';
@@ -6,9 +6,9 @@ import { validateProjectText } from './project-validate.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 let failures = 0;
-for (const dir of readdirSync(`${root}examples`, { withFileTypes: true })) {
-  if (!dir.isDirectory()) continue;
-  const path = `examples/${dir.name}/project.json`;
+const examples = readdirSync(`${root}examples`, { withFileTypes: true }).flatMap((d) => (d.isDirectory() ? [`examples/${d.name}/project.json`] : []));
+const valid = readdirSync(`${root}tests/fixtures/valid-projects`).map((f) => `tests/fixtures/valid-projects/${f}`);
+for (const path of [...examples, ...valid]) {
   const errors = validateProjectText(readFileSync(`${root}${path}`, 'utf8'));
   if (errors.length) {
     failures++;

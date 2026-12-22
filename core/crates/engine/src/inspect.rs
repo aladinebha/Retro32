@@ -333,7 +333,7 @@ fn write_component(out: &mut String, project: &Project, w: &World, e: Entity, in
                 return;
             };
             out.push_str("{\"clip\":");
-            write_string(out, a.clips.get(a.clip).map_or("", |c| c.name.as_str()));
+            write_string(out, a.current().map_or("", |c| c.name.as_str()));
             field(out, "playing");
             flag(out, a.playing);
             field(out, "finished");

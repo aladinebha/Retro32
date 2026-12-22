@@ -151,9 +151,9 @@ impl PacketBuilder {
             if !s.visible {
                 continue;
             }
-            let (Some(cur), Some(grid)) = (
+            let (Some(cur), Some(sheet)) = (
                 world.world2d.get(e),
-                project.asset(s.atlas).and_then(|a| a.grid),
+                project.asset(s.atlas).and_then(|a| a.sheet.as_ref()),
             ) else {
                 continue;
             };
@@ -179,13 +179,18 @@ impl PacketBuilder {
             if s.blend == Blend::Additive {
                 flags |= sprite_flags::BLEND_ADDITIVE;
             }
+            let pivot = if s.sheet_pivot {
+                sheet.pivot(s.frame)
+            } else {
+                s.pivot
+            };
             let sprite = Sprite2D {
                 atlas_id: s.atlas,
-                src: grid.frame_rect(s.frame),
+                src: sheet.frame_rect(s.frame),
                 position: [t.position.x, t.position.y],
                 scale: [t.scale.x, t.scale.y],
                 rotation: t.rotation,
-                pivot: [s.pivot.x, s.pivot.y],
+                pivot: [pivot.x, pivot.y],
                 tint: s.tint,
                 layer: s.layer,
                 order: s.order,

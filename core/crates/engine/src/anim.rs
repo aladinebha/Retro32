@@ -13,7 +13,9 @@
 //! starting frame or time, so events on frame 0 or at time 0 fire then.
 //! Within a step a clip goes round a loop at most once, so each event fires
 //! at most once per step. A non-looping clip that reaches its end stops and
-//! sends `SpriteFinished` or `AnimationFinished` after its last events.
+//! sends `SpriteFinished` or `AnimationFinished` after its last events; when
+//! it names a `next` clip, that one starts from its beginning in the step
+//! after (its first events fire then).
 //!
 //! Order: all animation events of a step come before its trigger events.
 //! They are sorted by entity ID; for one entity, sprite-clip events come
@@ -155,7 +157,7 @@ impl World {
         let dt = self.dt;
         let first = events.len();
         for (e, a) in self.sprite_animator.iter_mut() {
-            let Some(clip) = a.clips.get(a.clip) else {
+            let Some(clip) = pick_clip(&a.clips, &a.sheet_clips, a.clip) else {
                 continue;
             };
             if !a.playing || clip.frames.is_empty() {
@@ -176,12 +178,16 @@ impl World {
             sprite_events(&clip.events, from, index, n - 1, a.fresh, pass, |m| {
                 events.push(Event::Marker(e, m));
             });
-            if pass == Pass::Finished {
-                events.push(Event::SpriteFinished(e));
-            }
             a.fresh = false;
             if let Some(s) = self.sprite.get_mut(e) {
                 s.frame = clip.frames[index];
+            }
+            if pass == Pass::Finished {
+                events.push(Event::SpriteFinished(e));
+                let next = clip.next.as_deref();
+                if let Some(i) = next.and_then(|n| find_clip(&a.clips, &a.sheet_clips, n)) {
+                    a.start(i);
+                }
             }
         }
         let mid = events.len();
@@ -198,12 +204,16 @@ impl World {
             keyframe_events(&clip.events, t0, t, clip.duration, p.fresh, pass, |m| {
                 events.push(Event::Marker(e, m));
             });
+            p.fresh = false;
             if pass == Pass::Finished {
                 p.finished = true;
                 p.playing = false;
                 events.push(Event::AnimationFinished(e));
+                let next = clip.next.as_deref();
+                if let Some(i) = next.and_then(|n| p.clips.iter().position(|c| c.name == n)) {
+                    p.start(i);
+                }
             }
-            p.fresh = false;
         }
         merge_by_entity(events, first, mid);
         self.sample_animations();

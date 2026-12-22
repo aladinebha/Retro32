@@ -12,6 +12,7 @@ use crate::math::{PI, Quat, Vec2, Vec3};
 use crate::sort;
 use alloc::borrow::ToOwned;
 use alloc::format;
+use alloc::rc::Rc;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use retro32_frame_packet::rgba;
@@ -24,6 +25,8 @@ pub const MAX_ASSETS: usize = 1024;
 pub const MAX_BUTTON_ACTIONS: usize = 32;
 pub const MAX_CLIP_EVENTS: usize = 64;
 pub const MAX_PREFABS: usize = 64;
+/// Frames of one atlas.
+pub const MAX_SHEET_FRAMES: usize = 4096;
 /// Authored script properties: at most this many keys and bytes of canonical JSON.
 pub const MAX_SCRIPT_PROPS: usize = 16;
 pub const MAX_SCRIPT_PROPS_BYTES: usize = 2048;
@@ -167,12 +170,74 @@ impl Grid {
     }
 }
 
+/// How a picture is cut into frames.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Cut {
+    /// Cells of one size in rows and columns.
+    Grid(Grid),
+    /// Rectangles (x, y, w, h) cut by hand, one for each frame.
+    Rects(Vec<[u16; 4]>),
+}
+
+/// The frames of an atlas and what belongs to them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Sheet {
+    pub cut: Cut,
+    /// The point of a frame that lands on the entity's position, for sprites
+    /// that name none (without it, the project's default for the frame's size).
+    pub pivot: Option<Vec2>,
+    /// Frames with a pivot of their own, sorted by frame.
+    pub frame_pivots: Vec<(u32, Vec2)>,
+    /// Clips every animator on this sheet can play.
+    pub clips: Rc<Vec<SpriteClip>>,
+    default_pivot: PivotMode,
+}
+
+impl Sheet {
+    pub fn frames(&self) -> u32 {
+        match &self.cut {
+            Cut::Grid(g) => u32::from(g.frames),
+            Cut::Rects(r) => u32::try_from(r.len()).unwrap_or(u32::MAX),
+        }
+    }
+
+    /// Source rectangle (x, y, w, h) of a frame; past the end, of the last.
+    pub fn frame_rect(&self, frame: u32) -> [u16; 4] {
+        match &self.cut {
+            Cut::Grid(g) => g.frame_rect(frame),
+            Cut::Rects(r) => r
+                .get(frame as usize)
+                .or(r.last())
+                .copied()
+                .unwrap_or([0, 0, 1, 1]),
+        }
+    }
+
+    /// The pivot of a frame: its own, or the sheet's, or the project's default.
+    pub fn pivot(&self, frame: u32) -> Vec2 {
+        if let Ok(i) = self.frame_pivots.binary_search_by(|p| p.0.cmp(&frame)) {
+            return self.frame_pivots[i].1;
+        }
+        if let Some(p) = self.pivot {
+            return p;
+        }
+        let [_, _, w, h] = self.frame_rect(frame);
+        let (w, h) = (f32::from(w), f32::from(h));
+        match self.default_pivot {
+            PivotMode::TopLeft => Vec2::ZERO,
+            PivotMode::Center => Vec2::new(w * 0.5, h * 0.5),
+            PivotMode::BottomCenter => Vec2::new(w * 0.5, h),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct AssetDef {
     pub id: String,
     pub kind: AssetKind,
     pub source: String,
-    pub grid: Option<Grid>,
+    /// Atlases only.
+    pub sheet: Option<Sheet>,
     pub repeat: bool,
 }
 
@@ -336,38 +401,51 @@ impl MarkerTable {
     }
 }
 
-/// Replaces provisional markers in every clip of the project.
-fn renumber_markers(project: &mut Project, renumber: &[Marker]) {
+/// Replaces provisional markers in every clip of the project, and then gives
+/// every sprite animator the clips of its sheet. In this order each list of
+/// clips still has one owner while it is changed.
+fn finish_clips(project: &mut Project, renumber: &[Marker]) {
     let fix = |m: &mut Marker| {
         if let Some(&r) = renumber.get(m.0 as usize) {
             *m = r;
         }
     };
-    for scene in &mut project.scenes {
-        for e in &mut scene.entities {
-            if let Some(a) = &mut e.components.sprite_animator {
-                for clip in &mut a.clips {
-                    clip.events.iter_mut().for_each(|(_, m)| fix(m));
-                }
-            }
-            if let Some((p, _)) = &mut e.components.animation {
-                for clip in &mut p.clips {
-                    clip.events.iter_mut().for_each(|(_, m)| fix(m));
-                }
-            }
+    let fix_sprite = |clips: &mut Rc<Vec<SpriteClip>>| {
+        for clip in Rc::make_mut(clips) {
+            clip.events.iter_mut().for_each(|(_, m)| fix(m));
+        }
+    };
+    for asset in &mut project.assets {
+        if let Some(sheet) = &mut asset.sheet {
+            fix_sprite(&mut sheet.clips);
         }
     }
-    for prefab in &mut project.prefabs {
-        if let Some(a) = &mut prefab.components.sprite_animator {
-            for clip in &mut a.clips {
-                clip.events.iter_mut().for_each(|(_, m)| fix(m));
+    let assets = &project.assets;
+    let finish = |c: &mut ComponentDefs| {
+        if let Some(a) = &mut c.sprite_animator {
+            fix_sprite(&mut a.clips);
+            let sheet = c
+                .sprite
+                .as_ref()
+                .and_then(|s| assets.get((s.atlas as usize).wrapping_sub(1)))
+                .and_then(|a| a.sheet.as_ref());
+            if let Some(s) = sheet {
+                a.sheet_clips = Rc::clone(&s.clips);
             }
         }
-        if let Some((p, _)) = &mut prefab.components.animation {
+        if let Some((p, _)) = &mut c.animation {
             for clip in &mut p.clips {
                 clip.events.iter_mut().for_each(|(_, m)| fix(m));
             }
         }
+    };
+    for scene in &mut project.scenes {
+        for e in &mut scene.entities {
+            finish(&mut e.components);
+        }
+    }
+    for prefab in &mut project.prefabs {
+        finish(&mut prefab.components);
     }
 }
 
@@ -632,8 +710,9 @@ fn load_value(root: &Value) -> R<Project> {
         Some(v) => load_asset_defaults(v)?,
         None => PivotMode::BottomCenter,
     };
+    let mut markers = MarkerTable::default();
     let assets = match o.get("assets") {
-        Some(v) => load_assets(v)?,
+        Some(v) => load_assets(v, &mut markers, pivot_mode)?,
         None => Vec::new(),
     };
     let scenes_v = array(o.req("scenes")?, "/scenes")?;
@@ -661,15 +740,8 @@ fn load_value(root: &Value) -> R<Project> {
         asset_index,
         marker_names: Vec::new(),
     };
-    let mut markers = MarkerTable::default();
     for (i, s) in scenes_v.iter().enumerate() {
-        let scene = load_scene(
-            &project,
-            &mut markers,
-            s,
-            &format!("/scenes/{i}"),
-            pivot_mode,
-        )?;
+        let scene = load_scene(&project, &mut markers, s, &format!("/scenes/{i}"))?;
         if project.scenes.iter().any(|x| x.id == scene.id) {
             return fail(
                 &format!("/scenes/{i}/id"),
@@ -679,10 +751,10 @@ fn load_value(root: &Value) -> R<Project> {
         project.scenes.push(scene);
     }
     if let Some(v) = o.get("prefabs") {
-        project.prefabs = load_prefabs(&project, &mut markers, v, pivot_mode)?;
+        project.prefabs = load_prefabs(&project, &mut markers, v)?;
     }
     let (names, renumber) = markers.finish();
-    renumber_markers(&mut project, &renumber);
+    finish_clips(&mut project, &renumber);
     project.marker_names = names;
     let entry = string(o.req("entryScene")?, "/entryScene", 64)?;
     project.entry_scene = match project.scene_index(entry) {
@@ -1029,7 +1101,7 @@ fn load_asset_defaults(v: &Value) -> R<PivotMode> {
     })
 }
 
-fn load_assets(v: &Value) -> R<Vec<AssetDef>> {
+fn load_assets(v: &Value, markers: &mut MarkerTable, pivot: PivotMode) -> R<Vec<AssetDef>> {
     let a = array(v, "/assets")?;
     if a.len() > MAX_ASSETS {
         return fail("/assets", format!("at most {MAX_ASSETS} assets"));
@@ -1038,7 +1110,18 @@ fn load_assets(v: &Value) -> R<Vec<AssetDef>> {
     for (i, item) in a.iter().enumerate() {
         let path = format!("/assets/{i}");
         let o = Obj::new(item, &path)?;
-        o.allow(&["id", "kind", "source", "grid", "repeat"])?;
+        o.allow(&[
+            "id",
+            "kind",
+            "source",
+            "grid",
+            "rects",
+            "pivot",
+            "bounds",
+            "frameData",
+            "clips",
+            "repeat",
+        ])?;
         let id = name_id(o.req("id")?, &o.at("id"), b"_-")?.to_string();
         if out.iter().any(|x| x.id == id) {
             return fail(&o.at("id"), format!("asset id \"{id}\" is duplicated"));
@@ -1074,18 +1157,16 @@ fn load_assets(v: &Value) -> R<Vec<AssetDef>> {
                 );
             }
         }
-        let grid = match o.get("grid") {
-            Some(g) => {
-                if kind != AssetKind::Atlas {
-                    return fail(&o.at("grid"), "only atlases have a grid");
+        let sheet = if kind == AssetKind::Atlas {
+            Some(load_sheet(&o, markers, pivot)?)
+        } else {
+            for key in ["grid", "rects", "pivot", "bounds", "frameData", "clips"] {
+                if o.get(key).is_some() {
+                    return fail(&o.at(key), format!("only atlases have {key}"));
                 }
-                Some(load_grid(g, &o.at("grid"))?)
             }
-            None => None,
+            None
         };
-        if kind == AssetKind::Atlas && grid.is_none() {
-            return fail(&path, "must have required property 'grid'");
-        }
         let repeat = match o.get("repeat") {
             Some(r) => {
                 if kind != AssetKind::Texture {
@@ -1099,9 +1180,109 @@ fn load_assets(v: &Value) -> R<Vec<AssetDef>> {
             id,
             kind,
             source: source.to_string(),
-            grid,
+            sheet,
             repeat,
         });
+    }
+    Ok(out)
+}
+
+/// The frames of an atlas: cut by a grid or by hand, with pivots, bounds and
+/// clips. Bounds are for tools (a collider made from a frame): they are
+/// checked here and not kept.
+fn load_sheet(o: &Obj, markers: &mut MarkerTable, default_pivot: PivotMode) -> R<Sheet> {
+    let cut = match (o.get("grid"), o.get("rects")) {
+        (Some(g), None) => Cut::Grid(load_grid(g, &o.at("grid"))?),
+        (None, Some(r)) => Cut::Rects(load_rects(r, &o.at("rects"))?),
+        (None, None) => return fail(&o.path, "must have required property 'grid' or 'rects'"),
+        (Some(_), Some(_)) => return fail(&o.path, "must NOT have both grid and rects"),
+    };
+    let mut sheet = Sheet {
+        cut,
+        pivot: match o.get("pivot") {
+            Some(v) => Some(vec2(v, &o.at("pivot"))?),
+            None => None,
+        },
+        frame_pivots: Vec::new(),
+        clips: Rc::new(Vec::new()),
+        default_pivot,
+    };
+    if let Some(v) = o.get("bounds") {
+        check_bounds(v, &o.at("bounds"))?;
+    }
+    let frames = sheet.frames();
+    if let Some(v) = o.get("frameData") {
+        let path = o.at("frameData");
+        let a = array(v, &path)?;
+        if a.is_empty() || a.len() > MAX_SHEET_FRAMES {
+            return fail(&path, format!("must have 1 to {MAX_SHEET_FRAMES} items"));
+        }
+        let mut seen: Vec<u32> = Vec::with_capacity(a.len());
+        for (i, item) in a.iter().enumerate() {
+            let f = Obj::new(item, &format!("{path}/{i}"))?;
+            f.allow(&["frame", "pivot", "bounds"])?;
+            let frame: u32 = uint(
+                f.req("frame")?,
+                &f.at("frame"),
+                0,
+                i64::from(frames.saturating_sub(1)),
+            )?;
+            if seen.last().is_some_and(|last| *last >= frame) {
+                return fail(&f.at("frame"), "frames must increase");
+            }
+            seen.push(frame);
+            if let Some(v) = f.get("pivot") {
+                sheet.frame_pivots.push((frame, vec2(v, &f.at("pivot"))?));
+            }
+            if let Some(v) = f.get("bounds") {
+                check_bounds(v, &f.at("bounds"))?;
+            }
+        }
+    }
+    if let Some(v) = o.get("clips") {
+        let clips = load_sprite_clips(v, &o.at("clips"), frames, markers)?;
+        check_next(&clips, &[], &o.at("clips"))?;
+        sheet.clips = Rc::new(clips);
+    }
+    Ok(sheet)
+}
+
+/// `[x, y, width, height]` in the frame's pixels.
+fn check_bounds(v: &Value, path: &str) -> R<()> {
+    let b = floats::<4>(v, path, -BIG, BIG)?;
+    if b[2] < 0.01 || b[3] < 0.01 {
+        return fail(path, "width and height must be at least 0.01");
+    }
+    Ok(())
+}
+
+fn load_rects(v: &Value, path: &str) -> R<Vec<[u16; 4]>> {
+    let a = array(v, path)?;
+    if a.is_empty() || a.len() > MAX_SHEET_FRAMES {
+        return fail(
+            path,
+            format!("must have 1 to {MAX_SHEET_FRAMES} rectangles"),
+        );
+    }
+    let mut out = Vec::with_capacity(a.len());
+    for (i, item) in a.iter().enumerate() {
+        let p = format!("{path}/{i}");
+        let r = array(item, &p)?;
+        if r.len() != 4 {
+            return fail(&p, "must have exactly 4 items");
+        }
+        let rect: [u16; 4] = [
+            uint(&r[0], &format!("{p}/0"), 0, 4095)?,
+            uint(&r[1], &format!("{p}/1"), 0, 4095)?,
+            uint(&r[2], &format!("{p}/2"), 1, 1024)?,
+            uint(&r[3], &format!("{p}/3"), 1, 1024)?,
+        ];
+        if u32::from(rect[0]) + u32::from(rect[2]) > 4096
+            || u32::from(rect[1]) + u32::from(rect[3]) > 4096
+        {
+            return fail(&p, "rectangle extends beyond 4096x4096 pixels");
+        }
+        out.push(rect);
     }
     Ok(out)
 }
@@ -1170,13 +1351,7 @@ fn load_grid(v: &Value, path: &str) -> R<Grid> {
 
 // -- Scenes and entities -----------------------------------------------------
 
-fn load_scene(
-    p: &Project,
-    markers: &mut MarkerTable,
-    v: &Value,
-    path: &str,
-    pivot: PivotMode,
-) -> R<SceneDef> {
+fn load_scene(p: &Project, markers: &mut MarkerTable, v: &Value, path: &str) -> R<SceneDef> {
     let o = Obj::new(v, path)?;
     o.allow(&["id", "name", "environment", "entities"])?;
     let id = name_id(o.req("id")?, &o.at("id"), b"_-")?.to_string();
@@ -1202,13 +1377,7 @@ fn load_scene(
             Some(v) => Some(uint::<u32>(v, &eo.at("parent"), 1, i64::from(u32::MAX))?),
             None => None,
         };
-        let components = load_components(
-            p,
-            markers,
-            eo.req("components")?,
-            &eo.at("components"),
-            pivot,
-        )?;
+        let components = load_components(p, markers, eo.req("components")?, &eo.at("components"))?;
         entities.push(EntityDef {
             id: eid,
             name: string(eo.req("name")?, &eo.at("name"), 128)?.to_string(),
@@ -1506,7 +1675,6 @@ fn load_components(
     markers: &mut MarkerTable,
     v: &Value,
     path: &str,
-    pivot: PivotMode,
 ) -> R<ComponentDefs> {
     let o = Obj::new(v, path)?;
     o.allow(&[
@@ -1593,24 +1761,16 @@ fn load_components(
             "space", "visible",
         ])?;
         let atlas = asset_ref(p, &s, "atlas", AssetKind::Atlas)?;
-        let grid = p.asset(atlas).and_then(|a| a.grid).unwrap_or(Grid {
-            cell: [1, 1],
-            origin: [0, 0],
-            columns: 1,
-            frames: 1,
-        });
+        let Some(sheet) = p.asset(atlas).and_then(|a| a.sheet.as_ref()) else {
+            return fail(&s.at("atlas"), "is not an atlas");
+        };
         let frame = match s.get("frame") {
-            Some(v) => uint(v, &s.at("frame"), 0, i64::from(grid.frames) - 1)?,
+            Some(v) => uint(v, &s.at("frame"), 0, i64::from(sheet.frames()) - 1)?,
             None => 0,
         };
-        let (cw, ch) = (f32::from(grid.cell[0]), f32::from(grid.cell[1]));
         let pivot = match s.get("pivot") {
             Some(v) => vec2(v, &s.at("pivot"))?,
-            None => match pivot {
-                PivotMode::TopLeft => Vec2::ZERO,
-                PivotMode::Center => Vec2::new(cw * 0.5, ch * 0.5),
-                PivotMode::BottomCenter => Vec2::new(cw * 0.5, ch),
-            },
+            None => sheet.pivot(frame),
         };
         c.sprite = Some(SpriteRenderer {
             atlas,
@@ -1624,6 +1784,7 @@ fn load_components(
                 None => 0,
             },
             pivot,
+            sheet_pivot: s.get("pivot").is_none(),
             tint: tint_or_white(&s, "tint")?,
             flip_x: opt_bool(&s, "flipX", false)?,
             flip_y: opt_bool(&s, "flipY", false)?,
@@ -1649,7 +1810,7 @@ fn load_components(
             c.sprite_animator = Some(load_sprite_animator(
                 v,
                 &o.at("SpriteAnimator"),
-                grid.frames,
+                sheet,
                 markers,
             )?);
         }
@@ -1954,12 +2115,7 @@ fn canonical_props(v: &Value, path: &str) -> R<String> {
     Ok(out)
 }
 
-fn load_prefabs(
-    p: &Project,
-    markers: &mut MarkerTable,
-    v: &Value,
-    pivot: PivotMode,
-) -> R<Vec<PrefabDef>> {
+fn load_prefabs(p: &Project, markers: &mut MarkerTable, v: &Value) -> R<Vec<PrefabDef>> {
     let a = array(v, "/prefabs")?;
     if a.len() > MAX_PREFABS {
         return fail("/prefabs", format!("at most {MAX_PREFABS} prefabs"));
@@ -1974,8 +2130,7 @@ fn load_prefabs(
             return fail(&o.at("id"), format!("prefab id \"{id}\" is duplicated"));
         }
         let name = string(o.req("name")?, &o.at("name"), 128)?.to_string();
-        let components =
-            load_components(p, markers, o.req("components")?, &o.at("components"), pivot)?;
+        let components = load_components(p, markers, o.req("components")?, &o.at("components"))?;
         if components.camera2d.is_some_and(|c| c.follow.is_some())
             || components.camera3d.is_some_and(|c| c.follow.is_some())
         {
@@ -2035,26 +2190,81 @@ fn clip_events<T: Copy + PartialOrd>(
         }
         out.push((pos, markers.intern(name)));
     }
-    // Insertion sort: stable, and at most 64 items.
-    for i in 1..out.len() {
-        let mut j = i;
-        while j > 0 && out[j - 1].0 > out[j].0 {
-            out.swap(j - 1, j);
-            j -= 1;
-        }
-    }
+    sort_events(&mut out);
     Ok(out)
 }
 
-fn load_sprite_animator(
+/// Sorts a clip's events by position; ties keep their order. (An insertion
+/// sort: a clip has at most 128 events, laid out there and back.)
+fn sort_events<T: Copy + PartialOrd>(events: &mut [(T, Marker)]) {
+    for i in 1..events.len() {
+        let mut j = i;
+        while j > 0 && events[j - 1].0 > events[j].0 {
+            events.swap(j - 1, j);
+            j -= 1;
+        }
+    }
+}
+
+/// How a clip repeats, from its `loop` member.
+#[derive(Clone, Copy, PartialEq)]
+enum Repeat {
+    Loop,
+    Once,
+    ThereAndBack,
+}
+
+fn clip_repeat(c: &Obj) -> R<Repeat> {
+    match c.get("loop") {
+        None | Some(Value::Bool(true)) => Ok(Repeat::Loop),
+        Some(Value::Bool(false)) => Ok(Repeat::Once),
+        Some(Value::String(s)) if s == "pingpong" => Ok(Repeat::ThereAndBack),
+        Some(_) => fail(&c.at("loop"), "must be true, false or \"pingpong\""),
+    }
+}
+
+/// The clip a clip names to follow it. Whether that clip exists is checked
+/// when all clips are known.
+fn clip_next(c: &Obj, repeat: Repeat) -> R<Option<String>> {
+    let Some(v) = c.get("next") else {
+        return Ok(None);
+    };
+    let name = string(v, &c.at("next"), 64)?;
+    if repeat != Repeat::Once {
+        return fail(
+            &c.at("next"),
+            "only a clip that plays once has a next clip (set \"loop\" to false)",
+        );
+    }
+    Ok(Some(name.to_string()))
+}
+
+/// Lays frames out there and back: a, b, c, d becomes a, b, c, d, c, b. The
+/// events of the frames that come twice fire both times.
+fn sprite_there_and_back(frames: &mut Vec<u32>, events: &mut Vec<(usize, Marker)>) {
+    let n = frames.len();
+    if n < 3 {
+        return;
+    }
+    let back: Vec<u32> = frames[1..n - 1].iter().rev().copied().collect();
+    frames.extend(back);
+    let again: Vec<(usize, Marker)> = events
+        .iter()
+        .filter(|(f, _)| *f > 0 && *f < n - 1)
+        .map(|&(f, m)| (2 * (n - 1) - f, m))
+        .collect();
+    events.extend(again);
+    sort_events(events);
+}
+
+/// The clips of a sheet or of one entity, for a sheet of `frames` frames.
+fn load_sprite_clips(
     v: &Value,
     path: &str,
-    frames: u16,
+    frames: u32,
     markers: &mut MarkerTable,
-) -> R<SpriteAnimator> {
-    let o = Obj::new(v, path)?;
-    o.allow(&["clips", "clip", "playing"])?;
-    let clips_o = Obj::new(o.req("clips")?, &o.at("clips"))?;
+) -> R<Vec<SpriteClip>> {
+    let clips_o = Obj::new(v, path)?;
     if clips_o.entries.is_empty() || clips_o.entries.len() > 64 {
         return fail(&clips_o.path, "must have 1 to 64 clips");
     }
@@ -2065,7 +2275,7 @@ fn load_sprite_animator(
             return fail(&cp, "clip names must match \"^[a-z0-9][a-z0-9_-]{0,63}$\"");
         }
         let c = Obj::new(def, &cp)?;
-        c.allow(&["frames", "fps", "loop", "events"])?;
+        c.allow(&["frames", "fps", "loop", "next", "events"])?;
         let fa = array(c.req("frames")?, &c.at("frames"))?;
         if fa.is_empty() || fa.len() > 256 {
             return fail(&c.at("frames"), "must have 1 to 256 frames");
@@ -2080,33 +2290,96 @@ fn load_sprite_animator(
             )?);
         }
         let count = list.len();
-        let events = clip_events(&c, markers, "frame", |v, p| {
+        let mut events = clip_events(&c, markers, "frame", |v, p| {
             let f: usize = uint(v, p, 0, 255)?;
             if f >= count {
                 return fail(p, "event frame must index the clip's frames");
             }
             Ok(f)
         })?;
+        let repeat = clip_repeat(&c)?;
+        if repeat == Repeat::ThereAndBack {
+            sprite_there_and_back(&mut list, &mut events);
+        }
         clips.push(SpriteClip {
             name: name.clone(),
             frames: list,
             fps: float(c.req("fps")?, &c.at("fps"), 0.01, 120.0)?,
-            looping: opt_bool(&c, "loop", true)?,
+            looping: repeat != Repeat::Once,
+            next: clip_next(&c, repeat)?,
             events,
         });
     }
+    Ok(clips)
+}
+
+/// Every clip named by a `next` of `clips` must be one of them or of `sheet`.
+fn check_next(clips: &[SpriteClip], sheet: &[SpriteClip], path: &str) -> R<()> {
+    for c in clips {
+        if let Some(next) = &c.next
+            && find_clip(clips, sheet, next).is_none()
+        {
+            return fail(
+                &format!("{path}/{}/next", c.name),
+                format!("clip \"{next}\" does not exist"),
+            );
+        }
+    }
+    Ok(())
+}
+
+/// An animator plays its own clips and those of its sheet. The sheet's list is
+/// attached when the whole project is loaded (`finish_clips`).
+fn load_sprite_animator(
+    v: &Value,
+    path: &str,
+    sheet: &Sheet,
+    markers: &mut MarkerTable,
+) -> R<SpriteAnimator> {
+    let o = Obj::new(v, path)?;
+    o.allow(&["clips", "clip", "playing"])?;
+    let clips = match o.get("clips") {
+        Some(v) => load_sprite_clips(v, &o.at("clips"), sheet.frames(), markers)?,
+        None => Vec::new(),
+    };
+    check_next(&clips, &sheet.clips, &o.at("clips"))?;
     let start = string(o.req("clip")?, &o.at("clip"), 64)?;
-    let Some(clip) = clips.iter().position(|c| c.name == start) else {
+    let Some(clip) = find_clip(&clips, &sheet.clips, start) else {
         return fail(&o.at("clip"), format!("clip \"{start}\" does not exist"));
     };
     Ok(SpriteAnimator {
-        clips,
+        clips: Rc::new(clips),
+        sheet_clips: Rc::new(Vec::new()),
         clip,
         playing: opt_bool(&o, "playing", true)?,
         time: 0.0,
         finished: false,
         fresh: true,
     })
+}
+
+/// Lays a keyframe clip out there and back over twice its duration.
+fn keys_there_and_back(clip: &mut AnimClip) {
+    let end = clip.duration;
+    for t in &mut clip.tracks {
+        let back: Vec<(f32, f32)> = t
+            .keys
+            .iter()
+            .rev()
+            .filter(|k| k.0 < end)
+            .map(|&(time, v)| (2.0 * end - time, v))
+            .collect();
+        t.keys.extend(back);
+    }
+    let again: Vec<(f32, Marker)> = clip
+        .events
+        .iter()
+        .filter(|(t, _)| *t > 0.0 && *t < end)
+        .map(|&(t, m)| (2.0 * end - t, m))
+        .collect();
+    clip.events.extend(again);
+    sort_events(&mut clip.events);
+    clip.duration = 2.0 * end;
 }
 
 fn load_animation_player(
@@ -2127,7 +2400,7 @@ fn load_animation_player(
             return fail(&cp, "clip names must match \"^[a-z0-9][a-z0-9_-]{0,63}$\"");
         }
         let c = Obj::new(def, &cp)?;
-        c.allow(&["duration", "loop", "tracks", "events"])?;
+        c.allow(&["duration", "loop", "next", "tracks", "events"])?;
         let duration = float(c.req("duration")?, &c.at("duration"), 0.001, 3600.0)?;
         let ta = array(c.req("tracks")?, &c.at("tracks"))?;
         if ta.is_empty() || ta.len() > 16 {
@@ -2177,13 +2450,31 @@ fn load_animation_player(
             }
             Ok(t)
         })?;
-        clips.push(AnimClip {
+        let repeat = clip_repeat(&c)?;
+        let mut clip = AnimClip {
             name: name.clone(),
             duration,
-            looping: opt_bool(&c, "loop", true)?,
+            looping: repeat != Repeat::Once,
+            next: clip_next(&c, repeat)?,
             tracks,
             events,
-        });
+        };
+        if repeat == Repeat::ThereAndBack {
+            keys_there_and_back(&mut clip);
+        }
+        clips.push(clip);
+    }
+    for c in &clips {
+        if let Some(next) = c
+            .next
+            .as_deref()
+            .filter(|n| !clips.iter().any(|x| x.name == *n))
+        {
+            return fail(
+                &format!("{}/{}/next", clips_o.path, c.name),
+                format!("clip \"{next}\" does not exist"),
+            );
+        }
     }
     let start = string(o.req("clip")?, &o.at("clip"), 64)?;
     let Some(clip) = clips.iter().position(|c| c.name == start) else {

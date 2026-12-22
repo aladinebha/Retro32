@@ -56,6 +56,7 @@ impl CoinRun {
                 layer: 4,
                 order: 0,
                 pivot: Vec2::new(8.0, 8.0),
+                sheet_pivot: false,
                 tint: rgba(255, 240, 120, 255),
                 flip_x: false,
                 flip_y: false,
@@ -71,6 +72,7 @@ impl CoinRun {
                     name: String::from("pop"),
                     duration: 0.3,
                     looping: false,
+                    next: None,
                     tracks: vec![AnimTrack {
                         property: AnimProperty::Scale,
                         keys: vec![(0.0, 0.5), (0.15, 1.5), (0.3, 0.0)],

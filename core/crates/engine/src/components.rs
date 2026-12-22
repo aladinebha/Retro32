@@ -11,6 +11,7 @@
 //!   local transform. Colliders are axis-aligned and ignore rotation and scale.
 
 use crate::math::{Quat, Vec2, Vec3};
+use alloc::rc::Rc;
 use alloc::string::String;
 use alloc::vec::Vec;
 
@@ -84,6 +85,9 @@ pub struct SpriteRenderer {
     pub layer: u16,
     pub order: u16,
     pub pivot: Vec2,
+    /// The sprite names no pivot of its own: the sheet's pivot for the frame
+    /// shown is used when it is drawn (`pivot` holds the first frame's).
+    pub sheet_pivot: bool,
     pub tint: u32,
     pub flip_x: bool,
     pub flip_y: bool,
@@ -95,9 +99,13 @@ pub struct SpriteRenderer {
 #[derive(Clone, Debug, PartialEq)]
 pub struct SpriteClip {
     pub name: String,
+    /// A clip that plays there and back is laid out both ways when it loads
+    /// (a, b, c becomes a, b, c, b), so playing it is an ordinary loop.
     pub frames: Vec<u32>,
     pub fps: f32,
     pub looping: bool,
+    /// The clip that starts when this one has played once.
+    pub next: Option<String>,
     /// Authored animation events: (index into `frames`, name), sorted by
     /// index (ties keep file order).
     pub events: Vec<(usize, Marker)>,
@@ -105,7 +113,12 @@ pub struct SpriteClip {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct SpriteAnimator {
-    pub clips: Vec<SpriteClip>,
+    /// The entity's own clips. They are looked up before the sheet's, so an
+    /// own clip replaces the sheet's clip of the same name.
+    pub clips: Rc<Vec<SpriteClip>>,
+    /// The clips of the entity's sheet, shared by everything that uses it.
+    pub sheet_clips: Rc<Vec<SpriteClip>>,
+    /// Index of the current clip: the own clips first, then the sheet's.
     pub clip: usize,
     pub playing: bool,
     /// Seconds since the clip started.
@@ -114,6 +127,42 @@ pub struct SpriteAnimator {
     /// The clip (re)started and has not been stepped yet: events on its
     /// first frame fire in its first step.
     pub fresh: bool,
+}
+
+/// Clip `index` of an animator with these own and sheet clips.
+pub(crate) fn pick_clip<'a>(
+    own: &'a [SpriteClip],
+    sheet: &'a [SpriteClip],
+    index: usize,
+) -> Option<&'a SpriteClip> {
+    match index.checked_sub(own.len()) {
+        None => own.get(index),
+        Some(i) => sheet.get(i),
+    }
+}
+
+/// Index of the clip called `name`: the own clips first, then the sheet's.
+pub(crate) fn find_clip(own: &[SpriteClip], sheet: &[SpriteClip], name: &str) -> Option<usize> {
+    own.iter().chain(sheet).position(|c| c.name == name)
+}
+
+impl SpriteAnimator {
+    pub fn current(&self) -> Option<&SpriteClip> {
+        pick_clip(&self.clips, &self.sheet_clips, self.clip)
+    }
+
+    pub fn find(&self, name: &str) -> Option<usize> {
+        find_clip(&self.clips, &self.sheet_clips, name)
+    }
+
+    /// Starts clip `index` from its beginning.
+    pub(crate) fn start(&mut self, index: usize) {
+        self.clip = index;
+        self.time = 0.0;
+        self.finished = false;
+        self.playing = true;
+        self.fresh = true;
+    }
 }
 
 /// Handle of an animation event name. Names are interned per project in
@@ -251,8 +300,12 @@ pub struct AnimTrack {
 #[derive(Clone, Debug, PartialEq)]
 pub struct AnimClip {
     pub name: String,
+    /// Seconds. A clip that plays there and back is laid out both ways when
+    /// it loads, so this is twice the authored duration.
     pub duration: f32,
     pub looping: bool,
+    /// The clip that starts when this one has played once.
+    pub next: Option<String>,
     pub tracks: Vec<AnimTrack>,
     /// Authored animation events: (time in seconds, name), sorted by time
     /// (ties keep file order).
@@ -272,6 +325,21 @@ pub struct AnimationPlayer {
     /// The clip (re)started and has not been stepped yet: events at its
     /// start time fire in its first step.
     pub fresh: bool,
+}
+
+impl AnimationPlayer {
+    pub fn find(&self, name: &str) -> Option<usize> {
+        self.clips.iter().position(|c| c.name == name)
+    }
+
+    /// Starts clip `index` from its beginning.
+    pub(crate) fn start(&mut self, index: usize) {
+        self.clip = index;
+        self.time = 0.0;
+        self.finished = false;
+        self.playing = true;
+        self.fresh = true;
+    }
 }
 
 /// Current animation offsets, written by the animation clock and applied when

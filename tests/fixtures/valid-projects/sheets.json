@@ -1,0 +1,141 @@
+{
+  "schemaVersion": 1,
+  "engineVersion": "0.1.0",
+  "id": "fixture",
+  "name": "x",
+  "kind": "2d",
+  "settings": {
+    "simulation": {
+      "fixedStepHz": 60,
+      "seed": 0
+    },
+    "render2d": {
+      "virtualWidth": 320,
+      "virtualHeight": 224
+    }
+  },
+  "assets": [
+    {
+      "id": "hero",
+      "kind": "atlas",
+      "source": "builtin:hero",
+      "grid": {
+        "cell": [32, 32],
+        "columns": 4,
+        "frames": 4
+      },
+      "pivot": [16, 31],
+      "bounds": [8, 4, 16, 28],
+      "frameData": [
+        {
+          "frame": 1,
+          "pivot": [15, 31]
+        },
+        {
+          "frame": 3,
+          "bounds": [6, 4, 20, 28]
+        }
+      ],
+      "clips": {
+        "idle": {
+          "frames": [0, 0, 1],
+          "fps": 4,
+          "loop": "pingpong"
+        },
+        "walk": {
+          "frames": [0, 1, 2, 3],
+          "fps": 8,
+          "events": [
+            {
+              "frame": 1,
+              "name": "step"
+            },
+            {
+              "frame": 3,
+              "name": "step"
+            }
+          ]
+        },
+        "hit": {
+          "frames": [2],
+          "fps": 6,
+          "loop": false,
+          "next": "idle"
+        }
+      }
+    },
+    {
+      "id": "pieces",
+      "kind": "atlas",
+      "source": "builtin:level",
+      "rects": [[0, 0, 32, 32], [96, 8, 32, 24]]
+    }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "name": "Main",
+      "entities": [
+        {
+          "id": 1,
+          "name": "a",
+          "components": {
+            "Transform2D": {},
+            "SpriteRenderer": {
+              "atlas": "hero"
+            },
+            "SpriteAnimator": {
+              "clip": "walk",
+              "clips": {
+                "wave": {
+                  "frames": [3, 2],
+                  "fps": 5,
+                  "loop": false,
+                  "next": "walk"
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": 2,
+          "name": "sway",
+          "components": {
+            "Transform2D": {},
+            "SpriteRenderer": {
+              "atlas": "pieces",
+              "frame": 1
+            },
+            "AnimationPlayer": {
+              "clip": "a",
+              "clips": {
+                "a": {
+                  "duration": 1,
+                  "loop": false,
+                  "next": "b",
+                  "tracks": [
+                    {
+                      "property": "position.x",
+                      "keys": [[0, 0], [1, 4]]
+                    }
+                  ]
+                },
+                "b": {
+                  "duration": 1,
+                  "loop": "pingpong",
+                  "tracks": [
+                    {
+                      "property": "position.x",
+                      "keys": [[0, 0], [1, 4]]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "entryScene": "main"
+}

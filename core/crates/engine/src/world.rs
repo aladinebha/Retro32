@@ -287,7 +287,7 @@ impl World {
         if let Some(s) = &c.sprite {
             let mut s = s.clone();
             if let Some(a) = &c.sprite_animator {
-                if let Some(f) = a.clips.get(a.clip).and_then(|clip| clip.frames.first()) {
+                if let Some(f) = a.current().and_then(|clip| clip.frames.first()) {
                     s.frame = *f;
                 }
                 self.sprite_animator.insert(e, a.clone());
@@ -599,16 +599,12 @@ impl World {
         let Some(a) = self.sprite_animator.get_mut(e) else {
             return false;
         };
-        let Some(i) = a.clips.iter().position(|c| c.name == name) else {
+        let Some(i) = a.find(name) else {
             return false;
         };
         if i != a.clip || a.finished {
-            a.clip = i;
-            a.time = 0.0;
-            a.finished = false;
-            a.playing = true;
-            a.fresh = true;
-            let frame = a.clips[i].frames.first().copied();
+            a.start(i);
+            let frame = a.current().and_then(|c| c.frames.first().copied());
             if let (Some(f), Some(s)) = (frame, self.sprite.get_mut(e)) {
                 s.frame = f;
             }
@@ -622,14 +618,10 @@ impl World {
         let Some(p) = self.animation.get_mut(e) else {
             return false;
         };
-        let Some(i) = p.clips.iter().position(|c| c.name == name) else {
+        let Some(i) = p.find(name) else {
             return false;
         };
-        p.clip = i;
-        p.time = 0.0;
-        p.finished = false;
-        p.playing = true;
-        p.fresh = true;
+        p.start(i);
         true
     }
 

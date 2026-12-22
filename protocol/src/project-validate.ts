@@ -16,6 +16,7 @@ export type SchemaCheck = (data: unknown) => string[] | undefined;
 const F32_MAX = 3.4028234663852886e38;
 const MAX_BUTTON_ACTIONS = 32;
 const MAX_GRID_EXTENT = 4096;
+const MAX_FRAME_SIDE = 1024;
 const MAX_SCRIPT_PROPS_BYTES = 2048;
 
 type Obj = Record<string, unknown>;
@@ -25,10 +26,20 @@ interface Grid {
   columns: number;
   frames: number;
 }
+interface SpriteClip {
+  frames: number[];
+  loop?: boolean | 'pingpong';
+  next?: string;
+  events?: { frame: number }[];
+}
 interface Asset {
   id: string;
   kind: 'atlas' | 'texture' | 'mesh' | 'script';
   grid?: Grid;
+  rects?: number[][];
+  bounds?: number[];
+  frameData?: { frame: number; bounds?: number[] }[];
+  clips?: Record<string, SpriteClip>;
 }
 interface Entity {
   id: number;
@@ -64,6 +75,48 @@ function checkNumbers(v: unknown, path: string, errors: string[]): void {
   }
 }
 
+/** How many frames a sheet is cut into, by a grid or by hand. */
+const framesOf = (a: Asset | undefined): number => a?.grid?.frames ?? a?.rects?.length ?? 0;
+
+/** The clips of a sheet or of one entity. `sheet` holds the clips that are there besides them. */
+function checkSpriteClips(clips: Record<string, SpriteClip>, sheet: Record<string, SpriteClip>, frames: number, path: string, errors: string[]): void {
+  for (const [name, clip] of Object.entries(clips)) {
+    clip.frames.forEach((f, i) => {
+      if (frames > 0 && f >= frames) errors.push(`${path}/${name}/frames/${i} must be between 0 and ${frames - 1}`);
+    });
+    for (const [i, ev] of (clip.events ?? []).entries()) {
+      if (ev.frame >= clip.frames.length) errors.push(`${path}/${name}/events/${i}/frame event frame must index the clip's frames`);
+    }
+    checkNext(clip, (next) => Object.hasOwn(clips, next) || Object.hasOwn(sheet, next), `${path}/${name}`, errors);
+  }
+}
+
+function checkNext(clip: { loop?: boolean | 'pingpong'; next?: string }, exists: (name: string) => boolean, path: string, errors: string[]): void {
+  if (clip.next === undefined) return;
+  if (clip.loop !== false) errors.push(`${path}/next only a clip that plays once has a next clip (set "loop" to false)`);
+  else if (!exists(clip.next)) errors.push(`${path}/next clip "${clip.next}" does not exist`);
+}
+
+function checkSheet(a: Asset, path: string, errors: string[]): void {
+  a.rects?.forEach((r, i) => {
+    const [x, y, w, h] = r as [number, number, number, number];
+    if (w < 1 || h < 1 || w > MAX_FRAME_SIDE || h > MAX_FRAME_SIDE) errors.push(`${path}/rects/${i} width and height must be between 1 and ${MAX_FRAME_SIDE}`);
+    else if (x + w > MAX_GRID_EXTENT || y + h > MAX_GRID_EXTENT) errors.push(`${path}/rects/${i} rectangle extends beyond 4096x4096 pixels`);
+  });
+  const frames = framesOf(a);
+  const checkBounds = (b: number[] | undefined, at: string) => {
+    if (b && (b[2]! < 0.01 || b[3]! < 0.01)) errors.push(`${at}/bounds width and height must be at least 0.01`);
+  };
+  checkBounds(a.bounds, path);
+  a.frameData?.forEach((f, i) => {
+    const at = `${path}/frameData/${i}`;
+    if (f.frame >= frames) errors.push(`${at}/frame must be between 0 and ${frames - 1}`);
+    if (i > 0 && a.frameData![i - 1]!.frame >= f.frame) errors.push(`${at}/frame frames must increase`);
+    checkBounds(f.bounds, at);
+  });
+  if (a.clips) checkSpriteClips(a.clips, {}, frames, `${path}/clips`, errors);
+}
+
 function checkAssets(p: Project, errors: string[]): Map<string, Asset> {
   const assets = new Map<string, Asset>();
   (p.assets ?? []).forEach((a, i) => {
@@ -76,6 +129,7 @@ function checkAssets(p: Project, errors: string[]): Map<string, Asset> {
       const bottom = oy + Math.ceil(g.frames / g.columns) * g.cell[1];
       if (right > MAX_GRID_EXTENT || bottom > MAX_GRID_EXTENT) errors.push(`/assets/${i}/grid grid extends beyond 4096x4096 pixels`);
     }
+    if (a.kind === 'atlas') checkSheet(a, `/assets/${i}`, errors);
   });
   return assets;
 }
@@ -95,25 +149,20 @@ function checkComponents(label: string, e: Entity, path: string, assets: Map<str
     return a?.kind === kind ? a : undefined;
   };
   const sprite = c.SpriteRenderer;
-  let frames = 0;
+  const atlas = sprite && ref(sprite, 'SpriteRenderer', 'atlas', 'atlas', 'an');
+  const frames = framesOf(atlas);
   if (sprite) {
-    const atlas = ref(sprite, 'SpriteRenderer', 'atlas', 'atlas', 'an');
-    frames = atlas?.grid?.frames ?? 0;
     const frame = (sprite.frame as number | undefined) ?? 0;
     if (atlas && frame >= frames) errors.push(`${path}/SpriteRenderer/frame must be between 0 and ${frames - 1}`);
   }
   const animator = c.SpriteAnimator;
   if (animator) {
-    const clips = animator.clips as Record<string, { frames: number[]; events?: { frame: number }[] }>;
-    if (!(String(animator.clip) in clips)) errors.push(`${path}/SpriteAnimator/clip clip "${animator.clip}" does not exist`);
-    for (const [name, clip] of Object.entries(clips)) {
-      clip.frames.forEach((f, i) => {
-        if (sprite && frames > 0 && f >= frames) errors.push(`${path}/SpriteAnimator/clips/${name}/frames/${i} must be between 0 and ${frames - 1}`);
-      });
-      for (const [i, ev] of (clip.events ?? []).entries()) {
-        if (ev.frame >= clip.frames.length) errors.push(`${path}/SpriteAnimator/clips/${name}/events/${i}/frame event frame must index the clip's frames`);
-      }
-    }
+    const clips = (animator.clips ?? {}) as Record<string, SpriteClip>;
+    const sheet = atlas?.clips ?? {};
+    const start = String(animator.clip);
+    // Without a sheet the missing sheet is the problem that is reported.
+    if (atlas && !Object.hasOwn(clips, start) && !Object.hasOwn(sheet, start)) errors.push(`${path}/SpriteAnimator/clip clip "${start}" does not exist`);
+    checkSpriteClips(clips, sheet, frames, `${path}/SpriteAnimator/clips`, errors);
   }
   const script = c.Script;
   if (script) {
@@ -139,9 +188,13 @@ function checkComponents(label: string, e: Entity, path: string, assets: Map<str
   if (rot && rot.reduce((s, x) => s + x * x, 0) <= 1e-6) errors.push(`${path}/Transform3D/rotation must be a non-zero quaternion [x, y, z, w]`);
   const anim = c.AnimationPlayer;
   if (anim) {
-    const clips = anim.clips as Record<string, { duration: number; tracks: { keys: [number, number][] }[]; events?: { time: number }[] }>;
-    if (!(String(anim.clip) in clips)) errors.push(`${path}/AnimationPlayer/clip clip "${anim.clip}" does not exist`);
+    const clips = anim.clips as Record<
+      string,
+      { duration: number; loop?: boolean | 'pingpong'; next?: string; tracks: { keys: [number, number][] }[]; events?: { time: number }[] }
+    >;
+    if (!Object.hasOwn(clips, String(anim.clip))) errors.push(`${path}/AnimationPlayer/clip clip "${anim.clip}" does not exist`);
     for (const [name, clip] of Object.entries(clips)) {
+      checkNext(clip, (next) => Object.hasOwn(clips, next), `${path}/AnimationPlayer/clips/${name}`, errors);
       for (const [i, ev] of (clip.events ?? []).entries()) {
         if (ev.time > clip.duration) errors.push(`${path}/AnimationPlayer/clips/${name}/events/${i}/time event time must be within the clip duration`);
       }
