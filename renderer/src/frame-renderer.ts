@@ -81,6 +81,8 @@ export class Renderer {
   private canvas: HTMLCanvasElement | OffscreenCanvas;
   private onWarning: (m: string) => void;
   private shown: PresentLayout | undefined;
+  /** Whether the picture is as large as the canvas allows, instead of as large as whole pixels allow: the project's `render2d.scaling`. A host sets it. */
+  fit = false;
 
   private constructor(
     backend: Backend,
@@ -192,6 +194,7 @@ export class Renderer {
       else this.backend.destroyTexture(e.handle);
     }
     this.atlasGrids.clear();
+    this.fit = false;
     this.resources.resetSession();
   }
 
@@ -203,7 +206,7 @@ export class Renderer {
   }
 
   private ndcRect(outW: number, outH: number, vw: number, vh: number, aspect: readonly [number, number]): NdcRect {
-    const l = presentLayout(outW, outH, vw, vh, aspect);
+    const l = presentLayout(outW, outH, vw, vh, aspect, this.fit);
     this.shown = l;
     return [(l.x / outW) * 2 - 1, 1 - ((l.y + l.height) / outH) * 2, ((l.x + l.width) / outW) * 2 - 1, 1 - (l.y / outH) * 2];
   }

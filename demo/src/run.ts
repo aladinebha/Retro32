@@ -238,6 +238,7 @@ async function openSession(id: string): Promise<Session> {
   });
   renderer.resetSession();
   bindAssets(renderer, project.assets ?? [], pictures);
+  renderer.fit = project.settings.render2d?.scaling === 'fit';
   const mapper = new InputMapper(project.settings.input, { pointer: pointerUse(project) });
   const host = new GameHost(port, renderer, mapper, {
     onFrame,

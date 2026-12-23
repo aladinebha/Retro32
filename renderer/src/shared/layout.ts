@@ -20,12 +20,14 @@ export interface PresentLayout extends Rect {
  * wide) as one virtual-resolution frame; horizontal scaling then follows the
  * display aspect, which is how non-square-pixel presentation (for example
  * 320x224 shown at 4:3) is represented without changing the internal grid.
- * `aspect` of `[0, 0]` means square pixels.
+ * `aspect` of `[0, 0]` means square pixels. With `fit`, the picture is as large
+ * as the output allows and its pixels are not all the same size: a phone is
+ * often two and a half pictures wide, and half a picture is a lot there.
  */
-export function presentLayout(outW: number, outH: number, vw: number, vh: number, aspect: readonly [number, number]): PresentLayout {
+export function presentLayout(outW: number, outH: number, vw: number, vh: number, aspect: readonly [number, number], fit = false): PresentLayout {
   const a = aspect[0] > 0 && aspect[1] > 0 ? aspect[0] / aspect[1] : vw / vh;
   const maxScale = Math.min(outH / vh, outW / (vh * a));
-  const integer = maxScale >= 1;
+  const integer = maxScale >= 1 && !fit;
   const scale = integer ? Math.floor(maxScale) : maxScale;
   const height = Math.round(vh * scale);
   const width = Math.round(vh * scale * a);

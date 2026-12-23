@@ -278,6 +278,7 @@
           "default": true
         },
         "scaling": {
+          "description": "integer: each pixel of the picture is a square of whole screen pixels, with a border around the picture. fit: the picture is as large as the screen allows, so its pixels are not all the same size; good for phones.",
           "enum": ["integer", "fit"],
           "default": "integer"
         },

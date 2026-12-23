@@ -39,6 +39,14 @@ test('presentLayout: fractional fallback when the output is smaller than one fra
   assert.equal(l.height, 120);
 });
 
+test('presentLayout: a picture that shall fit uses all the room there is, in one direction, and keeps its shape', () => {
+  const phone = presentLayout(780, 1300, 320, 180, [0, 0], true);
+  assert.deepEqual([phone.width, phone.height, phone.x, phone.integer], [780, 439, 0, false]);
+  assert.equal(presentLayout(780, 1300, 320, 180, [0, 0]).width, 640, 'whole pixels leave a border');
+  const wide = presentLayout(1920, 1000, 320, 224, [4, 3], true);
+  assert.deepEqual([wide.height, wide.width, wide.y], [1000, 1333, 0]);
+});
+
 test('ResourceTable never reuses IDs within a session', () => {
   const t = new ResourceTable();
   const a = t.create('atlas', 1, 16, 16);

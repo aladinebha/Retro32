@@ -38,7 +38,7 @@ export interface ProjectFile {
   kind: '2d' | '3d' | 'hybrid';
   settings: {
     simulation: { fixedStepHz: number; seed: number; maxStepsPerFrame?: number };
-    render2d?: { virtualWidth?: number; virtualHeight?: number };
+    render2d?: { virtualWidth?: number; virtualHeight?: number; scaling?: 'integer' | 'fit' };
     input?: InputSettings;
   };
   assets?: AssetEntry[];

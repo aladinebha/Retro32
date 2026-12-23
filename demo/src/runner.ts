@@ -265,6 +265,7 @@ async function screenshot(): Promise<Outcome<{ width: number; height: number; pn
     if (rendererBound !== s) {
       renderer.resetSession();
       bindAssets(renderer, s.project.assets ?? [], await fetchPictures(s.id, s.project));
+      renderer.fit = s.project.settings.render2d?.scaling === 'fit';
       rendererBound = s;
     }
     // Zero steps: this only builds the packet for the state as it is.
