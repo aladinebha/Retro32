@@ -55,7 +55,7 @@ Runs fixed steps and optionally builds a packet; answered by `frame`.
 |---|---|
 | `type` | `"frame"` |
 | `seq` | Request number, 1 to 2^31 - 1 |
-| `inputs` | Five integers per step (buttons mask, move x and y, look x and y), at most 16 steps |
+| `inputs` | Eight integers per step (buttons mask, move x and y, look x and y, pointer x and y in picture pixels, pointer state: 0 gone, 1 there, 2 pressed), at most 16 steps |
 | `alpha` | Interpolation factor 0 to 1 for the packet; absent means no packet is wanted |
 
 ### `toWorker.query`

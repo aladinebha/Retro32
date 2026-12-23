@@ -18,6 +18,7 @@ use crate::math::{Quat, Vec2, Vec3};
 use crate::project::{ComponentDefs, Environment, Project, StartTime};
 use crate::rng::{Pcg32, WORLD_STREAM};
 use crate::sort;
+use crate::text::Text2D;
 use crate::tiles::{MAX_CHANGED_CHUNKS, Parallax2D, SetError, Tilemap2D};
 use crate::vars::Vars;
 use alloc::string::String;
@@ -114,6 +115,8 @@ pub struct World {
     pub rng: Pcg32,
     pub input: InputState,
     pub(crate) button_mask: u32,
+    /// The buttons that a press of the pointer holds down.
+    pub(crate) pointer_buttons: u32,
     pub(crate) jump_button: u32,
     pub(crate) scene: usize,
     pub environment: Environment,
@@ -139,6 +142,7 @@ pub struct World {
     pub sprite: Store<SpriteRenderer>,
     pub sprite_animator: Store<SpriteAnimator>,
     pub tilemap: Store<Tilemap2D>,
+    pub text: Store<Text2D>,
     /// Only how things are drawn, so not hashed.
     pub parallax: Store<Parallax2D>,
     pub camera2d: Store<Camera2D>,
@@ -186,6 +190,7 @@ impl World {
             rng: Pcg32::new(u64::from(project.simulation.seed), WORLD_STREAM),
             input: InputState::default(),
             button_mask,
+            pointer_buttons: project.pointer_buttons,
             jump_button: mask(project.button_bit("jump")),
             scene: project.entry_scene,
             environment: Environment::default(),
@@ -205,6 +210,7 @@ impl World {
             sprite: Store::default(),
             sprite_animator: Store::default(),
             tilemap: Store::default(),
+            text: Store::default(),
             parallax: Store::default(),
             camera2d: Store::default(),
             collider2d: Store::default(),
@@ -307,6 +313,9 @@ impl World {
         if let Some(v) = &c.tilemap {
             self.tilemap.insert(e, v.clone());
         }
+        if let Some(v) = &c.text {
+            self.text.insert(e, v.clone());
+        }
         if let Some(v) = c.parallax {
             self.parallax.insert(e, v);
         }
@@ -393,6 +402,7 @@ impl World {
         self.sprite.clear();
         self.sprite_animator.clear();
         self.tilemap.clear();
+        self.text.clear();
         self.parallax.clear();
         self.camera2d.clear();
         self.collider2d.clear();
@@ -540,6 +550,7 @@ impl World {
         self.sprite.retain(|e| !gone(e));
         self.sprite_animator.retain(|e| !gone(e));
         self.tilemap.retain(|e| !gone(e));
+        self.text.retain(|e| !gone(e));
         self.parallax.retain(|e| !gone(e));
         self.camera2d.retain(|e| !gone(e));
         self.collider2d.retain(|e| !gone(e));
@@ -692,9 +703,15 @@ impl World {
         self.prev_view3d = self.view3d;
         self.no_interp.clear();
         self.spawned_this_step = 0;
-        self.input.latch(raw, self.button_mask);
+        self.input
+            .latch(raw, self.button_mask, self.pointer_buttons);
         for (_, layer) in self.parallax.iter_mut() {
             layer.advance(self.dt);
+        }
+        for (_, t) in self.text.iter_mut() {
+            if t.speed > 0.0 {
+                t.age = t.age.saturating_add(1);
+            }
         }
     }
 

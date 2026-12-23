@@ -196,6 +196,10 @@
                   "$ref": "#/$defs/axisAction"
                 }
               }
+            },
+            "pointer": {
+              "type": "boolean",
+              "description": "Gives the mouse and fingers to the game: scripts read `input.pointer`, and the on-screen stick and buttons are not shown. For games that are tapped or clicked. Default false."
             }
           }
         },
@@ -600,6 +604,69 @@
                   }
                 }
               }
+            }
+          }
+        },
+        "Text2D": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["atlas"],
+          "description": "Words: a score, a title, a line of dialogue. The entity's position is where the text starts (see align and valign); its scale and rotation apply to the whole text.",
+          "properties": {
+            "atlas": {
+              "$ref": "#/$defs/assetId",
+              "description": "The sheet with the letters: one that has a font, such as the built-in builtin:letters."
+            },
+            "text": {
+              "type": "string",
+              "maxLength": 2000,
+              "description": "What is written. {name} stands for the game variable of that name (a script sets it with vars.set), and {name:5} fills a number up to five digits with zeros."
+            },
+            "width": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4096,
+              "description": "Pixels after which a line ends, before the word that would not fit. 0 (the default): lines end only where the text has a line break."
+            },
+            "align": {
+              "enum": ["left", "center", "right"],
+              "description": "Whether lines start at the entity's position, are centred on it or end there. Default left."
+            },
+            "valign": {
+              "enum": ["top", "middle", "bottom"],
+              "description": "Whether the top, the middle or the bottom of the text is at the entity's position. Default top."
+            },
+            "space": {
+              "enum": ["world", "screen"],
+              "description": "screen: it stays on the screen, in pixels of the picture, wherever the camera goes. world (the default): it is a thing in the level."
+            },
+            "layer": {
+              "type": "integer",
+              "minimum": -32768,
+              "maximum": 32767,
+              "description": "Draw order together with the sprites: lower layers first. A text is in front of the sprites of its own layer and order."
+            },
+            "order": {
+              "type": "integer",
+              "minimum": -32768,
+              "maximum": 32767,
+              "description": "Draw order within a layer."
+            },
+            "tint": {
+              "$ref": "#/$defs/color"
+            },
+            "shadow": {
+              "$ref": "#/$defs/color",
+              "description": "Draws the letters a second time in this colour, one pixel to the right and below, so that they can be read on any background."
+            },
+            "speed": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000,
+              "description": "Letters for each second, one after the other, from when the text begins. 0 (the default) shows all of them at once."
+            },
+            "visible": {
+              "type": "boolean"
             }
           }
         },
@@ -1350,6 +1417,42 @@
           "$ref": "#/$defs/spriteClips",
           "description": "Atlases only: the clips every entity on this sheet can play."
         },
+        "font": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["chars"],
+          "description": "Atlases only: the characters that the frames show, so that Text2D can write with the sheet.",
+          "properties": {
+            "chars": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024,
+              "description": "One character for each frame, in frame order: frame 0 shows the first one. A character that is missing is shown as a similar one (without its accent, in the other case) or as a question mark."
+            },
+            "widths": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1024
+              },
+              "maxItems": 1024,
+              "description": "How many pixels wide each character is, one number for each. Left out: as wide as its frame."
+            },
+            "spacing": {
+              "type": "integer",
+              "minimum": -64,
+              "maximum": 64,
+              "description": "Pixels between two characters. Default 0."
+            },
+            "lineHeight": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1024,
+              "description": "Pixels from the top of a line to the top of the next one. Left out: the height of the tallest frame."
+            }
+          }
+        },
         "repeat": {
           "type": "boolean",
           "description": "Textures only: wrap UVs (default true)."
@@ -1420,6 +1523,9 @@
                 },
                 {
                   "required": ["clips"]
+                },
+                {
+                  "required": ["font"]
                 }
               ]
             },
@@ -1459,6 +1565,9 @@
                 },
                 {
                   "required": ["clips"]
+                },
+                {
+                  "required": ["font"]
                 },
                 {
                   "required": ["repeat"]
@@ -1501,6 +1610,9 @@
                 },
                 {
                   "required": ["clips"]
+                },
+                {
+                  "required": ["font"]
                 },
                 {
                   "required": ["repeat"]
@@ -1571,6 +1683,10 @@
         },
         "gamepad": {
           "$ref": "#/$defs/keyList"
+        },
+        "pointer": {
+          "type": "boolean",
+          "description": "A press of the mouse or a finger anywhere on the picture is this button too. The on-screen stick and buttons are not shown then."
         }
       },
       "description": "A button action. Hosts set bit i of the step's button mask for the i-th button action in declaration order (at most 32)."

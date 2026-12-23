@@ -6,6 +6,10 @@
 //! the `move` and `look` axes quantised to integers in `[-127, 127]`, +x
 //! right and +y up. Integers keep replays exact. The latch derives
 //! pressed/released edges from consecutive snapshots.
+//!
+//! The pointer is the mouse or a finger, in whole pixels of the game's
+//! picture from its top-left corner. A finger that is not on the screen is
+//! nowhere; a mouse is there without a button held.
 
 use crate::math::Vec2;
 
@@ -16,6 +20,43 @@ pub struct RawInput {
     pub buttons: u32,
     pub move_axis: [i32; 2],
     pub look_axis: [i32; 2],
+    pub pointer: RawPointer,
+}
+
+/// Where the mouse or the finger is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RawPointer {
+    pub at: [i32; 2],
+    /// It is on the picture; without this, `at` and `down` say nothing.
+    pub here: bool,
+    pub down: bool,
+}
+
+impl RawPointer {
+    pub const NOWHERE: RawPointer = RawPointer {
+        at: [0, 0],
+        here: false,
+        down: false,
+    };
+
+    /// `state` is 0 for no pointer, 1 for one that is there and 2 for one that is pressed.
+    pub fn new(x: i32, y: i32, state: i32) -> RawPointer {
+        RawPointer {
+            at: [x, y],
+            here: state > 0,
+            down: state > 1,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PointerState {
+    /// Where it is, or where it was last.
+    pub at: [i32; 2],
+    pub here: bool,
+    pub down: bool,
+    pub pressed: bool,
+    pub released: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -25,6 +66,7 @@ pub struct InputState {
     pub released: u32,
     pub move_axis: [i32; 2],
     pub look_axis: [i32; 2],
+    pub pointer: PointerState,
 }
 
 fn axis(v: i32) -> i32 {
@@ -38,14 +80,25 @@ pub fn mask(bit: Option<u32>) -> u32 {
 }
 
 impl InputState {
-    /// Takes the next snapshot. Bits outside `valid` (undeclared actions) are dropped.
-    pub fn latch(&mut self, raw: RawInput, valid: u32) {
-        let down = raw.buttons & valid;
+    /// Takes the next snapshot. Bits outside `valid` (undeclared actions) are
+    /// dropped; the buttons `by_pointer` are also held by a pressed pointer.
+    pub fn latch(&mut self, raw: RawInput, valid: u32, by_pointer: u32) {
+        let pressed = raw.pointer.here && raw.pointer.down;
+        let down = (raw.buttons | if pressed { by_pointer } else { 0 }) & valid;
         self.pressed = down & !self.down;
         self.released = self.down & !down;
         self.down = down;
         self.move_axis = [axis(raw.move_axis[0]), axis(raw.move_axis[1])];
         self.look_axis = [axis(raw.look_axis[0]), axis(raw.look_axis[1])];
+        let p = &mut self.pointer;
+        p.pressed = pressed && !p.down;
+        p.released = p.down && !pressed;
+        p.down = pressed;
+        p.here = raw.pointer.here;
+        if p.here {
+            // No picture is larger than this.
+            p.at = raw.pointer.at.map(|v| v.clamp(0, 4095));
+        }
     }
     pub fn is_down(&self, button: u32) -> bool {
         self.down & button != 0
@@ -83,9 +136,10 @@ mod tests {
             RawInput {
                 buttons: 0b101,
                 move_axis: [500, -500],
-                look_axis: [0, 0],
+                ..RawInput::default()
             },
             0b011,
+            0,
         );
         assert!(s.is_down(jump) && s.was_pressed(jump));
         assert_eq!(s.down, 0b001, "undeclared bit 2 is dropped");
@@ -96,11 +150,40 @@ mod tests {
                 ..RawInput::default()
             },
             0b011,
+            0,
         );
         assert!(s.is_down(jump) && !s.was_pressed(jump));
-        s.latch(RawInput::default(), 0b011);
+        s.latch(RawInput::default(), 0b011, 0);
         assert!(!s.is_down(jump) && s.was_released(jump));
         assert_eq!(mask(None), 0);
         assert_eq!(mask(Some(40)), 0);
+    }
+
+    #[test]
+    fn a_finger_leaves_its_place_behind() {
+        let mut s = InputState::default();
+        let mut step = |x, y, state| {
+            s.latch(
+                RawInput {
+                    pointer: RawPointer::new(x, y, state),
+                    ..RawInput::default()
+                },
+                0b11,
+                0b10,
+            );
+            assert_eq!(
+                s.down,
+                if state == 2 { 0b10 } else { 0 },
+                "a tap is a button"
+            );
+            let p = s.pointer;
+            (p.at, p.here, p.down, p.pressed, p.released)
+        };
+        assert_eq!(step(5, 6, 0), ([0, 0], false, false, false, false));
+        assert_eq!(step(5, 6, 1), ([5, 6], true, false, false, false));
+        assert_eq!(step(7, 8, 2), ([7, 8], true, true, true, false));
+        assert_eq!(step(9, 9999, 2), ([9, 4095], true, true, false, false));
+        assert_eq!(step(0, 0, 0), ([9, 4095], false, false, false, true));
+        assert_eq!(step(0, 0, 0), ([9, 4095], false, false, false, false));
     }
 }

@@ -12,10 +12,11 @@
 //! resolution. Resource IDs in packets are asset handles (asset index + 1).
 //!
 //! Sprites and tiles of the world pass come in the order they are drawn in:
-//! by layer, then order, then tile maps before sprites (what stands on a map
-//! is in front of it without a number for that), then entity ID, and the
-//! tiles of a map row by row. Only the tiles in view are written, so a map
-//! costs what is seen of it.
+//! by layer, then order, then tile maps before sprites and sprites before
+//! texts (what stands on a map or is written on a box is in front of it
+//! without a number for that), then entity ID, and the tiles of a map row by
+//! row. Only the tiles in view are written, so a map costs what is seen of
+//! it. The HUD pass has the same order.
 //!
 //! Interpolation: hosts step the simulation at a fixed rate and render at
 //! display rate, passing `alpha` in `[0, 1]`, the fraction of a step elapsed
@@ -27,8 +28,10 @@ use crate::ecs::Entity;
 use crate::math::{self, Vec2, Vec3};
 use crate::project::{Project, ProjectKind, Style3D};
 use crate::sort;
+use crate::text::{self, Line, Text2D};
 use crate::tiles::{self, CHUNK, Parallax2D, Rect, Tilemap2D};
 use crate::world::{MAX_LIVE_ENTITIES, View2D, View3D, World};
+use alloc::string::String;
 use alloc::vec::Vec;
 use retro32_frame_packet::*;
 
@@ -37,8 +40,8 @@ const DEFAULT_LIGHT_DIR: Vec3 = Vec3::new(-0.4, -1.0, -0.3);
 /// Most sprites and tiles of one pass: the renderer's budget
 /// (`DEFAULT_LIMITS` in `protocol/src/frame-packet.ts`).
 pub const MAX_PASS_SPRITES: usize = 65_536;
-/// Most tiles and repeated pictures of one frame. Every entity's own sprite
-/// has its place besides them.
+/// Most tiles, letters and repeated pictures of one frame. Every entity's own
+/// sprite has its place besides them.
 pub const MAX_EXTRA_SPRITES: usize = MAX_PASS_SPRITES - MAX_LIVE_ENTITIES;
 /// Most copies of a repeated layer along one axis.
 const MAX_REPEATS: i32 = 64;
@@ -66,6 +69,14 @@ impl Look {
         let h = Vec2::new(half.x * c + half.y * s, half.x * s + half.y * c);
         let m = self.view.centre;
         [m.x - h.x, m.y - h.y, m.x + h.x, m.y + h.y]
+    }
+
+    /// The place in the world that is seen at a point of the picture.
+    pub(crate) fn world_point(&self, p: Vec2) -> Vec2 {
+        let x = (p.x - f32::from(self.width) * 0.5) / self.view.zoom;
+        let y = (p.y - f32::from(self.height) * 0.5) / self.view.zoom;
+        let (s, c) = math::sin_cos(self.view.rotation);
+        self.view.centre + Vec2::new(x * c - y * s, x * s + y * c)
     }
 
     /// How much larger or smaller a tile has to be so that it ends on the
@@ -99,13 +110,20 @@ fn in_packet(v: i16) -> u16 {
     (v as u16) ^ 0x8000
 }
 
-/// Something of the world pass, sorted by when it is drawn.
+/// What is drawn: at the same place in the order, maps come first and texts last.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum What {
+    Map,
+    Sprite,
+    Text,
+}
+
+/// Something of the world or the HUD pass, sorted by when it is drawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct Item {
     layer: i16,
     order: i16,
-    /// A sprite, and not a tile map: at the same place in the order, maps come first.
-    sprite: bool,
+    what: What,
     entity: Entity,
 }
 
@@ -133,7 +151,10 @@ pub struct PacketBuilder {
     hud_sprites: Vec<Sprite2D>,
     /// Where the columns of a map start, and how wide its tiles are drawn.
     columns: Vec<(f32, f32)>,
-    /// Tiles and repeated pictures that may still be written in this frame.
+    /// A text with its variables, and its lines.
+    words: String,
+    lines: Vec<Line>,
+    /// Tiles, letters and repeated pictures that may still be written in this frame.
     extras: usize,
     /// The last frame had more tiles in view than it could hold.
     pub left_out: bool,
@@ -251,7 +272,7 @@ impl PacketBuilder {
             self.items.push(Item {
                 layer: s.layer,
                 order: s.order,
-                sprite: true,
+                what: What::Sprite,
                 entity,
             });
         }
@@ -259,7 +280,15 @@ impl PacketBuilder {
             self.items.push(Item {
                 layer: m.layer,
                 order: m.order,
-                sprite: false,
+                what: What::Map,
+                entity,
+            });
+        }
+        for (entity, t) in world.text.iter().filter(|(_, t)| t.visible) {
+            self.items.push(Item {
+                layer: t.layer,
+                order: t.order,
+                what: What::Text,
                 entity,
             });
         }
@@ -271,30 +300,44 @@ impl PacketBuilder {
                 continue;
             };
             let carrier = world.carriers.get(e).and_then(|c| world.parallax.get(*c));
-            if !item.sprite {
-                if let Some(m) = world.tilemap.get(e) {
-                    let at = carrier.map_or(t.position, |p| {
-                        t.position + Look::shift(project, world, alpha, p, look)
-                    });
-                    self.push_map(project, m, at, carrier, look);
+            match item.what {
+                What::Map => {
+                    if let Some(m) = world.tilemap.get(e) {
+                        let at = carrier.map_or(t.position, |p| {
+                            t.position + Look::shift(project, world, alpha, p, look)
+                        });
+                        self.push_map(project, m, at, carrier, look);
+                    }
                 }
-            } else if let Some(s) = world.sprite.get(e) {
-                match (s.space, carrier) {
-                    (Space::Screen, _) => {
-                        if let Some(sprite) = sprite_of(project, s, &t) {
-                            self.hud_sprites.push(sprite);
+                What::Sprite => {
+                    let Some(s) = world.sprite.get(e) else {
+                        continue;
+                    };
+                    match (s.space, carrier) {
+                        (Space::Screen, _) => {
+                            if let Some(sprite) = sprite_of(project, s, &t) {
+                                self.hud_sprites.push(sprite);
+                            }
+                        }
+                        (Space::World, None) => {
+                            if let Some(sprite) = sprite_of(project, s, &t) {
+                                self.world_sprites.push(sprite);
+                            }
+                        }
+                        (Space::World, Some(p)) => {
+                            t.position = t.position + Look::shift(project, world, alpha, p, look);
+                            if let Some(sprite) = sprite_of(project, s, &t) {
+                                self.push_copies(sprite, p, look);
+                            }
                         }
                     }
-                    (Space::World, None) => {
-                        if let Some(sprite) = sprite_of(project, s, &t) {
-                            self.world_sprites.push(sprite);
+                }
+                What::Text => {
+                    if let Some(text) = world.text.get(e) {
+                        if let (Space::World, Some(p)) = (text.space, carrier) {
+                            t.position = t.position + Look::shift(project, world, alpha, p, look);
                         }
-                    }
-                    (Space::World, Some(p)) => {
-                        t.position = t.position + Look::shift(project, world, alpha, p, look);
-                        if let Some(sprite) = sprite_of(project, s, &t) {
-                            self.push_copies(sprite, p, look);
-                        }
+                        self.push_text(project, world, text, &t);
                     }
                 }
             }
@@ -317,6 +360,70 @@ impl PacketBuilder {
                 None => *cur,
             }
         })
+    }
+
+    /// The letters of a text that are to be seen. Each is a sprite with the
+    /// text's own place and transform whose pivot says where on the text it
+    /// is, so the renderer puts all of them on the same whole pixel.
+    fn push_text(&mut self, project: &Project, world: &World, t: &Text2D, at: &Transform2D) {
+        let sheet = project.asset(t.atlas).and_then(|a| a.sheet.as_ref());
+        let Some((sheet, font)) = sheet.and_then(|s| Some((s, s.font.as_ref()?))) else {
+            return;
+        };
+        let mut words = core::mem::take(&mut self.words);
+        let mut lines = core::mem::take(&mut self.lines);
+        text::expand(&t.text, &world.vars, &mut words);
+        let count = font.lay_out(&words, t.width, &mut lines);
+        let mut letter = Sprite2D {
+            atlas_id: t.atlas,
+            src: [0; 4],
+            position: [at.position.x, at.position.y],
+            scale: [at.scale.x, at.scale.y],
+            rotation: at.rotation,
+            pivot: [0.0, 0.0],
+            tint: t.tint,
+            layer: in_packet(t.layer),
+            order: in_packet(t.order),
+            flags: 0,
+        };
+        let shown = t.shown(count, project.simulation.fixed_step_hz);
+        let shadow = t.shadow >> 24 != 0;
+        let out = match t.space {
+            Space::Screen => &mut self.hud_sprites,
+            Space::World => &mut self.world_sprites,
+        };
+        'all: for (i, line) in lines.iter().enumerate() {
+            let (mut x, y) = t.place(font, &lines, i);
+            for (n, c) in (line.before..).zip(words[line.from..line.to].chars()) {
+                if n >= shown {
+                    break 'all;
+                }
+                let (frame, width) = font.glyph(c);
+                if let Some(frame) = frame {
+                    let needs = 1 + usize::from(shadow);
+                    if self.extras < needs {
+                        self.left_out = true;
+                        break 'all;
+                    }
+                    self.extras -= needs;
+                    letter.src = sheet.frame_rect(frame);
+                    if shadow {
+                        out.push(Sprite2D {
+                            pivot: [-(x + 1) as f32, -(y + 1) as f32],
+                            tint: t.shadow,
+                            ..letter
+                        });
+                    }
+                    out.push(Sprite2D {
+                        pivot: [-x as f32, -y as f32],
+                        ..letter
+                    });
+                }
+                x += width + font.spacing();
+            }
+        }
+        self.words = words;
+        self.lines = lines;
     }
 
     /// A sprite of a layer that may repeat.
@@ -510,7 +617,7 @@ fn sprite_of(project: &Project, s: &SpriteRenderer, t: &Transform2D) -> Option<S
 
 impl Look {
     /// What the game's own camera shows, `alpha` of the way from the last step.
-    fn of_game(project: &Project, world: &World, alpha: f32) -> Look {
+    pub(crate) fn of_game(project: &Project, world: &World, alpha: f32) -> Look {
         let r = project.render2d.unwrap_or(crate::project::Render2D {
             width: 320,
             height: 240,
@@ -531,7 +638,13 @@ impl Look {
 
     /// How far a layer is moved for this look. It stands where it was put
     /// when the corner (0, 0) of the level is the corner of the game's picture.
-    fn shift(project: &Project, world: &World, alpha: f32, p: &Parallax2D, look: Look) -> Vec2 {
+    pub(crate) fn shift(
+        project: &Project,
+        world: &World,
+        alpha: f32,
+        p: &Parallax2D,
+        look: Look,
+    ) -> Vec2 {
         let home = project.render2d.map_or(Vec2::new(160.0, 120.0), |r| {
             Vec2::new(f32::from(r.width) * 0.5, f32::from(r.height) * 0.5)
         });

@@ -27,6 +27,7 @@ use crate::json::{self, Value, write_f64, write_string};
 use crate::math::{self, Quat, Vec2, Vec3};
 use crate::physics::RayFilter;
 use crate::project::{MAX_SCRIPT_PROPS_BYTES, Project};
+use crate::text::MAX_TEXT;
 use crate::tiles::{EMPTY, SetError};
 use crate::vars::{MAX_VAR_NUMS, Var, VarError, Vars};
 use crate::world::{Event, World};
@@ -218,6 +219,14 @@ pub const PROPS: &[PropDef] = &[
     rw("parallax2d.factor.y", F, -8.0, 8.0),
     rw("parallax2d.scroll.x", F, -8192.0, 8192.0),
     rw("parallax2d.scroll.y", F, -8192.0, 8192.0),
+    // 69..76: Text2D
+    rw("text2d.layer", I, -32768.0, 32767.0),
+    rw("text2d.order", I, -32768.0, 32767.0),
+    rw("text2d.tint", I, 0.0, U32_MAX),
+    rw("text2d.shadow", I, 0.0, U32_MAX),
+    rw("text2d.visible", B, 0.0, 1.0),
+    rw("text2d.speed", F, 0.0, 1000.0),
+    rw("text2d.width", I, 0.0, 4096.0),
 ];
 
 fn flag(v: bool) -> f64 {
@@ -318,6 +327,13 @@ pub fn get_prop(w: &World, e: Entity, prop: usize) -> Option<f64> {
         66 => num(w.parallax.get(e)?.factor.y),
         67 => num(w.parallax.get(e)?.scroll.x),
         68 => num(w.parallax.get(e)?.scroll.y),
+        69 => f64::from(w.text.get(e)?.layer),
+        70 => f64::from(w.text.get(e)?.order),
+        71 => colour(w.text.get(e)?.tint),
+        72 => colour(w.text.get(e)?.shadow),
+        73 => flag(w.text.get(e)?.visible),
+        74 => num(w.text.get(e)?.speed),
+        75 => f64::from(w.text.get(e)?.width),
         _ => return None,
     })
 }
@@ -406,6 +422,13 @@ pub fn set_prop(w: &mut World, e: Entity, prop: usize, value: f64) -> i32 {
             66 => w.parallax.get_mut(e)?.factor.y = x,
             67 => w.parallax.get_mut(e)?.scroll.x = x,
             68 => w.parallax.get_mut(e)?.scroll.y = x,
+            69 => w.text.get_mut(e)?.layer = value as i16,
+            70 => w.text.get_mut(e)?.order = value as i16,
+            71 => w.text.get_mut(e)?.tint = (value as u32).swap_bytes(),
+            72 => w.text.get_mut(e)?.shadow = (value as u32).swap_bytes(),
+            73 => w.text.get_mut(e)?.visible = on,
+            74 => w.text.get_mut(e)?.speed = x,
+            75 => w.text.get_mut(e)?.width = value as u16,
             _ => return None,
         }
         Some(())
@@ -739,19 +762,18 @@ impl Engine {
             "raycast" => op_raycast(world, &req, out),
             "events" => op_events(project, events, &req, out),
             "input" => {
-                let i = &world.input;
-                out.push_str(&format!(
-                    "{{\"down\":{},\"pressed\":{},\"released\":{},\"move\":[{},{}],\"look\":[{},{}]}}",
-                    i.down,
-                    i.pressed,
-                    i.released,
-                    i.move_axis[0],
-                    i.move_axis[1],
-                    i.look_axis[0],
-                    i.look_axis[1]
-                ));
+                op_input(project, world, out);
                 Ok(())
             }
+            "over" => {
+                let e = req.entity("id")?;
+                if !world.is_alive(e) {
+                    return Err(Fail(E_NOT_FOUND, "no such entity"));
+                }
+                yes_no(out, crate::pointer::over(project, world, e));
+                Ok(())
+            }
+            "text" => op_text(project, world, &req, out),
             "varSet" => op_var_set(world, &req, out),
             "varGet" => {
                 out.push_str("{\"v\":");
@@ -788,6 +810,63 @@ impl Engine {
             _ => Err(Fail(E_UNKNOWN_OP, "unknown operation")),
         }
     }
+}
+
+fn op_input(project: &Project, w: &World, out: &mut String) {
+    let i = &w.input;
+    let p = &i.pointer;
+    let at = crate::pointer::in_world(project, w);
+    out.push_str(&format!(
+        "{{\"down\":{},\"pressed\":{},\"released\":{},\"move\":[{},{}],\"look\":[{},{}]",
+        i.down,
+        i.pressed,
+        i.released,
+        i.move_axis[0],
+        i.move_axis[1],
+        i.look_axis[0],
+        i.look_axis[1]
+    ));
+    out.push_str(&format!(
+        ",\"pointer\":{{\"x\":{},\"y\":{},\"here\":{},\"down\":{},\"pressed\":{},\"released\":{},\"world\":",
+        p.at[0], p.at[1], p.here, p.down, p.pressed, p.released
+    ));
+    push_vec(out, [at.x, at.y]);
+    out.push_str("}}");
+}
+
+/// Reads an entity's text, and changes it first: `set` begins another text,
+/// `finish` shows all of its letters.
+fn op_text(project: &Project, w: &mut World, req: &Req, out: &mut String) -> Out {
+    let e = req.entity("id")?;
+    let step_hz = project.simulation.fixed_step_hz;
+    let Some(t) = w.text.get_mut(e) else {
+        return Err(Fail(E_NOT_FOUND, "the entity has no Text2D"));
+    };
+    if let Some(s) = req.opt_str("set")? {
+        if s.chars().count() > MAX_TEXT {
+            return Err(Fail(E_LIMIT, "a text has at most 2000 characters"));
+        }
+        if *t.text != *s {
+            t.text = s.into();
+            t.age = 0;
+        }
+    }
+    if req.flag("finish", false)? {
+        t.age = u32::MAX;
+    }
+    let mut words = String::new();
+    crate::text::expand(&t.text, &w.vars, &mut words);
+    let length = words.chars().count() as u32;
+    let Some(t) = w.text.get(e) else {
+        return Ok(());
+    };
+    out.push_str("{\"text\":");
+    write_string(out, &t.text);
+    out.push_str(&format!(
+        ",\"length\":{length},\"shown\":{}}}",
+        t.shown(length, step_hz)
+    ));
+    Ok(())
 }
 
 fn op_props(out: &mut String) -> Out {
@@ -1112,7 +1191,7 @@ fn op_project(project: &Project, w: &World, out: &mut String) {
         }
         write_string(out, &a.name);
     }
-    out.push_str("]}");
+    out.push_str(&format!("],\"pointer\":{}}}", project.pointer));
 }
 
 #[cfg(test)]
@@ -1165,10 +1244,12 @@ mod tests {
             (64, "tilemap2d.tint"),
             (65, "parallax2d.factor.x"),
             (68, "parallax2d.scroll.y"),
+            (69, "text2d.layer"),
+            (75, "text2d.width"),
         ] {
             assert_eq!(PROPS[i].name, name, "index {i}");
         }
-        assert_eq!(PROPS.len(), 69);
+        assert_eq!(PROPS.len(), 76);
     }
 
     #[test]
@@ -1327,7 +1408,7 @@ mod tests {
             let input = RawInput {
                 buttons: u32::from(i % 40 == 5),
                 move_axis: [if i < 70 { 127 } else { 0 }, 0],
-                look_axis: [0, 0],
+                ..RawInput::default()
             };
             a.step(input);
             b.step_begin(input);

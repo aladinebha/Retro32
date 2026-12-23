@@ -11,7 +11,7 @@ use retro32_engine::hash::Fnv64;
 use retro32_engine::math::{Vec2, Vec3, wrap_angle};
 use retro32_engine::physics::RayFilter;
 use retro32_engine::{
-    Engine, Entity, Event, NoRules, Project, RawInput, Rules, Status, World, project,
+    Engine, Entity, Event, NoRules, Project, RawInput, RawPointer, Rules, Status, World, project,
 };
 use std::boxed::Box;
 
@@ -51,16 +51,19 @@ const RIGHT: RawInput = RawInput {
     buttons: 0,
     move_axis: [127, 0],
     look_axis: [0, 0],
+    pointer: RawPointer::NOWHERE,
 };
 const IDLE: RawInput = RawInput {
     buttons: 0,
     move_axis: [0, 0],
     look_axis: [0, 0],
+    pointer: RawPointer::NOWHERE,
 };
 const JUMP: RawInput = RawInput {
     buttons: 1,
     move_axis: [0, 0],
     look_axis: [0, 0],
+    pointer: RawPointer::NOWHERE,
 };
 
 fn close(a: f32, b: f32) -> bool {

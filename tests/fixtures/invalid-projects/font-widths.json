@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "engineVersion": "0.1.0",
+  "id": "fixture",
+  "name": "x",
+  "kind": "2d",
+  "settings": {
+    "simulation": {
+      "fixedStepHz": 60,
+      "seed": 0
+    },
+    "render2d": {
+      "virtualWidth": 320,
+      "virtualHeight": 224,
+      "displayAspect": "square"
+    }
+  },
+  "assets": [
+    {
+      "id": "letters",
+      "kind": "atlas",
+      "source": "builtin:font",
+      "grid": {
+        "cell": [8, 8],
+        "columns": 16,
+        "frames": 4
+      },
+      "font": {
+        "chars": "0123",
+        "widths": [8, 8, 8]
+      }
+    }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "name": "Main",
+      "entities": [
+        {
+          "id": 1,
+          "name": "a",
+          "components": {
+            "Transform2D": {}
+          }
+        }
+      ]
+    }
+  ],
+  "entryScene": "main"
+}

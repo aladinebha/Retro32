@@ -40,6 +40,7 @@ interface Asset {
   bounds?: number[];
   frameData?: { frame: number; bounds?: number[] }[];
   clips?: Record<string, SpriteClip>;
+  font?: { chars: string; widths?: number[] };
 }
 interface Entity {
   id: number;
@@ -115,6 +116,16 @@ function checkSheet(a: Asset, path: string, errors: string[]): void {
     checkBounds(f.bounds, at);
   });
   if (a.clips) checkSpriteClips(a.clips, {}, frames, `${path}/clips`, errors);
+  if (a.font) checkFont(a.font, frames, `${path}/font`, errors);
+}
+
+/** A font names one character for each frame, in frame order. */
+function checkFont(font: { chars: string; widths?: number[] }, frames: number, path: string, errors: string[]): void {
+  // By code point, as the engine counts them.
+  const chars = [...font.chars];
+  if (chars.length > frames) errors.push(`${path}/chars names ${chars.length} characters, but the sheet has frames for ${frames}`);
+  if (new Set(chars).size < chars.length) errors.push(`${path}/chars has a character twice`);
+  if (font.widths && font.widths.length !== chars.length) errors.push(`${path}/widths must have ${chars.length} items, one for each character`);
 }
 
 function checkAssets(p: Project, errors: string[]): Map<string, Asset> {
@@ -177,6 +188,11 @@ function checkComponents(label: string, e: Entity, path: string, assets: Map<str
       if (wrong >= 0) errors.push(`${path}/Tilemap2D/chunks/${i}/tiles/${wrong} must be between -1 and ${frames - 1}`);
     });
   }
+  const text = c.Text2D;
+  if (text) {
+    const letters = ref(text, 'Text2D', 'atlas', 'atlas', 'an');
+    if (letters && !letters.font) errors.push(`${path}/Text2D/atlas is a sheet without a font: it does not say which characters its frames show`);
+  }
   const script = c.Script;
   if (script) {
     ref(script, 'Script', 'script', 'script', 'a');
@@ -225,6 +241,7 @@ function checkComponents(label: string, e: Entity, path: string, assets: Map<str
   needs(!sprite || t2, 'SpriteRenderer', 'Transform2D');
   needs(!animator || !!sprite, 'SpriteAnimator', 'SpriteRenderer');
   needs(!map || t2, 'Tilemap2D', 'Transform2D');
+  needs(!text || t2, 'Text2D', 'Transform2D');
   needs(!c.Parallax2D || t2, 'Parallax2D', 'Transform2D');
   needs(!cam2 || t2, 'Camera2D', 'Transform2D');
   needs(!c.Collider2D || t2, 'Collider2D', 'Transform2D');

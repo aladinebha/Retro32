@@ -27,12 +27,12 @@ use retro32_engine::math::Vec2;
 use retro32_engine::packet::Look;
 use retro32_engine::script::{self, MAX_REQUEST_BYTES};
 use retro32_engine::world::View2D;
-use retro32_engine::{Engine, Entity, RawInput, project};
+use retro32_engine::{Engine, Entity, RawInput, RawPointer, project};
 use std::cell::RefCell;
 
 pub use demo::{DemoState, Style3D};
 
-pub const ABI_VERSION: u32 = 4;
+pub const ABI_VERSION: u32 = 5;
 
 thread_local! {
     static STATE: RefCell<DemoState> = RefCell::new(DemoState::new());
@@ -123,7 +123,10 @@ pub extern "C" fn r32_game_load(len: u32) -> i32 {
 
 /// Advances the game by one fixed step. `buttons` has bit i set while the
 /// i-th button action is held; axes are in [-127, 127] (+x right, +y up).
-/// Returns 0, or -1 when no game is loaded.
+/// `pointer` is 0 without a mouse or finger on the picture, 1 with one and 2
+/// while it is pressed; it is at pixel (`pointer_x`, `pointer_y`) of the
+/// picture. Returns 0, or -1 when no game is loaded.
+#[allow(clippy::too_many_arguments)] // Plain numbers are what crosses to JavaScript without memory.
 #[unsafe(no_mangle)]
 pub extern "C" fn r32_game_step(
     buttons: u32,
@@ -131,6 +134,9 @@ pub extern "C" fn r32_game_step(
     move_y: i32,
     look_x: i32,
     look_y: i32,
+    pointer_x: i32,
+    pointer_y: i32,
+    pointer: i32,
 ) -> i32 {
     with_game(-1, |g| match g.engine.as_mut() {
         Some(e) => {
@@ -138,6 +144,7 @@ pub extern "C" fn r32_game_step(
                 buttons,
                 move_axis: [move_x, move_y],
                 look_axis: [look_x, look_y],
+                pointer: RawPointer::new(pointer_x, pointer_y, pointer),
             });
             0
         }
@@ -148,6 +155,7 @@ pub extern "C" fn r32_game_step(
 /// First half of a step (input, controllers, animation, triggers). Gameplay
 /// code may then read events and change the world through `r32_s_*` until
 /// `r32_game_step_end`. Returns 0, or -1 when no game is loaded.
+#[allow(clippy::too_many_arguments)] // As in `r32_game_step`.
 #[unsafe(no_mangle)]
 pub extern "C" fn r32_game_step_begin(
     buttons: u32,
@@ -155,6 +163,9 @@ pub extern "C" fn r32_game_step_begin(
     move_y: i32,
     look_x: i32,
     look_y: i32,
+    pointer_x: i32,
+    pointer_y: i32,
+    pointer: i32,
 ) -> i32 {
     with_game(-1, |g| match g.engine.as_mut() {
         Some(e) => {
@@ -162,6 +173,7 @@ pub extern "C" fn r32_game_step_begin(
                 buttons,
                 move_axis: [move_x, move_y],
                 look_axis: [look_x, look_y],
+                pointer: RawPointer::new(pointer_x, pointer_y, pointer),
             });
             0
         }
@@ -570,11 +582,11 @@ mod tests {
         for i in 0..120 {
             let right = if i % 50 < 40 { 127 } else { 0 };
             let buttons = u32::from(i % 50 == 45);
-            assert_eq!(r32_game_step(buttons, right, 0, 0, 0), 0);
+            assert_eq!(r32_game_step(buttons, right, 0, 0, 0, 0, 0, 0), 0);
             direct.step(RawInput {
                 buttons,
                 move_axis: [right, 0],
-                look_axis: [0, 0],
+                ..RawInput::default()
             });
         }
         assert_eq!(r32_game_hash(), direct.state_hash());
@@ -641,7 +653,7 @@ mod tests {
         assert!(call("{\"op\":\"nope\"}").starts_with("{\"e\":-2,"));
         assert_eq!(r32_s_call(r32_s_in_cap() + 1), -1);
         // A step in two halves is a step.
-        assert_eq!(r32_game_step_begin(0, 127, 0, 0, 0), 0);
+        assert_eq!(r32_game_step_begin(0, 127, 0, 0, 0, 0, 0, 0), 0);
         assert_eq!(r32_game_step_end(), 0);
         assert_eq!(r32_game_tick(), 1);
         assert_ne!(r32_game_world_hash(), 0);
@@ -655,7 +667,7 @@ mod tests {
         assert!(r32_s_get(1, 0).is_nan());
         assert_eq!(r32_s_set(1, 0, 1.0), -6);
         assert!(r32_s_math(0, 1.0, 1.0).is_nan());
-        assert_eq!(r32_game_step_begin(0, 0, 0, 0, 0), -1);
+        assert_eq!(r32_game_step_begin(0, 0, 0, 0, 0, 0, 0, 0), -1);
         assert_eq!(r32_game_step_end(), -1);
         assert_eq!(r32_game_world_hash(), 0);
     }
@@ -669,7 +681,7 @@ mod tests {
             "{err}"
         );
         assert_eq!(
-            r32_game_step(0, 0, 0, 0, 0),
+            r32_game_step(0, 0, 0, 0, 0, 0, 0, 0),
             -1,
             "no game after a failed load"
         );

@@ -42,7 +42,7 @@ const BUDGET: usize = 48 * 1024;
 
 /// The components that can be filtered and selected, in output order. A bit of
 /// a `fields` mask is the index in this list.
-const COMPONENTS: [&str; 16] = [
+const COMPONENTS: [&str; 17] = [
     "Transform2D",
     "Transform3D",
     "SpriteRenderer",
@@ -59,6 +59,7 @@ const COMPONENTS: [&str; 16] = [
     "Script",
     "Tilemap2D",
     "Parallax2D",
+    "Text2D",
 ];
 const ALL: u32 = (1 << COMPONENTS.len()) - 1;
 
@@ -179,6 +180,7 @@ fn present(w: &World, e: Entity, index: usize) -> bool {
         13 => w.scripts.contains(e),
         14 => w.tilemap.contains(e),
         15 => w.parallax.contains(e),
+        16 => w.text.contains(e),
         _ => false,
     }
 }
@@ -527,6 +529,32 @@ fn write_component(out: &mut String, project: &Project, w: &World, e: Entity, in
             vec(out, [p.repeat.x, p.repeat.y]);
             field(out, "scroll");
             vec(out, [p.scroll.x, p.scroll.y]);
+            out.push('}');
+        }
+        16 => {
+            let Some(t) = w.text.get(e) else { return };
+            out.push_str("{\"atlas\":");
+            asset_id(out, project, t.atlas);
+            field(out, "text");
+            write_string(out, &t.text);
+            // What the player reads: with the variables, and as far as it is written.
+            let mut words = String::new();
+            crate::text::expand(&t.text, &w.vars, &mut words);
+            let count = words.chars().count();
+            let shown = t.shown(count as u32, project.simulation.fixed_step_hz) as usize;
+            field(out, "shown");
+            let end = words.char_indices().nth(shown).map_or(words.len(), |c| c.0);
+            write_string(out, &words[..end]);
+            field(out, "done");
+            flag(out, shown >= count);
+            let _ = write!(
+                out,
+                ",\"layer\":{},\"order\":{},\"tint\":",
+                t.layer, t.order
+            );
+            colour(out, t.tint);
+            field(out, "visible");
+            flag(out, t.visible);
             out.push('}');
         }
         _ => {}

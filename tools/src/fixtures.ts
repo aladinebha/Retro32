@@ -63,4 +63,13 @@ export const INVALID_FIXTURE_REASONS: Readonly<Record<string, string>> = {
   'tilemap-from-texture.json': 'asset "sky" is not an atlas',
   'parallax-factor.json': '/Parallax2D/factor/1 must be <= 8',
   'parallax-without-transform.json': 'Parallax2D needs Transform2D',
+  'font-too-many-characters.json': '/assets/0/font/chars names 5 characters, but the sheet has frames for 4',
+  'font-character-twice.json': '/assets/0/font/chars has a character twice',
+  'font-widths.json': '/assets/0/font/widths must have 4 items, one for each character',
+  'font-on-texture.json': '/assets/0 must NOT be valid',
+  'text-without-font.json': '/Text2D/atlas is a sheet without a font',
+  'text-without-transform.json': 'Text2D needs Transform2D',
+  'text-align-word.json': '/Text2D/align must be equal to one of the allowed values',
+  'text-too-long.json': '/Text2D/text must NOT have more than 2000 characters',
+  'pointer-on-an-axis.json': '/settings/input/actions/move must NOT have additional properties',
 };

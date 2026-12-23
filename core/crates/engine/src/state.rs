@@ -10,6 +10,7 @@
 
 use crate::components::*;
 use crate::hash::Fnv64;
+use crate::input::PointerState;
 use crate::world::{View2D, View3D, World};
 
 fn opt_entity(h: &mut Fnv64, v: Option<u32>) {
@@ -287,6 +288,36 @@ impl World {
                     h.i32(c.y);
                     h.u64(c.digest());
                 }
+            }
+        }
+        // The same for texts and for games that nobody plays with a pointer.
+        if !self.text.is_empty() {
+            h.u8(b'T');
+            h.usize(self.text.len());
+            for (e, t) in self.text.iter() {
+                h.u32(e.0);
+                h.u32(t.atlas);
+                h.str(&t.text);
+                h.u16(t.width);
+                h.u8(t.align as u8);
+                h.u8(t.valign as u8);
+                h.u16(t.layer as u16);
+                h.u16(t.order as u16);
+                h.u32(t.tint);
+                h.u32(t.shadow);
+                h.u8(t.space as u8);
+                h.bool(t.visible);
+                h.f32(t.speed);
+                h.u32(t.age);
+            }
+        }
+        let p = &self.input.pointer;
+        if *p != PointerState::default() {
+            h.u8(b'P');
+            h.i32(p.at[0]);
+            h.i32(p.at[1]);
+            for v in [p.here, p.down, p.pressed, p.released] {
+                h.bool(v);
             }
         }
     }

@@ -18,7 +18,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use retro32_engine::json::{self, Value};
-use retro32_engine::{Engine, RawInput, project};
+use retro32_engine::{Engine, RawInput, RawPointer, project};
 use std::path::{Path, PathBuf};
 
 const HASH_EVERY: u64 = 60;
@@ -41,6 +41,12 @@ fn num(v: Option<&Value>) -> f64 {
         Some(Value::Number(n)) => *n,
         other => panic!("expected number, found {other:?}"),
     }
+}
+
+/// Where the mouse or a finger is, or is pressed.
+fn pointer(at: &Value, state: i32) -> RawPointer {
+    let [x, y] = axis(Some(at));
+    RawPointer::new(x, y, state)
 }
 
 fn axis(v: Option<&Value>) -> [i32; 2] {
@@ -95,6 +101,11 @@ fn load(path: &Path) -> Replay {
             buttons,
             move_axis: axis(s.get("move")),
             look_axis: axis(s.get("look")),
+            pointer: match (s.get("press"), s.get("pointer")) {
+                (None, None) => RawPointer::NOWHERE,
+                (Some(at), _) => pointer(at, 2),
+                (_, Some(at)) => pointer(at, 1),
+            },
         };
         inputs.push((num(s.get("steps")) as u64, input));
     }

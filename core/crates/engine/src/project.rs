@@ -10,6 +10,7 @@ use crate::components::*;
 use crate::json::{self, Value};
 use crate::math::{self, PI, Quat, Vec2, Vec3};
 use crate::sort;
+use crate::text::{Align, Font, MAX_CHARS, MAX_TEXT, Text2D};
 use crate::tiles::{
     CHUNK_REACH, CHUNK_TILES, Chunk, EMPTY, MAX_CHUNKS, Parallax2D, Rect, Solids, Tilemap2D,
 };
@@ -195,6 +196,8 @@ pub struct Sheet {
     pub clips: Rc<Vec<SpriteClip>>,
     /// Where the frames are solid when a tile map uses them.
     pub solids: Rc<Solids>,
+    /// The characters its frames show, when it is a font.
+    pub font: Option<Font>,
     /// Width and height that no frame exceeds.
     pub largest: [u16; 2],
     default_pivot: PivotMode,
@@ -283,6 +286,7 @@ pub struct ComponentDefs {
     pub sprite: Option<SpriteRenderer>,
     pub sprite_animator: Option<SpriteAnimator>,
     pub tilemap: Option<Tilemap2D>,
+    pub text: Option<Text2D>,
     pub parallax: Option<Parallax2D>,
     pub camera2d: Option<Camera2D>,
     pub collider2d: Option<Collider2D>,
@@ -329,6 +333,11 @@ pub struct Project {
     pub render2d: Option<Render2D>,
     pub render3d: Option<Style3D>,
     pub actions: Vec<ActionDef>,
+    /// The mouse and fingers belong to the game: it reads the pointer, or an
+    /// action is bound to it. Hosts then show no on-screen buttons.
+    pub pointer: bool,
+    /// The bits of the button actions that a press of the pointer holds down.
+    pub pointer_buttons: u32,
     pub assets: Vec<AssetDef>,
     pub scenes: Vec<SceneDef>,
     pub prefabs: Vec<PrefabDef>,
@@ -728,9 +737,9 @@ fn load_value(root: &Value) -> R<Project> {
         }
         _ => {}
     }
-    let actions = match settings.get("input") {
+    let (actions, pointer, pointer_buttons) = match settings.get("input") {
         Some(v) => load_input(v)?,
-        None => default_actions(),
+        None => (default_actions(), false, 0),
     };
     let pivot_mode = match settings.get("assetDefaults") {
         Some(v) => load_asset_defaults(v)?,
@@ -759,6 +768,8 @@ fn load_value(root: &Value) -> R<Project> {
         render2d,
         render3d,
         actions,
+        pointer,
+        pointer_buttons,
         assets,
         scenes: Vec::new(),
         prefabs: Vec::new(),
@@ -1013,12 +1024,17 @@ fn has_duplicates(items: &mut [&str]) -> bool {
     items.windows(2).any(|w| w[0] == w[1])
 }
 
-fn load_input(v: &Value) -> R<Vec<ActionDef>> {
+/// The actions, whether the game uses the mouse and fingers, and the bits of
+/// the buttons that they press.
+fn load_input(v: &Value) -> R<(Vec<ActionDef>, bool, u32)> {
     let o = Obj::new(v, "/settings/input")?;
-    o.allow(&["actions"])?;
+    o.allow(&["actions", "pointer"])?;
+    let pointer = opt_bool(&o, "pointer", false)?;
     let Some(actions) = o.get("actions") else {
-        return Ok(default_actions());
+        return Ok((default_actions(), pointer, 0));
     };
+    let mut buttons = 0u32;
+    let mut bit = 1u32;
     let a = Obj::new(actions, "/settings/input/actions")?;
     let mut out = Vec::new();
     for (name, def) in a.entries {
@@ -1051,7 +1067,12 @@ fn load_input(v: &Value) -> R<Vec<ActionDef>> {
                 }
             }
         } else {
-            d.allow(&["keys", "gamepad"])?;
+            d.allow(&["keys", "gamepad", "pointer"])?;
+            if opt_bool(&d, "pointer", false)? {
+                buttons |= bit;
+            }
+            // More actions than bits are refused below.
+            bit = bit.wrapping_shl(1);
             if let Some(k) = d.get("keys") {
                 key_list(k, &d.at("keys"))?;
             }
@@ -1070,7 +1091,7 @@ fn load_input(v: &Value) -> R<Vec<ActionDef>> {
             format!("at most {MAX_BUTTON_ACTIONS} button actions"),
         );
     }
-    Ok(out)
+    Ok((out, pointer || buttons != 0, buttons))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1146,6 +1167,7 @@ fn load_assets(v: &Value, markers: &mut MarkerTable, pivot: PivotMode) -> R<Vec<
             "bounds",
             "frameData",
             "clips",
+            "font",
             "repeat",
         ])?;
         let id = name_id(o.req("id")?, &o.at("id"), b"_-")?.to_string();
@@ -1191,7 +1213,15 @@ fn load_assets(v: &Value, markers: &mut MarkerTable, pivot: PivotMode) -> R<Vec<
         let sheet = if kind == AssetKind::Atlas {
             Some(load_sheet(&o, markers, pivot)?)
         } else {
-            for key in ["grid", "rects", "pivot", "bounds", "frameData", "clips"] {
+            for key in [
+                "grid",
+                "rects",
+                "pivot",
+                "bounds",
+                "frameData",
+                "clips",
+                "font",
+            ] {
                 if o.get(key).is_some() {
                     return fail(&o.at(key), format!("only atlases have {key}"));
                 }
@@ -1243,6 +1273,7 @@ fn load_sheet(o: &Obj, markers: &mut MarkerTable, default_pivot: PivotMode) -> R
         frame_pivots: Vec::new(),
         clips: Rc::new(Vec::new()),
         solids: Rc::new(Solids::default()),
+        font: None,
         largest,
         default_pivot,
     };
@@ -1290,7 +1321,53 @@ fn load_sheet(o: &Obj, markers: &mut MarkerTable, default_pivot: PivotMode) -> R
         check_next(&clips, &[], &o.at("clips"))?;
         sheet.clips = Rc::new(clips);
     }
+    if let Some(v) = o.get("font") {
+        sheet.font = Some(load_font(v, &o.at("font"), &sheet)?);
+    }
     Ok(sheet)
+}
+
+/// Which characters the frames of a sheet show: frame `i` the `i`-th one.
+fn load_font(v: &Value, path: &str, sheet: &Sheet) -> R<Font> {
+    let o = Obj::new(v, path)?;
+    o.allow(&["chars", "widths", "spacing", "lineHeight"])?;
+    let chars = string(o.req("chars")?, &o.at("chars"), MAX_CHARS)?;
+    let count = chars.chars().count();
+    if count > sheet.frames() as usize {
+        return fail(
+            &o.at("chars"),
+            format!(
+                "names {count} characters, but the sheet has frames for {}",
+                sheet.frames()
+            ),
+        );
+    }
+    let mut widths: Vec<u16> = (0..count as u32).map(|f| sheet.frame_rect(f)[2]).collect();
+    if let Some(v) = o.get("widths") {
+        let path = o.at("widths");
+        let a = array(v, &path)?;
+        if a.len() != count {
+            return fail(
+                &path,
+                format!("must have {count} items, one for each character"),
+            );
+        }
+        for (i, (w, v)) in widths.iter_mut().zip(a).enumerate() {
+            *w = whole(v, &format!("{path}/{i}"), 0, 1024)?;
+        }
+    }
+    let spacing = match o.get("spacing") {
+        Some(v) => whole(v, &o.at("spacing"), -64, 64)?,
+        None => 0,
+    };
+    let line = match o.get("lineHeight") {
+        Some(v) => whole(v, &o.at("lineHeight"), 1, 1024)?,
+        None => sheet.largest[1],
+    };
+    match Font::new(chars.chars().zip(widths), spacing, line) {
+        Some(font) => Ok(font),
+        None => fail(&o.at("chars"), "has a character twice"),
+    }
 }
 
 /// `[x, y, width, height]` in the frame's pixels.
@@ -1576,6 +1653,11 @@ fn check_scene(label: &str, path: &str, ents: &[EntityDef]) -> R<()> {
             "Transform2D",
         )?;
         needs(
+            c.text.is_none() || c.transform2d.is_some(),
+            "Text2D",
+            "Transform2D",
+        )?;
+        needs(
             c.parallax.is_none() || c.transform2d.is_some(),
             "Parallax2D",
             "Transform2D",
@@ -1749,6 +1831,7 @@ fn load_components(
         "SpriteRenderer",
         "SpriteAnimator",
         "Tilemap2D",
+        "Text2D",
         "Parallax2D",
         "Camera2D",
         "Collider2D",
@@ -1863,14 +1946,7 @@ fn load_components(
                     _ => return fail(&s.at("blend"), "must be one of \"alpha\", \"additive\""),
                 },
             },
-            space: match s.get("space") {
-                None => Space::World,
-                Some(v) => match string(v, &s.at("space"), 16)? {
-                    "world" => Space::World,
-                    "screen" => Space::Screen,
-                    _ => return fail(&s.at("space"), "must be one of \"world\", \"screen\""),
-                },
-            },
+            space: space(&s)?,
             visible: opt_bool(&s, "visible", true)?,
         });
         if let Some(v) = o.get("SpriteAnimator") {
@@ -1886,6 +1962,9 @@ fn load_components(
     }
     if let Some(v) = o.get("Tilemap2D") {
         c.tilemap = Some(load_tilemap(p, v, &o.at("Tilemap2D"))?);
+    }
+    if let Some(v) = o.get("Text2D") {
+        c.text = Some(load_text(p, v, &o.at("Text2D"))?);
     }
     if let Some(v) = o.get("Parallax2D") {
         c.parallax = Some(load_parallax(v, &o.at("Parallax2D"))?);
@@ -2105,6 +2184,85 @@ fn load_components(
         c.script = Some(load_script(p, v, &o.at("Script"))?);
     }
     Ok(c)
+}
+
+/// Whether something is drawn in the world or on the screen.
+fn space(o: &Obj) -> R<Space> {
+    match o.get("space") {
+        None => Ok(Space::World),
+        Some(v) => match string(v, &o.at("space"), 16)? {
+            "world" => Ok(Space::World),
+            "screen" => Ok(Space::Screen),
+            _ => fail(&o.at("space"), "must be one of \"world\", \"screen\""),
+        },
+    }
+}
+
+fn load_text(p: &Project, v: &Value, path: &str) -> R<Text2D> {
+    let o = Obj::new(v, path)?;
+    o.allow(&[
+        "atlas", "text", "width", "align", "valign", "layer", "order", "tint", "shadow", "space",
+        "visible", "speed",
+    ])?;
+    let atlas = asset_ref(p, &o, "atlas", AssetKind::Atlas)?;
+    if p.asset(atlas)
+        .and_then(|a| a.sheet.as_ref())
+        .is_none_or(|s| s.font.is_none())
+    {
+        return fail(
+            &o.at("atlas"),
+            "is a sheet without a font: it does not say which characters its frames show",
+        );
+    }
+    let layer = |key: &str| -> R<i16> {
+        match o.get(key) {
+            Some(v) => whole(v, &o.at(key), LOWEST_LAYER, HIGHEST_LAYER),
+            None => Ok(0),
+        }
+    };
+    let side = |key: &str, names: [&str; 3]| -> R<Align> {
+        let Some(v) = o.get(key) else {
+            return Ok(Align::Start);
+        };
+        let word = string(v, &o.at(key), 16)?;
+        match names.iter().position(|n| *n == word) {
+            Some(0) => Ok(Align::Start),
+            Some(1) => Ok(Align::Middle),
+            Some(2) => Ok(Align::End),
+            _ => fail(
+                &o.at(key),
+                format!(
+                    "must be one of \"{}\", \"{}\", \"{}\"",
+                    names[0], names[1], names[2]
+                ),
+            ),
+        }
+    };
+    Ok(Text2D {
+        atlas,
+        text: match o.get("text") {
+            Some(Value::String(s)) if s.is_empty() => "".into(),
+            Some(v) => string(v, &o.at("text"), MAX_TEXT)?.into(),
+            None => "".into(),
+        },
+        width: match o.get("width") {
+            Some(v) => whole(v, &o.at("width"), 0, 4096)?,
+            None => 0,
+        },
+        align: side("align", ["left", "center", "right"])?,
+        valign: side("valign", ["top", "middle", "bottom"])?,
+        layer: layer("layer")?,
+        order: layer("order")?,
+        tint: tint_or_white(&o, "tint")?,
+        shadow: match o.get("shadow") {
+            Some(v) => color(v, &o.at("shadow"))?,
+            None => 0,
+        },
+        space: space(&o)?,
+        visible: opt_bool(&o, "visible", true)?,
+        speed: opt_float(&o, "speed", 0.0, 0.0, 1000.0)?,
+        age: 0,
+    })
 }
 
 fn load_tilemap(p: &Project, v: &Value, path: &str) -> R<Tilemap2D> {

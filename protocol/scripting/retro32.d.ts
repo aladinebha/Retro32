@@ -77,6 +77,34 @@ declare module 'retro32' {
     visible: boolean;
   }
 
+  /** The words of an entity with a `Text2D`. */
+  export interface Text2DAccess {
+    /**
+     * What is written. `{name}` stands for the game variable of that name, and `{name:5}` for a number that is filled up to five digits with zeros.
+     * Setting another text starts it from its first letter.
+     */
+    text: string;
+    /** How many letters it has, line breaks and spaces included, with the values of the variables in it. */
+    readonly length: number;
+    /** How many of its letters are shown so far (all of them when `speed` is 0). */
+    readonly shown: number;
+    /** Whether all of its letters are shown. */
+    readonly done: boolean;
+    /** Shows all of its letters now. */
+    finish(): void;
+    /** Letters for each second; 0 shows all of them at once. */
+    speed: number;
+    /** Pixels after which a line ends, before the word that does not fit; 0 for no limit. */
+    width: number;
+    layer: number;
+    order: number;
+    /** 0xRRGGBBAA as an unsigned number. */
+    tint: number;
+    /** The colour of the shadow, 0xRRGGBBAA; 0 for none. */
+    shadow: number;
+    visible: boolean;
+  }
+
   export interface MeshAccess {
     tint: number;
     visible: boolean;
@@ -185,6 +213,7 @@ declare module 'retro32' {
     readonly sprite: SpriteAccess | undefined;
     readonly tilemap2D: Tilemap2DAccess | undefined;
     readonly parallax2D: Parallax2DAccess | undefined;
+    readonly text2D: Text2DAccess | undefined;
     readonly mesh: MeshAccess | undefined;
     readonly controller2D: Controller2DAccess | undefined;
     readonly controller3D: Controller3DAccess | undefined;
@@ -236,6 +265,29 @@ declare module 'retro32' {
     reloadScene(): void;
   }
 
+  /**
+   * The mouse, or the finger that was put on the picture last. Only for projects with `"pointer": true` in `settings.input` (or an action that is
+   * bound to the pointer); such a game is shown without the on-screen stick and buttons.
+   */
+  export interface PointerApi {
+    /** Where it is, or where it was last: pixels of the picture from its top left corner. This is where `space: "screen"` counts. */
+    readonly x: number;
+    readonly y: number;
+    /** The place in the level that is under it, as the 2D camera shows it. */
+    readonly worldX: number;
+    readonly worldY: number;
+    /** Whether a mouse is on the picture or a finger touches it. */
+    readonly here: boolean;
+    /** True while the mouse button or the finger is down. */
+    readonly down: boolean;
+    /** True only in the first step of a press. */
+    readonly pressed: boolean;
+    /** True only in the first step after a press. */
+    readonly released: boolean;
+    /** Whether it is on what the entity shows (its sprite, its text, a tile of its map) or on its collider. Also true in the step in which a finger is lifted from it. */
+    over(entity: Entity): boolean;
+  }
+
   export interface InputApi {
     /** True while the action's button is held, in this step. */
     down(action: string): boolean;
@@ -245,6 +297,8 @@ declare module 'retro32' {
     released(action: string): boolean;
     /** The `move` or `look` stick, each axis from -1 to 1, +y up. */
     axis(action: 'move' | 'look'): Vec2;
+    /** The mouse or a finger on the picture. */
+    readonly pointer: PointerApi;
   }
 
   export interface TimeApi {

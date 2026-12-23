@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 1,
+  "engineVersion": "0.1.0",
+  "id": "fixture",
+  "name": "x",
+  "kind": "2d",
+  "settings": {
+    "simulation": {
+      "fixedStepHz": 60,
+      "seed": 0
+    },
+    "render2d": {
+      "virtualWidth": 320,
+      "virtualHeight": 224,
+      "displayAspect": "square"
+    },
+    "input": {
+      "pointer": true,
+      "actions": {
+        "move": {},
+        "go": {
+          "keys": ["Space"],
+          "pointer": true
+        },
+        "back": {
+          "pointer": false
+        }
+      }
+    }
+  },
+  "assets": [
+    {
+      "id": "letters",
+      "kind": "atlas",
+      "source": "builtin:font",
+      "grid": {
+        "cell": [8, 8],
+        "columns": 16,
+        "frames": 4
+      },
+      "font": {
+        "chars": "0123",
+        "widths": [8, 7, 6, 0],
+        "spacing": -1,
+        "lineHeight": 10
+      }
+    },
+    {
+      "id": "signs",
+      "kind": "atlas",
+      "source": "builtin:font",
+      "rects": [[0, 0, 8, 8], [8, 0, 4, 8]],
+      "font": {
+        "chars": "é♥"
+      }
+    }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "name": "Main",
+      "entities": [
+        {
+          "id": 1,
+          "name": "a",
+          "components": {
+            "Transform2D": {},
+            "Text2D": {
+              "atlas": "letters",
+              "text": "3 2 1\n{score:4}",
+              "width": 120,
+              "align": "center",
+              "valign": "middle",
+              "space": "screen",
+              "layer": -5,
+              "order": 32767,
+              "tint": "#ffff00",
+              "shadow": "#00000080",
+              "speed": 30.5,
+              "visible": false
+            }
+          }
+        },
+        {
+          "id": 2,
+          "name": "b",
+          "components": {
+            "Transform2D": {
+              "position": [10, 20],
+              "scale": [2, 2]
+            },
+            "Text2D": {
+              "atlas": "signs"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "entryScene": "main"
+}

@@ -163,6 +163,30 @@ const EXPECTED: &[(&str, &str)] = &[
         "Parallax2D needs Transform2D",
     ),
     (
+        "font-too-many-characters.json",
+        "/assets/0/font/chars: names 5 characters, but the sheet has frames for 4",
+    ),
+    (
+        "font-character-twice.json",
+        "/assets/0/font/chars: has a character twice",
+    ),
+    (
+        "font-widths.json",
+        "/assets/0/font/widths: must have 4 items, one for each character",
+    ),
+    ("font-on-texture.json", "/assets/0/font"),
+    (
+        "text-without-font.json",
+        "/Text2D/atlas: is a sheet without a font",
+    ),
+    ("text-without-transform.json", "Text2D needs Transform2D"),
+    ("text-align-word.json", "/Text2D/align: must be one of"),
+    ("text-too-long.json", "/Text2D/text: must"),
+    (
+        "pointer-on-an-axis.json",
+        "/settings/input/actions/move: unknown property \"pointer\"",
+    ),
+    (
         "atlas-grid-and-rects.json",
         "/assets/0: must NOT have both grid and rects",
     ),

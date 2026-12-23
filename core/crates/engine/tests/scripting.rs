@@ -8,7 +8,7 @@
 )]
 
 use retro32_engine::world::{MAX_LIVE_ENTITIES, MAX_SPAWNS_PER_STEP};
-use retro32_engine::{Engine, NoRules, RawInput, project};
+use retro32_engine::{Engine, NoRules, RawInput, RawPointer, project};
 use std::boxed::Box;
 
 fn engine(extra_assets: &str, prefabs: &str, components: &str) -> Engine {
@@ -34,6 +34,7 @@ const NO_INPUT: RawInput = RawInput {
     buttons: 0,
     move_axis: [0, 0],
     look_axis: [0, 0],
+    pointer: RawPointer::NOWHERE,
 };
 
 fn script_asset() -> String {
