@@ -271,6 +271,26 @@ export function previewAt(sheet: Sheet, name: string, seconds: number): Shown | 
   return show(clip.next as string, next, t - length);
 }
 
+/** A later moment at which the preview shows the next frame: the middle of it, so that rounding cannot fall back to this one. The clip that follows has a speed of its own. */
+export function nextFrameTime(sheet: Sheet, name: string, seconds: number): number {
+  const clip = sheet.clips?.[name];
+  if (!clip) return seconds;
+  const after = (c: SheetClip, t: number): number => (Math.floor(t * c.fps + 1e-6) + 1.5) / c.fps;
+  if (clip.loop !== false) return after(clip, seconds);
+  const length = clipSeconds(clip);
+  const next = clip.next !== undefined ? sheet.clips?.[clip.next] : undefined;
+  const whole = length + (next ? clipSeconds(next) : HOLD);
+  const begun = Math.floor(seconds / whole) * whole;
+  const t = seconds - begun;
+  const again = whole + 0.5 / clip.fps;
+  if (t < length) {
+    const to = after(clip, t);
+    return begun + (to < length ? to : next ? length + 0.5 / next.fps : again);
+  }
+  const to = next ? length + after(next, t - length) : again;
+  return begun + (to < whole ? to : again);
+}
+
 /** The box, seen from the pivot, that holds every frame of a clip (and of the one that follows): the preview keeps still while the frames change. */
 export function clipBox(sheet: Sheet, name: string, fallback: DefaultPivot): { x: number; y: number; w: number; h: number } | undefined {
   const clip = sheet.clips?.[name];

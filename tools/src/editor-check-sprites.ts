@@ -141,7 +141,9 @@ async function pictures(ed: Ed, wanted: number, timeout = 8000): Promise<number>
     return { x: r.left + r.width * 0.35, y: r.top + r.height * 0.3, width: r.width * 0.3, height: r.height * 0.4 };
   });
   const seen = new Set<string>();
-  for (const end = Date.now() + timeout; seen.size < wanted && Date.now() < end; await sleep(70))
+  // Looked at after uneven times: in step with the clip, the same few of its frames would be seen again and again.
+  let n = 0;
+  for (const end = Date.now() + timeout; seen.size < wanted && Date.now() < end; await sleep(30 + ((n++ * 37) % 100)))
     seen.add(String(await ed.page.screenshot({ clip: box, encoding: 'base64' })));
   return seen.size;
 }

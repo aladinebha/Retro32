@@ -12,6 +12,7 @@ import {
   framesAdded,
   frameTaken,
   freeClipName,
+  nextFrameTime,
   pick,
   pivotSteps,
   previewAt,
@@ -197,4 +198,27 @@ test('picking frames: one alone, or more', () => {
   assert.deepEqual([...pick(new Set([1]), 3, true)], [1, 3]);
   assert.deepEqual([...pick(new Set([1, 3]), 3, true)], [1]);
   assert.deepEqual([...pick(new Set([1]), undefined, false)], []);
+});
+
+test('one step of the preview always shows another frame, also in the clip that follows, whose speed is its own', () => {
+  const s: Sheet = {
+    grid: { cell: [8, 8], columns: 8, frames: 8 },
+    clips: {
+      walk: { frames: [0, 1, 2, 3], fps: 10, loop: 'pingpong' },
+      jump: { frames: [4], fps: 8, loop: false, next: 'walk' },
+      hit: { frames: [5, 6], fps: 7, loop: false },
+    },
+  } as unknown as Sheet;
+  for (const name of ['walk', 'jump', 'hit']) {
+    for (let i = 0; i < 300; i++) {
+      const from = i * 0.0137;
+      const to = nextFrameTime(s, name, from);
+      const [a, b] = [previewAt(s, name, from), previewAt(s, name, to)];
+      assert.ok(to > from && a && b, `${name} at ${from}`);
+      assert.notDeepEqual([a.clip, a.index], [b.clip, b.index], `${name}: a step at ${from} goes to ${to} and stays on ${a.clip} ${a.frame}`);
+      // It is the next one and not the one after it: half way there it still shows this one or that one.
+      const half = previewAt(s, name, (from + to) / 2);
+      assert.ok(half && [a, b].some((x) => x.clip === half.clip && x.index === half.index));
+    }
+  }
 });

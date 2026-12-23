@@ -39,6 +39,7 @@ import {
   framesAdded,
   frameTaken,
   type HandCut,
+  nextFrameTime,
   type PivotPlace,
   pick,
   pivotSteps,
@@ -932,8 +933,7 @@ function Preview({
           aria-label="Next frame"
           disabled={playing}
           onClick={() => {
-            // The middle of the next frame, so rounding cannot fall back to this one.
-            time.current = (Math.floor(time.current * clip.fps + 1e-6) + 1.5) / clip.fps;
+            time.current = nextFrameTime(asset, name, time.current);
             setLabel('');
           }}
         >
