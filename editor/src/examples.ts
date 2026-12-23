@@ -17,6 +17,12 @@ export const EXAMPLE_INFO: readonly { id: string; title: string; kind: Kind; blu
     kind: '2d',
     blurb: 'An endless runner: a fox runs through a forest that never ends. One tap jumps, two make a somersault.',
   },
+  {
+    id: 'treasure-trail',
+    title: 'Treasure Trail',
+    kind: '2d',
+    blurb: 'A board game for one to four: roll the die, draw cards, and be the first at the treasure. The computer plays the others.',
+  },
   { id: 'coin-run', title: 'Coin Run', kind: '2d', blurb: 'A small platformer: collect the coins, do not fall.' },
   { id: 'star-catcher', title: 'Star Catcher', kind: '2d', blurb: 'Catch falling stars with a basket before time runs out.' },
   { id: 'gem-garden', title: 'Gem Garden', kind: '3d', blurb: 'Walk a 3D garden and collect the gems.' },

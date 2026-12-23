@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CommandError, makeSession } from '@retro32/commands';
 import type { ImageData8 } from '@retro32/runtime';
+import { type DialogueColours, drawDialogueLook } from '../../../commands/src/dialogue-look.ts';
 import { encodePng } from '../../../runtime/src/png-write.ts';
 import { createHost } from '../headless/host.ts';
 import { root } from '../runtime-build.ts';
@@ -32,6 +33,9 @@ export interface Run {
 }
 
 export type Json = Record<string, unknown>;
+
+/** The picture of the box, the buttons and the mark that the command for a dialogue's screen draws. */
+const LOOK = 'dialogue-look';
 
 export interface Clip {
   frames: number[];
@@ -103,6 +107,20 @@ export class Kit {
 
   async prefab(id: string, name: string, components: Json): Promise<void> {
     await this.call('prefab.set', { id, name, components });
+  }
+
+  /** Makes the screen for a dialogue, with the box and the buttons in the colours of the game. `words` is the colour of what is written on them. */
+  async dialogue(options: Json, colours: DialogueColours, words: string): Promise<void> {
+    await this.call('dialogue.createPlayer', { scene: this.scene, ...options });
+    const { value } = (await this.call('project.get', { path: '/assets' })) as { value: { id: string; rects?: [number, number, number, number][] }[] };
+    const [box, choice] = value.find((a) => a.id === LOOK)?.rects ?? [];
+    if (!box || !choice) throw new Error(`the project has no picture "${LOOK}"`);
+    const { picture } = drawDialogueLook([box[2], box[3]], [choice[2], choice[3]], colours);
+    await this.call('sprite.import', { id: LOOK, replace: true, data: Buffer.from(encodePng(picture)).toString('base64') });
+    const { entities } = (await this.call('entity.list', { scene: this.scene })) as { entities: { id: number; name: string }[] };
+    // The choices and the lines. The name keeps the colour of whoever speaks.
+    for (const { id } of entities.filter((e) => /^(Line|Choice \d)$/.test(e.name)))
+      await this.call('component.set', { scene: this.scene, entity: id, name: 'Text2D', value: { tint: words, shadow: null } });
   }
 
   /** Words on the screen, in the engine's own letters. */

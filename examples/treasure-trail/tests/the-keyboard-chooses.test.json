@@ -1,0 +1,21 @@
+{
+  "description": "The title can be used without a mouse: the arrow goes to the next button, and Space takes it.",
+  "steps": [
+    {
+      "name": "three players",
+      "sequence": [
+        { "ticks": 30 },
+        { "ticks": 3, "buttons": ["next"] },
+        { "ticks": 10 },
+        { "ticks": 3, "buttons": ["next"] },
+        { "ticks": 10 },
+        { "ticks": 3, "buttons": ["confirm"] },
+        { "ticks": 30 }
+      ],
+      "assert": [
+        { "var": "state", "equals": "play" },
+        { "entity": { "name": "Message" }, "component": "Text2D", "path": "/text", "equals": "Cat, tap to roll!" }
+      ]
+    }
+  ]
+}

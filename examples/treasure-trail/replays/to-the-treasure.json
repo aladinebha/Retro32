@@ -1,0 +1,924 @@
+{
+  "description": "Two people and the computer play until somebody finds the treasure. Cards are read and answered with taps and with the keyboard.",
+  "simulation": {
+    "fixedStepHz": 60,
+    "seed": 3
+  },
+  "inputs": [
+    {
+      "steps": 150
+    },
+    {
+      "steps": 4,
+      "press": [182, 156]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 105
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "buttons": ["confirm"]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 135
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 105
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "buttons": ["confirm"]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 390
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 135
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 90
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "buttons": ["confirm"]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 345
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 255
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 240
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 75
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "buttons": ["confirm"]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 330
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 285
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 120
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 150
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 60
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 495
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 705
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 195
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 390
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 195
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 195
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 15
+    },
+    {
+      "steps": 3,
+      "press": [128, 120]
+    },
+    {
+      "steps": 165
+    }
+  ],
+  "hashes": [
+    {
+      "step": 60,
+      "hash": "56593413268c97fb"
+    },
+    {
+      "step": 120,
+      "hash": "30be54db34d491a3"
+    },
+    {
+      "step": 180,
+      "hash": "3b6e991d9accbae0"
+    },
+    {
+      "step": 240,
+      "hash": "16f7b8a3df1d4be0"
+    },
+    {
+      "step": 300,
+      "hash": "888452b350872ea6"
+    },
+    {
+      "step": 360,
+      "hash": "04c2b893d1a54661"
+    },
+    {
+      "step": 420,
+      "hash": "d30fc129931d5692"
+    },
+    {
+      "step": 480,
+      "hash": "85539da102f4e0fc"
+    },
+    {
+      "step": 540,
+      "hash": "c335e212836c2a0c"
+    },
+    {
+      "step": 600,
+      "hash": "be49df8f0e5ebaa7"
+    },
+    {
+      "step": 660,
+      "hash": "bf32aabab1ec8203"
+    },
+    {
+      "step": 720,
+      "hash": "ac4d0366dc2b236b"
+    },
+    {
+      "step": 780,
+      "hash": "e6bb6ed666d7ce25"
+    },
+    {
+      "step": 840,
+      "hash": "2e89d6f29d839a7a"
+    },
+    {
+      "step": 900,
+      "hash": "f2c25ed27336f30d"
+    },
+    {
+      "step": 960,
+      "hash": "5766109a9be82042"
+    },
+    {
+      "step": 1020,
+      "hash": "e6bddf0cc6986b9d"
+    },
+    {
+      "step": 1080,
+      "hash": "84dd071ec11bd05f"
+    },
+    {
+      "step": 1140,
+      "hash": "56a82632e7601ae6"
+    },
+    {
+      "step": 1200,
+      "hash": "01cc5a84977a4154"
+    },
+    {
+      "step": 1260,
+      "hash": "a1c94e3fc816aac0"
+    },
+    {
+      "step": 1320,
+      "hash": "15a28d5601c63add"
+    },
+    {
+      "step": 1380,
+      "hash": "1d4262891590e335"
+    },
+    {
+      "step": 1440,
+      "hash": "b2426372066e6df9"
+    },
+    {
+      "step": 1500,
+      "hash": "dfc763f2d8236b64"
+    },
+    {
+      "step": 1560,
+      "hash": "065f307bf018a5db"
+    },
+    {
+      "step": 1620,
+      "hash": "c9d33a331ecbf3d0"
+    },
+    {
+      "step": 1680,
+      "hash": "d488f5152f2f3b8b"
+    },
+    {
+      "step": 1740,
+      "hash": "270210399ed2f2bb"
+    },
+    {
+      "step": 1800,
+      "hash": "f1098a700cc41f68"
+    },
+    {
+      "step": 1860,
+      "hash": "0ce5c240f6dc7a46"
+    },
+    {
+      "step": 1920,
+      "hash": "e2cc70664636234d"
+    },
+    {
+      "step": 1980,
+      "hash": "c7072de5a3f60e55"
+    },
+    {
+      "step": 2040,
+      "hash": "d894408039760f4e"
+    },
+    {
+      "step": 2100,
+      "hash": "0cd349c85c4c4cf4"
+    },
+    {
+      "step": 2160,
+      "hash": "91f0e4555a436eac"
+    },
+    {
+      "step": 2220,
+      "hash": "3909ec957b299188"
+    },
+    {
+      "step": 2280,
+      "hash": "b157f6bb7dd452c2"
+    },
+    {
+      "step": 2340,
+      "hash": "c568ac5b87f4a9de"
+    },
+    {
+      "step": 2400,
+      "hash": "982015a51ec17b55"
+    },
+    {
+      "step": 2460,
+      "hash": "ad59bdd524f165de"
+    },
+    {
+      "step": 2520,
+      "hash": "d7f4c83e327d0620"
+    },
+    {
+      "step": 2580,
+      "hash": "b86d789957c7a8d7"
+    },
+    {
+      "step": 2640,
+      "hash": "43c6723f920c28ba"
+    },
+    {
+      "step": 2700,
+      "hash": "4c7d2ab0b84851e8"
+    },
+    {
+      "step": 2760,
+      "hash": "2a711e1581fb285d"
+    },
+    {
+      "step": 2820,
+      "hash": "2ee5bbced5a6737a"
+    },
+    {
+      "step": 2880,
+      "hash": "63d372a989adc7d3"
+    },
+    {
+      "step": 2940,
+      "hash": "bbcaf8d693baab59"
+    },
+    {
+      "step": 3000,
+      "hash": "d371363577386425"
+    },
+    {
+      "step": 3060,
+      "hash": "f51134b37b5cc027"
+    },
+    {
+      "step": 3120,
+      "hash": "8641d8d789fd7b1b"
+    },
+    {
+      "step": 3180,
+      "hash": "fc6d542a0300525c"
+    },
+    {
+      "step": 3240,
+      "hash": "d9d9c123be2bdee8"
+    },
+    {
+      "step": 3300,
+      "hash": "68d54487b7128399"
+    },
+    {
+      "step": 3360,
+      "hash": "59790d24db64e366"
+    },
+    {
+      "step": 3420,
+      "hash": "8960552eb7cb99b4"
+    },
+    {
+      "step": 3480,
+      "hash": "300918504b06f8d3"
+    },
+    {
+      "step": 3540,
+      "hash": "7bd6e62bcfe6126d"
+    },
+    {
+      "step": 3600,
+      "hash": "918d9cac4246d099"
+    },
+    {
+      "step": 3660,
+      "hash": "54cdf409720cf59b"
+    },
+    {
+      "step": 3720,
+      "hash": "0a4079901c2b565d"
+    },
+    {
+      "step": 3780,
+      "hash": "48278ff873a5cb39"
+    },
+    {
+      "step": 3840,
+      "hash": "66b94a38de8022fc"
+    },
+    {
+      "step": 3900,
+      "hash": "47adf4df2530db18"
+    },
+    {
+      "step": 3960,
+      "hash": "a5d5c6a05b5529db"
+    },
+    {
+      "step": 4020,
+      "hash": "48279f787fa6c39d"
+    },
+    {
+      "step": 4080,
+      "hash": "789ab92ee7d504ed"
+    },
+    {
+      "step": 4140,
+      "hash": "5bca895d4fbc79c9"
+    },
+    {
+      "step": 4200,
+      "hash": "75d3fd42550b39d5"
+    },
+    {
+      "step": 4260,
+      "hash": "4175b5c2d692853a"
+    },
+    {
+      "step": 4320,
+      "hash": "345be6be38f197c8"
+    },
+    {
+      "step": 4380,
+      "hash": "b0d5e27313ce5a6a"
+    },
+    {
+      "step": 4440,
+      "hash": "b26313f53f86c040"
+    },
+    {
+      "step": 4500,
+      "hash": "51d9ced6a3ce193f"
+    },
+    {
+      "step": 4560,
+      "hash": "60f15465a730ae5c"
+    },
+    {
+      "step": 4620,
+      "hash": "70a253c8d6624863"
+    },
+    {
+      "step": 4680,
+      "hash": "cd6f8a49eb29faec"
+    },
+    {
+      "step": 4740,
+      "hash": "2e74f186a0c64f56"
+    },
+    {
+      "step": 4800,
+      "hash": "4174601d5004db67"
+    },
+    {
+      "step": 4860,
+      "hash": "3e977db9405c2a24"
+    },
+    {
+      "step": 4920,
+      "hash": "70fd1afcc41e613d"
+    },
+    {
+      "step": 4980,
+      "hash": "ee65617ec899a554"
+    },
+    {
+      "step": 5040,
+      "hash": "2fd8138e7db87d1c"
+    },
+    {
+      "step": 5100,
+      "hash": "824f8914c7e65f86"
+    },
+    {
+      "step": 5160,
+      "hash": "4d2d9b5a7eac05bc"
+    },
+    {
+      "step": 5220,
+      "hash": "91554d10d6c509ab"
+    },
+    {
+      "step": 5280,
+      "hash": "0db354144b597b24"
+    },
+    {
+      "step": 5340,
+      "hash": "98b36c7e996b7f5b"
+    },
+    {
+      "step": 5400,
+      "hash": "59c85096882f0c8d"
+    },
+    {
+      "step": 5460,
+      "hash": "ff8256220e0de9ef"
+    },
+    {
+      "step": 5520,
+      "hash": "c3ecfe7c03e05494"
+    },
+    {
+      "step": 5580,
+      "hash": "a88a7729620ead19"
+    },
+    {
+      "step": 5640,
+      "hash": "d318441793ae3474"
+    },
+    {
+      "step": 5700,
+      "hash": "e853709663abf090"
+    },
+    {
+      "step": 5760,
+      "hash": "7210575c6ee287a1"
+    },
+    {
+      "step": 5820,
+      "hash": "04d56e38bae7b790"
+    },
+    {
+      "step": 5880,
+      "hash": "29ecea9e9122eb5a"
+    },
+    {
+      "step": 5940,
+      "hash": "f4faa0ade6796945"
+    },
+    {
+      "step": 6000,
+      "hash": "0bfb75ca4104285a"
+    },
+    {
+      "step": 6060,
+      "hash": "f2f487e6dad501f6"
+    },
+    {
+      "step": 6120,
+      "hash": "baaa2d2834f62120"
+    },
+    {
+      "step": 6180,
+      "hash": "c1bb2276927468eb"
+    },
+    {
+      "step": 6240,
+      "hash": "d0cb152dc647e3ae"
+    },
+    {
+      "step": 6241,
+      "hash": "92797f8027e84246"
+    }
+  ]
+}

@@ -40,6 +40,13 @@ export async function tapGame(ed: Ed, phone: boolean, x = 0.5, y = 0.5): Promise
   await (phone ? ed.page.touchscreen.tap(at.x, at.y) : ed.page.mouse.click(at.x, at.y));
 }
 
+/** Taps a place in a picture of `width` by `height` pixels that is shown as large as the frame allows, in its middle (the setting "fit"). */
+export async function tapPicture(ed: Ed, phone: boolean, [width, height]: [number, number], [x, y]: [number, number]): Promise<void> {
+  const frame = await ed.page.$eval('iframe.play-frame', (f) => [f.clientWidth, f.clientHeight] as [number, number]);
+  const scale = Math.min(frame[0] / width, frame[1] / height);
+  await tapGame(ed, phone, 0.5 + ((x - width / 2) * scale) / frame[0], 0.5 + ((y - height / 2) * scale) / frame[1]);
+}
+
 /** Starts a project from a template and waits for its scene. */
 export async function openTemplate(browser: Browser, base: string, title: string, phone: boolean): Promise<Ed> {
   const context = await browser.createBrowserContext();
@@ -66,6 +73,28 @@ const GAMES: readonly { title: string; play(ed: Ed, phone: boolean): Promise<str
       return `${run.vars.state} at ${run.vars.metres} m; ${over.vars.state} with ${over.vars.hearts} hearts`;
     },
     ok: (seen) => /^run at \d+ m; over with 0 hearts$/.test(seen),
+  },
+  {
+    title: 'Treasure Trail',
+    what: 'a tap on "1 player" begins, taps roll the die and answer the cards, and the computer plays the two others in between',
+    async play(ed, phone) {
+      const picture: [number, number] = [256, 224];
+      await tapPicture(ed, phone, picture, [74, 156]);
+      const begun = await playedUntil(ed, (s) => s.vars.state === 'play');
+      const turns: unknown[] = [begun.vars.turn];
+      const squares = (s: Playing): number[] => (Array.isArray(s.vars.squares) ? (s.vars.squares as number[]) : []);
+      // A tap rolls the die, turns a page, or chooses the first answer, which is where the finger comes down.
+      for (const end = Date.now() + 60_000; Date.now() < end; ) {
+        await tapPicture(ed, phone, picture, [128, 68]);
+        const now = await playedUntil(ed, (s) => s.vars.turn !== turns.at(-1), 700);
+        if (now.vars.turn !== turns.at(-1)) turns.push(now.vars.turn);
+        if (turns.length === 2) await ed.page.screenshot({ path: shotPath(`templates-treasure-trail-${phone ? 'phone' : 'desktop'}.png`) });
+        if (turns.length > 3) break;
+      }
+      const seen = await playing(ed);
+      return `${begun.vars.state}: ${turns.join(', ')}; ${squares(seen).filter((n) => n > 0).length} have moved`;
+    },
+    ok: (seen) => /^play: Cat, Rabbit, Frog, Cat; [23] have moved$/.test(seen),
   },
 ];
 

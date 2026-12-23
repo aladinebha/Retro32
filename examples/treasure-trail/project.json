@@ -1,0 +1,2037 @@
+{
+  "schemaVersion": 1,
+  "engineVersion": "0.1.0",
+  "id": "treasure-trail",
+  "name": "Treasure Trail",
+  "kind": "2d",
+  "settings": {
+    "simulation": {
+      "fixedStepHz": 60,
+      "seed": 3
+    },
+    "render2d": {
+      "virtualWidth": 256,
+      "virtualHeight": 224,
+      "displayAspect": "square",
+      "pixelSnap": true,
+      "scaling": "fit"
+    },
+    "input": {
+      "actions": {
+        "move": {
+          "keys": ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"],
+          "gamepad": ["LeftStick", "DPad"]
+        },
+        "pause": {
+          "keys": ["Escape", "KeyP"],
+          "gamepad": ["Start"]
+        },
+        "confirm": {
+          "keys": ["Space", "Enter"],
+          "gamepad": ["A"]
+        },
+        "next": {
+          "keys": ["ArrowRight", "ArrowDown", "Tab"],
+          "gamepad": ["B"]
+        }
+      },
+      "pointer": true
+    },
+    "assetDefaults": {
+      "textureFilter": "nearest",
+      "maxTextureSize": 1024,
+      "spritePivot": "bottom-center",
+      "spriteGridCell": [32, 32]
+    }
+  },
+  "assets": [
+    {
+      "id": "island",
+      "kind": "atlas",
+      "source": "assets/island.png",
+      "grid": {
+        "cell": [16, 16],
+        "columns": 8,
+        "frames": 40
+      },
+      "pivot": [0, 0]
+    },
+    {
+      "id": "squares",
+      "kind": "atlas",
+      "source": "assets/squares.png",
+      "grid": {
+        "cell": [32, 32],
+        "columns": 8,
+        "frames": 8
+      },
+      "pivot": [0, 0]
+    },
+    {
+      "id": "cat",
+      "kind": "atlas",
+      "source": "assets/cat.png",
+      "grid": {
+        "cell": [24, 34],
+        "columns": 7,
+        "frames": 7
+      },
+      "pivot": [12, 32],
+      "clips": {
+        "stand": {
+          "frames": [0, 0, 0, 0, 0, 0, 1, 0, 0],
+          "fps": 5
+        },
+        "hop": {
+          "frames": [3],
+          "fps": 8
+        },
+        "land": {
+          "frames": [2, 0],
+          "fps": 12,
+          "loop": false
+        },
+        "cheer": {
+          "frames": [4, 5],
+          "fps": 5
+        },
+        "sad": {
+          "frames": [6],
+          "fps": 8
+        }
+      }
+    },
+    {
+      "id": "rabbit",
+      "kind": "atlas",
+      "source": "assets/rabbit.png",
+      "grid": {
+        "cell": [24, 34],
+        "columns": 7,
+        "frames": 7
+      },
+      "pivot": [12, 32],
+      "clips": {
+        "stand": {
+          "frames": [0, 0, 0, 0, 0, 0, 1, 0, 0],
+          "fps": 5
+        },
+        "hop": {
+          "frames": [3],
+          "fps": 8
+        },
+        "land": {
+          "frames": [2, 0],
+          "fps": 12,
+          "loop": false
+        },
+        "cheer": {
+          "frames": [4, 5],
+          "fps": 5
+        },
+        "sad": {
+          "frames": [6],
+          "fps": 8
+        }
+      }
+    },
+    {
+      "id": "frog",
+      "kind": "atlas",
+      "source": "assets/frog.png",
+      "grid": {
+        "cell": [24, 34],
+        "columns": 7,
+        "frames": 7
+      },
+      "pivot": [12, 32],
+      "clips": {
+        "stand": {
+          "frames": [0, 0, 0, 0, 0, 0, 1, 0, 0],
+          "fps": 5
+        },
+        "hop": {
+          "frames": [3],
+          "fps": 8
+        },
+        "land": {
+          "frames": [2, 0],
+          "fps": 12,
+          "loop": false
+        },
+        "cheer": {
+          "frames": [4, 5],
+          "fps": 5
+        },
+        "sad": {
+          "frames": [6],
+          "fps": 8
+        }
+      }
+    },
+    {
+      "id": "bear",
+      "kind": "atlas",
+      "source": "assets/bear.png",
+      "grid": {
+        "cell": [24, 34],
+        "columns": 7,
+        "frames": 7
+      },
+      "pivot": [12, 32],
+      "clips": {
+        "stand": {
+          "frames": [0, 0, 0, 0, 0, 0, 1, 0, 0],
+          "fps": 5
+        },
+        "hop": {
+          "frames": [3],
+          "fps": 8
+        },
+        "land": {
+          "frames": [2, 0],
+          "fps": 12,
+          "loop": false
+        },
+        "cheer": {
+          "frames": [4, 5],
+          "fps": 5
+        },
+        "sad": {
+          "frames": [6],
+          "fps": 8
+        }
+      }
+    },
+    {
+      "id": "heads",
+      "kind": "atlas",
+      "source": "assets/heads.png",
+      "grid": {
+        "cell": [24, 22],
+        "columns": 4,
+        "frames": 4
+      },
+      "pivot": [12, 18]
+    },
+    {
+      "id": "die",
+      "kind": "atlas",
+      "source": "assets/die.png",
+      "grid": {
+        "cell": [32, 32],
+        "columns": 5,
+        "frames": 10
+      },
+      "pivot": [16, 16],
+      "clips": {
+        "1": {
+          "frames": [0],
+          "fps": 8
+        },
+        "2": {
+          "frames": [1],
+          "fps": 8
+        },
+        "3": {
+          "frames": [2],
+          "fps": 8
+        },
+        "4": {
+          "frames": [3],
+          "fps": 8
+        },
+        "5": {
+          "frames": [4],
+          "fps": 8
+        },
+        "6": {
+          "frames": [5],
+          "fps": 8
+        },
+        "roll": {
+          "frames": [6, 7, 8, 9, 2, 7, 4, 9],
+          "fps": 18
+        }
+      }
+    },
+    {
+      "id": "palm",
+      "kind": "atlas",
+      "source": "assets/palm.png",
+      "grid": {
+        "cell": [48, 52],
+        "columns": 1,
+        "frames": 1
+      },
+      "pivot": [24, 49]
+    },
+    {
+      "id": "bush",
+      "kind": "atlas",
+      "source": "assets/bush.png",
+      "grid": {
+        "cell": [28, 22],
+        "columns": 1,
+        "frames": 1
+      },
+      "pivot": [14, 19]
+    },
+    {
+      "id": "ship",
+      "kind": "atlas",
+      "source": "assets/ship.png",
+      "grid": {
+        "cell": [72, 72],
+        "columns": 2,
+        "frames": 2
+      },
+      "pivot": [36, 62],
+      "clips": {
+        "rock": {
+          "frames": [0, 1],
+          "fps": 1.5
+        }
+      }
+    },
+    {
+      "id": "chest",
+      "kind": "atlas",
+      "source": "assets/chest.png",
+      "grid": {
+        "cell": [32, 32],
+        "columns": 2,
+        "frames": 2
+      },
+      "pivot": [16, 28],
+      "clips": {
+        "closed": {
+          "frames": [0],
+          "fps": 8
+        },
+        "open": {
+          "frames": [1],
+          "fps": 8
+        }
+      }
+    },
+    {
+      "id": "confetti",
+      "kind": "atlas",
+      "source": "assets/confetti.png",
+      "grid": {
+        "cell": [8, 8],
+        "columns": 8,
+        "frames": 8
+      },
+      "pivot": [4, 4],
+      "clips": {
+        "red": {
+          "frames": [0, 1],
+          "fps": 9
+        },
+        "gold": {
+          "frames": [2, 3],
+          "fps": 9
+        },
+        "blue": {
+          "frames": [4, 5],
+          "fps": 9
+        },
+        "green": {
+          "frames": [6, 7],
+          "fps": 9
+        }
+      }
+    },
+    {
+      "id": "panel",
+      "kind": "atlas",
+      "source": "assets/panel.png",
+      "grid": {
+        "cell": [240, 30],
+        "columns": 1,
+        "frames": 1
+      },
+      "pivot": [0, 0]
+    },
+    {
+      "id": "sign",
+      "kind": "atlas",
+      "source": "assets/sign.png",
+      "grid": {
+        "cell": [216, 84],
+        "columns": 1,
+        "frames": 1
+      },
+      "pivot": [0, 0]
+    },
+    {
+      "id": "track",
+      "kind": "atlas",
+      "source": "assets/track.png",
+      "grid": {
+        "cell": [240, 8],
+        "columns": 1,
+        "frames": 1
+      },
+      "pivot": [0, 0]
+    },
+    {
+      "id": "button",
+      "kind": "atlas",
+      "source": "assets/button.png",
+      "grid": {
+        "cell": [100, 28],
+        "columns": 2,
+        "frames": 2
+      },
+      "pivot": [0, 0]
+    },
+    {
+      "id": "letters",
+      "kind": "atlas",
+      "source": "builtin:letters",
+      "grid": {
+        "cell": [7, 12],
+        "columns": 16,
+        "frames": 244
+      },
+      "font": {
+        "chars": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~¡£©ª«°·º»¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖ×ØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõö÷øùúûüýþÿĄąĆćČčĎďĐđĘęĚěĞğİıŁłŃńŇňŐőŒœŘřŚśŞşŠšŤťŮůŰűŹźŻżŽžȘșȚț–—‘’‚“”„•…€←↑→↓▲▶▼◀★♥♪✓",
+        "widths": [
+          3, 1, 3, 5, 5, 5, 5, 1, 2, 2, 5, 5, 2, 3, 1, 4,
+          5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 1, 2, 4, 4, 4, 5,
+          5, 5, 5, 5, 5, 5, 5, 5, 5, 3, 5, 5, 5, 5, 5, 5,
+          5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 2, 4, 2, 3, 4,
+          2, 4, 4, 4, 4, 4, 3, 4, 4, 1, 2, 4, 2, 5, 4, 4,
+          4, 4, 3, 4, 3, 4, 5, 5, 5, 4, 4, 3, 1, 3, 5, 1,
+          5, 7, 3, 5, 3, 1, 3, 5, 5, 5, 5, 5, 5, 5, 5, 7,
+          5, 5, 5, 5, 5, 3, 3, 3, 3, 5, 5, 5, 5, 5, 5, 5,
+          3, 5, 5, 5, 5, 5, 5, 5, 4, 4, 4, 4, 4, 4, 4, 7,
+          4, 4, 4, 4, 4, 2, 2, 3, 3, 4, 4, 4, 4, 4, 4, 4,
+          5, 5, 4, 4, 4, 4, 4, 4, 4, 5, 4, 5, 4, 5, 4, 5,
+          6, 5, 4, 5, 4, 5, 4, 5, 4, 3, 1, 5, 2, 5, 4, 5,
+          4, 5, 4, 7, 7, 5, 3, 5, 4, 5, 4, 5, 4, 5, 5, 5,
+          4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 3, 5, 7, 2,
+          2, 2, 5, 5, 5, 3, 5, 5, 6, 5, 6, 5, 7, 4, 7, 4,
+          7, 7, 5, 6
+        ],
+        "spacing": 1,
+        "lineHeight": 12
+      }
+    },
+    {
+      "id": "confetti-script",
+      "kind": "script",
+      "source": "scripts/confetti.ts"
+    },
+    {
+      "id": "game-script",
+      "kind": "script",
+      "source": "scripts/game.ts"
+    },
+    {
+      "id": "dialogue-look",
+      "kind": "atlas",
+      "source": "assets/dialogue-look.png",
+      "rects": [[0, 0, 244, 62], [0, 63, 232, 18], [233, 63, 9, 5]]
+    }
+  ],
+  "story": {
+    "dialogues": [
+      {
+        "id": "cards",
+        "passages": [
+          {
+            "id": "start",
+            "steps": [
+              {
+                "type": "note",
+                "text": "Each passage is a card. The script \"game\" draws one and then does what the words have set:"
+              },
+              {
+                "type": "note",
+                "text": "  steps   so many squares on, or back when it is less than nothing"
+              },
+              {
+                "type": "note",
+                "text": "  rest    true: the next turn is missed"
+              },
+              {
+                "type": "note",
+                "text": "  again   true: roll once more"
+              },
+              {
+                "type": "note",
+                "text": "It sets `who` to the one who drew the card, and `lucky` to true or false, for cards that can go either way."
+              },
+              {
+                "type": "note",
+                "text": "A new card: write a passage here, and add its name to the cards of the entity \"Game\"."
+              },
+              {
+                "type": "say",
+                "text": "You should not be here."
+              }
+            ]
+          },
+          {
+            "id": "parrot",
+            "steps": [
+              {
+                "type": "say",
+                "text": "A parrot lands on {who}'s head. \"Short cut, short cut!\""
+              },
+              {
+                "type": "set",
+                "var": "steps",
+                "value": 4
+              }
+            ]
+          },
+          {
+            "id": "crab",
+            "steps": [
+              {
+                "type": "say",
+                "text": "Ouch! A crab does not like to be stepped on."
+              },
+              {
+                "type": "say",
+                "text": "{who} jumps back."
+              },
+              {
+                "type": "set",
+                "var": "steps",
+                "value": -2
+              }
+            ]
+          },
+          {
+            "id": "coconut",
+            "steps": [
+              {
+                "type": "say",
+                "text": "A coconut falls down. Shake the tree for another one?"
+              },
+              {
+                "type": "choose",
+                "choices": [
+                  {
+                    "text": "Yes, I am hungry",
+                    "go": "shake"
+                  },
+                  {
+                    "text": "No, that was close",
+                    "go": "leave"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "shake",
+            "steps": [
+              {
+                "type": "if",
+                "when": {
+                  "var": "lucky",
+                  "equals": true
+                },
+                "then": [
+                  {
+                    "type": "say",
+                    "text": "Coconut milk! {who} feels strong."
+                  },
+                  {
+                    "type": "set",
+                    "var": "again",
+                    "value": true
+                  }
+                ],
+                "else": [
+                  {
+                    "type": "say",
+                    "text": "Bonk."
+                  },
+                  {
+                    "type": "set",
+                    "var": "rest",
+                    "value": true
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "leave",
+            "steps": [
+              {
+                "type": "say",
+                "text": "{who} walks on quietly."
+              },
+              {
+                "type": "set",
+                "var": "steps",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "id": "bottle",
+            "steps": [
+              {
+                "type": "say",
+                "text": "There is a bottle in the sand, with a map in it. Follow the map?"
+              },
+              {
+                "type": "choose",
+                "choices": [
+                  {
+                    "text": "Follow it",
+                    "go": "map"
+                  },
+                  {
+                    "text": "It is surely a trick",
+                    "go": "leave"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "map",
+            "steps": [
+              {
+                "type": "if",
+                "when": {
+                  "var": "lucky",
+                  "equals": true
+                },
+                "then": [
+                  {
+                    "type": "say",
+                    "text": "It is a real one! {who} finds a path through the bushes."
+                  },
+                  {
+                    "type": "set",
+                    "var": "steps",
+                    "value": 6
+                  }
+                ],
+                "else": [
+                  {
+                    "type": "say",
+                    "text": "It leads in a circle."
+                  },
+                  {
+                    "type": "set",
+                    "var": "steps",
+                    "value": -3
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "hammock",
+            "steps": [
+              {
+                "type": "say",
+                "text": "A hammock between two palms. Just for a moment..."
+              },
+              {
+                "type": "set",
+                "var": "rest",
+                "value": true
+              }
+            ]
+          },
+          {
+            "id": "wind",
+            "steps": [
+              {
+                "type": "say",
+                "text": "A warm wind blows {who} along the beach."
+              },
+              {
+                "type": "set",
+                "var": "steps",
+                "value": 2
+              },
+              {
+                "type": "set",
+                "var": "again",
+                "value": true
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "prefabs": [
+    {
+      "id": "confetti",
+      "name": "Confetti",
+      "components": {
+        "Transform2D": {},
+        "SpriteRenderer": {
+          "atlas": "confetti",
+          "layer": 60
+        },
+        "SpriteAnimator": {
+          "clip": "red"
+        },
+        "Script": {
+          "script": "confetti-script",
+          "props": {
+            "up": 170
+          }
+        }
+      }
+    }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "name": "Main",
+      "entities": [
+        {
+          "id": 1,
+          "name": "Camera",
+          "components": {
+            "Transform2D": {
+              "position": [112, 304]
+            },
+            "Camera2D": {
+              "bounds": [0, 0, 704, 416]
+            },
+            "Tags": ["camera"]
+          }
+        },
+        {
+          "id": 2,
+          "name": "Island",
+          "components": {
+            "Transform2D": {},
+            "Tilemap2D": {
+              "atlas": "island",
+              "layer": -10,
+              "solid": false,
+              "chunks": [
+                {
+                  "at": [0, 0],
+                  "tiles": [
+                     0, 32, 32,  0,  0,  0,  0,  0,  0,  0,  0, 33, 32, 32,  0,  0,
+                     0,  0,  0,  0, 32,  0, 32,  0,  0,  0,  0,  0,  0,  0,  8,  4,
+                     0, 33,  0,  0, 32,  8, 12, 12, 12, 12, 12, 12, 12, 12, 14, 13,
+                     0,  0,  0,  8, 12, 14, 24, 28, 28, 28, 28, 20, 24, 28, 28, 20,
+                     0,  0,  0, 10, 35, 24, 30, 31, 31, 31, 31, 29, 30, 31, 31, 29,
+                     0,  0,  0,  2, 11, 26, 31, 31, 31, 31, 31, 31, 31, 31, 31, 31,
+                     0,  0,  0,  0, 10, 26, 31, 36, 23, 19, 19, 19, 19, 27, 31, 31,
+                    32,  0,  0,  8, 14, 26, 31, 31, 21, 15,  7, 11, 15, 26, 31, 23,
+                     0,  0,  0, 10, 24, 30, 36, 31, 21, 34,  5, 10, 24, 30, 31, 29,
+                     0,  0,  0, 10, 18, 27, 31, 23, 17, 35,  5, 10, 18, 27, 31, 36,
+                     0, 32,  0, 10, 15, 26, 31, 29, 20,  7,  1,  2, 11, 26, 31, 31,
+                     0,  0,  0, 10, 15, 26, 31, 36, 21,  5,  0,  0, 10, 26, 36, 23,
+                     0,  0,  0, 10, 24, 30, 31, 31, 21, 13, 12, 12, 14, 18, 19, 17,
+                     0, 32,  0, 10, 18, 19, 27, 23, 25, 28, 28, 28, 28, 20, 15, 15,
+                     0,  0,  0, 10, 15, 24, 30, 29, 30, 31, 31, 37, 31, 29, 20,  7,
+                     0,  0,  0,  2, 11, 18, 27, 31, 31, 31, 31, 31, 31, 31, 21,  5
+                  ]
+                },
+                {
+                  "at": [1, 0],
+                  "tiles": [
+                     0,  0,  0,  0,  0,  0,  0,  0, 32,  0,  0,  0,  0,  0,  0,  0,
+                     0,  0,  0,  0,  0,  0,  8,  4,  8,  4,  0,  0,  8, 12,  4,  0,
+                     4,  0,  0,  0,  8, 12, 14, 13, 14, 13, 12, 12, 14, 15, 13, 12,
+                    13,  4,  0,  0, 10, 24, 28, 20, 24, 28, 28, 28, 28, 28, 28, 28,
+                    20, 13,  4,  8, 14, 26, 31, 29, 30, 31, 31, 31, 31, 36, 31, 31,
+                    21, 15,  5,  2, 11, 18, 27, 31, 31, 36, 31, 37, 36, 31, 31, 23,
+                    29, 20,  5,  8, 14, 24, 30, 31, 23, 19, 19, 19, 19, 19, 19, 25,
+                    19, 17,  5,  2, 11, 18, 27, 31, 21, 15,  7, 11,  7,  3, 11, 26,
+                    28, 20, 13, 12, 14, 24, 30, 31, 21, 15,  5,  2,  1,  8, 14, 26,
+                    31, 21, 24, 20, 24, 30, 31, 31, 21,  7,  1,  0, 32,  2, 11, 26,
+                    31, 29, 30, 29, 30, 31, 31, 31, 21, 13, 12, 12, 12, 12, 14, 26,
+                    27, 31, 31, 31, 31, 31, 31, 31, 21, 24, 28, 28, 28, 28, 28, 30,
+                    18, 19, 19, 19, 19, 19, 19, 19, 17, 26, 31, 31, 31, 31, 31, 31,
+                    15,  7, 11,  7,  3,  3,  3, 11, 15, 26, 36, 31, 31, 31, 36, 37,
+                     3,  1,  2,  1,  0, 32,  0,  2, 11, 26, 31, 36, 31, 23, 19, 19,
+                     0,  0,  0,  0,  0,  0,  0,  0, 10, 26, 31, 31, 23, 17,  7,  3
+                  ]
+                },
+                {
+                  "at": [2, 0],
+                  "tiles": [
+                     0,  0,  0,  0,  0, 32,  0, 32,  0,  0,  0,  0, -1, -1, -1, -1,
+                     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0, -1, -1, -1, -1,
+                    12, 12, 12,  4,  0,  0,  0,  0,  0,  0, 32,  0, -1, -1, -1, -1,
+                    28, 28, 20,  5,  0,  0,  0,  0,  0,  0,  0,  0, -1, -1, -1, -1,
+                    31, 31, 21, 13,  4,  0, 32,  0,  0,  0,  0,  0, -1, -1, -1, -1,
+                    27, 31, 21,  7,  1,  0,  0,  0,  0,  0,  0,  0, -1, -1, -1, -1,
+                    30, 31, 21,  5,  0,  0,  0, 32, 33,  0,  0,  0, -1, -1, -1, -1,
+                    31, 23, 17, 13,  4,  0,  0, 33,  0, 32,  0,  0, -1, -1, -1, -1,
+                    31, 29, 20, 38,  5,  0,  0,  0,  0,  0,  0,  0, -1, -1, -1, -1,
+                    36, 31, 21,  7,  1,  0, 32,  0,  0,  0,  0,  0, -1, -1, -1, -1,
+                    36, 31, 21, 13,  4,  0,  0,  0,  0,  0,  0,  0, -1, -1, -1, -1,
+                    31, 23, 17,  7,  1, 32,  0,  0,  0,  0,  0, 33, -1, -1, -1, -1,
+                    31, 29, 20, 13,  4,  0,  0,  0,  0,  0,  0,  0, -1, -1, -1, -1,
+                    31, 36, 21, 35,  5,  0,  0,  0,  0, 33,  0,  0, -1, -1, -1, -1,
+                    19, 19, 17,  7,  1,  0,  0,  0,  0,  0,  0,  0, -1, -1, -1, -1,
+                    11, 15,  7,  1,  0,  0,  0,  0,  0,  0,  0,  0, -1, -1, -1, -1
+                  ]
+                },
+                {
+                  "at": [0, 1],
+                  "tiles": [
+                     0,  0,  0,  0, 10, 15, 18, 19, 19, 19, 27, 31, 31, 31, 21,  5,
+                     0,  0,  0,  8, 14, 15, 24, 28, 28, 28, 30, 31, 36, 31, 21, 13,
+                     0,  0,  0, 10, 15, 24, 30, 31, 31, 31, 36, 31, 31, 31, 21, 15,
+                     0,  0,  0,  2, 11, 26, 31, 31, 31, 31, 31, 31, 37, 23, 17,  7,
+                     0,  0,  0,  0, 10, 18, 19, 19, 19, 19, 19, 19, 19, 17,  7,  1,
+                     0,  0, 32,  0,  2,  3,  3,  3,  3,  3, 11,  7,  3,  3,  1, 32,
+                     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  2,  1, 32,  0,  0,  0,
+                     0, 32,  0, 33,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0, 32,
+                     0,  0, 32,  0,  0, 32, 32,  0,  0,  0,  0,  0,  0,  0,  0, 32,
+                     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1
+                  ]
+                },
+                {
+                  "at": [1, 1],
+                  "tiles": [
+                     0,  0,  0,  0,  0, 33, 33,  0, 10, 26, 31, 31, 29, 20, 13, 12,
+                     4,  0, 32,  0,  0,  0,  0,  8, 14, 26, 31, 23, 27, 29, 28, 28,
+                     5,  0,  0,  0,  0,  0, 33,  2, 11, 26, 36, 29, 30, 36, 31, 31,
+                     1,  0,  0, 33,  0, 32, 32,  0, 10, 18, 27, 23, 27, 31, 36, 23,
+                     0,  0,  0,  0,  0,  0, 32,  0, 10, 15, 18, 17, 18, 19, 19, 17,
+                     0,  0,  0,  0,  0,  0,  0,  0,  2, 11,  7,  3, 11,  7,  3,  3,
+                    33,  0,  0, 32,  0,  0,  0,  0,  0,  2,  1,  0,  2,  1,  0,  0,
+                     0,  0,  0,  0,  0,  0,  0,  0,  0,  0, 33,  0, 33,  0,  0,  0,
+                     0, 32,  0,  0,  0,  0,  0,  0, 32,  0,  0,  0,  0,  0, 33,  0,
+                     0,  0,  0,  0,  0,  0,  0,  0,  0, 32,  0,  0,  0,  0,  0,  0,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1
+                  ]
+                },
+                {
+                  "at": [2, 1],
+                  "tiles": [
+                    14,  7,  1,  0,  0, 32,  0,  0, 33,  0,  0,  0, -1, -1, -1, -1,
+                    20,  5,  0, 33,  0,  0,  0,  0,  0,  0,  0,  0, -1, -1, -1, -1,
+                    21, 13,  4,  0,  0,  0,  0,  0,  0, 33,  0,  0, -1, -1, -1, -1,
+                    17,  7,  1, 32,  0,  0,  0, 32,  0,  0,  0,  0, -1, -1, -1, -1,
+                    15,  5,  0,  0,  0,  0,  0,  0,  0, 32,  0,  0, -1, -1, -1, -1,
+                     3,  1,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0, -1, -1, -1, -1,
+                     0,  0,  0,  0,  0, 32,  0, 32,  0, 33,  0, 32, -1, -1, -1, -1,
+                     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0, -1, -1, -1, -1,
+                     0,  0,  0,  0,  0,  0,  0,  0,  0,  0, 32,  0, -1, -1, -1, -1,
+                     0,  0,  0, 32,  0,  0,  0,  0,  0, 33,  0, 32, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": 3,
+          "name": "Board",
+          "components": {
+            "Transform2D": {},
+            "Tilemap2D": {
+              "atlas": "squares",
+              "layer": -5,
+              "solid": false,
+              "chunks": [
+                {
+                  "at": [0, 0],
+                  "tiles": [
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1,  2,  1,  1,  6,  1, -1, -1, -1,  1,  1,  1,  6,  3,
+                    -1, -1, -1,  1, -1, -1, -1,  3, -1, -1, -1,  5, -1, -1, -1, -1,
+                    -1, -1, -1,  6, -1, -1, -1,  6, -1, -1, -1,  4, -1, -1, -1, -1,
+                    -1, -1, -1,  4, -1, -1, -1,  1,  1,  3,  1,  1, -1, -1, -1, -1,
+                    -1, -1, -1,  1, -1, -1, -1, -1, -1, -1, -1, -1, -1,  6,  5,  1,
+                    -1, -1, -1,  1,  5,  1,  2, -1, -1, -1, -1, -1, -1,  1, -1, -1,
+                    -1, -1, -1, -1, -1, -1,  1, -1, -1, -1, -1, -1, -1,  3, -1, -1,
+                    -1, -1, -1,  0,  1,  1,  6, -1, -1, -1, -1, -1, -1,  1,  1,  7,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1
+                  ]
+                },
+                {
+                  "at": [1, 0],
+                  "tiles": [
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                     1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                     4, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                     1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                     6, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                     3, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": 4,
+          "name": "Game",
+          "components": {
+            "Transform2D": {},
+            "Script": {
+              "script": "game-script",
+              "props": {
+                "seats": 3,
+                "sides": 6,
+                "forward": 3,
+                "back": 3,
+                "hop": 0.28,
+                "think": 0.7,
+                "cards": ["parrot", "crab", "coconut", "bottle", "hammock", "wind"]
+              }
+            }
+          }
+        },
+        {
+          "id": 5,
+          "name": "Cat",
+          "components": {
+            "Transform2D": {
+              "position": [105, 307]
+            },
+            "SpriteRenderer": {
+              "atlas": "cat",
+              "layer": 10,
+              "order": 307
+            },
+            "SpriteAnimator": {
+              "clip": "stand"
+            },
+            "Tags": ["pawn"]
+          }
+        },
+        {
+          "id": 6,
+          "name": "Rabbit",
+          "components": {
+            "Transform2D": {
+              "position": [119, 307]
+            },
+            "SpriteRenderer": {
+              "atlas": "rabbit",
+              "layer": 10,
+              "order": 307
+            },
+            "SpriteAnimator": {
+              "clip": "stand"
+            },
+            "Tags": ["pawn"]
+          }
+        },
+        {
+          "id": 7,
+          "name": "Frog",
+          "components": {
+            "Transform2D": {
+              "position": [105, 314]
+            },
+            "SpriteRenderer": {
+              "atlas": "frog",
+              "layer": 10,
+              "order": 314
+            },
+            "SpriteAnimator": {
+              "clip": "stand"
+            },
+            "Tags": ["pawn"]
+          }
+        },
+        {
+          "id": 8,
+          "name": "Bear",
+          "components": {
+            "Transform2D": {
+              "position": [119, 314]
+            },
+            "SpriteRenderer": {
+              "atlas": "bear",
+              "layer": 10,
+              "order": 314
+            },
+            "SpriteAnimator": {
+              "clip": "stand"
+            },
+            "Tags": ["pawn"]
+          }
+        },
+        {
+          "id": 9,
+          "name": "Chest",
+          "components": {
+            "Transform2D": {
+              "position": [530, 316]
+            },
+            "SpriteRenderer": {
+              "atlas": "chest",
+              "layer": 10,
+              "order": 316
+            },
+            "SpriteAnimator": {
+              "clip": "closed"
+            }
+          }
+        },
+        {
+          "id": 10,
+          "name": "Ship",
+          "components": {
+            "Transform2D": {
+              "position": [54, 338]
+            },
+            "SpriteRenderer": {
+              "atlas": "ship",
+              "layer": 10,
+              "order": 338
+            },
+            "SpriteAnimator": {
+              "clip": "rock"
+            }
+          }
+        },
+        {
+          "id": 11,
+          "name": "Palm 1",
+          "components": {
+            "Transform2D": {
+              "position": [394, 55]
+            },
+            "SpriteRenderer": {
+              "atlas": "palm",
+              "layer": 10,
+              "order": 55,
+              "flipX": true
+            }
+          }
+        },
+        {
+          "id": 12,
+          "name": "Palm 2",
+          "components": {
+            "Transform2D": {
+              "position": [462, 57]
+            },
+            "SpriteRenderer": {
+              "atlas": "palm",
+              "layer": 10,
+              "order": 57
+            }
+          }
+        },
+        {
+          "id": 13,
+          "name": "Bush 3",
+          "components": {
+            "Transform2D": {
+              "position": [89, 58]
+            },
+            "SpriteRenderer": {
+              "atlas": "bush",
+              "layer": 10,
+              "order": 58,
+              "flipX": true
+            }
+          }
+        },
+        {
+          "id": 14,
+          "name": "Palm 4",
+          "components": {
+            "Transform2D": {
+              "position": [160, 61]
+            },
+            "SpriteRenderer": {
+              "atlas": "palm",
+              "layer": 10,
+              "order": 61
+            }
+          }
+        },
+        {
+          "id": 15,
+          "name": "Palm 5",
+          "components": {
+            "Transform2D": {
+              "position": [509, 61]
+            },
+            "SpriteRenderer": {
+              "atlas": "palm",
+              "layer": 10,
+              "order": 61,
+              "flipX": true
+            }
+          }
+        },
+        {
+          "id": 16,
+          "name": "Bush 6",
+          "components": {
+            "Transform2D": {
+              "position": [335, 61]
+            },
+            "SpriteRenderer": {
+              "atlas": "bush",
+              "layer": 10,
+              "order": 61
+            }
+          }
+        },
+        {
+          "id": 17,
+          "name": "Palm 7",
+          "components": {
+            "Transform2D": {
+              "position": [267, 64]
+            },
+            "SpriteRenderer": {
+              "atlas": "palm",
+              "layer": 10,
+              "order": 64,
+              "flipX": true
+            }
+          }
+        },
+        {
+          "id": 18,
+          "name": "Palm 8",
+          "components": {
+            "Transform2D": {
+              "position": [566, 107]
+            },
+            "SpriteRenderer": {
+              "atlas": "palm",
+              "layer": 10,
+              "order": 107
+            }
+          }
+        },
+        {
+          "id": 19,
+          "name": "Bush 9",
+          "components": {
+            "Transform2D": {
+              "position": [82, 136]
+            },
+            "SpriteRenderer": {
+              "atlas": "bush",
+              "layer": 10,
+              "order": 136,
+              "flipX": true
+            }
+          }
+        },
+        {
+          "id": 20,
+          "name": "Palm 10",
+          "components": {
+            "Transform2D": {
+              "position": [209, 138]
+            },
+            "SpriteRenderer": {
+              "atlas": "palm",
+              "layer": 10,
+              "order": 138
+            }
+          }
+        },
+        {
+          "id": 21,
+          "name": "Palm 11",
+          "components": {
+            "Transform2D": {
+              "position": [556, 147]
+            },
+            "SpriteRenderer": {
+              "atlas": "palm",
+              "layer": 10,
+              "order": 147,
+              "flipX": true
+            }
+          }
+        },
+        {
+          "id": 22,
+          "name": "Bush 12",
+          "components": {
+            "Transform2D": {
+              "position": [305, 155]
+            },
+            "SpriteRenderer": {
+              "atlas": "bush",
+              "layer": 10,
+              "order": 155
+            }
+          }
+        },
+        {
+          "id": 23,
+          "name": "Palm 13",
+          "components": {
+            "Transform2D": {
+              "position": [343, 155]
+            },
+            "SpriteRenderer": {
+              "atlas": "palm",
+              "layer": 10,
+              "order": 155,
+              "flipX": true
+            }
+          }
+        },
+        {
+          "id": 24,
+          "name": "Palm 14",
+          "components": {
+            "Transform2D": {
+              "position": [145, 159]
+            },
+            "SpriteRenderer": {
+              "atlas": "palm",
+              "layer": 10,
+              "order": 159
+            }
+          }
+        },
+        {
+          "id": 25,
+          "name": "Bush 15",
+          "components": {
+            "Transform2D": {
+              "position": [503, 164]
+            },
+            "SpriteRenderer": {
+              "atlas": "bush",
+              "layer": 10,
+              "order": 164,
+              "flipX": true
+            }
+          }
+        },
+        {
+          "id": 26,
+          "name": "Palm 16",
+          "components": {
+            "Transform2D": {
+              "position": [469, 183]
+            },
+            "SpriteRenderer": {
+              "atlas": "palm",
+              "layer": 10,
+              "order": 183
+            }
+          }
+        },
+        {
+          "id": 27,
+          "name": "Palm 17",
+          "components": {
+            "Transform2D": {
+              "position": [418, 189]
+            },
+            "SpriteRenderer": {
+              "atlas": "palm",
+              "layer": 10,
+              "order": 189,
+              "flipX": true
+            }
+          }
+        },
+        {
+          "id": 28,
+          "name": "Bush 18",
+          "components": {
+            "Transform2D": {
+              "position": [561, 197]
+            },
+            "SpriteRenderer": {
+              "atlas": "bush",
+              "layer": 10,
+              "order": 197
+            }
+          }
+        },
+        {
+          "id": 29,
+          "name": "Palm 19",
+          "components": {
+            "Transform2D": {
+              "position": [198, 208]
+            },
+            "SpriteRenderer": {
+              "atlas": "palm",
+              "layer": 10,
+              "order": 208,
+              "flipX": true
+            }
+          }
+        },
+        {
+          "id": 30,
+          "name": "Palm 20",
+          "components": {
+            "Transform2D": {
+              "position": [233, 244]
+            },
+            "SpriteRenderer": {
+              "atlas": "palm",
+              "layer": 10,
+              "order": 244
+            }
+          }
+        },
+        {
+          "id": 31,
+          "name": "Bush 21",
+          "components": {
+            "Transform2D": {
+              "position": [457, 274]
+            },
+            "SpriteRenderer": {
+              "atlas": "bush",
+              "layer": 10,
+              "order": 274,
+              "flipX": true
+            }
+          }
+        },
+        {
+          "id": 32,
+          "name": "Palm 22",
+          "components": {
+            "Transform2D": {
+              "position": [75, 276]
+            },
+            "SpriteRenderer": {
+              "atlas": "palm",
+              "layer": 10,
+              "order": 276
+            }
+          }
+        },
+        {
+          "id": 33,
+          "name": "Palm 23",
+          "components": {
+            "Transform2D": {
+              "position": [394, 278]
+            },
+            "SpriteRenderer": {
+              "atlas": "palm",
+              "layer": 10,
+              "order": 278,
+              "flipX": true
+            }
+          }
+        },
+        {
+          "id": 34,
+          "name": "Bush 24",
+          "components": {
+            "Transform2D": {
+              "position": [239, 298]
+            },
+            "SpriteRenderer": {
+              "atlas": "bush",
+              "layer": 10,
+              "order": 298
+            }
+          }
+        },
+        {
+          "id": 35,
+          "name": "Sign",
+          "components": {
+            "Transform2D": {
+              "position": [20, 6]
+            },
+            "SpriteRenderer": {
+              "atlas": "sign",
+              "space": "screen",
+              "layer": 90
+            },
+            "Tags": ["when-title"]
+          }
+        },
+        {
+          "id": 36,
+          "name": "Title",
+          "components": {
+            "Transform2D": {
+              "position": [128, 31],
+              "scale": [3, 3]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "text": "TREASURE",
+              "align": "center",
+              "valign": "middle",
+              "space": "screen",
+              "layer": 100,
+              "tint": "#ffe08a",
+              "shadow": "#1b1430"
+            },
+            "Tags": ["when-title"]
+          }
+        },
+        {
+          "id": 37,
+          "name": "Title too",
+          "components": {
+            "Transform2D": {
+              "position": [128, 67],
+              "scale": [3, 3]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "text": "TRAIL",
+              "align": "center",
+              "valign": "middle",
+              "space": "screen",
+              "layer": 100,
+              "tint": "#ffe08a",
+              "shadow": "#1b1430"
+            },
+            "Tags": ["when-title"]
+          }
+        },
+        {
+          "id": 38,
+          "name": "Button 1",
+          "components": {
+            "Transform2D": {
+              "position": [24, 142]
+            },
+            "SpriteRenderer": {
+              "atlas": "button",
+              "space": "screen",
+              "layer": 90
+            },
+            "Tags": ["button", "when-title"]
+          }
+        },
+        {
+          "id": 39,
+          "name": "Button 1 text",
+          "components": {
+            "Transform2D": {
+              "position": [74, 154]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "text": "1 player",
+              "align": "center",
+              "valign": "middle",
+              "space": "screen",
+              "layer": 100,
+              "tint": "#2c2240",
+              "shadow": "#00000000"
+            },
+            "Tags": ["when-title"]
+          }
+        },
+        {
+          "id": 40,
+          "name": "Button 2",
+          "components": {
+            "Transform2D": {
+              "position": [132, 142]
+            },
+            "SpriteRenderer": {
+              "atlas": "button",
+              "space": "screen",
+              "layer": 90
+            },
+            "Tags": ["button", "when-title"]
+          }
+        },
+        {
+          "id": 41,
+          "name": "Button 2 text",
+          "components": {
+            "Transform2D": {
+              "position": [182, 154]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "text": "2 players",
+              "align": "center",
+              "valign": "middle",
+              "space": "screen",
+              "layer": 100,
+              "tint": "#2c2240",
+              "shadow": "#00000000"
+            },
+            "Tags": ["when-title"]
+          }
+        },
+        {
+          "id": 42,
+          "name": "Button 3",
+          "components": {
+            "Transform2D": {
+              "position": [24, 176]
+            },
+            "SpriteRenderer": {
+              "atlas": "button",
+              "space": "screen",
+              "layer": 90
+            },
+            "Tags": ["button", "when-title"]
+          }
+        },
+        {
+          "id": 43,
+          "name": "Button 3 text",
+          "components": {
+            "Transform2D": {
+              "position": [74, 188]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "text": "3 players",
+              "align": "center",
+              "valign": "middle",
+              "space": "screen",
+              "layer": 100,
+              "tint": "#2c2240",
+              "shadow": "#00000000"
+            },
+            "Tags": ["when-title"]
+          }
+        },
+        {
+          "id": 44,
+          "name": "Button 4",
+          "components": {
+            "Transform2D": {
+              "position": [132, 176]
+            },
+            "SpriteRenderer": {
+              "atlas": "button",
+              "space": "screen",
+              "layer": 90
+            },
+            "Tags": ["button", "when-title"]
+          }
+        },
+        {
+          "id": 45,
+          "name": "Button 4 text",
+          "components": {
+            "Transform2D": {
+              "position": [182, 188]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "text": "4 players",
+              "align": "center",
+              "valign": "middle",
+              "space": "screen",
+              "layer": 100,
+              "tint": "#2c2240",
+              "shadow": "#00000000"
+            },
+            "Tags": ["when-title"]
+          }
+        },
+        {
+          "id": 46,
+          "name": "Track",
+          "components": {
+            "Transform2D": {
+              "position": [8, 14]
+            },
+            "SpriteRenderer": {
+              "atlas": "track",
+              "space": "screen",
+              "layer": 90,
+              "visible": false
+            },
+            "Tags": ["when-play"]
+          }
+        },
+        {
+          "id": 47,
+          "name": "Head 1",
+          "components": {
+            "Transform2D": {
+              "position": [18, 18]
+            },
+            "SpriteRenderer": {
+              "atlas": "heads",
+              "frame": 0,
+              "space": "screen",
+              "layer": 91,
+              "order": 4,
+              "visible": false
+            },
+            "Tags": ["head"]
+          }
+        },
+        {
+          "id": 48,
+          "name": "Head 2",
+          "components": {
+            "Transform2D": {
+              "position": [18, 18]
+            },
+            "SpriteRenderer": {
+              "atlas": "heads",
+              "frame": 1,
+              "space": "screen",
+              "layer": 91,
+              "order": 3,
+              "visible": false
+            },
+            "Tags": ["head"]
+          }
+        },
+        {
+          "id": 49,
+          "name": "Head 3",
+          "components": {
+            "Transform2D": {
+              "position": [18, 18]
+            },
+            "SpriteRenderer": {
+              "atlas": "heads",
+              "frame": 2,
+              "space": "screen",
+              "layer": 91,
+              "order": 2,
+              "visible": false
+            },
+            "Tags": ["head"]
+          }
+        },
+        {
+          "id": 50,
+          "name": "Head 4",
+          "components": {
+            "Transform2D": {
+              "position": [18, 18]
+            },
+            "SpriteRenderer": {
+              "atlas": "heads",
+              "frame": 3,
+              "space": "screen",
+              "layer": 91,
+              "order": 1,
+              "visible": false
+            },
+            "Tags": ["head"]
+          }
+        },
+        {
+          "id": 51,
+          "name": "Panel",
+          "components": {
+            "Transform2D": {
+              "position": [8, 186]
+            },
+            "SpriteRenderer": {
+              "atlas": "panel",
+              "space": "screen",
+              "layer": 90,
+              "visible": false
+            }
+          }
+        },
+        {
+          "id": 52,
+          "name": "Message",
+          "components": {
+            "Transform2D": {
+              "position": [18, 200]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "text": "",
+              "width": 190,
+              "valign": "middle",
+              "space": "screen",
+              "layer": 100,
+              "tint": "#2c2240",
+              "shadow": "#00000000",
+              "speed": 60
+            }
+          }
+        },
+        {
+          "id": 53,
+          "name": "Die",
+          "components": {
+            "Transform2D": {
+              "position": [224, 192]
+            },
+            "SpriteRenderer": {
+              "atlas": "die",
+              "space": "screen",
+              "layer": 95,
+              "visible": false
+            },
+            "SpriteAnimator": {
+              "clip": "6"
+            }
+          }
+        },
+        {
+          "id": 54,
+          "name": "Sign for the winner",
+          "components": {
+            "Transform2D": {
+              "position": [20, 6]
+            },
+            "SpriteRenderer": {
+              "atlas": "sign",
+              "space": "screen",
+              "layer": 90,
+              "visible": false
+            },
+            "Tags": ["when-won"]
+          }
+        },
+        {
+          "id": 55,
+          "name": "Winner",
+          "components": {
+            "Transform2D": {
+              "position": [128, 31],
+              "scale": [3, 3]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "text": "{winner}",
+              "align": "center",
+              "valign": "middle",
+              "space": "screen",
+              "layer": 100,
+              "tint": "#ffe08a",
+              "shadow": "#1b1430",
+              "visible": false
+            },
+            "Tags": ["when-won"]
+          }
+        },
+        {
+          "id": 56,
+          "name": "Winner too",
+          "components": {
+            "Transform2D": {
+              "position": [128, 66]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "text": "finds the treasure!",
+              "align": "center",
+              "valign": "middle",
+              "space": "screen",
+              "layer": 100,
+              "shadow": "#1b1430",
+              "visible": false
+            },
+            "Tags": ["when-won"]
+          }
+        },
+        {
+          "id": 57,
+          "name": "Again",
+          "components": {
+            "Transform2D": {
+              "position": [128, 204]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "text": "Tap to play again",
+              "align": "center",
+              "space": "screen",
+              "layer": 100,
+              "shadow": "#1b1430",
+              "visible": false
+            },
+            "Tags": ["when-won"]
+          }
+        },
+        {
+          "id": 58,
+          "name": "Cards",
+          "components": {
+            "Transform2D": {},
+            "DialoguePlayer": {
+              "dialogue": "cards",
+              "autoplay": false
+            }
+          }
+        },
+        {
+          "id": 59,
+          "name": "Box",
+          "parent": 58,
+          "components": {
+            "Transform2D": {
+              "position": [6, 156]
+            },
+            "SpriteRenderer": {
+              "atlas": "dialogue-look",
+              "frame": 0,
+              "space": "screen",
+              "layer": 92,
+              "pivot": [0, 0]
+            }
+          }
+        },
+        {
+          "id": 60,
+          "name": "Name",
+          "parent": 58,
+          "components": {
+            "Transform2D": {
+              "position": [14, 162]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "space": "screen",
+              "layer": 93,
+              "shadow": "#000000a0"
+            }
+          }
+        },
+        {
+          "id": 61,
+          "name": "Line",
+          "parent": 58,
+          "components": {
+            "Transform2D": {
+              "position": [14, 176]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "width": 228,
+              "space": "screen",
+              "layer": 93,
+              "tint": "#2c2240",
+              "speed": 40
+            }
+          }
+        },
+        {
+          "id": 62,
+          "name": "Next",
+          "parent": 58,
+          "components": {
+            "Transform2D": {
+              "position": [235, 209]
+            },
+            "SpriteRenderer": {
+              "atlas": "dialogue-look",
+              "frame": 2,
+              "space": "screen",
+              "layer": 93,
+              "pivot": [0, 0]
+            }
+          }
+        },
+        {
+          "id": 63,
+          "name": "Choice 1",
+          "parent": 58,
+          "components": {
+            "Transform2D": {
+              "position": [128, 23]
+            },
+            "SpriteRenderer": {
+              "atlas": "dialogue-look",
+              "frame": 1,
+              "space": "screen",
+              "layer": 94,
+              "pivot": [116, 9]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "width": 220,
+              "align": "center",
+              "valign": "middle",
+              "space": "screen",
+              "layer": 94,
+              "tint": "#2c2240"
+            }
+          }
+        },
+        {
+          "id": 64,
+          "name": "Choice 2",
+          "parent": 58,
+          "components": {
+            "Transform2D": {
+              "position": [128, 45]
+            },
+            "SpriteRenderer": {
+              "atlas": "dialogue-look",
+              "frame": 1,
+              "space": "screen",
+              "layer": 94,
+              "pivot": [116, 9]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "width": 220,
+              "align": "center",
+              "valign": "middle",
+              "space": "screen",
+              "layer": 94,
+              "tint": "#2c2240"
+            }
+          }
+        },
+        {
+          "id": 65,
+          "name": "Choice 3",
+          "parent": 58,
+          "components": {
+            "Transform2D": {
+              "position": [128, 67]
+            },
+            "SpriteRenderer": {
+              "atlas": "dialogue-look",
+              "frame": 1,
+              "space": "screen",
+              "layer": 94,
+              "pivot": [116, 9]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "width": 220,
+              "align": "center",
+              "valign": "middle",
+              "space": "screen",
+              "layer": 94,
+              "tint": "#2c2240"
+            }
+          }
+        },
+        {
+          "id": 66,
+          "name": "Choice 4",
+          "parent": 58,
+          "components": {
+            "Transform2D": {
+              "position": [128, 89]
+            },
+            "SpriteRenderer": {
+              "atlas": "dialogue-look",
+              "frame": 1,
+              "space": "screen",
+              "layer": 94,
+              "pivot": [116, 9]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "width": 220,
+              "align": "center",
+              "valign": "middle",
+              "space": "screen",
+              "layer": 94,
+              "tint": "#2c2240"
+            }
+          }
+        },
+        {
+          "id": 67,
+          "name": "Choice 5",
+          "parent": 58,
+          "components": {
+            "Transform2D": {
+              "position": [128, 111]
+            },
+            "SpriteRenderer": {
+              "atlas": "dialogue-look",
+              "frame": 1,
+              "space": "screen",
+              "layer": 94,
+              "pivot": [116, 9]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "width": 220,
+              "align": "center",
+              "valign": "middle",
+              "space": "screen",
+              "layer": 94,
+              "tint": "#2c2240"
+            }
+          }
+        },
+        {
+          "id": 68,
+          "name": "Choice 6",
+          "parent": 58,
+          "components": {
+            "Transform2D": {
+              "position": [128, 133]
+            },
+            "SpriteRenderer": {
+              "atlas": "dialogue-look",
+              "frame": 1,
+              "space": "screen",
+              "layer": 94,
+              "pivot": [116, 9]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "width": 220,
+              "align": "center",
+              "valign": "middle",
+              "space": "screen",
+              "layer": 94,
+              "tint": "#2c2240"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "entryScene": "main"
+}

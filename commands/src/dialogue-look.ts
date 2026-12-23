@@ -85,9 +85,20 @@ export function layOutDialogue(o: LayoutOptions): DialogueLayout {
   };
 }
 
-const EDGE = colour('#0e0e20');
-const BOX = { line: colour('#d6dcff'), from: colour('#2c3268ec'), to: colour('#141638ec') };
-const BUTTON = { line: colour('#a0a8ec'), from: colour('#464e96f6'), to: colour('#303674f6') };
+/** The colours of the box and of the buttons: a dark edge, a light line in it, and what is inside, from the top to the bottom. */
+export interface DialogueColours {
+  edge: string;
+  box: { line: string; from: string; to: string };
+  button: { line: string; from: string; to: string };
+  mark: string;
+}
+
+const NIGHT: DialogueColours = {
+  edge: '#0e0e20',
+  box: { line: '#d6dcff', from: '#2c3268ec', to: '#141638ec' },
+  button: { line: '#a0a8ec', from: '#464e96f6', to: '#303674f6' },
+  mark: '#ffec96',
+};
 /** Shades between the top and the bottom of a panel: a few, as an old console would have it. */
 const BANDS = 5;
 
@@ -95,7 +106,11 @@ const BANDS = 5;
 export const LOOK_FRAMES = { box: 0, choice: 1, mark: 2 } as const;
 
 /** Draws the box and a button in these sizes, and the mark that says that it goes on, into one picture. */
-export function drawDialogueLook(box: Pair, choice: Pair): { picture: ImageData8; rects: [number, number, number, number][] } {
+export function drawDialogueLook(
+  box: Pair,
+  choice: Pair,
+  colours: DialogueColours = NIGHT,
+): { picture: ImageData8; rects: [number, number, number, number][] } {
   const under = box[1] + 1;
   const rects: [number, number, number, number][] = [
     [0, 0, ...box],
@@ -105,22 +120,24 @@ export function drawDialogueLook(box: Pair, choice: Pair): { picture: ImageData8
   const [width, height] = [Math.max(box[0], choice[0] + 1 + MARK[0]), under + Math.max(choice[1], MARK[1])];
   const picture: ImageData8 = { width, height, data: new Uint8Array(width * height * 4) };
   const [first, second, mark] = rects.map((r) => new Paint(picture, ...r)) as [Paint, Paint, Paint];
-  panel(first, BOX);
-  panel(second, BUTTON);
+  const edge = colour(colours.edge);
+  panel(first, edge, colours.box);
+  panel(second, edge, colours.button);
   for (let y = 0; y < MARK[1]; y++)
-    for (let x = y; x < MARK[0] - y; x++) mark.dot(x, y, x === y || x === MARK[0] - 1 - y || y === 0 ? EDGE : colour('#ffec96'));
+    for (let x = y; x < MARK[0] - y; x++) mark.dot(x, y, x === y || x === MARK[0] - 1 - y || y === 0 ? edge : colour(colours.mark));
   return { picture, rects };
 }
 
 /** A panel with a dark edge, a light line in it, and corners that are cut off. */
-function panel(p: Paint, look: { line: Colour; from: Colour; to: Colour }): void {
+function panel(p: Paint, edge: Colour, look: DialogueColours['box']): void {
+  const [line, from, to] = [colour(look.line), colour(look.from), colour(look.to)];
   for (let y = 0; y < p.height; y++) {
-    const fill = mix(look.from, look.to, Math.floor((y * BANDS) / p.height) / (BANDS - 1));
+    const fill = mix(from, to, Math.floor((y * BANDS) / p.height) / (BANDS - 1));
     for (let x = 0; x < p.width; x++) {
       const [dx, dy] = [Math.min(x, p.width - 1 - x), Math.min(y, p.height - 1 - y)];
       // How far inside the edge a pixel is, where the corners count as further out.
       const deep = Math.min(dx, dy, dx + dy - 1);
-      if (deep >= 0) p.dot(x, y, deep === 0 || deep === 2 ? EDGE : deep === 1 ? look.line : fill);
+      if (deep >= 0) p.dot(x, y, deep === 0 || deep === 2 ? edge : deep === 1 ? line : fill);
     }
   }
 }

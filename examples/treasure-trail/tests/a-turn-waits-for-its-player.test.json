@@ -1,0 +1,37 @@
+{
+  "description": "One person against two computers: the game waits for the person's tap, plays the others by itself, and comes back to the person. The moment of the tap on the title decides about the dice, so another number of ticks in the first step is another game.",
+  "steps": [
+    {
+      "name": "the title waits",
+      "ticks": 104,
+      "assert": [{ "var": "state", "equals": "title" }, { "count": { "tag": "pawn" }, "equals": 4 }]
+    },
+    {
+      "name": "one player: the fourth pawn is not needed",
+      "sequence": [{ "ticks": 3, "press": [74, 156] }, { "ticks": 300 }],
+      "assert": [{ "var": "state", "equals": "play" }, { "var": "turn", "equals": "Cat" }, { "count": { "tag": "pawn" }, "equals": 3 }]
+    },
+    {
+      "name": "a tap rolls the die",
+      "sequence": [{ "ticks": 3, "press": [128, 100] }, { "ticks": 60 }],
+      "assert": [{ "var": "rolled", "gte": 1 }, { "var": "rolled", "lte": 6 }]
+    },
+    {
+      "name": "the computer plays for the rabbit",
+      "ticks": 1500,
+      "until": [{ "var": "turn", "equals": "Rabbit" }]
+    },
+    {
+      "name": "and for the frog",
+      "ticks": 1500,
+      "until": [{ "var": "turn", "equals": "Frog" }],
+      "assert": [{ "var": "squares", "path": "/0", "gte": 1 }]
+    },
+    {
+      "name": "then it is the cat's turn again",
+      "ticks": 1500,
+      "until": [{ "var": "turn", "equals": "Cat" }],
+      "assert": [{ "var": "squares", "path": "/1", "gte": 1 }, { "var": "squares", "path": "/2", "gte": 1 }]
+    }
+  ]
+}
