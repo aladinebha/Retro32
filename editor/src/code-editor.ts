@@ -1,8 +1,8 @@
 /**
  * The code editor: CodeMirror 6 with what a script needs (TypeScript colouring, line numbers, brackets, indenting,
- * undo, search, suggestions from the script API) and the compiler's problems drawn in the text. This file is loaded the
- * first time a script is opened (`import()` in `scripts.tsx`), because CodeMirror is large and most visits to the editor
- * never open a script.
+ * undo, search, suggestions from the script API) or a dialogue (`story-language.ts`), and the problems drawn in the text. This
+ * file is loaded the first time a text is opened (`import()` in `code-view.tsx`), because CodeMirror is large and many visits to
+ * the editor never open one.
  *
  * It knows nothing of projects: it shows text, reports what the person typed, and is told where the problems are.
  */
@@ -17,6 +17,8 @@ import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutt
 import { tags as t } from '@lezer/highlight';
 import { type ApiIndex, membersAt, parseApi } from './script-api.ts';
 import { type Problem, rangeAt } from './script-model.ts';
+import { storyLanguage } from './story-language.ts';
+import type { StoryWords } from './story-model.ts';
 
 export interface CodeOptions {
   text: string;
@@ -26,8 +28,10 @@ export interface CodeOptions {
   label: string;
   /** The id of an element that says how to leave the field with the keyboard. */
   describedBy?: string | undefined;
-  /** The script API's declarations, for suggestions. */
+  /** For a script: the declarations of the script API, for suggestions. */
   apiText?: string | undefined;
+  /** For a dialogue: what it can name. */
+  story?: (() => StoryWords) | undefined;
 }
 
 export interface CodeView {
@@ -41,6 +45,10 @@ export interface CodeView {
   focus(): void;
   /** Types at the cursor, as the extra keys of a phone do; `back` moves the cursor that many characters back afterwards (to the middle of a pair). */
   insert(text: string, back?: number): void;
+  /** Writes lines below the one with the cursor (or in it, when it is empty) and selects `select` in them, to be typed over. */
+  insertLines(text: string, select?: string): void;
+  /** The line with the cursor, counted from 1. */
+  line(): number;
   undo(): void;
   redo(): void;
   destroy(): void;
@@ -124,6 +132,15 @@ function apiCompletions(index: ApiIndex): (context: CompletionContext) => Comple
   };
 }
 
+const scriptLanguage = (apiText: string | undefined): Extension => [
+  indentOnInput(),
+  bracketMatching(),
+  closeBrackets(),
+  javascript({ typescript: true }),
+  syntaxHighlighting(highlight),
+  ...(apiText ? [javascriptLanguage.data.of({ autocomplete: apiCompletions(parseApi(apiText)) })] : []),
+];
+
 export function createCodeView(parent: HTMLElement, options: CodeOptions): CodeView {
   // Tab indents. A person who moves with the keyboard must be able to leave, too: Escape lets the next Tab move on.
   let tabMovesOn = false;
@@ -133,19 +150,14 @@ export function createCodeView(parent: HTMLElement, options: CodeOptions): CodeV
     highlightSpecialChars(),
     history(),
     drawSelection(),
-    indentOnInput(),
-    bracketMatching(),
-    closeBrackets(),
     highlightActiveLine(),
     highlightSelectionMatches(),
     EditorState.tabSize.of(2),
     indentUnit.of('  '),
     EditorView.lineWrapping,
-    javascript({ typescript: true }),
-    syntaxHighlighting(highlight),
+    options.story ? storyLanguage(options.story) : scriptLanguage(options.apiText),
     lintGutter(),
     autocompletion({ icons: false, activateOnTyping: true }),
-    ...(options.apiText ? [javascriptLanguage.data.of({ autocomplete: apiCompletions(parseApi(options.apiText)) })] : []),
     keymap.of([
       ...closeBracketsKeymap,
       ...searchKeymap,
@@ -175,9 +187,10 @@ export function createCodeView(parent: HTMLElement, options: CodeOptions): CodeV
     EditorView.contentAttributes.of({
       'aria-label': options.label,
       ...(options.describedBy ? { 'aria-describedby': options.describedBy } : {}),
-      spellcheck: 'false',
-      autocapitalize: 'off',
-      autocorrect: 'off',
+      // A dialogue is written in a language that people speak.
+      spellcheck: options.story ? 'true' : 'false',
+      autocapitalize: options.story ? 'sentences' : 'off',
+      autocorrect: options.story ? 'on' : 'off',
       autocomplete: 'off',
     }),
     EditorView.updateListener.of((u) => {
@@ -201,7 +214,7 @@ export function createCodeView(parent: HTMLElement, options: CodeOptions): CodeV
       const diagnostics: Diagnostic[] = [];
       for (const p of problems) {
         const r = rangeAt(doc, p.line, p.column);
-        if (r) diagnostics.push({ from: r.from, to: r.to, severity: 'error', message: p.message, source: p.code });
+        if (r) diagnostics.push({ from: r.from, to: r.to, severity: p.severity ?? 'error', message: p.message, ...(p.code ? { source: p.code } : {}) });
       }
       view.dispatch(setDiagnostics(view.state, diagnostics));
     },
@@ -223,6 +236,22 @@ export function createCodeView(parent: HTMLElement, options: CodeOptions): CodeV
       });
       view.focus();
     },
+    insertLines(text, select) {
+      const line = view.state.doc.lineAt(view.state.selection.main.head);
+      const isEmpty = line.text.trim() === '';
+      const from = isEmpty ? line.from : line.to;
+      const insert = `${isEmpty ? '' : '\n'}${text}`;
+      const at = select === undefined ? -1 : insert.indexOf(select);
+      const anchor = from + (at < 0 ? insert.length : at);
+      view.dispatch({
+        changes: { from, to: line.to, insert },
+        selection: { anchor, head: at < 0 ? anchor : anchor + (select ?? '').length },
+        scrollIntoView: true,
+        userEvent: 'input',
+      });
+      view.focus();
+    },
+    line: () => view.state.doc.lineAt(view.state.selection.main.head).number,
     undo: () => {
       undo(view);
       view.focus();

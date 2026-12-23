@@ -1,23 +1,17 @@
-/**
- * The script editor's screens: the list of scripts that sits beside the scene tree, and the code view that covers the
- * viewport while a script is open. CodeMirror (`code-editor.ts`) is loaded the first time a script is opened.
- */
+/** The script editor's screens: the list of scripts that sits beside the scene tree, and the code view that covers the viewport while a script is open. */
 import scriptApi from 'virtual:script-api';
-import { useEffect, useRef, useState } from 'preact/hooks';
-import type { CodeView } from './code-editor.ts';
+import { useState } from 'preact/hooks';
+import { CodeSlot, KeyRow, keepFocus, ProblemList, useCodeView } from './code-view.tsx';
 import { Prompt } from './dialogs.tsx';
 import type { Edits } from './edit.ts';
 import type { EditorHost } from './host.ts';
-import { IconBack, IconPlus, IconRedo, IconTrash, IconUndo } from './icons.tsx';
-import type { BufferState, ScriptBuffer } from './script-buffer.ts';
+import { IconBack, IconPlus, IconTrash } from './icons.tsx';
+import type { ScriptBuffer } from './script-buffer.ts';
 import { type ScriptEntry, scriptEntries } from './script-model.ts';
-import { messageOf } from './toasts.ts';
+import type { BufferState } from './text-buffer.ts';
 import { useMedia, useSelected, useStore } from './use-store.ts';
 
 const pathOf = (s: BufferState): string | undefined => s.path;
-
-/** A tap on a key must not take the focus from the text, or the keyboard goes away. */
-const keepFocus = (e: MouseEvent): void => e.preventDefault();
 
 function noteOf(s: ScriptEntry): string {
   const size = `${s.lines} line${s.lines === 1 ? '' : 's'}`;
@@ -105,58 +99,11 @@ const KEYS: readonly { label: string; text: string; back?: number; name: string 
 
 /** The open script, over the viewport: its text, what the compiler found in it, and (on a phone) the keys the keyboard lacks. */
 export function CodeScreen({ host, buffer, edits }: { host: EditorHost; buffer: ScriptBuffer; edits: Edits }) {
-  const s = useStore(buffer.state);
   useStore(host.state);
   const wide = useMedia('(min-width: 900px)');
-  const slot = useRef<HTMLDivElement>(null);
-  const view = useRef<CodeView | undefined>(undefined);
-  const [ready, setReady] = useState(false);
-  const [failed, setFailed] = useState<string | undefined>(undefined);
-
-  // CodeMirror is a part of the page that loads when it is first needed.
-  useEffect(() => {
-    let dead = false;
-    import('./code-editor.ts').then(
-      (m) => {
-        const el = slot.current;
-        if (dead || !el) return;
-        view.current = m.createCodeView(el, {
-          text: buffer.state.get().text,
-          onChange: (text) => buffer.type(text),
-          label: 'Script code',
-          describedBy: 'code-help',
-          apiText: scriptApi,
-        });
-        setReady(true);
-      },
-      (e) => {
-        if (!dead) setFailed(messageOf(e));
-      },
-    );
-    return () => {
-      dead = true;
-      view.current?.destroy();
-      view.current = undefined;
-    };
-  }, [buffer]);
-
-  // The editor shows the buffer's text when the buffer says it was replaced (a script was opened, an undo changed it).
-  useEffect(() => {
-    if (ready) view.current?.setText(buffer.state.get().text);
-  }, [ready, buffer, s.epoch]);
-  // The compiler's problems fit the text they were found in; while the person has typed on since, the editor keeps the ones it has (it moves them along).
-  useEffect(() => {
-    if (!ready) return;
-    const cur = buffer.state.get();
-    const v = view.current;
-    if (v && cur.checked !== undefined && v.text() === cur.checked) v.setProblems(cur.problems);
-  }, [ready, buffer, s.epoch, s.problems, s.checked]);
-  useEffect(() => {
-    if (ready && s.at) view.current?.reveal(s.at.line, s.at.column);
-  }, [ready, s.epoch, s.at?.nonce, s.at]);
-
+  const text = useCodeView(buffer, { label: 'Script code', describedBy: 'code-help', apiText: scriptApi });
+  const { state: s } = text;
   const status = statusOf(s);
-  const fresh = s.checked === s.text;
   return (
     <section class="code" aria-label="Script">
       <header class="code-head">
@@ -171,48 +118,16 @@ export function CodeScreen({ host, buffer, edits }: { host: EditorHost; buffer: 
       <p class="sr-only" id="code-help">
         Tab indents. To leave the text with the keyboard, press Escape and then Tab.
       </p>
-      <div class="code-slot" ref={slot}>
-        {ready || failed ? null : <p class="muted center">Loading the code editor…</p>}
-        {failed ? <p class="muted center">The code editor could not be loaded: {failed}</p> : null}
-      </div>
-      {s.problems.length > 0 ? (
-        <section class={`problems${fresh ? '' : ' stale'}`} aria-label="Problems">
-          <ul>
-            {s.problems.map((p, i) => (
-              <li key={`${p.line}:${p.column}:${p.code}:${i}`}>
-                {p.line > 0 ? (
-                  <button type="button" onClick={() => view.current?.reveal(p.line, p.column)}>
-                    <span class="where">
-                      {p.line}:{p.column}
-                    </span>
-                    <span class="what">{p.message}</span>
-                    <span class="code-id">{p.code}</span>
-                  </button>
-                ) : (
-                  <p>
-                    <span class="what">{p.message}</span>
-                    <span class="code-id">{p.code}</span>
-                  </p>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
+      <CodeSlot text={text} />
+      <ProblemList text={text} />
       {wide ? null : (
-        <div class="keys">
-          <button type="button" aria-label="Undo typing" title="Undo typing" onMouseDown={keepFocus} onClick={() => view.current?.undo()}>
-            <IconUndo />
-          </button>
-          <button type="button" aria-label="Redo typing" title="Redo typing" onMouseDown={keepFocus} onClick={() => view.current?.redo()}>
-            <IconRedo />
-          </button>
+        <KeyRow text={text}>
           {KEYS.map((k) => (
-            <button key={k.label} type="button" aria-label={k.name} onMouseDown={keepFocus} onClick={() => view.current?.insert(k.text, k.back)}>
+            <button key={k.label} type="button" aria-label={k.name} onMouseDown={keepFocus} onClick={() => text.view.current?.insert(k.text, k.back)}>
               {k.label}
             </button>
           ))}
-        </div>
+        </KeyRow>
       )}
     </section>
   );

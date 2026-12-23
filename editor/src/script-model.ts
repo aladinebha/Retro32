@@ -19,6 +19,10 @@ export interface Problem {
   line: number;
   column: number;
   message: string;
+  /** Not wrong, but hardly meant. */
+  severity?: 'warning';
+  /** What could help: plain pictures, drawn for what a story names. */
+  about?: 'picture';
 }
 
 export interface ScriptEntry {
