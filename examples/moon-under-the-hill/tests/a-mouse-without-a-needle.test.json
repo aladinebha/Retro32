@@ -1,0 +1,271 @@
+{
+  "description": "What does not work without the things that one has to find: the door stays shut, the button swings nothing, a slime hurts, and a mouse without hearts wakes up where it began.",
+  "steps": [
+    {
+      "name": "it is night on the island, and the title is shown",
+      "ticks": 60,
+      "assert": [
+        {
+          "entity": {
+            "name": "Title"
+          },
+          "component": "Text2D",
+          "path": "/visible",
+          "equals": true
+        },
+        {
+          "var": "hearts",
+          "equals": 3
+        },
+        {
+          "var": "needle",
+          "equals": false
+        },
+        {
+          "count": {
+            "tag": "slime"
+          },
+          "equals": 5
+        },
+        {
+          "count": {
+            "tag": "golden"
+          },
+          "equals": 1
+        }
+      ]
+    },
+    {
+      "name": "up to the door in the hill",
+      "ticks": 420,
+      "every": 1,
+      "move": [0, 127],
+      "until": [
+        {
+          "entity": {
+            "name": "Mouse"
+          },
+          "component": "Transform2D",
+          "path": "/position/1",
+          "lte": 104
+        }
+      ]
+    },
+    {
+      "name": "the door says that it is locked",
+      "sequence": [
+        {
+          "ticks": 3,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 90
+        }
+      ],
+      "assert": [
+        {
+          "entity": {
+            "name": "Talk"
+          },
+          "component": "DialoguePlayer",
+          "path": "/passage",
+          "equals": "locked"
+        },
+        {
+          "entity": {
+            "name": "Mark"
+          },
+          "component": "SpriteRenderer",
+          "path": "/visible",
+          "equals": false
+        },
+        {
+          "var": "hill_open",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "name": "one more press, and the talk is over",
+      "sequence": [
+        {
+          "ticks": 3,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 5
+        }
+      ],
+      "assert": [
+        {
+          "entity": {
+            "name": "Talk"
+          },
+          "component": "DialoguePlayer",
+          "path": "/moment",
+          "equals": "idle"
+        },
+        {
+          "entity": {
+            "name": "Mark"
+          },
+          "component": "SpriteRenderer",
+          "path": "/visible",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "name": "nobody gets through it",
+      "ticks": 60,
+      "move": [0, 127],
+      "assert": [
+        {
+          "entity": {
+            "name": "Mouse"
+          },
+          "component": "Transform2D",
+          "path": "/position/1",
+          "gte": 103
+        },
+        {
+          "status": "scene",
+          "equals": "main"
+        }
+      ]
+    },
+    {
+      "name": "without the needle, the button does nothing on the meadow",
+      "sequence": [
+        {
+          "ticks": 40,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 10
+        },
+        {
+          "ticks": 3,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 2
+        }
+      ],
+      "assert": [
+        {
+          "count": {
+            "tag": "needle"
+          },
+          "equals": 0
+        },
+        {
+          "var": "front",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "name": "down the path",
+      "ticks": 200,
+      "every": 1,
+      "move": [0, -127],
+      "until": [
+        {
+          "entity": {
+            "name": "Mouse"
+          },
+          "component": "Transform2D",
+          "path": "/position/1",
+          "gte": 202
+        }
+      ]
+    },
+    {
+      "name": "to the east there is a slime",
+      "ticks": 300,
+      "every": 1,
+      "move": [127, 0],
+      "until": [
+        {
+          "entity": {
+            "name": "Mouse"
+          },
+          "component": "Transform2D",
+          "path": "/position/0",
+          "gte": 480
+        }
+      ]
+    },
+    {
+      "name": "it comes nearer, and it hurts",
+      "ticks": 1500,
+      "every": 1,
+      "until": [
+        {
+          "var": "hearts",
+          "lte": 2
+        }
+      ],
+      "assert": [
+        {
+          "var": "falls",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "name": "whoever stays has no hearts left, and wakes up where the game began",
+      "ticks": 2400,
+      "every": 1,
+      "until": [
+        {
+          "var": "falls",
+          "equals": 1
+        }
+      ],
+      "assert": [
+        {
+          "var": "hearts",
+          "equals": 3
+        },
+        {
+          "var": "slimes",
+          "equals": 0
+        },
+        {
+          "status": "scene",
+          "equals": "main"
+        }
+      ]
+    },
+    {
+      "name": "it can go on from there",
+      "ticks": 60,
+      "assert": [
+        {
+          "entity": {
+            "name": "Mouse"
+          },
+          "component": "Transform2D",
+          "path": "/position/1",
+          "equals": 528
+        },
+        {
+          "var": "state",
+          "equals": "play"
+        },
+        {
+          "var": "hearts",
+          "equals": 3
+        },
+        {
+          "count": {
+            "tag": "slime"
+          },
+          "equals": 5
+        }
+      ]
+    }
+  ]
+}

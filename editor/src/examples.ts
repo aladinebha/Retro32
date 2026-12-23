@@ -89,6 +89,35 @@ export const EXAMPLE_INFO: readonly ExampleInfo[] = [
     ],
   },
   {
+    id: 'moon-under-the-hill',
+    title: 'Moon Under the Hill',
+    kind: '2d',
+    genre: 'Adventure',
+    blurb: 'The moon has fallen into the hill. A mouse with a needle for a sword gets it back from the king of the slimes.',
+    steps: [
+      {
+        title: 'What the toad says',
+        text: 'Everybody here speaks plain text. Change a line, or give the mouse another answer: a line that begins with "-".',
+        go: { dialogue: 'island' },
+      },
+      {
+        title: 'Slimes and lanterns',
+        text: 'Paint a sign where you want a slime, a lantern or a firefly. When the game starts, the real ones come there.',
+        go: { paint: 'Things' },
+      },
+      {
+        title: 'Another island',
+        text: 'Paint paths, water, bushes and trees. Bushes can be cut with the needle, water and stones stop the mouse.',
+        go: { paint: 'Island' },
+      },
+      {
+        title: 'A weaker king',
+        text: 'How many hits the king of the slimes takes. How fast it jumps and how long it rests is below it.',
+        go: { entity: 'King', field: 'Script.props.hearts', scene: 'cave' },
+      },
+    ],
+  },
+  {
     id: 'treasure-trail',
     title: 'Treasure Trail',
     kind: '2d',

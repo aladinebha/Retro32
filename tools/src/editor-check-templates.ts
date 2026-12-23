@@ -47,18 +47,32 @@ export async function tapPicture(ed: Ed, phone: boolean, [width, height]: [numbe
   await tapGame(ed, phone, 0.5 + ((x - width / 2) * scale) / frame[0], 0.5 + ((y - height / 2) * scale) / frame[1]);
 }
 
-/** What walks to the right and jumps in a game: the arrow keys and the space bar, or two fingers on the controls on the screen. */
+type Side = 'left' | 'right' | 'up' | 'down';
+
+/** What walks and presses the button in a game: the arrow keys and the space bar, or two fingers on the controls on the screen. */
 interface Steer {
-  walk(): Promise<void>;
-  jump(down: boolean): Promise<void>;
+  walk(side: Side): Promise<void>;
+  button(down: boolean): Promise<void>;
   stop(): Promise<void>;
 }
 
-const keys = (ed: Ed): Steer => ({
-  walk: () => ed.page.keyboard.down('ArrowRight'),
-  jump: (down) => (down ? ed.page.keyboard.down('Space') : ed.page.keyboard.up('Space')),
-  stop: () => ed.page.keyboard.up('ArrowRight'),
-});
+function keys(ed: Ed): Steer {
+  const arrow = { left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown' } as const;
+  let held: (typeof arrow)[Side] | undefined;
+  const stop = async () => {
+    if (held) await ed.page.keyboard.up(held);
+    held = undefined;
+  };
+  return {
+    async walk(side) {
+      await stop();
+      held = arrow[side];
+      await ed.page.keyboard.down(held);
+    },
+    button: (down) => (down ? ed.page.keyboard.down('Space') : ed.page.keyboard.up('Space')),
+    stop,
+  };
+}
 
 async function fingers(ed: Ed): Promise<Steer> {
   const cdp = await ed.page.createCDPSession();
@@ -66,22 +80,27 @@ async function fingers(ed: Ed): Promise<Steer> {
     const r = f.getBoundingClientRect();
     return { x: r.left, y: r.top, w: r.width, h: r.height };
   });
-  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', ...points: { x: number; y: number }[]) =>
-    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map((p, id) => ({ ...p, id })) });
-  // The stick is where the finger comes down in the left half; the jump button is in the corner at the lower right.
+  // Chrome is told what one finger does: it comes down, moves, or is lifted. The others stay as they are.
+  const [STICK, BUTTON] = [0, 1];
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', id: number, at: { x: number; y: number }) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: [{ ...at, id }] });
+  // The stick is where the finger comes down in the left half; the first button is in the corner at the lower right.
   const from = { x: box.x + box.w * 0.2, y: box.y + box.h * 0.75 };
-  const stick = { x: from.x + 52, y: from.y };
-  const button = { x: box.x + box.w - 48, y: box.y + box.h - 48 };
+  const way = { left: [-52, 0], right: [52, 0], up: [0, -52], down: [0, 52] } as const;
+  const corner = { x: box.x + box.w - 48, y: box.y + box.h - 48 };
+  let stick: { x: number; y: number } | undefined;
   return {
-    async walk() {
-      await send('touchStart', from);
-      await send('touchMove', stick);
+    async walk(side) {
+      if (!stick) await send('touchStart', STICK, from);
+      stick = { x: from.x + way[side][0], y: from.y + way[side][1] };
+      await send('touchMove', STICK, stick);
     },
-    async jump(down) {
-      await (down ? send('touchStart', stick, button) : send('touchEnd', stick));
+    async button(down) {
+      await send(down ? 'touchStart' : 'touchEnd', BUTTON, corner);
     },
     async stop() {
-      await send('touchEnd');
+      if (stick) await send('touchEnd', STICK, stick);
+      stick = undefined;
     },
   };
 }
@@ -118,19 +137,45 @@ const GAMES: readonly { title: string; play(ed: Ed, phone: boolean): Promise<str
     what: 'walking opens the first flower and takes the title away, and a jump gets the robot onto the step where the next one is',
     async play(ed, phone) {
       const steer = phone ? await fingers(ed) : keys(ed);
-      await steer.walk();
+      await steer.walk('right');
       const first = await playedUntil(ed, (s) => s.vars.flowers === 1);
       // The step stops the robot, so it does not matter when the button is pressed.
       await sleep(1200);
       const before = await playing(ed);
-      await steer.jump(true);
+      await steer.button(true);
       const second = await playedUntil(ed, (s) => s.vars.flowers === 2, 3000);
-      await steer.jump(false);
+      await steer.button(false);
       await ed.page.screenshot({ path: shotPath(`templates-tin-garden-${phone ? 'phone' : 'desktop'}.png`) });
       await steer.stop();
       return `flowers ${first.vars.flowers}, ${before.vars.flowers}, ${second.vars.flowers} of ${second.vars.of}; started ${first.vars.started}, hearts ${second.vars.hearts}`;
     },
     ok: (seen) => seen === 'flowers 1, 1, 2 of 13; started true, hearts 3',
+  },
+  {
+    title: 'Moon Under the Hill',
+    what: 'holding "up" leads the mouse along the path to the door in the hill, the button says that it is locked, and the mouse walks away only when that has been read',
+    async play(ed, phone) {
+      const steer = phone ? await fingers(ed) : keys(ed);
+      const press = async () => {
+        await steer.button(true);
+        await sleep(60);
+        await steer.button(false);
+      };
+      const atDoor = (s: Playing) => Number(s.vars.front) > 0;
+      await steer.walk('up');
+      const met = await playedUntil(ed, atDoor, 30_000);
+      await press();
+      await steer.walk('down');
+      await sleep(2500);
+      const reads = await playing(ed);
+      await ed.page.screenshot({ path: shotPath(`templates-moon-under-the-hill-${phone ? 'phone' : 'desktop'}.png`) });
+      await press();
+      const gone = await playedUntil(ed, (s) => !atDoor(s), 5000);
+      await steer.stop();
+      const [came, stayed, left] = [atDoor(met), atDoor(reads), !atDoor(gone)];
+      return `${came ? 'came to' : 'did not find'} the door, ${stayed ? 'stood' : 'did not stand'} there to read, ${left ? 'walked' : 'did not walk'} away; key ${gone.vars.key}`;
+    },
+    ok: (seen) => seen === 'came to the door, stood there to read, walked away; key false',
   },
   {
     title: 'Treasure Trail',
@@ -177,8 +222,13 @@ const GAMES: readonly { title: string; play(ed: Ed, phone: boolean): Promise<str
   },
 ];
 
+/** With `--game <title>`, only that one is played: enough while one works on it. */
+const wanted = process.argv.includes('--game') ? process.argv[process.argv.indexOf('--game') + 1] : undefined;
+
 export async function templates(browser: Browser, base: string, report: Report, clean: (ed: Ed) => string): Promise<void> {
-  for (const game of GAMES)
+  const games = GAMES.filter(({ title }) => !wanted || title === wanted);
+  if (games.length === 0) throw new Error(`there is no game called "${wanted}"`);
+  for (const game of games)
     for (const phone of [false, true]) {
       const ed = await openTemplate(browser, base, game.title, phone);
       await ed.press(phone ? '.tabs button' : '.topbar button', 'Play');

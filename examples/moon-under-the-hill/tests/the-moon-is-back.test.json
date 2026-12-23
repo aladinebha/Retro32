@@ -1,0 +1,2324 @@
+{
+  "description": "The mouse talks to the toad, finds the needle, one more heart and the key, lights the fires of the cave, and gets the moon back from the king.",
+  "steps": [
+    {
+      "name": "the toad has told where the needle is, and the title is gone",
+      "sequence": [
+        {
+          "ticks": 60
+        },
+        {
+          "ticks": 34,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 2,
+          "move": [-127, 127]
+        },
+        {
+          "ticks": 5,
+          "move": [-127, 51]
+        },
+        {
+          "ticks": 27,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 3,
+          "move": [-51, 0]
+        },
+        {
+          "ticks": 5
+        },
+        {
+          "ticks": 2,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 6
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 45
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 45
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 45
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 45
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 45
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 45
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        }
+      ],
+      "assert": [
+        {
+          "var": "needle",
+          "equals": false
+        },
+        {
+          "entity": {
+            "name": "Title"
+          },
+          "component": "Text2D",
+          "path": "/visible",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "name": "the mouse holds up the needle",
+      "sequence": [
+        {
+          "ticks": 45
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 45
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 45
+        },
+        {
+          "ticks": 2,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 25
+        },
+        {
+          "ticks": 65,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 3,
+          "move": [-127, 127]
+        },
+        {
+          "ticks": 5,
+          "move": [-127, 51]
+        },
+        {
+          "ticks": 1,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 3,
+          "move": [-127, 127]
+        },
+        {
+          "ticks": 6,
+          "move": [-51, 127]
+        },
+        {
+          "ticks": 22,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 2,
+          "move": [-127, 127]
+        },
+        {
+          "ticks": 6,
+          "move": [-127, 51]
+        },
+        {
+          "ticks": 78,
+          "move": [-127, 0]
+        }
+      ],
+      "assert": [
+        {
+          "var": "hearts",
+          "equals": 3
+        },
+        {
+          "count": {
+            "tag": "slime"
+          },
+          "equals": 5
+        }
+      ]
+    },
+    {
+      "name": "behind the bushes there was a chest with one more heart",
+      "sequence": [
+        {
+          "ticks": 3,
+          "move": [127, 127]
+        },
+        {
+          "ticks": 50,
+          "move": [-127, 127]
+        },
+        {
+          "ticks": 1
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 45
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 45
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 45
+        },
+        {
+          "ticks": 3,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 60,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 2,
+          "move": [127, -127]
+        },
+        {
+          "ticks": 5,
+          "move": [51, -127]
+        },
+        {
+          "ticks": 25,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 2,
+          "move": [127, -127]
+        },
+        {
+          "ticks": 4,
+          "move": [127, -51]
+        },
+        {
+          "ticks": 28,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 4,
+          "move": [51, 0]
+        },
+        {
+          "ticks": 5
+        },
+        {
+          "ticks": 2,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 6
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 45
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 45
+        },
+        {
+          "ticks": 2,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 26
+        },
+        {
+          "ticks": 3,
+          "move": [-127, -51]
+        },
+        {
+          "ticks": 5,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 3,
+          "move": [-127, 127]
+        },
+        {
+          "ticks": 5,
+          "move": [-51, 127]
+        },
+        {
+          "ticks": 114,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 2,
+          "move": [-127, 127]
+        },
+        {
+          "ticks": 5,
+          "move": [-127, 51]
+        },
+        {
+          "ticks": 27,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 4,
+          "move": [-51, 0]
+        },
+        {
+          "ticks": 5
+        },
+        {
+          "ticks": 2,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 6
+        },
+        {
+          "ticks": 2,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 26
+        },
+        {
+          "ticks": 89,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 5,
+          "move": [-51, 0]
+        },
+        {
+          "ticks": 5
+        },
+        {
+          "ticks": 2,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 6
+        },
+        {
+          "ticks": 2,
+          "buttons": ["interact"]
+        }
+      ],
+      "assert": [
+        {
+          "var": "hearts",
+          "equals": 4
+        },
+        {
+          "var": "chest_open",
+          "equals": true
+        },
+        {
+          "entity": {
+            "name": "Chest"
+          },
+          "exists": false
+        }
+      ]
+    },
+    {
+      "name": "the golden slime had the key",
+      "sequence": [
+        {
+          "ticks": 26
+        },
+        {
+          "ticks": 28,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 45
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 88,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 2,
+          "move": [127, -127]
+        },
+        {
+          "ticks": 5,
+          "move": [51, -127]
+        },
+        {
+          "ticks": 36,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 2,
+          "move": [127, -127]
+        },
+        {
+          "ticks": 5,
+          "move": [127, -51]
+        },
+        {
+          "ticks": 2,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 3,
+          "move": [127, -127]
+        },
+        {
+          "ticks": 5,
+          "move": [51, -127]
+        },
+        {
+          "ticks": 35,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 2,
+          "move": [127, -127]
+        },
+        {
+          "ticks": 6,
+          "move": [127, -51]
+        },
+        {
+          "ticks": 128,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 3,
+          "move": [51, 0]
+        },
+        {
+          "ticks": 2
+        },
+        {
+          "ticks": 9,
+          "move": [127, -127]
+        },
+        {
+          "ticks": 6,
+          "move": [127, -51]
+        },
+        {
+          "ticks": 2,
+          "move": [51, 0]
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 3,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 5,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 10,
+          "move": [-51, 127]
+        },
+        {
+          "ticks": 3
+        },
+        {
+          "ticks": 2,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 6
+        },
+        {
+          "ticks": 2,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 25
+        },
+        {
+          "ticks": 6,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 2,
+          "move": [127, -127]
+        },
+        {
+          "ticks": 5,
+          "move": [127, -51]
+        },
+        {
+          "ticks": 22,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 2,
+          "move": [51, 0]
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 1,
+          "move": [-127, 51]
+        },
+        {
+          "ticks": 16,
+          "move": [127, 127]
+        },
+        {
+          "ticks": 3,
+          "move": [51, 127]
+        },
+        {
+          "ticks": 22,
+          "move": [127, 127]
+        },
+        {
+          "ticks": 7,
+          "move": [51, 127]
+        },
+        {
+          "ticks": 2,
+          "move": [0, 51]
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 5,
+          "move": [-51, -127]
+        },
+        {
+          "ticks": 10,
+          "move": [51, 127]
+        },
+        {
+          "ticks": 4,
+          "move": [127, 127]
+        },
+        {
+          "ticks": 23,
+          "move": [51, 127]
+        },
+        {
+          "ticks": 2,
+          "move": [0, 51]
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 1,
+          "move": [-51, -127]
+        },
+        {
+          "ticks": 16,
+          "move": [127, -127]
+        },
+        {
+          "ticks": 1,
+          "move": [51, -127]
+        },
+        {
+          "ticks": 11,
+          "move": [127, -51]
+        },
+        {
+          "ticks": 2,
+          "move": [51, 0]
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 6,
+          "move": [-127, 51]
+        },
+        {
+          "ticks": 23,
+          "move": [127, -51]
+        },
+        {
+          "ticks": 1,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 2,
+          "move": [127, -51]
+        },
+        {
+          "ticks": 1,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 1,
+          "move": [127, -51]
+        },
+        {
+          "ticks": 2,
+          "move": [51, 0]
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 1,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 26,
+          "move": [51, 127]
+        },
+        {
+          "ticks": 2,
+          "move": [0, 51]
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 6,
+          "move": [-51, -127]
+        },
+        {
+          "ticks": 36,
+          "move": [51, 127]
+        },
+        {
+          "ticks": 2,
+          "move": [127, 127]
+        },
+        {
+          "ticks": 2,
+          "move": [0, 51]
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 5,
+          "move": [-127, -127]
+        },
+        {
+          "ticks": 10,
+          "move": [-127, -51]
+        },
+        {
+          "ticks": 8,
+          "move": [127, 51]
+        },
+        {
+          "ticks": 2,
+          "move": [51, 0]
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 3,
+          "move": [-127, -51]
+        },
+        {
+          "ticks": 30,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 2,
+          "move": [51, 0]
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 1,
+          "move": [-127, -51]
+        },
+        {
+          "ticks": 15,
+          "move": [-127, -127]
+        },
+        {
+          "ticks": 7,
+          "move": [-51, -127]
+        },
+        {
+          "ticks": 39,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 2,
+          "move": [-127, -127]
+        },
+        {
+          "ticks": 5,
+          "move": [-127, -51]
+        },
+        {
+          "ticks": 126,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 3,
+          "move": [-127, 127]
+        },
+        {
+          "ticks": 5,
+          "move": [-51, 127]
+        },
+        {
+          "ticks": 96,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 2,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 11,
+          "move": [-127, -51]
+        },
+        {
+          "ticks": 20,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 2,
+          "move": [-51, 0]
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 4,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 11,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 4,
+          "move": [-51, -127]
+        },
+        {
+          "ticks": 1,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 23,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 2,
+          "move": [-51, 0]
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 2,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 105,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 2,
+          "move": [127, -127]
+        },
+        {
+          "ticks": 4,
+          "move": [127, -51]
+        },
+        {
+          "ticks": 71,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 3,
+          "move": [127, 127]
+        },
+        {
+          "ticks": 5,
+          "move": [51, 127]
+        },
+        {
+          "ticks": 46,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 2,
+          "move": [127, 127]
+        },
+        {
+          "ticks": 5,
+          "move": [127, 51]
+        },
+        {
+          "ticks": 124,
+          "move": [127, 0]
+        }
+      ],
+      "assert": [
+        {
+          "count": {
+            "tag": "golden"
+          },
+          "equals": 0
+        },
+        {
+          "var": "hill_open",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "name": "the key opened the door, and it is dark behind it",
+      "sequence": [
+        {
+          "ticks": 1,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 3,
+          "move": [-127, 127]
+        },
+        {
+          "ticks": 1,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 49,
+          "move": [127, 127]
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 45
+        },
+        {
+          "ticks": 3,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 5,
+          "move": [127, -127]
+        },
+        {
+          "ticks": 8,
+          "move": [51, -127]
+        },
+        {
+          "ticks": 53,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 3,
+          "move": [-127, -127]
+        },
+        {
+          "ticks": 5,
+          "move": [-127, -51]
+        },
+        {
+          "ticks": 148,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 2,
+          "move": [-127, -127]
+        },
+        {
+          "ticks": 5,
+          "move": [-51, -127]
+        },
+        {
+          "ticks": 70,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 2,
+          "move": [-127, -127]
+        },
+        {
+          "ticks": 5,
+          "move": [-127, -51]
+        },
+        {
+          "ticks": 36,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 3,
+          "move": [-127, -127]
+        },
+        {
+          "ticks": 5,
+          "move": [-51, -127]
+        },
+        {
+          "ticks": 2,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 2,
+          "move": [-127, -127]
+        },
+        {
+          "ticks": 4,
+          "move": [-127, -51]
+        },
+        {
+          "ticks": 50,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 5,
+          "move": [-51, 0]
+        },
+        {
+          "ticks": 5
+        },
+        {
+          "ticks": 2,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 6
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 45
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 45
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 45
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 45
+        },
+        {
+          "ticks": 2,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 26
+        },
+        {
+          "ticks": 65,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 2,
+          "move": [127, 127]
+        },
+        {
+          "ticks": 4,
+          "move": [127, 51]
+        },
+        {
+          "ticks": 3,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 2,
+          "move": [127, 127]
+        },
+        {
+          "ticks": 6,
+          "move": [51, 127]
+        },
+        {
+          "ticks": 137,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 2,
+          "move": [127, 127]
+        },
+        {
+          "ticks": 5,
+          "move": [127, 51]
+        },
+        {
+          "ticks": 38,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 4,
+          "move": [51, 0]
+        },
+        {
+          "ticks": 5
+        },
+        {
+          "ticks": 2,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 6
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 45
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 45
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 45
+        },
+        {
+          "ticks": 2,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 26
+        },
+        {
+          "ticks": 8,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 2,
+          "move": [-127, 127]
+        },
+        {
+          "ticks": 5,
+          "move": [-51, 127]
+        },
+        {
+          "ticks": 36,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 2,
+          "move": [-127, 127]
+        },
+        {
+          "ticks": 5,
+          "move": [-127, 51]
+        },
+        {
+          "ticks": 4,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 5,
+          "move": [-51, 0]
+        },
+        {
+          "ticks": 5
+        },
+        {
+          "ticks": 2,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 6
+        },
+        {
+          "ticks": 2,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 25
+        },
+        {
+          "ticks": 15,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 23
+        }
+      ],
+      "assert": [
+        {
+          "var": "hill_open",
+          "equals": true
+        },
+        {
+          "var": "lit",
+          "equals": 0
+        },
+        {
+          "var": "fires",
+          "equals": 4
+        }
+      ]
+    },
+    {
+      "name": "the stone does not move as long as the bowls are cold",
+      "sequence": [
+        {
+          "ticks": 2
+        },
+        {
+          "ticks": 6,
+          "move": [127, 127]
+        },
+        {
+          "ticks": 6,
+          "move": [51, 127]
+        },
+        {
+          "ticks": 79,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 11,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 2,
+          "move": [51, 0]
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 4,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 5,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 9,
+          "move": [51, 127]
+        },
+        {
+          "ticks": 28,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 2,
+          "move": [-127, 127]
+        },
+        {
+          "ticks": 6,
+          "move": [-127, 51]
+        },
+        {
+          "ticks": 14,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 3,
+          "move": [-51, 0]
+        },
+        {
+          "ticks": 10,
+          "move": [-51, -127]
+        },
+        {
+          "ticks": 2,
+          "move": [0, -51]
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 8,
+          "move": [51, 127]
+        },
+        {
+          "ticks": 4,
+          "move": [-51, -127]
+        },
+        {
+          "ticks": 9,
+          "move": [51, 127]
+        },
+        {
+          "ticks": 1,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 3,
+          "move": [0, 51]
+        },
+        {
+          "ticks": 5
+        },
+        {
+          "ticks": 2,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 6
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        }
+      ],
+      "assert": [
+        {
+          "entity": {
+            "name": "Stone"
+          },
+          "exists": true
+        }
+      ]
+    },
+    {
+      "name": "four fires burn, and the stone is gone",
+      "sequence": [
+        {
+          "ticks": 45
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 45
+        },
+        {
+          "ticks": 2,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 26
+        },
+        {
+          "ticks": 24,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 11,
+          "move": [-127, -127]
+        },
+        {
+          "ticks": 2,
+          "move": [-51, 0]
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 1,
+          "move": [127, 51]
+        },
+        {
+          "ticks": 1,
+          "move": [-127, -127]
+        },
+        {
+          "ticks": 1,
+          "move": [127, -127]
+        },
+        {
+          "ticks": 2,
+          "move": [51, -127]
+        },
+        {
+          "ticks": 1,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 2,
+          "move": [-51, -127]
+        },
+        {
+          "ticks": 3,
+          "move": [-127, -127]
+        },
+        {
+          "ticks": 7,
+          "move": [127, -127]
+        },
+        {
+          "ticks": 6,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 2,
+          "move": [51, 0]
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 1,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 15,
+          "move": [-127, -127]
+        },
+        {
+          "ticks": 7,
+          "move": [-51, -127]
+        },
+        {
+          "ticks": 89,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 2,
+          "move": [127, -127]
+        },
+        {
+          "ticks": 4,
+          "move": [127, -51]
+        },
+        {
+          "ticks": 107,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 3,
+          "move": [51, 0]
+        },
+        {
+          "ticks": 5
+        },
+        {
+          "ticks": 2,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 6
+        },
+        {
+          "ticks": 2,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 26
+        },
+        {
+          "ticks": 8,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 2,
+          "move": [-127, 127]
+        },
+        {
+          "ticks": 6,
+          "move": [-127, 51]
+        },
+        {
+          "ticks": 2,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 2,
+          "move": [-127, 127]
+        },
+        {
+          "ticks": 4,
+          "move": [-51, 127]
+        },
+        {
+          "ticks": 58,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 17,
+          "move": [51, 127]
+        },
+        {
+          "ticks": 3,
+          "move": [127, 127]
+        },
+        {
+          "ticks": 2,
+          "move": [0, 51]
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 9,
+          "move": [-127, -127]
+        },
+        {
+          "ticks": 5,
+          "move": [-127, -51]
+        },
+        {
+          "ticks": 14,
+          "move": [127, 51]
+        },
+        {
+          "ticks": 2,
+          "move": [51, 0]
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 1,
+          "move": [-127, -51]
+        },
+        {
+          "ticks": 16,
+          "move": [-127, 127]
+        },
+        {
+          "ticks": 2,
+          "move": [-127, 51]
+        },
+        {
+          "ticks": 3,
+          "move": [-127, 127]
+        },
+        {
+          "ticks": 7,
+          "move": [-51, 127]
+        },
+        {
+          "ticks": 2,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 5,
+          "move": [0, 51]
+        },
+        {
+          "ticks": 5
+        },
+        {
+          "ticks": 2,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 6
+        },
+        {
+          "ticks": 2,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 26
+        },
+        {
+          "ticks": 196,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 6,
+          "move": [-127, -51]
+        },
+        {
+          "ticks": 6,
+          "move": [-127, -127]
+        },
+        {
+          "ticks": 2,
+          "move": [-51, 0]
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 5,
+          "move": [127, 127]
+        },
+        {
+          "ticks": 3,
+          "move": [-127, -127]
+        },
+        {
+          "ticks": 5,
+          "move": [-127, -51]
+        },
+        {
+          "ticks": 6,
+          "move": [-127, -127]
+        },
+        {
+          "ticks": 7,
+          "move": [-127, -51]
+        },
+        {
+          "ticks": 27,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 14,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 2,
+          "move": [0, -51]
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 19,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 13,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 2,
+          "move": [0, -51]
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 1,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 20,
+          "move": [51, 127]
+        },
+        {
+          "ticks": 2,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 2,
+          "move": [-127, 127]
+        },
+        {
+          "ticks": 4,
+          "move": [-127, 51]
+        },
+        {
+          "ticks": 5,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 4,
+          "move": [-51, 0]
+        },
+        {
+          "ticks": 5
+        },
+        {
+          "ticks": 2,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 6
+        },
+        {
+          "ticks": 2,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 26
+        },
+        {
+          "ticks": 31,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 2,
+          "move": [-127, -127]
+        },
+        {
+          "ticks": 5,
+          "move": [-127, -51]
+        },
+        {
+          "ticks": 2,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 2,
+          "move": [-127, -127]
+        },
+        {
+          "ticks": 5,
+          "move": [-51, -127]
+        },
+        {
+          "ticks": 59,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 2,
+          "move": [127, -127]
+        },
+        {
+          "ticks": 4,
+          "move": [127, -51]
+        },
+        {
+          "ticks": 3,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 2,
+          "move": [127, -127]
+        },
+        {
+          "ticks": 5,
+          "move": [51, -127]
+        },
+        {
+          "ticks": 5,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 3,
+          "move": [0, -51]
+        },
+        {
+          "ticks": 5
+        },
+        {
+          "ticks": 2,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 6
+        },
+        {
+          "ticks": 2,
+          "buttons": ["interact"]
+        }
+      ],
+      "assert": [
+        {
+          "var": "lit",
+          "equals": 4
+        },
+        {
+          "var": "light",
+          "equals": true
+        },
+        {
+          "entity": {
+            "name": "Stone"
+          },
+          "exists": false
+        }
+      ]
+    },
+    {
+      "name": "the king wakes up and says whose moon it is",
+      "sequence": [
+        {
+          "ticks": 25
+        },
+        {
+          "ticks": 2,
+          "move": [51, 127]
+        },
+        {
+          "ticks": 6,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 3,
+          "move": [127, 127]
+        },
+        {
+          "ticks": 5,
+          "move": [127, 51]
+        },
+        {
+          "ticks": 2,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 2,
+          "move": [127, 127]
+        },
+        {
+          "ticks": 4,
+          "move": [51, 127]
+        },
+        {
+          "ticks": 105,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 2,
+          "move": [127, 127]
+        },
+        {
+          "ticks": 5,
+          "move": [127, 51]
+        },
+        {
+          "ticks": 93,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 2,
+          "move": [127, 127]
+        },
+        {
+          "ticks": 5,
+          "move": [51, 127]
+        },
+        {
+          "ticks": 50,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 3,
+          "move": [0, 51]
+        }
+      ],
+      "assert": [
+        {
+          "var": "free",
+          "equals": false
+        },
+        {
+          "entity": {
+            "name": "King"
+          },
+          "component": "Transform2D",
+          "path": "/position/0",
+          "equals": 256
+        }
+      ]
+    },
+    {
+      "name": "the king is a puddle, and the moon is free",
+      "sequence": [
+        {
+          "ticks": 1
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 45
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 45
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 45
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 1
+        },
+        {
+          "ticks": 10,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 6,
+          "move": [51, 127]
+        },
+        {
+          "ticks": 1,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 1,
+          "move": [51, 127]
+        },
+        {
+          "ticks": 1,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 1,
+          "move": [51, 127]
+        },
+        {
+          "ticks": 1,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 2,
+          "move": [51, 127]
+        },
+        {
+          "ticks": 1,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 1,
+          "move": [51, 127]
+        },
+        {
+          "ticks": 1,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 2,
+          "move": [0, 51]
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 1,
+          "move": [0, 51]
+        },
+        {
+          "ticks": 77,
+          "move": [-127, -127]
+        },
+        {
+          "ticks": 14,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 2,
+          "move": [51, 127]
+        },
+        {
+          "ticks": 2,
+          "move": [51, 0]
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 1,
+          "move": [51, 0]
+        },
+        {
+          "ticks": 77,
+          "move": [-127, -127]
+        },
+        {
+          "ticks": 10,
+          "move": [127, 51]
+        },
+        {
+          "ticks": 2,
+          "move": [51, 0]
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 1,
+          "move": [51, 0]
+        },
+        {
+          "ticks": 77,
+          "move": [-127, 127]
+        },
+        {
+          "ticks": 14,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 5,
+          "move": [51, -127]
+        },
+        {
+          "ticks": 1,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 2,
+          "move": [51, -127]
+        },
+        {
+          "ticks": 1,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 1,
+          "move": [51, -127]
+        },
+        {
+          "ticks": 1,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 1,
+          "move": [51, -127]
+        },
+        {
+          "ticks": 1,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 1,
+          "move": [51, -127]
+        },
+        {
+          "ticks": 1,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 2,
+          "move": [51, -127]
+        },
+        {
+          "ticks": 2,
+          "move": [51, 0]
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 1,
+          "move": [51, 0]
+        },
+        {
+          "ticks": 35,
+          "move": [-127, 127]
+        },
+        {
+          "ticks": 22,
+          "move": [127, -127]
+        },
+        {
+          "ticks": 13,
+          "move": [51, -127]
+        },
+        {
+          "ticks": 4,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 6,
+          "move": [127, -127]
+        },
+        {
+          "ticks": 2,
+          "move": [0, -51]
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 1,
+          "move": [-51, 127]
+        },
+        {
+          "ticks": 21,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 2,
+          "move": [51, 0]
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 1,
+          "move": [51, 0]
+        },
+        {
+          "ticks": 77,
+          "move": [-127, 127]
+        },
+        {
+          "ticks": 6,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 7,
+          "move": [127, -51]
+        },
+        {
+          "ticks": 2,
+          "move": [0, -51]
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 2,
+          "move": [0, -51]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 1,
+          "move": [0, -51]
+        },
+        {
+          "ticks": 77,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 6,
+          "move": [51, -127]
+        },
+        {
+          "ticks": 1,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 2,
+          "move": [51, -127]
+        },
+        {
+          "ticks": 1,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 1,
+          "move": [51, -127]
+        },
+        {
+          "ticks": 1,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 2,
+          "move": [0, -51]
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 1,
+          "move": [0, -51]
+        },
+        {
+          "ticks": 77,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 1,
+          "move": [127, -51]
+        },
+        {
+          "ticks": 2,
+          "move": [-51, 0]
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 1,
+          "move": [-51, 0]
+        },
+        {
+          "ticks": 83,
+          "move": [127, 0]
+        }
+      ],
+      "assert": [
+        {
+          "count": {
+            "tag": "slime"
+          },
+          "equals": 0
+        },
+        {
+          "entity": {
+            "name": "Moon"
+          },
+          "exists": true
+        },
+        {
+          "var": "falls",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "name": "and so on, to the end",
+      "sequence": [
+        {
+          "ticks": 1,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 1,
+          "move": [-127, -127]
+        },
+        {
+          "ticks": 3,
+          "move": [127, -127]
+        },
+        {
+          "ticks": 6,
+          "move": [51, -127]
+        },
+        {
+          "ticks": 6,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 2,
+          "move": [-127, -127]
+        },
+        {
+          "ticks": 5,
+          "move": [-127, -51]
+        },
+        {
+          "ticks": 4,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 3,
+          "move": [-51, 127]
+        },
+        {
+          "ticks": 3,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 3,
+          "move": [51, 127]
+        },
+        {
+          "ticks": 3,
+          "move": [-127, 127]
+        },
+        {
+          "ticks": 5,
+          "move": [-127, 51]
+        },
+        {
+          "ticks": 36,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 2,
+          "move": [-127, 127]
+        },
+        {
+          "ticks": 4,
+          "move": [-51, 127]
+        },
+        {
+          "ticks": 3,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 3,
+          "move": [-127, 127]
+        },
+        {
+          "ticks": 5,
+          "move": [-127, 51]
+        },
+        {
+          "ticks": 35,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 2,
+          "move": [-127, -51]
+        },
+        {
+          "ticks": 1,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 4,
+          "move": [-51, 0]
+        },
+        {
+          "ticks": 5
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 45
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 45
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 45
+        },
+        {
+          "ticks": 1,
+          "buttons": ["interact"]
+        },
+        {
+          "ticks": 563
+        }
+      ],
+      "assert": [
+        {
+          "status": "scene",
+          "equals": "end"
+        },
+        {
+          "var": "free",
+          "equals": true
+        },
+        {
+          "var": "slimes",
+          "gte": 5
+        },
+        {
+          "entity": {
+            "name": "Again"
+          },
+          "component": "Text2D",
+          "path": "/visible",
+          "equals": true
+        }
+      ]
+    }
+  ]
+}

@@ -2,7 +2,7 @@
  * Checks of the editor in a real browser: headless Chrome, the real build in `demo/dist/editor/`, served by the real
  * two-origin site.
  *
- *   pnpm editor:check [--only <group>] [--dist <copy of demo/dist>]
+ *   pnpm editor:check [--only <group>] [--game <title, for the group "templates">] [--dist <copy of demo/dist>]
  *
  * Groups (each row is printed as `| area | check | result | evidence |` and written to dist/editor-report.md; the exit
  * code is 1 if a row fails):

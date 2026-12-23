@@ -12,6 +12,7 @@ and says what will happen. The bar stays until the person closes it. Which game 
 | --- | --- | --- |
 | `fox-dash` | An endless runner | Tiles that a script builds, parallax, a character that runs by itself, taps, day and night, trying again |
 | `tin-garden` | A platformer | A character with walking, jumping and landing, two levels that are painted (ground, and signs for flowers, beetles, mushrooms and fountains), enemies, places to come back to, a gate that counts, a garden whose colours come back |
+| `moon-under-the-hill` | An adventure seen from above | A character that walks in all directions, one button that talks, opens and strikes, somebody who tells what to do, things to find and keep, doors, two places with a way between them, a dark cave with fires to light, slimes, a king at the end |
 | `treasure-trail` | A board game for one to four people | A board that is painted as a tile map, turns, a die, computer players, cards with choices that are written as text, a camera that follows |
 | `lantern-night` | A visual novel | A title, a story as plain text with choices that are remembered, faces and moving mouths, painted places, three endings that the title keeps count of, scenes that fade, a button that hurries through known lines |
 
@@ -43,7 +44,20 @@ A game can also be checked on its way: `player.check('the gate is open', […])`
 
 Tin Garden has two tile maps: "Garden" is the ground, and "Things" holds signs of one tile for flowers, beetles, mushrooms and fountains. When the game
 starts, the script `things.ts` hides that map and puts a prefab where each sign is. So a level is painted with one brush, and all beetles are changed in one
-place, their prefab. The order of the signs in the picture is the order of the list in the script.
+place, their prefab. The order of the signs in the picture is the order of the list in the script. Moon Under the Hill does the same with "Island" and "Things".
+
+## One button for everything
+
+In Moon Under the Hill the mouse talks, reads, opens and strikes with the same button, and what happens is decided by what stands in front of it. The scripts
+do not know each other for that. They leave each other notes, which are game variables:
+
+- `mouse.ts` looks for the nearest thing with the tag `thing` in front of the mouse and writes its number into `front`; when the button is pressed, into `used`.
+  When there is none, it swings the needle.
+- The script of the thing (`talk.ts`, `door.ts`, `chest.ts`, `brazier.ts`) waits until `used` is its own number, and does what it does.
+- Whoever hurts writes its number into `hurtBy`, and the mouse decides what that means: a heart less, a moment in which nothing can hurt it, nothing at all.
+
+So a new thing needs the tag `thing` and a script of a few lines, and nothing else has to be changed. What the mouse has found, and which doors are open, are
+variables too. They stay when another scene begins, and in the text of the story they can be asked for: `[if key] -> has-key`.
 
 ## Adding one
 
@@ -53,4 +67,4 @@ place, their prefab. The order of the signs in the picture is the order of the l
    `node tools/src/make-gallery.ts <id>` plays one of its saved games up to there (after `pnpm build:demo`) and writes `editor/gallery/<id>.png`. Unit tests check
    that the picture is there and that every step leads to something that exists; the group `gallery` of `pnpm editor:check` follows each of them in Chrome.
 4. Add it to `GAMES` in `tools/src/editor-check-templates.ts`: it is then started from the "New project" dialog and played in Chrome, with the mouse and with
-   a finger on a phone-sized screen.
+   a finger on a phone-sized screen. `node tools/src/editor-check.ts --only templates --game "<title>"` plays only that one.
