@@ -90,7 +90,8 @@ export const projectSave = defineCommand({
     "Writes the project and its files to the host's project folder. A project with problems is not saved. A person has to approve (CONFIRMATION_REQUIRED, one request that says everything) when the folder " +
     'holds a project this session has not read or that changed on disk since it was read or last saved, when the project that was read or saved is no longer there (it was removed by someone else), ' +
     'when files the project no longer has would be deleted, and when the save would lose content: ' +
-    'entities, scenes, assets or prefabs that the folder has and the project does not, or a file that becomes less than half its size. A save that only adds or changes things never asks.',
+    'entities, scenes, assets or prefabs that the folder has and the project does not, or a file that becomes less than half its size. A save that only adds or changes things never asks, ' +
+    'and neither does one in the editor when the person there made every change themselves.',
   scope: 'edit',
   mutates: true,
   confirms: true,
@@ -109,7 +110,8 @@ export const projectSave = defineCommand({
     // Everything a person has to approve is asked in ONE request, so the approval covers exactly what the person was shown.
     const reasons: string[] = [];
     const onDisk = await store.fingerprint();
-    if (onDisk !== undefined && ctx.doc.disk?.fingerprint !== onDisk) {
+    const strange = onDisk !== undefined && ctx.doc.disk?.fingerprint !== onDisk;
+    if (strange) {
       reasons.push(
         ctx.doc.disk === undefined
           ? `overwrite the project that is in ${store.label} with project "${str(ctx.project.id)}" (this session has not read it)`
@@ -120,13 +122,15 @@ export const projectSave = defineCommand({
       // back what was thrown away, silently, so a person decides.
       reasons.push(`put the project back in ${store.label}: it was removed from there since it was opened or last saved`);
     }
-    const gone = store.removals(new Set(ctx.files.keys()));
+    // What somebody else stored is always named; what the person took out themselves is not.
+    const expected = !strange && ctx.services.ownChangesOnly?.() === true;
+    const gone = expected ? [] : store.removals(new Set(ctx.files.keys()));
     if (gone.length > 0) {
       reasons.push(
         `delete ${gone.length} file${gone.length === 1 ? '' : 's'} from ${store.label} that this project no longer has: ${gone.slice(0, 5).join(', ')}${gone.length > 5 ? ', …' : ''}`,
       );
     }
-    const previous = onDisk !== undefined ? await store.previous?.() : undefined;
+    const previous = onDisk !== undefined && !expected ? await store.previous?.() : undefined;
     if (previous) {
       const lost = lossesOf(previous, { project: ctx.project, files: ctx.files });
       if (lost.length > 0) reasons.push(`replace what ${store.label} holds with a project that loses content: ${lost.join('; ')}`);

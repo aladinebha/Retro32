@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CallError } from './host.ts';
+import { type JsonObject, makeSession } from '@retro32/commands';
+import { CallError, type EditorHost } from './host.ts';
 import type { MemoryBackend } from './storage/backend.ts';
 import { memoryLibrary, newHost, openHost } from './test-kit.ts';
 
@@ -60,13 +61,42 @@ test('autosave saves after a quiet moment, and shows the project as saved', asyn
   host.dispose();
 });
 
-test('a save that loses content asks the person; saying no keeps the changes unsaved, saying yes saves', async () => {
+/** A command that does not come from the person at the screen. */
+const byAnother = (host: EditorHost, method: string, params: JsonObject): Promise<JsonObject> =>
+  host.dispatcher.execute(method, params, makeSession('somebody-else', ['read', 'edit'], { label: 'agent' }));
+
+test('what the person deletes is saved without a question, and Undo after the save brings it back', async () => {
+  const library = memoryLibrary();
+  const { host, entry } = await newHost(library, { autosaveMs: 15 });
+  await host.call('project.create', { id: 'own-loss', name: 'Own loss', kind: '2d' });
+  const e = await host.call('entity.create', { scene: 'main', name: 'Gone soon' });
+  await host.call('script.write', { path: 'scripts/gone.ts', source: `// ${'x'.repeat(200)}\n` });
+  await host.save();
+  await host.call('entity.delete', { scene: 'main', id: e.id as number });
+  await host.call('script.delete', { path: 'scripts/gone.ts' });
+  await sleep(120);
+  assert.deepEqual([host.state.get().approvals.length, host.state.get().dirty, host.state.get().saveError], [0, false, undefined]);
+  const names = async (): Promise<string[]> => {
+    const stored = openHost(library, entry);
+    await stored.call('project.open');
+    return [...(stored.project.scenes as { entities: { name: string }[] }[]).flatMap((s) => s.entities.map((x) => x.name)), ...stored.files.keys()];
+  };
+  assert.deepEqual((await names()).includes('Gone soon') || (await names()).includes('scripts/gone.ts'), false);
+  await host.call('history.undo', { steps: 2 });
+  await sleep(120);
+  assert.deepEqual([(await names()).includes('Gone soon'), (await names()).includes('scripts/gone.ts')], [true, true]);
+  host.dispose();
+});
+
+test('a save that loses what somebody else took out asks the person; saying no keeps the changes unsaved, saying yes saves', async () => {
   const library = memoryLibrary();
   const { host, entry } = await newHost(library);
   await host.call('project.create', { id: 'loss-test', name: 'Loss', kind: '2d' });
   const a = await host.call('entity.create', { scene: 'main', name: 'Sentinel' });
   await host.save();
-  await host.call('entity.delete', { scene: 'main', id: a.id as number });
+  await byAnother(host, 'entity.delete', { scene: 'main', id: a.id as number });
+  // What the person does in between does not make the other change their own.
+  await host.call('entity.create', { scene: 'main', name: 'Mine' });
   assert.equal(host.state.get().dirty, true);
 
   const refused = host.save();
@@ -91,6 +121,11 @@ test('a save that loses content asks the person; saying no keeps the changes uns
   await accepted;
   assert.equal(host.state.get().dirty, false);
   assert.equal(host.state.get().saveError, undefined);
+  // Once that is stored, the person's own changes are their own again.
+  const mine = (host.project.scenes as unknown as { entities: { id: number; name: string }[] }[])[0]?.entities.find((x) => x.name === 'Mine');
+  await host.call('entity.delete', { scene: 'main', id: mine?.id as number });
+  await host.save();
+  assert.equal(host.state.get().dirty, false);
 });
 
 test('autosave never approves a save: the request waits, marked as coming from autosave', async () => {
@@ -99,7 +134,8 @@ test('autosave never approves a save: the request waits, marked as coming from a
   await host.call('project.create', { id: 'auto-loss', name: 'Auto loss', kind: '2d' });
   const e = await host.call('entity.create', { scene: 'main', name: 'Gone soon' });
   await host.save();
-  await host.call('entity.delete', { scene: 'main', id: e.id as number });
+  await byAnother(host, 'entity.delete', { scene: 'main', id: e.id as number });
+  await host.call('entity.create', { scene: 'main', name: 'Mine' });
   await sleep(120);
   const waiting = host.state.get().approvals;
   assert.equal(waiting.length, 1);
@@ -203,7 +239,7 @@ test('a question about saving that no longer fits the project goes away, and tha
   await host.call('project.create', { id: 'stale', name: 'Stale', kind: '2d' });
   const a = await host.call('entity.create', { scene: 'main', name: 'Sentinel' });
   await host.save();
-  await host.call('entity.delete', { scene: 'main', id: a.id as number });
+  await byAnother(host, 'entity.delete', { scene: 'main', id: a.id as number });
   const saving = host.save();
   await sleep(10);
   assert.equal(host.state.get().approvals.length, 1);
@@ -227,7 +263,7 @@ test('a question about saving stays while nothing changes, and an unrelated comm
   await host.call('project.create', { id: 'stays', name: 'Stays', kind: '2d' });
   const a = await host.call('entity.create', { scene: 'main', name: 'Sentinel' });
   await host.save();
-  await host.call('entity.delete', { scene: 'main', id: a.id as number });
+  await byAnother(host, 'entity.delete', { scene: 'main', id: a.id as number });
   const saving = host.save();
   await sleep(10);
   const id = host.state.get().approvals[0]?.id as string;

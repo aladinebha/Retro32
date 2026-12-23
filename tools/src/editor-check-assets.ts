@@ -135,16 +135,6 @@ async function canvasOf(
   }, selector);
 }
 
-/** The question autosave asks (a bar at the top), waited for; undefined when none came. */
-async function saveQuestion(ed: Ed): Promise<string | undefined> {
-  try {
-    await ed.page.waitForSelector('.bar.warn', { timeout: 6000, visible: true });
-  } catch {
-    return undefined;
-  }
-  return ed.page.$eval('.bar.warn', (b) => b.textContent ?? '');
-}
-
 /** A file of the stored project, waited for (it is written a moment after the project's own file). */
 async function fileText(ed: Ed, path: string): Promise<string> {
   const end = Date.now() + 8000;
@@ -425,16 +415,14 @@ export async function assets(browser: Browser, base: string, report: Report, cle
   );
   await openAsset(ed, 'hero-texture');
   await act(ed, 'Remove');
-  const ask = await saveQuestion(ed);
+  const gone = await until(ed, (p) => !ids(p).includes('hero-texture'));
+  const question = await ed.page.$('.bar.warn');
   report.check(
     A,
-    'removing an asset is a change, and saving it asks first, naming the asset',
-    /removes 1 asset \("hero-texture"\)/.test(ask ?? ''),
-    ask ?? 'no question',
+    'an asset nothing uses is removed, and that is saved without another question',
+    gone !== undefined && !ids(gone).includes('hero-texture') && question === null,
+    `${JSON.stringify(ids(gone))}, ${question ? 'a question is open' : 'no question'}`,
   );
-  await ed.press('.bar.warn button', 'Save anyway');
-  const gone = await until(ed, (p) => !ids(p).includes('hero-texture'));
-  report.check(A, 'an asset nothing uses is removed once the person says so', !ids(gone).includes('hero-texture'), JSON.stringify(ids(gone)));
   await ed.press('.toast button', 'Undo');
   const returned = await until(ed, (p) => ids(p).includes('hero-texture'));
   report.check(A, "the message's Undo button puts it back", ids(returned).includes('hero-texture'), JSON.stringify(ids(returned)));
@@ -458,8 +446,6 @@ export async function assets(browser: Browser, base: string, report: Report, cle
     `mark "${scriptThumb}"; "${scriptNote}"`,
   );
   await act(ed, 'Remove');
-  await saveQuestion(ed);
-  await ed.press('.bar.warn button', 'Save anyway');
   await until(ed, (p) => !ids(p).includes('boss-script'));
   const fileKept = (await fileText(ed, 'scripts/boss.ts')).includes('class Boss');
   await tab(ed, 'Scripts');

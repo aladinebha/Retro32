@@ -77,6 +77,11 @@ export interface Services {
   readonly scripts?: ScriptService;
   /** Starts, steps and reads the game (`runtime.*`, `replay.*`, `test.*`). */
   readonly runtime?: RuntimeController;
+  /**
+   * True when everything that changed since the last save was done by the person at the screen, with their own hands: what they took out is no surprise
+   * to them and can be undone, so a save does not ask about it. Left out (a host that agents work with), every loss is asked about.
+   */
+  readonly ownChangesOnly?: () => boolean;
 }
 
 export interface Context {

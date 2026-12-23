@@ -66,9 +66,8 @@ Use **CodeMirror 6** with these packages, all MIT: `@codemirror/state`, `view`, 
 - Files: `script-model.ts` (list, usage, names, template, places), `script-buffer.ts`, `script-api.ts`, `code-editor.ts`,
   `scripts.tsx`; `Edits` gained `newScript`, `deleteScript`, `openScript`, `closeScript`, and `PlaySession` a `before` hook
   so the game is made from the text on screen.
-- Deleting a script is one change with an Undo message. Saving that change asks the person, because the command layer asks
-  before a save removes a file and an asset (the same question as for deleting many entities); the editor does not answer it
-  for them.
+- Deleting a script is one change with an Undo message. (Until Phase 6 saving that change asked the person once more; ADR 0025 says why it no
+  longer does.)
 - Checked in Chrome (`pnpm editor:check --only script`): lazy loading, typing, problems in the text, the project's own Undo,
   suggestions, Tab and Escape, attaching a script and playing it, console lines that open the script at line and column,
   deleting, and a phone-sized run. Unit tests cover the buffer, the model, the suggestions, and (with the real compiler) that a

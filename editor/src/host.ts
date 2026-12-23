@@ -107,6 +107,8 @@ export class EditorHost {
   private saveAgain = false;
   private savedAt: number | undefined;
   private saveError: string | undefined;
+  /** Something that is not stored yet was changed by somebody else than the person at the screen. */
+  private foreign = false;
   private disposed = false;
 
   constructor(options: HostOptions) {
@@ -119,6 +121,7 @@ export class EditorHost {
       scriptApi: options.scriptApi,
       builtins: options.builtins,
       store: options.store,
+      ownChangesOnly: () => !this.foreign,
       ...(options.scripts ? { scripts: options.scripts } : {}),
     };
     this.doc = new Document({ now: this.now, rules: { validate: (project: RObject) => validateProjectWith(options.schemaCheck, project) } });
@@ -133,6 +136,7 @@ export class EditorHost {
       audit: (r) => {
         this.log.push({ at: r.at, method: r.method, ok: r.ok, ...(r.code ? { code: r.code } : {}), revision: r.revisionAfter });
         if (this.log.length > 2000) this.log.splice(0, this.log.length - 2000);
+        if (r.session !== this.session.id && r.revisionAfter !== r.revisionBefore) this.foreign = true;
       },
     });
     this.session = makeSession('editor', ['read', 'edit', 'run'], { label: 'editor' });
@@ -294,6 +298,7 @@ export class EditorHost {
       try {
         await this.call('project.save', {}, { origin });
         this.savedAt = this.now();
+        if (!this.doc.dirty) this.foreign = false;
       } catch (e) {
         const declined = e instanceof CallError && e.data?.declined === true;
         const stale = e instanceof CallError && e.data?.stale === true;

@@ -409,7 +409,7 @@ async function walk(browser: Browser, base: string, viewport: typeof PHONE, labe
   await tap(ed, '.tabs button', 'Stop');
   await ed.until(() => document.querySelector('.play') === null, 8000, 'the game screen to go');
 
-  // -- a message with a button, and the question about a save that loses content -------------------------------------------
+  // -- a message with a button, and the question about a save over what another tab stored -----------------------------------
   const deleteCoin = async (n: number): Promise<void> => {
     await tap(ed, '.tabs button', 'Scene');
     await ed.wait('.sheet');
@@ -420,11 +420,10 @@ async function walk(browser: Browser, base: string, viewport: typeof PHONE, labe
   await deleteCoin(1);
   await ed.waitText('.toast', 'Deleted');
   await look('a message with Undo');
-  for (let i = 2; i <= 8; i++) {
-    await deleteCoin(i);
-    await sleep(120);
-  }
-  // The save that follows loses the eight coins' content, so the command layer asks before it saves.
+  await ed.until(() => document.querySelector('.save-status')?.textContent?.startsWith('Saved') === true, 15_000, 'the save');
+  // Another tab stores the project under another name; the next change here would write over that, so the command layer asks.
+  await ed.writeFile('project.json', (await ed.readFile('project.json')).replace(/"name": *"[^"]*"/, '"name": "From another tab"'));
+  await deleteCoin(2);
   const end = Date.now() + 25_000;
   let asked = await ed.find('.bar button', 'Save anyway');
   while (!asked && Date.now() < end) {
@@ -433,7 +432,7 @@ async function walk(browser: Browser, base: string, viewport: typeof PHONE, labe
   }
   await sleep(4000); // the messages of the deletions go
   if (asked) {
-    await look('the question before a save that loses content');
+    await look('the question before a save that writes over what another tab stored');
     const answer = await ed.find('.bar button', 'Save anyway');
     if (answer) await answer.tap();
     await ed.until(() => document.querySelector('.save-status')?.textContent?.startsWith('Saved') === true, 15_000, 'the save');
