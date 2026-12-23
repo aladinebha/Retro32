@@ -51,7 +51,7 @@ export interface Condition {
 
 const COMPARES = ['equals', 'notEquals', 'gt', 'gte', 'lt', 'lte', 'approx'] as const;
 const SUBJECTS = ['status', 'var', 'entity', 'count', 'tick', 'hash', 'worldHash', 'failed', 'event'] as const;
-const EVENT_KINDS = ['enter', 'exit', 'marker', 'sprite', 'animation'];
+const EVENT_KINDS = ['enter', 'exit', 'marker', 'sprite', 'animation', 'dialogue', 'dialogueEnd'];
 const COMPONENTS = [
   'Transform2D',
   'Transform3D',
@@ -60,6 +60,7 @@ const COMPONENTS = [
   'Tilemap2D',
   'Parallax2D',
   'Text2D',
+  'DialoguePlayer',
   'Camera2D',
   'Collider2D',
   'CharacterController2D',

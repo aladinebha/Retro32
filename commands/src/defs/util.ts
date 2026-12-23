@@ -18,6 +18,7 @@ export const COMPONENT_NAMES = [
   'Tilemap2D',
   'Parallax2D',
   'Text2D',
+  'DialoguePlayer',
   'Camera2D',
   'Collider2D',
   'CharacterController2D',

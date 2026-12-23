@@ -1881,7 +1881,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 64,
-              "description": "Changes the character's face: a clip of their sheet."
+              "description": "Changes the character's face: a clip of their sheet. A face that the sheet does not have (yet) looks like their usual one."
             },
             "text": {
               "type": "string",
@@ -2002,7 +2002,7 @@
           "type": "object",
           "additionalProperties": false,
           "required": ["type", "name"],
-          "description": "Tells the scripts of the player's entity (onDialogueEvent).",
+          "description": "Tells every script of the scene (onDialogueEvent).",
           "properties": {
             "type": {
               "const": "event"
@@ -2043,7 +2043,8 @@
             "face": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 64
+              "maxLength": 64,
+              "description": "A clip of their sheet, as in say."
             },
             "at": {
               "enum": ["left", "middle", "right"],
@@ -2105,14 +2106,13 @@
           "type": "object",
           "additionalProperties": false,
           "required": ["type", "text"],
-          "description": "A note for the writers. The player does not see it.",
+          "description": "A note for the writers. The player does not see it. An empty one is an empty line in the text of the dialogue.",
           "properties": {
             "type": {
               "const": "note"
             },
             "text": {
               "type": "string",
-              "minLength": 1,
               "maxLength": 2000
             }
           }

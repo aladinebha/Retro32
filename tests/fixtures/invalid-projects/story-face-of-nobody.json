@@ -58,8 +58,8 @@
             "id": "start",
             "steps": [
               {
-                "type": "show",
-                "who": "mia",
+                "type": "say",
+                "text": "Hello!",
                 "face": "angry"
               }
             ]

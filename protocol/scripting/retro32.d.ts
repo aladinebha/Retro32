@@ -105,6 +105,35 @@ declare module 'retro32' {
     visible: boolean;
   }
 
+  /** The talk that an entity with a `DialoguePlayer` plays. */
+  export interface DialogueAccess {
+    /** Whether somebody talks. */
+    readonly playing: boolean;
+    /** Whether the rest of the game gets no input while somebody talks. */
+    freeze: boolean;
+    /** What it waits for: `line` until the words are read, `choice` until something is picked, `wait` in a pause. `starting` in the step in which `play` was called, `idle` when nothing plays. */
+    readonly moment: 'idle' | 'starting' | 'line' | 'choice' | 'wait';
+    /** The id of the dialogue that plays, and of the passage in it; empty when nothing plays. */
+    readonly dialogue: string;
+    readonly passage: string;
+    /** The id of the character who says the words in the box; empty when nobody does. */
+    readonly who: string;
+    /** The words in the box, with the values of the variables in them. */
+    readonly line: string;
+    /** The choices that can be picked now. */
+    readonly choices: readonly string[];
+    /** Which of them is selected, from 0; -1 when there is nothing to choose. */
+    readonly selected: number;
+    /** Starts a dialogue in the next step: the one of the component, or another one of the project, at its first passage or at `passage`. */
+    play(dialogue?: string, passage?: string): void;
+    /** Ends the talk at once. There is no `onDialogueEnd` for it. */
+    stop(): void;
+    /** Does what a press does: finishes the words, goes on, or picks the choice that is selected. */
+    next(): void;
+    /** Picks a choice, counted from 0 in `choices`. Does nothing when there is nothing to choose. */
+    choose(index: number): void;
+  }
+
   export interface MeshAccess {
     tint: number;
     visible: boolean;
@@ -214,6 +243,7 @@ declare module 'retro32' {
     readonly tilemap2D: Tilemap2DAccess | undefined;
     readonly parallax2D: Parallax2DAccess | undefined;
     readonly text2D: Text2DAccess | undefined;
+    readonly dialogue: DialogueAccess | undefined;
     readonly mesh: MeshAccess | undefined;
     readonly controller2D: Controller2DAccess | undefined;
     readonly controller3D: Controller3DAccess | undefined;
@@ -419,6 +449,10 @@ declare module 'retro32' {
     onSpriteFinished?(): void;
     /** This entity's non-looping keyframe clip finished. */
     onAnimationFinished?(): void;
+    /** A story came to an event (`[event open-door]` in its text). Every script gets it, so that a door can wait for its own. `player` is the entity that plays the dialogue. */
+    onDialogueEvent?(name: string, player: Entity): void;
+    /** A dialogue came to its end. Every script gets it. */
+    onDialogueEnd?(dialogue: string, player: Entity): void;
     /** The entity was destroyed or its scene ended. The entity is already gone: do not use the API on it. */
     onDestroy?(): void;
   }

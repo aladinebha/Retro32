@@ -49,7 +49,17 @@ export interface HostOptions {
   limits?: Partial<Limits>;
 }
 
-type Callback = 'onStart' | 'onUpdate' | 'onTriggerEnter' | 'onTriggerExit' | 'onAnimationEvent' | 'onSpriteFinished' | 'onAnimationFinished' | 'onDestroy';
+type Callback =
+  | 'onStart'
+  | 'onUpdate'
+  | 'onTriggerEnter'
+  | 'onTriggerExit'
+  | 'onAnimationEvent'
+  | 'onSpriteFinished'
+  | 'onAnimationFinished'
+  | 'onDialogueEvent'
+  | 'onDialogueEnd'
+  | 'onDestroy';
 
 /** A script class as exported by a compiled script module. */
 export type BehaviorClass = new () => R32.Behavior;
@@ -116,6 +126,7 @@ const ACCESSORS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     speed: 'text2d.speed',
     width: 'text2d.width',
   },
+  dialogue: { playing: 'dialogue.playing', freeze: 'dialogue.freeze' },
   mesh: { tint: 'mesh.tint', visible: 'mesh.visible' },
   controller2D: {
     enabled: 'controller2d.enabled',
@@ -421,6 +432,7 @@ export class ScriptHost {
       }
       if (component === 'tilemap2D') Object.assign(Access.prototype, this.tileMethods());
       if (component === 'text2D') Object.defineProperties(Access.prototype, Object.getOwnPropertyDescriptors(this.textMembers()));
+      if (component === 'dialogue') Object.defineProperties(Access.prototype, Object.getOwnPropertyDescriptors(this.dialogueMembers()));
       Object.freeze(Access.prototype);
       accessorClasses.set(component, Access);
     }
@@ -484,6 +496,9 @@ export class ScriptHost {
       }
       get text2D() {
         return this.#component('text2D');
+      }
+      get dialogue() {
+        return this.#component('dialogue');
       }
       get mesh() {
         return this.#component('mesh');
@@ -595,6 +610,59 @@ export class ScriptHost {
       },
       finish() {
         ask(this, { finish: true });
+      },
+    };
+  }
+
+  /** What a dialogue player has besides its fields. */
+  private dialogueMembers(): Omit<R32.DialogueAccess, 'playing' | 'freeze'> {
+    type State = Omit<R32.DialogueAccess, 'playing' | 'freeze' | 'play' | 'stop' | 'next' | 'choose'>;
+    const ask = (self: unknown, more: Record<string, unknown> = {}): State => {
+      const { id } = self as { readonly id: number };
+      this.count();
+      if (!this.core.scriptAlive(id)) throw new ScriptApiError(`entity ${id} is no longer alive`);
+      return this.rawCall({ op: 'dialogue', id, ...more }) as unknown as State;
+    };
+    return {
+      get moment() {
+        return ask(this).moment;
+      },
+      get dialogue() {
+        return ask(this).dialogue;
+      },
+      get passage() {
+        return ask(this).passage;
+      },
+      get who() {
+        return ask(this).who;
+      },
+      get line() {
+        return ask(this).line;
+      },
+      get choices() {
+        return Object.freeze(ask(this).choices);
+      },
+      get selected() {
+        return ask(this).selected;
+      },
+      play(dialogue, passage) {
+        for (const id of [dialogue, passage]) if (id !== undefined && typeof id !== 'string') throw new ScriptApiError('play needs the id of a dialogue');
+        try {
+          ask(this, { do: 'play', dialogue, passage });
+        } catch (e) {
+          if (!(e instanceof ScriptApiError) || e.code !== -3) throw e;
+          throw new ScriptApiError(`there is no ${passage === undefined ? '' : `passage "${passage}" in a `}dialogue "${dialogue}"`, e.code);
+        }
+      },
+      stop() {
+        ask(this, { do: 'stop' });
+      },
+      next() {
+        ask(this, { do: 'next' });
+      },
+      choose(index) {
+        if (!Number.isInteger(index) || index < 0) throw new ScriptApiError('choose needs the number of a choice, from 0');
+        ask(this, { do: 'choose', choice: index });
       },
     };
   }
@@ -967,6 +1035,13 @@ export class ScriptHost {
       case 'animation': {
         const rec = this.behaviors.get(a);
         if (rec) this.invoke(rec, 'onAnimationFinished');
+        break;
+      }
+      // What happens in a story is for everybody: a door may wait for it.
+      case 'dialogue':
+      case 'dialogueEnd': {
+        const name = kind === 'dialogue' ? 'onDialogueEvent' : 'onDialogueEnd';
+        for (const rec of this.order.slice()) this.invoke(rec, name, b as string, this.entity(a));
         break;
       }
     }

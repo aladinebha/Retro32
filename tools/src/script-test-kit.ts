@@ -21,6 +21,8 @@ export interface MiniOptions {
   seed?: number;
   /** `settings.input`, for games that need other actions or the pointer. */
   input?: Record<string, unknown>;
+  /** The characters and dialogues. */
+  story?: Record<string, unknown>;
 }
 
 const INPUT = {
@@ -50,6 +52,7 @@ export function miniProject(o: MiniOptions = {}): string {
     },
     assets: [...(o.assets ?? []), ...(o.scripts ?? []).map((id) => ({ id, kind: 'script', source: `scripts/${id}.ts` }))],
     prefabs: o.prefabs,
+    story: o.story,
     scenes,
     entryScene: scenes[0]?.id ?? 'main',
   });

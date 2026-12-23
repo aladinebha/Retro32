@@ -352,7 +352,12 @@ impl<'a> Compiler<'a> {
             "note" => {
                 o.allow(&["type", "text"])?;
                 // Kept for the writers; a player does not see it.
-                string(o.req("text")?, &o.at("text"), MAX_TEXT)?;
+                match o.req("text")? {
+                    Value::String(s) if s.is_empty() => {}
+                    v => {
+                        string(v, &o.at("text"), MAX_TEXT)?;
+                    }
+                }
             }
             "end" => {
                 o.allow(&["type"])?;
@@ -438,6 +443,7 @@ impl<'a> Compiler<'a> {
     }
 
     /// The face that a step names, which is a clip of the character's sheet.
+    /// None for one that is not drawn yet: a story can be written first.
     fn face(&self, o: &Obj, who: Option<u16>) -> R<Option<Face>> {
         let Some(v) = o.get("face") else {
             return Ok(None);
@@ -447,16 +453,7 @@ impl<'a> Compiler<'a> {
         let Some(c) = who.and_then(|w| self.characters.get(usize::from(w))) else {
             return fail(&path, "needs a character: give \"who\"");
         };
-        if c.atlas.is_none() {
-            return fail(&path, format!("character \"{}\" has no sheet", c.id));
-        }
-        match Face::find(sheet_clips(self.p, c.atlas), name) {
-            Some(face) => Ok(Some(face)),
-            None => fail(
-                &path,
-                format!("the sheet of \"{}\" has no clip \"{name}\"", c.id),
-            ),
-        }
+        Ok(Face::find(sheet_clips(self.p, c.atlas), name))
     }
 
     fn variable(&mut self, o: &Obj<'a>) -> R<Rc<str>> {

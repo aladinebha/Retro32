@@ -229,16 +229,10 @@ export class StoryChecker {
     else if (!passages.has(second ?? first)) this.#errors.push(`${path} passage "${target}" does not exist`);
   }
 
+  /** A face that the character's sheet does not have is no mistake: a story can be written before its pictures are drawn. */
   #face(who: string | undefined, face: string | undefined, path: string): void {
     const c = who === undefined ? undefined : this.#characters.get(who);
     if (who !== undefined && !c) this.#errors.push(`${path}/who character "${who}" does not exist`);
-    if (face === undefined) return;
-    if (who === undefined) this.#errors.push(`${path}/face needs a character: give "who"`);
-    else if (c && c.atlas === undefined) this.#errors.push(`${path}/face character "${who}" has no sheet`);
-    else if (c) {
-      // A sheet that is not there is reported at the character.
-      const sheet = this.#assets.get(c.atlas ?? '');
-      if (sheet && !Object.hasOwn(sheet.clips ?? {}, face)) this.#errors.push(`${path}/face the sheet of "${who}" has no clip "${face}"`);
-    }
+    if (who === undefined && face !== undefined) this.#errors.push(`${path}/face needs a character: give "who"`);
   }
 }

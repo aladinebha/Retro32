@@ -633,3 +633,101 @@ test('mistakes with texts and the pointer are reported with a message that says 
   const f = failureOf(await game('if (input.pointer.pressed) void 0'));
   assert.match(f?.message ?? '', /this project does not use the mouse and fingers: set "pointer": true in settings\.input, or bind an action to the pointer/);
 });
+
+/** Two dialogues: one that asks for the way, and one with an event in it. */
+const STORY = {
+  characters: [{ id: 'mia', name: 'Mia' }],
+  dialogues: [
+    {
+      id: 'way',
+      passages: [
+        {
+          id: 'start',
+          steps: [
+            { type: 'say', who: 'mia', text: 'Hello, {name}!' },
+            { type: 'choose', choices: [{ text: 'Left' }, { text: 'Fly', when: { var: 'wings', equals: true } }, { text: 'Right', go: 'right' }] },
+            { type: 'end' },
+          ],
+        },
+        { id: 'right', steps: [{ type: 'say', text: 'A bridge.' }] },
+      ],
+    },
+    { id: 'gate', passages: [{ id: 'start', steps: [{ type: 'event', name: 'open' }] }] },
+  ],
+};
+const talker = (id: number, player: Record<string, unknown> = {}): MiniEntity => ({
+  id,
+  name: 'Talk',
+  components: { Transform2D: {}, DialoguePlayer: { dialogue: 'way', autoplay: false, ...player } },
+});
+
+test('a script starts a talk, reads it, answers for the player and hears where it ends', async () => {
+  const guide = `
+    import { Behavior, type Entity, log, time, vars, world } from 'retro32';
+    export default class Guide extends Behavior {
+      onStart() {
+        vars.set('name', 'Zoe');
+        const talk = world.find('Talk')!.dialogue!;
+        log.info(JSON.stringify([talk.playing, talk.moment, talk.freeze, this.entity.dialogue === undefined]));
+        talk.play();
+        talk.freeze = false;
+        log.info(JSON.stringify([talk.playing, talk.moment, talk.freeze]));
+      }
+      onUpdate() {
+        const talk = world.find('Talk')!.dialogue!;
+        log.info(JSON.stringify([talk.moment, talk.dialogue, talk.passage, talk.who, talk.line, talk.choices, talk.selected]));
+        if (time.tick === 0) talk.next();
+        if (talk.choices.length > 0) talk.choose(talk.choices.indexOf('Right'));
+        if (time.tick === 3) talk.stop();
+        if (time.tick === 4) talk.play('gate');
+      }
+      onDialogueEvent(name: string, player: Entity) { log.info('event ' + name + ' of ' + player.name); }
+      onDialogueEnd(dialogue: string, player: Entity) { log.info('end of ' + dialogue + ' of ' + player.name); }
+    }
+  `;
+  // Every script hears the events of a story, not only those of the entity that plays it.
+  const door = `
+    import { Behavior, log } from 'retro32';
+    export default class Door extends Behavior { onDialogueEvent(name: string) { log.info('the door hears ' + name); } }
+  `;
+  const game = await start({ guide, door }, { story: STORY, entities: [scripted(1, 'Guide', 'guide'), scripted(2, 'Door', 'door'), talker(3)] });
+  assert.deepEqual(runLogs(game, 7), [
+    '[false,"idle",true,true]',
+    '[true,"starting",false]',
+    '["line","way","start","mia","Hello, Zoe!",[],-1]',
+    '["choice","way","start","mia","Hello, Zoe!",["Left","Right"],0]',
+    '["line","way","right","","A bridge.",[],-1]',
+    '["line","way","right","","A bridge.",[],-1]',
+    '["idle","","","","",[],-1]',
+    'event open of Talk',
+    'the door hears open',
+    'end of gate of Talk',
+    '["idle","","","","",[],-1]',
+    '["idle","","","","",[],-1]',
+  ]);
+});
+
+test('mistakes with dialogues are reported with a message that says what to do', async () => {
+  const cases: [string, RegExp][] = [
+    [`talk.play('nowhere')`, /there is no dialogue "nowhere"/],
+    [`talk.play('way', 'left')`, /there is no passage "left" in a dialogue "way"/],
+    [`talk.play(4 as unknown as string)`, /play needs the id of a dialogue/],
+    [`talk.choose(-1)`, /choose needs the number of a choice, from 0/],
+    [`talk.choose('Left' as unknown as number)`, /choose needs the number of a choice, from 0/],
+    [`world.find('Talk')!.destroy(); talk.next()`, /alive/],
+    [`(talk as { playing: boolean }).playing = true`, /Cannot set property playing/],
+    [`(talk.choices as string[]).push('x')`, /not extensible/],
+  ];
+  const run = async (code: string, player: Record<string, unknown> = {}) => {
+    const text = `import { Behavior, world } from 'retro32';
+      export default class T extends Behavior { onUpdate() { const talk = world.find('Talk')!.dialogue!; ${code}; void talk; } }`;
+    return failureOf(await start({ t: text }, { story: STORY, entities: [scripted(1, 'T', 't'), talker(2, player)] }));
+  };
+  for (const [code, message] of cases) {
+    const f = await run(code);
+    assert.ok(f, `expected a failure for: ${code}`);
+    assert.match(f.message, message, code);
+  }
+  const f = await run('talk.play()', { dialogue: undefined });
+  assert.match(f?.message ?? '', /the player has no dialogue of its own: name one/);
+});

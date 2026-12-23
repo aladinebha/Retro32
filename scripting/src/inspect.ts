@@ -1,7 +1,7 @@
 /**
  * What a host may ask of a running game without changing it: the entities of
- * the world (filtered, paged), the game variables and status, and the trigger
- * and animation events of the last steps. The question travels from the page
+ * the world (filtered, paged), the game variables and status, and the trigger,
+ * animation and dialogue events of the last steps. The question travels from the page
  * to the Worker as an `inspect` message (`messages.ts` checks it), the Worker
  * answers it between frames, and the core does the reading (`inspect` request
  * in `core/crates/engine/src/inspect.rs`).
@@ -28,6 +28,7 @@ export const COMPONENT_NAMES = [
   'Tilemap2D',
   'Parallax2D',
   'Text2D',
+  'DialoguePlayer',
 ] as const;
 
 export type ComponentName = (typeof COMPONENT_NAMES)[number];
@@ -60,8 +61,8 @@ export interface InspectQuery {
 /** One event the core reported to the script host. `tick` is the step that produced it (the value of `time.tick` during that step). */
 export interface EventRecord {
   tick: number;
-  /** `enter` and `exit`: trigger overlaps (`a` and `b` are the two entities); `marker`: an authored animation event (`b` is its name); `sprite` and `animation`: a clip finished. */
-  kind: 'enter' | 'exit' | 'marker' | 'sprite' | 'animation';
+  /** `enter` and `exit`: trigger overlaps (`a` and `b` are the two entities); `marker`: an authored animation event (`b` is its name); `sprite` and `animation`: a clip finished; `dialogue`: a story came to an event (`b` is its name, `a` the player); `dialogueEnd`: a dialogue ended (`b` is its id). */
+  kind: 'enter' | 'exit' | 'marker' | 'sprite' | 'animation' | 'dialogue' | 'dialogueEnd';
   a: number;
   b?: number | string;
 }

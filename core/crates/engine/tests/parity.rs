@@ -187,12 +187,8 @@ const EXPECTED: &[(&str, &str)] = &[
         "/story/dialogues/0/passages/0/steps/0/who: character \"zoe\" does not exist",
     ),
     (
-        "story-missing-face.json",
-        "/steps/0/face: the sheet of \"mia\" has no clip \"angry\"",
-    ),
-    (
-        "story-face-without-sheet.json",
-        "/steps/0/face: character \"voice\" has no sheet",
+        "story-face-of-nobody.json",
+        "/steps/0/face: needs a character",
     ),
     (
         "story-missing-passage.json",

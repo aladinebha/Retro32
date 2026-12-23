@@ -384,6 +384,19 @@ fn characters_come_change_their_face_and_leave() {
 }
 
 #[test]
+fn a_face_that_is_not_drawn_yet_looks_as_usual() {
+    let mut e = game(
+        r#"{ "type": "show", "who": "mia", "face": "angry" }, { "type": "say", "who": "voice", "face": "sad", "text": "a" }, { "type": "note", "text": "" }"#,
+    );
+    e.step(RawInput::default());
+    assert_eq!(picture(&e, 4), Some(("mia".into(), 0)));
+    assert_eq!(
+        (now(&mut e), picture(&e, 7)),
+        ("line voice: a".into(), None)
+    );
+}
+
+#[test]
 fn a_character_without_a_place_takes_a_free_one() {
     let mut e = game(
         r#"{ "type": "show", "who": "mia", "face": "sad" }, { "type": "show", "who": "ben" }, { "type": "say", "text": "a" }"#,
@@ -736,14 +749,6 @@ fn a_story_that_cannot_be_played_is_refused() {
         (
             r#""type": "say", "who": "zoe", "text": "a""#,
             "/who: character \"zoe\" does not exist",
-        ),
-        (
-            r#""type": "say", "who": "mia", "face": "angry", "text": "a""#,
-            "/face: the sheet of \"mia\" has no clip \"angry\"",
-        ),
-        (
-            r#""type": "say", "who": "voice", "face": "sad", "text": "a""#,
-            "/face: character \"voice\" has no sheet",
         ),
         (
             r#""type": "say", "face": "sad", "text": "a""#,
