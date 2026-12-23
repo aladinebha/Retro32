@@ -140,6 +140,10 @@ test('a story without art gets plain pictures of its people and places, and they
   assert.deepEqual(sheet('mia').clips.slice(4), ['sad', 'sad-talk', 'angry', 'angry-talk']);
   assert.deepEqual((await r.call('dialogue.write', { id: 'sea', text: more, fillIn: ['pictures'] })).drawn, [], 'nothing is missing now');
 
+  // A place that is always the same has no clips.
+  assert.deepEqual((await r.call('dialogue.write', { id: 'home', text: '[background kitchen]\n', fillIn: ['pictures'] })).drawn, ['kitchen']);
+  assert.deepEqual(sheet('kitchen'), { frames: 1, clips: [], cell: [320, 224] });
+
   // Somebody draws a better Mia: she is not painted over.
   const face = r.doc.files.get('assets/mia.png') ?? '';
   const picture = decodePng(bytesOfBase64(face) ?? new Uint8Array(0));

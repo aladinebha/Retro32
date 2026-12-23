@@ -188,6 +188,12 @@ export function checkDialogue(dialogue: string, text: ParsedDialogue, world: Sto
     told.add(once);
     warnings.push({ line: line(at), message });
   };
+  /** The same about a picture that is missing. */
+  const warnPicture = (at: object, message: string): void => {
+    const before = warnings.length;
+    warn(at, message);
+    for (const w of warnings.slice(before)) w.about = 'picture';
+  };
 
   const target = (to: string, at: object): void => {
     const place = placeOf(to, dialogue);
@@ -211,7 +217,7 @@ export function checkDialogue(dialogue: string, text: ParsedDialogue, world: Sto
     const c = cast.get(who);
     const clips = c?.atlas === undefined ? undefined : world.sheets.get(c.atlas);
     if (!c || name === undefined || !clips || clips.includes(name)) return;
-    warn(at, `the sheet "${c.atlas}" has no clip "${name}"${did(name, clips) || `, so ${c.name} looks as usual`}`);
+    warnPicture(at, `the sheet "${c.atlas}" has no clip "${name}"${did(name, clips) || `, so ${c.name} looks as usual`}`);
   };
 
   for (const step of all) {
@@ -229,7 +235,7 @@ export function checkDialogue(dialogue: string, text: ParsedDialogue, world: Sto
       case 'show': {
         face(step.who, step.face, step);
         const c = cast.get(step.who);
-        if (c && c.atlas === undefined) warn(step, `${c.name} has no pictures yet, so nothing is seen: give the character a sheet`);
+        if (c && c.atlas === undefined) warnPicture(step, `${c.name} has no pictures yet, so nothing is seen: give the character a sheet`);
         break;
       }
       case 'choose':
@@ -242,9 +248,13 @@ export function checkDialogue(dialogue: string, text: ParsedDialogue, world: Sto
         if (step.atlas === undefined) break;
         const clips = world.sheets.get(step.atlas);
         if (!clips)
-          errors.push({ line: line(step), message: `there is no picture "${step.atlas}"${did(step.atlas, world.sheets.keys()) || ': bring it in first'}` });
+          errors.push({
+            line: line(step),
+            message: `there is no picture "${step.atlas}"${did(step.atlas, world.sheets.keys()) || ': bring it in first'}`,
+            about: 'picture',
+          });
         else if (step.clip !== undefined && !clips.includes(step.clip))
-          errors.push({ line: line(step), message: `the picture "${step.atlas}" has no clip "${step.clip}"${did(step.clip, clips)}` });
+          errors.push({ line: line(step), message: `the picture "${step.atlas}" has no clip "${step.clip}"${did(step.clip, clips)}`, about: 'picture' });
         break;
       }
       case 'scene':

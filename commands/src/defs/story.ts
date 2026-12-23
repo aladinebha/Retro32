@@ -31,7 +31,17 @@ const TEXT_FORM =
   '`[event open-door]` (scripts get onDialogueEvent), `[wait 0.5]`, `[scene level-2]`, `[end]`. `# ...` is a note. `{coins}` in words shows a game variable; scripts read and set the same ones with `vars`. ' +
   'A backslash in front of a character takes its meaning away, for example `Warning\\: a storm`.';
 
-const PROBLEMS = S.arr(S.obj({ line: S.int(0), message: S.str() }));
+const PROBLEMS = S.arr(
+  S.obj(
+    { line: S.int(0), message: S.str() },
+    {
+      about: {
+        ...S.enums(['picture']),
+        description: 'A picture is missing: `fillIn` of dialogue.write draws a plain one, unless there is a painted sheet that lacks a clip.',
+      },
+    },
+  ),
+);
 
 function findDialogue(project: RObject, dialogue: string): { index: number; found: StoryDialogue } {
   const all = storyOf(project).dialogues ?? [];
@@ -242,7 +252,7 @@ function drawPictures(ctx: Context, read: Pick<ReadDialogue, 'passages' | 'newCh
       columns: grid.columns,
       rows: Math.ceil(grid.frames / grid.columns),
     });
-    tx.set(`/assets/${findAsset(ctx.project, m.id).index}/clips`, clips as unknown as Json);
+    if (Object.keys(clips).length > 0) tx.set(`/assets/${findAsset(ctx.project, m.id).index}/clips`, clips as unknown as Json);
   }
   const sheets = new Set(list(ctx.project.assets).flatMap((a) => (obj(a)?.kind === 'atlas' ? [str(obj(a)?.id)] : [])));
   for (const [i, c] of (storyOf(ctx.project).characters ?? []).entries())

@@ -38,6 +38,8 @@ export interface TextProblem {
   /** Counted from 1. */
   line: number;
   message: string;
+  /** A picture that is missing: a plain one can be drawn (`fillIn` of dialogue.write). */
+  about?: 'picture';
 }
 
 export interface ParsedDialogue {
@@ -211,6 +213,13 @@ function speechOf(body: string, cast: Cast): Speech | undefined {
   const isNew =
     face === undefined ? looksLikeName(name) && /^(?::\s|：)/.test(body.slice(before.length)) : ID.test(face.toLowerCase()) && words(name).length <= 3;
   return isNew ? { name, who, face, raw } : undefined;
+}
+
+/** Who speaks in a line, as the reader understands it: for somebody who shows the text. */
+export function speakerOf(line: string, cast: Cast): { name: string; character: StoryCharacter | undefined; face: string | undefined } | undefined {
+  const body = line.trim();
+  const speech = MARKED.test(body) ? undefined : speechOf(body, cast);
+  return speech && { name: speech.name, character: speech.who, face: speech.face };
 }
 
 // -- conditions ----------------------------------------------------------------------------------------------

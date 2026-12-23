@@ -54,6 +54,8 @@ export {
   type StepResult,
 } from './runtime.ts';
 export { assertSupported, formatIssues, type Issue, type Schema, validate } from './schema.ts';
+export { everyStoryStep, playersOf, storyOf } from './story-check.ts';
+export { Cast, idOf, printDialogue, speakerOf } from './story-text.ts';
 export { newProject, PROJECT_KINDS, type ProjectKind } from './templates.ts';
 export {
   type CellEdit,

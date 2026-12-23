@@ -51,6 +51,11 @@
             },
             "message": {
               "type": "string"
+            },
+            "about": {
+              "type": "string",
+              "enum": ["picture"],
+              "description": "A picture is missing: `fillIn` of dialogue.write draws a plain one, unless there is a painted sheet that lacks a clip."
             }
           },
           "required": ["line", "message"],
