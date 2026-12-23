@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
+  ASSET_FIELDS,
   assertSupported,
   BUILTIN_NOTES,
   COMPONENT_NAMES,
@@ -69,6 +70,15 @@ test('every command has a schema the validator supports, and every example is a 
     if (d.mutates) assert.ok('ifRevision' in (d.params.properties as object), `${d.name} takes ifRevision`);
     if (d.transactional) assert.ok('dryRun' in (d.params.properties as object), `${d.name} takes dryRun`);
   }
+});
+
+test('the component fields that name an asset are the ones the project schema has', () => {
+  const components =
+    (schema.$defs as unknown as Record<string, { properties: Record<string, { properties: Record<string, { $ref?: string }> }> }>).components?.properties ?? {};
+  const inSchema = Object.entries(components).flatMap(([component, c]) =>
+    Object.entries(c.properties ?? {}).flatMap(([field, f]) => (f.$ref === '#/$defs/assetId' ? [`${component}.${field}`] : [])),
+  );
+  assert.deepEqual(ASSET_FIELDS.map((f) => `${f.component}.${f.field}`).sort(), inSchema.sort());
 });
 
 test('the component names the commands know are the ones the project schema has', () => {
@@ -561,6 +571,7 @@ test('a read-only session can look at everything and change nothing; every chang
     ['prefab.delete', { id: 'x' }],
     ['asset.add', { id: 'x', kind: 'mesh', source: 'builtin:cube' }],
     ['asset.update', { id: 'hero', repeat: true }],
+    ['asset.rename', { id: 'hero', to: 'x' }],
     ['asset.remove', { id: 'hero' }],
     ['sprite.slice', { id: 'hero', cell: [32, 32] }],
     ['sprite.setFrameMetadata', { id: 'hero', pivot: null }],

@@ -78,6 +78,51 @@ test('a sheet cannot lose a frame that something shows, and the message says whe
   assert.deepEqual(sheetOf(r).frameData, [{ frame: 1, pivot: [15, 31] }]);
 });
 
+test('frames cut by hand can be deleted, added in between and put in another order: what showed a picture goes on showing it', async (t) => {
+  const r = await heroGame(t);
+  await r.call('animation2D.create', { id: 'hero', name: 'walk', frames: [0, 2, 3] });
+  await r.call('sprite.setFrameMetadata', { id: 'hero', frames: [1, 3], pivot: [15, 31] });
+  await r.call('component.set', { scene: 'main', entity: 2, name: 'SpriteRenderer', value: { frame: 3 } });
+  await r.call('component.set', { scene: 'main', entity: 2, name: 'SpriteAnimator', value: { clip: 'own', clips: { own: { frames: [2], fps: 1 } } } });
+  const [a, , c, d] = [0, 1, 2, 3].map((i) => [i * 32, 0, 32, 32]);
+  // Frame 1 is deleted, a new one comes first, and the last two change places.
+  const res = await r.call('sprite.slice', { id: 'hero', rects: [[0, 0, 8, 8], a, d, c], was: [null, 0, 3, 2] });
+  assert.equal(res.dropped, 1);
+  assert.deepEqual(sheetOf(r).clips?.walk?.frames, [1, 3, 2]);
+  assert.deepEqual(sheetOf(r).frameData, [{ frame: 2, pivot: [15, 31] }]);
+  const { SpriteRenderer, SpriteAnimator } = (await r.call('component.get', { scene: 'main', entity: 2 })).components as Record<string, JsonObject>;
+  assert.equal(SpriteRenderer?.frame, 2);
+  assert.deepEqual(SpriteAnimator?.clips, { own: { frames: [3], fps: 1 } });
+  await r.call('history.undo');
+  assert.deepEqual([sheetOf(r).clips?.walk?.frames, sheetOf(r).grid?.frames], [[0, 2, 3], 4], 'one step back');
+
+  const slice = (rects: unknown, was: unknown) => r.fail('sprite.slice', { id: 'hero', rects, was });
+  assert.match((await slice([a, c], [0, 2])).message, /frame 3 is shown by clip "walk": show another frame there first/);
+  assert.match((await slice([a, c], [0, 0])).message, /names frame 0 twice/);
+  assert.match((await slice([a, c], [0, 4])).message, /names frame 4, and "hero" had 4 frames/);
+  assert.match((await slice([a, c], [0])).message, /has 1 entries for 2 rectangles/);
+  assert.match((await r.fail('sprite.slice', { id: 'hero', cell: [8, 8], was: [0] })).message, /`was` goes with `rects`/);
+});
+
+test('renaming an asset changes everything that names it, and it keeps its place, its clips and its handle', async (t) => {
+  const r = await heroGame(t);
+  await r.call('animation2D.create', { id: 'hero', name: 'walk', frames: [0, 1] });
+  await r.call('asset.add', { id: 'coin', kind: 'atlas', source: 'builtin:coin' });
+  await r.call('prefab.set', { id: 'spark', name: 'Spark', components: { Transform2D: {}, SpriteRenderer: { atlas: 'hero' } } });
+  assert.equal((await r.call('asset.rename', { id: 'hero', to: 'player' })).updated, 2);
+  assert.deepEqual(
+    ((await r.call('asset.list')).assets as JsonObject[]).map((a) => [a.id, a.handle, a.clips ?? null]),
+    [
+      ['player', 1, ['walk']],
+      ['coin', 2, null],
+    ],
+  );
+  assert.equal(JSON.stringify(r.doc.project).includes('"hero"'), false);
+  assert.match((await r.fail('asset.rename', { id: 'player', to: 'coin' })).message, /asset "coin" already exists/);
+  assert.equal((await r.fail('asset.rename', { id: 'hero', to: 'x' })).code, 'NOT_FOUND');
+  assert.equal((await r.call('asset.rename', { id: 'coin', to: 'coin' })).changed, false);
+});
+
 test('pivots and bounds: for the sheet, for single frames, and taken away again', async (t) => {
   const r = await heroGame(t);
   await r.call('sprite.setFrameMetadata', { id: 'hero', pivot: [16, 32], bounds: [8, 4, 16, 28] });

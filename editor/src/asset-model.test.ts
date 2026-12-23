@@ -1,23 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { JsonObject } from '@retro32/commands';
-import {
-  ASSET_FIELDS,
-  assetGroups,
-  assetIdFor,
-  assetNote,
-  assetUses,
-  entityNameFor,
-  frameRect,
-  parseBuiltins,
-  planNewEntity,
-  planRename,
-  planUseOn,
-  sizeNote,
-  whoUses,
-} from './asset-model.ts';
+import { assetGroups, assetIdFor, assetNote, assetUses, entityNameFor, parseBuiltins, planNewEntity, planUseOn, sizeNote, whoUses } from './asset-model.ts';
 import { type AssetView, assetsOf, entityOf, sceneOf } from './project-view.ts';
-import { memoryLibrary, newHost, projectSchema } from './test-kit.ts';
+import { memoryLibrary, newHost } from './test-kit.ts';
 
 async function rig(kind: '2d' | '3d' | 'hybrid') {
   const { host } = await newHost(memoryLibrary(), { kind });
@@ -29,18 +15,6 @@ async function rig(kind: '2d' | '3d' | 'hybrid') {
   };
   return { host, scene, asset };
 }
-
-test('the fields that name an asset are exactly the fields of the project schema that refer to an asset id', () => {
-  const components = (projectSchema as { $defs: { components: { properties: Record<string, { properties?: Record<string, { $ref?: string }> }> } } }).$defs
-    .components;
-  const found: string[] = [];
-  for (const [name, def] of Object.entries(components.properties)) {
-    for (const [field, f] of Object.entries(def.properties ?? {})) if (f.$ref === '#/$defs/assetId') found.push(`${name}.${field}`);
-  }
-  // no reference hides in a nested shape
-  assert.equal(JSON.stringify(components).split('#/$defs/assetId').length - 1, found.length);
-  assert.deepEqual(found.sort(), ASSET_FIELDS.map((f) => `${f.component}.${f.field}`).sort());
-});
 
 test('the engine offers 13 built-in sources, read from the command layer: pictures with sizes and frames, meshes with triangles', async () => {
   const { host } = await rig('2d');
@@ -130,7 +104,19 @@ test('notes: what an asset is made of', () => {
   assert.equal(assetNote({ id: 'c', kind: 'texture', source: 'builtin:crate', repeat: false }), 'does not repeat');
   assert.equal(assetNote({ id: 'g', kind: 'mesh', source: 'builtin:gem' }, { triangles: 8 }), '8 triangles');
   assert.equal(assetNote({ id: 'p', kind: 'script', source: 'scripts/p.ts' }), 'scripts/p.ts');
-  assert.deepEqual(frameRect({ cell: [16, 8], columns: 3, frames: 6, origin: [4, 2] }, 4), { x: 4 + 16, y: 2 + 8, w: 16, h: 8 });
+  assert.equal(
+    assetNote({
+      id: 'h',
+      kind: 'atlas',
+      source: 'builtin:hero',
+      rects: [
+        [0, 0, 8, 8],
+        [8, 0, 4, 4],
+      ],
+      clips: { a: { frames: [0], fps: 1 } },
+    }),
+    '2 frames, 1 clip',
+  );
   assert.equal(entityNameFor({ id: 'player-art', kind: 'atlas', source: 'builtin:hero' }), 'Player art');
   assert.equal(entityNameFor({ id: 'player-script', kind: 'script', source: 'scripts/player.ts' }), 'Player');
   assert.equal(entityNameFor({ id: 'x', kind: 'mesh', source: 'builtin:cube' }), 'X');
@@ -241,54 +227,42 @@ test('"Use on" the selected entity changes the field that names the asset, adds 
   assert.deepEqual(((await run(talker, 'boss-script')) as JsonObject).Script, { script: 'boss-script' });
 });
 
-test('renaming is the new asset, every place that names the old one, and the old one removed: one batch, one undo, prefabs included', async () => {
-  const { host, scene } = await rig('hybrid');
+test('a sheet with clips makes an entity that plays: the first clip or the asked one, and another sheet takes an animator along or away', async () => {
+  const { host, scene } = await rig('2d');
+  const run = async (plan: { steps: { method: string; params: JsonObject }[] } | { problem: string }): Promise<void> => {
+    assert.ok(!('problem' in plan));
+    await host.call('commands.batch', { commands: plan.steps.map((s) => ({ method: s.method, params: s.params })) });
+  };
   await host.call('asset.add', { id: 'hero', kind: 'atlas', source: 'builtin:hero' });
-  await host.call('asset.add', { id: 'cube', kind: 'mesh', source: 'builtin:cube' });
-  await host.call('asset.add', { id: 'crate', kind: 'texture', source: 'builtin:crate', repeat: false });
-  await host.call('entity.create', { scene, name: 'A', components: { Transform2D: {}, SpriteRenderer: { atlas: 'hero', frame: 2 } } });
-  await host.call('entity.create', { scene, name: 'B', components: { Transform2D: {}, SpriteRenderer: { atlas: 'hero' } } });
-  await host.call('entity.create', { scene, name: 'C', components: { Transform3D: {}, MeshRenderer: { mesh: 'cube', texture: 'crate' } } });
-  await host.call('prefab.set', { id: 'p', name: 'P', components: { Transform2D: {}, SpriteRenderer: { atlas: 'hero' }, Tags: ['x'] } });
-
-  assert.match(JSON.stringify(planRename(host.project, 'nope', 'x')), /no asset nope/);
-  assert.match(JSON.stringify(planRename(host.project, 'hero', 'cube')), /already an asset called cube/);
-  assert.match(JSON.stringify(planRename(host.project, 'hero', 'Not An Id')), /lower-case/);
-
-  const plan = planRename(host.project, 'hero', 'player');
+  await host.call('asset.add', { id: 'coin', kind: 'atlas', source: 'builtin:coin' });
+  await host.call('asset.add', { id: 'plain', kind: 'atlas', source: 'builtin:level' });
+  await host.call('animation2D.create', { id: 'hero', name: 'walk', frames: [0, 1] });
+  await host.call('animation2D.create', { id: 'hero', name: 'jump', frames: [2] });
+  await host.call('animation2D.create', { id: 'coin', name: 'spin', frames: [0, 1, 2, 3] });
+  const sheet = (id: string): AssetView => assetsOf(host.project).find((a) => a.id === id) as AssetView;
+  const plan = planNewEntity(host.project, sheet('hero'));
   assert.ok(!('problem' in plan));
-  assert.deepEqual(
-    plan.steps.map((s) => s.method),
-    ['asset.add', 'component.set', 'component.set', 'prefab.set', 'asset.remove'],
-  );
-  const depth = host.doc.undoDepth;
-  await host.call('commands.batch', { commands: plan.steps.map((s) => ({ method: s.method, params: s.params })) });
-  assert.equal(host.doc.undoDepth, depth + 1, 'one change');
-  const entities = (sceneOf(host.project, scene)?.entities ?? []).filter((e) => ['A', 'B', 'C'].includes(e.name));
-  assert.deepEqual(
-    entities.map((e) => (e.components.SpriteRenderer as { atlas?: string; frame?: number } | undefined) ?? null),
-    [{ atlas: 'player', frame: 2 }, { atlas: 'player' }, null],
-  );
-  assert.deepEqual((host.project.prefabs as { components: JsonObject }[])[0]?.components, {
-    Transform2D: {},
-    SpriteRenderer: { atlas: 'player' },
-    Tags: ['x'],
-  });
-  assert.deepEqual(
-    assetsOf(host.project).map((a) => a.id),
-    ['cube', 'crate', 'player'],
-    'it is last now',
-  );
-  assert.deepEqual(assetsOf(host.project).find((a) => a.id === 'player')?.grid, { cell: [32, 32], columns: 4, frames: 4 }, 'the grid goes with it');
-  await host.call('history.undo', {});
-  assert.deepEqual(
-    assetsOf(host.project).map((a) => a.id),
-    ['hero', 'cube', 'crate'],
-  );
-  assert.equal(JSON.stringify((host.project.prefabs as { components: JsonObject }[])[0]?.components).includes('"hero"'), true);
+  assert.deepEqual(plan.components.SpriteAnimator, { clip: 'walk' });
+  const asked = planNewEntity(host.project, sheet('hero'), 'jump');
+  assert.ok(!('problem' in asked));
+  assert.deepEqual(asked.components.SpriteAnimator, { clip: 'jump' });
 
-  // a texture keeps its `repeat`
-  const t = planRename(host.project, 'crate', 'box-skin');
-  assert.ok(!('problem' in t));
-  assert.equal(t.steps[0]?.params.repeat, false);
+  const made = await host.call('entity.create', { scene, name: 'Hero', components: asked.components as JsonObject });
+  const entity = () => {
+    const e = entityOf(sceneOf(host.project, scene), Number(made.id));
+    assert.ok(e);
+    return e;
+  };
+  await run(planUseOn(host.project, scene, entity(), sheet('coin')));
+  assert.deepEqual(
+    [entity().components.SpriteRenderer, entity().components.SpriteAnimator],
+    [{ atlas: 'coin' }, { clip: 'spin' }],
+    'the new sheet has no "jump"',
+  );
+  await run(planUseOn(host.project, scene, entity(), sheet('hero'), 'walk'));
+  assert.deepEqual(entity().components.SpriteAnimator, { clip: 'walk' });
+  await run(planUseOn(host.project, scene, entity(), sheet('plain')));
+  assert.equal(entity().components.SpriteAnimator, undefined, 'a sheet without clips has nothing to play');
+  await run(planUseOn(host.project, scene, entity(), sheet('hero')));
+  assert.equal(entity().components.SpriteAnimator, undefined, 'a still sprite stays still until a clip is asked for');
 });

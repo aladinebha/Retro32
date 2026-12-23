@@ -1,7 +1,7 @@
 export { BUILTIN_NOTES, type BuiltinNote, measureBuiltins } from './builtins.ts';
 export { type ConfirmationOptions, Confirmations, type ConsumeResult, type Pending } from './confirmations.ts';
 export { defineCommand } from './define.ts';
-export { COMPONENT_NAMES, CONVENTIONS, documentCommands, PROTOCOL } from './defs/index.ts';
+export { ASSET_FIELDS, COMPONENT_NAMES, CONVENTIONS, documentCommands, PROTOCOL } from './defs/index.ts';
 export {
   type AuditRecord,
   Dispatcher,

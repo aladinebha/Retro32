@@ -17,6 +17,8 @@ export class EditorUi {
   readonly folded = new Store<ReadonlySet<number>>(new Set());
   /** The asset open in the asset browser. */
   readonly asset = new Store<string | undefined>(undefined);
+  /** The sprite sheet open in the sprite editor, which takes the place of the viewport. */
+  readonly sheet = new Store<string | undefined>(undefined);
   private readonly host: EditorHost;
   private readonly unsubscribe: () => void;
 
@@ -50,6 +52,11 @@ export class EditorUi {
     if (this.asset.get() !== id) this.asset.set(id);
   }
 
+  /** Opens a sprite sheet in the sprite editor; undefined closes it. */
+  openSheet(id: string | undefined): void {
+    if (this.sheet.get() !== id) this.sheet.set(id);
+  }
+
   toggleFolded(id: number): void {
     const next = new Set(this.folded.get());
     if (!next.delete(id)) next.add(id);
@@ -62,6 +69,8 @@ export class EditorUi {
     const project = this.host.project;
     const asset = this.asset.get();
     if (asset !== undefined && !assetsOf(project).some((a) => a.id === asset)) this.asset.set(undefined);
+    const sheet = this.sheet.get();
+    if (sheet !== undefined && !assetsOf(project, 'atlas').some((a) => a.id === sheet)) this.sheet.set(undefined);
     let scene = sceneOf(project, cur.scene);
     if (!scene) {
       const entry = typeof project.entryScene === 'string' ? sceneOf(project, project.entryScene) : undefined;

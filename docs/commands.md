@@ -37,7 +37,7 @@ Protocol `retro32-commands/1`. This file is generated from the command definitio
 
 - **animation2D**: [`animation2D.create`](#animation2dcreate), [`animation2D.delete`](#animation2ddelete), [`animation2D.preview`](#animation2dpreview), [`animation2D.rename`](#animation2drename), [`animation2D.setFrames`](#animation2dsetframes)
 - **api**: [`api.describe`](#apidescribe)
-- **asset**: [`asset.add`](#assetadd), [`asset.builtins`](#assetbuiltins), [`asset.list`](#assetlist), [`asset.remove`](#assetremove), [`asset.update`](#assetupdate)
+- **asset**: [`asset.add`](#assetadd), [`asset.builtins`](#assetbuiltins), [`asset.list`](#assetlist), [`asset.remove`](#assetremove), [`asset.rename`](#assetrename), [`asset.update`](#assetupdate)
 - **commands**: [`commands.batch`](#commandsbatch)
 - **component**: [`component.get`](#componentget), [`component.remove`](#componentremove), [`component.set`](#componentset)
 - **entity**: [`entity.create`](#entitycreate), [`entity.delete`](#entitydelete), [`entity.duplicate`](#entityduplicate), [`entity.get`](#entityget), [`entity.list`](#entitylist), [`entity.update`](#entityupdate)
@@ -401,6 +401,47 @@ Result:
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+### asset.rename
+
+**Rename an asset.** Gives an asset another id and changes every component (of entities and prefabs) that names it. The asset keeps its place in the list and its handle. A script file keeps its path.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | An asset id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `to` | string (pattern) | required | An asset id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `updated` | integer ≥ 0 | required | How many components were changed with it. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, a better name for the player art:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "asset.rename",
+  "params": {
+    "id": "hero",
+    "to": "player"
+  }
+}
+```
 
 ### asset.update
 
@@ -2177,6 +2218,7 @@ Parameters:
 | `spacing` | list of exactly 2 of integer 0–1024 |  | With `cell`: empty pixels between frames [across, down]; default [0, 0]. |
 | `frames` | integer 1–4096 |  | With `cell`: how many frames to make, when the last row is not full. |
 | `rects` | list of list of exactly 4 of integer 0–4095 |  | Frames cut by hand: frame i is the i-th rectangle. |
+| `was` | list of integer 0–4095 or null |  | With `rects`, when frames are deleted, added in between or put in another order: the number each frame had before, or null for a new one. The clips, the frame data and the entities of the sheet are changed to go on showing the same pictures. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
 | `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
 

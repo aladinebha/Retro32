@@ -142,8 +142,9 @@ export const COMPONENT_BLURB: Readonly<Record<string, string>> = {
   Script: 'Gameplay code attached to it.',
 };
 
+/** One command of a change. */
 export interface Step {
-  method: 'component.set';
+  method: string;
   params: JsonObject;
 }
 export interface AddPlan {

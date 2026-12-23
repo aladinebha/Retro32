@@ -5,18 +5,7 @@
  */
 import type { JsonObject } from '@retro32/commands';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import {
-  ASSET_KIND_LABEL,
-  type AssetEntry,
-  assetGroups,
-  assetNote,
-  type BuiltinEntry,
-  builtinName,
-  type Grid,
-  parseBuiltins,
-  sizeNote,
-  whoUses,
-} from './asset-model.ts';
+import { ASSET_KIND_LABEL, type AssetEntry, assetGroups, assetNote, type BuiltinEntry, builtinName, parseBuiltins, sizeNote, whoUses } from './asset-model.ts';
 import { drawAtlas, drawCrop, drawMesh, drawThumb, imageOfSource, meshOfSource, thumbCrop } from './asset-preview.ts';
 import { Prompt, useEscape, useModal } from './dialogs.tsx';
 import type { Edits } from './edit.ts';
@@ -60,12 +49,13 @@ function useBuiltins(host: EditorHost): BuiltinEntry[] | undefined {
 
 // -- pictures ------------------------------------------------------------------------------------------
 
-const gridKey = (g: Grid | undefined): string => (g ? `${g.cell.join('x')}@${(g.origin ?? [0, 0]).join(',')}/${g.columns}/${g.frames}` : '');
+/** Tells one cut of a sheet from another. */
+const cutKey = (a: Pick<AssetView, 'grid' | 'rects'>): string => JSON.stringify(a.grid ?? a.rects ?? '');
 
 /** A small picture of an asset; a script has none, and gets a mark for a file. */
-function Thumb({ asset, side }: { asset: Pick<AssetView, 'kind' | 'source' | 'grid'>; side: number }) {
+function Thumb({ asset, side }: { asset: Pick<AssetView, 'kind' | 'source' | 'grid' | 'rects'>; side: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const key = gridKey(asset.grid);
+  const key = cutKey(asset);
   useEffect(() => {
     const canvas = ref.current;
     if (canvas) canvas.dataset.drawn = drawThumb(canvas, asset, side) ? 'yes' : 'no';
@@ -87,7 +77,7 @@ function Thumb({ asset, side }: { asset: Pick<AssetView, 'kind' | 'source' | 'gr
 /** The large picture of the open asset: a sprite sheet with its frames outlined and numbered, a texture, a mesh. */
 function Picture({ asset }: { asset: AssetView }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const key = gridKey(asset.grid);
+  const key = cutKey(asset);
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas) return;
@@ -100,7 +90,7 @@ function Picture({ asset }: { asset: AssetView }) {
       if (image)
         drawn =
           asset.kind === 'atlas'
-            ? drawAtlas(canvas, image, asset.grid, { w: 300, h: 168 })
+            ? drawAtlas(canvas, image, asset, { w: 300, h: 168 })
             : drawCrop(canvas, image, thumbCrop('texture', undefined, image), { w: 300, h: 168 });
     }
     canvas.dataset.drawn = drawn ? 'yes' : 'no';
@@ -241,6 +231,13 @@ function AssetDetail(p: {
           </select>
         </div>
       )}
+      {asset.kind === 'atlas' ? (
+        <div class="actions">
+          <button type="button" class="primary" onClick={() => ui.openSheet(asset.id)}>
+            Edit frames and clips
+          </button>
+        </div>
+      ) : null}
       {asset.kind === 'atlas' ? <GridFields asset={asset} edits={edits} /> : null}
       {asset.kind === 'texture' ? (
         <div class="field-row">
@@ -325,7 +322,7 @@ function GridFields({ asset, edits }: { asset: AssetView; edits: Edits }) {
   const g = asset.grid;
   // A field the person emptied is shown again as the project has it.
   const [again, setAgain] = useState(0);
-  if (!g) return <p class="muted">This sprite sheet has no grid.</p>;
+  if (!g) return <p class="muted">The frames of this sheet are cut by hand.</p>;
   const [ox, oy] = g.origin ?? [0, 0];
   const fields: { key: string; label: string; value: number; min: number; max: number }[] = [
     { key: 'w', label: 'Frame width', value: g.cell[0], min: 1, max: 1024 },
@@ -391,7 +388,7 @@ function AddAssetDialog({ host, edits, onClose }: { host: EditorHost; edits: Edi
     const add = (kind: 'atlas' | 'texture' | 'mesh') => () => void edits.addAsset(b.source, kind);
     return (
       <li class="builtin" key={b.source} data-source={b.source}>
-        <Thumb asset={{ kind: b.type === 'mesh' ? 'mesh' : 'texture', source: b.source, grid: undefined }} side={56} />
+        <Thumb asset={{ kind: b.type === 'mesh' ? 'mesh' : 'texture', source: b.source }} side={56} />
         <div class="text">
           <span class="name">{name}</span>
           <span class="note">{sizeNote(b)}</span>

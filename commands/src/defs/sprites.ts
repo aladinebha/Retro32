@@ -8,7 +8,7 @@ import { S } from '../dsl.ts';
 import { CommandError } from '../errors.ts';
 import type { Json, JsonObject, RObject } from '../json.ts';
 import type { Context } from '../types.ts';
-import { ASSET_ID, findAsset, ID_PATTERN, list, needTx, obj, pictureSize, str } from './util.ts';
+import { ASSET_ID, everyComponents, findAsset, ID_PATTERN, needTx, obj, pictureSize, str } from './util.ts';
 
 const PIXELS = S.int(0, 4095);
 const RECT = S.tuple(4, PIXELS, '[x, y, width, height] in the pixels of the picture.');
@@ -53,29 +53,25 @@ function findClip(sheet: Sheet, id: string, name: string): SheetClip {
   return clip;
 }
 
-/** The entities and prefabs that show a sheet, with what their animator says. */
-function* showing(project: RObject, id: string): Generator<{ who: string; scene?: string; entity?: number; pointer: string; animator: RObject | undefined }> {
-  for (const [si, s] of list(project.scenes).entries()) {
-    const scene = obj(s);
-    for (const [ei, e] of list(scene?.entities).entries()) {
-      const entity = obj(e);
-      const c = obj(entity?.components);
-      if (obj(c?.SpriteRenderer)?.atlas !== id) continue;
-      yield {
-        who: `entity ${String(entity?.id)} "${str(entity?.name) ?? ''}" of scene "${str(scene?.id) ?? ''}"`,
-        scene: str(scene?.id) ?? '',
-        entity: Number(entity?.id),
-        pointer: `/scenes/${si}/entities/${ei}/components/SpriteAnimator`,
-        animator: obj(c?.SpriteAnimator),
-      };
-    }
+interface Shows {
+  who: string;
+  scene?: string;
+  entity?: number;
+  /** Where the owner's components are. */
+  pointer: string;
+  sprite: RObject;
+  animator: RObject | undefined;
+}
+
+/** The entities and prefabs that show a sheet, with what their sprite and their animator say. */
+function showing(project: RObject, id: string): Shows[] {
+  const out: Shows[] = [];
+  for (const { components, pointer, who, scene, entity } of everyComponents(project)) {
+    const sprite = obj(components.SpriteRenderer);
+    if (sprite?.atlas !== id) continue;
+    out.push({ who, ...(scene !== undefined && entity !== undefined ? { scene, entity } : {}), pointer, sprite, animator: obj(components.SpriteAnimator) });
   }
-  for (const [pi, p] of list(project.prefabs).entries()) {
-    const prefab = obj(p);
-    const c = obj(prefab?.components);
-    if (obj(c?.SpriteRenderer)?.atlas !== id) continue;
-    yield { who: `prefab "${str(prefab?.id) ?? ''}"`, pointer: `/prefabs/${pi}/components/SpriteAnimator`, animator: obj(c?.SpriteAnimator) };
-  }
+  return out;
 }
 
 /** The animators that start with (or whose own clips go on with) a clip of the sheet: an own clip of the same name hides the sheet's. */
@@ -84,8 +80,9 @@ function animatorUses(project: RObject, id: string, name: string): { who: string
   for (const u of showing(project, id)) {
     const own = obj(u.animator?.clips);
     if (!u.animator || (own && Object.hasOwn(own, name))) continue;
-    if (u.animator.clip === name) out.push({ who: u.who, pointer: u.pointer, member: 'clip' });
-    for (const [k, c] of Object.entries(own ?? {})) if (obj(c)?.next === name) out.push({ who: u.who, pointer: u.pointer, member: `clips/${k}/next` });
+    const pointer = `${u.pointer}/SpriteAnimator`;
+    if (u.animator.clip === name) out.push({ who: u.who, pointer, member: 'clip' });
+    for (const [k, c] of Object.entries(own ?? {})) if (obj(c)?.next === name) out.push({ who: u.who, pointer, member: `clips/${k}/next` });
   }
   return out;
 }
@@ -174,11 +171,13 @@ export const spriteGet = defineCommand<{ id: string; from?: number; limit?: numb
       ...(sheet.bounds ? { bounds: [...sheet.bounds] } : {}),
       frames,
       clips: Object.entries(sheet.clips ?? {}).map(([name, c]) => clipView(name, c)),
-      usedBy: [...showing(ctx.project, p.id)].slice(0, 100).map((u) => ({
-        who: u.who,
-        ...(u.scene !== undefined ? { scene: u.scene, entity: u.entity ?? 0 } : {}),
-        ...(typeof u.animator?.clip === 'string' ? { clip: u.animator.clip } : {}),
-      })),
+      usedBy: showing(ctx.project, p.id)
+        .slice(0, 100)
+        .map((u) => ({
+          who: u.who,
+          ...(u.scene !== undefined ? { scene: u.scene, entity: u.entity ?? 0 } : {}),
+          ...(typeof u.animator?.clip === 'string' ? { clip: u.animator.clip } : {}),
+        })),
     };
   },
 });
@@ -190,6 +189,49 @@ interface SliceParams {
   spacing?: [number, number];
   frames?: number;
   rects?: [number, number, number, number][];
+  was?: (number | null)[];
+}
+
+/**
+ * Follows frames that got other numbers (one was deleted, or moved in the order): the frame data goes with its frame, and the clips and the entities of the
+ * sheet go on showing the same pictures. A frame that is gone while something shows it stops the change.
+ */
+function renumber(ctx: Context, id: string, index: number, sheet: Sheet, was: readonly (number | null)[], before: number, count: number): void {
+  const tx = needTx(ctx);
+  const now = new Map<number, number>();
+  for (const [i, old] of was.entries()) {
+    if (old === null) continue;
+    if (old >= before) throw new CommandError('INVALID_PARAMS', `\`was\` names frame ${old}, and "${id}" had ${before} frames (0 to ${before - 1})`);
+    if (now.has(old)) throw new CommandError('INVALID_PARAMS', `\`was\` names frame ${old} twice`);
+    now.set(old, i);
+  }
+  if (was.length !== count) throw new CommandError('INVALID_PARAMS', `\`was\` has ${was.length} entries for ${count} rectangles: give one for each`);
+  const moved = (frame: number, who: string): number => {
+    const to = now.get(frame);
+    if (to === undefined) throw new CommandError('INVALID_STATE', `frame ${frame} is shown by ${who}: show another frame there first`);
+    return to;
+  };
+  const data = (sheet.frameData ?? [])
+    .flatMap((f) => (now.has(f.frame) ? [{ ...f, frame: now.get(f.frame) as number }] : []))
+    .sort((a, b) => a.frame - b.frame);
+  if (sheet.frameData) setOrRemove(ctx, `/assets/${index}/frameData`, data.length > 0 ? (data as unknown as Json) : undefined);
+  for (const [name, c] of Object.entries(sheet.clips ?? {})) {
+    tx.set(
+      `/assets/${index}/clips/${name}/frames`,
+      c.frames.map((f) => moved(f, `clip "${name}"`)),
+    );
+  }
+  for (const u of showing(ctx.project, id)) {
+    if (typeof u.sprite.frame === 'number') tx.set(`${u.pointer}/SpriteRenderer/frame`, moved(u.sprite.frame, u.who));
+    else if (now.get(0) !== 0 && now.has(0)) tx.set(`${u.pointer}/SpriteRenderer/frame`, now.get(0) as number);
+    for (const [name, c] of Object.entries(obj(u.animator?.clips) ?? {})) {
+      const frames = (c as unknown as SheetClip).frames;
+      tx.set(
+        `${u.pointer}/SpriteAnimator/clips/${name}/frames`,
+        frames.map((f) => moved(f, `clip "${name}" of ${u.who}`)),
+      );
+    }
+  }
 }
 
 export const spriteSlice = defineCommand<SliceParams>({
@@ -209,6 +251,12 @@ export const spriteSlice = defineCommand<SliceParams>({
       spacing: S.tuple(2, S.int(0, 1024), 'With `cell`: empty pixels between frames [across, down]; default [0, 0].'),
       frames: S.int(1, 4096, 'With `cell`: how many frames to make, when the last row is not full.'),
       rects: S.arr(RECT, { min: 1, max: 4096, description: 'Frames cut by hand: frame i is the i-th rectangle.' }),
+      was: S.arr(S.oneOf(S.int(0, 4095), { type: 'null' }), {
+        min: 1,
+        max: 4096,
+        description:
+          'With `rects`, when frames are deleted, added in between or put in another order: the number each frame had before, or null for a new one. The clips, the frame data and the entities of the sheet are changed to go on showing the same pictures.',
+      }),
     },
   ),
   result: S.obj(
@@ -238,6 +286,7 @@ export const spriteSlice = defineCommand<SliceParams>({
     const source = str(asset.source) ?? '';
     if ((p.cell === undefined) === (p.rects === undefined))
       throw new CommandError('INVALID_PARAMS', 'give either `cell` (equal frames) or `rects` (frames cut by hand)');
+    if (p.was && !p.rects) throw new CommandError('INVALID_PARAMS', '`was` goes with `rects`');
     if (p.rects && (p.origin || p.spacing || p.frames !== undefined))
       throw new CommandError('INVALID_PARAMS', '`origin`, `spacing` and `frames` go with `cell`, not with `rects`');
     const picture = pictureSize(ctx, source);
@@ -258,6 +307,8 @@ export const spriteSlice = defineCommand<SliceParams>({
     const next: Sheet = { ...(cut.grid ? { grid: cut.grid } : {}), ...(cut.rects ? { rects: cut.rects } : {}) };
     const problem = picture ? cutProblem(next, picture) : undefined;
     if (problem && picture) throw new CommandError('INVALID_PARAMS', `${problem}, and the picture of "${p.id}" is ${picture.width}x${picture.height}`);
+    // `sheet` is the project as it stands in the transaction: count before it changes.
+    const before = frameCount(sheet);
     const at = `/assets/${index}`;
     if (next.grid) {
       if (sheet.rects) tx.remove(`${at}/rects`);
@@ -267,9 +318,11 @@ export const spriteSlice = defineCommand<SliceParams>({
       tx.set(`${at}/rects`, next.rects as unknown as Json);
     }
     const count = frameCount(next);
-    const kept = (sheet.frameData ?? []).filter((f) => f.frame < count);
-    const dropped = (sheet.frameData?.length ?? 0) - kept.length;
-    if (dropped > 0) setOrRemove(ctx, `${at}/frameData`, kept.length > 0 ? (kept as unknown as Json) : undefined);
+    const had = sheet.frameData ?? [];
+    const kept = had.filter((f) => (p.was ? p.was.includes(f.frame) : f.frame < count));
+    const dropped = had.length - kept.length;
+    if (p.was) renumber(ctx, p.id, index, sheet, p.was, before, count);
+    else if (dropped > 0) setOrRemove(ctx, `${at}/frameData`, kept.length > 0 ? (kept as unknown as Json) : undefined);
     ctx.describe(`cut "${p.id}" into ${count} frame${count === 1 ? '' : 's'}`);
     return {
       frameCount: count,

@@ -35,6 +35,21 @@ picture), `sprite.setFrameMetadata`, `animation2D.create`, `animation2D.setFrame
 the pivots of frames that are gone go with them, and the result says how many. Renaming a clip changes the animators and clips that name it, and
 lists the scripts that have the name in quotes, because only their author can tell what they mean.
 
+`sprite.slice` with rectangles takes `was`: for each rectangle, the number the frame had before (null for a new one). Clips, frame data and the
+entities that show a frame are then renumbered, so that deleting frame 0 or moving a frame does not change what the clips look like. A frame that is
+still shown cannot be left out. Without `was` the frames are taken to have kept their numbers.
+
+`asset.rename` came with this (ADR 0017 had made a rename a batch of an add, the changes and a remove). The batch would have dropped the pivots and
+clips a sheet has now; the command keeps the asset, its place in the list and its handle, and changes the id in every component that names it. Which
+fields name assets is one list (`ASSET_FIELDS`), and a test compares the list with the project schema.
+
+## In the editor
+
+The sprite editor covers the viewport and is loaded when it is first opened. What a tap or a drag means is worked out in `editor/src/sheet-model.ts`,
+which knows nothing of the page and is unit tested; `sheet-canvas.ts` draws and turns fingers, mouse and keys into those calls; `sheet-editor.tsx` has
+the fields. The preview uses the arithmetic of `runtime/src/sheet.ts`, which is compared with the core. Hand-cut and equal frames are the same thing
+to the person: the first box drawn turns a grid into rectangles, and *Cut into N frames* goes back.
+
 ## Limits
 
 4,096 frames for each sheet, a frame side of at most 1,024 pixels inside 4,096 x 4,096, 64 clips for each sheet and for each entity, 256 frames
@@ -50,4 +65,6 @@ in a clip. Sheet clips are shared between the entities that use them: 10,000 ani
 ## Checks
 
 Both loaders refuse the same 12 broken projects for the same reasons and accept the same good one (`tests/fixtures`). 7 core tests
-(`core/crates/engine/tests/sheets.rs`), 9 tests of the commands and the arithmetic (`tools/src/sprites.test.ts`).
+(`core/crates/engine/tests/sheets.rs`), 11 tests of the commands and the arithmetic (`tools/src/sprites.test.ts`), unit tests of the editor's part
+(`sheet-model.test.ts`, `edit-sheets.test.ts`), and a scripted person who makes a character in Chrome with a mouse and with touch events
+(`pnpm editor:check --only sprites`).

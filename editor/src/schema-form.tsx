@@ -12,7 +12,7 @@ import type { Json, RObject } from '@retro32/commands';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { eulerToQuat, fmt, parseNumber, type Quat, quatToEuler, toDegrees, toRadians } from './math.ts';
-import { type AssetKind, assetsOf, type EntityView, type SceneView } from './project-view.ts';
+import { type AssetKind, assetsOf, clipNames, type EntityView, type SceneView } from './project-view.ts';
 import { toast } from './toasts.ts';
 
 export interface JSchema {
@@ -51,6 +51,7 @@ type Hint =
   | { kind: 'euler' }
   | { kind: 'asset'; asset: AssetKind }
   | { kind: 'entity'; needs: 'Transform2D' | 'Transform3D' }
+  | { kind: 'clip'; of: 'SpriteAnimator' | 'AnimationPlayer' }
   | { kind: 'labels'; labels: string[] };
 
 /** Fields that mean more than their schema says. Keys are `Component.field`. */
@@ -61,6 +62,8 @@ const HINTS: Record<string, Hint> = {
   'MeshRenderer.mesh': { kind: 'asset', asset: 'mesh' },
   'MeshRenderer.texture': { kind: 'asset', asset: 'texture' },
   'Script.script': { kind: 'asset', asset: 'script' },
+  'SpriteAnimator.clip': { kind: 'clip', of: 'SpriteAnimator' },
+  'AnimationPlayer.clip': { kind: 'clip', of: 'AnimationPlayer' },
   'Camera2D.follow': { kind: 'entity', needs: 'Transform2D' },
   'Camera3D.follow': { kind: 'entity', needs: 'Transform3D' },
   'Camera2D.bounds': { kind: 'labels', labels: ['min x', 'min y', 'max x', 'max y'] },
@@ -248,6 +251,12 @@ function Editor(p: EditorProps): ComponentChildren {
     return <AssetSelect id={id} value={typeof value === 'string' ? value : undefined} kind={hint.asset} optional={!p.required} ctx={ctx} onCommit={set} />;
   if (hint?.kind === 'entity')
     return <EntitySelect id={id} value={typeof value === 'number' ? value : undefined} needs={hint.needs} ctx={ctx} onCommit={set} />;
+
+  if (hint?.kind === 'clip') {
+    const names = clipNames(ctx.project, ctx.entity, hint.of);
+    // With nothing to pick from, the name can still be typed.
+    if (names.length > 0) return <ClipSelect id={id} value={typeof value === 'string' ? value : undefined} names={names} onCommit={set} />;
+  }
 
   if (schema.enum) return <ChoiceSelect id={id} value={value} options={schema.enum} fallback={dflt} required={p.required} onCommit={set} />;
   const t = typeOf(schema);
@@ -512,6 +521,20 @@ function AssetSelect(p: { id: string; value: string | undefined; kind: AssetKind
       {assets.map((a) => (
         <option key={a.id} value={a.id}>
           {a.id}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function ClipSelect(p: { id: string; value: string | undefined; names: readonly string[]; onCommit(next: Json): void }) {
+  const missing = p.value === undefined || !p.names.includes(p.value);
+  return (
+    <select id={p.id} value={p.value ?? ''} onChange={(e) => p.onCommit(e.currentTarget.value)}>
+      {missing ? <option value={p.value ?? ''}>{p.value === undefined ? '(none)' : `${p.value} (missing)`}</option> : null}
+      {p.names.map((name) => (
+        <option key={name} value={name}>
+          {name}
         </option>
       ))}
     </select>

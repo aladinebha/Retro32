@@ -8,8 +8,7 @@
  * without a browser; the drawing functions need a canvas.
  */
 import { type ImageData8, MESH_VERTEX_STRIDE, type MeshData } from '@retro32/renderer/resources';
-import { BUILTIN_SOURCES } from '@retro32/runtime';
-import { frameRect, type Grid } from './asset-model.ts';
+import { BUILTIN_SOURCES, frameCount, frameRect, type Rect4, type Sheet } from '@retro32/runtime';
 import type { AssetView } from './project-view.ts';
 
 const images = new Map<string, ImageData8 | null>();
@@ -42,10 +41,12 @@ export interface Crop {
   h: number;
 }
 
-/** The part of its picture an asset's thumbnail shows: the first frame of a sprite sheet (when the grid fits the picture), otherwise all of it. */
-export function thumbCrop(kind: AssetView['kind'], grid: Grid | undefined, image: { width: number; height: number }): Crop {
-  if (kind === 'atlas' && grid) {
-    const r = frameRect(grid, 0);
+export const cropOf = ([x, y, w, h]: Rect4): Crop => ({ x, y, w, h });
+
+/** The part of its picture an asset's thumbnail shows: the first frame of a sprite sheet (when it lies inside the picture), otherwise all of it. */
+export function thumbCrop(kind: AssetView['kind'], sheet: Sheet | undefined, image: { width: number; height: number }): Crop {
+  if (kind === 'atlas' && sheet && frameCount(sheet) > 0) {
+    const r = cropOf(frameRect(sheet, 0));
     if (r.w > 0 && r.h > 0 && r.x + r.w <= image.width && r.y + r.h <= image.height) return r;
   }
   return { x: 0, y: 0, w: image.width, h: image.height };
@@ -157,7 +158,7 @@ export function projectMesh(mesh: MeshData, size: number): PreviewTriangle[] {
 const sources = new WeakMap<ImageData8, HTMLCanvasElement>();
 
 /** The picture on a canvas of its own, to copy from. */
-function surfaceOf(image: ImageData8): HTMLCanvasElement {
+export function surfaceOf(image: ImageData8): HTMLCanvasElement {
   const known = sources.get(image);
   if (known) return known;
   const canvas = document.createElement('canvas');
@@ -198,24 +199,24 @@ export function drawCrop(canvas: HTMLCanvasElement, image: ImageData8, crop: Cro
 const GRID_LINE = 'rgba(79, 209, 197, 0.95)';
 
 /** Draws a whole sprite sheet with its frames outlined and, when they are big enough, numbered. */
-export function drawAtlas(canvas: HTMLCanvasElement, image: ImageData8, grid: Grid | undefined, box: Box): boolean {
+export function drawAtlas(canvas: HTMLCanvasElement, image: ImageData8, sheet: Sheet, box: Box): boolean {
   const dpr = ratioOf();
   const scale = fitScale(image.width, image.height, box.w * dpr, box.h * dpr);
   const ctx = size(canvas, image.width * scale, image.height * scale, dpr);
   if (!ctx) return false;
   ctx.imageSmoothingEnabled = scale < 1;
   ctx.drawImage(surfaceOf(image), 0, 0, canvas.width, canvas.height);
-  if (!grid || grid.frames > 1024) return true;
+  const frames = frameCount(sheet);
+  if (frames > 1024) return true;
   const ratio = canvas.width / image.width;
   ctx.strokeStyle = GRID_LINE;
   ctx.lineWidth = Math.max(1, Math.round(dpr));
-  const labels = grid.cell[0] * ratio >= 26 && grid.cell[1] * ratio >= 22;
   ctx.font = `${Math.round(11 * dpr)}px system-ui, sans-serif`;
   ctx.textBaseline = 'top';
-  for (let i = 0; i < grid.frames; i++) {
-    const r = frameRect(grid, i);
+  for (let i = 0; i < frames; i++) {
+    const r = cropOf(frameRect(sheet, i));
     ctx.strokeRect(r.x * ratio + 0.5, r.y * ratio + 0.5, Math.max(1, r.w * ratio - 1), Math.max(1, r.h * ratio - 1));
-    if (labels) {
+    if (r.w * ratio >= 26 && r.h * ratio >= 22) {
       const text = String(i);
       ctx.fillStyle = 'rgba(8, 10, 20, 0.78)';
       ctx.fillRect(r.x * ratio + 1, r.y * ratio + 1, ctx.measureText(text).width + 6 * dpr, 14 * dpr);
@@ -252,12 +253,12 @@ export function drawMesh(canvas: HTMLCanvasElement, mesh: MeshData, side: number
 }
 
 /** A small picture of an asset (a thumbnail): the first frame of a sprite sheet, a texture, a mesh. False for assets with nothing to show (scripts). */
-export function drawThumb(canvas: HTMLCanvasElement, asset: Pick<AssetView, 'kind' | 'source' | 'grid'>, side: number): boolean {
+export function drawThumb(canvas: HTMLCanvasElement, asset: Pick<AssetView, 'kind' | 'source' | 'grid' | 'rects'>, side: number): boolean {
   if (asset.kind === 'mesh') {
     const mesh = meshOfSource(asset.source);
     return mesh ? drawMesh(canvas, mesh, side) : false;
   }
   const image = imageOfSource(asset.source);
   if (!image) return false;
-  return drawCrop(canvas, image, thumbCrop(asset.kind, asset.grid, image), { w: side, h: side });
+  return drawCrop(canvas, image, thumbCrop(asset.kind, asset, image), { w: side, h: side });
 }

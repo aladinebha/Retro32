@@ -1,0 +1,456 @@
+/**
+ * Checks of the sprite editor in a real browser (the `sprites` group of `editor-check.ts`): headless Chrome, the real build, the real engine. A
+ * scripted person makes an animated character from a sprite sheet: cuts it, sets the pivot and the solid part, makes clips and watches them, puts the
+ * character in the scene and plays the game, where a script hears the clip's events. A phone-sized run does the main steps with touch.
+ */
+import { heroAtlas } from '@retro32/runtime';
+import type { Browser } from 'puppeteer-core';
+import { type Ed, entityNamed, openEditor, PHONE, type Report, type SavedProject, shotPath, sleep } from './editor-kit.ts';
+
+interface Clip {
+  frames: number[];
+  fps: number;
+  loop?: boolean | 'pingpong';
+  next?: string;
+  events?: { frame: number; name: string }[];
+}
+interface StoredSheet {
+  id: string;
+  grid?: { cell: number[]; columns: number; frames: number };
+  rects?: number[][];
+  pivot?: number[];
+  bounds?: number[];
+  frameData?: { frame: number; pivot?: number[]; bounds?: number[] }[];
+  clips?: Record<string, Clip>;
+}
+type Stored = SavedProject & { assets?: StoredSheet[] };
+
+const A = 'sprite editor';
+const PICTURE = '.sheet-area canvas';
+const PREVIEW = '.clip-preview canvas';
+const sheetOf = (p: Stored | undefined, id = 'hero'): StoredSheet | undefined => p?.assets?.find((a) => a.id === id);
+
+async function openNew(browser: Browser, base: string, viewport?: typeof PHONE) {
+  const context = await browser.createBrowserContext();
+  const ed = await openEditor(context, base, viewport ? { viewport } : {});
+  ed.page.on('dialog', (d) => void d.accept().catch(() => undefined));
+  await ed.wait('.library');
+  await ed.press('button', 'New project');
+  await ed.wait('.dialog');
+  await ed.press('.dialog button.choice', 'Empty 2D game');
+  await ed.wait('.editor .workspace');
+  return { context, ed };
+}
+
+/** Waits until the stored sheet satisfies `ok`. */
+const until = async (ed: Ed, ok: (s: StoredSheet) => boolean, timeout = 6000): Promise<StoredSheet | undefined> =>
+  sheetOf((await ed.savedUntil((p) => ok(sheetOf(p as Stored) ?? { id: '' }), timeout)) as Stored | undefined);
+
+/** Where a pixel of the picture is on the page. */
+const at = (ed: Ed, x: number, y: number): Promise<[number, number]> =>
+  ed.page.$eval(PICTURE, (c, px, py) => (c as HTMLCanvasElement & { sheetPoint(x: number, y: number): [number, number] }).sheetPoint(px, py), x, y);
+
+async function tapPixel(ed: Ed, x: number, y: number): Promise<void> {
+  await ed.frames(3);
+  const [px, py] = await at(ed, x, y);
+  await ed.page.mouse.click(px, py);
+  await ed.frames(2);
+}
+
+async function drag(ed: Ed, from: [number, number], to: [number, number]): Promise<void> {
+  await ed.frames(3);
+  const [ax, ay] = await at(ed, ...from);
+  const [bx, by] = await at(ed, ...to);
+  await ed.page.mouse.move(ax, ay);
+  await ed.page.mouse.down();
+  await ed.page.mouse.move((ax + bx) / 2, (ay + by) / 2, { steps: 3 });
+  await ed.page.mouse.move(bx, by, { steps: 3 });
+  await ed.page.mouse.up();
+  await ed.frames(2);
+}
+
+/** Watches the preview for some time: every different thing it showed, in order. */
+const watch = (ed: Ed, ms: number): Promise<string[]> =>
+  ed.page.evaluate(
+    (sel, time) =>
+      new Promise<string[]>((resolve) => {
+        const out: string[] = [];
+        const end = performance.now() + time;
+        const step = (): void => {
+          const c = document.querySelector<HTMLElement>(sel);
+          const now = `${c?.dataset.clip}:${c?.dataset.frame}`;
+          if (out.at(-1) !== now) out.push(now);
+          if (performance.now() > end) resolve(out);
+          else requestAnimationFrame(step);
+        };
+        step();
+      }),
+    PREVIEW,
+    ms,
+  );
+
+/** The smallest box around the pixels that can be seen in any of the hero's four frames, worked out here and not by the editor. */
+function heroBox(): number[] {
+  const { width, data } = heroAtlas();
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (let i = 3; i < data.length; i += 4) {
+    if (data[i] === 0) continue;
+    xs.push(((i - 3) / 4) % 32);
+    ys.push(Math.floor((i - 3) / 4 / width));
+  }
+  const [x0, y0] = [Math.min(...xs), Math.min(...ys)];
+  return [x0, y0, Math.max(...xs) - x0 + 1, Math.max(...ys) - y0 + 1];
+}
+
+async function addHero(ed: Ed): Promise<void> {
+  await ed.press('.seg button', 'Assets');
+  await ed.press('.toolbar button.primary', 'Add asset');
+  await ed.click(
+    'li.builtin[data-source="builtin:hero"] button[aria-label="Add Hero as a sprite sheet"], li.builtin[data-source="builtin:hero"] .actions button',
+  );
+  await ed.press('.dialog button.primary', 'Done');
+  await ed.wait('.asset-list > li[data-asset="hero"]');
+}
+
+async function openSheet(ed: Ed): Promise<void> {
+  if (!(await ed.page.$('.asset-detail'))) await ed.click('.asset-list > li[data-asset="hero"] .asset-open');
+  await ed.press('.asset-detail button', 'Edit frames and clips');
+  await ed.wait('.sheet-editor');
+  await ed.page.waitForSelector(`${PICTURE}[data-drawn="yes"]`, { timeout: 10_000 });
+}
+
+async function newClip(ed: Ed, name: string): Promise<void> {
+  await ed.press('.clip-list button', 'New clip');
+  await ed.wait('.dialog input');
+  await ed.page.$eval('.dialog input', (i) => (i as HTMLInputElement).select());
+  await ed.page.keyboard.type(name);
+  await ed.page.keyboard.press('Enter');
+  await ed.waitText('.clip-list button[aria-pressed="true"]', name);
+}
+
+const legends = (ed: Ed): Promise<string[]> => ed.page.$$eval('.sheet-side legend', (l) => l.map((e) => e.textContent ?? ''));
+const val = (ed: Ed, selector: string): Promise<string> => ed.page.$eval(selector, (e) => (e as HTMLInputElement).value);
+
+/** How many different pictures the middle of the game shows over some time. */
+async function pictures(ed: Ed, times: number, every: number): Promise<number> {
+  const box = await ed.page.$eval('.play iframe', (f) => {
+    const r = f.getBoundingClientRect();
+    return { x: r.left + r.width * 0.35, y: r.top + r.height * 0.3, width: r.width * 0.3, height: r.height * 0.4 };
+  });
+  const seen = new Set<string>();
+  for (let i = 0; i < times; i++) {
+    seen.add(String(await ed.page.screenshot({ clip: box, encoding: 'base64' })));
+    await sleep(every);
+  }
+  return seen.size;
+}
+
+export async function sprites(browser: Browser, base: string, report: Report, clean: (ed: Ed) => string): Promise<void> {
+  const { context, ed } = await openNew(browser, base);
+  await ed.page.waitForSelector('.vp-area[data-drawn]', { timeout: 30_000 });
+  await addHero(ed);
+  await openSheet(ed);
+
+  // -- cutting -------------------------------------------------------------------------------------------------
+  report.check(
+    A,
+    'the sheet opens over the viewport with its picture and four frames',
+    /4 frames/.test(await ed.page.$eval('.sheet-editor .code-head', (e) => e.textContent ?? '')),
+    'opened from Assets',
+  );
+  await ed.type('#cut-w', '16');
+  await ed.type('#cut-h', '16');
+  const note = await ed.page.$eval('.sheet-side output', (e) => e.textContent ?? '');
+  const before = await until(ed, (s) => s.grid !== undefined);
+  await ed.page.screenshot({ path: shotPath('sprites-cut.png') });
+  report.check(
+    A,
+    'what is typed is worked out and drawn before anything changes',
+    note === 'Makes 16 frames: 8 across, 2 down.' && before?.grid?.frames === 4,
+    `the note says "${note}"; stored so far: ${before?.grid?.frames} frames`,
+  );
+  await ed.press('.sheet-side .actions button', 'Cut into 16 frames');
+  const cut = await until(ed, (s) => s.grid?.frames === 16);
+  await ed.page.click('button[aria-label^="Undo"]');
+  const back = await until(ed, (s) => s.grid?.frames === 4);
+  report.check(
+    A,
+    'cutting into 16 by 16 stores a grid of 8 across, one Undo brings the old one back, and the fields follow',
+    JSON.stringify(cut?.grid) === '{"cell":[16,16],"columns":8,"frames":16}' && back?.grid?.frames === 4 && (await val(ed, '#cut-w')) === '32',
+    `stored ${JSON.stringify(cut?.grid)}, then ${JSON.stringify(back?.grid)}; the width field says ${await val(ed, '#cut-w')}`,
+  );
+  await ed.type('#cut-w', '200');
+  const refused = await ed.page.$eval('.sheet-side output', (e) => e.textContent ?? '');
+  report.check(
+    A,
+    'a frame that is wider than the picture is refused in words, and the button waits',
+    /does not fit in the picture, which is 128x32/.test(refused),
+    refused,
+  );
+  await ed.type('#cut-w', '32');
+
+  await tapPixel(ed, 80, 16);
+  const frame2 = [await val(ed, '#frame-x'), await val(ed, '#frame-w'), (await legends(ed))[1]];
+  report.check(A, 'a tap picks the frame under it and shows its place', JSON.stringify(frame2) === '["64","32","Frame 2"]', JSON.stringify(frame2));
+
+  await ed.press('.vp-bar button', 'Cut');
+  await drag(ed, [3.4, 2.2], [20.6, 29.8]);
+  const boxed = await until(ed, (s) => s.rects?.length === 5);
+  report.check(
+    A,
+    'the Cut tool makes a frame of the box that is dragged, in whole pixels, and picks it',
+    JSON.stringify(boxed?.rects?.[4]) === '[3,2,18,28]' && boxed?.grid === undefined && (await legends(ed))[1] === 'Frame 4',
+    `rects: ${JSON.stringify(boxed?.rects)}`,
+  );
+  await ed.type('#frame-w', '10');
+  const narrower = await until(ed, (s) => s.rects?.[4]?.[2] === 10);
+  await ed.press('.sheet-side .actions button', 'Delete frame');
+  const four = await until(ed, (s) => s.rects?.length === 4);
+  report.check(
+    A,
+    'its size can be typed, and it can be deleted',
+    JSON.stringify(narrower?.rects?.[4]) === '[3,2,10,28]' && four?.rects?.length === 4,
+    `width typed: ${JSON.stringify(narrower?.rects?.[4])}; then ${four?.rects?.length} frames`,
+  );
+  await ed.press('.sheet-side .actions button', 'Cut into 4 frames');
+  await until(ed, (s) => s.grid?.frames === 4);
+
+  // -- pivot and solid part -------------------------------------------------------------------------------------
+  await ed.press('.vp-bar button', 'Pivot');
+  await tapPixel(ed, 32 + 15, 30);
+  const tapped = await until(ed, (s) => s.pivot !== undefined);
+  report.check(
+    A,
+    'a tap with the Pivot tool sets the pivot of every frame, in the pixels of the frame',
+    JSON.stringify(tapped?.pivot) === '[15,30]',
+    JSON.stringify(tapped?.pivot),
+  );
+  await ed.press('.sheet-side .actions button', 'Feet');
+  const feet = await until(ed, (s) => s.pivot?.[1] === 32);
+  await tapPixel(ed, 96 + 10, 20);
+  await ed.press('.sheet-side .seg button', 'The picked one');
+  await tapPixel(ed, 96 + 12, 28);
+  const own = await until(ed, (s) => s.frameData?.length === 1);
+  await ed.page.screenshot({ path: shotPath('sprites-pivot.png') });
+  report.check(
+    A,
+    'Feet is the middle of the bottom edge, and one picked frame can have its own',
+    JSON.stringify(feet?.pivot) === '[16,32]' && own?.frameData?.[0]?.frame === 3 && JSON.stringify(own.frameData[0].pivot) === '[12,28]',
+    `sheet ${JSON.stringify(feet?.pivot)}, own ${JSON.stringify(own?.frameData)}`,
+  );
+  await ed.press('.sheet-side .seg button', 'Every frame');
+  await ed.press('.sheet-side .actions button', 'Feet');
+  await until(ed, (s) => s.frameData === undefined);
+  await ed.press('.sheet-side .actions button', 'Around the picture');
+  const solid = await until(ed, (s) => s.bounds !== undefined);
+  report.check(
+    A,
+    'the solid part goes around what can be seen in the frames',
+    JSON.stringify(solid?.bounds) === JSON.stringify(heroBox()),
+    `${JSON.stringify(solid?.bounds)}, worked out here: ${JSON.stringify(heroBox())}`,
+  );
+
+  // -- clips ---------------------------------------------------------------------------------------------------
+  await ed.press('.code-head .seg button', 'Clips');
+  await newClip(ed, 'walk');
+  const walk = await until(ed, (s) => s.clips?.walk !== undefined);
+  const seen = await watch(ed, 1100);
+  report.check(
+    A,
+    'a new clip of a small sheet has all of its frames, and the preview plays them in order at 8 a second',
+    JSON.stringify(walk?.clips?.walk) === '{"frames":[0,1,2,3],"fps":8}' && seen.length >= 7 && seen.join().includes('walk:0,walk:1,walk:2,walk:3,walk:0'),
+    `stored ${JSON.stringify(walk?.clips?.walk)}; seen in 1.1 s: ${seen.join(' ')}`,
+  );
+  await tapPixel(ed, 40, 16);
+  const longer = await until(ed, (s) => s.clips?.walk?.frames.length === 5);
+  await ed.click('.clip-strip li:nth-child(5) button');
+  await ed.press('.sheet-side .actions button', 'Earlier');
+  const moved = await until(ed, (s) => s.clips?.walk?.frames.join() === '0,1,2,1,3');
+  await ed.press('.sheet-side .actions button', 'Take out');
+  const shorter = await until(ed, (s) => s.clips?.walk?.frames.join() === '0,1,2,3');
+  report.check(
+    A,
+    'a tap on a frame of the sheet adds it to the clip; in the strip it moves and is taken out again',
+    longer?.clips?.walk?.frames.join() === '0,1,2,3,1' &&
+      moved?.clips?.walk?.frames.join() === '0,1,2,1,3' &&
+      shorter?.clips?.walk?.frames.join() === '0,1,2,3',
+    `${longer?.clips?.walk?.frames} / ${moved?.clips?.walk?.frames} / ${shorter?.clips?.walk?.frames}`,
+  );
+  await ed.click('.clip-strip li:nth-child(2) button');
+  await ed.type('#clip-event', 'step');
+  await until(ed, (s) => s.clips?.walk?.events?.[0]?.name === 'step');
+  await ed.type('#clip-fps', '10');
+  await ed.page.select('#clip-loop', 'back');
+  const sway = await until(ed, (s) => s.clips?.walk?.loop === 'pingpong');
+  const both = await watch(ed, 1000);
+  report.check(
+    A,
+    'speed, there and back, and an event are stored, and the preview goes there and back',
+    JSON.stringify(sway?.clips?.walk) === '{"frames":[0,1,2,3],"fps":10,"loop":"pingpong","events":[{"frame":1,"name":"step"}]}' &&
+      both.join().includes('walk:2,walk:3,walk:2,walk:1,walk:0,walk:1'),
+    `stored ${JSON.stringify(sway?.clips?.walk)}; seen ${both.join(' ')}`,
+  );
+  await newClip(ed, 'jump');
+  for (let i = 0; i < 3; i++) {
+    await ed.click('.clip-strip li:last-child button');
+    await ed.press('.sheet-side .actions button', 'Take out');
+    await until(ed, (s) => s.clips?.jump?.frames.length === 3 - i);
+  }
+  await ed.page.select('#clip-loop', 'once');
+  await ed.wait('#clip-next');
+  await ed.page.select('#clip-next', 'walk');
+  const jump = await until(ed, (s) => s.clips?.jump?.next === 'walk');
+  const chain = await watch(ed, 1000);
+  await ed.page.screenshot({ path: shotPath('sprites-clips.png') });
+  report.check(
+    A,
+    'a clip that plays once goes on with another, in the project and in the preview',
+    JSON.stringify(jump?.clips?.jump) === '{"frames":[0],"fps":8,"loop":false,"next":"walk"}' && chain.join().includes('jump:0,walk:0,walk:1'),
+    `stored ${JSON.stringify(jump?.clips?.jump)}; seen ${chain.join(' ')}`,
+  );
+  await ed.click('.clip-controls button[aria-label="Pause"]');
+  await ed.frames(2);
+  const paused = await watch(ed, 400);
+  await ed.click('.clip-controls button[aria-label="Next frame"]');
+  await ed.frames(2);
+  const stepped = await watch(ed, 100);
+  report.check(
+    A,
+    'the preview pauses, and steps one frame',
+    paused.length === 1 && stepped.length === 1 && stepped[0] !== paused[0],
+    `${paused.join(' ')} then ${stepped.join(' ')}`,
+  );
+  await ed.press('.sheet-side .actions button', 'Rename');
+  await ed.wait('.dialog input');
+  await ed.page.$eval('.dialog input', (i) => (i as HTMLInputElement).select());
+  await ed.page.keyboard.type('hop');
+  await ed.page.keyboard.press('Enter');
+  const hop = await until(ed, (s) => s.clips?.hop !== undefined);
+  report.check(A, 'a clip is renamed in its place', Object.keys(hop?.clips ?? {}).join() === 'walk,hop', Object.keys(hop?.clips ?? {}).join());
+
+  // -- the character in the game --------------------------------------------------------------------------------
+  await ed.press('.clip-list button', 'walk');
+  await ed.press('.sheet-side .actions button', 'Add to scene');
+  const placed = (await ed.savedUntil((p) => entityNamed(p, 'Hero') !== undefined)) as Stored | undefined;
+  const hero = entityNamed(placed, 'Hero');
+  report.check(
+    A,
+    'Add to scene makes an entity that starts with the clip',
+    JSON.stringify(hero?.components.SpriteAnimator) === '{"clip":"walk"}' && JSON.stringify(hero?.components.SpriteRenderer) === '{"atlas":"hero"}',
+    JSON.stringify(hero?.components),
+  );
+  await ed.press('.clip-list button', 'walk');
+  await ed.press('.code-head .seg button', 'Frames');
+  await ed.press('.sheet-side .actions button', 'Use as the collision shape of Hero');
+  const [bx, by, bw, bh] = heroBox() as [number, number, number, number];
+  const want = { shape: 'rect', size: [bw, bh], offset: [bx + bw / 2 - 16, by + bh / 2 - 32] };
+  const shaped = (await ed.savedUntil((p) => entityNamed(p, 'Hero')?.components.Collider2D !== undefined)) as Stored | undefined;
+  report.check(
+    A,
+    'the solid part becomes the collision shape of the selected entity, seen from the pivot',
+    JSON.stringify(entityNamed(shaped, 'Hero')?.components.Collider2D) === JSON.stringify(want),
+    JSON.stringify(entityNamed(shaped, 'Hero')?.components.Collider2D),
+  );
+  await ed.press('button', 'Play');
+  await ed.wait('.play');
+  await ed.waitText('.play', 'Pause', 30_000);
+  await sleep(800);
+  const moving = await pictures(ed, 8, 70);
+  await ed.page.screenshot({ path: shotPath('sprites-play.png') });
+  report.check(A, 'the character walks in the game', moving >= 3, `${moving} different pictures of the middle of the game in 8 looks`);
+  await ed.press('button', 'Stop');
+  await ed.page.waitForFunction(() => !document.querySelector('.play'));
+  report.check(A, 'after the game is stopped the sprite editor is still open', (await ed.page.$('.sheet-editor')) !== null, 'the sheet is where it was');
+  await ed.click('button[aria-label="Close the sprite sheet"]');
+  await ed.page.waitForFunction(() => !document.querySelector('.sheet-editor'));
+
+  report.check(
+    A,
+    'no errors, warnings or policy violations while doing all of it',
+    ed.problems.length === 0 && (await ed.violations()).length === 0,
+    clean(ed),
+  );
+  await context.close();
+}
+
+/** The same editor under a finger: a phone-sized screen, driven with the browser's own touch events. */
+export async function spritesTouch(browser: Browser, base: string, report: Report, clean: (ed: Ed) => string): Promise<void> {
+  const { context, ed } = await openNew(browser, base, PHONE);
+  await ed.press('.tabs button', 'Scene');
+  await addHero(ed);
+  await openSheet(ed);
+  await ed.page.screenshot({ path: shotPath('sprites-phone-frames.png') });
+  const cdp = await ed.page.createCDPSession();
+  type Pt = readonly [number, number];
+  const touch = async (type: 'touchStart' | 'touchMove' | 'touchEnd', points: readonly Pt[]): Promise<void> => {
+    await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], i) => ({ x, y, id: i + 1 })) });
+  };
+  const between = (a: Pt, b: Pt, t: number): Pt => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  const tap = async (x: number, y: number): Promise<void> => {
+    await ed.frames(3);
+    await touch('touchStart', [await at(ed, x, y)]);
+    await touch('touchEnd', []);
+    await ed.frames(2);
+  };
+  const finger = async (from: Pt, to: Pt): Promise<void> => {
+    await ed.frames(3);
+    const [a, b] = [await at(ed, ...from), await at(ed, ...to)];
+    await touch('touchStart', [a]);
+    for (let i = 1; i <= 6; i++) await touch('touchMove', [between(a, b, i / 6)]);
+    await touch('touchEnd', []);
+    await ed.frames(2);
+  };
+
+  await tap(80, 16);
+  report.check(A, 'phone: a tap picks the frame under the finger', (await legends(ed))[1] === 'Frame 2', (await legends(ed)).join(', '));
+
+  // Two fingers over the picture, first 80 and then 160 pixels apart.
+  const pixel = async (): Promise<number> => (await at(ed, 1, 0))[0] - (await at(ed, 0, 0))[0];
+  const before = await pixel();
+  const [mx, my] = await at(ed, 64, 16);
+  const pair = (gap: number): Pt[] => [
+    [mx - gap / 2, my],
+    [mx + gap / 2, my],
+  ];
+  await touch('touchStart', pair(80).slice(0, 1));
+  await touch('touchStart', pair(80));
+  for (let i = 1; i <= 8; i++) await touch('touchMove', pair(80 + i * 10));
+  await touch('touchEnd', []);
+  await ed.frames(3);
+  const after = await pixel();
+  report.check(
+    A,
+    'phone: moving two fingers from 80 to 160 pixels apart doubles the picture, and cuts and picks nothing',
+    Math.abs(after / before - 2) < 0.02 && (await legends(ed))[1] === 'Frame 2',
+    `a pixel was ${before.toFixed(2)} wide and is ${after.toFixed(2)} wide; ${(await legends(ed)).join(', ')}`,
+  );
+  await ed.click('.sheet-zoom button[title="Show the whole picture"]');
+  await ed.frames(3);
+
+  await ed.press('.vp-bar button', 'Cut');
+  await finger([3.4, 2.2], [20.6, 29.8]);
+  const boxed = await until(ed, (s) => s.rects?.length === 5);
+  report.check(A, 'phone: the Cut tool cuts the box a finger draws', JSON.stringify(boxed?.rects?.[4]) === '[3,2,18,28]', JSON.stringify(boxed?.rects));
+  await ed.press('.vp-bar button', 'Pivot');
+  await tap(32 + 15, 30);
+  const pivot = await until(ed, (s) => s.pivot !== undefined || s.frameData !== undefined);
+  report.check(A, 'phone: the Pivot tool puts the pivot under the finger', JSON.stringify(pivot?.pivot) === '[15,30]', JSON.stringify(pivot?.pivot));
+
+  await ed.press('.code-head .seg button', 'Clips');
+  await newClip(ed, 'walk');
+  await tap(80, 16);
+  const longer = await until(ed, (s) => s.clips?.walk?.frames.length === 6);
+  report.check(
+    A,
+    'phone: a tap on a frame of the sheet adds it to the clip',
+    JSON.stringify(longer?.clips?.walk?.frames) === '[0,1,2,3,4,2]',
+    JSON.stringify(longer?.clips?.walk?.frames),
+  );
+  await sleep(300);
+  await ed.page.screenshot({ path: shotPath('sprites-phone-clips.png') });
+  const wide = await ed.page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  report.check(A, 'phone: nothing is wider than the screen', wide <= 0, `${wide} px too wide`);
+  report.check(A, 'phone: no errors or warnings', ed.problems.length === 0, clean(ed));
+  await context.close();
+}

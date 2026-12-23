@@ -5,12 +5,13 @@
  * method says so by returning false or undefined.
  */
 import type { Json, JsonObject } from '@retro32/commands';
-import { ASSET_ID, assetIdFor, assetUses, planNewEntity, planRename, planUseOn, whoUses } from './asset-model.ts';
+import { ASSET_ID, assetIdFor, assetUses, planNewEntity, planUseOn, whoUses } from './asset-model.ts';
 import { CallError, type EditorHost } from './host.ts';
-import { type AddPlan, type EntityPreset, type Problem, planAddComponent } from './presets.ts';
+import { type AddPlan, type EntityPreset, type Problem, planAddComponent, type Step } from './presets.ts';
 import { assetsOf, entityOf, sceneOf, scenesOf } from './project-view.ts';
 import type { ScriptBuffer } from './script-buffer.ts';
 import { newScriptPlan, scriptEntries, scriptName, slugFor } from './script-model.ts';
+import { EVENT_NAME, freeClipName, type HandCut } from './sheet-model.ts';
 import { messageOf, toast } from './toasts.ts';
 import type { EditorUi } from './ui-state.ts';
 
@@ -305,8 +306,8 @@ export class Edits {
   }
 
   /**
-   * Gives an asset another id, everywhere it is named, as one change. The text is made into an id (lower-case letters, digits, "-" and "_");
-   * the asset moves to the end of the list, which changes the number the engine gives it. Returns the new id.
+   * Gives an asset another id, everywhere it is named, as one change. The text is made into an id (lower-case letters, digits, "-" and "_").
+   * Returns the new id.
    */
   async renameAsset(id: string, text: string): Promise<string | undefined> {
     const next = slugFor(text, 'asset').slice(0, 64);
@@ -315,23 +316,24 @@ export class Edits {
       toast('error', 'An asset name is lower-case letters, digits, "-" and "_", up to 64 characters.');
       return undefined;
     }
-    const plan = planRename(this.host.project, id, next);
-    if ('problem' in plan) {
-      toast('error', plan.problem);
+    if (assetsOf(this.host.project).some((a) => a.id === next)) {
+      toast('error', `There is already an asset called ${next}.`);
       return undefined;
     }
-    if (!(await this.run(plan.steps))) return undefined;
+    const sheetOpen = this.ui.sheet.get() === id;
+    if (!(await this.call('asset.rename', { id, to: next }))) return undefined;
     this.ui.selectAsset(next);
+    if (sheetOpen) this.ui.openSheet(next);
     return next;
   }
 
-  /** Puts an asset into the scene: as a new entity (`new`), or on the selected entity (`selected`). Says why when it cannot. */
-  async useAsset(id: string, mode: 'new' | 'selected'): Promise<boolean> {
+  /** Puts an asset into the scene: as a new entity (`new`), or on the selected entity (`selected`), playing `clip` when it is a sprite sheet. Says why when it cannot. */
+  async useAsset(id: string, mode: 'new' | 'selected', clip?: string): Promise<boolean> {
     const project = this.host.project;
     const asset = assetsOf(project).find((a) => a.id === id);
     if (!asset) return false;
     if (mode === 'new') {
-      const plan = planNewEntity(project, asset);
+      const plan = planNewEntity(project, asset, clip);
       if ('problem' in plan) {
         toast('error', plan.problem);
         return false;
@@ -343,11 +345,72 @@ export class Edits {
       toast('error', 'Select an entity first, or use Add to scene.');
       return false;
     }
-    const plan = planUseOn(project, this.scene, entity, asset);
+    const plan = planUseOn(project, this.scene, entity, asset, clip);
     if ('problem' in plan) {
       toast('error', plan.problem);
       return false;
     }
     return this.run(plan.steps);
+  }
+
+  // -- sprite sheets ---------------------------------------------------------------------------------
+
+  /** Cuts a sheet into equal frames, as many as fit. */
+  async sliceSheet(id: string, cut: { cell: [number, number]; origin?: [number, number]; spacing?: [number, number]; frames?: number }): Promise<boolean> {
+    return (await this.call('sprite.slice', { id, ...cut })) !== undefined;
+  }
+
+  /** Cuts a sheet by hand: `was` says which frame each rectangle used to be, so clips and entities go on showing the same pictures. */
+  async cutSheet(id: string, cut: HandCut): Promise<boolean> {
+    return (await this.call('sprite.slice', { id, rects: cut.rects as unknown as Json, was: cut.was })) !== undefined;
+  }
+
+  /** Sets (null: takes away) the pivot or the solid part of frames, or of the whole sheet when `frames` is left out. */
+  async frameData(id: string, value: { frames?: number[]; pivot?: readonly number[] | null; bounds?: readonly number[] | null }): Promise<boolean> {
+    return (await this.call('sprite.setFrameMetadata', { id, ...(value as JsonObject) })) !== undefined;
+  }
+
+  /** Several commands about a sheet as one change. */
+  async sheetSteps(steps: readonly Step[]): Promise<boolean> {
+    return steps.length > 0 && this.run(steps);
+  }
+
+  /** Makes a clip of some frames, under a name that is free. Returns the name. */
+  async makeClip(id: string, wish: string, frames: readonly number[]): Promise<string | undefined> {
+    const sheet = assetsOf(this.host.project, 'atlas').find((a) => a.id === id);
+    if (!sheet) return undefined;
+    const name = freeClipName(sheet, wish);
+    return (await this.call('animation2D.create', { id, name, frames: [...frames] })) ? name : undefined;
+  }
+
+  async changeClip(
+    id: string,
+    name: string,
+    patch: { frames?: number[]; fps?: number; loop?: boolean | 'pingpong'; next?: string | null; events?: { frame: number; name: string }[] },
+  ): Promise<boolean> {
+    return (await this.call('animation2D.setFrames', { id, name, ...(patch as JsonObject) })) !== undefined;
+  }
+
+  /** Renames a clip and what names it in the project; says which scripts may name it, because they are not changed. */
+  async renameClip(id: string, name: string, text: string): Promise<string | undefined> {
+    const to = text.trim();
+    if (to === name) return name;
+    if (!EVENT_NAME.test(to)) {
+      toast('error', 'A clip name is lower-case letters, digits, "-" and "_", up to 64 characters.');
+      return undefined;
+    }
+    const r = await this.call('animation2D.rename', { id, name, to });
+    if (!r) return undefined;
+    const scripts = Array.isArray(r.scripts) ? r.scripts.map(String) : [];
+    if (scripts.length > 0)
+      toast('info', `Renamed. Look into ${scripts.join(', ')}: ${scripts.length === 1 ? 'it has' : 'they have'} the name "${name}" in quotes.`);
+    return to;
+  }
+
+  /** Deletes a clip nothing starts with; the message has an Undo. */
+  async deleteClip(id: string, name: string): Promise<boolean> {
+    if (!(await this.call('animation2D.delete', { id, name }))) return false;
+    toast('info', `Deleted the clip ${name}.`, { action: { label: 'Undo', run: () => void this.undo() } });
+    return true;
   }
 }

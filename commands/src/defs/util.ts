@@ -25,6 +25,14 @@ export const COMPONENT_NAMES = [
   'Script',
 ] as const;
 
+/** The component fields that name an asset, and the kind each needs (the tools tests check the list against the project schema). */
+export const ASSET_FIELDS = [
+  { component: 'SpriteRenderer', field: 'atlas', kind: 'atlas' },
+  { component: 'MeshRenderer', field: 'mesh', kind: 'mesh' },
+  { component: 'MeshRenderer', field: 'texture', kind: 'texture' },
+  { component: 'Script', field: 'script', kind: 'script' },
+] as const;
+
 export const ID_PATTERN = '^[a-z0-9][a-z0-9_-]{0,63}$';
 
 export const SCENE_ID = S.str({
@@ -89,6 +97,34 @@ export function pictureSize(ctx: Context, source: string): { width: number; heig
 
 export function entityPointer(sceneIndex: number, entityIndex: number): string {
   return `/scenes/${sceneIndex}/entities/${entityIndex}`;
+}
+
+/** The components of every entity of every scene and of every prefab, with where they are and what to call their owner in a message. */
+export function* everyComponents(
+  project: RObject,
+): Generator<{ components: RObject; pointer: string; who: string; scene?: string; entity?: number; prefab?: string }> {
+  for (const [si, s] of list(project.scenes).entries()) {
+    const scene = str(obj(s)?.id) ?? '';
+    for (const [ei, e] of list(obj(s)?.entities).entries()) {
+      const entity = obj(e);
+      const components = obj(entity?.components);
+      if (!entity || !components) continue;
+      const id = Number(entity.id);
+      yield {
+        components,
+        pointer: `${entityPointer(si, ei)}/components`,
+        who: `entity ${id} "${str(entity.name) ?? ''}" of scene "${scene}"`,
+        scene,
+        entity: id,
+      };
+    }
+  }
+  for (const [pi, p] of list(project.prefabs).entries()) {
+    const prefab = obj(p);
+    const components = obj(prefab?.components);
+    const id = str(prefab?.id) ?? '';
+    if (components) yield { components, pointer: `/prefabs/${pi}/components`, who: `prefab "${id}"`, prefab: id };
+  }
 }
 
 /** The short description of an entity that listings use. */

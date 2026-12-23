@@ -12,7 +12,15 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
-import puppeteer, { type Browser, type BrowserContext, type ElementHandle, type KeyInput, type Page, type Viewport } from 'puppeteer-core';
+import puppeteer, {
+  type Browser,
+  type BrowserContext,
+  type ElementHandle,
+  type KeyInput,
+  type Page,
+  type ScreenshotOptions,
+  type Viewport,
+} from 'puppeteer-core';
 import { CHROME_ARGS, chromePath } from './chrome.ts';
 
 export const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -58,7 +66,9 @@ export interface Row {
 export class Report {
   readonly rows: Row[] = [];
 
-  check(area: string, name: string, ok: boolean, detail: string): boolean {
+  /** `detail` is what was seen; a value that was not there at all is reported as such. */
+  check(area: string, name: string, ok: boolean, seen: string | undefined): boolean {
+    const detail = seen ?? '(nothing)';
     this.rows.push({ area, name, status: ok ? 'pass' : 'FAIL', detail: detail.replaceAll('|', '/').replaceAll('\n', ' ') });
     console.log(`${ok ? 'pass' : 'FAIL'}  ${area} | ${name} | ${detail.replaceAll('\n', ' ').slice(0, 240)}`);
     return ok;
@@ -488,11 +498,27 @@ export interface OpenOptions {
 }
 
 /** Opens the editor in a new page of `context`. */
+/**
+ * Taking a picture changes the emulated screen for a moment, and on a busy machine a tap right after it does not reach the page: 5 of 24 such taps on
+ * Stop were lost, and none of 24 without a picture before them. So a picture is finished when the page has drawn again; it is the tool's doing, not the editor's.
+ */
+function settledPictures(page: Page): void {
+  const take = page.screenshot.bind(page) as (options?: ScreenshotOptions) => Promise<Uint8Array & string>;
+  page.screenshot = (async (options?: ScreenshotOptions) => {
+    const picture = await take(options);
+    const drawn = page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 60)))));
+    // A page that cannot draw (it crashed, or it is on its way out) is not waited for.
+    await Promise.race([drawn.catch(() => undefined), sleep(1500)]);
+    return picture;
+  }) as typeof page.screenshot;
+}
+
 export async function openEditor(context: BrowserContext, base: string, opts: OpenOptions = {}): Promise<Ed> {
   const page = await context.newPage();
   const ed = new Ed(page);
   opened.push(ed);
   await page.setViewport(opts.viewport ?? DESKTOP);
+  settledPictures(page);
   await page.evaluateOnNewDocument(`
     globalThis.__csp = [];
     document.addEventListener('securitypolicyviolation', (e) => globalThis.__csp.push(e.violatedDirective + ' ' + e.blockedURI));

@@ -62,6 +62,7 @@ import { assets } from './editor-check-assets.ts';
 import { crash } from './editor-check-crash.ts';
 import { pwa } from './editor-check-pwa.ts';
 import { scenario } from './editor-check-scenario.ts';
+import { sprites, spritesTouch } from './editor-check-sprites.ts';
 import { sweep } from './editor-check-sweep.ts';
 import { zip } from './editor-check-zip.ts';
 import {
@@ -1552,6 +1553,8 @@ async function viewport(browser: Browser, base: string): Promise<void> {
   await keyboard.press('Home');
   await ed.frames(2);
   await clickOn(144, 176);
+  // As a person does: F comes after the selection can be seen.
+  await ed.until(() => document.querySelector('#entity-name') !== null, 5000, 'the selection to show in the Inspector').catch(() => undefined);
   await keyboard.press('f');
   await ed.frames(2);
   g = await ed.vp();
@@ -2981,6 +2984,10 @@ try {
       await viewport3dTouch(browser, base, report, clean);
     },
     assets: () => assets(browser, base, report, clean),
+    sprites: async () => {
+      await sprites(browser, base, report, clean);
+      await spritesTouch(browser, base, report, clean);
+    },
     zip: () => zip(browser, base, report, clean),
     pwa: () => pwa(browser, base, report, clean),
     sweep: () => sweep(browser, base, report, clean),

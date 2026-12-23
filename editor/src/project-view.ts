@@ -1,5 +1,6 @@
 /** The committed project as the interface reads it: plain shapes and the few lookups the panels need. The project itself is only ever changed by commands. */
 import type { RObject } from '@retro32/commands';
+import type { Sheet, SheetClip } from '@retro32/runtime';
 
 export interface EntityView {
   id: number;
@@ -17,11 +18,11 @@ export interface SceneView {
 
 export type AssetKind = 'atlas' | 'texture' | 'mesh' | 'script';
 
-export interface AssetView {
+/** An asset; a sprite sheet (`atlas`) says how its picture is cut, and which clips it has. */
+export interface AssetView extends Sheet {
   id: string;
   kind: AssetKind;
   source: string;
-  grid?: { cell: [number, number]; origin?: [number, number]; columns: number; frames: number };
   repeat?: boolean;
 }
 
@@ -34,6 +35,31 @@ export const entityOf = (scene: SceneView | undefined, id: number | undefined): 
 
 export const hasTransform2D = (e: EntityView): boolean => e.components.Transform2D !== undefined;
 export const hasTransform3D = (e: EntityView): boolean => e.components.Transform3D !== undefined;
+
+/**
+ * The frame an entity shows when the game starts: the first one of the clip its animator starts with (its own, or its sheet's), else the one its sprite says.
+ */
+export function shownFrame(sheet: Sheet | undefined, components: { [name: string]: unknown }): number {
+  const sprite = components.SpriteRenderer as { frame?: number } | undefined;
+  const animator = components.SpriteAnimator as { clip?: string; playing?: boolean; clips?: { [name: string]: SheetClip } } | undefined;
+  const name = animator?.playing === false ? undefined : animator?.clip;
+  const clip = name === undefined ? undefined : (animator?.clips?.[name] ?? sheet?.clips?.[name]);
+  return clip?.frames[0] ?? sprite?.frame ?? 0;
+}
+
+/** The sprite sheet an entity shows, when it shows one the project has. */
+export function sheetOf(project: RObject, entity: EntityView): AssetView | undefined {
+  const id = (entity.components.SpriteRenderer as { atlas?: unknown } | undefined)?.atlas;
+  return typeof id === 'string' ? assetsOf(project, 'atlas').find((a) => a.id === id) : undefined;
+}
+
+/** The clips a component can start with: the entity's own first, then those of its sprite sheet, each name once. */
+export function clipNames(project: RObject, entity: EntityView | undefined, of: 'SpriteAnimator' | 'AnimationPlayer'): string[] {
+  if (!entity) return [];
+  const own = Object.keys((entity.components[of] as { clips?: object } | undefined)?.clips ?? {});
+  const shared = of === 'SpriteAnimator' ? Object.keys(sheetOf(project, entity)?.clips ?? {}) : [];
+  return [...new Set([...own, ...shared])];
+}
 
 /**
  * Parents before their children, each child right after its parent, in the order the project lists them. An entity whose parent is missing is shown

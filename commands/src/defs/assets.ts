@@ -7,7 +7,7 @@ import { S } from '../dsl.ts';
 import { CommandError } from '../errors.ts';
 import { isRObject, type Json, type JsonObject } from '../json.ts';
 import type { Context, ScriptDiagnostic } from '../types.ts';
-import { ASSET_ID, appendTo, findAsset, list, needTx, obj, pictureSize, str } from './util.ts';
+import { ASSET_FIELDS, ASSET_ID, appendTo, everyComponents, findAsset, list, needTx, obj, pictureSize, str } from './util.ts';
 
 const KIND = S.enums(
   ['atlas', 'texture', 'mesh', 'script'],
@@ -220,6 +220,33 @@ export const assetUpdate = defineCommand<{ id: string; source?: string; repeat?:
   },
 });
 
+export const assetRename = defineCommand<{ id: string; to: string }>({
+  name: 'asset.rename',
+  title: 'Rename an asset',
+  description:
+    'Gives an asset another id and changes every component (of entities and prefabs) that names it. The asset keeps its place in the list and its handle. A script file keeps its path.',
+  scope: 'edit',
+  transactional: true,
+  params: S.obj({ id: ASSET_ID, to: ASSET_ID }),
+  result: S.obj({ updated: S.int(0, undefined, 'How many components were changed with it.') }),
+  examples: [{ title: 'A better name for the player art', params: { id: 'hero', to: 'player' } }],
+  handler: (ctx, p) => {
+    const tx = needTx(ctx);
+    const { index } = findAsset(ctx.project, p.id);
+    if (p.to === p.id) return { updated: 0 };
+    if (list(ctx.project.assets).some((a) => obj(a)?.id === p.to)) throw new CommandError('INVALID_STATE', `asset "${p.to}" already exists`);
+    // What to change is collected first: the transaction changes the very lists that are read here.
+    const places: string[] = [];
+    for (const { components, pointer } of everyComponents(ctx.project)) {
+      for (const { component, field } of ASSET_FIELDS) if (obj(components[component])?.[field] === p.id) places.push(`${pointer}/${component}/${field}`);
+    }
+    tx.set(`/assets/${index}/id`, p.to);
+    for (const at of places) tx.set(at, p.to);
+    ctx.describe(`rename asset "${p.id}" to "${p.to}"`);
+    return { updated: places.length };
+  },
+});
+
 export const assetRemove = defineCommand<{ id: string; deleteFile?: boolean }>({
   name: 'asset.remove',
   title: 'Remove an asset',
@@ -407,6 +434,7 @@ export const assetCommands = [
   assetBuiltins,
   assetAdd,
   assetUpdate,
+  assetRename,
   assetRemove,
   scriptList,
   scriptRead,

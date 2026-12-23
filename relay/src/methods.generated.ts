@@ -12,6 +12,7 @@ export const METHODS = {
   'asset.builtins': { scope: 'read', mutates: false },
   'asset.list': { scope: 'read', mutates: false },
   'asset.remove': { scope: 'edit', mutates: true },
+  'asset.rename': { scope: 'edit', mutates: true },
   'asset.update': { scope: 'edit', mutates: true },
   'commands.batch': { scope: 'edit', mutates: true },
   'component.get': { scope: 'read', mutates: false },

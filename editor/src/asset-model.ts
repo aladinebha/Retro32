@@ -4,7 +4,8 @@
  * means as commands. Nothing here touches the project; the plans only build the arguments of commands, and the command
  * layer decides whether the result is a valid project.
  */
-import type { JsonObject, RObject } from '@retro32/commands';
+import { ASSET_FIELDS, type JsonObject, type RObject } from '@retro32/commands';
+import { frameCount } from '@retro32/runtime';
 import { type EntityPlan, type Problem, type Step, screenCenter } from './presets.ts';
 import { type AssetKind, type AssetView, assetsOf, type EntityView, hasTransform2D, hasTransform3D, scenesOf } from './project-view.ts';
 import { slugFor } from './script-model.ts';
@@ -22,23 +23,6 @@ export const ASSET_KIND_LABEL: Readonly<Record<AssetKind, { one: string; many: s
   mesh: { one: 'Mesh', many: 'Meshes' },
   script: { one: 'Script', many: 'Scripts' },
 };
-
-export interface AssetField {
-  component: string;
-  field: string;
-  kind: AssetKind;
-}
-
-/**
- * The component fields that name an asset: the fields of the project schema that refer to `assetId`. A test reads the schema
- * and compares, so a new field there cannot be missed here.
- */
-export const ASSET_FIELDS: readonly AssetField[] = [
-  { component: 'SpriteRenderer', field: 'atlas', kind: 'atlas' },
-  { component: 'MeshRenderer', field: 'mesh', kind: 'mesh' },
-  { component: 'MeshRenderer', field: 'texture', kind: 'texture' },
-  { component: 'Script', field: 'script', kind: 'script' },
-];
 
 // -- who uses what -------------------------------------------------------------------------------------
 
@@ -188,8 +172,10 @@ export function sizeNote(b: Pick<BuiltinEntry, 'width' | 'height' | 'triangles'>
 export function assetNote(a: AssetView, builtin?: Pick<BuiltinEntry, 'width' | 'height' | 'triangles'>): string {
   switch (a.kind) {
     case 'atlas': {
-      const g = a.grid;
-      return g ? `${g.frames} frame${g.frames === 1 ? '' : 's'} of ${g.cell[0]} × ${g.cell[1]}` : 'no grid';
+      const frames = frameCount(a);
+      const clips = Object.keys(a.clips ?? {}).length;
+      const size = a.grid ? ` of ${a.grid.cell[0]} × ${a.grid.cell[1]}` : '';
+      return `${frames} frame${frames === 1 ? '' : 's'}${size}${clips > 0 ? `, ${clips} clip${clips === 1 ? '' : 's'}` : ''}`;
     }
     case 'texture':
       return [builtin ? sizeNote(builtin) : '', a.repeat === false ? 'does not repeat' : 'repeats'].filter((t) => t !== '').join(' · ');
@@ -198,13 +184,6 @@ export function assetNote(a: AssetView, builtin?: Pick<BuiltinEntry, 'width' | '
     default:
       return a.source;
   }
-}
-
-/** Where frame `index` of an atlas is in its image: `origin + (index mod columns, index div columns) * cell`. */
-export function frameRect(grid: Grid, index: number): { x: number; y: number; w: number; h: number } {
-  const [cw, ch] = grid.cell;
-  const [ox, oy] = grid.origin ?? [0, 0];
-  return { x: ox + (index % grid.columns) * cw, y: oy + Math.floor(index / grid.columns) * ch, w: cw, h: ch };
 }
 
 // -- putting an asset to use ---------------------------------------------------------------------------
@@ -224,16 +203,21 @@ const kindOf = (project: RObject): '2d' | '3d' | 'hybrid' => (project.kind === '
 
 /**
  * The entity that "Add to scene" makes for an asset. A sprite sheet gives a sprite at the middle of the screen (in a 3D or a hybrid game a
- * sprite is part of the screen, not of the world), a mesh a mesh at the origin, a texture a cube painted with it, and a script an entity that runs it.
+ * sprite is part of the screen, not of the world) that plays `clip` or the sheet's first one, a mesh a mesh at the origin, a texture a cube painted with it, and a script an entity that runs it.
  */
-export function planNewEntity(project: RObject, asset: AssetView): EntityPlan | Problem {
+export function planNewEntity(project: RObject, asset: AssetView, clip?: string): EntityPlan | Problem {
   const kind = kindOf(project);
+  const first = clip ?? Object.keys(asset.clips ?? {})[0];
   const name = entityNameFor(asset);
   switch (asset.kind) {
     case 'atlas':
       return {
         name,
-        components: { Transform2D: { position: screenCenter(project) }, SpriteRenderer: { atlas: asset.id, ...(kind === '2d' ? {} : { space: 'screen' }) } },
+        components: {
+          Transform2D: { position: screenCenter(project) },
+          SpriteRenderer: { atlas: asset.id, ...(kind === '2d' ? {} : { space: 'screen' }) },
+          ...(first !== undefined ? { SpriteAnimator: { clip: first } } : {}),
+        },
       };
     case 'mesh':
       if (kind === '2d') return { problem: 'This is a 2D game, and meshes are drawn in 3D. Start a 3D or a 2D + 3D game to use one.' };
@@ -256,24 +240,35 @@ export interface UsePlan {
 }
 
 /** What "Use on" the selected entity means for an asset: the field of the entity's component that names it, with what the entity lacks. */
-export function planUseOn(project: RObject, scene: string, entity: EntityView, asset: AssetView): UsePlan | Problem {
+export function planUseOn(project: RObject, scene: string, entity: EntityView, asset: AssetView, clip?: string): UsePlan | Problem {
   const patch = (component: string, value: JsonObject, replace = false): Step => ({
     method: 'component.set',
     params: { scene, entity: entity.id, name: component, value, ...(replace ? { replace: true } : {}) },
   });
   const kind = kindOf(project);
+  // The animator plays the asked clip; one that starts with a clip the new sheet does not have gets the first it has, or goes.
+  const animate = (): Step[] => {
+    const cur = entity.components.SpriteAnimator;
+    const has = (name: unknown): boolean =>
+      typeof name === 'string' && (Object.hasOwn(asset.clips ?? {}, name) || (isObject(cur) && isObject(cur.clips) && Object.hasOwn(cur.clips, name)));
+    if (clip === undefined && (!isObject(cur) || has(cur.clip))) return [];
+    const next = clip ?? Object.keys(asset.clips ?? {})[0];
+    return next !== undefined
+      ? [patch('SpriteAnimator', { clip: next }, !isObject(cur))]
+      : [{ method: 'component.remove', params: { scene, entity: entity.id, name: 'SpriteAnimator' } }];
+  };
   switch (asset.kind) {
     case 'atlas': {
       const cur = entity.components.SpriteRenderer;
       if (isObject(cur)) {
-        const frame: JsonObject = typeof cur.frame === 'number' && asset.grid && cur.frame >= asset.grid.frames ? { frame: 0 } : {};
-        return { steps: [patch('SpriteRenderer', { atlas: asset.id, ...frame })] };
+        const frame: JsonObject = typeof cur.frame === 'number' && cur.frame >= frameCount(asset) ? { frame: 0 } : {};
+        return { steps: [patch('SpriteRenderer', { atlas: asset.id, ...frame }), ...animate()] };
       }
       if (hasTransform3D(entity))
         return { problem: `${entity.name} is placed in 3D, and a sprite needs a 2D position. Pick another entity, or use Add to scene.` };
       const steps: Step[] = [];
       if (!hasTransform2D(entity)) steps.push(patch('Transform2D', { position: screenCenter(project) }, true));
-      steps.push(patch('SpriteRenderer', { atlas: asset.id, ...(kind === '2d' ? {} : { space: 'screen' }) }, true));
+      steps.push(patch('SpriteRenderer', { atlas: asset.id, ...(kind === '2d' ? {} : { space: 'screen' }) }, true), ...animate());
       return { steps };
     }
     case 'mesh': {
@@ -292,55 +287,4 @@ export function planUseOn(project: RObject, scene: string, entity: EntityView, a
     default:
       return { steps: [patch('Script', { script: asset.id }, !isObject(entity.components.Script))] };
   }
-}
-
-export interface BatchStep {
-  method: string;
-  params: JsonObject;
-}
-
-/** The most commands one batch takes. */
-export const BATCH_LIMIT = 200;
-
-/**
- * Renaming an asset has no command of its own: it is the new asset, every place that names the old one pointed at the new, and the
- * old asset removed, as one batch (one change to undo). The asset ends up last in the list, so the number the engine gives it changes.
- */
-export function planRename(project: RObject, oldId: string, newId: string): { steps: BatchStep[] } | Problem {
-  const assets = assetsOf(project);
-  const asset = assets.find((a) => a.id === oldId);
-  if (!asset) return { problem: `There is no asset ${oldId}.` };
-  if (!ASSET_ID.test(newId)) return { problem: 'An asset name is lower-case letters, digits, "-" and "_", up to 64 characters.' };
-  if (assets.some((a) => a.id === newId)) return { problem: `There is already an asset called ${newId}.` };
-  const uses = assetUses(project).get(oldId) ?? [];
-  const prefabs = new Map(prefabsOf(project).map((p) => [p.id, p]));
-  const steps: BatchStep[] = [
-    {
-      method: 'asset.add',
-      params: {
-        id: newId,
-        kind: asset.kind,
-        source: asset.source,
-        ...(asset.grid ? { grid: asset.grid as unknown as JsonObject } : {}),
-        ...(asset.repeat !== undefined ? { repeat: asset.repeat } : {}),
-      },
-    },
-  ];
-  const patched = new Map<string, { id: string; name: string; components: JsonObject }>();
-  for (const u of uses) {
-    if (u.prefab !== undefined) {
-      const prefab = prefabs.get(u.prefab);
-      if (!prefab) continue;
-      const copy = patched.get(u.prefab) ?? { id: prefab.id, name: prefab.name, components: JSON.parse(JSON.stringify(prefab.components ?? {})) as JsonObject };
-      const component = copy.components[u.component];
-      if (isObject(component)) (component as JsonObject)[u.field] = newId;
-      patched.set(u.prefab, copy);
-    } else if (u.scene !== undefined && u.entity !== undefined) {
-      steps.push({ method: 'component.set', params: { scene: u.scene, entity: u.entity, name: u.component, value: { [u.field]: newId } } });
-    }
-  }
-  for (const p of patched.values()) steps.push({ method: 'prefab.set', params: p as unknown as JsonObject });
-  steps.push({ method: 'asset.remove', params: { id: oldId } });
-  if (steps.length > BATCH_LIMIT) return { problem: `${steps.length - 2} places use ${oldId}, more than one change can rewrite (${BATCH_LIMIT - 2}).` };
-  return { steps };
 }

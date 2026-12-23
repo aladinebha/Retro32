@@ -19,6 +19,7 @@ import { saveStatus } from './save-status.ts';
 import { loadSchemas, type SchemaSet } from './schemas.ts';
 import { type BufferState, ScriptBuffer } from './script-buffer.ts';
 import { CodeScreen, ScriptList } from './scripts.tsx';
+import type { SheetEditor } from './sheet-editor.tsx';
 import { dismissActionToasts, messageOf, toast } from './toasts.ts';
 import { EditorUi } from './ui-state.ts';
 import type { UpdateWatch } from './update.ts';
@@ -94,6 +95,10 @@ export function EditorScreen({ app, session, onLeave, updates }: EditorScreenPro
   useEffect(() => {
     if (phase === 'error' && !wide) setSheet('console');
   }, [phase, wide]);
+  const sheetId = useStore(ui.sheet);
+  useEffect(() => {
+    if (sheetId !== undefined) setSheet((cur) => (cur === 'scene' ? undefined : cur));
+  }, [sheetId]);
   const onPlay = (): void => {
     if (wide) setConsoleOpen(true);
     else setSheet(undefined);
@@ -120,7 +125,7 @@ export function EditorScreen({ app, session, onLeave, updates }: EditorScreenPro
           {session.issues.length === 1 ? 'it' : 'them'}. First: {session.issues[0]}
         </output>
       ) : null}
-      <div class={`workspace ${wide ? 'wide' : 'narrow'}`}>
+      <div class={`workspace ${wide ? 'wide' : 'narrow'}${wide && sheetId !== undefined ? ' no-inspector' : ''}`}>
         {wide || sheet === 'scene' ? (
           <aside class={`panel scene${wide ? '' : ' sheet'}`} aria-label="Project">
             <PanelHead title={left === 'scene' ? 'Scene' : left === 'scripts' ? 'Scripts' : 'Assets'} onClose={wide ? undefined : () => setSheet(undefined)} />
@@ -148,15 +153,21 @@ export function EditorScreen({ app, session, onLeave, updates }: EditorScreenPro
         <div class="stage-col">
           <section class="viewport" aria-label="Viewport">
             {/* While the game is on screen the scene view stays where it is, under it, and cannot be reached. */}
-            <div class="vp-holder" inert={playing || codeOpen}>
+            <div class="vp-holder" inert={playing || codeOpen || sheetId !== undefined}>
               <SceneViewport host={host} ui={ui} edits={edits} />
             </div>
+            {sheetId !== undefined ? (
+              <div class="sheet-holder" inert={playing || codeOpen}>
+                <SheetScreen key={sheetId} id={sheetId} host={host} ui={ui} edits={edits} />
+              </div>
+            ) : null}
             {playing ? <PlayView session={play} host={host} port={port} inert={codeOpen} /> : null}
             {codeOpen ? <CodeScreen host={host} buffer={scripts} edits={edits} /> : null}
           </section>
           {wide && consoleOpen ? <ConsolePanel session={play} onClose={() => setConsoleOpen(false)} onOpen={openFromConsole} /> : null}
         </div>
-        {wide || sheet === 'inspector' ? (
+        {/* The sprite editor has its own panel on the right; it takes the Inspector's room on a large screen. */}
+        {(wide && sheetId === undefined) || sheet === 'inspector' ? (
           <aside class={`panel inspector${wide ? '' : ' sheet'}`} aria-label="Inspector">
             <PanelHead title="Inspector" onClose={wide ? undefined : () => setSheet(undefined)} />
             <Inspector host={host} ui={ui} edits={edits} schemas={schemas} onDownload={() => void downloadProject(app, session.entry.id)} />
@@ -206,6 +217,25 @@ function SceneViewport({ host, ui, edits }: { host: EditorHost; ui: EditorUi; ed
   ) : (
     <Viewport host={host} ui={ui} edits={edits} lead={lead} />
   );
+}
+
+/** The sprite editor, which is a part of the page that loads when a sheet is first opened. */
+function SheetScreen(p: { id: string; host: EditorHost; ui: EditorUi; edits: Edits }) {
+  const [Screen, setScreen] = useState<{ view: typeof SheetEditor } | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    import('./sheet-editor.tsx').then(
+      (m) => live && setScreen({ view: m.SheetEditor }),
+      (e) => {
+        toast('error', `Could not load the sprite editor: ${messageOf(e)}`);
+        p.ui.openSheet(undefined);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  return Screen ? <Screen.view {...p} /> : <output class="muted sheet-none">Loading…</output>;
 }
 
 /** What the project allows, asked of the command layer once when the editor opens. */

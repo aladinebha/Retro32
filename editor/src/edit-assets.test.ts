@@ -117,7 +117,7 @@ test('renaming changes the id everywhere as one step, and nothing when the name 
   const depth = host.doc.undoDepth;
   assert.equal(await edits.renameAsset('hero', 'Player Art!'), 'player-art');
   assert.equal(host.doc.undoDepth, depth + 1);
-  assert.deepEqual(assets(), ['cube', 'player-art']);
+  assert.deepEqual(assets(), ['player-art', 'cube'], 'it keeps its place');
   assert.equal(ui.asset.get(), 'player-art');
   const player = sceneOf(host.project, scene)?.entities.find((e) => e.name === 'Player');
   assert.deepEqual(player?.components.SpriteRenderer, { atlas: 'player-art' });

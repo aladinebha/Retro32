@@ -83,7 +83,7 @@ function audit(ed: Ed, scope: string | undefined): Promise<Audit> {
       // The code editor's own text is a field the size of the screen and not a control; its extra keys are controls.
       if (e.closest('.cm-editor')) continue;
       // The viewport's drawing surface can be focused for the keyboard; it is a screen-sized area that a sheet or menu covers in part on purpose.
-      if (e.classList.contains('vp-area')) continue;
+      if (e.matches('.vp-area, .sheet-area')) continue;
       if (e.closest('[hidden], [inert], [aria-hidden="true"]')) continue;
       const style = getComputedStyle(e);
       if (style.visibility === 'hidden' || style.display === 'none') continue;
@@ -210,7 +210,7 @@ function audit(ed: Ed, scope: string | undefined): Promise<Audit> {
         )
       )
         continue;
-      if (e.classList.contains('vp-area')) continue;
+      if (e.matches('.vp-area, .sheet-area')) continue;
       const st = getComputedStyle(e);
       const outside = behind(e, false);
       const fill = parse(st.backgroundColor);
@@ -265,6 +265,18 @@ async function tap(ed: Ed, selector: string, text: string): Promise<void> {
   }
 }
 
+/** Taps a pixel of the picture in the sprite editor. */
+async function tapSheet(ed: Ed, x: number, y: number): Promise<void> {
+  await ed.frames(3);
+  const [px, py] = await ed.page.$eval(
+    '.sheet-area canvas',
+    (c, at) => (c as HTMLCanvasElement & { sheetPoint(x: number, y: number): [number, number] }).sheetPoint(...at),
+    [x, y] as [number, number],
+  );
+  await ed.page.touchscreen.tap(px, py);
+  await ed.frames(2);
+}
+
 async function walk(browser: Browser, base: string, viewport: typeof PHONE, label: string, report: Report, clean: (ed: Ed) => string): Promise<Screen[]> {
   const screens: Screen[] = [];
   const context = await browser.createBrowserContext();
@@ -311,6 +323,25 @@ async function walk(browser: Browser, base: string, viewport: typeof PHONE, labe
   await ed.wait('.asset-detail');
   await sleep(300);
   await look('Assets tab, an asset opened');
+  await tap(ed, '.asset-detail button', 'Edit frames and clips');
+  await ed.page.waitForSelector('.sheet-area canvas[data-drawn="yes"]', { timeout: 10_000 });
+  await look('sprite editor, frames');
+  await tapSheet(ed, 24, 8);
+  await ed.wait('#frame-x');
+  await look('sprite editor, a picked frame');
+  await tap(ed, '.code-head .seg button', 'Clips');
+  await ed.wait('.clip-list');
+  await tap(ed, '.clip-list button', 'New clip');
+  await ed.wait('.dialog input');
+  await look('sprite editor, New clip dialog', '.dialog');
+  await ed.page.keyboard.press('Enter');
+  await ed.wait('.clip-strip li button');
+  await (await ed.wait('.clip-strip li button')).tap();
+  await look('sprite editor, a clip with a picked frame');
+  await ed.page.click('button[aria-label="Close the sprite sheet"]');
+  await ed.until(() => document.querySelector('.sheet-editor') === null, 5000, 'the sprite editor to close');
+  await tap(ed, '.tabs button', 'Scene');
+  await ed.wait('.asset-list');
   await tap(ed, '.toolbar button.primary', 'Add asset');
   await ed.wait('.dialog li.builtin');
   await sleep(300);

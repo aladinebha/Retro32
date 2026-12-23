@@ -7,7 +7,9 @@
  * Coordinates: the world is in the game's pixels, y down; angles are radians, clockwise on the screen.
  */
 import type { RObject } from '@retro32/commands';
-import { assetsOf, type EntityView, type SceneView } from './project-view.ts';
+import { framePivot, frameRect as sheetFrameRect } from '@retro32/runtime';
+import { assetsOf, type EntityView, type SceneView, shownFrame } from './project-view.ts';
+import { defaultPivotOf } from './sheet-model.ts';
 import { type Rect, type Size, toScreen, type View } from './view2d.ts';
 
 export interface Pt {
@@ -162,16 +164,16 @@ export interface SpriteGeo {
   hud: boolean;
 }
 
-/** The sprite of an entity: the size of its atlas cell, its pivot (the component's, or the project's default), and its draw order. */
+/** The sprite of an entity: the size of the frame it shows, its pivot (the component's, the sheet's, or the project's default), and its draw order. */
 export function spriteOf(project: RObject, e: EntityView): SpriteGeo | undefined {
   if (e.components.SpriteRenderer === undefined) return undefined;
   const s = obj(e.components.SpriteRenderer);
   const atlas = assetsOf(project, 'atlas').find((a) => a.id === s.atlas);
-  const cell: [number, number] = atlas?.grid ? [atlas.grid.cell[0], atlas.grid.cell[1]] : [1, 1];
-  const mode = obj(obj(project.settings).assetDefaults).spritePivot;
-  const dflt: [number, number] = mode === 'top-left' ? [0, 0] : mode === 'center' ? [cell[0] / 2, cell[1] / 2] : [cell[0] / 2, cell[1]];
+  const frame = shownFrame(atlas, e.components);
+  const [, , width, height] = atlas ? sheetFrameRect(atlas, frame) : [0, 0, 1, 1];
+  const dflt = framePivot(atlas ?? {}, frame, defaultPivotOf(project));
   return {
-    cell,
+    cell: [width, height],
     pivot: pair(s.pivot, dflt[0], dflt[1]),
     flipX: s.flipX === true,
     flipY: s.flipY === true,

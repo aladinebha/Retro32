@@ -636,6 +636,7 @@ textarea {
 .tabs button {
   flex: 1;
   min-height: 48px;
+  white-space: nowrap;
 }
 
 /* -- Scene panel ----------------------------------------------------------------------------------------- */
@@ -1373,6 +1374,10 @@ textarea.json {
     grid-template-columns: minmax(200px, 260px) minmax(0, 1fr) minmax(240px, 340px);
     grid-template-areas: "scene viewport inspector";
   }
+  .workspace.no-inspector {
+    grid-template-columns: minmax(200px, 260px) minmax(0, 1fr);
+    grid-template-areas: "scene viewport";
+  }
   .panel.scene {
     grid-area: scene;
     border-right: 1px solid var(--line);
@@ -1555,4 +1560,246 @@ textarea.json {
 .script-list li > button:not(.script-open, .icon) {
   flex: none;
   margin-right: 4px;
+}
+
+/* -- The sprite editor ----------------------------------------------------------------------------------- */
+
+.sheet-holder {
+  position: absolute;
+  inset: 0;
+  z-index: 11;
+  background: var(--bg);
+}
+.sheet-editor {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+.sheet-editor .code-head .seg {
+  padding: 0;
+  flex: none;
+}
+.sheet-editor .code-head .code-name {
+  flex: 0 1 auto;
+}
+.sheet-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+}
+.sheet-main {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.sheet-main .vp-bar {
+  flex-wrap: wrap;
+}
+.sheet-main .vp-bar button:not(.icon) {
+  padding: 0 10px;
+}
+.sheet-main .vp-bar button[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.sheet-area {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+  outline-offset: -3px;
+}
+.sheet-area canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+.sheet-none {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+}
+.sheet-hint {
+  margin: 0;
+  padding: 6px 10px;
+  font-size: 0.85rem;
+}
+/* One line whatever the hint says, so that the picture does not move when another tool is picked. */
+.sheet-main > .sheet-hint {
+  flex: none;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sheet-view {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: flex;
+}
+/* Over the picture, where it takes no room from the tools of a small screen. */
+.sheet-zoom {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  display: flex;
+  gap: 4px;
+}
+.sheet-zoom button {
+  background: var(--panel);
+  border-color: var(--control-line);
+}
+.sheet-note {
+  margin: 0;
+  font-size: 0.85rem;
+}
+.sheet-note.warn {
+  color: var(--amber);
+}
+.sheet-side {
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  padding: 10px 12px 20px;
+  border-left: 1px solid var(--line);
+  background: var(--panel);
+}
+.sheet-side .grid-fields > :not(.field-row),
+.sheet-side .grid-fields.inner {
+  grid-column: 1 / -1;
+}
+.sheet-side .grid-fields .seg {
+  padding: 4px 0 0;
+}
+.sheet-side .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0;
+}
+.sheet-side .grid-fields.inner {
+  padding: 0;
+  border: 0;
+}
+.sheet-side h4 {
+  margin: 6px 0 0;
+}
+.sheet-side p {
+  margin: 0;
+}
+.clip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+.clip-list button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+}
+.clip-list .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.clip-list .note {
+  font-size: 0.8rem;
+  opacity: 0.85;
+}
+.clip-list button[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.clip-preview {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+}
+.clip-preview canvas {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: repeating-conic-gradient(#2a2e44 0% 25%, #22253a 0% 50%) 0 0 / 16px 16px;
+}
+.clip-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+}
+.clip-controls .seg {
+  padding: 0;
+  gap: 2px;
+}
+.clip-controls .seg button {
+  min-width: var(--target);
+  padding: 0 6px;
+}
+.clip-controls .seg button[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.clip-label {
+  min-height: 1.3em;
+  font-size: 0.85rem;
+}
+.clip-strip {
+  list-style: none;
+  margin: 0 0 6px;
+  padding: 2px 0 6px;
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+}
+.clip-strip button {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 4px;
+  height: auto;
+}
+.clip-strip button[aria-pressed="true"] {
+  border-color: var(--amber);
+  box-shadow: 0 0 0 1px var(--amber);
+}
+.clip-strip .note {
+  font-size: 0.8rem;
+}
+.clip-strip .dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--danger);
+  box-shadow: 0 0 0 2px var(--panel);
+}
+@media (max-width: 899px) {
+  .sheet-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(180px, 44%) minmax(0, 1fr);
+  }
+  .sheet-side {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
 }

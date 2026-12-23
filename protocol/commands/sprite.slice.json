@@ -71,6 +71,24 @@
         "maxItems": 4096,
         "description": "Frames cut by hand: frame i is the i-th rectangle."
       },
+      "was": {
+        "type": "array",
+        "items": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4095
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "minItems": 1,
+        "maxItems": 4096,
+        "description": "With `rects`, when frames are deleted, added in between or put in another order: the number each frame had before, or null for a new one. The clips, the frame data and the entities of the sheet are changed to go on showing the same pictures."
+      },
       "ifRevision": {
         "type": "integer",
         "minimum": 0,

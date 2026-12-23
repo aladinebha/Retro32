@@ -18,10 +18,10 @@ test('the sources the engine makes are the pictures and meshes the browser shows
 
 test('a thumbnail shows the first frame of a sprite sheet and all of a texture', () => {
   const image = { width: 128, height: 32 };
-  assert.deepEqual(thumbCrop('atlas', { cell: [32, 32], columns: 4, frames: 4 }, image), { x: 0, y: 0, w: 32, h: 32 });
-  assert.deepEqual(thumbCrop('atlas', { cell: [16, 8], origin: [20, 4], columns: 2, frames: 2 }, image), { x: 20, y: 4, w: 16, h: 8 });
+  assert.deepEqual(thumbCrop('atlas', { grid: { cell: [32, 32], columns: 4, frames: 4 } }, image), { x: 0, y: 0, w: 32, h: 32 });
+  assert.deepEqual(thumbCrop('atlas', { grid: { cell: [16, 8], origin: [20, 4], columns: 2, frames: 2 } }, image), { x: 20, y: 4, w: 16, h: 8 });
   assert.deepEqual(
-    thumbCrop('atlas', { cell: [200, 32], columns: 1, frames: 1 }, image),
+    thumbCrop('atlas', { grid: { cell: [200, 32], columns: 1, frames: 1 } }, image),
     { x: 0, y: 0, w: 128, h: 32 },
     'a grid that does not fit shows the whole picture',
   );

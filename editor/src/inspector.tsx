@@ -12,7 +12,7 @@ import { KIND_LABEL } from './format.ts';
 import type { EditorHost } from './host.ts';
 import { IconChevron, IconClose, IconDownload, IconPlus } from './icons.tsx';
 import { addableComponents, adjustPatch, COMPONENT_BLURB, COMPONENT_GROUP, type Kind } from './presets.ts';
-import { type EntityView, entityOf, type SceneView, sceneOf, scenesOf, subtreeIds } from './project-view.ts';
+import { type EntityView, entityOf, type SceneView, sceneOf, scenesOf, sheetOf, subtreeIds } from './project-view.ts';
 import { commitKeys, Fields, type FormContext, isObject, type JSchema, setText, Whole } from './schema-form.tsx';
 import type { SchemaSet } from './schemas.ts';
 import type { EditorUi } from './ui-state.ts';
@@ -34,7 +34,8 @@ export function Inspector({ host, ui, edits, schemas, onDownload }: Props) {
   const scene = sceneOf(host.project, sel.scene);
   const entity = entityOf(scene, sel.entity);
   if (!schemas) return <p class="muted panel-body">Reading what the project allows…</p>;
-  if (scene && entity) return <EntityInspector key={`${scene.id}/${entity.id}`} host={host} edits={edits} schemas={schemas} scene={scene} entity={entity} />;
+  if (scene && entity)
+    return <EntityInspector key={`${scene.id}/${entity.id}`} host={host} ui={ui} edits={edits} schemas={schemas} scene={scene} entity={entity} />;
   return <ProjectInspector key={scene?.id ?? ''} host={host} edits={edits} schemas={schemas} scene={scene} onDownload={onDownload} />;
 }
 
@@ -139,18 +140,20 @@ export function orderedComponents(components: { [name: string]: unknown }): stri
 
 interface EntityProps {
   host: EditorHost;
+  ui: EditorUi;
   edits: Edits;
   schemas: SchemaSet;
   scene: SceneView;
   entity: EntityView;
 }
 
-function EntityInspector({ host, edits, schemas, scene, entity }: EntityProps) {
+function EntityInspector({ host, ui, edits, schemas, scene, entity }: EntityProps) {
   const kind = host.project.kind as Kind;
   const ctx: FormContext = { project: host.project, scene, entity };
   const [isOpen, toggle] = useFolds();
   const [adding, setAdding] = useState(false);
   const addable = addableComponents(kind, entity);
+  const sheet = sheetOf(host.project, entity)?.id;
   const below = new Set(subtreeIds(scene, entity.id));
   const parents = scene.entities.filter((e) => !below.has(e.id));
   return (
@@ -203,6 +206,11 @@ function EntityInspector({ host, edits, schemas, scene, entity }: EntityProps) {
                 set={(next) => void edits.setComponent(entity.id, name, next ?? (Array.isArray(value) ? [] : {}), true)}
               />
             )}
+            {name === 'SpriteRenderer' && sheet !== undefined ? (
+              <button type="button" onClick={() => ui.openSheet(sheet)}>
+                Edit frames and clips
+              </button>
+            ) : null}
           </Block>
         );
       })}

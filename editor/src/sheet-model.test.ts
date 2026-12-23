@@ -1,0 +1,200 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { ImageData8 } from '@retro32/renderer/resources';
+import type { Rect4, Sheet, SheetClip } from '@retro32/runtime';
+import {
+  clipBox,
+  colliderOf,
+  eventsSet,
+  eventText,
+  frameAt,
+  frameMoved,
+  framesAdded,
+  frameTaken,
+  freeClipName,
+  pick,
+  pivotSteps,
+  previewAt,
+  rectBetween,
+  seenPart,
+  seenTogether,
+  withFrame,
+  withFrameMoved,
+  withFrameRect,
+  withoutFrames,
+} from './sheet-model.ts';
+
+const grid: Sheet = { grid: { cell: [16, 8], origin: [4, 2], columns: 3, frames: 5 } };
+const hand: Sheet = {
+  rects: [
+    [0, 0, 40, 40],
+    [10, 10, 8, 8],
+    [60, 0, 10, 20],
+  ],
+};
+
+test('the frame under a point: by arithmetic in a grid, the smallest one where frames cut by hand overlap', () => {
+  assert.equal(frameAt(grid, 4, 2), 0);
+  assert.equal(frameAt(grid, 51.9, 9.9), 2);
+  assert.equal(frameAt(grid, 52, 5), undefined, 'right of the last column');
+  assert.equal(frameAt(grid, 3, 5), undefined, 'in the border');
+  assert.equal(frameAt(grid, 21, 11), 4);
+  assert.equal(frameAt(grid, 40, 11), undefined, 'the last row has only two');
+  assert.equal(frameAt(hand, 12, 12), 1);
+  assert.equal(frameAt(hand, 30, 30), 0);
+  assert.equal(frameAt(hand, 50, 5), undefined);
+});
+
+test('a drag is whole pixels, inside the picture, in any direction', () => {
+  const all: Rect4 = [0, 0, 100, 50];
+  assert.deepEqual(rectBetween([10.4, 5.2], [19.1, 8.9], all), [10, 5, 10, 4]);
+  assert.deepEqual(rectBetween([19.1, 8.9], [10.4, 5.2], all), [10, 5, 10, 4]);
+  assert.deepEqual(rectBetween([-20, 40], [500, 90], all), [0, 40, 100, 10]);
+  assert.deepEqual(rectBetween([7.2, 7.2], [7.2, 7.2], all), [7, 7, 1, 1]);
+  assert.deepEqual(rectBetween([200, 200], [300, 300], all), [99, 49, 1, 1], 'outside: the nearest pixel');
+  assert.deepEqual(rectBetween([20, 5], [60, 30], [16, 8, 32, 16]), [20, 8, 28, 16], 'inside a frame');
+});
+
+test('the part of a frame that can be seen, alone and over several frames', () => {
+  const image: ImageData8 = { width: 8, height: 4, data: new Uint8Array(8 * 4 * 4) };
+  const dot = (x: number, y: number) => image.data.set([1, 2, 3, 255], (y * 8 + x) * 4);
+  dot(1, 1);
+  dot(2, 3);
+  dot(7, 0);
+  assert.deepEqual(seenPart(image, [0, 0, 4, 4]), [1, 1, 2, 3]);
+  assert.deepEqual(seenPart(image, [4, 0, 4, 4]), [3, 0, 1, 1]);
+  assert.equal(seenPart(image, [4, 1, 3, 3]), undefined);
+  assert.deepEqual(seenTogether(image, { grid: { cell: [4, 4], columns: 2, frames: 2 } }, [0, 1]), [1, 0, 3, 4]);
+});
+
+test('changing frames by hand keeps track of which frame each one was', () => {
+  assert.deepEqual(withFrame(hand, [1, 1, 2, 2])?.was, [0, 1, 2, null]);
+  assert.deepEqual(withoutFrames(hand, new Set([1])), {
+    rects: [
+      [0, 0, 40, 40],
+      [60, 0, 10, 20],
+    ],
+    was: [0, 2],
+  });
+  assert.equal(withoutFrames(hand, new Set([0, 1, 2])), undefined);
+  assert.deepEqual(withFrameMoved(hand, 1, 1)?.was, [0, 2, 1]);
+  assert.equal(withFrameMoved(hand, 0, -1), undefined);
+  assert.deepEqual(withFrameRect(grid, 4, [0, 0, 9, 9]).rects.at(-1), [0, 0, 9, 9]);
+  assert.deepEqual(withFrameRect(grid, 4, [0, 0, 9, 9]).rects[0], [4, 2, 16, 8], 'a grid becomes a list');
+});
+
+test('a place for the pivot: once for the sheet when the frames are of one size, else for each size', () => {
+  assert.deepEqual(
+    pivotSteps(
+      's',
+      {
+        ...grid,
+        frameData: [
+          { frame: 1, pivot: [0, 0] },
+          { frame: 2, bounds: [0, 0, 1, 1] },
+        ],
+      },
+      undefined,
+      'feet',
+    ).map((s) => s.params),
+    [
+      { id: 's', frames: [1], pivot: null },
+      { id: 's', pivot: [8, 8] },
+    ],
+  );
+  assert.deepEqual(
+    pivotSteps('s', hand, undefined, 'middle').map((s) => s.params),
+    [
+      { id: 's', frames: [0], pivot: [20, 20] },
+      { id: 's', frames: [1], pivot: [4, 4] },
+      { id: 's', frames: [2], pivot: [5, 10] },
+    ],
+  );
+  assert.deepEqual(
+    pivotSteps('s', grid, [3], 'corner').map((s) => s.params),
+    [{ id: 's', frames: [3], pivot: [0, 0] }],
+  );
+});
+
+test('the collision shape of a solid part is seen from the pivot', () => {
+  assert.deepEqual(colliderOf({ ...grid, bounds: [2, 1, 10, 7] }, 0, 'bottom-center'), { shape: 'rect', size: [10, 7], offset: [-1, -3.5] });
+  assert.equal(colliderOf(grid, 0, 'center'), undefined);
+});
+
+test('events stay with their frames when frames are added, moved and taken out', () => {
+  const c: SheetClip = {
+    frames: [5, 6, 7],
+    fps: 8,
+    events: [
+      { frame: 1, name: 'step' },
+      { frame: 1, name: 'dust' },
+      { frame: 2, name: 'land' },
+    ],
+  };
+  assert.deepEqual(framesAdded(c, [9], 1), {
+    frames: [5, 9, 6, 7],
+    events: [
+      { frame: 2, name: 'step' },
+      { frame: 2, name: 'dust' },
+      { frame: 3, name: 'land' },
+    ],
+  });
+  assert.deepEqual(framesAdded(c, [9])?.frames, [5, 6, 7, 9]);
+  assert.deepEqual(frameMoved(c, 1, 1), {
+    frames: [5, 7, 6],
+    events: [
+      { frame: 1, name: 'land' },
+      { frame: 2, name: 'step' },
+      { frame: 2, name: 'dust' },
+    ],
+  });
+  assert.equal(frameMoved(c, 2, 1), undefined);
+  assert.deepEqual(frameTaken(c, 1), { frames: [5, 7], events: [{ frame: 1, name: 'land' }] });
+  assert.equal(frameTaken({ frames: [1], fps: 1 }, 0), undefined);
+  assert.equal(framesAdded({ frames: new Array(256).fill(0), fps: 1 }, [0]), undefined);
+  assert.equal(eventText(c, 1), 'step, dust');
+  assert.deepEqual(eventsSet(c, 0, ' go ,, go').events[0], { frame: 0, name: 'go' });
+  assert.deepEqual(eventsSet(c, 1, '').events, [{ frame: 2, name: 'land' }]);
+});
+
+test('names for clips are free ones', () => {
+  assert.equal(freeClipName({ clips: { walk: { frames: [0], fps: 1 } } }, 'Walk'), 'walk-2');
+  assert.equal(freeClipName({}, '  Big Jump! '), 'big-jump');
+  assert.equal(freeClipName({}, '???'), 'clip');
+});
+
+test('the preview: a loop goes round, a clip that plays once holds or goes on with the next, then it starts again', () => {
+  const s: Sheet = {
+    ...grid,
+    clips: {
+      walk: { frames: [0, 1], fps: 2, events: [{ frame: 1, name: 'step' }] },
+      jump: { frames: [2, 3], fps: 4, loop: false, next: 'walk' },
+      hit: { frames: [4], fps: 4, loop: false },
+    },
+  };
+  assert.deepEqual(previewAt(s, 'walk', 0.6), { clip: 'walk', index: 1, frame: 1, events: ['step'] });
+  assert.deepEqual(
+    [0, 0.3, 0.6, 1.1, 1.6].map((t) => previewAt(s, 'jump', t)?.frame),
+    [2, 3, 0, 1, 2],
+    'jump, once through walk, jump again',
+  );
+  assert.equal(previewAt(s, 'jump', 0.6)?.clip, 'walk');
+  assert.deepEqual(
+    [0, 0.5, 0.9].map((t) => previewAt(s, 'hit', t)?.frame),
+    [4, 4, 4],
+  );
+  assert.equal(previewAt(s, 'none', 0), undefined);
+  assert.deepEqual(
+    clipBox({ ...hand, clips: { a: { frames: [0, 2], fps: 1 } } }, 'a', 'bottom-center'),
+    { x: -20, y: -40, w: 40, h: 40 },
+    'the box holds every frame, standing on its pivot',
+  );
+});
+
+test('picking frames: one alone, or more', () => {
+  assert.deepEqual([...pick(new Set([1, 2]), 3, false)], [3]);
+  assert.deepEqual([...pick(new Set([3]), 3, false)], []);
+  assert.deepEqual([...pick(new Set([1]), 3, true)], [1, 3]);
+  assert.deepEqual([...pick(new Set([1, 3]), 3, true)], [1]);
+  assert.deepEqual([...pick(new Set([1]), undefined, false)], []);
+});

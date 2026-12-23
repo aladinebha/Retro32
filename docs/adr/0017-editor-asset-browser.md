@@ -42,7 +42,8 @@ Two facts shape the slice.
   `addScriptAsset`, `updateAsset`, `removeAsset`, `renameAsset` and `useAsset`. Frame fields, the source choice and the Repeat switch
   go through `asset.update`. A frame width that cannot fit is refused with the command layer's own message, the field goes back, and
   the project is unchanged.
-- **Rename is one batch.** There is no rename command. The editor sends `commands.batch`: `asset.add` under the new id with the same
+- **Rename is one batch** (until Phase 6: since then the command `asset.rename` does it, see [ADR 0022](0022-sprite-sheets-frames-and-clips.md)).
+  There is no rename command. The editor sends `commands.batch`: `asset.add` under the new id with the same
   source, grid and repeat, one `component.set` for every use in a scene, one `prefab.set` for every patched prefab, and
   `asset.remove` for the old id. The batch is atomic and one Undo undoes all of it. The new id is made from the text the person
   typed (lower-case letters, digits, dashes and underscores, at most 64 characters). The cost is that the asset moves to the end of the list, and the engine's numeric handles of the

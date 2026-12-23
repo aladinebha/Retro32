@@ -562,23 +562,27 @@ async function game3d(browser: Browser, base: string, report: Report, clean: (ed
   const h = Math.floor(box.height);
   const a = await ed.pixels(box);
   const shades = coloursOf(a, w, h);
-  await sleep(700);
-  const b = await ed.pixels(box);
+  // The gem looks the same again after a part of a turn, so one later moment may match the first by chance: several are compared.
+  let changed = 0;
+  for (let i = 0; i < 4; i++) {
+    await sleep(170);
+    changed = Math.max(changed, differ(a, await ed.pixels(box), w, h));
+  }
   await ed.page.screenshot({ path: shotPath('scenario-3d-play.png') });
   const second = await stageOf(ed);
   const yaw1 = (second.status.yaw as number | undefined) ?? Number.NaN;
-  const changed = differ(a, b, w, h);
+  const due = (((second.tick ?? 0) - (first.tick ?? 0)) / 60) * 1.5;
   report.check(
     A,
-    'Play starts the 3D game with the script: the mesh turns (the game\u2019s own value for its angle grows, about 1.5 radians a second)',
-    yaw1 > yaw0 + 0.5,
-    `yaw ${yaw0.toFixed(2)} -> ${yaw1.toFixed(2)} over about 700 ms (steps ${first.tick} -> ${second.tick})`,
+    'Play starts the 3D game with the script: the mesh turns (the game\u2019s own value for its angle grows by 1.5 radians a second of the game)',
+    due > 0.5 && Math.abs(Math.atan2(Math.sin(yaw1 - yaw0 - due), Math.cos(yaw1 - yaw0 - due))) < 0.2,
+    `yaw ${yaw0.toFixed(2)} -> ${yaw1.toFixed(2)}; steps ${first.tick} -> ${second.tick}, so ${due.toFixed(2)} radians are due`,
   );
   report.check(
     A,
-    'the picture agrees: the game frame is drawn (more than a flat colour: the mesh is shaded) and two moments of it differ',
+    'the picture agrees: the game frame is drawn (more than a flat colour: the mesh is shaded) and it changes from one moment to another',
     shades >= 4 && changed > 40,
-    `${shades} distinct shades in the frame; ${changed} samples differ between two moments`,
+    `${shades} distinct shades in the frame; ${changed} samples differ between the first moment and a later one`,
   );
   await ed.press('.topbar button', 'Stop');
   await ed.until(() => document.querySelector('.play') === null, 8000, 'the game screen to go');

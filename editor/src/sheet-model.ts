@@ -1,0 +1,305 @@
+/**
+ * The sprite editor's plain logic, apart from the screen: which frame is under a point, what a drag means in whole pixels, what a change of the frames
+ * does to their numbers, what taking a frame out of a clip does to its events, and what a clip shows at a moment. Nothing here touches the project.
+ */
+import type { JsonObject, RObject } from '@retro32/commands';
+import type { ImageData8 } from '@retro32/renderer/resources';
+import {
+  clipPosition,
+  clipSeconds,
+  type DefaultPivot,
+  frameBounds,
+  frameCount,
+  framePivot,
+  frameRect,
+  layoutClip,
+  MAX_FRAME_SIDE,
+  MAX_FRAMES,
+  type Rect4,
+  type Sheet,
+  type SheetClip,
+} from '@retro32/runtime';
+import type { Step } from './presets.ts';
+
+export interface Picture {
+  width: number;
+  height: number;
+}
+
+/** What the project uses for the pivot of a frame that has none. */
+export function defaultPivotOf(project: RObject): DefaultPivot {
+  const settings = project.settings as { assetDefaults?: { spritePivot?: DefaultPivot } } | undefined;
+  return settings?.assetDefaults?.spritePivot ?? 'bottom-center';
+}
+
+const inside = ([x, y, w, h]: Rect4, px: number, py: number): boolean => px >= x && py >= y && px < x + w && py < y + h;
+
+/** The frame under a point of the picture; where frames cut by hand overlap, the smallest one. */
+export function frameAt(sheet: Sheet, px: number, py: number): number | undefined {
+  const g = sheet.grid;
+  if (g) {
+    const [ox, oy] = g.origin ?? [0, 0];
+    const column = Math.floor((px - ox) / g.cell[0]);
+    const row = Math.floor((py - oy) / g.cell[1]);
+    const i = row * g.columns + column;
+    return column >= 0 && column < g.columns && row >= 0 && i < g.frames ? i : undefined;
+  }
+  let best: number | undefined;
+  let area = Number.POSITIVE_INFINITY;
+  for (const [i, r] of (sheet.rects ?? []).entries()) {
+    if (!inside(r, px, py) || r[2] * r[3] >= area) continue;
+    best = i;
+    area = r[2] * r[3];
+  }
+  return best;
+}
+
+/** The whole pixels between two corners of a drag, kept inside `within`; at least one pixel, at most the largest frame. */
+export function rectBetween(a: readonly [number, number], b: readonly [number, number], within: Rect4): Rect4 {
+  const [wx, wy, ww, wh] = within;
+  const span = (p: number, q: number, from: number, length: number): [number, number] => {
+    const lo = Math.min(Math.max(Math.floor(Math.min(p, q)), from), from + length - 1);
+    const hi = Math.max(Math.min(Math.ceil(Math.max(p, q)), from + length), lo + 1);
+    return [lo, Math.min(hi - lo, MAX_FRAME_SIDE)];
+  };
+  const [x, w] = span(a[0], b[0], wx, ww);
+  const [y, h] = span(a[1], b[1], wy, wh);
+  return [x, y, w, h];
+}
+
+/** The smallest box around the pixels of a frame that can be seen, inside the frame; undefined for an empty frame. */
+export function seenPart(image: ImageData8, [x, y, w, h]: Rect4): Rect4 | undefined {
+  let [minX, minY, maxX, maxY] = [w, h, -1, -1];
+  for (let j = 0; j < h; j++) {
+    for (let i = 0; i < w; i++) {
+      if ((image.data[((y + j) * image.width + x + i) * 4 + 3] ?? 0) === 0) continue;
+      minX = Math.min(minX, i);
+      maxX = Math.max(maxX, i);
+      minY = Math.min(minY, j);
+      maxY = j;
+    }
+  }
+  return maxX < 0 ? undefined : [minX, minY, maxX - minX + 1, maxY - minY + 1];
+}
+
+/** The box around the seen parts of several frames, when all of them share one (for the solid part of a whole sheet). */
+export function seenTogether(image: ImageData8, sheet: Sheet, frames: readonly number[]): Rect4 | undefined {
+  let box: [number, number, number, number] | undefined;
+  for (const f of frames) {
+    const s = seenPart(image, frameRect(sheet, f));
+    if (!s) continue;
+    const edge: [number, number, number, number] = [s[0], s[1], s[0] + s[2], s[1] + s[3]];
+    box = box ? [Math.min(box[0], edge[0]), Math.min(box[1], edge[1]), Math.max(box[2], edge[2]), Math.max(box[3], edge[3])] : edge;
+  }
+  return box ? [box[0], box[1], box[2] - box[0], box[3] - box[1]] : undefined;
+}
+
+// -- frames cut by hand --------------------------------------------------------------------------------
+
+/** The parameters of `sprite.slice` for a changed list of frames: `was` tells which frame each one used to be. */
+export interface HandCut {
+  rects: Rect4[];
+  was: (number | null)[];
+}
+
+const byHand = (sheet: Sheet): { rect: Rect4; was: number | null }[] =>
+  Array.from({ length: frameCount(sheet) }, (_, i) => ({ rect: frameRect(sheet, i), was: i }));
+const cutOf = (frames: readonly { rect: Rect4; was: number | null }[]): HandCut => ({
+  rects: frames.map((f) => [...f.rect] as unknown as Rect4),
+  was: frames.map((f) => f.was),
+});
+
+export function withFrame(sheet: Sheet, rect: Rect4): HandCut | undefined {
+  if (frameCount(sheet) >= MAX_FRAMES) return undefined;
+  return cutOf([...byHand(sheet), { rect, was: null }]);
+}
+
+/** Without some frames; undefined when none would be left. */
+export function withoutFrames(sheet: Sheet, frames: ReadonlySet<number>): HandCut | undefined {
+  const left = byHand(sheet).filter((_, i) => !frames.has(i));
+  return left.length > 0 ? cutOf(left) : undefined;
+}
+
+export const withFrameRect = (sheet: Sheet, frame: number, rect: Rect4): HandCut =>
+  cutOf(byHand(sheet).map((f, i) => (i === frame ? { rect, was: f.was } : f)));
+
+/** With a frame one place earlier or later in the order; undefined at the ends. */
+export function withFrameMoved(sheet: Sheet, frame: number, by: -1 | 1): HandCut | undefined {
+  const list = byHand(sheet);
+  const to = frame + by;
+  const [a, b] = [list[frame], list[to]];
+  if (!a || !b) return undefined;
+  list[frame] = b;
+  list[to] = a;
+  return cutOf(list);
+}
+
+// -- pivots and solid parts ----------------------------------------------------------------------------
+
+export type PivotPlace = 'feet' | 'middle' | 'corner';
+
+export function pivotAt([, , w, h]: Rect4, place: PivotPlace): [number, number] {
+  return place === 'corner' ? [0, 0] : [w / 2, place === 'middle' ? h / 2 : h];
+}
+
+/** The commands that put the pivot of frames (every frame when `frames` is left out) at a place: one for the sheet when its frames are all of one size, else one for each size. */
+export function pivotSteps(id: string, sheet: Sheet, frames: readonly number[] | undefined, place: PivotPlace): Step[] {
+  const all = frames ?? Array.from({ length: frameCount(sheet) }, (_, i) => i);
+  const bySize = new Map<string, { frames: number[]; pivot: [number, number] }>();
+  for (const f of all) {
+    const rect = frameRect(sheet, f);
+    const key = `${rect[2]}x${rect[3]}`;
+    const group = bySize.get(key) ?? { frames: [], pivot: pivotAt(rect, place) };
+    group.frames.push(f);
+    bySize.set(key, group);
+  }
+  const groups = [...bySize.values()];
+  const only = groups[0];
+  const step = (params: JsonObject): Step => ({ method: 'sprite.setFrameMetadata', params: { id, ...params } });
+  if (!frames && only && groups.length === 1) {
+    // The frames that had their own go back to following the sheet.
+    const own = (sheet.frameData ?? []).filter((f) => f.pivot).map((f) => f.frame);
+    return [...(own.length > 0 ? [step({ frames: own, pivot: null })] : []), step({ pivot: only.pivot })];
+  }
+  return groups.map((g) => step({ frames: g.frames, pivot: g.pivot }));
+}
+
+/** The collider of an entity that shows a frame: its solid part, seen from the pivot. */
+export function colliderOf(
+  sheet: Sheet,
+  frame: number,
+  fallback: DefaultPivot,
+): { shape: 'rect'; size: [number, number]; offset: [number, number] } | undefined {
+  const b = frameBounds(sheet, frame);
+  if (!b) return undefined;
+  const [px, py] = framePivot(sheet, frame, fallback);
+  return { shape: 'rect', size: [b[2], b[3]], offset: [b[0] + b[2] / 2 - px, b[1] + b[3] / 2 - py] };
+}
+
+// -- clips ---------------------------------------------------------------------------------------------
+
+export interface ClipFrames {
+  frames: number[];
+  events: { frame: number; name: string }[];
+}
+
+const partsOf = (c: SheetClip): { frame: number; names: string[] }[] =>
+  c.frames.map((frame, i) => ({ frame, names: (c.events ?? []).filter((e) => e.frame === i).map((e) => e.name) }));
+const clipOf = (parts: readonly { frame: number; names: string[] }[]): ClipFrames => ({
+  frames: parts.map((p) => p.frame),
+  events: parts.flatMap((p, i) => p.names.map((name) => ({ frame: i, name }))),
+});
+
+/** The most frames a clip has. */
+export const MAX_CLIP_FRAMES = 256;
+
+/** With frames put in at a position (the end when it is left out); the events stay with their frames. Undefined when the clip would be too long. */
+export function framesAdded(c: SheetClip, frames: readonly number[], at = c.frames.length): ClipFrames | undefined {
+  if (c.frames.length + frames.length > MAX_CLIP_FRAMES) return undefined;
+  const parts = partsOf(c);
+  parts.splice(at, 0, ...frames.map((frame) => ({ frame, names: [] })));
+  return clipOf(parts);
+}
+
+/** Without the frame at a position (its events go with it); undefined when it is the only one. */
+export function frameTaken(c: SheetClip, at: number): ClipFrames | undefined {
+  const parts = partsOf(c).filter((_, i) => i !== at);
+  return parts.length > 0 ? clipOf(parts) : undefined;
+}
+
+export function frameMoved(c: SheetClip, at: number, by: -1 | 1): ClipFrames | undefined {
+  const parts = partsOf(c);
+  const [a, b] = [parts[at], parts[at + by]];
+  if (!a || !b) return undefined;
+  parts[at] = b;
+  parts[at + by] = a;
+  return clipOf(parts);
+}
+
+/** The event names at a position, as one line of text ("step, dust"), and a clip with that line changed. */
+export const eventText = (c: SheetClip, at: number): string => partsOf(c)[at]?.names.join(', ') ?? '';
+export function eventsSet(c: SheetClip, at: number, text: string): ClipFrames {
+  const names = text
+    .split(',')
+    .map((t) => t.trim())
+    .filter((t) => t !== '');
+  return clipOf(partsOf(c).map((p, i) => (i === at ? { ...p, names: [...new Set(names)] } : p)));
+}
+
+export const EVENT_NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+
+/** A name for a new clip that is not taken: `clip`, `clip-2`, … or the wished one. */
+export function freeClipName(sheet: Sheet, wish: string): string {
+  const base = (
+    wish
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'clip'
+  ).slice(0, 56);
+  let name = base;
+  for (let n = 2; sheet.clips && Object.hasOwn(sheet.clips, name); n++) name = `${base}-${n}`;
+  return name;
+}
+
+export interface Shown {
+  /** The clip that is playing: the one that was asked for, or the one that follows it. */
+  clip: string;
+  /** The position among the frames as they are shown (there and back counts both ways). */
+  index: number;
+  frame: number;
+  /** The names sent on this frame. */
+  events: string[];
+}
+
+/** How long the preview holds the last frame of a clip that plays once, before it starts again. */
+const HOLD = 0.6;
+
+/** What the preview shows after some seconds. A clip that plays once goes on with the clip that follows (once through), or holds its last frame a moment; then it all starts again. */
+export function previewAt(sheet: Sheet, name: string, seconds: number): Shown | undefined {
+  const clip = sheet.clips?.[name];
+  if (!clip) return undefined;
+  const show = (which: string, c: SheetClip, t: number): Shown => {
+    const p = clipPosition(c, t);
+    return { clip: which, index: p.index, frame: p.frame, events: layoutClip(c).events.flatMap((e) => (e.index === p.index ? [e.name] : [])) };
+  };
+  if (clip.loop !== false) return show(name, clip, seconds);
+  const length = clipSeconds(clip);
+  const next = clip.next !== undefined ? sheet.clips?.[clip.next] : undefined;
+  const t = seconds % (length + (next ? clipSeconds(next) : HOLD));
+  // The last moment of a clip can land on its end by rounding; it still shows the last frame.
+  if (t < length || !next) return show(name, clip, Math.min(t, length - 1e-9));
+  return show(clip.next as string, next, t - length);
+}
+
+/** The box, seen from the pivot, that holds every frame of a clip (and of the one that follows): the preview keeps still while the frames change. */
+export function clipBox(sheet: Sheet, name: string, fallback: DefaultPivot): { x: number; y: number; w: number; h: number } | undefined {
+  const clip = sheet.clips?.[name];
+  if (!clip) return undefined;
+  const next = clip.next !== undefined ? (sheet.clips?.[clip.next]?.frames ?? []) : [];
+  let [x0, y0, x1, y1] = [0, 0, 0, 0];
+  for (const f of new Set([...clip.frames, ...next])) {
+    const [, , w, h] = frameRect(sheet, f);
+    const [px, py] = framePivot(sheet, f, fallback);
+    x0 = Math.min(x0, -px);
+    y0 = Math.min(y0, -py);
+    x1 = Math.max(x1, w - px);
+    y1 = Math.max(y1, h - py);
+  }
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+
+/** The same box for one frame. */
+export function frameBox(sheet: Sheet, frame: number, fallback: DefaultPivot): { x: number; y: number; w: number; h: number } {
+  const [, , w, h] = frameRect(sheet, frame);
+  const [px, py] = framePivot(sheet, frame, fallback);
+  return { x: -px, y: -py, w, h };
+}
+
+/** Which frames a tap selects: one alone, or added to (taken from) those already selected. */
+export function pick(selected: ReadonlySet<number>, frame: number | undefined, add: boolean): Set<number> {
+  if (frame === undefined) return add ? new Set(selected) : new Set();
+  if (!add) return selected.size === 1 && selected.has(frame) ? new Set() : new Set([frame]);
+  const next = new Set(selected);
+  if (!next.delete(frame)) next.add(frame);
+  return next;
+}

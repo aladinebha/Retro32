@@ -7,7 +7,7 @@ import { testingCommands } from './testing.ts';
 import { worldCommands } from './world.ts';
 
 export { CONVENTIONS, PROTOCOL } from './api.ts';
-export { COMPONENT_NAMES } from './util.ts';
+export { ASSET_FIELDS, COMPONENT_NAMES } from './util.ts';
 
 /** The commands that work on the project document. */
 export const documentCommands = [

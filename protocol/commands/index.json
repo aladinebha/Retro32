@@ -72,6 +72,13 @@
       "file": "asset.remove.json"
     },
     {
+      "name": "asset.rename",
+      "title": "Rename an asset",
+      "scope": "edit",
+      "mutates": true,
+      "file": "asset.rename.json"
+    },
+    {
       "name": "asset.update",
       "title": "Change an asset",
       "scope": "edit",
