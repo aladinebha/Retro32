@@ -1,0 +1,133 @@
+== start
+# Every line here is one step of the story. A name and a colon: somebody says it. Change the words, press Play, and listen.
+# "trust" remembers how kind you were to Juna. It decides later what she wants to hear.
+[set trust 0]
+[background street night]
+The last train is gone. You did not choose this town. You fell asleep.
+Paper lanterns hang over the street. Somewhere there is music.
+[show juna surprised right]
+Juna (surprised): Oh! A visitor. Tonight of all nights!
+Juna (happy): I am Juna. I make the lanterns. It is my first year without Grandmother, so please do not look too closely.
+- They are beautiful.
+  [add trust 1]
+  Juna (shy): There are two hundred and twelve. I have not slept much.
+- When does the next train leave?
+  Juna (sad): At six in the morning. Nobody asks for the train on Lantern Night.
+Juna: Do you know what we do tonight? Everybody puts a lantern on the river, for somebody they miss.
+Juna: The water carries it to the sea. That is true. Grandmother said so.
+-> crooked
+
+== crooked
+Juna: One is left. It is a little crooked. Would you like it?
+- Yes. There is somebody I miss.
+  Juna (normal): Then it is the right one for you.
+- Is it not yours?
+  [add trust 1]
+  Juna (surprised): How did you know?
+  Juna (sad): I wanted to give it to Grandmother. But what if it sinks? I could not look.
+  Juna (shy): Take it to the water for me. Please.
+Juna (normal): Go over the bridge, the river is quiet there. I will come when the last candle is sold.
+[hide juna]
+-> bridge
+
+== bridge
+[background bridge night]
+[wait 0.6]
+Behind the bridge it is dark and still. A boat lies at the bank, and somebody sits next to it.
+[show bram normal left]
+Bram: Evening. Mind the step. It is older than I am.
+- What is a boat for, where there is a bridge?
+  Bram (happy): Ha! You are the first one who asks in forty years.
+- Good evening. Are you waiting for somebody?
+  Bram (happy): For everybody. I wait until they are all asleep.
+Bram (normal): I am Bram. When the town sleeps, I row out and fetch the lanterns back.
+Bram (earnest): The sea is two days from here, friend. They get as far as the reeds behind the bend.
+-> secret
+
+== secret
+Bram (sad): There were two of us, Juna's grandmother and I. We dried them on a line, and next year they were new again.
+Bram (sad): The girl does not know. Half of what she hung over the street tonight is last year's.
+You turn the crooked lantern in your hands. Inside, very small, there are names. One for every year.
+[show juna happy right]
+Juna (happy): There you are! Does it swim?
+# The third answer is only there for somebody whom Juna trusts.
+- Put the lantern on the water. -> light
+- "Bram, could you use two more hands?" -> boat
+- [if trust >= 2] Show Juna the names. -> names
+
+== light
+You kneel down and let go. The lantern turns around once, leans to one side, and swims.
+[hide all]
+[background river night]
+[wait 0.8]
+[show juna happy right]
+Juna (happy): It swims! Look, it catches up with the others!
+Juna (shy): Good night, Grandmother.
+[show bram sad left]
+Bram looks at his boots. You do not say anything either.
+[hide all]
+[background train morning]
+[wait 0.8]
+The train at six is on time.
+Somebody stands on the bank and waves. In the reeds behind the bend, only for a moment, you see a light.
+[set number 1]
+[set ending "A light on the river"]
+-> curtain
+
+== boat
+Bram (earnest): It is cold work.
+Bram (happy): Get in.
+Juna (surprised): You two want to go out there? In the dark?
+Bram (normal): Only to see that they are well. Go to bed, child.
+[hide all]
+[background reeds night]
+[wait 0.8]
+The reeds are full of light. Two hundred and twelve lanterns, and not one of them has seen the sea.
+[show bram normal left]
+Bram: That is the baker's. That one is for the teacher's brother. After forty years you know who misses whom.
+Bram (sad): Somebody has to know it.
+You lift them out of the water, one after the other, until the sky is grey.
+[hide all]
+[background drying morning]
+[wait 0.8]
+You miss the train at six. You also miss the one on the next day.
+[set number 2]
+[set ending "Two more hands"]
+-> curtain
+
+== names
+You hold the lantern in front of the light, so that she can read.
+Juna (surprised): That is her writing. The baker's brother. The old teacher. This one is from the year when I was born.
+Juna (sad): They do not go to the sea.
+Bram (sad): No, child. They never did.
+- "She came back for every one of them."
+  Bram (normal): Every year. With bad knees.
+- Say nothing.
+  [wait 1.5]
+  Nobody says anything. The river is very loud.
+Juna (shy): Is there room for three in that boat?
+[hide all]
+[background reeds night]
+[wait 0.8]
+Behind the bend it is as bright as in a room.
+[show bram normal left]
+[show juna sad right]
+Juna (sad): She told me that the river takes them to the sea.
+Bram (happy): She told me that I can sing.
+[show juna happy right]
+Juna laughs so much that the boat rocks.
+At the bottom of the crooked lantern there is one more line. "When you can read this, bring a warm coat."
+[hide all]
+[background drying morning]
+[wait 0.8]
+[show juna happy left]
+[show bram happy right]
+Juna (happy): Next year we need a second boat.
+[set number 3]
+[set ending "A warm coat"]
+-> curtain
+
+== curtain
+# The variable "next" closes the curtain and opens another scene: see the script "curtain".
+[set next "ending"]
+[wait 2]

@@ -1,0 +1,644 @@
+{
+  "description": "Two kind answers open a third one at the river: Juna learns what her grandmother did every year.",
+  "simulation": {
+    "fixedStepHz": 60,
+    "seed": 5
+  },
+  "inputs": [
+    {
+      "steps": 90
+    },
+    {
+      "steps": 3,
+      "press": [128, 132]
+    },
+    {
+      "steps": 60
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "buttons": ["confirm"]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 4,
+      "move": [0, -127]
+    },
+    {
+      "steps": 8
+    },
+    {
+      "steps": 3,
+      "buttons": ["confirm"]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 60
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "buttons": ["confirm"]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 4,
+      "move": [0, -127]
+    },
+    {
+      "steps": 8
+    },
+    {
+      "steps": 4,
+      "move": [0, -127]
+    },
+    {
+      "steps": 8
+    },
+    {
+      "steps": 3,
+      "buttons": ["confirm"]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "buttons": ["confirm"]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 80
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 80
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 240
+    }
+  ],
+  "hashes": [
+    {
+      "step": 60,
+      "hash": "954141a9659bd7c4"
+    },
+    {
+      "step": 120,
+      "hash": "89a01b7376c74102"
+    },
+    {
+      "step": 180,
+      "hash": "8f03260aad0f9ee6"
+    },
+    {
+      "step": 240,
+      "hash": "10697ed8cdee4dbb"
+    },
+    {
+      "step": 300,
+      "hash": "2620eee8d29c2b5a"
+    },
+    {
+      "step": 360,
+      "hash": "8cc1be0c679c8ce9"
+    },
+    {
+      "step": 420,
+      "hash": "afd0f2f66999f3b0"
+    },
+    {
+      "step": 480,
+      "hash": "d9b54b816b1a9c59"
+    },
+    {
+      "step": 540,
+      "hash": "691fad60cdf7d037"
+    },
+    {
+      "step": 600,
+      "hash": "9453cb4c975f2a38"
+    },
+    {
+      "step": 660,
+      "hash": "6ddfc78dbdeceaf6"
+    },
+    {
+      "step": 720,
+      "hash": "7b68c82e67eee002"
+    },
+    {
+      "step": 780,
+      "hash": "9c2546d7660902b9"
+    },
+    {
+      "step": 840,
+      "hash": "473806b4b07cff2a"
+    },
+    {
+      "step": 900,
+      "hash": "2ef14f82945bb7d1"
+    },
+    {
+      "step": 960,
+      "hash": "a3cde5a7871bda96"
+    },
+    {
+      "step": 1020,
+      "hash": "17d9ef328a916f4a"
+    },
+    {
+      "step": 1080,
+      "hash": "4a4640e61ebde8dc"
+    },
+    {
+      "step": 1140,
+      "hash": "5046a1de70568140"
+    },
+    {
+      "step": 1200,
+      "hash": "7392be0cd35d6b84"
+    },
+    {
+      "step": 1260,
+      "hash": "8b16d7c03a709329"
+    },
+    {
+      "step": 1320,
+      "hash": "679c2dfea47ac5d2"
+    },
+    {
+      "step": 1380,
+      "hash": "f1a0b110177a7bb7"
+    },
+    {
+      "step": 1440,
+      "hash": "bbc902f1ee5afba4"
+    },
+    {
+      "step": 1500,
+      "hash": "9f4f0f9cd3a7a118"
+    },
+    {
+      "step": 1560,
+      "hash": "de76b7ea86071b5e"
+    },
+    {
+      "step": 1620,
+      "hash": "71b3d328dd273623"
+    },
+    {
+      "step": 1680,
+      "hash": "50b269ca8f92ce5e"
+    },
+    {
+      "step": 1740,
+      "hash": "e31ac936e98250e0"
+    },
+    {
+      "step": 1800,
+      "hash": "ca5f453eed505b2e"
+    },
+    {
+      "step": 1860,
+      "hash": "f2c477ca94ba2e14"
+    },
+    {
+      "step": 1920,
+      "hash": "d6278d54d910f1eb"
+    },
+    {
+      "step": 1980,
+      "hash": "10bc23c86de914fa"
+    },
+    {
+      "step": 2040,
+      "hash": "e37e0fef1df33166"
+    },
+    {
+      "step": 2087,
+      "hash": "5802382b3d78ab36"
+    }
+  ]
+}

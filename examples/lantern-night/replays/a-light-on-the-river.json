@@ -1,0 +1,494 @@
+{
+  "description": "Somebody who asks for the train and keeps quiet about the reeds leaves in the morning.",
+  "simulation": {
+    "fixedStepHz": 60,
+    "seed": 5
+  },
+  "inputs": [
+    {
+      "steps": 90
+    },
+    {
+      "steps": 3,
+      "press": [128, 132]
+    },
+    {
+      "steps": 60
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 4,
+      "move": [0, -127]
+    },
+    {
+      "steps": 8
+    },
+    {
+      "steps": 3,
+      "buttons": ["confirm"]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "buttons": ["confirm"]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 60
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "buttons": ["confirm"]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "buttons": ["confirm"]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 80
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 80
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 240
+    }
+  ],
+  "hashes": [
+    {
+      "step": 60,
+      "hash": "954141a9659bd7c4"
+    },
+    {
+      "step": 120,
+      "hash": "89a01b7376c74102"
+    },
+    {
+      "step": 180,
+      "hash": "8f03260aad0f9ee6"
+    },
+    {
+      "step": 240,
+      "hash": "10697ed8cdee4dbb"
+    },
+    {
+      "step": 300,
+      "hash": "2620eee8d29c2b5a"
+    },
+    {
+      "step": 360,
+      "hash": "6f960482e4e10e3c"
+    },
+    {
+      "step": 420,
+      "hash": "f10be06b092c712d"
+    },
+    {
+      "step": 480,
+      "hash": "75f29ab6d38e68e4"
+    },
+    {
+      "step": 540,
+      "hash": "c3c7877a7b9140b1"
+    },
+    {
+      "step": 600,
+      "hash": "9238009131174eca"
+    },
+    {
+      "step": 660,
+      "hash": "75b33a8268eb55d9"
+    },
+    {
+      "step": 720,
+      "hash": "aed58e99e666d7b4"
+    },
+    {
+      "step": 780,
+      "hash": "a58dd5a9e7d103c5"
+    },
+    {
+      "step": 840,
+      "hash": "8e10579bcbf0463b"
+    },
+    {
+      "step": 900,
+      "hash": "13e2518d0d9a84ce"
+    },
+    {
+      "step": 960,
+      "hash": "1c9287f0411ef434"
+    },
+    {
+      "step": 1020,
+      "hash": "88c34e4bdfd7504f"
+    },
+    {
+      "step": 1080,
+      "hash": "772b1760355239fc"
+    },
+    {
+      "step": 1140,
+      "hash": "2ce57157d24d96d9"
+    },
+    {
+      "step": 1200,
+      "hash": "bd70df86d3256748"
+    },
+    {
+      "step": 1260,
+      "hash": "c1a630e3aa9257a7"
+    },
+    {
+      "step": 1320,
+      "hash": "f711af2bedb0ac3f"
+    },
+    {
+      "step": 1380,
+      "hash": "a3d3f5611b008448"
+    },
+    {
+      "step": 1440,
+      "hash": "e297f2adb08bc094"
+    },
+    {
+      "step": 1500,
+      "hash": "c9b072ffd44a6dda"
+    },
+    {
+      "step": 1560,
+      "hash": "1756a045adfb4d92"
+    },
+    {
+      "step": 1620,
+      "hash": "bb310142dcb6b46d"
+    },
+    {
+      "step": 1680,
+      "hash": "7164a4614c231aa6"
+    },
+    {
+      "step": 1695,
+      "hash": "4f85972c67f37160"
+    }
+  ]
+}

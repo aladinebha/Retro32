@@ -50,9 +50,17 @@ export class Paint {
     if (x >= 0 && y >= 0 && x < this.width && y < this.height) this.#to.data.set(c, ((this.#top + y) * this.#to.width + this.#left + x) * 4);
   }
 
+  /** The colour of a pixel; nothing outside of the frame. */
+  at(x: number, y: number): Colour {
+    if (x < 0 || y < 0 || x >= this.width || y >= this.height) return [0, 0, 0, 0];
+    const i = ((this.#top + y) * this.#to.width + this.#left + x) * 4;
+    const [r = 0, g = 0, b = 0, a = 0] = this.#to.data.subarray(i, i + 4);
+    return [r, g, b, a];
+  }
+
   /** Whether something was painted there. */
   has(x: number, y: number): boolean {
-    return x >= 0 && y >= 0 && x < this.width && y < this.height && this.#to.data[((this.#top + y) * this.#to.width + this.#left + x) * 4 + 3] !== 0;
+    return this.at(x, y)[3] !== 0;
   }
 
   box(x: number, y: number, width: number, height: number, c: Colour): this {

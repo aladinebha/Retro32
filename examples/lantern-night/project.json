@@ -1,0 +1,1799 @@
+{
+  "schemaVersion": 1,
+  "engineVersion": "0.1.0",
+  "id": "lantern-night",
+  "name": "Lantern Night",
+  "kind": "2d",
+  "settings": {
+    "simulation": {
+      "fixedStepHz": 60,
+      "seed": 5
+    },
+    "render2d": {
+      "virtualWidth": 256,
+      "virtualHeight": 224,
+      "displayAspect": "square",
+      "pixelSnap": true,
+      "scaling": "fit"
+    },
+    "input": {
+      "actions": {
+        "move": {
+          "keys": ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"],
+          "gamepad": ["LeftStick", "DPad"]
+        },
+        "pause": {
+          "keys": ["Escape", "KeyP"],
+          "gamepad": ["Start"]
+        },
+        "confirm": {
+          "keys": ["Space", "Enter"],
+          "gamepad": ["A"]
+        },
+        "hurry": {
+          "keys": ["KeyS"],
+          "gamepad": ["X"]
+        }
+      },
+      "pointer": true
+    },
+    "assetDefaults": {
+      "textureFilter": "nearest",
+      "maxTextureSize": 1024,
+      "spritePivot": "bottom-center",
+      "spriteGridCell": [32, 32]
+    }
+  },
+  "assets": [
+    {
+      "id": "street",
+      "kind": "atlas",
+      "source": "assets/street.png",
+      "grid": {
+        "cell": [256, 224],
+        "columns": 2,
+        "frames": 4
+      },
+      "pivot": [0, 0],
+      "clips": {
+        "night": {
+          "frames": [0, 1, 2, 3],
+          "fps": 3
+        }
+      }
+    },
+    {
+      "id": "bridge",
+      "kind": "atlas",
+      "source": "assets/bridge.png",
+      "grid": {
+        "cell": [256, 224],
+        "columns": 2,
+        "frames": 4
+      },
+      "pivot": [0, 0],
+      "clips": {
+        "night": {
+          "frames": [0, 1, 2, 3],
+          "fps": 3
+        }
+      }
+    },
+    {
+      "id": "river",
+      "kind": "atlas",
+      "source": "assets/river.png",
+      "grid": {
+        "cell": [256, 224],
+        "columns": 2,
+        "frames": 4
+      },
+      "pivot": [0, 0],
+      "clips": {
+        "night": {
+          "frames": [0, 1, 2, 3],
+          "fps": 3
+        }
+      }
+    },
+    {
+      "id": "reeds",
+      "kind": "atlas",
+      "source": "assets/reeds.png",
+      "grid": {
+        "cell": [256, 224],
+        "columns": 2,
+        "frames": 4
+      },
+      "pivot": [0, 0],
+      "clips": {
+        "night": {
+          "frames": [0, 1, 2, 3],
+          "fps": 3
+        }
+      }
+    },
+    {
+      "id": "train",
+      "kind": "atlas",
+      "source": "assets/train.png",
+      "grid": {
+        "cell": [256, 224],
+        "columns": 2,
+        "frames": 4
+      },
+      "pivot": [0, 0],
+      "clips": {
+        "morning": {
+          "frames": [0, 1, 2, 3],
+          "fps": 3
+        }
+      }
+    },
+    {
+      "id": "drying",
+      "kind": "atlas",
+      "source": "assets/drying.png",
+      "grid": {
+        "cell": [256, 224],
+        "columns": 2,
+        "frames": 4
+      },
+      "pivot": [0, 0],
+      "clips": {
+        "morning": {
+          "frames": [0, 1, 2, 3],
+          "fps": 3
+        }
+      }
+    },
+    {
+      "id": "juna",
+      "kind": "atlas",
+      "source": "assets/juna.png",
+      "grid": {
+        "cell": [112, 142],
+        "columns": 4,
+        "frames": 20
+      },
+      "pivot": [56, 142],
+      "clips": {
+        "normal": {
+          "frames": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          "fps": 7
+        },
+        "normal-talk": {
+          "frames": [2, 3, 2, 0],
+          "fps": 9
+        },
+        "happy": {
+          "frames": [4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 5],
+          "fps": 7
+        },
+        "happy-talk": {
+          "frames": [6, 7, 6, 4],
+          "fps": 9
+        },
+        "sad": {
+          "frames": [8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 9, 8, 8, 8, 8, 8, 8, 8, 8, 8, 9],
+          "fps": 7
+        },
+        "sad-talk": {
+          "frames": [10, 11, 10, 8],
+          "fps": 9
+        },
+        "surprised": {
+          "frames": [
+            12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12,
+            12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 13, 12, 12,
+            12, 12, 12, 12, 12, 12, 12, 13
+          ],
+          "fps": 7
+        },
+        "surprised-talk": {
+          "frames": [14, 15, 14, 12],
+          "fps": 9
+        },
+        "shy": {
+          "frames": [
+            16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+            16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+            17, 16, 16, 16, 16, 16, 16, 16, 16, 16, 17
+          ],
+          "fps": 7
+        },
+        "shy-talk": {
+          "frames": [18, 19, 18, 16],
+          "fps": 9
+        }
+      }
+    },
+    {
+      "id": "bram",
+      "kind": "atlas",
+      "source": "assets/bram.png",
+      "grid": {
+        "cell": [124, 142],
+        "columns": 4,
+        "frames": 16
+      },
+      "pivot": [62, 142],
+      "clips": {
+        "normal": {
+          "frames": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          "fps": 7
+        },
+        "normal-talk": {
+          "frames": [2, 3, 2, 0],
+          "fps": 9
+        },
+        "happy": {
+          "frames": [4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 5],
+          "fps": 7
+        },
+        "happy-talk": {
+          "frames": [6, 7, 6, 4],
+          "fps": 9
+        },
+        "sad": {
+          "frames": [8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 9, 8, 8, 8, 8, 8, 8, 8, 8, 8, 9],
+          "fps": 7
+        },
+        "sad-talk": {
+          "frames": [10, 11, 10, 8],
+          "fps": 9
+        },
+        "earnest": {
+          "frames": [
+            12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12,
+            12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 13, 12, 12,
+            12, 12, 12, 12, 12, 12, 12, 13
+          ],
+          "fps": 7
+        },
+        "earnest-talk": {
+          "frames": [14, 15, 14, 12],
+          "fps": 9
+        }
+      }
+    },
+    {
+      "id": "floating",
+      "kind": "atlas",
+      "source": "assets/floating.png",
+      "grid": {
+        "cell": [30, 52],
+        "columns": 5,
+        "frames": 20
+      },
+      "pivot": [15, 26]
+    },
+    {
+      "id": "found",
+      "kind": "atlas",
+      "source": "assets/found.png",
+      "grid": {
+        "cell": [16, 20],
+        "columns": 2,
+        "frames": 2
+      },
+      "pivot": [8, 10]
+    },
+    {
+      "id": "button",
+      "kind": "atlas",
+      "source": "assets/button.png",
+      "grid": {
+        "cell": [116, 26],
+        "columns": 1,
+        "frames": 2
+      },
+      "pivot": [58, 13]
+    },
+    {
+      "id": "hurry",
+      "kind": "atlas",
+      "source": "assets/hurry.png",
+      "grid": {
+        "cell": [22, 16],
+        "columns": 1,
+        "frames": 2
+      },
+      "pivot": [0, 0]
+    },
+    {
+      "id": "black",
+      "kind": "atlas",
+      "source": "assets/black.png",
+      "grid": {
+        "cell": [8, 8],
+        "columns": 1,
+        "frames": 1
+      },
+      "pivot": [0, 0]
+    },
+    {
+      "id": "letters",
+      "kind": "atlas",
+      "source": "builtin:letters",
+      "grid": {
+        "cell": [7, 12],
+        "columns": 16,
+        "frames": 244
+      },
+      "font": {
+        "chars": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~¡£©ª«°·º»¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖ×ØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõö÷øùúûüýþÿĄąĆćČčĎďĐđĘęĚěĞğİıŁłŃńŇňŐőŒœŘřŚśŞşŠšŤťŮůŰűŹźŻżŽžȘșȚț–—‘’‚“”„•…€←↑→↓▲▶▼◀★♥♪✓",
+        "widths": [
+          3, 1, 3, 5, 5, 5, 5, 1, 2, 2, 5, 5, 2, 3, 1, 4,
+          5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 1, 2, 4, 4, 4, 5,
+          5, 5, 5, 5, 5, 5, 5, 5, 5, 3, 5, 5, 5, 5, 5, 5,
+          5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 2, 4, 2, 3, 4,
+          2, 4, 4, 4, 4, 4, 3, 4, 4, 1, 2, 4, 2, 5, 4, 4,
+          4, 4, 3, 4, 3, 4, 5, 5, 5, 4, 4, 3, 1, 3, 5, 1,
+          5, 7, 3, 5, 3, 1, 3, 5, 5, 5, 5, 5, 5, 5, 5, 7,
+          5, 5, 5, 5, 5, 3, 3, 3, 3, 5, 5, 5, 5, 5, 5, 5,
+          3, 5, 5, 5, 5, 5, 5, 5, 4, 4, 4, 4, 4, 4, 4, 7,
+          4, 4, 4, 4, 4, 2, 2, 3, 3, 4, 4, 4, 4, 4, 4, 4,
+          5, 5, 4, 4, 4, 4, 4, 4, 4, 5, 4, 5, 4, 5, 4, 5,
+          6, 5, 4, 5, 4, 5, 4, 5, 4, 3, 1, 5, 2, 5, 4, 5,
+          4, 5, 4, 7, 7, 5, 3, 5, 4, 5, 4, 5, 4, 5, 5, 5,
+          4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 3, 5, 7, 2,
+          2, 2, 5, 5, 5, 3, 5, 5, 6, 5, 6, 5, 7, 4, 7, 4,
+          7, 7, 5, 6
+        ],
+        "spacing": 1,
+        "lineHeight": 12
+      }
+    },
+    {
+      "id": "curtain-script",
+      "kind": "script",
+      "source": "scripts/curtain.ts"
+    },
+    {
+      "id": "ending-script",
+      "kind": "script",
+      "source": "scripts/ending.ts"
+    },
+    {
+      "id": "hurry-script",
+      "kind": "script",
+      "source": "scripts/hurry.ts"
+    },
+    {
+      "id": "river-script",
+      "kind": "script",
+      "source": "scripts/river.ts"
+    },
+    {
+      "id": "title-script",
+      "kind": "script",
+      "source": "scripts/title.ts"
+    },
+    {
+      "id": "dialogue-look",
+      "kind": "atlas",
+      "source": "assets/dialogue-look.png",
+      "rects": [[0, 0, 244, 62], [0, 63, 232, 18], [233, 63, 9, 5]]
+    }
+  ],
+  "story": {
+    "characters": [
+      {
+        "id": "juna",
+        "name": "Juna",
+        "color": "#ffd0a0",
+        "atlas": "juna"
+      },
+      {
+        "id": "bram",
+        "name": "Bram",
+        "color": "#a9c8ff",
+        "atlas": "bram"
+      }
+    ],
+    "dialogues": [
+      {
+        "id": "lantern-night",
+        "passages": [
+          {
+            "id": "start",
+            "steps": [
+              {
+                "type": "note",
+                "text": "Every line here is one step of the story. A name and a colon: somebody says it. Change the words, press Play, and listen."
+              },
+              {
+                "type": "note",
+                "text": "\"trust\" remembers how kind you were to Juna. It decides later what she wants to hear."
+              },
+              {
+                "type": "set",
+                "var": "trust",
+                "value": 0
+              },
+              {
+                "type": "background",
+                "atlas": "street",
+                "clip": "night"
+              },
+              {
+                "type": "say",
+                "text": "The last train is gone. You did not choose this town. You fell asleep."
+              },
+              {
+                "type": "say",
+                "text": "Paper lanterns hang over the street. Somewhere there is music."
+              },
+              {
+                "type": "show",
+                "who": "juna",
+                "face": "surprised",
+                "at": "right"
+              },
+              {
+                "type": "say",
+                "who": "juna",
+                "face": "surprised",
+                "text": "Oh! A visitor. Tonight of all nights!"
+              },
+              {
+                "type": "say",
+                "who": "juna",
+                "face": "happy",
+                "text": "I am Juna. I make the lanterns. It is my first year without Grandmother, so please do not look too closely."
+              },
+              {
+                "type": "choose",
+                "choices": [
+                  {
+                    "text": "They are beautiful.",
+                    "steps": [
+                      {
+                        "type": "add",
+                        "var": "trust",
+                        "value": 1
+                      },
+                      {
+                        "type": "say",
+                        "who": "juna",
+                        "face": "shy",
+                        "text": "There are two hundred and twelve. I have not slept much."
+                      }
+                    ]
+                  },
+                  {
+                    "text": "When does the next train leave?",
+                    "steps": [
+                      {
+                        "type": "say",
+                        "who": "juna",
+                        "face": "sad",
+                        "text": "At six in the morning. Nobody asks for the train on Lantern Night."
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "say",
+                "who": "juna",
+                "text": "Do you know what we do tonight? Everybody puts a lantern on the river, for somebody they miss."
+              },
+              {
+                "type": "say",
+                "who": "juna",
+                "text": "The water carries it to the sea. That is true. Grandmother said so."
+              },
+              {
+                "type": "go",
+                "to": "crooked"
+              }
+            ]
+          },
+          {
+            "id": "crooked",
+            "steps": [
+              {
+                "type": "say",
+                "who": "juna",
+                "text": "One is left. It is a little crooked. Would you like it?"
+              },
+              {
+                "type": "choose",
+                "choices": [
+                  {
+                    "text": "Yes. There is somebody I miss.",
+                    "steps": [
+                      {
+                        "type": "say",
+                        "who": "juna",
+                        "face": "normal",
+                        "text": "Then it is the right one for you."
+                      }
+                    ]
+                  },
+                  {
+                    "text": "Is it not yours?",
+                    "steps": [
+                      {
+                        "type": "add",
+                        "var": "trust",
+                        "value": 1
+                      },
+                      {
+                        "type": "say",
+                        "who": "juna",
+                        "face": "surprised",
+                        "text": "How did you know?"
+                      },
+                      {
+                        "type": "say",
+                        "who": "juna",
+                        "face": "sad",
+                        "text": "I wanted to give it to Grandmother. But what if it sinks? I could not look."
+                      },
+                      {
+                        "type": "say",
+                        "who": "juna",
+                        "face": "shy",
+                        "text": "Take it to the water for me. Please."
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "say",
+                "who": "juna",
+                "face": "normal",
+                "text": "Go over the bridge, the river is quiet there. I will come when the last candle is sold."
+              },
+              {
+                "type": "hide",
+                "who": "juna"
+              },
+              {
+                "type": "go",
+                "to": "bridge"
+              }
+            ]
+          },
+          {
+            "id": "bridge",
+            "steps": [
+              {
+                "type": "background",
+                "atlas": "bridge",
+                "clip": "night"
+              },
+              {
+                "type": "wait",
+                "seconds": 0.6
+              },
+              {
+                "type": "say",
+                "text": "Behind the bridge it is dark and still. A boat lies at the bank, and somebody sits next to it."
+              },
+              {
+                "type": "show",
+                "who": "bram",
+                "face": "normal",
+                "at": "left"
+              },
+              {
+                "type": "say",
+                "who": "bram",
+                "text": "Evening. Mind the step. It is older than I am."
+              },
+              {
+                "type": "choose",
+                "choices": [
+                  {
+                    "text": "What is a boat for, where there is a bridge?",
+                    "steps": [
+                      {
+                        "type": "say",
+                        "who": "bram",
+                        "face": "happy",
+                        "text": "Ha! You are the first one who asks in forty years."
+                      }
+                    ]
+                  },
+                  {
+                    "text": "Good evening. Are you waiting for somebody?",
+                    "steps": [
+                      {
+                        "type": "say",
+                        "who": "bram",
+                        "face": "happy",
+                        "text": "For everybody. I wait until they are all asleep."
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "say",
+                "who": "bram",
+                "face": "normal",
+                "text": "I am Bram. When the town sleeps, I row out and fetch the lanterns back."
+              },
+              {
+                "type": "say",
+                "who": "bram",
+                "face": "earnest",
+                "text": "The sea is two days from here, friend. They get as far as the reeds behind the bend."
+              },
+              {
+                "type": "go",
+                "to": "secret"
+              }
+            ]
+          },
+          {
+            "id": "secret",
+            "steps": [
+              {
+                "type": "say",
+                "who": "bram",
+                "face": "sad",
+                "text": "There were two of us, Juna's grandmother and I. We dried them on a line, and next year they were new again."
+              },
+              {
+                "type": "say",
+                "who": "bram",
+                "face": "sad",
+                "text": "The girl does not know. Half of what she hung over the street tonight is last year's."
+              },
+              {
+                "type": "say",
+                "text": "You turn the crooked lantern in your hands. Inside, very small, there are names. One for every year."
+              },
+              {
+                "type": "show",
+                "who": "juna",
+                "face": "happy",
+                "at": "right"
+              },
+              {
+                "type": "say",
+                "who": "juna",
+                "face": "happy",
+                "text": "There you are! Does it swim?"
+              },
+              {
+                "type": "note",
+                "text": "The third answer is only there for somebody whom Juna trusts."
+              },
+              {
+                "type": "choose",
+                "choices": [
+                  {
+                    "text": "Put the lantern on the water.",
+                    "go": "light"
+                  },
+                  {
+                    "text": "\"Bram, could you use two more hands?\"",
+                    "go": "boat"
+                  },
+                  {
+                    "text": "Show Juna the names.",
+                    "when": {
+                      "var": "trust",
+                      "gte": 2
+                    },
+                    "go": "names"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "light",
+            "steps": [
+              {
+                "type": "say",
+                "text": "You kneel down and let go. The lantern turns around once, leans to one side, and swims."
+              },
+              {
+                "type": "hide"
+              },
+              {
+                "type": "background",
+                "atlas": "river",
+                "clip": "night"
+              },
+              {
+                "type": "wait",
+                "seconds": 0.8
+              },
+              {
+                "type": "show",
+                "who": "juna",
+                "face": "happy",
+                "at": "right"
+              },
+              {
+                "type": "say",
+                "who": "juna",
+                "face": "happy",
+                "text": "It swims! Look, it catches up with the others!"
+              },
+              {
+                "type": "say",
+                "who": "juna",
+                "face": "shy",
+                "text": "Good night, Grandmother."
+              },
+              {
+                "type": "show",
+                "who": "bram",
+                "face": "sad",
+                "at": "left"
+              },
+              {
+                "type": "say",
+                "text": "Bram looks at his boots. You do not say anything either."
+              },
+              {
+                "type": "hide"
+              },
+              {
+                "type": "background",
+                "atlas": "train",
+                "clip": "morning"
+              },
+              {
+                "type": "wait",
+                "seconds": 0.8
+              },
+              {
+                "type": "say",
+                "text": "The train at six is on time."
+              },
+              {
+                "type": "say",
+                "text": "Somebody stands on the bank and waves. In the reeds behind the bend, only for a moment, you see a light."
+              },
+              {
+                "type": "set",
+                "var": "number",
+                "value": 1
+              },
+              {
+                "type": "set",
+                "var": "ending",
+                "value": "A light on the river"
+              },
+              {
+                "type": "go",
+                "to": "curtain"
+              }
+            ]
+          },
+          {
+            "id": "boat",
+            "steps": [
+              {
+                "type": "say",
+                "who": "bram",
+                "face": "earnest",
+                "text": "It is cold work."
+              },
+              {
+                "type": "say",
+                "who": "bram",
+                "face": "happy",
+                "text": "Get in."
+              },
+              {
+                "type": "say",
+                "who": "juna",
+                "face": "surprised",
+                "text": "You two want to go out there? In the dark?"
+              },
+              {
+                "type": "say",
+                "who": "bram",
+                "face": "normal",
+                "text": "Only to see that they are well. Go to bed, child."
+              },
+              {
+                "type": "hide"
+              },
+              {
+                "type": "background",
+                "atlas": "reeds",
+                "clip": "night"
+              },
+              {
+                "type": "wait",
+                "seconds": 0.8
+              },
+              {
+                "type": "say",
+                "text": "The reeds are full of light. Two hundred and twelve lanterns, and not one of them has seen the sea."
+              },
+              {
+                "type": "show",
+                "who": "bram",
+                "face": "normal",
+                "at": "left"
+              },
+              {
+                "type": "say",
+                "who": "bram",
+                "text": "That is the baker's. That one is for the teacher's brother. After forty years you know who misses whom."
+              },
+              {
+                "type": "say",
+                "who": "bram",
+                "face": "sad",
+                "text": "Somebody has to know it."
+              },
+              {
+                "type": "say",
+                "text": "You lift them out of the water, one after the other, until the sky is grey."
+              },
+              {
+                "type": "hide"
+              },
+              {
+                "type": "background",
+                "atlas": "drying",
+                "clip": "morning"
+              },
+              {
+                "type": "wait",
+                "seconds": 0.8
+              },
+              {
+                "type": "say",
+                "text": "You miss the train at six. You also miss the one on the next day."
+              },
+              {
+                "type": "set",
+                "var": "number",
+                "value": 2
+              },
+              {
+                "type": "set",
+                "var": "ending",
+                "value": "Two more hands"
+              },
+              {
+                "type": "go",
+                "to": "curtain"
+              }
+            ]
+          },
+          {
+            "id": "names",
+            "steps": [
+              {
+                "type": "say",
+                "text": "You hold the lantern in front of the light, so that she can read."
+              },
+              {
+                "type": "say",
+                "who": "juna",
+                "face": "surprised",
+                "text": "That is her writing. The baker's brother. The old teacher. This one is from the year when I was born."
+              },
+              {
+                "type": "say",
+                "who": "juna",
+                "face": "sad",
+                "text": "They do not go to the sea."
+              },
+              {
+                "type": "say",
+                "who": "bram",
+                "face": "sad",
+                "text": "No, child. They never did."
+              },
+              {
+                "type": "choose",
+                "choices": [
+                  {
+                    "text": "\"She came back for every one of them.\"",
+                    "steps": [
+                      {
+                        "type": "say",
+                        "who": "bram",
+                        "face": "normal",
+                        "text": "Every year. With bad knees."
+                      }
+                    ]
+                  },
+                  {
+                    "text": "Say nothing.",
+                    "steps": [
+                      {
+                        "type": "wait",
+                        "seconds": 1.5
+                      },
+                      {
+                        "type": "say",
+                        "text": "Nobody says anything. The river is very loud."
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "say",
+                "who": "juna",
+                "face": "shy",
+                "text": "Is there room for three in that boat?"
+              },
+              {
+                "type": "hide"
+              },
+              {
+                "type": "background",
+                "atlas": "reeds",
+                "clip": "night"
+              },
+              {
+                "type": "wait",
+                "seconds": 0.8
+              },
+              {
+                "type": "say",
+                "text": "Behind the bend it is as bright as in a room."
+              },
+              {
+                "type": "show",
+                "who": "bram",
+                "face": "normal",
+                "at": "left"
+              },
+              {
+                "type": "show",
+                "who": "juna",
+                "face": "sad",
+                "at": "right"
+              },
+              {
+                "type": "say",
+                "who": "juna",
+                "face": "sad",
+                "text": "She told me that the river takes them to the sea."
+              },
+              {
+                "type": "say",
+                "who": "bram",
+                "face": "happy",
+                "text": "She told me that I can sing."
+              },
+              {
+                "type": "show",
+                "who": "juna",
+                "face": "happy",
+                "at": "right"
+              },
+              {
+                "type": "say",
+                "text": "Juna laughs so much that the boat rocks."
+              },
+              {
+                "type": "say",
+                "text": "At the bottom of the crooked lantern there is one more line. \"When you can read this, bring a warm coat.\""
+              },
+              {
+                "type": "hide"
+              },
+              {
+                "type": "background",
+                "atlas": "drying",
+                "clip": "morning"
+              },
+              {
+                "type": "wait",
+                "seconds": 0.8
+              },
+              {
+                "type": "show",
+                "who": "juna",
+                "face": "happy",
+                "at": "left"
+              },
+              {
+                "type": "show",
+                "who": "bram",
+                "face": "happy",
+                "at": "right"
+              },
+              {
+                "type": "say",
+                "who": "juna",
+                "face": "happy",
+                "text": "Next year we need a second boat."
+              },
+              {
+                "type": "set",
+                "var": "number",
+                "value": 3
+              },
+              {
+                "type": "set",
+                "var": "ending",
+                "value": "A warm coat"
+              },
+              {
+                "type": "go",
+                "to": "curtain"
+              }
+            ]
+          },
+          {
+            "id": "curtain",
+            "steps": [
+              {
+                "type": "note",
+                "text": "The variable \"next\" closes the curtain and opens another scene: see the script \"curtain\"."
+              },
+              {
+                "type": "set",
+                "var": "next",
+                "value": "ending"
+              },
+              {
+                "type": "wait",
+                "seconds": 2
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "prefabs": [
+    {
+      "id": "lantern",
+      "name": "Lantern",
+      "components": {
+        "Transform2D": {},
+        "SpriteRenderer": {
+          "atlas": "floating",
+          "space": "screen",
+          "layer": -5
+        }
+      }
+    }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "name": "Main",
+      "entities": [
+        {
+          "id": 1,
+          "name": "Camera",
+          "components": {
+            "Transform2D": {
+              "position": [160, 112]
+            },
+            "Camera2D": {},
+            "Tags": ["camera"]
+          }
+        },
+        {
+          "id": 2,
+          "name": "Night on the river",
+          "components": {
+            "Transform2D": {},
+            "SpriteRenderer": {
+              "atlas": "river",
+              "space": "screen",
+              "layer": -10
+            },
+            "SpriteAnimator": {
+              "clip": "night"
+            },
+            "Script": {
+              "script": "river-script",
+              "props": {
+                "count": 14,
+                "seconds": 26
+              }
+            }
+          }
+        },
+        {
+          "id": 3,
+          "name": "Title",
+          "components": {
+            "Transform2D": {
+              "position": [128, 34],
+              "scale": [4, 4]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "text": "LANTERN",
+              "align": "center",
+              "valign": "middle",
+              "space": "screen",
+              "layer": 100,
+              "tint": "#ffe2a0",
+              "shadow": "#7d3a6e"
+            }
+          }
+        },
+        {
+          "id": 4,
+          "name": "Title too",
+          "components": {
+            "Transform2D": {
+              "position": [128, 74],
+              "scale": [4, 4]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "text": "NIGHT",
+              "align": "center",
+              "valign": "middle",
+              "space": "screen",
+              "layer": 100,
+              "tint": "#ffb866",
+              "shadow": "#7d3a6e"
+            }
+          }
+        },
+        {
+          "id": 5,
+          "name": "Begin",
+          "components": {
+            "Transform2D": {
+              "position": [128, 132]
+            },
+            "SpriteRenderer": {
+              "atlas": "button",
+              "space": "screen",
+              "layer": 90
+            }
+          }
+        },
+        {
+          "id": 6,
+          "name": "Begin text",
+          "components": {
+            "Transform2D": {
+              "position": [128, 132]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "text": "Begin the story",
+              "align": "center",
+              "valign": "middle",
+              "space": "screen",
+              "layer": 100,
+              "tint": "#2a1b3c",
+              "shadow": "#00000000"
+            }
+          }
+        },
+        {
+          "id": 7,
+          "name": "Plate",
+          "components": {
+            "Transform2D": {
+              "position": [72, 153],
+              "scale": [14, 5.5]
+            },
+            "SpriteRenderer": {
+              "atlas": "black",
+              "space": "screen",
+              "layer": 80,
+              "tint": "#ffffffa0"
+            }
+          }
+        },
+        {
+          "id": 8,
+          "name": "Found 1",
+          "components": {
+            "Transform2D": {
+              "position": [104, 168]
+            },
+            "SpriteRenderer": {
+              "atlas": "found",
+              "space": "screen",
+              "layer": 90
+            },
+            "Tags": ["found"]
+          }
+        },
+        {
+          "id": 9,
+          "name": "Found 2",
+          "components": {
+            "Transform2D": {
+              "position": [128, 168]
+            },
+            "SpriteRenderer": {
+              "atlas": "found",
+              "space": "screen",
+              "layer": 90
+            },
+            "Tags": ["found"]
+          }
+        },
+        {
+          "id": 10,
+          "name": "Found 3",
+          "components": {
+            "Transform2D": {
+              "position": [152, 168]
+            },
+            "SpriteRenderer": {
+              "atlas": "found",
+              "space": "screen",
+              "layer": 90
+            },
+            "Tags": ["found"]
+          }
+        },
+        {
+          "id": 11,
+          "name": "Endings",
+          "components": {
+            "Transform2D": {
+              "position": [128, 188]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "text": "{found} of 3 endings",
+              "align": "center",
+              "valign": "middle",
+              "space": "screen",
+              "layer": 100,
+              "shadow": "#1b1430"
+            }
+          }
+        },
+        {
+          "id": 12,
+          "name": "Title script",
+          "components": {
+            "Transform2D": {},
+            "Script": {
+              "script": "title-script",
+              "props": {
+                "opens": "story"
+              }
+            }
+          }
+        },
+        {
+          "id": 13,
+          "name": "Curtain",
+          "components": {
+            "Transform2D": {
+              "scale": [32, 28]
+            },
+            "SpriteRenderer": {
+              "atlas": "black",
+              "space": "screen",
+              "layer": 200
+            },
+            "Script": {
+              "script": "curtain-script",
+              "props": {
+                "seconds": 0.6
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "story",
+      "name": "Story",
+      "entities": [
+        {
+          "id": 1,
+          "name": "Story",
+          "components": {
+            "Transform2D": {},
+            "DialoguePlayer": {
+              "dialogue": "lantern-night",
+              "freeze": false
+            }
+          }
+        },
+        {
+          "id": 2,
+          "name": "Background",
+          "parent": 1,
+          "components": {
+            "Transform2D": {
+              "position": [128, 112]
+            },
+            "SpriteRenderer": {
+              "atlas": "street",
+              "space": "screen",
+              "layer": 90
+            }
+          }
+        },
+        {
+          "id": 3,
+          "name": "Left",
+          "parent": 1,
+          "components": {
+            "Transform2D": {
+              "position": [56, 157]
+            },
+            "SpriteRenderer": {
+              "atlas": "juna",
+              "space": "screen",
+              "layer": 91
+            }
+          }
+        },
+        {
+          "id": 4,
+          "name": "Middle",
+          "parent": 1,
+          "components": {
+            "Transform2D": {
+              "position": [128, 157]
+            },
+            "SpriteRenderer": {
+              "atlas": "juna",
+              "space": "screen",
+              "layer": 91
+            }
+          }
+        },
+        {
+          "id": 5,
+          "name": "Right",
+          "parent": 1,
+          "components": {
+            "Transform2D": {
+              "position": [200, 157]
+            },
+            "SpriteRenderer": {
+              "atlas": "juna",
+              "space": "screen",
+              "layer": 91
+            }
+          }
+        },
+        {
+          "id": 6,
+          "name": "Box",
+          "parent": 1,
+          "components": {
+            "Transform2D": {
+              "position": [6, 156]
+            },
+            "SpriteRenderer": {
+              "atlas": "dialogue-look",
+              "frame": 0,
+              "space": "screen",
+              "layer": 92,
+              "pivot": [0, 0]
+            }
+          }
+        },
+        {
+          "id": 7,
+          "name": "Name",
+          "parent": 1,
+          "components": {
+            "Transform2D": {
+              "position": [14, 162]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "space": "screen",
+              "layer": 93,
+              "shadow": "#000000a0"
+            }
+          }
+        },
+        {
+          "id": 8,
+          "name": "Line",
+          "parent": 1,
+          "components": {
+            "Transform2D": {
+              "position": [14, 176]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "width": 228,
+              "space": "screen",
+              "layer": 93,
+              "tint": "#fff6e6",
+              "speed": 40
+            }
+          }
+        },
+        {
+          "id": 9,
+          "name": "Next",
+          "parent": 1,
+          "components": {
+            "Transform2D": {
+              "position": [235, 209]
+            },
+            "SpriteRenderer": {
+              "atlas": "dialogue-look",
+              "frame": 2,
+              "space": "screen",
+              "layer": 93,
+              "pivot": [0, 0]
+            }
+          }
+        },
+        {
+          "id": 10,
+          "name": "Choice 1",
+          "parent": 1,
+          "components": {
+            "Transform2D": {
+              "position": [128, 23]
+            },
+            "SpriteRenderer": {
+              "atlas": "dialogue-look",
+              "frame": 1,
+              "space": "screen",
+              "layer": 94,
+              "pivot": [116, 9]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "width": 220,
+              "align": "center",
+              "valign": "middle",
+              "space": "screen",
+              "layer": 94,
+              "tint": "#fff6e6"
+            }
+          }
+        },
+        {
+          "id": 11,
+          "name": "Choice 2",
+          "parent": 1,
+          "components": {
+            "Transform2D": {
+              "position": [128, 45]
+            },
+            "SpriteRenderer": {
+              "atlas": "dialogue-look",
+              "frame": 1,
+              "space": "screen",
+              "layer": 94,
+              "pivot": [116, 9]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "width": 220,
+              "align": "center",
+              "valign": "middle",
+              "space": "screen",
+              "layer": 94,
+              "tint": "#fff6e6"
+            }
+          }
+        },
+        {
+          "id": 12,
+          "name": "Choice 3",
+          "parent": 1,
+          "components": {
+            "Transform2D": {
+              "position": [128, 67]
+            },
+            "SpriteRenderer": {
+              "atlas": "dialogue-look",
+              "frame": 1,
+              "space": "screen",
+              "layer": 94,
+              "pivot": [116, 9]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "width": 220,
+              "align": "center",
+              "valign": "middle",
+              "space": "screen",
+              "layer": 94,
+              "tint": "#fff6e6"
+            }
+          }
+        },
+        {
+          "id": 13,
+          "name": "Choice 4",
+          "parent": 1,
+          "components": {
+            "Transform2D": {
+              "position": [128, 89]
+            },
+            "SpriteRenderer": {
+              "atlas": "dialogue-look",
+              "frame": 1,
+              "space": "screen",
+              "layer": 94,
+              "pivot": [116, 9]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "width": 220,
+              "align": "center",
+              "valign": "middle",
+              "space": "screen",
+              "layer": 94,
+              "tint": "#fff6e6"
+            }
+          }
+        },
+        {
+          "id": 14,
+          "name": "Choice 5",
+          "parent": 1,
+          "components": {
+            "Transform2D": {
+              "position": [128, 111]
+            },
+            "SpriteRenderer": {
+              "atlas": "dialogue-look",
+              "frame": 1,
+              "space": "screen",
+              "layer": 94,
+              "pivot": [116, 9]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "width": 220,
+              "align": "center",
+              "valign": "middle",
+              "space": "screen",
+              "layer": 94,
+              "tint": "#fff6e6"
+            }
+          }
+        },
+        {
+          "id": 15,
+          "name": "Choice 6",
+          "parent": 1,
+          "components": {
+            "Transform2D": {
+              "position": [128, 133]
+            },
+            "SpriteRenderer": {
+              "atlas": "dialogue-look",
+              "frame": 1,
+              "space": "screen",
+              "layer": 94,
+              "pivot": [116, 9]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "width": 220,
+              "align": "center",
+              "valign": "middle",
+              "space": "screen",
+              "layer": 94,
+              "tint": "#fff6e6"
+            }
+          }
+        },
+        {
+          "id": 16,
+          "name": "Hurry",
+          "components": {
+            "Transform2D": {
+              "position": [228, 6]
+            },
+            "SpriteRenderer": {
+              "atlas": "hurry",
+              "space": "screen",
+              "layer": 120
+            },
+            "Tags": ["button"],
+            "Script": {
+              "script": "hurry-script",
+              "props": {
+                "speed": 20
+              }
+            }
+          }
+        },
+        {
+          "id": 17,
+          "name": "Curtain",
+          "components": {
+            "Transform2D": {
+              "scale": [32, 28]
+            },
+            "SpriteRenderer": {
+              "atlas": "black",
+              "space": "screen",
+              "layer": 200
+            },
+            "Script": {
+              "script": "curtain-script",
+              "props": {
+                "seconds": 0.6
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "ending",
+      "name": "Ending",
+      "entities": [
+        {
+          "id": 1,
+          "name": "Ending 1",
+          "components": {
+            "Transform2D": {},
+            "SpriteRenderer": {
+              "atlas": "train",
+              "space": "screen",
+              "layer": -10
+            },
+            "SpriteAnimator": {
+              "clip": "morning"
+            },
+            "Tags": ["picture", "ending-1"]
+          }
+        },
+        {
+          "id": 2,
+          "name": "Ending 2",
+          "components": {
+            "Transform2D": {},
+            "SpriteRenderer": {
+              "atlas": "reeds",
+              "space": "screen",
+              "layer": -10,
+              "visible": false
+            },
+            "SpriteAnimator": {
+              "clip": "night"
+            },
+            "Tags": ["picture", "ending-2"]
+          }
+        },
+        {
+          "id": 3,
+          "name": "Ending 3",
+          "components": {
+            "Transform2D": {},
+            "SpriteRenderer": {
+              "atlas": "drying",
+              "space": "screen",
+              "layer": -10,
+              "visible": false
+            },
+            "SpriteAnimator": {
+              "clip": "morning"
+            },
+            "Tags": ["picture", "ending-3"]
+          }
+        },
+        {
+          "id": 4,
+          "name": "Shade",
+          "components": {
+            "Transform2D": {
+              "position": [0, 142],
+              "scale": [32, 6]
+            },
+            "SpriteRenderer": {
+              "atlas": "black",
+              "space": "screen",
+              "layer": 80,
+              "tint": "#ffffffb0"
+            }
+          }
+        },
+        {
+          "id": 5,
+          "name": "Which",
+          "components": {
+            "Transform2D": {
+              "position": [128, 152]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "text": "Ending {number} of 3",
+              "align": "center",
+              "valign": "middle",
+              "space": "screen",
+              "layer": 100,
+              "tint": "#ffc873",
+              "shadow": "#1b1430"
+            }
+          }
+        },
+        {
+          "id": 6,
+          "name": "Name of the ending",
+          "components": {
+            "Transform2D": {
+              "position": [128, 172],
+              "scale": [2, 2]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "text": "{ending}",
+              "align": "center",
+              "valign": "middle",
+              "space": "screen",
+              "layer": 100,
+              "shadow": "#1b1430"
+            }
+          }
+        },
+        {
+          "id": 7,
+          "name": "Go on",
+          "components": {
+            "Transform2D": {
+              "position": [128, 212]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "text": "Tap to go back to the title",
+              "align": "center",
+              "valign": "middle",
+              "space": "screen",
+              "layer": 100,
+              "shadow": "#1b1430",
+              "visible": false
+            }
+          }
+        },
+        {
+          "id": 8,
+          "name": "Ending script",
+          "components": {
+            "Transform2D": {},
+            "Script": {
+              "script": "ending-script",
+              "props": {
+                "wait": 1.5,
+                "opens": "main"
+              }
+            }
+          }
+        },
+        {
+          "id": 9,
+          "name": "Curtain",
+          "components": {
+            "Transform2D": {
+              "scale": [32, 28]
+            },
+            "SpriteRenderer": {
+              "atlas": "black",
+              "space": "screen",
+              "layer": 200
+            },
+            "Script": {
+              "script": "curtain-script",
+              "props": {
+                "seconds": 0.6
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "entryScene": "main"
+}

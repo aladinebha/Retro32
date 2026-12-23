@@ -1,0 +1,529 @@
+{
+  "description": "Two kind answers open a third one at the river: Juna learns what her grandmother did every year.",
+  "steps": [
+    {
+      "name": "play the recorded game",
+      "sequence": [
+        {
+          "ticks": 90
+        },
+        {
+          "ticks": 3,
+          "press": [128, 132]
+        },
+        {
+          "ticks": 60
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "buttons": ["confirm"]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 4,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 8
+        },
+        {
+          "ticks": 3,
+          "buttons": ["confirm"]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 60
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "buttons": ["confirm"]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 4,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 8
+        },
+        {
+          "ticks": 4,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 8
+        },
+        {
+          "ticks": 3,
+          "buttons": ["confirm"]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "buttons": ["confirm"]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 80
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 80
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 240
+        }
+      ],
+      "assert": [
+        {
+          "status": "scene",
+          "equals": "ending"
+        },
+        {
+          "var": "ending",
+          "equals": "A warm coat"
+        },
+        {
+          "var": "found_3",
+          "equals": true
+        },
+        {
+          "entity": {
+            "name": "Ending 3"
+          },
+          "component": "SpriteRenderer",
+          "path": "/visible",
+          "equals": true
+        },
+        {
+          "var": "trust",
+          "equals": 2
+        }
+      ]
+    }
+  ]
+}

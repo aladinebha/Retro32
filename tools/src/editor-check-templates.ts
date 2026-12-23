@@ -96,6 +96,27 @@ const GAMES: readonly { title: string; play(ed: Ed, phone: boolean): Promise<str
     },
     ok: (seen) => /^play: Cat, Rabbit, Frog, Cat; [23] have moved$/.test(seen),
   },
+  {
+    title: 'Lantern Night',
+    what: 'taps begin the story, turn its pages and pick answers up to an ending, and the title knows which one was found',
+    async play(ed, phone) {
+      const picture: [number, number] = [256, 224];
+      await tapPicture(ed, phone, picture, [128, 132]);
+      const scenes = [(await playedUntil(ed, (s) => s.vars.scene === 'story')).vars.scene];
+      // A tap where the first answer stands picks it, and before that it turns the page.
+      for (const end = Date.now() + 90_000; Date.now() < end; ) {
+        await tapPicture(ed, phone, picture, [128, 67]);
+        const now = await playedUntil(ed, (s) => s.vars.scene !== scenes.at(-1), 300);
+        if (now.vars.scene !== scenes.at(-1)) scenes.push(now.vars.scene);
+        // Somebody talks to Bram by now.
+        if (now.tick > 700 && now.tick < 760) await ed.page.screenshot({ path: shotPath(`templates-lantern-night-${phone ? 'phone' : 'desktop'}.png`) });
+        if (scenes.length > 2) break;
+      }
+      const { vars } = await playedUntil(ed, (s) => s.vars.found === 1, 1000);
+      return `${scenes.join(', ')}; "${vars.ending}", ${vars.found} of 3`;
+    },
+    ok: (seen) => seen === 'story, ending, main; "A light on the river", 1 of 3',
+  },
 ];
 
 export async function templates(browser: Browser, base: string, report: Report, clean: (ed: Ed) => string): Promise<void> {

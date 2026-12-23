@@ -1,0 +1,399 @@
+{
+  "description": "Somebody who asks for the train and keeps quiet about the reeds leaves in the morning.",
+  "steps": [
+    {
+      "name": "play the recorded game",
+      "sequence": [
+        {
+          "ticks": 90
+        },
+        {
+          "ticks": 3,
+          "press": [128, 132]
+        },
+        {
+          "ticks": 60
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 4,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 8
+        },
+        {
+          "ticks": 3,
+          "buttons": ["confirm"]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "buttons": ["confirm"]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 60
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "buttons": ["confirm"]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "buttons": ["confirm"]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 80
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 80
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 20
+        },
+        {
+          "ticks": 3,
+          "press": [128, 190]
+        },
+        {
+          "ticks": 240
+        }
+      ],
+      "assert": [
+        {
+          "status": "scene",
+          "equals": "ending"
+        },
+        {
+          "var": "ending",
+          "equals": "A light on the river"
+        },
+        {
+          "var": "found_1",
+          "equals": true
+        },
+        {
+          "entity": {
+            "name": "Ending 1"
+          },
+          "component": "SpriteRenderer",
+          "path": "/visible",
+          "equals": true
+        }
+      ]
+    }
+  ]
+}

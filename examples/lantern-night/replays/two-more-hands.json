@@ -1,0 +1,544 @@
+{
+  "description": "Somebody who gets into the boat stays longer than one night.",
+  "simulation": {
+    "fixedStepHz": 60,
+    "seed": 5
+  },
+  "inputs": [
+    {
+      "steps": 90
+    },
+    {
+      "steps": 3,
+      "press": [128, 132]
+    },
+    {
+      "steps": 60
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "buttons": ["confirm"]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "buttons": ["confirm"]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 60
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 4,
+      "move": [0, -127]
+    },
+    {
+      "steps": 8
+    },
+    {
+      "steps": 3,
+      "buttons": ["confirm"]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 4,
+      "move": [0, -127]
+    },
+    {
+      "steps": 8
+    },
+    {
+      "steps": 3,
+      "buttons": ["confirm"]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 80
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 80
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 20
+    },
+    {
+      "steps": 3,
+      "press": [128, 190]
+    },
+    {
+      "steps": 240
+    }
+  ],
+  "hashes": [
+    {
+      "step": 60,
+      "hash": "954141a9659bd7c4"
+    },
+    {
+      "step": 120,
+      "hash": "89a01b7376c74102"
+    },
+    {
+      "step": 180,
+      "hash": "8f03260aad0f9ee6"
+    },
+    {
+      "step": 240,
+      "hash": "10697ed8cdee4dbb"
+    },
+    {
+      "step": 300,
+      "hash": "2620eee8d29c2b5a"
+    },
+    {
+      "step": 360,
+      "hash": "8cc1be0c679c8ce9"
+    },
+    {
+      "step": 420,
+      "hash": "afd0f2f66999f3b0"
+    },
+    {
+      "step": 480,
+      "hash": "d9b54b816b1a9c59"
+    },
+    {
+      "step": 540,
+      "hash": "8db64b5b0552b4a1"
+    },
+    {
+      "step": 600,
+      "hash": "7b140a24ce5aecb1"
+    },
+    {
+      "step": 660,
+      "hash": "1911a094ac1489a2"
+    },
+    {
+      "step": 720,
+      "hash": "c23553542ec11d98"
+    },
+    {
+      "step": 780,
+      "hash": "960ecace6d15003e"
+    },
+    {
+      "step": 840,
+      "hash": "648a047b452fc844"
+    },
+    {
+      "step": 900,
+      "hash": "55362b1e02fe4b8a"
+    },
+    {
+      "step": 960,
+      "hash": "a5bb35bd56eab919"
+    },
+    {
+      "step": 1020,
+      "hash": "e328b99ddf5fb4d2"
+    },
+    {
+      "step": 1080,
+      "hash": "c6335cc37aa28ce6"
+    },
+    {
+      "step": 1140,
+      "hash": "5c5fcfd4927ace61"
+    },
+    {
+      "step": 1200,
+      "hash": "102e037c098a5a92"
+    },
+    {
+      "step": 1260,
+      "hash": "974d52d632a071bc"
+    },
+    {
+      "step": 1320,
+      "hash": "dc1fa8bcb0ef8535"
+    },
+    {
+      "step": 1380,
+      "hash": "6b465dbfd56c2754"
+    },
+    {
+      "step": 1440,
+      "hash": "094fbfb7fce0bfbf"
+    },
+    {
+      "step": 1500,
+      "hash": "d69c3cbce6798349"
+    },
+    {
+      "step": 1560,
+      "hash": "01fd5c654ef3593b"
+    },
+    {
+      "step": 1620,
+      "hash": "35b3cb015ae958d9"
+    },
+    {
+      "step": 1680,
+      "hash": "e595295b07764e07"
+    },
+    {
+      "step": 1740,
+      "hash": "aa4becfe8a351318"
+    },
+    {
+      "step": 1800,
+      "hash": "be1783e7160f5dad"
+    },
+    {
+      "step": 1822,
+      "hash": "c0ce71118469d8fb"
+    }
+  ]
+}

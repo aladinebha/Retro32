@@ -23,6 +23,12 @@ export const EXAMPLE_INFO: readonly { id: string; title: string; kind: Kind; blu
     kind: '2d',
     blurb: 'A board game for one to four: roll the die, draw cards, and be the first at the treasure. The computer plays the others.',
   },
+  {
+    id: 'lantern-night',
+    title: 'Lantern Night',
+    kind: '2d',
+    blurb: 'A visual novel: one night in a small town, two people with a secret, choices, and three endings. The story is plain text.',
+  },
   { id: 'coin-run', title: 'Coin Run', kind: '2d', blurb: 'A small platformer: collect the coins, do not fall.' },
   { id: 'star-catcher', title: 'Star Catcher', kind: '2d', blurb: 'Catch falling stars with a basket before time runs out.' },
   { id: 'gem-garden', title: 'Gem Garden', kind: '3d', blurb: 'Walk a 3D garden and collect the gems.' },

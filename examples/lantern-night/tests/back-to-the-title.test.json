@@ -1,0 +1,238 @@
+{
+  "description": "Somebody hurries through the story with the button in the corner, answers every question with the first answer, and finds the first of the three lanterns lit on the title.",
+  "steps": [
+    {
+      "name": "the button of the title opens the story",
+      "sequence": [
+        {
+          "ticks": 30
+        },
+        {
+          "ticks": 3,
+          "press": [128, 132]
+        },
+        {
+          "ticks": 60
+        }
+      ],
+      "assert": [
+        {
+          "status": "scene",
+          "equals": "story"
+        }
+      ]
+    },
+    {
+      "name": "who holds the button with the arrows is soon at the next question: the first question",
+      "ticks": 900,
+      "press": [239, 14],
+      "until": [
+        {
+          "entity": {
+            "name": "Story"
+          },
+          "component": "DialoguePlayer",
+          "path": "/moment",
+          "equals": "choice"
+        }
+      ]
+    },
+    {
+      "name": "but has to answer it",
+      "sequence": [
+        {
+          "ticks": 40
+        },
+        {
+          "ticks": 3,
+          "buttons": ["confirm"]
+        },
+        {
+          "ticks": 3
+        }
+      ],
+      "assert": [
+        {
+          "entity": {
+            "name": "Story"
+          },
+          "component": "DialoguePlayer",
+          "path": "/moment",
+          "notEquals": "choice"
+        }
+      ]
+    },
+    {
+      "name": "who holds the button with the arrows is soon at the next question: the crooked lantern",
+      "ticks": 900,
+      "press": [239, 14],
+      "until": [
+        {
+          "entity": {
+            "name": "Story"
+          },
+          "component": "DialoguePlayer",
+          "path": "/moment",
+          "equals": "choice"
+        }
+      ]
+    },
+    {
+      "name": "but has to answer it",
+      "sequence": [
+        {
+          "ticks": 40
+        },
+        {
+          "ticks": 3,
+          "buttons": ["confirm"]
+        },
+        {
+          "ticks": 3
+        }
+      ],
+      "assert": [
+        {
+          "entity": {
+            "name": "Story"
+          },
+          "component": "DialoguePlayer",
+          "path": "/moment",
+          "notEquals": "choice"
+        }
+      ]
+    },
+    {
+      "name": "who holds the button with the arrows is soon at the next question: the boat",
+      "ticks": 900,
+      "press": [239, 14],
+      "until": [
+        {
+          "entity": {
+            "name": "Story"
+          },
+          "component": "DialoguePlayer",
+          "path": "/moment",
+          "equals": "choice"
+        }
+      ]
+    },
+    {
+      "name": "but has to answer it",
+      "sequence": [
+        {
+          "ticks": 40
+        },
+        {
+          "ticks": 3,
+          "buttons": ["confirm"]
+        },
+        {
+          "ticks": 3
+        }
+      ],
+      "assert": [
+        {
+          "entity": {
+            "name": "Story"
+          },
+          "component": "DialoguePlayer",
+          "path": "/moment",
+          "notEquals": "choice"
+        }
+      ]
+    },
+    {
+      "name": "who holds the button with the arrows is soon at the next question: the river",
+      "ticks": 900,
+      "press": [239, 14],
+      "until": [
+        {
+          "entity": {
+            "name": "Story"
+          },
+          "component": "DialoguePlayer",
+          "path": "/moment",
+          "equals": "choice"
+        }
+      ]
+    },
+    {
+      "name": "but has to answer it",
+      "sequence": [
+        {
+          "ticks": 40
+        },
+        {
+          "ticks": 3,
+          "buttons": ["confirm"]
+        },
+        {
+          "ticks": 3
+        }
+      ],
+      "assert": [
+        {
+          "entity": {
+            "name": "Story"
+          },
+          "component": "DialoguePlayer",
+          "path": "/moment",
+          "notEquals": "choice"
+        }
+      ]
+    },
+    {
+      "name": "the story ends",
+      "ticks": 1500,
+      "press": [239, 14],
+      "until": [
+        {
+          "status": "scene",
+          "equals": "ending"
+        }
+      ]
+    },
+    {
+      "name": "a tap goes back to the title, where one lantern is lit",
+      "sequence": [
+        {
+          "ticks": 120
+        },
+        {
+          "ticks": 3,
+          "press": [128, 100]
+        },
+        {
+          "ticks": 90
+        }
+      ],
+      "assert": [
+        {
+          "status": "scene",
+          "equals": "main"
+        },
+        {
+          "var": "found",
+          "equals": 1
+        },
+        {
+          "entity": {
+            "name": "Found 1"
+          },
+          "component": "SpriteRenderer",
+          "path": "/frame",
+          "equals": 1
+        },
+        {
+          "entity": {
+            "name": "Found 2"
+          },
+          "component": "SpriteRenderer",
+          "path": "/frame",
+          "equals": 0
+        }
+      ]
+    }
+  ]
+}

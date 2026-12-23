@@ -8,6 +8,7 @@ scripts are short and explain themselves. They are ordinary projects in `example
 | --- | --- | --- |
 | `fox-dash` | An endless runner | Tiles that a script builds, parallax, a character that runs by itself, taps, day and night, trying again |
 | `treasure-trail` | A board game for one to four people | A board that is painted as a tile map, turns, a die, computer players, cards with choices that are written as text, a camera that follows |
+| `lantern-night` | A visual novel | A title, a story as plain text with choices that are remembered, faces and moving mouths, painted places, three endings that the title keeps count of, scenes that fade, a button that hurries through known lines |
 
 ## How one is made
 
