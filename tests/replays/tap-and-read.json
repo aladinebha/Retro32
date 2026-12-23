@@ -1,0 +1,31 @@
+{
+  "description": "A hero that jumps when the picture is tapped, with texts in every form: wrapped and written letter by letter, centred, right-aligned, turned, with accents and in a font without small letters. No scripts.",
+  "project": "tests/games/tap-and-read/project.json",
+  "simulation": { "fixedStepHz": 60, "seed": 32 },
+  "inputs": [
+    { "steps": 20 },
+    { "steps": 8, "press": [200, 100] },
+    { "steps": 62, "pointer": [160, 12] },
+    { "steps": 40, "move": [127, 0] },
+    { "steps": 12, "move": [127, 0], "press": [319, 223] },
+    { "steps": 1, "press": [0, 0] },
+    { "steps": 1, "pointer": [0, 0] },
+    { "steps": 20, "press": [0, 0] },
+    { "steps": 76, "move": [-127, 0] }
+  ],
+  "checks": [{ "step": 60, "status": { "tick": 60, "scene": "main" } }],
+  "hashes": [
+    { "step": 60, "hash": "2d8b561c0b1da3c9" },
+    { "step": 120, "hash": "e809d9c288422d63" },
+    { "step": 180, "hash": "c3a849a1714d1988" },
+    { "step": 240, "hash": "f3151d292717d1fb" }
+  ],
+  "scripted": {
+    "hashes": [
+      { "step": 60, "hash": "2d8b561c0b1da3c9" },
+      { "step": 120, "hash": "e809d9c288422d63" },
+      { "step": 180, "hash": "c3a849a1714d1988" },
+      { "step": 240, "hash": "f3151d292717d1fb" }
+    ]
+  }
+}

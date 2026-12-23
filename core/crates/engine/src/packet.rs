@@ -370,6 +370,10 @@ impl PacketBuilder {
         let Some((sheet, font)) = sheet.and_then(|s| Some((s, s.font.as_ref()?))) else {
             return;
         };
+        if self.extras == 0 {
+            self.left_out = true;
+            return;
+        }
         let mut words = core::mem::take(&mut self.words);
         let mut lines = core::mem::take(&mut self.lines);
         text::expand(&t.text, &world.vars, &mut words);

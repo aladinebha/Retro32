@@ -60,6 +60,9 @@ export const GAME_CASES = [
   { name: 'game-tile-walk-s0', replay: 'tile-walk', step: 0 },
   { name: 'game-tile-walk-s196', replay: 'tile-walk', step: 196 },
   { name: 'game-tile-walk-s568', replay: 'tile-walk', step: 568 },
+  // Texts: half written while the hero jumps because the picture was tapped, and complete.
+  { name: 'game-tap-and-read-s40', replay: 'tap-and-read', step: 40 },
+  { name: 'game-tap-and-read-s240', replay: 'tap-and-read', step: 240 },
 ] as const;
 
 const BACKENDS = ['webgl2', 'webgpu'] as const;

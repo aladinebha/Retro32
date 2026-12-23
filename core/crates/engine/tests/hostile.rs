@@ -14,7 +14,7 @@
 
 use retro32_engine::math::Vec2;
 use retro32_engine::physics::MAX_TRIGGER_PAIRS;
-use retro32_engine::{Engine, Entity, NoRules, RawInput, World, project};
+use retro32_engine::{Engine, Entity, NoRules, RawInput, RawPointer, World, project};
 use std::boxed::Box;
 use std::time::{Duration, Instant};
 
@@ -221,5 +221,52 @@ fn a_file_full_of_tiles_loads_and_runs() {
         }
     });
     let n = timed("tiles packet", || e.build_packet(1.0).unwrap().len());
+    assert!(n > 100 * 56, "{n} bytes");
+}
+
+/// As many words as a file can hold, each one letter wide and full of game
+/// variables, with a font that goes backwards and a pointer that is nowhere
+/// near the picture.
+#[test]
+fn a_file_full_of_words_loads_and_runs() {
+    let words = "{a} ".repeat(500);
+    let entities: Vec<String> = (1..=1_800)
+        .map(|id| {
+            let space = if id % 2 == 0 { "screen" } else { "world" };
+            let width = [0, 1, 4096][id % 3];
+            format!(
+                "{{\"id\":{id},\"name\":\"t\",\"components\":{{\"Transform2D\":{{\"scale\":[-1000,0.0001]}},\"Text2D\":{{\"atlas\":\"a\",\"text\":\"{words}\",\"width\":{width},\"space\":\"{space}\",\"align\":\"center\",\"shadow\":\"#000000\",\"speed\":1000}}}}}}"
+            )
+        })
+        .collect();
+    let asset = r#"{"id":"a","kind":"atlas","source":"builtin:hero","grid":{"cell":[16,16],"columns":4,"frames":4},"font":{"chars":"aBc ","widths":[0,1,1024,0],"spacing":-64,"lineHeight":1}}"#;
+    let input = r#","input":{"pointer":true}"#;
+    let text = project_text(input, &entities.join(",")).replacen(
+        "\"scenes\":",
+        &format!("\"assets\":[{asset}],\"scenes\":"),
+        1,
+    );
+    assert!(text.len() > 3_500_000, "{} bytes", text.len());
+    let p = timed("words load", || project::load(text.as_bytes()).unwrap());
+    let mut e = timed("words engine", || Engine::new(p, Box::new(NoRules)));
+    let long = "abc ".repeat(32);
+    let mut out = String::new();
+    let set = format!(r#"{{"op":"varSet","key":"a","value":"{long}"}}"#);
+    assert!(e.script_call(set.as_bytes(), &mut out), "{out}");
+    timed("words steps", || {
+        for at in [i32::MIN, -1, i32::MAX] {
+            e.step(RawInput {
+                pointer: RawPointer::new(at, at, at),
+                ..RawInput::default()
+            });
+        }
+    });
+    timed("words under the pointer", || {
+        for id in 1..=100 {
+            let ask = format!(r#"{{"op":"over","id":{id}}}"#);
+            assert!(e.script_call(ask.as_bytes(), &mut out), "{out}");
+        }
+    });
+    let n = timed("words packet", || e.build_packet(1.0).unwrap().len());
     assert!(n > 100 * 56, "{n} bytes");
 }
