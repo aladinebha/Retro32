@@ -2743,8 +2743,8 @@ Parameters:
 | `parent` | integer 1–4294967295 |  | An entity id (unique within its scene; not given out again while the project stays loaded). |
 | `position` | list of exactly 2 of number -1000000–1000000 |  | [x, y] of the top-left corner of cell 0, 0. |
 | `cell` | list of exactly 2 of integer 1–1024 |  | Width and height of a cell in world units; default: the size of frame 0. |
-| `layer` | integer 0–65535 |  | Higher layers are drawn in front; default 0. In the same layer and order, a map is behind the sprites. |
-| `order` | integer 0–65535 |  | Order within the layer; default 0. |
+| `layer` | integer -32768–32767 |  | Higher layers are drawn in front, and layers below 0 behind; default 0. In the same layer and order, a map is behind the sprites. |
+| `order` | integer -32768–32767 |  | Order within the layer; default 0. |
 | `solid` | boolean |  | false: nothing is stopped by this map; default true. |
 | `tint` | string (pattern) |  | A colour that the tiles are multiplied with, "#rrggbb" or "#rrggbbaa". |
 | `at` | list of exactly 2 of integer -16384–16383 |  | With `rows`: [column, row] of the first character; default [0, 0]. |

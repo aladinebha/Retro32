@@ -150,8 +150,8 @@ pub struct Tilemap2D {
     pub atlas: AssetHandle,
     /// Width and height of a cell in world units.
     pub cell: [u16; 2],
-    pub layer: u16,
-    pub order: u16,
+    pub layer: i16,
+    pub order: i16,
     pub tint: u32,
     pub visible: bool,
     /// Solid tiles stop characters and rays.

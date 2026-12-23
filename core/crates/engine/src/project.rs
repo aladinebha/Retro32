@@ -541,7 +541,12 @@ fn int(v: &Value, path: &str, lo: i64, hi: i64) -> R<i64> {
     Ok(n as i64)
 }
 
-fn uint<T: TryFrom<i64>>(v: &Value, path: &str, lo: i64, hi: i64) -> R<T> {
+/// The draw layers (and the orders within a layer) that a sprite or a tile map
+/// can be on. Something behind everything else has a layer below zero.
+const LOWEST_LAYER: i64 = i16::MIN as i64;
+const HIGHEST_LAYER: i64 = i16::MAX as i64;
+
+fn whole<T: TryFrom<i64>>(v: &Value, path: &str, lo: i64, hi: i64) -> R<T> {
     let n = int(v, path, lo, hi)?;
     match T::try_from(n) {
         Ok(x) => Ok(x),
@@ -811,10 +816,10 @@ fn load_simulation(v: &Value) -> R<Simulation> {
     let o = Obj::new(v, "/settings/simulation")?;
     o.allow(&["fixedStepHz", "seed", "maxStepsPerFrame"])?;
     Ok(Simulation {
-        fixed_step_hz: uint(o.req("fixedStepHz")?, &o.at("fixedStepHz"), 1, 1000)?,
-        seed: uint(o.req("seed")?, &o.at("seed"), 0, i64::from(u32::MAX))?,
+        fixed_step_hz: whole(o.req("fixedStepHz")?, &o.at("fixedStepHz"), 1, 1000)?,
+        seed: whole(o.req("seed")?, &o.at("seed"), 0, i64::from(u32::MAX))?,
         max_steps_per_frame: match o.get("maxStepsPerFrame") {
-            Some(v) => uint(v, &o.at("maxStepsPerFrame"), 1, 32)?,
+            Some(v) => whole(v, &o.at("maxStepsPerFrame"), 1, 32)?,
             None => 5,
         },
     })
@@ -839,8 +844,8 @@ fn load_render2d(v: &Value) -> R<Render2D> {
                 return fail(&o.at("displayAspect"), "must be \"square\" or [num, den]");
             }
             [
-                uint(&a[0], &o.at("displayAspect/0"), 1, 1000)?,
-                uint(&a[1], &o.at("displayAspect/1"), 1, 1000)?,
+                whole(&a[0], &o.at("displayAspect/0"), 1, 1000)?,
+                whole(&a[1], &o.at("displayAspect/1"), 1, 1000)?,
             ]
         }
     };
@@ -854,8 +859,8 @@ fn load_render2d(v: &Value) -> R<Render2D> {
         boolean(v, &o.at("safeAreaGuides"))?;
     }
     Ok(Render2D {
-        width: uint(o.req("virtualWidth")?, &o.at("virtualWidth"), 16, 4096)?,
-        height: uint(o.req("virtualHeight")?, &o.at("virtualHeight"), 16, 4096)?,
+        width: whole(o.req("virtualWidth")?, &o.at("virtualWidth"), 16, 4096)?,
+        height: whole(o.req("virtualHeight")?, &o.at("virtualHeight"), 16, 4096)?,
         aspect,
         pixel_snap: match o.get("pixelSnap") {
             Some(v) => boolean(v, &o.at("pixelSnap"))?,
@@ -910,10 +915,10 @@ fn load_render3d(v: &Value) -> R<Style3D> {
         }),
     };
     if let Some(v) = o.get("internalWidth") {
-        s.internal_width = uint(v, &o.at("internalWidth"), 16, 4096)?;
+        s.internal_width = whole(v, &o.at("internalWidth"), 16, 4096)?;
     }
     if let Some(v) = o.get("internalHeight") {
-        s.internal_height = uint(v, &o.at("internalHeight"), 16, 4096)?;
+        s.internal_height = whole(v, &o.at("internalHeight"), 16, 4096)?;
     }
     if let Some(v) = o.get("vertexSnap") {
         s.vertex_snap = float(v, &o.at("vertexSnap"), 0.0, 16.0)?;
@@ -922,7 +927,7 @@ fn load_render3d(v: &Value) -> R<Style3D> {
         s.affine = float(v, &o.at("affine"), 0.0, 1.0)?;
     }
     if let Some(v) = o.get("colorBits") {
-        s.color_bits = uint(v, &o.at("colorBits"), 0, 8)?;
+        s.color_bits = whole(v, &o.at("colorBits"), 0, 8)?;
     }
     if let Some(v) = o.get("dither") {
         s.dither = match string(v, &o.at("dither"), 16)? {
@@ -1259,7 +1264,7 @@ fn load_sheet(o: &Obj, markers: &mut MarkerTable, default_pivot: PivotMode) -> R
         for (i, item) in a.iter().enumerate() {
             let f = Obj::new(item, &format!("{path}/{i}"))?;
             f.allow(&["frame", "pivot", "bounds"])?;
-            let frame: u32 = uint(
+            let frame: u32 = whole(
                 f.req("frame")?,
                 &f.at("frame"),
                 0,
@@ -1325,10 +1330,10 @@ fn load_rects(v: &Value, path: &str) -> R<Vec<[u16; 4]>> {
             return fail(&p, "must have exactly 4 items");
         }
         let rect: [u16; 4] = [
-            uint(&r[0], &format!("{p}/0"), 0, 4095)?,
-            uint(&r[1], &format!("{p}/1"), 0, 4095)?,
-            uint(&r[2], &format!("{p}/2"), 1, 1024)?,
-            uint(&r[3], &format!("{p}/3"), 1, 1024)?,
+            whole(&r[0], &format!("{p}/0"), 0, 4095)?,
+            whole(&r[1], &format!("{p}/1"), 0, 4095)?,
+            whole(&r[2], &format!("{p}/2"), 1, 1024)?,
+            whole(&r[3], &format!("{p}/3"), 1, 1024)?,
         ];
         if u32::from(rect[0]) + u32::from(rect[2]) > 4096
             || u32::from(rect[1]) + u32::from(rect[3]) > 4096
@@ -1374,20 +1379,20 @@ fn load_grid(v: &Value, path: &str) -> R<Grid> {
                 return fail(&o.at("origin"), "must have exactly 2 items");
             }
             [
-                uint(&a[0], &o.at("origin/0"), 0, 4096)?,
-                uint(&a[1], &o.at("origin/1"), 0, 4096)?,
+                whole(&a[0], &o.at("origin/0"), 0, 4096)?,
+                whole(&a[1], &o.at("origin/1"), 0, 4096)?,
             ]
         }
         None => [0, 0],
     };
     let g = Grid {
         cell: [
-            uint(&cell[0], &o.at("cell/0"), 1, 1024)?,
-            uint(&cell[1], &o.at("cell/1"), 1, 1024)?,
+            whole(&cell[0], &o.at("cell/0"), 1, 1024)?,
+            whole(&cell[1], &o.at("cell/1"), 1, 1024)?,
         ],
         origin,
-        columns: uint(o.req("columns")?, &o.at("columns"), 1, 256)?,
-        frames: uint(o.req("frames")?, &o.at("frames"), 1, 4096)?,
+        columns: whole(o.req("columns")?, &o.at("columns"), 1, 256)?,
+        frames: whole(o.req("frames")?, &o.at("frames"), 1, 4096)?,
     };
     // The whole grid must fit the largest texture size the renderer accepts.
     let rows = u32::from(g.frames).div_ceil(u32::from(g.columns));
@@ -1422,9 +1427,9 @@ fn load_scene(p: &Project, markers: &mut MarkerTable, v: &Value, path: &str) -> 
         let ep = format!("{}/entities/{i}", o.path);
         let eo = Obj::new(e, &ep)?;
         eo.allow(&["id", "name", "parent", "components"])?;
-        let eid: u32 = uint(eo.req("id")?, &eo.at("id"), 1, i64::from(u32::MAX))?;
+        let eid: u32 = whole(eo.req("id")?, &eo.at("id"), 1, i64::from(u32::MAX))?;
         let parent = match eo.get("parent") {
-            Some(v) => Some(uint::<u32>(v, &eo.at("parent"), 1, i64::from(u32::MAX))?),
+            Some(v) => Some(whole::<u32>(v, &eo.at("parent"), 1, i64::from(u32::MAX))?),
             None => None,
         };
         let components = load_components(p, markers, eo.req("components")?, &eo.at("components"))?;
@@ -1692,7 +1697,7 @@ fn opt_float(o: &Obj, key: &str, default: f32, lo: f32, hi: f32) -> R<f32> {
 
 fn opt_entity(o: &Obj, key: &str) -> R<Option<u32>> {
     match o.get(key) {
-        Some(v) => Ok(Some(uint(v, &o.at(key), 1, i64::from(u32::MAX))?)),
+        Some(v) => Ok(Some(whole(v, &o.at(key), 1, i64::from(u32::MAX))?)),
         None => Ok(None),
     }
 }
@@ -1720,11 +1725,11 @@ fn kind_name(k: AssetKind) -> &'static str {
 
 fn layer_mask(o: &Obj) -> R<(u8, u32)> {
     let layer = match o.get("layer") {
-        Some(v) => uint(v, &o.at("layer"), 0, 31)?,
+        Some(v) => whole(v, &o.at("layer"), 0, 31)?,
         None => 0,
     };
     let mask = match o.get("mask") {
-        Some(v) => uint(v, &o.at("mask"), 0, i64::from(u32::MAX))?,
+        Some(v) => whole(v, &o.at("mask"), 0, i64::from(u32::MAX))?,
         None => u32::MAX,
     };
     Ok((layer, mask))
@@ -1827,7 +1832,7 @@ fn load_components(
             return fail(&s.at("atlas"), "is not an atlas");
         };
         let frame = match s.get("frame") {
-            Some(v) => uint(v, &s.at("frame"), 0, i64::from(sheet.frames()) - 1)?,
+            Some(v) => whole(v, &s.at("frame"), 0, i64::from(sheet.frames()) - 1)?,
             None => 0,
         };
         let pivot = match s.get("pivot") {
@@ -1838,11 +1843,11 @@ fn load_components(
             atlas,
             frame,
             layer: match s.get("layer") {
-                Some(v) => uint(v, &s.at("layer"), 0, 65535)?,
+                Some(v) => whole(v, &s.at("layer"), LOWEST_LAYER, HIGHEST_LAYER)?,
                 None => 0,
             },
             order: match s.get("order") {
-                Some(v) => uint(v, &s.at("order"), 0, 65535)?,
+                Some(v) => whole(v, &s.at("order"), LOWEST_LAYER, HIGHEST_LAYER)?,
                 None => 0,
             },
             pivot,
@@ -2121,10 +2126,10 @@ fn load_tilemap(p: &Project, v: &Value, path: &str) -> R<Tilemap2D> {
     let cell = cell.map(|v| u16::try_from(v).unwrap_or(1));
     let mut map = Tilemap2D::new(atlas, cell, Rc::clone(&sheet.solids));
     if let Some(v) = o.get("layer") {
-        map.layer = uint(v, &o.at("layer"), 0, 65535)?;
+        map.layer = whole(v, &o.at("layer"), LOWEST_LAYER, HIGHEST_LAYER)?;
     }
     if let Some(v) = o.get("order") {
-        map.order = uint(v, &o.at("order"), 0, 65535)?;
+        map.order = whole(v, &o.at("order"), LOWEST_LAYER, HIGHEST_LAYER)?;
     }
     map.tint = tint_or_white(&o, "tint")?;
     map.visible = opt_bool(&o, "visible", true)?;
@@ -2437,7 +2442,7 @@ fn load_sprite_clips(
         }
         let mut list = Vec::with_capacity(fa.len());
         for (i, f) in fa.iter().enumerate() {
-            list.push(uint(
+            list.push(whole(
                 f,
                 &format!("{}/{i}", c.at("frames")),
                 0,
@@ -2446,7 +2451,7 @@ fn load_sprite_clips(
         }
         let count = list.len();
         let mut events = clip_events(&c, markers, "frame", |v, p| {
-            let f: usize = uint(v, p, 0, 255)?;
+            let f: usize = whole(v, p, 0, 255)?;
             if f >= count {
                 return fail(p, "event frame must index the clip's frames");
             }

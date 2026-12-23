@@ -93,11 +93,17 @@ impl Look {
     }
 }
 
+/// A layer or order as the packet holds it, where they start at 0: the
+/// renderer only compares them.
+fn in_packet(v: i16) -> u16 {
+    (v as u16) ^ 0x8000
+}
+
 /// Something of the world pass, sorted by when it is drawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct Item {
-    layer: u16,
-    order: u16,
+    layer: i16,
+    order: i16,
     /// A sprite, and not a tile map: at the same place in the order, maps come first.
     sprite: bool,
     entity: Entity,
@@ -417,8 +423,8 @@ impl PacketBuilder {
                     rotation: 0.0,
                     pivot: [0.0, 0.0],
                     tint: m.tint,
-                    layer: m.layer,
-                    order: m.order,
+                    layer: in_packet(m.layer),
+                    order: in_packet(m.order),
                     flags: 0,
                 });
                 true
@@ -496,8 +502,8 @@ fn sprite_of(project: &Project, s: &SpriteRenderer, t: &Transform2D) -> Option<S
         rotation: t.rotation,
         pivot: [pivot.x, pivot.y],
         tint: s.tint,
-        layer: s.layer,
-        order: s.order,
+        layer: in_packet(s.layer),
+        order: in_packet(s.order),
         flags,
     })
 }

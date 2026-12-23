@@ -104,7 +104,7 @@ struct Drawn {
     src: [u16; 4],
     at: [f32; 2],
     scale: [f32; 2],
-    layer: u16,
+    layer: i16,
 }
 
 /// The sprites of the packet's first pass.
@@ -122,7 +122,8 @@ fn drawn(packet: &[u8]) -> Vec<Drawn> {
                 src: [u16_at(o + 4), u16_at(o + 6), u16_at(o + 8), u16_at(o + 10)],
                 at: [f32_at(o + 12), f32_at(o + 16)],
                 scale: [f32_at(o + 20), f32_at(o + 24)],
-                layer: u16_at(o + 44),
+                // The packet's layers start at 0.
+                layer: (u16_at(o + 44) ^ 0x8000) as i16,
             }
         })
         .collect()
@@ -501,7 +502,7 @@ fn only_the_tiles_in_view_are_written_in_drawing_order() {
     let mut cells = floor(10, 0..100);
     cells.push((0, 0, 4));
     cells.push((60, 12, 5));
-    let sprite = |id: u32, layer: u32| {
+    let sprite = |id: u32, layer: i32| {
         entity(
             id,
             [160.0, 100.0],
@@ -519,6 +520,7 @@ fn only_the_tiles_in_view_are_written_in_drawing_order() {
             r##", "layer": 3, "tint": "#ff0000""##,
         ),
         sprite(4, 0),
+        sprite(5, -7),
         camera,
     ]);
     let list = drawn(e.build_packet(1.0).unwrap());
@@ -531,10 +533,11 @@ fn only_the_tiles_in_view_are_written_in_drawing_order() {
     );
     assert_eq!(tiles[0].src, [16, 0, 16, 16]);
     assert_eq!(tiles[0].scale, [1.0, 1.0]);
-    let layers: Vec<u16> = list.iter().map(|d| d.layer).collect();
+    let layers: Vec<i16> = list.iter().map(|d| d.layer).collect();
     assert!(layers.is_sorted(), "{layers:?}");
+    assert_eq!(layers[0], -7, "a layer below zero is behind everything");
     assert_eq!(
-        (list[0].atlas, list[1].atlas, list[21].atlas, list[22].layer),
+        (list[1].atlas, list[2].atlas, list[22].atlas, list[23].layer),
         (2, 1, 2, 5),
         "the tiles come before the sprite of the same layer, whatever their numbers are"
     );

@@ -79,13 +79,13 @@ pub(crate) fn bad(m: &'static str) -> Fail {
 
 // -- Property table ---------------------------------------------------------
 
-/// How a property's number is read: a float, a boolean (0 or 1) or an
-/// unsigned integer.
+/// How a property's number is read: a float, a boolean (0 or 1) or a whole
+/// number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ty {
     Float,
     Bool,
-    Uint,
+    Int,
 }
 
 impl Ty {
@@ -93,7 +93,7 @@ impl Ty {
         match self {
             Ty::Float => "f",
             Ty::Bool => "b",
-            Ty::Uint => "u",
+            Ty::Int => "i",
         }
     }
 }
@@ -131,7 +131,7 @@ const fn ro(name: &'static str, ty: Ty) -> PropDef {
     }
 }
 
-use Ty::{Bool as B, Float as F, Uint as U};
+use Ty::{Bool as B, Float as F, Int as I};
 
 /// Every property scripts can read or write. A property's number is its
 /// index; scripts fetch this table with the `props` operation, so the names
@@ -161,15 +161,15 @@ pub const PROPS: &[PropDef] = &[
     ro("world3d.position.y", F),
     ro("world3d.position.z", F),
     // 18..25: SpriteRenderer
-    rw("sprite.frame", U, 0.0, U32_MAX),
-    rw("sprite.layer", U, 0.0, 65535.0),
-    rw("sprite.order", U, 0.0, 65535.0),
-    rw("sprite.tint", U, 0.0, U32_MAX),
+    rw("sprite.frame", I, 0.0, U32_MAX),
+    rw("sprite.layer", I, -32768.0, 32767.0),
+    rw("sprite.order", I, -32768.0, 32767.0),
+    rw("sprite.tint", I, 0.0, U32_MAX),
     rw("sprite.flipX", B, 0.0, 1.0),
     rw("sprite.flipY", B, 0.0, 1.0),
     rw("sprite.visible", B, 0.0, 1.0),
     // 25..27: MeshRenderer
-    rw("mesh.tint", U, 0.0, U32_MAX),
+    rw("mesh.tint", I, 0.0, U32_MAX),
     rw("mesh.visible", B, 0.0, 1.0),
     // 27..39: CharacterController2D
     rw("controller2d.enabled", B, 0.0, 1.0),
@@ -212,7 +212,7 @@ pub const PROPS: &[PropDef] = &[
     ro("tilemap2d.cell.y", F),
     rw("tilemap2d.visible", B, 0.0, 1.0),
     rw("tilemap2d.solid", B, 0.0, 1.0),
-    rw("tilemap2d.tint", U, 0.0, U32_MAX),
+    rw("tilemap2d.tint", I, 0.0, U32_MAX),
     // 65..69: Parallax2D
     rw("parallax2d.factor.x", F, -8.0, 8.0),
     rw("parallax2d.factor.y", F, -8.0, 8.0),
@@ -336,7 +336,7 @@ pub fn set_prop(w: &mut World, e: Entity, prop: usize, value: f64) -> i32 {
     let ok = match def.ty {
         Ty::Float => value.is_finite() && value >= def.lo && value <= def.hi,
         Ty::Bool => value == 0.0 || value == 1.0,
-        Ty::Uint => value >= def.lo && value <= def.hi && math::floor64(value) == value,
+        Ty::Int => value >= def.lo && value <= def.hi && math::floor64(value) == value,
     };
     if !ok {
         return SET_BAD_VALUE;
@@ -359,8 +359,8 @@ pub fn set_prop(w: &mut World, e: Entity, prop: usize, value: f64) -> i32 {
             13 => w.transform3d.get_mut(e)?.scale.y = x,
             14 => w.transform3d.get_mut(e)?.scale.z = x,
             18 => w.sprite.get_mut(e)?.frame = value as u32,
-            19 => w.sprite.get_mut(e)?.layer = value as u16,
-            20 => w.sprite.get_mut(e)?.order = value as u16,
+            19 => w.sprite.get_mut(e)?.layer = value as i16,
+            20 => w.sprite.get_mut(e)?.order = value as i16,
             21 => w.sprite.get_mut(e)?.tint = (value as u32).swap_bytes(),
             22 => w.sprite.get_mut(e)?.flip_x = on,
             23 => w.sprite.get_mut(e)?.flip_y = on,
@@ -1203,7 +1203,11 @@ mod tests {
         assert_eq!(set_prop(world, player, 0, f64::INFINITY), SET_BAD_VALUE);
         assert_eq!(set_prop(world, player, 0, 1.0e39), SET_BAD_VALUE);
         assert_eq!(set_prop(world, player, 22, 2.0), SET_BAD_VALUE);
-        assert_eq!(set_prop(world, player, 19, -1.0), SET_BAD_VALUE);
+        // Layers go below zero: that is where backgrounds are.
+        assert_eq!(set_prop(world, player, 19, -32768.0), SET_OK);
+        assert_eq!(get_prop(world, player, 19), Some(-32768.0));
+        assert_eq!(set_prop(world, player, 19, -32769.0), SET_BAD_VALUE);
+        assert_eq!(get_prop(world, player, 19), Some(-32768.0));
         assert_eq!(set_prop(world, player, 19, 1.5), SET_BAD_VALUE);
         assert_eq!(set_prop(world, player, 19, 70_000.0), SET_BAD_VALUE);
         assert_eq!(set_prop(world, player, 36, 1.0e9), SET_BAD_VALUE);

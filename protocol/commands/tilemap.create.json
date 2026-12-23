@@ -56,14 +56,14 @@
       },
       "layer": {
         "type": "integer",
-        "minimum": 0,
-        "maximum": 65535,
-        "description": "Higher layers are drawn in front; default 0. In the same layer and order, a map is behind the sprites."
+        "minimum": -32768,
+        "maximum": 32767,
+        "description": "Higher layers are drawn in front, and layers below 0 behind; default 0. In the same layer and order, a map is behind the sprites."
       },
       "order": {
         "type": "integer",
-        "minimum": 0,
-        "maximum": 65535,
+        "minimum": -32768,
+        "maximum": 32767,
         "description": "Order within the layer; default 0."
       },
       "solid": {

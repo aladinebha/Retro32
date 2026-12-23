@@ -66,7 +66,9 @@ declare module 'retro32' {
   export interface SpriteAccess {
     /** Frame index in the atlas. A playing sprite clip overwrites it every step. */
     frame: number;
+    /** Lower layers are drawn first, -32768 to 32767; what is below 0 is behind everything that names no layer. */
     layer: number;
+    /** The order within a layer, -32768 to 32767. */
     order: number;
     /** 0xRRGGBBAA as an unsigned number. */
     tint: number;

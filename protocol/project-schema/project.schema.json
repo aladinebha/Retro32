@@ -473,14 +473,14 @@
             },
             "layer": {
               "type": "integer",
-              "minimum": 0,
-              "maximum": 65535,
-              "description": "Draw order: lower layers first."
+              "minimum": -32768,
+              "maximum": 32767,
+              "description": "Draw order: lower layers first, and what is below 0 behind everything that names no layer."
             },
             "order": {
               "type": "integer",
-              "minimum": 0,
-              "maximum": 65535,
+              "minimum": -32768,
+              "maximum": 32767,
               "description": "Draw order within a layer."
             },
             "pivot": {
@@ -547,14 +547,14 @@
             },
             "layer": {
               "type": "integer",
-              "minimum": 0,
-              "maximum": 65535,
-              "description": "Draw order together with the sprites: lower layers first."
+              "minimum": -32768,
+              "maximum": 32767,
+              "description": "Draw order together with the sprites: lower layers first, and what is below 0 behind everything that names no layer."
             },
             "order": {
               "type": "integer",
-              "minimum": 0,
-              "maximum": 65535,
+              "minimum": -32768,
+              "maximum": 32767,
               "description": "Draw order within a layer. At the same layer and order a map is behind the sprites."
             },
             "tint": {

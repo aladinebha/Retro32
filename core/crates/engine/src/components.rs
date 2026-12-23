@@ -82,8 +82,9 @@ pub enum Space {
 pub struct SpriteRenderer {
     pub atlas: AssetHandle,
     pub frame: u32,
-    pub layer: u16,
-    pub order: u16,
+    /// Draw order: lower layers first, then lower orders; both may be negative.
+    pub layer: i16,
+    pub order: i16,
     pub pivot: Vec2,
     /// The sprite names no pivot of its own: the sheet's pivot for the frame
     /// shown is used when it is drawn (`pivot` holds the first frame's).

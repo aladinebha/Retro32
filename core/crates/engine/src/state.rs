@@ -110,8 +110,8 @@ impl World {
             h.u32(e.0);
             h.u32(s.atlas);
             h.u32(s.frame);
-            h.u16(s.layer);
-            h.u16(s.order);
+            h.u16(s.layer as u16);
+            h.u16(s.order as u16);
             h.vec2(s.pivot);
             h.u32(s.tint);
             h.bool(s.flip_x);
@@ -276,8 +276,8 @@ impl World {
                 h.u32(m.atlas);
                 h.u16(m.cell[0]);
                 h.u16(m.cell[1]);
-                h.u16(m.layer);
-                h.u16(m.order);
+                h.u16(m.layer as u16);
+                h.u16(m.order as u16);
                 h.u32(m.tint);
                 h.bool(m.visible);
                 h.bool(m.solid);

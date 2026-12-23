@@ -144,7 +144,7 @@ const ACCESSORS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
 
 interface PropDef {
   name: string;
-  type: 'f' | 'b' | 'u';
+  type: 'f' | 'b' | 'i';
   write: boolean;
 }
 
@@ -239,7 +239,7 @@ export class ScriptHost {
   // -- Setup -----------------------------------------------------------------
 
   private readTables(): void {
-    const props = this.rawCall({ op: 'props' }) as { props: [string, 'f' | 'b' | 'u', 0 | 1][] };
+    const props = this.rawCall({ op: 'props' }) as { props: [string, 'f' | 'b' | 'i', 0 | 1][] };
     this.props = props.props.map(([name, type, write]) => ({ name, type, write: write === 1 }));
     this.props.forEach((p, i) => {
       this.propIndex.set(p.name, i);
