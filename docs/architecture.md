@@ -159,8 +159,12 @@ for the renderer demo page and its golden images.
   slow device slows down instead of spiralling. Pause, single step and time
   scale are clock features; a hidden page forgets the gap.
 - One input snapshot per step: a 32-bit button mask (bit *i* = *i*-th button
-  action in declaration order, `move` and `look` excluded) and two axes in
-  [-127, 127] (+x right, +y up). The core derives down / pressed / released
+  action in declaration order, `move` and `look` excluded), two axes in
+  [-127, 127] (+x right, +y up) and one pointer, the mouse or a finger
+  ([ADR 0026](adr/0026-text-and-pointer.md)). A game gets the pointer when its
+  settings ask for it (then a phone shows no stick and buttons) or when it has
+  a `DialoguePlayer`, whose lines and choices are tapped while the rest of the
+  game is played as before ([ADR 0027](adr/0027-dialogues.md)). The core derives down / pressed / released
   per step. Hosts latch presses so a tap shorter than a step still reaches
   one step.
 - Keyboard bindings are `KeyboardEvent.code` values (physical keys).
@@ -176,29 +180,35 @@ for the renderer demo page and its golden images.
 
 1. latch input; copy current transforms and views to "previous" (for
    interpolation);
-2. character controllers with collision against solid colliders (2D: x then
+2. dialogues ([ADR 0027](adr/0027-dialogues.md)): each `DialoguePlayer` goes
+   on with its words, or answers the input; while one of them freezes the
+   game, characters stand still;
+3. character controllers with collision against solid colliders (2D: x then
    y; 3D: x, z, then y);
-3. animation clock: sprite clips and keyframe tracks advance one step and are
+4. animation clock: sprite clips and keyframe tracks advance one step and are
    sampled; authored animation events and clip-finished events are emitted;
-4. world transforms (parents first);
-5. trigger detection: enter/exit events for overlapping pairs, sorted by
+5. world transforms (parents first);
+6. trigger detection: enter/exit events for overlapping pairs, sorted by
    entity IDs (sweep-and-prune broad phase, at most 16,384 pairs a step;
    steps that hit the cap are counted in `World::trigger_overflow_steps`);
-6. gameplay code with the step's events (see below): the Rust `Rules::update`
+7. gameplay code with the step's events (see below): the Rust `Rules::update`
    in the reference build, or the script host in the shipped build (the host
-   runs between `step_begin`, which covers steps 1 to 5, and `step_end`,
-   which covers steps 7 to 9);
-7. animation re-sampled and world transforms recomputed (gameplay code may
+   runs between `step_begin`, which covers steps 1 to 6, and `step_end`,
+   which covers steps 8 to 10);
+8. animation re-sampled and world transforms recomputed (gameplay code may
    have started clips, spawned or moved entities);
-8. cameras;
-9. tick + 1; then a scene load or reload requested by the gameplay code (the
+9. cameras;
+10. tick + 1; then a scene load or reload requested by the gameplay code (the
    script host then starts the new scene's scripts).
 
 ## Events
 
 Rules (and, in the same order, the script host) receive one list of events per step:
 
-1. animation events, sorted by entity ID; for one entity, sprite-clip events
+1. dialogue events, in the order the dialogues made them: an `event` step
+   with its name, and the end of a dialogue with its id. Every script hears
+   them, not only the ones on the player;
+2. animation events, sorted by entity ID; for one entity, sprite-clip events
    come before keyframe-clip events, each in playhead order:
    - `Marker(entity, marker)`: an authored clip event (`events` in a
      `SpriteAnimator` or `AnimationPlayer` clip; `Project::marker_name`
@@ -210,7 +220,7 @@ Rules (and, in the same order, the script host) receive one list of events per s
      step, so an event fires at most once per step;
    - `SpriteFinished(entity)` / `AnimationFinished(entity)`: a non-looping
      clip reached its end and stopped (after that clip's last events);
-2. trigger events, `TriggerEnter(a, b)` and `TriggerExit(a, b)` with
+3. trigger events, `TriggerEnter(a, b)` and `TriggerExit(a, b)` with
    `a < b`, sorted by pair.
 
 ## Determinism
@@ -300,5 +310,5 @@ Rules (and, in the same order, the script host) receive one list of events per s
 | `renderer/renderer-2d/{passes,sprites,tilemaps,effects}` folders | Flat modules. The core writes the tiles in view as sprites ([ADR 0024](adr/0024-tile-maps-and-parallax.md)), so the renderer has no tile map code; effects are not implemented. |
 | `relay/` | Built (Phase 4): relay server, host and agent clients, MCP server. No end-to-end encryption between host and agent (backlog). |
 | `editor/` | Not created; no placeholder (Phase 5). |
-| Command API, headless mode, MCP | Built (Phase 4, and `entity.duplicate` in Phase 5): a headless host with a sandboxed runner, replays and test files, an MCP server through a relay or straight on a folder. Phase 6 adds sprite sheets, clips, pictures of one's own, tile maps and parallax layers, 79 commands in all ([commands.md](commands.md) lists what there is). Not built: import of 3D models, `project.export`, `runtime.reset`, `render.*` commands (see `backlog.md`). |
+| Command API, headless mode, MCP | Built (Phase 4, and `entity.duplicate` in Phase 5): a headless host with a sandboxed runner, replays and test files, an MCP server through a relay or straight on a folder. Phase 6 adds sprite sheets, clips, pictures of one's own, tile maps, parallax layers and dialogues (stories as plain text), 88 commands in all ([commands.md](commands.md) lists what there is). Not built: import of 3D models, `project.export`, `runtime.reset`, `render.*` commands (see `backlog.md`). |
 | Golden tests on real GPUs | SwiftShader only (ADR 0003). |

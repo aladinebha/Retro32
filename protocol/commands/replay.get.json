@@ -101,7 +101,7 @@
                   },
                   "minItems": 2,
                   "maxItems": 2,
-                  "description": "For games that use the mouse and fingers (settings.input.pointer): the pixel of the picture, x from the left and y from the top, where the mouse button or a finger is held down. A tap is an item with `press` for a tick or more, then an item without it."
+                  "description": "For games that use the mouse and fingers (settings.input.pointer) or have a DialoguePlayer: the pixel of the picture, x from the left and y from the top, where the mouse button or a finger is held down. A tap is an item with `press` for a tick or more, then an item without it."
                 },
                 "pointer": {
                   "type": "array",

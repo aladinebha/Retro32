@@ -30,7 +30,7 @@ const PIXEL = S.int(0, 4095);
 const PRESS = S.tuple(
   2,
   PIXEL,
-  'For games that use the mouse and fingers (settings.input.pointer): the pixel of the picture, x from the left and y from the top, where the mouse button or a finger is held down. A tap is an item with `press` for a tick or more, then an item without it.',
+  'For games that use the mouse and fingers (settings.input.pointer) or have a DialoguePlayer: the pixel of the picture, x from the left and y from the top, where the mouse button or a finger is held down. A tap is an item with `press` for a tick or more, then an item without it.',
 );
 const POINTER_AT = S.tuple(2, PIXEL, 'The pixel of the picture where the mouse is without being pressed (use instead of `press`).');
 

@@ -114,6 +114,62 @@
       "file": "component.set.json"
     },
     {
+      "name": "dialogue.createPlayer",
+      "title": "Create what shows a dialogue",
+      "scope": "edit",
+      "mutates": true,
+      "file": "dialogue.createPlayer.json"
+    },
+    {
+      "name": "dialogue.delete",
+      "title": "Delete a dialogue",
+      "scope": "edit",
+      "mutates": true,
+      "file": "dialogue.delete.json"
+    },
+    {
+      "name": "dialogue.deleteCharacter",
+      "title": "Delete a character",
+      "scope": "edit",
+      "mutates": true,
+      "file": "dialogue.deleteCharacter.json"
+    },
+    {
+      "name": "dialogue.list",
+      "title": "List the dialogues and characters",
+      "scope": "read",
+      "mutates": false,
+      "file": "dialogue.list.json"
+    },
+    {
+      "name": "dialogue.read",
+      "title": "Read a dialogue as text",
+      "scope": "read",
+      "mutates": false,
+      "file": "dialogue.read.json"
+    },
+    {
+      "name": "dialogue.rename",
+      "title": "Rename a dialogue",
+      "scope": "edit",
+      "mutates": true,
+      "file": "dialogue.rename.json"
+    },
+    {
+      "name": "dialogue.setCharacter",
+      "title": "Create or change a character",
+      "scope": "edit",
+      "mutates": true,
+      "file": "dialogue.setCharacter.json"
+    },
+    {
+      "name": "dialogue.write",
+      "title": "Write a dialogue as text",
+      "scope": "edit",
+      "mutates": true,
+      "file": "dialogue.write.json"
+    },
+    {
       "name": "entity.create",
       "title": "Create an entity",
       "scope": "edit",

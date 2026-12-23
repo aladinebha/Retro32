@@ -1,0 +1,72 @@
+{
+  "name": "dialogue.read",
+  "title": "Read a dialogue as text",
+  "description": "Returns a dialogue as plain text, or with `passage` only that part, in the form that dialogue.write takes. One line is one step. `Mia: Hello!` says it, `Mia (happy): Hello!` with a face (a clip of the sheet), and a line without a name is told by nobody. `- Yes, please! -> tea` is a choice that goes to a passage; without an arrow the indented lines below it are done, and then it goes on. `- [if coins >= 3] Buy it` is only offered then. `== tea` starts a passage, `-> tea` goes there, `-> other-dialogue/tea` too. `[background garden]`, `[show mia happy left]`, `[hide mia]`, `[hide all]`, `[set has_key]`, `[set coins 5]`, `[set name \"Zoe\"]`, `[add coins -1]`, `[if has_key and coins < 3] -> gate` (or with indented lines below, and `[else]`), `[event open-door]` (scripts get onDialogueEvent), `[wait 0.5]`, `[scene level-2]`, `[end]`. `# ...` is a note. `{coins}` in words shows a game variable; scripts read and set the same ones with `vars`. A backslash in front of a character takes its meaning away, for example `Warning\\: a storm`.",
+  "scope": "read",
+  "mutates": false,
+  "transactional": false,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "description": "A dialogue id: lower-case letters, digits, \"-\" and \"_\"."
+      },
+      "passage": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "description": "A passage of the dialogue."
+      }
+    },
+    "required": ["id"],
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "text": {
+        "type": "string"
+      },
+      "passages": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "All passages of the dialogue, in order. The first is the start."
+      },
+      "warnings": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": ["line", "message"],
+          "additionalProperties": false
+        },
+        "description": "What can be played but is hardly meant, by line of this text."
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      }
+    },
+    "required": ["id", "text", "passages", "warnings", "revision"],
+    "additionalProperties": false
+  },
+  "examples": []
+}

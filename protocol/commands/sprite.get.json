@@ -166,6 +166,10 @@
             "text": {
               "type": "boolean",
               "description": "True for a text that is written with it."
+            },
+            "story": {
+              "type": "boolean",
+              "description": "True for a character of the story, or a dialogue that has it as a background."
             }
           },
           "required": ["who"],

@@ -1,0 +1,251 @@
+/**
+ * A dialogue held against the rest of the project. The mistakes are what the project would be refused for, told by line instead of
+ * by a path in the file; the warnings are what can be played, but is hardly meant.
+ */
+import type { Story, StoryCharacter, StoryCondition, StoryStep } from '@retro32/protocol/story';
+import { everyComponents, isInQuotes, list, obj } from './defs/util.ts';
+import type { RObject } from './json.ts';
+import { closest, type ParsedDialogue, type TextProblem } from './story-text.ts';
+
+export const storyOf = (project: RObject): Story => (project.story ?? {}) as unknown as Story;
+
+/** Every step of a list with the steps in its choices and conditions, and where it is. */
+export function* everyStep(steps: readonly StoryStep[], pointer = ''): Generator<{ step: StoryStep; pointer: string }> {
+  for (const [i, step] of steps.entries()) {
+    const at = `${pointer}/${i}`;
+    yield { step, pointer: at };
+    if (step.type === 'choose') for (const [k, c] of step.choices.entries()) yield* everyStep(c.steps ?? [], `${at}/choices/${k}/steps`);
+    if (step.type !== 'if') continue;
+    yield* everyStep(step.then, `${at}/then`);
+    yield* everyStep(step.else ?? [], `${at}/else`);
+  }
+}
+
+/** Every step of every dialogue. */
+export function* everyStoryStep(project: RObject): Generator<{ step: StoryStep; pointer: string; dialogue: string; passage: string }> {
+  for (const [i, d] of (storyOf(project).dialogues ?? []).entries())
+    for (const [j, p] of d.passages.entries())
+      for (const s of everyStep(p.steps, `/story/dialogues/${i}/passages/${j}/steps`)) yield { ...s, dialogue: d.id, passage: p.id };
+}
+
+/** Where a step can go on: what it says itself, or its choices. `at` is what the line belongs to, `key` the member of it that names the target. */
+export function targetsOf(step: StoryStep): { to: string; at: object; pointer: string }[] {
+  if (step.type === 'go') return [{ to: step.to, at: step, pointer: '/to' }];
+  if (step.type !== 'choose') return [];
+  return step.choices.flatMap((c, i) => (c.go === undefined ? [] : [{ to: c.go, at: c, pointer: `/choices/${i}/go` }]));
+}
+
+/** The dialogue and the passage that a target means, seen from `dialogue`. */
+export function placeOf(target: string, dialogue: string): { dialogue: string; passage: string } {
+  const slash = target.indexOf('/');
+  return slash < 0 ? { dialogue, passage: target } : { dialogue: target.slice(0, slash), passage: target.slice(slash + 1) };
+}
+
+/** The players of a dialogue, or of all of them. */
+export function* playersOf(project: RObject, dialogue?: string): Generator<{ who: string; pointer: string; passage: string | undefined }> {
+  for (const { components, who, pointer } of everyComponents(project)) {
+    const player = obj(components.DialoguePlayer);
+    if (!player || (dialogue !== undefined && player.dialogue !== dialogue)) continue;
+    yield { who, pointer: `${pointer}/DialoguePlayer`, passage: typeof player.passage === 'string' ? player.passage : undefined };
+  }
+}
+
+/** Where the story uses a sheet: for a character, or as a background. */
+export function* sheetUses(project: RObject, sheet: string): Generator<{ who: string; pointer: string }> {
+  for (const [i, c] of (storyOf(project).characters ?? []).entries())
+    if (c.atlas === sheet) yield { who: `character "${c.name}"`, pointer: `/story/characters/${i}/atlas` };
+  for (const { step, pointer, dialogue, passage } of everyStoryStep(project))
+    if (step.type === 'background' && step.atlas === sheet) yield { who: `"${passage}" of dialogue "${dialogue}"`, pointer: `${pointer}/atlas` };
+}
+
+/** Where the story names a clip of a sheet: as the face of a character, or for a background. */
+export function* clipUses(project: RObject, sheet: string, clip: string): Generator<{ who: string; pointer: string }> {
+  const faces = new Set((storyOf(project).characters ?? []).filter((c) => c.atlas === sheet).map((c) => c.id));
+  for (const { step, pointer, dialogue, passage } of everyStoryStep(project)) {
+    const who = `"${passage}" of dialogue "${dialogue}"`;
+    if (step.type === 'background' && step.atlas === sheet && step.clip === clip) yield { who, pointer: `${pointer}/clip` };
+    if ((step.type === 'say' || step.type === 'show') && step.face === clip && step.who !== undefined && faces.has(step.who))
+      yield { who, pointer: `${pointer}/face` };
+  }
+}
+
+/** What a dialogue can name outside itself, and who names something in it. */
+export interface StoryWorld {
+  characters: readonly StoryCharacter[];
+  /** The other dialogues with their passages. */
+  dialogues: ReadonlyMap<string, ReadonlySet<string>>;
+  /** The sheets with their clips. */
+  sheets: ReadonlyMap<string, readonly string[]>;
+  scenes: ReadonlySet<string>;
+  /** Passages that are entered from outside, and from where. */
+  entered: ReadonlyMap<string, string>;
+  /** Variables that the other dialogues set. */
+  sets: ReadonlySet<string>;
+  scripts: readonly string[];
+}
+
+export function storyWorld(project: RObject, files: ReadonlyMap<string, string>, dialogue: string): StoryWorld {
+  const story = storyOf(project);
+  const entered = new Map<string, string>();
+  const sets = new Set<string>();
+  for (const { step, dialogue: from } of everyStoryStep(project)) {
+    if (from === dialogue) continue;
+    if (step.type === 'set' || step.type === 'add') sets.add(step.var);
+    for (const { to } of targetsOf(step)) {
+      const place = placeOf(to, from);
+      if (place.dialogue === dialogue) entered.set(place.passage, `dialogue "${from}"`);
+    }
+  }
+  for (const { who, passage } of playersOf(project, dialogue)) if (passage !== undefined) entered.set(passage, who);
+  return {
+    characters: story.characters ?? [],
+    dialogues: new Map((story.dialogues ?? []).filter((d) => d.id !== dialogue).map((d) => [d.id, new Set(d.passages.map((p) => p.id))])),
+    sheets: new Map(list(project.assets).flatMap((a) => (obj(a)?.kind === 'atlas' ? [[String(obj(a)?.id), Object.keys(obj(obj(a)?.clips) ?? {})]] : []))),
+    scenes: new Set(list(project.scenes).map((s) => String(obj(s)?.id))),
+    entered,
+    sets,
+    scripts: [...files].flatMap(([path, text]) => (path.startsWith('scripts/') ? [text] : [])),
+  };
+}
+
+export interface CheckedDialogue {
+  errors: TextProblem[];
+  warnings: TextProblem[];
+}
+
+const did = (word: string, options: Iterable<string>): string => {
+  const meant = closest(word, options);
+  return meant === undefined ? '' : `: did you mean "${meant}"?`;
+};
+
+/** The game variables that a condition asks for. */
+export function* variablesIn(c: StoryCondition): Generator<string> {
+  if (c.var !== undefined) yield c.var;
+  for (const x of [...(c.all ?? []), ...(c.any ?? []), ...(c.not ? [c.not] : [])]) yield* variablesIn(x);
+}
+
+const IN_TEXT = /\{([A-Za-z_][A-Za-z0-9_]{0,31})(?::\d+)?\}/g;
+
+/** Checks a text that was read against the project. `dialogue` is the id that it has or will have. */
+export function checkDialogue(dialogue: string, text: ParsedDialogue, world: StoryWorld): CheckedDialogue {
+  const errors: TextProblem[] = [];
+  const warnings: TextProblem[] = [];
+  const line = (o: object): number => text.lineOf.get(o) ?? 1;
+  const cast = new Map([...world.characters, ...text.newCharacters].map((c) => [c.id, c]));
+  const here = new Map(text.passages.map((p) => [p.id, p]));
+  const steps = text.passages.map((p) => [...everyStep(p.steps)].map((s) => s.step));
+  const all = steps.flat();
+  const shown = new Set(all.flatMap((s) => (s.type === 'show' ? [s.who] : [])));
+  const hasStage = all.some((s) => s.type === 'show' || (s.type === 'background' && s.atlas !== undefined));
+  const sets = new Set([...world.sets, ...all.flatMap((s) => (s.type === 'set' || s.type === 'add' ? [s.var] : []))]);
+  const inScripts = (name: string): boolean => world.scripts.some((s) => isInQuotes(s, name));
+  const told = new Set<string>();
+  /** Says something once, however often it is the case. */
+  const warn = (at: object, message: string, once = message): void => {
+    if (told.has(once)) return;
+    told.add(once);
+    warnings.push({ line: line(at), message });
+  };
+
+  const target = (to: string, at: object): void => {
+    const place = placeOf(to, dialogue);
+    const passages = place.dialogue === dialogue ? here : world.dialogues.get(place.dialogue);
+    if (passages?.has(place.passage)) return;
+    if (!passages) errors.push({ line: line(at), message: `there is no dialogue "${place.dialogue}"${did(place.dialogue, world.dialogues.keys())}` });
+    else if (!to.includes('/') && world.dialogues.has(to)) {
+      const first = [...(world.dialogues.get(to) ?? [])][0] ?? 'start';
+      errors.push({ line: line(at), message: `"${to}" is another dialogue: write -> ${to}/${first}` });
+    } else {
+      const near = did(place.passage, passages.keys());
+      const where = place.dialogue === dialogue ? '' : ` in the dialogue "${place.dialogue}"`;
+      errors.push({ line: line(at), message: `there is no passage "${place.passage}"${where}${near || `: start one with == ${place.passage}`}` });
+    }
+  };
+  const needs = (name: string, at: object, what: string): void => {
+    if (sets.has(name) || inScripts(name)) return;
+    warn(at, `nothing sets "${name}"${did(name, sets) || `, so ${what}`}`, `var ${name}`);
+  };
+  const face = (who: string, name: string | undefined, at: object): void => {
+    const c = cast.get(who);
+    const clips = c?.atlas === undefined ? undefined : world.sheets.get(c.atlas);
+    if (!c || name === undefined || !clips || clips.includes(name)) return;
+    warn(at, `the sheet "${c.atlas}" has no clip "${name}"${did(name, clips) || `, so ${c.name} looks as usual`}`);
+  };
+
+  for (const step of all) {
+    for (const { to, at } of targetsOf(step)) target(to, at);
+    switch (step.type) {
+      case 'say': {
+        for (const m of step.text.matchAll(IN_TEXT)) needs(m[1] as string, step, 'nothing is written there');
+        if (/(?:->|→)\s*[a-z0-9_/-]+$/.test(step.text)) warn(step, 'an arrow behind words that are said does nothing: put it into the next line');
+        if (step.who === undefined) break;
+        face(step.who, step.face, step);
+        const c = cast.get(step.who);
+        if (hasStage && c?.atlas !== undefined && !shown.has(c.id)) warn(step, `${c.name} speaks and is never seen: write [show ${c.id}] above this line`);
+        break;
+      }
+      case 'show': {
+        face(step.who, step.face, step);
+        const c = cast.get(step.who);
+        if (c && c.atlas === undefined) warn(step, `${c.name} has no pictures yet, so nothing is seen: give the character a sheet`);
+        break;
+      }
+      case 'choose':
+        for (const c of step.choices) for (const name of c.when ? variablesIn(c.when) : []) needs(name, c, 'it counts as 0 and as false');
+        break;
+      case 'if':
+        for (const name of variablesIn(step.when)) needs(name, step, 'it counts as 0 and as false');
+        break;
+      case 'background': {
+        if (step.atlas === undefined) break;
+        const clips = world.sheets.get(step.atlas);
+        if (!clips)
+          errors.push({ line: line(step), message: `there is no picture "${step.atlas}"${did(step.atlas, world.sheets.keys()) || ': bring it in first'}` });
+        else if (step.clip !== undefined && !clips.includes(step.clip))
+          errors.push({ line: line(step), message: `the picture "${step.atlas}" has no clip "${step.clip}"${did(step.clip, clips)}` });
+        break;
+      }
+      case 'scene':
+        if (!world.scenes.has(step.to)) errors.push({ line: line(step), message: `there is no scene "${step.to}"${did(step.to, world.scenes)}` });
+        break;
+    }
+  }
+
+  for (const p of text.passages)
+    for (const block of blocksOf(p.steps)) {
+      const leaves = block.findIndex((s) => s.type === 'go' || s.type === 'end' || s.type === 'scene');
+      const after = leaves < 0 ? undefined : block.slice(leaves + 1).find((s) => s.type !== 'note');
+      if (after) warn(after, 'this line is never reached: the one above it goes somewhere else', `after ${line(after)}`);
+    }
+
+  // From the first passage and from those that something outside enters, along all arrows.
+  const reached = new Set([text.passages[0]?.id ?? '', ...world.entered.keys(), ...[...here.keys()].filter(inScripts)]);
+  for (const id of reached)
+    for (const step of steps[text.passages.findIndex((p) => p.id === id)] ?? [])
+      for (const { to } of targetsOf(step)) {
+        const place = placeOf(to, dialogue);
+        if (place.dialogue === dialogue) reached.add(place.passage);
+      }
+  for (const p of text.passages) if (!reached.has(p.id)) warn(p, `nothing leads to the passage "${p.id}": write -> ${p.id} somewhere`);
+  for (const [passage, who] of world.entered)
+    if (!here.has(passage)) errors.push({ line: 1, message: `the passage "${passage}" is gone, and ${who} goes there` });
+
+  for (const c of text.newCharacters) {
+    const near = closest(
+      c.name,
+      [...cast.values()].filter((o) => o !== c).map((o) => o.name),
+    );
+    if (near !== undefined && c.name.length > 3) warn(c, `${c.name} is new here: did you mean ${near}?`);
+  }
+  const inOrder = (list: TextProblem[]): TextProblem[] => list.sort((a, b) => a.line - b.line);
+  return { errors: inOrder(errors), warnings: inOrder(warnings) };
+}
+
+/** The list itself and every list of steps inside it. */
+function* blocksOf(steps: readonly StoryStep[]): Generator<readonly StoryStep[]> {
+  yield steps;
+  for (const { step } of everyStep(steps)) {
+    if (step.type === 'choose') for (const c of step.choices) yield c.steps ?? [];
+    if (step.type === 'if') yield* [step.then, step.else ?? []];
+  }
+}

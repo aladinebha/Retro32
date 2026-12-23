@@ -1,0 +1,124 @@
+{
+  "name": "dialogue.setCharacter",
+  "title": "Create or change a character",
+  "description": "Sets the name, the colour of the name and the sheet of a character of the story; what is left out stays, and null takes a colour or a sheet away. A character that is not there yet is created. The clips of the sheet are the character's faces: `normal` (or else the first clip) is the usual one, and a clip `happy-talk` plays while the words of a happy line are written.",
+  "scope": "edit",
+  "mutates": true,
+  "transactional": true,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "description": "A character id: lower-case letters, digits, \"-\" and \"_\"."
+      },
+      "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "What stands above the words. {name} in it shows a game variable. Default for a new character: the id with a capital letter."
+      },
+      "color": {
+        "oneOf": [
+          {
+            "type": "string",
+            "pattern": "^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$",
+            "description": "\"#rrggbb\""
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "atlas": {
+        "oneOf": [
+          {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+            "description": "An asset id: lower-case letters, digits, \"-\" and \"_\", at most 64 characters, starting with a letter or digit."
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "ifRevision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing."
+      },
+      "dryRun": {
+        "type": "boolean",
+        "description": "Check the change (including validation of the whole project) and report what would happen without changing anything."
+      }
+    },
+    "required": ["id"],
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "created": {
+        "type": "boolean"
+      },
+      "name": {
+        "type": "string"
+      },
+      "faces": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The clips of the sheet."
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      },
+      "changed": {
+        "type": "boolean",
+        "description": "True if the command made a new revision; false if it changed nothing."
+      },
+      "dryRun": {
+        "type": "boolean",
+        "description": "Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen."
+      },
+      "wouldChange": {
+        "type": "boolean",
+        "description": "Dry run only: true if a real call would make a new revision."
+      },
+      "issues": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED."
+      },
+      "needsConfirmation": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Dry run only: what a person would have to approve before a real call."
+      }
+    },
+    "required": ["created", "name", "faces", "revision", "changed"],
+    "additionalProperties": false
+  },
+  "examples": [
+    {
+      "title": "Gives Mia a sheet and a colour",
+      "params": {
+        "id": "mia",
+        "atlas": "mia",
+        "color": "#ffb3c7"
+      }
+    }
+  ]
+}

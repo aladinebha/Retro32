@@ -151,6 +151,13 @@ export function* everyComponents(
   }
 }
 
+/** Whether a script has a name in quotes: it may play the clip or the passage of that name, which only its author can tell. */
+export const isInQuotes = (text: string, name: string): boolean => [`'${name}'`, `"${name}"`, `\`${name}\``].some((q) => text.includes(q));
+
+/** The script files that have a name in quotes. */
+export const scriptsNaming = (ctx: Context, name: string): string[] =>
+  [...ctx.files].flatMap(([path, text]) => (path.startsWith('scripts/') && isInQuotes(text, name) ? [path] : [])).sort();
+
 /** The short description of an entity that listings use. */
 export function entitySummary(e: RObject): { [key: string]: Json } {
   const components = obj(e.components) ?? {};

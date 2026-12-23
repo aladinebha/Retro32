@@ -1,16 +1,19 @@
 /**
  * What a save would lose. A save that only adds or changes things is the
  * normal way to work and asks nobody. A save that removes things the folder
- * holds now (entities, scenes, assets, prefabs, most tiles of a map) or that
+ * holds now (entities, scenes, assets, prefabs, dialogues, most tiles of a map
+ * or most lines of a dialogue) or that
  * makes a file much smaller is the kind of overwrite that cannot be undone from here (`history.undo`
  * is memory only), so a person approves it first, and sees what it is.
  *
  * The comparison is a plain function of two states, so the same rule applies
  * wherever a project is saved: the headless host today, the editor later.
  */
+import type { StoryStep } from '@retro32/protocol/story';
 import { fileKind } from './document.ts';
 import { isRObject, type RJson, type RObject } from './json.ts';
 import { pictureSizeOf } from './pictures.ts';
+import { everyStep } from './story-check.ts';
 import { countTiles, type TileChunk } from './tiles.ts';
 
 export interface SavedState {
@@ -24,6 +27,8 @@ export const SHRINK_MIN_CHARS = 100;
 export const PROJECT_SHRINK_MIN_CHARS = 2000;
 /** A tile map counts as emptied when it loses more than half of its tiles and at least this many. */
 export const MAP_SHRINK_MIN_TILES = 50;
+/** A dialogue counts as emptied when it loses more than half of its steps and at least this many. */
+export const DIALOGUE_SHRINK_MIN_STEPS = 20;
 
 const MAX_ITEMS = 6;
 
@@ -108,6 +113,29 @@ function emptiedMaps(before: unknown, after: unknown, where: string): string[] {
   });
 }
 
+/** How many steps a dialogue has, those in its choices and conditions included. */
+const stepsOf = (dialogue: RObject): number => rows(dialogue.passages).reduce((n, p) => n + [...everyStep(rows(p.steps) as unknown as StoryStep[])].length, 0);
+
+/** The dialogues and characters that are gone, and the dialogues that lost most of their steps. */
+function storyLosses(before: RJson | undefined, after: RJson | undefined): string[] {
+  const [was, now] = [isRObject(before) ? before : {}, isRObject(after) ? after : {}];
+  const out: string[] = [];
+  for (const [what, key] of [
+    ['dialogue', 'dialogues'],
+    ['character', 'characters'],
+  ] as const) {
+    const gone = removedIds(was[key], now[key]);
+    if (gone.length > 0) out.push(`removes ${plural(gone.length, what)} (${named(gone)})`);
+  }
+  const kept = new Map(rows(now.dialogues).map((d) => [idOf(d), stepsOf(d)]));
+  for (const d of rows(was.dialogues)) {
+    const [had, has] = [stepsOf(d), kept.get(idOf(d))];
+    if (has !== undefined && has * 2 < had && had - has >= DIALOGUE_SHRINK_MIN_STEPS)
+      out.push(`empties most of the dialogue "${clean(idOf(d))}" (${had} → ${has} steps)`);
+  }
+  return out;
+}
+
 function named(list: RObject[]): string {
   const names = list.slice(0, 3).map((o) => `"${clean(typeof o.name === 'string' && o.name !== '' ? o.name : idOf(o), 24)}"`);
   return `${names.join(', ')}${list.length > 3 ? ', …' : ''}`;
@@ -141,6 +169,7 @@ export function lossesOf(before: SavedState, after: SavedState): string[] {
     if (gone.length > 0) out.push(`removes ${plural(gone.length, what)} (${named(gone)})`);
   }
   out.push(...emptiedMaps(before.project.prefabs, after.project.prefabs, ' of a prefab'));
+  out.push(...storyLosses(before.project.story, after.project.story));
 
   const was = JSON.stringify(before.project).length;
   const now = JSON.stringify(after.project).length;

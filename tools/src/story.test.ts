@@ -1,0 +1,307 @@
+// biome-ignore-all lint/suspicious/noThenProperty: it is what the steps of a condition are called in the project file
+/** Stories through the commands: written and read as text, held against the project, shown by a player and played to the end. */
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { JsonObject } from '@retro32/commands';
+import type { Story } from '@retro32/protocol/story';
+import { type Rig, reader, rig } from './command-rig.ts';
+import { startScriptedGame } from './script-runner.ts';
+import { IDLE } from './script-test-kit.ts';
+
+const FACE = ['....', '.xx.', 'xxxx', 'xxxx'];
+
+async function game(t: { after(fn: () => void): void }): Promise<Rig> {
+  const r = rig(t);
+  await r.call('project.create', { id: 'tale', name: 'Tale', kind: '2d' });
+  return r;
+}
+const storyOf = (r: Rig): Story => r.doc.project.story as unknown as Story;
+type Problem = { line: number; message: string };
+const told = (v: unknown): string[] => (v as Problem[]).map((p) => `${p.line}: ${p.message}`);
+
+const INTRO = `== start
+[background garden]
+[show mia left]
+Mia (happy): You came, {name}! Tea?
+- Yes, please! -> tea
+- Only water.
+  Mia (sad): Oh. All right.
+
+== tea
+[set had_tea]
+Mia: Here you are.
+`;
+
+/** A project with a sheet for Mia (faces normal, happy, sad), a garden, and the dialogue above. */
+async function tale(t: { after(fn: () => void): void }): Promise<Rig> {
+  const r = await game(t);
+  await r.call('sprite.draw', { id: 'mia', palette: { x: '#fc8' }, frames: [FACE, FACE, FACE] });
+  for (const [i, name] of ['normal', 'happy', 'sad'].entries()) await r.call('animation2D.create', { id: 'mia', name, frames: [i] });
+  await r.call('sprite.draw', {
+    id: 'garden',
+    palette: { g: '#4a4' },
+    frames: [
+      ['gg', 'gg'],
+      ['gg', 'g.'],
+    ],
+  });
+  await r.call('animation2D.create', { id: 'garden', name: 'rain', frames: [1] });
+  await r.call('dialogue.write', { id: 'intro', text: INTRO });
+  return r;
+}
+
+test('a dialogue is written as text, kept as steps and read back as the same text', async (t) => {
+  const r = await tale(t);
+  assert.deepEqual(
+    storyOf(r).characters,
+    [{ id: 'mia', name: 'Mia', color: '#ffb3c7', atlas: 'mia' }],
+    'who speaks is a character, with the sheet of the same name',
+  );
+  assert.deepEqual(storyOf(r).dialogues?.[0]?.passages[1], {
+    id: 'tea',
+    steps: [
+      { type: 'set', var: 'had_tea', value: true },
+      { type: 'say', who: 'mia', text: 'Here you are.' },
+    ],
+  });
+  const read = await r.call('dialogue.read', { id: 'intro' }, reader);
+  assert.equal(read.text, INTRO);
+  assert.deepEqual(read.passages, ['start', 'tea']);
+  assert.deepEqual(told(read.warnings), ['4: nothing sets "name", so nothing is written there']);
+  assert.equal((await r.call('dialogue.read', { id: 'intro', passage: 'tea' })).text, '== tea\n[set had_tea]\nMia: Here you are.\n');
+  // Writing the same text again changes nothing, so the next undo takes the dialogue back.
+  const { revision } = r.doc;
+  await r.call('dialogue.write', { id: 'intro', text: INTRO });
+  assert.equal(r.doc.revision, revision);
+  await r.call('history.undo');
+  assert.equal(r.doc.project.story, undefined);
+});
+
+test('one passage of a long dialogue is changed without sending the others', async (t) => {
+  const r = await tale(t);
+  const done = await r.call('dialogue.write', { id: 'intro', keepOthers: true, text: '== tea\nMia: It is hot.\n-> after\n\n== after\nThe end.' });
+  assert.deepEqual([done.created, done.passages, done.newCharacters], [false, 3, []]);
+  assert.equal(
+    (await r.call('dialogue.read', { id: 'intro' })).text,
+    INTRO.replace('[set had_tea]\nMia: Here you are.', 'Mia: It is hot.\n-> after\n\n== after\nThe end.'),
+  );
+  // An arrow into a passage that was not sent is no mistake; one that leads nowhere is.
+  await r.call('dialogue.write', { id: 'intro', keepOthers: true, text: '== after\n-> start' });
+  assert.match((await r.fail('dialogue.write', { id: 'intro', text: '== after\n-> start' })).message, /line 2: there is no passage "start"/);
+});
+
+test('a text with mistakes changes nothing, and every line says what to write instead', async (t) => {
+  const r = await tale(t);
+  const { revision } = r.doc;
+  const text = `== start
+[background gardn]
+[background garden snow]
+[show ben]
+Mia: Hi
+- Yes -> tee
+- No -> outro/start
+- Maybe -> second
+[scene nowhere]
+== tea
+[shw mia]`;
+  const e = await r.fail('dialogue.write', { id: 'second', text });
+  assert.equal(e.code, 'INVALID_PARAMS');
+  assert.deepEqual(told((e.data as { problems: unknown }).problems), [
+    '2: there is no picture "gardn": did you mean "garden"?',
+    '3: the picture "garden" has no clip "snow"',
+    '4: there is no character "ben": a line that they say makes them one, for example "Mia: Hello!"',
+    '6: there is no passage "tee": did you mean "tea"?',
+    '7: there is no dialogue "outro": did you mean "intro"?',
+    '8: there is no passage "second": start one with == second',
+    '9: there is no scene "nowhere"',
+    '11: there is no [shw]: did you mean [show mia happy left]?',
+  ]);
+  assert.match(e.message, /^nothing was changed: the text has 8 mistakes\nline 2: there is no picture "gardn"/);
+  assert.equal(r.doc.revision, revision);
+  assert.match((await r.fail('dialogue.write', { id: 'second', text: '-> intro' })).message, /line 1: "intro" is another dialogue: write -> intro\/start/);
+});
+
+test('what can be played but is hardly meant is told as well', async (t) => {
+  const r = await tale(t);
+  await r.call('script.write', { path: 'scripts/hud.ts', source: "import { vars } from 'retro32';\nvars.set('coins', 1);\n// 'secret'" });
+  const text = `== start
+[show ben]
+Ben: Hi
+Mia (angry): Go away! -> tea
+Mio: What?
+[if had_te and coins > 2 and gold]
+  [end]
+  Ben: Never.
+-> tea
+A door.
+== tea
+[set had_tea]
+== lost
+Nobody comes here.
+== secret
+A script comes here.`;
+  const done = await r.call('dialogue.write', { id: 'second', text });
+  assert.deepEqual(told(done.warnings), [
+    '2: Ben has no pictures yet, so nothing is seen: give the character a sheet',
+    '4: an arrow behind words that are said does nothing: put it into the next line',
+    '4: the sheet "mia" has no clip "angry", so Mia looks as usual',
+    '4: Mia speaks and is never seen: write [show mia] above this line',
+    '6: nothing sets "had_te": did you mean "had_tea"?',
+    '6: nothing sets "gold", so it counts as 0 and as false',
+    '8: this line is never reached: the one above it goes somewhere else',
+    '10: this line is never reached: the one above it goes somewhere else',
+    '13: nothing leads to the passage "lost": write -> lost somewhere',
+  ]);
+  assert.deepEqual(done.newCharacters, [
+    { id: 'ben', name: 'Ben' },
+    { id: 'mio', name: 'Mio' },
+  ]);
+});
+
+test('a dialogue is renamed with everything that goes there, and stays while something does', async (t) => {
+  const r = await tale(t);
+  await r.call('dialogue.write', { id: 'second', text: 'Mia: Back again.\n- Yes -> intro/tea\n- No\n-> intro/start' });
+  const player = await r.call('dialogue.createPlayer', { scene: 'main', dialogue: 'intro' });
+  await r.call('component.set', { scene: 'main', entity: player.id, name: 'DialoguePlayer', value: { passage: 'tea' } });
+  await r.call('script.write', { path: 'scripts/npc.ts', source: "// plays 'intro'" });
+
+  const renamed = await r.call('dialogue.rename', { id: 'intro', to: 'chapter-1' });
+  assert.deepEqual([renamed.updated, renamed.scripts], [3, ['scripts/npc.ts']]);
+  assert.equal((await r.call('dialogue.read', { id: 'second' })).text, '== start\nMia: Back again.\n- Yes -> chapter-1/tea\n- No\n-> chapter-1/start\n');
+  const { components } = (await r.call('entity.get', { scene: 'main', id: player.id })).entity as { components: { DialoguePlayer: JsonObject } };
+  assert.deepEqual(components.DialoguePlayer, { dialogue: 'chapter-1', passage: 'tea' });
+  assert.equal((await r.fail('dialogue.rename', { id: 'second', to: 'chapter-1' })).code, 'INVALID_STATE');
+
+  // A passage that something enters from outside cannot get lost.
+  assert.match(
+    (await r.fail('dialogue.write', { id: 'chapter-1', text: 'Mia: Hi' })).message,
+    /line 1: the passage "tea" is gone, and entity \d+ "Dialogue" of scene "main" goes there/,
+  );
+  assert.match(
+    (await r.fail('dialogue.delete', { id: 'chapter-1' })).message,
+    /is used by entity \d+ "Dialogue" of scene "main", the passage "start" of dialogue "second": change that first/,
+  );
+  assert.match((await r.fail('dialogue.delete', { id: 'nope' })).message, /there is no dialogue "nope"; the dialogues are: chapter-1, second/);
+  assert.match(
+    (await r.fail('dialogue.deleteCharacter', { id: 'mia' })).message,
+    /Mia is in "start" of dialogue "chapter-1", "tea" of dialogue "chapter-1", "start" of dialogue "second": write/,
+  );
+  await r.call('dialogue.delete', { id: 'second' });
+  const { dialogues, characters } = await r.call('dialogue.list', {}, reader);
+  assert.deepEqual(dialogues, [
+    { id: 'chapter-1', passages: 2, start: 'start', lines: 3, choices: 1, players: [`entity ${player.id} "Dialogue" of scene "main"`] },
+  ]);
+  assert.deepEqual(characters, [{ id: 'mia', name: 'Mia', color: '#ffb3c7', atlas: 'mia', lines: 3, faces: ['normal', 'happy', 'sad'] }]);
+});
+
+test('characters are made, changed and taken away', async (t) => {
+  const r = await tale(t);
+  assert.deepEqual(await r.call('dialogue.setCharacter', { id: 'old-man' }).then(({ created, name, faces }) => [created, name, faces]), [true, 'Old man', []]);
+  await r.call('dialogue.setCharacter', { id: 'old-man', name: 'Gustav', color: '#112233', atlas: 'mia' });
+  await r.call('dialogue.setCharacter', { id: 'old-man', color: null });
+  assert.deepEqual(storyOf(r).characters?.[1], { id: 'old-man', name: 'Gustav', atlas: 'mia' });
+  assert.match((await r.fail('dialogue.setCharacter', { id: 'old-man', atlas: 'nope' })).message, /there is no asset "nope"/);
+  await r.call('asset.add', { id: 'floor', kind: 'texture', source: 'builtin:checker' });
+  assert.match((await r.fail('dialogue.setCharacter', { id: 'old-man', atlas: 'floor' })).message, /is not a sprite sheet/);
+  // By name or by id, whoever is known is not made again.
+  const done = await r.call('dialogue.write', { id: 'second', text: 'Gustav: Hm.\nold-man: Hm!' });
+  assert.deepEqual(done.newCharacters, []);
+  await r.call('dialogue.delete', { id: 'second' });
+  await r.call('dialogue.deleteCharacter', { id: 'old-man' });
+  assert.equal(storyOf(r).characters?.length, 1);
+});
+
+test('sheets and clips that a story uses are renamed with it, and stay while it does', async (t) => {
+  const r = await tale(t);
+  await r.call('dialogue.write', { id: 'intro', keepOthers: true, text: '== tea\n[background garden rain]\n[show mia sad]' });
+  const uses = (await r.call('sprite.get', { id: 'mia' })).usedBy;
+  assert.deepEqual(uses, [{ who: 'character "Mia"', story: true }]);
+  assert.equal((await r.call('asset.rename', { id: 'mia', to: 'mia-school' })).updated, 1);
+  assert.equal((await r.call('asset.rename', { id: 'garden', to: 'park' })).updated, 2);
+  assert.equal((await r.call('animation2D.rename', { id: 'park', name: 'rain', to: 'storm' })).updated, 1);
+  assert.equal((await r.call('animation2D.rename', { id: 'mia-school', name: 'sad', to: 'crying' })).updated, 2);
+  const { text } = await r.call('dialogue.read', { id: 'intro' });
+  assert.equal(
+    text,
+    INTRO.replace('garden', 'park')
+      .replace('(sad)', '(crying)')
+      .replace(/== tea[\s\S]*/, '== tea\n[background park storm]\n[show mia crying]\n'),
+  );
+  assert.match((await r.fail('animation2D.delete', { id: 'park', name: 'storm' })).message, /clip "storm" is used by "tea" of dialogue "intro"/);
+  assert.match(
+    (await r.fail('animation2D.delete', { id: 'mia-school', name: 'crying' })).message,
+    /is used by "start" of dialogue "intro", "tea" of dialogue "intro"/,
+  );
+  assert.equal((await r.fail('asset.remove', { id: 'park' })).code, 'VALIDATION_FAILED');
+  assert.equal((await r.fail('asset.remove', { id: 'mia-school' })).code, 'VALIDATION_FAILED');
+  await r.call('scene.create', { id: 'end', name: 'End' });
+  await r.call('dialogue.write', { id: 'intro', keepOthers: true, text: '== tea\n[scene end]' });
+  await assert.rejects(r.approve('scene.delete', { id: 'end' }), /scene "end" does not exist/);
+});
+
+test('a save that loses a dialogue, or most of one, asks a person first', async (t) => {
+  const r = await tale(t);
+  await r.call('dialogue.write', { id: 'long', text: 'Mia: La.\n'.repeat(60) });
+  await r.call('dialogue.write', { id: 'other', text: 'Gustav: Hm.' });
+  await r.call('project.save');
+  await r.call('dialogue.write', { id: 'long', text: 'Mia: La.\n'.repeat(25) });
+  await r.call('dialogue.delete', { id: 'other' });
+  await r.call('dialogue.deleteCharacter', { id: 'gustav' });
+  const e = await r.fail('project.save');
+  assert.equal(e.code, 'CONFIRMATION_REQUIRED');
+  for (const words of ['removes 1 dialogue ("other")', 'removes 1 character ("Gustav")', 'empties most of the dialogue "long" (60 → 25 steps)'])
+    assert.ok(r.prompts.at(-1)?.includes(words), `${words}\n${r.prompts.at(-1)}`);
+});
+
+test('a player is laid out in one call, and the story is played to both of its ends', async (t) => {
+  const r = await tale(t);
+  const made = await r.call('dialogue.createPlayer', { scene: 'main', dialogue: 'intro' });
+  assert.deepEqual(made.addedAssets, ['letters', 'dialogue-look']);
+  assert.deepEqual(Object.keys(made.children as JsonObject), [
+    'Background',
+    'Left',
+    'Middle',
+    'Right',
+    'Box',
+    'Name',
+    'Line',
+    'Next',
+    ...[1, 2, 3, 4, 5, 6].map((n) => `Choice ${n}`),
+  ]);
+  const children = made.children as Record<string, number>;
+  const seen = async (answers: number[]): Promise<string[]> => {
+    const play = await startScriptedGame({ project: JSON.stringify(r.doc.project), scripts: [] });
+    const out: string[] = [];
+    try {
+      const state = (id: number): { components: Record<string, JsonObject> } => JSON.parse(play.sim.inspect({ ids: [id] })).entities[0];
+      const player = (): JsonObject => state(made.id as number).components.DialoguePlayer as JsonObject;
+      const step = (n: number, more: object = {}) => {
+        for (let i = 0; i < n; i++) play.sim.frame([{ ...IDLE, ...more }], undefined);
+      };
+      const press = () => {
+        step(1, { buttons: 1 });
+        step(20);
+      };
+      step(120);
+      for (let i = 0; i < 12 && player().playing; i++) {
+        const p = player();
+        const left = state(children.Left as number).components.SpriteRenderer as JsonObject;
+        out.push(
+          `${p.moment} ${p.who || '-'} ${left.visible ? `sees ${left.atlas}/${left.frame}` : ''}: ${p.moment === 'choice' ? JSON.stringify(p.choices) : p.line}`,
+        );
+        for (let n = p.moment === 'choice' ? (answers.shift() ?? 0) : 0; n > 0; n--) {
+          step(1, { move: [0, 127] });
+          step(12);
+        }
+        press();
+        step(120);
+      }
+    } finally {
+      play.cleanup();
+    }
+    return out;
+  };
+  const choice = 'choice mia sees mia/1: ["Yes, please!","Only water."]';
+  assert.deepEqual(await seen([0]), [choice, 'line mia sees mia/1: Here you are.']);
+  assert.deepEqual(await seen([1]), [choice, 'line mia sees mia/2: Oh. All right.']);
+});

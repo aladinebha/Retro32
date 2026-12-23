@@ -40,6 +40,7 @@ Protocol `retro32-commands/1`. This file is generated from the command definitio
 - **asset**: [`asset.add`](#assetadd), [`asset.builtins`](#assetbuiltins), [`asset.list`](#assetlist), [`asset.remove`](#assetremove), [`asset.rename`](#assetrename), [`asset.update`](#assetupdate)
 - **commands**: [`commands.batch`](#commandsbatch)
 - **component**: [`component.get`](#componentget), [`component.remove`](#componentremove), [`component.set`](#componentset)
+- **dialogue**: [`dialogue.createPlayer`](#dialoguecreateplayer), [`dialogue.delete`](#dialoguedelete), [`dialogue.deleteCharacter`](#dialoguedeletecharacter), [`dialogue.list`](#dialoguelist), [`dialogue.read`](#dialogueread), [`dialogue.rename`](#dialoguerename), [`dialogue.setCharacter`](#dialoguesetcharacter), [`dialogue.write`](#dialoguewrite)
 - **entity**: [`entity.create`](#entitycreate), [`entity.delete`](#entitydelete), [`entity.duplicate`](#entityduplicate), [`entity.get`](#entityget), [`entity.list`](#entitylist), [`entity.update`](#entityupdate)
 - **history**: [`history.list`](#historylist), [`history.redo`](#historyredo), [`history.undo`](#historyundo)
 - **parallax**: [`parallax.set`](#parallaxset)
@@ -138,7 +139,7 @@ Example, a blink that goes back to standing:
 
 ### animation2D.delete
 
-**Delete an animation clip.** Removes a clip from a sprite sheet. Refused (and nothing changes) while an animator starts with it or another clip goes on with it: the message names where.
+**Delete an animation clip.** Removes a clip from a sprite sheet. Refused (and nothing changes) while an animator starts with it, another clip goes on with it, or a dialogue uses it as a face or a background: the message names where.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -189,7 +190,7 @@ Result:
 
 ### animation2D.rename
 
-**Rename an animation clip.** Gives a clip another name and changes everything in the project that names it: the animators that start with it and the clips that go on with it. Scripts are not changed; the result lists those that may name it.
+**Rename an animation clip.** Gives a clip another name and changes everything in the project that names it: the animators that start with it, the clips that go on with it, and the dialogues that use it as a face or a background. Scripts are not changed; the result lists those that may name it.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -207,7 +208,7 @@ Result:
 
 | name | type | | description |
 |---|---|---|---|
-| `updated` | integer ≥ 0 | required | How many animators and clips were changed with it. |
+| `updated` | integer ≥ 0 | required | How many animators, clips and lines of dialogues were changed with it. |
 | `scripts` | list of string | required | Script files that have the name in quotes and may play the clip; they are not changed. |
 | `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
@@ -407,7 +408,7 @@ Result:
 
 ### asset.rename
 
-**Rename an asset.** Gives an asset another id and changes every component (of entities and prefabs) that names it. The asset keeps its place in the list and its handle. A script file keeps its path.
+**Rename an asset.** Gives an asset another id and changes every component (of entities and prefabs), character and dialogue that names it. The asset keeps its place in the list and its handle. A script file keeps its path.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -424,7 +425,7 @@ Result:
 
 | name | type | | description |
 |---|---|---|---|
-| `updated` | integer ≥ 0 | required | How many components were changed with it. |
+| `updated` | integer ≥ 0 | required | How many components, characters and lines of dialogues were changed with it. |
 | `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
@@ -657,6 +658,297 @@ Example, tag an entity:
     "value": [
       "coin"
     ]
+  }
+}
+```
+
+## dialogue
+
+### dialogue.createPlayer
+
+**Create what shows a dialogue.** Adds an entity with a DialoguePlayer to a scene, with everything that it shows as children, laid out for the size of the picture: `Box`, `Name`, `Line`, `Next` and `Choice 1` to `Choice 6`, and with the layout "stage" (the default, for visual novels) a `Background` and characters at `Left`, `Middle` and `Right`; with "box" there is only the box over the running game, with the `Face` of whoever speaks. They are ordinary entities: move, scale and tint them as you like; the names say what they are for. The box and the buttons are a new picture of the project that can be painted over. Confirm, interact, jump or a tap go on. The built-in letters are added if the project has no sheet with a font.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `dialogue` | string (pattern) |  | What it plays. Without one, a script says it: entity.dialogue.play("intro"). |
+| `name` | string (at most 128 characters) |  | The name of the entity; default "Dialogue". |
+| `layout` | "stage" \| "box" |  | stage: backgrounds and characters fill the screen. box: a text box over the game. |
+| `autoplay` | boolean |  | Whether it starts with the scene; default true. With false a script starts it. |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | integer 1–4294967295 | required | An entity id (unique within its scene; not given out again while the project stays loaded). |
+| `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `children` | object (any content) | required | The ids of the children by their names. |
+| `addedAssets` | list of string | required | Assets that were added for it. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, a visual novel:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "dialogue.createPlayer",
+  "params": {
+    "scene": "main",
+    "dialogue": "intro"
+  }
+}
+```
+
+Example, a box for the talks of an adventure:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "dialogue.createPlayer",
+  "params": {
+    "scene": "village",
+    "layout": "box",
+    "autoplay": false
+  }
+}
+```
+
+### dialogue.delete
+
+**Delete a dialogue.** Removes a dialogue. Refused (and nothing changes) while an entity plays it or another dialogue goes there: the message names them. Its characters stay (dialogue.deleteCharacter).
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | A dialogue id: lower-case letters, digits, "-" and "_". |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `scripts` | list of string | required | Script files that have the id in quotes and may play it. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+### dialogue.deleteCharacter
+
+**Delete a character.** Removes a character of the story; the sheet stays. Refused (and nothing changes) while a dialogue has lines for the character.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | A character id: lower-case letters, digits, "-" and "_". |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+### dialogue.list
+
+**List the dialogues and characters.** Lists the dialogues of the project with their size and who plays them, and the characters who speak in them, with their sheets and faces. dialogue.read gives the text of one.
+
+_scope `read`._
+
+Parameters:
+
+_none_
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `dialogues` | list of object | required |  |
+| `characters` | list of object | required |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+
+### dialogue.read
+
+**Read a dialogue as text.** Returns a dialogue as plain text, or with `passage` only that part, in the form that dialogue.write takes. One line is one step. `Mia: Hello!` says it, `Mia (happy): Hello!` with a face (a clip of the sheet), and a line without a name is told by nobody. `- Yes, please! -> tea` is a choice that goes to a passage; without an arrow the indented lines below it are done, and then it goes on. `- [if coins >= 3] Buy it` is only offered then. `== tea` starts a passage, `-> tea` goes there, `-> other-dialogue/tea` too. `[background garden]`, `[show mia happy left]`, `[hide mia]`, `[hide all]`, `[set has_key]`, `[set coins 5]`, `[set name "Zoe"]`, `[add coins -1]`, `[if has_key and coins < 3] -> gate` (or with indented lines below, and `[else]`), `[event open-door]` (scripts get onDialogueEvent), `[wait 0.5]`, `[scene level-2]`, `[end]`. `# ...` is a note. `{coins}` in words shows a game variable; scripts read and set the same ones with `vars`. A backslash in front of a character takes its meaning away, for example `Warning\: a storm`.
+
+_scope `read`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | A dialogue id: lower-case letters, digits, "-" and "_". |
+| `passage` | string (pattern) |  | A passage of the dialogue. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string | required |  |
+| `text` | string | required |  |
+| `passages` | list of string | required | All passages of the dialogue, in order. The first is the start. |
+| `warnings` | list of object | required | What can be played but is hardly meant, by line of this text. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+
+### dialogue.rename
+
+**Rename a dialogue.** Gives a dialogue another id and changes the players and the arrows of other dialogues that name it. Scripts are not changed; the result lists those that may name it.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | A dialogue id: lower-case letters, digits, "-" and "_". |
+| `to` | string (pattern) | required | A dialogue id: lower-case letters, digits, "-" and "_". |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `updated` | integer ≥ 0 | required | How many players and arrows were changed with it. |
+| `scripts` | list of string | required | Script files that have the id in quotes; they are not changed. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+### dialogue.setCharacter
+
+**Create or change a character.** Sets the name, the colour of the name and the sheet of a character of the story; what is left out stays, and null takes a colour or a sheet away. A character that is not there yet is created. The clips of the sheet are the character's faces: `normal` (or else the first clip) is the usual one, and a clip `happy-talk` plays while the words of a happy line are written.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | A character id: lower-case letters, digits, "-" and "_". |
+| `name` | string (at most 64 characters) |  | What stands above the words. {name} in it shows a game variable. Default for a new character: the id with a capital letter. |
+| `color` | string (pattern) or null |  |  |
+| `atlas` | string (pattern) or null |  |  |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `created` | boolean | required |  |
+| `name` | string | required |  |
+| `faces` | list of string | required | The clips of the sheet. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, gives Mia a sheet and a colour:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "dialogue.setCharacter",
+  "params": {
+    "id": "mia",
+    "atlas": "mia",
+    "color": "#ffb3c7"
+  }
+}
+```
+
+### dialogue.write
+
+**Write a dialogue as text.** Creates a dialogue, or replaces it, from plain text. One line is one step. `Mia: Hello!` says it, `Mia (happy): Hello!` with a face (a clip of the sheet), and a line without a name is told by nobody. `- Yes, please! -> tea` is a choice that goes to a passage; without an arrow the indented lines below it are done, and then it goes on. `- [if coins >= 3] Buy it` is only offered then. `== tea` starts a passage, `-> tea` goes there, `-> other-dialogue/tea` too. `[background garden]`, `[show mia happy left]`, `[hide mia]`, `[hide all]`, `[set has_key]`, `[set coins 5]`, `[set name "Zoe"]`, `[add coins -1]`, `[if has_key and coins < 3] -> gate` (or with indented lines below, and `[else]`), `[event open-door]` (scripts get onDialogueEvent), `[wait 0.5]`, `[scene level-2]`, `[end]`. `# ...` is a note. `{coins}` in words shows a game variable; scripts read and set the same ones with `vars`. A backslash in front of a character takes its meaning away, for example `Warning\: a storm`. A name that speaks for the first time becomes a character (`newCharacters`); it gets the sheet with the same id if there is one, otherwise dialogue.setCharacter gives it one. If a line is wrong nothing is changed and the message says which lines and what to write instead. dialogue.createPlayer makes the entity that shows the dialogue in a scene.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | A dialogue id: lower-case letters, digits, "-" and "_". |
+| `text` | string (at most 400000 characters) | required | The dialogue, with line breaks. |
+| `keepOthers` | boolean |  | The passages in the text take the place of those with the same names, or are added at the end; all others stay. Default false: the text is the whole dialogue. |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `created` | boolean | required |  |
+| `passages` | integer ≥ 1 | required |  |
+| `newCharacters` | list of object | required |  |
+| `warnings` | list of object | required | What can be played but is hardly meant. Line 0 is about the whole dialogue. |
+| `players` | list of string | required | The entities that play it. Empty: dialogue.createPlayer makes one, or a script plays it. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, a short talk with a choice:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "dialogue.write",
+  "params": {
+    "id": "intro",
+    "text": "== start\nMia: You came! Tea?\n- Yes, please! -> tea\n- Only water.\n  Mia (sad): Oh. All right.\n\n== tea\n[set had_tea]\nMia (happy): Here you are.\n"
+  }
+}
+```
+
+Example, changes one passage of a long story:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "dialogue.write",
+  "params": {
+    "id": "intro",
+    "keepOthers": true,
+    "text": "== tea\nMia (happy): Careful, it is hot.\n"
   }
 }
 ```
@@ -1840,7 +2132,7 @@ Parameters:
 | `move` | list of exactly 2 of integer -127–127 |  | Two whole numbers from -127 to 127: x and y (move: right and up are positive; look: the same). |
 | `look` | list of exactly 2 of integer -127–127 |  | Two whole numbers from -127 to 127: x and y (move: right and up are positive; look: the same). |
 | `buttons` | list of string (at most 64 characters) |  | Names of the button actions that are held down (settings.input.actions of the project; runtime.status lists them). |
-| `press` | list of exactly 2 of integer 0–4095 |  | For games that use the mouse and fingers (settings.input.pointer): the pixel of the picture, x from the left and y from the top, where the mouse button or a finger is held down. A tap is an item with `press` for a tick or more, then an item without it. |
+| `press` | list of exactly 2 of integer 0–4095 |  | For games that use the mouse and fingers (settings.input.pointer) or have a DialoguePlayer: the pixel of the picture, x from the left and y from the top, where the mouse button or a finger is held down. A tap is an item with `press` for a tick or more, then an item without it. |
 | `pointer` | list of exactly 2 of integer 0–4095 |  | The pixel of the picture where the mouse is without being pressed (use instead of `press`). |
 | `sequence` | list of object |  | Several items run one after the other (use instead of `ticks` and the inputs beside it). |
 | `until` | list of object (any content) |  | Stop as soon as all of these hold. |

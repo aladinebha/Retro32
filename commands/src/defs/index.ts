@@ -3,6 +3,7 @@ import { assetCommands } from './assets.ts';
 import { projectCommands } from './project.ts';
 import { runtimeCommands } from './runtime.ts';
 import { spriteCommands } from './sprites.ts';
+import { storyCommands } from './story.ts';
 import { testingCommands } from './testing.ts';
 import { tileCommands } from './tiles.ts';
 import { worldCommands } from './world.ts';
@@ -18,6 +19,7 @@ export const documentCommands = [
   ...assetCommands,
   ...spriteCommands,
   ...tileCommands,
+  ...storyCommands,
   ...runtimeCommands,
   ...testingCommands,
 ];

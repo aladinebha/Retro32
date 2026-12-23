@@ -73,6 +73,9 @@ authoring tools) are tracked in `docs/roadmap.md` instead.
 
 - Text (`Text2D`, ADR 0026) is letters from a picture, left to right, without kerning. A game in Arabic, Hebrew, Chinese, Japanese or
   Hindi needs a sheet drawn for what it says, and right-to-left lines are not laid out. One pointer: no pinch, no two thumbs.
+- Dialogues (ADR 0027): voices and sounds for lines (there is no sound yet), saving and loading in the middle of a story, holding a button to
+  skip lines that were read before, a log of what was said, words in another colour inside a line, translations of a story, and a map of
+  the passages drawn as boxes and arrows.
 - An agent taps at a place (`press: [x, y]`). It has to work out where an entity is on the screen; `press: { entity: ... }` and the place on the screen in
   `runtime.inspect` would save it that.
 
@@ -160,7 +163,7 @@ The relay, the host and the MCP server:
 
 Planned for Phase 5 and not built (the Phase 5 report, section 8, and STATUS, "Not implemented", say the same):
 
-- The story tools of the roadmap (storyboard, chapters, dialogue and cutscene views).
+- The storyboard, chapters and cutscene views of the roadmap (dialogues came in Phase 6).
 - Importing the person's own pictures, models and sounds (needs the asset pipeline, see the Command API section), and dragging an asset from the
   asset list into the viewport (an opened asset is put in the scene with **Add to scene** today).
 - A history-list panel (undo and redo work, the list of steps is not shown), hot reload of a changed script into a running game,

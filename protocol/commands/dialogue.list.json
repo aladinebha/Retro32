@@ -1,0 +1,100 @@
+{
+  "name": "dialogue.list",
+  "title": "List the dialogues and characters",
+  "description": "Lists the dialogues of the project with their size and who plays them, and the characters who speak in them, with their sheets and faces. dialogue.read gives the text of one.",
+  "scope": "read",
+  "mutates": false,
+  "transactional": false,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "dialogues": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "passages": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "start": {
+              "type": "string",
+              "description": "The passage where it starts."
+            },
+            "lines": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Lines that are said or told."
+            },
+            "choices": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "players": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The entities whose DialoguePlayer plays it, at most 20. Scripts may play it too."
+            }
+          },
+          "required": ["id", "passages", "start", "lines", "choices", "players"],
+          "additionalProperties": false
+        }
+      },
+      "characters": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "lines": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "faces": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The clips of the sheet."
+            },
+            "color": {
+              "type": "string"
+            },
+            "atlas": {
+              "type": "string",
+              "description": "The sheet with the character."
+            }
+          },
+          "required": ["id", "name", "lines", "faces"],
+          "additionalProperties": false
+        }
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      }
+    },
+    "required": ["dialogues", "characters", "revision"],
+    "additionalProperties": false
+  },
+  "examples": []
+}

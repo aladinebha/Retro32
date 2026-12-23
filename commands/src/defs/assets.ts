@@ -7,6 +7,7 @@ import { S } from '../dsl.ts';
 import { CommandError } from '../errors.ts';
 import { isRObject, type Json, type JsonObject } from '../json.ts';
 import { isPictureFile, pictureSizeOf } from '../pictures.ts';
+import { sheetUses } from '../story-check.ts';
 import type { Context, ScriptDiagnostic } from '../types.ts';
 import { ASSET_FIELDS, ASSET_ID, appendTo, everyComponents, findAsset, list, needTx, obj, pictureSize, pixelsOf, str } from './util.ts';
 
@@ -250,11 +251,11 @@ export const assetRename = defineCommand<{ id: string; to: string }>({
   name: 'asset.rename',
   title: 'Rename an asset',
   description:
-    'Gives an asset another id and changes every component (of entities and prefabs) that names it. The asset keeps its place in the list and its handle. A script file keeps its path.',
+    'Gives an asset another id and changes every component (of entities and prefabs), character and dialogue that names it. The asset keeps its place in the list and its handle. A script file keeps its path.',
   scope: 'edit',
   transactional: true,
   params: S.obj({ id: ASSET_ID, to: ASSET_ID }),
-  result: S.obj({ updated: S.int(0, undefined, 'How many components were changed with it.') }),
+  result: S.obj({ updated: S.int(0, undefined, 'How many components, characters and lines of dialogues were changed with it.') }),
   examples: [{ title: 'A better name for the player art', params: { id: 'hero', to: 'player' } }],
   handler: (ctx, p) => {
     const tx = needTx(ctx);
@@ -266,6 +267,7 @@ export const assetRename = defineCommand<{ id: string; to: string }>({
     for (const { components, pointer } of everyComponents(ctx.project)) {
       for (const { component, field } of ASSET_FIELDS) if (obj(components[component])?.[field] === p.id) places.push(`${pointer}/${component}/${field}`);
     }
+    for (const { pointer } of sheetUses(ctx.project, p.id)) places.push(pointer);
     tx.set(`/assets/${index}/id`, p.to);
     for (const at of places) tx.set(at, p.to);
     ctx.describe(`rename asset "${p.id}" to "${p.to}"`);

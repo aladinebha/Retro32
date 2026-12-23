@@ -34,8 +34,9 @@ import { S } from '../dsl.ts';
 import { CommandError } from '../errors.ts';
 import type { Json, JsonObject, RObject } from '../json.ts';
 import { isPictureFile, PROJECT_PIXELS, pixelCount, tooManyPixels } from '../pictures.ts';
+import { clipUses, sheetUses } from '../story-check.ts';
 import type { Context } from '../types.ts';
-import { ASSET_ID, appendTo, everyComponents, findAsset, ID_PATTERN, list, needTx, obj, pictureSize, pixelsOf, str } from './util.ts';
+import { ASSET_ID, appendTo, everyComponents, findAsset, ID_PATTERN, list, needTx, obj, pictureSize, pixelsOf, scriptsNaming, str } from './util.ts';
 
 const PIXELS = S.int(0, 4095);
 const RECT = S.tuple(4, PIXELS, '[x, y, width, height] in the pixels of the picture.');
@@ -122,12 +123,6 @@ function animatorUses(project: RObject, id: string, name: string): { who: string
   return out;
 }
 
-/** The scripts that have a clip's name in quotes: they may play it, which only their author can tell. */
-const scriptsNaming = (ctx: Context, name: string): string[] =>
-  [...ctx.files]
-    .flatMap(([path, text]) => (path.startsWith('scripts/') && [`'${name}'`, `"${name}"`, `\`${name}\``].some((q) => text.includes(q)) ? [path] : []))
-    .sort();
-
 const SCRIPTS_NOTE = 'Script files that have the name in quotes and may play the clip; they are not changed.';
 
 const clipView = (name: string, c: SheetClip): JsonObject => ({
@@ -172,6 +167,7 @@ export const spriteGet = defineCommand<{ id: string; from?: number; limit?: numb
             clip: S.str({ description: 'The clip it starts with.' }),
             tiles: S.bool('True for a tile map, whose tiles are frames of this sheet.'),
             text: S.bool('True for a text that is written with it.'),
+            story: S.bool('True for a character of the story, or a dialogue that has it as a background.'),
           },
         ),
         { description: 'At most 100 are listed.' },
@@ -222,6 +218,7 @@ export const spriteGet = defineCommand<{ id: string; from?: number; limit?: numb
         ...showing(ctx.project, p.id).map((u) => ({ ...ownerOf(u), ...(typeof u.animator?.clip === 'string' ? { clip: u.animator.clip } : {}) })),
         ...[...everyComponents(ctx.project)].filter((u) => obj(u.components.Tilemap2D)?.atlas === p.id).map((u) => ({ ...ownerOf(u), tiles: true })),
         ...writtenWith(ctx.project, p.id).map((u) => ({ ...ownerOf(u), text: true })),
+        ...[...new Set([...sheetUses(ctx.project, p.id)].map((u) => u.who))].map((who) => ({ who, story: true })),
       ].slice(0, 100),
     };
   },
@@ -474,7 +471,7 @@ function readable<T>(read: () => T): T {
 }
 
 /** Puts the bytes of a PNG file into the project, and into an asset: a new one, or the one that `replace` names. */
-function placePicture(ctx: Context, p: Placed, bytes: Uint8Array, picture: ImageData8, given: Cut | undefined): JsonObject {
+export function placePicture(ctx: Context, p: Placed, bytes: Uint8Array, picture: ImageData8, given: Cut | undefined): JsonObject {
   const tx = needTx(ctx);
   const existing = assetAt(ctx, p.id);
   const old = existing >= 0 ? obj(list(ctx.project.assets)[existing]) : undefined;
@@ -860,18 +857,24 @@ export const animation2dRename = defineCommand<{ id: string; name: string; to: s
   name: 'animation2D.rename',
   title: 'Rename an animation clip',
   description:
-    'Gives a clip another name and changes everything in the project that names it: the animators that start with it and the clips that go on with it. Scripts are not changed; the result lists those that may name it.',
+    'Gives a clip another name and changes everything in the project that names it: the animators that start with it, the clips that go on with it, and the dialogues that use it as a face or a background. Scripts are not changed; the result lists those that may name it.',
   scope: 'edit',
   transactional: true,
   params: S.obj({ id: ASSET_ID, name: CLIP_NAME, to: CLIP_NAME }),
-  result: S.obj({ updated: S.int(0, undefined, 'How many animators and clips were changed with it.'), scripts: S.arr(S.str(), { description: SCRIPTS_NOTE }) }),
+  result: S.obj({
+    updated: S.int(0, undefined, 'How many animators, clips and lines of dialogues were changed with it.'),
+    scripts: S.arr(S.str(), { description: SCRIPTS_NOTE }),
+  }),
   handler: (ctx, p) => {
     const tx = needTx(ctx);
     const { index, sheet } = findSheet(ctx.project, p.id);
     findClip(sheet, p.id, p.name);
     if (p.to === p.name) return { updated: 0, scripts: [] };
     if (sheet.clips && Object.hasOwn(sheet.clips, p.to)) throw new CommandError('INVALID_STATE', `sprite sheet "${p.id}" already has a clip "${p.to}"`);
-    const uses = animatorUses(ctx.project, p.id, p.name);
+    const uses = [
+      ...animatorUses(ctx.project, p.id, p.name).map((u) => `${u.pointer}/${u.member}`),
+      ...[...clipUses(ctx.project, p.id, p.name)].map((u) => u.pointer),
+    ];
     let updated = uses.length;
     // The whole list is written, so the clip keeps its place in it.
     const clips = Object.entries(sheet.clips ?? {}).map(([name, c]) => {
@@ -880,7 +883,7 @@ export const animation2dRename = defineCommand<{ id: string; name: string; to: s
       return [name === p.name ? p.to : name, goesOn ? { ...c, next: p.to } : c] as const;
     });
     tx.set(`/assets/${index}/clips`, Object.fromEntries(clips) as unknown as Json);
-    for (const u of uses) tx.set(`${u.pointer}/${u.member}`, p.to);
+    for (const at of uses) tx.set(at, p.to);
     ctx.describe(`rename clip "${p.name}" of "${p.id}" to "${p.to}"`);
     return { updated, scripts: scriptsNaming(ctx, p.name) };
   },
@@ -890,7 +893,7 @@ export const animation2dDelete = defineCommand<{ id: string; name: string }>({
   name: 'animation2D.delete',
   title: 'Delete an animation clip',
   description:
-    'Removes a clip from a sprite sheet. Refused (and nothing changes) while an animator starts with it or another clip goes on with it: the message names where.',
+    'Removes a clip from a sprite sheet. Refused (and nothing changes) while an animator starts with it, another clip goes on with it, or a dialogue uses it as a face or a background: the message names where.',
   scope: 'edit',
   transactional: true,
   params: S.obj({ id: ASSET_ID, name: CLIP_NAME }),
@@ -902,6 +905,7 @@ export const animation2dDelete = defineCommand<{ id: string; name: string }>({
     const users = [
       ...Object.entries(sheet.clips ?? {}).flatMap(([name, c]) => (name !== p.name && c.next === p.name ? [`clip "${name}"`] : [])),
       ...animatorUses(ctx.project, p.id, p.name).map((u) => u.who),
+      ...new Set([...clipUses(ctx.project, p.id, p.name)].map((u) => u.who)),
     ];
     if (users.length > 0) {
       const more = users.length > 5 ? ` and ${users.length - 5} more` : '';
