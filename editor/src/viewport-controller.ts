@@ -71,6 +71,8 @@ const SLOP = { mouse: 4, touch: 9, pen: 6 } as const;
 /** How near a click or tap may miss a shape and still hit it (CSS pixels). */
 const REACH = { mouse: 5, touch: 18, pen: 10 } as const;
 const MAX_SIDE = 4096;
+/** How long after the last press of an arrow key the change is made (ms): presses that follow each other quickly are one change. */
+const NUDGE_REST = 180;
 
 type Pointer = { x: number; y: number; kind: 'mouse' | 'touch' | 'pen' };
 type DragTool = 'move' | 'rotate' | 'scale';
@@ -88,6 +90,8 @@ interface Drag {
   /** The project's values the drag started from, to leave out a drag that ends where it began. */
   was: T2;
   patch: TransformPatch | undefined;
+  /** It goes on from a change that is made already, so it is one too even if it ends where it began. */
+  again?: true;
 }
 
 type Gesture =
@@ -133,6 +137,9 @@ export class ViewportController {
   private preview: Preview | undefined;
   private gesture: Gesture = { kind: 'none' };
   private nudging: Drag | undefined;
+  private nudgeTimer: ReturnType<typeof setTimeout> | undefined;
+  /** What the arrow keys changed last, until the scene shows it: another press goes on from there. */
+  private nudged: Drag | undefined;
   private readonly pointers = new Map<number, Pointer>();
   private spaceDown = false;
   private lastRevision: number;
@@ -225,6 +232,7 @@ export class ViewportController {
 
   dispose(): void {
     if (this.disposed) return;
+    this.commitNudge();
     this.disposed = true;
     if (this.raf !== 0) cancelAnimationFrame(this.raf);
     for (const c of this.cleanup.splice(0)) c();
@@ -407,6 +415,7 @@ export class ViewportController {
     if (this.projectDirty) {
       this.rebuild();
       this.projectDirty = false;
+      if (!this.committing) this.nudged = undefined;
     }
     if (this.fitPending && this.frame) {
       this.fitPending = false;
@@ -592,6 +601,7 @@ export class ViewportController {
   private onPointerDown(e: PointerEvent): void {
     if (this.disposed) return;
     const p = this.pointOf(e);
+    this.commitNudge();
     this.parts.area.focus({ preventScroll: true });
     this.pointers.set(e.pointerId, p);
     try {
@@ -816,7 +826,7 @@ export class ViewportController {
   /** Sends the one command a drag amounts to, and takes the preview away when the project has the result. */
   private async commitDrag(drag: Drag): Promise<void> {
     const patch = drag.patch;
-    if (!patch || sameTransform(withPatch(drag.was, patch), drag.was)) {
+    if (!patch || (!drag.again && sameTransform(withPatch(drag.was, patch), drag.was))) {
       this.cancelGesture();
       return;
     }
@@ -826,7 +836,7 @@ export class ViewportController {
     } finally {
       this.committing = false;
       if (!this.disposed) {
-        this.preview = undefined;
+        if (!this.nudging) this.preview = undefined;
         this.invalidate('project');
       }
     }
@@ -835,7 +845,11 @@ export class ViewportController {
   // -- the keyboard ---------------------------------------------------------------------------------------
 
   private onKeyDown(e: KeyboardEvent): void {
-    if (this.disposed || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (this.disposed) return;
+    // What the arrow keys did so far is a change before anything else happens; another press of them goes on with it.
+    if (e.key.startsWith('Arrow')) clearTimeout(this.nudgeTimer);
+    else if (e.key !== 'Escape' && e.key !== 'Shift') this.commitNudge();
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     const { ui, edits } = this.parts;
     const key = e.key;
     if (ui.painting.get() && this.paintKey(key, e.shiftKey)) {
@@ -943,24 +957,33 @@ export class ViewportController {
   private onKeyUp(e: KeyboardEvent): void {
     if (e.key === ' ') this.spaceDown = false;
     if (e.key.startsWith('Arrow') && this.nudging) {
-      const drag = this.nudging;
-      this.nudging = undefined;
-      void this.commitDrag(drag);
+      clearTimeout(this.nudgeTimer);
+      this.nudgeTimer = setTimeout(() => this.commitNudge(), NUDGE_REST);
     }
   }
 
   private onBlur(): void {
     this.spaceDown = false;
-    if (this.nudging) {
-      const drag = this.nudging;
-      this.nudging = undefined;
-      void this.commitDrag(drag);
-    }
+    this.commitNudge();
+  }
+
+  /** Makes the change that the arrow keys amount to, if there is one. */
+  private commitNudge(): void {
+    clearTimeout(this.nudgeTimer);
+    const drag = this.nudging;
+    if (!drag) return;
+    this.nudging = undefined;
+    this.nudged = drag;
+    void this.commitDrag(drag);
   }
 
   /** Keys move the selected entity: one unit (or one grid step with snapping on), ten times that with Shift; a held key is one change, made when it is released. */
   private nudge(v: Visual, [dx, dy]: [number, number], big: boolean): void {
     if (this.gesture.kind !== 'none') return;
+    if (!this.nudging && this.nudged?.entity === v.id) {
+      this.nudged.again = true;
+      this.nudging = this.nudged;
+    }
     if (!this.nudging) {
       const drag = this.beginDrag(v, 'move', 'move', 0, 0);
       if (!drag) return;
