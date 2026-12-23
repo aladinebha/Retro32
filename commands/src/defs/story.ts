@@ -1,15 +1,15 @@
 /**
  * Stories: dialogues, which are written as plain text, the characters who speak in them, and the entity that shows them.
  */
-import type { StoryCharacter, StoryDialogue, StoryPassage } from '@retro32/protocol/story';
+import type { StoryCharacter, StoryDialogue } from '@retro32/protocol/story';
 import { encodePng, frameCount, frameRect, LETTERS_FONT, LETTERS_GRID, type Sheet } from '@retro32/runtime';
 import { defineCommand } from '../define.ts';
 import { drawDialogueLook, LOOK_FRAMES, layOutDialogue } from '../dialogue-look.ts';
 import { S } from '../dsl.ts';
 import { CommandError } from '../errors.ts';
 import type { Json, JsonObject, RObject } from '../json.ts';
-import { checkDialogue, everyStep, everyStoryStep, playersOf, storyOf, storyWorld, targetsOf } from '../story-check.ts';
-import { type ParsedDialogue, parseDialogue, printDialogue, type TextProblem } from '../story-text.ts';
+import { everyStep, everyStoryStep, playersOf, readDialogue, storyOf, targetsOf } from '../story-check.ts';
+import { printDialogue, type TextProblem } from '../story-text.ts';
 import type { Context } from '../types.ts';
 import { placePicture } from './sprites.ts';
 import { ASSET_ID, appendTo, ENTITY_ID, findAsset, findScene, ID_PATTERN, list, NAME, needTx, obj, SCENE_ID, scriptsNaming, str } from './util.ts';
@@ -142,25 +142,11 @@ export const dialogueRead = defineCommand<{ id: string; passage?: string }>({
     const passages = found.passages.map((x) => x.id);
     const part = p.passage === undefined ? found.passages : found.passages.filter((x) => x.id === p.passage);
     if (part.length === 0) throw new CommandError('NOT_FOUND', `"${p.id}" has no passage "${p.passage}"; its passages are: ${some(passages, 30)}`);
-    const characters = storyOf(ctx.project).characters ?? [];
-    const text = printDialogue(part, characters);
-    const read = parseDialogue(text, characters);
-    const { warnings } = checkDialogue(p.id, withOthers(read, p.passage === undefined ? [] : found.passages), storyWorld(ctx.project, ctx.files, p.id));
+    const text = printDialogue(part, storyOf(ctx.project).characters ?? []);
+    const { warnings } = readDialogue(ctx.project, ctx.files, p.id, text, p.passage === undefined ? [] : found.passages);
     return { id: p.id, text, passages, warnings: warnings as unknown as Json };
   },
 });
-
-/** The dialogue that comes out when only some of its passages were written: those take the places of the old ones. */
-function withOthers(read: ParsedDialogue, old: readonly StoryPassage[]): ParsedDialogue {
-  if (old.length === 0) return read;
-  const written = new Map(read.passages.map((p) => [p.id, p]));
-  const passages = old.map((p) => {
-    const mine = written.get(p.id);
-    written.delete(p.id);
-    return mine ?? p;
-  });
-  return { ...read, passages: [...passages, ...written.values()] };
-}
 
 const told = (problems: readonly TextProblem[]): string => problems.map((p) => (p.line > 0 ? `line ${p.line}: ${p.message}` : p.message)).join('\n');
 
@@ -203,31 +189,24 @@ export const dialogueWrite = defineCommand<{ id: string; text: string; keepOther
     const story = storyOf(ctx.project);
     const index = (story.dialogues ?? []).findIndex((d) => d.id === p.id);
     const old = story.dialogues?.[index];
-    const read = parseDialogue(p.text, story.characters ?? []);
-    const whole = withOthers(read, p.keepOthers && old ? old.passages : []);
-    const { errors, warnings } = checkDialogue(p.id, whole, storyWorld(ctx.project, ctx.files, p.id));
-    const wrong = [...read.errors, ...errors].sort((a, b) => a.line - b.line);
-    if (wrong.length > 0)
+    const { errors, warnings, newCharacters, ...read } = readDialogue(ctx.project, ctx.files, p.id, p.text, p.keepOthers ? old?.passages : []);
+    if (errors.length > 0)
       throw new CommandError(
         'INVALID_PARAMS',
-        `nothing was changed: the text has ${wrong.length === 1 ? 'a mistake' : `${wrong.length} mistakes`}\n${told(wrong.slice(0, 20))}`,
+        `nothing was changed: the text has ${errors.length === 1 ? 'a mistake' : `${errors.length} mistakes`}\n${told(errors.slice(0, 20))}`,
         {
-          problems: wrong as unknown as Json,
+          problems: errors as unknown as Json,
         },
       );
-    // Somebody whose sheet is there already is seen with it.
-    const newCharacters = read.newCharacters.map((c) =>
-      list(ctx.project.assets).some((a) => obj(a)?.id === c.id && obj(a)?.kind === 'atlas') ? { ...c, atlas: c.id } : c,
-    );
     for (const c of newCharacters) addToStory(ctx, 'characters', c);
-    const passages = whole.passages as unknown as Json;
+    const passages = read.passages as unknown as Json;
     if (!old) addToStory(ctx, 'dialogues', { id: p.id, passages });
     // The same words again are no change, and nothing to undo.
     else if (JSON.stringify(old.passages) !== JSON.stringify(passages)) tx.set(`/story/dialogues/${index}/passages`, passages);
     ctx.describe(`${old ? 'change' : 'write'} dialogue "${p.id}"`);
     return {
       created: !old,
-      passages: whole.passages.length,
+      passages: read.passages.length,
       newCharacters: newCharacters.map((c) => ({ id: c.id, name: c.name, ...(c.atlas === undefined ? {} : { atlas: c.atlas }) })),
       warnings: warnings as unknown as Json,
       players: [...playersOf(ctx.project, p.id)].slice(0, 20).map((u) => u.who),

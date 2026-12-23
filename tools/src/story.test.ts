@@ -77,6 +77,17 @@ test('a dialogue is written as text, kept as steps and read back as the same tex
   assert.equal(r.doc.project.story, undefined);
 });
 
+test('who speaks for the first time is seen with the sheet of the same name', async (t) => {
+  const r = await game(t);
+  await r.call('sprite.draw', { id: 'mia', palette: { x: '#fc8' }, frames: [FACE] });
+  const made = await r.call('dialogue.write', { id: 'talk', text: '[show ben left]\n[show mia right]\nBen: Hi.\nMia: Hello.\n' });
+  assert.deepEqual(made.newCharacters, [
+    { id: 'ben', name: 'Ben' },
+    { id: 'mia', name: 'Mia', atlas: 'mia' },
+  ]);
+  assert.deepEqual(told(made.warnings), ['1: Ben has no pictures yet, so nothing is seen: give the character a sheet']);
+});
+
 test('one passage of a long dialogue is changed without sending the others', async (t) => {
   const r = await tale(t);
   const done = await r.call('dialogue.write', { id: 'intro', keepOthers: true, text: '== tea\nMia: It is hot.\n-> after\n\n== after\nThe end.' });

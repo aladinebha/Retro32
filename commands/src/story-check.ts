@@ -2,10 +2,10 @@
  * A dialogue held against the rest of the project. The mistakes are what the project would be refused for, told by line instead of
  * by a path in the file; the warnings are what can be played, but is hardly meant.
  */
-import type { Story, StoryCharacter, StoryCondition, StoryStep } from '@retro32/protocol/story';
+import type { Story, StoryCharacter, StoryCondition, StoryPassage, StoryStep } from '@retro32/protocol/story';
 import { everyComponents, isInQuotes, list, obj } from './defs/util.ts';
 import type { RObject } from './json.ts';
-import { closest, type ParsedDialogue, type TextProblem } from './story-text.ts';
+import { closest, type ParsedDialogue, parseDialogue, type TextProblem } from './story-text.ts';
 
 export const storyOf = (project: RObject): Story => (project.story ?? {}) as unknown as Story;
 
@@ -108,9 +108,38 @@ export function storyWorld(project: RObject, files: ReadonlyMap<string, string>,
   };
 }
 
+/** What must be put right before a dialogue can be used, and what can be played but is hardly meant. */
 export interface CheckedDialogue {
   errors: TextProblem[];
   warnings: TextProblem[];
+}
+
+export interface ReadDialogue extends CheckedDialogue {
+  /** The passages that the dialogue would have. */
+  passages: StoryPassage[];
+  /** Who speaks and was not known before. Somebody whose sheet is there already is seen with it. */
+  newCharacters: StoryCharacter[];
+}
+
+/**
+ * Reads the text of a dialogue and holds it against the project. `kept` are the passages that stay when the text has only some of the
+ * dialogue: those in the text take the places of the old ones.
+ */
+export function readDialogue(
+  project: RObject,
+  files: ReadonlyMap<string, string>,
+  dialogue: string,
+  text: string,
+  kept: readonly StoryPassage[] = [],
+): ReadDialogue {
+  const read = parseDialogue(text, storyOf(project).characters ?? []);
+  const world = storyWorld(project, files, dialogue);
+  for (const c of read.newCharacters) if (world.sheets.has(c.id)) c.atlas = c.id;
+  const written = new Map(read.passages.map((p) => [p.id, p]));
+  const had = new Set(kept.map((p) => p.id));
+  const passages = [...kept.map((p) => written.get(p.id) ?? p), ...read.passages.filter((p) => !had.has(p.id))];
+  const { errors, warnings } = checkDialogue(dialogue, { ...read, passages }, world);
+  return { passages, newCharacters: read.newCharacters, errors: [...read.errors, ...errors].sort((x, y) => x.line - y.line), warnings };
 }
 
 const did = (word: string, options: Iterable<string>): string => {

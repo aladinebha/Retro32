@@ -77,7 +77,7 @@ export function layOutDialogue(o: LayoutOptions): DialogueLayout {
     choices: { at: choices, size: [Math.min(width - 4 * margin, 240), step - (step > o.lineHeight + 6 ? 4 : 1)] },
     stage: {
       at: { Left: place(0.22), Middle: place(0.5), Right: place(0.78) },
-      scale: frameHeight > 0 && !tall ? clamp(Math.floor((0.8 * top) / frameHeight), 1, 8) : 1,
+      scale: frameHeight > 0 && !tall ? clamp(Math.floor((0.9 * top) / frameHeight), 1, 8) : 1,
     },
     face: face ? { at: [left + PAD + 2 + Math.floor(faceWidth / 2), top + size[1] - PAD], scale: faceScale } : undefined,
   };
