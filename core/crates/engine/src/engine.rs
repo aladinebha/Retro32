@@ -19,7 +19,7 @@
 
 use crate::hash::Fnv64;
 use crate::input::RawInput;
-use crate::packet::PacketBuilder;
+use crate::packet::{Look, PacketBuilder};
 use crate::project::Project;
 use crate::world::{Event, SceneRequest, World};
 use alloc::boxed::Box;
@@ -221,7 +221,20 @@ impl Engine {
     /// Frame packet for the current state, blended `alpha` of the way from
     /// the previous step (render-only).
     pub fn build_packet(&mut self, alpha: f32) -> Result<&[u8], WriteError> {
-        self.builder.build(&self.project, &self.world, alpha)
+        self.builder.build(&self.project, &self.world, alpha, None)
+    }
+
+    /// Frame packet for the current state with the tiles that `look` shows,
+    /// for a host that puts its own camera into the packet.
+    pub fn build_packet_for(&mut self, look: Look) -> Result<&[u8], WriteError> {
+        self.builder
+            .build(&self.project, &self.world, 1.0, Some(look))
+    }
+
+    /// Whether the last packet had to leave tiles out, because more were in
+    /// view than a frame can hold.
+    pub fn left_out(&self) -> bool {
+        self.builder.left_out
     }
 
     /// Hash of the complete simulation state (world, script variables and rules).

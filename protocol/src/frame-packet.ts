@@ -79,7 +79,7 @@ export interface PacketLimits {
 export const DEFAULT_LIMITS: Readonly<PacketLimits> = {
   maxPacketBytes: 8 * 1024 * 1024,
   maxPasses: 16,
-  maxSpritesPerPass: 16384,
+  maxSpritesPerPass: 65536,
   maxDrawsPerPass: 4096,
   maxTargetDimension: 2048,
   maxTargetPixelsPerPacket: 4 * 1024 * 1024,
@@ -355,6 +355,12 @@ export function newSprite2D(): Sprite2D {
     order: 0,
     flags: 0,
   };
+}
+
+/** When a sprite is drawn: its layer and, within the layer, its order, as one number. */
+export function readSpriteRank(pkt: PacketView, pass: PassView, index: number): number {
+  const r = pass.offset + SPRITES_2D_HEADER_SIZE + index * SPRITE_RECORD_SIZE;
+  return pkt.view.getUint16(r + 44, true) * 65536 + pkt.view.getUint16(r + 46, true);
 }
 
 export function readSprite(pkt: PacketView, pass: PassView, index: number, out: Sprite2D): Sprite2D {

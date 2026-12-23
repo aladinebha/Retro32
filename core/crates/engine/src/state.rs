@@ -3,7 +3,8 @@
 //! bits). Left out: definitions that steps do not change (animation clip
 //! lists, project settings, assets), values derived every step (animation
 //! offsets), diagnostics (`trigger_overflow_steps`) and render-only data
-//! (scene environment, previous transforms, the interpolation skip list).
+//! (scene environment, parallax layers, previous transforms, the
+//! interpolation skip list).
 //! Two runs of the same project that hash equal after every step have
 //! simulated identically.
 
@@ -266,5 +267,27 @@ impl World {
         }
         view2d(h, self.view2d);
         view3d(h, self.view3d);
+        // Only worlds that have tile maps add them, so games from before tile
+        // maps keep the hashes that their saved replays hold.
+        if !self.tilemap.is_empty() {
+            h.usize(self.tilemap.len());
+            for (e, m) in self.tilemap.iter() {
+                h.u32(e.0);
+                h.u32(m.atlas);
+                h.u16(m.cell[0]);
+                h.u16(m.cell[1]);
+                h.u16(m.layer);
+                h.u16(m.order);
+                h.u32(m.tint);
+                h.bool(m.visible);
+                h.bool(m.solid);
+                h.usize(m.chunk_count());
+                for c in m.chunks() {
+                    h.i32(c.x);
+                    h.i32(c.y);
+                    h.u64(c.digest());
+                }
+            }
+        }
     }
 }

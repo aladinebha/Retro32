@@ -16,7 +16,7 @@
  * script file, line and column.
  */
 import type { StepInput } from '@retro32/runtime';
-import { MATH_OPS, SET_ERRORS } from '@retro32/runtime/engine';
+import { MATH_OPS, SET_ERRORS, TILE_NO_MAP } from '@retro32/runtime/engine';
 import type * as R32 from 'retro32';
 import { type Diagnostic, ScriptApiError, ScriptFailure, ScriptLimitError } from './errors.ts';
 import type { EventRecord } from './inspect.ts';
@@ -32,6 +32,8 @@ export interface CoreBridge {
   scriptAlive(entity: number): boolean;
   scriptGet(entity: number, prop: number): number;
   scriptSet(entity: number, prop: number, value: number): number;
+  scriptTile(entity: number, column: number, row: number): number;
+  scriptSetTile(entity: number, column: number, row: number, tile: number): number;
   scriptMath(op: number, a?: number, b?: number): number;
 }
 
@@ -91,6 +93,19 @@ const ACCESSORS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     flipX: 'sprite.flipX',
     flipY: 'sprite.flipY',
     visible: 'sprite.visible',
+  },
+  tilemap2D: {
+    cellWidth: 'tilemap2d.cell.x',
+    cellHeight: 'tilemap2d.cell.y',
+    visible: 'tilemap2d.visible',
+    solid: 'tilemap2d.solid',
+    tint: 'tilemap2d.tint',
+  },
+  parallax2D: {
+    factorX: 'parallax2d.factor.x',
+    factorY: 'parallax2d.factor.y',
+    scrollX: 'parallax2d.scroll.x',
+    scrollY: 'parallax2d.scroll.y',
   },
   mesh: { tint: 'mesh.tint', visible: 'mesh.visible' },
   controller2D: {
@@ -382,6 +397,7 @@ export class ScriptHost {
             : undefined,
         });
       }
+      if (component === 'tilemap2D') Object.assign(Access.prototype, this.tileMethods());
       Object.freeze(Access.prototype);
       accessorClasses.set(component, Access);
     }
@@ -437,6 +453,12 @@ export class ScriptHost {
       get sprite() {
         return this.#component('sprite');
       }
+      get tilemap2D() {
+        return this.#component('tilemap2D');
+      }
+      get parallax2D() {
+        return this.#component('parallax2D');
+      }
       get mesh() {
         return this.#component('mesh');
       }
@@ -475,6 +497,47 @@ export class ScriptHost {
     Object.freeze(EntityImpl.prototype);
     this.objectClassList = [EntityImpl, ...accessorClasses.values()];
     this.makeEntity = (id) => new EntityImpl(id) as unknown as EntityLike;
+  }
+
+  /** What a tile map can do besides its fields: `this` is the accessor of one entity. */
+  private tileMethods(): Pick<R32.Tilemap2DAccess, 'get' | 'set' | 'cellAt' | 'centerOf'> {
+    const host = this;
+    type Self = { readonly id: number; readonly cellWidth: number; readonly cellHeight: number };
+    const cell = (column: unknown, row: unknown): void => {
+      if (!Number.isInteger(column) || !Number.isInteger(row))
+        throw new ScriptApiError(`a column and a row are whole numbers (got ${String(column)}, ${String(row)}); cellAt gives the cell at a point`);
+    };
+    const place = (id: number): [number, number] => [
+      host.read(id, host.propIndex.get('world2d.position.x') as number),
+      host.read(id, host.propIndex.get('world2d.position.y') as number),
+    ];
+    return {
+      get(this: Self, column, row) {
+        host.count();
+        cell(column, row);
+        const tile = host.core.scriptTile(this.id, column, row);
+        if (tile === TILE_NO_MAP) throw new ScriptApiError(`entity ${this.id} is no longer alive`);
+        return tile;
+      },
+      set(this: Self, column, row, tile) {
+        host.count();
+        cell(column, row);
+        const code = host.core.scriptSetTile(this.id, column, row, typeof tile === 'number' ? tile : Number.NaN);
+        if (code === 0) return;
+        if (code === -1) throw new ScriptApiError(`entity ${this.id} is no longer alive`, code);
+        const why = code === -4 ? `the sheet has no frame ${String(tile)} (-1 takes a tile out)` : (SET_ERRORS[code] ?? `error ${code}`);
+        throw new ScriptApiError(`cannot set the tile in column ${column}, row ${row}: ${why}`, code);
+      },
+      cellAt(this: Self, x, y) {
+        if (typeof x !== 'number' || typeof y !== 'number') throw new ScriptApiError('cellAt needs the x and y of a point');
+        const [left, top] = place(this.id);
+        return { column: Math.floor((x - left) / this.cellWidth), row: Math.floor((y - top) / this.cellHeight) };
+      },
+      centerOf(this: Self, column, row) {
+        const [left, top] = place(this.id);
+        return { x: left + (column + 0.5) * this.cellWidth, y: top + (row + 0.5) * this.cellHeight };
+      },
+    };
   }
 
   // -- The retro32 module ------------------------------------------------------

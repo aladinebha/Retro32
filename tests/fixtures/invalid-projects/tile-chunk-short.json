@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "engineVersion": "0.1.0",
+  "id": "fixture",
+  "name": "x",
+  "kind": "2d",
+  "settings": {
+    "simulation": {
+      "fixedStepHz": 60,
+      "seed": 0
+    },
+    "render2d": {
+      "virtualWidth": 320,
+      "virtualHeight": 224,
+      "displayAspect": "square"
+    }
+  },
+  "assets": [
+    {
+      "id": "tiles",
+      "kind": "atlas",
+      "source": "builtin:tiles",
+      "grid": {
+        "cell": [16, 16],
+        "columns": 4,
+        "frames": 4
+      },
+      "frameData": [
+        {
+          "frame": 0,
+          "bounds": [0, 0, 16, 16]
+        },
+        {
+          "frame": 1,
+          "bounds": [0, 8, 16, 8]
+        }
+      ]
+    },
+    {
+      "id": "sky",
+      "kind": "texture",
+      "source": "builtin:checker"
+    }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "name": "Main",
+      "entities": [
+        {
+          "id": 1,
+          "name": "a",
+          "components": {
+            "Transform2D": {},
+            "Tilemap2D": {
+              "atlas": "tiles",
+              "chunks": [
+                {
+                  "at": [0, 0],
+                  "tiles": [0, 1, 2]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "entryScene": "main"
+}

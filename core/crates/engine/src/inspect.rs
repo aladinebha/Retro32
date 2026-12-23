@@ -42,7 +42,7 @@ const BUDGET: usize = 48 * 1024;
 
 /// The components that can be filtered and selected, in output order. A bit of
 /// a `fields` mask is the index in this list.
-const COMPONENTS: [&str; 14] = [
+const COMPONENTS: [&str; 16] = [
     "Transform2D",
     "Transform3D",
     "SpriteRenderer",
@@ -57,6 +57,8 @@ const COMPONENTS: [&str; 14] = [
     "CharacterController3D",
     "AnimationPlayer",
     "Script",
+    "Tilemap2D",
+    "Parallax2D",
 ];
 const ALL: u32 = (1 << COMPONENTS.len()) - 1;
 
@@ -175,6 +177,8 @@ fn present(w: &World, e: Entity, index: usize) -> bool {
         11 => w.controller3d.contains(e),
         12 => w.animation.contains(e),
         13 => w.scripts.contains(e),
+        14 => w.tilemap.contains(e),
+        15 => w.parallax.contains(e),
         _ => false,
     }
 }
@@ -492,6 +496,37 @@ fn write_component(out: &mut String, project: &Project, w: &World, e: Entity, in
                 Ok(v @ Value::Object(_)) => json::write_value(out, &v),
                 _ => out.push_str("{}"),
             }
+            out.push('}');
+        }
+        14 => {
+            let Some(m) = w.tilemap.get(e) else { return };
+            out.push_str("{\"atlas\":");
+            asset_id(out, project, m.atlas);
+            let _ = write!(
+                out,
+                ",\"cell\":[{},{}],\"layer\":{},\"order\":{},\"tint\":",
+                m.cell[0], m.cell[1], m.layer, m.order
+            );
+            colour(out, m.tint);
+            field(out, "visible");
+            flag(out, m.visible);
+            field(out, "solid");
+            flag(out, m.solid);
+            let _ = write!(out, ",\"tiles\":{}", m.tile_count());
+            // Which cells have tiles; the tiles themselves are in the project file.
+            if let Some((c0, r0, c1, r1)) = m.extent() {
+                let _ = write!(out, ",\"columns\":[{c0},{c1}],\"rows\":[{r0},{r1}]");
+            }
+            out.push('}');
+        }
+        15 => {
+            let Some(p) = w.parallax.get(e) else { return };
+            out.push_str("{\"factor\":");
+            vec(out, [p.factor.x, p.factor.y]);
+            field(out, "repeat");
+            vec(out, [p.repeat.x, p.repeat.y]);
+            field(out, "scroll");
+            vec(out, [p.scroll.x, p.scroll.y]);
             out.push('}');
         }
         _ => {}

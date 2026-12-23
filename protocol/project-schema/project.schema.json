@@ -524,6 +524,125 @@
             }
           }
         },
+        "Tilemap2D": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["atlas"],
+          "description": "A grid of tiles from one sheet: floors, walls, boards, backgrounds. The entity's position is the top-left corner of cell 0, 0; its rotation and scale are not used. A tile is solid where the sheet says its frame is (bounds). Paint it with the tile tools or tilemap.setCells.",
+          "properties": {
+            "atlas": {
+              "$ref": "#/$defs/assetId",
+              "description": "The sheet that the tiles come from (the tile set)."
+            },
+            "cell": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1024
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "description": "Width and height of a cell in world units. Left out: the size of the sheet's first frame."
+            },
+            "layer": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 65535,
+              "description": "Draw order together with the sprites: lower layers first."
+            },
+            "order": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 65535,
+              "description": "Draw order within a layer."
+            },
+            "tint": {
+              "$ref": "#/$defs/color"
+            },
+            "visible": {
+              "type": "boolean"
+            },
+            "solid": {
+              "type": "boolean",
+              "description": "Whether the solid tiles stop characters and rays. Default true; turn it off for a map that is only looked at."
+            },
+            "chunks": {
+              "type": "array",
+              "maxItems": 1024,
+              "description": "The tiles, in squares of 16 by 16 cells. Only squares that have tiles are there.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["at", "tiles"],
+                "properties": {
+                  "at": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": -1024,
+                      "maximum": 1023
+                    },
+                    "minItems": 2,
+                    "maxItems": 2,
+                    "description": "Where the square is, in squares: [1, 0] holds columns 16 to 31 of rows 0 to 15."
+                  },
+                  "tiles": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": -1,
+                      "maximum": 4095
+                    },
+                    "minItems": 256,
+                    "maxItems": 256,
+                    "description": "The frame of each cell, row by row; -1 is an empty cell."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "Parallax2D": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Makes the entity and everything under it a layer that follows the camera only in part, so that far things move slower. Only how it is drawn: colliders stay where they are. The layer stands where it was put when the camera shows the level's corner 0, 0.",
+          "properties": {
+            "factor": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": -8,
+                "maximum": 8
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "description": "How fast the layer moves across the screen, sideways and up and down: 1 moves with the level, 0.5 half as fast, 0 stays still. Default [0.5, 0.5]."
+            },
+            "repeat": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 65536
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "description": "Draws the layer again and again every so many world units, sideways and up and down, so it never ends. 0 (the default) does not repeat."
+            },
+            "scroll": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": -8192,
+                "maximum": 8192
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "description": "World units per second that the layer moves by itself, such as clouds. Default [0, 0]."
+            }
+          }
+        },
         "MeshRenderer": {
           "type": "object",
           "additionalProperties": false,
@@ -1201,7 +1320,7 @@
         },
         "bounds": {
           "$ref": "#/$defs/frameBounds",
-          "description": "Atlases only: the solid part of every frame without its own."
+          "description": "Atlases only: the solid part of every frame without its own. Tile maps are solid there."
         },
         "frameData": {
           "type": "array",

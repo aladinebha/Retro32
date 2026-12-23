@@ -20,11 +20,18 @@
 //! `TriggerEnter`/`TriggerExit` events, sorted by entity IDs. The broad phase
 //! is sweep-and-prune along the axis on which colliders are most spread out;
 //! a step tracks at most [`MAX_TRIGGER_PAIRS`] pairs.
+//!
+//! The solid tiles of a tile map behave like solid rects on layer
+//! [`TILE_LAYER`] that meet every layer: they stop characters and rays, and a
+//! trigger that touches any of them is a pair with the map's entity. A
+//! character is pushed out of all the tiles it runs into at once, so a wall
+//! made of many tiles is as smooth as one large collider.
 
 use crate::components::*;
-use crate::ecs::Entity;
+use crate::ecs::{Entity, Store};
 use crate::math::{self, Quat, Vec2, Vec3};
 use crate::sort;
+use crate::tiles::{CHUNK, Rect, Tilemap2D};
 use crate::world::{Event, World};
 use alloc::vec::Vec;
 use core::cmp::Ordering;
@@ -33,13 +40,28 @@ use core::cmp::Ordering;
 const EPS_2D: f32 = 1.0e-3;
 const EPS_3D: f32 = 1.0e-4;
 
+/// The collision layer of solid tiles.
+pub const TILE_LAYER: u8 = 0;
+
 #[derive(Clone, Copy, Debug)]
 struct Box2 {
     min: Vec2,
     max: Vec2,
 }
 
+impl From<Rect> for Box2 {
+    fn from(r: Rect) -> Box2 {
+        Box2 {
+            min: Vec2::new(r[0], r[1]),
+            max: Vec2::new(r[2], r[3]),
+        }
+    }
+}
+
 impl Box2 {
+    fn rect(&self) -> Rect {
+        [self.min.x, self.min.y, self.max.x, self.max.y]
+    }
     fn around(centre: Vec2, half: Vec2) -> Box2 {
         Box2 {
             min: centre - half,
@@ -243,6 +265,57 @@ fn overlap3(a: &Shape3, b: &Shape3) -> bool {
     }
 }
 
+/// A tile map with solid tiles, and where it stands.
+struct PlacedMap<'a> {
+    e: Entity,
+    map: &'a Tilemap2D,
+    at: Vec2,
+}
+
+fn solid_maps<'a>(maps: &'a Store<Tilemap2D>, at: &Store<Transform2D>) -> Vec<PlacedMap<'a>> {
+    maps.iter()
+        .filter(|(_, map)| map.solid)
+        .filter_map(|(e, map)| {
+            let at = at.get(e)?.position;
+            Some(PlacedMap { e, map, at })
+        })
+        .collect()
+}
+
+/// The solid tiles that `me`, the body of `e`, overlaps: their lowest minimum
+/// and highest maximum along one axis.
+fn tile_span(maps: &[PlacedMap], e: Entity, me: &Box2, axis: usize) -> Option<(f32, f32)> {
+    let mut out: Option<(f32, f32)> = None;
+    for m in maps.iter().filter(|m| m.e != e) {
+        m.map.solids_near(m.at, me.rect(), |r| {
+            let tile = Box2::from(r);
+            if me.overlaps(&tile, EPS_2D) {
+                let (lo, hi) = (axis2(tile.min, axis), axis2(tile.max, axis));
+                out = Some(match out {
+                    None => (lo, hi),
+                    Some((a, b)) => (math::min(a, lo), math::max(b, hi)),
+                });
+            }
+            true
+        });
+    }
+    out
+}
+
+/// Whether a shape overlaps a solid tile of the map.
+fn touches_tiles(shape: &Shape2, m: &PlacedMap) -> bool {
+    let area = match shape {
+        Shape2::Rect(b) => b.rect(),
+        Shape2::Circle(c, r) => [c.x - r, c.y - r, c.x + r, c.y + r],
+    };
+    let mut hit = false;
+    m.map.solids_near(m.at, area, |r| {
+        hit = overlap2(shape, &Shape2::Rect(Box2::from(r)));
+        !hit
+    });
+    hit
+}
+
 impl World {
     fn placed2(&self) -> Vec<Placed<Shape2>> {
         self.collider2d
@@ -309,6 +382,7 @@ impl World {
                 _ => None,
             })
             .collect();
+        let maps = solid_maps(&self.tilemap, &self.world2d);
         let dt = self.dt;
         let input = self.input;
         let jump = self.jump_button;
@@ -345,6 +419,11 @@ impl World {
             }
             let blocks =
                 |s: &Placed<Box2>| s.e != e && interacts(col.layer, col.mask, s.layer, s.mask);
+            let maps = if interacts(col.layer, col.mask, TILE_LAYER, u32::MAX) {
+                &maps[..]
+            } else {
+                &[]
+            };
 
             pos.x += c.velocity.x * dt;
             for s in solids.iter().filter(|s| blocks(s)) {
@@ -357,6 +436,14 @@ impl World {
                     }
                     c.velocity.x = 0.0;
                 }
+            }
+            if let Some((lo, hi)) = tile_span(maps, e, &Box2::around(pos + col.offset, half), 0) {
+                if c.velocity.x > 0.0 {
+                    pos.x = lo - half.x - col.offset.x;
+                } else if c.velocity.x < 0.0 {
+                    pos.x = hi + half.x - col.offset.x;
+                }
+                c.velocity.x = 0.0;
             }
             let mut grounded = false;
             pos.y += c.velocity.y * dt;
@@ -371,6 +458,15 @@ impl World {
                     }
                     c.velocity.y = 0.0;
                 }
+            }
+            if let Some((lo, hi)) = tile_span(maps, e, &Box2::around(pos + col.offset, half), 1) {
+                if c.velocity.y > 0.0 {
+                    pos.y = lo - half.y - col.offset.y;
+                    grounded = true;
+                } else if c.velocity.y < 0.0 {
+                    pos.y = hi + half.y - col.offset.y;
+                }
+                c.velocity.y = 0.0;
             }
             c.grounded = grounded;
             c.coyote = if grounded {
@@ -518,7 +614,9 @@ impl World {
     /// events, in pair order, to `events`.
     pub(crate) fn detect_triggers(&mut self, events: &mut Vec<Event>) {
         let mut current: Vec<(Entity, Entity)> = Vec::new();
-        let complete = sweep_pairs(&self.placed2(), overlap2, &mut current)
+        let placed = self.placed2();
+        let complete = sweep_pairs(&placed, overlap2, &mut current)
+            && self.tile_pairs(&placed, &mut current)
             && sweep_pairs(&self.placed3(), overlap3, &mut current);
         if !complete {
             self.trigger_overflow_steps = self.trigger_overflow_steps.saturating_add(1);
@@ -549,6 +647,33 @@ impl World {
             }
         }
         self.pairs = current;
+    }
+
+    /// Appends a pair for every trigger and every tile map of which it
+    /// touches a solid tile. Returns false when it stopped at
+    /// `MAX_TRIGGER_PAIRS`.
+    fn tile_pairs(&self, placed: &[Placed<Shape2>], out: &mut Vec<(Entity, Entity)>) -> bool {
+        let maps = solid_maps(&self.tilemap, &self.world2d);
+        if maps.is_empty() {
+            return true;
+        }
+        for p in placed {
+            if !p.trigger || !interacts(p.layer, p.mask, TILE_LAYER, u32::MAX) {
+                continue;
+            }
+            for m in &maps {
+                if m.e != p.e && touches_tiles(&p.shape, m) {
+                    if out.len() >= MAX_TRIGGER_PAIRS {
+                        return false;
+                    }
+                    out.push(if p.e < m.e { (p.e, m.e) } else { (m.e, p.e) });
+                }
+            }
+        }
+        // An entity may carry both a collider and a map, so a pair may be there twice.
+        sort::sort(out);
+        out.dedup();
+        true
     }
 
     /// Pairs currently overlapping (at least one trigger), sorted.
@@ -626,6 +751,73 @@ impl Slabs {
     }
 }
 
+/// Where a ray along the unit vector `d` meets a rectangle, and the surface
+/// normal there; `-d` at distance 0 when it starts inside.
+fn ray_rect(origin: Vec2, d: Vec2, b: &Box2) -> Option<(f32, Vec2)> {
+    let mut sl = Slabs::new();
+    let ok =
+        sl.clip(0, origin.x, d.x, b.min.x, b.max.x) && sl.clip(1, origin.y, d.y, b.min.y, b.max.y);
+    if !ok || sl.t_out < 0.0 {
+        None
+    } else if sl.t_in <= 0.0 {
+        Some((0.0, -d))
+    } else {
+        let n = match sl.entry {
+            Some((0, s)) => Vec2::new(s, 0.0),
+            Some((_, s)) => Vec2::new(0.0, s),
+            None => -d,
+        };
+        Some((sl.t_in, n))
+    }
+}
+
+/// The nearest solid tile along a ray within `max` world units. The ray is
+/// followed in pieces no longer than a chunk, so a long one looks only at
+/// the tiles it passes.
+fn ray_tiles(origin: Vec2, d: Vec2, max: f32, m: &PlacedMap) -> Option<(f32, Vec2)> {
+    let area = Box2::from(m.map.solid_area(m.at)?);
+    let mut sl = Slabs::new();
+    if !sl.clip(0, origin.x, d.x, area.min.x, area.max.x)
+        || !sl.clip(1, origin.y, d.y, area.min.y, area.max.y)
+    {
+        return None;
+    }
+    let (mut t, end) = (math::max(sl.t_in, 0.0), math::min(sl.t_out, max));
+    let side = CHUNK as f32;
+    let across = |size: u16, speed: f32| side * f32::from(size) / math::max(speed.abs(), 1.0e-6);
+    let piece = math::min(across(m.map.cell[0], d.x), across(m.map.cell[1], d.y));
+    while t <= end {
+        let next = math::min(t + piece, end);
+        let (a, b) = (origin + d.scale(t), origin + d.scale(next));
+        let near = [
+            math::min(a.x, b.x) - EPS_2D,
+            math::min(a.y, b.y) - EPS_2D,
+            math::max(a.x, b.x) + EPS_2D,
+            math::max(a.y, b.y) + EPS_2D,
+        ];
+        let mut best: Option<(f32, Vec2)> = None;
+        m.map.solids_near(m.at, near, |r| {
+            if let Some(hit) = ray_rect(origin, d, &Box2::from(r))
+                && hit.0 <= end
+                && best.is_none_or(|b| hit.0 < b.0)
+            {
+                best = Some(hit);
+            }
+            true
+        });
+        // A tile that is met only beyond this piece may be behind another one there.
+        if best.is_some_and(|b| b.0 <= next) {
+            return best;
+        }
+        // The last piece, or a ray so long that one more piece does not count any more.
+        if next >= end || next <= t {
+            return best;
+        }
+        t = next;
+    }
+    None
+}
+
 impl World {
     /// First collider hit by the ray from `origin` along `direction` within
     /// `max_distance`. Ties go to the lower entity ID.
@@ -699,7 +891,8 @@ impl World {
         best
     }
 
-    /// 2D counterpart of [`World::raycast3d`] against rects and circles.
+    /// 2D counterpart of [`World::raycast3d`] against rects, circles and solid
+    /// tiles. A tie between a collider and a tile goes to the collider.
     pub fn raycast2d(
         &self,
         origin: Vec2,
@@ -721,23 +914,7 @@ impl World {
                 continue;
             }
             let hit = match p.shape {
-                Shape2::Rect(b) => {
-                    let mut sl = Slabs::new();
-                    let ok = sl.clip(0, origin.x, d.x, b.min.x, b.max.x)
-                        && sl.clip(1, origin.y, d.y, b.min.y, b.max.y);
-                    if !ok || sl.t_out < 0.0 {
-                        None
-                    } else if sl.t_in <= 0.0 {
-                        Some((0.0, -d))
-                    } else {
-                        let n = match sl.entry {
-                            Some((0, s)) => Vec2::new(s, 0.0),
-                            Some((_, s)) => Vec2::new(0.0, s),
-                            None => -d,
-                        };
-                        Some((sl.t_in, n))
-                    }
-                }
+                Shape2::Rect(b) => ray_rect(origin, d, &b),
                 Shape2::Circle(c, r) => {
                     let oc = origin - c;
                     let b = oc.dot(d);
@@ -764,6 +941,22 @@ impl World {
                     point: origin + d.scale(t),
                     normal,
                 });
+            }
+        }
+        if (filter.mask >> TILE_LAYER) & 1 == 1 {
+            for m in solid_maps(&self.tilemap, &self.world2d) {
+                let max = best.map_or(max_distance, |h| math::min(h.distance, max_distance));
+                if Some(m.e) != filter.ignore
+                    && let Some((t, normal)) = ray_tiles(origin, d, max, &m)
+                    && best.is_none_or(|h| t < h.distance)
+                {
+                    best = Some(RayHit {
+                        entity: m.e,
+                        distance: t,
+                        point: origin + d.scale(t),
+                        normal,
+                    });
+                }
             }
         }
         best

@@ -553,7 +553,7 @@ Parameters:
 |---|---|---|---|
 | `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
 | `entity` | integer 1–4294967295 | required | An entity id (unique within its scene; not given out again while the project stays loaded). |
-| `name` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Script" |  | A component name. |
+| `name` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Script" |  | A component name. |
 
 Result:
 
@@ -574,7 +574,7 @@ Parameters:
 |---|---|---|---|
 | `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
 | `entity` | integer 1–4294967295 | required | An entity id (unique within its scene; not given out again while the project stays loaded). |
-| `name` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Script" | required | A component name. |
+| `name` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Script" | required | A component name. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
 | `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
 
@@ -601,7 +601,7 @@ Parameters:
 |---|---|---|---|
 | `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
 | `entity` | integer 1–4294967295 | required | An entity id (unique within its scene; not given out again while the project stays loaded). |
-| `name` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Script" | required | A component name. |
+| `name` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Script" | required | A component name. |
 | `value` | object (any content) or list of any value | required |  |
 | `replace` | boolean |  |  |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
@@ -674,7 +674,7 @@ Parameters:
 | `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
 | `name` | string (at most 128 characters) | required | A name of 1 to 128 characters. |
 | `parent` | integer 1–4294967295 |  | An entity id (unique within its scene; not given out again while the project stays loaded). |
-| `components` | object (any content) |  | Components by name. Names: Transform2D, Transform3D, Tags, SpriteRenderer, SpriteAnimator, Camera2D, Collider2D, CharacterController2D, MeshRenderer, Camera3D, Light, Collider3D, CharacterController3D, AnimationPlayer, Script. Each value follows the schema that project.schema shows for that name; the whole project is validated when the change is committed. |
+| `components` | object (any content) |  | Components by name. Names: Transform2D, Transform3D, Tags, SpriteRenderer, SpriteAnimator, Tilemap2D, Parallax2D, Camera2D, Collider2D, CharacterController2D, MeshRenderer, Camera3D, Light, Collider3D, CharacterController3D, AnimationPlayer, Script. Each value follows the schema that project.schema shows for that name; the whole project is validated when the change is committed. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
 | `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
 
@@ -845,7 +845,7 @@ Parameters:
 | `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
 | `name` | string (at most 128 characters) |  | Part of the name (case-insensitive). |
 | `tag` | string (at most 64 characters) |  |  |
-| `has` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Script" |  | A component name. |
+| `has` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Script" |  | A component name. |
 | `parent` | integer 1–4294967295 |  | An entity id (unique within its scene; not given out again while the project stays loaded). |
 | `limit` | integer 1–500 |  |  |
 | `after` | integer 1–4294967295 |  | An entity id (unique within its scene; not given out again while the project stays loaded). |
@@ -1075,7 +1075,7 @@ Parameters:
 |---|---|---|---|
 | `id` | string (pattern) | required | A prefab id (lower-case letters, digits, "-", "_"). |
 | `name` | string (at most 128 characters) | required | A name of 1 to 128 characters. |
-| `components` | object (any content) |  | Components by name. Names: Transform2D, Transform3D, Tags, SpriteRenderer, SpriteAnimator, Camera2D, Collider2D, CharacterController2D, MeshRenderer, Camera3D, Light, Collider3D, CharacterController3D, AnimationPlayer, Script. Each value follows the schema that project.schema shows for that name; the whole project is validated when the change is committed. |
+| `components` | object (any content) |  | Components by name. Names: Transform2D, Transform3D, Tags, SpriteRenderer, SpriteAnimator, Tilemap2D, Parallax2D, Camera2D, Collider2D, CharacterController2D, MeshRenderer, Camera3D, Light, Collider3D, CharacterController3D, AnimationPlayer, Script. Each value follows the schema that project.schema shows for that name; the whole project is validated when the change is committed. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
 | `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
 
@@ -1624,7 +1624,7 @@ Parameters:
 |---|---|---|---|
 | `name` | string (pattern) | required | A name of 1 to 40 letters, digits, "-" and "_". |
 | `tag` | string (at most 64 characters) |  | Only entities with this tag. |
-| `has` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Script" |  | A component name. |
+| `has` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Script" |  | A component name. |
 | `entityName` | string (at most 128 characters) |  | Only entities with exactly this name. |
 
 Result:
@@ -1652,8 +1652,8 @@ Parameters:
 | `ids` | list of integer 1–4294967295 |  | Only these entities. |
 | `name` | string (at most 128 characters) |  | Only entities with exactly this name. |
 | `tag` | string (at most 64 characters) |  | Only entities with this tag. |
-| `has` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Script" |  | A component name. |
-| `fields` | list of "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Script" |  | Only these components (default: all; an empty list gives none). |
+| `has` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Script" |  | A component name. |
+| `fields` | list of "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Script" |  | Only these components (default: all; an empty list gives none). |
 | `limit` | integer 1–500 |  | Entities per page (default 25). |
 | `after` | integer 0–4294967295 |  | Continue after this entity id. |
 | `entities` | boolean |  | Include entities (default true). |

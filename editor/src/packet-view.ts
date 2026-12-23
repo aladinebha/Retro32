@@ -62,10 +62,12 @@ export function gameFrameOf(bytes: Uint8Array): GameFrame | undefined {
   };
 }
 
+/** Pixel snapping is used when the zoom is a whole number of device pixels per unit (the game's own look); between whole numbers it is off, so that zooming is smooth. */
+export const snapsAt = (zoom: number): boolean => Number.isInteger(zoom) && zoom >= 1;
+
 /**
  * A new packet that draws `base` (the engine's packet for the project) as the editor's 2D view shows it. Throws when
- * `base` is not a packet with a world pass. Pixel snapping is used when the zoom is a whole number of device pixels per
- * unit (the game's own look); between whole numbers it is off, so that zooming is smooth.
+ * `base` is not a packet with a world pass.
  */
 export function packetFor2D(base: Uint8Array, view: View2DParams): Packet2D {
   const checked = validatePacket(base);
@@ -89,7 +91,7 @@ export function packetFor2D(base: Uint8Array, view: View2DParams): Packet2D {
   const o = new DataView(out.buffer);
 
   // The world pass: always cleared (a hybrid project's clear belongs to its 3D pass), sized to the canvas, looking where the editor looks.
-  const snap = Number.isInteger(view.zoom) && view.zoom >= 1 ? SpritesFlags.PixelSnap : 0;
+  const snap = snapsAt(view.zoom) ? SpritesFlags.PixelSnap : 0;
   const worldAt = payload[0] as number;
   o.setUint16(HEADER_SIZE + 2, world.flags | PassFlags.ClearColor, true);
   o.setUint32(HEADER_SIZE + 16, world.flags & PassFlags.ClearColor ? world.clearRgba : (scene3d?.clearRgba ?? world.clearRgba), true);

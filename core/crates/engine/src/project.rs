@@ -8,8 +8,11 @@
 
 use crate::components::*;
 use crate::json::{self, Value};
-use crate::math::{PI, Quat, Vec2, Vec3};
+use crate::math::{self, PI, Quat, Vec2, Vec3};
 use crate::sort;
+use crate::tiles::{
+    CHUNK_REACH, CHUNK_TILES, Chunk, EMPTY, MAX_CHUNKS, Parallax2D, Rect, Solids, Tilemap2D,
+};
 use alloc::borrow::ToOwned;
 use alloc::format;
 use alloc::rc::Rc;
@@ -190,6 +193,10 @@ pub struct Sheet {
     pub frame_pivots: Vec<(u32, Vec2)>,
     /// Clips every animator on this sheet can play.
     pub clips: Rc<Vec<SpriteClip>>,
+    /// Where the frames are solid when a tile map uses them.
+    pub solids: Rc<Solids>,
+    /// Width and height that no frame exceeds.
+    pub largest: [u16; 2],
     default_pivot: PivotMode,
 }
 
@@ -275,6 +282,8 @@ pub struct ComponentDefs {
     pub tags: Vec<String>,
     pub sprite: Option<SpriteRenderer>,
     pub sprite_animator: Option<SpriteAnimator>,
+    pub tilemap: Option<Tilemap2D>,
+    pub parallax: Option<Parallax2D>,
     pub camera2d: Option<Camera2D>,
     pub collider2d: Option<Collider2D>,
     pub controller2d: Option<CharacterController2D>,
@@ -566,6 +575,18 @@ fn array<'a>(v: &'a Value, path: &str) -> R<&'a [Value]> {
         Value::Array(a) => Ok(a),
         other => fail(path, format!("must be array, found {}", other.type_name())),
     }
+}
+
+fn ints<const N: usize>(v: &Value, path: &str, lo: i64, hi: i64) -> R<[i64; N]> {
+    let a = array(v, path)?;
+    if a.len() != N {
+        return fail(path, format!("must have exactly {N} items"));
+    }
+    let mut out = [0; N];
+    for (i, (slot, v)) in out.iter_mut().zip(a).enumerate() {
+        *slot = int(v, &format!("{path}/{i}"), lo, hi)?;
+    }
+    Ok(out)
 }
 
 fn floats<const N: usize>(v: &Value, path: &str, lo: f32, hi: f32) -> R<[f32; N]> {
@@ -1193,14 +1214,20 @@ fn load_assets(v: &Value, markers: &mut MarkerTable, pivot: PivotMode) -> R<Vec<
 }
 
 /// The frames of an atlas: cut by a grid or by hand, with pivots, bounds and
-/// clips. Bounds are for tools (a collider made from a frame): they are
-/// checked here and not kept.
+/// clips. Bounds say where a frame is solid when a tile map uses it, and tools
+/// make colliders from them.
 fn load_sheet(o: &Obj, markers: &mut MarkerTable, default_pivot: PivotMode) -> R<Sheet> {
     let cut = match (o.get("grid"), o.get("rects")) {
         (Some(g), None) => Cut::Grid(load_grid(g, &o.at("grid"))?),
         (None, Some(r)) => Cut::Rects(load_rects(r, &o.at("rects"))?),
         (None, None) => return fail(&o.path, "must have required property 'grid' or 'rects'"),
         (Some(_), Some(_)) => return fail(&o.path, "must NOT have both grid and rects"),
+    };
+    let largest = match &cut {
+        Cut::Grid(g) => g.cell,
+        Cut::Rects(r) => r
+            .iter()
+            .fold([1, 1], |m, r| [r[2].max(m[0]), r[3].max(m[1])]),
     };
     let mut sheet = Sheet {
         cut,
@@ -1210,11 +1237,17 @@ fn load_sheet(o: &Obj, markers: &mut MarkerTable, default_pivot: PivotMode) -> R
         },
         frame_pivots: Vec::new(),
         clips: Rc::new(Vec::new()),
+        solids: Rc::new(Solids::default()),
+        largest,
         default_pivot,
     };
-    if let Some(v) = o.get("bounds") {
-        check_bounds(v, &o.at("bounds"))?;
-    }
+    let mut solids = Solids {
+        all: match o.get("bounds") {
+            Some(v) => solid_part(load_bounds(v, &o.at("bounds"))?, largest),
+            None => None,
+        },
+        frames: Vec::new(),
+    };
     let frames = sheet.frames();
     if let Some(v) = o.get("frameData") {
         let path = o.at("frameData");
@@ -1240,10 +1273,13 @@ fn load_sheet(o: &Obj, markers: &mut MarkerTable, default_pivot: PivotMode) -> R
                 sheet.frame_pivots.push((frame, vec2(v, &f.at("pivot"))?));
             }
             if let Some(v) = f.get("bounds") {
-                check_bounds(v, &f.at("bounds"))?;
+                let b = load_bounds(v, &f.at("bounds"))?;
+                let [_, _, w, h] = sheet.frame_rect(frame);
+                solids.frames.push((frame, solid_part(b, [w, h])));
             }
         }
     }
+    sheet.solids = Rc::new(solids);
     if let Some(v) = o.get("clips") {
         let clips = load_sprite_clips(v, &o.at("clips"), frames, markers)?;
         check_next(&clips, &[], &o.at("clips"))?;
@@ -1253,12 +1289,24 @@ fn load_sheet(o: &Obj, markers: &mut MarkerTable, default_pivot: PivotMode) -> R
 }
 
 /// `[x, y, width, height]` in the frame's pixels.
-fn check_bounds(v: &Value, path: &str) -> R<()> {
+fn load_bounds(v: &Value, path: &str) -> R<[f32; 4]> {
     let b = floats::<4>(v, path, -BIG, BIG)?;
     if b[2] < 0.01 || b[3] < 0.01 {
         return fail(path, "width and height must be at least 0.01");
     }
-    Ok(())
+    Ok(b)
+}
+
+/// What of `[x, y, width, height]` lies on a frame of this size, as minimum
+/// and maximum; none when it lies outside.
+fn solid_part([x, y, w, h]: [f32; 4], size: [u16; 2]) -> Option<Rect> {
+    let r = [
+        math::max(x, 0.0),
+        math::max(y, 0.0),
+        math::min(x + w, f32::from(size[0])),
+        math::min(y + h, f32::from(size[1])),
+    ];
+    (r[0] < r[2] && r[1] < r[3]).then_some(r)
 }
 
 fn load_rects(v: &Value, path: &str) -> R<Vec<[u16; 4]>> {
@@ -1518,6 +1566,16 @@ fn check_scene(label: &str, path: &str, ents: &[EntityDef]) -> R<()> {
             "SpriteRenderer",
         )?;
         needs(
+            c.tilemap.is_none() || c.transform2d.is_some(),
+            "Tilemap2D",
+            "Transform2D",
+        )?;
+        needs(
+            c.parallax.is_none() || c.transform2d.is_some(),
+            "Parallax2D",
+            "Transform2D",
+        )?;
+        needs(
             c.camera2d.is_none() || c.transform2d.is_some(),
             "Camera2D",
             "Transform2D",
@@ -1685,6 +1743,8 @@ fn load_components(
         "Tags",
         "SpriteRenderer",
         "SpriteAnimator",
+        "Tilemap2D",
+        "Parallax2D",
         "Camera2D",
         "Collider2D",
         "CharacterController2D",
@@ -1818,6 +1878,12 @@ fn load_components(
         }
     } else if o.get("SpriteAnimator").is_some() {
         return fail(path, "SpriteAnimator needs SpriteRenderer");
+    }
+    if let Some(v) = o.get("Tilemap2D") {
+        c.tilemap = Some(load_tilemap(p, v, &o.at("Tilemap2D"))?);
+    }
+    if let Some(v) = o.get("Parallax2D") {
+        c.parallax = Some(load_parallax(v, &o.at("Parallax2D"))?);
     }
     if let Some(v) = o.get("Camera2D") {
         let s = Obj::new(v, &o.at("Camera2D"))?;
@@ -2034,6 +2100,93 @@ fn load_components(
         c.script = Some(load_script(p, v, &o.at("Script"))?);
     }
     Ok(c)
+}
+
+fn load_tilemap(p: &Project, v: &Value, path: &str) -> R<Tilemap2D> {
+    let o = Obj::new(v, path)?;
+    o.allow(&[
+        "atlas", "cell", "layer", "order", "tint", "visible", "solid", "chunks",
+    ])?;
+    let atlas = asset_ref(p, &o, "atlas", AssetKind::Atlas)?;
+    let Some(sheet) = p.asset(atlas).and_then(|a| a.sheet.as_ref()) else {
+        return fail(&o.at("atlas"), "is not an atlas");
+    };
+    let cell = match o.get("cell") {
+        Some(v) => ints::<2>(v, &o.at("cell"), 1, 1024)?,
+        None => {
+            let [_, _, w, h] = sheet.frame_rect(0);
+            [i64::from(w), i64::from(h)]
+        }
+    };
+    let cell = cell.map(|v| u16::try_from(v).unwrap_or(1));
+    let mut map = Tilemap2D::new(atlas, cell, Rc::clone(&sheet.solids));
+    if let Some(v) = o.get("layer") {
+        map.layer = uint(v, &o.at("layer"), 0, 65535)?;
+    }
+    if let Some(v) = o.get("order") {
+        map.order = uint(v, &o.at("order"), 0, 65535)?;
+    }
+    map.tint = tint_or_white(&o, "tint")?;
+    map.visible = opt_bool(&o, "visible", true)?;
+    map.solid = opt_bool(&o, "solid", true)?;
+    let Some(v) = o.get("chunks") else {
+        return Ok(map);
+    };
+    let path = o.at("chunks");
+    let chunks = array(v, &path)?;
+    if chunks.len() > MAX_CHUNKS {
+        return fail(&path, format!("at most {MAX_CHUNKS} chunks"));
+    }
+    let last = i64::from(sheet.frames()) - 1;
+    for (i, item) in chunks.iter().enumerate() {
+        let k = Obj::new(item, &format!("{path}/{i}"))?;
+        k.allow(&["at", "tiles"])?;
+        let reach = i64::from(CHUNK_REACH);
+        let [x, y] = ints::<2>(k.req("at")?, &k.at("at"), -reach, reach - 1)?;
+        let list = array(k.req("tiles")?, &k.at("tiles"))?;
+        if list.len() != CHUNK_TILES {
+            return fail(
+                &k.at("tiles"),
+                format!("must have exactly {CHUNK_TILES} items"),
+            );
+        }
+        let mut tiles = [EMPTY; CHUNK_TILES];
+        for (j, (slot, v)) in tiles.iter_mut().zip(list).enumerate() {
+            // The path is worked out only for a tile that is wrong: a level has thousands of them.
+            *slot = match v {
+                Value::Number(n) if *n >= -1.0 && *n <= last as f64 && math::floor64(*n) == *n => {
+                    *n as i16
+                }
+                _ => wrong_tile(v, &format!("{}/{j}", k.at("tiles")), last)?,
+            };
+        }
+        if !map.add_chunk(Chunk::new(x as i32, y as i32, tiles)) {
+            return fail(&k.at("at"), format!("there are two chunks at [{x}, {y}]"));
+        }
+    }
+    Ok(map)
+}
+
+/// What is wrong with a tile that is neither a frame of the sheet nor empty.
+fn wrong_tile(v: &Value, path: &str, last: i64) -> R<i16> {
+    int(v, path, -1, last).map(|n| n as i16)
+}
+
+fn load_parallax(v: &Value, path: &str) -> R<Parallax2D> {
+    let o = Obj::new(v, path)?;
+    o.allow(&["factor", "repeat", "scroll"])?;
+    let pair = |key: &str, default: f32, lo: f32, hi: f32| -> R<Vec2> {
+        match o.get(key) {
+            Some(v) => floats::<2>(v, &o.at(key), lo, hi).map(|[x, y]| Vec2::new(x, y)),
+            None => Ok(Vec2::new(default, default)),
+        }
+    };
+    Ok(Parallax2D {
+        factor: pair("factor", 0.5, -8.0, 8.0)?,
+        repeat: pair("repeat", 0.0, 0.0, 65536.0)?,
+        scroll: pair("scroll", 0.0, -8192.0, 8192.0)?,
+        scrolled: Vec2::ZERO,
+    })
 }
 
 fn load_script(p: &Project, v: &Value, path: &str) -> R<ScriptRef> {

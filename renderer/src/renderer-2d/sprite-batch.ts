@@ -3,7 +3,8 @@
  * payload into one interleaved vertex stream plus a list of draw batches.
  *
  * Ordering: sprites are drawn by (layer, order, packet index) ascending, so
- * equal keys keep packet order. Consecutive sprites that share an atlas and a
+ * equal keys keep packet order. The engine writes them in this order already
+ * (a level has thousands of tiles), and then nothing is sorted here. Consecutive sprites that share an atlas and a
  * blend mode are merged into one batch; batching never reorders sprites.
  *
  * Vertex layout (20 bytes): x, y in virtual pixels (y down), u, v
@@ -14,6 +15,7 @@ import {
   type PacketView,
   type PassView,
   readSprite,
+  readSpriteRank,
   readSprites2DHeader,
   type Sprite2D,
   SpriteFlags,
@@ -73,14 +75,17 @@ export class SpriteBatcher {
     const keys = this.keys;
     const order = this.orderIdx;
     const s = this.sprite;
+    let sorted = true;
+    let last = 0;
     for (let i = 0; i < n; i++) {
-      readSprite(pkt, pass, i, s);
+      const rank = readSpriteRank(pkt, pass, i);
+      if (rank < last) sorted = false;
+      last = rank;
       // layer (16 bits) | order (16 bits) | index (20+ bits) fits exactly in a double.
-      keys[i] = (s.layer * 65536 + s.order) * 0x100000000 + i;
+      keys[i] = rank * 0x100000000 + i;
       order[i] = i;
     }
-    const sub = order.subarray(0, n);
-    sub.sort((a, b) => keys[a]! - keys[b]!);
+    if (!sorted) order.subarray(0, n).sort((a, b) => keys[a]! - keys[b]!);
 
     const vw = header.virtualWidth;
     const vh = header.virtualHeight;
@@ -99,7 +104,7 @@ export class SpriteBatcher {
     let current: SpriteBatch | undefined;
 
     for (let k = 0; k < n; k++) {
-      readSprite(pkt, pass, sub[k]!, s);
+      readSprite(pkt, pass, order[k]!, s);
       const size = atlasSize(s.atlasId);
       if (!size || s.srcW === 0 || s.srcH === 0 || s.scaleX === 0 || s.scaleY === 0) {
         culled++;
@@ -115,8 +120,8 @@ export class SpriteBatcher {
         ay = Math.round(ay);
       }
       const r = s.rotation - header.rotation;
-      const rc = Math.cos(r);
-      const rs = Math.sin(r);
+      const rc = r === 0 ? 1 : Math.cos(r);
+      const rs = r === 0 ? 0 : Math.sin(r);
       // Flipping mirrors the sprite about its pivot (same as negating the scale).
       const sx = s.scaleX * zoom * (s.flags & SpriteFlags.FlipX ? -1 : 1);
       const sy = s.scaleY * zoom * (s.flags & SpriteFlags.FlipY ? -1 : 1);
@@ -130,25 +135,43 @@ export class SpriteBatcher {
       const v1 = (s.srcY + s.srcH) / size.height;
 
       // Coarse cull against the view using the sprite's bounding radius.
-      const radius = Math.hypot(Math.max(Math.abs(x0), Math.abs(x1)) * Math.abs(sx), Math.max(Math.abs(y0), Math.abs(y1)) * Math.abs(sy));
+      const reachX = Math.max(Math.abs(x0), Math.abs(x1)) * Math.abs(sx);
+      const reachY = Math.max(Math.abs(y0), Math.abs(y1)) * Math.abs(sy);
+      const radius = Math.sqrt(reachX * reachX + reachY * reachY);
       if (ax + radius < 0 || ay + radius < 0 || ax - radius > vw || ay - radius > vh) {
         culled++;
         continue;
       }
 
       const base = vc;
-      const corners = [x0, y0, u0, v0, x1, y0, u1, v0, x1, y1, u1, v1, x0, y1, u0, v1] as const;
-      for (let c = 0; c < 4; c++) {
-        const lx = corners[c * 4]! * sx;
-        const ly = corners[c * 4 + 1]! * sy;
-        const o = vc * WORDS;
-        v[o] = ax + lx * rc - ly * rs;
-        v[o + 1] = ay + lx * rs + ly * rc;
-        v[o + 2] = corners[c * 4 + 2]!;
-        v[o + 3] = corners[c * 4 + 3]!;
-        w[o + 4] = s.tint >>> 0;
-        vc++;
-      }
+      const left = x0 * sx;
+      const right = x1 * sx;
+      const top = y0 * sy;
+      const bottom = y1 * sy;
+      const tint = s.tint >>> 0;
+      // The corners in turn: top left, top right, bottom right, bottom left (written out, because this runs for every tile).
+      const o = vc * WORDS;
+      v[o] = ax + left * rc - top * rs;
+      v[o + 1] = ay + left * rs + top * rc;
+      v[o + 2] = u0;
+      v[o + 3] = v0;
+      w[o + 4] = tint;
+      v[o + 5] = ax + right * rc - top * rs;
+      v[o + 6] = ay + right * rs + top * rc;
+      v[o + 7] = u1;
+      v[o + 8] = v0;
+      w[o + 9] = tint;
+      v[o + 10] = ax + right * rc - bottom * rs;
+      v[o + 11] = ay + right * rs + bottom * rc;
+      v[o + 12] = u1;
+      v[o + 13] = v1;
+      w[o + 14] = tint;
+      v[o + 15] = ax + left * rc - bottom * rs;
+      v[o + 16] = ay + left * rs + bottom * rc;
+      v[o + 17] = u0;
+      v[o + 18] = v1;
+      w[o + 19] = tint;
+      vc += 4;
       idx[ic++] = base;
       idx[ic++] = base + 1;
       idx[ic++] = base + 2;

@@ -213,7 +213,7 @@ overridable through `Renderer.create(canvas, { limits })`):
 |---|---:|
 | packet size | 8 MiB |
 | passes per packet | 16 (format limit 64) |
-| sprites per pass | 16,384 |
+| sprites per pass | 65,536 (the engine writes at most 45,536 tiles and repeated pictures besides one sprite for each entity) |
 | draws per pass | 4,096 |
 | pass target width or height | 2,048 (format limit 4,096) |
 | sum of pass target pixels per packet | 4,194,304 |

@@ -1,4 +1,4 @@
-//! retro32 WebAssembly exports (ABI version 3).
+//! retro32 WebAssembly exports (ABI version 4).
 //!
 //! The surface is intentionally narrow: plain C-ABI functions taking and
 //! returning integers and floats. Byte data crosses the boundary through
@@ -23,13 +23,16 @@
 mod demo;
 mod math;
 
+use retro32_engine::math::Vec2;
+use retro32_engine::packet::Look;
 use retro32_engine::script::{self, MAX_REQUEST_BYTES};
+use retro32_engine::world::View2D;
 use retro32_engine::{Engine, Entity, RawInput, project};
 use std::cell::RefCell;
 
 pub use demo::{DemoState, Style3D};
 
-pub const ABI_VERSION: u32 = 3;
+pub const ABI_VERSION: u32 = 4;
 
 thread_local! {
     static STATE: RefCell<DemoState> = RefCell::new(DemoState::new());
@@ -260,6 +263,30 @@ pub extern "C" fn r32_s_set(entity: u32, prop: u32, value: f64) -> i32 {
     })
 }
 
+/// The tile in a cell of an entity's tile map: the number of its frame, -1
+/// for none, -2 when the entity has no tile map, -4 when the column or row is
+/// not a whole number, -6 when no game is loaded.
+#[unsafe(no_mangle)]
+pub extern "C" fn r32_s_tile(entity: u32, column: f64, row: f64) -> i32 {
+    with_game(-6, |g| {
+        g.engine.as_ref().map_or(-6, |e| {
+            script::get_tile(e.world(), Entity(entity), column, row)
+        })
+    })
+}
+
+/// Puts a tile into a cell of an entity's tile map (-1 takes it out). Returns
+/// 0, or a negative code: -1 no such entity, -2 the entity has no tile map,
+/// -4 not a cell or not a frame of the sheet, -6 no game loaded, -7 the cell
+/// is too far out, -8 too many parts of tile maps were changed.
+#[unsafe(no_mangle)]
+pub extern "C" fn r32_s_set_tile(entity: u32, column: f64, row: f64, tile: f64) -> i32 {
+    with_game(-6, |g| match g.engine.as_mut() {
+        Some(e) => e.script_set_tile(Entity(entity), column, row, tile),
+        None => -6,
+    })
+}
+
 /// Platform-independent math and seeded random draws for scripts (operations
 /// are listed in the engine's `script` module). NaN for unknown operations.
 #[unsafe(no_mangle)]
@@ -270,26 +297,84 @@ pub extern "C" fn r32_s_math(op: u32, a: f64, b: f64) -> f64 {
     })
 }
 
+/// Remembers where a packet is, or why there is none; returns its length.
+fn keep_packet(
+    g: &mut Game,
+    build: impl FnOnce(&mut Engine) -> Result<(usize, usize), String>,
+) -> u32 {
+    let made = match g.engine.as_mut() {
+        Some(e) => build(e),
+        None => Err(String::from("no game loaded")),
+    };
+    match made {
+        Ok(p) => {
+            g.packet = p;
+            u32::try_from(p.1).unwrap_or(0)
+        }
+        Err(e) => {
+            g.packet = (0, 0);
+            g.error = e;
+            0
+        }
+    }
+}
+
+fn place(p: Result<&[u8], retro32_frame_packet::WriteError>) -> Result<(usize, usize), String> {
+    match p {
+        Ok(p) => Ok((p.as_ptr() as usize, p.len())),
+        Err(e) => Err(format!("packet: {e:?}")),
+    }
+}
+
 /// Builds the frame packet for the current step, blended `alpha` (0..1) of
 /// the way from the previous step. Returns its length, or 0 on error.
 #[unsafe(no_mangle)]
 pub extern "C" fn r32_game_packet(alpha: f32) -> u32 {
+    with_game(0, |g| keep_packet(g, |e| place(e.build_packet(alpha))))
+}
+
+/// Builds the frame packet for the current step with the tiles that a view of
+/// `width` by `height` pixels shows, whose middle is at (`x`, `y`) in the
+/// world: for a host that puts its own camera into the packet, as the editor
+/// does. `snap` says that sprites will be put on whole pixels. Returns the
+/// packet's length, or 0 on error.
+#[unsafe(no_mangle)]
+pub extern "C" fn r32_game_packet_for(
+    x: f32,
+    y: f32,
+    zoom: f32,
+    width: u32,
+    height: u32,
+    snap: u32,
+) -> u32 {
     with_game(0, |g| {
-        let Some(e) = g.engine.as_mut() else {
-            g.error = String::from("no game loaded");
+        let side = |v: u32| u16::try_from(v).ok().filter(|v| (1..=4096).contains(v));
+        let fine = x.is_finite() && y.is_finite() && zoom.is_finite() && zoom > 0.0;
+        let (true, Some(width), Some(height)) = (fine, side(width), side(height)) else {
+            g.packet = (0, 0);
+            g.error = String::from("the view is not valid");
             return 0;
         };
-        match e.build_packet(alpha) {
-            Ok(p) => {
-                g.packet = (p.as_ptr() as usize, p.len());
-                u32::try_from(p.len()).unwrap_or(0)
-            }
-            Err(err) => {
-                g.packet = (0, 0);
-                g.error = format!("packet: {err:?}");
-                0
-            }
-        }
+        let look = Look {
+            view: View2D {
+                centre: Vec2::new(x, y),
+                zoom,
+                rotation: 0.0,
+            },
+            width,
+            height,
+            snap: snap != 0,
+        };
+        keep_packet(g, |e| place(e.build_packet_for(look)))
+    })
+}
+
+/// 1 when the last game packet had to leave tiles out, because more were in
+/// view than a frame can hold, else 0.
+#[unsafe(no_mangle)]
+pub extern "C" fn r32_game_left_out() -> u32 {
+    with_game(0, |g| {
+        g.engine.as_ref().map_or(0, |e| u32::from(e.left_out()))
     })
 }
 

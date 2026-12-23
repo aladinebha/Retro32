@@ -7,20 +7,29 @@ import { pictureFilesOf, type RObject } from '@retro32/commands';
 import { Renderer } from '@retro32/renderer';
 import { type AssetEntry, bindAssets, GameCore } from '@retro32/runtime';
 import type { GameFrame } from './geometry2d.ts';
-import { EDITOR_LIMITS, type Game3D, game3DOf, gameFrameOf, packetFor2D, packetFor3D, type View2DParams, type View3DParams } from './packet-view.ts';
+import { EDITOR_LIMITS, type Game3D, game3DOf, gameFrameOf, packetFor2D, packetFor3D, snapsAt, type View2DParams, type View3DParams } from './packet-view.ts';
 import { picturesFor } from './pictures.ts';
 
 /** The engine's own picture of the scene: its 2D frame (where its camera is, and the size of its picture) and its 3D pass, whichever of them the project has. */
 export type Loaded = { ok: true; frame: GameFrame | undefined; game3d: Game3D | undefined } | { ok: false; error: string };
-export type Drawn = { ok: true; sprites: number } | { ok: false; error: string };
+export type Drawn = { ok: true; sprites: number; leftOut: boolean } | { ok: false; error: string };
 export type Drawn3D = { ok: true; draws: number; picture: { width: number; height: number } } | { ok: false; error: string };
 
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+/** Whether the scene that the core starts has a tile map. */
+function hasTiles(project: RObject): boolean {
+  const scenes = (project.scenes ?? []) as unknown as readonly { id: string; entities: readonly { components: object }[] }[];
+  const shown = scenes.find((s) => s.id === project.entryScene) ?? scenes[0];
+  return shown?.entities.some((e) => 'Tilemap2D' in e.components) ?? false;
+}
 
 export class ScenePicture {
   private readonly renderer: Renderer;
   private readonly core: GameCore;
   private base: Uint8Array | undefined;
+  /** The scene has tile maps: the engine makes a frame with only the tiles in view, so it is asked again for each view. */
+  private tiles = false;
   private assetsKey: string | undefined;
   private pictures: readonly (string | undefined)[] = [];
   private assetError: string | undefined;
@@ -71,6 +80,7 @@ export class ScenePicture {
     try {
       this.core.load(JSON.stringify(project));
       this.base = this.core.packet(1).slice();
+      this.tiles = hasTiles(project);
       this.loadError = undefined;
     } catch (e) {
       this.base = undefined;
@@ -92,10 +102,14 @@ export class ScenePicture {
     const base = this.base;
     if (!base) return { ok: false, error: this.loadError ?? 'there is no picture to draw yet' };
     try {
-      const made = packetFor2D(base, view);
+      const seen = this.tiles
+        ? this.core.packetFor({ x: view.cx, y: view.cy, zoom: view.zoom, width: view.width, height: view.height, snap: snapsAt(view.zoom) })
+        : base;
+      const leftOut = this.tiles && this.core.leftOut;
+      const made = packetFor2D(seen, view);
       const result = await this.renderer.render(made.packet);
       if (!result.ok) return { ok: false, error: this.assetError ?? result.error };
-      return { ok: true, sprites: made.sprites };
+      return { ok: true, sprites: made.sprites, leftOut };
     } catch (e) {
       return { ok: false, error: message(e) };
     }

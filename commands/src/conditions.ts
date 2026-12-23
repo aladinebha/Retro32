@@ -57,6 +57,8 @@ const COMPONENTS = [
   'Transform3D',
   'SpriteRenderer',
   'SpriteAnimator',
+  'Tilemap2D',
+  'Parallax2D',
   'Camera2D',
   'Collider2D',
   'CharacterController2D',

@@ -1,12 +1,15 @@
 //! What gameplay scripts can ask of the engine.
 //!
 //! Scripts run in JavaScript, outside the core, and are not trusted. They
-//! reach the engine through two narrow doors:
+//! reach the engine through three narrow doors:
 //!
 //! - a **property table** ([`PROPS`]): numeric reads and writes of component
 //!   fields, addressed by entity ID and property index. Writes are checked
 //!   against the same ranges the project loader enforces, so a script cannot
 //!   put a value into the world that a project file could not.
+//! - two calls for the **tiles** of a tile map ([`get_tile`] and
+//!   [`Engine::script_set_tile`]), because a board or a cave is read cell by
+//!   cell.
 //! - a **request/reply protocol** ([`Engine::script_call`]): one JSON object
 //!   in (`{"op": ...}`), one JSON object out. Operations cover everything
 //!   that is not a single number: finding and spawning entities, raycasts,
@@ -24,6 +27,7 @@ use crate::json::{self, Value, write_f64, write_string};
 use crate::math::{self, Quat, Vec2, Vec3};
 use crate::physics::RayFilter;
 use crate::project::{MAX_SCRIPT_PROPS_BYTES, Project};
+use crate::tiles::{EMPTY, SetError};
 use crate::vars::{MAX_VAR_NUMS, Var, VarError, Vars};
 use crate::world::{Event, World};
 use alloc::format;
@@ -54,6 +58,16 @@ pub const SET_NO_COMPONENT: i32 = -2;
 pub const SET_READ_ONLY: i32 = -3;
 pub const SET_BAD_VALUE: i32 = -4;
 pub const SET_BAD_PROP: i32 = -5;
+/// The cell is outside of what a tile map can hold.
+pub const SET_TOO_FAR: i32 = -7;
+/// The game has changed as many parts of its tile maps as it may.
+pub const SET_TOO_MANY: i32 = -8;
+
+/// What `get_tile` gives for an entity without a tile map (a cell without a
+/// tile is [`EMPTY`], -1).
+pub const TILE_NO_MAP: i32 = -2;
+/// What `get_tile` gives for a column or row that is not a whole number.
+pub const TILE_BAD_CELL: i32 = -4;
 
 pub(crate) struct Fail(pub(crate) i32, pub(crate) &'static str);
 
@@ -193,6 +207,17 @@ pub const PROPS: &[PropDef] = &[
     rw("camera3d.offset.x", F, -BIG, BIG),
     rw("camera3d.offset.y", F, -BIG, BIG),
     rw("camera3d.offset.z", F, -BIG, BIG),
+    // 60..65: Tilemap2D
+    ro("tilemap2d.cell.x", F),
+    ro("tilemap2d.cell.y", F),
+    rw("tilemap2d.visible", B, 0.0, 1.0),
+    rw("tilemap2d.solid", B, 0.0, 1.0),
+    rw("tilemap2d.tint", U, 0.0, U32_MAX),
+    // 65..69: Parallax2D
+    rw("parallax2d.factor.x", F, -8.0, 8.0),
+    rw("parallax2d.factor.y", F, -8.0, 8.0),
+    rw("parallax2d.scroll.x", F, -8192.0, 8192.0),
+    rw("parallax2d.scroll.y", F, -8192.0, 8192.0),
 ];
 
 fn flag(v: bool) -> f64 {
@@ -201,6 +226,12 @@ fn flag(v: bool) -> f64 {
 
 fn num(v: f32) -> f64 {
     f64::from(v)
+}
+
+/// A colour as scripts read and write it, 0xRRGGBBAA. The engine keeps the
+/// four bytes in memory order, so red is its lowest byte.
+fn colour(tint: u32) -> f64 {
+    f64::from(tint.swap_bytes())
 }
 
 /// Reads property `prop` of `e`. `None` when the entity or the component
@@ -239,11 +270,11 @@ pub fn get_prop(w: &World, e: Entity, prop: usize) -> Option<f64> {
         18 => f64::from(sp()?.frame),
         19 => f64::from(sp()?.layer),
         20 => f64::from(sp()?.order),
-        21 => f64::from(sp()?.tint),
+        21 => colour(sp()?.tint),
         22 => flag(sp()?.flip_x),
         23 => flag(sp()?.flip_y),
         24 => flag(sp()?.visible),
-        25 => f64::from(w.mesh.get(e)?.tint),
+        25 => colour(w.mesh.get(e)?.tint),
         26 => flag(w.mesh.get(e)?.visible),
         27 => flag(c2()?.enabled),
         28 => num(c2()?.velocity.x),
@@ -278,6 +309,15 @@ pub fn get_prop(w: &World, e: Entity, prop: usize) -> Option<f64> {
         57 => num(w.camera3d.get(e)?.offset.x),
         58 => num(w.camera3d.get(e)?.offset.y),
         59 => num(w.camera3d.get(e)?.offset.z),
+        60 => f64::from(w.tilemap.get(e)?.cell[0]),
+        61 => f64::from(w.tilemap.get(e)?.cell[1]),
+        62 => flag(w.tilemap.get(e)?.visible),
+        63 => flag(w.tilemap.get(e)?.solid),
+        64 => colour(w.tilemap.get(e)?.tint),
+        65 => num(w.parallax.get(e)?.factor.x),
+        66 => num(w.parallax.get(e)?.factor.y),
+        67 => num(w.parallax.get(e)?.scroll.x),
+        68 => num(w.parallax.get(e)?.scroll.y),
         _ => return None,
     })
 }
@@ -321,11 +361,11 @@ pub fn set_prop(w: &mut World, e: Entity, prop: usize, value: f64) -> i32 {
             18 => w.sprite.get_mut(e)?.frame = value as u32,
             19 => w.sprite.get_mut(e)?.layer = value as u16,
             20 => w.sprite.get_mut(e)?.order = value as u16,
-            21 => w.sprite.get_mut(e)?.tint = value as u32,
+            21 => w.sprite.get_mut(e)?.tint = (value as u32).swap_bytes(),
             22 => w.sprite.get_mut(e)?.flip_x = on,
             23 => w.sprite.get_mut(e)?.flip_y = on,
             24 => w.sprite.get_mut(e)?.visible = on,
-            25 => w.mesh.get_mut(e)?.tint = value as u32,
+            25 => w.mesh.get_mut(e)?.tint = (value as u32).swap_bytes(),
             26 => w.mesh.get_mut(e)?.visible = on,
             27 => w.controller2d.get_mut(e)?.enabled = on,
             28 => w.controller2d.get_mut(e)?.velocity.x = x,
@@ -359,6 +399,13 @@ pub fn set_prop(w: &mut World, e: Entity, prop: usize, value: f64) -> i32 {
             57 => w.camera3d.get_mut(e)?.offset.x = x,
             58 => w.camera3d.get_mut(e)?.offset.y = x,
             59 => w.camera3d.get_mut(e)?.offset.z = x,
+            62 => w.tilemap.get_mut(e)?.visible = on,
+            63 => w.tilemap.get_mut(e)?.solid = on,
+            64 => w.tilemap.get_mut(e)?.tint = (value as u32).swap_bytes(),
+            65 => w.parallax.get_mut(e)?.factor.x = x,
+            66 => w.parallax.get_mut(e)?.factor.y = x,
+            67 => w.parallax.get_mut(e)?.scroll.x = x,
+            68 => w.parallax.get_mut(e)?.scroll.y = x,
             _ => return None,
         }
         Some(())
@@ -500,6 +547,24 @@ impl Req<'_> {
     }
 }
 
+/// A column or row number as scripts send it: a whole number that fits.
+fn cell_number(v: f64) -> Option<i32> {
+    (v >= f64::from(i32::MIN) && v <= f64::from(i32::MAX) && math::floor64(v) == v)
+        .then_some(v as i32)
+}
+
+/// The tile in a cell of `e`'s map: the number of its frame, -1 for none,
+/// [`TILE_NO_MAP`] or [`TILE_BAD_CELL`].
+pub fn get_tile(w: &World, e: Entity, column: f64, row: f64) -> i32 {
+    let Some(map) = w.tilemap.get(e) else {
+        return TILE_NO_MAP;
+    };
+    match (cell_number(column), cell_number(row)) {
+        (Some(c), Some(r)) => i32::from(map.get(c, r)),
+        _ => TILE_BAD_CELL,
+    }
+}
+
 fn push_id(out: &mut String, e: Entity) {
     out.push_str(&format!("{}", e.0));
 }
@@ -536,6 +601,35 @@ impl Engine {
     }
 
     /// Math and random draws for scripts ([`script_math`]).
+    pub fn script_set_tile(&mut self, e: Entity, column: f64, row: f64, tile: f64) -> i32 {
+        let (project, w, _) = self.parts_mut();
+        if !w.is_alive(e) {
+            return SET_NO_ENTITY;
+        }
+        let Some(map) = w.tilemap.get(e) else {
+            return SET_NO_COMPONENT;
+        };
+        let frames = project
+            .asset(map.atlas)
+            .and_then(|a| a.sheet.as_ref())
+            .map_or(0, |s| s.frames());
+        let whole = tile >= f64::from(EMPTY) && tile < f64::from(frames);
+        let (Some(c), Some(r)) = (cell_number(column), cell_number(row)) else {
+            return SET_BAD_VALUE;
+        };
+        if !whole || math::floor64(tile) != tile {
+            return SET_BAD_VALUE;
+        }
+        match w.set_tile(e, c, r, tile as i16) {
+            None => SET_NO_COMPONENT,
+            Some(Ok(())) => SET_OK,
+            Some(Err(SetError::TooFar)) => SET_TOO_FAR,
+            Some(Err(SetError::TooMany)) => SET_TOO_MANY,
+        }
+    }
+
+    /// Platform-independent math and seeded random draws; see the operation
+    /// numbers above.
     pub fn script_math(&mut self, op: u32, a: f64, b: f64) -> f64 {
         let (_, world, _) = self.parts_mut();
         script_math(world, op, a, b)
@@ -1067,10 +1161,14 @@ mod tests {
             (53, "camera2d.zoom"),
             (56, "camera3d.fovY"),
             (59, "camera3d.offset.z"),
+            (60, "tilemap2d.cell.x"),
+            (64, "tilemap2d.tint"),
+            (65, "parallax2d.factor.x"),
+            (68, "parallax2d.scroll.y"),
         ] {
             assert_eq!(PROPS[i].name, name, "index {i}");
         }
-        assert_eq!(PROPS.len(), 60);
+        assert_eq!(PROPS.len(), 69);
     }
 
     #[test]
@@ -1083,6 +1181,19 @@ mod tests {
         assert_eq!(set_prop(world, player, 0, x + 1.0), SET_OK);
         assert_eq!(get_prop(world, player, 0), Some(x + 1.0));
         assert_eq!(set_prop(world, player, 32, 1.0), SET_READ_ONLY);
+        // Colours are 0xRRGGBBAA for scripts, whatever the order of the bytes in the engine.
+        assert_eq!(
+            set_prop(world, player, 21, f64::from(0x1122_33ff_u32)),
+            SET_OK
+        );
+        assert_eq!(
+            get_prop(world, player, 21),
+            Some(f64::from(0x1122_33ff_u32))
+        );
+        assert_eq!(
+            world.sprite.get(player).unwrap().tint,
+            crate::rgba(0x11, 0x22, 0x33, 0xff)
+        );
         assert_eq!(set_prop(world, player, 30, 0.0), SET_OK);
         assert_eq!(get_prop(world, player, 30), Some(0.0));
         assert_eq!(set_prop(world, player, 43, 0.0), SET_NO_COMPONENT);

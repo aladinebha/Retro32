@@ -55,4 +55,12 @@ export const INVALID_FIXTURE_REASONS: Readonly<Record<string, string>> = {
   'clip-next-missing.json': '/assets/0/clips/jump/next clip "land" does not exist',
   'keyframe-next-missing.json': '/AnimationPlayer/clips/a/next clip "b" does not exist',
   'texture-with-clips.json': '/assets/1 must NOT be valid',
+  'tile-out-of-range.json': '/Tilemap2D/chunks/0/tiles/18 must be between -1 and 3',
+  'tile-chunk-twice.json': '/Tilemap2D/chunks/1/at there are two chunks at [1, 2]',
+  'tile-chunk-short.json': '/Tilemap2D/chunks/0/tiles must NOT have fewer than 256 items',
+  'tile-chunk-too-far.json': '/Tilemap2D/chunks/0/at/1 must be <= 1023',
+  'tilemap-without-transform.json': 'Tilemap2D needs Transform2D',
+  'tilemap-from-texture.json': 'asset "sky" is not an atlas',
+  'parallax-factor.json': '/Parallax2D/factor/1 must be <= 8',
+  'parallax-without-transform.json': 'Parallax2D needs Transform2D',
 };

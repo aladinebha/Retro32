@@ -115,6 +115,41 @@ declare module 'retro32' {
     coyoteTime: number;
   }
 
+  /** A cell of a tile map: columns go to the right and rows go down; both may be negative. */
+  export interface Cell {
+    column: number;
+    row: number;
+  }
+
+  /** The tiles of an entity with a `Tilemap2D`. The entity's position is the top-left corner of cell 0, 0. */
+  export interface Tilemap2DAccess {
+    /** Width and height of a cell in world units. */
+    readonly cellWidth: number;
+    readonly cellHeight: number;
+    visible: boolean;
+    /** Whether the solid tiles stop characters and rays. */
+    solid: boolean;
+    /** 0xRRGGBBAA as an unsigned number. */
+    tint: number;
+    /** The tile in a cell: the number of its frame in the sheet, or -1 when the cell is empty. */
+    get(column: number, row: number): number;
+    /** Puts a tile into a cell, or takes it out with -1. */
+    set(column: number, row: number, tile: number): void;
+    /** The cell at a point of the world, for example at an entity's `transform2D.worldX` and `transform2D.worldY`. */
+    cellAt(x: number, y: number): Cell;
+    /** The point of the world in the middle of a cell. */
+    centerOf(column: number, row: number): Vec2;
+  }
+
+  /** A layer that follows the camera only in part (see the component `Parallax2D`). It changes only how things are drawn. */
+  export interface Parallax2DAccess {
+    factorX: number;
+    factorY: number;
+    /** World units per second that the layer moves by itself. */
+    scrollX: number;
+    scrollY: number;
+  }
+
   export interface Camera2DAccess {
     zoom: number;
     offsetX: number;
@@ -146,6 +181,8 @@ declare module 'retro32' {
     readonly transform2D: Transform2DAccess | undefined;
     readonly transform3D: Transform3DAccess | undefined;
     readonly sprite: SpriteAccess | undefined;
+    readonly tilemap2D: Tilemap2DAccess | undefined;
+    readonly parallax2D: Parallax2DAccess | undefined;
     readonly mesh: MeshAccess | undefined;
     readonly controller2D: Controller2DAccess | undefined;
     readonly controller3D: Controller3DAccess | undefined;
@@ -257,6 +294,7 @@ declare module 'retro32' {
   }
 
   export interface RayHit2D {
+    /** The entity that was hit; for a solid tile, the entity with the tile map. */
     entity: Entity;
     distance: number;
     point: Vec2;
@@ -315,7 +353,7 @@ declare module 'retro32' {
     onStart?(): void;
     /** Every fixed step, after events, for all scripts in entity order. `dt` is the step length in seconds. */
     onUpdate?(dt: number): void;
-    /** A trigger collider overlap with `other` began. */
+    /** A trigger collider overlap with `other` began. For solid tiles, `other` is the entity with the tile map. */
     onTriggerEnter?(other: Entity): void;
     /** A trigger collider overlap with `other` ended (not sent when `other` was destroyed). */
     onTriggerExit?(other: Entity): void;

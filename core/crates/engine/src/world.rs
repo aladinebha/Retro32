@@ -18,6 +18,7 @@ use crate::math::{Quat, Vec2, Vec3};
 use crate::project::{ComponentDefs, Environment, Project, StartTime};
 use crate::rng::{Pcg32, WORLD_STREAM};
 use crate::sort;
+use crate::tiles::{MAX_CHANGED_CHUNKS, Parallax2D, SetError, Tilemap2D};
 use crate::vars::Vars;
 use alloc::string::String;
 use alloc::vec;
@@ -127,13 +128,19 @@ pub struct World {
     pub(crate) tags: Store<Vec<Tag>>,
     /// Tag names of the current scene, sorted; a `Tag` is an index here.
     pub(crate) tag_names: Vec<String>,
-    order: Vec<Entity>,
+    pub(crate) order: Vec<Entity>,
     order_dirty: bool,
+    /// The parallax layer that carries an entity: itself or the nearest one
+    /// above it. Worked out with `order`.
+    pub(crate) carriers: Store<Entity>,
 
     pub transform2d: Store<Transform2D>,
     pub transform3d: Store<Transform3D>,
     pub sprite: Store<SpriteRenderer>,
     pub sprite_animator: Store<SpriteAnimator>,
+    pub tilemap: Store<Tilemap2D>,
+    /// Only how things are drawn, so not hashed.
+    pub parallax: Store<Parallax2D>,
     pub camera2d: Store<Camera2D>,
     pub collider2d: Store<Collider2D>,
     pub controller2d: Store<CharacterController2D>,
@@ -192,10 +199,13 @@ impl World {
             tag_names: Vec::new(),
             order: Vec::new(),
             order_dirty: false,
+            carriers: Store::default(),
             transform2d: Store::default(),
             transform3d: Store::default(),
             sprite: Store::default(),
             sprite_animator: Store::default(),
+            tilemap: Store::default(),
+            parallax: Store::default(),
             camera2d: Store::default(),
             collider2d: Store::default(),
             controller2d: Store::default(),
@@ -294,6 +304,12 @@ impl World {
             }
             self.sprite.insert(e, s);
         }
+        if let Some(v) = &c.tilemap {
+            self.tilemap.insert(e, v.clone());
+        }
+        if let Some(v) = c.parallax {
+            self.parallax.insert(e, v);
+        }
         if let Some(v) = c.camera2d {
             self.camera2d.insert(e, v);
         }
@@ -371,10 +387,13 @@ impl World {
         self.tags.clear();
         self.tag_names.clear();
         self.order.clear();
+        self.carriers.clear();
         self.transform2d.clear();
         self.transform3d.clear();
         self.sprite.clear();
         self.sprite_animator.clear();
+        self.tilemap.clear();
+        self.parallax.clear();
         self.camera2d.clear();
         self.collider2d.clear();
         self.controller2d.clear();
@@ -520,6 +539,8 @@ impl World {
         self.transform3d.retain(|e| !gone(e));
         self.sprite.retain(|e| !gone(e));
         self.sprite_animator.retain(|e| !gone(e));
+        self.tilemap.retain(|e| !gone(e));
+        self.parallax.retain(|e| !gone(e));
         self.camera2d.retain(|e| !gone(e));
         self.collider2d.retain(|e| !gone(e));
         self.controller2d.retain(|e| !gone(e));
@@ -530,6 +551,7 @@ impl World {
         self.controller3d.retain(|e| !gone(e));
         self.animation.retain(|e| !gone(e));
         self.scripts.retain(|e| !gone(e));
+        self.carriers.retain(|e| !gone(e));
         self.anim_offsets.retain(|e| !gone(e));
         self.world2d.retain(|e| !gone(e));
         self.prev2d.retain(|e| !gone(e));
@@ -612,6 +634,26 @@ impl World {
         true
     }
 
+    /// Puts tile `tile` into a cell of `e`'s map, or takes it out with
+    /// [`crate::tiles::EMPTY`]. `None` when the entity has no map. The caller
+    /// has checked that the sheet has the frame.
+    pub fn set_tile(
+        &mut self,
+        e: Entity,
+        column: i32,
+        row: i32,
+        tile: i16,
+    ) -> Option<Result<(), SetError>> {
+        if self.tilemap.get(e)?.needs_chunk(column, row, tile) {
+            // Chunks are shared until they change; only the changed ones cost memory for each map.
+            let changed: usize = self.tilemap.iter().map(|(_, m)| m.changed_count()).sum();
+            if changed >= MAX_CHANGED_CHUNKS {
+                return Some(Err(SetError::TooMany));
+            }
+        }
+        Some(self.tilemap.get_mut(e)?.set(column, row, tile))
+    }
+
     /// Starts keyframe clip `name` on `e` from the beginning. Returns false if
     /// there is no such clip.
     pub fn play_animation(&mut self, e: Entity, name: &str) -> bool {
@@ -651,6 +693,9 @@ impl World {
         self.no_interp.clear();
         self.spawned_this_step = 0;
         self.input.latch(raw, self.button_mask);
+        for (_, layer) in self.parallax.iter_mut() {
+            layer.advance(self.dt);
+        }
     }
 
     /// Orders entities parents-first (by hierarchy depth, then ID). Depths are
@@ -690,6 +735,39 @@ impl World {
         sort::sort(&mut keyed);
         self.order = keyed.into_iter().map(|(_, e)| e).collect();
         self.order_dirty = false;
+        self.find_carriers();
+    }
+
+    /// Gives every entity under a parallax layer the layer that carries it.
+    /// Parents come before their children, so one pass is enough.
+    fn find_carriers(&mut self) {
+        self.carriers.clear();
+        if self.parallax.is_empty() {
+            return;
+        }
+        let mut found: Vec<(Entity, Entity)> = Vec::new();
+        let mut at: Vec<Option<Entity>> = vec![None; self.entities.len()];
+        for &e in &self.order {
+            let Ok(i) = self.entities.binary_search(&e) else {
+                continue;
+            };
+            at[i] = if self.parallax.contains(e) {
+                Some(e)
+            } else {
+                self.parents
+                    .get(e)
+                    .and_then(|p| self.entities.binary_search(p).ok())
+                    .and_then(|p| at[p])
+            };
+            if let Some(carrier) = at[i] {
+                found.push((e, carrier));
+            }
+        }
+        // In ID order, so that every insert appends.
+        sort::sort(&mut found);
+        for (e, carrier) in found {
+            self.carriers.insert(e, carrier);
+        }
     }
 
     /// Recomputes world transforms from local transforms, animation offsets

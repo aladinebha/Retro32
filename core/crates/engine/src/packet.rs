@@ -11,6 +11,11 @@
 //! Its resolution is `render2d` when present, otherwise the 3D internal
 //! resolution. Resource IDs in packets are asset handles (asset index + 1).
 //!
+//! Sprites and tiles of the world pass come in the order they are drawn in:
+//! by layer, then order, then entity ID (an entity's sprite before its
+//! tiles), and the tiles of a map row by row. Only the tiles in view are
+//! written, so a map costs what is seen of it.
+//!
 //! Interpolation: hosts step the simulation at a fixed rate and render at
 //! display rate, passing `alpha` in `[0, 1]`, the fraction of a step elapsed
 //! since the last one. Transforms and cameras are blended between the previous
@@ -21,17 +26,109 @@ use crate::ecs::Entity;
 use crate::math::{self, Vec2, Vec3};
 use crate::project::{Project, ProjectKind, Style3D};
 use crate::sort;
-use crate::world::{View2D, View3D, World};
+use crate::tiles::{self, CHUNK, Parallax2D, Rect, Tilemap2D};
+use crate::world::{MAX_LIVE_ENTITIES, View2D, View3D, World};
 use alloc::vec::Vec;
 use retro32_frame_packet::*;
 
 const DEFAULT_LIGHT_DIR: Vec3 = Vec3::new(-0.4, -1.0, -0.3);
 
+/// Most sprites and tiles of one pass: the renderer's budget
+/// (`DEFAULT_LIMITS` in `protocol/src/frame-packet.ts`).
+pub const MAX_PASS_SPRITES: usize = 65_536;
+/// Most tiles and repeated pictures of one frame. Every entity's own sprite
+/// has its place besides them.
+pub const MAX_EXTRA_SPRITES: usize = MAX_PASS_SPRITES - MAX_LIVE_ENTITIES;
+/// Most copies of a repeated layer along one axis.
+const MAX_REPEATS: i32 = 64;
+
+/// What the world pass shows: the middle of the view, its size in pixels and
+/// how they lie on the world. The editor looks at a scene with its own.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Look {
+    pub view: View2D,
+    pub width: u16,
+    pub height: u16,
+    /// The renderer puts every sprite on a whole pixel.
+    pub snap: bool,
+}
+
+impl Look {
+    /// The part of the world in view, as a rectangle around it.
+    fn area(&self) -> Rect {
+        let half = Vec2::new(
+            f32::from(self.width) * 0.5 / self.view.zoom,
+            f32::from(self.height) * 0.5 / self.view.zoom,
+        );
+        let (s, c) = math::sin_cos(self.view.rotation);
+        let (s, c) = (s.abs(), c.abs());
+        let h = Vec2::new(half.x * c + half.y * s, half.x * s + half.y * c);
+        let m = self.view.centre;
+        [m.x - h.x, m.y - h.y, m.x + h.x, m.y + h.y]
+    }
+
+    /// How much larger or smaller a tile has to be so that it ends on the
+    /// pixel on which the next one starts. The renderer rounds where a sprite
+    /// starts, not where it ends, so between two tiles that are 12.3 pixels
+    /// wide a line would stay open here and there.
+    fn fitted(&self, v: f32, size: f32, axis: usize) -> f32 {
+        if !self.snap || self.view.rotation != 0.0 {
+            return 1.0;
+        }
+        let pixels = self.pixel(v + size, axis) - self.pixel(v, axis);
+        (pixels / (f64::from(size) * f64::from(self.view.zoom))) as f32
+    }
+
+    /// The whole pixel on which the renderer puts the world coordinate `v`.
+    /// The same arithmetic as `sprite-batch.ts`, in 64 bits as there.
+    fn pixel(&self, v: f32, axis: usize) -> f64 {
+        let (camera, size) = if axis == 0 {
+            (self.view.centre.x, self.width)
+        } else {
+            (self.view.centre.y, self.height)
+        };
+        let at = (f64::from(v) - f64::from(camera)) * f64::from(self.view.zoom);
+        math::floor64(at + f64::from(size) / 2.0 + 0.5)
+    }
+}
+
+/// Something of the world pass, sorted by when it is drawn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct Item {
+    layer: u16,
+    order: u16,
+    entity: Entity,
+    tiles: bool,
+}
+
+/// Where copies of a repeated layer are drawn along one axis: first and last
+/// copy, and the distance between them.
+type Copies = (i32, i32, f32);
+
+/// The copies of something that reaches from `lo` to `hi` and that comes back
+/// every `repeat` units which `from..to` shows. Without a repeat: itself.
+fn copies(lo: f32, hi: f32, repeat: f32, from: f32, to: f32) -> Copies {
+    if repeat <= 0.0 {
+        return (0, 0, 0.0);
+    }
+    let far = 1.0e6;
+    let first = math::clamp(math::floor((from - hi) / repeat), -far, far) as i32;
+    let last = math::clamp(math::floor((to - lo) / repeat) + 1.0, -far, far) as i32;
+    (first, last.min(first + MAX_REPEATS - 1), repeat)
+}
+
 #[derive(Default)]
 pub struct PacketBuilder {
     writer: PacketWriter,
+    items: Vec<Item>,
     world_sprites: Vec<Sprite2D>,
     hud_sprites: Vec<Sprite2D>,
+    /// Where the columns of a map start, and how wide its tiles are drawn.
+    columns: Vec<(f32, f32)>,
+    /// Tiles and repeated pictures that may still be written in this frame.
+    extras: usize,
+    /// The last frame had more tiles in view than it could hold.
+    pub left_out: bool,
     draws: Vec<Draw3D>,
     /// Entities drawn without interpolation this frame, sorted.
     skip: Vec<Entity>,
@@ -43,12 +140,15 @@ impl PacketBuilder {
     }
 
     /// Builds the packet for the world's current step. The slice stays valid
-    /// until the next call.
+    /// until the next call. `look` writes the tiles that somebody sees who
+    /// looks at the world in another way than the game's camera: the editor,
+    /// which puts its own camera into the packet.
     pub fn build(
         &mut self,
         project: &Project,
         world: &World,
         alpha: f32,
+        look: Option<Look>,
     ) -> Result<&[u8], WriteError> {
         let alpha = if alpha.is_nan() {
             1.0
@@ -59,7 +159,8 @@ impl PacketBuilder {
         self.skip.extend_from_slice(&world.no_interp);
         sort::sort(&mut self.skip);
         self.skip.dedup();
-        self.collect_sprites(project, world, alpha);
+        let own = Look::of_game(project, world, alpha);
+        self.collect_sprites(project, world, alpha, look.unwrap_or(own));
         self.writer.begin();
         let clear = world.environment.clear_color;
         let hud_size = match (project.render2d, project.render3d) {
@@ -69,7 +170,7 @@ impl PacketBuilder {
         };
         match project.kind {
             ProjectKind::TwoD => {
-                self.world_pass(project, world, alpha, Some(clear))?;
+                self.world_pass(project, own, Some(clear))?;
             }
             ProjectKind::ThreeD | ProjectKind::Hybrid => {
                 let style = project.render3d.unwrap_or_else(default_style);
@@ -82,7 +183,7 @@ impl PacketBuilder {
                 let desc = PassDesc::new(PassKind::Scene3D).clear(clear).clear_depth();
                 self.writer.scene_3d(desc, &header, &self.draws)?;
                 if project.kind == ProjectKind::Hybrid {
-                    self.world_pass(project, world, alpha, None)?;
+                    self.world_pass(project, own, None)?;
                 }
             }
         }
@@ -109,29 +210,17 @@ impl PacketBuilder {
     fn world_pass(
         &mut self,
         project: &Project,
-        world: &World,
-        alpha: f32,
+        look: Look,
         clear: Option<u32>,
     ) -> Result<(), WriteError> {
-        let r = project.render2d.unwrap_or(crate::project::Render2D {
-            width: 320,
-            height: 240,
-            aspect: [0, 0],
-            pixel_snap: true,
-        });
-        let view = lerp_view2d(world.prev_view2d, world.view2d, alpha).unwrap_or(View2D {
-            centre: Vec2::new(f32::from(r.width) * 0.5, f32::from(r.height) * 0.5),
-            zoom: 1.0,
-            rotation: 0.0,
-        });
         let header = Sprites2DHeader {
-            virtual_width: r.width,
-            virtual_height: r.height,
-            display_aspect: r.aspect,
-            camera: [view.centre.x, view.centre.y],
-            zoom: view.zoom,
-            rotation: view.rotation,
-            flags: if r.pixel_snap {
+            virtual_width: look.width,
+            virtual_height: look.height,
+            display_aspect: project.render2d.map_or([0, 0], |r| r.aspect),
+            camera: [look.view.centre.x, look.view.centre.y],
+            zoom: look.view.zoom,
+            rotation: look.view.rotation,
+            flags: if look.snap {
                 sprites_flags::PIXEL_SNAP
             } else {
                 0
@@ -144,62 +233,194 @@ impl PacketBuilder {
         self.writer.sprites_2d(desc, &header, &self.world_sprites)
     }
 
-    fn collect_sprites(&mut self, project: &Project, world: &World, alpha: f32) {
+    fn collect_sprites(&mut self, project: &Project, world: &World, alpha: f32, look: Look) {
         self.world_sprites.clear();
         self.hud_sprites.clear();
-        for (e, s) in world.sprite.iter() {
-            if !s.visible {
-                continue;
-            }
-            let (Some(cur), Some(sheet)) = (
-                world.world2d.get(e),
-                project.asset(s.atlas).and_then(|a| a.sheet.as_ref()),
-            ) else {
-                continue;
-            };
-            let t = if alpha >= 1.0 || self.skip.binary_search(&e).is_ok() {
-                *cur
-            } else {
-                match world.prev2d.get(e) {
-                    Some(p) => Transform2D {
-                        position: p.position.lerp(cur.position, alpha),
-                        rotation: math::lerp_angle(p.rotation, cur.rotation, alpha),
-                        scale: p.scale.lerp(cur.scale, alpha),
-                    },
-                    None => *cur,
-                }
-            };
-            let mut flags = 0;
-            if s.flip_x {
-                flags |= sprite_flags::FLIP_X;
-            }
-            if s.flip_y {
-                flags |= sprite_flags::FLIP_Y;
-            }
-            if s.blend == Blend::Additive {
-                flags |= sprite_flags::BLEND_ADDITIVE;
-            }
-            let pivot = if s.sheet_pivot {
-                sheet.pivot(s.frame)
-            } else {
-                s.pivot
-            };
-            let sprite = Sprite2D {
-                atlas_id: s.atlas,
-                src: sheet.frame_rect(s.frame),
-                position: [t.position.x, t.position.y],
-                scale: [t.scale.x, t.scale.y],
-                rotation: t.rotation,
-                pivot: [pivot.x, pivot.y],
-                tint: s.tint,
+        self.extras = MAX_EXTRA_SPRITES;
+        self.left_out = false;
+        self.items.clear();
+        for (entity, s) in world.sprite.iter().filter(|(_, s)| s.visible) {
+            self.items.push(Item {
                 layer: s.layer,
                 order: s.order,
-                flags,
+                entity,
+                tiles: false,
+            });
+        }
+        for (entity, m) in world.tilemap.iter().filter(|(_, m)| m.visible) {
+            self.items.push(Item {
+                layer: m.layer,
+                order: m.order,
+                entity,
+                tiles: true,
+            });
+        }
+        sort::sort(&mut self.items);
+        let items = core::mem::take(&mut self.items);
+        for item in &items {
+            let e = item.entity;
+            let Some(mut t) = self.blended2d(world, e, alpha) else {
+                continue;
             };
-            match s.space {
-                Space::World => self.world_sprites.push(sprite),
-                Space::Screen => self.hud_sprites.push(sprite),
+            let carrier = world.carriers.get(e).and_then(|c| world.parallax.get(*c));
+            if item.tiles {
+                if let Some(m) = world.tilemap.get(e) {
+                    let at = carrier.map_or(t.position, |p| {
+                        t.position + Look::shift(project, world, alpha, p, look)
+                    });
+                    self.push_map(project, m, at, carrier, look);
+                }
+            } else if let Some(s) = world.sprite.get(e) {
+                match (s.space, carrier) {
+                    (Space::Screen, _) => {
+                        if let Some(sprite) = sprite_of(project, s, &t) {
+                            self.hud_sprites.push(sprite);
+                        }
+                    }
+                    (Space::World, None) => {
+                        if let Some(sprite) = sprite_of(project, s, &t) {
+                            self.world_sprites.push(sprite);
+                        }
+                    }
+                    (Space::World, Some(p)) => {
+                        t.position = t.position + Look::shift(project, world, alpha, p, look);
+                        if let Some(sprite) = sprite_of(project, s, &t) {
+                            self.push_copies(sprite, p, look);
+                        }
+                    }
+                }
             }
+        }
+        self.items = items;
+    }
+
+    /// The entity's place in the picture, between the last step and this one.
+    fn blended2d(&self, world: &World, e: Entity, alpha: f32) -> Option<Transform2D> {
+        let cur = world.world2d.get(e)?;
+        Some(if alpha >= 1.0 || self.skip.binary_search(&e).is_ok() {
+            *cur
+        } else {
+            match world.prev2d.get(e) {
+                Some(p) => Transform2D {
+                    position: p.position.lerp(cur.position, alpha),
+                    rotation: math::lerp_angle(p.rotation, cur.rotation, alpha),
+                    scale: p.scale.lerp(cur.scale, alpha),
+                },
+                None => *cur,
+            }
+        })
+    }
+
+    /// A sprite of a layer that may repeat.
+    fn push_copies(&mut self, sprite: Sprite2D, layer: &Parallax2D, look: Look) {
+        let area = look.area();
+        let [_, _, w, h] = sprite.src;
+        let [px, py] = sprite.pivot;
+        let reach = Vec2::new(
+            math::max(px.abs(), (f32::from(w) - px).abs()) * sprite.scale[0].abs(),
+            math::max(py.abs(), (f32::from(h) - py).abs()) * sprite.scale[1].abs(),
+        )
+        .length();
+        let [x, y] = sprite.position;
+        let across = copies(x - reach, x + reach, layer.repeat.x, area[0], area[2]);
+        let down = copies(y - reach, y + reach, layer.repeat.y, area[1], area[3]);
+        for (i, j) in grid(across, down) {
+            if (i, j) != (across.0, down.0) {
+                // The first one is the entity's own.
+                if self.extras == 0 {
+                    self.left_out = true;
+                    return;
+                }
+                self.extras -= 1;
+            }
+            self.world_sprites.push(Sprite2D {
+                position: [x + i as f32 * across.2, y + j as f32 * down.2],
+                ..sprite
+            });
+        }
+    }
+
+    /// The tiles of a map that `look` shows, and those of its copies when a
+    /// layer repeats it.
+    fn push_map(
+        &mut self,
+        project: &Project,
+        m: &Tilemap2D,
+        at: Vec2,
+        layer: Option<&Parallax2D>,
+        look: Look,
+    ) {
+        let Some(sheet) = project.asset(m.atlas).and_then(|a| a.sheet.as_ref()) else {
+            return;
+        };
+        let Some((x0, y0, x1, y1)) = m.chunk_extent() else {
+            return;
+        };
+        let area = look.area();
+        let (cw, ch) = (f32::from(m.cell[0]), f32::from(m.cell[1]));
+        let largest = sheet.largest.map(f32::from);
+        let repeat = layer.map_or(Vec2::ZERO, |p| p.repeat);
+        let side = CHUNK as f32;
+        let across = copies(
+            at.x + x0 as f32 * side * cw,
+            at.x + (x1 + 1) as f32 * side * cw + largest[0],
+            repeat.x,
+            area[0],
+            area[2],
+        );
+        let down = copies(
+            at.y + y0 as f32 * side * ch,
+            at.y + (y1 + 1) as f32 * side * ch + largest[1],
+            repeat.y,
+            area[1],
+            area[3],
+        );
+        for (i, j) in grid(across, down) {
+            let origin = Vec2::new(at.x + i as f32 * across.2, at.y + j as f32 * down.2);
+            // Tiles that end or start on the edge of the view are not in it. A frame
+            // that is larger than its cell is seen from further right and below.
+            let cells = (
+                tiles::cell_index(area[0] - origin.x - largest[0], m.cell[0]) + 1,
+                tiles::cell_index(area[1] - origin.y - largest[1], m.cell[1]) + 1,
+                tiles::cell_index_up(area[2] - origin.x, m.cell[0]) - 1,
+                tiles::cell_index_up(area[3] - origin.y, m.cell[1]) - 1,
+            );
+            // What is the same for all tiles of a column or a row is worked out once:
+            // a frame may hold tens of thousands of tiles.
+            let (first, last) = (cells.0.max(x0 * CHUNK), cells.2.min((x1 + 1) * CHUNK - 1));
+            self.columns.clear();
+            self.columns.extend((first..=last).map(|c| {
+                let x = origin.x + c as f32 * cw;
+                (x, look.fitted(x, cw, 0))
+            }));
+            let mut row = (i32::MIN, 0.0, 1.0);
+            m.tiles_in((first, cells.1, last, cells.3), |c, r, frame| {
+                if self.extras == 0 {
+                    self.left_out = true;
+                    return false;
+                }
+                self.extras -= 1;
+                if row.0 != r {
+                    let y = origin.y + r as f32 * ch;
+                    row = (r, y, look.fitted(y, ch, 1));
+                }
+                let Some(&(x, wide)) = self.columns.get((c - first) as usize) else {
+                    return true;
+                };
+                self.world_sprites.push(Sprite2D {
+                    atlas_id: m.atlas,
+                    src: sheet.frame_rect(frame),
+                    position: [x, row.1],
+                    scale: [wide, row.2],
+                    rotation: 0.0,
+                    pivot: [0.0, 0.0],
+                    tint: m.tint,
+                    layer: m.layer,
+                    order: m.order,
+                    flags: 0,
+                });
+                true
+            });
         }
     }
 
@@ -239,6 +460,74 @@ impl PacketBuilder {
                 flags,
             });
         }
+    }
+}
+
+/// Every pair of a copy across and a copy down, row by row.
+fn grid(across: Copies, down: Copies) -> impl Iterator<Item = (i32, i32)> {
+    (down.0..=down.1).flat_map(move |j| (across.0..=across.1).map(move |i| (i, j)))
+}
+
+/// The record of a sprite at `t`; none when its sheet is not there.
+fn sprite_of(project: &Project, s: &SpriteRenderer, t: &Transform2D) -> Option<Sprite2D> {
+    let sheet = project.asset(s.atlas).and_then(|a| a.sheet.as_ref())?;
+    let mut flags = 0;
+    if s.flip_x {
+        flags |= sprite_flags::FLIP_X;
+    }
+    if s.flip_y {
+        flags |= sprite_flags::FLIP_Y;
+    }
+    if s.blend == Blend::Additive {
+        flags |= sprite_flags::BLEND_ADDITIVE;
+    }
+    let pivot = if s.sheet_pivot {
+        sheet.pivot(s.frame)
+    } else {
+        s.pivot
+    };
+    Some(Sprite2D {
+        atlas_id: s.atlas,
+        src: sheet.frame_rect(s.frame),
+        position: [t.position.x, t.position.y],
+        scale: [t.scale.x, t.scale.y],
+        rotation: t.rotation,
+        pivot: [pivot.x, pivot.y],
+        tint: s.tint,
+        layer: s.layer,
+        order: s.order,
+        flags,
+    })
+}
+
+impl Look {
+    /// What the game's own camera shows, `alpha` of the way from the last step.
+    fn of_game(project: &Project, world: &World, alpha: f32) -> Look {
+        let r = project.render2d.unwrap_or(crate::project::Render2D {
+            width: 320,
+            height: 240,
+            aspect: [0, 0],
+            pixel_snap: true,
+        });
+        Look {
+            view: lerp_view2d(world.prev_view2d, world.view2d, alpha).unwrap_or(View2D {
+                centre: Vec2::new(f32::from(r.width) * 0.5, f32::from(r.height) * 0.5),
+                zoom: 1.0,
+                rotation: 0.0,
+            }),
+            width: r.width,
+            height: r.height,
+            snap: r.pixel_snap,
+        }
+    }
+
+    /// How far a layer is moved for this look. It stands where it was put
+    /// when the corner (0, 0) of the level is the corner of the game's picture.
+    fn shift(project: &Project, world: &World, alpha: f32, p: &Parallax2D, look: Look) -> Vec2 {
+        let home = project.render2d.map_or(Vec2::new(160.0, 120.0), |r| {
+            Vec2::new(f32::from(r.width) * 0.5, f32::from(r.height) * 0.5)
+        });
+        p.offset(look.view.centre, home, world.dt * (1.0 - alpha))
     }
 }
 

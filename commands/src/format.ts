@@ -5,13 +5,16 @@
  *
  * Object keys the schema knows come in the schema's order; other keys keep the
  * order they have. Two spaces of indent. Lists of numbers, strings and lists of
- * those stay on one line when they fit in 160 columns; everything else is spread
- * over lines.
+ * those stay on one line when they fit in 160 columns; a longer list of numbers
+ * is a table of 16 columns, so the tiles of a map (squares of 16 by 16) look
+ * like the map; everything else is spread over lines.
  */
 import { isRObject, type RJson } from './json.ts';
 import type { Schema } from './schema.ts';
 
 const WIDTH = 160;
+/** Columns of a long list of numbers: as many as a chunk of a tile map has. */
+const COLUMNS = 16;
 
 type Node = Schema | undefined;
 
@@ -79,6 +82,21 @@ function write(value: RJson, node: Node, root: Schema, indent: string, used: num
     if (isFlat(value)) {
       const line = `[${items.map((x) => write(x, undefined, root, inner, 0)).join(', ')}]`;
       if (used + line.length <= WIDTH) return line;
+    }
+    if (items.length > COLUMNS && items.every((x) => typeof x === 'number')) {
+      const texts = items.map((x) => JSON.stringify(x));
+      const widest = Math.max(...texts.map((t) => t.length));
+      const rows: string[] = [];
+      for (let i = 0; i < texts.length; i += COLUMNS) {
+        rows.push(
+          inner +
+            texts
+              .slice(i, i + COLUMNS)
+              .map((t) => t.padStart(widest))
+              .join(', '),
+        );
+      }
+      return `[\n${rows.join(',\n')}\n${indent}]`;
     }
     const child = node ? itemOf(node, root) : undefined;
     return `[\n${items.map((x) => `${inner}${write(x, child, root, inner, inner.length)}`).join(',\n')}\n${indent}]`;

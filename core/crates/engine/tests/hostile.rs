@@ -179,3 +179,47 @@ fn trigger_pairs_are_capped_and_counted() {
     assert_eq!(e.world().overlapping_pairs().len(), MAX_TRIGGER_PAIRS);
     assert_eq!(e.world().trigger_overflow_steps, 3);
 }
+
+/// As many tiles as a file can hold: thousands of full chunks, in maps that
+/// lie on top of each other, with a crowd of characters and triggers in them.
+#[test]
+fn a_file_full_of_tiles_loads_and_runs() {
+    let tiles = "0,".repeat(255) + "0";
+    let chunk = |i: usize| format!("{{\"at\":[{},{}],\"tiles\":[{tiles}]}}", i % 32, i / 32);
+    let chunks = (0..1024).map(chunk).collect::<Vec<_>>().join(",");
+    let map = |id: u32| {
+        format!(
+            "{{\"id\":{id},\"name\":\"m\",\"components\":{{\"Transform2D\":{{}},\"Tilemap2D\":{{\"atlas\":\"a\",\"chunks\":[{chunks}]}}}}}}"
+        )
+    };
+    let mut entities: Vec<String> = (1..=6).map(map).collect();
+    for i in 0..2_000 {
+        let what = if i % 2 == 0 {
+            "\"Collider2D\":{\"shape\":\"rect\",\"size\":[12,20]},\"CharacterController2D\":{}"
+        } else {
+            "\"Collider2D\":{\"shape\":\"rect\",\"size\":[9000,9000],\"trigger\":true}"
+        };
+        entities.push(format!(
+            "{{\"id\":{},\"name\":\"c\",\"components\":{{\"Transform2D\":{{\"position\":[{},{}]}},{what}}}}}",
+            100 + i,
+            i * 4,
+            i
+        ));
+    }
+    let asset = r#"{"id":"a","kind":"atlas","source":"builtin:hero","grid":{"cell":[16,16],"columns":4,"frames":4},"bounds":[0,0,16,16]}"#;
+    let text = project_text("", &entities.join(",")).replacen(
+        "\"scenes\":",
+        &format!("\"assets\":[{asset}],\"scenes\":"),
+        1,
+    );
+    assert!(text.len() > 3_000_000, "{} bytes", text.len());
+    let p = timed("tiles load", || project::load(text.as_bytes()).unwrap());
+    let mut e = timed("tiles engine", || Engine::new(p, Box::new(NoRules)));
+    timed("tiles steps", || {
+        for _ in 0..3 {
+            e.step(RawInput::default());
+        }
+    });
+    let n = timed("tiles packet", || e.build_packet(1.0).unwrap().len());
+    assert!(n > 100 * 56, "{n} bytes");
+}

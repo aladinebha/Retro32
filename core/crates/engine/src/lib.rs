@@ -30,6 +30,7 @@ pub mod rng;
 pub mod script;
 mod sort;
 pub mod state;
+pub mod tiles;
 pub mod vars;
 pub mod world;
 

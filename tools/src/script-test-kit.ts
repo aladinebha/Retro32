@@ -15,6 +15,8 @@ export interface MiniOptions {
   prefabs?: { id: string; name: string; components: Record<string, unknown> }[];
   /** Script assets by id; the source path is `scripts/<id>.ts`. */
   scripts?: string[];
+  /** Other assets, for example a sheet of tiles. */
+  assets?: Record<string, unknown>[];
   scenes?: { id: string; name: string; entities: MiniEntity[] }[];
   seed?: number;
 }
@@ -44,7 +46,7 @@ export function miniProject(o: MiniOptions = {}): string {
       render2d: { virtualWidth: 320, virtualHeight: 224, displayAspect: [4, 3] },
       input: INPUT,
     },
-    assets: (o.scripts ?? []).map((id) => ({ id, kind: 'script', source: `scripts/${id}.ts` })),
+    assets: [...(o.assets ?? []), ...(o.scripts ?? []).map((id) => ({ id, kind: 'script', source: `scripts/${id}.ts` }))],
     prefabs: o.prefabs,
     scenes,
     entryScene: scenes[0]?.id ?? 'main',

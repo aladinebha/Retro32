@@ -382,3 +382,138 @@ test('rng and math come from the core, so they repeat for the same seed', async 
   assert.notDeepEqual((await run(8)).roll, a.roll);
   assert.ok(Math.abs(a.s - (Math.sin(1) + Math.sqrt(2) + Math.atan2(1, 2))) < 1e-6);
 });
+
+/** Four tiles: 0 is solid, 1 is solid in its lower half, 2 and 3 are only pictures. */
+const TILES = {
+  id: 'tiles',
+  kind: 'atlas',
+  source: 'builtin:tiles',
+  grid: { cell: [16, 16], columns: 4, frames: 4 },
+  frameData: [
+    { frame: 0, bounds: [0, 0, 16, 16] },
+    { frame: 1, bounds: [0, 8, 16, 8] },
+  ],
+};
+/** One chunk whose row 10 is a floor of tile 0, from column 0 to 15. */
+const floor = (row: number): number[] => Array.from({ length: 256 }, (_, i) => (Math.floor(i / 16) === row ? 0 : -1));
+const map = (id: number, name: string, at: [number, number], tilemap: Record<string, unknown> = {}): MiniEntity => ({
+  id,
+  name,
+  components: { Transform2D: { position: at }, Tilemap2D: { atlas: 'tiles', chunks: [{ at: [0, 0], tiles: floor(10) }], ...tilemap } },
+});
+
+test('a script reads and changes the tiles of a map, and finds the cell at a point', async () => {
+  const board = `
+    import { Behavior, log, world } from 'retro32';
+    export default class Board extends Behavior {
+      onStart() {
+        const tiles = world.find('Board')!.tilemap2D!;
+        const say = (label: string, value: unknown) => log.info(label + ' ' + JSON.stringify(value));
+        say('cell size', [tiles.cellWidth, tiles.cellHeight]);
+        say('floor, air, far away', [tiles.get(3, 10), tiles.get(3, 9), tiles.get(-500, 900)]);
+        say('cell at', [tiles.cellAt(100, 50), tiles.cellAt(115.9, 65.9), tiles.cellAt(116, 66), tiles.cellAt(99, 49)]);
+        say('middle', tiles.centerOf(2, 1));
+        tiles.set(2, 1, 3);
+        tiles.set(-1, -1, 2);
+        tiles.set(3, 10, -1);
+        say('after', [tiles.get(2, 1), tiles.get(-1, -1), tiles.get(3, 10)]);
+        tiles.tint = 0x8090c0ff;
+        tiles.visible = false;
+        tiles.solid = false;
+        say('fields', [tiles.tint.toString(16), tiles.visible, tiles.solid]);
+        say('no map here', this.entity.tilemap2D === undefined);
+      }
+    }
+  `;
+  const game = await start({ board }, { assets: [TILES], entities: [scripted(1, 'Script', 'board'), map(2, 'Board', [100, 50])] });
+  assert.deepEqual(runLogs(game, 1), [
+    'cell size [16,16]',
+    'floor, air, far away [0,-1,-1]',
+    'cell at [{"column":0,"row":0},{"column":0,"row":0},{"column":1,"row":1},{"column":-1,"row":-1}]',
+    'middle {"x":140,"y":74}',
+    'after [3,2,-1]',
+    'fields ["8090c0ff",false,false]',
+    'no map here true',
+  ]);
+});
+
+test('a hole that a script digs lets a character fall, and a tile that it puts there holds the next one', async () => {
+  const digger = `
+    import { Behavior, log, time, world } from 'retro32';
+    export default class Digger extends Behavior {
+      onUpdate() {
+        const tiles = world.find('Ground')!.tilemap2D!;
+        const { worldX, worldY } = this.entity.transform2D!;
+        const { column } = tiles.cellAt(worldX, worldY);
+        const y = () => Math.round(worldY);
+        if (time.tick === 40) { log.info('stands at ' + y() + ' on ' + tiles.get(column, 10)); tiles.set(column, 10, -1); }
+        if (time.tick === 41) tiles.set(column, 14, 1);
+        if (time.tick === 120) log.info('stands at ' + y() + ', on the ground: ' + this.entity.controller2D!.grounded);
+      }
+    }
+  `;
+  const player = scripted(1, 'Player', 'digger', {
+    Transform2D: { position: [56, 100] },
+    Collider2D: { shape: 'rect', size: [10, 16], offset: [0, -8] },
+    CharacterController2D: {},
+  });
+  const game = await start({ digger }, { assets: [TILES], entities: [player, map(2, 'Ground', [0, 0])] });
+  // Tile 1 is solid from the middle of its cell down: row 14 starts at 224, so the character stands at 232.
+  assert.deepEqual(runLogs(game, 122), ['stands at 160 on 0', 'stands at 232, on the ground: true']);
+});
+
+test('a ray and a trigger name the map when they meet a solid tile', async () => {
+  const probe = `
+    import { Behavior, type Entity, log, physics } from 'retro32';
+    export default class Probe extends Behavior {
+      onStart() {
+        const hit = physics.raycast2D({ x: 40, y: 20 }, { x: 0, y: 1 }, { maxDistance: 400 });
+        log.info('ray: ' + (hit ? hit.entity.name + ' at ' + hit.point.y : 'nothing'));
+      }
+      onTriggerEnter(other: Entity) { log.info('touches ' + other.name); }
+    }
+  `;
+  const ball = scripted(1, 'Ball', 'probe', { Transform2D: { position: [40, 156] }, Collider2D: { shape: 'circle', radius: 6, trigger: true } });
+  const game = await start({ probe }, { assets: [TILES], entities: [ball, map(2, 'Ground', [0, 0])] });
+  assert.deepEqual(runLogs(game, 2), ['ray: Ground at 160', 'touches Ground']);
+});
+
+test('a script changes how a parallax layer follows the camera and how fast it moves by itself', async () => {
+  const sky = `
+    import { Behavior, log } from 'retro32';
+    export default class Sky extends Behavior {
+      onStart() {
+        const layer = this.entity.parallax2D!;
+        log.info([layer.factorX, layer.factorY, layer.scrollX, layer.scrollY].join(' '));
+        layer.factorX = 0.25;
+        layer.scrollX = -40;
+        log.info([layer.factorX, layer.factorY, layer.scrollX, layer.scrollY].join(' '));
+        log.info('no layer: ' + (this.entity.sprite === undefined));
+      }
+    }
+  `;
+  const game = await start({ sky }, { entities: [scripted(1, 'Sky', 'sky', { Parallax2D: { factor: [0.5, 1], scroll: [-8, 0] } })] });
+  assert.deepEqual(runLogs(game, 1), ['0.5 1 -8 0', '0.25 1 -40 0', 'no layer: true']);
+});
+
+test('mistakes with tiles and layers are reported with a message that says what to do', async () => {
+  const cases: [string, RegExp][] = [
+    [`map.get(1.5, 2)`, /a column and a row are whole numbers \(got 1\.5, 2\); cellAt gives the cell at a point/],
+    [`map.set(1, 2, 4)`, /cannot set the tile in column 1, row 2: the sheet has no frame 4 \(-1 takes a tile out\)/],
+    [`map.set(1, 2, 0.5)`, /the sheet has no frame 0\.5/],
+    [`map.set(1, 2, undefined as unknown as number)`, /the sheet has no frame undefined/],
+    [`map.set(16384, 0, 1)`, /cannot set the tile in column 16384, row 0: /],
+    [`map.cellAt('a' as unknown as number, 1)`, /cellAt needs the x and y of a point/],
+    [`world.find('Ground')!.destroy(); map.get(0, 0)`, /alive/],
+    [`(map as { cellWidth: number }).cellWidth = 8`, /Cannot set property cellWidth/],
+    [`this.entity.parallax2D!.factorX = 9`, /cannot set parallax2d\.factor\.x: /],
+  ];
+  for (const [code, message] of cases) {
+    const text = `import { Behavior, world } from 'retro32';
+      export default class T extends Behavior { onUpdate() { const map = world.find('Ground')!.tilemap2D!; ${code}; void map; } }`;
+    const game = await start({ t: text }, { assets: [TILES], entities: [scripted(1, 'T', 't', { Parallax2D: {} }), map(2, 'Ground', [0, 0])] });
+    const f = failureOf(game);
+    assert.ok(f, `expected a failure for: ${code}`);
+    assert.match(f.message, message, code);
+  }
+});

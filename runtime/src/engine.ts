@@ -1,13 +1,13 @@
 /**
  * Wrapper for the core's `r32_game_*` and `r32_s_*` WebAssembly exports (ABI
- * version 3). The core owns all game state; the host writes the project JSON
+ * version 4). The core owns all game state; the host writes the project JSON
  * once, then calls `step` once per fixed step and `packet` once per displayed
  * frame. Scripted games step in two halves (`stepBegin`, `stepEnd`) with the
  * script calls (`scriptCall`, `scriptGet`, `scriptSet`, `scriptMath`) between.
  */
 import type { StepInput } from './input.ts';
 
-export const EXPECTED_ABI = 3;
+export const EXPECTED_ABI = 4;
 
 interface GameExports {
   memory: WebAssembly.Memory;
@@ -17,6 +17,8 @@ interface GameExports {
   r32_game_load(len: number): number;
   r32_game_step(buttons: number, moveX: number, moveY: number, lookX: number, lookY: number): number;
   r32_game_packet(alpha: number): number;
+  r32_game_packet_for(x: number, y: number, zoom: number, width: number, height: number, snap: number): number;
+  r32_game_left_out(): number;
   r32_game_packet_ptr(): number;
   r32_game_hash(): bigint;
   r32_game_tick(): number;
@@ -36,6 +38,8 @@ interface GameExports {
   r32_s_alive(entity: number): number;
   r32_s_get(entity: number, prop: number): number;
   r32_s_set(entity: number, prop: number, value: number): number;
+  r32_s_tile(entity: number, column: number, row: number): number;
+  r32_s_set_tile(entity: number, column: number, row: number, tile: number): number;
   r32_s_math(op: number, a: number, b: number): number;
 }
 
@@ -47,6 +51,8 @@ const REQUIRED: readonly (keyof GameExports)[] = [
   'r32_game_load',
   'r32_game_step',
   'r32_game_packet',
+  'r32_game_packet_for',
+  'r32_game_left_out',
   'r32_game_packet_ptr',
   'r32_game_hash',
   'r32_game_tick',
@@ -66,6 +72,8 @@ const REQUIRED: readonly (keyof GameExports)[] = [
   'r32_s_alive',
   'r32_s_get',
   'r32_s_set',
+  'r32_s_tile',
+  'r32_s_set_tile',
   'r32_s_math',
 ];
 
@@ -80,7 +88,27 @@ export const SET_ERRORS: Readonly<Record<number, string>> = {
   [-4]: 'the value is out of range or not finite',
   [-5]: 'unknown property',
   [-6]: 'no game is loaded',
+  [-7]: 'the cell is too far away from cell 0, 0 (a tile map reaches 16384 cells to each side)',
+  [-8]: 'too many different parts of tile maps were changed (4096 squares of 16 by 16 cells, and 1024 squares in one map)',
 };
+
+/** What `scriptTile` gives when there is no tile to give (a cell without a tile is -1). */
+export const TILE_NO_MAP = -2;
+export const TILE_BAD_CELL = -4;
+
+/** How a host that puts its own camera into the packet looks at the world (see `packetFor`). */
+export interface Look {
+  /** The world point in the middle of the picture. */
+  x: number;
+  y: number;
+  /** Pixels for one world unit. */
+  zoom: number;
+  /** The size of the picture in pixels: whole numbers from 1 to 4096. */
+  width: number;
+  height: number;
+  /** Sprites are put on whole pixels. */
+  snap: boolean;
+}
 
 /** Formats the core's 64-bit state hash like the replay files: 16 lowercase hex digits. */
 export function formatHash(h: bigint): string {
@@ -191,6 +219,16 @@ export class GameCore {
     return this.x.r32_s_set(entity, prop, value);
   }
 
+  /** The tile in a cell of an entity's tile map: a frame number, -1 for none, `TILE_NO_MAP` or `TILE_BAD_CELL`. */
+  scriptTile(entity: number, column: number, row: number): number {
+    return this.x.r32_s_tile(entity, column, row);
+  }
+
+  /** Puts a tile into a cell (-1 takes it out). Returns 0 or a negative code (see `SET_ERRORS`). */
+  scriptSetTile(entity: number, column: number, row: number, tile: number): number {
+    return this.x.r32_s_set_tile(entity, column, row, tile);
+  }
+
   /** Platform-independent math and seeded random draws (see `MATH_OPS`). */
   scriptMath(op: number, a = 0, b = 0): number {
     return this.x.r32_s_math(op, a, b);
@@ -206,7 +244,23 @@ export class GameCore {
    * to the current one. Returns a copy that stays valid until the next call.
    */
   packet(alpha: number): Uint8Array {
-    const len = this.x.r32_game_packet(alpha);
+    return this.copyPacket(this.x.r32_game_packet(alpha));
+  }
+
+  /**
+   * Builds the frame packet for the current step with the tiles that `look` shows, for a host that puts its own camera
+   * into the packet. Everything else in it is as in `packet(1)`, the game's camera too. Valid until the next call.
+   */
+  packetFor(look: Look): Uint8Array {
+    return this.copyPacket(this.x.r32_game_packet_for(look.x, look.y, look.zoom, look.width, look.height, look.snap ? 1 : 0));
+  }
+
+  /** The last packet had to leave tiles out, because more were in view than a frame can hold. */
+  get leftOut(): boolean {
+    return this.x.r32_game_left_out() === 1;
+  }
+
+  private copyPacket(len: number): Uint8Array {
     if (len === 0) throw new Error(`packet failed: ${this.lastError()}`);
     const ptr = this.x.r32_game_packet_ptr();
     if (this.scratch.byteLength < len) this.scratch = new Uint8Array(new ArrayBuffer(len * 2));

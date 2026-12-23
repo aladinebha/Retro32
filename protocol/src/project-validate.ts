@@ -164,6 +164,19 @@ function checkComponents(label: string, e: Entity, path: string, assets: Map<str
     if (atlas && !Object.hasOwn(clips, start) && !Object.hasOwn(sheet, start)) errors.push(`${path}/SpriteAnimator/clip clip "${start}" does not exist`);
     checkSpriteClips(clips, sheet, frames, `${path}/SpriteAnimator/clips`, errors);
   }
+  const map = c.Tilemap2D;
+  if (map) {
+    const frames = framesOf(ref(map, 'Tilemap2D', 'atlas', 'atlas', 'an'));
+    const seen = new Set<string>();
+    ((map.chunks ?? []) as { at: number[]; tiles: number[] }[]).forEach((chunk, i) => {
+      const at = `[${chunk.at.join(', ')}]`;
+      if (seen.has(at)) errors.push(`${path}/Tilemap2D/chunks/${i}/at there are two chunks at ${at}`);
+      seen.add(at);
+      // One message for a chunk is enough: a sheet that lost frames makes hundreds of tiles wrong at once.
+      const wrong = frames > 0 ? chunk.tiles.findIndex((t) => t >= frames) : -1;
+      if (wrong >= 0) errors.push(`${path}/Tilemap2D/chunks/${i}/tiles/${wrong} must be between -1 and ${frames - 1}`);
+    });
+  }
   const script = c.Script;
   if (script) {
     ref(script, 'Script', 'script', 'script', 'a');
@@ -211,6 +224,8 @@ function checkComponents(label: string, e: Entity, path: string, assets: Map<str
   const t3 = c.Transform3D !== undefined;
   needs(!sprite || t2, 'SpriteRenderer', 'Transform2D');
   needs(!animator || !!sprite, 'SpriteAnimator', 'SpriteRenderer');
+  needs(!map || t2, 'Tilemap2D', 'Transform2D');
+  needs(!c.Parallax2D || t2, 'Parallax2D', 'Transform2D');
   needs(!cam2 || t2, 'Camera2D', 'Transform2D');
   needs(!c.Collider2D || t2, 'Collider2D', 'Transform2D');
   needs(!mesh || t3, 'MeshRenderer', 'Transform3D');

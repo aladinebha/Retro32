@@ -134,6 +134,35 @@ const EXPECTED: &[(&str, &str)] = &[
         "prefab \"p\": entity 1: SpriteRenderer needs Transform2D",
     ),
     (
+        "tile-out-of-range.json",
+        "/Tilemap2D/chunks/0/tiles/18: must be between -1 and 3",
+    ),
+    (
+        "tile-chunk-twice.json",
+        "/Tilemap2D/chunks/1/at: there are two chunks at [1, 2]",
+    ),
+    (
+        "tile-chunk-short.json",
+        "/Tilemap2D/chunks/0/tiles: must have exactly 256 items",
+    ),
+    (
+        "tile-chunk-too-far.json",
+        "/Tilemap2D/chunks/0/at/1: must be between -1024 and 1023",
+    ),
+    (
+        "tilemap-without-transform.json",
+        "Tilemap2D needs Transform2D",
+    ),
+    ("tilemap-from-texture.json", "asset \"sky\" is not an atlas"),
+    (
+        "parallax-factor.json",
+        "/Parallax2D/factor/1: must be between -8 and 8",
+    ),
+    (
+        "parallax-without-transform.json",
+        "Parallax2D needs Transform2D",
+    ),
+    (
         "atlas-grid-and-rects.json",
         "/assets/0: must NOT have both grid and rects",
     ),

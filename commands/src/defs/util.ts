@@ -15,6 +15,8 @@ export const COMPONENT_NAMES = [
   'Tags',
   'SpriteRenderer',
   'SpriteAnimator',
+  'Tilemap2D',
+  'Parallax2D',
   'Camera2D',
   'Collider2D',
   'CharacterController2D',
@@ -30,6 +32,7 @@ export const COMPONENT_NAMES = [
 /** The component fields that name an asset, and the kind each needs (the tools tests check the list against the project schema). */
 export const ASSET_FIELDS = [
   { component: 'SpriteRenderer', field: 'atlas', kind: 'atlas' },
+  { component: 'Tilemap2D', field: 'atlas', kind: 'atlas' },
   { component: 'MeshRenderer', field: 'mesh', kind: 'mesh' },
   { component: 'MeshRenderer', field: 'texture', kind: 'texture' },
   { component: 'Script', field: 'script', kind: 'script' },

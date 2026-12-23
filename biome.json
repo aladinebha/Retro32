@@ -25,6 +25,10 @@
   },
   "overrides": [
     {
+      "includes": ["examples/*/project.json", "tests/fixtures/valid-projects/tiles.json", "tests/fixtures/invalid-projects/tile*.json"],
+      "formatter": { "enabled": false }
+    },
+    {
       "includes": ["tests/fixtures/invalid-projects/duplicate-key.json"],
       "linter": { "rules": { "suspicious": { "noDuplicateObjectKeys": "off" } } }
     }

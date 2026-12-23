@@ -23,7 +23,7 @@
       },
       "components": {
         "type": "object",
-        "description": "Components by name. Names: Transform2D, Transform3D, Tags, SpriteRenderer, SpriteAnimator, Camera2D, Collider2D, CharacterController2D, MeshRenderer, Camera3D, Light, Collider3D, CharacterController3D, AnimationPlayer, Script. Each value follows the schema that project.schema shows for that name; the whole project is validated when the change is committed."
+        "description": "Components by name. Names: Transform2D, Transform3D, Tags, SpriteRenderer, SpriteAnimator, Tilemap2D, Parallax2D, Camera2D, Collider2D, CharacterController2D, MeshRenderer, Camera3D, Light, Collider3D, CharacterController3D, AnimationPlayer, Script. Each value follows the schema that project.schema shows for that name; the whole project is validated when the change is committed."
       },
       "ifRevision": {
         "type": "integer",

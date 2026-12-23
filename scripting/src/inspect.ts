@@ -25,6 +25,8 @@ export const COMPONENT_NAMES = [
   'CharacterController3D',
   'AnimationPlayer',
   'Script',
+  'Tilemap2D',
+  'Parallax2D',
 ] as const;
 
 export type ComponentName = (typeof COMPONENT_NAMES)[number];

@@ -3,7 +3,7 @@ export { bannerAtlas, checkerTexture, coinAtlas, crateTexture, FONT_CHARSET, fla
 export { type BoundAsset, BUILTIN_SOURCES, type BuiltinSource, bindAssets, pictureFiles, type ResourceSink } from './assets.ts';
 export { base64OfBytes, bytesOfBase64 } from './base64.ts';
 export { type Advance, type ClockOptions, FixedStepClock } from './clock.ts';
-export { EXPECTED_ABI, formatHash, GameCore, MATH_OPS, SET_ERRORS } from './engine.ts';
+export { EXPECTED_ABI, formatHash, GameCore, type Look, MATH_OPS, SET_ERRORS } from './engine.ts';
 export { type FindOptions, findFrames } from './find-frames.ts';
 export { attachKeyboard, type FrameInfo, GameHost, type GameHostOptions } from './game-host.ts';
 export {
