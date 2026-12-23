@@ -22,10 +22,31 @@ async function record(id: string, run: Run): Promise<string> {
   const status = real.vars();
   for (const dir of ['replays', 'tests']) mkdirSync(`${root}examples/${id}/${dir}`, { recursive: true });
   write(`examples/${id}/replays/${run.name}.json`, real.replay(run.says));
-  const sequence = real.inputs.map(({ steps, ...move }) => ({ ticks: steps, ...move }));
-  write(`examples/${id}/tests/${run.name}.test.json`, { description: run.says, steps: [{ name: 'play the recorded game', sequence, assert: run.ends }] });
+  const last = rehearsal.checks.length > 0 ? 'and so on, to the end' : 'play the recorded game';
+  const steps = [...rehearsal.checks, { step: real.steps, name: last, assert: run.ends }];
+  write(`examples/${id}/tests/${run.name}.test.json`, { description: run.says, steps: cut(real.inputs, steps) });
   real.close();
-  return `${run.name}: ${real.steps} steps, ${sequence.length} inputs, ends with ${JSON.stringify(status)}`;
+  return `${run.name}: ${real.steps} steps, ${real.inputs.length} inputs, ends with ${JSON.stringify(status)}`;
+}
+
+/** The recorded game as the steps of a test: each goes on to the next moment at which something has to be so. */
+function cut(inputs: Player['inputs'], checks: Player['checks']): object[] {
+  const left = inputs.map((input) => ({ ...input }));
+  let done = 0;
+  return checks.map(({ step, name, assert }) => {
+    const sequence: object[] = [];
+    while (done < step) {
+      const input = left[0];
+      if (!input) throw new Error(`the recorded game is over before "${name}"`);
+      const { steps, ...move } = input;
+      const ticks = Math.min(steps, step - done);
+      sequence.push({ ticks, ...move });
+      done += ticks;
+      input.steps -= ticks;
+      if (input.steps === 0) left.shift();
+    }
+    return { name, sequence, assert };
+  });
 }
 
 const wanted = process.argv.slice(2).filter((a) => !a.startsWith('--'));

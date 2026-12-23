@@ -46,8 +46,9 @@ export class Paint {
     return new Paint(this.#to, this.#left + x, this.#top + y, Math.min(width, this.width - x), Math.min(height, this.height - y));
   }
 
-  dot(x: number, y: number, c: Colour): void {
+  dot(x: number, y: number, c: Colour): this {
     if (x >= 0 && y >= 0 && x < this.width && y < this.height) this.#to.data.set(c, ((this.#top + y) * this.#to.width + this.#left + x) * 4);
+    return this;
   }
 
   /** The colour of a pixel; nothing outside of the frame. */

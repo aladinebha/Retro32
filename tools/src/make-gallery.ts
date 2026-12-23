@@ -23,6 +23,7 @@ interface Moment {
 /** The moment of each game that says best what it is. */
 const MOMENTS: Readonly<Record<string, Moment>> = {
   'fox-dash': { replay: 'half-a-kilometre', step: 2744, from: 0 },
+  'tin-garden': { replay: 'both-gardens', step: 1690, from: 1 },
   'treasure-trail': { replay: 'to-the-treasure', step: 2120, from: 1 },
   'lantern-night': { replay: 'a-warm-coat', step: 440, from: 0.8 },
   'coin-run': { replay: 'clear', step: 150 },

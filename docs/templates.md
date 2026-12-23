@@ -11,6 +11,7 @@ and says what will happen. The bar stays until the person closes it. Which game 
 | Id | Game | What it shows |
 | --- | --- | --- |
 | `fox-dash` | An endless runner | Tiles that a script builds, parallax, a character that runs by itself, taps, day and night, trying again |
+| `tin-garden` | A platformer | A character with walking, jumping and landing, two levels that are painted (ground, and signs for flowers, beetles, mushrooms and fountains), enemies, places to come back to, a gate that counts, a garden whose colours come back |
 | `treasure-trail` | A board game for one to four people | A board that is painted as a tile map, turns, a die, computer players, cards with choices that are written as text, a camera that follows |
 | `lantern-night` | A visual novel | A title, a story as plain text with choices that are remembered, faces and moving mouths, painted places, three endings that the title keeps count of, scenes that fade, a button that hurries through known lines |
 
@@ -34,6 +35,15 @@ A unit test builds every template again and compares it with what is in `example
 Each template has at least one game from the beginning to an end, as a replay and as a test (`runs` in `tools/src/templates/<id>.ts`). A bot plays
 it: a script of its own in `tools/src/templates/bots` that runs in a copy of the game, sees what a script can see, and says what to do next. The replay that comes
 out is played with the real game, which knows nothing of the bot. Record again when a change of the rules or of the engine makes the old recording go another way.
+
+A game can also be checked on its way: `player.check('the gate is open', […])` in `runs` makes the test stop at that moment and look. What goes wrong for a player
+(gaps, thorns, the last heart) is better written by hand, with `until`, so that it can be read: see `examples/tin-garden/tests/a-clumsy-robot.test.json`.
+
+## Painting what is in a level
+
+Tin Garden has two tile maps: "Garden" is the ground, and "Things" holds signs of one tile for flowers, beetles, mushrooms and fountains. When the game
+starts, the script `things.ts` hides that map and puts a prefab where each sign is. So a level is painted with one brush, and all beetles are changed in one
+place, their prefab. The order of the signs in the picture is the order of the list in the script.
 
 ## Adding one
 

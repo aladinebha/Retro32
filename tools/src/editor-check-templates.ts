@@ -47,6 +47,45 @@ export async function tapPicture(ed: Ed, phone: boolean, [width, height]: [numbe
   await tapGame(ed, phone, 0.5 + ((x - width / 2) * scale) / frame[0], 0.5 + ((y - height / 2) * scale) / frame[1]);
 }
 
+/** What walks to the right and jumps in a game: the arrow keys and the space bar, or two fingers on the controls on the screen. */
+interface Steer {
+  walk(): Promise<void>;
+  jump(down: boolean): Promise<void>;
+  stop(): Promise<void>;
+}
+
+const keys = (ed: Ed): Steer => ({
+  walk: () => ed.page.keyboard.down('ArrowRight'),
+  jump: (down) => (down ? ed.page.keyboard.down('Space') : ed.page.keyboard.up('Space')),
+  stop: () => ed.page.keyboard.up('ArrowRight'),
+});
+
+async function fingers(ed: Ed): Promise<Steer> {
+  const cdp = await ed.page.createCDPSession();
+  const box = await ed.page.$eval('iframe.play-frame', (f) => {
+    const r = f.getBoundingClientRect();
+    return { x: r.left, y: r.top, w: r.width, h: r.height };
+  });
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', ...points: { x: number; y: number }[]) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map((p, id) => ({ ...p, id })) });
+  // The stick is where the finger comes down in the left half; the jump button is in the corner at the lower right.
+  const from = { x: box.x + box.w * 0.2, y: box.y + box.h * 0.75 };
+  const stick = { x: from.x + 52, y: from.y };
+  const button = { x: box.x + box.w - 48, y: box.y + box.h - 48 };
+  return {
+    async walk() {
+      await send('touchStart', from);
+      await send('touchMove', stick);
+    },
+    async jump(down) {
+      await (down ? send('touchStart', stick, button) : send('touchEnd', stick));
+    },
+    async stop() {
+      await send('touchEnd');
+    },
+  };
+}
+
 /** Starts a project from a template and waits for its scene. */
 export async function openTemplate(browser: Browser, base: string, title: string, phone: boolean): Promise<Ed> {
   const context = await browser.createBrowserContext();
@@ -73,6 +112,25 @@ const GAMES: readonly { title: string; play(ed: Ed, phone: boolean): Promise<str
       return `${run.vars.state} at ${run.vars.metres} m; ${over.vars.state} with ${over.vars.hearts} hearts`;
     },
     ok: (seen) => /^run at \d+ m; over with 0 hearts$/.test(seen),
+  },
+  {
+    title: 'Tin Garden',
+    what: 'walking opens the first flower and takes the title away, and a jump gets the robot onto the step where the next one is',
+    async play(ed, phone) {
+      const steer = phone ? await fingers(ed) : keys(ed);
+      await steer.walk();
+      const first = await playedUntil(ed, (s) => s.vars.flowers === 1);
+      // The step stops the robot, so it does not matter when the button is pressed.
+      await sleep(1200);
+      const before = await playing(ed);
+      await steer.jump(true);
+      const second = await playedUntil(ed, (s) => s.vars.flowers === 2, 3000);
+      await steer.jump(false);
+      await ed.page.screenshot({ path: shotPath(`templates-tin-garden-${phone ? 'phone' : 'desktop'}.png`) });
+      await steer.stop();
+      return `flowers ${first.vars.flowers}, ${before.vars.flowers}, ${second.vars.flowers} of ${second.vars.of}; started ${first.vars.started}, hearts ${second.vars.hearts}`;
+    },
+    ok: (seen) => seen === 'flowers 1, 1, 2 of 13; started true, hearts 3',
   },
   {
     title: 'Treasure Trail',

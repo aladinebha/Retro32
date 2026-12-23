@@ -22,6 +22,8 @@ export class Player {
   readonly path: string;
   readonly inputs: ReplaySegment[] = [];
   readonly hashes: { step: number; hash: string }[] = [];
+  /** What is so on the way, and after how many steps. */
+  readonly checks: { step: number; name: string; assert: Record<string, unknown>[] }[] = [];
   steps = 0;
   readonly #buttons: string[];
 
@@ -32,10 +34,11 @@ export class Player {
     this.#buttons = buttonActions(project.settings.input);
   }
 
-  /** Starts a game of `examples/`; with its bot, when there is one and it is wanted. */
-  static async open(id: string, withBot = false): Promise<Player> {
+  /** Starts a game of `examples/`; with its bot, when there is one and it is wanted, and with something changed in it. */
+  static async open(id: string, withBot = false, change?: (project: ProjectFile) => void): Promise<Player> {
     const path = `examples/${id}/project.json`;
     const project = JSON.parse(readFileSync(root + path, 'utf8')) as ProjectFile;
+    change?.(project);
     const scripts = await compileProject(root + path);
     const bot = `${root}tools/src/templates/bots/${id}.ts`;
     if (withBot && existsSync(bot)) {
@@ -63,6 +66,11 @@ export class Player {
       if (last && JSON.stringify({ ...last, steps: 0 }) === JSON.stringify({ steps: 0, ...move })) last.steps++;
       else this.inputs.push({ steps: 1, ...move });
     }
+  }
+
+  /** Something that has to be so now, as conditions of a test. The test that is made of this game stops here and looks. */
+  check(name: string, assert: Record<string, unknown>[]): void {
+    this.checks.push({ step: this.steps, name, assert });
   }
 
   /** The game variables, the scene and the tick. */

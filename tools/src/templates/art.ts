@@ -10,7 +10,8 @@ export { mix, Paint };
 export const colours = <K extends string>(all: Record<K, string>): Record<K, Colour> =>
   Object.fromEntries(Object.entries<string>(all).map(([k, v]) => [k, colour(v)])) as Record<K, Colour>;
 
-export type Painter = (p: Paint) => void;
+/** What paints a frame. What it returns is of no use, so a painter can be one chain of shapes. */
+export type Painter = (p: Paint) => unknown;
 
 /** A picture with one frame for each painter, in rows of `columns`. */
 export function frames(width: number, height: number, painters: readonly Painter[], columns = painters.length): ImageData8 {

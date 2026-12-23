@@ -1,0 +1,338 @@
+{
+  "description": "What a player gets wrong: the robot falls into a gap, walks into thorns and into a beetle, and comes back at the fountain or at the start with its flowers still open.",
+  "steps": [
+    {
+      "name": "the garden is dry, and the title is shown",
+      "ticks": 60,
+      "assert": [
+        {
+          "entity": {
+            "name": "Title"
+          },
+          "component": "Text2D",
+          "path": "/visible",
+          "equals": true
+        },
+        {
+          "var": "hearts",
+          "equals": 3
+        },
+        {
+          "var": "flowers",
+          "equals": 0
+        },
+        {
+          "var": "of",
+          "equals": 13
+        },
+        {
+          "count": {
+            "tag": "beetle"
+          },
+          "equals": 4
+        }
+      ]
+    },
+    {
+      "name": "up to the step",
+      "ticks": 300,
+      "every": 1,
+      "move": [127, 0],
+      "until": [
+        {
+          "entity": {
+            "name": "Robot"
+          },
+          "component": "Transform2D",
+          "path": "/position/0",
+          "gte": 228
+        }
+      ]
+    },
+    {
+      "name": "onto the step",
+      "sequence": [
+        {
+          "ticks": 24,
+          "move": [127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 26,
+          "move": [127, 0]
+        }
+      ],
+      "assert": [
+        {
+          "var": "flowers",
+          "equals": 2
+        }
+      ]
+    },
+    {
+      "name": "off the step and into the gap",
+      "ticks": 300,
+      "every": 1,
+      "move": [127, 0],
+      "until": [
+        {
+          "var": "state",
+          "equals": "back"
+        }
+      ],
+      "assert": [
+        {
+          "var": "hearts",
+          "equals": 2
+        },
+        {
+          "var": "falls",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "name": "it is brought back to the start, and the flowers stay open",
+      "ticks": 120,
+      "every": 1,
+      "until": [
+        {
+          "var": "state",
+          "equals": "play"
+        }
+      ],
+      "assert": [
+        {
+          "entity": {
+            "name": "Robot"
+          },
+          "component": "Transform2D",
+          "path": "/position/0",
+          "lte": 60
+        },
+        {
+          "var": "falls",
+          "equals": 1
+        },
+        {
+          "var": "flowers",
+          "equals": 2
+        },
+        {
+          "var": "hearts",
+          "equals": 2
+        }
+      ]
+    },
+    {
+      "name": "up to the step again",
+      "ticks": 300,
+      "every": 1,
+      "move": [127, 0],
+      "until": [
+        {
+          "entity": {
+            "name": "Robot"
+          },
+          "component": "Transform2D",
+          "path": "/position/0",
+          "gte": 228
+        }
+      ]
+    },
+    {
+      "name": "onto it",
+      "sequence": [
+        {
+          "ticks": 24,
+          "move": [127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 26,
+          "move": [127, 0]
+        }
+      ]
+    },
+    {
+      "name": "to the gap",
+      "ticks": 300,
+      "every": 1,
+      "move": [127, 0],
+      "until": [
+        {
+          "entity": {
+            "name": "Robot"
+          },
+          "component": "Transform2D",
+          "path": "/position/0",
+          "gte": 426
+        }
+      ]
+    },
+    {
+      "name": "over the gap",
+      "sequence": [
+        {
+          "ticks": 24,
+          "move": [127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 20,
+          "move": [127, 0]
+        }
+      ]
+    },
+    {
+      "name": "under the pipe to the next gap",
+      "ticks": 300,
+      "every": 1,
+      "move": [127, 0],
+      "until": [
+        {
+          "entity": {
+            "name": "Robot"
+          },
+          "component": "Transform2D",
+          "path": "/position/0",
+          "gte": 618
+        }
+      ]
+    },
+    {
+      "name": "it waits until the beetle is far away",
+      "ticks": 900,
+      "every": 1,
+      "until": [
+        {
+          "entity": {
+            "name": "beetle 1"
+          },
+          "component": "Transform2D",
+          "path": "/position/0",
+          "gte": 770
+        }
+      ]
+    },
+    {
+      "name": "over that one",
+      "sequence": [
+        {
+          "ticks": 10,
+          "move": [127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 20,
+          "move": [127, 0]
+        }
+      ]
+    },
+    {
+      "name": "it walks into the beetle",
+      "ticks": 300,
+      "every": 1,
+      "move": [127, 0],
+      "until": [
+        {
+          "var": "hearts",
+          "equals": 1
+        }
+      ],
+      "assert": [
+        {
+          "var": "hearts",
+          "equals": 1
+        }
+      ]
+    },
+    {
+      "name": "thrown back, it stands on the step in front of the thorns",
+      "ticks": 300,
+      "every": 1,
+      "move": [127, 0],
+      "until": [
+        {
+          "entity": {
+            "name": "Robot"
+          },
+          "component": "Transform2D",
+          "path": "/position/0",
+          "gte": 790
+        }
+      ]
+    },
+    {
+      "name": "nothing can hurt it while it blinks, so it waits until that is over",
+      "ticks": 100,
+      "assert": [
+        {
+          "var": "hearts",
+          "equals": 1
+        }
+      ]
+    },
+    {
+      "name": "a jump that is too short",
+      "sequence": [
+        {
+          "ticks": 10,
+          "move": [127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 20,
+          "move": [127, 0]
+        }
+      ]
+    },
+    {
+      "name": "it walks into the thorns, and that was its last heart",
+      "ticks": 300,
+      "every": 1,
+      "move": [127, 0],
+      "until": [
+        {
+          "var": "state",
+          "equals": "back"
+        }
+      ],
+      "assert": [
+        {
+          "var": "hearts",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "name": "it is back at the start with all hearts",
+      "ticks": 120,
+      "every": 1,
+      "until": [
+        {
+          "var": "state",
+          "equals": "play"
+        }
+      ],
+      "assert": [
+        {
+          "entity": {
+            "name": "Robot"
+          },
+          "component": "Transform2D",
+          "path": "/position/0",
+          "lte": 60
+        },
+        {
+          "var": "falls",
+          "equals": 2
+        },
+        {
+          "var": "hearts",
+          "equals": 3
+        }
+      ]
+    }
+  ]
+}

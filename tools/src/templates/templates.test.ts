@@ -7,6 +7,7 @@ import { settingsIn } from '../../../editor/src/script-settings.ts';
 import { root } from '../runtime-build.ts';
 import { TEMPLATES } from './index.ts';
 import { buildTemplate, madeFiles } from './kit.ts';
+import { Player } from './player.ts';
 
 for (const template of TEMPLATES) {
   test(`${template.name} is what its maker builds: every picture is drawn by the code in this repository`, async () => {
@@ -38,6 +39,23 @@ for (const template of TEMPLATES) {
     }
   });
 }
+
+test('Tin Garden: a gate that needs more flowers than there are says how many are missing, and stays shut', async () => {
+  const player = await Player.open('tin-garden', true, (project) => {
+    const scenes = project.scenes as { id: string; entities: { name: string; components: Record<string, { props?: Record<string, unknown> }> }[] }[];
+    const gate = scenes.find((s) => s.id === 'main')?.entities.find((e) => e.name === 'Gate');
+    Object.assign(gate?.components.Script?.props ?? {}, { needs: 14 });
+  });
+  player.play({}, 60);
+  while (player.vars().gate === '' && player.steps < 3000) {
+    const [x = 0, jump = 0] = (player.vars().bot ?? []) as number[];
+    player.play({ ...(x === 0 ? {} : { move: [x * 127, 0] }), ...(jump === 0 ? {} : { buttons: ['jump'] }) });
+  }
+  player.play({}, 120);
+  const { gate, state, scene, flowers } = player.vars();
+  player.close();
+  assert.deepEqual({ gate, state, scene, flowers }, { gate: '1 more flower', state: 'play', scene: 'main', flowers: 13 });
+});
 
 test('every template can be chosen in the editor', () => {
   const ids = EXAMPLE_INFO.map((e) => e.id);

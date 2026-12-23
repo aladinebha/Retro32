@@ -60,6 +60,35 @@ export const EXAMPLE_INFO: readonly ExampleInfo[] = [
     ],
   },
   {
+    id: 'tin-garden',
+    title: 'Tin Garden',
+    kind: '2d',
+    genre: 'Platformer',
+    blurb: 'A robot that is a watering can brings two dry gardens back to life, flower by flower. Mind the beetles.',
+    steps: [
+      {
+        title: 'Higher jumps',
+        text: 'How fast the robot leaves the ground. With 470 it gets onto the high wall without the mushroom.',
+        go: { entity: 'Robot', field: 'CharacterController2D.jumpSpeed' },
+      },
+      {
+        title: 'Flowers and beetles',
+        text: 'Paint a sign where you want a flower, a beetle, a mushroom or a fountain. When the game starts, the real ones come there.',
+        go: { paint: 'Things' },
+      },
+      {
+        title: 'Another garden',
+        text: 'Paint the ground, pipes, bricks and thorns. Dry tiles are in the first row; water makes them those of the second.',
+        go: { paint: 'Garden' },
+      },
+      {
+        title: 'More hearts',
+        text: 'How often the robot may be hurt before it has to go back to the last fountain.',
+        go: { entity: 'Robot', field: 'Script.props.hearts' },
+      },
+    ],
+  },
+  {
     id: 'treasure-trail',
     title: 'Treasure Trail',
     kind: '2d',

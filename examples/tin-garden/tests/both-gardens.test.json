@@ -1,0 +1,748 @@
+{
+  "description": "The robot waters every flower of both gardens, jumps on the beetles in its way, is never hurt, and goes through both gates.",
+  "steps": [
+    {
+      "name": "the first flower is open, and the title is gone",
+      "sequence": [
+        {
+          "ticks": 60
+        },
+        {
+          "ticks": 75,
+          "move": [127, 0]
+        }
+      ],
+      "assert": [
+        {
+          "var": "flowers",
+          "equals": 1
+        },
+        {
+          "entity": {
+            "name": "Title"
+          },
+          "component": "Text2D",
+          "path": "/visible",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "name": "the robot jumped on the first beetle",
+      "sequence": [
+        {
+          "ticks": 18,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 22,
+          "move": [127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 11,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 4
+        },
+        {
+          "ticks": 75,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 22,
+          "move": [127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 18,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 4
+        },
+        {
+          "ticks": 22,
+          "move": [127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 41,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 5
+        },
+        {
+          "ticks": 5,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 10
+        },
+        {
+          "ticks": 22,
+          "move": [127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 37,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 9,
+          "move": [127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 4,
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 7,
+          "move": [-127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 2,
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 49
+        },
+        {
+          "ticks": 25,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 11,
+          "move": [127, 0],
+          "buttons": ["jump"]
+        }
+      ],
+      "assert": [
+        {
+          "count": {
+            "tag": "beetle"
+          },
+          "equals": 3
+        },
+        {
+          "var": "hearts",
+          "equals": 3
+        }
+      ]
+    },
+    {
+      "name": "a mushroom threw it onto the wall that is too high for it",
+      "sequence": [
+        {
+          "ticks": 3,
+          "move": [127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 3,
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 5,
+          "move": [-127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 4,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 15
+        },
+        {
+          "ticks": 5,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 22,
+          "move": [127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 36,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 48,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 54,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 4
+        },
+        {
+          "ticks": 7,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 44,
+          "move": [127, 0]
+        }
+      ],
+      "assert": [
+        {
+          "entity": {
+            "name": "Robot"
+          },
+          "component": "Transform2D",
+          "path": "/position/1",
+          "lt": 100
+        },
+        {
+          "var": "flowers",
+          "gte": 5
+        }
+      ]
+    },
+    {
+      "name": "the fountain runs, and the robot would come back to it",
+      "sequence": [
+        {
+          "ticks": 52,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 6
+        },
+        {
+          "ticks": 4,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 8
+        },
+        {
+          "ticks": 33,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 10,
+          "move": [127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 4,
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 7,
+          "move": [-127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 1,
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 22
+        },
+        {
+          "ticks": 16,
+          "move": [127, 0]
+        }
+      ],
+      "assert": [
+        {
+          "var": "backX",
+          "equals": 1192
+        }
+      ]
+    },
+    {
+      "name": "enough flowers are open, so the gate is, too",
+      "sequence": [
+        {
+          "ticks": 45,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 22,
+          "move": [127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 2,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 4
+        },
+        {
+          "ticks": 7,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 2
+        },
+        {
+          "ticks": 10,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 22,
+          "move": [127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 12,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 3
+        },
+        {
+          "ticks": 32,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 4
+        },
+        {
+          "ticks": 7,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 3
+        },
+        {
+          "ticks": 12,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 8,
+          "move": [-127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 24,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 20,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 8,
+          "move": [127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 45,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 22,
+          "move": [127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 41,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 22,
+          "move": [127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 4
+        },
+        {
+          "ticks": 6,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 10,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 22,
+          "move": [127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 12,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 5
+        },
+        {
+          "ticks": 2,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 7,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 22,
+          "move": [127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 13,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 3
+        },
+        {
+          "ticks": 9,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 65,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 16,
+          "move": [127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 6,
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 4,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 45
+        },
+        {
+          "ticks": 11,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 22,
+          "move": [127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 91,
+          "move": [127, 0]
+        }
+      ],
+      "assert": [
+        {
+          "var": "flowers",
+          "equals": 13
+        }
+      ]
+    },
+    {
+      "name": "the second garden is dry, and the flowers of the first one are not forgotten",
+      "sequence": [
+        {
+          "ticks": 11,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 85
+        },
+        {
+          "ticks": 41,
+          "move": [127, 0]
+        }
+      ],
+      "assert": [
+        {
+          "var": "flowers",
+          "equals": 0
+        },
+        {
+          "var": "allFlowers",
+          "equals": 13
+        },
+        {
+          "var": "hearts",
+          "equals": 3
+        }
+      ]
+    },
+    {
+      "name": "it came over the thorns without being hurt",
+      "sequence": [
+        {
+          "ticks": 11,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 22,
+          "move": [127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 136,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 22,
+          "move": [127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 27,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 22,
+          "move": [127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 42,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 22,
+          "move": [127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 63,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 22,
+          "move": [127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 1,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 3
+        },
+        {
+          "ticks": 9,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 3
+        },
+        {
+          "ticks": 63,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 22,
+          "move": [127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 27,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 4
+        },
+        {
+          "ticks": 7,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 2
+        },
+        {
+          "ticks": 28,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 4
+        },
+        {
+          "ticks": 8,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 8
+        },
+        {
+          "ticks": 44,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 4
+        },
+        {
+          "ticks": 5,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 22,
+          "move": [127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 39,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 22,
+          "move": [127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 19,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 22,
+          "move": [127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 44,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 22,
+          "move": [127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 12,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 4
+        },
+        {
+          "ticks": 7,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 9
+        },
+        {
+          "ticks": 15,
+          "move": [127, 0]
+        }
+      ],
+      "assert": [
+        {
+          "var": "hearts",
+          "equals": 3
+        }
+      ]
+    },
+    {
+      "name": "and so on, to the end",
+      "sequence": [
+        {
+          "ticks": 38,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 22,
+          "move": [127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 10,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 4
+        },
+        {
+          "ticks": 5,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 49,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 2,
+          "move": [127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 6,
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 4,
+          "move": [-127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 10,
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 22
+        },
+        {
+          "ticks": 22,
+          "move": [127, 0],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 21,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 4
+        },
+        {
+          "ticks": 7,
+          "move": [-127, 0]
+        },
+        {
+          "ticks": 8
+        },
+        {
+          "ticks": 27,
+          "move": [127, 0]
+        },
+        {
+          "ticks": 324
+        }
+      ],
+      "assert": [
+        {
+          "status": "scene",
+          "equals": "end"
+        },
+        {
+          "var": "allFlowers",
+          "equals": 23
+        },
+        {
+          "var": "allOf",
+          "equals": 23
+        },
+        {
+          "var": "falls",
+          "equals": 0
+        },
+        {
+          "entity": {
+            "name": "Again"
+          },
+          "component": "Text2D",
+          "path": "/visible",
+          "equals": true
+        }
+      ]
+    }
+  ]
+}
