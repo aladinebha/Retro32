@@ -329,7 +329,7 @@ impl<'a> Compiler<'a> {
                 };
                 let clip = match o.get("clip") {
                     Some(v) => {
-                        let name = string(v, &o.at("clip"), 64)?;
+                        let name = name_id(v, &o.at("clip"), ID_EXTRA)?;
                         let clips = sheet_clips(self.p, atlas);
                         let Some(face) = Face::find(clips, name) else {
                             return fail(&o.at("clip"), format!("clip \"{name}\" does not exist"));
@@ -449,7 +449,7 @@ impl<'a> Compiler<'a> {
             return Ok(None);
         };
         let path = o.at("face");
-        let name = string(v, &path, 64)?;
+        let name = name_id(v, &path, ID_EXTRA)?;
         let Some(c) = who.and_then(|w| self.characters.get(usize::from(w))) else {
             return fail(&path, "needs a character: give \"who\"");
         };

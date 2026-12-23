@@ -63,6 +63,7 @@ export interface Story {
   dialogues?: StoryDialogue[];
 }
 
+export const MAX_CHARACTERS = 64;
 export const MAX_CHOICES = 6;
 export const MAX_CHOICE_TEXT = 200;
 export const MAX_LINE_TEXT = 2000;

@@ -9,6 +9,7 @@
     "./runner": "./src/runner.ts"
   },
   "dependencies": {
+    "@retro32/protocol": "workspace:*",
     "@retro32/runtime": "workspace:*",
     "@retro32/scripting": "workspace:*"
   }

@@ -1878,9 +1878,7 @@
               "description": "The character who says it; without it nobody does (a narrator)."
             },
             "face": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 64,
+              "$ref": "#/$defs/clipName",
               "description": "Changes the character's face: a clip of their sheet. A face that the sheet does not have (yet) looks like their usual one."
             },
             "text": {
@@ -2041,9 +2039,7 @@
               "$ref": "#/$defs/storyId"
             },
             "face": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 64,
+              "$ref": "#/$defs/clipName",
               "description": "A clip of their sheet, as in say."
             },
             "at": {
@@ -2081,9 +2077,7 @@
               "description": "The sheet with the picture; without it there is no background. It is made as large as it must be to fill the screen."
             },
             "clip": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 64,
+              "$ref": "#/$defs/clipName",
               "description": "A clip of the sheet. Without it, the sheet's first frame."
             }
           }
