@@ -240,6 +240,61 @@ test('picking: sprites on top by draw order, a sprite before a collider, the sma
   assert.ok(bounds && bounds.maxX >= 200 && bounds.minX <= 0);
 });
 
+test('a tile map is picked on its tiles, behind the sprites of its own layer and order; its outline is where its tiles are, and it can only be moved', () => {
+  const chunk = (at: [number, number], tiles: [number, number][]) => ({
+    at,
+    tiles: Array.from({ length: 256 }, (_, i) => (tiles.some(([c, r]) => r * 16 + c === i) ? 1 : -1)),
+  });
+  const { project, scene } = sceneWith([
+    {
+      id: 1,
+      name: 'level',
+      components: {
+        Transform2D: { position: [100, 40], rotation: 1, scale: [3, 3] },
+        Tilemap2D: {
+          atlas: 'hero',
+          cell: [16, 8],
+          chunks: [
+            chunk(
+              [0, 0],
+              [
+                [0, 0],
+                [2, 1],
+              ],
+            ),
+            chunk([-1, 0], [[15, 0]]),
+          ],
+        },
+      },
+    },
+    { id: 2, name: 'stands on it', components: { Transform2D: { position: [108, 44] }, SpriteRenderer: { atlas: 'hero', pivot: [16, 16] } } },
+    {
+      id: 3,
+      name: 'in front',
+      components: { Transform2D: { position: [100, 40] }, Tilemap2D: { atlas: 'hero', cell: [16, 8], order: 1, chunks: [chunk([0, 0], [[0, 0]])] } },
+    },
+    {
+      id: 4,
+      name: 'behind',
+      components: { Transform2D: { position: [100, 40] }, Tilemap2D: { atlas: 'hero', cell: [16, 8], order: -1, chunks: [chunk([0, 0], [[0, 0]])] } },
+    },
+    { id: 5, name: 'empty', components: { Transform2D: { position: [500, 40] }, Tilemap2D: { atlas: 'hero' } } },
+  ]);
+  const world = worldTransforms(scene as never);
+  const vs = visualsOf(project, scene as never, world, gameFrame(project, scene as never, world));
+  assert.deepEqual(pickAll(vs, { x: 108, y: 44 }, 0), [3, 2, 1, 4]);
+  assert.deepEqual(pickAll(vs, { x: 140, y: 52 }, 0), [1], 'its own turn and size do not count, as in the game');
+  assert.deepEqual(pickAll(vs, { x: 172, y: 44 }, 0), [], 'an empty cell is not the map');
+  assert.deepEqual(pickAll(vs, { x: 88, y: 41 }, 0).at(-1), 1, 'left of its own place there can be tiles too');
+  const level = vs.find((v) => v.id === 1);
+  assert.deepEqual(level?.tiles, { minX: 84, minY: 40, maxX: 148, maxY: 56 });
+  assert.deepEqual(
+    (['move', 'rotate', 'scale'] as const).map((tool) => handlesFor(tool, level, { cx: 100, cy: 40, zoom: 1 }, { width: 300, height: 200 }).length > 0),
+    [true, false, false],
+  );
+  assert.deepEqual(pickAll(vs, { x: 500, y: 40 }, 6), [5], 'an empty map is found at its own place');
+});
+
 test('a child sprite of a rotated, scaled parent is found where it is drawn', () => {
   const { project, scene } = sceneWith([
     { id: 1, name: 'pivot', components: { Transform2D: { position: [100, 100], rotation: Math.PI / 2, scale: [2, 2] } } },

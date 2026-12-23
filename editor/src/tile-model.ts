@@ -19,7 +19,7 @@ import {
 import { frameBounds, frameCount, frameRect, type Sheet } from '@retro32/runtime';
 import type { Pt, T2 } from './geometry2d.ts';
 import type { Step } from './presets.ts';
-import { type AssetView, assetsOf, type EntityView, type SceneView } from './project-view.ts';
+import { type AssetView, assetsOf, type EntityView, type SceneView, scenesOf } from './project-view.ts';
 import type { Rect } from './view2d.ts';
 
 export type Cell = readonly [column: number, row: number];
@@ -306,6 +306,21 @@ export function solidSteps(id: string, sheet: Sheet, tiles: readonly number[], s
   return steps;
 }
 
+/** The entities of every scene, and the prefabs. */
+const everyEntity = (project: RObject): Pick<EntityView, 'name' | 'components'>[] => [
+  ...scenesOf(project).flatMap((s) => s.entities),
+  ...((project.prefabs ?? []) as unknown as readonly Pick<EntityView, 'name' | 'components'>[]),
+];
+
+/** The names of the maps with tiles from a sheet. A tile is the number of a frame, so another cut of the sheet changes what these maps show. */
+export function mapsShowing(project: RObject, sheet: string): string[] {
+  const maps = everyEntity(project).filter((e) => {
+    const map = e.components.Tilemap2D as TilemapJson | undefined;
+    return map?.atlas === sheet && (map.chunks?.length ?? 0) > 0;
+  });
+  return [...new Set(maps.map((e) => e.name))];
+}
+
 // -- a new map ------------------------------------------------------------------------------------------------------------------
 
 /**
@@ -313,9 +328,7 @@ export function solidSteps(id: string, sheet: Sheet, tiles: readonly number[], s
  * shows. Undefined when the project has nothing like that.
  */
 export function sheetForTiles(project: RObject): AssetView | undefined {
-  const scenes = (project.scenes ?? []) as unknown as readonly SceneView[];
-  const prefabs = (project.prefabs ?? []) as unknown as readonly EntityView[];
-  const all = [...scenes.flatMap((s) => s.entities), ...prefabs];
+  const all = everyEntity(project);
   const used = (component: string): Set<unknown> => new Set(all.map((e) => (e.components[component] as { atlas?: string } | undefined)?.atlas));
   const maps = used('Tilemap2D');
   const sprites = used('SpriteRenderer');

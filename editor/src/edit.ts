@@ -10,7 +10,7 @@ import { ASSET_ID, assetIdFor, assetUses, planNewEntity, planUseOn, whoUses } fr
 import { CallError, type EditorHost } from './host.ts';
 import type { CutChoice } from './picture-tools.ts';
 import { type AddPlan, type EntityPreset, type Problem, planAddComponent, type Step } from './presets.ts';
-import { assetsOf, entityOf, sceneOf, scenesOf } from './project-view.ts';
+import { assetsOf, entityOf, nameList, sceneOf, scenesOf } from './project-view.ts';
 import type { ScriptBuffer } from './script-buffer.ts';
 import { newScriptPlan, scriptEntries, scriptName, slugFor } from './script-model.ts';
 import { EVENT_NAME, freeClipName, type HandCut } from './sheet-model.ts';
@@ -292,8 +292,10 @@ export class Edits {
     const entry = scriptEntries(this.host.project, this.host.files).find((s) => s.path === path);
     if (!entry) return false;
     if (entry.users.length > 0) {
-      const names = entry.users.length > 3 ? `${entry.users.slice(0, 3).join(', ')} and ${entry.users.length - 3} more` : entry.users.join(', ');
-      toast('error', `${names} ${entry.users.length === 1 ? 'uses' : 'use'} ${entry.name}. Remove the Script component first, then delete the script.`);
+      toast(
+        'error',
+        `${nameList(entry.users)} ${entry.users.length === 1 ? 'uses' : 'use'} ${entry.name}. Remove the Script component first, then delete the script.`,
+      );
       return false;
     }
     if (this.scripts?.path === path && !(await this.closeScript())) return false;

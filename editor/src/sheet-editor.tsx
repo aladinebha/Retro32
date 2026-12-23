@@ -23,7 +23,7 @@ import type { Edits } from './edit.ts';
 import type { EditorHost } from './host.ts';
 import { IconBack, IconHand, IconPause, IconPlay, IconPlus, IconStep } from './icons.tsx';
 import { imageOfSource } from './pictures.ts';
-import { type AssetView, assetsOf, entityOf, sceneOf } from './project-view.ts';
+import { type AssetView, assetsOf, entityOf, nameList, sceneOf } from './project-view.ts';
 import { NumberInput } from './schema-form.tsx';
 import { SheetCanvas, type SheetTool } from './sheet-canvas.ts';
 import {
@@ -49,6 +49,7 @@ import {
   withFrameRect,
   withoutFrames,
 } from './sheet-model.ts';
+import { mapsShowing } from './tile-model.ts';
 import { toast } from './toasts.ts';
 import type { EditorUi } from './ui-state.ts';
 import { useStore } from './use-store.ts';
@@ -332,8 +333,14 @@ function FramesPanel(p: FramesProps) {
   const { asset, image, edits, picked } = p;
   const one = picked.size === 1 ? ([...picked][0] as number) : undefined;
   const count = frameCount(asset);
+  const maps = mapsShowing(p.host.project, asset.id);
   return (
     <>
+      {maps.length > 0 ? (
+        <p class="caution">
+          The level is painted with these frames by their number ({nameList(maps)}). A new cut or another order changes which picture its tiles show.
+        </p>
+      ) : null}
       <EqualFrames asset={asset} image={image} edits={edits} onProposal={p.onProposal} />
       <FoundFrames asset={asset} image={image} edits={edits} onProposal={p.onProposal} />
       <fieldset class="grid-fields">

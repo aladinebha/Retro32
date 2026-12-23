@@ -12,7 +12,7 @@ import { KIND_LABEL } from './format.ts';
 import type { EditorHost } from './host.ts';
 import { IconChevron, IconClose, IconDownload, IconPlus, IconTiles } from './icons.tsx';
 import { addableComponents, adjustPatch, COMPONENT_BLURB, COMPONENT_GROUP, type Kind } from './presets.ts';
-import { type EntityView, entityOf, type SceneView, sceneOf, scenesOf, sheetOf, subtreeIds } from './project-view.ts';
+import { type EntityView, entityOf, nameList, type SceneView, sceneOf, scenesOf, sheetOf, subtreeIds } from './project-view.ts';
 import { commitKeys, Fields, type FormContext, isObject, type JSchema, setText, Whole } from './schema-form.tsx';
 import type { SchemaSet } from './schemas.ts';
 import { mapFacts, touchableOn } from './tile-model.ts';
@@ -262,10 +262,9 @@ function TilemapFacts({ value, onPaint }: { value: unknown; onPaint(): void }) {
 /** Only the picture of such a layer moves with the camera, so what a player can touch does not belong on it. */
 function ParallaxNote({ names }: { names: readonly string[] }) {
   if (names.length === 0) return null;
-  const who = names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', ');
   return (
     <p class="caution">
-      Only the picture of this layer moves. What a player can touch stays where it is, so it will not match what is seen: {who}. Take{' '}
+      Only the picture of this layer moves. What a player can touch stays where it is, so it will not match what is seen: {nameList(names)}. Take{' '}
       {names.length === 1 ? 'it' : 'them'} off the layer, or make {names.length === 1 ? 'it' : 'them'} not solid.
     </p>
   );

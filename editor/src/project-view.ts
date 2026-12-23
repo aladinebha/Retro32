@@ -119,4 +119,8 @@ export function subtreeIds(scene: SceneView, id: number): number[] {
 }
 
 /** The first line of an error from the command layer, without its codes, for a toast. */
+/** Names for a sentence: at most three of them, and how many more there are. */
+export const nameList = (names: readonly string[]): string =>
+  names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', ');
+
 export const sentence = (text: string): string => (text ? text.charAt(0).toUpperCase() + text.slice(1) : text);

@@ -34,7 +34,8 @@ chunked storage, culling, collision data on tiles, several parallax layers and c
    is where it was put, so what the person sees in the editor is where things are. `repeat` draws copies, at most 64 on an axis.
 7. **Commands paint with text.** `tilemap.create`, `tilemap.setCells`, `tilemap.query` and `parallax.set`. A level can be written as lines of characters
    with a legend and is read back in the same form: a program that writes text can see the shape of what it writes. One call is one undo step and changes only
-   the chunks it touches. Saving over a map that lost most of its tiles asks a person first.
+   the chunks it touches. When a program emptied most of a map, saving that asks a person first (what the person erased in the editor does not,
+   [ADR 0025](0025-own-deletions-are-saved.md)).
 
 ## Consequences
 

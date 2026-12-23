@@ -319,6 +319,17 @@ async function walk(browser: Browser, base: string, viewport: typeof PHONE, labe
   await ed.page.click('.vp-zoom');
   await look('2D viewport, View menu');
   await ed.page.click('.vp-zoom');
+  await ed.page.click('.vp-bar button[aria-label^="Paint tiles"]');
+  await ed.page.waitForSelector('.tiles-canvas[data-drawn]', { timeout: 10_000 });
+  await ed.frames(3);
+  await look('painting tiles, the tools and the tiles');
+  await ed.page.click('.tiles button[aria-label="Layers"]');
+  await look('painting tiles, Layers menu');
+  await ed.page.click('.tiles button[aria-label="Layers"]');
+  await tap(ed, '.vp-bar button', 'Done');
+  await ed.until(() => document.querySelector('.tiles') === null, 5000, 'the tiles to close');
+  // The new, empty level goes again: the rest of the walk is about the game as it was.
+  await ed.page.click('button[aria-label^="Undo"]');
   await tap(ed, '.tabs button', 'Scene');
   await ed.wait('.sheet');
   await look('Scene sheet, tree');

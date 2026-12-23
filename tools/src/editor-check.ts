@@ -2820,16 +2820,10 @@ async function script(browser: Browser, base: string): Promise<void> {
   await ed.page.click('button[aria-label="Delete spinner"]');
   await ed.until(() => document.querySelectorAll('.script-list li').length === 0, 5000, 'the script to leave the list');
   const deletedToast = (await ed.page.$$eval('.toast', (l) => l.map((e) => e.textContent ?? ''))).at(-1) ?? '';
-  // Saving a deletion is a question to the person: it removes a file and an asset.
-  const ask = await waitFor(
-    () => ed.page.$$eval('.bar', (l) => l.map((x) => (x as HTMLElement).innerText).join(' ')),
-    (t) => /Save anyway/.test(t),
-    10_000,
-    'the question about saving the deletion',
-  );
-  await ed.press('.bar button', 'Save anyway');
+  // The person deleted it, so the save that takes the file out of the storage asks nothing more (ADR 0025).
   project = await ed.savedUntil((p) => !(p as unknown as { assets: { id: string }[] }).assets.some((a) => a.id === 'spinner-script'));
   const gone2 = await fileUntil('scripts/spinner.ts', (t) => t === '', 6000);
+  const question = await ed.find('.bar button', 'Save anyway');
   const undoLabel = await ed.page.$eval('.topbar button[aria-label^="Undo"]', (b) => b.getAttribute('aria-label'));
   await ed.page.click('.topbar button[aria-label^="Undo"]');
   await ed.wait('.script-list li');
@@ -2837,15 +2831,14 @@ async function script(browser: Browser, base: string): Promise<void> {
   project = await ed.savedUntil((p) => (p as unknown as { assets: { id: string }[] }).assets.some((a) => a.id === 'spinner-script'));
   report.check(
     A,
-    'a script that nothing uses is deleted at once (the message says so and offers Undo); saving the deletion asks the person first, because it removes a file and an asset, and after "Save anyway" both are gone from storage; the top bar\u2019s Undo brings back the file and the asset',
+    'a script that nothing uses is deleted at once (the message says so and offers Undo), and the file and the asset leave the storage with the next save, without another question; the top bar\u2019s Undo brings back both',
     /Deleted spinner/.test(deletedToast) &&
-      /delete 1 file/.test(ask) &&
-      /scripts\/spinner\.ts/.test(ask) &&
+      question === undefined &&
       gone2 === '' &&
       /^Undo delete script scripts\/spinner\.ts$/.test(undoLabel ?? '') &&
       restored.includes('class Spinner') &&
       (project as unknown as { assets: { id: string }[] }).assets.some((a) => a.id === 'spinner-script'),
-    `message: ${deletedToast.slice(0, 40)}; question: ${ask.replace(/\s+/g, ' ').slice(0, 130)}; after the answer the file was ${gone2 === '' ? 'gone' : 'still there'}; Undo button: "${undoLabel}"; after Undo the file is ${restored.includes('class Spinner') ? 'back' : 'missing'}`,
+    `message: ${deletedToast.slice(0, 40)}; ${question ? 'a question was asked' : 'no question'}; the stored file was ${gone2 === '' ? 'gone' : 'still there'}; Undo button: "${undoLabel}"; after Undo the file is ${restored.includes('class Spinner') ? 'back' : 'missing'}`,
   );
   const violations = await ed.violations();
   report.check(

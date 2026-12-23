@@ -158,8 +158,8 @@ Planned for Phase 5 and not built (the Phase 5 report, section 8, and STATUS, "N
 - The story tools of the roadmap (storyboard, chapters, dialogue and cutscene views).
 - Importing the person's own pictures, models and sounds (needs the asset pipeline, see the Command API section), and dragging an asset from the
   asset list into the viewport (an opened asset is put in the scene with **Add to scene** today).
-- A history-list panel (undo and redo work, the list of steps is not shown), hot reload of a changed script into a running game, tilemap
-  tools (they need the `TILEMAP_2D` renderer pass, Phase 6), and an AI connection panel (the editor has no relay connection).
+- A history-list panel (undo and redo work, the list of steps is not shown), hot reload of a changed script into a running game,
+  and an AI connection panel (the editor has no relay connection).
 - A lock between tabs (Web Locks) so that two tabs cannot work on one project at the same time; today the editor notices a change made in
   another tab and asks, and "Save anyway" can overwrite the other tab's work.
 

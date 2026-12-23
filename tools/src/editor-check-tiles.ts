@@ -318,7 +318,18 @@ export async function tiles(browser: Browser, base: string, report: Report, clea
     `was ${wasSolid}; ${JSON.stringify(solid?.assets?.[0]?.frameData)}`,
   );
   await ed.page.screenshot({ path: shotPath('tiles-desktop.png') });
-  await ed.press('.vp-bar button', 'Done');
+  await ed.page.click('button[aria-label="Edit the sheet"]');
+  await ed.wait('.sheet-side .caution');
+  const warned = await ed.page.$eval('.sheet-side .caution', (e) => e.textContent ?? '');
+  report.check(
+    A,
+    'the sprite editor says which maps show the sheet, before it is cut in another way',
+    warned.includes('Tile map') && warned.includes('Background'),
+    warned,
+  );
+  await ed.page.click('button[aria-label="Close the sprite sheet"]');
+  await ed.page.waitForFunction(() => !document.querySelector('.sheet-editor'));
+  if (await ed.page.$('.tiles')) await ed.press('.vp-bar button', 'Done');
   await ed.page.waitForFunction(() => !document.querySelector('.tiles'));
 
   // -- a map among the other things of the scene -----------------------------------------------------------------------

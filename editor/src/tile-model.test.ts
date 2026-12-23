@@ -12,6 +12,7 @@ import {
   type EditMap,
   ERASER,
   fillEdits,
+  fitting,
   footprint,
   isEraser,
   KEEP,
@@ -19,6 +20,8 @@ import {
   mapEntities,
   mapFacts,
   mapOf,
+  mapsShowing,
+  newBackgroundSteps,
   newMapSteps,
   oneTile,
   paletteOf,
@@ -239,4 +242,45 @@ test('the maps of a scene are listed from front to back, and one says what it ho
     [mapFacts([]), mapFacts(chunksOf(['1'])), mapFacts(chunksOf(['1.2', '...', '3']))],
     ['It has no tiles yet.', '1 tile, 1 × 1 cells.', '3 tiles, 3 × 3 cells.'],
   );
+});
+
+test('a layer that is far away is behind everything, stops nobody and follows the camera half as fast', () => {
+  const cave = { id: 'cave', kind: 'atlas', source: 'assets/cave.png', grid: { cell: [16, 16], columns: 8, frames: 40 } };
+  const p = project([cave], [{ id: 1, name: 'Background', components: {} }]);
+  assert.deepEqual(newBackgroundSteps(p, sceneIn(p)), [
+    {
+      method: 'entity.create',
+      params: {
+        scene: 'main',
+        name: 'Background 2',
+        components: {
+          Transform2D: { position: [0, 0] },
+          Tilemap2D: { atlas: 'cave', layer: -10, solid: false },
+          Parallax2D: { factor: [0.5, 0.5] },
+        },
+      },
+    },
+  ]);
+});
+
+test('a piece is changed to fit a sheet with fewer frames, and one of only empty cells stays the eraser', () => {
+  const four = { grid: { cell: [16, 16], columns: 4, frames: 4 } } as never;
+  const piece = stamp('02', '39');
+  const got = fitting(piece, four);
+  assert.ok(got.tiles.every((t) => t === KEEP || (t >= 0 && t < 4)));
+  assert.equal(fitting(stamp('02'), four).tiles.join(), '0,2');
+  assert.ok(isEraser(fitting(ERASER, four)));
+});
+
+test('the maps that show a sheet, in every scene and in the prefabs; an empty map does not count', () => {
+  const map = (name: string, atlas: string, rows: string[]) => ({ id: 1, name, components: { Transform2D: {}, Tilemap2D: { atlas, chunks: chunksOf(rows) } } });
+  const p = {
+    scenes: [
+      { id: 'a', name: 'A', entities: [map('Level', 'cave', ['1']), map('Sky', 'cave', []), map('Other', 'x', ['1'])] },
+      { id: 'b', name: 'B', entities: [map('Level', 'cave', ['2']), map('Cellar', 'cave', ['2'])] },
+    ],
+    prefabs: [map('Bridge', 'cave', ['11'])],
+  } as unknown as RObject;
+  assert.deepEqual(mapsShowing(p, 'cave'), ['Level', 'Cellar', 'Bridge']);
+  assert.deepEqual(mapsShowing({} as RObject, 'cave'), []);
 });

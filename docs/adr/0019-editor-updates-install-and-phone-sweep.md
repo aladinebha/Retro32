@@ -50,7 +50,8 @@ use) and the later slices checked their own screens at phone size. Three things 
 - **The sweep.** A new check group walks 23 screens at 390 by 844 and at 360 by 640 (library with and without projects, the New project
   dialog, the delete dialog, the 2D and the 3D editor, the View menu, the Scene sheet with its Add and Scene options menus, the Assets tab with an
   asset open and the Add asset dialog, the Scripts tab and the code editor with its extra keys, the Inspector with nothing selected, with the
-  player and with the add-component list, Play, the console sheet, a message with Undo, and the question before a save that loses content)
+  player and with the add-component list, Play, the console sheet, a message with Undo, and the question before a save that loses content;
+  since [ADR 0025](0025-own-deletions-are-saved.md) that is the question before a save over what another tab stored)
   and measures every control on each: at least 44 by 44 CSS pixels; inside the screen sideways once scrolled to (a strip that scrolls, like the
   code editor's extra keys, counts as reachable); reachable (scrolled into view, the point at its middle belongs to it and not to a box laid over
   it); and named (an accessible name a screen reader can say). A modal dialog is measured alone. The audit has a test of its own: planted on a
