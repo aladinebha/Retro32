@@ -1,0 +1,625 @@
+{
+  "schemaVersion": 1,
+  "engineVersion": "0.1.0",
+  "id": "two-endings",
+  "name": "Two endings",
+  "kind": "2d",
+  "settings": {
+    "simulation": {
+      "fixedStepHz": 60,
+      "seed": 1
+    },
+    "render2d": {
+      "virtualWidth": 320,
+      "virtualHeight": 224,
+      "displayAspect": [4, 3],
+      "pixelSnap": true,
+      "scaling": "integer"
+    },
+    "input": {
+      "actions": {
+        "move": {
+          "keys": ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"],
+          "gamepad": ["LeftStick", "DPad"]
+        },
+        "jump": {
+          "keys": ["Space"],
+          "gamepad": ["A"]
+        },
+        "attack": {
+          "keys": ["KeyX"],
+          "gamepad": ["X"]
+        },
+        "pause": {
+          "keys": ["Escape"],
+          "gamepad": ["Start"]
+        }
+      }
+    },
+    "assetDefaults": {
+      "textureFilter": "nearest",
+      "maxTextureSize": 1024,
+      "spritePivot": "bottom-center",
+      "spriteGridCell": [32, 32]
+    }
+  },
+  "assets": [
+    {
+      "id": "mia",
+      "kind": "atlas",
+      "source": "assets/mia.png",
+      "grid": {
+        "cell": [48, 64],
+        "columns": 6,
+        "frames": 6
+      },
+      "clips": {
+        "normal": {
+          "frames": [0],
+          "fps": 8
+        },
+        "normal-talk": {
+          "frames": [1, 0],
+          "fps": 8
+        },
+        "happy": {
+          "frames": [2],
+          "fps": 8
+        },
+        "happy-talk": {
+          "frames": [3, 2],
+          "fps": 8
+        },
+        "sad": {
+          "frames": [4],
+          "fps": 8
+        },
+        "sad-talk": {
+          "frames": [5, 4],
+          "fps": 8
+        }
+      }
+    },
+    {
+      "id": "house",
+      "kind": "atlas",
+      "source": "assets/house.png",
+      "grid": {
+        "cell": [80, 56],
+        "columns": 2,
+        "frames": 2
+      },
+      "clips": {
+        "day": {
+          "frames": [0],
+          "fps": 8
+        },
+        "night": {
+          "frames": [1],
+          "fps": 8
+        }
+      }
+    },
+    {
+      "id": "letters",
+      "kind": "atlas",
+      "source": "builtin:letters",
+      "grid": {
+        "cell": [7, 12],
+        "columns": 16,
+        "frames": 244
+      },
+      "font": {
+        "chars": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~¡£©ª«°·º»¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖ×ØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõö÷øùúûüýþÿĄąĆćČčĎďĐđĘęĚěĞğİıŁłŃńŇňŐőŒœŘřŚśŞşŠšŤťŮůŰűŹźŻżŽžȘșȚț–—‘’‚“”„•…€←↑→↓▲▶▼◀★♥♪✓",
+        "widths": [
+          3, 1, 3, 5, 5, 5, 5, 1, 2, 2, 5, 5, 2, 3, 1, 4,
+          5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 1, 2, 4, 4, 4, 5,
+          5, 5, 5, 5, 5, 5, 5, 5, 5, 3, 5, 5, 5, 5, 5, 5,
+          5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 2, 4, 2, 3, 4,
+          2, 4, 4, 4, 4, 4, 3, 4, 4, 1, 2, 4, 2, 5, 4, 4,
+          4, 4, 3, 4, 3, 4, 5, 5, 5, 4, 4, 3, 1, 3, 5, 1,
+          5, 7, 3, 5, 3, 1, 3, 5, 5, 5, 5, 5, 5, 5, 5, 7,
+          5, 5, 5, 5, 5, 3, 3, 3, 3, 5, 5, 5, 5, 5, 5, 5,
+          3, 5, 5, 5, 5, 5, 5, 5, 4, 4, 4, 4, 4, 4, 4, 7,
+          4, 4, 4, 4, 4, 2, 2, 3, 3, 4, 4, 4, 4, 4, 4, 4,
+          5, 5, 4, 4, 4, 4, 4, 4, 4, 5, 4, 5, 4, 5, 4, 5,
+          6, 5, 4, 5, 4, 5, 4, 5, 4, 3, 1, 5, 2, 5, 4, 5,
+          4, 5, 4, 7, 7, 5, 3, 5, 4, 5, 4, 5, 4, 5, 5, 5,
+          4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 3, 5, 7, 2,
+          2, 2, 5, 5, 5, 3, 5, 5, 6, 5, 6, 5, 7, 4, 7, 4,
+          7, 7, 5, 6
+        ],
+        "spacing": 1,
+        "lineHeight": 12
+      }
+    },
+    {
+      "id": "dialogue-look",
+      "kind": "atlas",
+      "source": "assets/dialogue-look.png",
+      "rects": [[0, 0, 304, 62], [0, 63, 240, 18], [241, 63, 9, 5]]
+    }
+  ],
+  "story": {
+    "characters": [
+      {
+        "id": "mia",
+        "name": "Mia",
+        "color": "#ffb3c7",
+        "atlas": "mia"
+      }
+    ],
+    "dialogues": [
+      {
+        "id": "visit",
+        "passages": [
+          {
+            "id": "start",
+            "steps": [
+              {
+                "type": "note",
+                "text": "The first passage. Everything is said by one character, so that the story stays short."
+              },
+              {
+                "type": "background",
+                "atlas": "house",
+                "clip": "day"
+              },
+              {
+                "type": "set",
+                "var": "visits",
+                "value": 0
+              },
+              {
+                "type": "wait",
+                "seconds": 0.3
+              },
+              {
+                "type": "show",
+                "who": "mia",
+                "at": "middle"
+              },
+              {
+                "type": "say",
+                "who": "mia",
+                "face": "happy",
+                "text": "Oh, hello! You found the little house. It is not on any map, so I hardly ever have guests, and the kettle is always too large for one."
+              },
+              {
+                "type": "say",
+                "text": "The door stands open, and it smells of bread."
+              },
+              {
+                "type": "go",
+                "to": "ask"
+              }
+            ]
+          },
+          {
+            "id": "ask",
+            "steps": [
+              {
+                "type": "add",
+                "var": "visits",
+                "value": 1
+              },
+              {
+                "type": "say",
+                "who": "mia",
+                "text": "What will you do?"
+              },
+              {
+                "type": "choose",
+                "choices": [
+                  {
+                    "text": "Come in for a cup of tea",
+                    "go": "tea"
+                  },
+                  {
+                    "text": "Ask about the map",
+                    "when": {
+                      "var": "visits",
+                      "lt": 2
+                    },
+                    "steps": [
+                      {
+                        "type": "say",
+                        "who": "mia",
+                        "face": "sad",
+                        "text": "I had one, once. The wind took it."
+                      },
+                      {
+                        "type": "go",
+                        "to": "ask"
+                      }
+                    ]
+                  },
+                  {
+                    "text": "Go home before it gets dark",
+                    "go": "home"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "tea",
+            "steps": [
+              {
+                "type": "background",
+                "atlas": "house",
+                "clip": "night"
+              },
+              {
+                "type": "set",
+                "var": "ending",
+                "value": "tea"
+              },
+              {
+                "type": "event",
+                "name": "tea-is-ready"
+              },
+              {
+                "type": "say",
+                "who": "mia",
+                "face": "happy",
+                "text": "Stay as long as you like, {ending} is ready!"
+              },
+              {
+                "type": "end"
+              }
+            ]
+          },
+          {
+            "id": "home",
+            "steps": [
+              {
+                "type": "hide",
+                "who": "mia"
+              },
+              {
+                "type": "set",
+                "var": "ending",
+                "value": "home"
+              },
+              {
+                "type": "say",
+                "text": "You walk home. Behind you, a light goes out."
+              },
+              {
+                "type": "if",
+                "when": {
+                  "var": "visits",
+                  "gt": 1
+                },
+                "then": [
+                  {
+                    "type": "say",
+                    "text": "You still think of the map."
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "scenes": [
+    {
+      "id": "main",
+      "name": "Main",
+      "entities": [
+        {
+          "id": 1,
+          "name": "Camera",
+          "components": {
+            "Transform2D": {
+              "position": [160, 112]
+            },
+            "Camera2D": {},
+            "Tags": ["camera"]
+          }
+        },
+        {
+          "id": 2,
+          "name": "Dialogue",
+          "components": {
+            "Transform2D": {},
+            "DialoguePlayer": {
+              "dialogue": "visit"
+            }
+          }
+        },
+        {
+          "id": 3,
+          "name": "Background",
+          "parent": 2,
+          "components": {
+            "Transform2D": {
+              "position": [160, 112]
+            },
+            "SpriteRenderer": {
+              "atlas": "house",
+              "space": "screen",
+              "layer": 90
+            }
+          }
+        },
+        {
+          "id": 4,
+          "name": "Left",
+          "parent": 2,
+          "components": {
+            "Transform2D": {
+              "position": [70, 155],
+              "scale": [2, 2]
+            },
+            "SpriteRenderer": {
+              "atlas": "mia",
+              "space": "screen",
+              "layer": 91
+            }
+          }
+        },
+        {
+          "id": 5,
+          "name": "Middle",
+          "parent": 2,
+          "components": {
+            "Transform2D": {
+              "position": [160, 155],
+              "scale": [2, 2]
+            },
+            "SpriteRenderer": {
+              "atlas": "mia",
+              "space": "screen",
+              "layer": 91
+            }
+          }
+        },
+        {
+          "id": 6,
+          "name": "Right",
+          "parent": 2,
+          "components": {
+            "Transform2D": {
+              "position": [250, 155],
+              "scale": [2, 2]
+            },
+            "SpriteRenderer": {
+              "atlas": "mia",
+              "space": "screen",
+              "layer": 91
+            }
+          }
+        },
+        {
+          "id": 7,
+          "name": "Box",
+          "parent": 2,
+          "components": {
+            "Transform2D": {
+              "position": [8, 154]
+            },
+            "SpriteRenderer": {
+              "atlas": "dialogue-look",
+              "frame": 0,
+              "space": "screen",
+              "layer": 92,
+              "pivot": [0, 0]
+            }
+          }
+        },
+        {
+          "id": 8,
+          "name": "Name",
+          "parent": 2,
+          "components": {
+            "Transform2D": {
+              "position": [16, 160]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "space": "screen",
+              "layer": 93,
+              "shadow": "#000000a0"
+            }
+          }
+        },
+        {
+          "id": 9,
+          "name": "Line",
+          "parent": 2,
+          "components": {
+            "Transform2D": {
+              "position": [16, 174]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "width": 288,
+              "space": "screen",
+              "layer": 93,
+              "shadow": "#000000a0",
+              "speed": 40
+            }
+          }
+        },
+        {
+          "id": 10,
+          "name": "Next",
+          "parent": 2,
+          "components": {
+            "Transform2D": {
+              "position": [297, 207]
+            },
+            "SpriteRenderer": {
+              "atlas": "dialogue-look",
+              "frame": 2,
+              "space": "screen",
+              "layer": 93,
+              "pivot": [0, 0]
+            }
+          }
+        },
+        {
+          "id": 11,
+          "name": "Choice 1",
+          "parent": 2,
+          "components": {
+            "Transform2D": {
+              "position": [160, 22]
+            },
+            "SpriteRenderer": {
+              "atlas": "dialogue-look",
+              "frame": 1,
+              "space": "screen",
+              "layer": 94,
+              "pivot": [120, 9]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "width": 228,
+              "align": "center",
+              "valign": "middle",
+              "space": "screen",
+              "layer": 94,
+              "shadow": "#000000a0"
+            }
+          }
+        },
+        {
+          "id": 12,
+          "name": "Choice 2",
+          "parent": 2,
+          "components": {
+            "Transform2D": {
+              "position": [160, 44]
+            },
+            "SpriteRenderer": {
+              "atlas": "dialogue-look",
+              "frame": 1,
+              "space": "screen",
+              "layer": 94,
+              "pivot": [120, 9]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "width": 228,
+              "align": "center",
+              "valign": "middle",
+              "space": "screen",
+              "layer": 94,
+              "shadow": "#000000a0"
+            }
+          }
+        },
+        {
+          "id": 13,
+          "name": "Choice 3",
+          "parent": 2,
+          "components": {
+            "Transform2D": {
+              "position": [160, 66]
+            },
+            "SpriteRenderer": {
+              "atlas": "dialogue-look",
+              "frame": 1,
+              "space": "screen",
+              "layer": 94,
+              "pivot": [120, 9]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "width": 228,
+              "align": "center",
+              "valign": "middle",
+              "space": "screen",
+              "layer": 94,
+              "shadow": "#000000a0"
+            }
+          }
+        },
+        {
+          "id": 14,
+          "name": "Choice 4",
+          "parent": 2,
+          "components": {
+            "Transform2D": {
+              "position": [160, 88]
+            },
+            "SpriteRenderer": {
+              "atlas": "dialogue-look",
+              "frame": 1,
+              "space": "screen",
+              "layer": 94,
+              "pivot": [120, 9]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "width": 228,
+              "align": "center",
+              "valign": "middle",
+              "space": "screen",
+              "layer": 94,
+              "shadow": "#000000a0"
+            }
+          }
+        },
+        {
+          "id": 15,
+          "name": "Choice 5",
+          "parent": 2,
+          "components": {
+            "Transform2D": {
+              "position": [160, 110]
+            },
+            "SpriteRenderer": {
+              "atlas": "dialogue-look",
+              "frame": 1,
+              "space": "screen",
+              "layer": 94,
+              "pivot": [120, 9]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "width": 228,
+              "align": "center",
+              "valign": "middle",
+              "space": "screen",
+              "layer": 94,
+              "shadow": "#000000a0"
+            }
+          }
+        },
+        {
+          "id": 16,
+          "name": "Choice 6",
+          "parent": 2,
+          "components": {
+            "Transform2D": {
+              "position": [160, 132]
+            },
+            "SpriteRenderer": {
+              "atlas": "dialogue-look",
+              "frame": 1,
+              "space": "screen",
+              "layer": 94,
+              "pivot": [120, 9]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "width": 228,
+              "align": "center",
+              "valign": "middle",
+              "space": "screen",
+              "layer": 94,
+              "shadow": "#000000a0"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "entryScene": "main"
+}

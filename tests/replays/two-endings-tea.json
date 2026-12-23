@@ -1,0 +1,60 @@
+{
+  "description": "A story that is read by tapping: the first tap shows the whole line, the next one goes on, and choices are tapped. The map is asked about, which can be done once, and then there is tea. No scripts.",
+  "project": "tests/games/two-endings/project.json",
+  "simulation": { "fixedStepHz": 60, "seed": 1 },
+  "inputs": [
+    { "steps": 60 },
+    { "steps": 4, "press": [120, 190] },
+    { "steps": 200 },
+    { "steps": 4, "press": [120, 190] },
+    { "steps": 100 },
+    { "steps": 4, "press": [120, 190] },
+    { "steps": 70 },
+    { "steps": 4, "press": [160, 66] },
+    { "steps": 60 },
+    { "steps": 4, "press": [120, 190] },
+    { "steps": 76 },
+    { "steps": 4, "press": [120, 190] },
+    { "steps": 30 },
+    { "steps": 10, "pointer": [160, 66] },
+    { "steps": 4, "press": [160, 66] },
+    { "steps": 140 },
+    { "steps": 4, "press": [120, 190] },
+    { "steps": 40 }
+  ],
+  "checks": [{ "step": 600, "status": { "visits": 2 } }, { "step": 818, "status": { "ending": "tea", "visits": 2, "tick": 818 } }],
+  "hashes": [
+    { "step": 60, "hash": "d0a1e37d5d69cbff" },
+    { "step": 120, "hash": "8e00dfa381f2288f" },
+    { "step": 180, "hash": "b49cbc475b382a07" },
+    { "step": 240, "hash": "feca0947acca3b5f" },
+    { "step": 300, "hash": "bc38b70ae3167da8" },
+    { "step": 360, "hash": "b3f2d08de986d6ad" },
+    { "step": 420, "hash": "afafbb54fe9e10fd" },
+    { "step": 480, "hash": "95885b5aa7d1f6ba" },
+    { "step": 540, "hash": "3ef89b6bab773c1d" },
+    { "step": 600, "hash": "56d06ec0be2b9651" },
+    { "step": 660, "hash": "fd0bb836b78ee7f5" },
+    { "step": 720, "hash": "765aef42b53a7928" },
+    { "step": 780, "hash": "c8e0ce482171d714" },
+    { "step": 818, "hash": "3b0b3e1db7533838" }
+  ],
+  "scripted": {
+    "hashes": [
+      { "step": 60, "hash": "d0a1e37d5d69cbff" },
+      { "step": 120, "hash": "8e00dfa381f2288f" },
+      { "step": 180, "hash": "b49cbc475b382a07" },
+      { "step": 240, "hash": "feca0947acca3b5f" },
+      { "step": 300, "hash": "bc38b70ae3167da8" },
+      { "step": 360, "hash": "b3f2d08de986d6ad" },
+      { "step": 420, "hash": "afafbb54fe9e10fd" },
+      { "step": 480, "hash": "95885b5aa7d1f6ba" },
+      { "step": 540, "hash": "3ef89b6bab773c1d" },
+      { "step": 600, "hash": "56d06ec0be2b9651" },
+      { "step": 660, "hash": "fd0bb836b78ee7f5" },
+      { "step": 720, "hash": "765aef42b53a7928" },
+      { "step": 780, "hash": "c8e0ce482171d714" },
+      { "step": 818, "hash": "3b0b3e1db7533838" }
+    ]
+  }
+}

@@ -63,6 +63,12 @@ export const GAME_CASES = [
   // Texts: half written while the hero jumps because the picture was tapped, and complete.
   { name: 'game-tap-and-read-s40', replay: 'tap-and-read', step: 40 },
   { name: 'game-tap-and-read-s240', replay: 'tap-and-read', step: 240 },
+  // A dialogue: in the middle of a line, with choices, at night behind a finished line, with another face, and told by nobody.
+  { name: 'game-two-endings-s50', replay: 'two-endings-tea', step: 50 },
+  { name: 'game-two-endings-s415', replay: 'two-endings-tea', step: 415 },
+  { name: 'game-two-endings-s740', replay: 'two-endings-tea', step: 740 },
+  { name: 'game-two-endings-s320', replay: 'two-endings-home', step: 320 },
+  { name: 'game-two-endings-s500', replay: 'two-endings-home', step: 500 },
 ] as const;
 
 const BACKENDS = ['webgl2', 'webgpu'] as const;

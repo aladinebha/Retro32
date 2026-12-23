@@ -1,0 +1,61 @@
+{
+  "description": "The same story with a button and the stick, to its other ending. No scripts.",
+  "project": "tests/games/two-endings/project.json",
+  "simulation": { "fixedStepHz": 60, "seed": 1 },
+  "inputs": [
+    { "steps": 120 },
+    { "steps": 3, "buttons": ["jump"] },
+    { "steps": 20 },
+    { "steps": 3, "buttons": ["jump"] },
+    { "steps": 90 },
+    { "steps": 3, "buttons": ["jump"] },
+    { "steps": 50 },
+    { "steps": 6, "move": [0, -127] },
+    { "steps": 10 },
+    { "steps": 3, "buttons": ["jump"] },
+    { "steps": 30 },
+    { "steps": 3, "buttons": ["jump"] },
+    { "steps": 20 },
+    { "steps": 3, "buttons": ["jump"] },
+    { "steps": 60 },
+    { "steps": 6, "move": [0, -127] },
+    { "steps": 10 },
+    { "steps": 3, "buttons": ["jump"] },
+    { "steps": 40 },
+    { "steps": 3, "buttons": ["jump"] },
+    { "steps": 20 },
+    { "steps": 3, "buttons": ["jump"] },
+    { "steps": 20 },
+    { "steps": 3, "buttons": ["jump"] },
+    { "steps": 20 },
+    { "steps": 3, "buttons": ["jump"] },
+    { "steps": 30 }
+  ],
+  "checks": [{ "step": 400, "status": { "visits": 2 } }, { "step": 585, "status": { "ending": "home", "visits": 2, "tick": 585 } }],
+  "hashes": [
+    { "step": 60, "hash": "d0a1e37d5d69cbff" },
+    { "step": 120, "hash": "61740f720eda2de3" },
+    { "step": 180, "hash": "d92512087b2a67b3" },
+    { "step": 240, "hash": "56c31c69d450ead7" },
+    { "step": 300, "hash": "8300c2d42a5a0ccc" },
+    { "step": 360, "hash": "5fc0ca44f44424a9" },
+    { "step": 420, "hash": "e8b05c60b1ab3c9a" },
+    { "step": 480, "hash": "a679e95a50e1388e" },
+    { "step": 540, "hash": "c1dc89061c6f243c" },
+    { "step": 585, "hash": "8183475a526b4f95" }
+  ],
+  "scripted": {
+    "hashes": [
+      { "step": 60, "hash": "d0a1e37d5d69cbff" },
+      { "step": 120, "hash": "61740f720eda2de3" },
+      { "step": 180, "hash": "d92512087b2a67b3" },
+      { "step": 240, "hash": "56c31c69d450ead7" },
+      { "step": 300, "hash": "8300c2d42a5a0ccc" },
+      { "step": 360, "hash": "5fc0ca44f44424a9" },
+      { "step": 420, "hash": "e8b05c60b1ab3c9a" },
+      { "step": 480, "hash": "a679e95a50e1388e" },
+      { "step": 540, "hash": "c1dc89061c6f243c" },
+      { "step": 585, "hash": "8183475a526b4f95" }
+    ]
+  }
+}
