@@ -238,6 +238,7 @@ const mutations: Mutation[] = [
   ['draw_count mismatch', (v) => void v.setUint32(H.scene + 184, 2, true), /draw_count 2/],
   ['mesh id 0', (v) => void v.setUint32(H.scene + 192, 0, true), /mesh id 0/],
   ['NaN model matrix', (v) => void v.setFloat32(H.scene + 192 + 8 + 20, Number.NaN, true), /model matrix/],
+  ['unknown draw flags, bit 7', (v) => void v.setUint32(H.scene + 192 + 76, 1 << 7, true), /draw 0 unknown flags/],
   ['unknown draw flags', (v) => void v.setUint32(H.scene + 192 + 76, 4, true), /draw 0 unknown flags/],
 ];
 

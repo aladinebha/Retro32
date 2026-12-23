@@ -15,7 +15,7 @@ struct Draw {
   model: mat4x4f,
   normalMat: mat4x4f,
   tint: vec4f,
-  flags: vec4f, // unlit
+  flags: vec4f, // unlit, repeats of the texture in a metre
 };
 @group(0) @binding(0) var<uniform> frame: Frame;
 @group(1) @binding(0) var<uniform> draw: Draw;
@@ -29,6 +29,19 @@ struct VsOut {
   @location(2) color: vec4f,
   @location(3) fog: f32,
 };
+
+// The place on a side of a thing in metres, seen from where the side looks.
+fn metres(position: vec3f, normal: vec3f) -> vec2f {
+  let p = position * vec3f(length(draw.model[0].xyz), length(draw.model[1].xyz), length(draw.model[2].xyz));
+  let n = abs(normal);
+  if (n.y >= n.x && n.y >= n.z) {
+    return vec2f(p.x, select(p.z, -p.z, normal.y < 0.0));
+  }
+  if (n.x > n.z) {
+    return vec2f(select(-p.z, p.z, normal.x < 0.0), -p.y);
+  }
+  return vec2f(select(p.x, -p.x, normal.z < 0.0), -p.y);
+}
 
 @vertex
 fn vs(@location(0) position: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f, @location(3) vcolor: vec4f) -> VsOut {
@@ -47,12 +60,16 @@ fn vs(@location(0) position: vec3f, @location(1) normal: vec3f, @location(2) uv:
     let n = normalize((draw.normalMat * vec4f(normal, 0.0)).xyz);
     light = frame.ambient.rgb + frame.lightColor.rgb * max(dot(n, frame.lightDir.xyz), 0.0);
   }
+  var laid = uv;
+  if (draw.flags.y > 0.0) {
+    laid = metres(position, normal) * draw.flags.y;
+  }
   var o: VsOut;
   o.pos = clip;
-  o.uvp = uv;
-  o.uvw = vec3f(uv * clip.w, clip.w);
+  o.uvp = laid;
+  o.uvw = vec3f(laid * clip.w, clip.w);
   o.color = vec4f(vcolor.rgb * draw.tint.rgb * light, vcolor.a * draw.tint.a);
-  o.fog = select(0.0, clamp((-viewPos.z - frame.fogParams.x) / (frame.fogParams.y - frame.fogParams.x), 0.0, 1.0), frame.fogColor.w > 0.5);
+  o.fog = select(0.0, (-viewPos.z - frame.fogParams.x) / (frame.fogParams.y - frame.fogParams.x), frame.fogColor.w > 0.5);
   return o;
 }
 
@@ -70,7 +87,7 @@ fn fs(i: VsOut) -> @location(0) vec4f {
   if (a < 0.5) {
     discard;
   }
-  var c = mix(t.rgb * i.color.rgb, frame.fogColor.rgb, i.fog);
+  var c = mix(t.rgb * i.color.rgb, frame.fogColor.rgb, clamp(i.fog, 0.0, 1.0));
   let bits = frame.style.z;
   if (bits > 0.5) {
     let levels = exp2(bits) - 1.0;

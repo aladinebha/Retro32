@@ -152,6 +152,7 @@ const DEFAULTS: Record<string, unknown> = {
   'CharacterController3D.maxFallSpeed': 20,
   'CharacterController3D.turnSpeed': 10,
   'CharacterController3D.coyoteTime': 0.1,
+  'CharacterController3D.stepHeight': 0,
   'SpriteAnimator.playing': true,
   'AnimationPlayer.playing': true,
   'AnimationPlayer.speed': 1,

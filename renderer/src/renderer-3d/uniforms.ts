@@ -2,7 +2,7 @@
  * Uniform packing shared by both 3D backends. The layouts match the WGSL
  * structs and the std140 GLSL uniform blocks (all members are vec4/mat4).
  */
-import { type Draw3D, Draw3DFlags, Scene3DFlags, type Scene3DHeader, unpackRgba } from '@retro32/protocol';
+import { type Draw3D, Draw3DFlags, drawRepeat, Scene3DFlags, type Scene3DHeader, unpackRgba } from '@retro32/protocol';
 import { normalMatrix } from '../shared/math.ts';
 
 /** Bytes per frame uniform block (padded to 256 for WebGPU offsets). */
@@ -45,12 +45,12 @@ export function packFrameUniforms(h: Scene3DHeader, out: Float32Array): void {
  * Draw block:
  *   mat4 model; mat4 normalMatrix;
  *   vec4 tint;
- *   vec4 flags (unlit, 0, 0, 0)
+ *   vec4 flags (unlit, repeats of the texture in a metre, 0, 0)
  */
 export function packDrawUniforms(d: Draw3D, out: Float32Array, offsetFloats = 0): void {
   out.set(d.model, offsetFloats);
   normalMatrix(d.model, out, offsetFloats + 16);
   const t = unpackRgba(d.tint);
   out.set(t, offsetFloats + 32);
-  out.set([d.flags & Draw3DFlags.Unlit ? 1 : 0, 0, 0, 0], offsetFloats + 36);
+  out.set([d.flags & Draw3DFlags.Unlit ? 1 : 0, drawRepeat(d.flags), 0, 0], offsetFloats + 36);
 }

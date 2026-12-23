@@ -356,6 +356,39 @@ fn touches_tiles(shape: &Shape2, m: &PlacedMap) -> bool {
     hit
 }
 
+/// How far a character at `middle` has to be lifted to stand on what is in its
+/// way: 0 when nothing is, or when that is higher than `step` or leaves no room
+/// above it.
+fn climb<'a, I: Iterator<Item = &'a Box3>>(
+    middle: Vec3,
+    half: Vec3,
+    step: f32,
+    solids: impl Fn() -> I,
+) -> f32 {
+    let mut up = 0.0;
+    if step <= 0.0 {
+        return up;
+    }
+    let feet = middle.y - half.y;
+    // Each round ends higher than the one before. A character that is in
+    // several edges at once is on top of them after a few.
+    for _ in 0..4 {
+        let me = Box3::around(middle + Vec3::new(0.0, up, 0.0), half);
+        let top = solids()
+            .filter(|s| me.overlaps(s, EPS_3D))
+            .map(|s| s.max.y)
+            .fold(feet + up, math::max);
+        if top <= feet + up {
+            return up;
+        }
+        up = top - feet;
+        if up > step + EPS_3D {
+            break;
+        }
+    }
+    0.0
+}
+
 impl World {
     fn placed2(&self) -> Vec<Placed<Shape2>> {
         self.collider2d
@@ -615,8 +648,13 @@ impl World {
             }
             let blocks =
                 |s: &Placed<Box3>| s.e != e && interacts(col.layer, col.mask, s.layer, s.mask);
+            // Whoever stands walks up and down edges that are not too high.
+            let step = if c.grounded { c.step_height } else { 0.0 };
 
             pos.x += c.velocity.x * dt;
+            pos.y += climb(pos + col.offset, half, step, || {
+                solids.iter().filter(|s| blocks(s)).map(|s| &s.shape)
+            });
             for s in solids.iter().filter(|s| blocks(s)) {
                 let me = Box3::around(pos + col.offset, half);
                 if me.overlaps(&s.shape, EPS_3D) {
@@ -629,6 +667,9 @@ impl World {
                 }
             }
             pos.z += c.velocity.z * dt;
+            pos.y += climb(pos + col.offset, half, step, || {
+                solids.iter().filter(|s| blocks(s)).map(|s| &s.shape)
+            });
             for s in solids.iter().filter(|s| blocks(s)) {
                 let me = Box3::around(pos + col.offset, half);
                 if me.overlaps(&s.shape, EPS_3D) {
@@ -652,6 +693,22 @@ impl World {
                         pos.y = s.shape.min.y - half.y - col.offset.y;
                     }
                     c.velocity.y = 0.0;
+                }
+            }
+            if step > 0.0 && !grounded && c.velocity.y <= 0.0 {
+                // Over an edge: the next ground is not far below.
+                let feet = pos.y + col.offset.y - half.y;
+                let mut below = Box3::around(pos + col.offset, half);
+                (below.min.y, below.max.y) = (feet - step, feet);
+                let ground = solids
+                    .iter()
+                    .filter(|s| blocks(s) && below.overlaps(&s.shape, EPS_3D))
+                    .map(|s| s.shape.max.y)
+                    .fold(feet - step, math::max);
+                if ground > feet - step && ground <= feet + EPS_3D {
+                    pos.y = ground + half.y - col.offset.y;
+                    c.velocity.y = 0.0;
+                    grounded = true;
                 }
             }
             c.grounded = grounded;

@@ -225,6 +225,9 @@ pub struct MeshRenderer {
     pub unlit: bool,
     pub double_sided: bool,
     pub visible: bool,
+    /// Metres that the texture covers, on every side of the thing and however
+    /// it is scaled. 0: the mesh says how it is laid on.
+    pub texture_scale: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -272,6 +275,8 @@ pub struct CharacterController3D {
     pub max_fall_speed: f32,
     pub turn_speed: f32,
     pub coyote_time: f32,
+    /// The highest edge, in metres, that is walked up and down without a jump.
+    pub step_height: f32,
     /// Runtime state.
     pub enabled: bool,
     pub velocity: Vec3,

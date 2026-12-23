@@ -72,7 +72,17 @@ pub mod scene3d_flags {
 pub mod draw3d_flags {
     pub const UNLIT: u32 = 1 << 0;
     pub const DOUBLE_SIDED: u32 = 1 << 1;
-    pub const KNOWN: u32 = UNLIT | DOUBLE_SIDED;
+    /// Bits 8 to 31: how many times the texture is repeated in a metre, a
+    /// fixed-point number with 16 binary places. 0 leaves the texture
+    /// coordinates to the mesh.
+    pub const REPEAT_SHIFT: u32 = 8;
+    pub const KNOWN: u32 = UNLIT | DOUBLE_SIDED | (u32::MAX << REPEAT_SHIFT);
+
+    /// The bits for a texture that covers `metres`.
+    pub fn repeat(metres: f32) -> u32 {
+        let most = u32::MAX >> REPEAT_SHIFT;
+        ((65536.0 / metres + 0.5) as u32).clamp(1, most) << REPEAT_SHIFT
+    }
 }
 
 /// Packs an RGBA colour so that bytes in memory are `r, g, b, a`.

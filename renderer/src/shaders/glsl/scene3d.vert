@@ -26,6 +26,14 @@ out vec2 vUvp;
 out vec3 vUvw;
 out vec4 vColor;
 out float vFog;
+// The place on a side of a thing in metres, seen from where the side looks.
+vec2 metres() {
+  vec3 p = aPos * vec3(length(model[0].xyz), length(model[1].xyz), length(model[2].xyz));
+  vec3 n = abs(aNormal);
+  if (n.y >= n.x && n.y >= n.z) return vec2(p.x, aNormal.y < 0.0 ? -p.z : p.z);
+  if (n.x > n.z) return vec2(aNormal.x < 0.0 ? p.z : -p.z, -p.y);
+  return vec2(aNormal.z < 0.0 ? -p.x : p.x, -p.y);
+}
 void main() {
   vec4 world = model * vec4(aPos, 1.0);
   vec4 viewPos = view * world;
@@ -42,10 +50,11 @@ void main() {
     vec3 n = normalize((normalMat * vec4(aNormal, 0.0)).xyz);
     light = ambient.rgb + lightColor.rgb * max(dot(n, lightDir.xyz), 0.0);
   }
-  vUvp = aUv;
-  vUvw = vec3(aUv * clip.w, clip.w);
+  vec2 uv = drawFlags.y > 0.0 ? metres() * drawFlags.y : aUv;
+  vUvp = uv;
+  vUvw = vec3(uv * clip.w, clip.w);
   vColor = vec4(aColor.rgb * tint.rgb * light, aColor.a * tint.a);
-  vFog = fogColor.w > 0.5 ? clamp((-viewPos.z - fogParams.x) / (fogParams.y - fogParams.x), 0.0, 1.0) : 0.0;
+  vFog = fogColor.w > 0.5 ? (-viewPos.z - fogParams.x) / (fogParams.y - fogParams.x) : 0.0;
   // The core emits WebGPU clip space (z in [0, w]); GL expects [-w, w].
   clip.z = clip.z * 2.0 - clip.w;
   gl_Position = clip;

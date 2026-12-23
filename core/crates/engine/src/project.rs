@@ -2148,7 +2148,15 @@ fn load_components(
     }
     if let Some(v) = o.get("MeshRenderer") {
         let s = Obj::new(v, &o.at("MeshRenderer"))?;
-        s.allow(&["mesh", "texture", "tint", "unlit", "doubleSided", "visible"])?;
+        s.allow(&[
+            "mesh",
+            "texture",
+            "textureScale",
+            "tint",
+            "unlit",
+            "doubleSided",
+            "visible",
+        ])?;
         c.mesh = Some(MeshRenderer {
             mesh: asset_ref(p, &s, "mesh", AssetKind::Mesh)?,
             texture: if s.get("texture").is_some() {
@@ -2160,6 +2168,10 @@ fn load_components(
             unlit: opt_bool(&s, "unlit", false)?,
             double_sided: opt_bool(&s, "doubleSided", false)?,
             visible: opt_bool(&s, "visible", true)?,
+            texture_scale: match s.get("textureScale") {
+                Some(v) => float(v, &s.at("textureScale"), 0.01, 1.0e3)?,
+                None => 0.0,
+            },
         });
     }
     if let Some(v) = o.get("Camera3D") {
@@ -2251,6 +2263,7 @@ fn load_components(
             "maxFallSpeed",
             "turnSpeed",
             "coyoteTime",
+            "stepHeight",
         ])?;
         c.controller3d = Some(CharacterController3D {
             speed: opt_float(&s, "speed", 4.0, 0.0, 1.0e3)?,
@@ -2260,6 +2273,7 @@ fn load_components(
             max_fall_speed: opt_float(&s, "maxFallSpeed", 20.0, 0.0, 1.0e3)?,
             turn_speed: opt_float(&s, "turnSpeed", 10.0, 0.0, 1.0e3)?,
             coyote_time: opt_float(&s, "coyoteTime", 0.1, 0.0, 1.0)?,
+            step_height: opt_float(&s, "stepHeight", 0.0, 0.0, 100.0)?,
             enabled: true,
             velocity: Vec3::ZERO,
             grounded: false,

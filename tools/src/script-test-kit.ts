@@ -24,6 +24,8 @@ export interface MiniOptions {
   input?: Record<string, unknown>;
   /** The characters and dialogues. */
   story?: Record<string, unknown>;
+  /** A 3D game, with this sky and fog in its only scene. */
+  in3d?: Record<string, unknown>;
 }
 
 const INPUT = {
@@ -35,7 +37,7 @@ const INPUT = {
   },
 };
 
-/** A valid 2D project with no art: entities, optional prefabs and scenes, and script assets. */
+/** A valid project (2D, if it does not say otherwise) with no art: entities, optional prefabs and scenes, and script assets. */
 export function miniProject(o: MiniOptions = {}): string {
   const scenes = o.scenes ?? [
     { id: 'main', name: 'Main', entities: o.entities ?? [{ id: 1, name: 'Camera', components: { Transform2D: {}, Tags: ['camera'] } }] },
@@ -45,16 +47,16 @@ export function miniProject(o: MiniOptions = {}): string {
     engineVersion: '0.1.0',
     id: 'mini',
     name: 'Mini',
-    kind: '2d',
+    kind: o.in3d ? '3d' : '2d',
     settings: {
       simulation: { fixedStepHz: 60, seed: o.seed ?? 7 },
-      render2d: { virtualWidth: 320, virtualHeight: 224, displayAspect: [4, 3] },
+      ...(o.in3d ? { render3d: 'authentic-3d-retro' } : { render2d: { virtualWidth: 320, virtualHeight: 224, displayAspect: [4, 3] } }),
       input: o.input ?? INPUT,
     },
     assets: [...(o.assets ?? []), ...(o.scripts ?? []).map((id) => ({ id, kind: 'script', source: `scripts/${id}.ts` }))],
     prefabs: o.prefabs,
     story: o.story,
-    scenes,
+    scenes: o.in3d ? scenes.map((scene) => ({ ...scene, environment: o.in3d })) : scenes,
     entryScene: scenes[0]?.id ?? 'main',
   });
 }

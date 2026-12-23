@@ -581,6 +581,9 @@ impl PacketBuilder {
             if m.double_sided {
                 flags |= draw3d_flags::DOUBLE_SIDED;
             }
+            if m.texture_scale > 0.0 {
+                flags |= draw3d_flags::repeat(m.texture_scale);
+            }
             self.draws.push(Draw3D {
                 mesh_id: m.mesh,
                 texture_id: m.texture,
@@ -753,7 +756,8 @@ fn scene_header(
         display_aspect: aspect,
         fog_color: env.fog_color,
         fog_near: env.fog_near,
-        fog_far: env.fog_far,
+        // Scripts set the two one after the other.
+        fog_far: math::max(env.fog_far, env.fog_near),
         ambient,
         light_dir: dir.to_array(),
         light_color: color,

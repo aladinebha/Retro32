@@ -158,9 +158,25 @@ const ACCESSORS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     maxFallSpeed: 'controller3d.maxFallSpeed',
     turnSpeed: 'controller3d.turnSpeed',
     coyoteTime: 'controller3d.coyoteTime',
+    stepHeight: 'controller3d.stepHeight',
   },
   camera2D: { zoom: 'camera2d.zoom', offsetX: 'camera2d.offset.x', offsetY: 'camera2d.offset.y' },
   camera3D: { fovY: 'camera3d.fovY', offsetX: 'camera3d.offset.x', offsetY: 'camera3d.offset.y', offsetZ: 'camera3d.offset.z' },
+  light: {
+    color: 'light.color',
+    ambient: 'light.ambient',
+    directionX: 'light.direction.x',
+    directionY: 'light.direction.y',
+    directionZ: 'light.direction.z',
+  },
+};
+
+/** The fields of `world.environment`. They belong to the scene, so they are read and written without an entity. */
+const ENVIRONMENT: Record<keyof R32.EnvironmentApi, string> = {
+  clearColor: 'environment.clearColor',
+  fogColor: 'environment.fogColor',
+  fogNear: 'environment.fogNear',
+  fogFar: 'environment.fogFar',
 };
 
 /** What the core says about the input of a step. */
@@ -277,7 +293,7 @@ export class ScriptHost {
     this.props.forEach((p, i) => {
       this.propIndex.set(p.name, i);
     });
-    for (const [component, fields] of Object.entries(ACCESSORS)) {
+    for (const [component, fields] of Object.entries({ ...ACCESSORS, environment: ENVIRONMENT })) {
       for (const [field, name] of Object.entries(fields)) {
         if (!this.propIndex.has(name))
           throw new Error(`the core has no property "${name}" (script accessor ${component}.${field}); the script host and the core are out of step`);
@@ -520,6 +536,9 @@ export class ScriptHost {
       get camera3D() {
         return this.#component('camera3D');
       }
+      get light() {
+        return this.#component('light');
+      }
       find(name: string): R32.Entity | undefined {
         if (typeof name !== 'string') throw new ScriptApiError('find needs a name');
         return host.maybeEntity((host.call({ op: 'find', name, under: this.id }) as { id: number }).id);
@@ -700,10 +719,16 @@ export class ScriptHost {
   private buildApi(): typeof R32 {
     this.buildEntityClass();
     const host = this;
+    const environment = {} as R32.EnvironmentApi;
+    for (const [field, name] of Object.entries(ENVIRONMENT)) {
+      const prop = this.propIndex.get(name) as number;
+      Object.defineProperty(environment, field, { enumerable: true, get: () => host.read(0, prop), set: (value: unknown) => host.write(0, prop, value) });
+    }
     const world: R32.WorldApi = {
       get scene() {
         return (host.call({ op: 'project' }) as { scene: string }).scene;
       },
+      environment: Object.freeze(environment),
       find(name) {
         if (typeof name !== 'string') throw new ScriptApiError('world.find needs an entity name');
         return host.maybeEntity((host.call({ op: 'find', name }) as { id: number }).id);

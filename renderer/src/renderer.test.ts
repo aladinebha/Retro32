@@ -248,4 +248,8 @@ test('3D uniform packing matches the documented block layout', () => {
   packDrawUniforms(readDraw3D(pkt, pass, 0, newDraw3D()), draws);
   assert.deepEqual(Array.from(draws.subarray(12, 16)), [1, 2, -3, 1]);
   assert.deepEqual(Array.from(draws.subarray(32, 36)), [1, 1, 1, 1]);
+  assert.deepEqual(Array.from(draws.subarray(36, 40)), [0, 0, 0, 0]);
+  // Not lit, and a texture that covers four metres: a quarter of it in each.
+  packDrawUniforms({ ...readDraw3D(pkt, pass, 0, newDraw3D()), flags: 1 | (16384 << 8) }, draws);
+  assert.deepEqual(Array.from(draws.subarray(36, 40)), [1, 0.25, 0, 0]);
 });

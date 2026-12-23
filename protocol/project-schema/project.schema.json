@@ -755,6 +755,12 @@
             "texture": {
               "$ref": "#/$defs/assetId"
             },
+            "textureScale": {
+              "type": "number",
+              "minimum": 0.01,
+              "maximum": 1000,
+              "description": "Metres that the texture covers. It is then repeated in its own size on every side, however the thing is stretched. Left out: the mesh says how it is laid on, which for a cube is once over each side. For things with flat sides."
+            },
             "tint": {
               "$ref": "#/$defs/color"
             },
@@ -1234,6 +1240,12 @@
               "type": "number",
               "minimum": 0,
               "maximum": 1
+            },
+            "stepHeight": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100,
+              "description": "The highest edge in metres that is walked up and down without a jump: stairs, kerbs. Default 0."
             }
           }
         },

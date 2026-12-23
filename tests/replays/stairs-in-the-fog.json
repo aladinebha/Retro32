@@ -1,0 +1,23 @@
+{
+  "description": "Up the stairs without a jump, along the landing and back down, in a fog. Beside the stairs stand a wall whose picture is stretched, and one, a turned block and a tower whose pictures have their true size.",
+  "project": "tests/games/stairs-in-the-fog/project.json",
+  "simulation": { "fixedStepHz": 60, "seed": 1 },
+  "inputs": [{ "steps": 20 }, { "steps": 130, "move": [0, 127] }, { "steps": 10 }, { "steps": 100, "move": [20, -127] }, { "steps": 20 }],
+  "checks": [],
+  "hashes": [
+    { "step": 60, "hash": "87c34f2cb204dba5" },
+    { "step": 120, "hash": "5d72d0542e678771" },
+    { "step": 180, "hash": "58e122b3900c3801" },
+    { "step": 240, "hash": "df40fc65a3819c47" },
+    { "step": 280, "hash": "007914b2837d6e89" }
+  ],
+  "scripted": {
+    "hashes": [
+      { "step": 60, "hash": "87c34f2cb204dba5" },
+      { "step": 120, "hash": "5d72d0542e678771" },
+      { "step": 180, "hash": "58e122b3900c3801" },
+      { "step": 240, "hash": "df40fc65a3819c47" },
+      { "step": 280, "hash": "007914b2837d6e89" }
+    ]
+  }
+}

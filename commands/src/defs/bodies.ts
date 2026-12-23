@@ -165,6 +165,7 @@ export const characterCreate = defineCommand<CreateParams>({
         maxFallSpeed: 20,
         turnSpeed: 12,
         coyoteTime: 0.1,
+        stepHeight: rounded(0.3 * size),
       };
       components.Tags = ['player'];
       components.Script = { script: id, props: { walkSpeed: rounded(body.speeds.walk * size), runSpeed: rounded(body.speeds.run * size) } };

@@ -55,8 +55,12 @@ export const SpriteFlags = {
 const SPRITE_FLAGS_KNOWN = 0b11 | 0xf0;
 export const Scene3DFlags = { Fog: 1, Lighting: 2 } as const;
 const SCENE3D_FLAGS_KNOWN = 0b11;
-export const Draw3DFlags = { Unlit: 1, DoubleSided: 2 } as const;
-const DRAW3D_FLAGS_KNOWN = 0b11;
+/** Above bit 8 the flags of a draw say how many times the texture is repeated in a metre (16 binary places); see `drawRepeat`. */
+export const Draw3DFlags = { Unlit: 1, DoubleSided: 2, RepeatShift: 8 } as const;
+const DRAW3D_FLAGS_KNOWN = 0b11 | (-1 << Draw3DFlags.RepeatShift);
+
+/** How many times the texture of a draw is repeated in a metre; 0 when the mesh says how it is laid on. */
+export const drawRepeat = (flags: number): number => (flags >>> Draw3DFlags.RepeatShift) / 65536;
 
 export type ResourceKind = 'atlas' | 'mesh' | 'texture';
 

@@ -236,7 +236,23 @@ pub const PROPS: &[PropDef] = &[
     rw("animation.time", F, 0.0, 3600.0),
     rw("animation.speed", F, 0.0, 16.0),
     rw("animation.blend", F, 0.0, 10.0),
+    // 82..86: the sky and the fog of the scene. They belong to no entity.
+    rw("environment.clearColor", I, 0.0, U32_MAX),
+    rw("environment.fogColor", I, 0.0, U32_MAX),
+    rw("environment.fogNear", F, 0.0, 1.0e5),
+    rw("environment.fogFar", F, 0.0, 1.0e5),
+    // 86..91: Light
+    rw("light.color", I, 0.0, U32_MAX),
+    rw("light.ambient", I, 0.0, U32_MAX),
+    rw("light.direction.x", F, -BIG, BIG),
+    rw("light.direction.y", F, -BIG, BIG),
+    rw("light.direction.z", F, -BIG, BIG),
+    // 91: CharacterController3D
+    rw("controller3d.stepHeight", F, 0.0, 100.0),
 ];
+
+/// The properties that belong to the scene and not to an entity.
+const OF_THE_SCENE: core::ops::Range<usize> = 82..86;
 
 fn flag(v: bool) -> f64 {
     if v { 1.0 } else { 0.0 }
@@ -349,6 +365,16 @@ pub fn get_prop(w: &World, e: Entity, prop: usize) -> Option<f64> {
         79 => num(w.animation.get(e)?.time),
         80 => num(w.animation.get(e)?.speed),
         81 => num(w.animation.get(e)?.blend),
+        82 => colour(w.environment.clear_color),
+        83 => colour(w.environment.fog_color),
+        84 => num(w.environment.fog_near),
+        85 => num(w.environment.fog_far),
+        86 => colour(w.light.get(e)?.color),
+        87 => colour(w.light.get(e)?.ambient),
+        88 => num(w.light.get(e)?.direction.x),
+        89 => num(w.light.get(e)?.direction.y),
+        90 => num(w.light.get(e)?.direction.z),
+        91 => num(c3()?.step_height),
         _ => return None,
     })
 }
@@ -358,7 +384,7 @@ pub fn set_prop(w: &mut World, e: Entity, prop: usize, value: f64) -> i32 {
     let Some(def) = PROPS.get(prop) else {
         return SET_BAD_PROP;
     };
-    if !w.is_alive(e) {
+    if !OF_THE_SCENE.contains(&prop) && !w.is_alive(e) {
         return SET_NO_ENTITY;
     }
     if !def.write {
@@ -451,6 +477,16 @@ pub fn set_prop(w: &mut World, e: Entity, prop: usize, value: f64) -> i32 {
             }
             80 => w.animation.get_mut(e)?.speed = x,
             81 => w.animation.get_mut(e)?.blend = x,
+            82 => w.environment.clear_color = (value as u32).swap_bytes(),
+            83 => w.environment.fog_color = (value as u32).swap_bytes(),
+            84 => w.environment.fog_near = x,
+            85 => w.environment.fog_far = x,
+            86 => w.light.get_mut(e)?.color = (value as u32).swap_bytes(),
+            87 => w.light.get_mut(e)?.ambient = (value as u32).swap_bytes(),
+            88 => w.light.get_mut(e)?.direction.x = x,
+            89 => w.light.get_mut(e)?.direction.y = x,
+            90 => w.light.get_mut(e)?.direction.z = x,
+            91 => w.controller3d.get_mut(e)?.step_height = x,
             _ => return None,
         }
         Some(())
@@ -1360,10 +1396,38 @@ mod tests {
             (77, "dialogue.freeze"),
             (78, "animation.playing"),
             (81, "animation.blend"),
+            (82, "environment.clearColor"),
+            (85, "environment.fogFar"),
+            (86, "light.color"),
+            (90, "light.direction.z"),
+            (91, "controller3d.stepHeight"),
         ] {
             assert_eq!(PROPS[i].name, name, "index {i}");
         }
-        assert_eq!(PROPS.len(), 82);
+        assert_eq!(PROPS.len(), 92);
+    }
+
+    #[test]
+    fn the_sky_and_the_fog_belong_to_no_entity() {
+        let mut e = coin_run();
+        let (_, world, _) = e.parts_mut();
+        let nobody = Entity(0);
+        for (prop, value) in [
+            (82, f64::from(0x1020_30ff_u32)),
+            (83, 0.0),
+            (84, 2.5),
+            (85, 9.0),
+        ] {
+            assert_eq!(set_prop(world, nobody, prop, value), SET_OK);
+            assert_eq!(get_prop(world, nobody, prop), Some(value));
+        }
+        assert_eq!(
+            world.environment.clear_color.to_le_bytes(),
+            [0x10, 0x20, 0x30, 0xff]
+        );
+        assert_eq!(set_prop(world, nobody, 85, -1.0), SET_BAD_VALUE);
+        assert_eq!(set_prop(world, nobody, 86, 0.0), SET_NO_ENTITY);
+        assert_eq!(get_prop(world, nobody, 86), None);
     }
 
     #[test]

@@ -405,6 +405,10 @@ fn write_component(out: &mut String, project: &Project, w: &World, e: Entity, in
                 out.push_str(",\"texture\":");
                 asset_id(out, project, m.texture);
             }
+            if m.texture_scale > 0.0 {
+                field(out, "textureScale");
+                num(out, m.texture_scale);
+            }
             field(out, "tint");
             colour(out, m.tint);
             field(out, "unlit");

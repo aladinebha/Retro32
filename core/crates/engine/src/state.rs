@@ -191,6 +191,11 @@ impl World {
             h.bool(m.unlit);
             h.bool(m.double_sided);
             h.bool(m.visible);
+            // Games from before textures had a size, and before edges were
+            // walked up, keep their hashes.
+            if m.texture_scale > 0.0 {
+                h.f32(m.texture_scale);
+            }
         }
         h.usize(self.camera3d.len());
         for (e, c) in self.camera3d.iter() {
@@ -246,6 +251,9 @@ impl World {
             h.bool(c.enabled);
             h.vec3(c.velocity);
             h.bool(c.grounded);
+            if c.step_height > 0.0 {
+                h.f32(c.step_height);
+            }
         }
         h.usize(self.animation.len());
         for (e, p) in self.animation.iter() {

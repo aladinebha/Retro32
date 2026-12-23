@@ -182,7 +182,7 @@ Draw record (80 bytes):
 | 4 | u32 | `texture_id` | `0` = untextured (white); otherwise must exist |
 | 8 | f32×16 | `model` | object → world |
 | 72 | u32 | `tint` | RGBA8 |
-| 76 | u32 | `flags` | bit 0 `UNLIT`, bit 1 `DOUBLE_SIDED` |
+| 76 | u32 | `flags` | bit 0 `UNLIT`, bit 1 `DOUBLE_SIDED`, bits 8–31 `REPEAT`: how many times the texture is repeated in a metre, 8.16 fixed point; 0 = the mesh's UVs |
 
 Shading (identical in WGSL and GLSL ES 3.00):
 
@@ -193,11 +193,17 @@ Shading (identical in WGSL and GLSL ES 3.00):
 3. **Affine texturing:** both perspective-correct UVs and `uv·w, w` are
    interpolated; the fragment uses `mix(perspective, (uv·w)/w, affine)`.
    This works without `noperspective`, which GLSL ES 3.00 lacks.
-4. **Fog:** linear in view-space depth between `fog_near` and `fog_far`.
-5. **Quantisation and dithering:** `floor(c · (2^bits − 1) + 0.5 + d) / (2^bits − 1)`
+4. **Textures in true size:** when `REPEAT` is not 0, the UVs of a vertex are its
+   position in metres (object space times the scale of the model matrix)
+   times `REPEAT`, seen from the side that its normal points to most: a wall that is
+   stretched shows more bricks, not longer ones.
+5. **Fog:** linear in view-space depth between `fog_near` and `fog_far`, clamped
+   for each pixel, so that a floor that reaches from the camera into the fog
+   disappears where the fog ends and not at its far corners.
+6. **Quantisation and dithering:** `floor(c · (2^bits − 1) + 0.5 + d) / (2^bits − 1)`
    with `d = (bayer4 − 0.5) · dither_strength`, using a top-left pixel origin
    on both backends.
-6. Texels with alpha below 0.5 are discarded (cut-out transparency).
+7. Texels with alpha below 0.5 are discarded (cut-out transparency).
    Semi-transparency modes are not implemented in 1.0.
 
 Depth test is `less` with back-face culling (counter-clockwise front faces)

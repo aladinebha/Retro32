@@ -188,6 +188,8 @@ declare module 'retro32' {
     maxFallSpeed: number;
     turnSpeed: number;
     coyoteTime: number;
+    /** The highest edge in metres that is walked up and down without a jump. */
+    stepHeight: number;
   }
 
   /** A cell of a tile map: columns go to the right and rows go down; both may be negative. */
@@ -239,6 +241,32 @@ declare module 'retro32' {
     offsetZ: number;
   }
 
+  /** The light of the scene: the entity with a `Light`. */
+  export interface LightAccess {
+    /** The colour of what it shines on, 0xRRGGBBAA. */
+    color: number;
+    /** The colour of what lies in the shade. */
+    ambient: number;
+    /** The way it shines: (0, -1, 0) is straight down. Its length does not matter. */
+    directionX: number;
+    directionY: number;
+    directionZ: number;
+  }
+
+  /**
+   * The sky and the fog of the scene that is running. A scene begins with what the project says. It changes only how things are drawn: weather, an
+   * evening, a fog that lifts.
+   */
+  export interface EnvironmentApi {
+    /** The colour behind everything, 0xRRGGBBAA. */
+    clearColor: number;
+    /** The colour that things take on far away. Most often that of the sky. */
+    fogColor: number;
+    /** Metres from the camera where the fog begins, and where nothing but fog is left. */
+    fogNear: number;
+    fogFar: number;
+  }
+
   /**
    * An entity in the running game. Objects are cheap handles: keep the entity
    * (not its numbers) and read it again when you need it. Component accessors
@@ -266,6 +294,7 @@ declare module 'retro32' {
     readonly controller3D: Controller3DAccess | undefined;
     readonly camera2D: Camera2DAccess | undefined;
     readonly camera3D: Camera3DAccess | undefined;
+    readonly light: LightAccess | undefined;
     /** The nearest entity below this one with the name: `hero.find('Hand right')` is the hand of this hero and not of another one. */
     find(name: string): Entity | undefined;
     /** Switches the sprite animation to the clip, restarting it only if it is a different clip. Returns false if the entity has no such clip. */
@@ -294,6 +323,8 @@ declare module 'retro32' {
   export interface WorldApi {
     /** Id of the scene that is running. */
     readonly scene: string;
+    /** Its sky and its fog. */
+    readonly environment: EnvironmentApi;
     /** The first entity (lowest id) with this name. */
     find(name: string): Entity | undefined;
     /** Entities with the tag, by id (at most 8192). */

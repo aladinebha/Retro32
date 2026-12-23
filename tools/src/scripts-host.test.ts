@@ -5,6 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readScene3DHeader, rgba, validatePacket } from '@retro32/protocol';
 import { ScriptFailure } from '@retro32/scripting';
 import type { ScriptedGame } from './script-runner.ts';
 import { IDLE, idle, type MiniEntity, miniProject, scripted, startMini } from './script-test-kit.ts';
@@ -850,4 +851,54 @@ test('mistakes with dialogues are reported with a message that says what to do',
   }
   const f = await run('talk.play()', { dialogue: undefined });
   assert.match(f?.message ?? '', /the player has no dialogue of its own: name one/);
+});
+
+test('a script changes the sky, the fog and the light, and what it sets is what is drawn', async () => {
+  const weather = `
+    import { Behavior, log, time, world } from 'retro32';
+    export default class Weather extends Behavior {
+      onUpdate() {
+        const sky = world.environment;
+        const sun = this.entity.light!;
+        if (time.tick === 0) log.info(JSON.stringify([sky.clearColor.toString(16), sky.fogNear, sky.fogFar, sun.color.toString(16), sun.directionY]));
+        sky.clearColor = 0x102030ff;
+        sky.fogColor = 0x405060ff;
+        // For a moment the fog ends before it begins. Nothing breaks, and the next line puts it right.
+        sky.fogNear = 60;
+        if (time.tick > 0) sky.fogFar = 80.5;
+        sun.color = 0xff8000ff;
+        sun.ambient = 0x201000ff;
+        sun.directionX = 1;
+      }
+    }
+  `;
+  const light = { Light: { direction: [0, -1, 0], color: '#ffffff', ambient: '#808080' } };
+  const game = await start({ weather }, { in3d: { clearColor: '#336699', fogNear: 5, fogFar: 9 }, entities: [scripted(1, 'Sun', 'weather', light)] });
+  const drawn = () => {
+    const seen = validatePacket(new Uint8Array(game.sim.frame([IDLE], 1).packet ?? new ArrayBuffer(0)));
+    assert.ok(seen.ok);
+    const pass = seen.packet.passes[0];
+    assert.ok(pass);
+    return { ...readScene3DHeader(seen.packet, pass), clear: pass.clearRgba };
+  };
+  const colour = (...rgb: [number, number, number]): number => rgba(...rgb, 255);
+  const first = drawn();
+  assert.deepEqual([first.fogNear, first.fogFar], [60, 60]);
+  const then = drawn();
+  assert.deepEqual([then.fogNear, then.fogFar], [60, 80.5]);
+  assert.deepEqual(
+    [then.clear, then.fogColor, then.lightColor, then.ambient],
+    [colour(16, 32, 48), colour(64, 80, 96), colour(255, 128, 0), colour(32, 16, 0)],
+  );
+  assert.deepEqual(Array.from(then.lightDir), [1, -1, 0]);
+
+  const mistakes: [string, RegExp][] = [
+    ['world.environment.fogFar = -1', /cannot set environment.fogFar: .*\(got -1\)/],
+    ["world.environment.fogColor = '#fff' as unknown as number", /environment.fogColor must be set to a number/],
+    ['(world.environment as { fog?: number }).fog = 1', /not extensible/],
+  ];
+  for (const [code, message] of mistakes) {
+    const text = `import { Behavior, world } from 'retro32'; export default class T extends Behavior { onUpdate() { ${code}; } }`;
+    assert.match(failureOf(await start({ t: text }, { in3d: {}, entities: [scripted(1, 'T', 't')] }))?.message ?? 'no failure', message);
+  }
 });

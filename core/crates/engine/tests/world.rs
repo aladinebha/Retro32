@@ -792,6 +792,137 @@ fn controller_3d_lands_walks_turns_and_jumps() {
     assert!(hop > 0.2 && hop < 0.6, "short hop {hop}");
 }
 
+/// A hero on a floor in front of stairs that lead away from the camera: four
+/// steps of 0.25 m, and behind them a wall whose top is 0.4 m higher. `more` is
+/// put into the hero's controller, `things` beside the stairs.
+fn stairs(more: &str, things: &str) -> Engine {
+    let mut entities = format!(
+        r#"{{ "id": 1, "name": "hero", "components": {{ "Transform3D": {{ "position": [0, 0, 0] }},
+              "Collider3D": {{ "shape": "box", "size": [0.5, 1.5, 0.5], "offset": [0, 0.75, 0] }},
+              "CharacterController3D": {{ "speed": 3, "acceleration": 1000, "jumpSpeed": 6, "gravity": 18{more} }} }} }},
+           {{ "id": 2, "name": "floor", "components": {{ "Transform3D": {{ "position": [0, -0.5, 0] }}, "Collider3D": {{ "shape": "box", "size": [40, 1, 40] }} }} }}"#
+    );
+    for i in 0..5 {
+        let top = if i == 4 { 1.4 } else { 0.25 * (i + 1) as f32 };
+        let (id, z) = (3 + i, -1.5 - 0.4 * i as f32);
+        entities += &format!(
+            r#", {{ "id": {id}, "name": "step", "components": {{ "Transform3D": {{ "position": [0, {y}, {z}] }}, "Collider3D": {{ "shape": "box", "size": [4, {top}, 0.4] }} }} }}"#,
+            y = top / 2.0
+        );
+    }
+    let mut e = engine("3d", "", &(entities + things));
+    for _ in 0..5 {
+        e.step(IDLE);
+    }
+    e
+}
+
+const AWAY: RawInput = RawInput {
+    move_axis: [0, 127],
+    ..IDLE
+};
+const BACK: RawInput = RawInput {
+    move_axis: [0, -127],
+    ..IDLE
+};
+
+fn hero_at(e: &Engine) -> (Vec3, bool) {
+    let c = e.world().controller3d.get(Entity(1)).unwrap();
+    (
+        e.world().world_transform3d(Entity(1)).unwrap().position,
+        c.grounded,
+    )
+}
+
+#[test]
+fn stairs_are_walked_up_and_down_without_a_jump() {
+    let mut e = stairs(r#", "stepHeight": 0.3"#, "");
+    let mut heights = std::vec::Vec::new();
+    for _ in 0..90 {
+        e.step(AWAY);
+        let (at, grounded) = hero_at(&e);
+        assert!(grounded, "never in the air: {at:?}");
+        if heights.last().is_none_or(|y: &f32| !close(*y, at.y)) {
+            heights.push(at.y);
+        }
+    }
+    assert_eq!(
+        heights,
+        [0.0, 0.25, 0.5, 0.75, 1.0],
+        "one step after the other"
+    );
+    assert!(
+        close(hero_at(&e).0.z, -2.65),
+        "the wall is too high: {:?}",
+        hero_at(&e)
+    );
+    // Without losing the ground, back down.
+    for _ in 0..90 {
+        e.step(BACK);
+        assert!(hero_at(&e).1, "{:?}", hero_at(&e));
+    }
+    assert!(close(hero_at(&e).0.y, 0.0) && hero_at(&e).0.z > 1.0);
+
+    // Without the setting every edge stops the hero.
+    let mut e = stairs("", "");
+    for _ in 0..90 {
+        e.step(AWAY);
+    }
+    let (at, _) = hero_at(&e);
+    assert!(close(at.z, -1.05) && close(at.y, 0.0), "{at:?}");
+}
+
+#[test]
+fn a_step_is_not_walked_up_under_a_low_ceiling_or_in_the_air() {
+    // 1.7 m of room over the first step would be enough for the floor, not for the step.
+    let ceiling = r#", { "id": 20, "name": "beam", "components": { "Transform3D": { "position": [0, 2.1, -1.5] }, "Collider3D": { "shape": "box", "size": [4, 0.8, 0.4] } } }"#;
+    let mut e = stairs(r#", "stepHeight": 0.3"#, ceiling);
+    for _ in 0..60 {
+        e.step(AWAY);
+    }
+    let (at, _) = hero_at(&e);
+    assert!(close(at.z, -1.05) && close(at.y, 0.0), "no room: {at:?}");
+
+    // Whoever jumps is in the air until the feet touch something again.
+    let mut jumped = stairs(r#", "stepHeight": 0.3"#, "");
+    let mut peak = 0.0f32;
+    for _ in 0..40 {
+        jumped.step(JUMP);
+        let (at, grounded) = hero_at(&jumped);
+        peak = peak.max(at.y);
+        assert!(!grounded || at.y < 0.01, "in the air at {at:?}");
+    }
+    assert!(peak > 0.9, "a full jump: {peak}");
+}
+
+#[test]
+fn a_texture_in_true_size_is_told_to_the_renderer() {
+    const CRATE: &str = r#"{ "id": "crate", "kind": "texture", "source": "builtin:crate" }, { "id": "cube", "kind": "mesh", "source": "builtin:cube" }"#;
+    let flags = |more: &str| {
+        let mut e = engine(
+            "3d",
+            CRATE,
+            &format!(
+                r#"{{ "id": 1, "name": "a", "components": {{ "Transform3D": {{ "scale": [4, 1, 2] }}, "MeshRenderer": {{ "mesh": "cube", "texture": "crate"{more} }} }} }}"#
+            ),
+        );
+        let p = e.build_packet(1.0).unwrap().to_vec();
+        let at = first_pass(&p) + 192 + 76;
+        (
+            u32::from_le_bytes(p[at..at + 4].try_into().unwrap()),
+            e.state_hash(),
+        )
+    };
+    let (plain, before) = flags("");
+    assert_eq!(plain, 0);
+    let (two, after) = flags(r#", "textureScale": 2, "doubleSided": true"#);
+    assert_eq!(two & 0xff, 2, "the other flags are where they were");
+    assert_eq!(f64::from(two >> 8) / 65536.0, 0.5, "half a picture a metre");
+    assert_ne!(before, after);
+    let (tiny, _) = flags(r#", "textureScale": 1000"#);
+    assert_eq!(tiny >> 8, 66, "a thousandth, and never nothing");
+}
+
 #[test]
 fn example_packets_build_for_every_kind() {
     for name in [

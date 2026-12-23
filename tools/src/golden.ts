@@ -72,6 +72,9 @@ export const GAME_CASES = [
   // Characters of bones and shapes: a person in the middle of a step, a wave, a gallop; and the moment in which the wave turns into standing.
   { name: 'game-walk-wave-run-s20', replay: 'walk-wave-run', step: 20 },
   { name: 'game-walk-wave-run-s107', replay: 'walk-wave-run', step: 107 },
+  // On the stairs and at their end: textures in true size beside one that is stretched, and a floor that reaches into the fog.
+  { name: 'game-stairs-in-the-fog-s60', replay: 'stairs-in-the-fog', step: 60 },
+  { name: 'game-stairs-in-the-fog-s150', replay: 'stairs-in-the-fog', step: 150 },
 ] as const;
 
 const BACKENDS = ['webgl2', 'webgpu'] as const;

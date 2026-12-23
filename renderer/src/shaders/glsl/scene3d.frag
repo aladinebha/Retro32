@@ -30,7 +30,7 @@ void main() {
   vec4 t = texture(uTex, uv);
   float a = t.a * vColor.a;
   if (a < 0.5) discard;
-  vec3 c = mix(t.rgb * vColor.rgb, fogColor.rgb, vFog);
+  vec3 c = mix(t.rgb * vColor.rgb, fogColor.rgb, clamp(vFog, 0.0, 1.0));
   float bits = style.z;
   if (bits > 0.5) {
     float levels = exp2(bits) - 1.0;
