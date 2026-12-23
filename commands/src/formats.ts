@@ -10,7 +10,7 @@ import { S } from './dsl.ts';
 import { CommandError } from './errors.ts';
 import { formatJson } from './format.ts';
 import { isObject, type Json, type JsonObject, scanJson } from './json.ts';
-import { HASH_EVERY, type StepItem } from './runtime.ts';
+import { HASH_EVERY, type Held, heldOf, NO_POINTER, type PlayedWith, type StepItem } from './runtime.ts';
 import { formatIssues, type Schema, validate } from './schema.ts';
 
 /** The most ticks one call (or one test step) may run, and the most items in a sequence. */
@@ -26,8 +26,17 @@ const BUTTONS = S.arr(S.str({ min: 1, max: 64 }), {
   description: 'Names of the button actions that are held down (settings.input.actions of the project; runtime.status lists them).',
 });
 
+const PIXEL = S.int(0, 4095);
+const PRESS = S.tuple(
+  2,
+  PIXEL,
+  'For games that use the mouse and fingers (settings.input.pointer): the pixel of the picture, x from the left and y from the top, where the mouse button or a finger is held down. A tap is an item with `press` for a tick or more, then an item without it.',
+);
+const POINTER_AT = S.tuple(2, PIXEL, 'The pixel of the picture where the mouse is without being pressed (use instead of `press`).');
+
 /** The inputs a step holds, as properties of a command's parameters. */
-export const INPUT_PROPERTIES: Record<string, Schema> = { move: AXIS, look: AXIS, buttons: BUTTONS };
+export const INPUT_PROPERTIES: Record<string, Schema> = { move: AXIS, look: AXIS, buttons: BUTTONS, press: PRESS, pointer: POINTER_AT };
+const INPUT_NAMES = '"move", "look", "buttons", "press" and "pointer"';
 
 export const STEP_ITEM: Schema = S.obj({ ticks: S.int(1, MAX_TICKS, 'How many ticks to hold these inputs.') }, INPUT_PROPERTIES, {
   description: 'Inputs held for some ticks.',
@@ -36,7 +45,7 @@ export const STEP_ITEM: Schema = S.obj({ ticks: S.int(1, MAX_TICKS, 'How many ti
 export const SEQUENCE: Schema = S.arr(STEP_ITEM, {
   min: 1,
   max: MAX_SEQUENCE,
-  description: 'Several items run one after the other (use instead of `ticks`, `move`, `look` and `buttons`).',
+  description: 'Several items run one after the other (use instead of `ticks` and the inputs beside it).',
 });
 
 export const CONDITION: Schema = S.free(
@@ -51,39 +60,32 @@ export const CONDITION_HELP =
   '{"entity": {"tag": "boss"}, "exists": false}; {"count": {"tag": "coin"}, "equals": 0} (entities matching name, tag or has); {"tick": {"gte": 600}}; ' +
   '{"event": {"kind": "enter", "a": 2}, "since": 0, "atLeast": 1}; {"hash": "<16 hex digits>"} and {"worldHash": "…"}; {"failed": false}. A "message" is shown when the condition fails.';
 
-interface ItemParams {
+export interface ItemParams extends Held {
   ticks?: number;
-  move?: [number, number];
-  look?: [number, number];
-  buttons?: string[];
-  sequence?: { ticks: number; move?: [number, number]; look?: [number, number]; buttons?: string[] }[];
+  sequence?: StepItem[];
 }
 
 /** The items a step asks for: one (`ticks` with inputs) or a `sequence`. Nothing at all is allowed only when `optional`. */
 export function itemsOf(p: ItemParams, where: string, optional = false): StepItem[] {
   const single = p.ticks !== undefined;
-  const inputs = p.move !== undefined || p.look !== undefined || p.buttons !== undefined;
+  const inputs = Object.keys(INPUT_PROPERTIES).some((k) => p[k as keyof Held] !== undefined);
   if (single && p.sequence !== undefined) throw new CommandError('INVALID_PARAMS', `${where}: give "ticks" (with inputs) or "sequence", not both`);
   if (p.sequence !== undefined) {
-    if (inputs) throw new CommandError('INVALID_PARAMS', `${where}: with "sequence", put "move", "look" and "buttons" inside its items`);
+    if (inputs) throw new CommandError('INVALID_PARAMS', `${where}: with "sequence", put ${INPUT_NAMES} inside its items`);
     let total = 0;
     for (const item of p.sequence) total += item.ticks;
     if (total > MAX_TICKS) throw new CommandError('LIMIT_EXCEEDED', `${where}: ${total} ticks is more than the ${MAX_TICKS} one call may run`);
-    return p.sequence.map(copyItem);
+    return p.sequence.map((i) => copyItem(i, where));
   }
-  if (single) return [copyItem(p as StepItem)];
-  if (inputs) throw new CommandError('INVALID_PARAMS', `${where}: "move", "look" and "buttons" need "ticks" (how long to hold them)`);
+  if (single) return [copyItem(p as StepItem, where)];
+  if (inputs) throw new CommandError('INVALID_PARAMS', `${where}: ${INPUT_NAMES} need "ticks" (how long to hold them)`);
   if (!optional) throw new CommandError('INVALID_PARAMS', `${where}: give "ticks" (how many ticks to run) or a "sequence"`);
   return [];
 }
 
-function copyItem(i: StepItem): StepItem {
-  return {
-    ticks: i.ticks,
-    ...(i.move ? { move: [i.move[0], i.move[1]] as [number, number] } : {}),
-    ...(i.look ? { look: [i.look[0], i.look[1]] as [number, number] } : {}),
-    ...(i.buttons ? { buttons: [...i.buttons] } : {}),
-  };
+function copyItem(i: StepItem, where: string): StepItem {
+  if (i.press && i.pointer) throw new CommandError('INVALID_PARAMS', `${where}: give "press" (held down there) or "pointer" (only there), not both`);
+  return { ticks: i.ticks, ...heldOf(i) };
 }
 
 /** Parses conditions given as JSON; each problem names `where` and the position. */
@@ -97,11 +99,8 @@ export const ticksOf = (items: readonly StepItem[]): number => items.reduce((n, 
 // ---------------------------------------------------------------------------------------------------------------------------------------
 // Replays
 
-export interface ReplayInput {
+export interface ReplayInput extends Held {
   steps: number;
-  move?: [number, number];
-  look?: [number, number];
-  buttons?: string[];
 }
 
 export interface ReplayFile {
@@ -178,10 +177,8 @@ export const TEST_SCHEMA: Schema = S.obj(
         {},
         {
           name: S.str({ min: 1, max: 120, description: 'Says what the step is for; shown in the report.' }),
-          ticks: S.int(1, MAX_TICKS, 'Run this many ticks holding `move`, `look` and `buttons`.'),
-          move: AXIS,
-          look: AXIS,
-          buttons: BUTTONS,
+          ticks: S.int(1, MAX_TICKS, 'Run this many ticks holding the inputs beside it.'),
+          ...INPUT_PROPERTIES,
           sequence: SEQUENCE,
           until: S.arr(CONDITION, {
             min: 1,
@@ -203,8 +200,8 @@ export const TEST_SCHEMA: Schema = S.obj(
   { description: 'A test: a game started fresh from the project, then steps in order.' },
 );
 
-/** Reads and checks a test file: its shape, its conditions and what it holds down. `buttons` are the project's button actions, when known. */
-export function parseTest(path: string, text: string, buttons?: readonly string[]): TestFile {
+/** Reads and checks a test file: its shape, its conditions and what it holds down. `game` is what the project can be played with, when known. */
+export function parseTest(path: string, text: string, game?: PlayedWith): TestFile {
   const v = readJson(path, text);
   const issues = validate(TEST_SCHEMA, v);
   if (issues.length > 0) throw new CommandError('VALIDATION_FAILED', `${path} is not a valid test: ${formatIssues(issues)}`);
@@ -219,11 +216,12 @@ export function parseTest(path: string, text: string, buttons?: readonly string[
     if (s.until && items.length === 0) throw new CommandError('INVALID_PARAMS', `${where}: "until" needs "ticks" or a "sequence" to wait in`);
     if (items.length === 0 && !s.assert) throw new CommandError('INVALID_PARAMS', `${where}: a step with no ticks and no "assert" does nothing`);
     if (s.every !== undefined && !s.until) throw new CommandError('INVALID_PARAMS', `${where}: "every" goes with "until"`);
-    if (buttons) {
-      for (const item of items)
-        for (const b of item.buttons ?? [])
-          if (!buttons.includes(b))
-            throw new CommandError('INVALID_PARAMS', `${where}: "${b}" is not a button action of this project (${buttons.join(', ') || 'it has none'})`);
+    for (const item of game ? items : []) {
+      const { buttons, pointer } = game as PlayedWith;
+      const unknown = item.buttons?.find((b) => !buttons.includes(b));
+      if (unknown !== undefined)
+        throw new CommandError('INVALID_PARAMS', `${where}: "${unknown}" is not a button action of this project (${buttons.join(', ') || 'it has none'})`);
+      if ((item.press || item.pointer) && !pointer) throw new CommandError('INVALID_PARAMS', `${where}: ${NO_POINTER}`);
     }
     return {
       ...(s.name ? { name: s.name } : {}),

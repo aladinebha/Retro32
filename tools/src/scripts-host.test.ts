@@ -517,3 +517,119 @@ test('mistakes with tiles and layers are reported with a message that says what 
     assert.match(f.message, message, code);
   }
 });
+
+/** A font of ten digits, twelve letters and a space from the built-in sheet, each 8 pixels wide. */
+const DIGITS = {
+  id: 'digits',
+  kind: 'atlas',
+  source: 'builtin:font',
+  grid: { cell: [8, 8], columns: 16, frames: 41 },
+  font: { chars: '0123456789/!-: ABCDEFGHIJKLMNOPQRSTUVWXYZ' },
+};
+const label = (id: number, name: string, text2D: Record<string, unknown>, at: [number, number] = [0, 0]): MiniEntity => ({
+  id,
+  name,
+  components: { Transform2D: { position: at }, Text2D: { atlas: 'digits', ...text2D } },
+});
+
+test('a script writes a text, follows its letters and shows the rest of them at once', async () => {
+  const teller = `
+    import { Behavior, log, vars, world } from 'retro32';
+    export default class Teller extends Behavior {
+      onStart() {
+        vars.set('coins', 7);
+        const score = world.find('Score')!.text2D!;
+        log.info(JSON.stringify([score.text, score.length, score.shown, score.done]));
+        score.text = 'ALL {coins:3}';
+        log.info(JSON.stringify([score.text, score.length, score.done]));
+        score.tint = 0xffcc00ff;
+        score.shadow = 0x000000ff;
+        score.width = 80;
+        score.layer = -3;
+        log.info(JSON.stringify([score.tint.toString(16), score.shadow, score.width, score.layer, score.order, score.visible]));
+        log.info('no text here: ' + (this.entity.text2D === undefined));
+      }
+      onUpdate() {
+        const line = world.find('Line')!.text2D!;
+        log.info(line.shown + ' of ' + line.length + (line.done ? ', done' : ''));
+        if (line.shown === 2) line.finish();
+      }
+    }
+  `;
+  const entities = [scripted(1, 'Teller', 'teller'), label(2, 'Score', { text: 'COINS {coins}' }), label(3, 'Line', { text: 'HELLO YOU', speed: 60 })];
+  const game = await start({ teller }, { assets: [DIGITS], entities });
+  assert.deepEqual(runLogs(game, 4), [
+    '["COINS {coins}",7,7,true]',
+    '["ALL {coins:3}",7,true]',
+    '["ffcc00ff",255,80,-3,0,true]',
+    'no text here: true',
+    '1 of 9',
+    '2 of 9',
+    '9 of 9, done',
+    '9 of 9, done',
+  ]);
+});
+
+test('a script reads the mouse or a finger, and what it is on', async () => {
+  const button = `
+    import { Behavior, input, log } from 'retro32';
+    export default class Button extends Behavior {
+      onUpdate() {
+        const p = input.pointer;
+        const on = p.over(this.entity);
+        const words = [p.here && 'here', p.down && 'down', p.pressed && 'pressed', p.released && 'released', on && 'on the button', input.pressed('go') && 'go'];
+        log.info([p.x, p.y, p.worldX, p.worldY].join(' ') + ': ' + words.filter(Boolean).join(', '));
+      }
+    }
+  `;
+  const camera: MiniEntity = { id: 1, name: 'Camera', components: { Transform2D: { position: [1000, 500] }, Camera2D: {} } };
+  const text = scripted(2, 'Button', 'button', { Text2D: { atlas: 'digits', text: 'GO', space: 'screen' }, Transform2D: { position: [100, 40] } });
+  const input = { pointer: true, actions: { move: {}, go: { pointer: true } } };
+  const game = await start({ button }, { assets: [DIGITS], entities: [camera, text], input });
+  const lines: string[] = [];
+  const step = (pointer?: [number, number, number]) => {
+    lines.push(...game.sim.frame([{ ...IDLE, ...(pointer ? { pointer } : {}) }], undefined).logs.map((l) => l.text));
+  };
+  step();
+  step([99, 40, 1]);
+  step([100, 40, 1]);
+  step([115, 47, 2]);
+  step([116, 47, 2]);
+  step([115, 47, 0]);
+  step();
+  // The middle of the picture, (160, 112), shows the point (1000, 500); a pixel is counted at its middle.
+  assert.deepEqual(lines, [
+    '0 0 840.5 388.5: ',
+    '99 40 939.5 428.5: here',
+    '100 40 940.5 428.5: here, on the button',
+    '115 47 955.5 435.5: here, down, pressed, on the button, go',
+    '116 47 956.5 435.5: here, down',
+    '116 47 956.5 435.5: released',
+    '116 47 956.5 435.5: ',
+  ]);
+});
+
+test('mistakes with texts and the pointer are reported with a message that says what to do', async () => {
+  const cases: [string, RegExp][] = [
+    [`text.text = null as unknown as string`, /text must be set to a string/],
+    [`text.text = 'x'.repeat(2001)`, /a text has at most 2000 characters/],
+    [`text.speed = -1`, /cannot set text2d\.speed: /],
+    [`world.find('Line')!.destroy(); void text.text`, /alive/],
+    [`world.find('Line')!.destroy(); text.finish()`, /alive/],
+    [`input.pointer.over(undefined as never)`, /input\.pointer\.over needs an entity, for example this\.entity/],
+    [`(input.pointer as { x: number }).x = 4`, /Cannot set property x/],
+    [`(input as { pointer: unknown }).pointer = 4`, /Cannot assign to read only property 'pointer'/],
+  ];
+  const game = (code: string, input?: Record<string, unknown>) => {
+    const text = `import { Behavior, input, world } from 'retro32';
+      export default class T extends Behavior { onUpdate() { const text = world.find('Line')!.text2D!; ${code}; void text; void input; } }`;
+    return start({ t: text }, { assets: [DIGITS], entities: [scripted(1, 'T', 't'), label(2, 'Line', { text: 'HI' })], ...(input ? { input } : {}) });
+  };
+  for (const [code, message] of cases) {
+    const f = failureOf(await game(code, { pointer: true }));
+    assert.ok(f, `expected a failure for: ${code}`);
+    assert.match(f.message, message, code);
+  }
+  const f = failureOf(await game('if (input.pointer.pressed) void 0'));
+  assert.match(f?.message ?? '', /this project does not use the mouse and fingers: set "pointer": true in settings\.input, or bind an action to the pointer/);
+});

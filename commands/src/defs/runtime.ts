@@ -3,7 +3,7 @@ import { evaluate } from '../conditions.ts';
 import { defineCommand } from '../define.ts';
 import { S } from '../dsl.ts';
 import { CommandError } from '../errors.ts';
-import { CONDITION, CONDITION_HELP, conditionsOf, INPUT_PROPERTIES, itemsOf, MAX_TICKS, SEQUENCE } from '../formats.ts';
+import { CONDITION, CONDITION_HELP, conditionsOf, INPUT_PROPERTIES, type ItemParams, itemsOf, MAX_TICKS, SEQUENCE } from '../formats.ts';
 import type { Json, JsonObject } from '../json.ts';
 import type { Failure } from '../runner.ts';
 import { diffSnapshots, type Run, type RunnerKind, type RuntimeController } from '../runtime.ts';
@@ -148,20 +148,11 @@ export const runtimeStop = defineCommand({
   },
 });
 
-export const runtimeStep = defineCommand<{
-  ticks?: number;
-  move?: [number, number];
-  look?: [number, number];
-  buttons?: string[];
-  sequence?: { ticks: number; move?: [number, number]; look?: [number, number]; buttons?: string[] }[];
-  until?: unknown[];
-  every?: number;
-  maxMs?: number;
-}>({
+export const runtimeStep = defineCommand<ItemParams & { until?: unknown[]; every?: number; maxMs?: number }>({
   name: 'runtime.step',
   title: 'Advance the game',
   description:
-    'Advances the running game by `ticks` fixed steps (60 per second of game time by default) while holding the inputs `move`, `look` and `buttons`; or by a `sequence` of such items. ' +
+    'Advances the running game by `ticks` fixed steps (60 per second of game time by default) while holding the inputs `move`, `look`, `buttons`, and `press` or `pointer` (mouse and fingers); or by a `sequence` of such items. ' +
     'Input is deterministic: the same inputs from the same start give the same game. ' +
     'With `until` (conditions, see runtime.assert) the call stops as soon as all of them hold, checked every `every` ticks (default 10; the game may run up to `every - 1` ticks past the moment they became true); ' +
     '`stoppedBecause` says why it stopped: "ticks" (ran them all), "condition", "failure" (a script failed: the game stays readable) or "time" (`maxMs` was reached: call again to continue). ' +
@@ -170,7 +161,7 @@ export const runtimeStep = defineCommand<{
   params: S.obj(
     {},
     {
-      ticks: S.int(1, MAX_TICKS, 'How many ticks to run, holding `move`, `look` and `buttons`.'),
+      ticks: S.int(1, MAX_TICKS, 'How many ticks to run, holding the inputs beside it.'),
       ...INPUT_PROPERTIES,
       sequence: SEQUENCE,
       until: S.arr(CONDITION, { min: 1, max: 50, description: 'Stop as soon as all of these hold.' }),
@@ -206,6 +197,7 @@ export const runtimeStep = defineCommand<{
         until: [{ status: 'won', equals: true }],
       },
     },
+    { title: 'Tap the middle of a picture of 320 by 224 pixels', params: { sequence: [{ ticks: 2, press: [160, 112] }, { ticks: 10 }] } },
   ],
   handler: async (ctx, p) => {
     const rt = runtimeOf(ctx);

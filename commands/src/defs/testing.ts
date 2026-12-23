@@ -6,7 +6,7 @@ import { CommandError } from '../errors.ts';
 import { formatJson } from '../format.ts';
 import { formatReplay, parseReplay, parseTest, REPLAY_SCHEMA, type ReplayFile, type ReplayInput, TEST_SCHEMA, type TestFile } from '../formats.ts';
 import type { Json, JsonObject } from '../json.ts';
-import { HASH_EVERY, type Run, type RunnerKind, type RuntimeController, type StepItem } from '../runtime.ts';
+import { HASH_EVERY, heldOf, type Run, type RunnerKind, type RuntimeController, type StepItem } from '../runtime.ts';
 import type { Context } from '../types.ts';
 import { CONDITION_RESULT, FAILURE, failureJson, runtimeOf } from './runtime.ts';
 import { needTx } from './util.ts';
@@ -104,12 +104,7 @@ export const replaySave = defineCommand<{ name: string; description?: string }>(
       );
     const hashes = [...run.hashes];
     if (run.tick % HASH_EVERY !== 0) hashes.push({ step: run.tick, hash: await rt.guard(run, () => run.session.hash()) });
-    const inputs: ReplayInput[] = run.inputs.map((i) => ({
-      steps: i.steps,
-      ...(i.move[0] !== 0 || i.move[1] !== 0 ? { move: [i.move[0], i.move[1]] as [number, number] } : {}),
-      ...(i.look[0] !== 0 || i.look[1] !== 0 ? { look: [i.look[0], i.look[1]] as [number, number] } : {}),
-      ...(i.buttons.length > 0 ? { buttons: [...i.buttons] } : {}),
-    }));
+    const inputs: ReplayInput[] = run.inputs.map((i) => ({ steps: i.steps, ...heldOf(i) }));
     const total = inputs.reduce((n, i) => n + i.steps, 0);
     if (total !== run.tick) throw new CommandError('INTERNAL', `the recorded inputs cover ${total} steps but the game is at tick ${run.tick}`);
     const file: ReplayFile = {
@@ -228,12 +223,7 @@ export const replayPlay = defineCommand<{ name: string; runner?: RunnerKind; max
       );
     checkRunnable(ctx, 'a replay');
     const run = await rt.start(ctx.project, ctx.files, ctx.doc.revision, { runner: kind, seed: file.simulation.seed });
-    const items: StepItem[] = file.inputs.map((i) => ({
-      ticks: i.steps,
-      ...(i.move ? { move: i.move } : {}),
-      ...(i.look ? { look: i.look } : {}),
-      ...(i.buttons ? { buttons: i.buttons } : {}),
-    }));
+    const items: StepItem[] = file.inputs.map((i) => ({ ticks: i.steps, ...heldOf(i) }));
     const expectedSteps = items.reduce((n, i) => n + i.ticks, 0);
     const r = await rt.step(run, items, { maxWallMs: p.maxMs ?? DEFAULT_TEST_MS });
     const mismatches: JsonObject[] = [];
@@ -271,7 +261,7 @@ export const testWrite = defineCommand<{ name: string; test: JsonObject }>({
   name: 'test.write',
   title: 'Write a test',
   description:
-    'Creates or replaces the test tests/<name>.test.json. A test starts the game fresh and runs its `steps` in order; a step holds inputs for some ticks (`ticks` with `move`, `look`, `buttons`, or a `sequence`), may wait `until` conditions hold within those ticks, and then checks its `assert` conditions. ' +
+    'Creates or replaces the test tests/<name>.test.json. A test starts the game fresh and runs its `steps` in order; a step holds inputs for some ticks (`ticks` with `move`, `look`, `buttons`, `press` or `pointer`, or a `sequence`), may wait `until` conditions hold within those ticks, and then checks its `assert` conditions. ' +
     'The first condition that does not hold fails the test, with what was found. The test is checked when written: the shape, the conditions, and the button names against the project. test.run runs it.',
   scope: 'edit',
   transactional: true,
@@ -305,7 +295,7 @@ export const testWrite = defineCommand<{ name: string; test: JsonObject }>({
     const rt = runtimeOf(ctx);
     const path = testPath(p.name);
     const text = formatJson(p.test);
-    const parsed = parseTest(path, text, rt.buttonsOf(ctx.project));
+    const parsed = parseTest(path, text, rt.playedWith(ctx.project));
     const replaced = ctx.files.has(path);
     tx.writeFile(path, text);
     ctx.describe(`${replaced ? 'replace' : 'write'} test ${p.name}`);
@@ -323,11 +313,11 @@ export const testList = defineCommand({
   result: S.obj({ tests: S.arr(S.obj({ name: S.str(), path: S.str(), valid: S.bool() }, { steps: S.int(0), description: S.str(), problem: S.str() })) }),
   handler: (ctx): JsonObject => {
     const rt = runtimeOf(ctx);
-    const buttons = rt.buttonsOf(ctx.project);
+    const game = rt.playedWith(ctx.project);
     return {
       tests: filesOf(ctx, 'tests').map((f): JsonObject => {
         try {
-          const t = parseTest(f.path, f.text, buttons);
+          const t = parseTest(f.path, f.text, game);
           return { name: f.name, path: f.path, valid: true, steps: t.steps.length, ...(t.description ? { description: t.description } : {}) };
         } catch (e) {
           if (!(e instanceof CommandError)) throw e;
@@ -508,7 +498,7 @@ export const testRun = defineCommand<{ name?: string; runner?: RunnerKind; maxMs
     const started = performance.now();
     const deadline = started + (p.maxMs ?? DEFAULT_TEST_MS);
     const prepared = await rt.prepare(ctx.project, ctx.files);
-    const buttons = rt.buttonsOf(ctx.project);
+    const game = rt.playedWith(ctx.project);
     if (kind === 'trusted' && rt.current?.kind === 'trusted') await rt.stop();
     const tests: JsonObject[] = [];
     const unchecked: string[] = [];
@@ -523,7 +513,7 @@ export const testRun = defineCommand<{ name?: string; runner?: RunnerKind; maxMs
       }
       let test: TestFile;
       try {
-        test = parseTest(f.path, f.text, buttons);
+        test = parseTest(f.path, f.text, game);
       } catch (e) {
         if (!(e instanceof CommandError)) throw e;
         failed++;

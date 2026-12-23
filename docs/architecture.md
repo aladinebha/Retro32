@@ -75,7 +75,7 @@ tick, timings and log lines.
      World::load_scene: entities and components into sorted stores
                                                               │
  every fixed step (1/fixedStepHz s):                          │
-   InputMapper.sample() ─► r32_game_step_begin(buttons, move, look)       ▼
+   InputMapper.sample() ─► r32_game_step_begin(buttons, move, look, pointer) ▼
      Engine::step_begin: input → controllers + collision → animation clock →
                    world transforms → triggers
      script host: events, then onUpdate of every behavior (r32_s_* calls)
@@ -126,7 +126,7 @@ for the renderer demo page and its golden images.
 | `core/crates/engine` | The engine: JSON parser and project loader, entity/component storage, world and hierarchy, input actions, 2D/3D character controllers, collision, triggers, raycasts, animation clock, cameras, PCG32, state hash, packet builder. `no_std` + `alloc`; depends only on `frame-packet`. |
 | `core/crates/engine` (script side) | `script.rs`: the JSON request dispatcher scripts call through (`spawn`, `scene`, queries, raycasts, variables), a property table for component fields and the caps on live entities (20,000) and spawns per step (1,000); `vars.rs`: up to 64 game variables, part of the state hash and the status. |
 | `core/crates/samples` | The Phase 2 Rust rules of the two sample games. Since Phase 3 they are built only with the `reference-rules` feature (`retro32_ffi_reference.wasm`, tests only) so the scripts can be compared with them step by step; the shipped core has no game-specific code. |
-| `core/crates/ffi` | C-ABI exports, ABI version 4: `r32_game_*` (engine, including `step_begin` / `step_end` and the script calls) and `r32_demo_*` (Phase 1 scenes). Single-threaded state in `thread_local` `RefCell`s; every export returns an error code instead of panicking. |
+| `core/crates/ffi` | C-ABI exports, ABI version 5: `r32_game_*` (engine, including `step_begin` / `step_end` and the script calls) and `r32_demo_*` (Phase 1 scenes). Single-threaded state in `thread_local` `RefCell`s; every export returns an error code instead of panicking. |
 | `protocol/` | Packet validation, accessors, dump and reference encoder; the project JSON Schema; the script API (`scripting/retro32.d.ts`); the runtime messages (`runtime-messages.md`). |
 | `renderer/` | Backend detection and fallback, resource API, pass dispatch, budgets, diagnostics. Unchanged in Phase 3. |
 | `runtime/` | Browser host: `FixedStepClock`, `InputMapper` (keyboard, gamepad, touch), `GameCore` (WASM wrapper), built-in asset sources and `bindAssets`, `GameHost` (rAF loop over a `SimulationPort`), touch overlay, replay runner. |

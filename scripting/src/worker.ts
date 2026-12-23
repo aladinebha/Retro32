@@ -15,9 +15,10 @@
  * Every message from the page is checked against `toWorker` before use, and a
  * script cannot send messages: `postMessage` is not reachable from it.
  */
+import type { InputNumbers, StepInput } from '@retro32/runtime';
 import { ScriptApiError, ScriptFailure, ScriptLimitError } from './errors.ts';
 import { lockdown } from './lockdown.ts';
-import { type FromWorker, toWorker, tryParse } from './messages.ts';
+import { type FromWorker, INPUT_NUMBERS, toWorker, tryParse } from './messages.ts';
 import { Simulation, toDiagnostic } from './simulation.ts';
 
 interface WorkerScope {
@@ -52,16 +53,19 @@ function fail(seq: number, e: unknown): void {
   send({ type: 'error', seq, diagnostic: toDiagnostic(e) });
 }
 
-/** Input values arrive as five integers per step: buttons, move x and y, look x and y. */
-function decodeInputs(flat: readonly number[]): { buttons: number; move: [number, number]; look: [number, number] }[] {
-  if (flat.length % 5 !== 0) throw new ScriptFailure({ kind: 'worker', message: 'frame inputs must be a multiple of five numbers' });
-  const out = [];
-  for (let i = 0; i < flat.length; i += 5) {
-    const [b, mx, my, lx, ly] = [flat[i] as number, flat[i + 1] as number, flat[i + 2] as number, flat[i + 3] as number, flat[i + 4] as number];
+/** Input values arrive as eight integers per step: buttons, move x and y, look x and y, pointer x and y, and whether it is there or pressed. */
+function decodeInputs(flat: readonly number[]): StepInput[] {
+  if (flat.length % INPUT_NUMBERS !== 0) {
+    throw new ScriptFailure({ kind: 'worker', message: `frame inputs must be a multiple of ${INPUT_NUMBERS} numbers` });
+  }
+  const out: StepInput[] = [];
+  for (let i = 0; i < flat.length; i += INPUT_NUMBERS) {
+    const [b, mx, my, lx, ly, x, y, state] = flat.slice(i, i + INPUT_NUMBERS) as InputNumbers;
     for (const axis of [mx, my, lx, ly]) {
       if (axis < -127 || axis > 127) throw new ScriptFailure({ kind: 'worker', message: `axis value ${axis} is outside -127..127` });
     }
-    out.push({ buttons: b >>> 0, move: [mx, my] as [number, number], look: [lx, ly] as [number, number] });
+    if (state < 0 || state > 2) throw new ScriptFailure({ kind: 'worker', message: `pointer state ${state} is not 0, 1 or 2` });
+    out.push({ buttons: b >>> 0, move: [mx, my], look: [lx, ly], pointer: [x, y, state] });
   }
   return out;
 }

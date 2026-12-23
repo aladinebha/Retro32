@@ -2,7 +2,9 @@
  * Maps keyboard, gamepad and touch state to the core's per-step input: a
  * button mask (bit i is the i-th button action in declaration order, the
  * same order the core uses) and two axes, `move` and `look`, quantised to
- * integers in [-127, 127] with +x right and +y up.
+ * integers in [-127, 127] with +x right and +y up. Games that say so in
+ * their settings also get the pointer: the place of the mouse or a finger
+ * in whole pixels of the picture (see `pointer.ts`).
  *
  * Keyboard bindings use `KeyboardEvent.code` (physical keys, so WASD works
  * on any layout). Gamepads use the W3C "standard" mapping and are polled
@@ -15,7 +17,14 @@ export interface StepInput {
   buttons: number;
   move: [number, number];
   look: [number, number];
+  /** A pixel of the picture (x, y), then 0 when no mouse or finger is there, 1 when one is and 2 while it is pressed. Left out, there is none. */
+  pointer?: PointerSample;
 }
+
+export type PointerSample = [x: number, y: number, state: number];
+export const POINTER = { gone: 0, there: 1, pressed: 2 } as const;
+/** Presses and releases of the pointer that wait for a step; a burst that is longer loses its oldest ones. */
+const MAX_POINTER_EDGES = 8;
 
 export const AXIS_MAX = 127;
 /** Radial dead zone applied to analogue sticks, as a fraction of full deflection. */
@@ -73,6 +82,8 @@ export interface ButtonBinding {
   bit: number;
   keys: ReadonlySet<string>;
   pads: readonly number[];
+  /** A press of the pointer anywhere on the picture is this button too. */
+  pointer: boolean;
 }
 
 export interface AxisBindings {
@@ -88,6 +99,8 @@ export interface Bindings {
   buttons: readonly ButtonBinding[];
   move: AxisBindings;
   look: AxisBindings;
+  /** The mouse and fingers belong to the game (see `usesPointer`). */
+  pointer: boolean;
   /** Bindings that were ignored, with the reason. */
   warnings: readonly string[];
 }
@@ -95,6 +108,11 @@ export interface Bindings {
 /** Names of the button actions in bit order (the core's `button_bit`). */
 export function buttonActions(input?: InputSettings): string[] {
   return Object.keys(input?.actions ?? DEFAULT_ACTIONS).filter((n) => !isAxisAction(n));
+}
+
+/** Whether a game is played with the mouse or a finger on its picture: it reads the pointer, or an action is bound to it. */
+export function usesPointer(input?: InputSettings): boolean {
+  return input?.pointer === true || Object.entries(input?.actions ?? {}).some(([name, a]) => !isAxisAction(name) && a.pointer === true);
 }
 
 function resolveAxis(name: string, def: AxisBinding | undefined, warnings: string[]): AxisBindings {
@@ -134,10 +152,11 @@ export function resolveBindings(input?: InputSettings): Bindings {
       if (index === undefined) warnings.push(`${name}: gamepad "${g}" is not a standard gamepad button and was ignored`);
       else pads.push(index);
     }
-    buttons.push({ name, bit: buttons.length, keys: new Set(def.keys ?? []), pads });
+    buttons.push({ name, bit: buttons.length, keys: new Set(def.keys ?? []), pads, pointer: def.pointer === true });
   }
   if (buttons.length > 32) throw new Error(`${buttons.length} button actions; at most 32 fit the step input`);
-  return { buttons, move: resolveAxis('move', actions['move'], warnings), look: resolveAxis('look', actions['look'], warnings), warnings };
+  const [move, look] = [resolveAxis('move', actions['move'], warnings), resolveAxis('look', actions['look'], warnings)];
+  return { buttons, move, look, pointer: usesPointer(input), warnings };
 }
 
 /** Clamps to [-1, 1] and scales to the core's integer axis range. */
@@ -191,12 +210,19 @@ export class InputMapper {
   private padDpad: [number, number] = [0, 0];
   private touchButtons = 0;
   private touchMove: [number, number] = [0, 0];
+  private pointer: PointerSample = [0, 0, POINTER.gone];
+  /** Presses and releases that no step has seen yet, in order. */
+  private pointerEdges: PointerSample[] = [];
+  private pointerBits = 0;
   private gamepads: () => readonly (GamepadLike | null)[];
 
   constructor(input?: InputSettings, options: InputMapperOptions = {}) {
     this.bindings = resolveBindings(input);
     this.gamepads = options.gamepads ?? browserGamepads;
-    for (const b of this.bindings.buttons) for (const k of b.keys) this.keyBits.set(k, (this.keyBits.get(k) ?? 0) | (1 << b.bit));
+    for (const b of this.bindings.buttons) {
+      for (const k of b.keys) this.keyBits.set(k, (this.keyBits.get(k) ?? 0) | (1 << b.bit));
+      if (b.pointer) this.pointerBits |= 1 << b.bit;
+    }
     for (const a of [this.bindings.move, this.bindings.look]) for (const set of [a.left, a.right, a.up, a.down]) for (const k of set) this.axisKeys.add(k);
   }
 
@@ -224,6 +250,7 @@ export class InputMapper {
   /** Drops presses not yet delivered to a step (held keys and buttons stay down), e.g. on pause and resume. */
   clearLatched(): void {
     this.latched = 0;
+    this.pointerEdges = [];
   }
 
   /** Releases everything, e.g. when the page loses focus (key-up events never arrive then). */
@@ -232,6 +259,8 @@ export class InputMapper {
     this.latched = 0;
     this.touchButtons = 0;
     this.touchMove = [0, 0];
+    this.pointer = [this.pointer[0], this.pointer[1], POINTER.gone];
+    this.pointerEdges = [];
   }
 
   setTouchButton(bit: number, down: boolean): void {
@@ -241,6 +270,20 @@ export class InputMapper {
       this.notify(mask);
     }
     this.touchButtons = down ? this.touchButtons | mask : this.touchButtons & ~mask;
+  }
+
+  /**
+   * Where the mouse or the finger is now, in pixels of the picture, and whether it is pressed. A press reaches the next step even when it is over by
+   * then, at the place where it was, and a release never hides behind the press that follows it.
+   */
+  setPointer(x: number, y: number, state: number): void {
+    const changed = (this.pointer[2] === POINTER.pressed) !== (state === POINTER.pressed);
+    this.pointer = [x, y, state];
+    if (!changed || !this.bindings.pointer) return;
+    this.pointerEdges.push(this.pointer);
+    // A press goes together with its release.
+    if (this.pointerEdges.length > MAX_POINTER_EDGES) this.pointerEdges.splice(0, 2);
+    if (state === POINTER.pressed) this.notify(this.pointerBits);
   }
 
   /** Virtual stick for `move`, each component in [-1, 1], +y up. */
@@ -286,13 +329,16 @@ export class InputMapper {
     ];
   }
 
-  /** The input for one fixed step. Clears latched presses. */
+  /** The input for one fixed step. Clears latched presses; presses and releases of the pointer go out one for each step. */
   sample(): StepInput {
     let held = this.padButtons | this.touchButtons;
+    // The core presses the buttons that are bound to the pointer.
+    const pointer = this.pointerEdges.shift() ?? this.pointer;
     for (const k of this.held) held |= this.keyBits.get(k) ?? 0;
     const buttons = (held | this.latched) >>> 0;
     this.latched = 0;
-    return { buttons, move: this.axis(this.bindings.move, this.padMove, this.touchMove), look: this.axis(this.bindings.look, this.padLook, [0, 0]) };
+    const [move, look] = [this.axis(this.bindings.move, this.padMove, this.touchMove), this.axis(this.bindings.look, this.padLook, [0, 0])];
+    return this.bindings.pointer ? { buttons, move, look, pointer } : { buttons, move, look };
   }
 
   private axis(a: AxisBindings, pad: [number, number], touch: [number, number]): [number, number] {
@@ -312,13 +358,18 @@ export class InputMapper {
   }
 }
 
-/** Human-readable summary of the keyboard bindings, e.g. "move: ←/A →/D ↑/W ↓/S | jump: Space/Z". */
+/** Human-readable summary of the keyboard bindings, e.g. "move: ←/A →/D ↑/W ↓/S | jump: Space/Z/tap". */
 export function describeKeys(b: Bindings): string {
   const arrows: Record<string, string> = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓' };
   const key = (code: string) => lookup(arrows, code) ?? code.replace(/^Key/, '').replace(/^Digit/, '');
   const parts: string[] = [];
   const dirs = [b.move.left, b.move.right, b.move.up, b.move.down].filter((s) => s.size > 0).map((s) => [...s].map(key).join('/'));
   if (dirs.length > 0) parts.push(`move: ${dirs.join(' ')}`);
-  for (const btn of b.buttons) if (btn.keys.size > 0) parts.push(`${btn.name}: ${[...btn.keys].map(key).join('/')}`);
+  for (const btn of b.buttons) {
+    const ways = [...btn.keys].map(key);
+    if (btn.pointer) ways.push('tap');
+    if (ways.length > 0) parts.push(`${btn.name}: ${ways.join('/')}`);
+  }
+  if (b.pointer && !b.buttons.some((btn) => btn.pointer)) parts.push('mouse or touch');
   return parts.join(' | ');
 }

@@ -5,9 +5,17 @@
  * frame. Scripted games step in two halves (`stepBegin`, `stepEnd`) with the
  * script calls (`scriptCall`, `scriptGet`, `scriptSet`, `scriptMath`) between.
  */
-import type { StepInput } from './input.ts';
+import { POINTER, type StepInput } from './input.ts';
 
-export const EXPECTED_ABI = 4;
+export const EXPECTED_ABI = 5;
+
+/** A step's input as the core takes it, which is also how it travels to the Worker. */
+export type InputNumbers = [buttons: number, moveX: number, moveY: number, lookX: number, lookY: number, pointerX: number, pointerY: number, pointer: number];
+
+export function inputNumbers(i: StepInput): InputNumbers {
+  const [x, y, state] = i.pointer ?? [0, 0, POINTER.gone];
+  return [i.buttons | 0, i.move[0], i.move[1], i.look[0], i.look[1], x, y, state];
+}
 
 interface GameExports {
   memory: WebAssembly.Memory;
@@ -15,7 +23,7 @@ interface GameExports {
   r32_packet_version(): number;
   r32_alloc(len: number): number;
   r32_game_load(len: number): number;
-  r32_game_step(buttons: number, moveX: number, moveY: number, lookX: number, lookY: number): number;
+  r32_game_step(...input: InputNumbers): number;
   r32_game_packet(alpha: number): number;
   r32_game_packet_for(x: number, y: number, zoom: number, width: number, height: number, snap: number): number;
   r32_game_left_out(): number;
@@ -28,7 +36,7 @@ interface GameExports {
   r32_game_status_ptr(): number;
   r32_error_ptr(): number;
   r32_error_len(): number;
-  r32_game_step_begin(buttons: number, moveX: number, moveY: number, lookX: number, lookY: number): number;
+  r32_game_step_begin(...input: InputNumbers): number;
   r32_game_step_end(): number;
   r32_game_world_hash(): bigint;
   r32_s_in_ptr(): number;
@@ -175,13 +183,13 @@ export class GameCore {
   }
 
   step(input: StepInput): void {
-    const r = this.x.r32_game_step(input.buttons | 0, input.move[0], input.move[1], input.look[0], input.look[1]);
+    const r = this.x.r32_game_step(...inputNumbers(input));
     if (r !== 0) throw new Error('step failed: no game is loaded');
   }
 
   /** First half of a step; gameplay code may now read events and change the world until `stepEnd`. */
   stepBegin(input: StepInput): void {
-    const r = this.x.r32_game_step_begin(input.buttons | 0, input.move[0], input.move[1], input.look[0], input.look[1]);
+    const r = this.x.r32_game_step_begin(...inputNumbers(input));
     if (r !== 0) throw new Error('step failed: no game is loaded');
   }
 

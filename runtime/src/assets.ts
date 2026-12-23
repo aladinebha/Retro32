@@ -9,6 +9,7 @@
 import { cube, plane } from '@retro32/renderer/primitives';
 import type { AtlasDesc, ImageData8, MeshData, TextureDesc } from '@retro32/renderer/resources';
 import { bannerAtlas, checkerTexture, coinAtlas, crateTexture, flagAtlas, fontAtlas, heroAtlas, levelAtlas, tilesAtlas } from './art.ts';
+import { lettersAtlas } from './letters.ts';
 import { discMesh, gemMesh } from './meshes.ts';
 import type { AssetEntry } from './project.ts';
 import { cutProblem, frameCount } from './sheet.ts';
@@ -26,6 +27,7 @@ export const BUILTIN_SOURCES: ReadonlyMap<string, BuiltinSource> = new Map([
   ['builtin:coin', image(coinAtlas)],
   ['builtin:flag', image(flagAtlas)],
   ['builtin:font', image(fontAtlas)],
+  ['builtin:letters', image(lettersAtlas)],
   ['builtin:banner', image(bannerAtlas)],
   ['builtin:crate', image(crateTexture)],
   ['builtin:checker', image(checkerTexture)],

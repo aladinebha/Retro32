@@ -17,7 +17,7 @@
  * usable (for the logs, say) until it is closed.
  */
 import { Renderer } from '@retro32/renderer';
-import { bindAssets, type ProjectFile, parseProject, type StepInput } from '@retro32/runtime';
+import { bindAssets, type PointerSample, type ProjectFile, parseProject, type StepInput } from '@retro32/runtime';
 import type { Diagnostic, InspectQuery } from '@retro32/scripting';
 import { LIMITS } from '@retro32/scripting/limits';
 import type { LogEntry } from '@retro32/scripting/messages';
@@ -35,6 +35,7 @@ export interface Segment {
   buttons: number;
   move: [number, number];
   look: [number, number];
+  pointer?: PointerSample;
 }
 
 export interface OpenInfo {
@@ -165,6 +166,14 @@ async function open(id: string): Promise<Outcome<{ info: OpenInfo }>> {
   }
 }
 
+/** A pixel of the picture, then 0, 1 or 2 for a pointer that is not there, is there or is pressed. */
+function pointerOf(v: unknown): PointerSample {
+  const [x, y, state] = Array.isArray(v) && v.length === 3 ? (v as unknown[]) : [];
+  const pixel = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= 4095;
+  if (!pixel(x) || !pixel(y) || (state !== 0 && state !== 1 && state !== 2)) throw new Error('a segment has an invalid pointer');
+  return [x, y, state];
+}
+
 function checkSegments(segments: unknown): Segment[] {
   if (!Array.isArray(segments) || segments.length > 100_000) throw new Error('segments must be a list of at most 100000 items');
   let total = 0;
@@ -175,14 +184,14 @@ function checkSegments(segments: unknown): Segment[] {
       throw new Error('a segment has an invalid steps count');
     total += steps;
     if (total > MAX_STEPS_PER_CALL) throw new Error(`a call may run at most ${MAX_STEPS_PER_CALL} steps`);
-    const { buttons, move, look } = s;
+    const { buttons, move, look, pointer } = s;
     const axis = (v: unknown): [number, number] => {
       if (!Array.isArray(v) || v.length !== 2 || !v.every((x) => Number.isInteger(x) && x >= -127 && x <= 127))
         throw new Error('a segment has an invalid axis');
       return [v[0] as number, v[1] as number];
     };
     if (typeof buttons !== 'number' || !Number.isInteger(buttons) || buttons < 0 || buttons > 0xffff_ffff) throw new Error('a segment has invalid buttons');
-    out.push({ steps, buttons, move: axis(move), look: axis(look) });
+    out.push({ steps, buttons, move: axis(move), look: axis(look), ...(pointer === undefined ? {} : { pointer: pointerOf(pointer) }) });
   }
   return out;
 }
@@ -213,7 +222,7 @@ async function advance(
   if (failure) return { ok: true, tick: startTick, steps, complete: false, stepMs, wallMs: 0, failure };
   try {
     outer: for (const seg of list) {
-      const input: StepInput = { buttons: seg.buttons, move: seg.move, look: seg.look };
+      const input: StepInput = { buttons: seg.buttons, move: seg.move, look: seg.look, ...(seg.pointer ? { pointer: seg.pointer } : {}) };
       for (let left = seg.steps; left > 0; ) {
         if (performance.now() - started > maxWallMs) {
           complete = false;

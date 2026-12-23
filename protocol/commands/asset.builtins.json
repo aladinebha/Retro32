@@ -86,6 +86,10 @@
               "required": ["cell", "columns", "frames"],
               "additionalProperties": false,
               "description": "How an atlas image is cut into frames: frame i is at column i mod columns and row i div columns."
+            },
+            "characters": {
+              "type": "string",
+              "description": "For letters: the characters that Text2D can write with it."
             }
           },
           "required": ["source", "kinds", "description"],

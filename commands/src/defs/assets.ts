@@ -1,5 +1,5 @@
 /** Assets (art, meshes, scripts as the project lists them) and the script files. */
-import { cutProblem, frameCount, type Sheet } from '@retro32/runtime';
+import { cutProblem, frameCount, type Sheet, type SheetFont } from '@retro32/runtime';
 import { BUILTIN_NOTES } from '../builtins.ts';
 import { defineCommand } from '../define.ts';
 import { fileKind } from '../document.ts';
@@ -124,7 +124,14 @@ export const assetBuiltins = defineCommand({
     builtins: S.arr(
       S.obj(
         { source: S.str(), kinds: S.arr(S.str()), description: S.str() },
-        { type: S.str(), width: S.int(1), height: S.int(1), triangles: S.int(1), grid: GRID },
+        {
+          type: S.str(),
+          width: S.int(1),
+          height: S.int(1),
+          triangles: S.int(1),
+          grid: GRID,
+          characters: S.str({ description: 'For letters: the characters that Text2D can write with it.' }),
+        },
       ),
     ),
   }),
@@ -141,6 +148,7 @@ export const assetBuiltins = defineCommand({
           ...(m?.width ? { width: m.width, height: m.height ?? 1 } : {}),
           ...(m?.triangles ? { triangles: m.triangles } : {}),
           ...(n.grid ? { grid: { cell: [...n.grid.cell], columns: n.grid.columns, frames: n.grid.frames } } : {}),
+          ...(n.font ? { characters: n.font.chars } : {}),
         };
       }),
     };
@@ -156,7 +164,7 @@ export const assetAdd = defineCommand<{ id: string; kind: 'atlas' | 'texture' | 
   name: 'asset.add',
   title: 'Add an asset',
   description:
-    "Adds an asset to the project. A picture comes from a built-in source (see asset.builtins) or from a PNG file that the project has (picture.list; sprite.import brings one in), a mesh from a built-in source. An atlas without a `grid` (or `rects`, frames cut by hand) gets the built-in's suggested grid, or the whole picture as one frame, and the frames have to fit the picture. " +
+    "Adds an asset to the project. A picture comes from a built-in source (see asset.builtins) or from a PNG file that the project has (picture.list; sprite.import brings one in), a mesh from a built-in source. An atlas without a `grid` (or `rects`, frames cut by hand) gets the built-in's suggested grid (and, for letters, the characters that its frames show), or the whole picture as one frame, and the frames have to fit the picture. " +
     'A script asset names a script file that exists (write it with script.write first, or use script.write with `asset`). Components refer to assets by id.',
   scope: 'edit',
   transactional: true,
@@ -171,6 +179,7 @@ export const assetAdd = defineCommand<{ id: string; kind: 'atlas' | 'texture' | 
     if (list(ctx.project.assets).some((a) => obj(a)?.id === p.id)) throw new CommandError('INVALID_STATE', `asset "${p.id}" already exists`);
     checkSource(ctx, p.id, p.kind, p.source);
     let grid = p.grid;
+    let font: SheetFont | undefined;
     if (grid && p.rects) throw new CommandError('INVALID_PARAMS', 'give either `grid` or `rects`, not both');
     if (p.kind === 'atlas' && !grid && !p.rects) {
       const note = BUILTIN_NOTES.find((n) => n.source === p.source);
@@ -184,7 +193,10 @@ export const assetAdd = defineCommand<{ id: string; kind: 'atlas' | 'texture' | 
         );
       else if (!note.grid)
         throw new CommandError('INVALID_PARAMS', `${p.source} has no suggested grid: give a grid yourself ({"cell":[w,h],"columns":n,"frames":n})`);
-      else grid = { cell: [...note.grid.cell], columns: note.grid.columns, frames: note.grid.frames };
+      else {
+        grid = { cell: [...note.grid.cell], columns: note.grid.columns, frames: note.grid.frames };
+        font = note.font;
+      }
     }
     if (p.kind === 'atlas') checkCutFits(ctx, p.id, p.source, { grid, rects: p.rects });
     if (p.kind === 'script' && !ctx.files.has(p.source)) {
@@ -199,8 +211,9 @@ export const assetAdd = defineCommand<{ id: string; kind: 'atlas' | 'texture' | 
       source: p.source,
       ...(grid ? { grid } : {}),
       ...(p.rects ? { rects: p.rects } : {}),
+      ...(font ? { font } : {}),
       ...(p.repeat !== undefined ? { repeat: p.repeat } : {}),
-    } as Json);
+    } as unknown as Json);
     ctx.describe(`add ${p.kind} asset "${p.id}"`);
     return { id: p.id, handle: index + 1 };
   },

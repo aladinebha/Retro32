@@ -71,6 +71,11 @@ authoring tools) are tracked in `docs/roadmap.md` instead.
 - Replays name their project file and simulation settings but not the project's contents; recording a hash of the
   project would turn "the project changed" into a clear refusal instead of a state-hash mismatch.
 
+- Text (`Text2D`, ADR 0026) is letters from a picture, left to right, without kerning. A game in Arabic, Hebrew, Chinese, Japanese or
+  Hindi needs a sheet drawn for what it says, and right-to-left lines are not laid out. One pointer: no pinch, no two thumbs.
+- An agent taps at a place (`press: [x, y]`). It has to work out where an entity is on the screen; `press: { entity: ... }` and the place on the screen in
+  `runtime.inspect` would save it that.
+
 ## Project format
 
 - Canonical serialiser with predictable key ordering (editor phase).

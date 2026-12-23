@@ -88,10 +88,12 @@ re-created by a hot reload and by a restart.
 | Name | What it is |
 |---|---|
 | `world` | `find(name)`, `withTag(tag)`, `get(id)`, `spawn(prefab, { x, y, z, name, parent })`, `loadScene(id)`, `reloadScene()`, `scene` |
-| `Entity` | `transform2D`, `transform3D`, `sprite`, `tilemap2D`, `parallax2D`, `mesh`, `controller2D`, `controller3D`, `camera2D`, `camera3D` (each `undefined` if the entity lacks it), `playSprite`, `playAnimation`, `teleport`, `destroy`, `hasTag`, `parent`, `tags`, `name`, `alive` |
+| `Entity` | `transform2D`, `transform3D`, `sprite`, `tilemap2D`, `parallax2D`, `text2D`, `mesh`, `controller2D`, `controller3D`, `camera2D`, `camera3D` (each `undefined` if the entity lacks it), `playSprite`, `playAnimation`, `teleport`, `destroy`, `hasTag`, `parent`, `tags`, `name`, `alive` |
 | `tilemap2D` of an entity | `get(column, row)`, `set(column, row, tile)` (-1 is empty), `cellAt(x, y)`, `centerOf(column, row)`, `cellWidth`, `cellHeight`, `solid`, `visible`, `tint`. A board game can keep its board here; a digger can remove the floor |
 | `parallax2D` of an entity | `factorX`, `factorY`, `scrollX`, `scrollY`: how the layer follows the camera and moves by itself |
+| `text2D` of an entity | `text`, `length` (characters in the text as it is laid out), `shown` (how many have appeared), `done`, `finish()` (show the rest at once), `speed` (characters a second; 0 shows all), `width` (wraps at it; 0 does not wrap), `layer`, `order`, `tint`, `shadow`, `visible`. `{coins}` in a text shows the game variable `coins`, `{coins:3}` with at least three digits |
 | `input` | `down(action)`, `pressed(action)`, `released(action)`, `axis('move' or 'look')` |
+| `input.pointer` | The mouse or a finger, for projects with `"pointer": true` in `settings.input` or on an action: `x`, `y` (pixels of the picture), `worldX`, `worldY` (where that is in the 2D level), `here`, `down`, `pressed`, `released`, `over(entity)` (a sprite, text, tile map or the box of a trigger or collider) |
 | `time` | `tick`, `dt`, `seconds`, `stepHz` |
 | `rng` | `float()`, `int(limit)`, `range(min, max)`, `chance(p)`, `pick(items)`; from the game's seed |
 | `math` | `PI`, `TAU`, `sin`, `cos`, `tan`, `atan2`, `sqrt`, `clamp`, `lerp` |

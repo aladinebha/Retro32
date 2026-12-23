@@ -10,6 +10,8 @@ export interface KeyBinding {
   keys?: string[];
   /** Standard gamepad names (see `GAMEPAD_BUTTONS`), or sticks for axis actions. */
   gamepad?: string[];
+  /** Button actions only: a press of the mouse or a finger anywhere on the picture. */
+  pointer?: boolean;
 }
 
 export interface AxisBinding extends KeyBinding {
@@ -18,6 +20,8 @@ export interface AxisBinding extends KeyBinding {
 
 export interface InputSettings {
   actions?: Record<string, AxisBinding>;
+  /** The game reads the mouse and fingers itself. */
+  pointer?: boolean;
 }
 
 export interface AssetEntry extends Sheet {
@@ -34,6 +38,7 @@ export interface ProjectFile {
   kind: '2d' | '3d' | 'hybrid';
   settings: {
     simulation: { fixedStepHz: number; seed: number; maxStepsPerFrame?: number };
+    render2d?: { virtualWidth?: number; virtualHeight?: number };
     input?: InputSettings;
   };
   assets?: AssetEntry[];

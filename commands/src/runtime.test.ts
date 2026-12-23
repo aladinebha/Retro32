@@ -201,16 +201,12 @@ test('steps run in chunks that end at multiples of 60 and a hash is recorded at 
   assert.equal(HASH_EVERY, 60);
 });
 
-test('inputs are logged in runs of equal input, with button names', async () => {
+test('inputs are logged in runs of equal input, with button names and without what is at rest', async () => {
   const { rt, run } = await started();
   await rt.step(run, [{ ticks: 50, move: [127, 0] }, { ticks: 30, move: [127, 0] }, { ticks: 10, move: [127, 0], buttons: ['jump'] }, { ticks: 20 }], {
     maxWallMs: 10_000,
   });
-  assert.deepEqual(run.inputs, [
-    { steps: 80, move: [127, 0], look: [0, 0], buttons: [] },
-    { steps: 10, move: [127, 0], look: [0, 0], buttons: ['jump'] },
-    { steps: 20, move: [0, 0], look: [0, 0], buttons: [] },
-  ]);
+  assert.deepEqual(run.inputs, [{ steps: 80, move: [127, 0] }, { steps: 10, move: [127, 0], buttons: ['jump'] }, { steps: 20 }]);
   assert.equal(
     run.inputs.reduce((n, i) => n + i.steps, 0),
     run.tick,
@@ -520,19 +516,23 @@ test('replay files are checked', () => {
   }, /move/);
 });
 
-test('test files are checked, with the buttons of the project', () => {
+test('test files are checked, with what the project can be played with', () => {
   const ok = { description: 'd', seed: 4, steps: [{ name: 'walk', ticks: 10, move: [127, 0], assert: [{ var: 'x', gte: 1 }] }, { assert: [{ tick: 10 }] }] };
-  const parsed = parseTest('tests/a.test.json', JSON.stringify(ok), ['jump']);
+  const parsed = parseTest('tests/a.test.json', JSON.stringify(ok), { buttons: ['jump'], pointer: false });
   assert.equal(parsed.steps.length, 2);
   assert.equal(parsed.steps[0]?.items[0]?.ticks, 10);
   assert.equal(parsed.seed, 4);
   const bad = (steps: unknown[], pattern: RegExp, buttons: string[] = ['jump']): void =>
     assert.throws(
-      () => parseTest('tests/a.test.json', JSON.stringify({ steps }), buttons),
+      () => parseTest('tests/a.test.json', JSON.stringify({ steps }), { buttons, pointer: false }),
       (e: unknown) => e instanceof CommandError && pattern.test(e.message),
     );
   bad([{ ticks: 5, buttons: ['fly'], assert: [{ tick: 5 }] }], /"fly" is not a button action of this project \(jump\)/);
   bad([{ ticks: 5, buttons: ['jump'], assert: [{ tick: 5 }] }], /"jump" is not a button action of this project \(it has none\)/, []);
+  const tap = [{ sequence: [{ ticks: 1, press: [3, 4] }], assert: [{ tick: 1 }] }];
+  bad(tap, /step 1: `press` and `pointer` are for games that use the mouse and fingers/);
+  const tapped = parseTest('tests/a.test.json', JSON.stringify({ steps: tap }), { buttons: [], pointer: true });
+  assert.deepEqual(tapped.steps[0]?.items, [{ ticks: 1, press: [3, 4] }]);
   bad([{}], /a step with no ticks and no "assert" does nothing/);
   bad([{ until: [{ tick: 5 }] }], /"until" needs "ticks" or a "sequence"/);
   bad([{ ticks: 5, every: 2 }], /"every" goes with "until"/);

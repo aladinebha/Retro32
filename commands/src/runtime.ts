@@ -6,14 +6,14 @@
  * 60 ticks (so a run can be saved as a replay without running it twice),
  * evaluating conditions against the game, and taking and comparing snapshots.
  */
-import { buttonActions, bytesOfBase64 } from '@retro32/runtime';
+import { buttonActions, bytesOfBase64, POINTER, usesPointer } from '@retro32/runtime';
 import type { InspectQuery } from '@retro32/scripting';
 import type { LogEntry } from '@retro32/scripting/messages';
 import { type Condition, type ConditionResult, evaluate, type StateView } from './conditions.ts';
 import { CommandError } from './errors.ts';
 import { deepEqual, isObject, type Json, type JsonObject, type RJson, type RObject } from './json.ts';
 import { pictureFilesOf, pictureProblems } from './pictures.ts';
-import { type Failure, type InputSegment, type RunFiles, type Runner, RunnerError, type RunSession, type Screenshot } from './runner.ts';
+import { type Failure, type InputSegment, type RunFiles, type Runner, RunnerError, type RunSession, type Screenshot, sameInput } from './runner.ts';
 import type { ScriptDiagnostic } from './types.ts';
 
 /** A state hash is recorded at every multiple of this many ticks (the replay files do the same). */
@@ -37,20 +37,37 @@ export interface RuntimeOptions {
   allowTrusted: boolean;
 }
 
-/** What to do for some ticks: hold these inputs. `move` and `look` are -127 to 127 per axis; `buttons` are action names. */
-export interface StepItem {
-  ticks: number;
+/** The inputs of a step as a person or an agent writes them. */
+export interface Held {
+  /** -127 to 127 on each axis. */
   move?: [number, number];
   look?: [number, number];
+  /** Names of button actions. */
   buttons?: string[];
+  /** The mouse or a finger is pressed on this pixel of the picture. */
+  press?: [number, number];
+  /** The mouse is on this pixel and not pressed. */
+  pointer?: [number, number];
 }
 
+/** What to do for some ticks: hold these inputs. */
+export interface StepItem extends Held {
+  ticks: number;
+}
+
+/** What a game can be played with, to check the inputs that a test holds. */
+export interface PlayedWith {
+  buttons: readonly string[];
+  pointer: boolean;
+}
+
+/** What to say when a game without the pointer is given one. */
+export const NO_POINTER =
+  '`press` and `pointer` are for games that use the mouse and fingers: set settings.input.pointer to true, or bind an action to it with "pointer": true';
+
 /** One run of equal inputs, in the form a replay file keeps. */
-export interface LoggedInput {
+export interface LoggedInput extends Held {
   steps: number;
-  move: [number, number];
-  look: [number, number];
-  buttons: string[];
 }
 
 /** A project ready to run: its scripts compiled. Starting several games from it compiles once. */
@@ -70,6 +87,8 @@ export interface Run {
   readonly projectRevision: number;
   readonly projectId: string;
   readonly buttons: readonly string[];
+  /** The game uses the mouse and fingers. */
+  readonly pointer: boolean;
   readonly stepHz: number;
   readonly seed: number;
   readonly seedOverridden: boolean;
@@ -77,6 +96,8 @@ export interface Run {
   readonly startedAt: number;
   tick: number;
   inputs: LoggedInput[];
+  /** The segment that the last of `inputs` stands for. */
+  lastInput: InputSegment | undefined;
   hashes: { step: number; hash: string }[];
   stepMs: number;
   wallMs: number;
@@ -135,10 +156,10 @@ export class RuntimeController {
     return this.run;
   }
 
-  /** The names of the button actions of a project, in the bit order the runner takes. */
-  buttonsOf(project: RObject): string[] {
+  /** What a project can be played with: the names of its button actions, in the bit order the runner takes, and whether it uses the mouse and fingers. */
+  playedWith(project: RObject): PlayedWith {
     const settings = (project.settings ?? {}) as { input?: Parameters<typeof buttonActions>[0] };
-    return [...buttonActions(settings.input)];
+    return { buttons: buttonActions(settings.input), pointer: usesPointer(settings.input) };
   }
 
   /** Compiles the scripts of a project. A script that does not compile is a VALIDATION_FAILED that lists the diagnostics. */
@@ -198,6 +219,7 @@ export class RuntimeController {
       projectRevision: revision,
       projectId: typeof project.id === 'string' ? project.id : '',
       buttons: buttonActions(settings.input),
+      pointer: usesPointer(settings.input),
       stepHz: session.info.stepHz,
       seed,
       seedOverridden: o.seed !== undefined,
@@ -205,6 +227,7 @@ export class RuntimeController {
       startedAt: Date.now(),
       tick: 0,
       inputs: [],
+      lastInput: undefined,
       hashes: [],
       stepMs: 0,
       wallMs: 0,
@@ -266,7 +289,10 @@ export class RuntimeController {
         );
       mask |= 1 << bit;
     }
-    return { steps, buttons: mask >>> 0, move: item.move ?? [0, 0], look: item.look ?? [0, 0] };
+    const at = item.press ?? item.pointer;
+    if (at && !run.pointer) throw new CommandError('INVALID_PARAMS', NO_POINTER);
+    const segment: InputSegment = { steps, buttons: mask >>> 0, move: item.move ?? [0, 0], look: item.look ?? [0, 0] };
+    return at ? { ...segment, pointer: [at[0], at[1], item.press ? POINTER.pressed : POINTER.there] } : segment;
   }
 
   /**
@@ -481,18 +507,25 @@ function parseReply(text: string): JsonObject {
 function logInput(run: Run, item: StepItem, steps: number, seg: InputSegment): void {
   if (steps <= 0) return;
   const last = run.inputs[run.inputs.length - 1];
-  const buttons = run.buttons.filter((_, i) => (seg.buttons & (1 << i)) !== 0);
-  if (
-    last &&
-    last.move[0] === seg.move[0] &&
-    last.move[1] === seg.move[1] &&
-    last.look[0] === seg.look[0] &&
-    last.look[1] === seg.look[1] &&
-    last.buttons.join() === buttons.join()
-  )
-    last.steps += steps;
-  else run.inputs.push({ steps, move: [seg.move[0], seg.move[1]], look: [seg.look[0], seg.look[1]], buttons });
-  void item;
+  const same = run.lastInput && sameInput(run.lastInput, seg);
+  if (last && same) last.steps += steps;
+  else {
+    // In the order of the project's settings, so that equal inputs always give an equal file.
+    const buttons = run.buttons.filter((_, i) => (seg.buttons & (1 << i)) !== 0);
+    run.inputs.push({ steps, ...heldOf({ ...item, buttons }) });
+  }
+  run.lastInput = seg;
+}
+
+/** The inputs that are held, without those that are at rest: what a replay file keeps. */
+export function heldOf(i: Held): Held {
+  const off = (v?: [number, number]): boolean => !v || (v[0] === 0 && v[1] === 0);
+  return {
+    ...(off(i.move) ? {} : { move: [...(i.move as [number, number])] }),
+    ...(off(i.look) ? {} : { look: [...(i.look as [number, number])] }),
+    ...(i.buttons && i.buttons.length > 0 ? { buttons: [...i.buttons] } : {}),
+    ...(i.press ? { press: [...i.press] } : i.pointer ? { pointer: [...i.pointer] } : {}),
+  };
 }
 
 export function fromRunnerError(e: unknown): CommandError {

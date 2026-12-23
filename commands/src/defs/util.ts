@@ -17,6 +17,7 @@ export const COMPONENT_NAMES = [
   'SpriteAnimator',
   'Tilemap2D',
   'Parallax2D',
+  'Text2D',
   'Camera2D',
   'Collider2D',
   'CharacterController2D',
@@ -33,6 +34,7 @@ export const COMPONENT_NAMES = [
 export const ASSET_FIELDS = [
   { component: 'SpriteRenderer', field: 'atlas', kind: 'atlas' },
   { component: 'Tilemap2D', field: 'atlas', kind: 'atlas' },
+  { component: 'Text2D', field: 'atlas', kind: 'atlas' },
   { component: 'MeshRenderer', field: 'mesh', kind: 'mesh' },
   { component: 'MeshRenderer', field: 'texture', kind: 'texture' },
   { component: 'Script', field: 'script', kind: 'script' },

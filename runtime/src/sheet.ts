@@ -4,6 +4,8 @@
  * the core and compares.
  */
 
+import type { ImageData8 } from '@retro32/renderer/resources';
+
 /** `[x, y, width, height]` in pixels. */
 export type Rect4 = readonly [number, number, number, number];
 
@@ -31,6 +33,18 @@ export interface FrameData {
   bounds?: Rect4;
 }
 
+/** The characters that the frames of a sheet show, so that texts can be written with it. */
+export interface SheetFont {
+  /** One character for each frame, in frame order. */
+  chars: string;
+  /** How wide each character is, in pixels; left out, as wide as its frame. */
+  widths?: readonly number[];
+  /** Pixels between two characters. */
+  spacing?: number;
+  /** Pixels from one line to the next; left out, the height of the tallest frame. */
+  lineHeight?: number;
+}
+
 /** The part of an atlas asset that says how its picture is cut and played. */
 export interface Sheet {
   grid?: SheetGrid;
@@ -39,6 +53,7 @@ export interface Sheet {
   bounds?: Rect4;
   frameData?: readonly FrameData[];
   clips?: { readonly [name: string]: SheetClip };
+  font?: SheetFont;
 }
 
 export const frameCount = (s: Sheet): number => s.grid?.frames ?? s.rects?.length ?? 0;
@@ -144,4 +159,23 @@ export function cutProblem(s: Sheet, picture: { width: number; height: number })
   if (i < 0) return undefined;
   const [x, y, w, h] = (s.rects as readonly Rect4[])[i] as Rect4;
   return `frame ${i} (${w}x${h} at ${x},${y}) reaches ${x + w}x${y + h}`;
+}
+
+/** The most characters a font may have (the project schema's limit). */
+export const MAX_CHARACTERS = 1024;
+
+/**
+ * How wide the first `count` frames are as letters: from the left edge of the frame to the last column with something in it. An empty frame (a space)
+ * gets a third of the widest letter.
+ */
+export function drawnWidths(s: Sheet, count: number, picture: ImageData8): number[] {
+  const widths = Array.from({ length: count }, (_, frame) => {
+    const [x, y, w, h] = frameRect(s, frame);
+    for (let column = w - 1; column >= 0; column--) {
+      for (let row = 0; row < h; row++) if ((picture.data[((y + row) * picture.width + x + column) * 4 + 3] ?? 0) > 0) return column + 1;
+    }
+    return 0;
+  });
+  const space = Math.max(1, Math.ceil(Math.max(0, ...widths) / 3));
+  return widths.map((w) => w || space);
 }

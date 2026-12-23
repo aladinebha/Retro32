@@ -19,6 +19,8 @@ export interface MiniOptions {
   assets?: Record<string, unknown>[];
   scenes?: { id: string; name: string; entities: MiniEntity[] }[];
   seed?: number;
+  /** `settings.input`, for games that need other actions or the pointer. */
+  input?: Record<string, unknown>;
 }
 
 const INPUT = {
@@ -44,7 +46,7 @@ export function miniProject(o: MiniOptions = {}): string {
     settings: {
       simulation: { fixedStepHz: 60, seed: o.seed ?? 7 },
       render2d: { virtualWidth: 320, virtualHeight: 224, displayAspect: [4, 3] },
-      input: INPUT,
+      input: o.input ?? INPUT,
     },
     assets: [...(o.assets ?? []), ...(o.scripts ?? []).map((id) => ({ id, kind: 'script', source: `scripts/${id}.ts` }))],
     prefabs: o.prefabs,

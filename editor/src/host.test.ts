@@ -7,6 +7,22 @@ import { memoryLibrary, newHost, openHost } from './test-kit.ts';
 
 const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 
+/** Waits for something instead of for a time: a busy computer needs longer than a quiet one. */
+async function until(holds: () => boolean, what: string): Promise<void> {
+  for (let i = 0; !holds(); i++) {
+    if (i > 1000) throw new Error(`in ten seconds there was ${what}`);
+    await sleep(10);
+  }
+}
+
+/** The questions of a save, once there is one. */
+async function question(host: EditorHost) {
+  await until(() => host.state.get().approvals.length > 0, 'no question');
+  return host.state.get().approvals;
+}
+
+const saved = (host: EditorHost) => until(() => !host.state.get().dirty && !host.state.get().saving, 'no save');
+
 test('a created project is saved, listed in the library, and opens again in a new host', async () => {
   const library = memoryLibrary();
   const { host, entry } = await newHost(library, { name: 'Coin Dash' });
@@ -55,8 +71,7 @@ test('autosave saves after a quiet moment, and shows the project as saved', asyn
   await host.save();
   await host.call('entity.create', { scene: 'main', name: 'One' });
   assert.equal(host.state.get().dirty, true);
-  await sleep(150);
-  assert.equal(host.state.get().dirty, false);
+  await saved(host);
   assert.equal(host.state.get().saveError, undefined);
   host.dispose();
 });
@@ -74,7 +89,7 @@ test('what the person deletes is saved without a question, and Undo after the sa
   await host.save();
   await host.call('entity.delete', { scene: 'main', id: e.id as number });
   await host.call('script.delete', { path: 'scripts/gone.ts' });
-  await sleep(120);
+  await saved(host);
   assert.deepEqual([host.state.get().approvals.length, host.state.get().dirty, host.state.get().saveError], [0, false, undefined]);
   const names = async (): Promise<string[]> => {
     const stored = openHost(library, entry);
@@ -83,7 +98,7 @@ test('what the person deletes is saved without a question, and Undo after the sa
   };
   assert.deepEqual((await names()).includes('Gone soon') || (await names()).includes('scripts/gone.ts'), false);
   await host.call('history.undo', { steps: 2 });
-  await sleep(120);
+  await saved(host);
   assert.deepEqual([(await names()).includes('Gone soon'), (await names()).includes('scripts/gone.ts')], [true, true]);
   host.dispose();
 });
@@ -100,8 +115,7 @@ test('a save that loses what somebody else took out asks the person; saying no k
   assert.equal(host.state.get().dirty, true);
 
   const refused = host.save();
-  await sleep(10);
-  const asked = host.state.get().approvals;
+  const asked = await question(host);
   assert.equal(asked.length, 1);
   assert.equal(asked[0]?.method, 'project.save');
   assert.match(asked[0]?.summary ?? '', /removes 1 entity \(.*Sentinel.*\) from scene "main"/);
@@ -116,8 +130,7 @@ test('a save that loses what somebody else took out asks the person; saying no k
   assert.equal(stored.project.scenes && (stored.project.scenes as { entities: unknown[] }[])[0]?.entities.length, 2);
 
   const accepted = host.save();
-  await sleep(10);
-  host.answer(host.state.get().approvals[0]?.id as string, true);
+  host.answer((await question(host))[0]?.id as string, true);
   await accepted;
   assert.equal(host.state.get().dirty, false);
   assert.equal(host.state.get().saveError, undefined);
@@ -136,14 +149,12 @@ test('autosave never approves a save: the request waits, marked as coming from a
   await host.save();
   await byAnother(host, 'entity.delete', { scene: 'main', id: e.id as number });
   await host.call('entity.create', { scene: 'main', name: 'Mine' });
-  await sleep(120);
-  const waiting = host.state.get().approvals;
+  const waiting = await question(host);
   assert.equal(waiting.length, 1);
   assert.equal(waiting[0]?.origin, 'autosave');
   assert.equal(host.state.get().dirty, true);
   host.answer(waiting[0]?.id as string, true);
-  await sleep(60);
-  assert.equal(host.state.get().dirty, false);
+  await saved(host);
   host.dispose();
 });
 
@@ -174,8 +185,7 @@ test('a project changed in storage by someone else asks before it is overwritten
   await other.save();
   await host.call('entity.create', { scene: 'main', name: 'From this tab' });
   const saving = host.save();
-  await sleep(10);
-  const asked = host.state.get().approvals;
+  const asked = await question(host);
   assert.equal(asked.length, 1);
   assert.match(asked[0]?.summary ?? '', /overwrite changes made in this browser's storage since this project was opened or last saved/);
   host.answer(asked[0]?.id as string, false);
@@ -196,8 +206,7 @@ test('a project that someone else removed is not put back without asking', async
 
   await host.call('entity.create', { scene: 'main', name: 'Typed after the removal' });
   const saving = host.save();
-  await sleep(10);
-  const asked = host.state.get().approvals;
+  const asked = await question(host);
   assert.equal(asked.length, 1);
   assert.match(asked[0]?.summary ?? '', /put the project back in this browser's storage: it was removed from there since it was opened or last saved/);
   host.answer(asked[0]?.id as string, false);
@@ -207,8 +216,7 @@ test('a project that someone else removed is not put back without asking', async
   assert.equal(host.state.get().dirty, true);
 
   const again = host.save();
-  await sleep(10);
-  host.answer(host.state.get().approvals[0]?.id as string, true);
+  host.answer((await question(host))[0]?.id as string, true);
   await again;
   assert.equal(host.state.get().dirty, false);
   assert.ok(stored()?.has('project.json'));
@@ -224,8 +232,7 @@ test('autosave does not put a removed project back: the question waits for a per
   await library.remove(entry.id);
   files.files = undefined;
   await host.call('entity.create', { scene: 'main', name: 'More' });
-  await sleep(120);
-  const waiting = host.state.get().approvals;
+  const waiting = await question(host);
   assert.equal(waiting.length, 1);
   assert.equal(waiting[0]?.origin, 'autosave');
   assert.equal(files.files, undefined);
@@ -241,8 +248,7 @@ test('a question about saving that no longer fits the project goes away, and tha
   await host.save();
   await byAnother(host, 'entity.delete', { scene: 'main', id: a.id as number });
   const saving = host.save();
-  await sleep(10);
-  assert.equal(host.state.get().approvals.length, 1);
+  assert.equal((await question(host)).length, 1);
 
   // Undo puts the project back as it is stored: the question was about a deletion that is no longer there
   await host.call('history.undo');
@@ -265,8 +271,7 @@ test('a question about saving stays while nothing changes, and an unrelated comm
   await host.save();
   await byAnother(host, 'entity.delete', { scene: 'main', id: a.id as number });
   const saving = host.save();
-  await sleep(10);
-  const id = host.state.get().approvals[0]?.id as string;
+  const id = (await question(host))[0]?.id as string;
   await host.call('project.outline');
   await host.call('scene.list');
   assert.equal(host.state.get().approvals[0]?.id, id, 'reading changes nothing, so the question stands');

@@ -621,3 +621,81 @@ test('a game that never ends is cut off and reported, and the host stays usable'
   await r.call('runtime.run');
   assert.equal((await r.call('runtime.step', { ticks: 30 })).tick, 30);
 });
+
+/** A game with one button on the screen: a tap on it counts, a tap beside it does not. */
+async function tapGame(t: { after(fn: () => void | Promise<void>): void }): Promise<Rig> {
+  const r = rig(t, { example: 'none' });
+  await r.call('project.create', { id: 'taps', name: 'Taps', kind: '2d' });
+  await r.call('project.update', { settings: { input: { pointer: true, actions: { jump: { keys: ['Space'], pointer: true } } } } });
+  await r.call('asset.add', { id: 'letters', kind: 'atlas', source: 'builtin:letters' });
+  await r.call('script.write', {
+    path: 'scripts/button.ts',
+    asset: 'button',
+    source: `import { Behavior, input, vars } from 'retro32';
+export default class Button extends Behavior {
+  onStart() { vars.set('taps', 0); vars.set('jumps', 0); vars.set('hover', false); }
+  onUpdate() {
+    const { pointer } = input;
+    vars.set('hover', pointer.over(this.entity));
+    if (pointer.pressed && pointer.over(this.entity)) vars.set('taps', (vars.get('taps') as number) + 1);
+    if (input.pressed('jump')) vars.set('jumps', (vars.get('jumps') as number) + 1);
+  }
+}
+`,
+  });
+  const components = { Transform2D: { position: [100, 40] }, Text2D: { atlas: 'letters', text: 'Tap me', space: 'screen' }, Script: { script: 'button' } };
+  await r.call('entity.create', { scene: 'main', name: 'Button', components });
+  return r;
+}
+
+test('a game that is tapped can be played, recorded, replayed and tested without a mouse', async (t) => {
+  const r = await tapGame(t);
+  await r.call('runtime.run', { runner: 'trusted' });
+  const vars = async (): Promise<unknown> => ((await r.call('runtime.state', { entities: false, vars: true })) as { vars: unknown }).vars;
+  await r.call('runtime.step', { ticks: 2 });
+  await r.call('runtime.step', { ticks: 1, pointer: [105, 45] });
+  assert.deepEqual(await vars(), { hover: true, jumps: 0, taps: 0 });
+  await r.call('runtime.step', { sequence: [{ ticks: 3, press: [105, 45] }, { ticks: 1 }, { ticks: 2, press: [10, 200] }, { ticks: 1 }] });
+  assert.deepEqual(await vars(), { hover: false, jumps: 2, taps: 1 }, 'a tap anywhere is also the button that is bound to it');
+  await r.call('replay.save', { name: 'taps' });
+  const saved = (await r.call('replay.get', { name: 'taps' })).replay as unknown as { inputs: JsonObject[] };
+  assert.deepEqual(saved.inputs, [
+    { steps: 2 },
+    { steps: 1, pointer: [105, 45] },
+    { steps: 3, press: [105, 45] },
+    { steps: 1 },
+    { steps: 2, press: [10, 200] },
+    { steps: 1 },
+  ]);
+  const played = await r.call('replay.play', { name: 'taps', runner: 'trusted' });
+  assert.deepEqual([played.passed, played.tick], [true, 10]);
+  const steps = [
+    { name: 'Tap the button', sequence: [{ ticks: 1, press: [105, 45] }, { ticks: 1 }], assert: [{ var: 'taps', equals: 1 }] },
+    {
+      name: 'Tap beside it',
+      ticks: 1,
+      press: [105, 80],
+      assert: [
+        { var: 'taps', equals: 1 },
+        { var: 'jumps', equals: 2 },
+      ],
+    },
+  ];
+  await r.call('test.write', { name: 'tap', test: { steps } });
+  assert.equal((await r.call('test.run', { runner: 'trusted' })).passed, true);
+});
+
+test('press and pointer are refused where they mean nothing, before the game moves', async (t) => {
+  const r = await tapGame(t);
+  await r.call('runtime.run', { runner: 'trusted' });
+  assert.match(
+    (await r.fail('runtime.step', { ticks: 1, press: [1, 1], pointer: [2, 2] })).message,
+    /give "press" \(held down there\) or "pointer" \(only there\), not both/,
+  );
+  assert.match((await r.fail('runtime.step', { press: [1, 1] })).message, /"press" and "pointer" need "ticks"/);
+  await r.call('project.update', { settings: { input: { pointer: false, actions: { jump: { keys: ['Space'], pointer: false } } } } });
+  await r.call('runtime.run', { runner: 'trusted' });
+  const e = await r.fail('runtime.step', { sequence: [{ ticks: 5 }, { ticks: 1, press: [1, 1] }] });
+  assert.match(e.message, /`press` and `pointer` are for games that use the mouse and fingers: set settings\.input\.pointer to true/);
+  assert.equal((await r.call('runtime.status')).tick, 0);
+});

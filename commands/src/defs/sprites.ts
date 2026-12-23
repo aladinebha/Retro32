@@ -9,6 +9,7 @@ import {
   clipSeconds,
   cutPicture,
   cutProblem,
+  drawnWidths,
   drawPixels,
   encodePng,
   findFrames,
@@ -17,6 +18,7 @@ import {
   frameRect,
   type ImageData8,
   layoutClip,
+  MAX_CHARACTERS,
   MAX_FRAME_SIDE,
   PICTURE_LIMITS,
   PIXEL_ART_LIMITS,
@@ -24,6 +26,7 @@ import {
   type Rect4,
   type Sheet,
   type SheetClip,
+  type SheetFont,
 } from '@retro32/runtime';
 import { defineCommand } from '../define.ts';
 import { DOCUMENT_LIMITS, fileKind } from '../document.ts';
@@ -165,6 +168,7 @@ export const spriteGet = defineCommand<{ id: string; from?: number; limit?: numb
             entity: S.int(1),
             clip: S.str({ description: 'The clip it starts with.' }),
             tiles: S.bool('True for a tile map, whose tiles are frames of this sheet.'),
+            text: S.bool('True for a text that is written with it.'),
           },
         ),
         { description: 'At most 100 are listed.' },
@@ -175,6 +179,7 @@ export const spriteGet = defineCommand<{ id: string; from?: number; limit?: numb
       columns: S.int(1),
       pivot: S.tuple(2, S.num(), 'For every frame without its own.'),
       bounds: S.tuple(4, S.num(), 'For every frame without its own.'),
+      characters: S.str({ description: 'For letters: the character of each frame, in frame order (sprite.setFont).' }),
     },
   ),
   examples: [{ title: 'The frames and clips of a sheet', params: { id: 'hero' } }],
@@ -207,11 +212,13 @@ export const spriteGet = defineCommand<{ id: string; from?: number; limit?: numb
       ...(sheet.grid ? { columns: sheet.grid.columns } : {}),
       ...(sheet.pivot ? { pivot: [...sheet.pivot] } : {}),
       ...(sheet.bounds ? { bounds: [...sheet.bounds] } : {}),
+      ...(sheet.font ? { characters: sheet.font.chars } : {}),
       frames,
       clips: Object.entries(sheet.clips ?? {}).map(([name, c]) => clipView(name, c)),
       usedBy: [
         ...showing(ctx.project, p.id).map((u) => ({ ...ownerOf(u), ...(typeof u.animator?.clip === 'string' ? { clip: u.animator.clip } : {}) })),
         ...[...everyComponents(ctx.project)].filter((u) => obj(u.components.Tilemap2D)?.atlas === p.id).map((u) => ({ ...ownerOf(u), tiles: true })),
+        ...[...everyComponents(ctx.project)].filter((u) => obj(u.components.Text2D)?.atlas === p.id).map((u) => ({ ...ownerOf(u), text: true })),
       ].slice(0, 100),
     };
   },
@@ -316,6 +323,7 @@ function renumber(ctx: Context, id: string, index: number, sheet: Sheet, was: re
     .flatMap((f) => (now.has(f.frame) ? [{ ...f, frame: now.get(f.frame) as number }] : []))
     .sort((a, b) => a.frame - b.frame);
   if (sheet.frameData) setOrRemove(ctx, `/assets/${index}/frameData`, data.length > 0 ? (data as unknown as Json) : undefined);
+  if (sheet.font) tx.set(`/assets/${index}/font`, reorderFont(id, sheet.font, was) as unknown as Json);
   for (const [name, c] of Object.entries(sheet.clips ?? {})) {
     tx.set(
       `/assets/${index}/clips/${name}/frames`,
@@ -333,6 +341,19 @@ function renumber(ctx: Context, id: string, index: number, sheet: Sheet, was: re
       );
     }
   }
+}
+
+/** The characters go with their frames. They are written down as one text in frame order, so there can be no frame without one between them. */
+function reorderFont(id: string, font: SheetFont, was: readonly (number | null)[]): SheetFont {
+  const chars = [...font.chars];
+  const order = was.map((old) => (old !== null && old < chars.length ? old : undefined));
+  const letters = order.filter((o) => o !== undefined);
+  const gap = order.indexOf(undefined);
+  if (letters.length === 0) throw new CommandError('INVALID_STATE', `"${id}" would have no letters left: take its font away first (sprite.setFont)`);
+  if (gap >= 0 && gap < letters.length) {
+    throw new CommandError('INVALID_STATE', `"${id}" is a font, and frame ${gap} would stand between its letters without a character: put it behind them`);
+  }
+  return { ...font, chars: letters.map((o) => chars[o]).join(''), ...(font.widths ? { widths: letters.map((o) => font.widths?.[o] ?? 0) } : {}) };
 }
 
 export const spriteSlice = defineCommand<SliceParams>({
@@ -675,6 +696,59 @@ export const spriteSetFrameMetadata = defineCommand<{
   },
 });
 
+interface FontParams {
+  id: string;
+  chars: string | null;
+  widths?: number[];
+  spacing?: number;
+  lineHeight?: number;
+}
+
+export const spriteSetFont = defineCommand<FontParams>({
+  name: 'sprite.setFont',
+  title: 'Say which characters a sheet shows',
+  description:
+    'Makes a sprite sheet of letters into a font, so that Text2D can write with it: `chars` has one character for each frame, in frame order. ' +
+    'Without `widths` every character is as wide as what is drawn in its frame (an empty frame, for the space, gets a third of the widest letter), so draw the letters at the left edge of their frames. ' +
+    'A character that a text needs and the font lacks is shown as a similar one (without its accent, in the other case) or as a question mark. ' +
+    '`chars` null makes the sheet an ordinary one again (refused while a text is written with it). The built-in letters (asset.add with builtin:letters) are a font already.',
+  scope: 'edit',
+  transactional: true,
+  params: S.obj(
+    { id: ASSET_ID, chars: S.oneOf(S.str({ min: 1, max: MAX_CHARACTERS }), { type: 'null' }) },
+    {
+      widths: S.arr(S.int(0, 1024), { min: 1, max: MAX_CHARACTERS, description: 'The width of each character in pixels.' }),
+      spacing: S.int(-64, 64, 'Pixels between two characters; default 1.'),
+      lineHeight: S.int(1, 1024, 'Pixels from the top of one line to the top of the next; default: the height of the tallest frame.'),
+    },
+  ),
+  result: S.obj({}, { characters: S.int(1), widths: S.arr(S.int(0)) }),
+  examples: [{ title: 'Ten digits in the first ten frames', params: { id: 'digits', chars: '0123456789' } }],
+  handler: (ctx, p): JsonObject => {
+    const { index, asset, sheet } = findSheet(ctx.project, p.id);
+    const at = `/assets/${index}/font`;
+    if (p.chars === null) {
+      const options = (['widths', 'spacing', 'lineHeight'] as const).filter((k) => p[k] !== undefined);
+      if (options.length > 0) throw new CommandError('INVALID_PARAMS', `with \`chars\` null, leave ${options.map((k) => `\`${k}\``).join(' and ')} out`);
+      setOrRemove(ctx, at, undefined);
+      ctx.describe(`make "${p.id}" an ordinary sheet`);
+      return {};
+    }
+    const chars = [...p.chars];
+    const count = frameCount(sheet);
+    if (chars.length > count) throw new CommandError('INVALID_PARAMS', `\`chars\` names ${chars.length} characters, and "${p.id}" has frames for ${count}`);
+    const twice = chars.find((c, i) => chars.indexOf(c) !== i);
+    if (twice !== undefined) throw new CommandError('INVALID_PARAMS', `\`chars\` has "${twice}" twice, and a character is one frame`);
+    if (p.widths && p.widths.length !== chars.length)
+      throw new CommandError('INVALID_PARAMS', `\`widths\` has ${p.widths.length} entries for ${chars.length} characters: give one for each`);
+    const widths = p.widths ?? drawnWidths(sheet, chars.length, pixelsOf(ctx, str(asset.source) ?? ''));
+    const font: SheetFont = { chars: p.chars, widths, spacing: p.spacing ?? 1, ...(p.lineHeight !== undefined ? { lineHeight: p.lineHeight } : {}) };
+    needTx(ctx).set(at, font as unknown as Json);
+    ctx.describe(`make "${p.id}" a font of ${chars.length} characters`);
+    return { characters: chars.length, widths: [...widths] };
+  },
+});
+
 const what = (p: { pivot?: unknown; bounds?: unknown }): string =>
   [p.pivot !== undefined ? 'pivot' : '', p.bounds !== undefined ? 'bounds' : ''].filter(Boolean).join(' and ');
 
@@ -868,6 +942,7 @@ export const spriteCommands = [
   spriteDraw,
   spriteSlice,
   spriteSetFrameMetadata,
+  spriteSetFont,
   animation2dCreate,
   animation2dSetFrames,
   animation2dRename,

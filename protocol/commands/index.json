@@ -485,6 +485,13 @@
       "file": "sprite.import.json"
     },
     {
+      "name": "sprite.setFont",
+      "title": "Say which characters a sheet shows",
+      "scope": "edit",
+      "mutates": true,
+      "file": "sprite.setFont.json"
+    },
+    {
       "name": "sprite.setFrameMetadata",
       "title": "Set the pivot and the solid part of frames",
       "scope": "edit",

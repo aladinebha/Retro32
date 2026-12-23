@@ -46,7 +46,7 @@
                   "type": "integer",
                   "minimum": 1,
                   "maximum": 5000000,
-                  "description": "Run this many ticks holding `move`, `look` and `buttons`."
+                  "description": "Run this many ticks holding the inputs beside it."
                 },
                 "move": {
                   "type": "array",
@@ -80,6 +80,28 @@
                   "maxItems": 32,
                   "uniqueItems": true,
                   "description": "Names of the button actions that are held down (settings.input.actions of the project; runtime.status lists them)."
+                },
+                "press": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 4095
+                  },
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "description": "For games that use the mouse and fingers (settings.input.pointer): the pixel of the picture, x from the left and y from the top, where the mouse button or a finger is held down. A tap is an item with `press` for a tick or more, then an item without it."
+                },
+                "pointer": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 4095
+                  },
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "description": "The pixel of the picture where the mouse is without being pressed (use instead of `press`)."
                 },
                 "sequence": {
                   "type": "array",
@@ -124,6 +146,28 @@
                         "maxItems": 32,
                         "uniqueItems": true,
                         "description": "Names of the button actions that are held down (settings.input.actions of the project; runtime.status lists them)."
+                      },
+                      "press": {
+                        "type": "array",
+                        "items": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 4095
+                        },
+                        "minItems": 2,
+                        "maxItems": 2,
+                        "description": "For games that use the mouse and fingers (settings.input.pointer): the pixel of the picture, x from the left and y from the top, where the mouse button or a finger is held down. A tap is an item with `press` for a tick or more, then an item without it."
+                      },
+                      "pointer": {
+                        "type": "array",
+                        "items": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 4095
+                        },
+                        "minItems": 2,
+                        "maxItems": 2,
+                        "description": "The pixel of the picture where the mouse is without being pressed (use instead of `press`)."
                       }
                     },
                     "required": ["ticks"],
@@ -132,7 +176,7 @@
                   },
                   "minItems": 1,
                   "maxItems": 500,
-                  "description": "Several items run one after the other (use instead of `ticks`, `move`, `look` and `buttons`)."
+                  "description": "Several items run one after the other (use instead of `ticks` and the inputs beside it)."
                 },
                 "until": {
                   "type": "array",

@@ -162,6 +162,10 @@
             "tiles": {
               "type": "boolean",
               "description": "True for a tile map, whose tiles are frames of this sheet."
+            },
+            "text": {
+              "type": "boolean",
+              "description": "True for a text that is written with it."
             }
           },
           "required": ["who"],
@@ -205,6 +209,10 @@
         "minItems": 4,
         "maxItems": 4,
         "description": "For every frame without its own."
+      },
+      "characters": {
+        "type": "string",
+        "description": "For letters: the character of each frame, in frame order (sprite.setFont)."
       },
       "revision": {
         "type": "integer",

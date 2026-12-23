@@ -48,13 +48,28 @@ export interface RunFiles {
   pictures?: readonly { source: string; bytes: Uint8Array }[];
 }
 
-/** A run of identical steps. `buttons` is the bit mask of the project's button actions; each axis is -127 to 127. */
+/**
+ * A run of identical steps. `buttons` is the bit mask of the project's button actions; each axis is -127 to 127. `pointer` is a pixel of the picture and
+ * 1 for a mouse that is there or 2 for one (or a finger) that is pressed.
+ */
 export interface InputSegment {
   steps: number;
   buttons: number;
   move: [number, number];
   look: [number, number];
+  pointer?: [number, number, number];
 }
+
+type OneStep = Pick<InputSegment, 'buttons' | 'pointer'> & { move: readonly [number, number]; look: readonly [number, number] };
+
+/** Whether two steps hold the same inputs. */
+export const sameInput = (a: OneStep, b: OneStep): boolean =>
+  a.buttons === b.buttons &&
+  a.move[0] === b.move[0] &&
+  a.move[1] === b.move[1] &&
+  a.look[0] === b.look[0] &&
+  a.look[1] === b.look[1] &&
+  (a.pointer ?? []).join() === (b.pointer ?? []).join();
 
 export interface RunInfo {
   runner: 'sandbox' | 'trusted';
@@ -150,21 +165,14 @@ export const MAX_STEPS_PER_CALL = 5_000_000;
 export const DEFAULT_CALL_MS = 60_000;
 
 /** Run-length encodes per-step inputs into segments (consecutive equal steps become one segment). */
-export function toSegments(inputs: readonly { buttons: number; move: readonly [number, number]; look: readonly [number, number] }[]): InputSegment[] {
+export function toSegments(inputs: readonly OneStep[]): InputSegment[] {
   const out: InputSegment[] = [];
   for (const i of inputs) {
     const last = out[out.length - 1];
-    if (
-      last &&
-      last.buttons === i.buttons &&
-      last.move[0] === i.move[0] &&
-      last.move[1] === i.move[1] &&
-      last.look[0] === i.look[0] &&
-      last.look[1] === i.look[1]
-    ) {
-      last.steps++;
-    } else {
-      out.push({ steps: 1, buttons: i.buttons, move: [i.move[0], i.move[1]], look: [i.look[0], i.look[1]] });
+    if (last && sameInput(last, i)) last.steps++;
+    else {
+      const segment: InputSegment = { steps: 1, buttons: i.buttons, move: [i.move[0], i.move[1]], look: [i.look[0], i.look[1]] };
+      out.push(i.pointer ? { ...segment, pointer: [...i.pointer] } : segment);
     }
   }
   return out;

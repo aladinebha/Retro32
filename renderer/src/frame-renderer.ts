@@ -19,7 +19,7 @@ import { WebGpuBackend } from './backends/webgpu/webgpu-backend.ts';
 import { SpriteBatcher } from './renderer-2d/sprite-batch.ts';
 import { DRAW_UNIFORM_STRIDE, FRAME_UNIFORM_SIZE, packDrawUniforms, packFrameUniforms } from './renderer-3d/uniforms.ts';
 import type { Backend, BackendName, NdcRect, ScenePassDraw } from './shared/backend.ts';
-import { presentLayout } from './shared/layout.ts';
+import { type PresentLayout, presentLayout } from './shared/layout.ts';
 import {
   type AtlasDesc,
   gridFrameRect,
@@ -80,6 +80,7 @@ export class Renderer {
   readonly diagnostics: Diagnostics;
   private canvas: HTMLCanvasElement | OffscreenCanvas;
   private onWarning: (m: string) => void;
+  private shown: PresentLayout | undefined;
 
   private constructor(
     backend: Backend,
@@ -196,8 +197,14 @@ export class Renderer {
 
   // -- Frames ----------------------------------------------------------------
 
+  /** Where the last picture is on the canvas, in canvas pixels: what a host needs to know which of its pixels a mouse or a finger is on. */
+  get picture(): Readonly<PresentLayout> | undefined {
+    return this.shown;
+  }
+
   private ndcRect(outW: number, outH: number, vw: number, vh: number, aspect: readonly [number, number]): NdcRect {
     const l = presentLayout(outW, outH, vw, vh, aspect);
+    this.shown = l;
     return [(l.x / outW) * 2 - 1, 1 - ((l.y + l.height) / outH) * 2, ((l.x + l.width) / outW) * 2 - 1, 1 - (l.y / outH) * 2];
   }
 

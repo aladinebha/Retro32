@@ -107,6 +107,15 @@ const ACCESSORS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     scrollX: 'parallax2d.scroll.x',
     scrollY: 'parallax2d.scroll.y',
   },
+  text2D: {
+    layer: 'text2d.layer',
+    order: 'text2d.order',
+    tint: 'text2d.tint',
+    shadow: 'text2d.shadow',
+    visible: 'text2d.visible',
+    speed: 'text2d.speed',
+    width: 'text2d.width',
+  },
   mesh: { tint: 'mesh.tint', visible: 'mesh.visible' },
   controller2D: {
     enabled: 'controller2d.enabled',
@@ -141,6 +150,16 @@ const ACCESSORS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   camera2D: { zoom: 'camera2d.zoom', offsetX: 'camera2d.offset.x', offsetY: 'camera2d.offset.y' },
   camera3D: { fovY: 'camera3d.fovY', offsetX: 'camera3d.offset.x', offsetY: 'camera3d.offset.y', offsetZ: 'camera3d.offset.z' },
 };
+
+/** What the core says about the input of a step. */
+interface InputFrame {
+  down: number;
+  pressed: number;
+  released: number;
+  move: [number, number];
+  look: [number, number];
+  pointer: { x: number; y: number; here: boolean; down: boolean; pressed: boolean; released: boolean; world: [number, number] };
+}
 
 interface PropDef {
   name: string;
@@ -209,7 +228,9 @@ export class ScriptHost {
   private current: { rec: BehaviorRec | undefined; name: string } | undefined;
   private calls = 0;
   private stepStart = 0;
-  private inputCache: { down: number; pressed: number; released: number; move: [number, number]; look: [number, number] } | undefined;
+  private inputCache: InputFrame | undefined;
+  /** The project gives the mouse and fingers to the game. */
+  private usesPointer = false;
   /** Set once an error stopped the game; further calls are refused. */
   private halted = false;
   /** True between the core's `stepBegin` and `stepEnd`. */
@@ -250,10 +271,11 @@ export class ScriptHost {
           throw new Error(`the core has no property "${name}" (script accessor ${component}.${field}); the script host and the core are out of step`);
       }
     }
-    const project = this.rawCall({ op: 'project' }) as { stepHz: number; buttons: string[] };
+    const project = this.rawCall({ op: 'project' }) as { stepHz: number; buttons: string[]; pointer: boolean };
     this.stepHz = project.stepHz;
     this.dt = Math.fround(1 / project.stepHz);
     this.buttons = project.buttons;
+    this.usesPointer = project.pointer;
   }
 
   /** Registers the compiled script classes by asset id, replacing earlier ones. */
@@ -398,6 +420,7 @@ export class ScriptHost {
         });
       }
       if (component === 'tilemap2D') Object.assign(Access.prototype, this.tileMethods());
+      if (component === 'text2D') Object.defineProperties(Access.prototype, Object.getOwnPropertyDescriptors(this.textMembers()));
       Object.freeze(Access.prototype);
       accessorClasses.set(component, Access);
     }
@@ -458,6 +481,9 @@ export class ScriptHost {
       }
       get parallax2D() {
         return this.#component('parallax2D');
+      }
+      get text2D() {
+        return this.#component('text2D');
       }
       get mesh() {
         return this.#component('mesh');
@@ -540,6 +566,39 @@ export class ScriptHost {
     };
   }
 
+  /** What a text has besides its fields. */
+  private textMembers(): Pick<R32.Text2DAccess, 'text' | 'length' | 'shown' | 'done' | 'finish'> {
+    const ask = (self: unknown, more: Record<string, unknown> = {}) => {
+      const { id } = self as { readonly id: number };
+      this.count();
+      if (!this.core.scriptAlive(id)) throw new ScriptApiError(`entity ${id} is no longer alive`);
+      return this.rawCall({ op: 'text', id, ...more }) as { text: string; length: number; shown: number };
+    };
+    return {
+      get text() {
+        return ask(this).text;
+      },
+      set text(value: string) {
+        const words = typeof value === 'number' ? String(value) : value;
+        if (typeof words !== 'string') throw new ScriptApiError('text must be set to a string');
+        ask(this, { set: words });
+      },
+      get length() {
+        return ask(this).length;
+      },
+      get shown() {
+        return ask(this).shown;
+      },
+      get done() {
+        const { length, shown } = ask(this);
+        return shown >= length;
+      },
+      finish() {
+        ask(this, { finish: true });
+      },
+    };
+  }
+
   // -- The retro32 module ------------------------------------------------------
 
   private buildApi(): typeof R32 {
@@ -602,8 +661,48 @@ export class ScriptHost {
     };
     const frame = () => {
       host.count();
-      host.inputCache ??= host.rawCall({ op: 'input' }) as unknown as NonNullable<ScriptHost['inputCache']>;
+      host.inputCache ??= host.rawCall({ op: 'input' }) as unknown as InputFrame;
       return host.inputCache;
+    };
+    const pointerFrame = () => {
+      if (!host.usesPointer) {
+        throw new ScriptApiError(
+          'this project does not use the mouse and fingers: set "pointer": true in settings.input, or bind an action to the pointer with "pointer": true',
+        );
+      }
+      return frame().pointer;
+    };
+    const pointer: R32.PointerApi = {
+      get x() {
+        return pointerFrame().x;
+      },
+      get y() {
+        return pointerFrame().y;
+      },
+      get worldX() {
+        return pointerFrame().world[0];
+      },
+      get worldY() {
+        return pointerFrame().world[1];
+      },
+      get here() {
+        return pointerFrame().here;
+      },
+      get down() {
+        return pointerFrame().down;
+      },
+      get pressed() {
+        return pointerFrame().pressed;
+      },
+      get released() {
+        return pointerFrame().released;
+      },
+      over(entity) {
+        pointerFrame();
+        const id: unknown = (entity as R32.Entity | null | undefined)?.id;
+        if (typeof id !== 'number') throw new ScriptApiError('input.pointer.over needs an entity, for example this.entity');
+        return host.core.scriptAlive(id) && (host.call({ op: 'over', id }) as { v: boolean }).v;
+      },
     };
     const input: R32.InputApi = {
       down: (a) => ((frame().down >>> button(a)) & 1) === 1,
@@ -614,6 +713,7 @@ export class ScriptHost {
         const [x, y] = frame()[a];
         return { x: Math.fround(x / 127), y: Math.fround(y / 127) };
       },
+      pointer: Object.freeze(pointer),
     };
     const time: R32.TimeApi = {
       get tick() {

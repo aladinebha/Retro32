@@ -1,7 +1,7 @@
 {
   "name": "runtime.step",
   "title": "Advance the game",
-  "description": "Advances the running game by `ticks` fixed steps (60 per second of game time by default) while holding the inputs `move`, `look` and `buttons`; or by a `sequence` of such items. Input is deterministic: the same inputs from the same start give the same game. With `until` (conditions, see runtime.assert) the call stops as soon as all of them hold, checked every `every` ticks (default 10; the game may run up to `every - 1` ticks past the moment they became true); `stoppedBecause` says why it stopped: \"ticks\" (ran them all), \"condition\", \"failure\" (a script failed: the game stays readable) or \"time\" (`maxMs` was reached: call again to continue). The result carries the state hash and the status of the game.",
+  "description": "Advances the running game by `ticks` fixed steps (60 per second of game time by default) while holding the inputs `move`, `look`, `buttons`, and `press` or `pointer` (mouse and fingers); or by a `sequence` of such items. Input is deterministic: the same inputs from the same start give the same game. With `until` (conditions, see runtime.assert) the call stops as soon as all of them hold, checked every `every` ticks (default 10; the game may run up to `every - 1` ticks past the moment they became true); `stoppedBecause` says why it stopped: \"ticks\" (ran them all), \"condition\", \"failure\" (a script failed: the game stays readable) or \"time\" (`maxMs` was reached: call again to continue). The result carries the state hash and the status of the game.",
   "scope": "run",
   "mutates": false,
   "transactional": false,
@@ -14,7 +14,7 @@
         "type": "integer",
         "minimum": 1,
         "maximum": 5000000,
-        "description": "How many ticks to run, holding `move`, `look` and `buttons`."
+        "description": "How many ticks to run, holding the inputs beside it."
       },
       "move": {
         "type": "array",
@@ -48,6 +48,28 @@
         "maxItems": 32,
         "uniqueItems": true,
         "description": "Names of the button actions that are held down (settings.input.actions of the project; runtime.status lists them)."
+      },
+      "press": {
+        "type": "array",
+        "items": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4095
+        },
+        "minItems": 2,
+        "maxItems": 2,
+        "description": "For games that use the mouse and fingers (settings.input.pointer): the pixel of the picture, x from the left and y from the top, where the mouse button or a finger is held down. A tap is an item with `press` for a tick or more, then an item without it."
+      },
+      "pointer": {
+        "type": "array",
+        "items": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4095
+        },
+        "minItems": 2,
+        "maxItems": 2,
+        "description": "The pixel of the picture where the mouse is without being pressed (use instead of `press`)."
       },
       "sequence": {
         "type": "array",
@@ -92,6 +114,28 @@
               "maxItems": 32,
               "uniqueItems": true,
               "description": "Names of the button actions that are held down (settings.input.actions of the project; runtime.status lists them)."
+            },
+            "press": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4095
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "description": "For games that use the mouse and fingers (settings.input.pointer): the pixel of the picture, x from the left and y from the top, where the mouse button or a finger is held down. A tap is an item with `press` for a tick or more, then an item without it."
+            },
+            "pointer": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4095
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "description": "The pixel of the picture where the mouse is without being pressed (use instead of `press`)."
             }
           },
           "required": ["ticks"],
@@ -100,7 +144,7 @@
         },
         "minItems": 1,
         "maxItems": 500,
-        "description": "Several items run one after the other (use instead of `ticks`, `move`, `look` and `buttons`)."
+        "description": "Several items run one after the other (use instead of `ticks` and the inputs beside it)."
       },
       "until": {
         "type": "array",
@@ -259,6 +303,20 @@
           {
             "status": "won",
             "equals": true
+          }
+        ]
+      }
+    },
+    {
+      "title": "Tap the middle of a picture of 320 by 224 pixels",
+      "params": {
+        "sequence": [
+          {
+            "ticks": 2,
+            "press": [160, 112]
+          },
+          {
+            "ticks": 10
           }
         ]
       }

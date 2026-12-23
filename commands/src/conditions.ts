@@ -59,6 +59,7 @@ const COMPONENTS = [
   'SpriteAnimator',
   'Tilemap2D',
   'Parallax2D',
+  'Text2D',
   'Camera2D',
   'Collider2D',
   'CharacterController2D',

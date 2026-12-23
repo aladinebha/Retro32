@@ -21,6 +21,7 @@
 import { dumpPacket } from '@retro32/protocol';
 import { type BackendPreference, type FrameStats, Renderer } from '@retro32/renderer';
 import {
+  attachPointer,
   attachTouchControls,
   bindAssets,
   buttonActions,
@@ -31,6 +32,7 @@ import {
   InputMapper,
   type ProjectFile,
   parseProject,
+  pictureSize,
   type ReplayFile,
   type ReplayTarget,
   runReplay,
@@ -263,7 +265,11 @@ async function openSession(id: string): Promise<Session> {
     packetVersion: (port.info?.packetVersion ?? '').slice(0, 16),
   });
   if (!testMode) {
-    if (params.get('touch') === '1' || matchMedia('(pointer: coarse)').matches) s.detachTouch = attachTouchControls(stage, mapper);
+    if (mapper.bindings.pointer) {
+      s.detachTouch = attachPointer(canvas, mapper, { size: pictureSize(project), picture: () => renderer.picture });
+    } else if (params.get('touch') === '1' || matchMedia('(pointer: coarse)').matches) {
+      s.detachTouch = attachTouchControls(stage, mapper);
+    }
     host.start();
     canvas.focus();
   }

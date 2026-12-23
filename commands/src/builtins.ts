@@ -5,7 +5,7 @@
  * written by hand, and a test in tools checks that they cover exactly the
  * sources the engine has and that every grid fits its image.
  */
-import { BUILTIN_SOURCES } from '@retro32/runtime';
+import { BUILTIN_SOURCES, LETTERS_FONT, LETTERS_GRID, type SheetFont } from '@retro32/runtime';
 import type { BuiltinInfo } from './types.ts';
 
 export interface BuiltinNote {
@@ -15,6 +15,8 @@ export interface BuiltinNote {
   description: string;
   /** The grid to give an atlas of this image (frame i is at column i mod columns, row i div columns). */
   grid?: { cell: readonly [number, number]; columns: number; frames: number };
+  /** For letters: which characters the frames show, so that Text2D can write with them. */
+  font?: SheetFont;
 }
 
 export const BUILTIN_NOTES: readonly BuiltinNote[] = [
@@ -49,11 +51,20 @@ export const BUILTIN_NOTES: readonly BuiltinNote[] = [
     grid: { cell: [32, 48], columns: 2, frames: 2 },
   },
   {
+    source: 'builtin:letters',
+    kinds: ['atlas', 'texture'],
+    description:
+      'The letters to write texts with (Text2D): white, 7 pixels high, as wide as each letter needs, with lower case, the accents of European languages, digits, punctuation and the signs ←→↑↓▶◀▲▼♥★♪✓.',
+    grid: LETTERS_GRID,
+    font: LETTERS_FONT,
+  },
+  {
     source: 'builtin:font',
     kinds: ['atlas', 'texture'],
     description:
-      'An 8x8 pixel font, white with a dark shadow: 41 frames in the order of the characters 0123456789/!-: ABCDEFGHIJKLMNOPQRSTUVWXYZ (digit d is frame d, "/" is frame 10).',
+      'An 8x8 pixel font, white with a dark shadow: 41 frames in the order of the characters 0123456789/!-: ABCDEFGHIJKLMNOPQRSTUVWXYZ (digit d is frame d, "/" is frame 10). For single digits as sprites; texts look better with builtin:letters.',
     grid: { cell: [8, 8], columns: 16, frames: 41 },
+    font: { chars: '0123456789/!-: ABCDEFGHIJKLMNOPQRSTUVWXYZ' },
   },
   {
     source: 'builtin:banner',

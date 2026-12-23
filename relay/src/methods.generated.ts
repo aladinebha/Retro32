@@ -71,6 +71,7 @@ export const METHODS = {
   'sprite.draw': { scope: 'edit', mutates: true },
   'sprite.get': { scope: 'read', mutates: false },
   'sprite.import': { scope: 'edit', mutates: true },
+  'sprite.setFont': { scope: 'edit', mutates: true },
   'sprite.setFrameMetadata': { scope: 'edit', mutates: true },
   'sprite.slice': { scope: 'edit', mutates: true },
   'test.delete': { scope: 'edit', mutates: true },

@@ -24,22 +24,22 @@ test('both games’ scripts compile with no diagnostics', async () => {
 
 test('the Rust rules still reproduce the hashes the native build recorded', async () => {
   const rows = await runRules();
-  assert.equal(rows.length, 4);
+  assert.equal(rows.length, 5);
   for (const r of rows) assert.deepEqual(r.failures, [], r.name);
 });
 
 test('scripts reproduce their own recorded hashes and every status check', async () => {
   const rows = await runScripts();
-  assert.equal(rows.length, 4);
+  assert.equal(rows.length, 5);
   for (const r of rows) assert.deepEqual(r.failures, [], r.name);
 });
 
 test('scripts and Rust rules leave the same world after every step', async () => {
   const rows = await checkEquivalence();
-  assert.equal(rows.length, 4);
+  assert.equal(rows.length, 5);
   assert.equal(
     rows.reduce((n, r) => n + r.steps, 0),
-    2026,
+    2594,
   );
   for (const r of rows) assert.deepEqual(r.failures, [], r.name);
 });

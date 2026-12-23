@@ -29,6 +29,18 @@ test('segments expand to one input per step with button bits by action name', ()
   );
 });
 
+test('a segment says where the mouse or a finger is, and whether it is pressed', () => {
+  const replay: ReplayFile = {
+    project: 'x',
+    simulation: { fixedStepHz: 60, seed: 1 },
+    inputs: [{ steps: 1, press: [160, 90] }, { steps: 1, pointer: [160, 91] }, { steps: 1 }],
+  };
+  assert.deepEqual(
+    expandInputs(replay, []).map((i) => i.pointer),
+    [[160, 90, 2], [160, 91, 1], undefined],
+  );
+});
+
 test('status comparison: numbers within 1e-3, arrays element-wise, other values exactly', () => {
   assert.deepEqual(statusMismatches({ a: 1, b: [1, 2], c: 'x', d: true }, { a: 1.0005, b: [1, 2.0009], c: 'x', d: true }), []);
   assert.deepEqual(statusMismatches({ a: 1 }, { a: 1.01 }), ['a: expected 1, got 1.01']);

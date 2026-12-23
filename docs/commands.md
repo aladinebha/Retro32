@@ -50,7 +50,7 @@ Protocol `retro32-commands/1`. This file is generated from the command definitio
 - **runtime**: [`runtime.assert`](#runtimeassert), [`runtime.diff`](#runtimediff), [`runtime.logs`](#runtimelogs), [`runtime.run`](#runtimerun), [`runtime.screenshot`](#runtimescreenshot), [`runtime.snapshot`](#runtimesnapshot), [`runtime.state`](#runtimestate), [`runtime.status`](#runtimestatus), [`runtime.step`](#runtimestep), [`runtime.stop`](#runtimestop)
 - **scene**: [`scene.create`](#scenecreate), [`scene.delete`](#scenedelete), [`scene.get`](#sceneget), [`scene.list`](#scenelist), [`scene.update`](#sceneupdate)
 - **script**: [`script.delete`](#scriptdelete), [`script.getApi`](#scriptgetapi), [`script.list`](#scriptlist), [`script.read`](#scriptread), [`script.validate`](#scriptvalidate), [`script.write`](#scriptwrite)
-- **sprite**: [`sprite.draw`](#spritedraw), [`sprite.get`](#spriteget), [`sprite.import`](#spriteimport), [`sprite.setFrameMetadata`](#spritesetframemetadata), [`sprite.slice`](#spriteslice)
+- **sprite**: [`sprite.draw`](#spritedraw), [`sprite.get`](#spriteget), [`sprite.import`](#spriteimport), [`sprite.setFont`](#spritesetfont), [`sprite.setFrameMetadata`](#spritesetframemetadata), [`sprite.slice`](#spriteslice)
 - **test**: [`test.delete`](#testdelete), [`test.get`](#testget), [`test.list`](#testlist), [`test.run`](#testrun), [`test.write`](#testwrite)
 - **tilemap**: [`tilemap.create`](#tilemapcreate), [`tilemap.query`](#tilemapquery), [`tilemap.setCells`](#tilemapsetcells)
 
@@ -298,7 +298,7 @@ Result:
 
 ### asset.add
 
-**Add an asset.** Adds an asset to the project. A picture comes from a built-in source (see asset.builtins) or from a PNG file that the project has (picture.list; sprite.import brings one in), a mesh from a built-in source. An atlas without a `grid` (or `rects`, frames cut by hand) gets the built-in's suggested grid, or the whole picture as one frame, and the frames have to fit the picture. A script asset names a script file that exists (write it with script.write first, or use script.write with `asset`). Components refer to assets by id.
+**Add an asset.** Adds an asset to the project. A picture comes from a built-in source (see asset.builtins) or from a PNG file that the project has (picture.list; sprite.import brings one in), a mesh from a built-in source. An atlas without a `grid` (or `rects`, frames cut by hand) gets the built-in's suggested grid (and, for letters, the characters that its frames show), or the whole picture as one frame, and the frames have to fit the picture. A script asset names a script file that exists (write it with script.write first, or use script.write with `asset`). Components refer to assets by id.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -555,7 +555,7 @@ Parameters:
 |---|---|---|---|
 | `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
 | `entity` | integer 1–4294967295 | required | An entity id (unique within its scene; not given out again while the project stays loaded). |
-| `name` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Script" |  | A component name. |
+| `name` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Text2D" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Script" |  | A component name. |
 
 Result:
 
@@ -576,7 +576,7 @@ Parameters:
 |---|---|---|---|
 | `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
 | `entity` | integer 1–4294967295 | required | An entity id (unique within its scene; not given out again while the project stays loaded). |
-| `name` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Script" | required | A component name. |
+| `name` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Text2D" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Script" | required | A component name. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
 | `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
 
@@ -603,7 +603,7 @@ Parameters:
 |---|---|---|---|
 | `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
 | `entity` | integer 1–4294967295 | required | An entity id (unique within its scene; not given out again while the project stays loaded). |
-| `name` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Script" | required | A component name. |
+| `name` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Text2D" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Script" | required | A component name. |
 | `value` | object (any content) or list of any value | required |  |
 | `replace` | boolean |  |  |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
@@ -676,7 +676,7 @@ Parameters:
 | `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
 | `name` | string (at most 128 characters) | required | A name of 1 to 128 characters. |
 | `parent` | integer 1–4294967295 |  | An entity id (unique within its scene; not given out again while the project stays loaded). |
-| `components` | object (any content) |  | Components by name. Names: Transform2D, Transform3D, Tags, SpriteRenderer, SpriteAnimator, Tilemap2D, Parallax2D, Camera2D, Collider2D, CharacterController2D, MeshRenderer, Camera3D, Light, Collider3D, CharacterController3D, AnimationPlayer, Script. Each value follows the schema that project.schema shows for that name; the whole project is validated when the change is committed. |
+| `components` | object (any content) |  | Components by name. Names: Transform2D, Transform3D, Tags, SpriteRenderer, SpriteAnimator, Tilemap2D, Parallax2D, Text2D, Camera2D, Collider2D, CharacterController2D, MeshRenderer, Camera3D, Light, Collider3D, CharacterController3D, AnimationPlayer, Script. Each value follows the schema that project.schema shows for that name; the whole project is validated when the change is committed. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
 | `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
 
@@ -847,7 +847,7 @@ Parameters:
 | `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
 | `name` | string (at most 128 characters) |  | Part of the name (case-insensitive). |
 | `tag` | string (at most 64 characters) |  |  |
-| `has` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Script" |  | A component name. |
+| `has` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Text2D" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Script" |  | A component name. |
 | `parent` | integer 1–4294967295 |  | An entity id (unique within its scene; not given out again while the project stays loaded). |
 | `limit` | integer 1–500 |  |  |
 | `after` | integer 1–4294967295 |  | An entity id (unique within its scene; not given out again while the project stays loaded). |
@@ -1158,7 +1158,7 @@ Parameters:
 |---|---|---|---|
 | `id` | string (pattern) | required | A prefab id (lower-case letters, digits, "-", "_"). |
 | `name` | string (at most 128 characters) | required | A name of 1 to 128 characters. |
-| `components` | object (any content) |  | Components by name. Names: Transform2D, Transform3D, Tags, SpriteRenderer, SpriteAnimator, Tilemap2D, Parallax2D, Camera2D, Collider2D, CharacterController2D, MeshRenderer, Camera3D, Light, Collider3D, CharacterController3D, AnimationPlayer, Script. Each value follows the schema that project.schema shows for that name; the whole project is validated when the change is committed. |
+| `components` | object (any content) |  | Components by name. Names: Transform2D, Transform3D, Tags, SpriteRenderer, SpriteAnimator, Tilemap2D, Parallax2D, Text2D, Camera2D, Collider2D, CharacterController2D, MeshRenderer, Camera3D, Light, Collider3D, CharacterController3D, AnimationPlayer, Script. Each value follows the schema that project.schema shows for that name; the whole project is validated when the change is committed. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
 | `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
 
@@ -1707,7 +1707,7 @@ Parameters:
 |---|---|---|---|
 | `name` | string (pattern) | required | A name of 1 to 40 letters, digits, "-" and "_". |
 | `tag` | string (at most 64 characters) |  | Only entities with this tag. |
-| `has` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Script" |  | A component name. |
+| `has` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Text2D" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Script" |  | A component name. |
 | `entityName` | string (at most 128 characters) |  | Only entities with exactly this name. |
 
 Result:
@@ -1735,8 +1735,8 @@ Parameters:
 | `ids` | list of integer 1–4294967295 |  | Only these entities. |
 | `name` | string (at most 128 characters) |  | Only entities with exactly this name. |
 | `tag` | string (at most 64 characters) |  | Only entities with this tag. |
-| `has` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Script" |  | A component name. |
-| `fields` | list of "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Script" |  | Only these components (default: all; an empty list gives none). |
+| `has` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Text2D" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Script" |  | A component name. |
+| `fields` | list of "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Text2D" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Script" |  | Only these components (default: all; an empty list gives none). |
 | `limit` | integer 1–500 |  | Entities per page (default 25). |
 | `after` | integer 0–4294967295 |  | Continue after this entity id. |
 | `entities` | boolean |  | Include entities (default true). |
@@ -1828,7 +1828,7 @@ Result:
 
 ### runtime.step
 
-**Advance the game.** Advances the running game by `ticks` fixed steps (60 per second of game time by default) while holding the inputs `move`, `look` and `buttons`; or by a `sequence` of such items. Input is deterministic: the same inputs from the same start give the same game. With `until` (conditions, see runtime.assert) the call stops as soon as all of them hold, checked every `every` ticks (default 10; the game may run up to `every - 1` ticks past the moment they became true); `stoppedBecause` says why it stopped: "ticks" (ran them all), "condition", "failure" (a script failed: the game stays readable) or "time" (`maxMs` was reached: call again to continue). The result carries the state hash and the status of the game.
+**Advance the game.** Advances the running game by `ticks` fixed steps (60 per second of game time by default) while holding the inputs `move`, `look`, `buttons`, and `press` or `pointer` (mouse and fingers); or by a `sequence` of such items. Input is deterministic: the same inputs from the same start give the same game. With `until` (conditions, see runtime.assert) the call stops as soon as all of them hold, checked every `every` ticks (default 10; the game may run up to `every - 1` ticks past the moment they became true); `stoppedBecause` says why it stopped: "ticks" (ran them all), "condition", "failure" (a script failed: the game stays readable) or "time" (`maxMs` was reached: call again to continue). The result carries the state hash and the status of the game.
 
 _scope `run`._
 
@@ -1836,11 +1836,13 @@ Parameters:
 
 | name | type | | description |
 |---|---|---|---|
-| `ticks` | integer 1–5000000 |  | How many ticks to run, holding `move`, `look` and `buttons`. |
+| `ticks` | integer 1–5000000 |  | How many ticks to run, holding the inputs beside it. |
 | `move` | list of exactly 2 of integer -127–127 |  | Two whole numbers from -127 to 127: x and y (move: right and up are positive; look: the same). |
 | `look` | list of exactly 2 of integer -127–127 |  | Two whole numbers from -127 to 127: x and y (move: right and up are positive; look: the same). |
 | `buttons` | list of string (at most 64 characters) |  | Names of the button actions that are held down (settings.input.actions of the project; runtime.status lists them). |
-| `sequence` | list of object |  | Several items run one after the other (use instead of `ticks`, `move`, `look` and `buttons`). |
+| `press` | list of exactly 2 of integer 0–4095 |  | For games that use the mouse and fingers (settings.input.pointer): the pixel of the picture, x from the left and y from the top, where the mouse button or a finger is held down. A tap is an item with `press` for a tick or more, then an item without it. |
+| `pointer` | list of exactly 2 of integer 0–4095 |  | The pixel of the picture where the mouse is without being pressed (use instead of `press`). |
+| `sequence` | list of object |  | Several items run one after the other (use instead of `ticks` and the inputs beside it). |
 | `until` | list of object (any content) |  | Stop as soon as all of these hold. |
 | `every` | integer 1–600 |  | With `until`: check every this many ticks (default 10). |
 | `maxMs` | integer 100–120000 |  | Wall-clock budget of the call in milliseconds (default 20000). |
@@ -1905,6 +1907,30 @@ Example, jump, then wait until the game is won:
       {
         "status": "won",
         "equals": true
+      }
+    ]
+  }
+}
+```
+
+Example, tap the middle of a picture of 320 by 224 pixels:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "runtime.step",
+  "params": {
+    "sequence": [
+      {
+        "ticks": 2,
+        "press": [
+          160,
+          112
+        ]
+      },
+      {
+        "ticks": 10
       }
     ]
   }
@@ -2321,6 +2347,7 @@ Result:
 | `columns` | integer ≥ 1 |  |  |
 | `pivot` | list of exactly 2 of number |  | For every frame without its own. |
 | `bounds` | list of exactly 4 of number |  | For every frame without its own. |
+| `characters` | string |  | For letters: the character of each frame, in frame order (sprite.setFont). |
 | `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
 
 Example, the frames and clips of a sheet:
@@ -2390,6 +2417,51 @@ Example, a picture of one red pixel:
   "params": {
     "id": "dot",
     "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg=="
+  }
+}
+```
+
+### sprite.setFont
+
+**Say which characters a sheet shows.** Makes a sprite sheet of letters into a font, so that Text2D can write with it: `chars` has one character for each frame, in frame order. Without `widths` every character is as wide as what is drawn in its frame (an empty frame, for the space, gets a third of the widest letter), so draw the letters at the left edge of their frames. A character that a text needs and the font lacks is shown as a similar one (without its accent, in the other case) or as a question mark. `chars` null makes the sheet an ordinary one again (refused while a text is written with it). The built-in letters (asset.add with builtin:letters) are a font already.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | An asset id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `chars` | string (at most 1024 characters) or null | required |  |
+| `widths` | list of integer 0–1024 |  | The width of each character in pixels. |
+| `spacing` | integer -64–64 |  | Pixels between two characters; default 1. |
+| `lineHeight` | integer 1–1024 |  | Pixels from the top of one line to the top of the next; default: the height of the tallest frame. |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `characters` | integer ≥ 1 |  |  |
+| `widths` | list of integer ≥ 0 |  |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, ten digits in the first ten frames:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "sprite.setFont",
+  "params": {
+    "id": "digits",
+    "chars": "0123456789"
   }
 }
 ```
@@ -2647,7 +2719,7 @@ Example, run all tests:
 
 ### test.write
 
-**Write a test.** Creates or replaces the test tests/<name>.test.json. A test starts the game fresh and runs its `steps` in order; a step holds inputs for some ticks (`ticks` with `move`, `look`, `buttons`, or a `sequence`), may wait `until` conditions hold within those ticks, and then checks its `assert` conditions. The first condition that does not hold fails the test, with what was found. The test is checked when written: the shape, the conditions, and the button names against the project. test.run runs it.
+**Write a test.** Creates or replaces the test tests/<name>.test.json. A test starts the game fresh and runs its `steps` in order; a step holds inputs for some ticks (`ticks` with `move`, `look`, `buttons`, `press` or `pointer`, or a `sequence`), may wait `until` conditions hold within those ticks, and then checks its `assert` conditions. The first condition that does not hold fails the test, with what was found. The test is checked when written: the shape, the conditions, and the button names against the project. test.run runs it.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 

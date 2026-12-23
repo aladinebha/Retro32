@@ -573,6 +573,7 @@ test('a read-only session can look at everything and change nothing; every chang
     ['prefab.delete', { id: 'x' }],
     ['asset.add', { id: 'x', kind: 'mesh', source: 'builtin:cube' }],
     ['asset.update', { id: 'hero', repeat: true }],
+    ['sprite.setFont', { id: 'hero', chars: 'abcd' }],
     ['asset.rename', { id: 'hero', to: 'x' }],
     ['asset.remove', { id: 'hero' }],
     ['picture.delete', { path: 'assets/x.png' }],

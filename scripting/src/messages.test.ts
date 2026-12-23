@@ -2,14 +2,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { LIMITS } from './limits.ts';
-import { fromRuntime, fromWorker, int, list, ProtocolError, RateLimit, shape, text, toRuntime, toWorker, tryParse, union } from './messages.ts';
+import { fromRuntime, fromWorker, INPUT_NUMBERS, int, list, ProtocolError, RateLimit, shape, text, toRuntime, toWorker, tryParse, union } from './messages.ts';
 
 const ok = (check: Parameters<typeof tryParse>[0], v: unknown) => tryParse(check, v).ok;
 
 const goodToWorker = [
   { type: 'init', wasm: new ArrayBuffer(8), project: '{}', scripts: [{ id: 'a', url: '/game/x/scripts/a.js', map: '{}' }] },
   { type: 'init', wasm: new ArrayBuffer(8), project: '{}', scripts: [], limits: { watchdogMs: 100, stepBudgetMs: 5, callsPerStep: 10 } },
-  { type: 'frame', seq: 1, inputs: [0, 0, 0, 0, 0, 1, 127, -127, 0, 0], alpha: 0.5 },
+  { type: 'frame', seq: 1, inputs: [0, 0, 0, 0, 0, 0, 0, 0, 1, 127, -127, 0, 0, 160, 112, 2], alpha: 0.5 },
   { type: 'frame', seq: 2, inputs: [] },
   { type: 'query', seq: 3, what: 'worldHash' },
   { type: 'inspect', seq: 5, query: {} },
@@ -169,7 +169,7 @@ test('putGame accepts only an edit game id, plain script ids and sizes within th
 });
 
 test('parsing returns only the declared fields', () => {
-  const r = tryParse(toWorker, { type: 'frame', seq: 1, inputs: [1, 2, 3, 4, 5] });
+  const r = tryParse(toWorker, { type: 'frame', seq: 1, inputs: [1, 2, 3, 4, 5, 6, 7, 2] });
   assert.ok(r.ok);
   assert.deepEqual(Object.keys(r.value).sort(), ['inputs', 'seq', 'type']);
 });
@@ -184,7 +184,7 @@ test('messages that break a rule are refused, each with a message that names the
     [toWorker, { type: 'frame', seq: 0, inputs: [] }, /\/seq: must be between 1 and/],
     [toWorker, { type: 'frame', seq: 1.5, inputs: [] }, /\/seq: must be an integer/],
     [toWorker, { type: 'frame', seq: 1, inputs: [1.5] }, /\/inputs\/0: must be an integer/],
-    [toWorker, { type: 'frame', seq: 1, inputs: new Array(LIMITS.stepsPerFrame * 5 + 1).fill(0) }, /at most 80 items/],
+    [toWorker, { type: 'frame', seq: 1, inputs: new Array(LIMITS.stepsPerFrame * INPUT_NUMBERS + 1).fill(0) }, /at most 128 items/],
     [toWorker, { type: 'frame', seq: 1, inputs: [], alpha: 2 }, /\/alpha: must be between 0 and 1/],
     [toWorker, { type: 'frame', seq: 1, inputs: [], alpha: Number.NaN }, /\/alpha: must be a finite number/],
     [toWorker, { type: 'frame', seq: 1, inputs: [], extra: 1 }, /\/extra: is not an allowed property/],
@@ -382,7 +382,7 @@ test('mutating one field of a valid message makes it invalid or leaves it valid,
       const m = result.value;
       if (m.type === 'frame') {
         assert.ok(Number.isInteger(m.seq) && m.seq >= 1);
-        assert.ok(m.inputs.length <= LIMITS.stepsPerFrame * 5 && m.inputs.every(Number.isInteger));
+        assert.ok(m.inputs.length <= LIMITS.stepsPerFrame * INPUT_NUMBERS && m.inputs.every(Number.isInteger));
         assert.ok(m.alpha === undefined || (m.alpha >= 0 && m.alpha <= 1));
       }
     } else {
