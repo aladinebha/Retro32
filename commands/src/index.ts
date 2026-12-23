@@ -55,6 +55,22 @@ export {
 } from './runtime.ts';
 export { assertSupported, formatIssues, type Issue, type Schema, validate } from './schema.ts';
 export { newProject, PROJECT_KINDS, type ProjectKind } from './templates.ts';
+export {
+  type CellEdit,
+  type CellRect,
+  cellKey,
+  connectedCells,
+  countTiles,
+  EMPTY_TILE,
+  editCells,
+  inReach,
+  mapExtent,
+  rectCells,
+  TILE_LIMITS,
+  type TileChunk,
+  tileReader,
+  withChanges,
+} from './tiles.ts';
 export type {
   BuiltinInfo,
   CommandDef,

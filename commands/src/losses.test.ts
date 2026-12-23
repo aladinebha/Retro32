@@ -113,3 +113,22 @@ test('odd shapes do not throw: missing lists, non-objects, ids that are not stri
   assert.doesNotThrow(() => lossesOfDrafts(odd, odd));
   assert.doesNotThrow(() => lossesOfDrafts(odd, { project: {}, files: new Map() }));
 });
+
+test('a tile map that loses most of its tiles is named, and one that is only changed is not', () => {
+  const withMap = (tiles: number): Draft => {
+    const d = base();
+    const chunk = { at: [0, 0], tiles: Array.from({ length: 256 }, (_, i) => (i < tiles ? 1 : -1)) };
+    const map = { id: 7, name: 'Ground', components: { Transform2D: {}, Tilemap2D: { atlas: 'tiles', ...(tiles > 0 ? { chunks: [chunk] } : {}) } } };
+    ((d.project.scenes as RObject[])[0] as { entities: unknown[] }).entities.push(map);
+    d.project.prefabs = [{ ...map, id: 'piece' }];
+    return d;
+  };
+  assert.deepEqual(lossesOfDrafts(withMap(200), withMap(12)), [
+    'empties most of the tile map "Ground" in scene "main" (200 → 12 tiles)',
+    'empties most of the tile map "Ground" of a prefab (200 → 12 tiles)',
+  ]);
+  assert.equal(lossesOfDrafts(withMap(60), withMap(0)).length, 2);
+  assert.deepEqual(lossesOfDrafts(withMap(200), withMap(150)), []);
+  assert.deepEqual(lossesOfDrafts(withMap(40), withMap(0)), [], 'a handful of tiles is nothing to ask about');
+  assert.deepEqual(lossesOfDrafts(withMap(12), withMap(200)), []);
+});

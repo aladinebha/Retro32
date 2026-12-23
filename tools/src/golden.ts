@@ -56,6 +56,10 @@ export const GAME_CASES = [
   { name: 'game-gem-garden-s0', replay: 'gem-garden-clear', step: 0 },
   { name: 'game-gem-garden-s450', replay: 'gem-garden-clear', step: 450 },
   { name: 'game-gem-garden-s690-clear', replay: 'gem-garden-clear', step: 690 },
+  // Tile maps, and parallax layers that repeat: at the start, over the hole in the middle of a jump, and at the end of the level.
+  { name: 'game-tile-walk-s0', replay: 'tile-walk', step: 0 },
+  { name: 'game-tile-walk-s196', replay: 'tile-walk', step: 196 },
+  { name: 'game-tile-walk-s568', replay: 'tile-walk', step: 568 },
 ] as const;
 
 const BACKENDS = ['webgl2', 'webgpu'] as const;
@@ -186,10 +190,19 @@ interface ReplayOutcome {
 
 /** The game a replay file belongs to, from its project path (`examples/<id>/project.json`). */
 export function gameOfReplay(project: string): string {
-  const m = /^examples\/([a-z0-9-]+)\/project\.json$/.exec(project);
-  if (!m?.[1]) throw new Error(`replay project path "${project}" is not examples/<id>/project.json`);
+  const m = /^(?:examples|tests\/games)\/([a-z0-9-]+)\/project\.json$/.exec(project);
+  if (!m?.[1]) throw new Error(`replay project path "${project}" is not examples/<id>/project.json or tests/games/<id>/project.json`);
   return m[1];
 }
+
+/** The games that only the tests play: they are served beside the built ones. */
+export function testGames(): Record<string, string> {
+  return Object.fromEntries(readdirSync(`${root}tests/games`).map((id) => [id, `${root}tests/games/${id}`]));
+}
+
+/** Whether a game has scripts, which a run of it must then have loaded. */
+const hasScripts = (project: string): boolean =>
+  (JSON.parse(readFileSync(root + project, 'utf8')) as { assets?: { kind: string }[] }).assets?.some((a) => a.kind === 'script') ?? false;
 
 /** Runs every replay on the runtime page (one backend), in a fresh script Worker each, and captures the `GAME_CASES` frames. */
 async function renderGames(browser: Browser, runtimeUrl: string, backend: string) {
@@ -216,11 +229,11 @@ async function renderGames(browser: Browser, runtimeUrl: string, backend: string
     const r = (await page.evaluate(`window.retro32Play.replay(${args})`)) as ReplayOutcome;
     replays.push({
       name,
-      ok: r.failures.length === 0 && r.scripts > 0,
+      ok: r.failures.length === 0 && (r.scripts > 0 || !hasScripts(replay.project)),
       detail:
         r.failures.length > 0
           ? r.failures.join('; ')
-          : r.scripts === 0
+          : r.scripts === 0 && hasScripts(replay.project)
             ? 'no scripts were loaded, so this run proves nothing about them'
             : `${r.steps} steps with ${r.scripts} script(s) in a Worker; ${r.hashes.length} state hashes and all status checks match the recorded scripted run (final ${r.hashes.at(-1)?.hash})`,
     });
@@ -456,7 +469,7 @@ async function main(): Promise<number> {
   const update = process.argv.includes('--update');
   const requireWebGpu = process.env.R32_REQUIRE_WEBGPU === '1';
   mkdirSync(outDir, { recursive: true });
-  const site = await serveSite({ shellDir: `${root}demo/dist`, runtimeDir: `${root}dist/runtime` });
+  const site = await serveSite({ shellDir: `${root}demo/dist`, runtimeDir: `${root}dist/runtime`, games: testGames() });
   const url = `${site.shellOrigin}/`;
   const faultServer = await serve(`${root}dist/test-pages/fault-webgpu`, 0);
   const faultAddr = faultServer.address();

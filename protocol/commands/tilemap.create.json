@@ -1,0 +1,205 @@
+{
+  "name": "tilemap.create",
+  "title": "Create a tile map",
+  "description": "Adds an entity with a tile map to a scene and returns its id. A tile is a frame of the sprite sheet `atlas`, and is solid where the sheet says so: give its frames `bounds` with sprite.setFrameMetadata, for example [0, 0, 16, 16] for a whole block. `rows` draws the first tiles as text: a character is a cell, a dot empties it, a space leaves it as it is, and `legend` gives the tile of every other character. The entity stands at the top-left corner of cell 0, 0 (its rotation and scale do not count). Use a map of its own for what is behind and in front, with `solid: false` where nothing should be stopped.",
+  "scope": "edit",
+  "mutates": true,
+  "transactional": true,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {
+      "scene": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "description": "A scene id: lower-case letters, digits, \"-\" and \"_\", at most 64 characters, starting with a letter or digit."
+      },
+      "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "description": "A name of 1 to 128 characters."
+      },
+      "atlas": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "description": "An asset id: lower-case letters, digits, \"-\" and \"_\", at most 64 characters, starting with a letter or digit."
+      },
+      "parent": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 4294967295,
+        "description": "An entity id (unique within its scene; not given out again while the project stays loaded)."
+      },
+      "position": {
+        "type": "array",
+        "items": {
+          "type": "number",
+          "minimum": -1000000,
+          "maximum": 1000000
+        },
+        "minItems": 2,
+        "maxItems": 2,
+        "description": "[x, y] of the top-left corner of cell 0, 0."
+      },
+      "cell": {
+        "type": "array",
+        "items": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1024
+        },
+        "minItems": 2,
+        "maxItems": 2,
+        "description": "Width and height of a cell in world units; default: the size of frame 0."
+      },
+      "layer": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 65535,
+        "description": "Higher layers are drawn in front; default 0."
+      },
+      "order": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 65535,
+        "description": "Order within the layer; default 0."
+      },
+      "solid": {
+        "type": "boolean",
+        "description": "false: nothing is stopped by this map; default true."
+      },
+      "tint": {
+        "type": "string",
+        "pattern": "^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$",
+        "description": "A colour that the tiles are multiplied with, \"#rrggbb\" or \"#rrggbbaa\"."
+      },
+      "at": {
+        "type": "array",
+        "items": {
+          "type": "integer",
+          "minimum": -16384,
+          "maximum": 16383
+        },
+        "minItems": 2,
+        "maxItems": 2,
+        "description": "With `rows`: [column, row] of the first character; default [0, 0]."
+      },
+      "rows": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "maxLength": 4096
+        },
+        "minItems": 1,
+        "maxItems": 4096,
+        "description": "A piece of the map as text, one line for each row: a character is a cell, a dot empties it, a space leaves it as it is, and `legend` gives the tile of every other character."
+      },
+      "legend": {
+        "type": "object",
+        "description": "The tile of each character of `rows`, for example {\"#\": 1, \"=\": 0}."
+      },
+      "ifRevision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing."
+      },
+      "dryRun": {
+        "type": "boolean",
+        "description": "Check the change (including validation of the whole project) and report what would happen without changing anything."
+      }
+    },
+    "required": ["scene", "name", "atlas"],
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 4294967295,
+        "description": "An entity id (unique within its scene; not given out again while the project stays loaded)."
+      },
+      "scene": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "description": "A scene id: lower-case letters, digits, \"-\" and \"_\", at most 64 characters, starting with a letter or digit."
+      },
+      "tiles": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Cells with a tile."
+      },
+      "chunks": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Chunks of 16 x 16 cells."
+      },
+      "extent": {
+        "type": "array",
+        "items": {
+          "type": "integer",
+          "minimum": -16384,
+          "maximum": 32768
+        },
+        "minItems": 4,
+        "maxItems": 4,
+        "description": "The smallest rectangle with all tiles; left out for an empty map."
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      },
+      "changed": {
+        "type": "boolean",
+        "description": "True if the command made a new revision; false if it changed nothing."
+      },
+      "dryRun": {
+        "type": "boolean",
+        "description": "Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen."
+      },
+      "wouldChange": {
+        "type": "boolean",
+        "description": "Dry run only: true if a real call would make a new revision."
+      },
+      "issues": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED."
+      },
+      "needsConfirmation": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Dry run only: what a person would have to approve before a real call."
+      }
+    },
+    "required": ["id", "scene", "tiles", "chunks", "revision", "changed"],
+    "additionalProperties": false
+  },
+  "examples": [
+    {
+      "title": "A floor with a step, from the frames 0 (grass) and 1 (earth) of a sheet",
+      "params": {
+        "scene": "main",
+        "name": "Ground",
+        "atlas": "tiles",
+        "layer": 1,
+        "at": [0, 11],
+        "rows": ["......====", "======####", "##########"],
+        "legend": {
+          "=": 0,
+          "#": 1
+        }
+      }
+    }
+  ]
+}

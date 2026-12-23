@@ -4,6 +4,7 @@ import { projectCommands } from './project.ts';
 import { runtimeCommands } from './runtime.ts';
 import { spriteCommands } from './sprites.ts';
 import { testingCommands } from './testing.ts';
+import { tileCommands } from './tiles.ts';
 import { worldCommands } from './world.ts';
 
 export { CONVENTIONS, PROTOCOL } from './api.ts';
@@ -16,6 +17,7 @@ export const documentCommands = [
   ...worldCommands,
   ...assetCommands,
   ...spriteCommands,
+  ...tileCommands,
   ...runtimeCommands,
   ...testingCommands,
 ];

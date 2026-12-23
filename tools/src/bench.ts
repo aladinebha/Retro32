@@ -9,12 +9,12 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
 import { CHROME_ARGS, chromePath } from './chrome.ts';
-import { gameOfReplay } from './golden.ts';
+import { gameOfReplay, testGames } from './golden.ts';
 import { serveSite } from './site.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const FRAMES = Number(process.env.R32_BENCH_FRAMES ?? 600);
-const site = await serveSite({ shellDir: `${root}demo/dist`, runtimeDir: `${root}dist/runtime` });
+const site = await serveSite({ shellDir: `${root}demo/dist`, runtimeDir: `${root}dist/runtime`, games: testGames() });
 const browser = await puppeteer.launch({ executablePath: chromePath(), headless: true, args: CHROME_ARGS });
 interface Stat {
   mean: number;

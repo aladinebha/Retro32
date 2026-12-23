@@ -87,6 +87,11 @@ interface Shows {
   animator: RObject | undefined;
 }
 
+const ownerOf = (u: { who: string; scene?: string; entity?: number }): JsonObject => ({
+  who: u.who,
+  ...(u.scene !== undefined ? { scene: u.scene, entity: u.entity ?? 0 } : {}),
+});
+
 /** The entities and prefabs that show a sheet, with what their sprite and their animator say. */
 function showing(project: RObject, id: string): Shows[] {
   const out: Shows[] = [];
@@ -152,9 +157,18 @@ export const spriteGet = defineCommand<{ id: string; from?: number; limit?: numb
         ),
       ),
       clips: S.arr(CLIP_VIEW),
-      usedBy: S.arr(S.obj({ who: S.str() }, { scene: S.str(), entity: S.int(1), clip: S.str({ description: 'The clip it starts with.' }) }), {
-        description: 'At most 100 are listed.',
-      }),
+      usedBy: S.arr(
+        S.obj(
+          { who: S.str() },
+          {
+            scene: S.str(),
+            entity: S.int(1),
+            clip: S.str({ description: 'The clip it starts with.' }),
+            tiles: S.bool('True for a tile map, whose tiles are frames of this sheet.'),
+          },
+        ),
+        { description: 'At most 100 are listed.' },
+      ),
     },
     {
       picture: S.obj({ width: S.int(1), height: S.int(1) }),
@@ -195,13 +209,10 @@ export const spriteGet = defineCommand<{ id: string; from?: number; limit?: numb
       ...(sheet.bounds ? { bounds: [...sheet.bounds] } : {}),
       frames,
       clips: Object.entries(sheet.clips ?? {}).map(([name, c]) => clipView(name, c)),
-      usedBy: showing(ctx.project, p.id)
-        .slice(0, 100)
-        .map((u) => ({
-          who: u.who,
-          ...(u.scene !== undefined ? { scene: u.scene, entity: u.entity ?? 0 } : {}),
-          ...(typeof u.animator?.clip === 'string' ? { clip: u.animator.clip } : {}),
-        })),
+      usedBy: [
+        ...showing(ctx.project, p.id).map((u) => ({ ...ownerOf(u), ...(typeof u.animator?.clip === 'string' ? { clip: u.animator.clip } : {}) })),
+        ...[...everyComponents(ctx.project)].filter((u) => obj(u.components.Tilemap2D)?.atlas === p.id).map((u) => ({ ...ownerOf(u), tiles: true })),
+      ].slice(0, 100),
     };
   },
 });

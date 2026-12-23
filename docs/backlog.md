@@ -7,7 +7,9 @@ authoring tools) are tracked in `docs/roadmap.md` instead.
 
 ## Renderer
 
-- `PASS_2D_TILEMAP` (chunked tilemaps, incremental chunk updates, tile collision metadata) — specified kind, not implemented.
+- `PASS_2D_TILEMAP`: a reserved pass kind. Tile maps exist (Phase 6, [ADR 0024](adr/0024-tile-maps-and-parallax.md)) and are drawn as sprites; a pass of
+  their own would only pay for very large maps seen from far away.
+- Tile maps: animated tiles, platforms that can be passed from below, turned and mirrored tiles, tiles that choose themselves by their neighbours.
 - `PASS_2D_EFFECTS`, `PASS_UI_OVERLAY`, `PASS_DEBUG` payloads.
 - Palette quantisation, ordered dithering and transparent palette entries for 2D.
 - Opt-in scanline/CRT post-processing.

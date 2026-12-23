@@ -45,7 +45,7 @@ retro32 mcp ──── WebSocket, opened by this side with a pairing code ─�
 
 | Part | Where | What it is |
 |---|---|---|
-| Command definitions | `commands/src/defs/`, generated to `protocol/commands/*.json` and `docs/commands.md` | 62 commands, each with scope, schemas, description for an agent and examples; no Node or browser API in the package |
+| Command definitions | `commands/src/defs/`, generated to `protocol/commands/*.json` and `docs/commands.md` | 79 commands, each with scope, schemas, description for an agent and examples; no Node or browser API in the package |
 | Document and history | `commands/src/document.ts` | The project as JSON with a revision; changes are operations that carry their inverse; whole-project validation before a commit; undo, redo, a log |
 | Dispatcher | `commands/src/dispatcher.ts`, `confirmations.ts` | JSON-RPC 2.0, scopes, `ifRevision`, `dryRun`, batches, approvals, audit, rate limit |
 | Runtime layer | `commands/src/runtime.ts`, `runner.ts`, `conditions.ts`, `formats.ts` | One running game per host, stepped by commands; state views, snapshots, diffs, conditions, replay and test files |
@@ -296,9 +296,9 @@ Rules (and, in the same order, the script host) receive one list of events per s
 | Isolated runtime origin, sandboxed iframe, script Workers | Built (Phase 3): two origins, a sandboxed frame, one Worker per loaded game with the core and the scripts. The Worker's JavaScript heap cannot be capped (see `security-model.md`); only Chrome has been tested. |
 | Gameplay scripting | Built (Phase 3): TypeScript behaviors against `retro32.d.ts`, compiled ahead of time; both sample games run on scripts. Scripts cannot import each other yet (backlog). |
 | Resource-update channel/queue | In-process API with stable, non-reused IDs; no serialised message format yet. |
-| Asset pipeline (PNG, glTF import) | Built-in procedural sources only. |
-| `renderer/renderer-2d/{passes,sprites,tilemaps,effects}` folders | Flat modules; tilemaps and effects not implemented. |
+| Asset pipeline (PNG, glTF import) | The project's own pictures are PNG files (Phase 6, [ADR 0023](adr/0023-own-pictures.md)); meshes are the built-in procedural ones. |
+| `renderer/renderer-2d/{passes,sprites,tilemaps,effects}` folders | Flat modules. The core writes the tiles in view as sprites ([ADR 0024](adr/0024-tile-maps-and-parallax.md)), so the renderer has no tile map code; effects are not implemented. |
 | `relay/` | Built (Phase 4): relay server, host and agent clients, MCP server. No end-to-end encryption between host and agent (backlog). |
 | `editor/` | Not created; no placeholder (Phase 5). |
-| Command API, headless mode, MCP | Built (Phase 4, and `entity.duplicate` in Phase 5): 62 commands, a headless host with a sandboxed runner, replays and test files, an MCP server through a relay or straight on a folder. Phase 6 adds sprite sheets, clips and pictures of one's own ([commands.md](commands.md) lists what there is). Not built: import of 3D models, `project.export`, `runtime.reset`, `render.*` commands (see `backlog.md`). |
+| Command API, headless mode, MCP | Built (Phase 4, and `entity.duplicate` in Phase 5): a headless host with a sandboxed runner, replays and test files, an MCP server through a relay or straight on a folder. Phase 6 adds sprite sheets, clips, pictures of one's own, tile maps and parallax layers, 79 commands in all ([commands.md](commands.md) lists what there is). Not built: import of 3D models, `project.export`, `runtime.reset`, `render.*` commands (see `backlog.md`). |
 | Golden tests on real GPUs | SwiftShader only (ADR 0003). |

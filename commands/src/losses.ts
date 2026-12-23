@@ -1,8 +1,8 @@
 /**
  * What a save would lose. A save that only adds or changes things is the
  * normal way to work and asks nobody. A save that removes things the folder
- * holds now (entities, scenes, assets, prefabs) or that makes a file much
- * smaller is the kind of overwrite that cannot be undone from here (`history.undo`
+ * holds now (entities, scenes, assets, prefabs, most tiles of a map) or that
+ * makes a file much smaller is the kind of overwrite that cannot be undone from here (`history.undo`
  * is memory only), so a person approves it first, and sees what it is.
  *
  * The comparison is a plain function of two states, so the same rule applies
@@ -11,6 +11,7 @@
 import { fileKind } from './document.ts';
 import { isRObject, type RJson, type RObject } from './json.ts';
 import { pictureSizeOf } from './pictures.ts';
+import { countTiles, type TileChunk } from './tiles.ts';
 
 export interface SavedState {
   project: RObject;
@@ -21,6 +22,8 @@ export interface SavedState {
 export const SHRINK_MIN_CHARS = 100;
 /** The project description (`project.json`) counts as emptied when it loses more than half and at least this many. */
 export const PROJECT_SHRINK_MIN_CHARS = 2000;
+/** A tile map counts as emptied when it loses more than half of its tiles and at least this many. */
+export const MAP_SHRINK_MIN_TILES = 50;
 
 const MAX_ITEMS = 6;
 
@@ -86,6 +89,25 @@ function lostAssets(before: unknown, after: unknown): RObject[] {
   });
 }
 
+/** How many tiles the map of an entity or a prefab has; 0 without a map. */
+function tilesOf(owner: RObject | undefined): number {
+  const components = isRObject(owner?.components) ? owner.components : undefined;
+  const map = isRObject(components?.Tilemap2D) ? components.Tilemap2D : undefined;
+  return Array.isArray(map?.chunks) ? countTiles(rows(map.chunks).filter((c) => Array.isArray(c.tiles)) as unknown as readonly TileChunk[]) : 0;
+}
+
+/** The maps that are still there but lost most of their tiles. */
+function emptiedMaps(before: unknown, after: unknown, where: string): string[] {
+  const now = new Map(rows(after).map((o) => [idOf(o), o]));
+  return rows(before).flatMap((o) => {
+    const kept = now.get(idOf(o));
+    const was = tilesOf(o);
+    if (!kept || was < MAP_SHRINK_MIN_TILES) return [];
+    const left = tilesOf(kept);
+    return left * 2 < was && was - left >= MAP_SHRINK_MIN_TILES ? [`empties most of the tile map ${named([o])}${where} (${was} → ${left} tiles)`] : [];
+  });
+}
+
 function named(list: RObject[]): string {
   const names = list.slice(0, 3).map((o) => `"${clean(typeof o.name === 'string' && o.name !== '' ? o.name : idOf(o), 24)}"`);
   return `${names.join(', ')}${list.length > 3 ? ', …' : ''}`;
@@ -109,6 +131,7 @@ export function lossesOf(before: SavedState, after: SavedState): string[] {
         `removes ${plural(gone.length, 'entity', 'entities')} (${named(gone)}) from scene "${clean(idOf(s))}" (${rows(s.entities).length} → ${rows(now.entities).length})`,
       );
     }
+    out.push(...emptiedMaps(s.entities, now.entities, ` in scene "${clean(idOf(s))}"`));
   }
   for (const [what, key] of [
     ['asset', 'assets'],
@@ -117,6 +140,7 @@ export function lossesOf(before: SavedState, after: SavedState): string[] {
     const gone = key === 'assets' ? lostAssets(before.project.assets, after.project.assets) : removedIds(before.project[key], after.project[key]);
     if (gone.length > 0) out.push(`removes ${plural(gone.length, what)} (${named(gone)})`);
   }
+  out.push(...emptiedMaps(before.project.prefabs, after.project.prefabs, ' of a prefab'));
 
   const was = JSON.stringify(before.project).length;
   const now = JSON.stringify(after.project).length;

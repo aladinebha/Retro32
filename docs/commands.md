@@ -42,6 +42,7 @@ Protocol `retro32-commands/1`. This file is generated from the command definitio
 - **component**: [`component.get`](#componentget), [`component.remove`](#componentremove), [`component.set`](#componentset)
 - **entity**: [`entity.create`](#entitycreate), [`entity.delete`](#entitydelete), [`entity.duplicate`](#entityduplicate), [`entity.get`](#entityget), [`entity.list`](#entitylist), [`entity.update`](#entityupdate)
 - **history**: [`history.list`](#historylist), [`history.redo`](#historyredo), [`history.undo`](#historyundo)
+- **parallax**: [`parallax.set`](#parallaxset)
 - **picture**: [`picture.delete`](#picturedelete), [`picture.list`](#picturelist)
 - **prefab**: [`prefab.delete`](#prefabdelete), [`prefab.get`](#prefabget), [`prefab.list`](#prefablist), [`prefab.set`](#prefabset)
 - **project**: [`project.create`](#projectcreate), [`project.get`](#projectget), [`project.open`](#projectopen), [`project.outline`](#projectoutline), [`project.save`](#projectsave), [`project.schema`](#projectschema), [`project.update`](#projectupdate), [`project.validate`](#projectvalidate)
@@ -51,6 +52,7 @@ Protocol `retro32-commands/1`. This file is generated from the command definitio
 - **script**: [`script.delete`](#scriptdelete), [`script.getApi`](#scriptgetapi), [`script.list`](#scriptlist), [`script.read`](#scriptread), [`script.validate`](#scriptvalidate), [`script.write`](#scriptwrite)
 - **sprite**: [`sprite.draw`](#spritedraw), [`sprite.get`](#spriteget), [`sprite.import`](#spriteimport), [`sprite.setFrameMetadata`](#spritesetframemetadata), [`sprite.slice`](#spriteslice)
 - **test**: [`test.delete`](#testdelete), [`test.get`](#testget), [`test.list`](#testlist), [`test.run`](#testrun), [`test.write`](#testwrite)
+- **tilemap**: [`tilemap.create`](#tilemapcreate), [`tilemap.query`](#tilemapquery), [`tilemap.setCells`](#tilemapsetcells)
 
 ## animation2D
 
@@ -955,6 +957,87 @@ Result:
 | `undone` | list of string | required |  |
 | `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+
+## parallax
+
+### parallax.set
+
+**Make a parallax layer.** Lets an entity, and everything under it, follow the camera only in part, so that it looks far away (or near). `factor` 1 moves with the level as usual, 0.5 half as fast, 0 stays on the screen, and more than 1 is in front. When the camera shows the top-left corner of the level, a layer is where it was put. `repeat` draws it again and again, that many world units apart, so a small picture fills the whole width; `scroll` moves it by itself (clouds, or an endless road). It changes only how things are drawn: colliders stay where they are. Values that are left out stay as they are (new layers: factor [0.5, 0.5], no repeat, no scroll). component.remove with "Parallax2D" makes it a normal entity again.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `scene` | string (pattern) |  | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `entity` | integer 1–4294967295 |  | An entity id (unique within its scene; not given out again while the project stays loaded). |
+| `prefab` | string (pattern) |  | A prefab, instead of `scene` and `entity`. |
+| `factor` | list of exactly 2 of number -8–8 |  | [across, down]: how much of the camera movement it takes part in. |
+| `repeat` | list of exactly 2 of number 0–65536 |  | [across, down]: the distance between copies in world units; 0 is no copies. |
+| `scroll` | list of exactly 2 of number -8192–8192 |  | [across, down]: world units per second it moves by itself. |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `created` | boolean | required | The entity was not a layer before. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, hills far away that repeat:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "parallax.set",
+  "params": {
+    "scene": "main",
+    "entity": 4,
+    "factor": [
+      0.25,
+      1
+    ],
+    "repeat": [
+      256,
+      0
+    ]
+  }
+}
+```
+
+Example, clouds that drift:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "parallax.set",
+  "params": {
+    "scene": "main",
+    "entity": 5,
+    "factor": [
+      0.1,
+      1
+    ],
+    "repeat": [
+      320,
+      0
+    ],
+    "scroll": [
+      -6,
+      0
+    ]
+  }
+}
+```
 
 ## picture
 
@@ -2638,6 +2721,256 @@ Example, walk right and expect to have moved:
         }
       ]
     }
+  }
+}
+```
+
+## tilemap
+
+### tilemap.create
+
+**Create a tile map.** Adds an entity with a tile map to a scene and returns its id. A tile is a frame of the sprite sheet `atlas`, and is solid where the sheet says so: give its frames `bounds` with sprite.setFrameMetadata, for example [0, 0, 16, 16] for a whole block. `rows` draws the first tiles as text: a character is a cell, a dot empties it, a space leaves it as it is, and `legend` gives the tile of every other character. The entity stands at the top-left corner of cell 0, 0 (its rotation and scale do not count). Use a map of its own for what is behind and in front, with `solid: false` where nothing should be stopped.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `name` | string (at most 128 characters) | required | A name of 1 to 128 characters. |
+| `atlas` | string (pattern) | required | An asset id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `parent` | integer 1–4294967295 |  | An entity id (unique within its scene; not given out again while the project stays loaded). |
+| `position` | list of exactly 2 of number -1000000–1000000 |  | [x, y] of the top-left corner of cell 0, 0. |
+| `cell` | list of exactly 2 of integer 1–1024 |  | Width and height of a cell in world units; default: the size of frame 0. |
+| `layer` | integer 0–65535 |  | Higher layers are drawn in front; default 0. |
+| `order` | integer 0–65535 |  | Order within the layer; default 0. |
+| `solid` | boolean |  | false: nothing is stopped by this map; default true. |
+| `tint` | string (pattern) |  | A colour that the tiles are multiplied with, "#rrggbb" or "#rrggbbaa". |
+| `at` | list of exactly 2 of integer -16384–16383 |  | With `rows`: [column, row] of the first character; default [0, 0]. |
+| `rows` | list of string (at most 4096 characters) |  | A piece of the map as text, one line for each row: a character is a cell, a dot empties it, a space leaves it as it is, and `legend` gives the tile of every other character. |
+| `legend` | object (any content) |  | The tile of each character of `rows`, for example {"#": 1, "=": 0}. |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | integer 1–4294967295 | required | An entity id (unique within its scene; not given out again while the project stays loaded). |
+| `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `tiles` | integer ≥ 0 | required | Cells with a tile. |
+| `chunks` | integer ≥ 0 | required | Chunks of 16 x 16 cells. |
+| `extent` | list of exactly 4 of integer -16384–32768 |  | The smallest rectangle with all tiles; left out for an empty map. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, a floor with a step, from the frames 0 (grass) and 1 (earth) of a sheet:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tilemap.create",
+  "params": {
+    "scene": "main",
+    "name": "Ground",
+    "atlas": "tiles",
+    "layer": 1,
+    "at": [
+      0,
+      11
+    ],
+    "rows": [
+      "......====",
+      "======####",
+      "##########"
+    ],
+    "legend": {
+      "=": 0,
+      "#": 1
+    }
+  }
+}
+```
+
+### tilemap.query
+
+**Read a tile map.** Returns what a tile map is made of, how far it reaches, and its cells as text: `rows` with a `legend`, in the form that tilemap.setCells takes. Without `rect` the whole map is read, if it is at most 65536 cells large (`extent` says how large it is); with it, that part.
+
+_scope `read`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `scene` | string (pattern) |  | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `entity` | integer 1–4294967295 |  | An entity id (unique within its scene; not given out again while the project stays loaded). |
+| `prefab` | string (pattern) |  | A prefab, instead of `scene` and `entity`. |
+| `rect` | list of exactly 4 of integer -16384–32768 |  | A rectangle of cells: [column, row, columns, rows]. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `atlas` | string | required |  |
+| `frames` | integer ≥ 1 | required | How many tiles the sheet has. |
+| `cell` | list of exactly 2 of number | required | Width and height of a cell in world units. |
+| `position` | list of exactly 2 of number | required | [x, y] of the top-left corner of cell 0, 0 (relative to the parent, if the entity has one). |
+| `solid` | boolean | required | Whether the solid tiles stop anything. |
+| `tiles` | integer ≥ 0 | required | Cells with a tile. |
+| `chunks` | integer ≥ 0 | required | Chunks of 16 x 16 cells. |
+| `extent` | list of exactly 4 of integer -16384–32768 |  | The smallest rectangle with all tiles; left out for an empty map. |
+| `at` | list of exactly 2 of integer -16384–16383 |  | [column, row] of the first character of `rows`. |
+| `rows` | list of string |  |  |
+| `legend` | object (any content) |  | The tile of each character; a dot is an empty cell. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+
+Example, the whole map:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tilemap.query",
+  "params": {
+    "scene": "main",
+    "entity": 7
+  }
+}
+```
+
+Example, what is around column 40:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tilemap.query",
+  "params": {
+    "scene": "main",
+    "entity": 7,
+    "rect": [
+      32,
+      0,
+      16,
+      14
+    ]
+  }
+}
+```
+
+### tilemap.setCells
+
+**Paint a tile map.** Changes cells of a tile map, in one undo step: `rect` fills a rectangle with `tile`, `rows` draws a piece as text, and `cells` sets single cells. They are done in this order, so a later one paints over an earlier one; `clear` empties the whole map first. In `rows`, a character is a cell, a dot empties it, a space leaves it as it is, and `legend` gives the tile of every other character. Columns go to the right and rows go down from cell 0, 0; both may be negative. Everything else of the map stays as it is. One call writes at most 65536 cells.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `scene` | string (pattern) |  | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `entity` | integer 1–4294967295 |  | An entity id (unique within its scene; not given out again while the project stays loaded). |
+| `prefab` | string (pattern) |  | A prefab, instead of `scene` and `entity`. |
+| `clear` | boolean |  | Empty the whole map first. |
+| `rect` | list of exactly 4 of integer -16384–32768 |  | A rectangle of cells: [column, row, columns, rows]. |
+| `tile` | integer -1–4095 |  | The number of a frame in the sheet; -1 empties the cell. |
+| `at` | list of exactly 2 of integer -16384–16383 |  | With `rows`: [column, row] of the first character; default [0, 0]. |
+| `rows` | list of string (at most 4096 characters) |  | A piece of the map as text, one line for each row: a character is a cell, a dot empties it, a space leaves it as it is, and `legend` gives the tile of every other character. |
+| `legend` | object (any content) |  | The tile of each character of `rows`, for example {"#": 1, "=": 0}. |
+| `cells` | list of list of exactly 3 of integer -16384–16383 |  | Single cells, each [column, row, tile]; tile -1 empties the cell. |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `cellsChanged` | integer ≥ 0 | required | Cells that have another tile than before. |
+| `tiles` | integer ≥ 0 | required | Cells with a tile. |
+| `chunks` | integer ≥ 0 | required | Chunks of 16 x 16 cells. |
+| `extent` | list of exactly 4 of integer -16384–32768 |  | The smallest rectangle with all tiles; left out for an empty map. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, a hole two cells wide in the floor:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tilemap.setCells",
+  "params": {
+    "scene": "main",
+    "entity": 7,
+    "rect": [
+      12,
+      12,
+      2,
+      2
+    ],
+    "tile": -1
+  }
+}
+```
+
+Example, three platforms:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tilemap.setCells",
+  "params": {
+    "scene": "main",
+    "entity": 7,
+    "at": [
+      20,
+      6
+    ],
+    "rows": [
+      "===       ",
+      "     ===  ",
+      "        =="
+    ],
+    "legend": {
+      "=": 0
+    }
+  }
+}
+```
+
+Example, two single cells:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tilemap.setCells",
+  "params": {
+    "scene": "main",
+    "entity": 7,
+    "cells": [
+      [
+        3,
+        9,
+        2
+      ],
+      [
+        4,
+        9,
+        2
+      ]
+    ]
   }
 }
 ```

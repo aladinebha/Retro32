@@ -1,0 +1,49 @@
+{
+  "description": "Runs to the right over a floor of tiles: up two steps, over a hole, over a wall and over another hole. No scripts; the engine moves the character.",
+  "project": "tests/games/tile-walk/project.json",
+  "simulation": { "fixedStepHz": 60, "seed": 32 },
+  "inputs": [
+    { "steps": 61, "move": [127, 0] },
+    { "steps": 14, "move": [127, 0], "buttons": ["jump"] },
+    { "steps": 39, "move": [127, 0] },
+    { "steps": 14, "move": [127, 0], "buttons": ["jump"] },
+    { "steps": 45, "move": [127, 0] },
+    { "steps": 14, "move": [127, 0], "buttons": ["jump"] },
+    { "steps": 148, "move": [127, 0] },
+    { "steps": 14, "move": [127, 0], "buttons": ["jump"] },
+    { "steps": 19, "move": [127, 0] },
+    { "steps": 14, "move": [127, 0], "buttons": ["jump"] },
+    { "steps": 65, "move": [127, 0] },
+    { "steps": 14, "move": [127, 0], "buttons": ["jump"] },
+    { "steps": 76, "move": [127, 0] },
+    { "steps": 1 },
+    { "steps": 30 }
+  ],
+  "checks": [{ "step": 60, "status": { "tick": 60, "scene": "main" } }],
+  "hashes": [
+    { "step": 60, "hash": "81b73d4dbe860143" },
+    { "step": 120, "hash": "bf708399754e4097" },
+    { "step": 180, "hash": "7d72f5408b69f676" },
+    { "step": 240, "hash": "62e4ef980c99f12d" },
+    { "step": 300, "hash": "33d202460f3f1046" },
+    { "step": 360, "hash": "a7e112d9b9685d40" },
+    { "step": 420, "hash": "62d888e49229b529" },
+    { "step": 480, "hash": "175c2ee571a14fcc" },
+    { "step": 540, "hash": "5d33e805552d3e76" },
+    { "step": 568, "hash": "95641c9efa5e7347" }
+  ],
+  "scripted": {
+    "hashes": [
+      { "step": 60, "hash": "81b73d4dbe860143" },
+      { "step": 120, "hash": "bf708399754e4097" },
+      { "step": 180, "hash": "7d72f5408b69f676" },
+      { "step": 240, "hash": "62e4ef980c99f12d" },
+      { "step": 300, "hash": "33d202460f3f1046" },
+      { "step": 360, "hash": "a7e112d9b9685d40" },
+      { "step": 420, "hash": "62d888e49229b529" },
+      { "step": 480, "hash": "175c2ee571a14fcc" },
+      { "step": 540, "hash": "5d33e805552d3e76" },
+      { "step": 568, "hash": "95641c9efa5e7347" }
+    ]
+  }
+}

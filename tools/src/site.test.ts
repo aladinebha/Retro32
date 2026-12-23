@@ -69,7 +69,11 @@ test('the runtime origin serves each file with its own policy and has no second 
   writeFileSync(join(runtimeDir, 'run.js'), 'run');
   writeFileSync(join(runtimeDir, 'worker.js'), 'worker');
   writeFileSync(join(runtimeDir, 'game', 'coin-run', 'scripts', 'player.js'), 'script');
-  const site = await serveSite({ shellDir, runtimeDir });
+  // A game of the tests' own, which the built site does not have.
+  const ownDir = join(dir, 'own');
+  mkdirSync(ownDir);
+  writeFileSync(join(ownDir, 'project.json'), 'own');
+  const site = await serveSite({ shellDir, runtimeDir, games: { own: ownDir } });
   try {
     const get = async (path: string) => {
       const r = await fetch(`${site.runtimeOrigin.replace('localhost', '127.0.0.1')}${path}`);
@@ -78,6 +82,10 @@ test('the runtime origin serves each file with its own policy and has no second 
     const strict = workerCsp(site.runtimeOrigin);
     assert.deepEqual(await get('/worker.js'), { status: 200, csp: strict, text: 'worker' });
     assert.deepEqual(await get('/game/coin-run/scripts/player.js'), { status: 200, csp: strict, text: 'script' });
+    assert.deepEqual(await get('/game/own/project.json'), { status: 200, csp: strict, text: 'own' }, 'it is served as a built game is');
+    assert.equal((await get('/game/own/../coin-run/scripts/player.js')).text, 'script', 'the address is worked out before it is sent');
+    assert.equal((await get('/game/own/%2e%2e%2fworker.js')).status, 400);
+    assert.equal((await get('/game/own/none.json')).status, 404);
     const page = await get('/run.js');
     assert.equal(page.status, 200);
     assert.notEqual(page.csp, strict);

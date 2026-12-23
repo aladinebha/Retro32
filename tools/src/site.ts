@@ -30,6 +30,8 @@ export { isWorkerPath, permissionsPolicy, runtimePageCsp, shellCsp, workerCsp };
 export interface SiteOptions {
   shellDir: string;
   runtimeDir: string;
+  /** Games that the built site does not have (the tests' own), by id: the folder of each. They have no scripts, since nothing compiles these folders. */
+  games?: Readonly<Record<string, string>>;
   /** 0 picks a free port. */
   shellPort?: number;
   runtimePort?: number;
@@ -84,18 +86,26 @@ export async function serveSite(opts: SiteOptions): Promise<Site> {
       'cross-origin-opener-policy': 'same-origin',
     })),
   );
+  const runtimeHeaders = (pathname: string) => ({
+    ...common,
+    'permissions-policy': permissionsPolicy('self'),
+    'cross-origin-resource-policy': 'same-origin',
+    'content-security-policy': isWorkerPath(pathname) ? workerCsp(origins.runtime) : runtimePageCsp(origins.shell),
+  });
+  const runtimeFiles = staticHandler(opts.runtimeDir, runtimeHeaders, (line) => runtimeRequests.push(line));
+  const extra = Object.entries(opts.games ?? {}).map(([id, dir]) => {
+    const prefix = `/game/${id}/`;
+    return { prefix, files: staticHandler(dir, (pathname) => runtimeHeaders(prefix + pathname.slice(1))) };
+  });
   const runtime = config(
     () => ({ shellOrigin: origins.shell }),
-    staticHandler(
-      opts.runtimeDir,
-      (pathname) => ({
-        ...common,
-        'permissions-policy': permissionsPolicy('self'),
-        'cross-origin-resource-policy': 'same-origin',
-        'content-security-policy': isWorkerPath(pathname) ? workerCsp(origins.runtime) : runtimePageCsp(origins.shell),
-      }),
-      (line) => runtimeRequests.push(line),
-    ),
+    (req, res) => {
+      const game = extra.find((g) => req.url?.startsWith(g.prefix));
+      if (!game) return runtimeFiles(req, res);
+      runtimeRequests.push(`${req.method} ${req.url}`);
+      req.url = `/${req.url?.slice(game.prefix.length)}`;
+      game.files(req, res);
+    },
   );
   const servers: Server[] = [shell, runtime];
   const shellPort = await listen(shell, opts.shellPort ?? 0);

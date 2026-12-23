@@ -27,6 +27,7 @@ export const METHODS = {
   'history.list': { scope: 'read', mutates: false },
   'history.redo': { scope: 'edit', mutates: true },
   'history.undo': { scope: 'edit', mutates: true },
+  'parallax.set': { scope: 'edit', mutates: true },
   'picture.delete': { scope: 'edit', mutates: true },
   'picture.list': { scope: 'read', mutates: false },
   'prefab.delete': { scope: 'edit', mutates: true },
@@ -77,4 +78,7 @@ export const METHODS = {
   'test.list': { scope: 'read', mutates: false },
   'test.run': { scope: 'run', mutates: false },
   'test.write': { scope: 'edit', mutates: true },
+  'tilemap.create': { scope: 'edit', mutates: true },
+  'tilemap.query': { scope: 'read', mutates: false },
+  'tilemap.setCells': { scope: 'edit', mutates: true },
 } as const satisfies Record<string, MethodInfo>;

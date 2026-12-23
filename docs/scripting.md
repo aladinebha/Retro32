@@ -88,7 +88,9 @@ re-created by a hot reload and by a restart.
 | Name | What it is |
 |---|---|
 | `world` | `find(name)`, `withTag(tag)`, `get(id)`, `spawn(prefab, { x, y, z, name, parent })`, `loadScene(id)`, `reloadScene()`, `scene` |
-| `Entity` | `transform2D`, `transform3D`, `sprite`, `mesh`, `controller2D`, `controller3D`, `camera2D`, `camera3D` (each `undefined` if the entity lacks it), `playSprite`, `playAnimation`, `teleport`, `destroy`, `hasTag`, `parent`, `tags`, `name`, `alive` |
+| `Entity` | `transform2D`, `transform3D`, `sprite`, `tilemap2D`, `parallax2D`, `mesh`, `controller2D`, `controller3D`, `camera2D`, `camera3D` (each `undefined` if the entity lacks it), `playSprite`, `playAnimation`, `teleport`, `destroy`, `hasTag`, `parent`, `tags`, `name`, `alive` |
+| `tilemap2D` of an entity | `get(column, row)`, `set(column, row, tile)` (-1 is empty), `cellAt(x, y)`, `centerOf(column, row)`, `cellWidth`, `cellHeight`, `solid`, `visible`, `tint`. A board game can keep its board here; a digger can remove the floor |
+| `parallax2D` of an entity | `factorX`, `factorY`, `scrollX`, `scrollY`: how the layer follows the camera and moves by itself |
 | `input` | `down(action)`, `pressed(action)`, `released(action)`, `axis('move' or 'look')` |
 | `time` | `tick`, `dt`, `seconds`, `stepHz` |
 | `rng` | `float()`, `int(limit)`, `range(min, max)`, `chance(p)`, `pick(items)`; from the game's seed |

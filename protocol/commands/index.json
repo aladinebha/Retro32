@@ -177,6 +177,13 @@
       "file": "history.undo.json"
     },
     {
+      "name": "parallax.set",
+      "title": "Make a parallax layer",
+      "scope": "edit",
+      "mutates": true,
+      "file": "parallax.set.json"
+    },
+    {
       "name": "picture.delete",
       "title": "Delete a picture file",
       "scope": "edit",
@@ -525,6 +532,27 @@
       "scope": "edit",
       "mutates": true,
       "file": "test.write.json"
+    },
+    {
+      "name": "tilemap.create",
+      "title": "Create a tile map",
+      "scope": "edit",
+      "mutates": true,
+      "file": "tilemap.create.json"
+    },
+    {
+      "name": "tilemap.query",
+      "title": "Read a tile map",
+      "scope": "read",
+      "mutates": false,
+      "file": "tilemap.query.json"
+    },
+    {
+      "name": "tilemap.setCells",
+      "title": "Paint a tile map",
+      "scope": "edit",
+      "mutates": true,
+      "file": "tilemap.setCells.json"
     }
   ]
 }

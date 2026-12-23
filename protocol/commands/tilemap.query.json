@@ -1,0 +1,145 @@
+{
+  "name": "tilemap.query",
+  "title": "Read a tile map",
+  "description": "Returns what a tile map is made of, how far it reaches, and its cells as text: `rows` with a `legend`, in the form that tilemap.setCells takes. Without `rect` the whole map is read, if it is at most 65536 cells large (`extent` says how large it is); with it, that part.",
+  "scope": "read",
+  "mutates": false,
+  "transactional": false,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {
+      "scene": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "description": "A scene id: lower-case letters, digits, \"-\" and \"_\", at most 64 characters, starting with a letter or digit."
+      },
+      "entity": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 4294967295,
+        "description": "An entity id (unique within its scene; not given out again while the project stays loaded)."
+      },
+      "prefab": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "description": "A prefab, instead of `scene` and `entity`."
+      },
+      "rect": {
+        "type": "array",
+        "items": {
+          "type": "integer",
+          "minimum": -16384,
+          "maximum": 32768
+        },
+        "minItems": 4,
+        "maxItems": 4,
+        "description": "A rectangle of cells: [column, row, columns, rows]."
+      }
+    },
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "atlas": {
+        "type": "string"
+      },
+      "frames": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "How many tiles the sheet has."
+      },
+      "cell": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "minItems": 2,
+        "maxItems": 2,
+        "description": "Width and height of a cell in world units."
+      },
+      "position": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "minItems": 2,
+        "maxItems": 2,
+        "description": "[x, y] of the top-left corner of cell 0, 0 (relative to the parent, if the entity has one)."
+      },
+      "solid": {
+        "type": "boolean",
+        "description": "Whether the solid tiles stop anything."
+      },
+      "tiles": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Cells with a tile."
+      },
+      "chunks": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Chunks of 16 x 16 cells."
+      },
+      "extent": {
+        "type": "array",
+        "items": {
+          "type": "integer",
+          "minimum": -16384,
+          "maximum": 32768
+        },
+        "minItems": 4,
+        "maxItems": 4,
+        "description": "The smallest rectangle with all tiles; left out for an empty map."
+      },
+      "at": {
+        "type": "array",
+        "items": {
+          "type": "integer",
+          "minimum": -16384,
+          "maximum": 16383
+        },
+        "minItems": 2,
+        "maxItems": 2,
+        "description": "[column, row] of the first character of `rows`."
+      },
+      "rows": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "legend": {
+        "type": "object",
+        "description": "The tile of each character; a dot is an empty cell."
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      }
+    },
+    "required": ["atlas", "frames", "cell", "position", "solid", "tiles", "chunks", "revision"],
+    "additionalProperties": false
+  },
+  "examples": [
+    {
+      "title": "The whole map",
+      "params": {
+        "scene": "main",
+        "entity": 7
+      }
+    },
+    {
+      "title": "What is around column 40",
+      "params": {
+        "scene": "main",
+        "entity": 7,
+        "rect": [32, 0, 16, 14]
+      }
+    }
+  ]
+}

@@ -158,6 +158,10 @@
             "clip": {
               "type": "string",
               "description": "The clip it starts with."
+            },
+            "tiles": {
+              "type": "boolean",
+              "description": "True for a tile map, whose tiles are frames of this sheet."
             }
           },
           "required": ["who"],
