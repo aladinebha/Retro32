@@ -19,6 +19,7 @@ async function rig() {
   const explained: string[] = [];
   let sent = 0;
   let hold: Promise<void> | undefined;
+  let running: Promise<unknown> = Promise.resolve();
   const entity = (): EntityView | undefined => entityOf(sceneOf(host.project, ui.scene), ui.painting.get()?.entity);
   const map = (): MapView | undefined => {
     const e = entity();
@@ -31,10 +32,11 @@ async function rig() {
     show: (_e, list: readonly CellEdit[]) => {
       for (const [c, r, t] of list) picture.set(cellKey(c, r), t);
     },
-    commit: async (e, list) => {
+    commit: (e, list) => {
       sent++;
-      await hold;
-      return edits.paintTiles(e, list);
+      const work = (hold ?? Promise.resolve()).then(() => edits.paintTiles(e, list));
+      running = work;
+      return work;
     },
     stale: () => {
       picture.clear();
@@ -78,7 +80,14 @@ async function rig() {
     use: (tool: PaintTool, tiles?: readonly number[]) => ui.setPaint({ tool, ...(tiles ? { stamp: { columns: tiles.length, rows: 1, tiles } } : {}) }),
     seen: (columns: number, rows: number) => text(seen, columns, rows),
     stored: (columns: number, rows: number) => text((c, r) => map()?.get(c, r), columns, rows),
-    settle: () => new Promise((ok) => setTimeout(ok, 20)),
+    /** Waits for the strokes that were sent, and for whoever waits for them. */
+    settle: async () => {
+      for (let last: unknown; last !== running; ) {
+        last = running;
+        await running;
+        await new Promise((ok) => setTimeout(ok, 5));
+      }
+    },
   };
 }
 
