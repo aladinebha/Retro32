@@ -1,7 +1,7 @@
 {
   "name": "character.create",
-  "title": "Add a person or an animal",
-  "description": "Adds a low-poly 3D character that can stand, walk, run and jump: a person (also: fall, wave) or a four-legged animal, a fox unless its colours say otherwise (also: sit). It is made of bones, simple shapes and clips, all in the project, so everything about it can be changed: skeleton.query shows its bones, skeleton.attach adds a hat or a sword, animation3D.setPose changes a movement, mesh.setGeometry a shape (for all characters that share it). With `player` it is moved by the keys, the stick or the finger: it gets a box to collide with, a CharacterController3D and a small script that shows the movement that fits; let the camera follow it (Camera3D `follow`). Without, it stands there and plays its first clip; scripts play the others (`entity.animation.play`).",
+  "title": "Add a person, an animal or a creature",
+  "description": "Adds a low-poly 3D character that can stand, walk, run and jump: a person (also: fall, wave) or a four-legged animal, a fox unless its colours say otherwise (also: sit). Or a creature: a shape with two eyes on one bone that breathes, to build on with skeleton.addBone and skeleton.attach. It is made of bones, simple shapes and clips, all in the project, so everything about it can be changed: skeleton.query shows its bones, skeleton.attach adds a hat or a sword, animation3D.setPose changes a movement, mesh.setGeometry a shape (for all characters that share it). With `player` it is moved by the keys, the stick or the finger: it gets a box to collide with, a CharacterController3D and a small script that shows the movement that fits. It needs something to stand on, and a camera that follows it (`camera`). Without, it stands there and plays its first clip; scripts play the others (`entity.animation.play`).",
   "scope": "edit",
   "mutates": true,
   "transactional": true,
@@ -17,13 +17,13 @@
       },
       "kind": {
         "type": "string",
-        "enum": ["person", "animal"]
+        "enum": ["person", "animal", "creature"]
       },
       "name": {
         "type": "string",
         "minLength": 1,
         "maxLength": 128,
-        "description": "Default \"Person\" or \"Fox\"."
+        "description": "Default \"Person\", \"Fox\" or \"Creature\"."
       },
       "position": {
         "type": "array",
@@ -46,7 +46,7 @@
         "type": "number",
         "minimum": 0.1,
         "maximum": 100,
-        "description": "Metres; default 1.7 for a person and 0.85 for an animal, up to the tips of its ears."
+        "description": "Metres; default 1.7 for a person, 0.85 for an animal, up to the tips of its ears, and 0.9 for a creature."
       },
       "colors": {
         "type": "object",
@@ -56,11 +56,15 @@
           "pattern": "^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$",
           "description": "A colour: #rrggbb, or #rrggbbaa."
         },
-        "description": "Other colours for its parts. A person has skin, hair, top, trousers, shoes, eyes; an animal has fur, belly, dark (legs, eyes, nose)."
+        "description": "Other colours for its parts. A person has skin, hair, top, trousers, shoes, eyes; an animal has fur, belly, dark (legs, eyes, nose); a creature has body, eyes."
       },
       "player": {
         "type": "boolean",
         "description": "Whether the player moves it; default false."
+      },
+      "camera": {
+        "type": "boolean",
+        "description": "Whether the camera of the scene follows it, from behind and above (Camera3D `follow`, `offset` and `lookOffset`); default false."
       },
       "ifRevision": {
         "type": "integer",
@@ -157,6 +161,7 @@
         "kind": "person",
         "name": "Hero",
         "player": true,
+        "camera": true,
         "colors": {
           "top": "#c03040"
         }

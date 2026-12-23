@@ -1,4 +1,21 @@
 export { BUILTIN_NOTES, type BuiltinNote, measureBuiltins } from './builtins.ts';
+export {
+  type Clip,
+  clipsOf,
+  keysAt,
+  keyTimes,
+  type Limb,
+  limbsOf,
+  mirroredPoint,
+  mirroredTurn,
+  type Pose,
+  sameTime,
+  swappedSide,
+  type Track,
+  twins,
+  whoIsMoved,
+  withPose,
+} from './characters.ts';
 export { type ConfirmationOptions, Confirmations, type ConsumeResult, type Pending } from './confirmations.ts';
 export { defineCommand } from './define.ts';
 export { ASSET_FIELDS, COMPONENT_NAMES, CONVENTIONS, documentCommands, PROTOCOL } from './defs/index.ts';

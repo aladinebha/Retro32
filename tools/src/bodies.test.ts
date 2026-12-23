@@ -96,6 +96,49 @@ test('a person and an animal are bones, shapes and clips; two of a kind share th
   );
 });
 
+test('the camera that the scene is seen through follows a new hero when that is asked for, and keeps what else it has', async (t) => {
+  const r = await game(t);
+  await r.call('component.set', { scene: 'main', entity: 1, name: 'Camera3D', value: { fovY: 45 } });
+  await r.call('entity.create', { scene: 'main', name: 'Other camera', components: { Transform3D: {}, Camera3D: {} } });
+  const { id } = await make(r, { kind: 'person', name: 'Hero', player: true, camera: true, height: 3.2 });
+  const camera = entity(r, 1).components.Camera3D as { follow: number; fovY: number; offset: V; lookOffset: V };
+  assert.deepEqual([camera.follow, camera.fovY], [id, 45]);
+  // From behind (it looks to -z), and further away from somebody who is taller.
+  assert.ok(camera.offset[2] > 3.2 && camera.offset[1] > 3.2 && camera.lookOffset[1] > 1 && camera.lookOffset[1] < 3.2, JSON.stringify(camera));
+  assert.deepEqual(entities(r).find((e) => e.name === 'Other camera')?.components.Camera3D, {});
+  await r.call('history.undo');
+  assert.deepEqual(entity(r, 1).components.Camera3D, { fovY: 45 }, 'one step to take both back');
+
+  await r.call('scene.create', { id: 'dark', name: 'Dark' });
+  const none = await r.fail('character.create', { scene: 'dark', kind: 'person', camera: true });
+  assert.match(none.message, /scene "dark" has no Camera3D that could follow the character: add one first/);
+});
+
+test('a creature is the least that is a character: one bone that breathes, to build on', async (t) => {
+  const r = await game(t);
+  const { id, bones, clips } = await make(r, { kind: 'creature', colors: { body: '#80c040' } });
+  assert.deepEqual([entity(r, id).name, Object.keys(bones), clips], ['Creature', ['body'], ['idle']]);
+  const body = (await r.call('skeleton.query', { scene: 'main', entity: id })) as unknown as { bounds: { min: V; max: V } };
+  assert.ok(Math.abs(body.bounds.min[1]) < 0.03 && Math.abs(body.bounds.max[1] - 0.9) < 0.03, `it stands on the ground: ${JSON.stringify(body.bounds)}`);
+  await r.call('skeleton.addBone', {
+    scene: 'main',
+    entity: id,
+    name: 'left ear',
+    parent: 'body',
+    tip: [-0.1, 0.3, 0],
+    parts: [{ mesh: 'creature-body', scale: [0.2, 0.3, 0.1] }],
+  });
+  await r.call('skeleton.mirror', { scene: 'main', entity: id });
+  await r.call('animation3D.setPose', {
+    scene: 'main',
+    entity: id,
+    name: 'idle',
+    time: 0.9,
+    bones: { 'left ear': { degrees: [0, 0, 20] }, 'right ear': { degrees: [0, 0, -20] } },
+  });
+  assert.equal((await r.call('project.validate')).valid, true);
+});
+
 /** Which feet each body has, and where the middle of the sole is from the joint of the bone. */
 const FEET = { person: ['left foot', 'right foot'], animal: ['left front shin', 'right front shin', 'left back shin', 'right back shin'] };
 

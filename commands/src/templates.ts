@@ -13,6 +13,14 @@ const INPUT = {
   },
 };
 
+/** Looks a little down at the middle of the scene, from where something as large as a person is seen whole. */
+const CAMERA_3D: JsonObject = {
+  id: 1,
+  name: 'Camera',
+  components: { Transform3D: { position: [0, 2, 5], rotation: [-0.104528, 0, 0, 0.994522] }, Camera3D: {}, Tags: ['camera'] },
+};
+const SKY = '#7f9fc0';
+
 export function newProject(kind: ProjectKind, id: string, name: string, engineVersion = '0.1.0'): JsonObject {
   const head = { schemaVersion: 1, engineVersion, id, name, kind };
   if (kind === '2d') {
@@ -37,15 +45,18 @@ export function newProject(kind: ProjectKind, id: string, name: string, engineVe
   if (kind === '3d') {
     return {
       ...head,
-      settings: { simulation: { fixedStepHz: 60, seed: 1 }, render3d: 'authentic-3d-retro', input: INPUT },
+      settings: {
+        simulation: { fixedStepHz: 60, seed: 1 },
+        render2d: { virtualWidth: 320, virtualHeight: 240, scaling: 'fit' },
+        render3d: 'authentic-3d-retro',
+        input: INPUT,
+      },
       scenes: [
         {
           id: 'main',
           name: 'Main',
-          entities: [
-            { id: 1, name: 'Camera', components: { Transform3D: { position: [0, 2, 6], rotation: [0, 0, 0, 1] }, Camera3D: {}, Tags: ['camera'] } },
-            { id: 2, name: 'Sun', components: { Light: { direction: [-0.4, -1, -0.3] }, Tags: ['light'] } },
-          ],
+          environment: { clearColor: SKY },
+          entities: [CAMERA_3D, { id: 2, name: 'Sun', components: { Light: { direction: [-0.4, -1, -0.3] }, Tags: ['light'] } }],
         },
       ],
       entryScene: 'main',
@@ -55,7 +66,7 @@ export function newProject(kind: ProjectKind, id: string, name: string, engineVe
     ...head,
     settings: {
       simulation: { fixedStepHz: 60, seed: 1 },
-      render2d: { virtualWidth: 320, virtualHeight: 224, displayAspect: [4, 3] },
+      render2d: { virtualWidth: 320, virtualHeight: 224, displayAspect: [4, 3], scaling: 'fit' },
       render3d: { preset: 'clean-3d-retro', internalWidth: 320, internalHeight: 224, fog: true },
       input: INPUT,
     },
@@ -63,8 +74,9 @@ export function newProject(kind: ProjectKind, id: string, name: string, engineVe
       {
         id: 'main',
         name: 'Main',
+        environment: { clearColor: SKY },
         entities: [
-          { id: 1, name: 'Camera', components: { Transform3D: { position: [0, 2, 6], rotation: [0, 0, 0, 1] }, Camera3D: {}, Tags: ['camera'] } },
+          CAMERA_3D,
           { id: 2, name: 'Sun', components: { Light: { direction: [-0.4, -1, -0.3] }, Tags: ['light'] } },
           { id: 3, name: 'Hud', components: { Transform2D: { position: [8, 8] }, Tags: ['ui'] } },
         ],

@@ -136,7 +136,7 @@
     },
     {
       "name": "character.create",
-      "title": "Add a person or an animal",
+      "title": "Add a person, an animal or a creature",
       "scope": "edit",
       "mutates": true,
       "file": "character.create.json"

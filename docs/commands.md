@@ -886,7 +886,7 @@ Result:
 
 ### character.create
 
-**Add a person or an animal.** Adds a low-poly 3D character that can stand, walk, run and jump: a person (also: fall, wave) or a four-legged animal, a fox unless its colours say otherwise (also: sit). It is made of bones, simple shapes and clips, all in the project, so everything about it can be changed: skeleton.query shows its bones, skeleton.attach adds a hat or a sword, animation3D.setPose changes a movement, mesh.setGeometry a shape (for all characters that share it). With `player` it is moved by the keys, the stick or the finger: it gets a box to collide with, a CharacterController3D and a small script that shows the movement that fits; let the camera follow it (Camera3D `follow`). Without, it stands there and plays its first clip; scripts play the others (`entity.animation.play`).
+**Add a person, an animal or a creature.** Adds a low-poly 3D character that can stand, walk, run and jump: a person (also: fall, wave) or a four-legged animal, a fox unless its colours say otherwise (also: sit). Or a creature: a shape with two eyes on one bone that breathes, to build on with skeleton.addBone and skeleton.attach. It is made of bones, simple shapes and clips, all in the project, so everything about it can be changed: skeleton.query shows its bones, skeleton.attach adds a hat or a sword, animation3D.setPose changes a movement, mesh.setGeometry a shape (for all characters that share it). With `player` it is moved by the keys, the stick or the finger: it gets a box to collide with, a CharacterController3D and a small script that shows the movement that fits. It needs something to stand on, and a camera that follows it (`camera`). Without, it stands there and plays its first clip; scripts play the others (`entity.animation.play`).
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -895,13 +895,14 @@ Parameters:
 | name | type | | description |
 |---|---|---|---|
 | `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
-| `kind` | "person" \| "animal" | required |  |
-| `name` | string (at most 128 characters) |  | Default "Person" or "Fox". |
+| `kind` | "person" \| "animal" \| "creature" | required |  |
+| `name` | string (at most 128 characters) |  | Default "Person", "Fox" or "Creature". |
 | `position` | list of exactly 3 of number -10000–10000 |  | Where its feet are; default [0, 0, 0]. |
 | `facing` | number -3600–3600 |  | Degrees about the vertical: 0 (the default) looks to -z, away from the usual camera, and 180 looks into it. |
-| `height` | number 0.1–100 |  | Metres; default 1.7 for a person and 0.85 for an animal, up to the tips of its ears. |
-| `colors` | object (any content) |  | Other colours for its parts. A person has skin, hair, top, trousers, shoes, eyes; an animal has fur, belly, dark (legs, eyes, nose). |
+| `height` | number 0.1–100 |  | Metres; default 1.7 for a person, 0.85 for an animal, up to the tips of its ears, and 0.9 for a creature. |
+| `colors` | object (any content) |  | Other colours for its parts. A person has skin, hair, top, trousers, shoes, eyes; an animal has fur, belly, dark (legs, eyes, nose); a creature has body, eyes. |
 | `player` | boolean |  | Whether the player moves it; default false. |
+| `camera` | boolean |  | Whether the camera of the scene follows it, from behind and above (Camera3D `follow`, `offset` and `lookOffset`); default false. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
 | `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
 
@@ -934,6 +935,7 @@ Example, the hero of the game:
     "kind": "person",
     "name": "Hero",
     "player": true,
+    "camera": true,
     "colors": {
       "top": "#c03040"
     }

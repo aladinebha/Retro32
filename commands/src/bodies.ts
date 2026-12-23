@@ -646,3 +646,34 @@ export const ANIMAL: Body = {
   speeds: { walk: PAD.stride / 0.5, run: GALLOP.stride / 0.42 },
   collider: { size: [0.5, 0.75, 0.5], offset: [0, 0.375, 0] },
 };
+
+// -- something to build on ---------------------------------------------------------------------------------------
+
+/** The least that is a character: one bone that breathes, a shape and two eyes. It is there to get arms, ears, wheels or a tail. */
+export const CREATURE: Body = {
+  height: 0.9,
+  colors: { body: '#5a8fd0', eyes: '#1c1a26' },
+  meshes: {
+    body: { primitive: 'capsule', shape: { size: [0.62, 0.86, 0.56], segments: 10, smooth: true, colors: SHADE } },
+    eye: { primitive: 'sphere', shape: { size: [0.08, 0.15, 0.05], segments: 6, smooth: true } },
+  },
+  bones: bothSides([
+    {
+      name: 'body',
+      position: [0, 0.02, 0],
+      tip: [0, 0.6, 0],
+      parts: [
+        { name: 'belly', mesh: 'body', color: 'body', position: [0, 0.43, 0] },
+        { name: 'left eye', mesh: 'eye', color: 'eyes', position: [-0.13, 0.55, -0.262], unlit: true },
+      ],
+    },
+  ]),
+  clips: {
+    idle: clipOf(1.8, [
+      [0, { body: { scale: [1, 1, 1] } }],
+      [0.9, { body: { scale: [1.04, 0.94, 1.04] } }],
+    ]),
+  },
+  speeds: { walk: 1.2, run: 3 },
+  collider: { size: [0.6, 0.9, 0.6], offset: [0, 0.45, 0] },
+};
