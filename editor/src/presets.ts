@@ -4,7 +4,8 @@
  * character needs a solid collider), so a plan that cannot work says why instead of sending a command that is refused.
  */
 import type { JsonObject, RObject } from '@retro32/commands';
-import { type AssetKind, assetsOf, type EntityView, hasTransform2D, hasTransform3D, type SceneView } from './project-view.ts';
+import { pictureSize } from './geometry2d.ts';
+import { type AssetKind, type AssetView, assetsOf, type EntityView, freeName, hasTransform2D, hasTransform3D, type SceneView } from './project-view.ts';
 import { newBackgroundSteps, newMapSteps, tilesFor } from './tile-model.ts';
 
 export type Group = '2d' | '3d' | 'any';
@@ -30,9 +31,22 @@ const first = (project: RObject, kind: AssetKind): string | undefined => assetsO
 
 /** The middle of the 2D screen, where a new 2D entity appears (the viewport is the person's view of it). */
 export function screenCenter(project: RObject): [number, number] {
-  const r = ((project.settings as RObject | undefined)?.render2d ?? {}) as { virtualWidth?: number; virtualHeight?: number };
-  return [Math.round((r.virtualWidth ?? 320) / 2), Math.round((r.virtualHeight ?? 224) / 2)];
+  const [width, height] = pictureSize(project);
+  return [Math.round(width / 2), Math.round(height / 2)];
 }
+
+/** The sheets that a text can be written with: those that say which characters their frames show. */
+export const fontsOf = (project: RObject): AssetView[] => assetsOf(project, 'atlas').filter((a) => a.font !== undefined);
+
+/** The letters for a new text: a sheet that has some; a project without one gets the engine's own. */
+function lettersFor(project: RObject): { atlas: string; steps: Step[] } {
+  const known = fontsOf(project);
+  const own = known.find((a) => a.source === LETTERS) ?? known[0];
+  if (own) return { atlas: own.id, steps: [] };
+  const id = freeName(new Set(assetsOf(project).map((a) => a.id)), 'letters', '-');
+  return { atlas: id, steps: [{ method: 'asset.add', params: { id, kind: 'atlas', source: LETTERS } }] };
+}
+const LETTERS = 'builtin:letters';
 
 export const ENTITY_PRESETS: readonly EntityPreset[] = [
   {
@@ -59,6 +73,22 @@ export const ENTITY_PRESETS: readonly EntityPreset[] = [
     blurb: 'A tile map behind everything that moves slower than the level.',
     group: '2d',
     plan: (p, scene) => ({ steps: newBackgroundSteps(p, scene) }),
+  },
+  {
+    id: 'text',
+    title: 'Text',
+    blurb: 'Words that stay on the screen: a title, a score, a button.',
+    group: 'any',
+    plan: (p, scene) => {
+      const { atlas, steps } = lettersFor(p);
+      const [x, y] = screenCenter(p);
+      const components: JsonObject = {
+        Transform2D: { position: [x, y] },
+        Text2D: { atlas, text: 'Text', align: 'center', valign: 'middle', space: 'screen', layer: 100 },
+      };
+      const name = freeName(new Set(scene.entities.map((e) => e.name)), 'Text', ' ');
+      return { steps: [...steps, { method: 'entity.create', params: { scene: scene.id, name, components } }] };
+    },
   },
   {
     id: 'empty2d',
@@ -126,6 +156,7 @@ export const COMPONENT_GROUP: Readonly<Record<string, Group>> = {
   SpriteRenderer: '2d',
   SpriteAnimator: '2d',
   Tilemap2D: '2d',
+  Text2D: 'any',
   Parallax2D: '2d',
   Camera2D: '2d',
   Collider2D: '2d',
@@ -146,6 +177,7 @@ export const COMPONENT_BLURB: Readonly<Record<string, string>> = {
   SpriteRenderer: 'Draws one frame of an atlas.',
   SpriteAnimator: 'Plays frame animations on its sprite.',
   Tilemap2D: 'A level made of tiles from a sheet. Its top-left corner is at the position; turning and scaling do not change it.',
+  Text2D: 'Words: a score, a title, a line of dialogue, the label of a button.',
   Parallax2D: 'Makes it, and everything under it, move slower or faster than the level: backgrounds and things close to the eye.',
   Camera2D: 'The view of a 2D scene.',
   Collider2D: 'A rectangle or circle for collisions and triggers.',
@@ -179,7 +211,7 @@ export function addableComponents(kind: Kind, entity: EntityView): string[] {
     const g = COMPONENT_GROUP[n];
     if (g !== 'any' && kind !== 'hybrid' && g !== kind) return false;
     // An entity is placed in 2D or in 3D, not both.
-    if (n === 'Transform2D' && hasTransform3D(entity)) return false;
+    if ((n === 'Transform2D' || n === 'Text2D') && hasTransform3D(entity)) return false;
     if (n === 'Transform3D' && hasTransform2D(entity)) return false;
     return true;
   });
@@ -272,6 +304,17 @@ export function planAddComponent(project: RObject, scene: string, entity: Entity
       steps.push(...tiles.steps);
       needTransform2D();
       steps.push(set('Tilemap2D', { atlas: tiles.atlas }));
+      break;
+    }
+    case 'Text2D': {
+      if (hasTransform3D(entity)) return { problem: 'A text belongs to the 2D picture, and this entity is placed in 3D. Add a Text entity instead.' };
+      const letters = lettersFor(project);
+      steps.push(...letters.steps);
+      needTransform2D();
+      // On a sprite it is the label of a button: centred, in the same picture, and in front of it.
+      const sprite = entity.components.SpriteRenderer as { space?: string; layer?: number; order?: number } | undefined;
+      const like = sprite ? { space: sprite.space ?? 'world', layer: sprite.layer ?? 0, order: sprite.order ?? 0 } : { space: 'screen', layer: 100 };
+      steps.push(set('Text2D', { atlas: letters.atlas, text: 'Text', align: 'center', valign: 'middle', ...like }));
       break;
     }
     case 'Parallax2D':

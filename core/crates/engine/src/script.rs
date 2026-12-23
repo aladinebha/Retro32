@@ -863,9 +863,17 @@ fn op_text(project: &Project, w: &mut World, req: &Req, out: &mut String) -> Out
     out.push_str("{\"text\":");
     write_string(out, &t.text);
     out.push_str(&format!(
-        ",\"length\":{length},\"shown\":{}}}",
+        ",\"length\":{length},\"shown\":{}",
         t.shown(length, step_hz)
     ));
+    // Where the whole text is, seen from the entity: left, top, right, bottom.
+    if req.flag("box", false)?
+        && let Some([left, top, right, bottom]) = crate::pointer::text_box(project, w, e)
+    {
+        // Whole pixels, so there is nothing to round.
+        out.push_str(&format!(",\"box\":[{left},{top},{right},{bottom}]"));
+    }
+    out.push('}');
     Ok(())
 }
 

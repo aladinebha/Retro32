@@ -95,6 +95,9 @@ const ownerOf = (u: { who: string; scene?: string; entity?: number }): JsonObjec
   ...(u.scene !== undefined ? { scene: u.scene, entity: u.entity ?? 0 } : {}),
 });
 
+/** The entities and prefabs whose text is written with the letters of a sheet. */
+const writtenWith = (project: RObject, id: string) => [...everyComponents(project)].filter((u) => obj(u.components.Text2D)?.atlas === id);
+
 /** The entities and prefabs that show a sheet, with what their sprite and their animator say. */
 function showing(project: RObject, id: string): Shows[] {
   const out: Shows[] = [];
@@ -218,7 +221,7 @@ export const spriteGet = defineCommand<{ id: string; from?: number; limit?: numb
       usedBy: [
         ...showing(ctx.project, p.id).map((u) => ({ ...ownerOf(u), ...(typeof u.animator?.clip === 'string' ? { clip: u.animator.clip } : {}) })),
         ...[...everyComponents(ctx.project)].filter((u) => obj(u.components.Tilemap2D)?.atlas === p.id).map((u) => ({ ...ownerOf(u), tiles: true })),
-        ...[...everyComponents(ctx.project)].filter((u) => obj(u.components.Text2D)?.atlas === p.id).map((u) => ({ ...ownerOf(u), text: true })),
+        ...writtenWith(ctx.project, p.id).map((u) => ({ ...ownerOf(u), text: true })),
       ].slice(0, 100),
     };
   },
@@ -730,6 +733,14 @@ export const spriteSetFont = defineCommand<FontParams>({
     if (p.chars === null) {
       const options = (['widths', 'spacing', 'lineHeight'] as const).filter((k) => p[k] !== undefined);
       if (options.length > 0) throw new CommandError('INVALID_PARAMS', `with \`chars\` null, leave ${options.map((k) => `\`${k}\``).join(' and ')} out`);
+      const [text, ...more] = writtenWith(ctx.project, p.id);
+      if (text) {
+        const others = more.length === 0 ? '' : ` (and ${more.length} more)`;
+        throw new CommandError(
+          'INVALID_STATE',
+          `"${p.id}" keeps its letters while a text is written with it: ${text.who}${others}. Give that text another sheet first`,
+        );
+      }
       setOrRemove(ctx, at, undefined);
       ctx.describe(`make "${p.id}" an ordinary sheet`);
       return {};

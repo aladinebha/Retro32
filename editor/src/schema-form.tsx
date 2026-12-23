@@ -11,8 +11,11 @@
 import type { Json, RObject } from '@retro32/commands';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { ControlsInput } from './controls-form.tsx';
+import { patchBetween } from './json-patch.ts';
 import { eulerToQuat, fmt, parseNumber, type Quat, quatToEuler, toDegrees, toRadians } from './math.ts';
-import { type AssetKind, assetsOf, clipNames, type EntityView, type SceneView } from './project-view.ts';
+import { fontsOf } from './presets.ts';
+import { type AssetKind, type AssetView, assetsOf, clipNames, type EntityView, type SceneView } from './project-view.ts';
 import { toast } from './toasts.ts';
 
 export interface JSchema {
@@ -46,10 +49,12 @@ export interface FormContext {
 }
 
 type Hint =
-  | { kind: 'json' }
+  | { kind: 'controls' }
   | { kind: 'angle' }
   | { kind: 'euler' }
   | { kind: 'asset'; asset: AssetKind }
+  | { kind: 'letters' }
+  | { kind: 'lines' }
   | { kind: 'entity'; needs: 'Transform2D' | 'Transform3D' }
   | { kind: 'clip'; of: 'SpriteAnimator' | 'AnimationPlayer' }
   | { kind: 'labels'; labels: string[] };
@@ -60,6 +65,8 @@ const HINTS: Record<string, Hint> = {
   'Transform3D.rotation': { kind: 'euler' },
   'SpriteRenderer.atlas': { kind: 'asset', asset: 'atlas' },
   'Tilemap2D.atlas': { kind: 'asset', asset: 'atlas' },
+  'Text2D.atlas': { kind: 'letters' },
+  'Text2D.text': { kind: 'lines' },
   'MeshRenderer.mesh': { kind: 'asset', asset: 'mesh' },
   'MeshRenderer.texture': { kind: 'asset', asset: 'texture' },
   'Script.script': { kind: 'asset', asset: 'script' },
@@ -68,7 +75,7 @@ const HINTS: Record<string, Hint> = {
   'Camera2D.follow': { kind: 'entity', needs: 'Transform2D' },
   'Camera3D.follow': { kind: 'entity', needs: 'Transform3D' },
   'Camera2D.bounds': { kind: 'labels', labels: ['min x', 'min y', 'max x', 'max y'] },
-  'settings.input': { kind: 'json' },
+  'settings.input': { kind: 'controls' },
 };
 
 /**
@@ -100,6 +107,16 @@ const DEFAULTS: Record<string, unknown> = {
   'Tilemap2D.tint': '#ffffff',
   'Tilemap2D.visible': true,
   'Tilemap2D.solid': true,
+  'Text2D.width': 0,
+  'Text2D.align': 'left',
+  'Text2D.valign': 'top',
+  'Text2D.space': 'world',
+  'Text2D.layer': 0,
+  'Text2D.order': 0,
+  'Text2D.tint': '#ffffff',
+  'Text2D.shadow': '#00000000',
+  'Text2D.speed': 0,
+  'Text2D.visible': true,
   'Parallax2D.factor': [0.5, 0.5],
   'Parallax2D.repeat': [0, 0],
   'Parallax2D.scroll': [0, 0],
@@ -240,7 +257,7 @@ export function Whole(p: { schema: JSchema; value: unknown; scope: string; ctx: 
 function Editor(p: EditorProps): ComponentChildren {
   const { schema, value, scope, ctx, set, id, dflt } = p;
   const hint = HINTS[scope.replace(/^([^.]+\.[^.]+).*/, '$1')];
-  if (hint?.kind === 'json') return <JsonInput id={id} value={value} onCommit={set} />;
+  if (hint?.kind === 'controls') return <ControlsInput id={id} value={value} onCommit={set} />;
   if (scope === 'settings.render3d') return <Render3dInput value={value} schema={schema} ctx={ctx} onCommit={set} />;
   if (hint?.kind === 'angle')
     return (
@@ -256,8 +273,17 @@ function Editor(p: EditorProps): ComponentChildren {
     return (
       <EulerInput id={id} name={humanize(scope.split('.').pop() ?? '')} value={Array.isArray(value) ? (value as unknown as Quat) : undefined} onCommit={set} />
     );
-  if (hint?.kind === 'asset')
-    return <AssetSelect id={id} value={typeof value === 'string' ? value : undefined} kind={hint.asset} optional={!p.required} ctx={ctx} onCommit={set} />;
+  if (hint?.kind === 'asset') {
+    const assets = assetsOf(ctx.project, hint.asset);
+    return (
+      <AssetSelect id={id} value={typeof value === 'string' ? value : undefined} assets={assets} what={hint.asset} optional={!p.required} onCommit={set} />
+    );
+  }
+  if (hint?.kind === 'letters')
+    return (
+      <AssetSelect id={id} value={typeof value === 'string' ? value : undefined} assets={fontsOf(ctx.project)} what="font" optional={false} onCommit={set} />
+    );
+  if (hint?.kind === 'lines') return <LinesInput id={id} value={typeof value === 'string' ? value : undefined} max={schema.maxLength} onCommit={set} />;
   if (hint?.kind === 'entity')
     return <EntitySelect id={id} value={typeof value === 'number' ? value : undefined} needs={hint.needs} ctx={ctx} onCommit={set} />;
 
@@ -520,12 +546,12 @@ function ChoiceSelect(p: { id: string; value: unknown; options: unknown[]; fallb
   );
 }
 
-function AssetSelect(p: { id: string; value: string | undefined; kind: AssetKind; optional: boolean; ctx: FormContext; onCommit(next: Json): void }) {
-  const assets = assetsOf(p.ctx.project, p.kind);
+function AssetSelect(p: { id: string; value: string | undefined; assets: readonly AssetView[]; what: string; optional: boolean; onCommit(next: Json): void }) {
+  const { assets } = p;
   const missing = p.value !== undefined && !assets.some((a) => a.id === p.value);
   return (
     <select id={p.id} value={p.value ?? ''} onChange={(e) => p.onCommit(e.currentTarget.value === '' ? null : e.currentTarget.value)}>
-      {p.optional || p.value === undefined ? <option value="">{assets.length === 0 ? `(no ${p.kind} assets yet)` : '(none)'}</option> : null}
+      {p.optional || p.value === undefined ? <option value="">{assets.length === 0 ? `(no ${p.what} assets yet)` : '(none)'}</option> : null}
       {missing ? <option value={p.value}>{p.value} (missing)</option> : null}
       {assets.map((a) => (
         <option key={a.id} value={a.id}>
@@ -606,6 +632,30 @@ function TextInput(p: {
           return;
         }
         if (v !== p.value) p.onCommit(v);
+      }}
+    />
+  );
+}
+
+/** Words of several lines. Enter makes a new line, so they are taken when the person leaves the box or presses Ctrl and Enter. */
+function LinesInput(p: { id: string; value: string | undefined; max: number | undefined; onCommit(next: Json): void }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const text = p.value ?? '';
+  useEffect(() => {
+    if (ref.current && document.activeElement !== ref.current) ref.current.value = text;
+  }, [text]);
+  return (
+    <textarea
+      id={p.id}
+      ref={ref}
+      class="words"
+      rows={Math.min(8, Math.max(2, text.split('\n').length + 1))}
+      defaultValue={text}
+      maxLength={p.max}
+      onKeyDown={(e) => commitKeys(e, () => setText(ref.current, text))}
+      onChange={(e) => {
+        const v = e.currentTarget.value;
+        if (v !== text) p.onCommit(v === '' ? null : v);
       }}
     />
   );
@@ -702,7 +752,7 @@ export function JsonInput(p: { id: string; value: unknown; onCommit(next: Json):
         const raw = e.currentTarget.value.trim();
         if (raw === '') return p.onCommit(null);
         try {
-          p.onCommit(JSON.parse(raw) as Json);
+          p.onCommit(patchBetween(p.value, JSON.parse(raw) as Json));
         } catch (err) {
           toast('error', `That is not valid JSON: ${err instanceof Error ? err.message : String(err)}`);
           e.currentTarget.value = text;

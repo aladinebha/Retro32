@@ -6,22 +6,25 @@
 import { type CellEdit, pictureFilesOf, type RObject } from '@retro32/commands';
 import { Renderer } from '@retro32/renderer';
 import { type AssetEntry, bindAssets, GameCore } from '@retro32/runtime';
-import type { GameFrame } from './geometry2d.ts';
+import type { GameFrame, TextBox } from './geometry2d.ts';
 import { EDITOR_LIMITS, type Game3D, game3DOf, gameFrameOf, packetFor2D, packetFor3D, snapsAt, type View2DParams, type View3DParams } from './packet-view.ts';
 import { picturesFor } from './pictures.ts';
 
-/** The engine's own picture of the scene: its 2D frame (where its camera is, and the size of its picture) and its 3D pass, whichever of them the project has. */
-export type Loaded = { ok: true; frame: GameFrame | undefined; game3d: Game3D | undefined } | { ok: false; error: string };
+/**
+ * The engine's own picture of the scene: its 2D frame (where its camera is, and the size of its picture) and its 3D pass, whichever of them the
+ * project has, and where its texts are.
+ */
+export type Loaded = { ok: true; frame: GameFrame | undefined; game3d: Game3D | undefined; texts: ReadonlyMap<number, TextBox> } | { ok: false; error: string };
 export type Drawn = { ok: true; sprites: number; leftOut: boolean } | { ok: false; error: string };
 export type Drawn3D = { ok: true; draws: number; picture: { width: number; height: number } } | { ok: false; error: string };
 
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
-/** Whether the scene that the core starts has a tile map. */
-function hasTiles(project: RObject): boolean {
-  const scenes = (project.scenes ?? []) as unknown as readonly { id: string; entities: readonly { components: object }[] }[];
+/** The entities of the scene that the core starts which have a component. */
+function having(project: RObject, component: string): number[] {
+  const scenes = (project.scenes ?? []) as unknown as readonly { id: string; entities: readonly { id: number; components: object }[] }[];
   const shown = scenes.find((s) => s.id === project.entryScene) ?? scenes[0];
-  return shown?.entities.some((e) => 'Tilemap2D' in e.components) ?? false;
+  return shown?.entities.filter((e) => component in e.components).map((e) => e.id) ?? [];
 }
 
 export class ScenePicture {
@@ -80,7 +83,7 @@ export class ScenePicture {
     try {
       this.core.load(JSON.stringify(project));
       this.base = this.core.packet(1).slice();
-      this.tiles = hasTiles(project);
+      this.tiles = having(project, 'Tilemap2D').length > 0;
       this.loadError = undefined;
     } catch (e) {
       this.base = undefined;
@@ -94,7 +97,12 @@ export class ScenePicture {
       this.loadError = need === '2d' ? 'the engine made no 2D picture for this scene' : 'the engine made no 3D picture for this scene';
       return { ok: false, error: this.loadError };
     }
-    return { ok: true, frame, game3d };
+    const boxes = new Map<number, TextBox>();
+    for (const id of having(project, 'Text2D')) {
+      const box = this.core.textBox(id);
+      if (box) boxes.set(id, box);
+    }
+    return { ok: true, frame, game3d, texts: boxes };
   }
 
   /** Puts tiles into a map of the loaded scene, for a stroke that is not in the project yet. Loading the scene again takes them away. */

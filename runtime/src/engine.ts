@@ -213,6 +213,11 @@ export class GameCore {
     return this.decoder.decode(new Uint8Array(this.x.memory.buffer, this.x.r32_s_out_ptr(), len));
   }
 
+  /** Where the whole text of an entity is, seen from the entity: left, top, right and bottom in pixels. Undefined for an entity that has none. */
+  textBox(entity: number): [number, number, number, number] | undefined {
+    return (JSON.parse(this.scriptCall(JSON.stringify({ op: 'text', id: entity, box: true }))) as { box?: [number, number, number, number] }).box;
+  }
+
   scriptAlive(entity: number): boolean {
     return this.x.r32_s_alive(entity) === 1;
   }

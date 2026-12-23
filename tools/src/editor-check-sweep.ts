@@ -91,7 +91,8 @@ function audit(ed: Ed, scope: string | undefined): Promise<Audit> {
       if (e.matches('.vp-area, .sheet-area')) continue;
       if (e.closest('[hidden], [inert], [aria-hidden="true"]')) continue;
       const style = getComputedStyle(e);
-      if (style.visibility === 'hidden' || style.display === 'none') continue;
+      // What a closed fold holds has a size, but it is not on the screen (the walk opens the folds that hold controls).
+      if (style.visibility === 'hidden' || style.display === 'none' || !e.checkVisibility()) continue;
       const first = e.getBoundingClientRect();
       if (first.width === 0 || first.height === 0) continue;
       // A file input that is hidden is not a control.
@@ -352,6 +353,9 @@ async function walk(browser: Browser, base: string, viewport: typeof PHONE, labe
   await tapSheet(ed, 24, 8);
   await ed.wait('#frame-x');
   await look('sprite editor, a picked frame');
+  await tap(ed, '.letters summary', 'Write texts with this sheet');
+  await ed.until(() => document.querySelector<HTMLDetailsElement>('.letters')?.open === true, 5000, 'the letters to unfold');
+  await look('sprite editor, the letters');
   await tap(ed, '.code-head .seg button', 'Clips');
   await ed.wait('.clip-list');
   await tap(ed, '.clip-list button', 'New clip');
@@ -395,6 +399,9 @@ async function walk(browser: Browser, base: string, viewport: typeof PHONE, labe
   await tap(ed, '.tabs button', 'Inspector');
   await ed.wait('.comp');
   await look('Inspector, nothing selected');
+  await tap(ed, '.controls summary', 'All controls as JSON');
+  await ed.until(() => document.querySelector<HTMLDetailsElement>('.controls details')?.open === true, 5000, 'the controls to unfold');
+  await look('Inspector, the controls as JSON');
   await closeSheet(ed);
   await tap(ed, '.tabs button', 'Scene');
   await tap(ed, '.seg button', 'Scene');

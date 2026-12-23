@@ -6,7 +6,7 @@
 import type { TileChunk } from '@retro32/commands';
 import { tileReader } from '@retro32/commands';
 import type { Browser } from 'puppeteer-core';
-import { type Ed, entityNamed, openEditor, PHONE, type Pixels, type Report, type SavedProject, shotPath, sleep } from './editor-kit.ts';
+import { type Ed, entityNamed, openNew2D, PHONE, type Pixels, type Report, type SavedProject, shotPath, sleep } from './editor-kit.ts';
 
 const A = 'painting tiles';
 /** Colours of the engine's own tiles: the top of the grass, and the earth. */
@@ -44,19 +44,6 @@ function countOf(p: SavedProject | undefined, name: string): { tiles: number; co
   );
   const span = (axis: 0 | 1): number => Math.max(...at.map((x) => x[axis])) - Math.min(...at.map((x) => x[axis])) + 1;
   return { tiles: at.length, columns: span(0), rows: span(1) };
-}
-
-async function openNew(browser: Browser, base: string, viewport?: typeof PHONE) {
-  const context = await browser.createBrowserContext();
-  const ed = await openEditor(context, base, viewport ? { viewport } : {});
-  ed.page.on('dialog', (d) => void d.accept().catch(() => undefined));
-  await ed.wait('.library');
-  await ed.press('button', 'New project');
-  await ed.wait('.dialog');
-  await ed.press('.dialog button.choice', 'Empty 2D game');
-  await ed.wait('.editor .workspace');
-  await ed.until(() => document.querySelector<HTMLElement>('.vp-area')?.dataset.drawn !== undefined);
-  return { context, ed };
 }
 
 const startPainting = async (ed: Ed): Promise<void> => {
@@ -102,7 +89,7 @@ const paintDrag = async (ed: Ed, from: Pt, to: Pt, options: { steps?: number; bu
 const near = (a: readonly number[], b: readonly number[], by = 14): boolean => a.every((v, i) => Math.abs(v - (b[i] as number)) <= by);
 
 export async function tiles(browser: Browser, base: string, report: Report, clean: (ed: Ed) => string): Promise<void> {
-  const { context, ed } = await openNew(browser, base);
+  const { context, ed } = await openNew2D(browser, base);
   const PART = [0, 0, 12, 14] as const;
   /** Waits until a part of the map is stored like this, and says what is there. */
   const map = async (want: string, part: readonly [number, number, number, number], name = 'Tile map'): Promise<string> => {
@@ -421,7 +408,7 @@ async function gamePixels(ed: Ed): Promise<{ grass: number; standing: number | u
 
 /** The same under a finger: a phone-sized screen, driven with the browser's own touch events. */
 export async function tilesTouch(browser: Browser, base: string, report: Report, clean: (ed: Ed) => string): Promise<void> {
-  const { context, ed } = await openNew(browser, base, PHONE);
+  const { context, ed } = await openNew2D(browser, base, PHONE);
   await startPainting(ed);
   const cdp = await ed.page.createCDPSession();
   const touch = async (type: 'touchStart' | 'touchMove' | 'touchEnd', points: readonly Pt[]): Promise<void> => {

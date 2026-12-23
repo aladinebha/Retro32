@@ -527,3 +527,17 @@ export async function openEditor(context: BrowserContext, base: string, opts: Op
   await page.goto(`${base}${opts.path ?? '/editor/'}`, { waitUntil: 'load' });
   return ed;
 }
+
+/** Opens the editor in a browser context of its own, with a new empty 2D game whose picture has been drawn. */
+export async function openNew2D(browser: Browser, base: string, viewport?: Viewport): Promise<{ context: BrowserContext; ed: Ed }> {
+  const context = await browser.createBrowserContext();
+  const ed = await openEditor(context, base, viewport ? { viewport } : {});
+  ed.page.on('dialog', (d) => void d.accept().catch(() => undefined));
+  await ed.wait('.library');
+  await ed.press('button', 'New project');
+  await ed.wait('.dialog');
+  await ed.press('.dialog button.choice', 'Empty 2D game');
+  await ed.wait('.editor .workspace');
+  await ed.until(() => document.querySelector<HTMLElement>('.vp-area')?.dataset.drawn !== undefined);
+  return { context, ed };
+}

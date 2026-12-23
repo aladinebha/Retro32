@@ -10,7 +10,7 @@ import { ASSET_ID, assetIdFor, assetUses, planNewEntity, planUseOn, whoUses } fr
 import { CallError, type EditorHost } from './host.ts';
 import type { CutChoice } from './picture-tools.ts';
 import { type AddPlan, type EntityPreset, type Problem, planAddComponent, type Step } from './presets.ts';
-import { assetsOf, entityOf, nameList, sceneOf, scenesOf } from './project-view.ts';
+import { assetsOf, type EntityView, entityOf, nameList, sceneOf, scenesOf } from './project-view.ts';
 import type { ScriptBuffer } from './script-buffer.ts';
 import { newScriptPlan, scriptEntries, scriptName, slugFor } from './script-model.ts';
 import { EVENT_NAME, freeClipName, type HandCut } from './sheet-model.ts';
@@ -103,7 +103,7 @@ export class Edits {
       toast('error', plan.problem);
       return undefined;
     }
-    if ('steps' in plan) return this.newMap(plan.steps);
+    if ('steps' in plan) return this.makeEntity(plan.steps);
     return this.createEntity(plan.name, plan.components, parent);
   }
 
@@ -182,17 +182,19 @@ export class Edits {
     if (!scene) return false;
     const maps = mapEntities(scene);
     const found = maps.find((m) => m.id === entity) ?? maps[0];
-    if (!found) return (await this.newMap(newMapSteps(this.host.project, scene))) !== undefined;
+    if (!found) return (await this.makeEntity(newMapSteps(this.host.project, scene))) !== undefined;
     this.ui.paint(found.id);
     return true;
   }
 
-  /** Makes an empty tile map and starts painting it. Returns its number. */
-  private async newMap(steps: readonly Step[]): Promise<number | undefined> {
-    const had = new Set(mapEntities(sceneOf(this.host.project, this.scene)).map((m) => m.id));
+  /** Makes an entity in several steps (with the sheet that it needs, for one) and selects it; a tile map is painted at once. Returns its number. */
+  private async makeEntity(steps: readonly Step[]): Promise<number | undefined> {
+    const entities = (): readonly EntityView[] => sceneOf(this.host.project, this.scene)?.entities ?? [];
+    const had = new Set(entities().map((e) => e.id));
     if (!(await this.run(steps))) return undefined;
-    const made = mapEntities(sceneOf(this.host.project, this.scene)).find((m) => !had.has(m.id));
-    this.ui.paint(made?.id);
+    const made = entities().find((e) => !had.has(e.id));
+    if (made?.components.Tilemap2D) this.ui.paint(made.id);
+    else if (made) this.ui.select(made.id);
     return made?.id;
   }
 
@@ -450,6 +452,11 @@ export class Edits {
   /** Sets (null: takes away) the pivot or the solid part of frames, or of the whole sheet when `frames` is left out. */
   async frameData(id: string, value: { frames?: number[]; pivot?: readonly number[] | null; bounds?: readonly number[] | null }): Promise<boolean> {
     return (await this.call('sprite.setFrameMetadata', { id, ...(value as JsonObject) })) !== undefined;
+  }
+
+  /** Which characters the frames of a sheet show, so that texts can be written with it; `chars: null` makes it an ordinary sheet again. */
+  async setFont(id: string, value: { chars: string | null; widths?: number[]; spacing?: number; lineHeight?: number }): Promise<boolean> {
+    return (await this.call('sprite.setFont', { id, ...value } as JsonObject)) !== undefined;
   }
 
   /** Several commands about a sheet as one change. */

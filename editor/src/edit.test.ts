@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Edits, sceneIdFor } from './edit.ts';
 import { addableComponents, adjustPatch, ENTITY_PRESETS, planAddComponent, presetsFor } from './presets.ts';
-import { entityOf, orderForTree, sceneOf, subtreeIds } from './project-view.ts';
+import { assetsOf, entityOf, orderForTree, sceneOf, subtreeIds } from './project-view.ts';
 import { memoryLibrary, newHost } from './test-kit.ts';
 import { toasts } from './toasts.ts';
 import { EditorUi } from './ui-state.ts';
@@ -159,8 +159,8 @@ test('a plan for every component that a project can have is valid on a fresh ent
 
 test('every entity preset makes a valid entity, or says what is missing; the menu fits the kind', async () => {
   const { host, edits, ui, scene, messages } = await rig('hybrid');
-  assert.deepEqual([...new Set(presetsFor('2d').map((p) => p.group))], ['2d']);
-  assert.deepEqual([...new Set(presetsFor('3d').map((p) => p.group))], ['3d']);
+  assert.deepEqual([...new Set(presetsFor('2d').map((p) => p.group))].sort(), ['2d', 'any']);
+  assert.deepEqual([...new Set(presetsFor('3d').map((p) => p.group))].sort(), ['3d', 'any']);
   assert.equal(presetsFor('hybrid').length, ENTITY_PRESETS.length);
   const sprite = ENTITY_PRESETS.find((p) => p.id === 'sprite');
   assert.ok(sprite);
@@ -174,6 +174,12 @@ test('every entity preset makes a valid entity, or says what is missing; the men
     assert.equal(ui.entity, id);
     assert.ok(entityOf(scene(), id)?.name);
   }
+  const text = ENTITY_PRESETS.find((p) => p.id === 'text');
+  assert.ok(text);
+  const second = (await edits.addPreset(text)) as number;
+  assert.equal(entityOf(scene(), second)?.name, 'Text 2');
+  const fonts = assetsOf(host.project, 'atlas').filter((a) => a.source === 'builtin:letters');
+  assert.deepEqual([fonts.length, fonts[0]?.id], [1, 'letters'], 'the letters come once');
   const another = (await edits.addPreset(sprite)) as number;
   assert.deepEqual(entityOf(scene(), another)?.components.Transform2D, { position: [160, 112] }, 'at the middle of the 320 x 224 screen');
 });

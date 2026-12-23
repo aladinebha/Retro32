@@ -15,6 +15,7 @@ import {
   type Rect4,
   type Sheet,
   type SheetClip,
+  type SheetFont,
 } from '@retro32/runtime';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { cropOf, drawCrop, surfaceOf } from './asset-preview.ts';
@@ -362,8 +363,101 @@ function FramesPanel(p: FramesProps) {
         ) : null}
       </fieldset>
       <FrameMeta {...p} />
+      <Letters asset={asset} edits={edits} />
     </>
   );
+}
+
+/** What makes a sheet of letters something that texts can be written with: which character each frame shows. */
+function Letters({ asset, edits }: Pick<FramesProps, 'asset' | 'edits'>) {
+  const font = asset.font;
+  const [typed, setTyped] = useState(font?.chars ?? '');
+  useEffect(() => setTyped(font?.chars ?? ''), [font?.chars]);
+  const chars = [...typed];
+  const count = frameCount(asset);
+  const twice = chars.find((c, i) => chars.indexOf(c) !== i);
+  const problem =
+    chars.length > count
+      ? `These are ${chars.length} characters, and the sheet has ${framesText(count)}.`
+      : twice !== undefined
+        ? `"${twice}" is there twice; each character is one frame.`
+        : undefined;
+  const same = font?.chars === typed;
+  /** Changes the room around the letters; their widths stay as they are. */
+  const spaced = (change: Room): void => {
+    if (font) void edits.setFont(asset.id, { chars: font.chars, ...(font.widths ? { widths: [...font.widths] } : {}), ...roomOf(font, change) });
+  };
+  return (
+    <details class="letters" open={font !== undefined}>
+      <summary>Write texts with this sheet</summary>
+      <p class="muted" id="sheet-chars-help">
+        For a sheet of letters: type the characters that the frames show, in the order of the frames. Each one is as wide as its drawing, so draw them at the
+        left edge of their frames.
+      </p>
+      <textarea
+        id="sheet-chars"
+        class="words mono"
+        rows={3}
+        aria-label="Characters in the order of the frames"
+        aria-describedby="sheet-chars-help"
+        spellcheck={false}
+        autocapitalize="off"
+        value={typed}
+        // A line break is not a character that a frame can show.
+        onInput={(e) => setTyped(e.currentTarget.value.replace(/[\r\n]/g, ''))}
+      />
+      {problem ? <p class="caution">{problem}</p> : null}
+      {font ? (
+        <fieldset class="grid-fields">
+          <legend>Room in pixels</legend>
+          <Field
+            id="sheet-letter-gap"
+            label="Between letters"
+            value={font.spacing}
+            placeholder="1"
+            min={-64}
+            max={64}
+            onCommit={(spacing) => spaced({ spacing })}
+          />
+          <Field
+            id="sheet-line-height"
+            label="Line to line"
+            value={font.lineHeight}
+            placeholder="tallest frame"
+            min={1}
+            max={1024}
+            onCommit={(lineHeight) => spaced({ lineHeight })}
+          />
+        </fieldset>
+      ) : null}
+      <div class="actions">
+        <button
+          type="button"
+          class={!same && chars.length > 0 && !problem ? 'primary' : ''}
+          disabled={chars.length === 0 || problem !== undefined || same}
+          onClick={() => void edits.setFont(asset.id, { chars: typed, ...(font ? roomOf(font) : {}) })}
+        >
+          {font ? 'Change the letters' : 'Use for texts'}
+        </button>
+        {font ? (
+          <button type="button" onClick={() => void edits.setFont(asset.id, { chars: null })}>
+            Not for texts
+          </button>
+        ) : null}
+      </div>
+    </details>
+  );
+}
+
+interface Room {
+  spacing?: number | null;
+  lineHeight?: number | null;
+}
+
+/** The room around the letters of a font, with a change to it; `null` is the default. */
+function roomOf(font: SheetFont, change: Room = {}): { spacing?: number; lineHeight?: number } {
+  const { spacing, lineHeight } = { spacing: font.spacing, lineHeight: font.lineHeight, ...change };
+  return { ...(typeof spacing === 'number' ? { spacing } : {}), ...(typeof lineHeight === 'number' ? { lineHeight } : {}) };
 }
 
 /** Cutting into equal frames: what is typed is drawn over the picture before it is done. */

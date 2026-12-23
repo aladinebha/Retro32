@@ -27,6 +27,9 @@ test('a thumbnail shows the first frame of a sprite sheet and all of a texture',
     'a grid that does not fit shows the whole picture',
   );
   assert.deepEqual(thumbCrop('atlas', undefined, image), { x: 0, y: 0, w: 128, h: 32 });
+  const grid = { cell: [8, 8] as [number, number], columns: 16, frames: 20 };
+  assert.deepEqual(thumbCrop('atlas', { grid, font: { chars: ' xA' } }, image), { x: 16, y: 0, w: 8, h: 8 }, 'a sheet of letters shows its A');
+  assert.deepEqual(thumbCrop('atlas', { grid, font: { chars: ' 1' } }, image), { x: 8, y: 0, w: 8, h: 8 }, 'or the first one that is not a space');
   assert.deepEqual(thumbCrop('texture', undefined, image), { x: 0, y: 0, w: 128, h: 32 });
 });
 

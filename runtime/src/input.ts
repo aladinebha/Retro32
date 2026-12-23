@@ -358,15 +358,17 @@ export class InputMapper {
   }
 }
 
+const ARROWS: Record<string, string> = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓' };
+/** A key as a person calls it: "KeyZ" is Z, "ArrowLeft" is an arrow. */
+export const keyLabel = (code: string): string => lookup(ARROWS, code) ?? code.replace(/^Key/, '').replace(/^Digit/, '');
+
 /** Human-readable summary of the keyboard bindings, e.g. "move: ←/A →/D ↑/W ↓/S | jump: Space/Z/tap". */
 export function describeKeys(b: Bindings): string {
-  const arrows: Record<string, string> = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓' };
-  const key = (code: string) => lookup(arrows, code) ?? code.replace(/^Key/, '').replace(/^Digit/, '');
   const parts: string[] = [];
-  const dirs = [b.move.left, b.move.right, b.move.up, b.move.down].filter((s) => s.size > 0).map((s) => [...s].map(key).join('/'));
+  const dirs = [b.move.left, b.move.right, b.move.up, b.move.down].filter((s) => s.size > 0).map((s) => [...s].map(keyLabel).join('/'));
   if (dirs.length > 0) parts.push(`move: ${dirs.join(' ')}`);
   for (const btn of b.buttons) {
-    const ways = [...btn.keys].map(key);
+    const ways = [...btn.keys].map(keyLabel);
     if (btn.pointer) ways.push('tap');
     if (ways.length > 0) parts.push(`${btn.name}: ${ways.join('/')}`);
   }

@@ -16,6 +16,7 @@ export {
   GAMEPAD_BUTTONS,
   type GamepadLike,
   InputMapper,
+  keyLabel,
   POINTER,
   type PointerSample,
   quantize,

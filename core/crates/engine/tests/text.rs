@@ -233,6 +233,20 @@ fn scripts_read_change_and_finish_a_text() {
     assert_eq!(now(&mut e, ""), ("score {n}".into(), 9, 1));
     call(&mut e, r#"{"op":"varSet","key":"n","value":12}"#);
     assert_eq!(now(&mut e, "").1, 8);
+    let asked = call(&mut e, r#"{"op":"text","id":1,"box":true}"#);
+    let Some(Value::Array(place)) = asked.get("box") else {
+        panic!("{asked:?}")
+    };
+    let place: Vec<f64> = place
+        .iter()
+        .map(|v| match v {
+            Value::Number(n) => *n,
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    // Eight letters, and the pixels between them, on one line.
+    assert_eq!((place[0], place[1]), (0.0, 0.0));
+    assert!(place[2] > 30.0 && place[3] >= 8.0, "{place:?}");
     assert_eq!(now(&mut e, r#","finish":true"#).2, 8);
     e.step(RawInput::default());
     assert_eq!(now(&mut e, "").2, 8, "it stays finished");

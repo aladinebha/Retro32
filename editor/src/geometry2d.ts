@@ -1,6 +1,6 @@
 /**
  * What the 2D viewport knows about the scene, worked out from the project's own data: where each entity is in the world
- * (the same composition the engine uses), the shapes it covers (sprite rectangle, collider, camera), which entity is
+ * (the same composition the engine uses), the shapes it covers (sprite rectangle, text, collider, camera), which entity is
  * under a point, the handles of the active tool, and what a drag of a handle means. Everything is a plain function of the
  * project and the pointer, so it is tested without a browser; the tests also compare it with the engine's own numbers.
  *
@@ -185,6 +185,51 @@ export function spriteOf(project: RObject, e: EntityView): SpriteGeo | undefined
   };
 }
 
+/** Where the engine puts the text of an entity, in pixels seen from the entity: left, top, right, bottom. */
+export type TextBox = readonly [number, number, number, number];
+/** What stands in for the size of a text while there is no engine to ask (no WebAssembly, no WebGL2). */
+const SOME_TEXT: TextBox = [0, 0, 40, 12];
+
+/** The text of an entity, in the form of a sprite that is as big as its words. A text without a letter has nothing to see. */
+export function textOf(e: EntityView, box: TextBox = SOME_TEXT): SpriteGeo | undefined {
+  if (e.components.Text2D === undefined) return undefined;
+  const t = obj(e.components.Text2D);
+  const [left, top, right, bottom] = box;
+  if (right <= left || bottom <= top) return undefined;
+  return {
+    cell: [right - left, bottom - top],
+    pivot: [-left, -top],
+    flipX: false,
+    flipY: false,
+    layer: num(t.layer, 0),
+    order: num(t.order, 0),
+    visible: t.visible !== false,
+    hud: t.space === 'screen',
+  };
+}
+
+/** What an entity shows as one picture: its sprite, its text, or a button that is both. */
+function pictureOf(project: RObject, e: EntityView, box: TextBox | undefined): SpriteGeo | undefined {
+  const sprite = spriteOf(project, e);
+  const text = textOf(e, box);
+  if (!sprite || !text) return sprite ?? text;
+  if (sprite.hud !== text.hud || !text.visible) return sprite;
+  if (!sprite.visible) return text;
+  const side = (flip: boolean, pivot: number, cell: number): [number, number] => (flip ? [pivot - cell, pivot] : [-pivot, cell - pivot]);
+  const [left, right] = side(sprite.flipX, sprite.pivot[0], sprite.cell[0]);
+  const [top, bottom] = side(sprite.flipY, sprite.pivot[1], sprite.cell[1]);
+  const x = Math.min(left, -text.pivot[0]);
+  const y = Math.min(top, -text.pivot[1]);
+  const front = sprite.layer * 65536 + sprite.order > text.layer * 65536 + text.order ? sprite : text;
+  return {
+    ...front,
+    flipX: false,
+    flipY: false,
+    pivot: [-x, -y],
+    cell: [Math.max(right, text.cell[0] - text.pivot[0]) - x, Math.max(bottom, text.cell[1] - text.pivot[1]) - y],
+  };
+}
+
 /** The four corners of a sprite (top-left, top-right, bottom-right, bottom-left of its picture) at a transform; the arithmetic of the renderer. */
 export function quadOf(t: T2, s: SpriteGeo): Quad {
   const sx = t.sx * (s.flipX ? -1 : 1);
@@ -222,6 +267,7 @@ export interface Visual {
   /** In the viewport's world (for a sprite of the game's picture, mapped to where that picture is). */
   world: T2;
   quad: Quad | undefined;
+  /** What it shows: its sprite, its text, or both as one. */
   sprite: SpriteGeo | undefined;
   collider: ColliderGeo | undefined;
   camera: boolean;
@@ -248,13 +294,19 @@ function extentOf(map: MapView): ReturnType<typeof mapExtent> {
   return known ?? undefined;
 }
 
-/** Every entity of the scene that has a Transform2D, with the shapes it covers. */
-export function visualsOf(project: RObject, scene: SceneView, world: ReadonlyMap<number, T2>, frame: GameFrame): Visual[] {
+/** Every entity of the scene that has a Transform2D, with the shapes it covers. `texts` is where the engine says that the texts are. */
+export function visualsOf(
+  project: RObject,
+  scene: SceneView,
+  world: ReadonlyMap<number, T2>,
+  frame: GameFrame,
+  texts: ReadonlyMap<number, TextBox> = new Map(),
+): Visual[] {
   const out: Visual[] = [];
   for (const e of scene.entities) {
     const w = world.get(e.id);
     if (!w) continue;
-    const sprite = spriteOf(project, e);
+    const sprite = pictureOf(project, e, texts.get(e.id));
     const map = mapOf(project, e, w);
     const extent = map && extentOf(map);
     const hud = sprite?.hud === true;

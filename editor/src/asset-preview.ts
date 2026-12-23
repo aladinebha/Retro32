@@ -32,10 +32,16 @@ export interface Crop {
 
 export const cropOf = ([x, y, w, h]: Rect4): Crop => ({ x, y, w, h });
 
+/** The frame that stands for a sheet: its first one, or a letter of a sheet of letters (which often starts with the space). */
+function faceOf(sheet: Sheet): number {
+  const chars = [...(sheet.font?.chars ?? '')];
+  return Math.max(0, chars.indexOf('A') < 0 ? chars.findIndex((c) => c.trim() !== '') : chars.indexOf('A'));
+}
+
 /** The part of its picture an asset's thumbnail shows: the first frame of a sprite sheet (when it lies inside the picture), otherwise all of it. */
 export function thumbCrop(kind: AssetView['kind'], sheet: Sheet | undefined, image: { width: number; height: number }): Crop {
   if (kind === 'atlas' && sheet && frameCount(sheet) > 0) {
-    const r = cropOf(frameRect(sheet, 0));
+    const r = cropOf(frameRect(sheet, faceOf(sheet)));
     if (r.w > 0 && r.h > 0 && r.x + r.w <= image.width && r.y + r.h <= image.height) return r;
   }
   return { x: 0, y: 0, w: image.width, h: image.height };
@@ -244,7 +250,7 @@ export function drawMesh(canvas: HTMLCanvasElement, mesh: MeshData, side: number
 /** A small picture of an asset (a thumbnail): the first frame of a sprite sheet, a texture, a mesh. False for assets with nothing to show (scripts). */
 export function drawThumb(
   canvas: HTMLCanvasElement,
-  asset: Pick<AssetView, 'kind' | 'source' | 'grid' | 'rects'>,
+  asset: Pick<AssetView, 'kind' | 'source' | 'grid' | 'rects' | 'font'>,
   image: ImageData8 | undefined,
   side: number,
 ): boolean {

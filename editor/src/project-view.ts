@@ -33,6 +33,13 @@ export const assetsOf = (project: RObject, kind?: AssetKind): readonly AssetView
 export const entityOf = (scene: SceneView | undefined, id: number | undefined): EntityView | undefined =>
   id === undefined ? undefined : scene?.entities.find((e) => e.id === id);
 
+/** `wish`, or the first of `wish 2`, `wish 3`... that is not taken. */
+export function freeName(taken: ReadonlySet<string>, wish: string, join: string): string {
+  let name = wish;
+  for (let n = 2; taken.has(name); n++) name = `${wish}${join}${n}`;
+  return name;
+}
+
 export const hasTransform2D = (e: EntityView): boolean => e.components.Transform2D !== undefined;
 export const hasTransform3D = (e: EntityView): boolean => e.components.Transform3D !== undefined;
 

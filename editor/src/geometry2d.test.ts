@@ -21,9 +21,11 @@ import {
   localOf,
   NO_SNAP,
   nearestTo,
+  type Pt,
   pickAll,
   quadOf,
   type T2,
+  type TextBox,
   toLocal,
   transformPatch,
   visualsOf,
@@ -155,6 +157,78 @@ test('the HUD pass is moved to the game picture: the HUD entities of Coin Run ar
   const at = hudToWorld(frame, { x: w.x, y: w.y });
   near(first.world.x, at.x);
   near(first.world.y, at.y);
+});
+
+test('a text is outlined where the engine draws its letters, turned and scaled too, and it is shown whole', async () => {
+  const core = await GameCore.fromBytes(wasm);
+  const raw = JSON.parse(readFileSync(`${root}tests/games/tap-and-read/project.json`, 'utf8')) as RObject;
+  const project = projectForView(raw);
+  core.load(JSON.stringify(project));
+  const scene = sceneOf(project, project.entryScene as string);
+  assert.ok(scene);
+  const written = scene.entities.filter((e) => e.components.Text2D !== undefined);
+  const texts = new Map(written.map((e) => [e.id, core.textBox(e.id) as TextBox]));
+  assert.equal(core.textBox(1), undefined, 'the camera has no text');
+  const base = core.packet(1).slice();
+  const frame = gameFrameOf(base);
+  assert.ok(frame);
+  const visuals = visualsOf(project, scene, worldTransforms(scene), frame, texts).filter((v) => texts.has(v.id));
+  assert.equal(visuals.length, 6);
+  // The game's own picture, one to one.
+  const made = packetFor2D(base, { width: frame.vw, height: frame.vh, cx: frame.cx, cy: frame.cy, zoom: 1 });
+  const checked = validatePacket(made.packet, { limits: EDITOR_LIMITS });
+  assert.ok(checked.ok, checked.ok ? '' : checked.error);
+  const out = new SpriteBatcher();
+  const letters = new Map<number, number>();
+  for (const pass of checked.packet.passes) {
+    const batch = out.build(checked.packet, pass, () => ({ width: 1024, height: 1024 }));
+    for (let q = 0; q < batch.vertexCount / 4; q++) {
+      const corners = [0, 1, 2, 3].map((c) => ({ x: batch.vertices[(q * 4 + c) * 5] as number, y: batch.vertices[(q * 4 + c) * 5 + 1] as number }));
+      const [a, b, , d] = corners as [Pt, Pt, Pt, Pt];
+      const [w, h] = [Math.hypot(b.x - a.x, b.y - a.y), Math.hypot(d.x - a.x, d.y - a.y)];
+      // Letters are at most 8 by 12 pixels, twice that on the sign; tiles and the hero are square.
+      if (Math.abs(w - h) < 0.01 && w !== 8) continue;
+      // Half a pixel into the letter, at the middle of its height: a narrow letter does not fill its frame.
+      const mid = { x: (a.x + d.x) / 2 + (b.x - a.x) / 14, y: (a.y + d.y) / 2 + (b.y - a.y) / 14 };
+      const v = visuals.find((x) => x.quad && inQuad(x.quad, { x: mid.x + frame.cx - frame.vw / 2, y: mid.y + frame.cy - frame.vh / 2 }));
+      assert.ok(v, `a letter at ${mid.x}, ${mid.y} is in no outline`);
+      letters.set(v.id, (letters.get(v.id) ?? 0) + 1);
+    }
+  }
+  const of = (name: string): number => letters.get(scene.entities.find((e) => e.name === name)?.id ?? 0) ?? 0;
+  assert.equal(of('Title'), 2 * 'Tapandread'.length, 'with its shadow');
+  const story = (written.find((e) => e.name === 'Story')?.components.Text2D as { text: string }).text;
+  assert.equal(of('Story'), story.replaceAll(' ', '').length, 'all of it, though the game writes it letter by letter');
+  assert.equal(of('Signpost'), 'Thisway!'.length);
+});
+
+test('a button is a sprite with a text on it: one shape; an empty text is a marker, and a hidden one is behind everything', () => {
+  const place = { Transform2D: { position: [100, 100], scale: [2, 2] } };
+  const words = { atlas: 'letters', space: 'screen' };
+  const { project, scene } = sceneWith([
+    { id: 1, name: 'button', components: { ...place, SpriteRenderer: { atlas: 'hero', pivot: [16, 16], flipX: true, space: 'screen' }, Text2D: words } },
+    { id: 2, name: 'empty', components: { Transform2D: { position: [10, 10] }, Text2D: words } },
+    { id: 3, name: 'hidden', components: { ...place, Text2D: { ...words, visible: false, layer: 50 } } },
+    { id: 4, name: 'in the level', components: { ...place, SpriteRenderer: { atlas: 'hero', pivot: [16, 16] }, Text2D: words } },
+  ]);
+  const world = worldTransforms(scene as never);
+  const texts = new Map<number, TextBox>([
+    [1, [-40, -6, 40, 6]],
+    [2, [0, 0, 0, 12]],
+    [3, [-10, -6, 10, 6]],
+    [4, [-40, -6, 40, 6]],
+  ]);
+  const frame = gameFrame(project, scene as never, world);
+  const vs = visualsOf(project, scene as never, world, frame, texts);
+  const quad = (id: number) => vs.find((v) => v.id === id)?.quad;
+  assert.deepEqual(quad(1)?.[0], { x: 20, y: 68 }, 'as wide as the text and as high as the sprite');
+  assert.deepEqual(quad(1)?.[2], { x: 180, y: 132 });
+  assert.equal(quad(2), undefined);
+  assert.deepEqual(quad(4)?.[0], { x: 68, y: 68 }, 'a text on the screen is not part of a sprite in the level');
+  assert.deepEqual(pickAll(vs, { x: 30, y: 100 }, 4), [1]);
+  assert.deepEqual(pickAll(vs, { x: 100, y: 100 }, 4), [1, 4, 3]);
+  assert.deepEqual(pickAll(vs, { x: 11, y: 11 }, 4), [2]);
+  assert.ok(quad(1) && visualsOf(project, scene as never, world, frame)[2]?.quad, 'without the engine, a text has some size');
 });
 
 test('a point is in a quad whichever way the corners go (flipped and mirrored sprites)', () => {

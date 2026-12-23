@@ -5,13 +5,24 @@
  * would notice a script that played differently.
  */
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { buttonActions, expandInputs, GameCore, parseProject, type ReplayFile } from '@retro32/runtime';
 import { checkEquivalence, runRules, runScripts } from './replay-wasm.ts';
 import { compileOrThrow, REFERENCE_WASM, readWasm, startScriptedGame } from './script-runner.ts';
 
 const root = new URL('../../', import.meta.url).pathname;
+/** Every saved replay with its number of steps: none of them may be left out. */
+const REPLAYS = new Map(
+  readdirSync(`${root}tests/replays`).map((file) => {
+    const { inputs } = JSON.parse(readFileSync(`${root}tests/replays/${file}`, 'utf8')) as ReplayFile;
+    return [file.replace('.json', ''), inputs.reduce((n, i) => n + i.steps, 0)];
+  }),
+);
+const allOf = (rows: readonly { name: string; steps: number }[]): void => {
+  assert.deepEqual(new Map(rows.map((r) => [r.name, r.steps])), REPLAYS);
+  assert.ok(REPLAYS.size >= 6);
+};
 
 test('both games’ scripts compile with no diagnostics', async () => {
   const { compileProject } = await import('./script-runner.ts');
@@ -24,23 +35,19 @@ test('both games’ scripts compile with no diagnostics', async () => {
 
 test('the Rust rules still reproduce the hashes the native build recorded', async () => {
   const rows = await runRules();
-  assert.equal(rows.length, 5);
+  allOf(rows);
   for (const r of rows) assert.deepEqual(r.failures, [], r.name);
 });
 
 test('scripts reproduce their own recorded hashes and every status check', async () => {
   const rows = await runScripts();
-  assert.equal(rows.length, 5);
+  allOf(rows);
   for (const r of rows) assert.deepEqual(r.failures, [], r.name);
 });
 
 test('scripts and Rust rules leave the same world after every step', async () => {
   const rows = await checkEquivalence();
-  assert.equal(rows.length, 5);
-  assert.equal(
-    rows.reduce((n, r) => n + r.steps, 0),
-    2594,
-  );
+  allOf(rows);
   for (const r of rows) assert.deepEqual(r.failures, [], r.name);
 });
 

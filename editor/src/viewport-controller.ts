@@ -31,6 +31,7 @@ import {
   SNAP_SCALE,
   type Snapping,
   type T2,
+  type TextBox,
   type Tool,
   type TransformPatch,
   transformPatch,
@@ -434,16 +435,17 @@ export class ViewportController {
     }
     this.world = worldTransforms(scene, override);
     let frame: GameFrame | undefined;
+    let texts: ReadonlyMap<number, TextBox> | undefined;
     let note = this.pictureNote;
     if (this.picture) {
       const loaded = this.picture.load(projectForView(project, preview, sceneId), host.files);
-      if (loaded.ok) frame = loaded.frame;
+      if (loaded.ok) ({ frame, texts } = loaded);
       else note = `The picture of this scene could not be made: ${loaded.error}`;
       if (this.picture.artProblem) note = `The art of this project could not be loaded: ${this.picture.artProblem}`;
       if (loaded.ok && !this.picture.artProblem) note = undefined;
     }
     this.frame = frame ?? gameFrame(project, scene, this.world);
-    this.visuals = visualsOf(project, scene, this.world, this.frame);
+    this.visuals = visualsOf(project, scene, this.world, this.frame, texts);
     this.painter.reloaded();
     this.patchState({ note });
   }

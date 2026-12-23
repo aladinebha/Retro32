@@ -2,7 +2,7 @@
  * The project as the viewport draws it: a copy in which every entity stands where it is authored. Animations are left out
  * (the engine would move an animated entity at the first tick, so the picture would not match the outlines and handles,
  * which are worked out from the authored values; a sprite shows the first frame of its clip), and so are parallax layers (which
- * move with the game's camera: here everything stands where it was put). The scene the person is looking at is the one the core
+ * move with the game's camera: here everything stands where it was put); a text that is written letter by letter is shown whole. The scene the person is looking at is the one the core
  * starts, and a drag in progress is applied, so the picture follows the pointer while only the one change at the end goes to the
  * project. The project itself is never touched.
  */
@@ -28,7 +28,9 @@ export function projectForView(project: RObject, preview?: Preview, scene?: stri
     entities: scene.entities.map((e): EntityView => {
       const previewed = preview !== undefined && preview.scene === scene.id && preview.entity === e.id;
       const { AnimationPlayer: animation, SpriteAnimator: animator, Parallax2D: parallax, ...rest } = e.components;
-      if (animation === undefined && animator === undefined && parallax === undefined && !previewed) return e;
+      const written = obj(rest.Text2D).speed !== undefined;
+      if (animation === undefined && animator === undefined && parallax === undefined && !written && !previewed) return e;
+      if (written) rest.Text2D = { ...obj(rest.Text2D), speed: 0 };
       if (animator !== undefined && rest.SpriteRenderer !== undefined) {
         const sprite = obj(rest.SpriteRenderer);
         rest.SpriteRenderer = { ...sprite, frame: shownFrame(sheets.get(String(sprite.atlas)), e.components) };

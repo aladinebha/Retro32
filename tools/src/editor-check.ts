@@ -65,6 +65,7 @@ import { pwa } from './editor-check-pwa.ts';
 import { scenario } from './editor-check-scenario.ts';
 import { sprites, spritesTouch } from './editor-check-sprites.ts';
 import { sweep } from './editor-check-sweep.ts';
+import { tapped, texts } from './editor-check-texts.ts';
 import { tiles, tilesTouch } from './editor-check-tiles.ts';
 import { zip } from './editor-check-zip.ts';
 import {
@@ -769,7 +770,7 @@ async function edit(browser: Browser, base: string): Promise<void> {
   report.check(
     A,
     'Add offers what fits a 2D project (no meshes, no lights) and a new entity appears selected, with its Transform2D in the inspector',
-    presetNames.join() === 'Sprite,Tile map,Background layer,Empty 2D entity,Solid block,Trigger zone' &&
+    presetNames.join() === 'Sprite,Tile map,Background layer,Text,Empty 2D entity,Solid block,Trigger zone' &&
       (await selectedName()) === 'Entity' &&
       (await ed.find('.comp-title', 'Transform2D')) !== undefined,
     `menu: ${presetNames.join(', ')}; selected: ${await selectedName()}`,
@@ -2996,6 +2997,10 @@ try {
     tiles: async () => {
       await tiles(browser, base, report, clean);
       await tilesTouch(browser, base, report, clean);
+    },
+    texts: async () => {
+      await texts(browser, base, report, clean);
+      await tapped(browser, base, report, clean);
     },
     zip: () => zip(browser, base, report, clean),
     pwa: () => pwa(browser, base, report, clean),

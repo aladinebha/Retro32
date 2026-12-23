@@ -55,7 +55,7 @@ function useBuiltins(host: EditorHost): BuiltinEntry[] | undefined {
 const cutKey = (a: Pick<AssetView, 'grid' | 'rects'>): string => JSON.stringify(a.grid ?? a.rects ?? '');
 
 /** A small picture of an asset; a script has none, and gets a mark for a file. */
-function Thumb({ asset, side, host }: { asset: Pick<AssetView, 'kind' | 'source' | 'grid' | 'rects'>; side: number; host: EditorHost }) {
+function Thumb({ asset, side, host }: { asset: Pick<AssetView, 'kind' | 'source' | 'grid' | 'rects' | 'font'>; side: number; host: EditorHost }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const key = cutKey(asset);
   const image = asset.kind === 'mesh' || asset.kind === 'script' ? undefined : imageOfSource(asset.source, host.files);

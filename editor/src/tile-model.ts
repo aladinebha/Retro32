@@ -19,7 +19,7 @@ import {
 import { frameBounds, frameCount, frameRect, type Sheet } from '@retro32/runtime';
 import type { Pt, T2 } from './geometry2d.ts';
 import type { Step } from './presets.ts';
-import { type AssetView, assetsOf, type EntityView, type SceneView, scenesOf } from './project-view.ts';
+import { type AssetView, assetsOf, type EntityView, freeName, type SceneView, scenesOf } from './project-view.ts';
 import type { Rect } from './view2d.ts';
 
 export type Cell = readonly [column: number, row: number];
@@ -342,12 +342,6 @@ export function sheetForTiles(project: RObject): AssetView | undefined {
   }
   return best?.asset;
 }
-
-const freeName = (taken: ReadonlySet<string>, wish: string, join: string): string => {
-  let name = wish;
-  for (let n = 2; taken.has(name); n++) name = `${wish}${join}${n}`;
-  return name;
-};
 
 /** The sheet for a new map; a project that has none gets the engine's own tiles, of which grass and earth are solid. */
 export function tilesFor(project: RObject): { atlas: string; steps: Step[] } {

@@ -54,7 +54,10 @@ test('letters that somebody drew become a font: every one is as wide as its draw
   await r.call('entity.create', { scene: 'main', name: 'Word', components: { Transform2D: {}, Text2D: { atlas: 'mine', text: 'BIBI' } } });
   await r.call('sprite.setFont', { id: 'mine', chars: 'AB', widths: [5, 6], spacing: 0, lineHeight: 9 });
   assert.deepEqual(sheetOf(r, 'mine').font, { chars: 'AB', widths: [5, 6], spacing: 0, lineHeight: 9 });
-  assert.match((await r.fail('sprite.setFont', { id: 'mine', chars: null })).message, /is a sheet without a font/);
+  assert.match(
+    (await r.fail('sprite.setFont', { id: 'mine', chars: null })).message,
+    /"mine" keeps its letters while a text is written with it: entity \d+ ".*" of scene "main"/,
+  );
   await r.call('entity.delete', { scene: 'main', id: ((await r.call('entity.list', { scene: 'main', name: 'Word' })).entities as { id: number }[])[0]?.id });
   await r.call('sprite.setFont', { id: 'mine', chars: null });
   assert.equal(sheetOf(r, 'mine').font, undefined);

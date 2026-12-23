@@ -1040,6 +1040,34 @@ textarea {
   background: transparent;
   border: 0;
 }
+textarea.words {
+  padding: 8px 12px;
+  line-height: 1.4;
+  resize: vertical;
+}
+textarea.words.mono {
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+}
+.control-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.control-list li {
+  display: grid;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+.controls summary,
+.letters summary {
+  min-height: var(--target);
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
 textarea.json {
   padding: 8px 12px;
   font-family: var(--mono);
