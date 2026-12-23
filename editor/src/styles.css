@@ -767,6 +767,372 @@ textarea {
     overflow: auto;
   }
 }
+/* -- Animating a character: its movements and the moments that have keys are under the scene ------------------- */
+
+.timeline {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+  --lane: 34px;
+}
+@media (pointer: coarse) {
+  .timeline {
+    --lane: 44px;
+  }
+}
+.tl-head,
+.tl-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+}
+.tl-head select {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 220px;
+  padding: 0 8px;
+  text-overflow: ellipsis;
+}
+.tl-length {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+}
+.tl-length input {
+  width: 68px;
+  padding: 0 6px;
+  text-align: right;
+}
+.tl-menu {
+  left: -60px;
+  right: auto;
+  top: auto;
+  bottom: calc(100% + 4px);
+  display: grid;
+  gap: 4px;
+  width: min(300px, calc(100vw - 16px));
+  max-height: calc(100cqh - 230px);
+}
+.tl-menu .danger {
+  color: var(--danger);
+}
+.tl-usual {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.tl-usual button {
+  padding: 0 12px;
+}
+.tl-name {
+  display: flex;
+  gap: 4px;
+}
+.tl-name input {
+  flex: 1;
+  min-width: 0;
+}
+.tl-first {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px 12px;
+}
+.tl-first p {
+  margin: 0;
+}
+.tl-first .tl-name {
+  max-width: 340px;
+}
+.tl-time {
+  min-width: 58px;
+  padding-left: 6px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tl-bar button.icon.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  border-radius: var(--radius);
+  color: var(--accent-ink);
+}
+.tl-act {
+  padding: 0 9px;
+  gap: 5px;
+  white-space: nowrap;
+}
+.tl-act svg {
+  width: 20px;
+  height: 20px;
+}
+.tl-lanes {
+  display: grid;
+  grid-template-columns: minmax(84px, 15%) minmax(0, 1fr);
+  border-top: 1px solid var(--line);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.tl-names {
+  display: grid;
+  grid-template-rows: 26px;
+  grid-auto-rows: var(--lane);
+  min-width: 0;
+}
+.tl-names span {
+  align-self: center;
+  overflow: hidden;
+  padding: 0 4px 0 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.88rem;
+}
+.tl-times {
+  position: relative;
+  min-width: 0;
+  background: #0b0b14;
+  cursor: pointer;
+}
+.tl-ruler {
+  position: relative;
+  height: 26px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+.tl-ruler:focus-visible {
+  outline-offset: -2px;
+}
+.tl-ruler span {
+  position: absolute;
+  top: 5px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+/* The steps of a movement as faint lines, from the first moment on. */
+.tl-lane {
+  position: relative;
+  height: var(--lane);
+  border-bottom: 1px solid var(--line);
+  background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.13) 0 1px, transparent 1px var(--step)) 16px 0 / calc(100% - 31px) 100% no-repeat;
+}
+.tl-key {
+  position: absolute;
+  top: 50%;
+  width: 13px;
+  height: 13px;
+  margin: -6.5px 0 0 -6.5px;
+  transform: rotate(45deg);
+  background: var(--amber);
+  border: 1.5px solid #0b0b14;
+  border-radius: 2px;
+  pointer-events: none;
+}
+.tl-key.on {
+  outline: 2px solid var(--accent);
+}
+.tl-key.going {
+  background: var(--accent);
+}
+.tl-now {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.tl-now::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 12px;
+  height: 9px;
+  transform: translateX(-50%);
+  background: var(--accent);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+.tl-at {
+  display: none;
+  position: absolute;
+  top: 3px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.tl-hint {
+  height: var(--lane);
+  margin: 0;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  font-size: 0.85rem;
+  line-height: 1.2;
+  pointer-events: none;
+}
+/* On a phone the buttons for poses are pictures, and the names of the lanes stand in the lanes. */
+@container (max-width: 670px) {
+  .tl-act {
+    width: var(--target);
+    padding: 0;
+    justify-content: center;
+  }
+  .tl-act span {
+    display: none;
+  }
+  .tl-lanes {
+    grid-template-columns: minmax(0, 1fr);
+    position: relative;
+  }
+  .tl-names {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+  }
+  .tl-names span {
+    align-self: start;
+    padding: 1px 0 0 4px;
+    font-size: 0.7rem;
+    color: var(--muted);
+  }
+  /* The time is on the line that shows the moment. */
+  .tl-time {
+    display: none;
+  }
+  .tl-at {
+    display: block;
+  }
+  .tl-bar {
+    gap: 2px;
+  }
+  .tl-key {
+    top: 58%;
+  }
+  .tl-hint {
+    padding-left: 26px;
+  }
+}
+@media (max-height: 520px) and (min-width: 560px) {
+  .vp.posing {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(330px, 46%);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .vp.posing > .vp-bar {
+    grid-column: 1 / -1;
+  }
+  .vp.posing > .timeline {
+    border-top: 0;
+    border-left: 1px solid var(--line);
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .vp.posing .tl-act {
+    width: var(--target);
+    padding: 0;
+    justify-content: center;
+  }
+  .vp.posing .tl-act span,
+  .vp.posing .tl-time {
+    display: none;
+  }
+  .vp.posing .tl-at {
+    display: block;
+  }
+  .vp.posing .tl-bar {
+    gap: 1px;
+  }
+  .tl-menu {
+    left: auto;
+    right: 0;
+    bottom: auto;
+    top: calc(100% + 4px);
+    max-height: 60vh;
+  }
+}
+/* What the inspector shows of a character. */
+.cp-moves,
+.cp-shapes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.cp-moves button {
+  padding: 0 10px 0 6px;
+  gap: 4px;
+}
+.cp-moves svg {
+  width: 16px;
+  height: 16px;
+}
+.cp-shapes button {
+  padding: 0 12px;
+}
+.cp-colours {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cp-colours li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.cp-colours input {
+  flex: none;
+  width: 56px;
+  height: 34px;
+  padding: 2px;
+  background: var(--bg);
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius);
+}
+@media (pointer: coarse) {
+  .cp-colours input {
+    height: var(--target);
+  }
+}
+.cp-colours span {
+  min-width: 0;
+  font-size: 0.88rem;
+  line-height: 1.25;
+}
+.cp-uses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.cp-uses legend {
+  padding: 0 0 4px;
+}
+.cp-uses button {
+  padding: 0 12px;
+}
+
 /* A narrow phone: the grid and snapping are in the View menu, so that every tool stays in one row. */
 @media (max-width: 430px) {
   .vp-bar .roomy {

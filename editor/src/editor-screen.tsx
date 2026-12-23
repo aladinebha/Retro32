@@ -33,7 +33,7 @@ import { passageAt, playFrom } from './story-model.ts';
 import type { BufferState, TextBuffer } from './text-buffer.ts';
 import type { Painting } from './tile-model.ts';
 import { dismissActionToasts, messageOf, toast } from './toasts.ts';
-import { EditorUi } from './ui-state.ts';
+import { EditorUi, type Posing } from './ui-state.ts';
 import type { UpdateWatch } from './update.ts';
 import { UpdateBar } from './update-bar.tsx';
 import { useMedia, useSelected, useStore } from './use-store.ts';
@@ -62,6 +62,7 @@ const phaseOf = (s: PlayState): PlayState['phase'] => s.phase;
 const isOpen = (s: BufferState): boolean => s.path !== undefined;
 const pathOf = (s: BufferState): string | undefined => s.path;
 const isPainting = (p: Painting | undefined): boolean => p !== undefined;
+const isPosing = (p: Posing | undefined): boolean => p !== undefined;
 const atOf = (s: BufferState): BufferState['at'] => s.at;
 
 async function flushAll(texts: readonly TextBuffer[]): Promise<void> {
@@ -151,6 +152,11 @@ export function EditorScreen({ app, session, onLeave, updates }: EditorScreenPro
     // The level is under the panels of a phone.
     if (painting) setSheet((cur) => (cur === 'scene' || cur === 'inspector' ? undefined : cur));
   }, [painting]);
+  const posing = useSelected(ui.posing, isPosing);
+  useEffect(() => {
+    // So is the character that is animated.
+    if (posing) setSheet((cur) => (cur === 'scene' || cur === 'inspector' ? undefined : cur));
+  }, [posing]);
   const onPlay = (): void => {
     from.current = undefined;
     if (wide) setConsoleOpen(true);
@@ -317,6 +323,10 @@ function SceneViewport({ host, ui, edits }: { host: EditorHost; ui: EditorUi; ed
   useEffect(() => {
     if (painting) setPart('2d');
   }, [painting]);
+  const posing = useSelected(ui.posing, isPosing);
+  useEffect(() => {
+    if (posing) setPart('3d');
+  }, [posing]);
   const kind = host.project.kind;
   const lead =
     kind === 'hybrid' ? (
@@ -330,6 +340,7 @@ function SceneViewport({ host, ui, edits }: { host: EditorHost; ui: EditorUi; ed
               aria-pressed={part === d}
               onClick={() => {
                 if (d === '3d') ui.paint(undefined);
+                else ui.pose(undefined);
                 setPart(d);
               }}
             >

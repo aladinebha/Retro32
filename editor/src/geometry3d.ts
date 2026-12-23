@@ -294,6 +294,8 @@ export interface Visual3 {
   collider: ColliderGeo3 | undefined;
   camera: CameraGeo | undefined;
   light: LightGeo | undefined;
+  /** A bone of a character: it has lines of its own (`bones3d.ts`), and no marker. */
+  bone?: boolean;
 }
 
 /** A change that is being dragged and is not committed yet, applied to the entity's values for the helpers that are worked out from them. */
@@ -328,6 +330,7 @@ export function visualsOf3(scene: SceneView, world: ReadonlyMap<number, T3>, mes
       collider: colliderOf3(e, w),
       camera,
       light,
+      ...(e.components.Bone !== undefined ? { bone: true } : {}),
     });
   }
   return out;
@@ -431,7 +434,7 @@ export function outlineOf3(v: Visual3, o: OutlineOptions): Seg3[] {
   const segs: Seg3[] = [];
   if (v.mesh) segs.push(...boxSegments(v.world, v.mesh.shape.min, v.mesh.shape.max));
   if (v.collider && o.collider) segs.push(...colliderSegments(v.collider));
-  if (segs.length === 0) segs.push(...crossSegments(v.world.position, o.locator));
+  if (segs.length === 0 && !v.bone) segs.push(...crossSegments(v.world.position, o.locator));
   return segs;
 }
 
@@ -440,7 +443,7 @@ export function shapesOf3(v: Visual3, o: OutlineOptions): Seg3[] {
   if (v.camera || v.light) return outlineOf3(v, o);
   const segs: Seg3[] = [];
   if (v.collider && o.collider) segs.push(...colliderSegments(v.collider));
-  if (!v.mesh && segs.length === 0) segs.push(...crossSegments(v.world.position, o.locator));
+  if (!v.mesh && !v.bone && segs.length === 0) segs.push(...crossSegments(v.world.position, o.locator));
   return segs;
 }
 

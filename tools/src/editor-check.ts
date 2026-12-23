@@ -23,6 +23,9 @@
  *             one change, one undo), turning and scaling, the arrow keys, Escape, turning, sliding and zooming the view, the game
  *             camera, a following camera's handles, a light's handle, collision shapes, a 2D + 3D game's switch, a browser without
  *             WebGL2, and a finger (tap, drag, pinch)
+ *   characters  the character editor: a ready-made person (the view, dragging an arm, a number, the arrow keys, keys on the timeline, playing,
+ *             a movement of its own, mirroring, colours, shapes), a character built and animated by hand and then seen in the running
+ *             game, and a finger on a phone held upright and on its side
  *   assets    the asset browser: what the engine offers with a picture of each, adding, the frames of a sprite sheet (and a grid
  *             that does not fit refused), changing the source, rename (one change, everywhere), remove (refused while used),
  *             Add to scene and Use on the selected entity in a 2D and a 3D game, scripts as assets, and the same on a
@@ -61,6 +64,7 @@ import { scriptTemplate } from '../../editor/src/script-model.ts';
 import { fitCrisp, gridStepFor, toScreen, toWorld } from '../../editor/src/view2d.ts';
 import { viewport3d, viewport3dTouch } from './editor-check-3d.ts';
 import { assets } from './editor-check-assets.ts';
+import { characterByHand, characters, charactersTouch, heroAtOnce } from './editor-check-characters.ts';
 import { crash } from './editor-check-crash.ts';
 import { gallery } from './editor-check-gallery.ts';
 import { pictures, picturesTouch } from './editor-check-pictures.ts';
@@ -2995,6 +2999,12 @@ try {
     viewport3d: async () => {
       await viewport3d(browser, base, report, clean);
       await viewport3dTouch(browser, base, report, clean);
+    },
+    characters: async () => {
+      await characters(browser, base, report, clean);
+      await characterByHand(browser, base, report, clean);
+      await heroAtOnce(browser, base, report, clean);
+      await charactersTouch(browser, base, report, clean);
     },
     assets: () => assets(browser, base, report, clean),
     sprites: async () => {

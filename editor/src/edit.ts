@@ -7,6 +7,7 @@
 import { type CellEdit, idOf, type Json, type JsonObject, storyOf } from '@retro32/commands';
 import { base64OfBytes } from '@retro32/runtime';
 import { ASSET_ID, assetIdFor, assetUses, planNewEntity, planUseOn, whoUses } from './asset-model.ts';
+import { grownCollider } from './collider-model.ts';
 import { CallError, type EditorHost } from './host.ts';
 import type { CutChoice } from './picture-tools.ts';
 import { type AddPlan, type EntityPreset, type Problem, planAddComponent, playerSteps, type Step } from './presets.ts';
@@ -67,6 +68,16 @@ export class Edits {
 
   private async call(method: string, params: JsonObject): Promise<JsonObject | undefined> {
     return attempt(() => this.host.call(method, params));
+  }
+
+  /** One command, for the parts of the page that load later: its result, or undefined when it was refused (the person has been told why). */
+  async ask(method: string, params: JsonObject): Promise<JsonObject | undefined> {
+    return this.call(method, params);
+  }
+
+  /** The same, when only whether it was done matters. */
+  async does(method: string, params: JsonObject): Promise<boolean> {
+    return (await this.call(method, params)) !== undefined;
   }
 
   /** Sends what is typed in the open texts. */
@@ -163,9 +174,17 @@ export class Edits {
 
   // -- components ----------------------------------------------------------------------------------
 
-  /** Changes some of a component's values: `patch` is merged into it, a `null` value removes that value (it goes back to its default). */
+  /**
+   * Changes some of a component's values: `patch` is merged into it, a `null` value removes that value (it goes back to its default). What is made larger
+   * or smaller takes its collision shape along, in the same change.
+   */
   async setComponent(entity: number, name: string, patch: Json, replace = false): Promise<boolean> {
-    return (await this.call('component.set', { scene: this.scene, entity, name, value: patch, ...(replace ? { replace: true } : {}) })) !== undefined;
+    const set = (component: string, value: Json, more: JsonObject = {}): Step => ({
+      method: 'component.set',
+      params: { scene: this.scene, entity, name: component, value, ...more },
+    });
+    const grown = replace ? undefined : grownCollider(entityOf(sceneOf(this.host.project, this.scene), entity)?.components ?? {}, name, patch);
+    return this.run([set(name, patch, replace ? { replace: true } : {}), ...(grown ? [set(grown.name, grown.value)] : [])]);
   }
 
   async removeComponent(entity: number, name: string): Promise<boolean> {
@@ -210,7 +229,7 @@ export class Edits {
   }
 
   /** Makes an entity in several steps (with the sheet that it needs, for one) and selects it; a tile map is painted at once. Returns its number. */
-  private async makeEntity(steps: readonly Step[]): Promise<number | undefined> {
+  async makeEntity(steps: readonly Step[]): Promise<number | undefined> {
     const entities = (): readonly EntityView[] => sceneOf(this.host.project, this.scene)?.entities ?? [];
     const had = new Set(entities().map((e) => e.id));
     if (!(await this.run(steps))) return undefined;
@@ -231,7 +250,7 @@ export class Edits {
   }
 
   /** Runs commands as one change: a single one as it is, several as a batch that is all done or not at all. */
-  private async run(steps: readonly { method: string; params: JsonObject }[]): Promise<boolean> {
+  async run(steps: readonly { method: string; params: JsonObject }[]): Promise<boolean> {
     const only = steps[0];
     if (steps.length === 1 && only) return (await this.call(only.method, only.params)) !== undefined;
     return (await this.call('commands.batch', { commands: steps.map((s) => ({ method: s.method, params: s.params })) })) !== undefined;

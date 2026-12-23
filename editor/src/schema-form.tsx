@@ -160,7 +160,14 @@ const DEFAULTS: Record<string, unknown> = {
 };
 
 /** Fields that are called something else than in the project file. */
-const LABELS: Record<string, string> = { 'Script.props': 'Settings' };
+const LABELS: Record<string, string> = {
+  'Script.props': 'Settings',
+  'pose.degrees': 'Turn',
+  'pose.scale': 'Size',
+  'shape.primitive': 'Kind',
+  'shape.taper': 'Top',
+  'shape.segments': 'Corners',
+};
 
 const COLOR = /^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
 

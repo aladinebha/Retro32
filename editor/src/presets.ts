@@ -54,6 +54,43 @@ export function playerSteps(scene: string, layout: 'stage' | 'box', dialogue?: s
 }
 const firstDialogue = (project: RObject): string | undefined => storyOf(project).dialogues?.[0]?.id;
 
+/** A ready-made body, with its shapes, bones and movements. */
+const bodyStep = (scene: SceneView, params: JsonObject): Step => ({ method: 'character.create', params: { scene: scene.id, ...params } });
+
+/** A box of one metre, and what brings it into a project that has none. */
+function boxMesh(project: RObject): { mesh: string; steps: Step[] } {
+  const own = assetsOf(project, 'mesh').find((a) => a.source === BOX && a.shape === undefined);
+  if (own) return { mesh: own.id, steps: [] };
+  const id = freeName(new Set(assetsOf(project).map((a) => a.id)), 'box', '-');
+  return { mesh: id, steps: [{ method: 'asset.add', params: { id, kind: 'mesh', source: BOX } }] };
+}
+const BOX = 'builtin:cube';
+
+/** Something solid: a box that is seen, and bumped into, at the size that it is scaled to. */
+const blockSteps = (project: RObject, scene: SceneView, name: string, position: Triple, size: Triple, tint: string): Step[] => {
+  const { mesh, steps } = boxMesh(project);
+  const components = { Transform3D: { position, scale: size }, MeshRenderer: { mesh, tint }, Collider3D: { shape: 'box', size } };
+  const named = freeName(new Set(scene.entities.map((e) => e.name)), name, ' ');
+  return [...steps, { method: 'entity.create', params: { scene: scene.id, name: named, components } }];
+};
+type Triple = [number, number, number];
+
+/** The hero of a 3D game, with what it needs to be played with: something to stand on, and a camera that follows it, unless the scene has them. */
+function heroPlan(project: RObject, scene: SceneView): AddPlan {
+  const part = (e: EntityView, name: string) => e.components[name] as { trigger?: boolean; follow?: number } | undefined;
+  const solid = scene.entities.some((e) => part(e, 'Collider3D') && part(e, 'Collider3D')?.trigger !== true && !part(e, 'CharacterController3D'));
+  const cameras = scene.entities.filter((e) => part(e, 'Camera3D'));
+  const camera = cameras.length > 0 && cameras.every((e) => part(e, 'Camera3D')?.follow === undefined && !part(e, 'Script'));
+  const name = freeName(new Set(scene.entities.map((e) => e.name)), 'Hero', ' ');
+  // The hero is the first of the new things, so it is what is selected afterwards.
+  return {
+    steps: [
+      bodyStep(scene, { kind: 'person', name, player: true, ...(camera ? { camera } : {}) }),
+      ...(solid ? [] : blockSteps(project, scene, 'Floor', [0, -0.5, 0], [30, 1, 30], '#6f9a5c')),
+    ],
+  };
+}
+
 export const ENTITY_PRESETS: readonly EntityPreset[] = [
   {
     id: 'sprite',
@@ -135,6 +172,34 @@ export const ENTITY_PRESETS: readonly EntityPreset[] = [
     }),
   },
   {
+    id: 'hero3d',
+    title: 'Hero',
+    blurb: 'A person that the player moves with keys, a stick or a finger. It walks, runs and jumps, and the camera follows it.',
+    group: '3d',
+    plan: heroPlan,
+  },
+  {
+    id: 'person',
+    title: 'Person',
+    blurb: 'A ready-made figure of simple shapes that stands, walks, runs, jumps and waves. You can change all of it.',
+    group: '3d',
+    plan: (_, scene) => ({ steps: [bodyStep(scene, { kind: 'person', facing: 180 })] }),
+  },
+  {
+    id: 'animal',
+    title: 'Animal',
+    blurb: 'A fox on four legs that stands, walks, gallops, jumps and sits. With other colours it is a wolf or a dog.',
+    group: '3d',
+    plan: (_, scene) => ({ steps: [bodyStep(scene, { kind: 'animal', facing: 180 })] }),
+  },
+  {
+    id: 'creature',
+    title: 'Creature to build on',
+    blurb: 'A round thing with two eyes that breathes. Give it arms, ears, wheels or a tail.',
+    group: '3d',
+    plan: (_, scene) => ({ steps: [bodyStep(scene, { kind: 'creature', facing: 180 })] }),
+  },
+  {
     id: 'mesh',
     title: 'Mesh',
     blurb: 'A 3D shape from the assets, at the origin.',
@@ -154,10 +219,10 @@ export const ENTITY_PRESETS: readonly EntityPreset[] = [
   },
   {
     id: 'block3d',
-    title: 'Solid box',
-    blurb: 'A box the player cannot walk through.',
+    title: 'Block',
+    blurb: 'A solid box: a floor, a wall, a step, a crate. Scale it to the size you need.',
     group: '3d',
-    plan: () => ({ name: 'Box', components: { Transform3D: { position: [0, 0.5, 0] }, Collider3D: { shape: 'box', size: [1, 1, 1] } } }),
+    plan: (project, scene) => ({ steps: blockSteps(project, scene, 'Block', [0, 0.5, 0], [1, 1, 1], '#b0a890') }),
   },
   {
     id: 'light',

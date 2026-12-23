@@ -184,6 +184,44 @@ test('every entity preset makes a valid entity, or says what is missing; the men
   assert.deepEqual(entityOf(scene(), another)?.components.Transform2D, { position: [160, 112] }, 'at the middle of the 320 x 224 screen');
 });
 
+test('a hero comes with a floor and a camera that follows it, unless the scene has them; what is scaled takes its collision shape along', async () => {
+  const { host, edits, ui, scene } = await rig('3d');
+  const preset = (id: string) => ENTITY_PRESETS.find((p) => p.id === id) as (typeof ENTITY_PRESETS)[number];
+  const part = (id: number, name: string) => (entityOf(scene(), id)?.components[name] ?? {}) as Record<string, unknown>;
+  const entities = () => scene()?.entities ?? [];
+  const named = (name: string) => entities().find((e) => e.name === name)?.id as number;
+  const hero = (await edits.addPreset(preset('hero3d'))) as number;
+  assert.equal(entityOf(scene(), hero)?.name, 'Hero');
+  assert.equal(part(named('Camera'), 'Camera3D').follow, hero);
+  const floor = named('Floor');
+  assert.deepEqual(part(floor, 'Collider3D').size, part(floor, 'Transform3D').scale);
+  const meshes = () => assetsOf(host.project, 'mesh').filter((a) => a.source === 'builtin:cube' && a.shape === undefined).length;
+  assert.equal(meshes(), 1);
+
+  // The second one finds the floor and the camera taken care of.
+  await edits.addPreset(preset('hero3d'));
+  assert.equal(entities().filter((e) => e.name.startsWith('Floor')).length, 1);
+  assert.equal(part(named('Camera'), 'Camera3D').follow, hero);
+
+  const block = (await edits.addPreset(preset('block3d'))) as number;
+  assert.equal(meshes(), 1, 'blocks share their box');
+  const revision = host.doc.revision;
+  assert.equal(await edits.setComponent(block, 'Transform3D', { scale: [4, 1, 0.5] }), true);
+  assert.deepEqual(part(block, 'Collider3D').size, [4, 1, 0.5]);
+  assert.equal(host.doc.revision, revision + 1, 'one change');
+  await edits.undo();
+  assert.deepEqual(
+    [part(block, 'Transform3D').scale, part(block, 'Collider3D').size],
+    [
+      [1, 1, 1],
+      [1, 1, 1],
+    ],
+  );
+  await edits.setComponent(block, 'Transform3D', { position: [2, 0.5, 0] });
+  assert.deepEqual(part(block, 'Collider3D').size, [1, 1, 1]);
+  assert.equal(ui.entity, block);
+});
+
 test('scenes: ids from names, a new scene is shown, the entry scene stays, and the selection finds its way back when the shown scene goes', async () => {
   assert.equal(sceneIdFor('Level 2: The Cave!', new Set()), 'level-2-the-cave');
   assert.equal(sceneIdFor('Main', new Set(['main'])), 'main-2');

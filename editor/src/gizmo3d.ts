@@ -27,7 +27,9 @@ export type HandleId3 =
   | 'scale-z'
   | 'scale-all'
   | 'aim'
-  | 'body';
+  | 'body'
+  | 'slide'
+  | 'swing';
 
 /** What a gizmo works on: an entity's transform, the eye of a camera that follows something, or the direction of a light. */
 export type GizmoSubject =
@@ -142,7 +144,7 @@ export interface DragContext {
   /** Where the pointer was, and its ray. */
   px: [number, number];
   ray: Ray;
-  /** For `body`: the normal of the plane the entity slides on (the ground, or the plane facing the camera when the ground is seen edge on). */
+  /** For `body`: the normal of the plane the entity slides on (the ground, or the plane facing the camera when the ground is seen edge on). For `slide` it always faces the camera. */
   plane: Vec3;
   /** For a ring: the direction on the screen that turns it the positive way where it was grabbed. */
   tangent: [number, number];
@@ -155,7 +157,7 @@ export function beginDrag3(handle: HandleId3, subject: GizmoSubject, cam: Cam, p
   const unit = worldLength(cam, origin, GIZMO_PX);
   const ray = rayAt(cam, px[0], px[1]);
   const ground: Vec3 = [0, 1, 0];
-  const plane: Vec3 = Math.abs(ray.dir[1]) >= 0.12 ? ground : [0 - cam.forward[0], 0 - cam.forward[1], 0 - cam.forward[2]];
+  const plane: Vec3 = handle !== 'slide' && Math.abs(ray.dir[1]) >= 0.12 ? ground : [0 - cam.forward[0], 0 - cam.forward[1], 0 - cam.forward[2]];
   const ctx: DragContext = {
     cam,
     handle,
@@ -204,7 +206,7 @@ const cross3 = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[
 /** How far the entity has been moved (a world vector): along an axis, or over a plane. Snapping moves it in whole steps from where it was. */
 export function dragMoveDelta(ctx: DragContext, px: [number, number], snap: Snapping): Vec3 {
   const ray = rayAt(ctx.cam, px[0], px[1]);
-  if (ctx.handle === 'body') {
+  if (ctx.handle === 'body' || ctx.handle === 'slide') {
     const t0 = rayPlane(ctx.ray, ctx.origin, ctx.plane);
     const t1 = rayPlane(ray, ctx.origin, ctx.plane);
     if (t0 === undefined || t1 === undefined) return [0, 0, 0];
@@ -220,11 +222,32 @@ export function dragMoveDelta(ctx: DragContext, px: [number, number], snap: Snap
   return mul(a, snapTo(clamp(s1 - s0, FAR), snap.grid));
 }
 
+/** How near to a joint a limb may be taken hold of and still turn with the pointer (CSS pixels): any nearer, a small move would be half a turn. */
+const LEAST_ARM = 14;
+
+/** The turn that keeps the point where a limb was taken hold of under the pointer: about `axis`, the line from the joint to the eye. */
+function swing(ctx: DragContext, axis: Vec3, px: [number, number]): number {
+  const onPlane = (ray: Ray): Vec3 | undefined => {
+    const t = rayPlane(ray, ctx.origin, axis);
+    return t === undefined ? undefined : sub(add(ray.origin, mul(ray.dir, t)), ctx.origin);
+  };
+  const [from, to] = [onPlane(ctx.ray), onPlane(rayAt(ctx.cam, px[0], px[1]))];
+  if (!from || !to) return 0;
+  const arm = Math.max((ctx.unit * LEAST_ARM) / GIZMO_PX, Math.hypot(from[0], from[1], from[2]));
+  const start = mul(normalize(from, mul(ctx.cam.up, -1)), arm);
+  const now = add(start, sub(to, from));
+  return Math.atan2(dot(axis, cross3(start, now)), dot(start, now));
+}
+
 /** The turn a ring drag amounts to: about which world axis, and by how many radians. */
 export function dragTurn(ctx: DragContext, px: [number, number], snap: Snapping): { axis: Vec3; angle: number } {
+  const step = (snap.degrees * Math.PI) / 180;
+  if (ctx.handle === 'swing') {
+    const toEye = normalize(sub(ctx.cam.eye, ctx.origin));
+    return { axis: toEye, angle: snapTo(swing(ctx, toEye, px), step) };
+  }
   const axis = AXES[axisOf(ctx.handle)];
   const angle = dot2([px[0] - ctx.px[0], px[1] - ctx.px[1]], ctx.tangent) / RING_PX;
-  const step = (snap.degrees * Math.PI) / 180;
   return { axis, angle: snapTo(angle, step) };
 }
 

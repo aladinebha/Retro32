@@ -9,9 +9,10 @@ import type { Tool3 } from './gizmo3d.ts';
 import type { EditorHost } from './host.ts';
 import { IconDown, IconGrid, IconHand, IconMagnet, IconMove, IconRotate, IconScale } from './icons.tsx';
 import { Store } from './store.ts';
-import { messageOf } from './toasts.ts';
-import type { EditorUi } from './ui-state.ts';
-import { useStore } from './use-store.ts';
+import type { Timeline } from './timeline.tsx';
+import { messageOf, toast } from './toasts.ts';
+import type { EditorUi, Posing } from './ui-state.ts';
+import { useSelected, useStore } from './use-store.ts';
 import { useDismiss } from './viewport.tsx';
 import type { Viewport3Controller, Viewport3State } from './viewport3d-controller.ts';
 
@@ -23,6 +24,8 @@ const TOOLS: { id: Tool3; label: string; key: string; Icon: () => JSX.Element }[
   { id: 'scale', label: 'Scale', key: 'S', Icon: IconScale },
   { id: 'pan', label: 'Hand', key: 'H', Icon: IconHand },
 ];
+
+const isPosing = (p: Posing | undefined): boolean => p !== undefined;
 
 export interface Viewport3Props {
   host: EditorHost;
@@ -70,10 +73,14 @@ export function Viewport3D({ host, ui, edits, lead }: Viewport3Props) {
     };
   }, [host, ui, edits]);
 
+  const posing = useSelected(ui.posing, isPosing);
+  const Panel = useTimeline(posing, ui);
+  const animates = posing && Panel !== undefined;
+  const refocus = (): void => area.current?.focus({ preventScroll: true });
   const note = failure ?? state.note;
   return (
-    <div class="vp vp3">
-      <Tools controller={controller} state={state} lead={lead} refocus={() => area.current?.focus({ preventScroll: true })} />
+    <div class={`vp vp3${animates ? ' posing' : ''}`}>
+      <Tools controller={controller} state={state} lead={posing ? undefined : lead} refocus={refocus} onDone={posing ? () => ui.pose(undefined) : undefined} />
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a drawing surface that handles its own keys is what role="application" is for; every action also has a button or a field */}
       <div class="vp-area" ref={area} tabIndex={0} role="application" aria-label="Scene view" aria-describedby="vp-help">
         <canvas ref={picture} class="vp-picture" />
@@ -81,18 +88,44 @@ export function Viewport3D({ host, ui, edits, lead }: Viewport3Props) {
         {!state.ready && !failure ? <p class="vp-loading muted">Loading the scene view…</p> : null}
         {note ? (
           <output class="vp-note warn">{note}</output>
-        ) : hybrid ? (
+        ) : hybrid && !posing ? (
           <output class="vp-note muted">This is the 3D part of the scene. Switch to 2D to see and change its sprites.</output>
         ) : null}
       </div>
+      {animates ? <Panel.view host={host} ui={ui} edits={edits} refocus={refocus} /> : null}
       <p id="vp-help" class="sr-only">
-        Scene view. Drag on an empty place, or use the arrow keys with nothing selected, to turn the view around what it looks at. The right button, or Shift
-        with a drag, slides the view; the wheel, plus and minus move the camera in and out. With one entity selected the arrow keys move it along the floor,
-        Page Up and Page Down move it up and down. Home shows the game camera, End fits everything, F frames the selection and zero resets the view. V, R, S and
-        H choose the move, rotate, scale and hand tools. Escape cancels a drag, then clears the selection.
+        {posing
+          ? `Animating a character. Press or drag one of its limbs to turn it; each change is a key at the moment that the timeline shows. With a bone selected the
+             arrow keys, Page Up and Page Down turn it by five degrees, with Shift by fifteen, or move it with the move tool. Space plays the movement and stops
+             it, comma and full stop go to the key before and after, Delete takes the key of the bone away. Escape selects the whole character, then ends the
+             animating.`
+          : `Scene view. Drag on an empty place, or use the arrow keys with nothing selected, to turn the view around what it looks at. The right button, or Shift
+             with a drag, slides the view; the wheel, plus and minus move the camera in and out. With one entity selected the arrow keys move it along the floor,
+             Page Up and Page Down move it up and down. Home shows the game camera, End fits everything, F frames the selection and zero resets the view. V, R, S
+             and H choose the move, rotate, scale and hand tools. Escape cancels a drag, then clears the selection.`}
       </p>
     </div>
   );
+}
+
+/** The timeline: a part of the page that loads when something is first animated. */
+function useTimeline(wanted: boolean, ui: EditorUi): { view: typeof Timeline } | undefined {
+  const [panel, setPanel] = useState<{ view: typeof Timeline } | undefined>(undefined);
+  useEffect(() => {
+    if (!wanted || panel) return;
+    let live = true;
+    import('./timeline.tsx').then(
+      (m) => live && setPanel({ view: m.Timeline }),
+      (e) => {
+        toast('error', `Could not load the timeline: ${messageOf(e)}`);
+        ui.pose(undefined);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [wanted, panel, ui]);
+  return panel;
 }
 
 function Tools({
@@ -100,11 +133,14 @@ function Tools({
   state,
   lead,
   refocus,
+  onDone,
 }: {
   controller: Viewport3Controller | undefined;
   state: Viewport3State;
   lead: ComponentChildren;
   refocus(): void;
+  /** Ends what the viewport is used for besides building the scene: animating a character. */
+  onDone: (() => void) | undefined;
 }) {
   const [menu, setMenu] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -136,10 +172,10 @@ function Tools({
           <Icon />
         </button>
       ))}
-      <span class="vp-sep" aria-hidden="true" />
+      <span class={onDone ? 'vp-sep roomy' : 'vp-sep'} aria-hidden="true" />
       <button
         type="button"
-        class="icon"
+        class={onDone ? 'icon roomy' : 'icon'}
         aria-pressed={state.grid}
         aria-label="Grid"
         title="Show the floor grid"
@@ -150,7 +186,7 @@ function Tools({
       </button>
       <button
         type="button"
-        class="icon"
+        class={onDone ? 'icon roomy' : 'icon'}
         aria-pressed={state.snap}
         aria-label="Snap to the grid"
         title={`Snap to the grid: steps of ${state.step}, turns of 15°, scales of 0.25`}
@@ -182,9 +218,24 @@ function Tools({
             <MenuItem pressed={state.look} onClick={act((c) => c.toggleLook(), true)}>
               Game look
             </MenuItem>
+            {onDone ? (
+              <>
+                <MenuItem pressed={state.grid} onClick={act((c) => c.toggleGrid(), true)}>
+                  Floor grid
+                </MenuItem>
+                <MenuItem pressed={state.snap} onClick={act((c) => c.toggleSnap(), true)}>
+                  Turns of 15°
+                </MenuItem>
+              </>
+            ) : null}
           </ul>
         ) : null}
       </div>
+      {onDone ? (
+        <button type="button" class="primary vp-done" onClick={onDone}>
+          Done
+        </button>
+      ) : null}
     </div>
   );
 }

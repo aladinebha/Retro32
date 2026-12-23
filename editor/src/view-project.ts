@@ -5,9 +5,10 @@
  * camera: it stands where it was put, with its copies beside it, so that a sky covers what it covers in the game. A text that is written letter by letter is shown whole, and what
  * shows a dialogue is seen as it is when its first line is said (`story-still.ts`). The scene the person is looking at is the one the
  * core starts, and a drag in progress is applied, so the picture follows the pointer while only the one change at the end goes to the
- * project. The project itself is never touched.
+ * project. The one animation that is shown is that of the character that is being animated: it stands as it is at a moment of a movement, or plays it.
+ * The project itself is never touched.
  */
-import type { RObject } from '@retro32/commands';
+import { type Clip, clipsOf, type RObject } from '@retro32/commands';
 import { assetsOf, type EntityView, type SceneView, shownFrame } from './project-view.ts';
 import { stillScene } from './story-still.ts';
 
@@ -21,10 +22,30 @@ export interface Preview {
   value: { [key: string]: unknown };
 }
 
+/** The movement of one entity that the picture shows. */
+export interface ShownPose {
+  entity: number;
+  clip: string;
+  /** The moment, in seconds: where it stands, or where it starts to play. */
+  time: number;
+  playing: boolean;
+  /** The movement as it would be with a drag that is not in the project yet. */
+  moved?: Clip | undefined;
+}
+
+/** The player of the entity that is animated, with nothing but the movement that is shown: it does not go on with another one, and tells nobody of its events. */
+function shownPlayer(components: RObject, pose: ShownPose): RObject {
+  const { next: _, events: __, ...clip } = pose.moved ?? (clipsOf(components)[pose.clip] as Clip);
+  return { clip: pose.clip, startTime: pose.time, playing: pose.playing, clips: { [pose.clip]: clip } } as unknown as RObject;
+}
+
 const obj = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 
-/** `selected` is the entity that is selected in the shown scene: the choices of a dialogue are only seen when one of them is. */
-export function projectForView(project: RObject, preview?: Preview, scene?: string, selected?: number): RObject {
+/**
+ * `selected` is the entity that is selected in the shown scene: the choices of a dialogue are only seen when one of them is. `pose` is the movement that
+ * is shown; while it plays, nobody else moves: characters do not fall, because the engine runs without the rest of the game.
+ */
+export function projectForView(project: RObject, preview?: Preview, scene?: string, selected?: number, pose?: ShownPose): RObject {
   const sheets = new Map(assetsOf(project, 'atlas').map((a) => [a.id, a]));
   const scenes = ((project.scenes ?? []) as unknown as SceneView[]).map((own) => ({
     ...own,
@@ -32,7 +53,14 @@ export function projectForView(project: RObject, preview?: Preview, scene?: stri
       const previewed = preview !== undefined && preview.scene === own.id && preview.entity === e.id;
       const { AnimationPlayer: animation, SpriteAnimator: animator, Parallax2D: parallax, ...rest } = e.components;
       const written = obj(rest.Text2D).speed !== undefined;
-      if (animation === undefined && animator === undefined && parallax === undefined && !written && !previewed) return e;
+      const posed = pose !== undefined && own.id === scene && pose.entity === e.id && Object.hasOwn(clipsOf(e.components as RObject), pose.clip);
+      const walks = pose?.playing === true && (rest.CharacterController3D !== undefined || rest.CharacterController2D !== undefined);
+      if (animation === undefined && animator === undefined && parallax === undefined && !written && !previewed && !walks) return e;
+      if (posed) rest.AnimationPlayer = shownPlayer(e.components as RObject, pose);
+      if (walks) {
+        delete rest.CharacterController3D;
+        delete rest.CharacterController2D;
+      }
       const repeat = obj(parallax).repeat;
       if (repeat !== undefined) rest.Parallax2D = { factor: [1, 1], repeat };
       if (written) rest.Text2D = { ...obj(rest.Text2D), speed: 0 };

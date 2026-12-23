@@ -7,6 +7,7 @@
 import type { Json, JsonObject, TileChunk } from '@retro32/commands';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import type { CharacterPanel } from './character-panel.tsx';
 import type { Edits } from './edit.ts';
 import { KIND_LABEL } from './format.ts';
 import type { EditorHost } from './host.ts';
@@ -16,8 +17,9 @@ import { type EntityView, entityOf, nameList, type SceneView, sceneOf, scenesOf,
 import { commitKeys, Fields, type FormContext, isObject, type JSchema, setText, Whole } from './schema-form.tsx';
 import type { SchemaSet } from './schemas.ts';
 import { mapFacts, touchableOn } from './tile-model.ts';
-import type { EditorUi } from './ui-state.ts';
-import { useStore } from './use-store.ts';
+import { messageOf, toast } from './toasts.ts';
+import type { EditorUi, Posing } from './ui-state.ts';
+import { useSelected, useStore } from './use-store.ts';
 
 interface Props {
   host: EditorHost;
@@ -81,7 +83,7 @@ function Row(p: { label: string; for: string; extra?: ComponentChildren; childre
 }
 
 /** A titled block that folds. */
-function Block(p: {
+export function Block(p: {
   id: string;
   title: string;
   blurb?: string | undefined;
@@ -116,7 +118,7 @@ function Block(p: {
 }
 
 /** Which blocks are folded: remembered while the inspector shows the same thing. */
-function useFolds(): [(id: string) => boolean, (id: string) => void] {
+export function useFolds(): [(id: string) => boolean, (id: string) => void] {
   const [folds, setFolds] = useState<ReadonlySet<string>>(new Set());
   return [
     (id) => !folds.has(id),
@@ -148,6 +150,30 @@ interface EntityProps {
   entity: EntityView;
 }
 
+/** What characters have besides their components: a part of the page that loads when something in 3D is first selected. */
+function useCharacterPanel(wanted: boolean): { view: typeof CharacterPanel } | undefined {
+  const [panel, setPanel] = useState<{ view: typeof CharacterPanel } | undefined>(loadedPanel);
+  useEffect(() => {
+    if (!wanted || panel) return;
+    let live = true;
+    import('./character-panel.tsx').then(
+      (m) => {
+        loadedPanel = { view: m.CharacterPanel };
+        if (live) setPanel(loadedPanel);
+      },
+      (e) => toast('error', `Could not load the tools for characters: ${messageOf(e)}`),
+    );
+    return () => {
+      live = false;
+    };
+  }, [wanted, panel]);
+  return panel;
+}
+/** Another entity makes another inspector, which should not wait for what is there already. */
+let loadedPanel: { view: typeof CharacterPanel } | undefined;
+
+const isPosing = (p: Posing | undefined): boolean => p !== undefined;
+
 function EntityInspector({ host, ui, edits, schemas, scene, entity }: EntityProps) {
   const kind = host.project.kind as Kind;
   const ctx: FormContext = { project: host.project, files: host.files, scene, entity };
@@ -157,6 +183,16 @@ function EntityInspector({ host, ui, edits, schemas, scene, entity }: EntityProp
   const sheet = sheetOf(host.project, entity)?.id;
   const below = new Set(subtreeIds(scene, entity.id));
   const parents = scene.entities.filter((e) => !below.has(e.id));
+  const posing = useSelected(ui.posing, isPosing);
+  const Characters = useCharacterPanel(entity.components.Transform3D !== undefined);
+  const special = Characters ? <Characters.view host={host} ui={ui} edits={edits} scene={scene} entity={entity} /> : null;
+  if (posing && special)
+    return (
+      <div class="panel-body inspector-body">
+        {special}
+        <p class="muted">Press Done over the scene to see its components again.</p>
+      </div>
+    );
   return (
     <div class="panel-body inspector-body">
       <Row label="Name" for="entity-name" extra={<span class="badge">#{entity.id}</span>}>
@@ -176,6 +212,7 @@ function EntityInspector({ host, ui, edits, schemas, scene, entity }: EntityProp
           ))}
         </select>
       </Row>
+      {special}
       {orderedComponents(entity.components).map((name) => {
         const schema = schemas.components.get(name) ?? {};
         const value = entity.components[name];
@@ -196,8 +233,8 @@ function EntityInspector({ host, ui, edits, schemas, scene, entity }: EntityProp
                 value={isObject(value) ? value : undefined}
                 scope={name}
                 ctx={ctx}
-                // The tiles are painted, not typed.
-                skip={name === 'Tilemap2D' ? ['chunks'] : []}
+                // The tiles are painted, not typed, and the movements of a character have a timeline.
+                skip={name === 'Tilemap2D' ? ['chunks'] : name === 'AnimationPlayer' && special ? ['clips'] : []}
                 commit={(patch) => void edits.setComponent(entity.id, name, adjustPatch(name, value, patch as JsonObject))}
               />
             ) : (

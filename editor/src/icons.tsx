@@ -12,7 +12,8 @@ const base = {
   'stroke-linejoin': 'round',
 } as const;
 
-const make = (path: JSX.Element) => () => (
+/** Makes an icon from its lines. The parts of the page that load later have icons of their own. */
+export const make = (path: JSX.Element) => () => (
   <svg {...base} aria-hidden="true">
     {path}
   </svg>

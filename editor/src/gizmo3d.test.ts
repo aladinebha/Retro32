@@ -277,3 +277,35 @@ test('what a drag changes in the project: only the values of the tool, in the en
   assert.ok(!sameTransform3(local, { ...local, position: [1, 0.5, 0.001] }));
   assert.ok(!sameTransform3(local, { ...local, scale: [1, 2, 1.0001] }));
 });
+
+test('a limb that is taken hold of swings with the pointer, seen from anywhere, and slides in the plane that faces the camera', () => {
+  for (const v of [front, above, { ...above, yaw: 2.5, pitch: -0.3 }]) {
+    const cam = at(v);
+    const joint: Vec3 = [0.3, 1.4, -0.2];
+    const facing = mul(cam.forward, -1);
+    // Points of the plane through the joint that faces the eye: there the limb can follow the pointer exactly.
+    const eye = length(add(cam.eye, mul(joint, -1)));
+    const axis = mul(add(cam.eye, mul(joint, -1)), 1 / eye);
+    const flat = (p: Vec3): Vec3 => add(p, mul(axis, -(p[0] * axis[0] + p[1] * axis[1] + p[2] * axis[2])));
+    const [hand, goal] = [flat([0, -0.8, 0]), flat([0.9, 0.35, 0.1])];
+    const start: T3 = { position: joint, rotation: [0, 0, 0, 1], scale: [1, 1, 1] };
+    const from = px(cam, add(joint, hand));
+    const ctx = beginDrag3('swing', transformAt(joint), cam, from);
+    const { rotation, position } = dragWorld(ctx, 'rotate', start, px(cam, add(joint, goal)), NO_SNAP);
+    assert.deepEqual(position, joint);
+    const now = qRotate(rotation, hand);
+    nearV(mul(now, 1 / length(now)), mul(goal, 1 / length(goal)), 1e-4);
+    const step = dragTurn(ctx, px(cam, add(joint, goal)), snapping(0, 15)).angle / ((15 * Math.PI) / 180);
+    near(step, Math.round(step));
+    // A press right on the joint does not make the limb spin.
+    const close = beginDrag3('swing', transformAt(joint), cam, px(cam, joint));
+    const [x, y] = px(cam, joint);
+    assert.ok(Math.abs(dragTurn(close, [x + 1, y], NO_SNAP).angle) < 0.1);
+
+    const moved = dragMoveDelta(beginDrag3('slide', transformAt(joint), cam, from), [from[0] + 60, from[1] - 40], NO_SNAP);
+    near(moved[0] * facing[0] + moved[1] * facing[1] + moved[2] * facing[2], 0);
+    const [a, b] = [px(cam, joint), px(cam, add(joint, moved))];
+    near(b[0] - a[0], 60, 3);
+    near(b[1] - a[1], -40, 3);
+  }
+});

@@ -7,6 +7,7 @@
  *
  * Lengths are CSS pixels (the context is scaled by `ratio`, the canvas's device pixels per CSS pixel).
  */
+import { type BoneLine, JOINT_PX } from './bones3d.ts';
 import { arrowSegments, boxSegments, colliderSegments, crossSegments, frustumSegments, type OutlineOptions, type Seg3, type Visual3 } from './geometry3d.ts';
 import type { Gizmo, GizmoHandle, HandleId3 } from './gizmo3d.ts';
 import type { Vec3 } from './math.ts';
@@ -19,6 +20,9 @@ export const OVERLAY3_COLORS = {
   ...OVERLAY_COLORS,
   axisZ: '#63b3ed',
   light: '#f6e05e',
+  bone: '#f0f0fa',
+  boneInk: 'rgba(10, 10, 24, 0.7)',
+  key: '#f6ad55',
 } as const;
 
 const AXIS_COLOURS = [OVERLAY3_COLORS.moveX, OVERLAY3_COLORS.moveY, OVERLAY3_COLORS.axisZ] as const;
@@ -40,6 +44,8 @@ export interface Overlay3Model {
   gizmo: Gizmo | undefined;
   /** The handle being dragged, if any. */
   active: HandleId3 | undefined;
+  /** The bones of a character: which are drawn, which have a key at the moment that is shown (by their names), and which is selected. */
+  bones: { lines: readonly BoneLine[]; keyed: ReadonlySet<string | null>; selected: number | undefined };
   /** A line of text next to the pointer while something is dragged. */
   readout: { text: string; at: { x: number; y: number } } | undefined;
 }
@@ -53,6 +59,7 @@ export function drawOverlay3(ctx: CanvasRenderingContext2D, m: Overlay3Model): v
   if (m.grid.show) drawGrid(ctx, m);
   for (const v of m.visuals) if (v.id !== m.selected?.id) drawShapes(ctx, m, v);
   if (m.selected) drawSelected(ctx, m, m.selected);
+  drawBones(ctx, m);
   drawGizmo(ctx, m);
   drawAxes(ctx, m);
   if (m.readout) drawReadout(ctx, m.readout, m.size);
@@ -177,7 +184,7 @@ function drawShapes(ctx: CanvasRenderingContext2D, m: Overlay3Model, v: Visual3)
     strokeSegments(ctx, cam, colliderSegments(v.collider));
     ctx.setLineDash([]);
   }
-  if (!v.mesh && !(v.collider && m.colliders)) {
+  if (!v.mesh && !v.bone && !(v.collider && m.colliders)) {
     ctx.strokeStyle = OVERLAY3_COLORS.marker;
     ctx.lineWidth = 1.5;
     strokeSegments(ctx, cam, crossSegments(v.world.position, outline.locator));
@@ -202,8 +209,70 @@ function drawSelected(ctx: CanvasRenderingContext2D, m: Overlay3Model, v: Visual
     return;
   }
   if (v.mesh) strokeSegments(ctx, cam, boxSegments(v.world, v.mesh.shape.min, v.mesh.shape.max));
-  // Where it is.
+  // Where it is. A bone shows that itself.
+  if (v.bone) return;
   strokeSegments(ctx, cam, crossSegments(v.world.position, outline.locator * (v.mesh ? 0.6 : 1)));
+}
+
+// -- bones ---------------------------------------------------------------------------------------------------
+
+/**
+ * The bones of a character, over its body: each a slim kite from where it turns to where it ends, dark at its edge so that it can be seen on light and on
+ * dark shapes. A bone that has a key at the moment that is shown has an amber joint.
+ */
+function drawBones(ctx: CanvasRenderingContext2D, m: Overlay3Model): void {
+  const { lines, keyed, selected } = m.bones;
+  // On a small figure the joints are small, so that something is left to be seen of it.
+  const longest = Math.max(0, ...lines.map((b) => (b.end ? pixelsBetween(m.cam, b.joint, b.end) : 0)));
+  const dot = Math.max(1.5, Math.min(JOINT_PX - 1, longest * 0.09));
+  // The selected one last, so that it lies on top of the others.
+  for (const b of [...lines].sort((p, q) => Number(p.id === selected) - Number(q.id === selected))) {
+    const on = b.id === selected;
+    const colour = on ? OVERLAY3_COLORS.selected : OVERLAY3_COLORS.bone;
+    const joint = projectPoint(m.cam, b.joint);
+    if (!joint.front) continue;
+    const cut = b.end && segmentOnScreen(m.cam, b.joint, b.end);
+    if (cut) {
+      const [ax, ay, bx, by] = cut;
+      const len = Math.hypot(bx - ax, by - ay);
+      if (len > 1) {
+        const [dx, dy] = [(bx - ax) / len, (by - ay) / len];
+        const wide = Math.min(on ? 7 : 5, len * 0.22);
+        const neck = Math.min(16, len * 0.25);
+        ctx.beginPath();
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(ax + dx * neck - dy * wide, ay + dy * neck + dx * wide);
+        ctx.lineTo(bx, by);
+        ctx.lineTo(ax + dx * neck + dy * wide, ay + dy * neck - dx * wide);
+        ctx.closePath();
+        ctx.fillStyle = on ? 'rgba(79, 209, 197, 0.4)' : 'rgba(240, 240, 250, 0.16)';
+        ctx.fill();
+        outlined(ctx, colour, on ? 2 : Math.min(1.25, dot * 0.5));
+      }
+    }
+    ctx.beginPath();
+    ctx.arc(joint.x, joint.y, on ? dot + 2 : dot, 0, Math.PI * 2);
+    ctx.fillStyle = keyed.has(b.name) ? OVERLAY3_COLORS.key : colour;
+    ctx.fill();
+    ctx.strokeStyle = OVERLAY3_COLORS.boneInk;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+}
+
+const pixelsBetween = (cam: Cam, a: Vec3, b: Vec3): number => {
+  const s = segmentOnScreen(cam, a, b);
+  return s ? Math.hypot(s[2] - s[0], s[3] - s[1]) : 0;
+};
+
+/** Strokes the path that is set, with a dark edge. */
+function outlined(ctx: CanvasRenderingContext2D, colour: string, width: number): void {
+  ctx.strokeStyle = OVERLAY3_COLORS.boneInk;
+  ctx.lineWidth = width + 2;
+  ctx.stroke();
+  ctx.strokeStyle = colour;
+  ctx.lineWidth = width;
+  ctx.stroke();
 }
 
 // -- handles ------------------------------------------------------------------------------------------------

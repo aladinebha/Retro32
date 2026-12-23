@@ -3,14 +3,32 @@
  * the tree are folded. None of it is part of the project, so none of it is undone with a change; it only has to stay
  * pointing at something that exists.
  */
+import { bodyOf, characterOf, clampTime, moverOf, type Poses } from './character-model.ts';
 import type { EditorHost } from './host.ts';
-import { type AssetView, assetsOf, entityOf, sceneOf, scenesOf } from './project-view.ts';
+import { type AssetView, assetsOf, entityOf, type SceneView, sceneOf, scenesOf } from './project-view.ts';
 import { Store } from './store.ts';
 import { fitting, oneTile, type Painting } from './tile-model.ts';
 
 export interface Selection {
   scene: string;
   entity: number | undefined;
+}
+
+/** A character (or another thing in 3D) that is being animated: the movement that is open, and the moment of it that the scene shows. */
+export interface Posing {
+  entity: number;
+  /** Undefined as long as it has no movements. */
+  clip: string | undefined;
+  time: number;
+  playing: boolean;
+}
+
+/** How everything that moves stands at the moment that is shown, as the engine worked it out. */
+export interface Posed {
+  entity: number;
+  clip: string;
+  time: number;
+  poses: Poses;
 }
 
 export class EditorUi {
@@ -26,6 +44,10 @@ export class EditorUi {
   readonly painting = new Store<Painting | undefined>(undefined);
   /** While painting: which cell the pointer is on and what is there, or how large the rectangle is that is being dragged. */
   readonly cell = new Store<string>('');
+  /** Who is being animated; undefined when the viewport shows everything as it stands. */
+  readonly posing = new Store<Posing | undefined>(undefined);
+  /** The pose at the moment that is shown, for the fields and for copying it. */
+  readonly posed = new Store<Posed | undefined>(undefined);
   /** What was painted with the last time, for when painting goes on. */
   private lastPaint: Omit<Painting, 'entity'> = { tool: 'brush', stamp: oneTile(0) };
   private readonly host: EditorHost;
@@ -53,11 +75,15 @@ export class EditorUi {
     if (cur.entity !== entity) this.selection.set({ scene: cur.scene, entity });
     // Picking another tile map goes on painting there; picking anything else ends the painting.
     if (this.painting.get() && this.painting.get()?.entity !== entity) this.paint(entity);
+    // The bones and shapes of the character that is animated are picked while it is; anything else ends that.
+    const posing = this.posing.get();
+    if (posing && entity !== posing.entity && !this.isPartOf(posing.entity, entity)) this.pose(undefined);
   }
 
   showScene(scene: string): void {
     if (scene === this.scene) return;
     this.paint(undefined);
+    this.pose(undefined);
     this.selection.set({ scene, entity: undefined });
   }
 
@@ -69,6 +95,7 @@ export class EditorUi {
       return;
     }
     if (this.painting.get()?.entity === entity) return;
+    this.pose(undefined);
     this.painting.set({ entity, tool: this.lastPaint.tool, stamp: fitting(this.lastPaint.stamp, sheet) });
     if (this.entity !== entity) this.selection.set({ scene: this.scene, entity });
   }
@@ -85,6 +112,46 @@ export class EditorUi {
   /** The tool that was last drawn with: what follows a look at the map or a piece that was taken from it. */
   get drawingTool(): Painting['tool'] {
     return this.lastPaint.tool === 'erase' ? 'brush' : this.lastPaint.tool;
+  }
+
+  /**
+   * Starts animating the character that an entity is or belongs to (or the thing itself, when it has no bones), with one of its movements; undefined, or
+   * something that cannot be animated, stops it.
+   */
+  pose(entity: number | undefined, clip?: string): void {
+    const scene = sceneOf(this.host.project, this.scene);
+    const who = entity === undefined || !scene ? undefined : moverOf(scene, entity);
+    const body = who === undefined || !scene ? undefined : bodyOf(scene, who);
+    const cur = this.posing.get();
+    if (!body || entity === undefined) {
+      if (cur) {
+        this.posing.set(undefined);
+        this.posed.set(undefined);
+      }
+      return;
+    }
+    this.paint(undefined);
+    const shown = clip !== undefined && Object.hasOwn(body.clips, clip) ? clip : cur?.entity === body.id && cur.clip !== undefined ? cur.clip : body.first;
+    if (cur?.entity !== body.id || cur.clip !== shown) this.posing.set({ entity: body.id, clip: shown, time: 0, playing: false });
+    if (this.entity !== entity) this.selection.set({ scene: this.scene, entity });
+  }
+
+  /** Goes to another moment or another movement of the character that is animated, or plays it. */
+  setPosing(change: Partial<Omit<Posing, 'entity'>>): void {
+    const cur = this.posing.get();
+    const scene = sceneOf(this.host.project, this.scene);
+    const clips = cur && scene ? bodyOf(scene, cur.entity)?.clips : undefined;
+    if (!cur || !clips) return;
+    const clip = change.clip !== undefined && Object.hasOwn(clips, change.clip) ? change.clip : cur.clip;
+    const shown = clip === undefined ? undefined : clips[clip];
+    const time = shown ? clampTime(change.time ?? (clip === cur.clip ? cur.time : 0), shown.duration) : 0;
+    const playing = shown !== undefined && (change.playing ?? cur.playing);
+    if (clip !== cur.clip || time !== cur.time || playing !== cur.playing) this.posing.set({ entity: cur.entity, clip, time, playing });
+  }
+
+  private isPartOf(character: number, entity: number | undefined): boolean {
+    const scene = sceneOf(this.host.project, this.scene);
+    return scene !== undefined && entity !== undefined && characterOf(scene, entity) === character;
   }
 
   private sheetOfMap(entity: number | undefined): AssetView | undefined {
@@ -123,6 +190,7 @@ export class EditorUi {
       if (!sheet) this.painting.set(undefined);
       else if (stamp !== painting.stamp) this.setPaint({ stamp });
     }
+    this.repairPosing(scene);
     if (!scene) {
       const entry = typeof project.entryScene === 'string' ? sceneOf(project, project.entryScene) : undefined;
       scene = entry ?? scenesOf(project)[0];
@@ -130,6 +198,20 @@ export class EditorUi {
       return;
     }
     if (cur.entity !== undefined && !entityOf(scene, cur.entity)) this.selection.set({ scene: cur.scene, entity: undefined });
+  }
+
+  /** The character that is animated may be gone, its movement may be gone or shorter. */
+  private repairPosing(scene: SceneView | undefined): void {
+    const cur = this.posing.get();
+    if (!cur) return;
+    const body = scene && moverOf(scene, cur.entity) === cur.entity ? bodyOf(scene, cur.entity) : undefined;
+    if (!body) {
+      this.pose(undefined);
+      return;
+    }
+    const clip = cur.clip !== undefined && Object.hasOwn(body.clips, cur.clip) ? cur.clip : body.first;
+    if (clip === cur.clip) this.setPosing({});
+    else this.posing.set({ entity: cur.entity, clip, time: 0, playing: false });
   }
 
   dispose(): void {
