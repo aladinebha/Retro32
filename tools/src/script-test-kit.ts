@@ -7,6 +7,7 @@ import { compileOrThrow, type ScriptedGame, startScriptedGame } from './script-r
 export interface MiniEntity {
   id: number;
   name: string;
+  parent?: number;
   components?: Record<string, unknown>;
 }
 

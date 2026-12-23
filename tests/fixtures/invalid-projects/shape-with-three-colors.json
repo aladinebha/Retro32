@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "engineVersion": "0.1.0",
+  "id": "shape-with-three-colors",
+  "name": "Bad character",
+  "kind": "3d",
+  "settings": {
+    "simulation": {
+      "fixedStepHz": 60,
+      "seed": 1
+    },
+    "render3d": "authentic-3d-retro"
+  },
+  "assets": [
+    {
+      "id": "arm",
+      "kind": "mesh",
+      "source": "builtin:cylinder",
+      "shape": {
+        "colors": ["#ff0000", "#00ff00", "#0000ff"]
+      }
+    }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "name": "Main",
+      "entities": []
+    }
+  ],
+  "entryScene": "main"
+}

@@ -19,6 +19,8 @@ const MAX_BUTTON_ACTIONS = 32;
 const MAX_GRID_EXTENT = 4096;
 const MAX_FRAME_SIDE = 1024;
 const MAX_SCRIPT_PROPS_BYTES = 2048;
+/** How many entities the clips of one player may move besides its own. */
+const MAX_TARGETS = 64;
 
 type Obj = Record<string, unknown>;
 interface Grid {
@@ -234,8 +236,16 @@ function checkComponents(
   if (anim) {
     const clips = anim.clips as Record<
       string,
-      { duration: number; loop?: boolean | 'pingpong'; next?: string; tracks: { keys: [number, number][] }[]; events?: { time: number }[] }
+      {
+        duration: number;
+        loop?: boolean | 'pingpong';
+        next?: string;
+        tracks: { target?: string; keys: [number, number][] }[];
+        events?: { time: number }[];
+      }
     >;
+    const moved = new Set(Object.values(clips).flatMap((clip) => clip.tracks.flatMap((t) => t.target ?? [])));
+    if (moved.size > MAX_TARGETS) errors.push(`${path}/AnimationPlayer/clips must move at most ${MAX_TARGETS} other entities`);
     if (!Object.hasOwn(clips, String(anim.clip))) errors.push(`${path}/AnimationPlayer/clip clip "${anim.clip}" does not exist`);
     for (const [name, clip] of Object.entries(clips)) {
       checkNext(clip, (next) => Object.hasOwn(clips, next), `${path}/AnimationPlayer/clips/${name}`, errors);
@@ -265,6 +275,7 @@ function checkComponents(
   needs(!cam3 || t3, 'Camera3D', 'Transform3D');
   needs(!c.Collider3D || t3, 'Collider3D', 'Transform3D');
   needs(!anim || t2 || t3, 'AnimationPlayer', 'a transform');
+  needs(!c.Bone || t3, 'Bone', 'Transform3D');
   if (c.CharacterController2D) {
     const col = c.Collider2D;
     needs(!!col && col.shape === 'rect' && col.trigger !== true, 'CharacterController2D', 'a non-trigger rect Collider2D');

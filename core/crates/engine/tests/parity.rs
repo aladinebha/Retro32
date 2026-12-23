@@ -84,6 +84,34 @@ const EXPECTED: &[(&str, &str)] = &[
     ),
     ("wrong-asset-kind.json", "asset \"hero\" is not a mesh"),
     ("zero-quaternion.json", "must be a non-zero quaternion"),
+    ("bone-without-transform.json", "Bone needs Transform3D"),
+    (
+        "track-property-word.json",
+        "/tracks/0/property: must be one of",
+    ),
+    (
+        "track-target-empty.json",
+        "/tracks/0/target: must be a string of 1 to 128 characters",
+    ),
+    (
+        "clip-interpolation-word.json",
+        "/wave/interpolation: must be one of",
+    ),
+    ("player-backwards.json", "/AnimationPlayer/speed: must be"),
+    (
+        "player-too-many-targets.json",
+        "/AnimationPlayer/clips: must move at most 64 other entities",
+    ),
+    ("shape-without-size.json", "/assets/0/shape/size/1: must be"),
+    ("shape-too-round.json", "/assets/0/shape/segments: must be"),
+    (
+        "shape-with-three-colors.json",
+        "/assets/0/shape/colors: must have 1 or 2 items",
+    ),
+    (
+        "shape-on-texture.json",
+        "/assets/0/shape: only meshes have a shape",
+    ),
     ("duplicate-key.json", "duplicate key"),
     (
         "event-frame-out-of-range.json",

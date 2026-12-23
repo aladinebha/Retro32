@@ -173,10 +173,14 @@ pub struct World {
     pub collider3d: Store<Collider3D>,
     pub controller3d: Store<CharacterController3D>,
     pub animation: Store<AnimationPlayer>,
+    pub bone: Store<Bone>,
     /// Scripts attached to entities. Not hashed: the script host owns them.
     pub scripts: Store<ScriptRef>,
 
     pub(crate) anim_offsets: Store<AnimOffsets>,
+    /// Whom the clips of a player move: one entry for each of its `targets`,
+    /// found again whenever an entity comes or goes.
+    pub(crate) moved: Store<Vec<Option<Entity>>>,
     pub(crate) world2d: Store<Transform2D>,
     pub(crate) prev2d: Store<Transform2D>,
     pub(crate) world3d: Store<Transform3D>,
@@ -247,8 +251,10 @@ impl World {
             collider3d: Store::default(),
             controller3d: Store::default(),
             animation: Store::default(),
+            bone: Store::default(),
             scripts: Store::default(),
             anim_offsets: Store::default(),
+            moved: Store::default(),
             world2d: Store::default(),
             prev2d: Store::default(),
             world3d: Store::default(),
@@ -386,6 +392,9 @@ impl World {
             self.animation.insert(e, player);
             self.anim_offsets.insert(e, AnimOffsets::default());
         }
+        if let Some(v) = c.bone {
+            self.bone.insert(e, v);
+        }
         if let Some(v) = &c.script {
             self.scripts.insert(e, v.clone());
         }
@@ -445,6 +454,8 @@ impl World {
         self.collider3d.clear();
         self.controller3d.clear();
         self.animation.clear();
+        self.bone.clear();
+        self.moved.clear();
         self.scripts.clear();
         self.anim_offsets.clear();
         self.world2d.clear();
@@ -595,6 +606,8 @@ impl World {
         self.collider3d.retain(|e| !gone(e));
         self.controller3d.retain(|e| !gone(e));
         self.animation.retain(|e| !gone(e));
+        self.bone.retain(|e| !gone(e));
+        self.moved.retain(|e| !gone(e));
         self.scripts.retain(|e| !gone(e));
         self.carriers.retain(|e| !gone(e));
         self.anim_offsets.retain(|e| !gone(e));
@@ -635,6 +648,33 @@ impl World {
             i += 1;
         }
         out
+    }
+
+    /// The nearest entity below `e` that is called `name`; of several that are
+    /// as near, the one with the lowest ID.
+    pub fn find_below(&self, e: Entity, name: &str) -> Option<Entity> {
+        let mut by_parent: Vec<(Entity, Entity)> = self
+            .parents
+            .iter()
+            .map(|(child, &parent)| (parent, child))
+            .collect();
+        sort::sort(&mut by_parent);
+        let mut level = vec![e];
+        // The loader rejects parent cycles, so every level is a new one.
+        while !level.is_empty() {
+            let mut next = Vec::new();
+            for &p in &level {
+                let first = by_parent.partition_point(|&(q, _)| q < p);
+                let children = by_parent[first..].iter().take_while(|&&(q, _)| q == p);
+                next.extend(children.map(|&(_, child)| child));
+            }
+            let named = next.iter().filter(|&&c| self.name(c) == Some(name));
+            if let Some(&found) = named.min() {
+                return Some(found);
+            }
+            level = next;
+        }
+        None
     }
 
     /// Moves a 2D entity without interpolating the jump on screen.
@@ -699,16 +739,19 @@ impl World {
         Some(self.tilemap.get_mut(e)?.set(column, row, tile))
     }
 
-    /// Starts keyframe clip `name` on `e` from the beginning. Returns false if
-    /// there is no such clip.
-    pub fn play_animation(&mut self, e: Entity, name: &str) -> bool {
+    /// Starts keyframe clip `name` on `e` from the beginning, or with `keep`
+    /// only when it is not the one that is playing. Returns false if there is
+    /// no such clip.
+    pub fn play_animation(&mut self, e: Entity, name: &str, keep: bool) -> bool {
         let Some(p) = self.animation.get_mut(e) else {
             return false;
         };
         let Some(i) = p.find(name) else {
             return false;
         };
-        p.start(i);
+        if !keep || p.clip != i || !p.playing {
+            p.start(i);
+        }
         true
     }
 
@@ -787,6 +830,57 @@ impl World {
         self.order = keyed.into_iter().map(|(_, e)| e).collect();
         self.order_dirty = false;
         self.find_carriers();
+        self.find_moved();
+    }
+
+    /// Brings the order up to date, when an entity has come or gone.
+    pub(crate) fn keep_order(&mut self) {
+        if self.order_dirty {
+            self.rebuild_order();
+        }
+    }
+
+    /// Finds the entities that the clips of the players name. Parents come
+    /// before their children, and of those with the same depth the one with
+    /// the lowest ID, so the first one with a name is the nearest.
+    fn find_moved(&mut self) {
+        self.moved.clear();
+        let named = |p: &AnimationPlayer| !p.targets.is_empty();
+        if !self.animation.iter().any(|(_, p)| named(p)) {
+            return;
+        }
+        for (e, p) in self.animation.iter().filter(|(_, p)| named(p)) {
+            self.moved.insert(e, vec![None; p.targets.len()]);
+        }
+        // The nearest entity above each one that has a player with names.
+        let mut above: Vec<Option<Entity>> = vec![None; self.entities.len()];
+        for &e in &self.order {
+            let (Ok(i), Some(&parent)) = (self.entities.binary_search(&e), self.parents.get(e))
+            else {
+                continue;
+            };
+            let player = if self.moved.contains(parent) {
+                Some(parent)
+            } else {
+                self.entities
+                    .binary_search(&parent)
+                    .ok()
+                    .and_then(|p| above[p])
+            };
+            above[i] = player;
+            let Some(player) = player else { continue };
+            let (Some(name), Some(p)) = (self.names.get(e), self.animation.get(player)) else {
+                continue;
+            };
+            let Ok(slot) = p.targets.binary_search(name) else {
+                continue;
+            };
+            if let Some(whom) = self.moved.get_mut(player).and_then(|m| m.get_mut(slot))
+                && whom.is_none()
+            {
+                *whom = Some(e);
+            }
+        }
     }
 
     /// Gives every entity under a parallax layer the layer that carries it.
@@ -824,9 +918,7 @@ impl World {
     /// Recomputes world transforms from local transforms, animation offsets
     /// and the hierarchy.
     pub(crate) fn update_world_transforms(&mut self) {
-        if self.order_dirty {
-            self.rebuild_order();
-        }
+        self.keep_order();
         for i in 0..self.order.len() {
             let e = self.order[i];
             let parent = self.parents.get(e).copied();
@@ -836,7 +928,7 @@ impl World {
                 if let Some(o) = offsets {
                     t.position = t.position + Vec2::new(o.position.x, o.position.y);
                     t.rotation += o.rotation;
-                    t.scale = t.scale.scale(o.scale);
+                    t.scale = t.scale.mul_elem(Vec2::new(o.scale.x, o.scale.y));
                 }
                 let w = match parent.and_then(|p| self.world2d.get(p)) {
                     Some(pw) => compose2d(pw, &t),
@@ -850,10 +942,10 @@ impl World {
                 let mut t = *local;
                 if let Some(o) = offsets {
                     t.position = t.position + o.position;
-                    if o.yaw != 0.0 {
-                        t.rotation = (t.rotation * Quat::from_yaw(o.yaw)).normalize();
+                    if o.turn != Vec3::ZERO {
+                        t.rotation = (t.rotation * Quat::from_turn(o.turn)).normalize();
                     }
-                    t.scale = t.scale.scale(o.scale);
+                    t.scale = t.scale.mul_elem(o.scale);
                 }
                 let w = match parent.and_then(|p| self.world3d.get(p)) {
                     Some(pw) => compose3d(pw, &t),

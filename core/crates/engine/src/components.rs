@@ -10,7 +10,7 @@
 //! - A child's world transform is its parent's world transform applied to its
 //!   local transform. Colliders are axis-aligned and ignore rotation and scale.
 
-use crate::math::{Quat, Vec2, Vec3};
+use crate::math::{self, Quat, Vec2, Vec3};
 use alloc::rc::Rc;
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -281,6 +281,15 @@ pub struct CharacterController3D {
     pub yaw: f32,
 }
 
+/// A joint of a character. Bones are entities, so everything under a bone
+/// turns with it: the next bones and the meshes that hang from it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Bone {
+    /// Where the bone ends, seen from its joint. Tools draw it; the engine
+    /// does not need it.
+    pub tip: Vec3,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AnimProperty {
     PositionX,
@@ -288,14 +297,35 @@ pub enum AnimProperty {
     PositionZ,
     /// 2D rotation in radians.
     Rotation,
+    /// 3D rotation about +x in radians.
+    RotationX,
     /// 3D rotation about +y in radians.
     Yaw,
+    /// 3D rotation about +z in radians.
+    RotationZ,
     /// Uniform scale factor.
     Scale,
+    ScaleX,
+    ScaleY,
+    ScaleZ,
+}
+
+/// What a clip does between two keys.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Between {
+    /// A straight line from key to key.
+    Linear,
+    /// A curve without corners that never goes beyond its keys.
+    Smooth,
+    /// Every key holds until the next one.
+    Step,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct AnimTrack {
+    /// Whom it moves: 0 is the entity with the player, and `n` the one that
+    /// is called like entry `n - 1` of [`AnimationPlayer::targets`].
+    pub slot: usize,
     pub property: AnimProperty,
     /// (time in seconds, value), sorted by time.
     pub keys: Vec<(f32, f32)>,
@@ -310,18 +340,21 @@ pub struct AnimClip {
     pub looping: bool,
     /// The clip that starts when this one has played once.
     pub next: Option<String>,
+    pub between: Between,
     pub tracks: Vec<AnimTrack>,
     /// Authored animation events: (time in seconds, name), sorted by time
     /// (ties keep file order).
     pub events: Vec<(f32, Marker)>,
 }
 
-/// Keyframe animation of the entity's own transform. Track values are offsets
-/// added to the authored position and rotation, and factors for scale, so
-/// animation never drifts the authored transform.
+/// Keyframe animation of the entity's own transform and of those below it.
+/// Track values are offsets added to the authored position and rotation, and
+/// factors for scale, so animation never drifts the authored transform.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AnimationPlayer {
     pub clips: Vec<AnimClip>,
+    /// The names of the entities below this one that its clips move, sorted.
+    pub targets: Vec<String>,
     pub clip: usize,
     pub playing: bool,
     pub time: f32,
@@ -329,15 +362,49 @@ pub struct AnimationPlayer {
     /// The clip (re)started and has not been stepped yet: events at its
     /// start time fire in its first step.
     pub fresh: bool,
+    /// How fast time goes in the clips: 1 is as they were made.
+    pub speed: f32,
+    /// Seconds in which the pose of one clip turns into that of the next.
+    pub blend: f32,
+    /// What is left of them, and the pose that is being left.
+    pub blend_left: f32,
+    pub from: Vec<AnimOffsets>,
+    /// The pose of the last sample, one entry for each slot. Not part of the
+    /// state: it follows from the rest.
+    pub pose: Vec<AnimOffsets>,
 }
 
 impl AnimationPlayer {
+    /// A player that starts with clip `clip`. `targets` are the names that
+    /// the tracks of the clips use, sorted.
+    pub fn new(clips: Vec<AnimClip>, targets: Vec<String>, clip: usize) -> AnimationPlayer {
+        AnimationPlayer {
+            clips,
+            targets,
+            clip,
+            playing: true,
+            time: 0.0,
+            finished: false,
+            fresh: true,
+            speed: 1.0,
+            blend: 0.0,
+            blend_left: 0.0,
+            from: Vec::new(),
+            pose: Vec::new(),
+        }
+    }
+
     pub fn find(&self, name: &str) -> Option<usize> {
         self.clips.iter().position(|c| c.name == name)
     }
 
-    /// Starts clip `index` from its beginning.
+    /// Starts clip `index` from its beginning. A player that blends goes over
+    /// to it from the pose it has now.
     pub(crate) fn start(&mut self, index: usize) {
+        if self.blend > 0.0 && !self.pose.is_empty() {
+            self.from.clone_from(&self.pose);
+            self.blend_left = self.blend;
+        }
         self.clip = index;
         self.time = 0.0;
         self.finished = false;
@@ -351,9 +418,12 @@ impl AnimationPlayer {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AnimOffsets {
     pub position: Vec3,
+    /// 2D rotation.
     pub rotation: f32,
-    pub yaw: f32,
-    pub scale: f32,
+    /// 3D rotation about x, y and z: a thing is rolled about its z first,
+    /// then pitched about its x, then turned about its y.
+    pub turn: Vec3,
+    pub scale: Vec3,
 }
 
 impl Default for AnimOffsets {
@@ -361,8 +431,30 @@ impl Default for AnimOffsets {
         AnimOffsets {
             position: Vec3::ZERO,
             rotation: 0.0,
-            yaw: 0.0,
-            scale: 1.0,
+            turn: Vec3::ZERO,
+            scale: Vec3::ONE,
+        }
+    }
+}
+
+impl AnimOffsets {
+    /// Both at once: what several clips do to the same entity adds up.
+    pub(crate) fn with(&self, o: &AnimOffsets) -> AnimOffsets {
+        AnimOffsets {
+            position: self.position + o.position,
+            rotation: self.rotation + o.rotation,
+            turn: self.turn + o.turn,
+            scale: self.scale.mul_elem(o.scale),
+        }
+    }
+
+    /// A pose between this one (`k` = 0) and another (`k` = 1).
+    pub(crate) fn towards(&self, o: &AnimOffsets, k: f32) -> AnimOffsets {
+        AnimOffsets {
+            position: self.position.lerp(o.position, k),
+            rotation: math::lerp(self.rotation, o.rotation, k),
+            turn: self.turn.lerp(o.turn, k),
+            scale: self.scale.lerp(o.scale, k),
         }
     }
 }

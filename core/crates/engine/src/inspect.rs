@@ -42,7 +42,7 @@ const BUDGET: usize = 48 * 1024;
 
 /// The components that can be filtered and selected, in output order. A bit of
 /// a `fields` mask is the index in this list.
-const COMPONENTS: [&str; 18] = [
+const COMPONENTS: [&str; 19] = [
     "Transform2D",
     "Transform3D",
     "SpriteRenderer",
@@ -61,6 +61,7 @@ const COMPONENTS: [&str; 18] = [
     "Parallax2D",
     "Text2D",
     "DialoguePlayer",
+    "Bone",
 ];
 const ALL: u32 = (1 << COMPONENTS.len()) - 1;
 
@@ -183,6 +184,7 @@ fn present(w: &World, e: Entity, index: usize) -> bool {
         15 => w.parallax.contains(e),
         16 => w.text.contains(e),
         17 => w.dialogue.contains(e),
+        18 => w.bone.contains(e),
         _ => false,
     }
 }
@@ -488,6 +490,10 @@ fn write_component(out: &mut String, project: &Project, w: &World, e: Entity, in
             flag(out, a.finished);
             field(out, "time");
             num(out, a.time);
+            field(out, "speed");
+            num(out, a.speed);
+            field(out, "blend");
+            num(out, a.blend);
             out.push('}');
         }
         13 => {
@@ -565,6 +571,12 @@ fn write_component(out: &mut String, project: &Project, w: &World, e: Entity, in
             w.write_dialogue(project, p, out);
             field(out, "freeze");
             flag(out, p.freeze);
+            out.push('}');
+        }
+        18 => {
+            let Some(b) = w.bone.get(e) else { return };
+            out.push_str("{\"tip\":");
+            vec(out, [b.tip.x, b.tip.y, b.tip.z]);
             out.push('}');
         }
         _ => {}

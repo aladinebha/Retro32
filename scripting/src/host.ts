@@ -127,6 +127,7 @@ const ACCESSORS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     width: 'text2d.width',
   },
   dialogue: { playing: 'dialogue.playing', freeze: 'dialogue.freeze' },
+  animation: { playing: 'animation.playing', time: 'animation.time', speed: 'animation.speed', blend: 'animation.blend' },
   mesh: { tint: 'mesh.tint', visible: 'mesh.visible' },
   controller2D: {
     enabled: 'controller2d.enabled',
@@ -433,6 +434,7 @@ export class ScriptHost {
       if (component === 'tilemap2D') Object.assign(Access.prototype, this.tileMethods());
       if (component === 'text2D') Object.defineProperties(Access.prototype, Object.getOwnPropertyDescriptors(this.textMembers()));
       if (component === 'dialogue') Object.defineProperties(Access.prototype, Object.getOwnPropertyDescriptors(this.dialogueMembers()));
+      if (component === 'animation') Object.defineProperties(Access.prototype, Object.getOwnPropertyDescriptors(this.animationMembers()));
       Object.freeze(Access.prototype);
       accessorClasses.set(component, Access);
     }
@@ -500,6 +502,9 @@ export class ScriptHost {
       get dialogue() {
         return this.#component('dialogue');
       }
+      get animation() {
+        return this.#component('animation');
+      }
       get mesh() {
         return this.#component('mesh');
       }
@@ -514,6 +519,10 @@ export class ScriptHost {
       }
       get camera3D() {
         return this.#component('camera3D');
+      }
+      find(name: string): R32.Entity | undefined {
+        if (typeof name !== 'string') throw new ScriptApiError('find needs a name');
+        return host.maybeEntity((host.call({ op: 'find', name, under: this.id }) as { id: number }).id);
       }
       playSprite(clip: string): boolean {
         if (typeof clip !== 'string') throw new ScriptApiError('playSprite needs a clip name');
@@ -663,6 +672,25 @@ export class ScriptHost {
       choose(index) {
         if (!Number.isInteger(index) || index < 0) throw new ScriptApiError('choose needs the number of a choice, from 0');
         ask(this, { do: 'choose', choice: index });
+      },
+    };
+  }
+
+  /** What the player of keyframe clips has besides its fields. */
+  private animationMembers(): Pick<R32.AnimationAccess, 'clip' | 'play'> {
+    const ask = (self: unknown, op: string, more: Record<string, unknown> = {}): unknown => {
+      const { id } = self as { readonly id: number };
+      this.count();
+      if (!this.core.scriptAlive(id)) throw new ScriptApiError(`entity ${id} is no longer alive`);
+      return this.rawCall({ op, id, ...more }).v;
+    };
+    return {
+      get clip() {
+        return ask(this, 'clip') as string;
+      },
+      play(clip) {
+        if (typeof clip !== 'string') throw new ScriptApiError('play needs a clip name');
+        return ask(this, 'playAnimation', { clip, keep: true }) as boolean;
       },
     };
   }

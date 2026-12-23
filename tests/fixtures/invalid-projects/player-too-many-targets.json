@@ -1,0 +1,378 @@
+{
+  "schemaVersion": 1,
+  "engineVersion": "0.1.0",
+  "id": "player-too-many-targets",
+  "name": "Bad character",
+  "kind": "3d",
+  "settings": {
+    "simulation": {
+      "fixedStepHz": 60,
+      "seed": 1
+    },
+    "render3d": "authentic-3d-retro"
+  },
+  "scenes": [
+    {
+      "id": "main",
+      "name": "Main",
+      "entities": [
+        {
+          "id": 1,
+          "name": "Hero",
+          "components": {
+            "Transform3D": {},
+            "AnimationPlayer": {
+              "clip": "wave",
+              "clips": {
+                "wave": {
+                  "duration": 1,
+                  "tracks": [
+                    {
+                      "target": "Bone 0",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 1",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 2",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 3",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 4",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 5",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 6",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 7",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 8",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 9",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 10",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 11",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 12",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 13",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 14",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 15",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 16",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 17",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 18",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 19",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 20",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 21",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 22",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 23",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 24",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 25",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 26",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 27",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 28",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 29",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 30",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 31",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 32",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 33",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 34",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 35",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 36",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 37",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 38",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 39",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 40",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 41",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 42",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 43",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 44",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 45",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 46",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 47",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 48",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 49",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 50",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 51",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 52",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 53",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 54",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 55",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 56",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 57",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 58",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 59",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 60",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 61",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 62",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 63",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 64",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": 2,
+          "parent": 1,
+          "name": "Arm",
+          "components": {
+            "Transform3D": {
+              "position": [0.2, 1, 0]
+            },
+            "Bone": {
+              "tip": [0, -0.5, 0]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "entryScene": "main"
+}

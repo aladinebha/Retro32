@@ -425,6 +425,103 @@ const map = (id: number, name: string, at: [number, number], tilemap: Record<str
   components: { Transform2D: { position: at }, Tilemap2D: { atlas: 'tiles', chunks: [{ at: [0, 0], tiles: floor(10) }], ...tilemap } },
 });
 
+/** A puppet with one arm, whose clips move the arm; there are two of them, so there are two arms with the same name. */
+const puppet = (id: number, name: string, at: [number, number, number], script?: { script: string }): MiniEntity[] => [
+  {
+    id,
+    name,
+    components: {
+      Transform3D: { position: at },
+      AnimationPlayer: {
+        clip: 'rest',
+        clips: {
+          rest: { duration: 1, tracks: [{ target: 'Arm', property: 'rotation.x', keys: [[0, 0]] }] },
+          wave: {
+            duration: 2,
+            tracks: [
+              {
+                target: 'Arm',
+                property: 'rotation.x',
+                keys: [
+                  [0, 0],
+                  [1, 1],
+                  [2, 0],
+                ],
+              },
+            ],
+          },
+          bow: { duration: 0.5, loop: false, tracks: [{ property: 'rotation.x', keys: [[0, -0.5]] }] },
+        },
+      },
+      ...(script ? { Script: script } : {}),
+    },
+  },
+  { id: id + 1, name: 'Arm', parent: id, components: { Transform3D: { position: [0.5, 1, 0] }, Bone: { tip: [0, -0.5, 0] } } },
+];
+
+test('a script plays the movements of a character: one that is on goes on, they flow into each other, and it finds the bones below', async () => {
+  const p = `import { Behavior, log, time, world } from 'retro32';
+    export default class T extends Behavior {
+      onUpdate() {
+        const body = this.entity.animation!;
+        const say = () => log.info([time.tick, body.clip, body.playing, body.time.toFixed(3)].join(' '));
+        if (time.tick === 0) {
+          log.info([this.entity.find('Arm')!.id, world.find('Other')!.find('Arm')!.id, this.entity.find('Leg') === undefined, this.entity.find('Arm')!.find('Arm') === undefined].join(' '));
+          log.info([this.entity.find('Arm')!.animation === undefined, body.speed, body.blend, body.play('dance')].join(' '));
+          say();
+        }
+        if (time.tick >= 1 && time.tick <= 31) body.play('wave');
+        if (time.tick === 31) { say(); body.speed = 2; }
+        if (time.tick === 61) { say(); body.speed = 0; }
+        if (time.tick === 71) { say(); body.speed = 1; body.time = 0.25; say(); body.blend = 0.5; body.play('bow'); }
+        if (time.tick === 72 || time.tick === 102) say();
+      }
+    }`;
+  const game = await start({ p }, { entities: [...puppet(1, 'Puppet', [0, 0, 0], { script: 'p' }), ...puppet(3, 'Other', [2, 0, 0])] });
+  assert.deepEqual(runLogs(game, 103), [
+    '2 4 true true',
+    'true 1 0 false',
+    '0 rest true 0.017',
+    // Thirty steps after it began, and not sent back to its start by being asked for again.
+    '31 wave true 0.500',
+    // Thirty more at twice the speed.
+    '61 wave true 1.500',
+    '71 wave true 1.500',
+    '71 wave true 0.250',
+    '72 bow true 0.017',
+    '102 bow false 0.500',
+  ]);
+  // The bow has flowed in over half a second: the body leans forward by half a radian, and the arm, back at rest, went along with its shoulder.
+  const { entities } = JSON.parse(game.sim.inspect({ ids: [2] })) as {
+    entities: { components: { Transform3D: { world: { position: number[]; rotation: number[] } } } }[];
+  };
+  const at = entities[0]?.components.Transform3D.world;
+  const close = (got: number[] | undefined, want: number[]) => {
+    for (const [k, w] of want.entries()) assert.ok(Math.abs((got?.[k] ?? 99) - w) < 1e-4, `${got} is not ${want}`);
+  };
+  close(at?.position, [0.5, Math.cos(0.5), -Math.sin(0.5)]);
+  close(at?.rotation, [Math.sin(-0.25), 0, 0, Math.cos(0.25)]);
+});
+
+test('mistakes with the movements of a character are reported with a message that says what to do', async () => {
+  const cases: [string, RegExp][] = [
+    [`body.speed = 17`, /animation\.speed/],
+    [`body.speed = -1`, /animation\.speed/],
+    [`body.blend = Number.NaN`, /animation\.blend/],
+    [`body.time = -1`, /animation\.time/],
+    [`body.play(3 as unknown as string)`, /play needs a clip name/],
+    [`this.entity.find(3 as unknown as string)`, /find needs a name/],
+    [`(body as { playing: boolean }).playing = false`, /Cannot set property playing/],
+  ];
+  for (const [code, message] of cases) {
+    const p = `import { Behavior } from 'retro32';
+      export default class T extends Behavior { onUpdate() { const body = this.entity.animation!; ${code}; void body; } }`;
+    const f = failureOf(await start({ p }, { entities: puppet(1, 'Puppet', [0, 0, 0], { script: 'p' }) }));
+    assert.ok(f, `expected a failure for: ${code}`);
+    assert.match(f.message, message, code);
+  }
+});
+
 test('a script reads and changes the tiles of a map, and finds the cell at a point', async () => {
   const board = `
     import { Behavior, log, world } from 'retro32';

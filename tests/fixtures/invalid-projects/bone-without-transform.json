@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "engineVersion": "0.1.0",
+  "id": "bone-without-transform",
+  "name": "Bad character",
+  "kind": "3d",
+  "settings": {
+    "simulation": {
+      "fixedStepHz": 60,
+      "seed": 1
+    },
+    "render3d": "authentic-3d-retro"
+  },
+  "scenes": [
+    {
+      "id": "main",
+      "name": "Main",
+      "entities": [
+        {
+          "id": 1,
+          "name": "Arm",
+          "components": {
+            "Transform2D": {},
+            "Bone": {}
+          }
+        }
+      ]
+    }
+  ],
+  "entryScene": "main"
+}

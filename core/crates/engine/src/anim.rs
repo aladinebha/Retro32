@@ -1,10 +1,20 @@
 //! Animation clock: sprite frame animation and keyframe animation of
 //! transforms, advanced once per fixed step.
 //!
-//! Keyframe tracks are sampled with linear interpolation; before the first key
-//! a track holds the first value and after the last key the last value (loops
-//! are seamless when the first and last keys match). Track values are offsets
-//! from the authored transform (`AnimOffsets`), so animation never drifts it.
+//! Between two keys a track goes in a straight line, along a curve without
+//! corners, or not at all until the next key: the clip says which. Before the
+//! first key it holds the first value and after the last key the last value
+//! (loops are seamless when the first and last keys match). Track values are
+//! offsets from the authored transform (`AnimOffsets`), so animation never
+//! drifts it.
+//!
+//! Characters. A track may name an entity below the one with the player: a
+//! bone, for example. It is the nearest one of that name (then the one with
+//! the lowest ID), and never one that belongs to another player with names
+//! of its own, so a rider keeps their arms to themselves when the horse walks.
+//! A name that nobody has moves nothing. What several clips do to one entity
+//! adds up. A player with a `blend` time goes over from the pose it has to
+//! the first one of a clip that starts.
 //!
 //! Events. A clip's authored events fire in the step in which the clip
 //! reaches them: a sprite event when the clip enters its frame, a keyframe
@@ -22,7 +32,7 @@
 //! before keyframe-clip events, each in playhead order.
 
 use crate::components::*;
-use crate::math::{self, Vec3};
+use crate::math;
 use crate::world::{Event, World};
 use alloc::vec::Vec;
 
@@ -42,6 +52,73 @@ pub fn sample(keys: &[(f32, f32)], t: f32) -> f32 {
     let (t0, v0) = keys[i - 1];
     let (t1, v1) = keys[i];
     math::lerp(v0, v1, (t - t0) / (t1 - t0))
+}
+
+/// The same along a curve that has no corners at the keys and never goes
+/// beyond the two keys that it is between (a monotone cubic after Fritsch and
+/// Carlson). Where the movement turns back it comes to rest for a moment, and
+/// so it does at the ends, unless the track is a loop of `round` seconds whose
+/// last key is its first one again: then it goes on across the seam.
+pub fn sample_smooth(keys: &[(f32, f32)], t: f32, round: Option<f32>) -> f32 {
+    let (Some(&first), Some(&last)) = (keys.first(), keys.last()) else {
+        return 0.0;
+    };
+    if t <= first.0 {
+        return first.1;
+    }
+    if t >= last.0 {
+        return last.1;
+    }
+    let n = keys.len();
+    let i = keys.partition_point(|k| k.0 <= t);
+    let ((t0, v0), (t1, v1)) = (keys[i - 1], keys[i]);
+    let seam = round.filter(|&d| n > 2 && first.0 == 0.0 && last.0 == d && first.1 == last.1);
+    let before = if i > 1 {
+        Some(keys[i - 2])
+    } else {
+        seam.map(|d| (keys[n - 2].0 - d, keys[n - 2].1))
+    };
+    let after = if i + 1 < n {
+        Some(keys[i + 1])
+    } else {
+        seam.map(|d| (keys[1].0 + d, keys[1].1))
+    };
+    let span = t1 - t0;
+    let slope = (v1 - v0) / span;
+    let enter = before.map_or(0.0, |(t, v)| {
+        tangent(t0 - t, (v0 - v) / (t0 - t), span, slope)
+    });
+    let leave = after.map_or(0.0, |(t, v)| {
+        tangent(span, slope, t - t1, (v - v1) / (t - t1))
+    });
+    let s = (t - t0) / span;
+    let (s2, s3) = (s * s, s * s * s);
+    let v = v0 * (2.0 * s3 - 3.0 * s2 + 1.0)
+        + enter * span * (s3 - 2.0 * s2 + s)
+        + v1 * (3.0 * s2 - 2.0 * s3)
+        + leave * span * (s3 - s2);
+    if v.is_finite() {
+        math::clamp(v, math::min(v0, v1), math::max(v0, v1))
+    } else {
+        // Keys that are almost at the same time, or values beyond all reason.
+        math::lerp(v0, v1, s)
+    }
+}
+
+/// The slope at a key between two spans of `h0` and `h1` seconds that rise by
+/// `d0` and `d1` a second: none where the movement turns back.
+fn tangent(h0: f32, d0: f32, h1: f32, d1: f32) -> f32 {
+    if d0 * d1 <= 0.0 {
+        return 0.0;
+    }
+    let (w0, w1) = (2.0 * h1 + h0, h1 + 2.0 * h0);
+    (w0 + w1) / (w0 / d0 + w1 / d1)
+}
+
+/// The value of the last key that has been reached.
+pub fn sample_step(keys: &[(f32, f32)], t: f32) -> f32 {
+    let i = keys.partition_point(|k| k.0 <= t);
+    keys.get(i.max(1) - 1).map_or(0.0, |k| k.1)
 }
 
 /// How a step moved a clip's playhead.
@@ -192,6 +269,8 @@ impl World {
         }
         let mid = events.len();
         for (e, p) in self.animation.iter_mut() {
+            // A clip that stands still is still gone over to.
+            p.blend_left = math::max(p.blend_left - dt, 0.0);
             let Some(clip) = p.clips.get(p.clip) else {
                 continue;
             };
@@ -199,7 +278,7 @@ impl World {
                 continue;
             }
             let t0 = p.time;
-            let (t, pass) = advance(t0, dt, clip.duration, clip.looping);
+            let (t, pass) = advance(t0, dt * p.speed, clip.duration, clip.looping);
             p.time = t;
             keyframe_events(&clip.events, t0, t, clip.duration, p.fresh, pass, |m| {
                 events.push(Event::Marker(e, m));
@@ -219,24 +298,72 @@ impl World {
         self.sample_animations();
     }
 
-    /// Writes every keyframe player's current pose into its `AnimOffsets`.
+    /// Writes the current pose of every keyframe player into the
+    /// `AnimOffsets` of the entities that it moves.
     pub fn sample_animations(&mut self) {
-        for (e, p) in self.animation.iter() {
-            let mut o = AnimOffsets::default();
-            if let Some(clip) = p.clips.get(p.clip) {
-                for track in &clip.tracks {
-                    let v = sample(&track.keys, p.time);
-                    match track.property {
-                        AnimProperty::PositionX => o.position = o.position + Vec3::new(v, 0.0, 0.0),
-                        AnimProperty::PositionY => o.position = o.position + Vec3::new(0.0, v, 0.0),
-                        AnimProperty::PositionZ => o.position = o.position + Vec3::new(0.0, 0.0, v),
-                        AnimProperty::Rotation => o.rotation += v,
-                        AnimProperty::Yaw => o.yaw += v,
-                        AnimProperty::Scale => o.scale *= v,
-                    }
-                }
+        self.keep_order();
+        self.anim_offsets.clear();
+        for (e, p) in self.animation.iter_mut() {
+            p.sample();
+            let below = self.moved.get(e);
+            for (slot, o) in p.pose.iter().enumerate() {
+                let whom = match slot.checked_sub(1) {
+                    None => Some(e),
+                    Some(i) => below.and_then(|names| names.get(i).copied().flatten()),
+                };
+                let Some(whom) = whom else { continue };
+                let sum = self.anim_offsets.get(whom).map_or(*o, |had| had.with(o));
+                self.anim_offsets.insert(whom, sum);
             }
-            self.anim_offsets.insert(e, o);
+        }
+    }
+}
+
+impl AnimationPlayer {
+    /// Works out `pose` for the current clip and time.
+    fn sample(&mut self) {
+        self.pose.clear();
+        self.pose
+            .resize(1 + self.targets.len(), AnimOffsets::default());
+        if let Some(clip) = self.clips.get(self.clip) {
+            let round = clip.looping.then_some(clip.duration);
+            for track in &clip.tracks {
+                let Some(o) = self.pose.get_mut(track.slot) else {
+                    continue;
+                };
+                let v = match clip.between {
+                    Between::Linear => sample(&track.keys, self.time),
+                    Between::Smooth => sample_smooth(&track.keys, self.time, round),
+                    Between::Step => sample_step(&track.keys, self.time),
+                };
+                o.add(track.property, v);
+            }
+        }
+        if self.blend_left > 0.0 {
+            // Slowly away from the old pose, and slowly into the new one.
+            let k = math::clamp(1.0 - self.blend_left / self.blend, 0.0, 1.0);
+            let k = k * k * (3.0 - 2.0 * k);
+            for (o, from) in self.pose.iter_mut().zip(&self.from) {
+                *o = from.towards(o, k);
+            }
+        }
+    }
+}
+
+impl AnimOffsets {
+    fn add(&mut self, property: AnimProperty, v: f32) {
+        match property {
+            AnimProperty::PositionX => self.position.x += v,
+            AnimProperty::PositionY => self.position.y += v,
+            AnimProperty::PositionZ => self.position.z += v,
+            AnimProperty::Rotation => self.rotation += v,
+            AnimProperty::RotationX => self.turn.x += v,
+            AnimProperty::Yaw => self.turn.y += v,
+            AnimProperty::RotationZ => self.turn.z += v,
+            AnimProperty::Scale => self.scale = self.scale.scale(v),
+            AnimProperty::ScaleX => self.scale.x *= v,
+            AnimProperty::ScaleY => self.scale.y *= v,
+            AnimProperty::ScaleZ => self.scale.z *= v,
         }
     }
 }

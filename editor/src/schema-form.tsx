@@ -154,6 +154,9 @@ const DEFAULTS: Record<string, unknown> = {
   'CharacterController3D.coyoteTime': 0.1,
   'SpriteAnimator.playing': true,
   'AnimationPlayer.playing': true,
+  'AnimationPlayer.speed': 1,
+  'AnimationPlayer.blend': 0,
+  'Bone.tip': [0, 0, 0],
 };
 
 /** Fields that are called something else than in the project file. */

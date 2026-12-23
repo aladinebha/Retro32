@@ -330,6 +330,16 @@ impl Quat {
         let (s, c) = sin_cos(angle * 0.5);
         Quat::new(0.0, s, 0.0, c)
     }
+    /// Rolls about z, then pitches about x, then turns about y, by the angles
+    /// (in radians) of `turn`.
+    pub fn from_turn(turn: Vec3) -> Quat {
+        let yaw = Quat::from_yaw(turn.y);
+        if turn.x == 0.0 && turn.z == 0.0 {
+            return yaw;
+        }
+        let ((sx, cx), (sz, cz)) = (sin_cos(turn.x * 0.5), sin_cos(turn.z * 0.5));
+        yaw * Quat::new(sx, 0.0, 0.0, cx) * Quat::new(0.0, 0.0, sz, cz)
+    }
     pub fn from_axis_angle(axis: Vec3, angle: f32) -> Quat {
         let a = axis.normalize();
         let (s, c) = sin_cos(angle * 0.5);

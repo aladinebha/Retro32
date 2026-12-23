@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "engineVersion": "0.1.0",
+  "id": "shape-on-texture",
+  "name": "Bad character",
+  "kind": "3d",
+  "settings": {
+    "simulation": {
+      "fixedStepHz": 60,
+      "seed": 1
+    },
+    "render3d": "authentic-3d-retro"
+  },
+  "assets": [
+    {
+      "id": "wall",
+      "kind": "texture",
+      "source": "builtin:crate",
+      "shape": {}
+    }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "name": "Main",
+      "entities": []
+    }
+  ],
+  "entryScene": "main"
+}

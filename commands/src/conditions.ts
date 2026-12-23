@@ -70,6 +70,7 @@ const COMPONENTS = [
   'Collider3D',
   'CharacterController3D',
   'AnimationPlayer',
+  'Bone',
   'Script',
 ];
 

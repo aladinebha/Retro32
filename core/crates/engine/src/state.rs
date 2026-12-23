@@ -255,6 +255,22 @@ impl World {
             h.f32(p.time);
             h.bool(p.finished);
             h.bool(p.fresh);
+            // Games from before movements were blended keep their hashes.
+            if p.speed != 1.0 || p.blend > 0.0 {
+                h.u8(b'B');
+                h.f32(p.speed);
+                h.f32(p.blend);
+                h.f32(p.blend_left);
+                if p.blend_left > 0.0 {
+                    h.usize(p.from.len());
+                    for o in &p.from {
+                        h.vec3(o.position);
+                        h.f32(o.rotation);
+                        h.vec3(o.turn);
+                        h.vec3(o.scale);
+                    }
+                }
+            }
         }
         h.usize(self.world2d.len());
         for (e, t) in self.world2d.iter() {
@@ -332,6 +348,14 @@ impl World {
             h.u8(b'I');
             h.u32(self.input.taken);
             h.bool(p.taken);
+        }
+        if !self.bone.is_empty() {
+            h.u8(b'J');
+            h.usize(self.bone.len());
+            for (e, b) in self.bone.iter() {
+                h.u32(e.0);
+                h.vec3(b.tip);
+            }
         }
         if !self.dialogue.is_empty() {
             h.u8(b'D');

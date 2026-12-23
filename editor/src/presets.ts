@@ -188,6 +188,7 @@ export const COMPONENT_GROUP: Readonly<Record<string, Group>> = {
   Light: '3d',
   Collider3D: '3d',
   CharacterController3D: '3d',
+  Bone: '3d',
   AnimationPlayer: 'any',
   Tags: 'any',
   Script: 'any',
@@ -210,7 +211,8 @@ export const COMPONENT_BLURB: Readonly<Record<string, string>> = {
   Light: 'The scene light.',
   Collider3D: 'A box or sphere for collisions and triggers.',
   CharacterController3D: 'Walking and jumping on the ground plane.',
-  AnimationPlayer: 'Keyframe animation of the position, rotation or scale.',
+  Bone: 'A joint of a character: what hangs from it turns with it.',
+  AnimationPlayer: 'Keyframe animation of the position, rotation or scale, also of the bones and other things below it.',
   Tags: 'Labels that scripts and tests use to find it.',
   Script: 'Gameplay code attached to it.',
 };
@@ -385,6 +387,10 @@ export function planAddComponent(project: RObject, scene: string, entity: Entity
       needTransform3D();
       if (!has('Collider3D')) steps.push(set('Collider3D', { shape: 'box', size: [0.8, 1.6, 0.8] }));
       steps.push(set('CharacterController3D', {}));
+      break;
+    case 'Bone':
+      needTransform3D();
+      steps.push(set('Bone', { tip: [0, -0.3, 0] }));
       break;
     case 'AnimationPlayer':
       if (!has('Transform2D') && !has('Transform3D')) return { problem: 'An animation moves a transform. Add a Transform2D or Transform3D first.' };

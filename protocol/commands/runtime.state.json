@@ -54,6 +54,7 @@
           "Collider3D",
           "CharacterController3D",
           "AnimationPlayer",
+          "Bone",
           "Script"
         ],
         "description": "A component name."
@@ -81,6 +82,7 @@
             "Collider3D",
             "CharacterController3D",
             "AnimationPlayer",
+            "Bone",
             "Script"
           ],
           "description": "A component name."

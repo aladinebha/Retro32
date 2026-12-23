@@ -156,6 +156,22 @@ declare module 'retro32' {
     coyoteTime: number;
   }
 
+  /** The movements of an entity with an `AnimationPlayer`: of itself, and of the bones and parts below it that its clips name. */
+  export interface AnimationAccess {
+    /** The clip that is playing, or that was played last. */
+    readonly clip: string;
+    /** False when a clip that plays once is over. */
+    readonly playing: boolean;
+    /** Seconds into the clip. Setting it jumps there; the events in between are not sent. */
+    time: number;
+    /** How fast it moves, 0 to 16: 1 is as the clip was made, 2 twice as fast, and 0 stands still. */
+    speed: number;
+    /** Seconds in which one movement turns into the next one, 0 to 10. */
+    blend: number;
+    /** Goes over to a clip. One that is playing already goes on, so this may be called in every step. Returns false if the entity has no such clip. */
+    play(clip: string): boolean;
+  }
+
   export interface Controller3DAccess {
     enabled: boolean;
     velocityX: number;
@@ -244,14 +260,17 @@ declare module 'retro32' {
     readonly parallax2D: Parallax2DAccess | undefined;
     readonly text2D: Text2DAccess | undefined;
     readonly dialogue: DialogueAccess | undefined;
+    readonly animation: AnimationAccess | undefined;
     readonly mesh: MeshAccess | undefined;
     readonly controller2D: Controller2DAccess | undefined;
     readonly controller3D: Controller3DAccess | undefined;
     readonly camera2D: Camera2DAccess | undefined;
     readonly camera3D: Camera3DAccess | undefined;
+    /** The nearest entity below this one with the name: `hero.find('Hand right')` is the hand of this hero and not of another one. */
+    find(name: string): Entity | undefined;
     /** Switches the sprite animation to the clip, restarting it only if it is a different clip. Returns false if the entity has no such clip. */
     playSprite(clip: string): boolean;
-    /** Starts a keyframe clip from its beginning. Returns false if the entity has no such clip. */
+    /** Starts a keyframe clip from its beginning. Returns false if the entity has no such clip. For a character that walks and stands, see `animation.play`. */
     playAnimation(clip: string): boolean;
     /** Moves the entity (and its children) without smoothing the jump on screen. Pass `z` for 3D entities. */
     teleport(x: number, y: number, z?: number): void;

@@ -67,24 +67,23 @@ impl CoinRun {
         );
         world.animation.insert(
             e,
-            AnimationPlayer {
-                clips: vec![AnimClip {
+            AnimationPlayer::new(
+                vec![AnimClip {
                     name: String::from("pop"),
                     duration: 0.3,
                     looping: false,
                     next: None,
+                    between: Between::Linear,
                     tracks: vec![AnimTrack {
+                        slot: 0,
                         property: AnimProperty::Scale,
                         keys: vec![(0.0, 0.5), (0.15, 1.5), (0.3, 0.0)],
                     }],
                     events: Vec::new(),
                 }],
-                clip: 0,
-                playing: true,
-                time: 0.0,
-                finished: false,
-                fresh: true,
-            },
+                Vec::new(),
+                0,
+            ),
         );
         self.sparkles.push(e);
     }

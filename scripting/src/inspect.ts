@@ -29,6 +29,7 @@ export const COMPONENT_NAMES = [
   'Parallax2D',
   'Text2D',
   'DialoguePlayer',
+  'Bone',
 ] as const;
 
 export type ComponentName = (typeof COMPONENT_NAMES)[number];

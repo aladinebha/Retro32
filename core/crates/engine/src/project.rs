@@ -32,6 +32,10 @@ pub const MAX_ASSETS: usize = 1024;
 pub const MAX_BUTTON_ACTIONS: usize = 32;
 pub const MAX_CLIP_EVENTS: usize = 64;
 pub const MAX_PREFABS: usize = 64;
+/// Tracks of one keyframe clip, and how many entities the clips of one player
+/// may move besides its own.
+pub const MAX_TRACKS: usize = 256;
+pub const MAX_TARGETS: usize = 64;
 /// Frames of one atlas.
 pub const MAX_SHEET_FRAMES: usize = 4096;
 /// Authored script properties: at most this many keys and bytes of canonical JSON.
@@ -301,6 +305,7 @@ pub struct ComponentDefs {
     pub collider3d: Option<Collider3D>,
     pub controller3d: Option<CharacterController3D>,
     pub animation: Option<(AnimationPlayer, StartTime)>,
+    pub bone: Option<Bone>,
     pub script: Option<ScriptRef>,
 }
 
@@ -1192,6 +1197,7 @@ fn load_assets(v: &Value, markers: &mut MarkerTable, pivot: PivotMode) -> R<Vec<
             "clips",
             "font",
             "repeat",
+            "shape",
         ])?;
         let id = name_id(o.req("id")?, &o.at("id"), b"_-")?.to_string();
         if out.iter().any(|x| x.id == id) {
@@ -1260,6 +1266,12 @@ fn load_assets(v: &Value, markers: &mut MarkerTable, pivot: PivotMode) -> R<Vec<
             }
             None => kind == AssetKind::Texture,
         };
+        if let Some(v) = o.get("shape") {
+            if kind != AssetKind::Mesh {
+                return fail(&o.at("shape"), "only meshes have a shape");
+            }
+            check_shape(v, &o.at("shape"))?;
+        }
         out.push(AssetDef {
             id,
             kind,
@@ -1269,6 +1281,36 @@ fn load_assets(v: &Value, markers: &mut MarkerTable, pivot: PivotMode) -> R<Vec<
         });
     }
     Ok(out)
+}
+
+/// Checks how a mesh is shaped. The core draws a mesh by its number and does
+/// not need to know what it looks like, so nothing of it is kept.
+fn check_shape(v: &Value, path: &str) -> R<()> {
+    let o = Obj::new(v, path)?;
+    o.allow(&["size", "segments", "taper", "smooth", "colors"])?;
+    if let Some(v) = o.get("size") {
+        floats::<3>(v, &o.at("size"), 0.01, 100.0)?;
+    }
+    if let Some(v) = o.get("segments") {
+        int(v, &o.at("segments"), 3, 32)?;
+    }
+    if let Some(v) = o.get("taper") {
+        floats::<2>(v, &o.at("taper"), 0.0, 4.0)?;
+    }
+    if let Some(v) = o.get("smooth") {
+        boolean(v, &o.at("smooth"))?;
+    }
+    if let Some(v) = o.get("colors") {
+        let path = o.at("colors");
+        let a = array(v, &path)?;
+        if a.is_empty() || a.len() > 2 {
+            return fail(&path, "must have 1 or 2 items");
+        }
+        for (i, c) in a.iter().enumerate() {
+            color(c, &format!("{path}/{i}"))?;
+        }
+    }
+    Ok(())
 }
 
 /// The frames of an atlas: cut by a grid or by hand, with pivots, bounds and
@@ -1720,6 +1762,11 @@ fn check_scene(label: &str, path: &str, ents: &[EntityDef]) -> R<()> {
             "AnimationPlayer",
             "a transform",
         )?;
+        needs(
+            c.bone.is_none() || c.transform3d.is_some(),
+            "Bone",
+            "Transform3D",
+        )?;
         if c.controller2d.is_some() {
             let solid_rect = matches!(
                 c.collider2d,
@@ -1871,6 +1918,7 @@ fn load_components(
         "Collider3D",
         "CharacterController3D",
         "AnimationPlayer",
+        "Bone",
         "Script",
     ])?;
     let mut c = ComponentDefs::default();
@@ -2221,6 +2269,16 @@ fn load_components(
     }
     if let Some(v) = o.get("AnimationPlayer") {
         c.animation = Some(load_animation_player(v, &o.at("AnimationPlayer"), markers)?);
+    }
+    if let Some(v) = o.get("Bone") {
+        let b = Obj::new(v, &o.at("Bone"))?;
+        b.allow(&["tip"])?;
+        c.bone = Some(Bone {
+            tip: match b.get("tip") {
+                Some(v) => vec3(v, &b.at("tip"))?,
+                None => Vec3::ZERO,
+            },
+        });
     }
     if let Some(v) = o.get("Script") {
         c.script = Some(load_script(p, v, &o.at("Script"))?);
@@ -2742,17 +2800,44 @@ fn keys_there_and_back(clip: &mut AnimClip) {
     clip.duration = 2.0 * end;
 }
 
+/// The names of the other entities that the tracks of a player's clips move,
+/// sorted, each once. What is wrong with a track is said when it is read.
+fn moved_names(clips: &Obj) -> R<Vec<String>> {
+    let mut names: Vec<String> = Vec::new();
+    for (_, clip) in clips.entries {
+        let Some(Value::Array(tracks)) = clip.get("tracks") else {
+            continue;
+        };
+        for track in tracks.iter().take(MAX_TRACKS) {
+            let Some(Value::String(name)) = track.get("target") else {
+                continue;
+            };
+            if let Err(i) = names.binary_search(name) {
+                names.insert(i, name.clone());
+            }
+            if names.len() > MAX_TARGETS {
+                return fail(
+                    &clips.path,
+                    format!("must move at most {MAX_TARGETS} other entities"),
+                );
+            }
+        }
+    }
+    Ok(names)
+}
+
 fn load_animation_player(
     v: &Value,
     path: &str,
     markers: &mut MarkerTable,
 ) -> R<(AnimationPlayer, StartTime)> {
     let o = Obj::new(v, path)?;
-    o.allow(&["clips", "clip", "playing", "startTime"])?;
+    o.allow(&["clips", "clip", "playing", "startTime", "speed", "blend"])?;
     let clips_o = Obj::new(o.req("clips")?, &o.at("clips"))?;
     if clips_o.entries.is_empty() || clips_o.entries.len() > 64 {
         return fail(&clips_o.path, "must have 1 to 64 clips");
     }
+    let targets = moved_names(&clips_o)?;
     let mut clips = Vec::new();
     for (name, def) in clips_o.entries {
         let cp = clips_o.at(name);
@@ -2760,28 +2845,66 @@ fn load_animation_player(
             return fail(&cp, "clip names must match \"^[a-z0-9][a-z0-9_-]{0,63}$\"");
         }
         let c = Obj::new(def, &cp)?;
-        c.allow(&["duration", "loop", "next", "tracks", "events"])?;
+        c.allow(&[
+            "duration",
+            "loop",
+            "next",
+            "interpolation",
+            "tracks",
+            "events",
+        ])?;
         let duration = float(c.req("duration")?, &c.at("duration"), 0.001, 3600.0)?;
+        let between = match c.get("interpolation") {
+            None => Between::Linear,
+            Some(v) => match string(v, &c.at("interpolation"), 16)? {
+                "linear" => Between::Linear,
+                "smooth" => Between::Smooth,
+                "step" => Between::Step,
+                _ => {
+                    return fail(
+                        &c.at("interpolation"),
+                        "must be one of \"linear\", \"smooth\", \"step\"",
+                    );
+                }
+            },
+        };
         let ta = array(c.req("tracks")?, &c.at("tracks"))?;
-        if ta.is_empty() || ta.len() > 16 {
-            return fail(&c.at("tracks"), "must have 1 to 16 tracks");
+        if ta.is_empty() || ta.len() > MAX_TRACKS {
+            return fail(
+                &c.at("tracks"),
+                format!("must have 1 to {MAX_TRACKS} tracks"),
+            );
         }
         let mut tracks = Vec::new();
         for (ti, t) in ta.iter().enumerate() {
             let tp = format!("{}/{ti}", c.at("tracks"));
             let to = Obj::new(t, &tp)?;
-            to.allow(&["property", "keys"])?;
+            to.allow(&["target", "property", "keys"])?;
+            let slot = match to.get("target") {
+                None => 0,
+                Some(v) => {
+                    let name = string(v, &to.at("target"), 128)?;
+                    1 + targets
+                        .binary_search_by(|t| t.as_str().cmp(name))
+                        .unwrap_or(targets.len())
+                }
+            };
             let property = match string(to.req("property")?, &to.at("property"), 16)? {
                 "position.x" => AnimProperty::PositionX,
                 "position.y" => AnimProperty::PositionY,
                 "position.z" => AnimProperty::PositionZ,
                 "rotation" => AnimProperty::Rotation,
-                "yaw" => AnimProperty::Yaw,
+                "rotation.x" => AnimProperty::RotationX,
+                "rotation.y" | "yaw" => AnimProperty::Yaw,
+                "rotation.z" => AnimProperty::RotationZ,
                 "scale" => AnimProperty::Scale,
+                "scale.x" => AnimProperty::ScaleX,
+                "scale.y" => AnimProperty::ScaleY,
+                "scale.z" => AnimProperty::ScaleZ,
                 _ => {
                     return fail(
                         &to.at("property"),
-                        "must be one of \"position.x\", \"position.y\", \"position.z\", \"rotation\", \"yaw\", \"scale\"",
+                        "must be one of \"position.x\", \"position.y\", \"position.z\", \"rotation\", \"rotation.x\", \"rotation.y\", \"rotation.z\", \"yaw\", \"scale\", \"scale.x\", \"scale.y\", \"scale.z\"",
                     );
                 }
             };
@@ -2801,7 +2924,11 @@ fn load_animation_player(
                 }
                 keys.push((t, val));
             }
-            tracks.push(AnimTrack { property, keys });
+            tracks.push(AnimTrack {
+                slot,
+                property,
+                keys,
+            });
         }
         let events = clip_events(&c, markers, "time", |v, p| {
             let t = float(v, p, 0.0, 3600.0)?;
@@ -2816,6 +2943,7 @@ fn load_animation_player(
             duration,
             looping: repeat != Repeat::Once,
             next: clip_next(&c, repeat)?,
+            between,
             tracks,
             events,
         };
@@ -2847,12 +2975,10 @@ fn load_animation_player(
     };
     Ok((
         AnimationPlayer {
-            clips,
-            clip,
             playing: opt_bool(&o, "playing", true)?,
-            time: 0.0,
-            finished: false,
-            fresh: true,
+            speed: opt_float(&o, "speed", 1.0, 0.0, 16.0)?,
+            blend: opt_float(&o, "blend", 0.0, 0.0, 10.0)?,
+            ..AnimationPlayer::new(clips, targets, clip)
         },
         start_time,
     ))

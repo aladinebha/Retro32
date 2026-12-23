@@ -747,7 +747,7 @@
           "type": "object",
           "additionalProperties": false,
           "required": ["mesh"],
-          "description": "Draws a mesh asset (built-in cube, plane, gem, disc or an imported one) at the entity's world transform, optionally textured and tinted.",
+          "description": "Draws a mesh asset at the entity's world transform, optionally textured and tinted.",
           "properties": {
             "mesh": {
               "$ref": "#/$defs/assetId"
@@ -773,7 +773,7 @@
           "type": "object",
           "additionalProperties": false,
           "required": ["clips", "clip"],
-          "description": "Keyframe animation of the entity's transform. Values are offsets added to the authored position, rotation and yaw, and factors for scale.",
+          "description": "Keyframe animation of the entity's transform and of the entities below it that its clips name, such as the bones of a character. Values are offsets added to the authored position and rotation, and factors for scale.",
           "properties": {
             "clip": {
               "$ref": "#/$defs/clipName"
@@ -790,6 +790,18 @@
                 }
               ],
               "description": "Seconds into the clip at scene start, or \"random\" (drawn from the seeded generator)."
+            },
+            "speed": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 16,
+              "description": "How fast the clips play: 1 (the default) is as they were made."
+            },
+            "blend": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10,
+              "description": "Seconds in which the pose of one clip turns into that of the next. 0 (the default): at once."
             },
             "clips": {
               "type": "object",
@@ -815,17 +827,41 @@
                     "$ref": "#/$defs/clipName",
                     "description": "Clips that play once (loop: false): the clip that starts when this one ends."
                   },
+                  "interpolation": {
+                    "enum": ["linear", "smooth", "step"],
+                    "description": "What happens between two keys: linear (the default) goes straight from one to the other, smooth takes a curve without corners that never goes beyond the keys, step stays at a key until the next one."
+                  },
                   "tracks": {
                     "type": "array",
                     "minItems": 1,
-                    "maxItems": 16,
+                    "maxItems": 256,
                     "items": {
                       "type": "object",
                       "additionalProperties": false,
                       "required": ["property", "keys"],
                       "properties": {
+                        "target": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128,
+                          "description": "Whom the track moves: the name of an entity below this one (a bone, or a part), the nearest if several have it. Without it, the entity itself. A name that nobody has moves nothing."
+                        },
                         "property": {
-                          "enum": ["position.x", "position.y", "position.z", "rotation", "yaw", "scale"]
+                          "enum": [
+                            "position.x",
+                            "position.y",
+                            "position.z",
+                            "rotation",
+                            "rotation.x",
+                            "rotation.y",
+                            "rotation.z",
+                            "yaw",
+                            "scale",
+                            "scale.x",
+                            "scale.y",
+                            "scale.z"
+                          ],
+                          "description": "Angles are radians. rotation is for 2D. In 3D, a thing is turned about its z first, then about its x, then about its y (yaw is another name for rotation.y). A limb that hangs down swings forward (-z) with a positive rotation.x."
                         },
                         "keys": {
                           "type": "array",
@@ -870,6 +906,17 @@
             "playing": {
               "type": "boolean",
               "description": "Default true."
+            }
+          }
+        },
+        "Bone": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "A joint of a character. Everything below it turns with it: the next bones, and the meshes that hang from it. The clips of the character move it by its name.",
+          "properties": {
+            "tip": {
+              "$ref": "#/$defs/vec3",
+              "description": "Where the bone ends, seen from its joint: [0, -0.4, 0] hangs down. Tools draw it; the game does not need it. Default [0, 0, 0]."
             }
           }
         },
@@ -1403,7 +1450,7 @@
         "source": {
           "type": "string",
           "maxLength": 128,
-          "description": "Atlases and textures: a PNG file of the project such as assets/hero.png, or a built-in picture such as builtin:hero. Meshes: a built-in mesh such as builtin:cube. Scripts: a TypeScript file such as scripts/player.ts."
+          "description": "Atlases and textures: a PNG file of the project such as assets/hero.png, or a built-in picture such as builtin:hero. Meshes: a built-in mesh such as builtin:cube (or sphere, cylinder, cone, capsule; see shape). Scripts: a TypeScript file such as scripts/player.ts."
         },
         "grid": {
           "$ref": "#/$defs/grid"
@@ -1499,6 +1546,54 @@
         "repeat": {
           "type": "boolean",
           "description": "Textures only: wrap UVs (default true)."
+        },
+        "shape": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Meshes only: how a cube, sphere, cylinder, cone or capsule is made. Its middle is at the origin, and it stands upright along y.",
+          "properties": {
+            "size": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": 0.01,
+                "maximum": 100
+              },
+              "minItems": 3,
+              "maxItems": 3,
+              "description": "[width, height, depth] in metres. Default [1, 1, 1]."
+            },
+            "segments": {
+              "type": "integer",
+              "minimum": 3,
+              "maximum": 32,
+              "description": "Corners around a round shape: fewer look more like an old console. Default 8. A cube has none."
+            },
+            "taper": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 4
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "description": "[width, depth] of the top as a part of the bottom: [1, 1] is straight (the default), [0, 0] a point (that of a cone), [1, 0] a roof."
+            },
+            "smooth": {
+              "type": "boolean",
+              "description": "Shades a round shape as if it had no corners. Default false: every face is flat."
+            },
+            "colors": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/color"
+              },
+              "minItems": 1,
+              "maxItems": 2,
+              "description": "The colour of the top and that of the bottom, with a gradient in between; or one colour for all. It is multiplied with the tint and the texture."
+            }
+          }
         }
       },
       "allOf": [
@@ -1527,6 +1622,9 @@
                 },
                 {
                   "required": ["repeat"]
+                },
+                {
+                  "required": ["shape"]
                 }
               ]
             },
@@ -1569,6 +1667,9 @@
                 },
                 {
                   "required": ["font"]
+                },
+                {
+                  "required": ["shape"]
                 }
               ]
             },
@@ -1659,6 +1760,9 @@
                 },
                 {
                   "required": ["repeat"]
+                },
+                {
+                  "required": ["shape"]
                 }
               ]
             },

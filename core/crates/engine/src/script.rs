@@ -231,6 +231,11 @@ pub const PROPS: &[PropDef] = &[
     // 76..78: DialoguePlayer
     ro("dialogue.playing", B),
     rw("dialogue.freeze", B, 0.0, 1.0),
+    // 78..82: AnimationPlayer
+    ro("animation.playing", B),
+    rw("animation.time", F, 0.0, 3600.0),
+    rw("animation.speed", F, 0.0, 16.0),
+    rw("animation.blend", F, 0.0, 10.0),
 ];
 
 fn flag(v: bool) -> f64 {
@@ -340,6 +345,10 @@ pub fn get_prop(w: &World, e: Entity, prop: usize) -> Option<f64> {
         75 => f64::from(w.text.get(e)?.width),
         76 => flag(w.dialogue.get(e)?.is_playing()),
         77 => flag(w.dialogue.get(e)?.freeze),
+        78 => flag(w.animation.get(e)?.playing),
+        79 => num(w.animation.get(e)?.time),
+        80 => num(w.animation.get(e)?.speed),
+        81 => num(w.animation.get(e)?.blend),
         _ => return None,
     })
 }
@@ -436,6 +445,12 @@ pub fn set_prop(w: &mut World, e: Entity, prop: usize, value: f64) -> i32 {
             74 => w.text.get_mut(e)?.speed = x,
             75 => w.text.get_mut(e)?.width = value as u16,
             77 => w.dialogue.get_mut(e)?.freeze = on,
+            79 => {
+                let p = w.animation.get_mut(e)?;
+                p.time = math::min(x, p.clips.get(p.clip).map_or(0.0, |c| c.duration));
+            }
+            80 => w.animation.get_mut(e)?.speed = x,
+            81 => w.animation.get_mut(e)?.blend = x,
             _ => return None,
         }
         Some(())
@@ -706,8 +721,14 @@ impl Engine {
         match op {
             "props" => op_props(out),
             "find" => {
+                let name = req.str("name")?;
+                let found = if v.get("under").is_some() {
+                    world.find_below(req.entity("under")?, name)
+                } else {
+                    world.find(name)
+                };
                 out.push_str("{\"id\":");
-                push_id(out, world.find(req.str("name")?).unwrap_or(Entity(0)));
+                push_id(out, found.unwrap_or(Entity(0)));
                 out.push('}');
                 Ok(())
             }
@@ -755,9 +776,17 @@ impl Engine {
                 let ok = if op == "playSprite" {
                     world.play_sprite_clip(e, clip)
                 } else {
-                    world.play_animation(e, clip)
+                    world.play_animation(e, clip, req.flag("keep", false)?)
                 };
                 yes_no(out, ok);
+                Ok(())
+            }
+            "clip" => {
+                let p = world.animation.get(req.entity("id")?);
+                let clip = p.and_then(|p| p.clips.get(p.clip));
+                out.push_str("{\"v\":");
+                write_string(out, clip.map_or("", |c| c.name.as_str()));
+                out.push('}');
                 Ok(())
             }
             "teleport" => op_teleport(world, &req, out),
@@ -1329,10 +1358,12 @@ mod tests {
             (75, "text2d.width"),
             (76, "dialogue.playing"),
             (77, "dialogue.freeze"),
+            (78, "animation.playing"),
+            (81, "animation.blend"),
         ] {
             assert_eq!(PROPS[i].name, name, "index {i}");
         }
-        assert_eq!(PROPS.len(), 78);
+        assert_eq!(PROPS.len(), 82);
     }
 
     #[test]

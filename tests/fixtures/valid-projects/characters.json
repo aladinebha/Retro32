@@ -1,0 +1,202 @@
+{
+  "schemaVersion": 1,
+  "engineVersion": "0.1.0",
+  "id": "characters",
+  "name": "Characters",
+  "kind": "3d",
+  "settings": {
+    "simulation": {
+      "fixedStepHz": 60,
+      "seed": 1
+    },
+    "render3d": "authentic-3d-retro"
+  },
+  "assets": [
+    {
+      "id": "head",
+      "kind": "mesh",
+      "source": "builtin:sphere",
+      "shape": {
+        "size": [0.5, 0.6, 0.5],
+        "segments": 6,
+        "smooth": true
+      }
+    },
+    {
+      "id": "leg",
+      "kind": "mesh",
+      "source": "builtin:cylinder",
+      "shape": {
+        "size": [0.2, 0.5, 0.2],
+        "segments": 3,
+        "taper": [0, 4],
+        "smooth": false,
+        "colors": ["#ffffff", "#30406080"]
+      }
+    },
+    {
+      "id": "roof",
+      "kind": "mesh",
+      "source": "builtin:cube",
+      "shape": {
+        "taper": [1, 0],
+        "colors": ["#c04030"]
+      }
+    },
+    {
+      "id": "plain",
+      "kind": "mesh",
+      "source": "builtin:capsule",
+      "shape": {}
+    }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "name": "Main",
+      "entities": [
+        {
+          "id": 1,
+          "name": "Hero",
+          "components": {
+            "Transform3D": {
+              "position": [0, 0, 2]
+            },
+            "AnimationPlayer": {
+              "clip": "walk",
+              "speed": 1.5,
+              "blend": 0.2,
+              "startTime": 0.25,
+              "playing": false,
+              "clips": {
+                "walk": {
+                  "duration": 1,
+                  "loop": true,
+                  "interpolation": "smooth",
+                  "tracks": [
+                    {
+                      "property": "position.y",
+                      "keys": [[0, 0], [0.25, 0.05], [0.5, 0], [0.75, 0.05], [1, 0]]
+                    },
+                    {
+                      "target": "Leg left",
+                      "property": "rotation.x",
+                      "keys": [[0, 0.6], [0.5, -0.6], [1, 0.6]]
+                    },
+                    {
+                      "target": "Leg left",
+                      "property": "rotation.y",
+                      "keys": [[0, 0.1]]
+                    },
+                    {
+                      "target": "Leg right",
+                      "property": "rotation.z",
+                      "keys": [[0, 0.1]]
+                    },
+                    {
+                      "target": "Somebody else",
+                      "property": "yaw",
+                      "keys": [[0, 1]]
+                    }
+                  ],
+                  "events": [
+                    {
+                      "time": 0.5,
+                      "name": "step"
+                    }
+                  ]
+                },
+                "look": {
+                  "duration": 2,
+                  "loop": false,
+                  "next": "walk",
+                  "interpolation": "step",
+                  "tracks": [
+                    {
+                      "target": "Head",
+                      "property": "scale.x",
+                      "keys": [[0, 1], [1, 1.2]]
+                    },
+                    {
+                      "target": "Head",
+                      "property": "scale.y",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Head",
+                      "property": "scale.z",
+                      "keys": [[0, 1]]
+                    }
+                  ]
+                },
+                "bow": {
+                  "duration": 1,
+                  "loop": "pingpong",
+                  "interpolation": "linear",
+                  "tracks": [
+                    {
+                      "property": "rotation.x",
+                      "keys": [[0, 0], [1, -0.5]]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": 2,
+          "parent": 1,
+          "name": "Leg left",
+          "components": {
+            "Transform3D": {
+              "position": [-0.1, 0.5, 0]
+            },
+            "Bone": {
+              "tip": [0, -0.5, 0]
+            }
+          }
+        },
+        {
+          "id": 3,
+          "parent": 1,
+          "name": "Leg right",
+          "components": {
+            "Transform3D": {
+              "position": [0.1, 0.5, 0]
+            },
+            "Bone": {}
+          }
+        },
+        {
+          "id": 4,
+          "parent": 1,
+          "name": "Head",
+          "components": {
+            "Transform3D": {
+              "position": [0, 1.2, 0]
+            },
+            "MeshRenderer": {
+              "mesh": "head",
+              "tint": "#ffd9b0"
+            }
+          }
+        },
+        {
+          "id": 5,
+          "parent": 2,
+          "name": "Leg left part",
+          "components": {
+            "Transform3D": {
+              "position": [0, -0.25, 0]
+            },
+            "MeshRenderer": {
+              "mesh": "leg"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "entryScene": "main"
+}

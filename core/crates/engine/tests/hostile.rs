@@ -161,6 +161,51 @@ fn removing_and_teleporting_large_hierarchies_is_linear() {
 }
 
 #[test]
+fn many_characters_with_many_names_are_put_together_quickly() {
+    // Every player moves 64 names in 256 tracks, and only the last few of the
+    // 9,000 entities below them have one of those names.
+    let track = |i: usize| {
+        let name = format!("{}{:03}", "x".repeat(100), i % 64);
+        format!("{{\"target\":\"{name}\",\"property\":\"rotation.x\",\"keys\":[[0,0],[1,1]]}}")
+    };
+    let tracks: Vec<String> = (0..256).map(track).collect();
+    let player = format!(
+        "\"AnimationPlayer\":{{\"clip\":\"a\",\"blend\":1,\"clips\":{{\"a\":{{\"duration\":1,\"interpolation\":\"smooth\",\"tracks\":[{}]}}}}}}",
+        tracks.join(",")
+    );
+    let players: u32 = 40;
+    let mut entities: Vec<String> = (1..=players)
+        .map(|i| {
+            format!(
+                "{{\"id\":{i},\"name\":\"p\",\"components\":{{\"Transform2D\":{{}},{player}}}}}"
+            )
+        })
+        .collect();
+    for i in 0..9_000_u32 {
+        let name = format!("{}{:03}", "x".repeat(100), 63 + i % 2);
+        entities.push(format!(
+            "{{\"id\":{},\"parent\":{},\"name\":\"{name}\",\"components\":{{\"Transform2D\":{{}}}}}}",
+            players + 1 + i,
+            1 + i % players
+        ));
+    }
+    let text = project_text("", &entities.join(","));
+    let p = timed("load", || project::load(text.as_bytes()).unwrap());
+    let mut e = Engine::new(p, Box::new(NoRules));
+    timed("60 steps with a new entity in each", || {
+        for i in 0..60 {
+            let mut out = String::new();
+            let gone = players + 1 + i;
+            assert!(e.script_call(
+                format!("{{\"op\":\"despawn\",\"id\":{gone}}}").as_bytes(),
+                &mut out
+            ));
+            e.step(RawInput::default());
+        }
+    });
+}
+
+#[test]
 fn trigger_pairs_are_capped_and_counted() {
     // 400 coincident triggers overlap in 79,800 pairs.
     let entities: Vec<String> = (1..=400)

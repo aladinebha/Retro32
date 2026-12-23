@@ -23,6 +23,7 @@ export function describeEntity(components: { [name: string]: unknown }): string 
   if (components.Text2D) parts.push('text');
   if (components.DialoguePlayer) parts.push('dialogue');
   if (components.MeshRenderer) parts.push('mesh');
+  if (components.Bone) parts.push('bone');
   if (components.Camera2D || components.Camera3D) parts.push('camera');
   if (components.Light) parts.push('light');
   if (components.CharacterController2D || components.CharacterController3D) parts.push('character');

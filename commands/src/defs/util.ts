@@ -28,6 +28,7 @@ export const COMPONENT_NAMES = [
   'Collider3D',
   'CharacterController3D',
   'AnimationPlayer',
+  'Bone',
   'Script',
 ] as const;
 
