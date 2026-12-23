@@ -27,6 +27,7 @@
  *             that does not fit refused), changing the source, rename (one change, everywhere), remove (refused while used),
  *             Add to scene and Use on the selected entity in a 2D and a 3D game, scripts as assets, and the same on a
  *             phone-sized screen with taps
+ *   gallery   the games in the New project dialog: their pictures, and where the first steps of each copy lead, on both screen sizes
  *   templates every template of the New project dialog: started, played with the mouse, and played with a finger on a phone-sized screen
  *   zip       ZIP export and import: real downloads read by other tools, the file chooser, hostile archives, the round trip
  *   pwa       the update bar (a simulated second build, the browser's own update and takeover) and the install button
@@ -61,6 +62,7 @@ import { fitCrisp, gridStepFor, toScreen, toWorld } from '../../editor/src/view2
 import { viewport3d, viewport3dTouch } from './editor-check-3d.ts';
 import { assets } from './editor-check-assets.ts';
 import { crash } from './editor-check-crash.ts';
+import { gallery } from './editor-check-gallery.ts';
 import { pictures, picturesTouch } from './editor-check-pictures.ts';
 import { pwa } from './editor-check-pwa.ts';
 import { scenario } from './editor-check-scenario.ts';
@@ -1112,6 +1114,8 @@ async function phone(browser: Browser, base: string): Promise<void> {
     tooSmall.push(...(await small()));
     const stripFits = await ed.page.evaluate(() =>
       [...document.querySelectorAll('.vp-bar button, .vp-menu button')].every((b) => {
+        // A menu that is longer than the room under it scrolls.
+        b.scrollIntoView({ block: 'nearest' });
         const r = b.getBoundingClientRect();
         return r.left >= -0.5 && r.right <= document.documentElement.clientWidth + 0.5 && r.bottom <= innerHeight;
       }),
@@ -1558,6 +1562,8 @@ async function viewport(browser: Browser, base: string): Promise<void> {
   await focusView();
   await keyboard.press('Home');
   await ed.frames(2);
+  // The sky first: a second click on the coin at the same place would go to the hill behind it.
+  await clickOn(215, 60);
   await clickOn(144, 176);
   // As a person does: F comes after the selection can be seen.
   await ed.until(() => document.querySelector('#entity-name') !== null, 5000, 'the selection to show in the Inspector').catch(() => undefined);
@@ -2768,7 +2774,9 @@ async function script(browser: Browser, base: string): Promise<void> {
   await ed.page.click('.cm-content');
   await key('End', ['Control']);
   await key('Home', ['Control']);
-  for (let i = 0; i < 4; i++) await key('ArrowDown');
+  // Below the first line of onStart.
+  const above = template.split('\n').findIndex((l) => l.includes('log.info(')) + 1;
+  for (let i = 1; i < above; i++) await key('ArrowDown');
   await key('End');
   await key('Enter');
   await type("throw new Error('boom from the check');");
@@ -2795,7 +2803,7 @@ async function script(browser: Browser, base: string): Promise<void> {
   report.check(
     A,
     'a script that throws while the game runs, typed and played at once (Play sends the typed text to the project first): the console says where (file, line, column, callback), and clicking it opens the script on the throwing line',
-    /scripts\/spinner\.ts:6:11/.test(thrown) &&
+    thrown.includes(`scripts/spinner.ts:${above + 1}:11`) &&
       /boom from the check/.test(thrown) &&
       (await activeLine()).includes('throw new Error') &&
       (await caretBefore()) === '    throw ',
@@ -3005,6 +3013,7 @@ try {
       await story(browser, base, report, clean);
       await storyOnPhone(browser, base, report, clean);
     },
+    gallery: () => gallery(browser, base, report, clean),
     templates: () => templates(browser, base, report, clean),
     texts: async () => {
       await texts(browser, base, report, clean);

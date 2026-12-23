@@ -97,6 +97,7 @@ export function TilePanel({ host, ui, edits, painting, refocus }: PanelProps) {
   const [menu, setMenu] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useDismiss(menu, () => setMenu(false), box);
+  const all = useMemo(() => (sheet ? paletteHeight(sheet) : 0), [sheet]);
   if (!entity || !map || !sheet) return null;
   const image = imageOfSource(sheet.source, host.files);
   const tiles = tilesOf(painting.stamp);
@@ -107,7 +108,7 @@ export function TilePanel({ host, ui, edits, painting, refocus }: PanelProps) {
     void edits.setComponent(entity.id, 'Tilemap2D', value);
   };
   return (
-    <section class="tiles" aria-label="Tiles">
+    <section class="tiles" aria-label="Tiles" style={{ '--all': `${all}px` }}>
       <div class="tiles-head">
         <label class="sr-only" for="tiles-layer">
           Layer
@@ -229,12 +230,17 @@ function scaleOf(sheet: Sheet, ratio: number): { scale: number; w: number; h: nu
   return { scale, w: w * scale, h: h * scale };
 }
 
+const pixelRatio = (): number => Math.min(3, Math.max(1, window.devicePixelRatio || 1));
+
+/** How high all the tiles of a sheet are together, with the lines around them (CSS pixels). */
+const paletteHeight = (sheet: Sheet): number => paletteOf(sheet).rows * (scaleOf(sheet, pixelRatio()).h + GAP) + GAP + 2;
+
 function Palette(p: { sheet: AssetView; image: ImageData8 | undefined; stamp: Stamp; onChoose(s: Stamp): void; onEnter(): void }) {
   const { sheet, image, stamp } = p;
   const scroller = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const layout = useMemo(() => paletteOf(sheet), [sheet]);
-  const ratio = Math.min(3, Math.max(1, window.devicePixelRatio || 1));
+  const ratio = pixelRatio();
   const size = useMemo(() => scaleOf(sheet, ratio), [sheet, ratio]);
   const place = placeInPalette(layout, stamp);
   const drag = useRef<{ from: Cell; to: Cell } | undefined>(undefined);
@@ -361,11 +367,7 @@ function Palette(p: { sheet: AssetView; image: ImageData8 | undefined; stamp: St
       : `${stamp.columns} by ${stamp.rows} tiles chosen`;
   const label = `${layout.count} tiles, ${chosen}. Arrow keys choose, with Shift several; Enter goes to the scene.`;
   return (
-    <div
-      class="tiles-frame"
-      style={{ '--all': `${height + 2}px` }}
-      title="Press a tile to paint with it, or drag over several (with a finger: hold, then drag)"
-    >
+    <div class="tiles-frame" title="Press a tile to paint with it, or drag over several (with a finger: hold, then drag)">
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a drawing surface that handles its own keys is what role="application" is for */}
       <div class="tiles-scroll" ref={scroller} tabIndex={0} role="application" aria-label={label} onScroll={() => draw()} onKeyDown={onKey}>
         <div class="tiles-room" style={{ width: `${width}px`, height: `${height}px` }}>

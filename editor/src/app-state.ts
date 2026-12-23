@@ -6,6 +6,7 @@
 
 import { dropDrafts } from './drafts.ts';
 import type { ExampleBundle, Kind } from './examples.ts';
+import { forgetOrigin, rememberOrigin } from './first-steps.ts';
 import { projectIdFor } from './format.ts';
 import type { EditorHost, HostOptions } from './host.ts';
 import { baseName, tooBigToRead, unzipProject, zipFileName, zipProject } from './project-zip.ts';
@@ -120,9 +121,11 @@ export class EditorApp {
       const entry = await this.deps.library.allocate(bundle.name, bundle.kind, this.deps.now());
       try {
         await this.deps.library.install(entry, bundle.files, this.deps.now());
+        rememberOrigin(entry.id, bundle.id);
         await this.openEntry(entry);
       } catch (e) {
         await this.deps.library.remove(entry.id).catch(() => undefined);
+        forgetOrigin(entry.id);
         throw e;
       }
       await this.refresh();
@@ -247,6 +250,7 @@ export class EditorApp {
       }
       await this.deps.library.remove(id);
       dropDrafts(id);
+      forgetOrigin(id);
       await this.refresh();
       return true;
     }).then((ok) => ok === true);

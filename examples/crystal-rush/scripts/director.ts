@@ -21,7 +21,10 @@ function visible(e: Entity | undefined, on: boolean): void {
   if (sprite) sprite.visible = on;
 }
 
-export default class Director extends Behavior<{ seconds?: number }> {
+export default class Director extends Behavior<{
+  /** Seconds to collect every crystal in. @min 1 @max 99 */
+  seconds?: number;
+}> {
   private collected: Entity | undefined;
   private total: Entity | undefined;
   private tens: Entity | undefined;

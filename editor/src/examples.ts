@@ -1,5 +1,6 @@
-/** What the "New project" dialog offers: three empty templates and copies of the sample games. */
+/** What the "New project" dialog offers: games to start from, with what to change in them first, and three empty projects. */
 import { fileKind } from '@retro32/commands';
+import type { Place } from './first-steps.ts';
 import { PROJECT_FILE } from './storage/backend.ts';
 
 export type Kind = '2d' | '3d' | 'hybrid';
@@ -10,29 +11,152 @@ export const TEMPLATES: readonly { kind: Kind; title: string; blurb: string }[] 
   { kind: 'hybrid', title: 'Empty 2D + 3D game', blurb: '3D scenes with 2D sprites on top, for menus and effects.' },
 ];
 
-export const EXAMPLE_INFO: readonly { id: string; title: string; kind: Kind; blurb: string }[] = [
+/** Something small to change first, with a button that goes to where it is done. */
+export interface FirstStep {
+  title: string;
+  /** What happens then, or how it is done. */
+  text: string;
+  go: Place;
+}
+
+export interface ExampleInfo {
+  id: string;
+  title: string;
+  kind: Kind;
+  /** What sort of game it is, in a word or two. */
+  genre: string;
+  blurb: string;
+  steps: readonly FirstStep[];
+}
+
+export const EXAMPLE_INFO: readonly ExampleInfo[] = [
   {
     id: 'fox-dash',
     title: 'Fox Dash',
     kind: '2d',
-    blurb: 'An endless runner: a fox runs through a forest that never ends. One tap jumps, two make a somersault.',
+    genre: 'Endless runner',
+    blurb: 'A fox runs through a forest that never ends. One tap jumps, two make a somersault.',
+    steps: [
+      {
+        title: 'More hearts',
+        text: 'The fox may stumble this often before a run is over. Type another number and press Play.',
+        go: { entity: 'Fox', field: 'Script.props.hearts' },
+      },
+      {
+        title: 'A faster fox',
+        text: 'How fast a run begins. The forest is built for the speed: a faster fox gets longer gaps.',
+        go: { entity: 'Fox', field: 'Script.props.startSpeed' },
+      },
+      {
+        title: 'Another forest',
+        text: 'How often there is a gap; below it are the rocks, the steps and the crows. 0 is never.',
+        go: { entity: 'Ground', field: 'Script.props.gaps' },
+      },
+      {
+        title: 'Your own hero',
+        text: 'These are the pictures of the fox. Draw over one of them, or replace the whole sheet with yours.',
+        go: { sheet: 'fox' },
+      },
+    ],
   },
   {
     id: 'treasure-trail',
     title: 'Treasure Trail',
     kind: '2d',
-    blurb: 'A board game for one to four: roll the die, draw cards, and be the first at the treasure. The computer plays the others.',
+    genre: 'Board game',
+    blurb: 'For one to four: roll the die, draw cards, and be the first at the treasure. The computer plays the others.',
+    steps: [
+      {
+        title: 'A card of your own',
+        text: 'Every passage is a card. "[set steps 3]" sends a pawn on, -3 sends it back. Change the words of one.',
+        go: { dialogue: 'cards' },
+      },
+      {
+        title: 'Another way',
+        text: 'Paint the squares where you want them. The pawns follow them from the start to the treasure.',
+        go: { paint: 'Board' },
+      },
+      {
+        title: 'Who plays',
+        text: 'How many play in all. The computer plays for those who are not there.',
+        go: { entity: 'Game', field: 'Script.props.seats' },
+      },
+      {
+        title: 'Wilder squares',
+        text: 'How far a green square sends a pawn on. The red ones are below it.',
+        go: { entity: 'Game', field: 'Script.props.forward' },
+      },
+    ],
   },
   {
     id: 'lantern-night',
     title: 'Lantern Night',
     kind: '2d',
-    blurb: 'A visual novel: one night in a small town, two people with a secret, choices, and three endings. The story is plain text.',
+    genre: 'Visual novel',
+    blurb: 'One night in a small town, two people with a secret, choices, and three endings.',
+    steps: [
+      {
+        title: 'Another story',
+        text: 'All of it is plain text. Change a line and press "Play from here".',
+        go: { dialogue: 'lantern-night' },
+      },
+      { title: 'Other names', text: 'Give Juna another name or colour: every line that she says changes with it.', go: { character: 'juna' } },
+      {
+        title: 'Another place',
+        text: 'This is the street of lanterns. Replace the picture with one of yours, a photograph too.',
+        go: { sheet: 'street' },
+      },
+      { title: 'Your own title', text: 'Type another title. The word below it is an entity of its own.', go: { entity: 'Title', field: 'Text2D.text' } },
+    ],
   },
-  { id: 'coin-run', title: 'Coin Run', kind: '2d', blurb: 'A small platformer: collect the coins, do not fall.' },
-  { id: 'star-catcher', title: 'Star Catcher', kind: '2d', blurb: 'Catch falling stars with a basket before time runs out.' },
-  { id: 'gem-garden', title: 'Gem Garden', kind: '3d', blurb: 'Walk a 3D garden and collect the gems.' },
-  { id: 'crystal-rush', title: 'Crystal Rush', kind: '3d', blurb: 'Collect every crystal while a sentinel patrols the floor.' },
+  {
+    id: 'coin-run',
+    title: 'Coin Run',
+    kind: '2d',
+    genre: 'Tiny platformer',
+    blurb: 'Collect the coins, do not fall. As small as a game can be.',
+    steps: [
+      { title: 'Higher jumps', text: 'How fast the hero leaves the ground.', go: { entity: 'Player', field: 'CharacterController2D.jumpSpeed' } },
+      { title: 'A faster hero', text: 'How fast the hero runs, in pixels per second.', go: { entity: 'Player', field: 'CharacterController2D.speed' } },
+    ],
+  },
+  {
+    id: 'star-catcher',
+    title: 'Star Catcher',
+    kind: '2d',
+    genre: 'Arcade',
+    blurb: 'Catch falling stars with a basket before time runs out.',
+    steps: [
+      {
+        title: 'More stars',
+        text: 'Steps between two stars; a second has 60. A smaller number makes it rain.',
+        go: { entity: 'Director', field: 'Script.props.interval' },
+      },
+      { title: 'A faster catcher', text: 'How fast the one with the basket runs.', go: { entity: 'Player', field: 'Script.props.speed' } },
+    ],
+  },
+  {
+    id: 'gem-garden',
+    title: 'Gem Garden',
+    kind: '3d',
+    genre: '3D garden',
+    blurb: 'Walk through a small 3D garden and collect the gems.',
+    steps: [
+      { title: 'Higher jumps', text: 'How fast the hero leaves the ground.', go: { entity: 'Player', field: 'CharacterController3D.jumpSpeed' } },
+      { title: 'A faster walk', text: 'How fast the hero walks.', go: { entity: 'Player', field: 'CharacterController3D.speed' } },
+    ],
+  },
+  {
+    id: 'crystal-rush',
+    title: 'Crystal Rush',
+    kind: '3d',
+    genre: '3D chase',
+    blurb: 'Collect every crystal while a sentinel patrols the floor.',
+    steps: [
+      { title: 'More time', text: 'Seconds until the rush is over.', go: { entity: 'Director', field: 'Script.props.seconds' } },
+      { title: 'A wider patrol', text: 'How far the sentinel walks to each side.', go: { entity: 'Sentinel', field: 'Script.props.range' } },
+    ],
+  },
 ];
 
 /** A sample project as the build writes it to `examples/<id>.json`. */
@@ -58,6 +182,15 @@ export function parseExample(value: unknown): ExampleBundle {
   }
   if (!files.has(PROJECT_FILE)) throw new Error('the sample project has no project.json');
   return { id: v.id, name: v.name, kind: v.kind, files };
+}
+
+/** The same project with a name of its own; without one it keeps the name of the sample. */
+export function named(bundle: ExampleBundle, name: string): ExampleBundle {
+  const title = name.trim().slice(0, 128);
+  if (title === '' || title === bundle.name) return bundle;
+  const project = JSON.parse(bundle.files.get(PROJECT_FILE) ?? '{}') as Record<string, unknown>;
+  const files = new Map(bundle.files).set(PROJECT_FILE, `${JSON.stringify({ ...project, name: title }, null, 2)}\n`);
+  return { ...bundle, name: title, files };
 }
 
 export async function fetchExample(id: string, fetcher: typeof fetch = fetch): Promise<ExampleBundle> {

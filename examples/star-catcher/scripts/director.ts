@@ -17,7 +17,10 @@ function digit(e: Entity | undefined, value: number): void {
   if (sprite) sprite.frame = Math.min(value, 9);
 }
 
-export default class Director extends Behavior {
+export default class Director extends Behavior<{
+  /** Steps from one star to the next; a second has 60. @min 5 @max 300 */
+  interval?: number;
+}> {
   private caughtHud: Entity | undefined;
   private missesHud: Entity | undefined;
   private banner: Entity | undefined;
@@ -39,7 +42,7 @@ export default class Director extends Behavior {
     if (vars.get('won') !== true && vars.get('lost') !== true) {
       if (caught >= WIN_AT) vars.set('won', true);
       else if (misses >= LOSE_AT) vars.set('lost', true);
-      else if (time.tick % (typeof this.props.interval === 'number' ? this.props.interval : 45) === 0) {
+      else if (time.tick % (this.props.interval ?? 45) === 0) {
         world.spawn('star', { x: Math.floor(rng.range(24, 296)), y: -8 });
         this.spawned += 1;
       }

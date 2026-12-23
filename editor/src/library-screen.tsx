@@ -3,7 +3,7 @@ import { useRef, useState } from 'preact/hooks';
 import type { EditorApp } from './app-state.ts';
 import { Confirm, useEscape, useModal } from './dialogs.tsx';
 import { downloadProject } from './download.ts';
-import { EXAMPLE_INFO, fetchExample, type Kind, TEMPLATES } from './examples.ts';
+import { EXAMPLE_INFO, fetchExample, type Kind, named, TEMPLATES } from './examples.ts';
 import { formatBytes, formatWhen, KIND_LABEL } from './format.ts';
 import { IconDownload, IconPlus, IconTrash, IconUpload } from './icons.tsx';
 import type { LibraryEntry } from './storage/backend.ts';
@@ -98,7 +98,7 @@ export function LibraryScreen({ app, storageNote, storageKind, onOpened, updates
         ) : state.projects.length === 0 ? (
           <section class="empty">
             <h2>No projects yet</h2>
-            <p>Make a small game from a template, or copy one of the sample games and change it. Everything stays in this browser.</p>
+            <p>Start from a small finished game and change it, or from nothing. Everything stays in this browser.</p>
             <button type="button" class="primary" onClick={() => setCreating(true)}>
               <IconPlus /> New project
             </button>{' '}
@@ -148,10 +148,10 @@ export function LibraryScreen({ app, storageNote, storageKind, onOpened, updates
             const id = (await app.create(name, kind)) ? app.state.get().current?.entry.id : undefined;
             if (id) onOpened(id);
           }}
-          onCopy={async (exampleId) => {
+          onCopy={async (exampleId, name) => {
             setCreating(false);
             try {
-              const bundle = await fetchExample(exampleId);
+              const bundle = named(await fetchExample(exampleId), name);
               if (await app.createFromExample(bundle)) {
                 const id = app.state.get().current?.entry.id;
                 if (id) onOpened(id);
@@ -179,40 +179,50 @@ export function LibraryScreen({ app, storageNote, storageKind, onOpened, updates
   );
 }
 
-function NewProject({ onClose, onCreate, onCopy }: { onClose(): void; onCreate(name: string, kind: Kind): void; onCopy(exampleId: string): void }) {
-  const [name, setName] = useState('My game');
+interface NewProjectProps {
+  onClose(): void;
+  onCreate(name: string, kind: Kind): void;
+  /** `name` is empty when the copy keeps the name of the game. */
+  onCopy(exampleId: string, name: string): void;
+}
+
+/** Games to start from, each with a picture of it, and empty projects. */
+function NewProject({ onClose, onCreate, onCopy }: NewProjectProps) {
+  const [name, setName] = useState('');
   const dialog = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
-  useModal(dialog, input);
+  // With a finger, a field that has the focus would open the keyboard over the games.
+  useModal(dialog, matchMedia('(pointer: coarse)').matches ? dialog : input);
   useEscape(onClose);
   return (
     <div class="scrim">
-      <div class="dialog wide" ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="new-title">
+      <div class="dialog gallery" ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="new-title">
         <h2 id="new-title">New project</h2>
         <label class="field">
           <span>Name</span>
-          <input ref={input} type="text" value={name} maxLength={128} onInput={(e) => setName(e.currentTarget.value)} />
+          <input ref={input} type="text" value={name} placeholder="My game" maxLength={128} onInput={(e) => setName(e.currentTarget.value)} />
         </label>
-        <h3>Start empty</h3>
+        <h3>Start from a game</h3>
+        <ul class="choices games">
+          {EXAMPLE_INFO.map((e) => (
+            <li key={e.id}>
+              <button type="button" class="choice game" onClick={() => onCopy(e.id, name)}>
+                <img src={`./gallery/${e.id}.png`} alt="" loading="lazy" width="512" height="384" />
+                <strong>{e.title}</strong>
+                <span class="badge">{e.genre}</span>
+                <span class="muted">{e.blurb}</span>
+                <span class="muted change">To change first: {e.steps.map((s) => s.title.charAt(0).toLowerCase() + s.title.slice(1)).join(', ')}.</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <h3>Or start empty</h3>
         <ul class="choices">
           {TEMPLATES.map((t) => (
             <li key={t.kind}>
               <button type="button" class="choice" onClick={() => onCreate(name, t.kind)}>
                 <strong>{t.title}</strong>
                 <span class="muted">{t.blurb}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-        <h3>Or copy a sample game</h3>
-        <ul class="choices">
-          {EXAMPLE_INFO.map((e) => (
-            <li key={e.id}>
-              <button type="button" class="choice" onClick={() => onCopy(e.id)}>
-                <strong>
-                  {e.title} <span class="badge">{KIND_LABEL[e.kind]}</span>
-                </strong>
-                <span class="muted">{e.blurb}</span>
               </button>
             </li>
           ))}

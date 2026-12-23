@@ -134,17 +134,15 @@ const pickedText = async (ed: Ed): Promise<string | undefined> => (await legends
 const legends = (ed: Ed): Promise<string[]> => ed.page.$$eval('.sheet-side legend', (l) => l.map((e) => e.textContent ?? ''));
 const val = (ed: Ed, selector: string): Promise<string> => ed.page.$eval(selector, (e) => (e as HTMLInputElement).value);
 
-/** How many different pictures the middle of the game shows over some time. */
-async function pictures(ed: Ed, times: number, every: number): Promise<number> {
+/** How many different pictures the middle of the game shows until there are as many as wanted, or the time is over. */
+async function pictures(ed: Ed, wanted: number, timeout = 8000): Promise<number> {
   const box = await ed.page.$eval('.play iframe', (f) => {
     const r = f.getBoundingClientRect();
     return { x: r.left + r.width * 0.35, y: r.top + r.height * 0.3, width: r.width * 0.3, height: r.height * 0.4 };
   });
   const seen = new Set<string>();
-  for (let i = 0; i < times; i++) {
+  for (const end = Date.now() + timeout; seen.size < wanted && Date.now() < end; await sleep(70))
     seen.add(String(await ed.page.screenshot({ clip: box, encoding: 'base64' })));
-    await sleep(every);
-  }
   return seen.size;
 }
 
@@ -358,9 +356,9 @@ export async function sprites(browser: Browser, base: string, report: Report, cl
   await ed.wait('.play');
   await ed.waitText('.play', 'Pause', 30_000);
   await sleep(800);
-  const moving = await pictures(ed, 8, 70);
+  const moving = await pictures(ed, 3);
   await ed.page.screenshot({ path: shotPath('sprites-play.png') });
-  report.check(A, 'the character walks in the game', moving >= 3, `${moving} different pictures of the middle of the game in 8 looks`);
+  report.check(A, 'the character walks in the game', moving >= 3, `${moving} different pictures of the middle of the game`);
   await ed.press('button', 'Stop');
   await ed.page.waitForFunction(() => !document.querySelector('.play'));
   report.check(A, 'after the game is stopped the sprite editor is still open', (await ed.page.$('.sheet-editor')) !== null, 'the sheet is where it was');

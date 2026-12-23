@@ -6,7 +6,8 @@
  *   compile-worker.js                   the script checker and compiler: TypeScript with its library files (loaded when first used)
  *   sw.js                               the service worker that makes the editor installable and usable offline
  *   manifest.webmanifest, icons/        the web app manifest and its icons
- *   examples/<id>.json                  the sample projects, as `{ id, name, kind, files }`, for "start from an example"
+ *   examples/<id>.json                  the sample projects, as `{ id, name, kind, files }`, for "start from a game"
+ *   gallery/<id>.png                    a picture of each of them (made by make-gallery.ts)
  *   retro32_ffi.wasm                    the core, for the editor's viewports (the same file the games page ships)
  *
  * The page's Content Security Policy forbids `eval` and `new Function`, so two things the Node tools do at run time are
@@ -141,7 +142,9 @@ async function main(): Promise<void> {
   copyFileSync(wasm, `${out}/retro32_ffi.wasm`);
 
   mkdirSync(`${out}/examples`, { recursive: true });
+  mkdirSync(`${out}/gallery`, { recursive: true });
   for (const id of EXAMPLES) {
+    copyFileSync(`${root}editor/gallery/${id}.png`, `${out}/gallery/${id}.png`);
     const files = exampleFiles(id);
     const project = JSON.parse(files['project.json'] ?? '{}') as { name?: string; kind?: string };
     writeFileSync(`${out}/examples/${id}.json`, JSON.stringify({ id, name: project.name ?? id, kind: project.kind ?? '2d', files }));

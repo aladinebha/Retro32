@@ -4,6 +4,10 @@ A template is a small finished game that somebody starts from: it can be played 
 scripts are short and explain themselves. They are ordinary projects in `examples/<id>`, listed for the "New project" dialog in
 `editor/src/examples.ts`.
 
+The dialog shows a card for every game: a picture, what sort of game it is, and what to change first. A copy opens with a bar of **first steps** under the
+top bar. Each is a small change with a button that goes to its place (a field of an entity, a sheet, the text of a story, a character, a tile map), opens it,
+and says what will happen. The bar stays until the person closes it. Which game a project was made from is kept in the browser, not in the project.
+
 | Id | Game | What it shows |
 | --- | --- | --- |
 | `fox-dash` | An endless runner | Tiles that a script builds, parallax, a character that runs by itself, taps, day and night, trying again |
@@ -33,7 +37,10 @@ out is played with the real game, which knows nothing of the bot. Record again w
 
 ## Adding one
 
-1. Write the scripts, the art and the maker; add the template to `tools/src/templates/index.ts` and to `editor/src/examples.ts`.
+1. Write the scripts, the art and the maker; add the template to `tools/src/templates/index.ts`.
 2. Give it a game that is won, and tests of what else matters (what happens to a player who does nothing, for example).
-3. Add it to `GAMES` in `tools/src/editor-check-templates.ts`: it is then started from the "New project" dialog and played in Chrome, with the mouse and with
+3. Describe it in `editor/src/examples.ts`, with two to four first steps, and choose the moment for its picture in `tools/src/make-gallery.ts`:
+   `node tools/src/make-gallery.ts <id>` plays one of its saved games up to there (after `pnpm build:demo`) and writes `editor/gallery/<id>.png`. Unit tests check
+   that the picture is there and that every step leads to something that exists; the group `gallery` of `pnpm editor:check` follows each of them in Chrome.
+4. Add it to `GAMES` in `tools/src/editor-check-templates.ts`: it is then started from the "New project" dialog and played in Chrome, with the mouse and with
    a finger on a phone-sized screen.

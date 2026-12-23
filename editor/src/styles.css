@@ -389,6 +389,87 @@ textarea {
   padding: 10px 14px;
 }
 
+/* A game to start from: its picture, and what it is. */
+.dialog.gallery {
+  width: min(94vw, 820px);
+}
+.games {
+  grid-template-columns: repeat(auto-fill, minmax(min(180px, 45%), 1fr));
+}
+.choice.game {
+  gap: 4px;
+  padding: 0 0 10px;
+  overflow: hidden;
+  font-size: 13.5px;
+}
+.choice.game > * {
+  margin: 0 10px;
+}
+.choice.game > img {
+  margin: 0 0 4px;
+  width: 100%;
+  height: auto;
+  background: var(--bg);
+}
+.choice.game > strong {
+  font-size: 15px;
+}
+.choice.game > .change {
+  font-size: 12.5px;
+}
+
+/* -- First steps ----------------------------------------------------------------------------------------- */
+
+.first-steps {
+  background: var(--panel);
+  border-left: 4px solid var(--accent);
+  border-bottom: 1px solid var(--line);
+  padding: 4px 6px 6px 12px;
+}
+.first-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.first-row > h2 {
+  font-size: 14px;
+  white-space: nowrap;
+}
+/* On a phone the steps are longer than the screen and are pushed sideways. */
+.first-row > ul {
+  list-style: none;
+  margin: 0;
+  padding: 3px;
+  display: flex;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+}
+.first-row button {
+  white-space: nowrap;
+}
+.first-steps > p {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+.pointed {
+  border-radius: var(--radius);
+  animation: pointed 2.6s ease-out;
+}
+@keyframes pointed {
+  0%,
+  60% {
+    box-shadow: 0 0 0 3px var(--accent);
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 3px transparent;
+    background: transparent;
+  }
+}
+
 /* -- Dialogs, toasts ------------------------------------------------------------------------------------- */
 
 .scrim {
@@ -480,6 +561,8 @@ textarea {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  /* Its menus are never longer than the room they have. */
+  container-type: size;
 }
 .vp-bar {
   flex: none;
@@ -525,6 +608,8 @@ textarea {
   right: 0;
   top: calc(100% + 4px);
   width: 230px;
+  max-height: calc(100cqh - 60px);
+  overflow-y: auto;
   margin: 0;
   padding: 6px;
   background: var(--panel);
@@ -573,6 +658,7 @@ textarea {
   min-width: 0;
   background: var(--panel);
   border-top: 1px solid var(--line);
+  --shown: min(var(--all), clamp(92px, 24vh, 216px));
 }
 .tiles-head,
 .tiles-foot {
@@ -594,6 +680,8 @@ textarea {
   top: auto;
   bottom: calc(100% + 4px);
   width: min(300px, calc(100vw - 16px));
+  /* The scene is above it: the panel less the tools, the rows around the tiles and the tiles. */
+  max-height: calc(100cqh - 160px - var(--shown));
 }
 .tiles-menu .choice {
   flex-direction: column;
@@ -625,7 +713,7 @@ textarea {
 .tiles-frame {
   position: relative;
   flex: none;
-  height: min(var(--all), clamp(92px, 24vh, 216px));
+  height: var(--shown);
   border-block: 1px solid var(--line);
 }
 .tiles-scroll {
@@ -1066,6 +1154,10 @@ textarea.words.mono {
   min-height: var(--target);
   display: flex;
   align-items: center;
+  cursor: pointer;
+}
+.settings summary {
+  padding: 11px 0;
   cursor: pointer;
 }
 textarea.json {

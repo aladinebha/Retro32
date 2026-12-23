@@ -155,6 +155,7 @@ function Character({ character: c, host, edits }: { character: CharacterEntry; h
       <input
         type="text"
         class="character-name"
+        id={`name-of-${c.id}`}
         aria-label={`Name of ${c.id}`}
         // Another name (an undo, a change by an agent) is another box.
         key={c.name}

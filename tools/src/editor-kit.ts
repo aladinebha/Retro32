@@ -497,15 +497,16 @@ export interface OpenOptions {
   path?: string;
 }
 
-/** Opens the editor in a new page of `context`. */
 /**
  * Taking a picture changes the emulated screen for a moment, and on a busy machine a tap right after it does not reach the page: 5 of 24 such taps on
  * Stop were lost, and none of 24 without a picture before them. So a picture is finished when the page has drawn again; it is the tool's doing, not the editor's.
+ * A picture of a part of the page would even make the page taller while it is taken (a running game was drawn for a screen of another shape, and 2 of 42
+ * clicks on a button in it went beside it), unless it stays within the viewport.
  */
 function settledPictures(page: Page): void {
   const take = page.screenshot.bind(page) as (options?: ScreenshotOptions) => Promise<Uint8Array & string>;
   page.screenshot = (async (options?: ScreenshotOptions) => {
-    const picture = await take(options);
+    const picture = await take({ captureBeyondViewport: false, ...options });
     const drawn = page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 60)))));
     // A page that cannot draw (it crashed, or it is on its way out) is not waited for.
     await Promise.race([drawn.catch(() => undefined), sleep(1500)]);
@@ -513,6 +514,7 @@ function settledPictures(page: Page): void {
   }) as typeof page.screenshot;
 }
 
+/** Opens the editor in a new page of `context`. */
 export async function openEditor(context: BrowserContext, base: string, opts: OpenOptions = {}): Promise<Ed> {
   const page = await context.newPage();
   const ed = new Ed(page);

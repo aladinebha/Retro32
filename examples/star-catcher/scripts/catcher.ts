@@ -4,14 +4,16 @@ import { Behavior, type Entity, input, math, vars } from 'retro32';
 const LEFT = 16;
 const RIGHT = 304;
 
-export default class Catcher extends Behavior {
+export default class Catcher extends Behavior<{
+  /** How fast the catcher walks, in pixels per second. @min 0 @max 400 */
+  speed?: number;
+}> {
   onUpdate(dt: number): void {
     const at = this.entity.transform2D;
     if (!at) return;
     const over = vars.get('won') === true || vars.get('lost') === true;
     const axis = over ? 0 : input.axis('move').x;
-    const speed = typeof this.props.speed === 'number' ? this.props.speed : 140;
-    at.x = math.clamp(at.x + axis * speed * dt, LEFT, RIGHT);
+    at.x = math.clamp(at.x + axis * (this.props.speed ?? 140) * dt, LEFT, RIGHT);
     this.entity.playSprite(axis === 0 ? 'idle' : 'walk');
     const sprite = this.entity.sprite;
     if (sprite && axis !== 0) sprite.flipX = axis < 0;

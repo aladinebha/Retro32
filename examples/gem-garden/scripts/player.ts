@@ -33,7 +33,10 @@ function setVisible(e: Entity | undefined, visible: boolean): void {
   if (sprite) sprite.visible = visible;
 }
 
-export default class Player extends Behavior<{ shadowScale?: number }> {
+export default class Player extends Behavior<{
+  /** The size of the shadow under the hero, in metres. @min 0 @max 3 */
+  shadowScale?: number;
+}> {
   private shadow: Entity | undefined;
   private hudCollected: Entity | undefined;
   private hudTotal: Entity | undefined;

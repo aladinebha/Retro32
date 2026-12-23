@@ -31,8 +31,8 @@ export class ScenePicture {
   private readonly renderer: Renderer;
   private readonly core: GameCore;
   private base: Uint8Array | undefined;
-  /** The scene has tile maps: the engine makes a frame with only the tiles in view, so it is asked again for each view. */
-  private tiles = false;
+  /** The scene has tile maps or layers that repeat: the engine makes a frame with only what is in view of them, so it is asked again for each view. */
+  private endless = false;
   private assetsKey: string | undefined;
   private pictures: readonly (string | undefined)[] = [];
   private assetError: string | undefined;
@@ -83,7 +83,7 @@ export class ScenePicture {
     try {
       this.core.load(JSON.stringify(project));
       this.base = this.core.packet(1).slice();
-      this.tiles = having(project, 'Tilemap2D').length > 0;
+      this.endless = having(project, 'Tilemap2D').length + having(project, 'Parallax2D').length > 0;
       this.loadError = undefined;
     } catch (e) {
       this.base = undefined;
@@ -115,10 +115,10 @@ export class ScenePicture {
     const base = this.base;
     if (!base) return { ok: false, error: this.loadError ?? 'there is no picture to draw yet' };
     try {
-      const seen = this.tiles
+      const seen = this.endless
         ? this.core.packetFor({ x: view.cx, y: view.cy, zoom: view.zoom, width: view.width, height: view.height, snap: snapsAt(view.zoom) })
         : base;
-      const leftOut = this.tiles && this.core.leftOut;
+      const leftOut = this.endless && this.core.leftOut;
       const made = packetFor2D(seen, view);
       const result = await this.renderer.render(made.packet);
       if (!result.ok) return { ok: false, error: this.assetError ?? result.error };

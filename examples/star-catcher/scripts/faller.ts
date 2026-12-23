@@ -7,12 +7,14 @@ function over(): boolean {
 
 const GROUND = 186;
 
-export default class Faller extends Behavior {
+export default class Faller extends Behavior<{
+  /** How fast a star falls, in pixels per second. @min 0 @max 400 */
+  speed?: number;
+}> {
   onUpdate(dt: number): void {
     const at = this.entity.transform2D;
     if (!at || over()) return;
-    const speed = typeof this.props.speed === 'number' ? this.props.speed : 70;
-    at.y += speed * dt;
+    at.y += (this.props.speed ?? 70) * dt;
     if (at.y >= GROUND) {
       const misses = vars.get('misses');
       vars.set('misses', (typeof misses === 'number' ? misses : 0) + 1);

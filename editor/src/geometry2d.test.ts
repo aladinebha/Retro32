@@ -202,6 +202,38 @@ test('a text is outlined where the engine draws its letters, turned and scaled t
   assert.equal(of('Signpost'), 'Thisway!'.length);
 });
 
+test('a layer that repeats covers the whole view, and stands where it was put whatever the view shows', async () => {
+  const core = await GameCore.fromBytes(wasm);
+  const project = projectForView(JSON.parse(exampleText('fox-dash')) as RObject);
+  core.load(JSON.stringify(project));
+  const scene = sceneOf(project, project.entryScene as string);
+  const sky = scene?.entities.find((e) => e.name === 'Sky');
+  assert.deepEqual(sky?.components.Parallax2D, { factor: [1, 1], repeat: [32, 0] }, 'it does not follow the camera, nor move by itself');
+  const [width, height] = [320, 180];
+  for (const cx of [160, 171, -900, 5000]) {
+    const seen = core.packetFor({ x: cx, y: 90, zoom: 1, width, height, snap: true });
+    const checked = validatePacket(packetFor2D(seen, { width, height, cx, cy: 90, zoom: 1 }).packet, { limits: EDITOR_LIMITS });
+    assert.ok(checked.ok, checked.ok ? '' : checked.error);
+    const out = new SpriteBatcher();
+    const lefts: number[] = [];
+    for (const pass of checked.packet.passes) {
+      const { vertices, vertexCount } = out.build(checked.packet, pass, () => ({ width: 1024, height: 1024 }));
+      for (let q = 0; q < vertexCount / 4; q++) {
+        const [x, y] = [vertices[q * 20] as number, vertices[q * 20 + 1] as number];
+        const [across, down] = [(vertices[q * 20 + 5] as number) - x, (vertices[q * 20 + 11] as number) - y];
+        if (across === 32 && down === 180) lefts.push(x);
+      }
+    }
+    lefts.sort((a, b) => a - b);
+    assert.ok(Math.min(...lefts) <= 0 && Math.max(...lefts) >= width - 32, `at ${cx} the sky begins at ${lefts[0]} and its last copy at ${lefts.at(-1)}`);
+    assert.ok(
+      lefts.every((x, i) => i === 0 || x - (lefts[i - 1] as number) === 32),
+      'the copies are side by side',
+    );
+    assert.equal(Math.abs(((lefts[0] as number) + cx - width / 2) % 32), 0, 'each copy is a whole number of repeats from where the sky was put');
+  }
+});
+
 test('a button is a sprite with a text on it: one shape; an empty text is a marker, and a hidden one is behind everything', () => {
   const place = { Transform2D: { position: [100, 100], scale: [2, 2] } };
   const words = { atlas: 'letters', space: 'screen' };

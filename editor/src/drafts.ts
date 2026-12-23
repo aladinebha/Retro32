@@ -2,12 +2,12 @@
  * Dialogues whose text has a mistake, so that the project does not take it yet. They are kept in the browser, by project, so that
  * neither another dialogue nor a closed page loses what was typed.
  */
-type Keep = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+export type Keep = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 const keyOf = (project: string): string => `retro32-drafts/${project}`;
 
 /** The browser's own storage, unless it is switched off. */
-function browserKeep(): Keep | undefined {
+export function browserKeep(): Keep | undefined {
   try {
     return globalThis.localStorage;
   } catch {

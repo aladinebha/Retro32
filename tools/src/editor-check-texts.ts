@@ -293,7 +293,7 @@ export async function tapped(browser: Browser, base: string, report: Report, cle
         two.vars.taps === 2 &&
         two.vars.jumps === 3 &&
         (phone ? hover.vars.there === false && canvas.controls === 0 : hover.vars.there === true),
-      `start ${JSON.stringify(start.vars)}; hover ${hover.vars.there}; on ${JSON.stringify(one.vars)}; beside ${JSON.stringify(beside.vars)}; on ${JSON.stringify(two.vars)}; controls over the picture ${canvas.controls}; words at ${minX}-${maxX}, ${minY}-${maxY} of ${picture.width} x ${picture.height}`,
+      `taps/jumps: ${[start, one, beside, two].map(({ vars }) => `${vars.taps}/${vars.jumps}`).join(', ')}; hover ${hover.vars.there}; controls over the picture ${canvas.controls}; words at ${minX}-${maxX}, ${minY}-${maxY} of ${picture.width} x ${picture.height}`,
     );
     report.check(A, `no errors on the page (${phone ? 'finger' : 'mouse'})`, ed.problems.length === 0, clean(ed));
     await context.close();

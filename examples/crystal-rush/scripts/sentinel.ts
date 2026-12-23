@@ -4,7 +4,12 @@
  */
 import { Behavior, math, time } from 'retro32';
 
-export default class Sentinel extends Behavior<{ range?: number; period?: number }> {
+export default class Sentinel extends Behavior<{
+  /** How far it walks to each side of where it was placed, in metres. @min 0 @max 20 */
+  range?: number;
+  /** Steps for one round trip; a second has 60. @min 30 @max 1200 */
+  period?: number;
+}> {
   private originX = 0;
 
   onStart(): void {

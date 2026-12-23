@@ -1,8 +1,8 @@
 /**
  * The project as the viewport draws it: a copy in which every entity stands where it is authored. Animations are left out
  * (the engine would move an animated entity at the first tick, so the picture would not match the outlines and handles,
- * which are worked out from the authored values; a sprite shows the first frame of its clip), and so are parallax layers (which
- * move with the game's camera: here everything stands where it was put); a text that is written letter by letter is shown whole, and what
+ * which are worked out from the authored values; a sprite shows the first frame of its clip). A parallax layer does not follow the
+ * camera: it stands where it was put, with its copies beside it, so that a sky covers what it covers in the game. A text that is written letter by letter is shown whole, and what
  * shows a dialogue is seen as it is when its first line is said (`story-still.ts`). The scene the person is looking at is the one the
  * core starts, and a drag in progress is applied, so the picture follows the pointer while only the one change at the end goes to the
  * project. The project itself is never touched.
@@ -33,6 +33,8 @@ export function projectForView(project: RObject, preview?: Preview, scene?: stri
       const { AnimationPlayer: animation, SpriteAnimator: animator, Parallax2D: parallax, ...rest } = e.components;
       const written = obj(rest.Text2D).speed !== undefined;
       if (animation === undefined && animator === undefined && parallax === undefined && !written && !previewed) return e;
+      const repeat = obj(parallax).repeat;
+      if (repeat !== undefined) rest.Parallax2D = { factor: [1, 1], repeat };
       if (written) rest.Text2D = { ...obj(rest.Text2D), speed: 0 };
       if (animator !== undefined && rest.SpriteRenderer !== undefined) {
         const sprite = obj(rest.SpriteRenderer);

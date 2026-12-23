@@ -9,6 +9,9 @@ import { scriptCompiler } from './compile-client.ts';
 import { downloadProject } from './download.ts';
 import { Drafts } from './drafts.ts';
 import { Edits } from './edit.ts';
+import { EXAMPLE_INFO } from './examples.ts';
+import { forgetOrigin, originOf, type Place } from './first-steps.ts';
+import { FirstStepsBar, pointAt } from './first-steps-bar.tsx';
 import { Hierarchy } from './hierarchy.tsx';
 import type { EditorHost } from './host.ts';
 import { IconBack, IconClose, IconRedo, IconSave, IconUndo } from './icons.tsx';
@@ -18,6 +21,7 @@ import { ConsolePanel, ConsoleToggle, PlayToggle, PlayView } from './play.tsx';
 import { DomFramePort } from './play-frame.ts';
 import type { Where } from './play-model.ts';
 import { PlaySession, type PlayState } from './play-session.ts';
+import { sceneOf } from './project-view.ts';
 import { saveStatus, typingIn } from './save-status.ts';
 import { loadSchemas, type SchemaSet } from './schemas.ts';
 import { ScriptBuffer } from './script-buffer.ts';
@@ -169,6 +173,50 @@ export function EditorScreen({ app, session, onLeave, updates }: EditorScreenPro
     from.current = { dialogue: path, passage };
     void play.start();
   };
+  // -- the first steps in a project that was made from a game
+  const [origin, setOrigin] = useState(() => originOf(session.entry.id));
+  const steps = EXAMPLE_INFO.find((e) => e.id === origin)?.steps ?? [];
+  const goTo = async (place: Place): Promise<void> => {
+    // The bar is only there on a phone while nothing plays; on a large screen a game that runs is where these things are shown.
+    if (!('field' in place || 'character' in place) && playing) play.stop();
+    setSheet(undefined);
+    if ('dialogue' in place) {
+      setBehind(false);
+      setLeft('story');
+      return void edits.openDialogue(place.dialogue);
+    }
+    // What is typed in an open text is sent first. If it cannot be, the text stays open and says why.
+    for (const t of texts) if (!(await t.close())) return;
+    if ('sheet' in place) {
+      setLeft('assets');
+      return ui.openSheet(place.sheet);
+    }
+    ui.openSheet(undefined);
+    let there: boolean;
+    let name: string;
+    if ('character' in place) {
+      name = place.character;
+      setLeft('story');
+      if (!wide) setSheet('scene');
+      there = await pointAt(`name-of-${name}`, wide);
+    } else {
+      name = 'paint' in place ? place.paint : place.entity;
+      setLeft('scene');
+      const { project } = host;
+      ui.showScene(('scene' in place ? place.scene : undefined) ?? (typeof project.entryScene === 'string' ? project.entryScene : ui.scene));
+      const entity = sceneOf(project, ui.scene)?.entities.find((e) => e.name === name);
+      if (entity && 'paint' in place) return void edits.startPainting(entity.id);
+      ui.paint(undefined);
+      ui.select(entity?.id);
+      if (entity && !wide) setSheet('inspector');
+      there = entity !== undefined && 'field' in place && (await pointAt(`f-${place.field}`, wide, `c-${place.field.split('.')[0]}-title`));
+    }
+    if (!there) toast('info', `"${name}" is not there any more, or does not have this setting now.`);
+  };
+  const closeSteps = (): void => {
+    forgetOrigin(session.entry.id);
+    setOrigin(undefined);
+  };
   const openFromConsole = (where: Where): void => void edits.openScript(where.file, { line: where.line, column: where.column });
 
   return (
@@ -189,6 +237,7 @@ export function EditorScreen({ app, session, onLeave, updates }: EditorScreenPro
           {session.issues.length === 1 ? 'it' : 'them'}. First: {session.issues[0]}
         </output>
       ) : null}
+      {steps.length > 0 && (wide || !playing) ? <FirstStepsBar steps={steps} wide={wide} onGo={(place) => void goTo(place)} onClose={closeSteps} /> : null}
       <div class={`workspace ${wide ? 'wide' : 'narrow'}${wide && sheetId !== undefined ? ' no-inspector' : ''}`}>
         {wide || sheet === 'scene' ? (
           <aside class={`panel scene${wide ? '' : ' sheet'}`} aria-label="Project">
