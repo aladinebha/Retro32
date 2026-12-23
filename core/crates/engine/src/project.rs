@@ -2067,6 +2067,7 @@ fn load_components(
     if let Some(v) = o.get("CharacterController2D") {
         let s = Obj::new(v, &o.at("CharacterController2D"))?;
         s.allow(&[
+            "view",
             "speed",
             "acceleration",
             "jumpSpeed",
@@ -2074,7 +2075,16 @@ fn load_components(
             "maxFallSpeed",
             "coyoteTime",
         ])?;
+        let from_above = match s.get("view") {
+            None => false,
+            Some(v) => match string(v, &s.at("view"), 16)? {
+                "side" => false,
+                "top" => true,
+                _ => return fail(&s.at("view"), "must be one of \"side\", \"top\""),
+            },
+        };
         c.controller2d = Some(CharacterController2D {
+            from_above,
             speed: opt_float(&s, "speed", 90.0, 0.0, 1.0e4)?,
             acceleration: opt_float(&s, "acceleration", 900.0, 0.0, 1.0e6)?,
             jump_speed: opt_float(&s, "jumpSpeed", 260.0, 0.0, 1.0e4)?,

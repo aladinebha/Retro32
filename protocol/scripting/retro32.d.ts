@@ -140,7 +140,7 @@ declare module 'retro32' {
   }
 
   export interface Controller2DAccess {
-    /** A disabled controller does not read input or move the entity. */
+    /** A controller that is switched off does not listen to the stick and the buttons. It still falls, moves with the velocity that a script gives it, and is stopped by walls: this is how a script moves an enemy. */
     enabled: boolean;
     velocityX: number;
     velocityY: number;

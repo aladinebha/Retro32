@@ -138,6 +138,7 @@ const DEFAULTS: Record<string, unknown> = {
   'Collider2D.trigger': false,
   'Collider3D.offset': [0, 0, 0],
   'Collider3D.trigger': false,
+  'CharacterController2D.view': 'side',
   'CharacterController2D.speed': 90,
   'CharacterController2D.acceleration': 900,
   'CharacterController2D.jumpSpeed': 260,

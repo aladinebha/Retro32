@@ -203,7 +203,7 @@ export const COMPONENT_BLURB: Readonly<Record<string, string>> = {
   Parallax2D: 'Makes it, and everything under it, move slower or faster than the level: backgrounds and things close to the eye.',
   Camera2D: 'The view of a 2D scene.',
   Collider2D: 'A rectangle or circle for collisions and triggers.',
-  CharacterController2D: 'Side-view platformer movement.',
+  CharacterController2D: 'The player moves it: from the side with jumps, or from above.',
   Transform3D: 'Where it is, how it is turned and scaled (3D).',
   MeshRenderer: 'Draws a mesh.',
   Camera3D: 'The view of a 3D scene.',

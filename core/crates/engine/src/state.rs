@@ -176,6 +176,11 @@ impl World {
             h.vec2(c.velocity);
             h.bool(c.grounded);
             h.bool(c.facing_left);
+            // Only here if it is so: the recordings of games that are seen from
+            // the side were made before there was anything else.
+            if c.from_above {
+                h.bool(true);
+            }
         }
         h.usize(self.mesh.len());
         for (e, m) in self.mesh.iter() {

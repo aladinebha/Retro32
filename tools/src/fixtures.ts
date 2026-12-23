@@ -19,6 +19,7 @@ export const INVALID_FIXTURE_REASONS: Readonly<Record<string, string>> = {
   'frame-out-of-range.json': '/SpriteRenderer/frame must be between 0 and 3',
   'missing-clip.json': 'clip "run" does not exist',
   'controller-without-collider.json': 'CharacterController2D needs a non-trigger rect Collider2D',
+  'controller-view.json': '/CharacterController2D/view must be equal to one of the allowed values',
   'sprite-without-transform.json': 'SpriteRenderer needs Transform2D',
   'follow-missing-target.json': 'Camera2D.follow needs an entity with Transform2D',
   'atlas-without-grid.json': "/assets/0 must have required property 'grid'",

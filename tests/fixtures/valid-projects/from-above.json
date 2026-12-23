@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "engineVersion": "0.1.0",
+  "id": "fixture",
+  "name": "x",
+  "kind": "2d",
+  "settings": {
+    "simulation": {
+      "fixedStepHz": 60,
+      "seed": 0
+    },
+    "render2d": {
+      "virtualWidth": 320,
+      "virtualHeight": 224
+    }
+  },
+  "scenes": [
+    {
+      "id": "main",
+      "name": "Main",
+      "entities": [
+        {
+          "id": 1,
+          "name": "walker",
+          "components": {
+            "Transform2D": {
+              "position": [40, 40]
+            },
+            "Collider2D": {
+              "shape": "rect",
+              "size": [12, 10]
+            },
+            "CharacterController2D": {
+              "view": "top",
+              "speed": 70
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "entryScene": "main"
+}

@@ -28,6 +28,10 @@ const EXPECTED: &[(&str, &str)] = &[
         "/Collider2D/size: a circle has no size",
     ),
     (
+        "controller-view.json",
+        "CharacterController2D/view: must be one of \"side\", \"top\"",
+    ),
+    (
         "controller-without-collider.json",
         "CharacterController2D needs a non-trigger rect Collider2D",
     ),

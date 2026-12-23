@@ -282,6 +282,46 @@ fn solid_maps<'a>(maps: &'a Store<Tilemap2D>, at: &Store<Transform2D>) -> Vec<Pl
         .collect()
 }
 
+/// How far a character that is seen from above may be from getting past a
+/// corner, in pixels, so that it goes around it by itself.
+const CORNER: f32 = 6.0;
+
+/// The next velocity of a character that is seen from above. The stick is a
+/// direction: with two keys at once it does not walk faster than with one.
+fn walk_from_above(c: &CharacterController2D, stick: Vec2, dt: f32) -> Vec2 {
+    let far = math::max(stick.length(), 1.0);
+    // Up on the stick is up on the screen, where y goes down.
+    let wanted = Vec2::new(stick.x, -stick.y).scale(c.speed / far);
+    let change = wanted - c.velocity;
+    let (left, step) = (change.length(), c.acceleration * dt);
+    if left <= step {
+        wanted
+    } else {
+        c.velocity + change.scale(step / left)
+    }
+}
+
+/// A character that walks straight at an edge of something and would only have
+/// to be a little further to the side: how far it slips there in this step.
+fn around_corner(pos: Vec2, wanted: Vec2, got: Vec2, dt: f32, free: impl Fn(Vec2) -> bool) -> Vec2 {
+    let speed = wanted.length();
+    // Along which way it was stopped, and the direction across that way.
+    let (ahead, side) = if wanted.x != 0.0 && got.x == 0.0 && wanted.y == 0.0 {
+        (Vec2::new(wanted.x / speed, 0.0), Vec2::new(0.0, 1.0))
+    } else if wanted.y != 0.0 && got.y == 0.0 && wanted.x == 0.0 {
+        (Vec2::new(0.0, wanted.y / speed), Vec2::new(1.0, 0.0))
+    } else {
+        return Vec2::ZERO;
+    };
+    for way in [-1.0, 1.0] {
+        let step = side.scale(way * math::min(speed * dt, CORNER));
+        if free(pos + ahead + side.scale(way * CORNER)) && free(pos + step) {
+            return step;
+        }
+    }
+    Vec2::ZERO
+}
+
 /// The solid tiles that `me`, the body of `e`, overlaps: their lowest minimum
 /// and highest maximum along one axis.
 fn tile_span(maps: &[PlacedMap], e: Entity, me: &Box2, axis: usize) -> Option<(f32, f32)> {
@@ -400,22 +440,30 @@ impl World {
             };
             let mut c = c;
             let mut pos = t.position;
-            let stick = if c.enabled { input.move_vec().x } else { 0.0 };
-            c.velocity.x = math::approach(c.velocity.x, stick * c.speed, c.acceleration * dt);
-            if stick < 0.0 {
+            let stick = if c.enabled {
+                input.move_vec()
+            } else {
+                Vec2::ZERO
+            };
+            if stick.x < 0.0 {
                 c.facing_left = true;
-            } else if stick > 0.0 {
+            } else if stick.x > 0.0 {
                 c.facing_left = false;
             }
-            c.velocity.y = math::min(c.velocity.y + c.gravity * dt, c.max_fall_speed);
-            if c.enabled && input.was_pressed(jump) && (c.grounded || c.coyote > 0.0) {
-                c.velocity.y = -c.jump_speed;
-                c.coyote = 0.0;
-                c.grounded = false;
-            }
-            // Releasing jump early cuts the rise short (variable jump height).
-            if input.was_released(jump) && c.velocity.y < 0.0 {
-                c.velocity.y *= 0.5;
+            if c.from_above {
+                c.velocity = walk_from_above(&c, stick, dt);
+            } else {
+                c.velocity.x = math::approach(c.velocity.x, stick.x * c.speed, c.acceleration * dt);
+                c.velocity.y = math::min(c.velocity.y + c.gravity * dt, c.max_fall_speed);
+                if c.enabled && input.was_pressed(jump) && (c.grounded || c.coyote > 0.0) {
+                    c.velocity.y = -c.jump_speed;
+                    c.coyote = 0.0;
+                    c.grounded = false;
+                }
+                // Releasing jump early cuts the rise short (variable jump height).
+                if input.was_released(jump) && c.velocity.y < 0.0 {
+                    c.velocity.y *= 0.5;
+                }
             }
             let blocks =
                 |s: &Placed<Box2>| s.e != e && interacts(col.layer, col.mask, s.layer, s.mask);
@@ -425,6 +473,7 @@ impl World {
                 &[]
             };
 
+            let wanted = c.velocity;
             pos.x += c.velocity.x * dt;
             for s in solids.iter().filter(|s| blocks(s)) {
                 let me = Box2::around(pos + col.offset, half);
@@ -467,6 +516,17 @@ impl World {
                     pos.y = hi + half.y - col.offset.y;
                 }
                 c.velocity.y = 0.0;
+            }
+            if c.from_above {
+                grounded = false;
+                let free = |at: Vec2| {
+                    let me = Box2::around(at + col.offset, half);
+                    !solids
+                        .iter()
+                        .any(|s| blocks(s) && me.overlaps(&s.shape, EPS_2D))
+                        && tile_span(maps, e, &me, 0).is_none()
+                };
+                pos = pos + around_corner(pos, wanted, c.velocity, dt, free);
             }
             c.grounded = grounded;
             c.coyote = if grounded {

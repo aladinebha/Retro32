@@ -199,6 +199,9 @@ pub struct Collider2D {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CharacterController2D {
+    /// Seen from above: the stick walks in all directions, and nothing falls or
+    /// jumps. Otherwise the game is seen from the side.
+    pub from_above: bool,
     pub speed: f32,
     pub acceleration: f32,
     pub jump_speed: f32,

@@ -819,3 +819,101 @@ fn example_packets_build_for_every_kind() {
         assert_eq!(passes, expected, "{name}");
     }
 }
+
+/// A character that is seen from above, a block with free space around it, and
+/// a wall below.
+const FROM_ABOVE: &str = r#"
+    { "id": 1, "name": "player", "components": { "Transform2D": { "position": [50, 50] },
+       "Collider2D": { "shape": "rect", "size": [12, 12] },
+       "CharacterController2D": { "view": "top", "speed": 60, "acceleration": 100000, "jumpSpeed": 300, "gravity": 900 } } },
+    { "id": 2, "name": "block", "components": { "Transform2D": { "position": [100, 50] }, "Collider2D": { "shape": "rect", "size": [20, 20] } } },
+    { "id": 3, "name": "wall", "components": { "Transform2D": { "position": [100, 120] }, "Collider2D": { "shape": "rect", "size": [300, 20] } } }"#;
+
+const fn stick(x: i32, y: i32) -> RawInput {
+    RawInput {
+        move_axis: [x, y],
+        ..IDLE
+    }
+}
+
+fn place(e: &Engine) -> Vec2 {
+    e.world().world_transform2d(Entity(1)).unwrap().position
+}
+
+#[test]
+fn from_above_the_stick_walks_in_every_direction_and_nothing_falls_or_jumps() {
+    let mut e = engine("2d", "", FROM_ABOVE);
+    for input in [IDLE, JUMP, IDLE] {
+        for _ in 0..30 {
+            e.step(input);
+        }
+        assert_eq!(place(&e), Vec2::new(50.0, 50.0));
+    }
+    // A second of each way is 60 pixels. Up on the stick is up on the screen.
+    for (input, way) in [
+        (stick(-127, 0), Vec2::new(-60.0, 0.0)),
+        (stick(0, 127), Vec2::new(0.0, -60.0)),
+        (stick(127, 0), Vec2::new(60.0, 0.0)),
+        (stick(0, -127), Vec2::new(0.0, 60.0)),
+    ] {
+        let from = place(&e);
+        for _ in 0..60 {
+            e.step(input);
+        }
+        let moved = place(&e) - from;
+        assert!(close(moved.x, way.x) && close(moved.y, way.y), "{moved:?}");
+    }
+    // Two keys at once are a direction, not twice the speed.
+    let from = place(&e);
+    for _ in 0..60 {
+        e.step(stick(-127, 127));
+    }
+    let moved = place(&e) - from;
+    assert!(close(moved.length(), 60.0), "{moved:?}");
+    assert!(close(moved.x, moved.y), "{moved:?}");
+    // Half of the stick is half of the speed.
+    let from = place(&e);
+    for _ in 0..60 {
+        e.step(stick(-64, 0));
+    }
+    assert!((place(&e) - from).length() < 31.0);
+}
+
+#[test]
+fn from_above_a_wall_stops_one_way_and_leaves_the_other() {
+    let mut e = engine("2d", "", FROM_ABOVE);
+    // Down and to the left, along the wall: its upper side is at 110.
+    for _ in 0..90 {
+        e.step(stick(-127, -127));
+    }
+    let p = place(&e);
+    assert!(close(p.y, 104.0), "{p:?}");
+    let slid = place(&e);
+    e.step(stick(-127, -127));
+    assert!(place(&e).x < slid.x, "it goes on along the wall");
+    // It stands on nothing: from above there is no ground.
+    let c = *e.world().controller2d.get(Entity(1)).unwrap();
+    assert!(!c.grounded && c.coyote == 0.0);
+}
+
+#[test]
+fn from_above_a_character_slips_around_a_corner_that_it_only_just_touches() {
+    // The block reaches from 40 to 60, the character is 12 high.
+    let walk = |y: f32| {
+        let entities = FROM_ABOVE.replace("[50, 50] },\n", &format!("[50, {y}] }},\n"));
+        assert_ne!(entities, FROM_ABOVE);
+        let mut e = engine("2d", "", &entities);
+        for _ in 0..90 {
+            e.step(stick(127, 0));
+        }
+        place(&e)
+    };
+    // Up to six pixels over the edge: it gets past, above the block and below it.
+    let above = walk(38.0);
+    assert!(above.x > 110.0 && close(above.y, 34.0), "{above:?}");
+    let below = walk(61.0);
+    assert!(below.x > 110.0 && close(below.y, 66.0), "{below:?}");
+    // In the middle of its side, it stops.
+    let middle = walk(49.0);
+    assert!(close(middle.x, 84.0) && middle.y == 49.0, "{middle:?}");
+}

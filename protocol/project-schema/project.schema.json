@@ -1103,35 +1103,45 @@
         "CharacterController2D": {
           "type": "object",
           "additionalProperties": false,
-          "description": "Side-view platformer movement driven by the move axis and the jump action. Needs a solid rect Collider2D and no parent.",
+          "description": "A character that the player moves, and that solid colliders and tiles stop. Needs a solid rect Collider2D and no parent.",
           "properties": {
+            "view": {
+              "enum": ["side", "top"],
+              "description": "How the game is seen (default \"side\"). \"side\": the stick walks left and right, gravity pulls down, and the jump action jumps. \"top\": the stick walks in all directions, and nothing falls or jumps; a character that only just touches a corner slips around it."
+            },
             "speed": {
               "type": "number",
+              "description": "Pixels per second at full stick.",
               "minimum": 0,
               "maximum": 10000
             },
             "acceleration": {
               "type": "number",
+              "description": "How fast it gets to its speed and stops again, in pixels per second per second. 0 leaves the velocity to a script.",
               "minimum": 0,
               "maximum": 1000000
             },
             "jumpSpeed": {
               "type": "number",
+              "description": "View \"side\" only: how fast it leaves the ground, in pixels per second.",
               "minimum": 0,
               "maximum": 10000
             },
             "gravity": {
               "type": "number",
+              "description": "View \"side\" only, in pixels per second per second.",
               "minimum": 0,
               "maximum": 100000
             },
             "maxFallSpeed": {
               "type": "number",
+              "description": "View \"side\" only: the fastest that it falls, in pixels per second.",
               "minimum": 0,
               "maximum": 10000
             },
             "coyoteTime": {
               "type": "number",
+              "description": "View \"side\" only: seconds in which it can still jump after it walked off an edge.",
               "minimum": 0,
               "maximum": 1
             }
