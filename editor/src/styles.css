@@ -1532,6 +1532,133 @@ textarea.json {
   padding: 0 12px;
   font-family: var(--mono);
 }
+/* -- Stories --------------------------------------------------------------------------------------------- */
+
+.code[hidden] {
+  display: none;
+}
+.script-open .note.warn {
+  color: var(--amber);
+}
+.story-list .script-open .note {
+  white-space: normal;
+}
+.story-title {
+  margin: 16px 0 0;
+  padding: 0;
+  font-size: 0.95rem;
+}
+.story-player {
+  margin-top: 8px;
+}
+.story-player .row,
+.story-hint .row {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.characters {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.characters li {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px 44px;
+  align-items: center;
+  gap: 4px 6px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.characters .thumb-box {
+  grid-row: span 2;
+}
+.characters input[type="text"] {
+  min-width: 0;
+  width: 100%;
+}
+.characters input[type="color"] {
+  width: 44px;
+  height: var(--target);
+  padding: 2px;
+}
+.characters select {
+  grid-column: 2 / -1;
+  min-width: 0;
+  width: 100%;
+}
+.story .code-name {
+  flex: 0 1 auto;
+}
+.story .code-status {
+  flex: 1 1 auto;
+  max-width: none;
+}
+.story-play {
+  flex: none;
+}
+.story .keys {
+  align-items: center;
+}
+.story .keys .word {
+  font-family: var(--font);
+}
+.story .keys select {
+  flex: none;
+  max-width: 11em;
+}
+.story-how {
+  flex: none;
+  max-height: 45%;
+  overflow: auto;
+  padding: 8px 12px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+.story-how dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  gap: 6px 24px;
+  margin: 0;
+}
+.story-how dd {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.story-how code {
+  font-family: var(--mono);
+}
+.story-hint {
+  flex: none;
+  padding: 8px 12px;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+}
+.story-hint p {
+  margin: 0 0 8px;
+}
+.problems > .row {
+  padding: 8px 12px;
+}
+.problems li.hint .where {
+  color: var(--amber);
+}
+.problems:not(:has(li:not(.hint))) {
+  border-top-color: var(--amber);
+}
+@media (max-width: 899px) {
+  .story-play span {
+    display: none;
+  }
+}
+@media (min-width: 900px) {
+  .story .keys {
+    flex-wrap: wrap;
+    border-top: 0;
+    border-bottom: 1px solid var(--line);
+  }
+}
+
 @media (max-width: 899px) {
   /* A phone zooms into a text field whose text is smaller than 16 px when it gets the focus. */
   .code .cm-editor {

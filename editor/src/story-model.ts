@@ -2,9 +2,10 @@
  * The story editor's plain logic, apart from the screen: which dialogues and characters there are, what a new dialogue starts as, which
  * parts of a line mean what, what can be written next, and the project from which a game starts in the middle of a story.
  */
-import { Cast, everyStoryStep, idOf, type RObject, speakerOf, storyOf } from '@retro32/commands';
+import { Cast, everyStoryStep, idOf, placeOf, type RObject, speakerOf, storyOf, targetsOf } from '@retro32/commands';
 import type { StoryCharacter } from '@retro32/protocol/story';
 import { assetsOf, type SceneView, scenesOf } from './project-view.ts';
+import { stageBefore } from './story-still.ts';
 
 export interface DialogueEntry {
   id: string;
@@ -13,13 +14,23 @@ export interface DialogueEntry {
   lines: number;
   /** The entities that play it. */
   players: string[];
+  /** The dialogues that go there. */
+  before: string[];
 }
 
 export function dialogueEntries(project: RObject): DialogueEntry[] {
   const lines = new Map<string, number>();
-  for (const { step, dialogue } of everyStoryStep(project)) if (step.type === 'say') lines.set(dialogue, (lines.get(dialogue) ?? 0) + 1);
+  const before = new Map<string, Set<string>>();
+  for (const { step, dialogue } of everyStoryStep(project)) {
+    if (step.type === 'say') lines.set(dialogue, (lines.get(dialogue) ?? 0) + 1);
+    for (const { to } of targetsOf(step)) {
+      const other = placeOf(to, dialogue).dialogue;
+      if (other !== dialogue) before.set(other, (before.get(other) ?? new Set()).add(dialogue));
+    }
+  }
   return (storyOf(project).dialogues ?? []).map((d) => ({
     id: d.id,
+    before: [...(before.get(d.id) ?? [])],
     passages: d.passages.length,
     lines: lines.get(d.id) ?? 0,
     players: playersIn(project).flatMap((p) => (p.dialogue === d.id ? [p.name] : [])),
@@ -85,19 +96,35 @@ And this line is told by nobody.
   };
 }
 
-/** The passage that a line of the text (counted from 1) belongs to. */
+/** The passages of a text, with the lines (counted from 1) where they begin. What stands before the first heading is the passage `start`. */
+export function passagesIn(text: string): { id: string; line: number }[] {
+  const lines = text.split('\n');
+  const out = lines.flatMap((l, i) => (/^\s*==/.test(l) ? [{ id: idOf(l.replace(/^\s*=+\s*|\s*=*\s*$/g, ''), 'passage'), line: i + 1 }] : []));
+  const first = lines.findIndex((l) => l.trim() !== '' && !l.trimStart().startsWith('#'));
+  return first >= 0 && first + 1 < (out[0]?.line ?? Number.POSITIVE_INFINITY) ? [{ id: 'start', line: 1 }, ...out] : out;
+}
+
+/** The passage that a line of the text belongs to. */
 export function passageAt(text: string, line: number): string | undefined {
-  const headings = text
-    .split('\n')
-    .slice(0, line)
-    .filter((l) => /^\s*==/.test(l));
-  const last = headings.at(-1)?.replace(/^\s*=+\s*|\s*=*\s*$/g, '');
-  return last === undefined ? undefined : idOf(last, 'passage');
+  return passagesIn(text)
+    .filter((p) => p.line <= line)
+    .at(-1)?.id;
+}
+
+/** Who talks at a line of the text: the last one who said something, else the first character there is. */
+export function speakerNear(text: string, line: number, words: StoryWords): { id: string; label: string } {
+  const above = text.split('\n').slice(0, line).reverse();
+  for (const l of above) {
+    const found = speakerOf(l, words.cast)?.character;
+    if (found) return { id: found.id, label: words.cast.label(found.id) };
+  }
+  return words.characters[0] ?? { id: 'mia', label: 'Mia' };
 }
 
 /**
  * The project as a game that begins in the middle of a story: in the scene that has a player, which plays this dialogue at once and from
- * this passage; the other players of the scene wait. Undefined when no scene has a player.
+ * this passage, with the place and the people that the text above it leaves; the other players of the scene wait. Undefined when no scene has
+ * a player.
  */
 export function playFrom(project: RObject, dialogue: string, passage: string | undefined): RObject | undefined {
   const players = playersIn(project).filter((p) => p.scene !== undefined);
@@ -118,7 +145,12 @@ export function playFrom(project: RObject, dialogue: string, passage: string | u
           }),
         },
   );
-  return { ...project, entryScene: player.scene.id, scenes } as unknown as RObject;
+  const story = storyOf(project);
+  const before = passage === undefined ? [] : stageBefore(project, dialogue, passage);
+  const dialogues = story.dialogues?.map((d) =>
+    d.id !== dialogue ? d : { ...d, passages: d.passages.map((p) => (p.id === passage ? { ...p, steps: [...before, ...p.steps] } : p)) },
+  );
+  return { ...project, entryScene: player.scene.id, scenes, ...(before.length > 0 ? { story: { ...story, dialogues } } : {}) } as unknown as RObject;
 }
 
 // -- what a line means ---------------------------------------------------------------------------------
@@ -211,6 +243,16 @@ export function storyWords(project: RObject, dialogue?: string): StoryWords {
   };
 }
 
+/** `storyWords` for what is open now, worked out again only when the project has changed. */
+export function wordsNow(read: () => { project: RObject; dialogue: string | undefined }): () => StoryWords {
+  let last: { project: RObject; dialogue: string | undefined; words: StoryWords } | undefined;
+  return () => {
+    const { project, dialogue } = read();
+    if (last?.project !== project || last.dialogue !== dialogue) last = { project, dialogue, words: storyWords(project, dialogue) };
+    return last.words;
+  };
+}
+
 export interface Suggestion {
   label: string;
   /** What is written, when it is more than the label. */
@@ -240,7 +282,7 @@ export function suggestionsFor(before: string, text: string, words: StoryWords):
 
   const arrow = /(?:^|\s)(?:->|→)\s*([\w/-]*)$/.exec(before);
   if (arrow && !speakerOf(before, words.cast)) {
-    const here = [...new Set(text.split('\n').flatMap((l) => (/^\s*==/.test(l) ? [idOf(l.replace(/^\s*=+\s*|\s*=*\s*$/g, ''), 'passage')] : [])))];
+    const here = [...new Set(passagesIn(text).map((p) => p.id))];
     return say(arrow[1] ?? '', [...plain(here, 'passage'), ...words.dialogues.map((d) => ({ label: `${d.id}/${d.first}`, detail: 'another dialogue' }))]);
   }
   const variable = /\{(\w*)$/.exec(before);

@@ -4,6 +4,7 @@
  * `EditorHost`; this file is only about choosing, creating, opening, closing and deleting projects.
  */
 
+import { dropDrafts } from './drafts.ts';
 import type { ExampleBundle, Kind } from './examples.ts';
 import { projectIdFor } from './format.ts';
 import type { EditorHost, HostOptions } from './host.ts';
@@ -245,6 +246,7 @@ export class EditorApp {
         this.patch({ current: undefined });
       }
       await this.deps.library.remove(id);
+      dropDrafts(id);
       await this.refresh();
       return true;
     }).then((ok) => ok === true);

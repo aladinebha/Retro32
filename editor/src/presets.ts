@@ -3,7 +3,7 @@
  * command layer decides whether the result is a valid project (a sprite needs a transform and an atlas that exists, a
  * character needs a solid collider), so a plan that cannot work says why instead of sending a command that is refused.
  */
-import type { JsonObject, RObject } from '@retro32/commands';
+import { type JsonObject, type RObject, storyOf } from '@retro32/commands';
 import { pictureSize } from './geometry2d.ts';
 import { type AssetKind, type AssetView, assetsOf, type EntityView, freeName, hasTransform2D, hasTransform3D, type SceneView } from './project-view.ts';
 import { newBackgroundSteps, newMapSteps, tilesFor } from './tile-model.ts';
@@ -48,6 +48,12 @@ function lettersFor(project: RObject): { atlas: string; steps: Step[] } {
 }
 const LETTERS = 'builtin:letters';
 
+/** What makes the entity that shows dialogues, with its parts. */
+export function playerSteps(scene: string, layout: 'stage' | 'box', dialogue?: string): Step[] {
+  return [{ method: 'dialogue.createPlayer', params: { scene, layout, ...(dialogue === undefined ? {} : { dialogue }) } }];
+}
+const firstDialogue = (project: RObject): string | undefined => storyOf(project).dialogues?.[0]?.id;
+
 export const ENTITY_PRESETS: readonly EntityPreset[] = [
   {
     id: 'sprite',
@@ -89,6 +95,20 @@ export const ENTITY_PRESETS: readonly EntityPreset[] = [
       const name = freeName(new Set(scene.entities.map((e) => e.name)), 'Text', ' ');
       return { steps: [...steps, { method: 'entity.create', params: { scene: scene.id, name, components } }] };
     },
+  },
+  {
+    id: 'dialogue',
+    title: 'Dialogue screen',
+    blurb: 'Tells a story on the whole screen: places, people, words and choices.',
+    group: 'any',
+    plan: (p, scene) => ({ steps: playerSteps(scene.id, 'stage', firstDialogue(p)) }),
+  },
+  {
+    id: 'dialogue-box',
+    title: 'Dialogue box',
+    blurb: 'Words and choices in a box over the running game.',
+    group: 'any',
+    plan: (p, scene) => ({ steps: playerSteps(scene.id, 'box', firstDialogue(p)) }),
   },
   {
     id: 'empty2d',
@@ -157,6 +177,7 @@ export const COMPONENT_GROUP: Readonly<Record<string, Group>> = {
   SpriteAnimator: '2d',
   Tilemap2D: '2d',
   Text2D: 'any',
+  DialoguePlayer: 'any',
   Parallax2D: '2d',
   Camera2D: '2d',
   Collider2D: '2d',
@@ -178,6 +199,7 @@ export const COMPONENT_BLURB: Readonly<Record<string, string>> = {
   SpriteAnimator: 'Plays frame animations on its sprite.',
   Tilemap2D: 'A level made of tiles from a sheet. Its top-left corner is at the position; turning and scaling do not change it.',
   Text2D: 'Words: a score, a title, a line of dialogue, the label of a button.',
+  DialoguePlayer: 'Shows dialogues in the entities below it, by their names: Box, Name, Line, Next, Choice 1 and so on.',
   Parallax2D: 'Makes it, and everything under it, move slower or faster than the level: backgrounds and things close to the eye.',
   Camera2D: 'The view of a 2D scene.',
   Collider2D: 'A rectangle or circle for collisions and triggers.',
@@ -315,6 +337,11 @@ export function planAddComponent(project: RObject, scene: string, entity: Entity
       const sprite = entity.components.SpriteRenderer as { space?: string; layer?: number; order?: number } | undefined;
       const like = sprite ? { space: sprite.space ?? 'world', layer: sprite.layer ?? 0, order: sprite.order ?? 0 } : { space: 'screen', layer: 100 };
       steps.push(set('Text2D', { atlas: letters.atlas, text: 'Text', align: 'center', valign: 'middle', ...like }));
+      break;
+    }
+    case 'DialoguePlayer': {
+      const dialogue = firstDialogue(project);
+      steps.push(set('DialoguePlayer', dialogue === undefined ? {} : { dialogue }));
       break;
     }
     case 'Parallax2D':

@@ -6,7 +6,15 @@
  *
  * It knows nothing of projects: it shows text, reports what the person typed, and is told where the problems are.
  */
-import { autocompletion, type CompletionContext, type CompletionResult, closeBrackets, closeBracketsKeymap, completionKeymap } from '@codemirror/autocomplete';
+import {
+  autocompletion,
+  type CompletionContext,
+  type CompletionResult,
+  closeBrackets,
+  closeBracketsKeymap,
+  completionKeymap,
+  startCompletion,
+} from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap, indentLess, indentMore, redo, undo } from '@codemirror/commands';
 import { javascript, javascriptLanguage } from '@codemirror/lang-javascript';
 import { bracketMatching, HighlightStyle, indentOnInput, indentUnit, syntaxHighlighting } from '@codemirror/language';
@@ -19,6 +27,13 @@ import { type ApiIndex, membersAt, parseApi } from './script-api.ts';
 import { type Problem, rangeAt } from './script-model.ts';
 import { storyLanguage } from './story-language.ts';
 import type { StoryWords } from './story-model.ts';
+
+export interface Lines {
+  before: string;
+  selected: string;
+  after: string;
+  suggest?: boolean;
+}
 
 export interface CodeOptions {
   text: string;
@@ -45,8 +60,10 @@ export interface CodeView {
   focus(): void;
   /** Types at the cursor, as the extra keys of a phone do; `back` moves the cursor that many characters back afterwards (to the middle of a pair). */
   insert(text: string, back?: number): void;
-  /** Writes lines below the one with the cursor (or in it, when it is empty) and selects `select` in them, to be typed over. */
-  insertLines(text: string, select?: string): void;
+  /** Writes lines below the one with the cursor (or in it, when it is empty) and selects a part of them, to be typed over; `suggest` shows what can stand there. */
+  insertLines(lines: Lines): void;
+  /** Draws the colours again: what they depend on has changed. */
+  repaint(): void;
   /** The line with the cursor, counted from 1. */
   line(): number;
   undo(): void;
@@ -236,21 +253,22 @@ export function createCodeView(parent: HTMLElement, options: CodeOptions): CodeV
       });
       view.focus();
     },
-    insertLines(text, select) {
+    insertLines({ before, selected, after, suggest }) {
       const line = view.state.doc.lineAt(view.state.selection.main.head);
       const isEmpty = line.text.trim() === '';
       const from = isEmpty ? line.from : line.to;
-      const insert = `${isEmpty ? '' : '\n'}${text}`;
-      const at = select === undefined ? -1 : insert.indexOf(select);
-      const anchor = from + (at < 0 ? insert.length : at);
+      const lead = `${isEmpty ? '' : '\n'}${before}`;
+      const anchor = from + lead.length;
       view.dispatch({
-        changes: { from, to: line.to, insert },
-        selection: { anchor, head: at < 0 ? anchor : anchor + (select ?? '').length },
+        changes: { from, to: line.to, insert: `${lead}${selected}${after}` },
+        selection: { anchor, head: anchor + selected.length },
         scrollIntoView: true,
         userEvent: 'input',
       });
       view.focus();
+      if (suggest) startCompletion(view);
     },
+    repaint: () => view.dispatch({}),
     line: () => view.state.doc.lineAt(view.state.selection.main.head).number,
     undo: () => {
       undo(view);

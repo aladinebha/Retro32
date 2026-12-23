@@ -4,16 +4,18 @@
  * that fails (the project would not be valid) is told to the person in a message; the project stays as it was, and the
  * method says so by returning false or undefined.
  */
-import type { CellEdit, Json, JsonObject } from '@retro32/commands';
+import { type CellEdit, idOf, type Json, type JsonObject, storyOf } from '@retro32/commands';
 import { base64OfBytes } from '@retro32/runtime';
 import { ASSET_ID, assetIdFor, assetUses, planNewEntity, planUseOn, whoUses } from './asset-model.ts';
 import { CallError, type EditorHost } from './host.ts';
 import type { CutChoice } from './picture-tools.ts';
-import { type AddPlan, type EntityPreset, type Problem, planAddComponent, type Step } from './presets.ts';
+import { type AddPlan, type EntityPreset, type Problem, planAddComponent, playerSteps, type Step } from './presets.ts';
 import { assetsOf, type EntityView, entityOf, nameList, sceneOf, scenesOf } from './project-view.ts';
 import type { ScriptBuffer } from './script-buffer.ts';
 import { newScriptPlan, scriptEntries, scriptName, slugFor } from './script-model.ts';
 import { EVENT_NAME, freeClipName, type HandCut } from './sheet-model.ts';
+import type { StoryBuffer } from './story-buffer.ts';
+import { newDialogue } from './story-model.ts';
 import { type LayerPlace, MOST_FILLED, mapEntities, newLayerStep, newMapSteps } from './tile-model.ts';
 import { messageOf, toast } from './toasts.ts';
 import type { EditorUi } from './ui-state.ts';
@@ -49,12 +51,14 @@ export class Edits {
   private readonly host: EditorHost;
   private readonly ui: EditorUi;
   private readonly scripts: ScriptBuffer | undefined;
+  private readonly story: StoryBuffer | undefined;
 
-  /** `scripts` is the code editor's buffer: what is typed there is sent to the project before an undo, a redo or a save. */
-  constructor(host: EditorHost, ui: EditorUi, scripts?: ScriptBuffer) {
+  /** `scripts` and `story` are the buffers of the open script and dialogue: what is typed there is sent to the project before an undo, a redo or a save. */
+  constructor(host: EditorHost, ui: EditorUi, scripts?: ScriptBuffer, story?: StoryBuffer) {
     this.host = host;
     this.ui = ui;
     this.scripts = scripts;
+    this.story = story;
   }
 
   private get scene(): string {
@@ -65,19 +69,37 @@ export class Edits {
     return attempt(() => this.host.call(method, params));
   }
 
-  async undo(): Promise<boolean> {
+  /** Sends what is typed in the open texts. */
+  private async flush(): Promise<void> {
     await this.scripts?.flush();
-    return (await this.call('history.undo', {})) !== undefined;
+    await this.story?.flush();
+  }
+
+  async undo(): Promise<boolean> {
+    await this.flush();
+    return !this.isDraft() && (await this.call('history.undo', {})) !== undefined;
   }
 
   async redo(): Promise<boolean> {
-    await this.scripts?.flush();
-    return (await this.call('history.redo', {})) !== undefined;
+    await this.flush();
+    return !this.isDraft() && (await this.call('history.redo', {})) !== undefined;
+  }
+
+  /** The open dialogue has a mistake, so the project does not have its text yet: an undo would take back something else than what the person sees. */
+  private isDraft(): boolean {
+    const s = this.story?.state.get();
+    if (!s?.refused) return false;
+    const line = s.problems[0]?.line ?? 0;
+    toast(
+      'error',
+      `${line > 0 ? `Line ${line} of ` : ''}${s.path} has a mistake, so the game does not have this text yet. To take back what you typed, use the undo of the text itself.`,
+    );
+    return true;
   }
 
   /** Saves now. The command layer may ask the person first; saying no is not a failure, and the project stays unsaved. */
   async save(): Promise<boolean> {
-    await this.scripts?.flush();
+    await this.flush();
     const saved = await attempt(async () => {
       await this.host.save();
       return true;
@@ -258,7 +280,7 @@ export class Edits {
 
   /** Opens a script in the code editor, at a line and column if given. Says why when it cannot (what is open could not be saved, or there is no such script). */
   async openScript(path: string, at?: { line: number; column: number }): Promise<boolean> {
-    if (!this.scripts) return false;
+    if (!this.scripts || !(await this.closeDialogue())) return false;
     if (await this.scripts.open(path, at)) return true;
     const s = this.scripts.state.get();
     if (s.path !== undefined && s.dirty) toast('error', `${s.path} could not be saved${s.error ? `: ${s.error}` : ''}. It stays open until it can.`);
@@ -305,6 +327,103 @@ export class Edits {
     if (!r) return false;
     toast('info', `Deleted ${entry.name}.`, { action: { label: 'Undo', run: () => void this.undo() } });
     return true;
+  }
+
+  // -- stories -------------------------------------------------------------------------------------
+
+  /** Opens a dialogue as text. It takes the place of a script that is open. */
+  async openDialogue(id: string): Promise<boolean> {
+    if (!this.story || !(await this.closeScript())) return false;
+    if (await this.story.open(id)) return true;
+    if (this.story.path === undefined || !this.story.pending) toast('error', `There is no dialogue ${id}.`);
+    else this.stays();
+    return false;
+  }
+
+  /** Closes the open dialogue: what is typed is sent, and a text with mistakes is kept as a draft. */
+  async closeDialogue(): Promise<boolean> {
+    if (!this.story || (await this.story.close())) return true;
+    this.stays();
+    return false;
+  }
+
+  private stays(): void {
+    const s = this.story?.state.get();
+    toast('error', `${s?.path ?? 'The dialogue'} could not be saved${s?.error ? `: ${s.error}` : ''}. It stays open until it can.`);
+  }
+
+  /** Makes a dialogue that shows how one is written, and opens it. */
+  async newDialogue(name: string): Promise<string | undefined> {
+    const { id, text } = newDialogue(name, this.host.project);
+    // A draft of a deleted dialogue with this name is not about the new one.
+    this.story?.drafts.set(id, undefined);
+    if (!(await this.call('dialogue.write', { id, text, fillIn: ['passages'] }))) return undefined;
+    await this.openDialogue(id);
+    return id;
+  }
+
+  /** Gives a dialogue another name; players and other dialogues follow, scripts do not, so it says which ones may name it. */
+  async renameDialogue(id: string, name: string): Promise<string | undefined> {
+    const to = idOf(name, 'dialogue');
+    if (to === id) return id;
+    const wasOpen = this.story?.path === id;
+    if (wasOpen && !(await this.closeDialogue())) return undefined;
+    const r = await this.call('dialogue.rename', { id, to });
+    if (r) this.story?.drafts.rename(id, to);
+    if (wasOpen) await this.openDialogue(r ? to : id);
+    const scripts = Array.isArray(r?.scripts) ? r.scripts.map(String) : [];
+    if (scripts.length > 0)
+      toast('info', `Renamed. Look into ${scripts.join(', ')}: ${scripts.length === 1 ? 'it has' : 'they have'} the name "${id}" in quotes.`);
+    return r ? to : undefined;
+  }
+
+  /** Deletes a dialogue. One that is used stays, and the message says by whom. */
+  async deleteDialogue(id: string): Promise<boolean> {
+    if (this.story?.path === id && !(await this.closeDialogue())) return false;
+    if (!(await this.call('dialogue.delete', { id }))) return false;
+    toast('info', `Deleted ${id}.`, { action: { label: 'Undo', run: () => void this.undo() } });
+    return true;
+  }
+
+  async newCharacter(name: string): Promise<string | undefined> {
+    const taken = new Set((storyOf(this.host.project).characters ?? []).map((c) => c.id));
+    const base = idOf(name, 'somebody').slice(0, 58);
+    let id = base;
+    for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
+    return (await this.setCharacter(id, { name: name.trim().slice(0, 64) })) ? id : undefined;
+  }
+
+  /** Changes a character of the story; null takes the colour or the sheet away. */
+  async setCharacter(id: string, patch: { name?: string; color?: string | null; atlas?: string | null }): Promise<boolean> {
+    return (await this.call('dialogue.setCharacter', { id, ...patch })) !== undefined;
+  }
+
+  async deleteCharacter(id: string): Promise<boolean> {
+    if (!(await this.call('dialogue.deleteCharacter', { id }))) return false;
+    toast('info', `Deleted ${id}.`, { action: { label: 'Undo', run: () => void this.undo() } });
+    return true;
+  }
+
+  /** Makes what shows dialogues in the scene: the whole screen, or a box over the game. A player that has nothing to play yet gets this dialogue instead. */
+  async showDialogue(layout: 'stage' | 'box', dialogue?: string): Promise<boolean> {
+    const scene = sceneOf(this.host.project, this.scene);
+    const idle = scene?.entities.find((e) => {
+      const player = e.components.DialoguePlayer as { dialogue?: string } | undefined;
+      return player !== undefined && player.dialogue === undefined;
+    });
+    if (!idle || dialogue === undefined) return (await this.makeEntity(playerSteps(this.scene, layout, dialogue))) !== undefined;
+    this.ui.select(idle.id);
+    return this.setComponent(idle.id, 'DialoguePlayer', { dialogue });
+  }
+
+  /** Has plain pictures drawn for the people and places of the open dialogue that have none. */
+  async drawPictures(): Promise<void> {
+    const drawn = (await this.story?.drawPictures()) ?? [];
+    const s = this.story?.state.get();
+    if (drawn.length > 0) toast('info', `Drew ${nameList(drawn)}. Replace ${drawn.length === 1 ? 'it' : 'them'} in Assets when you have better pictures.`);
+    else if (s?.error) toast('error', s.error);
+    else if (s?.refused) toast('error', 'The text has a mistake. When it is right, the pictures can be drawn.');
+    else toast('info', 'Nothing was drawn: these sheets are your own. Add the missing clips to them in the sprite editor.');
   }
 
   // -- assets --------------------------------------------------------------------------------------

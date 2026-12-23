@@ -1,11 +1,13 @@
 /** The editing screen: a top bar, the panels around the viewport, and (on a phone) a bar of tabs that opens them as sheets. */
+import { storyOf } from '@retro32/commands';
 import type { ComponentChildren } from 'preact';
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { EditorApp, Session } from './app-state.ts';
 import { Approvals } from './approvals.tsx';
 import { AssetList } from './assets.tsx';
 import { scriptCompiler } from './compile-client.ts';
 import { downloadProject } from './download.ts';
+import { Drafts } from './drafts.ts';
 import { Edits } from './edit.ts';
 import { Hierarchy } from './hierarchy.tsx';
 import type { EditorHost } from './host.ts';
@@ -16,12 +18,15 @@ import { ConsolePanel, ConsoleToggle, PlayToggle, PlayView } from './play.tsx';
 import { DomFramePort } from './play-frame.ts';
 import type { Where } from './play-model.ts';
 import { PlaySession, type PlayState } from './play-session.ts';
-import { saveStatus } from './save-status.ts';
+import { saveStatus, typingIn } from './save-status.ts';
 import { loadSchemas, type SchemaSet } from './schemas.ts';
 import { ScriptBuffer } from './script-buffer.ts';
 import { CodeScreen, ScriptList } from './scripts.tsx';
 import type { SheetEditor } from './sheet-editor.tsx';
-import type { BufferState } from './text-buffer.ts';
+import { StoryList, StoryScreen } from './story.tsx';
+import { StoryBuffer } from './story-buffer.ts';
+import { passageAt, playFrom } from './story-model.ts';
+import type { BufferState, TextBuffer } from './text-buffer.ts';
 import type { Painting } from './tile-model.ts';
 import { dismissActionToasts, messageOf, toast } from './toasts.ts';
 import { EditorUi } from './ui-state.ts';
@@ -41,11 +46,23 @@ export interface EditorScreenProps {
 }
 
 type Panel = 'scene' | 'inspector' | 'console';
+type Left = 'scene' | 'assets' | 'story' | 'scripts';
+const LEFT: readonly { id: Left; title: string }[] = [
+  { id: 'scene', title: 'Scene' },
+  { id: 'assets', title: 'Assets' },
+  { id: 'story', title: 'Story' },
+  { id: 'scripts', title: 'Scripts' },
+];
 
 const phaseOf = (s: PlayState): PlayState['phase'] => s.phase;
 const isOpen = (s: BufferState): boolean => s.path !== undefined;
+const pathOf = (s: BufferState): string | undefined => s.path;
 const isPainting = (p: Painting | undefined): boolean => p !== undefined;
 const atOf = (s: BufferState): BufferState['at'] => s.at;
+
+async function flushAll(texts: readonly TextBuffer[]): Promise<void> {
+  for (const t of texts) await t.flush();
+}
 
 export function EditorScreen({ app, session, onLeave, updates }: EditorScreenProps) {
   const { host } = session;
@@ -53,29 +70,42 @@ export function EditorScreen({ app, session, onLeave, updates }: EditorScreenPro
   const [sheet, setSheet] = useState<Panel | undefined>(undefined);
   const ui = useMemo(() => new EditorUi(host), [host]);
   const scripts = useMemo(() => new ScriptBuffer(host), [host]);
-  const edits = useMemo(() => new Edits(host, ui, scripts), [host, ui, scripts]);
+  const story = useMemo(() => new StoryBuffer(host, { drafts: new Drafts(session.entry.id) }), [host, session.entry.id]);
+  const texts = useMemo(() => [scripts, story], [scripts, story]);
+  const edits = useMemo(() => new Edits(host, ui, scripts, story), [host, ui, scripts, story]);
   useEffect(() => () => ui.dispose(), [ui]);
   // A message with an Undo button is about this project; it must not outlive it.
   useEffect(() => dismissActionToasts, []);
-  useEffect(() => () => scripts.dispose(), [scripts]);
+  useEffect(
+    () => () => {
+      for (const t of texts) t.dispose();
+    },
+    [texts],
+  );
   useEffect(() => {
     if (wide) setSheet(undefined);
   }, [wide]);
   const schemas = useSchemas(host);
   useShortcuts(host, ui, edits);
-  useKeepSafe(host, scripts);
+  useKeepSafe(host, texts);
   const sel = useStore(ui.selection);
   const port = useMemo(() => new DomFramePort(), [host]);
+  /** Where the story begins when a part of it is played; else the game begins at its start. */
+  const from = useRef<{ dialogue: string; passage: string | undefined } | undefined>(undefined);
   const play = useMemo(
     () =>
       new PlaySession({
-        read: () => ({ project: host.project, files: host.files, revision: host.state.get().revision }),
+        read: () => {
+          const { project } = host;
+          const part = from.current && playFrom(project, from.current.dialogue, from.current.passage);
+          return { project: part ?? project, files: host.files, revision: host.state.get().revision };
+        },
         compiler: scriptCompiler(),
         port,
         // What is being typed goes into the project before the game is made from it.
-        before: () => scripts.flush(),
+        before: () => flushAll(texts),
       }),
-    [host, port, scripts],
+    [host, port, texts],
   );
   useEffect(
     () => () => {
@@ -88,13 +118,21 @@ export function EditorScreen({ app, session, onLeave, updates }: EditorScreenPro
   const phase = useSelected(play.state, phaseOf);
   const playing = phase !== 'idle';
   const [consoleOpen, setConsoleOpen] = useState(false);
-  const [left, setLeft] = useState<'scene' | 'scripts' | 'assets'>('scene');
-  const codeOpen = useSelected(scripts.state, isOpen);
+  const [left, setLeft] = useState<Left>('scene');
+  const scriptOpen = useSelected(scripts.state, isOpen);
+  const dialogue = useSelected(story.state, pathOf);
+  // While a part of the story is played its text waits behind the game, where the person left it.
+  const [behind, setBehind] = useState(false);
+  useEffect(() => {
+    if (!playing) setBehind(false);
+  }, [playing]);
+  const storyShown = dialogue !== undefined && !(playing && behind);
+  const codeOpen = scriptOpen || storyShown;
   const at = useSelected(scripts.state, atOf);
-  // A script that is opened (from the list, or from a line of the console) is what the person wants to see: the panels over it make way.
+  // A text that is opened (from the list, or from a line of the console) is what the person wants to see: the panels over it make way.
   useEffect(() => {
     if (codeOpen || at) setSheet((cur) => (cur === 'scene' || cur === 'console' ? undefined : cur));
-  }, [codeOpen, at]);
+  }, [codeOpen, at, dialogue]);
   // A game that did not start, or stopped with an error, is explained in the console: on a phone it is brought up, on a large screen it is already there.
   useEffect(() => {
     if (phase === 'error' && !wide) setSheet('console');
@@ -110,16 +148,32 @@ export function EditorScreen({ app, session, onLeave, updates }: EditorScreenPro
     if (painting) setSheet((cur) => (cur === 'scene' || cur === 'inspector' ? undefined : cur));
   }, [painting]);
   const onPlay = (): void => {
+    from.current = undefined;
     if (wide) setConsoleOpen(true);
     else setSheet(undefined);
     // The game takes the place of the code.
     void scripts.close();
+    setBehind(true);
+  };
+  /** Plays the open dialogue from the passage that has this line. */
+  const playHere = async (line: number): Promise<void> => {
+    await story.flush();
+    const { path, text, refused } = story.state.get();
+    if (path === undefined) return;
+    const known = storyOf(host.project).dialogues?.find((d) => d.id === path)?.passages ?? [];
+    const passage = known.find((x) => x.id === passageAt(text, line))?.id;
+    if (!playFrom(host.project, path, passage))
+      return toast('error', 'Nothing shows dialogues yet. Add what shows them first: the buttons are under the text.');
+    if (refused) toast('info', 'The text has a mistake, so the game plays the text before it.');
+    onPlay();
+    from.current = { dialogue: path, passage };
+    void play.start();
   };
   const openFromConsole = (where: Where): void => void edits.openScript(where.file, { line: where.line, column: where.column });
 
   return (
     <div class="screen editor">
-      <TopBar app={app} host={host} edits={edits} scripts={scripts} onLeave={onLeave}>
+      <TopBar app={app} host={host} edits={edits} scripts={scripts} story={story} onLeave={onLeave}>
         {wide ? (
           <>
             <ConsoleToggle session={play} open={consoleOpen} onToggle={() => setConsoleOpen(!consoleOpen)} />
@@ -138,23 +192,21 @@ export function EditorScreen({ app, session, onLeave, updates }: EditorScreenPro
       <div class={`workspace ${wide ? 'wide' : 'narrow'}${wide && sheetId !== undefined ? ' no-inspector' : ''}`}>
         {wide || sheet === 'scene' ? (
           <aside class={`panel scene${wide ? '' : ' sheet'}`} aria-label="Project">
-            <PanelHead title={left === 'scene' ? 'Scene' : left === 'scripts' ? 'Scripts' : 'Assets'} onClose={wide ? undefined : () => setSheet(undefined)} />
+            <PanelHead title={LEFT.find((x) => x.id === left)?.title ?? ''} onClose={wide ? undefined : () => setSheet(undefined)} />
             <fieldset class="seg">
               <legend class="sr-only">Show</legend>
-              <button type="button" aria-pressed={left === 'scene'} onClick={() => setLeft('scene')}>
-                Scene
-              </button>
-              <button type="button" aria-pressed={left === 'assets'} onClick={() => setLeft('assets')}>
-                Assets
-              </button>
-              <button type="button" aria-pressed={left === 'scripts'} onClick={() => setLeft('scripts')}>
-                Scripts
-              </button>
+              {LEFT.map((x) => (
+                <button key={x.id} type="button" aria-pressed={left === x.id} onClick={() => setLeft(x.id)}>
+                  {x.title}
+                </button>
+              ))}
             </fieldset>
             {left === 'scene' ? (
               <Hierarchy host={host} ui={ui} edits={edits} />
             ) : left === 'assets' ? (
               <AssetList host={host} ui={ui} edits={edits} />
+            ) : left === 'story' ? (
+              <StoryList host={host} ui={ui} buffer={story} edits={edits} onOpen={() => setBehind(false)} />
             ) : (
               <ScriptList host={host} buffer={scripts} edits={edits} />
             )}
@@ -172,7 +224,10 @@ export function EditorScreen({ app, session, onLeave, updates }: EditorScreenPro
               </div>
             ) : null}
             {playing ? <PlayView session={play} host={host} port={port} inert={codeOpen} /> : null}
-            {codeOpen ? <CodeScreen host={host} buffer={scripts} edits={edits} /> : null}
+            {scriptOpen ? <CodeScreen host={host} buffer={scripts} edits={edits} /> : null}
+            {dialogue !== undefined ? (
+              <StoryScreen host={host} buffer={story} edits={edits} hidden={!storyShown} onPlay={(line) => void playHere(line)} />
+            ) : null}
           </section>
           {wide && consoleOpen ? <ConsolePanel session={play} onClose={() => setConsoleOpen(false)} onOpen={openFromConsole} /> : null}
         </div>
@@ -282,7 +337,7 @@ const TYPING = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
 const NOT_TEXT = new Set(['checkbox', 'radio', 'button', 'color', 'range']);
 
 /** Is the person typing in a field (where Ctrl+Z means "undo my typing")? */
-function typingIn(target: EventTarget | null): boolean {
+function isTypingIn(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
   if (!el?.tagName) return false;
   if (el.isContentEditable) return true;
@@ -299,7 +354,7 @@ function useShortcuts(host: EditorHost, ui: EditorUi, edits: Edits): void {
       if (key === 's') {
         e.preventDefault();
         void edits.save();
-      } else if (typingIn(e.target)) {
+      } else if (isTypingIn(e.target)) {
         return;
       } else if (key === 'z' && !e.shiftKey) {
         e.preventDefault();
@@ -322,12 +377,11 @@ function useShortcuts(host: EditorHost, ui: EditorUi, edits: Edits): void {
  * with unsaved work is closed. A save that has to be approved cannot finish by itself, and a page that is closing may
  * not get to finish one at all, which is why the warning exists.
  */
-function useKeepSafe(host: EditorHost, scripts: ScriptBuffer): void {
+function useKeepSafe(host: EditorHost, texts: readonly TextBuffer[]): void {
   useEffect(() => {
-    // What is typed in the code editor goes into the project first, then the project is saved.
+    // What is typed goes into the project first, then the project is saved.
     const saveAll = (): void =>
-      void scripts
-        .flush()
+      void flushAll(texts)
         .then(() => host.save('autosave'))
         .catch(() => undefined);
     const flush = (): void => {
@@ -336,7 +390,7 @@ function useKeepSafe(host: EditorHost, scripts: ScriptBuffer): void {
     const leave = saveAll;
     const warn = (e: BeforeUnloadEvent): void => {
       const s = host.state.get();
-      if (s.dirty || s.saving || s.saveError || scripts.pending) {
+      if (s.dirty || s.saving || s.saveError || texts.some((t) => t.pending)) {
         e.preventDefault();
         e.returnValue = '';
       }
@@ -349,7 +403,7 @@ function useKeepSafe(host: EditorHost, scripts: ScriptBuffer): void {
       removeEventListener('pagehide', leave);
       removeEventListener('beforeunload', warn);
     };
-  }, [host, scripts]);
+  }, [host, texts]);
 }
 
 function PanelHead({ title, onClose }: { title: string; onClose?: (() => void) | undefined }) {
@@ -370,6 +424,7 @@ function TopBar({
   host,
   edits,
   scripts,
+  story,
   onLeave,
   children,
 }: {
@@ -377,13 +432,13 @@ function TopBar({
   host: EditorHost;
   edits: Edits;
   scripts: ScriptBuffer;
+  story: StoryBuffer;
   onLeave(): void;
   children?: ComponentChildren;
 }) {
   const state = useStore(host.state);
   const name = String(host.project.name ?? '');
-  const typing = useStore(scripts.state);
-  const status = saveStatus(state, typing);
+  const status = saveStatus(state, typingIn([useStore(scripts.state), useStore(story.state)]));
   const [leaving, setLeaving] = useState(false);
   return (
     <header class="topbar">
@@ -396,7 +451,7 @@ function TopBar({
         onClick={async () => {
           setLeaving(true);
           try {
-            await scripts.flush();
+            await flushAll([scripts, story]);
             if (await app.close()) onLeave();
           } finally {
             setLeaving(false);

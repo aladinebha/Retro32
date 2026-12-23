@@ -49,6 +49,8 @@ export const IconStop = make(<path d="M6 6h12v12H6z" />);
 export const IconPause = make(<path d="M8 5v14M16 5v14" />);
 export const IconStep = make(<path d="M6 5l9 7-9 7zM18 5v14" />);
 export const IconRestart = make(<path d="M4 12a8 8 0 1 1 2.34 5.66M4 20v-5h5" />);
+export const IconPen = make(<path d="M4 20l1-5L16 4l4 4L9 19zM14 6l4 4" />);
+export const IconHelp = make(<path d="M9 9a3 3 0 1 1 4.5 2.6c-1 .6-1.5 1.2-1.5 2.4M12 17.5v.5M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z" />);
 export const IconConsole = make(<path d="M4 5h16v14H4zM8 10l3 2-3 2M13 14h4" />);
 export const IconDownload = make(<path d="M12 4v11M7 11l5 5 5-5M5 20h14" />);
 export const IconUpload = make(<path d="M12 16V5M7 9l5-5 5 5M5 20h14" />);

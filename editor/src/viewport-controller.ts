@@ -46,6 +46,7 @@ import { imageOfSource } from './pictures.ts';
 import { entityOf, type SceneView, sceneOf } from './project-view.ts';
 import { ScenePicture } from './scene-view.ts';
 import { Store } from './store.ts';
+import { stillScene } from './story-still.ts';
 import type { PaintTool } from './tile-model.ts';
 import { TilePainter } from './tile-painter.ts';
 import { toast } from './toasts.ts';
@@ -351,6 +352,8 @@ export class ViewportController {
       return;
     }
     if (this.gesture.kind === 'drag' && this.gesture.drag.entity !== ui.entity) this.cancelGesture();
+    // Some parts of a dialogue are only seen while they are selected.
+    if (sceneOf(this.parts.host.project, ui.scene)?.entities.some((e) => e.components.DialoguePlayer !== undefined)) this.invalidate('project');
     this.invalidate('overlay');
   }
 
@@ -420,7 +423,8 @@ export class ViewportController {
     const { host, ui } = this.parts;
     const project = host.project;
     const sceneId = ui.scene;
-    const scene = sceneOf(project, sceneId);
+    const own = sceneOf(project, sceneId);
+    const scene = own && stillScene(project, own, ui.entity);
     if (!scene) {
       this.world = new Map();
       this.visuals = [];
@@ -438,7 +442,7 @@ export class ViewportController {
     let texts: ReadonlyMap<number, TextBox> | undefined;
     let note = this.pictureNote;
     if (this.picture) {
-      const loaded = this.picture.load(projectForView(project, preview, sceneId), host.files);
+      const loaded = this.picture.load(projectForView(project, preview, sceneId, ui.entity), host.files);
       if (loaded.ok) ({ frame, texts } = loaded);
       else note = `The picture of this scene could not be made: ${loaded.error}`;
       if (this.picture.artProblem) note = `The art of this project could not be loaded: ${this.picture.artProblem}`;

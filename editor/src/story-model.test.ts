@@ -2,7 +2,19 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Cast, type JsonObject, type RObject } from '@retro32/commands';
-import { characterEntries, dialogueEntries, newDialogue, passageAt, piecesOf, playFrom, storyWords, suggestionsFor } from './story-model.ts';
+import {
+  characterEntries,
+  dialogueEntries,
+  newDialogue,
+  passageAt,
+  passagesIn,
+  piecesOf,
+  playFrom,
+  speakerNear,
+  storyWords,
+  suggestionsFor,
+  wordsNow,
+} from './story-model.ts';
 
 const mia = { id: 'mia', name: 'Mia', color: '#ffb3c7', atlas: 'mia' };
 const player = (more: object) => ({ Transform2D: {}, DialoguePlayer: more });
@@ -47,9 +59,30 @@ const project = {
 
 test('dialogues and characters are listed with what there is to know about them', () => {
   assert.deepEqual(dialogueEntries(project), [
-    { id: 'intro', passages: 2, lines: 2, players: ['Box'] },
-    { id: 'end', passages: 1, lines: 0, players: ['Other'] },
+    { id: 'intro', passages: 2, lines: 2, players: ['Box'], before: [] },
+    { id: 'end', passages: 1, lines: 0, players: ['Other'], before: [] },
   ]);
+  const goes = {
+    type: 'choose',
+    choices: [
+      { text: 'On', go: 'end/bye' },
+      { text: 'Again', go: 'tea' },
+    ],
+  };
+  const story = {
+    dialogues: [
+      { id: 'intro', passages: [{ id: 'tea', steps: [goes, { type: 'go', to: 'end/bye' }] }] },
+      { id: 'end', passages: [{ id: 'bye', steps: [] }] },
+    ],
+  };
+  assert.deepEqual(
+    dialogueEntries({ story } as unknown as RObject).map((d) => [d.id, d.before]),
+    [
+      ['intro', []],
+      ['end', ['intro']],
+    ],
+    'what goes to a dialogue is known, and going on inside one is no arrow from outside',
+  );
   assert.deepEqual(
     characterEntries(project).map((c) => [c.id, c.lines]),
     [
@@ -85,7 +118,7 @@ test('a game can begin at a passage: its scene opens, that player plays it and t
   const text = 'Mia: Hi\n== The Tea ==\nA\n  == end\n';
   assert.deepEqual(
     [1, 2, 3, 4, 9].map((line) => passageAt(text, line)),
-    [undefined, 'the-tea', 'the-tea', 'end', 'end'],
+    ['start', 'the-tea', 'the-tea', 'end', 'end'],
   );
 });
 
@@ -115,8 +148,8 @@ test('what can come next is suggested from the project', () => {
     const s = suggestionsFor(before, text, words);
     return s ? `${before.slice(0, s.from)}| ${s.options.map((o) => o.insert ?? o.label).join(',')}` : '';
   };
-  assert.equal(next('- Yes -> t'), '- Yes -> | the-tea,end,end/bye');
-  assert.equal(next('->'), '->| the-tea,end,end/bye');
+  assert.equal(next('- Yes -> t'), '- Yes -> | start,the-tea,end,end/bye');
+  assert.equal(next('->'), '->| start,the-tea,end,end/bye');
   assert.equal(next('Mia: look -> t'), '');
   assert.equal(next('[ba').split(',')[0], '[| background ');
   assert.equal(next('[background '), '[background | garden,none');
@@ -131,4 +164,34 @@ test('what can come next is suggested from the project', () => {
   assert.equal(next('Mia (s'), 'Mia (| normal): ,sad): ');
   assert.equal(next('Mia: You have {co'), 'Mia: You have {| coins},has_key}');
   assert.equal(next('Mia: M'), '');
+});
+
+test('the passages of a text, who talks at a line, and words that are only looked up again when the project has changed', () => {
+  assert.deepEqual(passagesIn('# a note\n\n== a\nx\n== b ==\n'), [
+    { id: 'a', line: 3 },
+    { id: 'b', line: 5 },
+  ]);
+  assert.deepEqual(
+    [passagesIn('Hi\n== a'), passagesIn('')],
+    [
+      [
+        { id: 'start', line: 1 },
+        { id: 'a', line: 2 },
+      ],
+      [],
+    ],
+  );
+  const words = storyWords(project);
+  const text = 'It rains.\nOld Tom: Hm.\n- Yes\nMia: Oh.';
+  assert.deepEqual(
+    [1, 3, 4].map((line) => speakerNear(text, line, words).id),
+    ['mia', 'old-tom', 'mia'],
+  );
+  assert.equal(speakerNear('', 1, storyWords({} as RObject)).label, 'Mia');
+  let now = project;
+  const read = wordsNow(() => ({ project: now, dialogue: 'intro' }));
+  const first = read();
+  assert.equal(read(), first);
+  now = { ...project };
+  assert.notEqual(read(), first);
 });

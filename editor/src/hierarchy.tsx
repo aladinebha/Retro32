@@ -21,6 +21,7 @@ export function describeEntity(components: { [name: string]: unknown }): string 
   if (components.Tilemap2D) parts.push('tiles');
   if (components.SpriteRenderer) parts.push('sprite');
   if (components.Text2D) parts.push('text');
+  if (components.DialoguePlayer) parts.push('dialogue');
   if (components.MeshRenderer) parts.push('mesh');
   if (components.Camera2D || components.Camera3D) parts.push('camera');
   if (components.Light) parts.push('light');

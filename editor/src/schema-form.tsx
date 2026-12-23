@@ -8,7 +8,7 @@
  * Every editor commits one value when the person is done with it (Enter, leaving the field, picking an option), never
  * on every key press, so a change is one step to undo and a half-typed number is never sent.
  */
-import type { Json, RObject } from '@retro32/commands';
+import { type Json, type RObject, storyOf } from '@retro32/commands';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ControlsInput } from './controls-form.tsx';
@@ -57,6 +57,7 @@ type Hint =
   | { kind: 'lines' }
   | { kind: 'entity'; needs: 'Transform2D' | 'Transform3D' }
   | { kind: 'clip'; of: 'SpriteAnimator' | 'AnimationPlayer' }
+  | { kind: 'story'; pick: 'dialogue' | 'passage' }
   | { kind: 'labels'; labels: string[] };
 
 /** Fields that mean more than their schema says. Keys are `Component.field`. */
@@ -72,6 +73,8 @@ const HINTS: Record<string, Hint> = {
   'Script.script': { kind: 'asset', asset: 'script' },
   'SpriteAnimator.clip': { kind: 'clip', of: 'SpriteAnimator' },
   'AnimationPlayer.clip': { kind: 'clip', of: 'AnimationPlayer' },
+  'DialoguePlayer.dialogue': { kind: 'story', pick: 'dialogue' },
+  'DialoguePlayer.passage': { kind: 'story', pick: 'passage' },
   'Camera2D.follow': { kind: 'entity', needs: 'Transform2D' },
   'Camera3D.follow': { kind: 'entity', needs: 'Transform3D' },
   'Camera2D.bounds': { kind: 'labels', labels: ['min x', 'min y', 'max x', 'max y'] },
@@ -117,6 +120,9 @@ const DEFAULTS: Record<string, unknown> = {
   'Text2D.shadow': '#00000000',
   'Text2D.speed': 0,
   'Text2D.visible': true,
+  'DialoguePlayer.autoplay': true,
+  'DialoguePlayer.freeze': true,
+  'DialoguePlayer.lines': 3,
   'Parallax2D.factor': [0.5, 0.5],
   'Parallax2D.repeat': [0, 0],
   'Parallax2D.scroll': [0, 0],
@@ -276,12 +282,26 @@ function Editor(p: EditorProps): ComponentChildren {
   if (hint?.kind === 'asset') {
     const assets = assetsOf(ctx.project, hint.asset);
     return (
-      <AssetSelect id={id} value={typeof value === 'string' ? value : undefined} assets={assets} what={hint.asset} optional={!p.required} onCommit={set} />
+      <AssetSelect
+        id={id}
+        value={typeof value === 'string' ? value : undefined}
+        assets={assets}
+        none={assets.length === 0 ? `(no ${hint.asset} assets yet)` : undefined}
+        optional={!p.required}
+        onCommit={set}
+      />
     );
   }
   if (hint?.kind === 'letters')
     return (
-      <AssetSelect id={id} value={typeof value === 'string' ? value : undefined} assets={fontsOf(ctx.project)} what="font" optional={false} onCommit={set} />
+      <AssetSelect
+        id={id}
+        value={typeof value === 'string' ? value : undefined}
+        assets={fontsOf(ctx.project)}
+        none="(no letters)"
+        optional={false}
+        onCommit={set}
+      />
     );
   if (hint?.kind === 'lines') return <LinesInput id={id} value={typeof value === 'string' ? value : undefined} max={schema.maxLength} onCommit={set} />;
   if (hint?.kind === 'entity')
@@ -291,6 +311,14 @@ function Editor(p: EditorProps): ComponentChildren {
     const names = clipNames(ctx.project, ctx.entity, hint.of);
     // With nothing to pick from, the name can still be typed.
     if (names.length > 0) return <ClipSelect id={id} value={typeof value === 'string' ? value : undefined} names={names} onCommit={set} />;
+  }
+
+  if (hint?.kind === 'story') {
+    const dialogues = storyOf(ctx.project).dialogues ?? [];
+    const own = (ctx.entity?.components.DialoguePlayer as { dialogue?: string } | undefined)?.dialogue;
+    const names = hint.pick === 'dialogue' ? dialogues.map((d) => d.id) : (dialogues.find((d) => d.id === own)?.passages.map((x) => x.id) ?? []);
+    if (names.length > 0)
+      return <ChoiceSelect id={id} value={value} options={names} fallback={hint.pick === 'passage' ? names[0] : undefined} required={false} onCommit={set} />;
   }
 
   if (schema.enum) return <ChoiceSelect id={id} value={value} options={schema.enum} fallback={dflt} required={p.required} onCommit={set} />;
@@ -546,12 +574,20 @@ function ChoiceSelect(p: { id: string; value: unknown; options: unknown[]; fallb
   );
 }
 
-function AssetSelect(p: { id: string; value: string | undefined; assets: readonly AssetView[]; what: string; optional: boolean; onCommit(next: Json): void }) {
+export function AssetSelect(p: {
+  id: string;
+  value: string | undefined;
+  assets: readonly AssetView[];
+  /** What stands there when nothing is picked. */
+  none?: string | undefined;
+  optional: boolean;
+  onCommit(next: Json): void;
+}) {
   const { assets } = p;
   const missing = p.value !== undefined && !assets.some((a) => a.id === p.value);
   return (
     <select id={p.id} value={p.value ?? ''} onChange={(e) => p.onCommit(e.currentTarget.value === '' ? null : e.currentTarget.value)}>
-      {p.optional || p.value === undefined ? <option value="">{assets.length === 0 ? `(no ${p.what} assets yet)` : '(none)'}</option> : null}
+      {p.optional || p.value === undefined ? <option value="">{p.none ?? '(none)'}</option> : null}
       {missing ? <option value={p.value}>{p.value} (missing)</option> : null}
       {assets.map((a) => (
         <option key={a.id} value={a.id}>

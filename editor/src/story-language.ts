@@ -5,7 +5,7 @@ import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate
 import { type Part, piecesOf, type StoryWords, type Suggestion, suggestionsFor } from './story-model.ts';
 
 const theme = EditorView.theme({
-  '.st-head': { borderTop: '1px solid var(--line)', marginTop: '6px', paddingTop: '4px' },
+  '.st-head': { borderTop: '1px solid var(--line)', paddingTop: '3px' },
   '.st-heading': { color: '#ffd479', fontWeight: '700' },
   '.st-note': { color: '#9a9bc0', fontStyle: 'italic' },
   '.st-name': { color: '#7fd4ff', fontWeight: '700' },
@@ -65,12 +65,15 @@ const suggest =
       return null;
     return {
       from: line.from + found.from,
-      options: found.options.map((o) => ({ label: o.label, apply: write(o), ...(o.detail ? { detail: o.detail } : {}) })),
+      // In the order they have in the story, not by the alphabet.
+      options: found.options.map((o, i) => ({ label: o.label, apply: write(o), boost: -i / 100, ...(o.detail ? { detail: o.detail } : {}) })),
       validFor: /^[\w/-]*$/,
     };
   };
 
 export function storyLanguage(words: () => StoryWords): Extension {
+  // One and the same every time: a list of suggestions belongs to the function that made it.
+  const data = [{ autocomplete: suggest(words), closeBrackets: { brackets: ['(', '[', '{'] } }];
   return [
     ViewPlugin.define(
       (view) => ({
@@ -81,7 +84,7 @@ export function storyLanguage(words: () => StoryWords): Extension {
       }),
       { decorations: (v) => v.parts },
     ),
-    EditorState.languageData.of(() => [{ autocomplete: suggest(words), closeBrackets: { brackets: ['(', '[', '{'] } }]),
+    EditorState.languageData.of(() => data),
     closeBrackets(),
     theme,
   ];

@@ -55,7 +55,7 @@ function useBuiltins(host: EditorHost): BuiltinEntry[] | undefined {
 const cutKey = (a: Pick<AssetView, 'grid' | 'rects'>): string => JSON.stringify(a.grid ?? a.rects ?? '');
 
 /** A small picture of an asset; a script has none, and gets a mark for a file. */
-function Thumb({ asset, side, host }: { asset: Pick<AssetView, 'kind' | 'source' | 'grid' | 'rects' | 'font'>; side: number; host: EditorHost }) {
+export function Thumb({ asset, side, host }: { asset: Pick<AssetView, 'kind' | 'source' | 'grid' | 'rects' | 'font'>; side: number; host: EditorHost }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const key = cutKey(asset);
   const image = asset.kind === 'mesh' || asset.kind === 'script' ? undefined : imageOfSource(asset.source, host.files);
@@ -270,7 +270,7 @@ function AssetDetail(p: {
         {uses.length > 0 ? (
           <ul>
             {uses.slice(0, MAX_USES_SHOWN).map((u) => (
-              <li key={`${u.scene ?? u.prefab}/${u.entity ?? ''}/${u.component}.${u.field}`}>
+              <li key={`${u.who}/${u.scene ?? u.prefab}/${u.entity ?? ''}/${u.component}.${u.field}`}>
                 <span class="text">
                   <span class="name">{u.who}</span>
                   <span class="note">{`${u.component}.${u.field}`}</span>

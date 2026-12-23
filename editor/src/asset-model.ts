@@ -4,7 +4,7 @@
  * means as commands. Nothing here touches the project; the plans only build the arguments of commands, and the command
  * layer decides whether the result is a valid project.
  */
-import { ASSET_FIELDS, type JsonObject, type RObject } from '@retro32/commands';
+import { ASSET_FIELDS, everyStoryStep, type JsonObject, type RObject, storyOf } from '@retro32/commands';
 import { frameCount } from '@retro32/runtime';
 import { type EntityPlan, type Problem, type Step, screenCenter } from './presets.ts';
 import { type AssetKind, type AssetView, assetsOf, type EntityView, hasTransform2D, hasTransform3D, scenesOf } from './project-view.ts';
@@ -47,22 +47,32 @@ interface PrefabView {
 const prefabsOf = (project: RObject): readonly PrefabView[] => (project.prefabs ?? []) as unknown as PrefabView[];
 const isObject = (v: unknown): v is { [key: string]: unknown } => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** Every place a component names an asset, by the asset's id: the entities of all scenes and the prefabs. */
+/** Every place that names an asset, by the asset's id: the entities of all scenes, the prefabs, the characters and backgrounds of the story. */
 export function assetUses(project: RObject): Map<string, AssetUse[]> {
   const out = new Map<string, AssetUse[]>();
+  const add = (asset: string, use: AssetUse): void => {
+    const list = out.get(asset) ?? [];
+    list.push(use);
+    out.set(asset, list);
+  };
   const scan = (components: { [name: string]: unknown } | undefined, at: Omit<AssetUse, 'component' | 'field'>): void => {
     if (!components) return;
     for (const { component, field } of ASSET_FIELDS) {
       const c = components[component];
       const value = isObject(c) ? c[field] : undefined;
-      if (typeof value !== 'string') continue;
-      const list = out.get(value) ?? [];
-      list.push({ ...at, component, field });
-      out.set(value, list);
+      if (typeof value === 'string') add(value, { ...at, component, field });
     }
   };
   for (const scene of scenesOf(project)) for (const e of scene.entities) scan(e.components, { who: e.name, scene: scene.id, entity: e.id });
   for (const p of prefabsOf(project)) scan(p.components, { who: `prefab ${p.name}`, prefab: p.id });
+  for (const c of storyOf(project).characters ?? [])
+    if (c.atlas !== undefined) add(c.atlas, { who: `the character ${c.name}`, component: 'story', field: 'atlas' });
+  const seen = new Set<string>();
+  for (const { step, dialogue } of everyStoryStep(project)) {
+    if (step.type !== 'background' || step.atlas === undefined || seen.has(`${dialogue}/${step.atlas}`)) continue;
+    seen.add(`${dialogue}/${step.atlas}`);
+    add(step.atlas, { who: `the dialogue ${dialogue}`, component: 'story', field: 'background' });
+  }
   return out;
 }
 
