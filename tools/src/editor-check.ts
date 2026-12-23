@@ -27,6 +27,7 @@
  *             that does not fit refused), changing the source, rename (one change, everywhere), remove (refused while used),
  *             Add to scene and Use on the selected entity in a 2D and a 3D game, scripts as assets, and the same on a
  *             phone-sized screen with taps
+ *   templates every template of the New project dialog: started, played with the mouse, and played with a finger on a phone-sized screen
  *   zip       ZIP export and import: real downloads read by other tools, the file chooser, hostile archives, the round trip
  *   pwa       the update bar (a simulated second build, the browser's own update and takeover) and the install button
  *   sweep     the phone sweep: every screen of the editor at 390 x 844 and 360 x 640, every control measured (44 pixels, inside the
@@ -66,6 +67,7 @@ import { scenario } from './editor-check-scenario.ts';
 import { sprites, spritesTouch } from './editor-check-sprites.ts';
 import { story, storyOnPhone } from './editor-check-story.ts';
 import { sweep } from './editor-check-sweep.ts';
+import { templates } from './editor-check-templates.ts';
 import { tapped, texts } from './editor-check-texts.ts';
 import { tiles, tilesTouch } from './editor-check-tiles.ts';
 import { zip } from './editor-check-zip.ts';
@@ -3003,6 +3005,7 @@ try {
       await story(browser, base, report, clean);
       await storyOnPhone(browser, base, report, clean);
     },
+    templates: () => templates(browser, base, report, clean),
     texts: async () => {
       await texts(browser, base, report, clean);
       await tapped(browser, base, report, clean);

@@ -23,14 +23,15 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import standalone from 'ajv/dist/standalone/index.js';
 import { build, type Plugin } from 'esbuild';
 import ts from 'typescript';
+import { EXAMPLE_INFO } from '../../editor/src/examples.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const out = `${root}demo/dist/editor`;
 /** The engine version the editor writes into new projects (the repository's own version, as the command line does). */
 const version = (JSON.parse(readFileSync(`${root}package.json`, 'utf8')) as { version: string }).version;
 
-/** The sample projects offered as starting points. */
-export const EXAMPLES = ['coin-run', 'gem-garden', 'star-catcher', 'crystal-rush'] as const;
+/** The sample projects offered as starting points: those that the "New project" dialog names. */
+export const EXAMPLES: readonly string[] = EXAMPLE_INFO.map((e) => e.id);
 
 /** The project JSON schema's validator as ES module source: `export default validate`, with `validate.errors` after a failed call. */
 export function schemaValidatorSource(): string {

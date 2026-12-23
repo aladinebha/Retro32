@@ -1,0 +1,471 @@
+{
+  "description": "The fox runs 520 metres, through the night and past the place where the forest is moved back to its beginning, and never stumbles.",
+  "simulation": {
+    "fixedStepHz": 60,
+    "seed": 7
+  },
+  "inputs": [
+    {
+      "steps": 51
+    },
+    {
+      "steps": 1,
+      "press": [160, 100]
+    },
+    {
+      "steps": 199
+    },
+    {
+      "steps": 22,
+      "press": [160, 100]
+    },
+    {
+      "steps": 35
+    },
+    {
+      "steps": 22,
+      "press": [160, 100]
+    },
+    {
+      "steps": 26
+    },
+    {
+      "steps": 22,
+      "press": [160, 100]
+    },
+    {
+      "steps": 26
+    },
+    {
+      "steps": 22,
+      "press": [160, 100]
+    },
+    {
+      "steps": 109
+    },
+    {
+      "steps": 22,
+      "press": [160, 100]
+    },
+    {
+      "steps": 34
+    },
+    {
+      "steps": 22,
+      "press": [160, 100]
+    },
+    {
+      "steps": 73
+    },
+    {
+      "steps": 22,
+      "press": [160, 100]
+    },
+    {
+      "steps": 75
+    },
+    {
+      "steps": 22,
+      "press": [160, 100]
+    },
+    {
+      "steps": 51
+    },
+    {
+      "steps": 22,
+      "press": [160, 100]
+    },
+    {
+      "steps": 37
+    },
+    {
+      "steps": 22,
+      "press": [160, 100]
+    },
+    {
+      "steps": 61
+    },
+    {
+      "steps": 22,
+      "press": [160, 100]
+    },
+    {
+      "steps": 61
+    },
+    {
+      "steps": 22,
+      "press": [160, 100]
+    },
+    {
+      "steps": 41
+    },
+    {
+      "steps": 22,
+      "press": [160, 100]
+    },
+    {
+      "steps": 113
+    },
+    {
+      "steps": 22,
+      "press": [160, 100]
+    },
+    {
+      "steps": 57
+    },
+    {
+      "steps": 22,
+      "press": [160, 100]
+    },
+    {
+      "steps": 34
+    },
+    {
+      "steps": 22,
+      "press": [160, 100]
+    },
+    {
+      "steps": 33
+    },
+    {
+      "steps": 22,
+      "press": [160, 100]
+    },
+    {
+      "steps": 36
+    },
+    {
+      "steps": 22,
+      "press": [160, 100]
+    },
+    {
+      "steps": 44
+    },
+    {
+      "steps": 22,
+      "press": [160, 100]
+    },
+    {
+      "steps": 40
+    },
+    {
+      "steps": 22,
+      "press": [160, 100]
+    },
+    {
+      "steps": 154
+    },
+    {
+      "steps": 22,
+      "press": [160, 100]
+    },
+    {
+      "steps": 45
+    },
+    {
+      "steps": 22,
+      "press": [160, 100]
+    },
+    {
+      "steps": 36
+    },
+    {
+      "steps": 22,
+      "press": [160, 100]
+    },
+    {
+      "steps": 134
+    },
+    {
+      "steps": 22,
+      "press": [160, 100]
+    },
+    {
+      "steps": 147
+    },
+    {
+      "steps": 22,
+      "press": [160, 100]
+    },
+    {
+      "steps": 1
+    },
+    {
+      "steps": 22,
+      "press": [160, 100]
+    },
+    {
+      "steps": 14
+    },
+    {
+      "steps": 22,
+      "press": [160, 100]
+    },
+    {
+      "steps": 45
+    },
+    {
+      "steps": 22,
+      "press": [160, 100]
+    },
+    {
+      "steps": 94
+    },
+    {
+      "steps": 22,
+      "press": [160, 100]
+    },
+    {
+      "steps": 32
+    },
+    {
+      "steps": 22,
+      "press": [160, 100]
+    },
+    {
+      "steps": 144
+    },
+    {
+      "steps": 22,
+      "press": [160, 100]
+    },
+    {
+      "steps": 50
+    },
+    {
+      "steps": 22,
+      "press": [160, 100]
+    },
+    {
+      "steps": 65
+    },
+    {
+      "steps": 22,
+      "press": [160, 100]
+    },
+    {
+      "steps": 103
+    },
+    {
+      "steps": 22,
+      "press": [160, 100]
+    },
+    {
+      "steps": 94
+    }
+  ],
+  "hashes": [
+    {
+      "step": 60,
+      "hash": "1c6f3c80e0685382"
+    },
+    {
+      "step": 120,
+      "hash": "65177c0bdb6f595f"
+    },
+    {
+      "step": 180,
+      "hash": "4857d9645ff39390"
+    },
+    {
+      "step": 240,
+      "hash": "6a761459a561d771"
+    },
+    {
+      "step": 300,
+      "hash": "60b1004a6abca359"
+    },
+    {
+      "step": 360,
+      "hash": "d9aa215cfb831611"
+    },
+    {
+      "step": 420,
+      "hash": "091bab6a0dcb893d"
+    },
+    {
+      "step": 480,
+      "hash": "a3d81f663d64fc29"
+    },
+    {
+      "step": 540,
+      "hash": "2095f984ceb25ddf"
+    },
+    {
+      "step": 600,
+      "hash": "f93a3d169704428c"
+    },
+    {
+      "step": 660,
+      "hash": "54af9fcdbbe7f776"
+    },
+    {
+      "step": 720,
+      "hash": "d172c39f865392f6"
+    },
+    {
+      "step": 780,
+      "hash": "91eb924e952e2168"
+    },
+    {
+      "step": 840,
+      "hash": "0de86a043c9859db"
+    },
+    {
+      "step": 900,
+      "hash": "ba335abedef97727"
+    },
+    {
+      "step": 960,
+      "hash": "1d68dcbd6fe2c628"
+    },
+    {
+      "step": 1020,
+      "hash": "fd9f88ed4769d09e"
+    },
+    {
+      "step": 1080,
+      "hash": "c29e99b5d141a591"
+    },
+    {
+      "step": 1140,
+      "hash": "0eb870cf4d2d9d78"
+    },
+    {
+      "step": 1200,
+      "hash": "4d2c4388e04ccb3c"
+    },
+    {
+      "step": 1260,
+      "hash": "d597118891389fed"
+    },
+    {
+      "step": 1320,
+      "hash": "172054992b4a9ed5"
+    },
+    {
+      "step": 1380,
+      "hash": "43e2c116f365c72a"
+    },
+    {
+      "step": 1440,
+      "hash": "5286e5373cb0f0ae"
+    },
+    {
+      "step": 1500,
+      "hash": "9648940ee77866e5"
+    },
+    {
+      "step": 1560,
+      "hash": "65b6b36ab1be822d"
+    },
+    {
+      "step": 1620,
+      "hash": "a0166d286bc94a8a"
+    },
+    {
+      "step": 1680,
+      "hash": "8593fe484f81c0c0"
+    },
+    {
+      "step": 1740,
+      "hash": "1c1f4623e78d7151"
+    },
+    {
+      "step": 1800,
+      "hash": "2e32b3a393ef2dce"
+    },
+    {
+      "step": 1860,
+      "hash": "8bed71d63179a185"
+    },
+    {
+      "step": 1920,
+      "hash": "ff90dcff504bf85b"
+    },
+    {
+      "step": 1980,
+      "hash": "47db6705a82a9ae0"
+    },
+    {
+      "step": 2040,
+      "hash": "3faebef6437f2d0c"
+    },
+    {
+      "step": 2100,
+      "hash": "bfec6423577e3b77"
+    },
+    {
+      "step": 2160,
+      "hash": "bdebb0f3fb30401b"
+    },
+    {
+      "step": 2220,
+      "hash": "98f1f17706ae3806"
+    },
+    {
+      "step": 2280,
+      "hash": "d89a04a627c7ffbd"
+    },
+    {
+      "step": 2340,
+      "hash": "474d110587a4b654"
+    },
+    {
+      "step": 2400,
+      "hash": "f77722175cd8bc38"
+    },
+    {
+      "step": 2460,
+      "hash": "d01dae8a35d41f7b"
+    },
+    {
+      "step": 2520,
+      "hash": "da0b411ab017e802"
+    },
+    {
+      "step": 2580,
+      "hash": "0623777585887fea"
+    },
+    {
+      "step": 2640,
+      "hash": "9553a4882ff0741d"
+    },
+    {
+      "step": 2700,
+      "hash": "91d9e3195eda7c8e"
+    },
+    {
+      "step": 2760,
+      "hash": "5da7134f9691bbbe"
+    },
+    {
+      "step": 2820,
+      "hash": "5d7c9e57537106ca"
+    },
+    {
+      "step": 2880,
+      "hash": "f919c60dc2248a58"
+    },
+    {
+      "step": 2940,
+      "hash": "1a2a6407f4a7375c"
+    },
+    {
+      "step": 3000,
+      "hash": "c03ff3ab91281293"
+    },
+    {
+      "step": 3060,
+      "hash": "df9212f6db63ea5c"
+    },
+    {
+      "step": 3120,
+      "hash": "e8f2afec851c1d98"
+    },
+    {
+      "step": 3143,
+      "hash": "51febefd2064dc7e"
+    }
+  ]
+}

@@ -1,0 +1,128 @@
+{
+  "description": "Without a jump, the fox runs into things until it has no hearts left. A tap begins the next run, and the best distance is kept.",
+  "steps": [
+    {
+      "name": "the title is shown and the fox waits",
+      "ticks": 60,
+      "assert": [
+        {
+          "var": "state",
+          "equals": "ready"
+        },
+        {
+          "var": "metres",
+          "equals": 0
+        },
+        {
+          "entity": {
+            "name": "Title"
+          },
+          "component": "Text2D",
+          "path": "/visible",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "name": "a tap begins the run",
+      "sequence": [
+        {
+          "ticks": 4,
+          "press": [160, 100]
+        },
+        {
+          "ticks": 60
+        }
+      ],
+      "assert": [
+        {
+          "var": "state",
+          "equals": "run"
+        },
+        {
+          "var": "metres",
+          "gte": 5
+        },
+        {
+          "entity": {
+            "name": "Title"
+          },
+          "component": "Text2D",
+          "path": "/visible",
+          "equals": false
+        },
+        {
+          "entity": {
+            "name": "Heart 3"
+          },
+          "component": "SpriteRenderer",
+          "path": "/visible",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "name": "three stumbles are the end",
+      "ticks": 3000,
+      "until": [
+        {
+          "var": "state",
+          "equals": "over"
+        }
+      ],
+      "assert": [
+        {
+          "var": "hearts",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "name": "how far it came is kept",
+      "ticks": 2,
+      "assert": [
+        {
+          "var": "best",
+          "gte": 20
+        },
+        {
+          "var": "record",
+          "equals": "A new record!"
+        }
+      ]
+    },
+    {
+      "name": "another tap, and it goes on from the beginning",
+      "sequence": [
+        {
+          "ticks": 60
+        },
+        {
+          "ticks": 4,
+          "press": [160, 100]
+        },
+        {
+          "ticks": 30
+        }
+      ],
+      "assert": [
+        {
+          "var": "state",
+          "equals": "run"
+        },
+        {
+          "var": "hearts",
+          "equals": 3
+        },
+        {
+          "var": "metres",
+          "lte": 5
+        },
+        {
+          "var": "best",
+          "gte": 20
+        }
+      ]
+    }
+  ]
+}

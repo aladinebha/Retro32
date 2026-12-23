@@ -1,0 +1,83 @@
+/**
+ * Checks of the templates in a real browser (the `templates` group of `editor-check.ts`): headless Chrome, the real build, the real engine. A scripted
+ * person starts a project from a template and plays it, with the mouse on a desktop and with a finger on a phone-sized screen.
+ */
+import type { Browser } from 'puppeteer-core';
+import { DESKTOP, type Ed, openEditor, PHONE, type Report, shotPath, sleep } from './editor-kit.ts';
+
+const A = 'templates';
+
+/** What the editor knows about the running game: its state and its variables. */
+export interface Playing {
+  phase: string;
+  tick: number;
+  vars: Record<string, unknown>;
+}
+
+export const playing = (ed: Ed): Promise<Playing> =>
+  ed.page.$eval('.play-stage', (e) => {
+    const d = (e as HTMLElement).dataset;
+    return { phase: d.phase ?? '', tick: Number(d.tick || -1), vars: JSON.parse(d.status || '{}') as Record<string, unknown> };
+  });
+
+/** Waits until the game is as it should be, or until the time is over; what it was like then. */
+export async function playedUntil(ed: Ed, ok: (s: Playing) => boolean, timeout = 15_000): Promise<Playing> {
+  const end = Date.now() + timeout;
+  for (;;) {
+    const last = await playing(ed);
+    if (ok(last) || Date.now() > end) return last;
+    await sleep(50);
+  }
+}
+
+/** Taps (or clicks) a place in the picture of the game, given in parts of its width and height. */
+export async function tapGame(ed: Ed, phone: boolean, x = 0.5, y = 0.5): Promise<void> {
+  const box = await ed.page.$eval('iframe.play-frame', (f) => {
+    const r = f.getBoundingClientRect();
+    return { x: r.left, y: r.top, w: r.width, h: r.height };
+  });
+  const at = { x: box.x + box.w * x, y: box.y + box.h * y };
+  await (phone ? ed.page.touchscreen.tap(at.x, at.y) : ed.page.mouse.click(at.x, at.y));
+}
+
+/** Starts a project from a template and waits for its scene. */
+export async function openTemplate(browser: Browser, base: string, title: string, phone: boolean): Promise<Ed> {
+  const context = await browser.createBrowserContext();
+  const ed = await openEditor(context, base, { viewport: phone ? PHONE : DESKTOP });
+  await ed.press('button', 'New project');
+  await ed.press('.dialog button.choice', title);
+  await ed.wait('.editor .workspace');
+  await ed.page.waitForSelector('.vp-area[data-drawn]', { timeout: 40_000 });
+  return ed;
+}
+
+/** What is done in each game to see that it is alive, and how it is known. */
+const GAMES: readonly { title: string; play(ed: Ed, phone: boolean): Promise<string>; ok(seen: string): boolean; what: string }[] = [
+  {
+    title: 'Fox Dash',
+    what: 'a tap begins the run, another one makes the fox jump, and a fox that is not helped has no hearts left in the end',
+    async play(ed, phone) {
+      await tapGame(ed, phone);
+      const run = await playedUntil(ed, (s) => Number(s.vars.metres) >= 8);
+      await tapGame(ed, phone);
+      await sleep(250);
+      await ed.page.screenshot({ path: shotPath(`templates-fox-dash-${phone ? 'phone' : 'desktop'}.png`) });
+      const over = await playedUntil(ed, (s) => s.vars.state === 'over', 40_000);
+      return `${run.vars.state} at ${run.vars.metres} m; ${over.vars.state} with ${over.vars.hearts} hearts`;
+    },
+    ok: (seen) => /^run at \d+ m; over with 0 hearts$/.test(seen),
+  },
+];
+
+export async function templates(browser: Browser, base: string, report: Report, clean: (ed: Ed) => string): Promise<void> {
+  for (const game of GAMES)
+    for (const phone of [false, true]) {
+      const ed = await openTemplate(browser, base, game.title, phone);
+      await ed.press(phone ? '.tabs button' : '.topbar button', 'Play');
+      const begun = await playedUntil(ed, (s) => s.phase === 'running' && s.tick > 10, 30_000);
+      const seen = begun.phase === 'running' ? await game.play(ed, phone) : `the game is ${begun.phase}`;
+      report.check(A, `${game.title}, ${phone ? 'with a finger on a phone-sized screen' : 'with the mouse'}: ${game.what}`, game.ok(seen), seen);
+      report.check(A, `${game.title}: no errors on the page (${phone ? 'phone' : 'desktop'})`, ed.problems.length === 0, clean(ed));
+      await ed.page.browserContext().close();
+    }
+}

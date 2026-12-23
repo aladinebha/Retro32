@@ -30,7 +30,7 @@
     "replay:record-scripted": "node tools/src/replay-wasm.ts --record-scripted",
     "adversarial": "node tools/src/adversarial.ts",
     "runner:check": "node tools/src/headless/runner-check.ts",
-    "examples:test": "node tools/src/retro32.ts test examples/coin-run && node tools/src/retro32.ts test examples/gem-garden && node tools/src/retro32.ts test examples/star-catcher && node tools/src/retro32.ts test examples/crystal-rush",
+    "examples:test": "node tools/src/test-examples.ts",
     "exit-scenario": "node tools/src/exit-scenario.ts",
     "editor:check": "node tools/src/editor-check.ts",
     "editor:mutants": "node tools/src/editor-mutants.ts",

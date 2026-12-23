@@ -1,0 +1,956 @@
+{
+  "schemaVersion": 1,
+  "engineVersion": "0.1.0",
+  "id": "fox-dash",
+  "name": "Fox Dash",
+  "kind": "2d",
+  "settings": {
+    "simulation": {
+      "fixedStepHz": 60,
+      "seed": 7
+    },
+    "render2d": {
+      "virtualWidth": 320,
+      "virtualHeight": 180,
+      "displayAspect": "square",
+      "pixelSnap": true,
+      "scaling": "fit"
+    },
+    "input": {
+      "actions": {
+        "jump": {
+          "keys": ["Space", "ArrowUp", "KeyW", "Enter"],
+          "gamepad": ["A"],
+          "pointer": true
+        },
+        "pause": {
+          "keys": ["Escape", "KeyP"],
+          "gamepad": ["Start"]
+        }
+      }
+    },
+    "assetDefaults": {
+      "textureFilter": "nearest",
+      "maxTextureSize": 1024,
+      "spritePivot": "bottom-center",
+      "spriteGridCell": [32, 32]
+    }
+  },
+  "assets": [
+    {
+      "id": "fox",
+      "kind": "atlas",
+      "source": "assets/fox.png",
+      "grid": {
+        "cell": [36, 30],
+        "columns": 6,
+        "frames": 18
+      },
+      "pivot": [18, 30],
+      "clips": {
+        "run": {
+          "frames": [0, 1, 2, 3, 4, 5],
+          "fps": 13
+        },
+        "gallop": {
+          "frames": [0, 1, 2, 3, 4, 5],
+          "fps": 19
+        },
+        "up": {
+          "frames": [6],
+          "fps": 8
+        },
+        "down": {
+          "frames": [7],
+          "fps": 8
+        },
+        "spin": {
+          "frames": [11, 12, 13, 14],
+          "fps": 20
+        },
+        "wait": {
+          "frames": [8, 8, 8, 8, 8, 9],
+          "fps": 3
+        },
+        "hurt": {
+          "frames": [10],
+          "fps": 8
+        }
+      }
+    },
+    {
+      "id": "forest",
+      "kind": "atlas",
+      "source": "assets/forest.png",
+      "grid": {
+        "cell": [16, 16],
+        "columns": 8,
+        "frames": 24
+      },
+      "pivot": [0, 0],
+      "frameData": [
+        {
+          "frame": 0,
+          "bounds": [0, 0, 16, 16]
+        },
+        {
+          "frame": 1,
+          "bounds": [0, 0, 16, 16]
+        },
+        {
+          "frame": 2,
+          "bounds": [0, 0, 16, 16]
+        },
+        {
+          "frame": 3,
+          "bounds": [0, 0, 16, 16]
+        },
+        {
+          "frame": 4,
+          "bounds": [0, 0, 16, 16]
+        },
+        {
+          "frame": 5,
+          "bounds": [0, 0, 16, 16]
+        },
+        {
+          "frame": 6,
+          "bounds": [0, 0, 16, 16]
+        },
+        {
+          "frame": 7,
+          "bounds": [0, 0, 16, 16]
+        },
+        {
+          "frame": 8,
+          "bounds": [3, 5, 10, 11]
+        },
+        {
+          "frame": 9,
+          "bounds": [2, 5, 14, 11]
+        },
+        {
+          "frame": 10,
+          "bounds": [0, 5, 14, 11]
+        },
+        {
+          "frame": 11,
+          "bounds": [3, 5, 10, 11]
+        },
+        {
+          "frame": 16,
+          "bounds": [2, 0, 14, 8]
+        },
+        {
+          "frame": 17,
+          "bounds": [0, 0, 16, 8]
+        },
+        {
+          "frame": 18,
+          "bounds": [0, 0, 14, 8]
+        }
+      ]
+    },
+    {
+      "id": "berry",
+      "kind": "atlas",
+      "source": "assets/berry.png",
+      "grid": {
+        "cell": [14, 16],
+        "columns": 4,
+        "frames": 4
+      },
+      "pivot": [7, 16],
+      "clips": {
+        "swing": {
+          "frames": [0, 1, 2, 3],
+          "fps": 6
+        }
+      }
+    },
+    {
+      "id": "crow",
+      "kind": "atlas",
+      "source": "assets/crow.png",
+      "grid": {
+        "cell": [28, 22],
+        "columns": 4,
+        "frames": 4
+      },
+      "pivot": [14, 22],
+      "clips": {
+        "fly": {
+          "frames": [0, 1, 2, 3],
+          "fps": 10
+        }
+      }
+    },
+    {
+      "id": "bits",
+      "kind": "atlas",
+      "source": "assets/bits.png",
+      "grid": {
+        "cell": [16, 16],
+        "columns": 10,
+        "frames": 10
+      },
+      "pivot": [8, 16],
+      "clips": {
+        "sparkle": {
+          "frames": [0, 1, 2, 3],
+          "fps": 16,
+          "loop": false
+        },
+        "dust": {
+          "frames": [4, 5, 6, 7],
+          "fps": 14,
+          "loop": false
+        }
+      }
+    },
+    {
+      "id": "sky",
+      "kind": "atlas",
+      "source": "assets/sky.png",
+      "grid": {
+        "cell": [32, 180],
+        "columns": 1,
+        "frames": 1
+      },
+      "pivot": [0, 0]
+    },
+    {
+      "id": "stars",
+      "kind": "atlas",
+      "source": "assets/stars.png",
+      "grid": {
+        "cell": [256, 96],
+        "columns": 1,
+        "frames": 1
+      },
+      "pivot": [0, 0]
+    },
+    {
+      "id": "sun",
+      "kind": "atlas",
+      "source": "assets/sun.png",
+      "grid": {
+        "cell": [48, 48],
+        "columns": 2,
+        "frames": 2
+      },
+      "pivot": [24, 24]
+    },
+    {
+      "id": "far",
+      "kind": "atlas",
+      "source": "assets/far.png",
+      "grid": {
+        "cell": [256, 96],
+        "columns": 1,
+        "frames": 1
+      },
+      "pivot": [0, 0]
+    },
+    {
+      "id": "hills",
+      "kind": "atlas",
+      "source": "assets/hills.png",
+      "grid": {
+        "cell": [256, 80],
+        "columns": 1,
+        "frames": 1
+      },
+      "pivot": [0, 0]
+    },
+    {
+      "id": "pines",
+      "kind": "atlas",
+      "source": "assets/pines.png",
+      "grid": {
+        "cell": [256, 120],
+        "columns": 1,
+        "frames": 1
+      },
+      "pivot": [0, 0]
+    },
+    {
+      "id": "letters",
+      "kind": "atlas",
+      "source": "builtin:letters",
+      "grid": {
+        "cell": [7, 12],
+        "columns": 16,
+        "frames": 244
+      },
+      "font": {
+        "chars": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~¡£©ª«°·º»¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖ×ØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõö÷øùúûüýþÿĄąĆćČčĎďĐđĘęĚěĞğİıŁłŃńŇňŐőŒœŘřŚśŞşŠšŤťŮůŰűŹźŻżŽžȘșȚț–—‘’‚“”„•…€←↑→↓▲▶▼◀★♥♪✓",
+        "widths": [
+          3, 1, 3, 5, 5, 5, 5, 1, 2, 2, 5, 5, 2, 3, 1, 4,
+          5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 1, 2, 4, 4, 4, 5,
+          5, 5, 5, 5, 5, 5, 5, 5, 5, 3, 5, 5, 5, 5, 5, 5,
+          5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 2, 4, 2, 3, 4,
+          2, 4, 4, 4, 4, 4, 3, 4, 4, 1, 2, 4, 2, 5, 4, 4,
+          4, 4, 3, 4, 3, 4, 5, 5, 5, 4, 4, 3, 1, 3, 5, 1,
+          5, 7, 3, 5, 3, 1, 3, 5, 5, 5, 5, 5, 5, 5, 5, 7,
+          5, 5, 5, 5, 5, 3, 3, 3, 3, 5, 5, 5, 5, 5, 5, 5,
+          3, 5, 5, 5, 5, 5, 5, 5, 4, 4, 4, 4, 4, 4, 4, 7,
+          4, 4, 4, 4, 4, 2, 2, 3, 3, 4, 4, 4, 4, 4, 4, 4,
+          5, 5, 4, 4, 4, 4, 4, 4, 4, 5, 4, 5, 4, 5, 4, 5,
+          6, 5, 4, 5, 4, 5, 4, 5, 4, 3, 1, 5, 2, 5, 4, 5,
+          4, 5, 4, 7, 7, 5, 3, 5, 4, 5, 4, 5, 4, 5, 5, 5,
+          4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 3, 5, 7, 2,
+          2, 2, 5, 5, 5, 3, 5, 5, 6, 5, 6, 5, 7, 4, 7, 4,
+          7, 7, 5, 6
+        ],
+        "spacing": 1,
+        "lineHeight": 12
+      }
+    },
+    {
+      "id": "camera-script",
+      "kind": "script",
+      "source": "scripts/camera.ts"
+    },
+    {
+      "id": "course-script",
+      "kind": "script",
+      "source": "scripts/course.ts"
+    },
+    {
+      "id": "crow-script",
+      "kind": "script",
+      "source": "scripts/crow.ts"
+    },
+    {
+      "id": "fox-script",
+      "kind": "script",
+      "source": "scripts/fox.ts"
+    },
+    {
+      "id": "game-script",
+      "kind": "script",
+      "source": "scripts/game.ts"
+    },
+    {
+      "id": "once-script",
+      "kind": "script",
+      "source": "scripts/once.ts"
+    },
+    {
+      "id": "sky-script",
+      "kind": "script",
+      "source": "scripts/sky.ts"
+    }
+  ],
+  "prefabs": [
+    {
+      "id": "berry",
+      "name": "Berry",
+      "components": {
+        "Transform2D": {},
+        "SpriteRenderer": {
+          "atlas": "berry",
+          "layer": 1
+        },
+        "SpriteAnimator": {
+          "clip": "swing"
+        },
+        "Collider2D": {
+          "shape": "circle",
+          "radius": 9,
+          "offset": [0, -7],
+          "trigger": true
+        },
+        "Tags": ["berry", "passing"]
+      }
+    },
+    {
+      "id": "crow",
+      "name": "Crow",
+      "components": {
+        "Transform2D": {},
+        "SpriteRenderer": {
+          "atlas": "crow",
+          "layer": 3
+        },
+        "SpriteAnimator": {
+          "clip": "fly"
+        },
+        "Collider2D": {
+          "shape": "rect",
+          "size": [18, 8],
+          "offset": [0, -10],
+          "trigger": true
+        },
+        "Tags": ["crow", "passing"],
+        "Script": {
+          "script": "crow-script",
+          "props": {
+            "speed": 45
+          }
+        }
+      }
+    },
+    {
+      "id": "sparkle",
+      "name": "Sparkle",
+      "components": {
+        "Transform2D": {},
+        "SpriteRenderer": {
+          "atlas": "bits",
+          "layer": 2
+        },
+        "SpriteAnimator": {
+          "clip": "sparkle"
+        },
+        "Tags": ["passing"],
+        "Script": {
+          "script": "once-script"
+        }
+      }
+    },
+    {
+      "id": "dust",
+      "name": "Dust",
+      "components": {
+        "Transform2D": {},
+        "SpriteRenderer": {
+          "atlas": "bits",
+          "layer": 2
+        },
+        "SpriteAnimator": {
+          "clip": "dust"
+        },
+        "Tags": ["passing"],
+        "Script": {
+          "script": "once-script"
+        }
+      }
+    }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "name": "Main",
+      "entities": [
+        {
+          "id": 1,
+          "name": "Camera",
+          "components": {
+            "Transform2D": {
+              "position": [160, 90]
+            },
+            "Camera2D": {},
+            "Tags": ["camera"],
+            "Script": {
+              "script": "camera-script",
+              "props": {
+                "ahead": 96,
+                "shake": 5
+              }
+            }
+          }
+        },
+        {
+          "id": 2,
+          "name": "Game",
+          "components": {
+            "Transform2D": {},
+            "Script": {
+              "script": "game-script"
+            }
+          }
+        },
+        {
+          "id": 3,
+          "name": "Fox",
+          "components": {
+            "Transform2D": {
+              "position": [64, 128]
+            },
+            "SpriteRenderer": {
+              "atlas": "fox",
+              "frame": 8,
+              "layer": 2
+            },
+            "SpriteAnimator": {
+              "clip": "wait"
+            },
+            "Collider2D": {
+              "shape": "rect",
+              "size": [16, 18],
+              "offset": [2, -9]
+            },
+            "CharacterController2D": {
+              "speed": 0,
+              "acceleration": 0,
+              "jumpSpeed": 330,
+              "gravity": 1100,
+              "maxFallSpeed": 420,
+              "coyoteTime": 0.08
+            },
+            "Script": {
+              "script": "fox-script",
+              "props": {
+                "startSpeed": 110,
+                "faster": 2,
+                "topSpeed": 240,
+                "airJumps": 1,
+                "hearts": 3,
+                "berriesForHeart": 25
+              }
+            }
+          }
+        },
+        {
+          "id": 4,
+          "name": "Ground",
+          "components": {
+            "Transform2D": {},
+            "Tilemap2D": {
+              "atlas": "forest",
+              "chunks": [
+                {
+                  "at": [-1, 0],
+                  "tiles": [
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,  2,  0,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,  6,  4,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,  6,  5,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,  6,  4,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1
+                  ]
+                },
+                {
+                  "at": [0, 0],
+                  "tiles": [
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, 12, -1, -1, -1, 15, -1, -1, -1, -1, -1,
+                    -1, 14, 12, -1, -1, -1, -1, -1, -1, 13, -1, -1, -1, 12, -1, -1,
+                     1,  0,  0,  1,  1,  0,  1,  0,  0,  0,  1,  0,  1,  1,  0,  1,
+                     5,  4,  4,  5,  5,  4,  5,  4,  4,  4,  5,  4,  5,  5,  4,  5,
+                     4,  5,  4,  4,  5,  4,  5,  5,  4,  5,  4,  4,  5,  4,  5,  4,
+                     4,  5,  5,  4,  5,  4,  4,  5,  4,  5,  5,  4,  5,  4,  4,  5,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1
+                  ]
+                },
+                {
+                  "at": [1, 0],
+                  "tiles": [
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    15, -1, -1, 12, -1, 19, -1, -1, -1, 12, -1, -1, -1, -1, -1, -1,
+                     0,  0,  1,  0,  1,  0,  0,  1,  1,  0,  1,  0,  0, -1, -1, -1,
+                     4,  4,  5,  4,  5,  4,  4,  5,  5,  4,  5,  4,  4, -1, -1, -1,
+                     4,  5,  4,  4,  5,  4,  5,  4,  4,  5,  4,  5,  4, -1, -1, -1,
+                     4,  5,  5,  4,  5,  4,  4,  5,  4,  5,  5,  4,  5, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1
+                  ]
+                }
+              ]
+            },
+            "Script": {
+              "script": "course-script",
+              "props": {
+                "gaps": 3,
+                "rocks": 4,
+                "steps": 2,
+                "crows": 2,
+                "berries": 5,
+                "rest": 0.7
+              }
+            }
+          }
+        },
+        {
+          "id": 5,
+          "name": "Sky",
+          "components": {
+            "Transform2D": {},
+            "SpriteRenderer": {
+              "atlas": "sky",
+              "layer": -100
+            },
+            "Parallax2D": {
+              "factor": [0, 0],
+              "repeat": [32, 0]
+            },
+            "Script": {
+              "script": "sky-script",
+              "props": {
+                "every": 200
+              }
+            }
+          }
+        },
+        {
+          "id": 6,
+          "name": "Stars",
+          "components": {
+            "Transform2D": {},
+            "SpriteRenderer": {
+              "atlas": "stars",
+              "layer": -99,
+              "tint": "#ffffff00"
+            },
+            "Parallax2D": {
+              "factor": [0.03125, 0],
+              "repeat": [256, 0]
+            }
+          }
+        },
+        {
+          "id": 7,
+          "name": "Sun",
+          "components": {
+            "Transform2D": {
+              "position": [238, 84]
+            },
+            "SpriteRenderer": {
+              "atlas": "sun",
+              "layer": -98
+            },
+            "Parallax2D": {
+              "factor": [0, 0]
+            }
+          }
+        },
+        {
+          "id": 8,
+          "name": "Moon",
+          "components": {
+            "Transform2D": {
+              "position": [70, 150]
+            },
+            "SpriteRenderer": {
+              "atlas": "sun",
+              "frame": 1,
+              "layer": -98
+            },
+            "Parallax2D": {
+              "factor": [0, 0]
+            }
+          }
+        },
+        {
+          "id": 9,
+          "name": "Far mountains",
+          "components": {
+            "Transform2D": {
+              "position": [0, 50]
+            },
+            "SpriteRenderer": {
+              "atlas": "far",
+              "layer": -90
+            },
+            "Parallax2D": {
+              "factor": [0.125, 0],
+              "repeat": [256, 0]
+            }
+          }
+        },
+        {
+          "id": 10,
+          "name": "Hills",
+          "components": {
+            "Transform2D": {
+              "position": [0, 78]
+            },
+            "SpriteRenderer": {
+              "atlas": "hills",
+              "layer": -80
+            },
+            "Parallax2D": {
+              "factor": [0.25, 0],
+              "repeat": [256, 0]
+            }
+          }
+        },
+        {
+          "id": 11,
+          "name": "Pines",
+          "components": {
+            "Transform2D": {
+              "position": [0, 62]
+            },
+            "SpriteRenderer": {
+              "atlas": "pines",
+              "layer": -70
+            },
+            "Parallax2D": {
+              "factor": [0.5, 0],
+              "repeat": [256, 0]
+            }
+          }
+        },
+        {
+          "id": 12,
+          "name": "Title",
+          "components": {
+            "Transform2D": {
+              "position": [160, 34],
+              "scale": [4, 4]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "text": "FOX DASH",
+              "align": "center",
+              "valign": "middle",
+              "space": "screen",
+              "layer": 100,
+              "tint": "#ffe9cf",
+              "shadow": "#1b1430"
+            },
+            "Tags": ["when-ready"]
+          }
+        },
+        {
+          "id": 13,
+          "name": "How to play",
+          "components": {
+            "Transform2D": {
+              "position": [160, 58]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "text": "Tap or press Space to run and to jump",
+              "align": "center",
+              "space": "screen",
+              "layer": 100,
+              "shadow": "#1b1430"
+            },
+            "Tags": ["when-ready"]
+          }
+        },
+        {
+          "id": 14,
+          "name": "Metres",
+          "components": {
+            "Transform2D": {
+              "position": [310, 8],
+              "scale": [2, 2]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "text": "{metres} m",
+              "align": "right",
+              "space": "screen",
+              "layer": 100,
+              "shadow": "#1b1430",
+              "visible": false
+            },
+            "Tags": ["when-run"]
+          }
+        },
+        {
+          "id": 15,
+          "name": "Berries",
+          "components": {
+            "Transform2D": {
+              "position": [296, 28]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "text": "{berries}",
+              "align": "right",
+              "space": "screen",
+              "layer": 100,
+              "shadow": "#1b1430",
+              "visible": false
+            },
+            "Tags": ["when-run"]
+          }
+        },
+        {
+          "id": 16,
+          "name": "Berry sign",
+          "components": {
+            "Transform2D": {
+              "position": [305, 40]
+            },
+            "SpriteRenderer": {
+              "atlas": "berry",
+              "space": "screen",
+              "layer": 100,
+              "visible": false
+            },
+            "Tags": ["when-run"]
+          }
+        },
+        {
+          "id": 17,
+          "name": "Heart 1",
+          "components": {
+            "Transform2D": {
+              "position": [16, 21]
+            },
+            "SpriteRenderer": {
+              "atlas": "bits",
+              "frame": 8,
+              "space": "screen",
+              "layer": 100,
+              "visible": false
+            },
+            "Tags": ["heart"]
+          }
+        },
+        {
+          "id": 18,
+          "name": "Heart 2",
+          "components": {
+            "Transform2D": {
+              "position": [29, 21]
+            },
+            "SpriteRenderer": {
+              "atlas": "bits",
+              "frame": 8,
+              "space": "screen",
+              "layer": 100,
+              "visible": false
+            },
+            "Tags": ["heart"]
+          }
+        },
+        {
+          "id": 19,
+          "name": "Heart 3",
+          "components": {
+            "Transform2D": {
+              "position": [42, 21]
+            },
+            "SpriteRenderer": {
+              "atlas": "bits",
+              "frame": 8,
+              "space": "screen",
+              "layer": 100,
+              "visible": false
+            },
+            "Tags": ["heart"]
+          }
+        },
+        {
+          "id": 20,
+          "name": "Heart 4",
+          "components": {
+            "Transform2D": {
+              "position": [55, 21]
+            },
+            "SpriteRenderer": {
+              "atlas": "bits",
+              "frame": 8,
+              "space": "screen",
+              "layer": 100,
+              "visible": false
+            },
+            "Tags": ["heart"]
+          }
+        },
+        {
+          "id": 21,
+          "name": "Heart 5",
+          "components": {
+            "Transform2D": {
+              "position": [68, 21]
+            },
+            "SpriteRenderer": {
+              "atlas": "bits",
+              "frame": 8,
+              "space": "screen",
+              "layer": 100,
+              "visible": false
+            },
+            "Tags": ["heart"]
+          }
+        },
+        {
+          "id": 22,
+          "name": "Distance",
+          "components": {
+            "Transform2D": {
+              "position": [160, 44],
+              "scale": [4, 4]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "text": "{metres} m",
+              "align": "center",
+              "valign": "middle",
+              "space": "screen",
+              "layer": 100,
+              "tint": "#ffe9cf",
+              "shadow": "#1b1430",
+              "visible": false
+            },
+            "Tags": ["when-over"]
+          }
+        },
+        {
+          "id": 23,
+          "name": "Record",
+          "components": {
+            "Transform2D": {
+              "position": [160, 70]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "text": "{record}",
+              "align": "center",
+              "space": "screen",
+              "layer": 100,
+              "shadow": "#1b1430",
+              "visible": false
+            },
+            "Tags": ["when-over"]
+          }
+        },
+        {
+          "id": 24,
+          "name": "Again",
+          "components": {
+            "Transform2D": {
+              "position": [160, 86]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "text": "Tap to run again",
+              "align": "center",
+              "space": "screen",
+              "layer": 100,
+              "shadow": "#1b1430",
+              "visible": false
+            },
+            "Tags": ["when-over"]
+          }
+        }
+      ]
+    }
+  ],
+  "entryScene": "main"
+}

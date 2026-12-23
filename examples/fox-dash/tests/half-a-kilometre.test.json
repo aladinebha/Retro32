@@ -1,0 +1,276 @@
+{
+  "description": "The fox runs 520 metres, through the night and past the place where the forest is moved back to its beginning, and never stumbles.",
+  "steps": [
+    {
+      "name": "play the recorded game",
+      "sequence": [
+        {
+          "ticks": 51
+        },
+        {
+          "ticks": 1,
+          "press": [160, 100]
+        },
+        {
+          "ticks": 199
+        },
+        {
+          "ticks": 22,
+          "press": [160, 100]
+        },
+        {
+          "ticks": 35
+        },
+        {
+          "ticks": 22,
+          "press": [160, 100]
+        },
+        {
+          "ticks": 26
+        },
+        {
+          "ticks": 22,
+          "press": [160, 100]
+        },
+        {
+          "ticks": 26
+        },
+        {
+          "ticks": 22,
+          "press": [160, 100]
+        },
+        {
+          "ticks": 109
+        },
+        {
+          "ticks": 22,
+          "press": [160, 100]
+        },
+        {
+          "ticks": 34
+        },
+        {
+          "ticks": 22,
+          "press": [160, 100]
+        },
+        {
+          "ticks": 73
+        },
+        {
+          "ticks": 22,
+          "press": [160, 100]
+        },
+        {
+          "ticks": 75
+        },
+        {
+          "ticks": 22,
+          "press": [160, 100]
+        },
+        {
+          "ticks": 51
+        },
+        {
+          "ticks": 22,
+          "press": [160, 100]
+        },
+        {
+          "ticks": 37
+        },
+        {
+          "ticks": 22,
+          "press": [160, 100]
+        },
+        {
+          "ticks": 61
+        },
+        {
+          "ticks": 22,
+          "press": [160, 100]
+        },
+        {
+          "ticks": 61
+        },
+        {
+          "ticks": 22,
+          "press": [160, 100]
+        },
+        {
+          "ticks": 41
+        },
+        {
+          "ticks": 22,
+          "press": [160, 100]
+        },
+        {
+          "ticks": 113
+        },
+        {
+          "ticks": 22,
+          "press": [160, 100]
+        },
+        {
+          "ticks": 57
+        },
+        {
+          "ticks": 22,
+          "press": [160, 100]
+        },
+        {
+          "ticks": 34
+        },
+        {
+          "ticks": 22,
+          "press": [160, 100]
+        },
+        {
+          "ticks": 33
+        },
+        {
+          "ticks": 22,
+          "press": [160, 100]
+        },
+        {
+          "ticks": 36
+        },
+        {
+          "ticks": 22,
+          "press": [160, 100]
+        },
+        {
+          "ticks": 44
+        },
+        {
+          "ticks": 22,
+          "press": [160, 100]
+        },
+        {
+          "ticks": 40
+        },
+        {
+          "ticks": 22,
+          "press": [160, 100]
+        },
+        {
+          "ticks": 154
+        },
+        {
+          "ticks": 22,
+          "press": [160, 100]
+        },
+        {
+          "ticks": 45
+        },
+        {
+          "ticks": 22,
+          "press": [160, 100]
+        },
+        {
+          "ticks": 36
+        },
+        {
+          "ticks": 22,
+          "press": [160, 100]
+        },
+        {
+          "ticks": 134
+        },
+        {
+          "ticks": 22,
+          "press": [160, 100]
+        },
+        {
+          "ticks": 147
+        },
+        {
+          "ticks": 22,
+          "press": [160, 100]
+        },
+        {
+          "ticks": 1
+        },
+        {
+          "ticks": 22,
+          "press": [160, 100]
+        },
+        {
+          "ticks": 14
+        },
+        {
+          "ticks": 22,
+          "press": [160, 100]
+        },
+        {
+          "ticks": 45
+        },
+        {
+          "ticks": 22,
+          "press": [160, 100]
+        },
+        {
+          "ticks": 94
+        },
+        {
+          "ticks": 22,
+          "press": [160, 100]
+        },
+        {
+          "ticks": 32
+        },
+        {
+          "ticks": 22,
+          "press": [160, 100]
+        },
+        {
+          "ticks": 144
+        },
+        {
+          "ticks": 22,
+          "press": [160, 100]
+        },
+        {
+          "ticks": 50
+        },
+        {
+          "ticks": 22,
+          "press": [160, 100]
+        },
+        {
+          "ticks": 65
+        },
+        {
+          "ticks": 22,
+          "press": [160, 100]
+        },
+        {
+          "ticks": 103
+        },
+        {
+          "ticks": 22,
+          "press": [160, 100]
+        },
+        {
+          "ticks": 94
+        }
+      ],
+      "assert": [
+        {
+          "var": "metres",
+          "gte": 520
+        },
+        {
+          "var": "state",
+          "equals": "run"
+        },
+        {
+          "var": "hearts",
+          "equals": 3
+        },
+        {
+          "var": "berries",
+          "gte": 50
+        }
+      ]
+    }
+  ]
+}

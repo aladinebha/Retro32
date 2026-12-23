@@ -11,6 +11,12 @@ export const TEMPLATES: readonly { kind: Kind; title: string; blurb: string }[] 
 ];
 
 export const EXAMPLE_INFO: readonly { id: string; title: string; kind: Kind; blurb: string }[] = [
+  {
+    id: 'fox-dash',
+    title: 'Fox Dash',
+    kind: '2d',
+    blurb: 'An endless runner: a fox runs through a forest that never ends. One tap jumps, two make a somersault.',
+  },
   { id: 'coin-run', title: 'Coin Run', kind: '2d', blurb: 'A small platformer: collect the coins, do not fall.' },
   { id: 'star-catcher', title: 'Star Catcher', kind: '2d', blurb: 'Catch falling stars with a basket before time runs out.' },
   { id: 'gem-garden', title: 'Gem Garden', kind: '3d', blurb: 'Walk a 3D garden and collect the gems.' },

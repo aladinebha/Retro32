@@ -1,0 +1,37 @@
+# Templates
+
+A template is a small finished game that somebody starts from: it can be played at once, its main numbers are fields in the Inspector, and its
+scripts are short and explain themselves. They are ordinary projects in `examples/<id>`, listed for the "New project" dialog in
+`editor/src/examples.ts`.
+
+| Id | Game | What it shows |
+| --- | --- | --- |
+| `fox-dash` | An endless runner | Tiles that a script builds, parallax, a character that runs by itself, taps, day and night, trying again |
+
+## How one is made
+
+- **The scripts are written by hand** in `examples/<id>/scripts`. What a person would like to change is a setting: `extends Behavior<{ /** … @min 1 @max 5 */ hearts?: number }>`.
+  Every setting has an explanation and is in the scene, so the Inspector shows it (a test checks both).
+- **The pictures are drawn by code** in `tools/src/templates/<id>-art.ts`, so where they come from is clear and they can be changed in one place.
+- **The project is put together with commands** (`tools/src/templates/<id>.ts`), the same ones that agents use and that the editor runs for a person.
+
+```sh
+node tools/src/make-templates.ts fox-dash             # draws the pictures and builds the project
+node tools/src/make-templates.ts --record fox-dash    # also plays the games that are kept, and writes them as replays and tests
+node tools/src/retro32.ts test examples/fox-dash      # runs its tests and replays
+```
+
+A unit test builds every template again and compares it with what is in `examples/`, byte by byte.
+
+## Games that are kept
+
+Each template has at least one game from the beginning to an end, as a replay and as a test (`runs` in `tools/src/templates/<id>.ts`). A bot plays
+it: a script of its own in `tools/src/templates/bots` that runs in a copy of the game, sees what a script can see, and says what to do next. The replay that comes
+out is played with the real game, which knows nothing of the bot. Record again when a change of the rules or of the engine makes the old recording go another way.
+
+## Adding one
+
+1. Write the scripts, the art and the maker; add the template to `tools/src/templates/index.ts` and to `editor/src/examples.ts`.
+2. Give it a game that is won, and tests of what else matters (what happens to a player who does nothing, for example).
+3. Add it to `GAMES` in `tools/src/editor-check-templates.ts`: it is then started from the "New project" dialog and played in Chrome, with the mouse and with
+   a finger on a phone-sized screen.

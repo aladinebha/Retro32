@@ -1,0 +1,153 @@
+/**
+ * What builds a template: its pictures are drawn by code, and its project is put together with the same commands that agents use and that the
+ * editor runs for a person. So a template can hold nothing that somebody could not have made in the editor.
+ */
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { CommandError, makeSession } from '@retro32/commands';
+import type { ImageData8 } from '@retro32/runtime';
+import { encodePng } from '../../../runtime/src/png-write.ts';
+import { createHost } from '../headless/host.ts';
+import { root } from '../runtime-build.ts';
+import type { Player } from './player.ts';
+
+export interface Template {
+  id: string;
+  name: string;
+  kind: '2d' | '3d' | 'hybrid';
+  build(kit: Kit): Promise<void>;
+  /** Games from the beginning to an end. Each is kept as a replay and as a test, both with its name. */
+  runs: readonly Run[];
+}
+
+export interface Run {
+  name: string;
+  /** What happens in it, in a sentence. */
+  says: string;
+  /** Plays it, with the bot of the template if it has one. */
+  play(player: Player): void;
+  /** What is so at the end, as conditions of a test. */
+  ends: Json[];
+}
+
+export type Json = Record<string, unknown>;
+
+export interface Clip {
+  frames: number[];
+  fps?: number;
+  loop?: boolean | 'pingpong';
+  next?: string;
+}
+
+/** How a picture is cut, and what the parts are. */
+export interface Sheet {
+  cell: [number, number];
+  clips?: Record<string, Clip>;
+  /** The point of every frame that is put at the entity's position, in pixels. */
+  pivot?: [number, number] | 'center' | 'bottom-center' | 'top-left';
+  /** What is solid when a frame is used as a tile: `[x, y, width, height]` inside the frame. */
+  solid?: { frames: number[]; bounds: [number, number, number, number] }[];
+}
+
+export class Kit {
+  readonly folder: string;
+  readonly call: (method: string, params?: Json) => Promise<Json>;
+  scene = 'main';
+
+  constructor(folder: string) {
+    this.folder = folder;
+    const host = createHost({ folder, validateResults: true, rate: { perSecond: 1e6, burst: 1e6 } });
+    const me = makeSession('maker', ['edit', 'read']);
+    this.call = async (method, params = {}) => {
+      try {
+        return (await host.dispatcher.execute(method, params, me)) as Json;
+      } catch (e) {
+        throw e instanceof CommandError ? new Error(`${method}: ${e.message} ${JSON.stringify(e.data ?? '').slice(0, 2000)}`) : e;
+      }
+    };
+  }
+
+  /** Adds a picture as a sheet of frames. */
+  async sheet(id: string, image: ImageData8, { cell, clips = {}, pivot, solid = [] }: Sheet): Promise<void> {
+    await this.call('sprite.import', { id, cell, data: Buffer.from(encodePng(image)).toString('base64') });
+    const middle = { center: [cell[0] / 2, cell[1] / 2], 'bottom-center': [cell[0] / 2, cell[1]], 'top-left': [0, 0] };
+    if (pivot) await this.call('sprite.setFrameMetadata', { id, pivot: typeof pivot === 'string' ? middle[pivot] : pivot });
+    for (const { frames, bounds } of solid) await this.call('sprite.setFrameMetadata', { id, frames, bounds });
+    for (const [name, clip] of Object.entries(clips)) await this.call('animation2D.create', { id, name, ...clip });
+  }
+
+  /** Adds every script that is in the folder. */
+  async scripts(): Promise<void> {
+    for (const file of readdirSync(join(this.folder, 'scripts')).sort())
+      await this.call('script.write', {
+        path: `scripts/${file}`,
+        asset: file.replace(/\.ts$/, '-script'),
+        source: readFileSync(join(this.folder, 'scripts', file), 'utf8'),
+      });
+  }
+
+  /** An entity in the scene that is being built; its number. */
+  async entity(name: string, components: Json, parent?: number): Promise<number> {
+    const made = await this.call('entity.create', { scene: this.scene, name, components, ...(parent === undefined ? {} : { parent }) });
+    return made.id as number;
+  }
+
+  /** The number of the entity with this name. */
+  async idOf(name: string): Promise<number> {
+    const { entities } = (await this.call('entity.list', { scene: this.scene })) as { entities: { id: number; name: string }[] };
+    const found = entities.find((e) => e.name === name);
+    if (!found) throw new Error(`there is no entity called ${name}`);
+    return found.id;
+  }
+
+  async prefab(id: string, name: string, components: Json): Promise<void> {
+    await this.call('prefab.set', { id, name, components });
+  }
+
+  /** Words on the screen, in the engine's own letters. */
+  async text(name: string, at: [number, number], text: string, more: Json = {}, scale = 1, tags: string[] = []): Promise<number> {
+    return this.entity(name, {
+      Transform2D: { position: at, ...(scale === 1 ? {} : { scale: [scale, scale] }) },
+      Text2D: { atlas: 'letters', text, space: 'screen', layer: 100, shadow: '#1b1430', ...more },
+      ...(tags.length > 0 ? { Tags: tags } : {}),
+    });
+  }
+}
+
+/** Everything that a template's maker writes: the project and its pictures. Its scripts, tests and replays are written by hand (or recorded). */
+const MADE = ['project.json', 'assets'];
+
+/** Builds a template in a folder of its own and says where it is. */
+export async function buildTemplate(template: Template): Promise<string> {
+  const from = join(root, 'examples', template.id);
+  const folder = mkdtempSync(join(tmpdir(), `r32-${template.id}-`));
+  for (const kept of ['scripts', 'dialogues', 'tests', 'replays'])
+    if (existsSync(join(from, kept))) cpSync(join(from, kept), join(folder, kept), { recursive: true });
+  const kit = new Kit(folder);
+  await kit.call('project.create', { id: template.id, name: template.name, kind: template.kind });
+  await template.build(kit);
+  await kit.call('project.save');
+  return folder;
+}
+
+/** The files that the maker of a template is responsible for, by path. */
+export function madeFiles(folder: string): Map<string, Buffer> {
+  const out = new Map<string, Buffer>();
+  for (const one of MADE) {
+    const path = join(folder, one);
+    if (!existsSync(path)) continue;
+    if (one.endsWith('.json')) out.set(one, readFileSync(path));
+    else for (const file of readdirSync(path).sort()) out.set(`${one}/${file}`, readFileSync(join(path, file)));
+  }
+  return out;
+}
+
+/** Puts what was built into `examples/`. */
+export function keepTemplate(id: string, built: string): string[] {
+  const to = join(root, 'examples', id);
+  mkdirSync(join(to, 'assets'), { recursive: true });
+  const files = madeFiles(built);
+  for (const [path, bytes] of files) writeFileSync(join(to, path), bytes);
+  return [...files.keys()];
+}

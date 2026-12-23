@@ -1,0 +1,5 @@
+import { foxDash } from './fox-dash.ts';
+import type { Template } from './kit.ts';
+
+/** The games that "New project" offers as a start, apart from the hand-made examples. */
+export const TEMPLATES: readonly Template[] = [foxDash];
