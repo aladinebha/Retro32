@@ -12,9 +12,10 @@
 //! resolution. Resource IDs in packets are asset handles (asset index + 1).
 //!
 //! Sprites and tiles of the world pass come in the order they are drawn in:
-//! by layer, then order, then entity ID (an entity's sprite before its
-//! tiles), and the tiles of a map row by row. Only the tiles in view are
-//! written, so a map costs what is seen of it.
+//! by layer, then order, then tile maps before sprites (what stands on a map
+//! is in front of it without a number for that), then entity ID, and the
+//! tiles of a map row by row. Only the tiles in view are written, so a map
+//! costs what is seen of it.
 //!
 //! Interpolation: hosts step the simulation at a fixed rate and render at
 //! display rate, passing `alpha` in `[0, 1]`, the fraction of a step elapsed
@@ -97,8 +98,9 @@ impl Look {
 struct Item {
     layer: u16,
     order: u16,
+    /// A sprite, and not a tile map: at the same place in the order, maps come first.
+    sprite: bool,
     entity: Entity,
-    tiles: bool,
 }
 
 /// Where copies of a repeated layer are drawn along one axis: first and last
@@ -243,16 +245,16 @@ impl PacketBuilder {
             self.items.push(Item {
                 layer: s.layer,
                 order: s.order,
+                sprite: true,
                 entity,
-                tiles: false,
             });
         }
         for (entity, m) in world.tilemap.iter().filter(|(_, m)| m.visible) {
             self.items.push(Item {
                 layer: m.layer,
                 order: m.order,
+                sprite: false,
                 entity,
-                tiles: true,
             });
         }
         sort::sort(&mut self.items);
@@ -263,7 +265,7 @@ impl PacketBuilder {
                 continue;
             };
             let carrier = world.carriers.get(e).and_then(|c| world.parallax.get(*c));
-            if item.tiles {
+            if !item.sprite {
                 if let Some(m) = world.tilemap.get(e) {
                     let at = carrier.map_or(t.position, |p| {
                         t.position + Look::shift(project, world, alpha, p, look)

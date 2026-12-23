@@ -534,9 +534,9 @@ fn only_the_tiles_in_view_are_written_in_drawing_order() {
     let layers: Vec<u16> = list.iter().map(|d| d.layer).collect();
     assert!(layers.is_sorted(), "{layers:?}");
     assert_eq!(
-        (list[0].atlas, list[1].atlas, list[2].atlas),
-        (2, 2, 1),
-        "the sprite with the lower number comes before the tiles of the same layer"
+        (list[0].atlas, list[1].atlas, list[21].atlas, list[22].layer),
+        (2, 1, 2, 5),
+        "the tiles come before the sprite of the same layer, whatever their numbers are"
     );
     // The editor looks somewhere else, at another zoom.
     let look = Look {

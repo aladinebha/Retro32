@@ -22,7 +22,7 @@ chunked storage, culling, collision data on tiles, several parallax layers and c
    full mask, and an event names the map's entity. A character moves over tiles to the last bit as over one long collider, so there are no seams to
    get stuck on.
 4. **In a frame packet, a tile is a sprite.** Only the tiles in view are written, sorted by layer and order with everything else, so a sprite can stand
-   between two layers of tiles. The budget of a sprite pass went from 16,384 to 65,536 records; the engine says when it had to leave tiles out.
+   between two layers of tiles. At the same layer and order a map is behind the sprites, so what stands on a level needs no number of its own. The budget of a sprite pass went from 16,384 to 65,536 records; the engine says when it had to leave tiles out.
    `TILEMAP_2D` stays a reserved pass kind: a screen of 16-pixel tiles is about 300 sprites, which the batcher draws as one or two draw calls, and
    a second path through both graphics back ends would have to be sorted against the sprites anyway.
 5. **Chunks are shared until a script changes one.** `tilemap2D.get`, `set`, `cellAt` and `centerOf` read and change cells; a change copies one chunk and

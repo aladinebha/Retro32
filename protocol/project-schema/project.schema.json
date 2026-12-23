@@ -555,7 +555,7 @@
               "type": "integer",
               "minimum": 0,
               "maximum": 65535,
-              "description": "Draw order within a layer."
+              "description": "Draw order within a layer. At the same layer and order a map is behind the sprites."
             },
             "tint": {
               "$ref": "#/$defs/color"

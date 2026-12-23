@@ -58,7 +58,7 @@
         "type": "integer",
         "minimum": 0,
         "maximum": 65535,
-        "description": "Higher layers are drawn in front; default 0."
+        "description": "Higher layers are drawn in front; default 0. In the same layer and order, a map is behind the sprites."
       },
       "order": {
         "type": "integer",

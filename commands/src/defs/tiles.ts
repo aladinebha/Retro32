@@ -193,7 +193,7 @@ export const tilemapCreate = defineCommand<
       parent: ENTITY_ID,
       position: POSITION,
       cell: S.tuple(2, S.int(1, 1024), 'Width and height of a cell in world units; default: the size of frame 0.'),
-      layer: S.int(0, 65535, 'Higher layers are drawn in front; default 0.'),
+      layer: S.int(0, 65535, 'Higher layers are drawn in front; default 0. In the same layer and order, a map is behind the sprites.'),
       order: S.int(0, 65535, 'Order within the layer; default 0.'),
       solid: S.bool('false: nothing is stopped by this map; default true.'),
       tint: S.str({ pattern: '^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$', description: 'A colour that the tiles are multiplied with, "#rrggbb" or "#rrggbbaa".' }),
