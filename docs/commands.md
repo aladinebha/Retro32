@@ -905,6 +905,7 @@ Parameters:
 | `id` | string (pattern) | required | A dialogue id: lower-case letters, digits, "-" and "_". |
 | `text` | string (at most 400000 characters) | required | The dialogue, with line breaks. |
 | `keepOthers` | boolean |  | The passages in the text take the place of those with the same names, or are added at the end; all others stay. Default false: the text is the whole dialogue. |
+| `fillIn` | list of "passages" \| "pictures" |  | What the text names and is not there yet is made instead of being a mistake. "passages": empty ones, to be written later. "pictures": plain drawings of the people who are shown, with every face that they make, and of the backgrounds. They are drawn from the names, so that a story can be played before it has any art: a place looks like a room, a town, a beach, a forest, mountains or a garden, and its clips like night, evening, rain or snow. Bring in a better one with sprite.import and `replace`. A plain picture that nobody changed gets the clips that it lacks. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
 | `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
 
@@ -915,6 +916,7 @@ Result:
 | `created` | boolean | required |  |
 | `passages` | integer ≥ 1 | required |  |
 | `newCharacters` | list of object | required |  |
+| `drawn` | list of string | required | The sheets that `fillIn` drew. |
 | `warnings` | list of object | required | What can be played but is hardly meant. Line 0 is about the whole dialogue. |
 | `players` | list of string | required | The entities that play it. Empty: dialogue.createPlayer makes one, or a script plays it. |
 | `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
@@ -949,6 +951,23 @@ Example, changes one passage of a long story:
     "id": "intro",
     "keepOthers": true,
     "text": "== tea\nMia (happy): Careful, it is hot.\n"
+  }
+}
+```
+
+Example, a story that has no pictures yet, with plain ones:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "dialogue.write",
+  "params": {
+    "id": "storm",
+    "text": "[background harbour storm]\n[show captain]\nCaptain (worried): The ropes!\n",
+    "fillIn": [
+      "pictures"
+    ]
   }
 }
 ```
@@ -2016,7 +2035,7 @@ Result:
 
 ### runtime.state
 
-**Read the game state.** Reads the running game: its entities with their components, the game status and variables, and the events (trigger overlaps, animation markers) since a tick. Pick entities by `ids`, `name`, `tag` or `has` (a component), choose components with `fields`, and page with `limit` and `after` (the `next` of the previous page). This reads without changing the game. The answer is at most 60,000 characters; parts that do not fit are named in `omitted`.
+**Read the game state.** Reads the running game: its entities with their components, the game status and variables, and the events (trigger overlaps, animation markers, events and ends of dialogues) since a tick. Pick entities by `ids`, `name`, `tag` or `has` (a component), choose components with `fields`, and page with `limit` and `after` (the `next` of the previous page). This reads without changing the game. The answer is at most 60,000 characters; parts that do not fit are named in `omitted`.
 
 _scope `read`._
 

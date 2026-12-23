@@ -121,16 +121,20 @@ export interface ReadDialogue extends CheckedDialogue {
   newCharacters: StoryCharacter[];
 }
 
-/**
- * Reads the text of a dialogue and holds it against the project. `kept` are the passages that stay when the text has only some of the
- * dialogue: those in the text take the places of the old ones.
- */
+export interface ReadOptions {
+  /** The passages that stay when the text has only some of the dialogue: those in the text take the places of the old ones. */
+  kept?: readonly StoryPassage[] | undefined;
+  /** Passages that something goes to and that are not written yet are added, empty, instead of being a mistake. */
+  addPassages?: boolean;
+}
+
+/** Reads the text of a dialogue and holds it against the project. */
 export function readDialogue(
   project: RObject,
   files: ReadonlyMap<string, string>,
   dialogue: string,
   text: string,
-  kept: readonly StoryPassage[] = [],
+  { kept = [], addPassages = false }: ReadOptions = {},
 ): ReadDialogue {
   const read = parseDialogue(text, storyOf(project).characters ?? []);
   const world = storyWorld(project, files, dialogue);
@@ -138,6 +142,15 @@ export function readDialogue(
   const written = new Map(read.passages.map((p) => [p.id, p]));
   const had = new Set(kept.map((p) => p.id));
   const passages = [...kept.map((p) => written.get(p.id) ?? p), ...read.passages.filter((p) => !had.has(p.id))];
+  if (addPassages) {
+    const there = new Set(passages.map((p) => p.id));
+    const wanted = passages.flatMap((p) => [...everyStep(p.steps)]).flatMap(({ step }) => targetsOf(step).map(({ to }) => placeOf(to, dialogue)));
+    for (const id of [...wanted.filter((w) => w.dialogue === dialogue && !world.dialogues.has(w.passage)).map((w) => w.passage), ...world.entered.keys()]) {
+      if (there.has(id)) continue;
+      there.add(id);
+      passages.push({ id, steps: [{ type: 'note', text: 'to be written' }] });
+    }
+  }
   const { errors, warnings } = checkDialogue(dialogue, { ...read, passages }, world);
   return { passages, newCharacters: read.newCharacters, errors: [...read.errors, ...errors].sort((x, y) => x.line - y.line), warnings };
 }
@@ -255,7 +268,17 @@ export function checkDialogue(dialogue: string, text: ParsedDialogue, world: Sto
         const place = placeOf(to, dialogue);
         if (place.dialogue === dialogue) reached.add(place.passage);
       }
-  for (const p of text.passages) if (!reached.has(p.id)) warn(p, `nothing leads to the passage "${p.id}": write -> ${p.id} somewhere`);
+  for (const p of text.passages) {
+    if (!reached.has(p.id)) warn(p, `nothing leads to the passage "${p.id}": write -> ${p.id} somewhere`);
+    if (p.steps.some((s) => s.type !== 'note')) continue;
+    if (text.lineOf.has(p)) warn(p, `there is nothing in the passage "${p.id}" yet`);
+    else {
+      // It was added because something goes there.
+      const from = all.flatMap(targetsOf).find(({ to }) => placeOf(to, dialogue).dialogue === dialogue && placeOf(to, dialogue).passage === p.id);
+      const others = text.passages.filter((o) => o !== p && text.lineOf.has(o)).map((o) => o.id);
+      warn(from?.at ?? p, `the passage "${p.id}" is not written yet${did(p.id, others) || `: start it with == ${p.id}`}`);
+    }
+  }
   for (const [passage, who] of world.entered)
     if (!here.has(passage)) errors.push({ line: 1, message: `the passage "${passage}" is gone, and ${who} goes there` });
 

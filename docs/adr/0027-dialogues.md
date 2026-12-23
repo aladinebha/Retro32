@@ -27,10 +27,14 @@ reads like a script for a play. And a story is seldom the whole game: somebody t
    passage that nothing leads to, a variable that nothing sets) is a warning.
 6. **A face that a sheet lacks is allowed, a background that is missing is not.** Words come before pictures: a story with characters who have no picture
    yet is played with their names, and the check says which faces are still to be drawn. A background is named on purpose, so a wrong name is a mistake.
-7. **Every game with a player can be tapped.** Its lines go on and its choices are picked with the mouse or a finger, without the setting that makes the
+7. **A story can be played before it has any art.** On request, `dialogue.write` draws what the text names and the project lacks: people with every face that the
+   story gives them, and places by day, at night or in the rain, painted by code from their names, so the same name always looks the same. They are ordinary
+   pictures of the project, there to be painted over or replaced. One that nobody has touched is drawn again when the story needs another face; the check is whether it is
+   still what the code draws, to the last pixel.
+8. **Every game with a player can be tapped.** Its lines go on and its choices are picked with the mouse or a finger, without the setting that makes the
    whole game a pointer game ([ADR 0026](0026-text-and-pointer.md)). The stick and the buttons of a phone stay; a short touch on the half with the stick is a tap on
    what lies under it.
-8. **A dialogue takes the presses that it uses**, and by default the rest of the game stands still while it plays (`freeze`). The tap that ends a talk is not also
+9. **A dialogue takes the presses that it uses**, and by default the rest of the game stands still while it plays (`freeze`). The tap that ends a talk is not also
    a jump, and choices cannot be picked in the first moments, so a press that was meant for the line before does not answer.
 
 ## Consequences

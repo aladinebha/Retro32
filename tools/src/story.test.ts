@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { JsonObject } from '@retro32/commands';
 import type { Story } from '@retro32/protocol/story';
+import { base64OfBytes, bytesOfBase64, decodePng, encodePng } from '@retro32/runtime';
 import { type Rig, reader, rig } from './command-rig.ts';
 import { startScriptedGame } from './script-runner.ts';
 import { IDLE } from './script-test-kit.ts';
@@ -86,6 +87,68 @@ test('who speaks for the first time is seen with the sheet of the same name', as
     { id: 'mia', name: 'Mia', atlas: 'mia' },
   ]);
   assert.deepEqual(told(made.warnings), ['1: Ben has no pictures yet, so nothing is seen: give the character a sheet']);
+});
+
+test('passages that are written later are added empty when that is asked for, and are gone when nothing leads there', async (t) => {
+  const r = await game(t);
+  const text = 'Mia: Tea?\n- Yes -> tea\n- No -> teh-end\n';
+  const e = await r.fail('dialogue.write', { id: 'talk', text });
+  assert.match(e.message, /line 2: there is no passage "tea": start one with == tea/);
+  const made = await r.call('dialogue.write', { id: 'talk', text, fillIn: ['passages'] });
+  assert.deepEqual(told(made.warnings), [
+    '2: the passage "tea" is not written yet: start it with == tea',
+    '3: the passage "teh-end" is not written yet: start it with == teh-end',
+  ]);
+  assert.equal((await r.call('dialogue.read', { id: 'talk' }, reader)).text, `== start\n${text}\n== tea\n# to be written\n\n== teh-end\n# to be written\n`);
+  const next = await r.call('dialogue.write', { id: 'talk', text: `${text.replace('teh', 'the')}\n== the-end\n`, fillIn: ['passages'] });
+  assert.deepEqual(told(next.warnings), ['2: the passage "tea" is not written yet: start it with == tea', '5: there is nothing in the passage "the-end" yet']);
+  assert.deepEqual((await r.call('dialogue.read', { id: 'talk' }, reader)).passages, ['start', 'the-end', 'tea']);
+  // Another dialogue is not made up, and neither is a passage of another one.
+  const far = await r.fail('dialogue.write', { id: 'more', text: '-> talk/nowhere\n[if a]\n  -> shop/start\n', fillIn: ['passages'] });
+  assert.match(far.message, /line 1: there is no passage "nowhere" in the dialogue "talk"/);
+  assert.match(far.message, /line 3: there is no dialogue "shop"/);
+  // Where somebody enters there has to be a passage.
+  await r.call('dialogue.write', { id: 'more', text: '-> talk/the-end\n' });
+  const gone = await r.call('dialogue.write', { id: 'talk', text: 'Mia: Bye.\n', fillIn: ['passages'] });
+  assert.deepEqual(told(gone.warnings), ['1: the passage "the-end" is not written yet: start it with == the-end']);
+});
+
+test('a story without art gets plain pictures of its people and places, and they grow with it until somebody paints on them', async (t) => {
+  const r = await game(t);
+  const text = '[background harbour]\n[show mia left]\nMia (happy): Look!\n[background harbour night]\nMia (sad): It is dark.\nVoice: Who is there?\n';
+  assert.match((await r.fail('dialogue.write', { id: 'sea', text })).message, /there is no picture "harbour"/);
+  const steps = r.doc.revision;
+  const made = await r.call('dialogue.write', { id: 'sea', text, fillIn: ['pictures'] });
+  assert.equal(r.doc.revision, steps + 1, 'one step to undo');
+  assert.deepEqual(made.drawn, ['harbour', 'mia'], 'the voice is never shown');
+  assert.deepEqual(made.warnings, []);
+  assert.deepEqual(
+    storyOf(r).characters?.map((c) => c.atlas),
+    ['mia', undefined],
+  );
+  const sheet = (id: string) => {
+    const a = (r.doc.project.assets as unknown as { id: string; clips: object; grid: { cell: number[]; frames: number } }[]).find((x) => x.id === id);
+    return { frames: a?.grid.frames, clips: Object.keys(a?.clips ?? {}), cell: a?.grid.cell };
+  };
+  assert.deepEqual(sheet('harbour'), { frames: 2, clips: ['night'], cell: [320, 224] });
+  assert.deepEqual(sheet('mia'), { frames: 6, clips: ['normal', 'normal-talk', 'happy', 'happy-talk', 'sad', 'sad-talk'], cell: [102, 136] });
+
+  // The story goes on: another face, and rain.
+  const more = `${text}[background harbour rain]\nMia (angry): And wet!\n`;
+  assert.match((await r.fail('dialogue.write', { id: 'sea', text: more })).message, /has no clip "rain"/);
+  assert.deepEqual((await r.call('dialogue.write', { id: 'sea', text: more, fillIn: ['pictures'] })).drawn, ['harbour', 'mia']);
+  assert.deepEqual(sheet('mia').clips.slice(4), ['sad', 'sad-talk', 'angry', 'angry-talk']);
+  assert.deepEqual((await r.call('dialogue.write', { id: 'sea', text: more, fillIn: ['pictures'] })).drawn, [], 'nothing is missing now');
+
+  // Somebody draws a better Mia: she is not painted over.
+  const face = r.doc.files.get('assets/mia.png') ?? '';
+  const picture = decodePng(bytesOfBase64(face) ?? new Uint8Array(0));
+  picture.data[4] = 255;
+  await r.call('sprite.import', { id: 'mia', data: base64OfBytes(encodePng(picture)), replace: true });
+  const own = r.doc.files.get('assets/mia.png');
+  const last = await r.call('dialogue.write', { id: 'sea', text: `${more}Mia (shy): Sorry.\n`, fillIn: ['pictures'] });
+  assert.deepEqual([last.drawn, told(last.warnings)], [[], ['9: the sheet "mia" has no clip "shy", so Mia looks as usual']]);
+  assert.equal(r.doc.files.get('assets/mia.png'), own);
 });
 
 test('one passage of a long dialogue is changed without sending the others', async (t) => {

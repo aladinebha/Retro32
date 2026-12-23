@@ -4,6 +4,8 @@
  */
 import type { ImageData8 } from '@retro32/runtime';
 
+import { type Colour, colour, mix, Paint } from './paint.ts';
+
 type Pair = [number, number];
 
 export interface DialogueLayout {
@@ -83,50 +85,42 @@ export function layOutDialogue(o: LayoutOptions): DialogueLayout {
   };
 }
 
-type Colour = readonly [number, number, number, number];
-const EDGE: Colour = [14, 14, 32, 255];
-const BOX: { line: Colour; from: Colour; to: Colour } = { line: [214, 220, 255, 255], from: [44, 50, 104, 236], to: [20, 22, 56, 236] };
-const BUTTON: { line: Colour; from: Colour; to: Colour } = { line: [160, 168, 236, 255], from: [70, 78, 150, 246], to: [48, 54, 116, 246] };
+const EDGE = colour('#0e0e20');
+const BOX = { line: colour('#d6dcff'), from: colour('#2c3268ec'), to: colour('#141638ec') };
+const BUTTON = { line: colour('#a0a8ec'), from: colour('#464e96f6'), to: colour('#303674f6') };
 /** Shades between the top and the bottom of a panel: a few, as an old console would have it. */
 const BANDS = 5;
 
-/** The frames of the drawing, in this order. */
+/** What the frames of the picture are. */
 export const LOOK_FRAMES = { box: 0, choice: 1, mark: 2 } as const;
 
 /** Draws the box and a button in these sizes, and the mark that says that it goes on, into one picture. */
 export function drawDialogueLook(box: Pair, choice: Pair): { picture: ImageData8; rects: [number, number, number, number][] } {
-  const width = Math.max(box[0], choice[0] + 1 + MARK[0]);
-  const height = box[1] + 1 + Math.max(choice[1], MARK[1]);
-  const picture: ImageData8 = { width, height, data: new Uint8Array(width * height * 4) };
   const under = box[1] + 1;
-  panel(picture, [0, 0], box, BOX);
-  panel(picture, [0, under], choice, BUTTON);
+  const rects: [number, number, number, number][] = [
+    [0, 0, ...box],
+    [0, under, ...choice],
+    [choice[0] + 1, under, ...MARK],
+  ];
+  const [width, height] = [Math.max(box[0], choice[0] + 1 + MARK[0]), under + Math.max(choice[1], MARK[1])];
+  const picture: ImageData8 = { width, height, data: new Uint8Array(width * height * 4) };
+  const [first, second, mark] = rects.map((r) => new Paint(picture, ...r)) as [Paint, Paint, Paint];
+  panel(first, BOX);
+  panel(second, BUTTON);
   for (let y = 0; y < MARK[1]; y++)
-    for (let x = y; x < MARK[0] - y; x++) put(picture, choice[0] + 1 + x, under + y, x === y || x === MARK[0] - 1 - y || y === 0 ? EDGE : [255, 236, 150, 255]);
-  return {
-    picture,
-    rects: [
-      [0, 0, ...box],
-      [0, under, ...choice],
-      [choice[0] + 1, under, ...MARK],
-    ],
-  };
-}
-
-function put(p: ImageData8, x: number, y: number, c: Colour): void {
-  p.data.set(c, (y * p.width + x) * 4);
+    for (let x = y; x < MARK[0] - y; x++) mark.dot(x, y, x === y || x === MARK[0] - 1 - y || y === 0 ? EDGE : colour('#ffec96'));
+  return { picture, rects };
 }
 
 /** A panel with a dark edge, a light line in it, and corners that are cut off. */
-function panel(p: ImageData8, [left, top]: Pair, [width, height]: Pair, look: typeof BOX): void {
-  for (let y = 0; y < height; y++) {
-    const part = Math.floor((y * BANDS) / height) / (BANDS - 1);
-    const fill = look.from.map((v, i) => Math.round(v + ((look.to[i] as number) - v) * part)) as unknown as Colour;
-    for (let x = 0; x < width; x++) {
-      const [dx, dy] = [Math.min(x, width - 1 - x), Math.min(y, height - 1 - y)];
+function panel(p: Paint, look: { line: Colour; from: Colour; to: Colour }): void {
+  for (let y = 0; y < p.height; y++) {
+    const fill = mix(look.from, look.to, Math.floor((y * BANDS) / p.height) / (BANDS - 1));
+    for (let x = 0; x < p.width; x++) {
+      const [dx, dy] = [Math.min(x, p.width - 1 - x), Math.min(y, p.height - 1 - y)];
       // How far inside the edge a pixel is, where the corners count as further out.
       const deep = Math.min(dx, dy, dx + dy - 1);
-      if (deep >= 0) put(p, left + x, top + y, deep === 0 ? EDGE : deep === 1 ? look.line : deep === 2 ? EDGE : fill);
+      if (deep >= 0) p.dot(x, y, deep === 0 || deep === 2 ? EDGE : deep === 1 ? look.line : fill);
     }
   }
 }

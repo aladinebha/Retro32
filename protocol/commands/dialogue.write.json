@@ -24,6 +24,15 @@
         "type": "boolean",
         "description": "The passages in the text take the place of those with the same names, or are added at the end; all others stay. Default false: the text is the whole dialogue."
       },
+      "fillIn": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": ["passages", "pictures"]
+        },
+        "maxItems": 2,
+        "description": "What the text names and is not there yet is made instead of being a mistake. \"passages\": empty ones, to be written later. \"pictures\": plain drawings of the people who are shown, with every face that they make, and of the backgrounds. They are drawn from the names, so that a story can be played before it has any art: a place looks like a room, a town, a beach, a forest, mountains or a garden, and its clips like night, evening, rain or snow. Bring in a better one with sprite.import and `replace`. A plain picture that nobody changed gets the clips that it lacks."
+      },
       "ifRevision": {
         "type": "integer",
         "minimum": 0,
@@ -66,6 +75,13 @@
           "required": ["id", "name"],
           "additionalProperties": false
         }
+      },
+      "drawn": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The sheets that `fillIn` drew."
       },
       "warnings": {
         "type": "array",
@@ -125,7 +141,7 @@
         "description": "Dry run only: what a person would have to approve before a real call."
       }
     },
-    "required": ["created", "passages", "newCharacters", "warnings", "players", "revision", "changed"],
+    "required": ["created", "passages", "newCharacters", "drawn", "warnings", "players", "revision", "changed"],
     "additionalProperties": false
   },
   "examples": [
@@ -142,6 +158,14 @@
         "id": "intro",
         "keepOthers": true,
         "text": "== tea\nMia (happy): Careful, it is hot.\n"
+      }
+    },
+    {
+      "title": "A story that has no pictures yet, with plain ones",
+      "params": {
+        "id": "storm",
+        "text": "[background harbour storm]\n[show captain]\nCaptain (worried): The ropes!\n",
+        "fillIn": ["pictures"]
       }
     }
   ]

@@ -8,7 +8,8 @@ import { drawDialogueLook, LOOK_FRAMES, layOutDialogue } from '../dialogue-look.
 import { S } from '../dsl.ts';
 import { CommandError } from '../errors.ts';
 import type { Json, JsonObject, RObject } from '../json.ts';
-import { everyStep, everyStoryStep, playersOf, readDialogue, storyOf, targetsOf } from '../story-check.ts';
+import { everyStep, everyStoryStep, playersOf, type ReadDialogue, readDialogue, storyOf, targetsOf } from '../story-check.ts';
+import { drawMissing, missingPictures } from '../story-pictures.ts';
 import { printDialogue, type TextProblem } from '../story-text.ts';
 import type { Context } from '../types.ts';
 import { placePicture } from './sprites.ts';
@@ -143,14 +144,14 @@ export const dialogueRead = defineCommand<{ id: string; passage?: string }>({
     const part = p.passage === undefined ? found.passages : found.passages.filter((x) => x.id === p.passage);
     if (part.length === 0) throw new CommandError('NOT_FOUND', `"${p.id}" has no passage "${p.passage}"; its passages are: ${some(passages, 30)}`);
     const text = printDialogue(part, storyOf(ctx.project).characters ?? []);
-    const { warnings } = readDialogue(ctx.project, ctx.files, p.id, text, p.passage === undefined ? [] : found.passages);
+    const { warnings } = readDialogue(ctx.project, ctx.files, p.id, text, p.passage === undefined ? {} : { kept: found.passages });
     return { id: p.id, text, passages, warnings: warnings as unknown as Json };
   },
 });
 
 const told = (problems: readonly TextProblem[]): string => problems.map((p) => (p.line > 0 ? `line ${p.line}: ${p.message}` : p.message)).join('\n');
 
-export const dialogueWrite = defineCommand<{ id: string; text: string; keepOthers?: boolean }>({
+export const dialogueWrite = defineCommand<{ id: string; text: string; keepOthers?: boolean; fillIn?: ('passages' | 'pictures')[] }>({
   name: 'dialogue.write',
   title: 'Write a dialogue as text',
   description:
@@ -165,12 +166,21 @@ export const dialogueWrite = defineCommand<{ id: string; text: string; keepOther
       keepOthers: S.bool(
         'The passages in the text take the place of those with the same names, or are added at the end; all others stay. Default false: the text is the whole dialogue.',
       ),
+      fillIn: S.arr(S.enums(['passages', 'pictures']), {
+        max: 2,
+        description:
+          'What the text names and is not there yet is made instead of being a mistake. "passages": empty ones, to be written later. ' +
+          '"pictures": plain drawings of the people who are shown, with every face that they make, and of the backgrounds. They are drawn from the names, so that a story can be played before it has any art: ' +
+          'a place looks like a room, a town, a beach, a forest, mountains or a garden, and its clips like night, evening, rain or snow. ' +
+          'Bring in a better one with sprite.import and `replace`. A plain picture that nobody changed gets the clips that it lacks.',
+      }),
     },
   ),
   result: S.obj({
     created: S.bool(),
     passages: S.int(1),
     newCharacters: S.arr(S.obj({ id: S.str(), name: S.str() }, { atlas: S.str() })),
+    drawn: S.arr(S.str(), { description: 'The sheets that `fillIn` drew.' }),
     warnings: { ...PROBLEMS, description: 'What can be played but is hardly meant. Line 0 is about the whole dialogue.' },
     players: S.arr(S.str(), { description: 'The entities that play it. Empty: dialogue.createPlayer makes one, or a script plays it.' }),
   }),
@@ -183,13 +193,19 @@ export const dialogueWrite = defineCommand<{ id: string; text: string; keepOther
       },
     },
     { title: 'Changes one passage of a long story', params: { id: 'intro', keepOthers: true, text: '== tea\nMia (happy): Careful, it is hot.\n' } },
+    {
+      title: 'A story that has no pictures yet, with plain ones',
+      params: { id: 'storm', text: '[background harbour storm]\n[show captain]\nCaptain (worried): The ropes!\n', fillIn: ['pictures'] },
+    },
   ],
   handler: (ctx, p) => {
     const tx = needTx(ctx);
     const story = storyOf(ctx.project);
     const index = (story.dialogues ?? []).findIndex((d) => d.id === p.id);
     const old = story.dialogues?.[index];
-    const { errors, warnings, newCharacters, ...read } = readDialogue(ctx.project, ctx.files, p.id, p.text, p.keepOthers ? old?.passages : []);
+    const options = { kept: p.keepOthers ? old?.passages : [], addPassages: p.fillIn?.includes('passages') ?? false };
+    const drawn = p.fillIn?.includes('pictures') ? drawPictures(ctx, readDialogue(ctx.project, ctx.files, p.id, p.text, options)) : [];
+    const { errors, warnings, newCharacters, ...read } = readDialogue(ctx.project, ctx.files, p.id, p.text, options);
     if (errors.length > 0)
       throw new CommandError(
         'INVALID_PARAMS',
@@ -208,11 +224,31 @@ export const dialogueWrite = defineCommand<{ id: string; text: string; keepOther
       created: !old,
       passages: read.passages.length,
       newCharacters: newCharacters.map((c) => ({ id: c.id, name: c.name, ...(c.atlas === undefined ? {} : { atlas: c.atlas }) })),
+      drawn,
       warnings: warnings as unknown as Json,
       players: [...playersOf(ctx.project, p.id)].slice(0, 20).map((u) => u.who),
     };
   },
 });
+
+/** Draws the pictures that a dialogue names and the project lacks, and gives people without a sheet the one of their name. Returns the sheets that were drawn. */
+function drawPictures(ctx: Context, read: Pick<ReadDialogue, 'passages' | 'newCharacters'>): string[] {
+  const tx = needTx(ctx);
+  const missing = missingPictures(ctx.project, ctx.files, read.passages, read.newCharacters);
+  for (const m of missing) {
+    const { picture, grid, clips } = drawMissing(ctx.project, m);
+    placePicture(ctx, { id: m.id, replace: m.exists }, encodePng(picture), picture, {
+      grid,
+      columns: grid.columns,
+      rows: Math.ceil(grid.frames / grid.columns),
+    });
+    tx.set(`/assets/${findAsset(ctx.project, m.id).index}/clips`, clips as unknown as Json);
+  }
+  const sheets = new Set(list(ctx.project.assets).flatMap((a) => (obj(a)?.kind === 'atlas' ? [str(obj(a)?.id)] : [])));
+  for (const [i, c] of (storyOf(ctx.project).characters ?? []).entries())
+    if (c.atlas === undefined && sheets.has(c.id)) tx.set(`/story/characters/${i}/atlas`, c.id);
+  return missing.map((m) => m.id);
+}
 
 export const dialogueRename = defineCommand<{ id: string; to: string }>({
   name: 'dialogue.rename',
