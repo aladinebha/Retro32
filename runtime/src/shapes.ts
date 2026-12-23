@@ -240,16 +240,23 @@ function round(faces: Faces, place: Place, rings: readonly Ring[], segments: num
     }
 }
 
-/** The box around a mesh: its lowest and its highest corner. */
-export function meshBounds(mesh: MeshData): { min: [number, number, number]; max: [number, number, number] } {
+export interface Bounds {
+  /** The lowest corner and the highest one. */
+  min: [number, number, number];
+  max: [number, number, number];
+}
+
+/** The box around the corners of a mesh, each of them moved to where `to` puts it, and around the box `also`. */
+export function meshBounds(mesh: MeshData, to: (p: V3) => V3 = (p) => p, also?: Bounds): Bounds {
   const words = MESH_VERTEX_STRIDE / 4;
-  const min: [number, number, number] = [Infinity, Infinity, Infinity];
-  const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
-  for (let i = 0; i < mesh.vertices.length; i += words)
+  const min: Bounds['min'] = also ? [...also.min] : [Infinity, Infinity, Infinity];
+  const max: Bounds['max'] = also ? [...also.max] : [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < mesh.vertices.length; i += words) {
+    const p = to([mesh.vertices[i] as number, mesh.vertices[i + 1] as number, mesh.vertices[i + 2] as number]);
     for (const axis of [0, 1, 2] as const) {
-      const v = mesh.vertices[i + axis] as number;
-      min[axis] = Math.min(min[axis], v);
-      max[axis] = Math.max(max[axis], v);
+      min[axis] = Math.min(min[axis], p[axis]);
+      max[axis] = Math.max(max[axis], p[axis]);
     }
+  }
   return { min, max };
 }

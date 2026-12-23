@@ -26,8 +26,10 @@ import {
   type Services,
 } from '@retro32/commands';
 import { type RunFiles, type Runner, RunnerError, type RunSession } from '@retro32/commands/runner';
+import { GameCore } from '@retro32/runtime';
 import { validateProject } from '../project-validate.ts';
 import { compileScripts } from '../script-compiler.ts';
+import { readWasm, SHIPPED_WASM } from '../script-runner.ts';
 import { closeOnExit } from './cleanup.ts';
 import { DiskStore } from './disk-store.ts';
 import { type SandboxOptions, SandboxRunner } from './sandbox-runner.ts';
@@ -128,9 +130,14 @@ export function createHost(options: HostOptions = {}): Host {
     compile,
     allowTrusted: options.allowTrusted ?? false,
   });
+  let core: Promise<GameCore> | undefined;
   const services: Services = {
     now,
     runtime,
+    core: () => {
+      if (!core) core = GameCore.fromBytes(readWasm(SHIPPED_WASM));
+      return core;
+    },
     engineVersion: ENGINE_VERSION,
     projectSchema: schema,
     scriptApi: read('protocol/scripting/retro32.d.ts'),

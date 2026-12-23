@@ -1,0 +1,112 @@
+{
+  "name": "skeleton.mirror",
+  "title": "Make one side of a body like the other",
+  "description": "Builds the right side of a character from its left one (or the other way round): everything whose name has the word `from` in it, with all that hangs from it, gets a twin on the other side whose name has `to` instead. A twin that is there already is put where the mirror says and gets the same mesh and colours; what only the other side has (a sword in one hand) stays. Clips are not changed: animation3D.copyPose mirrors those.",
+  "scope": "edit",
+  "mutates": true,
+  "transactional": true,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {
+      "scene": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "description": "A scene id: lower-case letters, digits, \"-\" and \"_\", at most 64 characters, starting with a letter or digit."
+      },
+      "entity": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 4294967295,
+        "description": "The character: the id of the entity that its bones hang from."
+      },
+      "from": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 32,
+        "description": "The word in the names of the side that is there; default \"left\"."
+      },
+      "to": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 32,
+        "description": "The word in the names of the side that is made; default \"right\"."
+      },
+      "ifRevision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing."
+      },
+      "dryRun": {
+        "type": "boolean",
+        "description": "Check the change (including validation of the whole project) and report what would happen without changing anything."
+      }
+    },
+    "required": ["scene", "entity"],
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "made": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The twins that are new."
+      },
+      "updated": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The twins that were there."
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      },
+      "changed": {
+        "type": "boolean",
+        "description": "True if the command made a new revision; false if it changed nothing."
+      },
+      "dryRun": {
+        "type": "boolean",
+        "description": "Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen."
+      },
+      "wouldChange": {
+        "type": "boolean",
+        "description": "Dry run only: true if a real call would make a new revision."
+      },
+      "issues": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED."
+      },
+      "needsConfirmation": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Dry run only: what a person would have to approve before a real call."
+      }
+    },
+    "required": ["made", "updated", "revision", "changed"],
+    "additionalProperties": false
+  },
+  "examples": [
+    {
+      "title": "The right arm and leg from the left ones",
+      "params": {
+        "scene": "main",
+        "entity": 3
+      }
+    }
+  ]
+}

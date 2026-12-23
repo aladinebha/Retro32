@@ -24,31 +24,5 @@ export function parseNumber(text: string): number | undefined {
 export const toDegrees = (rad: number): number => Number((rad / DEG).toFixed(6));
 export const toRadians = (deg: number): number => Number((deg * DEG).toPrecision(9));
 
-/** A rotation given as angles in degrees (applied in the order Y, then X, then Z: yaw, pitch, roll) as a unit quaternion [x, y, z, w]. */
-export function eulerToQuat(degrees: Vec3): [number, number, number, number] {
-  const [x, y, z] = degrees.map((d) => d * DEG) as [number, number, number];
-  const c1 = Math.cos(x / 2);
-  const c2 = Math.cos(y / 2);
-  const c3 = Math.cos(z / 2);
-  const s1 = Math.sin(x / 2);
-  const s2 = Math.sin(y / 2);
-  const s3 = Math.sin(z / 2);
-  return [s1 * c2 * c3 + c1 * s2 * s3, c1 * s2 * c3 - s1 * c2 * s3, c1 * c2 * s3 - s1 * s2 * c3, c1 * c2 * c3 + s1 * s2 * s3];
-}
-
-/** The angles in degrees (same order) of a unit quaternion [x, y, z, w]. Pitch is within ±90°. */
-export function quatToEuler(q: Quat): [number, number, number] {
-  const [x, y, z, w] = q;
-  const len = Math.hypot(x, y, z, w) || 1;
-  const [qx, qy, qz, qw] = [x / len, y / len, z / len, w / len];
-  const m11 = 1 - 2 * (qy * qy + qz * qz);
-  const m13 = 2 * (qx * qz + qy * qw);
-  const m21 = 2 * (qx * qy + qz * qw);
-  const m22 = 1 - 2 * (qx * qx + qz * qz);
-  const m23 = 2 * (qy * qz - qx * qw);
-  const m31 = 2 * (qx * qz - qy * qw);
-  const m33 = 1 - 2 * (qx * qx + qy * qy);
-  const ex = Math.asin(-Math.max(-1, Math.min(1, m23)));
-  if (Math.abs(m23) < 0.9999999) return [ex / DEG, Math.atan2(m13, m33) / DEG, Math.atan2(m21, m22) / DEG];
-  return [ex / DEG, Math.atan2(-m31, m11) / DEG, 0];
-}
+/** Rotations as angles in degrees: applied in the order Y, then X, then Z (yaw, pitch, roll). */
+export { eulerToQuat, quatToEuler } from '@retro32/runtime';

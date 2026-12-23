@@ -1,8 +1,10 @@
 /** Scenes, entities, components and prefabs. */
+import { clipsOf, limbsOf, namesIn, whoIsMoved } from '../characters.ts';
 import { defineCommand } from '../define.ts';
 import { S } from '../dsl.ts';
 import { CommandError } from '../errors.ts';
-import { isRObject, type Json, type JsonObject } from '../json.ts';
+import { isRObject, type Json, type JsonObject, type RObject } from '../json.ts';
+import type { Context } from '../types.ts';
 import {
   appendTo,
   COMPONENT,
@@ -217,10 +219,40 @@ export const entityCreate = defineCommand<{ scene: string; name: string; parent?
   },
 });
 
+/** The clips above an entity that move it by its name go on doing so when it is called something else. */
+function renameInClips(ctx: Context, sceneIndex: number, scene: RObject, id: number, to: string): void {
+  const tx = needTx(ctx);
+  const byId = new Map(list(scene.entities).flatMap((e, i) => (isRObject(e) ? [[e.id, { e, i }] as const] : [])));
+  const from = String(byId.get(id)?.e.name);
+  const seen = new Set<unknown>([id]);
+  for (let above = byId.get(id)?.e.parent; above !== undefined && !seen.has(above); above = byId.get(above)?.e.parent) {
+    seen.add(above);
+    const owner = byId.get(above);
+    if (!owner) return;
+    const components = obj(owner.e.components);
+    const names = namesIn(components);
+    if (names.size === 0) continue;
+    // The nearest player with names is the only one that moves it.
+    const limbs = limbsOf(scene, above as number);
+    if (from === to || !names.has(from) || whoIsMoved(limbs, names).get(from)?.id !== id) return;
+    if (limbs.some((l) => l.id !== id && l.name === to))
+      throw new CommandError(
+        'INVALID_STATE',
+        `something else below "${String(owner.e.name)}" is called "${to}", and the clips there move "${from}" by its name: they could not tell the two apart`,
+      );
+    for (const [name, clip] of Object.entries(clipsOf(components)))
+      for (const [t, track] of clip.tracks.entries())
+        if (track.target === from) tx.set(`${entityPointer(sceneIndex, owner.i)}/components/AnimationPlayer/clips/${name}/tracks/${t}/target`, to);
+    return;
+  }
+}
+
 export const entityUpdate = defineCommand<{ scene: string; id: number; name?: string; parent?: number | null }>({
   name: 'entity.update',
   title: 'Rename or move an entity',
-  description: 'Renames an entity or changes its parent (`null` makes it a root entity). An entity cannot be moved under itself or its own descendants.',
+  description:
+    'Renames an entity or changes its parent (`null` makes it a root entity). An entity cannot be moved under itself or its own descendants. ' +
+    'The clips of a character find its bones and parts by their names: they go on finding one that is renamed.',
   scope: 'edit',
   transactional: true,
   params: S.obj({ scene: SCENE_ID, id: ENTITY_ID }, { name: NAME, parent: S.oneOf(ENTITY_ID, { type: 'null' }) }),
@@ -230,7 +262,10 @@ export const entityUpdate = defineCommand<{ scene: string; id: number; name?: st
     const { index: si, scene } = findScene(ctx.project, p.scene);
     const { index } = findEntity(scene, p.id);
     const at = entityPointer(si, index);
-    if (p.name !== undefined) tx.set(`${at}/name`, p.name);
+    if (p.name !== undefined) {
+      renameInClips(ctx, si, scene, p.id, p.name);
+      tx.set(`${at}/name`, p.name);
+    }
     if (p.parent === null) {
       if (obj(tx.get(at))?.parent !== undefined) tx.remove(`${at}/parent`);
     } else if (p.parent !== undefined) {

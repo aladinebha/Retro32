@@ -1,0 +1,225 @@
+{
+  "name": "animation3D.setKeyframes",
+  "title": "Change a movement key by key",
+  "description": "Changes the tracks of a clip as the project file has them (angles in radians), its length, how it repeats, what follows it, or its events; what is left out stays. Each track you give replaces the one of the same target and property; one without keys goes. With `stretch`, a new duration makes the whole movement slower or faster. null removes `next`. true starts again at the end, false plays once, \"pingpong\" plays there and back.",
+  "scope": "edit",
+  "mutates": true,
+  "transactional": true,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {
+      "scene": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "description": "A scene id: lower-case letters, digits, \"-\" and \"_\", at most 64 characters, starting with a letter or digit."
+      },
+      "entity": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 4294967295,
+        "description": "The character: the id of the entity that its bones hang from."
+      },
+      "name": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "description": "A clip name: lower-case letters, digits, \"-\" and \"_\"."
+      },
+      "duration": {
+        "type": "number",
+        "minimum": 0.001,
+        "maximum": 3600,
+        "description": "Seconds that the clip takes once through."
+      },
+      "stretch": {
+        "type": "boolean",
+        "description": "With `duration`: moves all keys and events along, so that the movement takes that long."
+      },
+      "loop": {
+        "oneOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "const": "pingpong"
+          }
+        ]
+      },
+      "next": {
+        "oneOf": [
+          {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "interpolation": {
+        "type": "string",
+        "enum": ["smooth", "linear", "step"],
+        "description": "What happens between two keys: smooth goes in a curve without corners, linear straight, step stays at a key until the next one."
+      },
+      "events": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "time": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 3600
+            },
+            "name": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+            }
+          },
+          "required": ["time", "name"],
+          "additionalProperties": false
+        },
+        "maxItems": 32,
+        "description": "Names sent to scripts (`onAnimationEvent`) at a time of the clip."
+      },
+      "tracks": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "property": {
+              "type": "string",
+              "enum": [
+                "position.x",
+                "position.y",
+                "position.z",
+                "rotation",
+                "rotation.x",
+                "rotation.y",
+                "rotation.z",
+                "yaw",
+                "scale",
+                "scale.x",
+                "scale.y",
+                "scale.z"
+              ],
+              "description": "Angles are radians (animation3D.setPose takes degrees). `yaw` is another name for rotation.y; `rotation` is for 2D."
+            },
+            "keys": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "[seconds, value]"
+              },
+              "maxItems": 1024,
+              "description": "In the order of time. No keys take the track away."
+            },
+            "target": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "description": "The name of a bone, or of another thing below the character; default the character itself."
+            }
+          },
+          "required": ["property", "keys"],
+          "additionalProperties": false
+        },
+        "maxItems": 256
+      },
+      "ifRevision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing."
+      },
+      "dryRun": {
+        "type": "boolean",
+        "description": "Check the change (including validation of the whole project) and report what would happen without changing anything."
+      }
+    },
+    "required": ["scene", "entity", "name"],
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "duration": {
+        "type": "number"
+      },
+      "times": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "description": "When the clip has keys now, in seconds."
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      },
+      "changed": {
+        "type": "boolean",
+        "description": "True if the command made a new revision; false if it changed nothing."
+      },
+      "dryRun": {
+        "type": "boolean",
+        "description": "Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen."
+      },
+      "wouldChange": {
+        "type": "boolean",
+        "description": "Dry run only: true if a real call would make a new revision."
+      },
+      "issues": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED."
+      },
+      "needsConfirmation": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Dry run only: what a person would have to approve before a real call."
+      }
+    },
+    "required": ["duration", "times", "revision", "changed"],
+    "additionalProperties": false
+  },
+  "examples": [
+    {
+      "title": "Twice as fast",
+      "params": {
+        "scene": "main",
+        "entity": 3,
+        "name": "walk",
+        "duration": 0.5,
+        "stretch": true
+      }
+    },
+    {
+      "title": "The head looks around",
+      "params": {
+        "scene": "main",
+        "entity": 3,
+        "name": "idle",
+        "tracks": [
+          {
+            "target": "head",
+            "property": "rotation.y",
+            "keys": [[0, 0], [1, 0.4], [2, 0]]
+          }
+        ]
+      }
+    }
+  ]
+}

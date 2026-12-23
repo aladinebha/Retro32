@@ -1,7 +1,7 @@
 {
   "name": "entity.update",
   "title": "Rename or move an entity",
-  "description": "Renames an entity or changes its parent (`null` makes it a root entity). An entity cannot be moved under itself or its own descendants.",
+  "description": "Renames an entity or changes its parent (`null` makes it a root entity). An entity cannot be moved under itself or its own descendants. The clips of a character find its bones and parts by their names: they go on finding one that is renamed.",
   "scope": "edit",
   "mutates": true,
   "transactional": true,

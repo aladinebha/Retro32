@@ -193,8 +193,8 @@ export async function assets(browser: Browser, base: string, report: Report, cle
   }
   report.check(
     A,
-    'Add asset lists the 14 pictures and meshes that come with the engine, each with a picture that was really drawn and what it is',
-    sheet.length === 14 && sheet.every((r) => r.drawn === 'yes') && shown.every((n) => n > 40),
+    'Add asset lists the 18 pictures and meshes that come with the engine, each with a picture that was really drawn and what it is',
+    sheet.length === 18 && sheet.every((r) => r.drawn === 'yes') && shown.every((n) => n > 40),
     `${sheet.length} rows; drawn: ${sheet.map((r) => r.drawn).join(',')}; visible pixels each: ${shown.join(',')}`,
   );
   const hero = sheet.find((r) => r.source === 'builtin:hero');
@@ -603,7 +603,7 @@ async function onPhone(browser: Browser, base: string, report: Report, clean: (e
   report.check(
     A,
     'phone size: the Add sheet fits the screen, scrolls inside itself, and every button in it is at least 44 CSS pixels each way',
-    small.tooSmall.length === 0 && small.inside && small.rows === 14 && !small.wide,
+    small.tooSmall.length === 0 && small.inside && small.rows === 18 && !small.wide,
     `too small: ${small.tooSmall.join(', ') || 'none'}; inside the screen: ${small.inside}; rows ${small.rows}; sideways scroll: ${small.wide}`,
   );
   await ed.page.evaluate(() => {

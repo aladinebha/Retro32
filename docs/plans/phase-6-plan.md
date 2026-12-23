@@ -59,6 +59,9 @@ The person asked for "good templates for main genres, like infinite runner games
 a game to feel smooth. The master prompt has templates in Phase 7; most of what these need is 2D, so they come **right after C5, before the
 3D slices C6 and C7**. A template is a small finished game with commented scripts, whose main numbers are fields in the inspector.
 
+**Changed on 2026-12-23:** the sixth template, a 3D explorer, comes after C6 and C7 instead of before them. Its hero is then made with the character
+tools, which is a better test of them than a hero of three boxes, and nobody has to rebuild it later.
+
 | # | Slice | Done when (checked by) |
 |---|---|---|
 | G1 | Text on screen (a `Text2D` component with a pixel font that has lower case and accents, word wrap, letters appearing one by one) and tap or mouse input (`input.pointer`), both part of the fixed step and of replays | golden pictures; replays with taps; Chrome with mouse and touch |

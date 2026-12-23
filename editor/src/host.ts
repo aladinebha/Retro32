@@ -25,6 +25,7 @@ import {
   type Session,
 } from '@retro32/commands';
 import { type SchemaCheck, validateProjectWith } from '@retro32/protocol/project-validate';
+import type { GameCore } from '@retro32/runtime';
 import { Store } from './store.ts';
 
 export interface HostOptions {
@@ -35,6 +36,8 @@ export interface HostOptions {
   engineVersion: string;
   builtins: readonly BuiltinInfo[];
   scripts?: ScriptService;
+  /** A core of the engine for the commands, to ask how a character stands in the middle of a movement. */
+  core?: () => Promise<GameCore>;
   now?: () => number;
   /** Milliseconds of quiet after a change before the project is saved. 0 turns autosave off. Default 1000. */
   autosaveMs?: number;
@@ -123,6 +126,7 @@ export class EditorHost {
       store: options.store,
       ownChangesOnly: () => !this.foreign,
       ...(options.scripts ? { scripts: options.scripts } : {}),
+      ...(options.core ? { core: options.core } : {}),
     };
     this.doc = new Document({ now: this.now, rules: { validate: (project: RObject) => validateProjectWith(options.schemaCheck, project) } });
     this.confirmations = new Confirmations({ now: this.now, ttlSeconds: options.approvalSeconds ?? 900 });

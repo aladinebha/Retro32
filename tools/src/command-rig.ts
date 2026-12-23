@@ -8,6 +8,8 @@ import { createHost, type Host } from './headless/host.ts';
 
 export const editor = makeSession('editor', ['edit']);
 export const reader = makeSession('reader', ['read']);
+/** May also run games, in this process. */
+export const player = makeSession('player', ['read', 'edit', 'run'], { allowTrusted: true });
 
 export interface Rig extends Host {
   dir: string;
@@ -18,15 +20,19 @@ export interface Rig extends Host {
   approve(method: string, params: JsonObject): Promise<JsonObject>;
 }
 
-export function rig(t: { after(fn: () => void): void }, folder = true): Rig {
+export function rig(t: { after(fn: () => void | Promise<void>): void }, folder = true): Rig {
   const dir = mkdtempSync(join(tmpdir(), 'r32-cmd-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
   const prompts: string[] = [];
   const host = createHost({
     ...(folder ? { folder: dir } : {}),
     validateResults: true,
+    allowTrusted: true,
     onConfirmation: (p) => prompts.push(p.summary),
     rate: { perSecond: 100000, burst: 100000 },
+  });
+  t.after(async () => {
+    await host.close();
+    rmSync(dir, { recursive: true, force: true });
   });
   const call = (method: string, params: unknown = {}, session = editor) => host.dispatcher.execute(method, params, session);
   const fail = async (method: string, params: unknown = {}, session = editor): Promise<CommandError> => {

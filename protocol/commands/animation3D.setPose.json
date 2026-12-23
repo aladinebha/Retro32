@@ -1,0 +1,216 @@
+{
+  "name": "animation3D.setPose",
+  "title": "Pose a character at a time of a clip",
+  "description": "Puts keys into a clip that bring bones into a pose at a time: turned (degrees), moved and stretched from how they are at rest. Bones and values that are left out keep the keys they have. A bone that had no keys starts from rest at the start of the clip. null takes the keys of a bone at that time away, and `clear` those of everybody (without a pose, it deletes the moment). In a clip that starts again, its start and its end are one moment: a pose at one of them is at both.",
+  "scope": "edit",
+  "mutates": true,
+  "transactional": true,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {
+      "scene": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "description": "A scene id: lower-case letters, digits, \"-\" and \"_\", at most 64 characters, starting with a letter or digit."
+      },
+      "entity": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 4294967295,
+        "description": "The character: the id of the entity that its bones hang from."
+      },
+      "name": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "description": "A clip name: lower-case letters, digits, \"-\" and \"_\"."
+      },
+      "time": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 3600,
+        "description": "Seconds into the clip."
+      },
+      "bones": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "degrees": {
+                  "type": "array",
+                  "items": {
+                    "type": "number",
+                    "minimum": -3600,
+                    "maximum": 3600
+                  },
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "description": "Turned by [x, y, z] degrees from how it is at rest. A limb that hangs down swings forward with a positive x."
+                },
+                "move": {
+                  "type": "array",
+                  "items": {
+                    "type": "number",
+                    "minimum": -10000,
+                    "maximum": 10000
+                  },
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "description": "Moved by [x, y, z] metres from where it is at rest."
+                },
+                "scale": {
+                  "type": "array",
+                  "items": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000
+                  },
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "description": "Stretched along x, y and z, as factors."
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "description": "By the name of the bone."
+      },
+      "self": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "degrees": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": -3600,
+                  "maximum": 3600
+                },
+                "minItems": 3,
+                "maxItems": 3,
+                "description": "Turned by [x, y, z] degrees from how it is at rest. A limb that hangs down swings forward with a positive x."
+              },
+              "move": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": -10000,
+                  "maximum": 10000
+                },
+                "minItems": 3,
+                "maxItems": 3,
+                "description": "Moved by [x, y, z] metres from where it is at rest."
+              },
+              "scale": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1000
+                },
+                "minItems": 3,
+                "maxItems": 3,
+                "description": "Stretched along x, y and z, as factors."
+              }
+            },
+            "additionalProperties": false,
+            "description": "The character itself."
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "clear": {
+        "type": "boolean",
+        "description": "First takes away every key that the clip has at this time."
+      },
+      "ifRevision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing."
+      },
+      "dryRun": {
+        "type": "boolean",
+        "description": "Check the change (including validation of the whole project) and report what would happen without changing anything."
+      }
+    },
+    "required": ["scene", "entity", "name", "time"],
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "times": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "description": "When the clip has keys now, in seconds."
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      },
+      "changed": {
+        "type": "boolean",
+        "description": "True if the command made a new revision; false if it changed nothing."
+      },
+      "dryRun": {
+        "type": "boolean",
+        "description": "Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen."
+      },
+      "wouldChange": {
+        "type": "boolean",
+        "description": "Dry run only: true if a real call would make a new revision."
+      },
+      "issues": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED."
+      },
+      "needsConfirmation": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Dry run only: what a person would have to approve before a real call."
+      }
+    },
+    "required": ["times", "revision", "changed"],
+    "additionalProperties": false
+  },
+  "examples": [
+    {
+      "title": "A step forward with the left leg",
+      "params": {
+        "scene": "main",
+        "entity": 3,
+        "name": "walk",
+        "time": 0,
+        "bones": {
+          "left leg": {
+            "degrees": [30, 0, 0]
+          },
+          "left shin": {
+            "degrees": [-5, 0, 0]
+          }
+        }
+      }
+    }
+  ]
+}

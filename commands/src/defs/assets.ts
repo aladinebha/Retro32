@@ -1,5 +1,5 @@
 /** Assets (art, meshes, scripts as the project lists them) and the script files. */
-import { cutProblem, frameCount, type Sheet, type SheetFont } from '@retro32/runtime';
+import { cutProblem, frameCount, type Sheet, type SheetFont, shapeKind } from '@retro32/runtime';
 import { BUILTIN_NOTES } from '../builtins.ts';
 import { defineCommand } from '../define.ts';
 import { fileKind } from '../document.ts';
@@ -42,8 +42,10 @@ const bytes = (text: string): number => new TextEncoder().encode(text).length;
  * written, and a source that does not exist, is damaged, or is a mesh where a picture is needed would be a valid project that fails when the game loads. The
  * built-in ones are checked when the host measures them (`services.builtins`).
  */
-function checkSource(ctx: Context, id: string, kind: string, source: string): void {
+function checkSource(ctx: Context, id: string, kind: string, source: string, shape?: unknown): void {
   if (kind === 'script') return;
+  if (shape !== undefined && !shapeKind(source))
+    throw new CommandError('INVALID_PARAMS', `asset "${id}" is made from a shape, which ${source} cannot have: change it with mesh.setGeometry`);
   if (isPictureFile(source)) {
     if (kind === 'mesh') throw new CommandError('INVALID_PARAMS', `asset "${id}": ${source} is a picture, and a mesh asset needs a mesh`);
     pixelsOf(ctx, source);
@@ -232,7 +234,7 @@ export const assetUpdate = defineCommand<{ id: string; source?: string; repeat?:
   handler: (ctx, p) => {
     const tx = needTx(ctx);
     const { index, asset } = findAsset(ctx.project, p.id);
-    if (p.source !== undefined && asset.kind !== 'script') checkSource(ctx, p.id, str(asset.kind) ?? '', p.source);
+    if (p.source !== undefined && asset.kind !== 'script') checkSource(ctx, p.id, str(asset.kind) ?? '', p.source, asset.shape);
     if (p.grid && p.rects) throw new CommandError('INVALID_PARAMS', 'give either `grid` or `rects`, not both');
     const cut: { grid?: unknown; rects?: unknown } = p.grid ? { grid: p.grid } : p.rects ? { rects: p.rects } : { grid: asset.grid, rects: asset.rects };
     if (asset.kind === 'atlas') checkCutFits(ctx, p.id, p.source ?? str(asset.source) ?? '', cut);

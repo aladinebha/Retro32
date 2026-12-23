@@ -3,6 +3,7 @@
 import projectSchema from 'virtual:project-schema';
 import scriptApi from 'virtual:script-api';
 import { measureBuiltins } from '@retro32/commands';
+import { GameCore } from '@retro32/runtime';
 import { render } from 'preact';
 import { App } from './app.tsx';
 import { EditorApp } from './app-state.ts';
@@ -38,6 +39,7 @@ async function start(): Promise<void> {
   const { storage, note } = await openStorage();
   const library = new Library(storage, projectSchema as never);
   const builtins = measureBuiltins();
+  let core: Promise<GameCore> | undefined;
   const app = new EditorApp({
     library,
     now: () => Date.now(),
@@ -48,6 +50,15 @@ async function start(): Promise<void> {
         projectSchema,
         scriptApi,
         scripts: scriptCompiler(),
+        core: () => {
+          // One that did not come (no network, the first time) is asked for again the next time.
+          if (!core)
+            core = GameCore.fromUrl(new URL('retro32_ffi.wasm', document.baseURI).href).catch((e) => {
+              core = undefined;
+              throw e;
+            });
+          return core;
+        },
         engineVersion: __ENGINE_VERSION__,
         builtins,
       }),

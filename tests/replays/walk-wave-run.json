@@ -1,0 +1,21 @@
+{
+  "description": "Three characters made by character.create, seen from the front: one walks, one waves and then stands (one movement flows into the next), a fox runs. No scripts and no input: only bones, shapes and clips.",
+  "project": "tests/games/walk-wave-run/project.json",
+  "simulation": { "fixedStepHz": 60, "seed": 1 },
+  "inputs": [{ "steps": 240 }],
+  "hashes": [
+    { "step": 60, "hash": "561a9fec829050e1" },
+    { "step": 120, "hash": "c5963f148bfb9f82" },
+    { "step": 180, "hash": "bbdca540c7dbe481" },
+    { "step": 240, "hash": "36a58a39bb6bd995" }
+  ],
+  "checks": [],
+  "scripted": {
+    "hashes": [
+      { "step": 60, "hash": "561a9fec829050e1" },
+      { "step": 120, "hash": "c5963f148bfb9f82" },
+      { "step": 180, "hash": "bbdca540c7dbe481" },
+      { "step": 240, "hash": "36a58a39bb6bd995" }
+    ]
+  }
+}

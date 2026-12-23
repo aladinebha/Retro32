@@ -1,0 +1,172 @@
+{
+  "name": "skeleton.query",
+  "title": "Read the bones of a character",
+  "description": "The bones of a character as a tree: where each joint is, how it is turned at rest, how long the bone is, and the parts that hang from it; and the clips of the character. `joint` and `end` say where the bone begins and ends in metres from where the character stands, worked out by the engine: at rest, or `time` seconds into `clip`.",
+  "scope": "read",
+  "mutates": false,
+  "transactional": false,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {
+      "scene": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "description": "A scene id: lower-case letters, digits, \"-\" and \"_\", at most 64 characters, starting with a letter or digit."
+      },
+      "entity": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 4294967295,
+        "description": "The character: the id of the entity that its bones hang from."
+      },
+      "clip": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+      },
+      "time": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 3600,
+        "description": "With `clip`; default 0."
+      }
+    },
+    "required": ["scene", "entity"],
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string"
+      },
+      "bones": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "name": {
+              "type": "string"
+            },
+            "position": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "degrees": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "length": {
+              "type": "number"
+            },
+            "parts": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            },
+            "parent": {
+              "type": "string"
+            },
+            "tip": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "joint": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "end": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            }
+          },
+          "required": ["id", "name", "position", "degrees", "length", "parts"],
+          "additionalProperties": false
+        }
+      },
+      "parts": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        },
+        "description": "What hangs from the character itself, not from a bone."
+      },
+      "clips": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "duration": {
+              "type": "number"
+            }
+          },
+          "required": ["name", "duration"],
+          "additionalProperties": false
+        }
+      },
+      "bounds": {
+        "type": "object",
+        "properties": {
+          "min": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "max": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          }
+        },
+        "required": ["min", "max"],
+        "additionalProperties": false,
+        "description": "The box around everything that is seen of it, in metres from where the character stands."
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      }
+    },
+    "required": ["name", "bones", "parts", "clips", "revision"],
+    "additionalProperties": false
+  },
+  "examples": []
+}

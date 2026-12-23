@@ -1,0 +1,144 @@
+{
+  "name": "mesh.get",
+  "title": "Read a mesh",
+  "description": "How a mesh asset is made (its simple shape with every value, if it is one), its triangles, the box around it, and which entities show it.",
+  "scope": "read",
+  "mutates": false,
+  "transactional": false,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "description": "An asset id: lower-case letters, digits, \"-\" and \"_\", at most 64 characters, starting with a letter or digit."
+      }
+    },
+    "required": ["id"],
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "source": {
+        "type": "string"
+      },
+      "triangles": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "bounds": {
+        "type": "object",
+        "properties": {
+          "min": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "max": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          }
+        },
+        "required": ["min", "max"],
+        "additionalProperties": false,
+        "description": "The lowest and the highest corner, in metres."
+      },
+      "usedBy": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "who": {
+              "type": "string"
+            },
+            "scene": {
+              "type": "string"
+            },
+            "entity": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": ["who"],
+          "additionalProperties": false
+        },
+        "description": "At most 100 are listed."
+      },
+      "primitive": {
+        "type": "string"
+      },
+      "shape": {
+        "type": "object",
+        "properties": {
+          "size": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0.01,
+              "maximum": 100
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "[width, height, depth] in metres; default [1, 1, 1]. The middle of the shape is at the origin."
+          },
+          "segments": {
+            "type": "integer",
+            "minimum": 3,
+            "maximum": 32,
+            "description": "Corners around a round shape; default 8. Fewer look more like an old console."
+          },
+          "taper": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 4
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "[width, depth] of the top as a part of the bottom: [1, 1] straight, [0, 0] a point, [1, 0] a roof."
+          },
+          "smooth": {
+            "type": "boolean",
+            "description": "Shades a round shape as if it had no corners; default false."
+          },
+          "colors": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$",
+              "description": "A colour: #rrggbb, or #rrggbbaa."
+            },
+            "minItems": 1,
+            "maxItems": 2,
+            "description": "The colour of the top and that of the bottom, or one for all; default white. The tint of what shows the mesh is multiplied with it."
+          }
+        },
+        "additionalProperties": false,
+        "description": "Only for simple shapes. What the project leaves out is filled in."
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      }
+    },
+    "required": ["id", "source", "triangles", "bounds", "usedBy", "revision"],
+    "additionalProperties": false
+  },
+  "examples": []
+}

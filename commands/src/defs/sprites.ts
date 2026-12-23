@@ -36,7 +36,24 @@ import type { Json, JsonObject, RObject } from '../json.ts';
 import { isPictureFile, PROJECT_PIXELS, pixelCount, tooManyPixels } from '../pictures.ts';
 import { clipUses, sheetUses } from '../story-check.ts';
 import type { Context } from '../types.ts';
-import { ASSET_ID, appendTo, everyComponents, findAsset, ID_PATTERN, list, needTx, obj, pictureSize, pixelsOf, scriptsNaming, str } from './util.ts';
+import {
+  ASSET_ID,
+  appendTo,
+  CLIP_NAME,
+  everyComponents,
+  findAsset,
+  ID_PATTERN,
+  LOOP,
+  LOOP_NOTE,
+  list,
+  needTx,
+  obj,
+  pictureSize,
+  pixelsOf,
+  SCRIPTS_NOTE,
+  scriptsNaming,
+  str,
+} from './util.ts';
 
 const PIXELS = S.int(0, 4095);
 const RECT = S.tuple(4, PIXELS, '[x, y, width, height] in the pixels of the picture.');
@@ -46,13 +63,10 @@ const FRAMES = S.arr(S.int(0, 4095), {
   description: 'Frame numbers of the sheet, in the order they are shown; a number may come more than once.',
 });
 const FPS = S.num(0.01, 120, 'Frames per second.');
-const LOOP = S.oneOf({ type: 'boolean' }, { const: 'pingpong' });
-const LOOP_NOTE = 'true starts again at the end, false plays once, "pingpong" plays there and back.';
 const EVENTS = S.arr(S.obj({ frame: S.int(0, 255, 'Position in `frames`, from 0.'), name: S.str({ pattern: ID_PATTERN }) }), {
   max: 32,
   description: 'Names sent to scripts (`onAnimationEvent`) when the clip reaches a frame.',
 });
-const CLIP_NAME = S.str({ pattern: ID_PATTERN, description: 'A clip name: lower-case letters, digits, "-" and "_".' });
 const PIVOT = S.tuple(2, S.num(-4096, 4096), "[x, y]: the pixel of the frame that lands on the entity's position.");
 const BOUNDS = S.tuple(4, S.num(-4096, 4096), '[x, y, width, height] inside the frame: its solid part.');
 const CLIP_VIEW = S.obj(
@@ -122,8 +136,6 @@ function animatorUses(project: RObject, id: string, name: string): { who: string
   }
   return out;
 }
-
-const SCRIPTS_NOTE = 'Script files that have the name in quotes and may play the clip; they are not changed.';
 
 const clipView = (name: string, c: SheetClip): JsonObject => ({
   name,

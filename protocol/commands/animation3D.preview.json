@@ -1,0 +1,192 @@
+{
+  "name": "animation3D.preview",
+  "title": "See where a movement puts the bones",
+  "description": "Where the bones of a character are at some moments of a clip, in metres from where the character stands, worked out by the engine as in the game: the joint and the end of each bone, and the box around the whole body (its lowest point says whether the feet touch the ground). It also lists the keys, the names that the clip moves, and those that nobody has. The game is not touched.",
+  "scope": "read",
+  "mutates": false,
+  "transactional": false,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {
+      "scene": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "description": "A scene id: lower-case letters, digits, \"-\" and \"_\", at most 64 characters, starting with a letter or digit."
+      },
+      "entity": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 4294967295,
+        "description": "The character: the id of the entity that its bones hang from."
+      },
+      "name": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "description": "A clip name: lower-case letters, digits, \"-\" and \"_\"."
+      },
+      "samples": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 16,
+        "description": "How many moments, spread evenly over the clip; default 5."
+      },
+      "times": {
+        "type": "array",
+        "items": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 3600
+        },
+        "minItems": 1,
+        "maxItems": 16,
+        "description": "The moments themselves, in seconds."
+      },
+      "bones": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "minItems": 1,
+        "maxItems": 64,
+        "description": "Only these bones; default all."
+      }
+    },
+    "required": ["scene", "entity", "name"],
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "duration": {
+        "type": "number"
+      },
+      "loop": {
+        "description": "true, false or \"pingpong\"."
+      },
+      "interpolation": {
+        "type": "string"
+      },
+      "keys": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "description": "When the clip has keys, in seconds."
+      },
+      "moves": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The names that its tracks move; \"\" is the character itself."
+      },
+      "missing": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Names that nobody below the character has: their tracks move nothing."
+      },
+      "poses": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "time": {
+              "type": "number"
+            },
+            "bones": {
+              "type": "object",
+              "properties": {},
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "joint": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  "end": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 3,
+                    "maxItems": 3
+                  }
+                },
+                "required": ["joint", "end"],
+                "additionalProperties": false
+              }
+            },
+            "bounds": {
+              "type": "object",
+              "properties": {
+                "min": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 3,
+                  "maxItems": 3
+                },
+                "max": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 3,
+                  "maxItems": 3
+                }
+              },
+              "required": ["min", "max"],
+              "additionalProperties": false,
+              "description": "The box around everything that is seen of it, in metres from where the character stands."
+            }
+          },
+          "required": ["time", "bones"],
+          "additionalProperties": false
+        }
+      },
+      "closes": {
+        "type": "boolean",
+        "description": "For a clip that starts again: whether it ends as it begins. If not, it jumps."
+      },
+      "next": {
+        "type": "string"
+      },
+      "events": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "time": {
+              "type": "number"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": ["time", "name"],
+          "additionalProperties": false
+        }
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      }
+    },
+    "required": ["duration", "loop", "interpolation", "keys", "moves", "missing", "poses", "revision"],
+    "additionalProperties": false
+  },
+  "examples": []
+}

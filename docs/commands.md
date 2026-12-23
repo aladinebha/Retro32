@@ -36,13 +36,16 @@ Protocol `retro32-commands/1`. This file is generated from the command definitio
 ## Commands
 
 - **animation2D**: [`animation2D.create`](#animation2dcreate), [`animation2D.delete`](#animation2ddelete), [`animation2D.preview`](#animation2dpreview), [`animation2D.rename`](#animation2drename), [`animation2D.setFrames`](#animation2dsetframes)
+- **animation3D**: [`animation3D.copyPose`](#animation3dcopypose), [`animation3D.create`](#animation3dcreate), [`animation3D.delete`](#animation3ddelete), [`animation3D.preview`](#animation3dpreview), [`animation3D.rename`](#animation3drename), [`animation3D.setKeyframes`](#animation3dsetkeyframes), [`animation3D.setPose`](#animation3dsetpose)
 - **api**: [`api.describe`](#apidescribe)
 - **asset**: [`asset.add`](#assetadd), [`asset.builtins`](#assetbuiltins), [`asset.list`](#assetlist), [`asset.remove`](#assetremove), [`asset.rename`](#assetrename), [`asset.update`](#assetupdate)
+- **character**: [`character.create`](#charactercreate)
 - **commands**: [`commands.batch`](#commandsbatch)
 - **component**: [`component.get`](#componentget), [`component.remove`](#componentremove), [`component.set`](#componentset)
 - **dialogue**: [`dialogue.createPlayer`](#dialoguecreateplayer), [`dialogue.delete`](#dialoguedelete), [`dialogue.deleteCharacter`](#dialoguedeletecharacter), [`dialogue.list`](#dialoguelist), [`dialogue.read`](#dialogueread), [`dialogue.rename`](#dialoguerename), [`dialogue.setCharacter`](#dialoguesetcharacter), [`dialogue.write`](#dialoguewrite)
 - **entity**: [`entity.create`](#entitycreate), [`entity.delete`](#entitydelete), [`entity.duplicate`](#entityduplicate), [`entity.get`](#entityget), [`entity.list`](#entitylist), [`entity.update`](#entityupdate)
 - **history**: [`history.list`](#historylist), [`history.redo`](#historyredo), [`history.undo`](#historyundo)
+- **mesh**: [`mesh.createPrimitive`](#meshcreateprimitive), [`mesh.get`](#meshget), [`mesh.setGeometry`](#meshsetgeometry)
 - **parallax**: [`parallax.set`](#parallaxset)
 - **picture**: [`picture.delete`](#picturedelete), [`picture.list`](#picturelist)
 - **prefab**: [`prefab.delete`](#prefabdelete), [`prefab.get`](#prefabget), [`prefab.list`](#prefablist), [`prefab.set`](#prefabset)
@@ -51,6 +54,7 @@ Protocol `retro32-commands/1`. This file is generated from the command definitio
 - **runtime**: [`runtime.assert`](#runtimeassert), [`runtime.diff`](#runtimediff), [`runtime.logs`](#runtimelogs), [`runtime.run`](#runtimerun), [`runtime.screenshot`](#runtimescreenshot), [`runtime.snapshot`](#runtimesnapshot), [`runtime.state`](#runtimestate), [`runtime.status`](#runtimestatus), [`runtime.step`](#runtimestep), [`runtime.stop`](#runtimestop)
 - **scene**: [`scene.create`](#scenecreate), [`scene.delete`](#scenedelete), [`scene.get`](#sceneget), [`scene.list`](#scenelist), [`scene.update`](#sceneupdate)
 - **script**: [`script.delete`](#scriptdelete), [`script.getApi`](#scriptgetapi), [`script.list`](#scriptlist), [`script.read`](#scriptread), [`script.validate`](#scriptvalidate), [`script.write`](#scriptwrite)
+- **skeleton**: [`skeleton.addBone`](#skeletonaddbone), [`skeleton.attach`](#skeletonattach), [`skeleton.create`](#skeletoncreate), [`skeleton.mirror`](#skeletonmirror), [`skeleton.query`](#skeletonquery)
 - **sprite**: [`sprite.draw`](#spritedraw), [`sprite.get`](#spriteget), [`sprite.import`](#spriteimport), [`sprite.setFont`](#spritesetfont), [`sprite.setFrameMetadata`](#spritesetframemetadata), [`sprite.slice`](#spriteslice)
 - **test**: [`test.delete`](#testdelete), [`test.get`](#testget), [`test.list`](#testlist), [`test.run`](#testrun), [`test.write`](#testwrite)
 - **tilemap**: [`tilemap.create`](#tilemapcreate), [`tilemap.query`](#tilemapquery), [`tilemap.setCells`](#tilemapsetcells)
@@ -260,6 +264,408 @@ Example, faster:
     "id": "hero",
     "name": "walk",
     "fps": 12
+  }
+}
+```
+
+## animation3D
+
+### animation3D.copyPose
+
+**Copy a pose to another time.** Copies the keys that a clip has at one time to another time, or into another clip. With `mirror`, left and right change places: the second step of a walk is the first one in the mirror. With `move`, the keys leave the old time.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `entity` | integer 1–4294967295 | required | The character: the id of the entity that its bones hang from. |
+| `name` | string (pattern) | required | A clip name: lower-case letters, digits, "-" and "_". |
+| `from` | number 0–3600 | required | Where the keys are, in seconds. |
+| `to` | number 0–3600 | required | Where they shall be. |
+| `toClip` | string (pattern) |  | The clip that gets the keys; default the same one. |
+| `mirror` | boolean |  | Left and right change places. |
+| `move` | boolean |  | Takes the keys away where they were. |
+| `bones` | list of string (at most 128 characters) |  | Only the keys of these; default all, also those of the character itself. |
+| `sides` | list of exactly 2 of string (at most 32 characters) |  | With `mirror`: the words for the two sides in the names; default ["left", "right"]. |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `keys` | integer ≥ 0 | required | How many keys were copied. |
+| `times` | list of number | required | When the clip that got them has keys now. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, the other half of a walk:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "animation3D.copyPose",
+  "params": {
+    "scene": "main",
+    "entity": 3,
+    "name": "walk",
+    "from": 0,
+    "to": 0.5,
+    "mirror": true
+  }
+}
+```
+
+### animation3D.create
+
+**Make a movement.** Adds a named clip to a character: how its bones turn over time. Give `poses`, each with a time and the bones that are not at rest then (in degrees), or `tracks` as the project file has them, or neither for a clip that stands still until it gets keys. The entity gets an AnimationPlayer if it has none; scripts play the clip with `this.entity.animation.play('walk')`. true starts again at the end, false plays once, "pingpong" plays there and back. In a clip that starts again, the pose of the start is that of the end too, so it never jumps. It works for any entity with a transform, also without bones and in 2D: a door, a platform, a coin that turns.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `entity` | integer 1–4294967295 | required | The character: the id of the entity that its bones hang from. |
+| `name` | string (pattern) | required | A clip name: lower-case letters, digits, "-" and "_". |
+| `duration` | number 0.001–3600 |  | Seconds that the clip takes once through; default the time of the last pose or key, or 1. |
+| `loop` | boolean or any value |  |  |
+| `next` | string (pattern) |  | With `loop` false: the clip that plays after this one. |
+| `interpolation` | "smooth" \| "linear" \| "step" |  | What happens between two keys: smooth goes in a curve without corners, linear straight, step stays at a key until the next one. Default smooth. |
+| `events` | list of object |  | Names sent to scripts (`onAnimationEvent`) at a time of the clip. |
+| `poses` | list of object |  |  |
+| `tracks` | list of object |  |  |
+| `start` | boolean |  | The character starts with this clip. The first one it gets is that anyway. |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `duration` | number | required |  |
+| `keys` | integer ≥ 0 | required | How many keys the clip has. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, a wave of the hand:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "animation3D.create",
+  "params": {
+    "scene": "main",
+    "entity": 3,
+    "name": "wave",
+    "loop": false,
+    "next": "idle",
+    "poses": [
+      {
+        "time": 0.3,
+        "bones": {
+          "right arm": {
+            "degrees": [
+              0,
+              0,
+              150
+            ]
+          }
+        }
+      },
+      {
+        "time": 0.6,
+        "bones": {
+          "right arm": {
+            "degrees": [
+              0,
+              0,
+              120
+            ]
+          }
+        }
+      },
+      {
+        "time": 0.9,
+        "bones": {
+          "right arm": {
+            "degrees": [
+              0,
+              0,
+              150
+            ]
+          }
+        }
+      },
+      {
+        "time": 1.3,
+        "bones": {
+          "right arm": {
+            "degrees": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      }
+    ]
+  }
+}
+```
+
+### animation3D.delete
+
+**Delete a movement.** Removes a clip from a character. Refused while the character starts with it or another clip goes on with it (the message says so), unless it is the only one: then the AnimationPlayer goes with it.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `entity` | integer 1–4294967295 | required | The character: the id of the entity that its bones hang from. |
+| `name` | string (pattern) | required | A clip name: lower-case letters, digits, "-" and "_". |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `scripts` | list of string | required | Script files that have the name in quotes and may play the clip; they are not changed. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+### animation3D.preview
+
+**See where a movement puts the bones.** Where the bones of a character are at some moments of a clip, in metres from where the character stands, worked out by the engine as in the game: the joint and the end of each bone, and the box around the whole body (its lowest point says whether the feet touch the ground). It also lists the keys, the names that the clip moves, and those that nobody has. The game is not touched.
+
+_scope `read`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `entity` | integer 1–4294967295 | required | The character: the id of the entity that its bones hang from. |
+| `name` | string (pattern) | required | A clip name: lower-case letters, digits, "-" and "_". |
+| `samples` | integer 1–16 |  | How many moments, spread evenly over the clip; default 5. |
+| `times` | list of number 0–3600 |  | The moments themselves, in seconds. |
+| `bones` | list of string (at most 128 characters) |  | Only these bones; default all. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `duration` | number | required |  |
+| `loop` | any value | required | true, false or "pingpong". |
+| `interpolation` | string | required |  |
+| `keys` | list of number | required | When the clip has keys, in seconds. |
+| `moves` | list of string | required | The names that its tracks move; "" is the character itself. |
+| `missing` | list of string | required | Names that nobody below the character has: their tracks move nothing. |
+| `poses` | list of object | required |  |
+| `closes` | boolean |  | For a clip that starts again: whether it ends as it begins. If not, it jumps. |
+| `next` | string |  |  |
+| `events` | list of object |  |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+
+### animation3D.rename
+
+**Rename a movement.** Gives a clip of a character another name, also where the character starts with it and where other clips go on with it. Scripts that play it by name are listed, not changed.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `entity` | integer 1–4294967295 | required | The character: the id of the entity that its bones hang from. |
+| `name` | string (pattern) | required | A clip name: lower-case letters, digits, "-" and "_". |
+| `to` | string (pattern) | required | A clip name: lower-case letters, digits, "-" and "_". |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `scripts` | list of string | required | Script files that have the name in quotes and may play the clip; they are not changed. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+### animation3D.setKeyframes
+
+**Change a movement key by key.** Changes the tracks of a clip as the project file has them (angles in radians), its length, how it repeats, what follows it, or its events; what is left out stays. Each track you give replaces the one of the same target and property; one without keys goes. With `stretch`, a new duration makes the whole movement slower or faster. null removes `next`. true starts again at the end, false plays once, "pingpong" plays there and back.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `entity` | integer 1–4294967295 | required | The character: the id of the entity that its bones hang from. |
+| `name` | string (pattern) | required | A clip name: lower-case letters, digits, "-" and "_". |
+| `duration` | number 0.001–3600 |  | Seconds that the clip takes once through. |
+| `stretch` | boolean |  | With `duration`: moves all keys and events along, so that the movement takes that long. |
+| `loop` | boolean or any value |  |  |
+| `next` | string (pattern) or null |  |  |
+| `interpolation` | "smooth" \| "linear" \| "step" |  | What happens between two keys: smooth goes in a curve without corners, linear straight, step stays at a key until the next one. |
+| `events` | list of object |  | Names sent to scripts (`onAnimationEvent`) at a time of the clip. |
+| `tracks` | list of object |  |  |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `duration` | number | required |  |
+| `times` | list of number | required | When the clip has keys now, in seconds. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, twice as fast:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "animation3D.setKeyframes",
+  "params": {
+    "scene": "main",
+    "entity": 3,
+    "name": "walk",
+    "duration": 0.5,
+    "stretch": true
+  }
+}
+```
+
+Example, the head looks around:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "animation3D.setKeyframes",
+  "params": {
+    "scene": "main",
+    "entity": 3,
+    "name": "idle",
+    "tracks": [
+      {
+        "target": "head",
+        "property": "rotation.y",
+        "keys": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            0.4
+          ],
+          [
+            2,
+            0
+          ]
+        ]
+      }
+    ]
+  }
+}
+```
+
+### animation3D.setPose
+
+**Pose a character at a time of a clip.** Puts keys into a clip that bring bones into a pose at a time: turned (degrees), moved and stretched from how they are at rest. Bones and values that are left out keep the keys they have. A bone that had no keys starts from rest at the start of the clip. null takes the keys of a bone at that time away, and `clear` those of everybody (without a pose, it deletes the moment). In a clip that starts again, its start and its end are one moment: a pose at one of them is at both.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `entity` | integer 1–4294967295 | required | The character: the id of the entity that its bones hang from. |
+| `name` | string (pattern) | required | A clip name: lower-case letters, digits, "-" and "_". |
+| `time` | number 0–3600 | required | Seconds into the clip. |
+| `bones` | object (any content) |  | By the name of the bone. |
+| `self` | object or null |  |  |
+| `clear` | boolean |  | First takes away every key that the clip has at this time. |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `times` | list of number | required | When the clip has keys now, in seconds. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, a step forward with the left leg:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "animation3D.setPose",
+  "params": {
+    "scene": "main",
+    "entity": 3,
+    "name": "walk",
+    "time": 0,
+    "bones": {
+      "left leg": {
+        "degrees": [
+          30,
+          0,
+          0
+        ]
+      },
+      "left shin": {
+        "degrees": [
+          -5,
+          0,
+          0
+        ]
+      }
+    }
   }
 }
 ```
@@ -475,6 +881,85 @@ Result:
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+## character
+
+### character.create
+
+**Add a person or an animal.** Adds a low-poly 3D character that can stand, walk, run and jump: a person (also: fall, wave) or a four-legged animal, a fox unless its colours say otherwise (also: sit). It is made of bones, simple shapes and clips, all in the project, so everything about it can be changed: skeleton.query shows its bones, skeleton.attach adds a hat or a sword, animation3D.setPose changes a movement, mesh.setGeometry a shape (for all characters that share it). With `player` it is moved by the keys, the stick or the finger: it gets a box to collide with, a CharacterController3D and a small script that shows the movement that fits; let the camera follow it (Camera3D `follow`). Without, it stands there and plays its first clip; scripts play the others (`entity.animation.play`).
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `kind` | "person" \| "animal" | required |  |
+| `name` | string (at most 128 characters) |  | Default "Person" or "Fox". |
+| `position` | list of exactly 3 of number -10000–10000 |  | Where its feet are; default [0, 0, 0]. |
+| `facing` | number -3600–3600 |  | Degrees about the vertical: 0 (the default) looks to -z, away from the usual camera, and 180 looks into it. |
+| `height` | number 0.1–100 |  | Metres; default 1.7 for a person and 0.85 for an animal, up to the tips of its ears. |
+| `colors` | object (any content) |  | Other colours for its parts. A person has skin, hair, top, trousers, shoes, eyes; an animal has fur, belly, dark (legs, eyes, nose). |
+| `player` | boolean |  | Whether the player moves it; default false. |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | integer ≥ 1 | required |  |
+| `name` | string | required |  |
+| `bones` | object (any content) | required | The entity id of each new bone, by its name. |
+| `clips` | list of string | required | Its movements. |
+| `meshes` | list of string | required | The mesh assets it is made of; characters of one kind share them. |
+| `script` | string |  | The file of the script that chooses the movements of a `player`. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, the hero of the game:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "character.create",
+  "params": {
+    "scene": "main",
+    "kind": "person",
+    "name": "Hero",
+    "player": true,
+    "colors": {
+      "top": "#c03040"
+    }
+  }
+}
+```
+
+Example, a grey wolf that looks into the camera:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "character.create",
+  "params": {
+    "scene": "main",
+    "kind": "animal",
+    "name": "Wolf",
+    "facing": 180,
+    "height": 1.1,
+    "colors": {
+      "fur": "#7c8088"
+    }
+  }
+}
+```
 
 ## commands
 
@@ -1175,7 +1660,7 @@ Result:
 
 ### entity.update
 
-**Rename or move an entity.** Renames an entity or changes its parent (`null` makes it a root entity). An entity cannot be moved under itself or its own descendants.
+**Rename or move an entity.** Renames an entity or changes its parent (`null` makes it a root entity). An entity cannot be moved under itself or its own descendants. The clips of a character find its bones and parts by their names: they go on finding one that is renamed.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -1268,6 +1753,167 @@ Result:
 | `undone` | list of string | required |  |
 | `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+
+## mesh
+
+### mesh.createPrimitive
+
+**Make a mesh from a simple shape.** Adds a mesh asset that is made from a few numbers instead of triangles: a cube, a ball, a cylinder, a cone, a capsule or a plane. Show it with a MeshRenderer (entity.create, or skeleton.attach for a part of a character). Many entities can share one mesh and have other colours (`tint`), sizes (`scale`) and textures. A cylinder or cone with 4 corners is a box or a pyramid whose flat sides look forward.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | An asset id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `primitive` | "cube" \| "sphere" \| "cylinder" \| "cone" \| "capsule" \| "plane" | required | cube: a box; sphere: a ball; cylinder and cone stand upright; capsule: a cylinder with round ends, for arms and legs; plane: a flat ground that faces up. |
+| `size` | list of exactly 3 of number 0.01–100 |  | [width, height, depth] in metres; default [1, 1, 1]. The middle of the shape is at the origin. |
+| `segments` | integer 3–32 |  | Corners around a round shape; default 8. Fewer look more like an old console. |
+| `taper` | list of exactly 2 of number 0–4 |  | [width, depth] of the top as a part of the bottom: [1, 1] straight, [0, 0] a point, [1, 0] a roof. |
+| `smooth` | boolean |  | Shades a round shape as if it had no corners; default false. |
+| `colors` | list of string (pattern) |  | The colour of the top and that of the bottom, or one for all; default white. The tint of what shows the mesh is multiplied with it. |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string | required |  |
+| `handle` | integer ≥ 1 | required |  |
+| `triangles` | integer ≥ 1 | required |  |
+| `bounds` | object | required | The lowest and the highest corner, in metres. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, an arm:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "mesh.createPrimitive",
+  "params": {
+    "id": "arm",
+    "primitive": "capsule",
+    "size": [
+      0.1,
+      0.3,
+      0.1
+    ],
+    "segments": 6
+  }
+}
+```
+
+Example, a roof:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "mesh.createPrimitive",
+  "params": {
+    "id": "roof",
+    "primitive": "cube",
+    "size": [
+      4,
+      1.5,
+      3
+    ],
+    "taper": [
+      1,
+      0
+    ],
+    "colors": [
+      "#c05030",
+      "#803020"
+    ]
+  }
+}
+```
+
+### mesh.get
+
+**Read a mesh.** How a mesh asset is made (its simple shape with every value, if it is one), its triangles, the box around it, and which entities show it.
+
+_scope `read`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | An asset id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string | required |  |
+| `source` | string | required |  |
+| `triangles` | integer ≥ 1 | required |  |
+| `bounds` | object | required | The lowest and the highest corner, in metres. |
+| `usedBy` | list of object | required | At most 100 are listed. |
+| `primitive` | string |  |  |
+| `shape` | object |  | Only for simple shapes. What the project leaves out is filled in. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+
+### mesh.setGeometry
+
+**Change the shape of a mesh.** Changes how a mesh asset is made: another simple shape, or other values of the one it has. Values that are left out stay as they are, and null puts one back to what is usual. Everything that shows the mesh changes with it (mesh.get says who). Only simple shapes have values; giving `primitive` turns any mesh into one.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | An asset id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `primitive` | "cube" \| "sphere" \| "cylinder" \| "cone" \| "capsule" \| "plane" |  | cube: a box; sphere: a ball; cylinder and cone stand upright; capsule: a cylinder with round ends, for arms and legs; plane: a flat ground that faces up. |
+| `size` | list of exactly 3 of number 0.01–100 or null |  |  |
+| `segments` | integer 3–32 or null |  |  |
+| `taper` | list of exactly 2 of number 0–4 or null |  |  |
+| `smooth` | boolean or null |  |  |
+| `colors` | list of string (pattern) or null |  |  |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `triangles` | integer ≥ 1 | required |  |
+| `bounds` | object | required | The lowest and the highest corner, in metres. |
+| `shownBy` | integer ≥ 0 | required | How many entities and prefabs show it. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, longer arms, for everybody who has them:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "mesh.setGeometry",
+  "params": {
+    "id": "arm",
+    "size": [
+      0.1,
+      0.45,
+      0.1
+    ]
+  }
+}
+```
 
 ## parallax
 
@@ -2555,6 +3201,277 @@ Example, a script that does nothing yet:
   }
 }
 ```
+
+## skeleton
+
+### skeleton.addBone
+
+**Add a bone.** Adds one bone to a character, below the character itself or below another bone, with the meshes that hang from it. See skeleton.create, which adds many.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `entity` | integer 1–4294967295 | required | The character: the id of the entity that its bones hang from. |
+| `name` | string (at most 128 characters) | required | The name of a bone. |
+| `parent` | string (at most 128 characters) |  | The bone that this one hangs from; default the character itself. |
+| `position` | list of exactly 3 of number -10000–10000 |  | Where its joint is, seen from the joint of its parent: the point it turns about. Default the tip of the parent. |
+| `degrees` | list of exactly 3 of number -3600–3600 |  | Turned by [x, y, z] degrees: about z first, then about x, then about y. |
+| `tip` | list of exactly 3 of number -10000–10000 |  | Where the bone ends, seen from its joint: [0, -0.3, 0] hangs down. For the tools and for the place of its parts. |
+| `parts` | list of object |  | Meshes that hang from the bone. |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | integer 1–4294967295 | required | An entity id (unique within its scene; not given out again while the project stays loaded). |
+| `parts` | list of integer ≥ 1 | required | The entity ids of the parts, in order. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, a tail:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "skeleton.addBone",
+  "params": {
+    "scene": "main",
+    "entity": 3,
+    "name": "tail",
+    "parent": "hips",
+    "position": [
+      0,
+      0.05,
+      0.1
+    ],
+    "tip": [
+      0,
+      0.1,
+      0.4
+    ]
+  }
+}
+```
+
+### skeleton.attach
+
+**Hang a mesh from a bone.** Adds a part to a character: an entity with a mesh that hangs from a bone and moves with it. Without a position it is put in the middle of the bone. Change it later with component.set, or change its shape for all who have it with mesh.setGeometry.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `entity` | integer 1–4294967295 | required | The character: the id of the entity that its bones hang from. |
+| `bone` | string (at most 128 characters) | required | The name of a bone. |
+| `mesh` | string (pattern) | required | An asset id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `name` | string (at most 128 characters) |  | What the part is called; default the name of its bone and "shape". |
+| `position` | list of exactly 3 of number -10000–10000 |  | Where its middle is, seen from the joint of the bone; default the middle of the bone. |
+| `degrees` | list of exactly 3 of number -3600–3600 |  | Turned by [x, y, z] degrees: about z first, then about x, then about y. |
+| `scale` | list of exactly 3 of number -1000–1000 |  | Stretched along x, y and z. |
+| `tint` | string (pattern) |  | The colour of the part (#rrggbb): the mesh is multiplied with it. Parts can share a mesh and have other colours. |
+| `texture` | string (pattern) |  | An asset id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `unlit` | boolean |  | Shows the colours as they are, without light: for eyes and lamps. |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | integer 1–4294967295 | required | An entity id (unique within its scene; not given out again while the project stays loaded). |
+| `name` | string (at most 128 characters) | required | A name of 1 to 128 characters. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, a hat:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "skeleton.attach",
+  "params": {
+    "scene": "main",
+    "entity": 3,
+    "bone": "head",
+    "mesh": "cone",
+    "name": "hat",
+    "position": [
+      0,
+      0.45,
+      0
+    ],
+    "tint": "#802020"
+  }
+}
+```
+
+### skeleton.create
+
+**Give a character bones.** Adds bones below an entity with a Transform3D, and the meshes that hang from them, as one change. A bone is a joint: what hangs from it turns with it, about its joint. Parents come before their children. Forward is -z, up is +y, and the left hand of a character is at -x. Bones are entities, so entity.* and component.* work on them too; clips move them by their names (animation3D.create). character.create makes a whole person or animal; skeleton.mirror makes the right side of a body from the left one.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `entity` | integer 1–4294967295 | required | The character: the id of the entity that its bones hang from. |
+| `bones` | list of object | required |  |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `bones` | object (any content) | required | The entity id of each new bone, by its name. |
+| `parts` | list of integer ≥ 1 | required | The entity ids of the parts, in order. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, an arm with a hand:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "skeleton.create",
+  "params": {
+    "scene": "main",
+    "entity": 3,
+    "bones": [
+      {
+        "name": "left arm",
+        "position": [
+          -0.25,
+          1.2,
+          0
+        ],
+        "tip": [
+          0,
+          -0.3,
+          0
+        ],
+        "parts": [
+          {
+            "mesh": "arm",
+            "tint": "#3060c0"
+          }
+        ]
+      },
+      {
+        "name": "left forearm",
+        "parent": "left arm",
+        "tip": [
+          0,
+          -0.28,
+          0
+        ],
+        "parts": [
+          {
+            "mesh": "arm",
+            "tint": "#e0b090"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+### skeleton.mirror
+
+**Make one side of a body like the other.** Builds the right side of a character from its left one (or the other way round): everything whose name has the word `from` in it, with all that hangs from it, gets a twin on the other side whose name has `to` instead. A twin that is there already is put where the mirror says and gets the same mesh and colours; what only the other side has (a sword in one hand) stays. Clips are not changed: animation3D.copyPose mirrors those.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `entity` | integer 1–4294967295 | required | The character: the id of the entity that its bones hang from. |
+| `from` | string (at most 32 characters) |  | The word in the names of the side that is there; default "left". |
+| `to` | string (at most 32 characters) |  | The word in the names of the side that is made; default "right". |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `made` | list of string | required | The twins that are new. |
+| `updated` | list of string | required | The twins that were there. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, the right arm and leg from the left ones:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "skeleton.mirror",
+  "params": {
+    "scene": "main",
+    "entity": 3
+  }
+}
+```
+
+### skeleton.query
+
+**Read the bones of a character.** The bones of a character as a tree: where each joint is, how it is turned at rest, how long the bone is, and the parts that hang from it; and the clips of the character. `joint` and `end` say where the bone begins and ends in metres from where the character stands, worked out by the engine: at rest, or `time` seconds into `clip`.
+
+_scope `read`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `entity` | integer 1–4294967295 | required | The character: the id of the entity that its bones hang from. |
+| `clip` | string (at most 64 characters) |  |  |
+| `time` | number 0–3600 |  | With `clip`; default 0. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `name` | string | required |  |
+| `bones` | list of object | required |  |
+| `parts` | list of object (any content) | required | What hangs from the character itself, not from a bone. |
+| `clips` | list of object | required |  |
+| `bounds` | object |  | The box around everything that is seen of it, in metres from where the character stands. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
 
 ## sprite
 

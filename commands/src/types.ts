@@ -1,4 +1,5 @@
 /** What a command is, what a handler can use, and what the host provides. */
+import type { GameCore } from '@retro32/runtime';
 import type { Document, Transaction } from './document.ts';
 import type { Scope } from './errors.ts';
 import type { JsonObject, RObject } from './json.ts';
@@ -75,6 +76,8 @@ export interface Services {
   readonly store?: ProjectStore;
   readonly builtins?: readonly BuiltinInfo[];
   readonly scripts?: ScriptService;
+  /** A core of the engine that belongs to the commands: they load small projects into it to ask how a character stands in the middle of a clip. */
+  readonly core?: () => Promise<GameCore>;
   /** Starts, steps and reads the game (`runtime.*`, `replay.*`, `test.*`). */
   readonly runtime?: RuntimeController;
   /**

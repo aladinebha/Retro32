@@ -56,6 +56,12 @@ export const ENTITY_ID = S.int(1, 4294967295, 'An entity id (unique within its s
 export const NAME = S.str({ min: 1, max: 128, description: 'A name of 1 to 128 characters.' });
 export const COMPONENT = S.enums(COMPONENT_NAMES, 'A component name.');
 
+/** How clips repeat, of sprite sheets as of characters. */
+export const LOOP = S.oneOf({ type: 'boolean' }, { const: 'pingpong' });
+export const LOOP_NOTE = 'true starts again at the end, false plays once, "pingpong" plays there and back.';
+export const CLIP_NAME = S.str({ pattern: ID_PATTERN, description: 'A clip name: lower-case letters, digits, "-" and "_".' });
+export const SCRIPTS_NOTE = 'Script files that have the name in quotes and may play the clip; they are not changed.';
+
 export const list = (v: RJson | undefined): readonly RJson[] => (Array.isArray(v) ? (v as readonly RJson[]) : []);
 export const obj = (v: RJson | undefined): RObject | undefined => (isRObject(v) ? v : undefined);
 export const str = (v: RJson | undefined): string | undefined => (typeof v === 'string' ? v : undefined);

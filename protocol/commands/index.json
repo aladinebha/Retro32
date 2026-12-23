@@ -37,6 +37,55 @@
       "file": "animation2D.setFrames.json"
     },
     {
+      "name": "animation3D.copyPose",
+      "title": "Copy a pose to another time",
+      "scope": "edit",
+      "mutates": true,
+      "file": "animation3D.copyPose.json"
+    },
+    {
+      "name": "animation3D.create",
+      "title": "Make a movement",
+      "scope": "edit",
+      "mutates": true,
+      "file": "animation3D.create.json"
+    },
+    {
+      "name": "animation3D.delete",
+      "title": "Delete a movement",
+      "scope": "edit",
+      "mutates": true,
+      "file": "animation3D.delete.json"
+    },
+    {
+      "name": "animation3D.preview",
+      "title": "See where a movement puts the bones",
+      "scope": "read",
+      "mutates": false,
+      "file": "animation3D.preview.json"
+    },
+    {
+      "name": "animation3D.rename",
+      "title": "Rename a movement",
+      "scope": "edit",
+      "mutates": true,
+      "file": "animation3D.rename.json"
+    },
+    {
+      "name": "animation3D.setKeyframes",
+      "title": "Change a movement key by key",
+      "scope": "edit",
+      "mutates": true,
+      "file": "animation3D.setKeyframes.json"
+    },
+    {
+      "name": "animation3D.setPose",
+      "title": "Pose a character at a time of a clip",
+      "scope": "edit",
+      "mutates": true,
+      "file": "animation3D.setPose.json"
+    },
+    {
       "name": "api.describe",
       "title": "Describe the commands",
       "scope": "read",
@@ -84,6 +133,13 @@
       "scope": "edit",
       "mutates": true,
       "file": "asset.update.json"
+    },
+    {
+      "name": "character.create",
+      "title": "Add a person or an animal",
+      "scope": "edit",
+      "mutates": true,
+      "file": "character.create.json"
     },
     {
       "name": "commands.batch",
@@ -231,6 +287,27 @@
       "scope": "edit",
       "mutates": true,
       "file": "history.undo.json"
+    },
+    {
+      "name": "mesh.createPrimitive",
+      "title": "Make a mesh from a simple shape",
+      "scope": "edit",
+      "mutates": true,
+      "file": "mesh.createPrimitive.json"
+    },
+    {
+      "name": "mesh.get",
+      "title": "Read a mesh",
+      "scope": "read",
+      "mutates": false,
+      "file": "mesh.get.json"
+    },
+    {
+      "name": "mesh.setGeometry",
+      "title": "Change the shape of a mesh",
+      "scope": "edit",
+      "mutates": true,
+      "file": "mesh.setGeometry.json"
     },
     {
       "name": "parallax.set",
@@ -518,6 +595,41 @@
       "scope": "edit",
       "mutates": true,
       "file": "script.write.json"
+    },
+    {
+      "name": "skeleton.addBone",
+      "title": "Add a bone",
+      "scope": "edit",
+      "mutates": true,
+      "file": "skeleton.addBone.json"
+    },
+    {
+      "name": "skeleton.attach",
+      "title": "Hang a mesh from a bone",
+      "scope": "edit",
+      "mutates": true,
+      "file": "skeleton.attach.json"
+    },
+    {
+      "name": "skeleton.create",
+      "title": "Give a character bones",
+      "scope": "edit",
+      "mutates": true,
+      "file": "skeleton.create.json"
+    },
+    {
+      "name": "skeleton.mirror",
+      "title": "Make one side of a body like the other",
+      "scope": "edit",
+      "mutates": true,
+      "file": "skeleton.mirror.json"
+    },
+    {
+      "name": "skeleton.query",
+      "title": "Read the bones of a character",
+      "scope": "read",
+      "mutates": false,
+      "file": "skeleton.query.json"
     },
     {
       "name": "sprite.draw",

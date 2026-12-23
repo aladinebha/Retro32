@@ -44,7 +44,7 @@ export {
   simulationMismatches,
   statusMismatches,
 } from './replay.ts';
-export { DEFAULT_SEGMENTS, meshBounds, SHAPE_KINDS, type Shape, type ShapeKind, shapeMesh } from './shapes.ts';
+export { type Bounds, DEFAULT_SEGMENTS, meshBounds, SHAPE_KINDS, type Shape, type ShapeKind, shapeMesh } from './shapes.ts';
 export {
   type CutOptions,
   clipPosition,
@@ -70,3 +70,4 @@ export {
 } from './sheet.ts';
 export { LocalPort, type PortFrame, type SimulationPort } from './sim-port.ts';
 export { attachTouchControls, type TouchControlsOptions } from './touch.ts';
+export { eulerToQuat, type Quat, quatToEuler, type Turn, turned, turnPoint, undone } from './turn.ts';

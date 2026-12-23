@@ -69,6 +69,9 @@ export const GAME_CASES = [
   { name: 'game-two-endings-s740', replay: 'two-endings-tea', step: 740 },
   { name: 'game-two-endings-s320', replay: 'two-endings-home', step: 320 },
   { name: 'game-two-endings-s500', replay: 'two-endings-home', step: 500 },
+  // Characters of bones and shapes: a person in the middle of a step, a wave, a gallop; and the moment in which the wave turns into standing.
+  { name: 'game-walk-wave-run-s20', replay: 'walk-wave-run', step: 20 },
+  { name: 'game-walk-wave-run-s107', replay: 'walk-wave-run', step: 107 },
 ] as const;
 
 const BACKENDS = ['webgl2', 'webgpu'] as const;

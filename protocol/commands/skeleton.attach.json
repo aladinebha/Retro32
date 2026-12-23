@@ -1,0 +1,167 @@
+{
+  "name": "skeleton.attach",
+  "title": "Hang a mesh from a bone",
+  "description": "Adds a part to a character: an entity with a mesh that hangs from a bone and moves with it. Without a position it is put in the middle of the bone. Change it later with component.set, or change its shape for all who have it with mesh.setGeometry.",
+  "scope": "edit",
+  "mutates": true,
+  "transactional": true,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {
+      "scene": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "description": "A scene id: lower-case letters, digits, \"-\" and \"_\", at most 64 characters, starting with a letter or digit."
+      },
+      "entity": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 4294967295,
+        "description": "The character: the id of the entity that its bones hang from."
+      },
+      "bone": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "description": "The name of a bone."
+      },
+      "mesh": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "description": "An asset id: lower-case letters, digits, \"-\" and \"_\", at most 64 characters, starting with a letter or digit."
+      },
+      "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "description": "What the part is called; default the name of its bone and \"shape\"."
+      },
+      "position": {
+        "type": "array",
+        "items": {
+          "type": "number",
+          "minimum": -10000,
+          "maximum": 10000
+        },
+        "minItems": 3,
+        "maxItems": 3,
+        "description": "Where its middle is, seen from the joint of the bone; default the middle of the bone."
+      },
+      "degrees": {
+        "type": "array",
+        "items": {
+          "type": "number",
+          "minimum": -3600,
+          "maximum": 3600
+        },
+        "minItems": 3,
+        "maxItems": 3,
+        "description": "Turned by [x, y, z] degrees: about z first, then about x, then about y."
+      },
+      "scale": {
+        "type": "array",
+        "items": {
+          "type": "number",
+          "minimum": -1000,
+          "maximum": 1000
+        },
+        "minItems": 3,
+        "maxItems": 3,
+        "description": "Stretched along x, y and z."
+      },
+      "tint": {
+        "type": "string",
+        "pattern": "^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$",
+        "description": "The colour of the part (#rrggbb): the mesh is multiplied with it. Parts can share a mesh and have other colours."
+      },
+      "texture": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "description": "An asset id: lower-case letters, digits, \"-\" and \"_\", at most 64 characters, starting with a letter or digit."
+      },
+      "unlit": {
+        "type": "boolean",
+        "description": "Shows the colours as they are, without light: for eyes and lamps."
+      },
+      "ifRevision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing."
+      },
+      "dryRun": {
+        "type": "boolean",
+        "description": "Check the change (including validation of the whole project) and report what would happen without changing anything."
+      }
+    },
+    "required": ["scene", "entity", "bone", "mesh"],
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 4294967295,
+        "description": "An entity id (unique within its scene; not given out again while the project stays loaded)."
+      },
+      "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "description": "A name of 1 to 128 characters."
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      },
+      "changed": {
+        "type": "boolean",
+        "description": "True if the command made a new revision; false if it changed nothing."
+      },
+      "dryRun": {
+        "type": "boolean",
+        "description": "Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen."
+      },
+      "wouldChange": {
+        "type": "boolean",
+        "description": "Dry run only: true if a real call would make a new revision."
+      },
+      "issues": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED."
+      },
+      "needsConfirmation": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Dry run only: what a person would have to approve before a real call."
+      }
+    },
+    "required": ["id", "name", "revision", "changed"],
+    "additionalProperties": false
+  },
+  "examples": [
+    {
+      "title": "A hat",
+      "params": {
+        "scene": "main",
+        "entity": 3,
+        "bone": "head",
+        "mesh": "cone",
+        "name": "hat",
+        "position": [0, 0.45, 0],
+        "tint": "#802020"
+      }
+    }
+  ]
+}
