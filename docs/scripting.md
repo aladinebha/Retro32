@@ -98,7 +98,7 @@ re-created by a hot reload and by a restart.
 | `input` | `down(action)`, `pressed(action)`, `released(action)`, `axis('move' or 'look')` |
 | `input.pointer` | The mouse or a finger, for projects with `"pointer": true` in `settings.input` or on an action: `x`, `y` (pixels of the picture), `worldX`, `worldY` (where that is in the 2D level), `here`, `down`, `pressed`, `released`, `over(entity)` (a sprite, text, tile map or the box of a trigger or collider) |
 | `time` | `tick`, `dt`, `seconds`, `stepHz` |
-| `rng` | `float()`, `int(limit)`, `range(min, max)`, `chance(p)`, `pick(items)`; from the game's seed |
+| `rng` | `float()`, `int(limit)`, `range(min, max)`, `chance(p)`, `pick(items)`; from the game's seed, so a game has the same luck each time it is opened until `stir(value)` mixes a number in, for example `rng.stir(time.tick)` when the player presses Start |
 | `math` | `PI`, `TAU`, `sin`, `cos`, `tan`, `atan2`, `sqrt`, `clamp`, `lerp` |
 | `physics` | `raycast2D(origin, direction, options)`, `raycast3D(...)` |
 | `vars` | `get`, `set`, `delete`: at most 64 game variables (numbers, booleans, text of up to 128 characters, lists of up to 16 numbers); part of the state hash and of the game status |

@@ -810,6 +810,10 @@ export class ScriptHost {
         if (!Array.isArray(items) || items.length === 0) throw new ScriptApiError('rng.pick needs a non-empty array');
         return items[host.mathOp(MATH_OPS.rngBelow, items.length)] as never;
       },
+      stir(value) {
+        if (typeof value !== 'number' || !Number.isFinite(value)) throw new ScriptApiError('rng.stir needs a finite number, for example time.tick');
+        host.mathOp(MATH_OPS.rngStir, value);
+      },
     };
     const math: R32.MathApi = {
       PI: Math.PI,

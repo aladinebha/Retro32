@@ -27,7 +27,7 @@ export default class Game extends Behavior {
     const state = vars.get('state') as State;
     if (state === 'ready' && input.pressed('jump')) {
       // The moment of the first tap decides which forest it is. Without this, the first run would be the same one every time.
-      for (let i = time.tick % 97; i > 0; i--) rng.float();
+      rng.stir(time.tick);
       vars.set('state', 'run');
     }
     if (state === 'over' && this.since > 0.6 && input.pressed('jump')) {

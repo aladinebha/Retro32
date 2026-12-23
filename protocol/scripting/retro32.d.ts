@@ -353,6 +353,12 @@ declare module 'retro32' {
     chance(p: number): boolean;
     /** A random item of a non-empty array. */
     pick<T>(items: readonly T[]): T;
+    /**
+     * Mixes a number into the generator, so that the random numbers go on another way. Without it, a game has the same luck every time it is opened.
+     * `rng.stir(time.tick)` when the player presses Start makes each game another one, because nobody presses in the same step twice; a replay does,
+     * and is still the same.
+     */
+    stir(value: number): void;
   }
 
   /** Math that gives the same result in every browser. `Math.sin`, `Math.pow` and the other functions that differ between browsers are not available in scripts. */

@@ -86,7 +86,7 @@ const REQUIRED: readonly (keyof GameExports)[] = [
 ];
 
 /** Operation numbers of `scriptMath` (see the core's `script` module). */
-export const MATH_OPS = { sin: 0, cos: 1, tan: 2, atan2: 3, sqrt: 4, rngFloat: 10, rngU32: 11, rngBelow: 12 } as const;
+export const MATH_OPS = { sin: 0, cos: 1, tan: 2, atan2: 3, sqrt: 4, rngFloat: 10, rngU32: 11, rngBelow: 12, rngStir: 13 } as const;
 
 /** Result of `scriptSet`: 0 on success, otherwise one of these codes. */
 export const SET_ERRORS: Readonly<Record<number, string>> = {

@@ -178,6 +178,7 @@ test('mistakes in API use are reported with a message that says what to do', asy
     [`(this.entity.transform2D as { worldX: number }).worldX = 1`, /Cannot set property worldX/, 'script'],
     [`vars.set('a', {} as unknown as number)`, /vars\.set\("a"\)/, 'api'],
     [`rng.int(0)`, /rng\.int needs a whole number from 1 to 4294967295/, 'api'],
+    [`rng.stir(1 / 0)`, /rng\.stir needs a finite number/, 'api'],
     [`world.spawn('missing')`, /prefab|not found/, 'api'],
     [`world.loadScene('missing')`, /scene|not found/, 'api'],
   ];
@@ -381,6 +382,28 @@ test('rng and math come from the core, so they repeat for the same seed', async 
   assert.deepEqual(await run(7), a);
   assert.notDeepEqual((await run(8)).roll, a.roll);
   assert.ok(Math.abs(a.s - (Math.sin(1) + Math.sqrt(2) + Math.atan2(1, 2))) < 1e-6);
+});
+
+test('rng.stir makes each game another one: the step in which something happens decides about the luck', async () => {
+  const dice = `import { Behavior, input, rng, time, vars } from 'retro32';
+    export default class Dice extends Behavior {
+      onUpdate() {
+        if (!input.pressed('confirm')) return;
+        rng.stir(time.tick);
+        vars.set('rolls', [1, 2, 3, 4, 5, 6, 7, 8].map(() => rng.int(6)));
+      }
+    }`;
+  const run = async (wait: number) => {
+    const g = await start({ dice }, { entities: [scripted(1, 'D', 'dice')] });
+    idle(g, wait);
+    // The second button is "confirm".
+    g.sim.frame([{ ...IDLE, buttons: 1 << 1 }], undefined);
+    return JSON.parse(g.sim.status()).rolls as number[];
+  };
+  const rolls = await Promise.all([10, 10, 11, 12, 13].map(run));
+  assert.equal(rolls[0]?.length, 8);
+  assert.deepEqual(rolls[1], rolls[0], 'the same step, the same dice');
+  assert.equal(new Set(rolls.map(String)).size, 4, 'and a step later other ones');
 });
 
 /** Four tiles: 0 is solid, 1 is solid in its lower half, 2 and 3 are only pictures. */

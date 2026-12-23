@@ -460,6 +460,8 @@ pub const RNG_FLOAT: u32 = 10;
 pub const RNG_U32: u32 = 11;
 /// Random integer in `[0, a)`.
 pub const RNG_BELOW: u32 = 12;
+/// Mixes `a` into the generator, so that the numbers go on another way. Gives 0.
+pub const RNG_STIR: u32 = 13;
 
 /// Platform-independent math for scripts (JavaScript's `Math.sin` and
 /// friends differ between browsers) and draws from the world's seeded
@@ -481,6 +483,11 @@ pub fn script_math(w: &mut World, op: u32, a: f64, b: f64) -> f64 {
                 0
             };
             f64::from(w.rng.below(bound))
+        }
+        RNG_STIR => {
+            // Adding zero makes the two zeros one.
+            w.rng.stir((a + 0.0).to_bits());
+            0.0
         }
         _ => f64::NAN,
     }
@@ -1523,5 +1530,11 @@ mod tests {
         }
         assert_eq!(script_math(w, RNG_BELOW, -3.0, 0.0), 0.0);
         assert_eq!(script_math(w, RNG_BELOW, f64::NAN, 0.0), 0.0);
+        let (mut one, mut other) = (w.rng, w.rng);
+        assert_eq!(script_math(w, RNG_STIR, 1.0, 0.0), 0.0);
+        one.stir(1.0f64.to_bits());
+        other.stir(2.0f64.to_bits());
+        assert_eq!(w.rng, one);
+        assert_ne!(w.rng, other);
     }
 }
