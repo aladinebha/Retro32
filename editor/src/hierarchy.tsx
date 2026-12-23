@@ -18,12 +18,14 @@ interface Props {
 /** One line for what an entity is, from its components: the picture or mesh it draws, a camera, a light, a collider. */
 export function describeEntity(components: { [name: string]: unknown }): string {
   const parts: string[] = [];
+  if (components.Tilemap2D) parts.push('tiles');
   if (components.SpriteRenderer) parts.push('sprite');
   if (components.MeshRenderer) parts.push('mesh');
   if (components.Camera2D || components.Camera3D) parts.push('camera');
   if (components.Light) parts.push('light');
   if (components.CharacterController2D || components.CharacterController3D) parts.push('character');
   else if (components.Collider2D || components.Collider3D) parts.push('collider');
+  if (components.Parallax2D) parts.push('parallax');
   if (components.Script) parts.push('script');
   return parts.join(', ');
 }

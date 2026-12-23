@@ -3,6 +3,8 @@
  * the entities cover, the outline of the selected entity and the handles of the tool. All numbers come from `geometry2d.ts`;
  * lengths are CSS pixels (the context is scaled by `ratio`, the canvas's device pixels per CSS pixel).
  */
+import type { CellRect } from '@retro32/commands';
+import { frameBounds, frameCount, frameRect as frameOf } from '@retro32/runtime';
 import {
   ARROW_LENGTH,
   frameRect,
@@ -17,7 +19,8 @@ import {
   type Tool,
   type Visual,
 } from './geometry2d.ts';
-import { type Size, toScreen, toWorld, type View } from './view2d.ts';
+import { cellsBox, cellsIn, type MapView, type Stamp } from './tile-model.ts';
+import { type Rect, type Size, toScreen, toWorld, type View } from './view2d.ts';
 
 /** Colours of the overlay (the accent is the editor's own). */
 export const OVERLAY_COLORS = {
@@ -37,6 +40,9 @@ export const OVERLAY_COLORS = {
   handleInk: '#052a27',
   moveX: '#fc8181',
   moveY: '#68d391',
+  paint: '#4fd1c5',
+  erase: '#fc8181',
+  pick: '#f6ad55',
   readoutBack: 'rgba(10, 10, 20, 0.88)',
   readoutInk: '#e8e8f4',
 } as const;
@@ -54,10 +60,22 @@ export interface OverlayModel {
   /** The handle being dragged, if any. */
   active: HandleId | undefined;
   grid: { show: boolean; step: number };
+  /** A tile map is being painted: its cells take the place of the grid, and nothing else is pointed out. */
+  paint?: PaintOverlay | undefined;
   /** Draw the collision shapes of every entity (the selected entity's are always drawn). */
   colliders: boolean;
   /** A line of text next to the pointer while something is dragged. */
   readout: { text: string; at: Pt } | undefined;
+}
+
+/** What is shown while a tile map is painted. */
+export interface PaintOverlay {
+  map: MapView;
+  /** The cells that the next press or the one that is going on is about, and what it does to them. */
+  cells: CellRect | undefined;
+  does: 'paint' | 'erase' | 'pick';
+  /** What a press would put there: drawn see-through, before it is done. */
+  ghost: { stamp: Stamp; at: readonly [number, number]; picture: CanvasImageSource } | undefined;
 }
 
 const FONT = '12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
@@ -68,11 +86,19 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, m: OverlayModel): voi
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   ctx.setLineDash([]);
-  if (m.grid.show) drawGrid(ctx, m);
+  if (m.grid.show) {
+    if (m.paint) drawCells(ctx, m, m.paint.map);
+    else drawGrid(ctx, m);
+  }
   if (m.frame) drawFrame(ctx, m, m.frame);
-  for (const v of m.visuals) drawShapes(ctx, m, v);
-  if (m.selected) drawSelected(ctx, m, m.selected);
-  drawHandles(ctx, m);
+  if (m.colliders) for (const v of m.visuals) if (v.map?.solid) drawSolidTiles(ctx, m, v.map);
+  if (m.paint) {
+    drawPaint(ctx, m, m.paint);
+  } else {
+    for (const v of m.visuals) drawShapes(ctx, m, v);
+    if (m.selected) drawSelected(ctx, m, m.selected);
+    drawHandles(ctx, m);
+  }
   if (m.readout) drawReadout(ctx, m.readout, m.size);
 }
 
@@ -129,6 +155,100 @@ function drawGrid(ctx: CanvasRenderingContext2D, m: OverlayModel): void {
   }
 }
 
+/** The least size of a cell on the screen that lines are still drawn between. */
+const LEAST_CELL = 5;
+/** Solid tiles are pointed out one by one as long as this few are in view. */
+const MOST_SOLID = 6000;
+
+/** The part of the world that the viewport shows. */
+export function shownWorld(view: View, size: Size): Rect {
+  const [minX, minY] = toWorld(view, size, 0, 0);
+  const [maxX, maxY] = toWorld(view, size, size.width, size.height);
+  return { minX, minY, maxX, maxY };
+}
+
+/** The cells of a tile map as a grid. */
+function drawCells(ctx: CanvasRenderingContext2D, m: OverlayModel, map: MapView): void {
+  const { size, view } = m;
+  if (Math.min(map.cell[0], map.cell[1]) * view.zoom < LEAST_CELL) return;
+  const [column, row, columns, rows] = cellsIn(map, shownWorld(view, size));
+  ctx.lineWidth = 1 / m.ratio;
+  for (const major of [false, true]) {
+    ctx.strokeStyle = major ? OVERLAY_COLORS.gridMajor : OVERLAY_COLORS.grid;
+    ctx.beginPath();
+    for (let c = column; c <= column + columns; c++) {
+      // Lines are stronger where the map's blocks of 16 cells meet.
+      if ((c % 16 === 0) !== major) continue;
+      const x = crisp(toScreen(view, size, map.at.x + c * map.cell[0], 0)[0], m.ratio);
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, size.height);
+    }
+    for (let r = row; r <= row + rows; r++) {
+      if ((r % 16 === 0) !== major) continue;
+      const y = crisp(toScreen(view, size, 0, map.at.y + r * map.cell[1])[1], m.ratio);
+      ctx.moveTo(0, y);
+      ctx.lineTo(size.width, y);
+    }
+    ctx.stroke();
+  }
+}
+
+/** Where a rectangle of the world is on the screen. */
+function onScreen(m: OverlayModel, r: Rect): [x: number, y: number, w: number, h: number] {
+  const [x0, y0] = toScreen(m.view, m.size, r.minX, r.minY);
+  const [x1, y1] = toScreen(m.view, m.size, r.maxX, r.maxY);
+  return [x0, y0, x1 - x0, y1 - y0];
+}
+
+/** The parts of a map's tiles that stop a character. */
+function drawSolidTiles(ctx: CanvasRenderingContext2D, m: OverlayModel, map: MapView): void {
+  const { sheet } = map;
+  if (!sheet || Math.min(map.cell[0], map.cell[1]) * m.view.zoom < LEAST_CELL) return;
+  const [column, row, columns, rows] = cellsIn(map, shownWorld(m.view, m.size));
+  if (columns * rows > MOST_SOLID) return;
+  ctx.strokeStyle = OVERLAY_COLORS.collider;
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([4, 3]);
+  ctx.beginPath();
+  for (let r = row; r < row + rows; r++) {
+    for (let c = column; c < column + columns; c++) {
+      const tile = map.get(c, r);
+      const b = tile >= 0 ? frameBounds(sheet, tile) : undefined;
+      if (!b) continue;
+      const [x, y] = [map.at.x + c * map.cell[0] + b[0], map.at.y + r * map.cell[1] + b[1]];
+      ctx.rect(...onScreen(m, { minX: x, minY: y, maxX: x + b[2], maxY: y + b[3] }));
+    }
+  }
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+/** What a press is about to do, or is doing: the cells, and the tiles that would come there. */
+function drawPaint(ctx: CanvasRenderingContext2D, m: OverlayModel, p: PaintOverlay): void {
+  const { map, ghost } = p;
+  if (ghost && map.sheet) {
+    const { stamp, picture } = ghost;
+    ctx.globalAlpha = 0.65;
+    ctx.imageSmoothingEnabled = false;
+    stamp.tiles.forEach((tile, i) => {
+      if (tile < 0 || !map.sheet || tile >= frameCount(map.sheet)) return;
+      const [sx, sy, sw, sh] = frameOf(map.sheet, tile);
+      const [x, y] = [ghost.at[0] + (i % stamp.columns), ghost.at[1] + Math.floor(i / stamp.columns)];
+      const box = cellsBox(map, [x, y, 1, 1]);
+      ctx.drawImage(picture, sx, sy, sw, sh, ...onScreen(m, { ...box, maxX: box.minX + sw, maxY: box.minY + sh }));
+    });
+    ctx.globalAlpha = 1;
+  }
+  if (!p.cells) return;
+  const [x, y, w, h] = onScreen(m, cellsBox(map, p.cells));
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = 'rgba(6, 6, 14, 0.7)';
+  ctx.strokeRect(x, y, w, h);
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = OVERLAY_COLORS[p.does];
+  ctx.strokeRect(x, y, w, h);
+}
+
 function drawFrame(ctx: CanvasRenderingContext2D, m: OverlayModel, frame: GameFrame): void {
   const { size, view } = m;
   const r = frameRect(frame);
@@ -183,7 +303,7 @@ function drawShapes(ctx: CanvasRenderingContext2D, m: OverlayModel, v: Visual): 
     ctx.stroke();
     return;
   }
-  if (!v.quad && !v.collider) {
+  if (!v.quad && !v.collider && !v.tiles) {
     // Something with a place and nothing to see: a small diamond.
     ctx.strokeStyle = OVERLAY_COLORS.marker;
     ctx.lineWidth = 1.5;

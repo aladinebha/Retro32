@@ -4,7 +4,7 @@
  * that fails (the project would not be valid) is told to the person in a message; the project stays as it was, and the
  * method says so by returning false or undefined.
  */
-import type { Json, JsonObject } from '@retro32/commands';
+import type { CellEdit, Json, JsonObject } from '@retro32/commands';
 import { base64OfBytes } from '@retro32/runtime';
 import { ASSET_ID, assetIdFor, assetUses, planNewEntity, planUseOn, whoUses } from './asset-model.ts';
 import { CallError, type EditorHost } from './host.ts';
@@ -14,6 +14,7 @@ import { assetsOf, entityOf, sceneOf, scenesOf } from './project-view.ts';
 import type { ScriptBuffer } from './script-buffer.ts';
 import { newScriptPlan, scriptEntries, scriptName, slugFor } from './script-model.ts';
 import { EVENT_NAME, freeClipName, type HandCut } from './sheet-model.ts';
+import { type LayerPlace, MOST_FILLED, mapEntities, newLayerStep, newMapSteps } from './tile-model.ts';
 import { messageOf, toast } from './toasts.ts';
 import type { EditorUi } from './ui-state.ts';
 
@@ -95,11 +96,14 @@ export class Edits {
 
   /** Adds an entity from a preset; says why when the preset cannot be used in this project. */
   async addPreset(preset: EntityPreset, parent?: number): Promise<number | undefined> {
-    const plan = preset.plan(this.host.project);
+    const scene = sceneOf(this.host.project, this.scene);
+    if (!scene) return undefined;
+    const plan = preset.plan(this.host.project, scene);
     if ('problem' in plan) {
       toast('error', plan.problem);
       return undefined;
     }
+    if ('steps' in plan) return this.newMap(plan.steps);
     return this.createEntity(plan.name, plan.components, parent);
   }
 
@@ -159,6 +163,47 @@ export class Edits {
       return false;
     }
     return this.run(plan.steps);
+  }
+
+  // -- tile maps -----------------------------------------------------------------------------------
+
+  /** Puts tiles into the cells of a tile map (-1 takes one away): however many there are, one change. */
+  async paintTiles(entity: number, cells: readonly CellEdit[]): Promise<boolean> {
+    const steps: Step[] = [];
+    for (let i = 0; i < cells.length; i += MOST_FILLED) {
+      steps.push({ method: 'tilemap.setCells', params: { scene: this.scene, entity, cells: cells.slice(i, i + MOST_FILLED).map((c) => [...c]) } });
+    }
+    return steps.length > 0 && this.run(steps);
+  }
+
+  /** Starts painting: the map asked for, else the selected one, else the scene's front one; a scene without a map gets one. */
+  async startPainting(entity: number | undefined = this.ui.entity): Promise<boolean> {
+    const scene = sceneOf(this.host.project, this.scene);
+    if (!scene) return false;
+    const maps = mapEntities(scene);
+    const found = maps.find((m) => m.id === entity) ?? maps[0];
+    if (!found) return (await this.newMap(newMapSteps(this.host.project, scene))) !== undefined;
+    this.ui.paint(found.id);
+    return true;
+  }
+
+  /** Makes an empty tile map and starts painting it. Returns its number. */
+  private async newMap(steps: readonly Step[]): Promise<number | undefined> {
+    const had = new Set(mapEntities(sceneOf(this.host.project, this.scene)).map((m) => m.id));
+    if (!(await this.run(steps))) return undefined;
+    const made = mapEntities(sceneOf(this.host.project, this.scene)).find((m) => !had.has(m.id));
+    this.ui.paint(made?.id);
+    return made?.id;
+  }
+
+  /** Makes an empty tile map that lies with another one: what is painted on it is only looked at, until it is made solid. */
+  async newLayer(entity: number, where: LayerPlace): Promise<boolean> {
+    const scene = sceneOf(this.host.project, this.scene);
+    const step = scene && newLayerStep(scene, entity, where);
+    const r = step && (await this.call(step.method, step.params));
+    if (typeof r?.id !== 'number') return false;
+    this.ui.paint(r.id);
+    return true;
   }
 
   /** Runs commands as one change: a single one as it is, several as a batch that is all done or not at all. */

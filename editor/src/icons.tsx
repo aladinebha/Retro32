@@ -33,6 +33,14 @@ export const IconScale = make(<path d="M4 20V10h10v10zM14 10l6-6M15 4h5v5" />);
 export const IconHand = make(
   <path d="M8 13V6a1.5 1.5 0 0 1 3 0v5M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V6.5a1.5 1.5 0 0 1 3 0V14c0 4-2 6-5 6-2.5 0-4-1.2-5-3.2L4.6 13.2a1.4 1.4 0 0 1 2.4-1.4L8 13" />,
 );
+export const IconTiles = make(<path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" />);
+export const IconBrush = make(<path d="M20 4L11 13M8.5 13.5c-2.6 0-3.5 1.7-3.5 3.5 0 1.2-.8 2-2 2.2 2.4 1.6 8.3 1.4 8.3-2.7 0-1.6-1.2-3-2.8-3z" />);
+export const IconRectangle = make(<path d="M4 6h16v12H4zM8 10h8v4H8z" />);
+export const IconFill = make(<path d="M4 12l7-7 8 8-7 7zM4 12h14M8 8L5 5M20.5 16.5c.9 1.4 1.3 2.2 1.3 2.8a1.3 1.3 0 0 1-2.6 0c0-.6.4-1.4 1.3-2.8z" />);
+export const IconEraser = make(<path d="M4 14l9-9 7 7-8 8H9zM8.5 9.5l7 7M12 20h9" />);
+export const IconPick = make(<path d="M13 6l5 5M11.5 7.5l5 5-8 8H4v-4.5zM14.5 4.5a2.5 2.5 0 0 1 5 5l-1.5 1.5-5-5z" />);
+export const IconLayers = make(<path d="M12 3l9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5" />);
+export const IconCut = make(<path d="M4 4h16v16H4zM4 9.5h16M9.5 4v16" />);
 export const IconGrid = make(<path d="M4 4h16v16H4zM4 12h16M12 4v16" />);
 export const IconMagnet = make(<path d="M6 3v9a6 6 0 0 0 12 0V3h-4v9a2 2 0 0 1-4 0V3zM6 7h4M14 7h4" />);
 export const IconZoom = make(<path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5" />);

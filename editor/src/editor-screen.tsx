@@ -21,6 +21,7 @@ import { loadSchemas, type SchemaSet } from './schemas.ts';
 import { type BufferState, ScriptBuffer } from './script-buffer.ts';
 import { CodeScreen, ScriptList } from './scripts.tsx';
 import type { SheetEditor } from './sheet-editor.tsx';
+import type { Painting } from './tile-model.ts';
 import { dismissActionToasts, messageOf, toast } from './toasts.ts';
 import { EditorUi } from './ui-state.ts';
 import type { UpdateWatch } from './update.ts';
@@ -42,6 +43,7 @@ type Panel = 'scene' | 'inspector' | 'console';
 
 const phaseOf = (s: PlayState): PlayState['phase'] => s.phase;
 const isOpen = (s: BufferState): boolean => s.path !== undefined;
+const isPainting = (p: Painting | undefined): boolean => p !== undefined;
 const atOf = (s: BufferState): BufferState['at'] => s.at;
 
 export function EditorScreen({ app, session, onLeave, updates }: EditorScreenProps) {
@@ -101,6 +103,11 @@ export function EditorScreen({ app, session, onLeave, updates }: EditorScreenPro
   useEffect(() => {
     if (sheetId !== undefined) setSheet((cur) => (cur === 'scene' ? undefined : cur));
   }, [sheetId]);
+  const painting = useSelected(ui.painting, isPainting);
+  useEffect(() => {
+    // The level is under the panels of a phone.
+    if (painting) setSheet((cur) => (cur === 'scene' || cur === 'inspector' ? undefined : cur));
+  }, [painting]);
   const onPlay = (): void => {
     if (wide) setConsoleOpen(true);
     else setSheet(undefined);
@@ -201,6 +208,10 @@ export function EditorScreen({ app, session, onLeave, updates }: EditorScreenPro
 /** The scene as the project's kind has it: a 2D game's 2D view, a 3D game's 3D view, and for a game that is both, either one (the 3D view first). */
 function SceneViewport({ host, ui, edits }: { host: EditorHost; ui: EditorUi; edits: Edits }) {
   const [part, setPart] = useState<'2d' | '3d'>('3d');
+  const painting = useSelected(ui.painting, isPainting);
+  useEffect(() => {
+    if (painting) setPart('2d');
+  }, [painting]);
   const kind = host.project.kind;
   const lead =
     kind === 'hybrid' ? (
@@ -208,7 +219,15 @@ function SceneViewport({ host, ui, edits }: { host: EditorHost; ui: EditorUi; ed
         <fieldset class="vp-dim">
           <legend class="sr-only">Part of the scene</legend>
           {(['3d', '2d'] as const).map((d) => (
-            <button key={d} type="button" aria-pressed={part === d} onClick={() => setPart(d)}>
+            <button
+              key={d}
+              type="button"
+              aria-pressed={part === d}
+              onClick={() => {
+                if (d === '3d') ui.paint(undefined);
+                setPart(d);
+              }}
+            >
               {d === '3d' ? '3D' : '2D'}
             </button>
           ))}

@@ -4,7 +4,8 @@
  * character needs a solid collider), so a plan that cannot work says why instead of sending a command that is refused.
  */
 import type { JsonObject, RObject } from '@retro32/commands';
-import { type AssetKind, assetsOf, type EntityView, hasTransform2D, hasTransform3D } from './project-view.ts';
+import { type AssetKind, assetsOf, type EntityView, hasTransform2D, hasTransform3D, type SceneView } from './project-view.ts';
+import { newBackgroundSteps, newMapSteps, tilesFor } from './tile-model.ts';
 
 export type Group = '2d' | '3d' | 'any';
 export type Kind = '2d' | '3d' | 'hybrid';
@@ -22,7 +23,7 @@ export interface EntityPreset {
   title: string;
   blurb: string;
   group: Group;
-  plan(project: RObject): EntityPlan | Problem;
+  plan(project: RObject, scene: SceneView): EntityPlan | AddPlan | Problem;
 }
 
 const first = (project: RObject, kind: AssetKind): string | undefined => assetsOf(project, kind)[0]?.id;
@@ -44,6 +45,20 @@ export const ENTITY_PRESETS: readonly EntityPreset[] = [
       if (!atlas) return { problem: 'A sprite needs an atlas. Add one in Assets first.' };
       return { name: 'Sprite', components: { Transform2D: { position: screenCenter(p) }, SpriteRenderer: { atlas } } };
     },
+  },
+  {
+    id: 'tilemap',
+    title: 'Tile map',
+    blurb: 'A level made of tiles, which you paint in the scene.',
+    group: '2d',
+    plan: (p, scene) => ({ steps: newMapSteps(p, scene) }),
+  },
+  {
+    id: 'background',
+    title: 'Background layer',
+    blurb: 'A tile map behind everything that moves slower than the level.',
+    group: '2d',
+    plan: (p, scene) => ({ steps: newBackgroundSteps(p, scene) }),
   },
   {
     id: 'empty2d',
@@ -110,6 +125,8 @@ export const COMPONENT_GROUP: Readonly<Record<string, Group>> = {
   Transform2D: '2d',
   SpriteRenderer: '2d',
   SpriteAnimator: '2d',
+  Tilemap2D: '2d',
+  Parallax2D: '2d',
   Camera2D: '2d',
   Collider2D: '2d',
   CharacterController2D: '2d',
@@ -128,6 +145,8 @@ export const COMPONENT_BLURB: Readonly<Record<string, string>> = {
   Transform2D: 'Where it is, how it is turned and scaled (2D).',
   SpriteRenderer: 'Draws one frame of an atlas.',
   SpriteAnimator: 'Plays frame animations on its sprite.',
+  Tilemap2D: 'A level made of tiles from a sheet. Its top-left corner is at the position; turning and scaling do not change it.',
+  Parallax2D: 'Makes it, and everything under it, move slower or faster than the level: backgrounds and things close to the eye.',
   Camera2D: 'The view of a 2D scene.',
   Collider2D: 'A rectangle or circle for collisions and triggers.',
   CharacterController2D: 'Side-view platformer movement.',
@@ -247,6 +266,17 @@ export function planAddComponent(project: RObject, scene: string, entity: Entity
     case 'SpriteAnimator':
       if (!has('SpriteRenderer')) return { problem: 'An animator needs a SpriteRenderer on the same entity. Add that first.' };
       steps.push(set('SpriteAnimator', { clip: 'idle', clips: { idle: { frames: [0], fps: 8 } } }));
+      break;
+    case 'Tilemap2D': {
+      const tiles = tilesFor(project);
+      steps.push(...tiles.steps);
+      needTransform2D();
+      steps.push(set('Tilemap2D', { atlas: tiles.atlas }));
+      break;
+    }
+    case 'Parallax2D':
+      needTransform2D();
+      steps.push(set('Parallax2D', { factor: [0.5, 0.5] }));
       break;
     case 'Camera2D':
       needTransform2D();

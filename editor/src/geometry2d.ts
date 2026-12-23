@@ -6,10 +6,11 @@
  *
  * Coordinates: the world is in the game's pixels, y down; angles are radians, clockwise on the screen.
  */
-import type { RObject } from '@retro32/commands';
+import { mapExtent, type RObject } from '@retro32/commands';
 import { framePivot, frameRect as sheetFrameRect } from '@retro32/runtime';
 import { assetsOf, type EntityView, type SceneView, shownFrame } from './project-view.ts';
 import { defaultPivotOf } from './sheet-model.ts';
+import { cellAt, cellsBox, type MapView, mapOf } from './tile-model.ts';
 import { type Rect, type Size, toScreen, type View } from './view2d.ts';
 
 export interface Pt {
@@ -225,12 +226,26 @@ export interface Visual {
   collider: ColliderGeo | undefined;
   camera: boolean;
   hud: boolean;
+  /** Its tile map, and the box that holds all its tiles (undefined while it has none). */
+  map?: MapView | undefined;
+  tiles?: Rect | undefined;
 }
 
 /** Maps a point of the game's picture (HUD, in picture pixels from its top-left) to the world, where the game frame is. */
 export function hudToWorld(frame: GameFrame, p: Pt): Pt {
   const r = frameRect(frame);
   return { x: r.minX + p.x / frame.zoom, y: r.minY + p.y / frame.zoom };
+}
+
+/** The extent of a map is worked out once for its tiles: a drag asks for the shapes of the scene again and again. */
+const extents = new WeakMap<object, ReturnType<typeof mapExtent> | null>();
+function extentOf(map: MapView): ReturnType<typeof mapExtent> {
+  let known = extents.get(map.chunks);
+  if (known === undefined) {
+    known = mapExtent(map.chunks) ?? null;
+    extents.set(map.chunks, known);
+  }
+  return known ?? undefined;
 }
 
 /** Every entity of the scene that has a Transform2D, with the shapes it covers. */
@@ -240,6 +255,8 @@ export function visualsOf(project: RObject, scene: SceneView, world: ReadonlyMap
     const w = world.get(e.id);
     if (!w) continue;
     const sprite = spriteOf(project, e);
+    const map = mapOf(project, e, w);
+    const extent = map && extentOf(map);
     const hud = sprite?.hud === true;
     let at = w;
     if (hud) {
@@ -254,6 +271,7 @@ export function visualsOf(project: RObject, scene: SceneView, world: ReadonlyMap
       collider: hud ? undefined : colliderOf(e, w),
       camera: e.components.Camera2D !== undefined,
       hud,
+      ...(map ? { map, tiles: extent && cellsBox(map, extent) } : {}),
     });
   }
   return out;
@@ -285,9 +303,10 @@ const area = (c: ColliderGeo): number => (c.kind === 'circle' ? Math.PI * c.r * 
 
 /**
  * The entities under a world point, the one on top first. A sprite on screen comes before anything else (the game's
- * picture on top of the world, then by layer, order and id, as they are drawn); then colliders and cameras, smallest
- * first; then sprites that are switched off; then entities that have nothing to see, by how close they are. `slop` is
- * how far (in world units) a click may miss a thin shape or a marker.
+ * picture on top of the world, then by layer, order and id, as they are drawn), and so does a tile map where it has a tile
+ * (behind the sprites of its own layer and order, as it is drawn); then colliders and cameras, smallest first; then what is
+ * switched off; then entities that have nothing to see, by how close they are. `slop` is how far (in world units) a click
+ * may miss a thin shape or a marker.
  */
 export function pickAll(visuals: readonly Visual[], p: Pt, slop: number): number[] {
   const hits: { id: number; rank: number; key: number; tie: number }[] = [];
@@ -298,6 +317,11 @@ export function pickAll(visuals: readonly Visual[], p: Pt, slop: number): number
       hits.push({ id: v.id, rank: 0, key: -((v.hud ? 1e12 : 0) + draw), tie: -v.id });
       continue;
     }
+    const onTile = v.map !== undefined && v.map.get(...cellAt(v.map, p)) >= 0;
+    if (onTile && v.map?.visible) {
+      hits.push({ id: v.id, rank: 0, key: -(v.map.layer * 65536 + v.map.order), tie: 1e12 - v.id });
+      continue;
+    }
     if (v.collider && inCollider(v.collider, p, slop)) {
       hits.push({ id: v.id, rank: 1, key: area(v.collider), tie: -v.id });
       continue;
@@ -306,11 +330,11 @@ export function pickAll(visuals: readonly Visual[], p: Pt, slop: number): number
       hits.push({ id: v.id, rank: 1, key: 0, tie: -v.id });
       continue;
     }
-    if (inSprite) {
+    if (inSprite || onTile) {
       hits.push({ id: v.id, rank: 2, key: -v.id, tie: 0 });
       continue;
     }
-    if (!v.quad && !v.collider && Math.hypot(p.x - v.world.x, p.y - v.world.y) <= slop) {
+    if (!v.quad && !v.collider && !v.tiles && Math.hypot(p.x - v.world.x, p.y - v.world.y) <= slop) {
       hits.push({ id: v.id, rank: 3, key: Math.hypot(p.x - v.world.x, p.y - v.world.y), tie: -v.id });
     }
   }
@@ -351,6 +375,8 @@ function distanceToEdges(poly: readonly Pt[], p: Pt): number {
 export function nearestTo(visuals: readonly Visual[], p: Pt, reach: number): number | undefined {
   let best: { id: number; d: number } | undefined;
   for (const v of visuals) {
+    // What is next to a level is not the level: a map is hit where it has a tile.
+    if (v.tiles && !v.sprite && !v.collider) continue;
     if (v.sprite && !v.sprite.visible && !v.collider) continue;
     const poly = outlineOf(v);
     const d = poly.length >= 2 ? distanceToEdges(poly, p) : Math.hypot(p.x - v.world.x, p.y - v.world.y);
@@ -361,19 +387,20 @@ export function nearestTo(visuals: readonly Visual[], p: Pt, reach: number): num
 
 // -- shapes to draw ----------------------------------------------------------------------------------
 
+const corners = (r: Rect): Pt[] => [
+  { x: r.minX, y: r.minY },
+  { x: r.maxX, y: r.minY },
+  { x: r.maxX, y: r.maxY },
+  { x: r.minX, y: r.maxY },
+];
+
 /** The outline of what an entity covers, as a closed polygon (a circle has 40 sides); empty for an entity with no shape. */
 export function outlineOf(v: Visual): Pt[] {
   if (v.quad) return [...v.quad];
+  if (v.tiles) return corners(v.tiles);
   const c = v.collider;
   if (!c) return [];
-  if (c.kind === 'rect') {
-    return [
-      { x: c.cx - c.hw, y: c.cy - c.hh },
-      { x: c.cx + c.hw, y: c.cy - c.hh },
-      { x: c.cx + c.hw, y: c.cy + c.hh },
-      { x: c.cx - c.hw, y: c.cy + c.hh },
-    ];
-  }
+  if (c.kind === 'rect') return corners({ minX: c.cx - c.hw, minY: c.cy - c.hh, maxX: c.cx + c.hw, maxY: c.cy + c.hh });
   return Array.from({ length: 40 }, (_, i) => ({ x: c.cx + c.r * Math.cos((i / 40) * 2 * Math.PI), y: c.cy + c.r * Math.sin((i / 40) * 2 * Math.PI) }));
 }
 
@@ -468,6 +495,8 @@ export function scaleBox(v: Visual, view: View, size: Size): { corners: Quad; ce
 /** The handles of the active tool for the selected entity, in screen pixels. */
 export function handlesFor(tool: Tool, v: Visual | undefined, view: View, size: Size): Handle[] {
   if (!v || tool === 'pan') return [];
+  // The engine draws a tile map upright and at its own size, whatever its transform says.
+  if (v.map && !v.sprite && tool !== 'move') return [];
   const o = originOnScreen(v, view, size);
   if (tool === 'move') {
     return [

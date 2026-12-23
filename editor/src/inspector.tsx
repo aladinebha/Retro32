@@ -4,17 +4,18 @@
  * open (their names, where the game starts, the environment and the game settings). Every field commits one command
  * when the person is done with it, through `Edits`; nothing here changes the project another way.
  */
-import type { Json, JsonObject } from '@retro32/commands';
+import type { Json, JsonObject, TileChunk } from '@retro32/commands';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Edits } from './edit.ts';
 import { KIND_LABEL } from './format.ts';
 import type { EditorHost } from './host.ts';
-import { IconChevron, IconClose, IconDownload, IconPlus } from './icons.tsx';
+import { IconChevron, IconClose, IconDownload, IconPlus, IconTiles } from './icons.tsx';
 import { addableComponents, adjustPatch, COMPONENT_BLURB, COMPONENT_GROUP, type Kind } from './presets.ts';
 import { type EntityView, entityOf, type SceneView, sceneOf, scenesOf, sheetOf, subtreeIds } from './project-view.ts';
 import { commitKeys, Fields, type FormContext, isObject, type JSchema, setText, Whole } from './schema-form.tsx';
 import type { SchemaSet } from './schemas.ts';
+import { mapFacts, touchableOn } from './tile-model.ts';
 import type { EditorUi } from './ui-state.ts';
 import { useStore } from './use-store.ts';
 
@@ -195,6 +196,8 @@ function EntityInspector({ host, ui, edits, schemas, scene, entity }: EntityProp
                 value={isObject(value) ? value : undefined}
                 scope={name}
                 ctx={ctx}
+                // The tiles are painted, not typed.
+                skip={name === 'Tilemap2D' ? ['chunks'] : []}
                 commit={(patch) => void edits.setComponent(entity.id, name, adjustPatch(name, value, patch as JsonObject))}
               />
             ) : (
@@ -211,6 +214,8 @@ function EntityInspector({ host, ui, edits, schemas, scene, entity }: EntityProp
                 Edit frames and clips
               </button>
             ) : null}
+            {name === 'Tilemap2D' ? <TilemapFacts value={value} onPaint={() => void edits.startPainting(entity.id)} /> : null}
+            {name === 'Parallax2D' ? <ParallaxNote names={touchableOn(host.project, scene, entity.id)} /> : null}
           </Block>
         );
       })}
@@ -239,6 +244,30 @@ function EntityInspector({ host, ui, edits, schemas, scene, entity }: EntityProp
         ) : null}
       </div>
     </div>
+  );
+}
+
+function TilemapFacts({ value, onPaint }: { value: unknown; onPaint(): void }) {
+  const chunks = (isObject(value) ? (value.chunks as readonly TileChunk[] | undefined) : undefined) ?? [];
+  return (
+    <>
+      <p class="muted">{mapFacts(chunks)}</p>
+      <button type="button" onClick={onPaint}>
+        <IconTiles /> Paint tiles
+      </button>
+    </>
+  );
+}
+
+/** Only the picture of such a layer moves with the camera, so what a player can touch does not belong on it. */
+function ParallaxNote({ names }: { names: readonly string[] }) {
+  if (names.length === 0) return null;
+  const who = names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', ');
+  return (
+    <p class="caution">
+      Only the picture of this layer moves. What a player can touch stays where it is, so it will not match what is seen: {who}. Take{' '}
+      {names.length === 1 ? 'it' : 'them'} off the layer, or make {names.length === 1 ? 'it' : 'them'} not solid.
+    </p>
   );
 }
 

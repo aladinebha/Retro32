@@ -3,7 +3,7 @@
  * frame, and the engine's own renderer draws it, so what the person sees is what the game draws. Nothing here decides how
  * anything looks. (It needs WebAssembly and WebGL2; the viewport keeps working on outlines when they are not there.)
  */
-import { pictureFilesOf, type RObject } from '@retro32/commands';
+import { type CellEdit, pictureFilesOf, type RObject } from '@retro32/commands';
 import { Renderer } from '@retro32/renderer';
 import { type AssetEntry, bindAssets, GameCore } from '@retro32/runtime';
 import type { GameFrame } from './geometry2d.ts';
@@ -95,6 +95,11 @@ export class ScenePicture {
       return { ok: false, error: this.loadError };
     }
     return { ok: true, frame, game3d };
+  }
+
+  /** Puts tiles into a map of the loaded scene, for a stroke that is not in the project yet. Loading the scene again takes them away. */
+  paint(entity: number, edits: readonly CellEdit[]): void {
+    if (this.base) for (const [column, row, tile] of edits) this.core.scriptSetTile(entity, column, row, tile);
   }
 
   /** Draws the loaded scene through the viewport's camera. The drawing is issued before this returns a promise; the promise says how it went. */

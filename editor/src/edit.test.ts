@@ -159,10 +159,7 @@ test('a plan for every component that a project can have is valid on a fresh ent
 
 test('every entity preset makes a valid entity, or says what is missing; the menu fits the kind', async () => {
   const { host, edits, ui, scene, messages } = await rig('hybrid');
-  assert.deepEqual(
-    presetsFor('2d').map((p) => p.group),
-    ['2d', '2d', '2d', '2d'],
-  );
+  assert.deepEqual([...new Set(presetsFor('2d').map((p) => p.group))], ['2d']);
   assert.deepEqual([...new Set(presetsFor('3d').map((p) => p.group))], ['3d']);
   assert.equal(presetsFor('hybrid').length, ENTITY_PRESETS.length);
   const sprite = ENTITY_PRESETS.find((p) => p.id === 'sprite');

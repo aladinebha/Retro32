@@ -65,6 +65,7 @@ import { pwa } from './editor-check-pwa.ts';
 import { scenario } from './editor-check-scenario.ts';
 import { sprites, spritesTouch } from './editor-check-sprites.ts';
 import { sweep } from './editor-check-sweep.ts';
+import { tiles, tilesTouch } from './editor-check-tiles.ts';
 import { zip } from './editor-check-zip.ts';
 import {
   componentOf,
@@ -768,7 +769,7 @@ async function edit(browser: Browser, base: string): Promise<void> {
   report.check(
     A,
     'Add offers what fits a 2D project (no meshes, no lights) and a new entity appears selected, with its Transform2D in the inspector',
-    presetNames.join() === 'Sprite,Empty 2D entity,Solid block,Trigger zone' &&
+    presetNames.join() === 'Sprite,Tile map,Background layer,Empty 2D entity,Solid block,Trigger zone' &&
       (await selectedName()) === 'Entity' &&
       (await ed.find('.comp-title', 'Transform2D')) !== undefined,
     `menu: ${presetNames.join(', ')}; selected: ${await selectedName()}`,
@@ -1730,17 +1731,23 @@ async function viewportTouch(browser: Browser, base: string): Promise<void> {
     await ed.frames(2);
   };
 
-  const tooSmall = await ed.page.$$eval('.vp-bar button', (l) =>
+  // Grid and Snap are in the View menu here, so that the tools stay in one row.
+  await ed.page.click('.vp-zoom');
+  await ed.wait('.vp-menu');
+  const strip = await ed.page.$$eval('.vp-bar button', (l) =>
     l
-      .map((b) => ({ n: b.getAttribute('aria-label') ?? b.textContent ?? '', r: b.getBoundingClientRect() }))
-      .filter(({ r }) => r.width < 43.5 || r.height < 43.5)
-      .map(({ n, r }) => `${n} ${r.width.toFixed(0)}x${r.height.toFixed(0)}`),
+      .filter((b) => b.checkVisibility())
+      .map((b) => ({ name: b.getAttribute('aria-label') ?? b.textContent ?? '', w: b.getBoundingClientRect().width, h: b.getBoundingClientRect().height })),
   );
+  await ed.page.keyboard.press('Escape');
+  await ed.page.waitForFunction(() => !document.querySelector('.vp-menu'));
+  const tooSmall = strip.filter(({ w, h }) => w < 43.5 || h < 43.5).map(({ name, w, h }) => `${name} ${w.toFixed(0)}x${h.toFixed(0)}`);
+  const missing = ['Show the grid', 'Snap to the grid', 'Paint tiles', 'Zoom in'].filter((want) => !strip.some(({ name }) => name.includes(want)));
   report.check(
     A,
-    'every button of the viewport tool strip is at least 44 x 44 CSS pixels on a phone',
-    tooSmall.length === 0,
-    tooSmall.join('; ') || 'none smaller',
+    'every button of the viewport tool strip and its View menu is at least 44 x 44 CSS pixels on a phone, and none is missing',
+    strip.length > 0 && tooSmall.length === 0 && missing.length === 0,
+    `${strip.length} buttons; ${tooSmall.join('; ') || 'none smaller'}; ${missing.length > 0 ? `missing: ${missing.join(', ')}` : 'none missing'}`,
   );
 
   let g = await ed.vp();
@@ -1869,7 +1876,7 @@ async function play(browser: Browser, base: string, runtimeOrigin: string): Prom
     });
   const running = (timeout = 30_000): Promise<Stage> => waitFor(stage, (s) => s.phase === 'running' && s.tick >= 0, timeout, 'the game to run');
   const saved = (): Promise<void> => ed.until(() => document.querySelector('.save-status')?.textContent?.startsWith('Saved') === true, 8000, 'the save');
-  /** Waits until the project is saved, answering "Save anyway" to the question the command layer asks when a save would lose content (here: eight deleted entities). */
+  /** Waits until the project is saved, answering "Save anyway" if the command layer asks something first. */
   const savedAfterApproving = async (): Promise<void> => {
     const end = Date.now() + 20_000;
     while (Date.now() < end) {
@@ -2992,6 +2999,10 @@ try {
     pictures: async () => {
       await pictures(browser, base, report, clean);
       await picturesTouch(browser, base, report, clean);
+    },
+    tiles: async () => {
+      await tiles(browser, base, report, clean);
+      await tilesTouch(browser, base, report, clean);
     },
     zip: () => zip(browser, base, report, clean),
     pwa: () => pwa(browser, base, report, clean),

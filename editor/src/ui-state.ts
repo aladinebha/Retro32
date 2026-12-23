@@ -4,8 +4,9 @@
  * pointing at something that exists.
  */
 import type { EditorHost } from './host.ts';
-import { assetsOf, entityOf, sceneOf, scenesOf } from './project-view.ts';
+import { type AssetView, assetsOf, entityOf, sceneOf, scenesOf } from './project-view.ts';
 import { Store } from './store.ts';
+import { fitting, oneTile, type Painting } from './tile-model.ts';
 
 export interface Selection {
   scene: string;
@@ -21,6 +22,12 @@ export class EditorUi {
   readonly sheet = new Store<string | undefined>(undefined);
   /** Picture files that are being brought in, or the one that takes the place of an asset's picture. */
   readonly bring = new Store<{ files: readonly File[]; replace?: string } | undefined>(undefined);
+  /** The tile map that is being painted, and with what; undefined when the viewport is not for painting. */
+  readonly painting = new Store<Painting | undefined>(undefined);
+  /** While painting: which cell the pointer is on and what is there, or how large the rectangle is that is being dragged. */
+  readonly cell = new Store<string>('');
+  /** What was painted with the last time, for when painting goes on. */
+  private lastPaint: Omit<Painting, 'entity'> = { tool: 'brush', stamp: oneTile(0) };
   private readonly host: EditorHost;
   private readonly unsubscribe: () => void;
 
@@ -44,10 +51,45 @@ export class EditorUi {
   select(entity: number | undefined): void {
     const cur = this.selection.get();
     if (cur.entity !== entity) this.selection.set({ scene: cur.scene, entity });
+    // Picking another tile map goes on painting there; picking anything else ends the painting.
+    if (this.painting.get() && this.painting.get()?.entity !== entity) this.paint(entity);
   }
 
   showScene(scene: string): void {
-    if (scene !== this.scene) this.selection.set({ scene, entity: undefined });
+    if (scene === this.scene) return;
+    this.paint(undefined);
+    this.selection.set({ scene, entity: undefined });
+  }
+
+  /** Starts painting an entity's tile map, with the tool and the piece of the last time, or stops (undefined, or an entity without a map). */
+  paint(entity: number | undefined): void {
+    const sheet = this.sheetOfMap(entity);
+    if (entity === undefined || sheet === undefined) {
+      if (this.painting.get()) this.painting.set(undefined);
+      return;
+    }
+    if (this.painting.get()?.entity === entity) return;
+    this.painting.set({ entity, tool: this.lastPaint.tool, stamp: fitting(this.lastPaint.stamp, sheet) });
+    if (this.entity !== entity) this.selection.set({ scene: this.scene, entity });
+  }
+
+  /** Takes another tool or another piece while painting. */
+  setPaint(change: Partial<Omit<Painting, 'entity'>>): void {
+    const cur = this.painting.get();
+    if (!cur) return;
+    const next = { ...cur, ...change };
+    this.painting.set(next);
+    this.lastPaint = { tool: next.tool === 'pick' || next.tool === 'hand' ? this.lastPaint.tool : next.tool, stamp: next.stamp };
+  }
+
+  /** The tool that was last drawn with: what follows a look at the map or a piece that was taken from it. */
+  get drawingTool(): Painting['tool'] {
+    return this.lastPaint.tool === 'erase' ? 'brush' : this.lastPaint.tool;
+  }
+
+  private sheetOfMap(entity: number | undefined): AssetView | undefined {
+    const map = entityOf(sceneOf(this.host.project, this.scene), entity)?.components.Tilemap2D as { atlas?: string } | undefined;
+    return map && assetsOf(this.host.project, 'atlas').find((a) => a.id === map.atlas);
   }
 
   selectAsset(id: string | undefined): void {
@@ -74,6 +116,13 @@ export class EditorUi {
     const sheet = this.sheet.get();
     if (sheet !== undefined && !assetsOf(project, 'atlas').some((a) => a.id === sheet)) this.sheet.set(undefined);
     let scene = sceneOf(project, cur.scene);
+    const painting = this.painting.get();
+    if (painting) {
+      const sheet = this.sheetOfMap(painting.entity);
+      const stamp = fitting(painting.stamp, sheet);
+      if (!sheet) this.painting.set(undefined);
+      else if (stamp !== painting.stamp) this.setPaint({ stamp });
+    }
     if (!scene) {
       const entry = typeof project.entryScene === 'string' ? sceneOf(project, project.entryScene) : undefined;
       scene = entry ?? scenesOf(project)[0];
