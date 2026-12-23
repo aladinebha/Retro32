@@ -40,6 +40,9 @@
         "$ref": "#/$defs/asset"
       }
     },
+    "story": {
+      "$ref": "#/$defs/story"
+    },
     "prefabs": {
       "description": "Entity templates that scripts spawn by id (world.spawn). A prefab is one entity: no parent, and a camera's follow target is not allowed.",
       "type": "array",
@@ -667,6 +670,35 @@
             },
             "visible": {
               "type": "boolean"
+            }
+          }
+        },
+        "DialoguePlayer": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Plays the dialogues of the project's story and shows them in the entity's children, whose names say what they are for: Box, Name, Line, Face, Next, Choice 1 to Choice 6, Left, Middle, Right and Background. A child with another name is seen for as long as somebody talks. Confirm, interact, jump or a tap finish the words and then go on; up, down and a tap pick a choice.",
+          "properties": {
+            "dialogue": {
+              "$ref": "#/$defs/storyId",
+              "description": "What it plays when nobody says otherwise."
+            },
+            "passage": {
+              "$ref": "#/$defs/storyId",
+              "description": "Where it starts in that dialogue. Without it, at the first passage."
+            },
+            "autoplay": {
+              "type": "boolean",
+              "description": "Whether the dialogue starts with the scene. Default true; without it a script starts it (entity.dialogue.play)."
+            },
+            "freeze": {
+              "type": "boolean",
+              "description": "Whether the rest of the game gets no input while somebody talks, so that characters stand still. Default true. Without it, only the presses that the dialogue uses are taken away."
+            },
+            "lines": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 20,
+              "description": "Lines of the text box: longer words are shown page by page. 0 for a box that takes everything. Default 3."
             }
           }
         },
@@ -1719,6 +1751,429 @@
         },
         "gamepad": {
           "$ref": "#/$defs/keyList"
+        }
+      }
+    },
+    "storyId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+    },
+    "story": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What is said in the game. A dialogue can also be written as plain text, which the commands dialogue.write and dialogue.read turn into these steps and back.",
+      "properties": {
+        "characters": {
+          "description": "Everybody who says something or is seen in a dialogue.",
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/storyCharacter"
+          }
+        },
+        "dialogues": {
+          "description": "Each is one talk, a chapter or a whole story. The entity that shows it has a DialoguePlayer.",
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "$ref": "#/$defs/storyDialogue"
+          }
+        }
+      }
+    },
+    "storyCharacter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/storyId"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "What stands above the words. {name} stands for the game variable of that name, so a player can have a name of their own."
+        },
+        "color": {
+          "$ref": "#/$defs/color",
+          "description": "The colour of the name. Default white."
+        },
+        "atlas": {
+          "$ref": "#/$defs/assetId",
+          "description": "The sheet with the character's pictures. Its clips are the faces: happy, sad. The clip normal (or else the first one) is shown when the story names no face. When there is a clip happy-talk too, it plays while the words of a happy line are written."
+        }
+      }
+    },
+    "storyDialogue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "passages"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/storyId"
+        },
+        "passages": {
+          "description": "The parts of the dialogue. The first one is where it starts. At the end of a passage the dialogue ends, unless a step goes on to another one.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1000,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "steps"],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/storyId"
+              },
+              "steps": {
+                "$ref": "#/$defs/storySteps"
+              }
+            }
+          }
+        }
+      }
+    },
+    "storySteps": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/storyStep"
+      }
+    },
+    "storyTarget": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,63}(/[a-z0-9][a-z0-9_-]{0,63})?$",
+      "description": "A passage of the same dialogue, or dialogue/passage."
+    },
+    "storyVariable": {
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,31}$",
+      "not": {
+        "enum": ["tick", "scene", "__proto__", "constructor", "prototype"]
+      },
+      "description": "A game variable, the same ones that scripts use and texts show. One that was never set counts as 0, as false and as an empty text."
+    },
+    "storyValue": {
+      "type": ["number", "boolean", "string"],
+      "maxLength": 128
+    },
+    "storyStep": {
+      "type": "object",
+      "required": ["type"],
+      "discriminator": {
+        "propertyName": "type"
+      },
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "text"],
+          "description": "Words in the text box, until they are read.",
+          "properties": {
+            "type": {
+              "const": "say"
+            },
+            "who": {
+              "$ref": "#/$defs/storyId",
+              "description": "The character who says it; without it nobody does (a narrator)."
+            },
+            "face": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "Changes the character's face: a clip of their sheet."
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "The words. {name} stands for the game variable of that name. A text that is longer than the box is shown page by page."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "choices"],
+          "description": "The player picks one. The words before it stay in the box. When no choice can be offered it goes on.",
+          "properties": {
+            "type": {
+              "const": "choose"
+            },
+            "choices": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 6,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["text"],
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "when": {
+                    "$ref": "#/$defs/storyCondition",
+                    "description": "The choice is only offered when this holds."
+                  },
+                  "steps": {
+                    "$ref": "#/$defs/storySteps",
+                    "description": "What happens when it is chosen. After them it goes on below the choices, unless there is a go."
+                  },
+                  "go": {
+                    "$ref": "#/$defs/storyTarget"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "var", "value"],
+          "description": "Sets a game variable.",
+          "properties": {
+            "type": {
+              "const": "set"
+            },
+            "var": {
+              "$ref": "#/$defs/storyVariable"
+            },
+            "value": {
+              "$ref": "#/$defs/storyValue"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "var", "value"],
+          "description": "Adds to a game variable; a negative number takes away.",
+          "properties": {
+            "type": {
+              "const": "add"
+            },
+            "var": {
+              "$ref": "#/$defs/storyVariable"
+            },
+            "value": {
+              "type": "number"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "when", "then"],
+          "description": "Steps that are only done when a condition holds.",
+          "properties": {
+            "type": {
+              "const": "if"
+            },
+            "when": {
+              "$ref": "#/$defs/storyCondition"
+            },
+            "then": {
+              "$ref": "#/$defs/storySteps"
+            },
+            "else": {
+              "$ref": "#/$defs/storySteps"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "to"],
+          "description": "Goes on in another passage.",
+          "properties": {
+            "type": {
+              "const": "go"
+            },
+            "to": {
+              "$ref": "#/$defs/storyTarget"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "name"],
+          "description": "Tells the scripts of the player's entity (onDialogueEvent).",
+          "properties": {
+            "type": {
+              "const": "event"
+            },
+            "name": {
+              "$ref": "#/$defs/storyId"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "seconds"],
+          "description": "A pause without words. A press ends it.",
+          "properties": {
+            "type": {
+              "const": "wait"
+            },
+            "seconds": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 60
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "who"],
+          "description": "Brings a character into the picture, or changes their face or place.",
+          "properties": {
+            "type": {
+              "const": "show"
+            },
+            "who": {
+              "$ref": "#/$defs/storyId"
+            },
+            "face": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "at": {
+              "enum": ["left", "middle", "right"],
+              "description": "Where the character stands. Without it, where they are, or a free place."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "description": "Characters leave the picture.",
+          "properties": {
+            "type": {
+              "const": "hide"
+            },
+            "who": {
+              "$ref": "#/$defs/storyId",
+              "description": "Who leaves; without it, everybody."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "description": "Changes the picture behind the characters.",
+          "properties": {
+            "type": {
+              "const": "background"
+            },
+            "atlas": {
+              "$ref": "#/$defs/assetId",
+              "description": "The sheet with the picture; without it there is no background. It is made as large as it must be to fill the screen."
+            },
+            "clip": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "A clip of the sheet. Without it, the sheet's first frame."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "to"],
+          "description": "Ends the dialogue and starts a scene of the game.",
+          "properties": {
+            "type": {
+              "const": "scene"
+            },
+            "to": {
+              "$ref": "#/$defs/sceneId"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "text"],
+          "description": "A note for the writers. The player does not see it.",
+          "properties": {
+            "type": {
+              "const": "note"
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "description": "Ends the dialogue.",
+          "properties": {
+            "type": {
+              "const": "end"
+            }
+          }
+        }
+      ]
+    },
+    "storyCondition": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Something about game variables that holds or does not: a variable with one comparison, or conditions put together with all, any or not.",
+      "properties": {
+        "var": {
+          "$ref": "#/$defs/storyVariable"
+        },
+        "equals": {
+          "$ref": "#/$defs/storyValue"
+        },
+        "notEquals": {
+          "$ref": "#/$defs/storyValue"
+        },
+        "gt": {
+          "type": "number"
+        },
+        "gte": {
+          "type": "number"
+        },
+        "lt": {
+          "type": "number"
+        },
+        "lte": {
+          "type": "number"
+        },
+        "all": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/storyCondition"
+          },
+          "description": "All of these hold."
+        },
+        "any": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/storyCondition"
+          },
+          "description": "At least one of these holds."
+        },
+        "not": {
+          "$ref": "#/$defs/storyCondition"
         }
       }
     }

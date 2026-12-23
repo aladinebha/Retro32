@@ -57,7 +57,7 @@ pub struct Vars {
     items: Vec<(String, Var)>,
 }
 
-fn key_ok(key: &str) -> bool {
+pub(crate) fn key_ok(key: &str) -> bool {
     let b = key.as_bytes();
     !b.is_empty()
         && b.len() <= MAX_VAR_KEY

@@ -28,6 +28,7 @@ use crate::ecs::Entity;
 use crate::math::{self, Vec2, Vec3};
 use crate::project::{Project, ProjectKind, Style3D};
 use crate::sort;
+use crate::story::shaded;
 use crate::text::{self, Line, Text2D};
 use crate::tiles::{self, CHUNK, Parallax2D, Rect, Tilemap2D};
 use crate::world::{MAX_LIVE_ENTITIES, View2D, View3D, World};
@@ -300,6 +301,7 @@ impl PacketBuilder {
                 continue;
             };
             let carrier = world.carriers.get(e).and_then(|c| world.parallax.get(*c));
+            let shade = world.shades.get(e).copied();
             match item.what {
                 What::Map => {
                     if let Some(m) = world.tilemap.get(e) {
@@ -315,18 +317,18 @@ impl PacketBuilder {
                     };
                     match (s.space, carrier) {
                         (Space::Screen, _) => {
-                            if let Some(sprite) = sprite_of(project, s, &t) {
+                            if let Some(sprite) = sprite_of(project, s, &t, shade) {
                                 self.hud_sprites.push(sprite);
                             }
                         }
                         (Space::World, None) => {
-                            if let Some(sprite) = sprite_of(project, s, &t) {
+                            if let Some(sprite) = sprite_of(project, s, &t, shade) {
                                 self.world_sprites.push(sprite);
                             }
                         }
                         (Space::World, Some(p)) => {
                             t.position = t.position + Look::shift(project, world, alpha, p, look);
-                            if let Some(sprite) = sprite_of(project, s, &t) {
+                            if let Some(sprite) = sprite_of(project, s, &t, shade) {
                                 self.push_copies(sprite, p, look);
                             }
                         }
@@ -337,7 +339,7 @@ impl PacketBuilder {
                         if let (Space::World, Some(p)) = (text.space, carrier) {
                             t.position = t.position + Look::shift(project, world, alpha, p, look);
                         }
-                        self.push_text(project, world, text, &t);
+                        self.push_text(project, world, text, &t, shade);
                     }
                 }
             }
@@ -365,7 +367,14 @@ impl PacketBuilder {
     /// The letters of a text that are to be seen. Each is a sprite with the
     /// text's own place and transform whose pivot says where on the text it
     /// is, so the renderer puts all of them on the same whole pixel.
-    fn push_text(&mut self, project: &Project, world: &World, t: &Text2D, at: &Transform2D) {
+    fn push_text(
+        &mut self,
+        project: &Project,
+        world: &World,
+        t: &Text2D,
+        at: &Transform2D,
+        shade: Option<u32>,
+    ) {
         let sheet = project.asset(t.atlas).and_then(|a| a.sheet.as_ref());
         let Some((sheet, font)) = sheet.and_then(|s| Some((s, s.font.as_ref()?))) else {
             return;
@@ -378,6 +387,7 @@ impl PacketBuilder {
         let mut lines = core::mem::take(&mut self.lines);
         text::expand(&t.text, &world.vars, &mut words);
         let count = font.lay_out(&words, t.width, &mut lines);
+        let colour = |tint: u32| shade.map_or(tint, |shade| shaded(tint, shade));
         let mut letter = Sprite2D {
             atlas_id: t.atlas,
             src: [0; 4],
@@ -385,13 +395,13 @@ impl PacketBuilder {
             scale: [at.scale.x, at.scale.y],
             rotation: at.rotation,
             pivot: [0.0, 0.0],
-            tint: t.tint,
+            tint: colour(t.tint),
             layer: in_packet(t.layer),
             order: in_packet(t.order),
             flags: 0,
         };
         let shown = t.shown(count, project.simulation.fixed_step_hz);
-        let shadow = t.shadow >> 24 != 0;
+        let shadow = Some(colour(t.shadow)).filter(|c| c >> 24 != 0);
         let out = match t.space {
             Space::Screen => &mut self.hud_sprites,
             Space::World => &mut self.world_sprites,
@@ -404,17 +414,17 @@ impl PacketBuilder {
                 }
                 let (frame, width) = font.glyph(c);
                 if let Some(frame) = frame {
-                    let needs = 1 + usize::from(shadow);
+                    let needs = 1 + usize::from(shadow.is_some());
                     if self.extras < needs {
                         self.left_out = true;
                         break 'all;
                     }
                     self.extras -= needs;
                     letter.src = sheet.frame_rect(frame);
-                    if shadow {
+                    if let Some(tint) = shadow {
                         out.push(Sprite2D {
                             pivot: [-(x + 1) as f32, -(y + 1) as f32],
-                            tint: t.shadow,
+                            tint,
                             ..letter
                         });
                     }
@@ -588,7 +598,12 @@ fn grid(across: Copies, down: Copies) -> impl Iterator<Item = (i32, i32)> {
 }
 
 /// The record of a sprite at `t`; none when its sheet is not there.
-fn sprite_of(project: &Project, s: &SpriteRenderer, t: &Transform2D) -> Option<Sprite2D> {
+fn sprite_of(
+    project: &Project,
+    s: &SpriteRenderer,
+    t: &Transform2D,
+    shade: Option<u32>,
+) -> Option<Sprite2D> {
     let sheet = project.asset(s.atlas).and_then(|a| a.sheet.as_ref())?;
     let mut flags = 0;
     if s.flip_x {
@@ -612,7 +627,7 @@ fn sprite_of(project: &Project, s: &SpriteRenderer, t: &Transform2D) -> Option<S
         scale: [t.scale.x, t.scale.y],
         rotation: t.rotation,
         pivot: [pivot.x, pivot.y],
-        tint: s.tint,
+        tint: shade.map_or(s.tint, |shade| shaded(s.tint, shade)),
         layer: in_packet(s.layer),
         order: in_packet(s.order),
         flags,

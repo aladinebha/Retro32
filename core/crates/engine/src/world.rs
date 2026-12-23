@@ -18,6 +18,7 @@ use crate::math::{Quat, Vec2, Vec3};
 use crate::project::{ComponentDefs, Environment, Project, StartTime};
 use crate::rng::{Pcg32, WORLD_STREAM};
 use crate::sort;
+use crate::story::DialoguePlayer;
 use crate::text::Text2D;
 use crate::tiles::{MAX_CHANGED_CHUNKS, Parallax2D, SetError, Tilemap2D};
 use crate::vars::Vars;
@@ -40,6 +41,12 @@ pub struct Tag(pub u32);
 /// Something that happened during a step, delivered to game rules.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Event {
+    /// The story that a dialogue player plays came to an event
+    /// ([`crate::Project::marker_name`] gives the name).
+    Dialogue(Entity, Marker),
+    /// A dialogue came to its end. The number is the place in the story where
+    /// it ended ([`crate::Project::dialogue_at`] gives the dialogue).
+    DialogueEnd(Entity, u32),
     /// A sprite or keyframe clip of the entity reached one of its authored
     /// events ([`crate::Project::marker_name`] gives the name).
     Marker(Entity, Marker),
@@ -58,9 +65,11 @@ impl Event {
     pub fn other(&self, e: Entity) -> Option<Entity> {
         let (a, b) = match *self {
             Event::TriggerEnter(a, b) | Event::TriggerExit(a, b) => (a, b),
-            Event::Marker(..) | Event::SpriteFinished(_) | Event::AnimationFinished(_) => {
-                return None;
-            }
+            Event::Dialogue(..)
+            | Event::DialogueEnd(..)
+            | Event::Marker(..)
+            | Event::SpriteFinished(_)
+            | Event::AnimationFinished(_) => return None,
         };
         if a == e {
             Some(b)
@@ -73,11 +82,15 @@ impl Event {
     pub fn is_enter(&self) -> bool {
         matches!(self, Event::TriggerEnter(..))
     }
-    /// The entity an animation event is about, or the lower-ID entity of a
-    /// trigger pair.
+    /// The entity a dialogue or animation event is about, or the lower-ID
+    /// entity of a trigger pair.
     pub fn entity(&self) -> Entity {
         match *self {
-            Event::Marker(e, _) | Event::SpriteFinished(e) | Event::AnimationFinished(e) => e,
+            Event::Dialogue(e, _)
+            | Event::DialogueEnd(e, _)
+            | Event::Marker(e, _)
+            | Event::SpriteFinished(e)
+            | Event::AnimationFinished(e) => e,
             Event::TriggerEnter(a, _) | Event::TriggerExit(a, _) => a,
         }
     }
@@ -118,6 +131,8 @@ pub struct World {
     /// The buttons that a press of the pointer holds down.
     pub(crate) pointer_buttons: u32,
     pub(crate) jump_button: u32,
+    /// The buttons that go on with a dialogue.
+    pub(crate) talk_buttons: u32,
     pub(crate) scene: usize,
     pub environment: Environment,
     pub(crate) entities: Vec<Entity>,
@@ -143,6 +158,10 @@ pub struct World {
     pub sprite_animator: Store<SpriteAnimator>,
     pub tilemap: Store<Tilemap2D>,
     pub text: Store<Text2D>,
+    pub dialogue: Store<DialoguePlayer>,
+    /// Colours laid over sprites and texts by the dialogues, worked out anew
+    /// in every step.
+    pub(crate) shades: Store<u32>,
     /// Only how things are drawn, so not hashed.
     pub parallax: Store<Parallax2D>,
     pub camera2d: Store<Camera2D>,
@@ -184,6 +203,10 @@ impl World {
             32.. => u32::MAX,
             n => (1u32 << n) - 1,
         };
+        // Any button will do in a game that has none of these.
+        let talk = ["confirm", "interact", "jump"]
+            .iter()
+            .fold(0, |all, name| all | mask(project.button_bit(name)));
         World {
             tick: 0,
             dt: 1.0 / project.simulation.fixed_step_hz as f32,
@@ -192,6 +215,7 @@ impl World {
             button_mask,
             pointer_buttons: project.pointer_buttons,
             jump_button: mask(project.button_bit("jump")),
+            talk_buttons: if talk == 0 { button_mask } else { talk },
             scene: project.entry_scene,
             environment: Environment::default(),
             entities: Vec::new(),
@@ -211,6 +235,8 @@ impl World {
             sprite_animator: Store::default(),
             tilemap: Store::default(),
             text: Store::default(),
+            dialogue: Store::default(),
+            shades: Store::default(),
             parallax: Store::default(),
             camera2d: Store::default(),
             collider2d: Store::default(),
@@ -276,6 +302,7 @@ impl World {
         self.next_id = self.next_id.max(above_scene);
         self.order_dirty = true;
         self.spawned_this_step = 0;
+        self.begin_dialogues(project);
         self.sample_animations();
         self.update_world_transforms();
         self.update_cameras(project);
@@ -315,6 +342,9 @@ impl World {
         }
         if let Some(v) = &c.text {
             self.text.insert(e, v.clone());
+        }
+        if let Some(v) = &c.dialogue {
+            self.dialogue.insert(e, v.clone());
         }
         if let Some(v) = c.parallax {
             self.parallax.insert(e, v);
@@ -403,6 +433,8 @@ impl World {
         self.sprite_animator.clear();
         self.tilemap.clear();
         self.text.clear();
+        self.dialogue.clear();
+        self.shades.clear();
         self.parallax.clear();
         self.camera2d.clear();
         self.collider2d.clear();
@@ -551,6 +583,8 @@ impl World {
         self.sprite_animator.retain(|e| !gone(e));
         self.tilemap.retain(|e| !gone(e));
         self.text.retain(|e| !gone(e));
+        self.dialogue.retain(|e| !gone(e));
+        self.shades.retain(|e| !gone(e));
         self.parallax.retain(|e| !gone(e));
         self.camera2d.retain(|e| !gone(e));
         self.collider2d.retain(|e| !gone(e));

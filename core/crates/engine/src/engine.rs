@@ -3,15 +3,16 @@
 //!
 //! One fixed step runs, in order:
 //! 1. input latch (pressed/released edges from the new snapshot);
-//! 2. character controllers (movement and collision against solids);
-//! 3. animation clocks (sprite frames, keyframe offsets, animation events);
-//! 4. world transforms (hierarchy);
-//! 5. trigger detection (enter/exit events);
-//! 6. game rules, which see the step's events (animation events first, by
-//!    entity ID, then trigger events, by entity pair) and may change any
-//!    component;
-//! 7. animation offsets and world transforms again, then cameras;
-//! 8. a pending scene change, if the rules asked for one.
+//! 2. dialogues, which may use up presses before anything else sees them;
+//! 3. character controllers (movement and collision against solids);
+//! 4. animation clocks (sprite frames, keyframe offsets, animation events);
+//! 5. world transforms (hierarchy);
+//! 6. trigger detection (enter/exit events);
+//! 7. game rules, which see the step's events (dialogue events first, then
+//!    animation events, both by entity ID, then trigger events, by entity
+//!    pair) and may change any component;
+//! 8. animation offsets and world transforms again, then cameras;
+//! 9. a pending scene change, if a dialogue or the rules asked for one.
 //!
 //! The order is part of the determinism contract: the same project, seed and
 //! input sequence give the same state hash after every step, natively and in
@@ -175,14 +176,15 @@ impl Engine {
         self.step_end();
     }
 
-    /// First half of a step: input, controllers, animation clocks and
-    /// triggers. [`Engine::events`] now lists this step's events. Gameplay
+    /// First half of a step: input, dialogues, controllers, animation clocks
+    /// and triggers. [`Engine::events`] now lists this step's events. Gameplay
     /// code (rules or scripts) may change the world until [`Engine::step_end`].
     pub fn step_begin(&mut self, input: RawInput) {
         let w = &mut self.world;
         w.begin_step(input);
-        w.run_controllers();
         self.events.clear();
+        w.run_dialogues(&self.project, &mut self.events);
+        w.run_controllers();
         w.run_animation(&mut self.events);
         w.update_world_transforms();
         w.detect_triggers(&mut self.events);

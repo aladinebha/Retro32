@@ -57,6 +57,8 @@ pub struct PointerState {
     pub down: bool,
     pub pressed: bool,
     pub released: bool,
+    /// This press was used up; nothing is seen of it until the finger is lifted.
+    pub taken: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -67,6 +69,9 @@ pub struct InputState {
     pub move_axis: [i32; 2],
     pub look_axis: [i32; 2],
     pub pointer: PointerState,
+    /// Buttons that are held down but used up (by a dialogue): the game does
+    /// not see them until they are let go and pressed again.
+    pub taken: u32,
 }
 
 fn axis(v: i32) -> i32 {
@@ -84,22 +89,58 @@ impl InputState {
     /// dropped; the buttons `by_pointer` are also held by a pressed pointer.
     pub fn latch(&mut self, raw: RawInput, valid: u32, by_pointer: u32) {
         let pressed = raw.pointer.here && raw.pointer.down;
-        let down = (raw.buttons | if pressed { by_pointer } else { 0 }) & valid;
+        let held = (raw.buttons | if pressed { by_pointer } else { 0 }) & valid;
+        self.taken &= held;
+        let down = held & !self.taken;
         self.pressed = down & !self.down;
         self.released = self.down & !down;
         self.down = down;
         self.move_axis = [axis(raw.move_axis[0]), axis(raw.move_axis[1])];
         self.look_axis = [axis(raw.look_axis[0]), axis(raw.look_axis[1])];
         let p = &mut self.pointer;
-        p.pressed = pressed && !p.down;
-        p.released = p.down && !pressed;
-        p.down = pressed;
+        p.taken &= pressed;
+        let down = pressed && !p.taken;
+        p.pressed = down && !p.down;
+        p.released = p.down && !down;
+        p.down = down;
         p.here = raw.pointer.here;
         if p.here {
             // No picture is larger than this.
             p.at = raw.pointer.at.map(|v| v.clamp(0, 4095));
         }
     }
+
+    /// Uses up the presses of `buttons` and of the pointer that began in this
+    /// step, so that nothing after this sees them.
+    pub fn take_presses(&mut self, buttons: u32) {
+        let used = self.pressed & buttons;
+        self.taken |= used;
+        self.down &= !used;
+        self.pressed &= !used;
+        let p = &mut self.pointer;
+        if p.pressed {
+            p.taken = true;
+            p.down = false;
+            p.pressed = false;
+        }
+    }
+
+    /// Uses up everything: the game gets no input in this step, and what is
+    /// held down stays unseen until it is let go.
+    pub fn take_all(&mut self) {
+        self.taken |= self.down;
+        self.down = 0;
+        self.pressed = 0;
+        self.released = 0;
+        self.move_axis = [0; 2];
+        self.look_axis = [0; 2];
+        let p = &mut self.pointer;
+        p.taken |= p.down;
+        p.down = false;
+        p.pressed = false;
+        p.released = false;
+    }
+
     pub fn is_down(&self, button: u32) -> bool {
         self.down & button != 0
     }
@@ -157,6 +198,31 @@ mod tests {
         assert!(!s.is_down(jump) && s.was_released(jump));
         assert_eq!(mask(None), 0);
         assert_eq!(mask(Some(40)), 0);
+    }
+
+    #[test]
+    fn a_press_that_was_used_up_is_not_seen_again() {
+        let mut s = InputState::default();
+        let press = |buttons, state| RawInput {
+            buttons,
+            pointer: RawPointer::new(1, 2, state),
+            ..RawInput::default()
+        };
+        s.latch(press(0b01, 2), 0b11, 0);
+        assert!(s.was_pressed(1) && s.pointer.pressed);
+        s.take_presses(0b01);
+        assert_eq!((s.down, s.pressed, s.pointer.down), (0, 0, false));
+        // Held down all the while: still nothing, and another button counts.
+        s.latch(press(0b11, 2), 0b11, 0);
+        assert_eq!((s.down, s.pressed), (0b10, 0b10));
+        assert!(!s.pointer.down && !s.pointer.pressed && s.pointer.here);
+        s.latch(press(0b10, 1), 0b11, 0);
+        assert_eq!((s.down, s.released), (0b10, 0), "nothing was let go");
+        s.latch(press(0b11, 2), 0b11, 0);
+        assert!(s.was_pressed(1) && s.pointer.pressed, "a new press counts");
+        s.take_all();
+        s.latch(press(0b11, 2), 0b11, 0);
+        assert_eq!((s.down, s.pointer.down), (0, false));
     }
 
     #[test]

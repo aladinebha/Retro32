@@ -8,7 +8,7 @@ import { findDuplicateKey, type SchemaCheck, validateProjectTextWith, validatePr
 import { Ajv2020 } from 'ajv/dist/2020.js';
 
 const schemaPath = fileURLToPath(new URL('../../protocol/project-schema/project.schema.json', import.meta.url));
-const ajv = new Ajv2020({ allErrors: true, strict: true, strictTypes: false, strictRequired: false });
+const ajv = new Ajv2020({ allErrors: true, strict: true, strictTypes: false, strictRequired: false, discriminator: true });
 const validateSchema = ajv.compile(JSON.parse(readFileSync(schemaPath, 'utf8')));
 
 const schemaCheck: SchemaCheck = (data) =>

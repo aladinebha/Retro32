@@ -31,6 +31,7 @@ pub mod rng;
 pub mod script;
 mod sort;
 pub mod state;
+pub mod story;
 pub mod text;
 pub mod tiles;
 pub mod vars;

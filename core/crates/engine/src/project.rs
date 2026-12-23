@@ -10,6 +10,7 @@ use crate::components::*;
 use crate::json::{self, Value};
 use crate::math::{self, PI, Quat, Vec2, Vec3};
 use crate::sort;
+use crate::story::{DialoguePlayer, Story};
 use crate::text::{Align, Font, MAX_CHARS, MAX_TEXT, Text2D};
 use crate::tiles::{
     CHUNK_REACH, CHUNK_TILES, Chunk, EMPTY, MAX_CHUNKS, Parallax2D, Rect, Solids, Tilemap2D,
@@ -20,6 +21,8 @@ use alloc::rc::Rc;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use retro32_frame_packet::rgba;
+
+mod story;
 
 /// Largest project file accepted, in bytes.
 pub const MAX_PROJECT_BYTES: usize = 4 * 1024 * 1024;
@@ -287,6 +290,7 @@ pub struct ComponentDefs {
     pub sprite_animator: Option<SpriteAnimator>,
     pub tilemap: Option<Tilemap2D>,
     pub text: Option<Text2D>,
+    pub dialogue: Option<DialoguePlayer>,
     pub parallax: Option<Parallax2D>,
     pub camera2d: Option<Camera2D>,
     pub collider2d: Option<Collider2D>,
@@ -339,6 +343,7 @@ pub struct Project {
     /// The bits of the button actions that a press of the pointer holds down.
     pub pointer_buttons: u32,
     pub assets: Vec<AssetDef>,
+    pub story: Story,
     pub scenes: Vec<SceneDef>,
     pub prefabs: Vec<PrefabDef>,
     pub entry_scene: usize,
@@ -377,6 +382,10 @@ impl Project {
     /// Name of an animation event.
     pub fn marker_name(&self, m: Marker) -> Option<&str> {
         self.marker_names.get(m.0 as usize).map(String::as_str)
+    }
+    /// The id of the dialogue that a place in the story belongs to.
+    pub fn dialogue_at(&self, at: u32) -> &str {
+        self.story.dialogue_at(at)
     }
     /// The animation event called `name`, if any clip in the project has it.
     pub fn marker(&self, name: &str) -> Option<Marker> {
@@ -419,8 +428,8 @@ impl MarkerTable {
     }
 }
 
-/// Replaces provisional markers in every clip of the project, and then gives
-/// every sprite animator the clips of its sheet. In this order each list of
+/// Replaces provisional markers in the story and in every clip of the
+/// project, and then gives every sprite animator the clips of its sheet. In this order each list of
 /// clips still has one owner while it is changed.
 fn finish_clips(project: &mut Project, renumber: &[Marker]) {
     let fix = |m: &mut Marker| {
@@ -428,6 +437,7 @@ fn finish_clips(project: &mut Project, renumber: &[Marker]) {
             *m = r;
         }
     };
+    project.story.events_mut().for_each(fix);
     let fix_sprite = |clips: &mut Rc<Vec<SpriteClip>>| {
         for clip in Rc::make_mut(clips) {
             clip.events.iter_mut().for_each(|(_, m)| fix(m));
@@ -676,6 +686,7 @@ fn load_value(root: &Value) -> R<Project> {
         "kind",
         "settings",
         "assets",
+        "story",
         "prefabs",
         "scenes",
         "entryScene",
@@ -771,12 +782,24 @@ fn load_value(root: &Value) -> R<Project> {
         pointer,
         pointer_buttons,
         assets,
+        story: Story::default(),
         scenes: Vec::new(),
         prefabs: Vec::new(),
         entry_scene: 0,
         asset_index,
         marker_names: Vec::new(),
     };
+    if let Some(v) = o.get("story") {
+        // Before the scenes, because players of dialogues are in them.
+        let ids: Vec<&str> = scenes_v
+            .iter()
+            .map(|s| match s.get("id") {
+                Some(Value::String(id)) => id.as_str(),
+                _ => "",
+            })
+            .collect();
+        project.story = story::load(&project, &ids, &mut markers, v)?;
+    }
     for (i, s) in scenes_v.iter().enumerate() {
         let scene = load_scene(&project, &mut markers, s, &format!("/scenes/{i}"))?;
         if project.scenes.iter().any(|x| x.id == scene.id) {
@@ -1658,6 +1681,11 @@ fn check_scene(label: &str, path: &str, ents: &[EntityDef]) -> R<()> {
             "Transform2D",
         )?;
         needs(
+            c.dialogue.is_none() || c.transform2d.is_some(),
+            "DialoguePlayer",
+            "Transform2D",
+        )?;
+        needs(
             c.parallax.is_none() || c.transform2d.is_some(),
             "Parallax2D",
             "Transform2D",
@@ -1832,6 +1860,7 @@ fn load_components(
         "SpriteAnimator",
         "Tilemap2D",
         "Text2D",
+        "DialoguePlayer",
         "Parallax2D",
         "Camera2D",
         "Collider2D",
@@ -1965,6 +1994,9 @@ fn load_components(
     }
     if let Some(v) = o.get("Text2D") {
         c.text = Some(load_text(p, v, &o.at("Text2D"))?);
+    }
+    if let Some(v) = o.get("DialoguePlayer") {
+        c.dialogue = Some(story::load_player(p, v, &o.at("DialoguePlayer"))?);
     }
     if let Some(v) = o.get("Parallax2D") {
         c.parallax = Some(load_parallax(v, &o.at("Parallax2D"))?);

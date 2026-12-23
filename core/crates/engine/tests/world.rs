@@ -430,6 +430,7 @@ fn animation_events_arrive_in_the_documented_order() {
     );
     let project = e.project().clone();
     let name = |ev: &Event| match *ev {
+        Event::Dialogue(..) | Event::DialogueEnd(..) => panic!("nobody talks here"),
         Event::Marker(who, m) => format!("{}:{}", who.0, project.marker_name(m).unwrap()),
         Event::SpriteFinished(who) => format!("{}:sprite-finished", who.0),
         Event::AnimationFinished(who) => format!("{}:animation-finished", who.0),

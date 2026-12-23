@@ -11,7 +11,7 @@ import { Library } from './storage/library.ts';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 export const projectSchema = JSON.parse(readFileSync(`${root}protocol/project-schema/project.schema.json`, 'utf8')) as JsonObject;
 const scriptApi = readFileSync(`${root}protocol/scripting/retro32.d.ts`, 'utf8');
-const ajv = new Ajv2020({ allErrors: true, strict: true, strictTypes: false, strictRequired: false });
+const ajv = new Ajv2020({ allErrors: true, strict: true, strictTypes: false, strictRequired: false, discriminator: true });
 const validateSchema = ajv.compile(projectSchema);
 export const schemaCheck: SchemaCheck = (data) =>
   validateSchema(data) ? undefined : (validateSchema.errors ?? []).map((e) => `${e.instancePath || '/'} ${e.message ?? 'is invalid'}`);

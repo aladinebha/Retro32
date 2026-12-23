@@ -27,6 +27,7 @@ use crate::json::{self, Value, write_f64, write_string};
 use crate::math::{self, Quat, Vec2, Vec3};
 use crate::physics::RayFilter;
 use crate::project::{MAX_SCRIPT_PROPS_BYTES, Project};
+use crate::story::Ask;
 use crate::text::MAX_TEXT;
 use crate::tiles::{EMPTY, SetError};
 use crate::vars::{MAX_VAR_NUMS, Var, VarError, Vars};
@@ -227,6 +228,9 @@ pub const PROPS: &[PropDef] = &[
     rw("text2d.visible", B, 0.0, 1.0),
     rw("text2d.speed", F, 0.0, 1000.0),
     rw("text2d.width", I, 0.0, 4096.0),
+    // 76..78: DialoguePlayer
+    ro("dialogue.playing", B),
+    rw("dialogue.freeze", B, 0.0, 1.0),
 ];
 
 fn flag(v: bool) -> f64 {
@@ -334,6 +338,8 @@ pub fn get_prop(w: &World, e: Entity, prop: usize) -> Option<f64> {
         73 => flag(w.text.get(e)?.visible),
         74 => num(w.text.get(e)?.speed),
         75 => f64::from(w.text.get(e)?.width),
+        76 => flag(w.dialogue.get(e)?.is_playing()),
+        77 => flag(w.dialogue.get(e)?.freeze),
         _ => return None,
     })
 }
@@ -429,6 +435,7 @@ pub fn set_prop(w: &mut World, e: Entity, prop: usize, value: f64) -> i32 {
             73 => w.text.get_mut(e)?.visible = on,
             74 => w.text.get_mut(e)?.speed = x,
             75 => w.text.get_mut(e)?.width = value as u16,
+            77 => w.dialogue.get_mut(e)?.freeze = on,
             _ => return None,
         }
         Some(())
@@ -774,6 +781,7 @@ impl Engine {
                 Ok(())
             }
             "text" => op_text(project, world, &req, out),
+            "dialogue" => op_dialogue(project, world, &req, out),
             "varSet" => op_var_set(world, &req, out),
             "varGet" => {
                 out.push_str("{\"v\":");
@@ -873,6 +881,50 @@ fn op_text(project: &Project, w: &mut World, req: &Req, out: &mut String) -> Out
         // Whole pixels, so there is nothing to round.
         out.push_str(&format!(",\"box\":[{left},{top},{right},{bottom}]"));
     }
+    out.push('}');
+    Ok(())
+}
+
+/// Says what a dialogue player does, after telling it what to do: `play` a
+/// dialogue (`dialogue` and `passage`, or its own), `stop`, go on (`next`) or
+/// `choose` a choice, counted from 0.
+fn op_dialogue(project: &Project, w: &mut World, req: &Req, out: &mut String) -> Out {
+    let e = req.entity("id")?;
+    let Some(p) = w.dialogue.get_mut(e) else {
+        return Err(Fail(E_NOT_FOUND, "the entity has no DialoguePlayer"));
+    };
+    match req.opt_str("do")? {
+        None => {}
+        Some("play") => {
+            let at = match req.opt_str("dialogue")? {
+                Some(id) => {
+                    let Some(at) = project.story.address(id, req.opt_str("passage")?) else {
+                        return Err(Fail(E_NOT_FOUND, "no such dialogue or passage"));
+                    };
+                    at
+                }
+                None => p.start.ok_or(Fail(
+                    E_BAD_VALUE,
+                    "the player has no dialogue of its own: name one",
+                ))?,
+            };
+            p.play(at);
+        }
+        Some("stop") => p.stop(),
+        Some("next") => p.ask = Some(Ask::Next),
+        Some("choose") => {
+            let i = req.index("choice")?;
+            p.ask = u8::try_from(i).ok().map(Ask::Choose);
+        }
+        Some(_) => {
+            return Err(bad("do is \"play\", \"stop\", \"next\" or \"choose\""));
+        }
+    }
+    let Some(p) = w.dialogue.get(e) else {
+        return Ok(());
+    };
+    out.push('{');
+    w.write_dialogue(project, p, out);
     out.push('}');
     Ok(())
 }
@@ -1081,6 +1133,20 @@ fn op_events(project: &Project, events: &[Event], req: &Req, out: &mut String) -
                 push_id(out, b);
                 out.push(']');
             }
+            Event::Dialogue(e, m) => {
+                out.push_str("[\"dialogue\",");
+                push_id(out, e);
+                out.push(',');
+                write_string(out, project.marker_name(m).unwrap_or(""));
+                out.push(']');
+            }
+            Event::DialogueEnd(e, at) => {
+                out.push_str("[\"dialogueEnd\",");
+                push_id(out, e);
+                out.push(',');
+                write_string(out, project.dialogue_at(at));
+                out.push(']');
+            }
             Event::Marker(e, m) => {
                 out.push_str("[\"marker\",");
                 push_id(out, e);
@@ -1254,10 +1320,12 @@ mod tests {
             (68, "parallax2d.scroll.y"),
             (69, "text2d.layer"),
             (75, "text2d.width"),
+            (76, "dialogue.playing"),
+            (77, "dialogue.freeze"),
         ] {
             assert_eq!(PROPS[i].name, name, "index {i}");
         }
-        assert_eq!(PROPS.len(), 76);
+        assert_eq!(PROPS.len(), 78);
     }
 
     #[test]

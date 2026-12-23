@@ -36,7 +36,7 @@ export const EXAMPLES = ['coin-run', 'gem-garden', 'star-catcher', 'crystal-rush
 export function schemaValidatorSource(): string {
   const schema = JSON.parse(readFileSync(`${root}protocol/project-schema/project.schema.json`, 'utf8'));
   // The same options `tools/src/project-validate.ts` compiles with at run time, plus code generation as source.
-  const ajv = new Ajv2020({ allErrors: true, strict: true, strictTypes: false, strictRequired: false, code: { source: true, esm: true } });
+  const ajv = new Ajv2020({ allErrors: true, strict: true, strictTypes: false, strictRequired: false, discriminator: true, code: { source: true, esm: true } });
   // Ajv is a CommonJS package whose export is the function, with the function again as its `default` member; the types describe it as a module with a default.
   return standalone.default(ajv, ajv.compile(schema));
 }

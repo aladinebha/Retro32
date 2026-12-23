@@ -9,6 +9,7 @@
  * `pnpm validate:projects` and the Rust parity test run both over the same
  * example and fixture files.
  */
+import { isDeeperThan, type Story, StoryChecker } from './story.ts';
 
 /** Checks a value against the project JSON Schema. Returns the problems as `<pointer> <message>` lines, or nothing when the schema accepts it. */
 export type SchemaCheck = (data: unknown) => string[] | undefined;
@@ -60,10 +61,14 @@ interface Scene {
 interface Project {
   settings: { input?: { actions?: Obj } };
   assets?: Asset[];
+  story?: Story;
   prefabs?: Prefab[];
   scenes: Scene[];
   entryScene: string;
 }
+
+/** How deep a story may be nested before anything else looks at it. The engine's JSON reader has a limit of its own, which is 64. */
+const MAX_STORY_DEPTH = 60;
 
 /** Every number must fit a 32-bit float, as the engine stores them. */
 function checkNumbers(v: unknown, path: string, errors: string[]): void {
@@ -146,7 +151,15 @@ function checkAssets(p: Project, errors: string[]): Map<string, Asset> {
 }
 
 /** `label` names what is checked in messages, such as `scene "level-1"` or `prefab "sparkle"`. */
-function checkComponents(label: string, e: Entity, path: string, assets: Map<string, Asset>, byId: Map<number, Entity>, errors: string[]): void {
+function checkComponents(
+  label: string,
+  e: Entity,
+  path: string,
+  assets: Map<string, Asset>,
+  story: StoryChecker,
+  byId: Map<number, Entity>,
+  errors: string[],
+): void {
   const c = e.components as Record<string, Obj | undefined>;
   const here = `${label}: entity ${e.id}`;
   const needs = (ok: boolean, what: string, dep: string) => {
@@ -193,6 +206,8 @@ function checkComponents(label: string, e: Entity, path: string, assets: Map<str
     const letters = ref(text, 'Text2D', 'atlas', 'atlas', 'an');
     if (letters && !letters.font) errors.push(`${path}/Text2D/atlas is a sheet without a font: it does not say which characters its frames show`);
   }
+  const player = c.DialoguePlayer;
+  if (player) story.checkPlayer(player, `${path}/DialoguePlayer`);
   const script = c.Script;
   if (script) {
     ref(script, 'Script', 'script', 'script', 'a');
@@ -242,6 +257,7 @@ function checkComponents(label: string, e: Entity, path: string, assets: Map<str
   needs(!animator || !!sprite, 'SpriteAnimator', 'SpriteRenderer');
   needs(!map || t2, 'Tilemap2D', 'Transform2D');
   needs(!text || t2, 'Text2D', 'Transform2D');
+  needs(!player || t2, 'DialoguePlayer', 'Transform2D');
   needs(!c.Parallax2D || t2, 'Parallax2D', 'Transform2D');
   needs(!cam2 || t2, 'Camera2D', 'Transform2D');
   needs(!c.Collider2D || t2, 'Collider2D', 'Transform2D');
@@ -351,6 +367,7 @@ function inParentCycle(byId: ReadonlyMap<number, Entity>): Set<number> {
 }
 
 export function validateProjectWith(schema: SchemaCheck, data: unknown): string[] {
+  if (isDeeperThan((data as { story?: unknown } | null)?.story, MAX_STORY_DEPTH)) return ['/story is nested too deeply'];
   const schemaErrors = schema(data);
   if (schemaErrors) return schemaErrors;
   const p = data as Project;
@@ -360,6 +377,8 @@ export function validateProjectWith(schema: SchemaCheck, data: unknown): string[
   if (actions.filter((a) => a !== 'move' && a !== 'look').length > MAX_BUTTON_ACTIONS)
     errors.push(`/settings/input/actions at most ${MAX_BUTTON_ACTIONS} button actions`);
   const assets = checkAssets(p, errors);
+  const story = new StoryChecker(assets, new Set(p.scenes.map((s) => s.id)), errors);
+  story.check(p.story ?? {});
   const prefabIds = new Set<string>();
   (p.prefabs ?? []).forEach((prefab, pi) => {
     if (prefabIds.has(prefab.id)) errors.push(`/prefabs/${pi}/id prefab id "${prefab.id}" is duplicated`);
@@ -369,7 +388,7 @@ export function validateProjectWith(schema: SchemaCheck, data: unknown): string[
       errors.push(`/prefabs/${pi}/components a prefab's camera cannot follow an entity (entity ids belong to scenes)`);
     // A prefab is checked as a one-entity scene.
     const entity: Entity = { id: 1, components: prefab.components };
-    checkComponents(`prefab "${prefab.id}"`, entity, `/prefabs/${pi}/components`, assets, new Map([[1, entity]]), errors);
+    checkComponents(`prefab "${prefab.id}"`, entity, `/prefabs/${pi}/components`, assets, story, new Map([[1, entity]]), errors);
   });
   const sceneIds = new Set<string>();
   p.scenes.forEach((scene, si) => {
@@ -384,7 +403,7 @@ export function validateProjectWith(schema: SchemaCheck, data: unknown): string[
     }
     const cyclic = inParentCycle(byId);
     scene.entities.forEach((e, ei) => {
-      checkComponents(`scene "${scene.id}"`, e, `/scenes/${si}/entities/${ei}/components`, assets, byId, errors);
+      checkComponents(`scene "${scene.id}"`, e, `/scenes/${si}/entities/${ei}/components`, assets, story, byId, errors);
       if (e.parent === undefined) return;
       const parent = byId.get(e.parent);
       if (!parent) {

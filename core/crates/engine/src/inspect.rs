@@ -42,7 +42,7 @@ const BUDGET: usize = 48 * 1024;
 
 /// The components that can be filtered and selected, in output order. A bit of
 /// a `fields` mask is the index in this list.
-const COMPONENTS: [&str; 17] = [
+const COMPONENTS: [&str; 18] = [
     "Transform2D",
     "Transform3D",
     "SpriteRenderer",
@@ -60,6 +60,7 @@ const COMPONENTS: [&str; 17] = [
     "Tilemap2D",
     "Parallax2D",
     "Text2D",
+    "DialoguePlayer",
 ];
 const ALL: u32 = (1 << COMPONENTS.len()) - 1;
 
@@ -181,6 +182,7 @@ fn present(w: &World, e: Entity, index: usize) -> bool {
         14 => w.tilemap.contains(e),
         15 => w.parallax.contains(e),
         16 => w.text.contains(e),
+        17 => w.dialogue.contains(e),
         _ => false,
     }
 }
@@ -555,6 +557,14 @@ fn write_component(out: &mut String, project: &Project, w: &World, e: Entity, in
             colour(out, t.tint);
             field(out, "visible");
             flag(out, t.visible);
+            out.push('}');
+        }
+        17 => {
+            let Some(p) = w.dialogue.get(e) else { return };
+            out.push('{');
+            w.write_dialogue(project, p, out);
+            field(out, "freeze");
+            flag(out, p.freeze);
             out.push('}');
         }
         _ => {}

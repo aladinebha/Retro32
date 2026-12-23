@@ -6,6 +6,7 @@
   "license": "MIT OR Apache-2.0",
   "exports": {
     ".": "./src/index.ts",
-    "./project-validate": "./src/project-validate.ts"
+    "./project-validate": "./src/project-validate.ts",
+    "./story": "./src/story.ts"
   }
 }

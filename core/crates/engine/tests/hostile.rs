@@ -270,3 +270,73 @@ fn a_file_full_of_words_loads_and_runs() {
     let n = timed("words packet", || e.build_packet(1.0).unwrap().len());
     assert!(n > 100 * 56, "{n} bytes");
 }
+
+/// A game with this story and these entities. The sheet `a` has two frames, the clips `x` and `y` and letters.
+fn with_story(steps: &str, entities: &[String]) -> String {
+    let asset = r#"{"id":"a","kind":"atlas","source":"builtin:hero","grid":{"cell":[16,16],"columns":4,"frames":2},"clips":{"x":{"frames":[0],"fps":1},"y":{"frames":[1],"fps":1}},"font":{"chars":"ab"}}"#;
+    let story = format!(
+        r#"{{"characters":[{{"id":"m","name":"{{a}}","atlas":"a"}}],"dialogues":[{{"id":"d","passages":[{{"id":"s","steps":[{steps}]}}]}}]}}"#
+    );
+    project_text(r#","input":{"pointer":true}"#, &entities.join(",")).replacen(
+        "\"scenes\":",
+        &format!("\"assets\":[{asset}],\"story\":{story},\"scenes\":"),
+        1,
+    )
+}
+
+/// Stories that go round in circles, in as many players as fit, and one player
+/// with thousands of parts whose picture changes in every step.
+#[test]
+fn dialogues_without_an_end_load_and_run() {
+    let when = vec![r#"{"var":"b","gt":1}"#; 63].join(",");
+    let circle = format!(
+        r#"{{"type":"add","var":"n","value":1e30}},{{"type":"event","name":"e"}},{{"type":"if","when":{{"any":[{when}]}},"then":[]}},{{"type":"go","to":"s"}}"#
+    );
+    let player = |id: usize, name: &str| {
+        format!(
+            r#"{{"id":{id},"name":"{name}","components":{{"Transform2D":{{}},"DialoguePlayer":{{"dialogue":"d","freeze":false}}}}}}"#
+        )
+    };
+    let players: Vec<String> = (1..=10_000).map(|id| player(id, "p")).collect();
+    let text = with_story(&circle, &players);
+    let p = timed("circles load", || project::load(text.as_bytes()).unwrap());
+    let mut e = timed("circles engine", || Engine::new(p, Box::new(NoRules)));
+    timed("circles steps", || {
+        for _ in 0..3 {
+            e.step(RawInput::default());
+        }
+    });
+    assert!(e.events().len() <= 10_000, "{} events", e.events().len());
+
+    let flicker = r#"{"type":"background","atlas":"a","clip":"x"},{"type":"show","who":"m","at":"left"},{"type":"wait","seconds":0},
+      {"type":"background","atlas":"a","clip":"y"},{"type":"say","who":"m","text":"a b a b"},{"type":"choose","choices":[{"text":"a"}]},{"type":"go","to":"s"}"#;
+    let names = [
+        "Background",
+        "Choice 1",
+        "Choice 2",
+        "Line",
+        "Left",
+        "Name",
+        "Face",
+    ];
+    let mut parts = vec![player(1, "p")];
+    for id in 2..=10_000 {
+        let name = names[id % names.len()];
+        parts.push(format!(
+            r#"{{"id":{id},"name":"{name}","parent":1,"components":{{"Transform2D":{{"scale":[0,1]}},"SpriteRenderer":{{"atlas":"a","space":"screen"}},"Text2D":{{"atlas":"a","speed":1000}}}}}}"#
+        ));
+    }
+    let text = with_story(flicker, &parts);
+    let p = timed("parts load", || project::load(text.as_bytes()).unwrap());
+    let mut e = timed("parts engine", || Engine::new(p, Box::new(NoRules)));
+    timed("parts steps", || {
+        for i in 0..60 {
+            e.step(RawInput {
+                buttons: i % 2,
+                pointer: RawPointer::new(8, 8, i as i32 % 3),
+                ..RawInput::default()
+            });
+        }
+    });
+    timed("parts packet", || e.build_packet(1.0).unwrap().len());
+}

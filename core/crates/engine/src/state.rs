@@ -320,5 +320,18 @@ impl World {
                 h.bool(v);
             }
         }
+        if self.input.taken != 0 || p.taken {
+            h.u8(b'I');
+            h.u32(self.input.taken);
+            h.bool(p.taken);
+        }
+        if !self.dialogue.is_empty() {
+            h.u8(b'D');
+            h.usize(self.dialogue.len());
+            for (e, d) in self.dialogue.iter() {
+                h.u32(e.0);
+                d.hash(h);
+            }
+        }
     }
 }

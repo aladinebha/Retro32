@@ -1,0 +1,172 @@
+{
+  "schemaVersion": 1,
+  "engineVersion": "0.1.0",
+  "id": "fixture",
+  "name": "x",
+  "kind": "2d",
+  "settings": {
+    "simulation": {
+      "fixedStepHz": 60,
+      "seed": 0
+    },
+    "render2d": {
+      "virtualWidth": 320,
+      "virtualHeight": 224,
+      "displayAspect": "square"
+    }
+  },
+  "assets": [
+    {
+      "id": "hero",
+      "kind": "atlas",
+      "source": "builtin:hero",
+      "grid": {
+        "cell": [32, 32],
+        "columns": 4,
+        "frames": 4
+      },
+      "clips": {
+        "normal": {
+          "frames": [0],
+          "fps": 1
+        },
+        "happy": {
+          "frames": [1],
+          "fps": 1
+        }
+      }
+    }
+  ],
+  "story": {
+    "characters": [
+      {
+        "id": "mia",
+        "name": "Mia",
+        "color": "#ff8800",
+        "atlas": "hero"
+      },
+      {
+        "id": "voice",
+        "name": "A voice"
+      }
+    ],
+    "dialogues": [
+      {
+        "id": "intro",
+        "passages": [
+          {
+            "id": "start",
+            "steps": [
+              {
+                "type": "if",
+                "when": {
+                  "var": "a",
+                  "equals": true
+                },
+                "then": [
+                  {
+                    "type": "if",
+                    "when": {
+                      "var": "a",
+                      "equals": true
+                    },
+                    "then": [
+                      {
+                        "type": "if",
+                        "when": {
+                          "var": "a",
+                          "equals": true
+                        },
+                        "then": [
+                          {
+                            "type": "if",
+                            "when": {
+                              "var": "a",
+                              "equals": true
+                            },
+                            "then": [
+                              {
+                                "type": "if",
+                                "when": {
+                                  "var": "a",
+                                  "equals": true
+                                },
+                                "then": [
+                                  {
+                                    "type": "if",
+                                    "when": {
+                                      "var": "a",
+                                      "equals": true
+                                    },
+                                    "then": [
+                                      {
+                                        "type": "if",
+                                        "when": {
+                                          "var": "a",
+                                          "equals": true
+                                        },
+                                        "then": [
+                                          {
+                                            "type": "if",
+                                            "when": {
+                                              "var": "a",
+                                              "equals": true
+                                            },
+                                            "then": [
+                                              {
+                                                "type": "if",
+                                                "when": {
+                                                  "var": "a",
+                                                  "equals": true
+                                                },
+                                                "then": [
+                                                  {
+                                                    "type": "say",
+                                                    "who": "mia",
+                                                    "face": "happy",
+                                                    "text": "Hello!"
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "scenes": [
+    {
+      "id": "main",
+      "name": "Main",
+      "entities": [
+        {
+          "id": 1,
+          "name": "Talk",
+          "components": {
+            "Transform2D": {},
+            "DialoguePlayer": {
+              "dialogue": "intro"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "entryScene": "main"
+}
