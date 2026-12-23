@@ -36,9 +36,9 @@ test('the scripts of a project are listed by path with their asset, their size a
   assert.deepEqual(
     list.map((s) => [s.path, s.name, s.asset, s.lines, s.users]),
     [
-      ['scripts/coin.ts', 'coin', 'coin-script', 12, []],
+      ['scripts/coin.ts', 'coin', 'coin-script', 17, []],
       ['scripts/enemies-slime.ts', 'enemies-slime', undefined, 2, []],
-      ['scripts/player.ts', 'player', 'player-script', 12, ['Hero', 'Hero two']],
+      ['scripts/player.ts', 'player', 'player-script', 17, ['Hero', 'Hero two']],
     ],
   );
   assert.deepEqual(scriptUsers(host.project).get('player-script'), ['Hero', 'Hero two']);

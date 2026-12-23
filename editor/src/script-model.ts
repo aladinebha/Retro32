@@ -107,14 +107,19 @@ export function classNameFor(slug: string): string {
 export function scriptTemplate(className: string): string {
   return `import { Behavior, log } from 'retro32';
 
-export default class ${className} extends Behavior {
+export default class ${className} extends Behavior<{
+  /** A setting: change it in the Inspector. Pixels per second. */
+  speed?: number;
+}> {
   onStart(): void {
     log.info(\`\${this.entity.name} started\`);
   }
 
   onUpdate(dt: number): void {
     // Runs on every step of the game. dt is the length of a step in seconds.
-    // Try: const t = this.entity.transform2D; if (t) t.x += 20 * dt;
+    const speed = this.props.speed ?? 0;
+    const place = this.entity.transform2D;
+    if (place && speed !== 0) place.x += speed * dt;
   }
 }
 `;

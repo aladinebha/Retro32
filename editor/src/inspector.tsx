@@ -150,7 +150,7 @@ interface EntityProps {
 
 function EntityInspector({ host, ui, edits, schemas, scene, entity }: EntityProps) {
   const kind = host.project.kind as Kind;
-  const ctx: FormContext = { project: host.project, scene, entity };
+  const ctx: FormContext = { project: host.project, files: host.files, scene, entity };
   const [isOpen, toggle] = useFolds();
   const [adding, setAdding] = useState(false);
   const addable = addableComponents(kind, entity);
@@ -290,7 +290,7 @@ function ProjectInspector({
   const scenes = scenesOf(project);
   const entry = typeof project.entryScene === 'string' ? project.entryScene : '';
   const [isOpen, toggle] = useFolds();
-  const ctx: FormContext = { project, scene, entity: undefined };
+  const ctx: FormContext = { project, files: host.files, scene, entity: undefined };
   const settings = isObject(project.settings) ? project.settings : {};
   const entities = scenes.reduce((n, s) => n + s.entities.length, 0);
   return (

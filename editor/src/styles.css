@@ -1532,6 +1532,14 @@ textarea.json {
   padding: 0 12px;
   font-family: var(--mono);
 }
+/* The settings of a script stand together, apart from the other fields of the component. */
+.settings {
+  display: grid;
+  gap: 8px;
+  padding-left: 10px;
+  border-left: 2px solid var(--line);
+}
+
 /* -- Stories --------------------------------------------------------------------------------------------- */
 
 .code[hidden] {

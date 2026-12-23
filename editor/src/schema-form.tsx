@@ -10,12 +10,13 @@
  */
 import { type Json, type RObject, storyOf } from '@retro32/commands';
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { ControlsInput } from './controls-form.tsx';
 import { patchBetween } from './json-patch.ts';
 import { eulerToQuat, fmt, parseNumber, type Quat, quatToEuler, toDegrees, toRadians } from './math.ts';
 import { fontsOf } from './presets.ts';
 import { type AssetKind, type AssetView, assetsOf, clipNames, type EntityView, type SceneView } from './project-view.ts';
+import { settingsSchema } from './script-settings.ts';
 import { toast } from './toasts.ts';
 
 export interface JSchema {
@@ -43,6 +44,8 @@ export interface JSchema {
 /** What the fields need to know about the project they edit. */
 export interface FormContext {
   project: RObject;
+  /** The project's files by path, for the settings that a script takes. */
+  files: ReadonlyMap<string, string>;
   scene: SceneView | undefined;
   /** The entity being edited, when a component is. */
   entity: EntityView | undefined;
@@ -152,6 +155,9 @@ const DEFAULTS: Record<string, unknown> = {
   'AnimationPlayer.playing': true,
 };
 
+/** Fields that are called something else than in the project file. */
+const LABELS: Record<string, string> = { 'Script.props': 'Settings' };
+
 const COLOR = /^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
 
 export const humanize = (key: string): string => {
@@ -237,7 +243,7 @@ function Field(props: FieldProps) {
   return (
     <div class={`field-row${isSet ? '' : ' unset'}`}>
       <div class="field-head">
-        <label for={id}>{humanize(name)}</label>
+        <label for={id}>{LABELS[scope] ?? humanize(name)}</label>
         {isSet && !required ? (
           <button type="button" class="reset" aria-label={`Reset ${humanize(name)} to its default`} title="Back to the default" onClick={() => set(null)}>
             ↺
@@ -264,6 +270,7 @@ function Editor(p: EditorProps): ComponentChildren {
   const { schema, value, scope, ctx, set, id, dflt } = p;
   const hint = HINTS[scope.replace(/^([^.]+\.[^.]+).*/, '$1')];
   if (hint?.kind === 'controls') return <ControlsInput id={id} value={value} onCommit={set} />;
+  if (scope === 'Script.props') return <SettingsInput id={id} value={isObject(value) ? value : undefined} ctx={ctx} onCommit={set} />;
   if (scope === 'settings.render3d') return <Render3dInput value={value} schema={schema} ctx={ctx} onCommit={set} />;
   if (hint?.kind === 'angle')
     return (
@@ -520,6 +527,28 @@ function EulerInput(p: { id: string; name: string; value: Quat | undefined; onCo
 }
 
 /** The 3D look: one of the named presets, or the preset with settings of its own on top. */
+/** The settings of a script: a field for each one that its class takes, and all of them as JSON for the rest. */
+function SettingsInput(p: { id: string; value: Record<string, unknown> | undefined; ctx: FormContext; onCommit(next: Json): void }) {
+  const script = (p.ctx.entity?.components.Script as { script?: string } | undefined)?.script;
+  const asset = assetsOf(p.ctx.project, 'script').find((a) => a.id === script);
+  const source = p.ctx.files.get(asset?.source ?? '');
+  const schema = useMemo(() => settingsSchema(source, p.value ?? {}), [source, p.value]);
+  const isEmpty = Object.keys(schema.properties ?? {}).length === 0;
+  return (
+    <div class="settings">
+      {isEmpty ? (
+        <p class="help">This script takes no settings yet. One that begins with “extends Behavior&lt;&#123; speed?: number &#125;&gt;” gets a field here.</p>
+      ) : (
+        <Fields schema={schema} value={p.value} scope="Script.props" ctx={p.ctx} commit={p.onCommit} />
+      )}
+      <details>
+        <summary>All settings as JSON</summary>
+        <JsonInput id={p.id} value={p.value} onCommit={p.onCommit} />
+      </details>
+    </div>
+  );
+}
+
 function Render3dInput(p: { value: unknown; schema: JSchema; ctx: FormContext; onCommit(next: Json): void }) {
   const presets = (p.schema.oneOf?.find((s) => s.enum)?.enum ?? []) as string[];
   const custom = p.schema.oneOf?.find((s) => s.type === 'object');
