@@ -11,6 +11,8 @@
  * valid, becomes a new revision. The revision number only ever grows, also
  * across `load`, so a stale `ifRevision` can never match by accident.
  */
+import { bytesOfBase64 } from '@retro32/runtime';
+import { PICTURE_SOURCE_PATTERN } from '@retro32/scripting/messages';
 import { CommandError } from './errors.ts';
 import { formatProject } from './format.ts';
 import {
@@ -63,22 +65,41 @@ const SCRIPT_FILE = /^scripts\/[a-z0-9][a-z0-9_-]*(\/[a-z0-9][a-z0-9_-]*){0,5}\.
 const REPLAY_FILE = /^replays\/[a-z0-9][a-z0-9_-]{0,63}\.json$/;
 const TEST_FILE = /^tests\/[a-z0-9][a-z0-9_-]{0,63}\.test\.json$/;
 
-export type FileKind = 'script' | 'replay' | 'test';
+export type FileKind = 'script' | 'replay' | 'test' | 'picture';
 
 /** Names Windows treats as devices, with or without an extension (`con.ts` is the console): a project that holds one cannot be saved there. */
 const WINDOWS_DEVICE = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/;
 
 /** Which kind of project file a path names, or `undefined` if it is not a path a project may hold. */
 export function fileKind(path: string): FileKind | undefined {
-  const kind = SCRIPT_FILE.test(path) ? 'script' : REPLAY_FILE.test(path) ? 'replay' : TEST_FILE.test(path) ? 'test' : undefined;
+  const kind = SCRIPT_FILE.test(path)
+    ? 'script'
+    : REPLAY_FILE.test(path)
+      ? 'replay'
+      : TEST_FILE.test(path)
+        ? 'test'
+        : path.length <= 128 && PICTURE_SOURCE_PATTERN.test(path)
+          ? 'picture'
+          : undefined;
   if (kind === undefined) return undefined;
   for (const part of path.split('/')) if (WINDOWS_DEVICE.test(part.split('.')[0] ?? '')) return undefined;
   return kind;
 }
 
+/** The folders of a project: every file but `project.json` is in one of them, or in a folder inside. */
+export const PROJECT_FOLDERS = ['scripts', 'assets', 'replays', 'tests'] as const;
+
+/** What a file of a project is outside of the document, on a disk or in a ZIP file: text as UTF-8, a picture as the PNG file it is. */
+export function fileBytes(path: string, content: string): Uint8Array {
+  if (fileKind(path) !== 'picture') return new TextEncoder().encode(content);
+  const bytes = bytesOfBase64(content);
+  if (!bytes) throw new CommandError('INTERNAL', `the picture ${path} is not base64 text, so it cannot be written as a file`);
+  return bytes;
+}
+
 /** What a project file path may look like, for messages. */
 export const FILE_PATH_HELP =
-  'scripts/<name>.ts, replays/<name>.json or tests/<name>.test.json (lower-case letters, digits, "-" and "_"; not con, prn, aux, nul, com0-com9 or lpt0-lpt9, which Windows treats as devices)';
+  'scripts/<name>.ts, assets/<name>.png, replays/<name>.json or tests/<name>.test.json (lower-case letters, digits, "-" and "_"; not con, prn, aux, nul, com0-com9 or lpt0-lpt9, which Windows treats as devices)';
 
 export interface Rules {
   /** Problems with the project JSON (schema and semantic rules) as sentences; empty when it is valid. */
@@ -234,7 +255,10 @@ export class Transaction {
   }
 
   private applyFile(path: string, content: string | null): Op | undefined {
-    if (fileKind(path) === undefined) throw new PointerError(`"${path}" is not a project file path; use ${FILE_PATH_HELP}`);
+    const kind = fileKind(path);
+    if (kind === undefined) throw new PointerError(`"${path}" is not a project file path; use ${FILE_PATH_HELP}`);
+    if (kind === 'picture' && content !== null && bytesOfBase64(content) === undefined)
+      throw new PointerError(`"${path}" is a picture, so its content has to be a PNG file as base64 text`);
     const old = this.fileMap.get(path);
     if ((old ?? null) === content) return undefined;
     if (content === null) this.fileMap.delete(path);

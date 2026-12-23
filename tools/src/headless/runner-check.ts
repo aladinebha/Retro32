@@ -32,7 +32,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type InputSegment, type RunFiles, type RunnerError, type RunSession, toSegments } from '@retro32/commands/runner';
-import { buttonActions, expandInputs, parseProject, type ReplayFile } from '@retro32/runtime';
+import { buttonActions, decodePng, drawPixels, encodePng, expandInputs, parseProject, type ReplayFile } from '@retro32/runtime';
 import { hostileGames, TRAVERSAL_IMPORTS } from '../adversarial-games.ts';
 import { compileScripts } from '../script-compiler.ts';
 import { compileProject } from '../script-runner.ts';
@@ -191,6 +191,38 @@ async function reads(sandbox: SandboxRunner, trusted: TrustedRunner): Promise<vo
       png && shot.width === 640 && shot.height === 480,
       `${shot.width}x${shot.height}, ${shot.png.length} bytes, ${shot.backend} backend (software rendering)`,
     );
+    // A game with a picture of its own: one square of a colour that nothing of the engine has.
+    const square = encodePng(drawPixels({ palette: { o: '#ff6000' }, frames: [Array.from({ length: 32 }, () => 'o'.repeat(32))] }).picture);
+    const own = JSON.parse(miniProject()) as { assets: object[]; scenes: { entities: object[] }[] };
+    own.assets.push({ id: 'square', kind: 'atlas', source: 'assets/ui/square.png', grid: { cell: [32, 32], columns: 1, frames: 1 } });
+    own.scenes[0]?.entities.push({ id: 2, name: 'Square', components: { Transform2D: { position: [100, 100] }, SpriteRenderer: { atlas: 'square' } } });
+    const c = await sandbox.open(
+      { project: JSON.stringify(own), scripts: [], pictures: [{ source: 'assets/ui/square.png', bytes: square }] },
+      { runId: 'own-art' },
+    );
+    try {
+      await c.step([IDLE]);
+      const { data } = decodePng((await c.screenshot()).png);
+      let orange = 0;
+      for (let i = 0; i < data.length; i += 4)
+        if (Math.abs((data[i] as number) - 255) < 8 && Math.abs((data[i + 1] as number) - 96) < 8 && (data[i + 2] as number) < 8) orange++;
+      check(area, "a project's own picture is in the screenshot, in its own colour", orange > 1500, `${orange} orange pixels for a square of 32 x 32`);
+      const file = await raw(sandbox.origin, '/game/own-art/assets/ui/square.png');
+      const others = await Promise.all(
+        ['assets/square.png', 'assets/ui/other.png', 'assets/ui/Square.png', 'assets/..%2fproject.json'].map((p) => raw(sandbox.origin, `/game/own-art/${p}`)),
+      );
+      check(
+        area,
+        'the picture is served under /game/ with the Worker policy, and no other name is',
+        file.status === 200 &&
+          file.headers['content-type'] === 'image/png' &&
+          file.headers['content-security-policy'] === workerCsp(sandbox.origin) &&
+          others.every((x) => x.status !== 200),
+        `${file.status} ${String(file.headers['content-type'])}; others ${others.map((x) => x.status).join(', ')}`,
+      );
+    } finally {
+      await c.close();
+    }
     check(area, 'the trusted runner says it cannot draw', (await attempt(() => b.screenshot())).ok === false, 'NOT_SUPPORTED');
     const more = toSegments(inputs.slice(300, 400));
     await a.step(more);

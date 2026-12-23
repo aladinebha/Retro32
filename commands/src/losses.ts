@@ -8,7 +8,9 @@
  * The comparison is a plain function of two states, so the same rule applies
  * wherever a project is saved: the headless host today, the editor later.
  */
+import { fileKind } from './document.ts';
 import { isRObject, type RJson, type RObject } from './json.ts';
+import { pictureSizeOf } from './pictures.ts';
 
 export interface SavedState {
   project: RObject;
@@ -123,6 +125,13 @@ export function lossesOf(before: SavedState, after: SavedState): string[] {
   for (const [path, text] of [...before.files].sort(([a], [b]) => a.localeCompare(b))) {
     const next = after.files.get(path);
     if (next === undefined) continue; // a removed file is a separate question (`removals`)
+    if (fileKind(path) === 'picture') {
+      // The length of a packed picture says nothing about how much is on it, its size does.
+      const [a, b] = [pictureSizeOf(before.files, path), pictureSizeOf(after.files, path)];
+      if (a && b && b.width * b.height * 2 < a.width * a.height)
+        out.push(`makes ${clean(path, 60)} much smaller (${a.width}x${a.height} → ${b.width}x${b.height} pixels)`);
+      continue;
+    }
     if (next.length * 2 < text.length && text.length - next.length >= SHRINK_MIN_CHARS) {
       out.push(`makes ${clean(path, 60)} much smaller (${text.length} → ${next.length} characters)`);
     }

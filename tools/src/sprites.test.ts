@@ -62,7 +62,7 @@ test('cutting a sheet: as many frames as fit, gaps make rectangles, and what doe
     ).message,
     /frame 1 \(32x32 at 100,0\) reaches 132x32, and the picture of "hero" is 128x32/,
   );
-  assert.match((await r.fail('sprite.slice', { id: 'hero' })).message, /either `cell`.*or `rects`/);
+  assert.match((await r.fail('sprite.slice', { id: 'hero' })).message, /give one of `cell` .*`rects` .*and `find`/);
   assert.match((await r.fail('sprite.slice', { id: 'hero', rects: [[0, 0, 8, 8]], frames: 1 })).message, /go with `cell`/);
   assert.match((await r.fail('sprite.slice', { id: 'hero', rects: [[0, 0, 0, 8]] })).message, /width and height must be between 1 and 1024/);
   assert.equal(r.doc.revision, at, 'nothing changed');

@@ -4,6 +4,7 @@
  *
  *   project.json                 the project
  *   scripts/**.ts                gameplay scripts
+ *   assets/**.png                pictures
  *   replays/<name>.json          recorded replays
  *   tests/<name>.test.json       test files
  *
@@ -24,19 +25,21 @@ import { basename, join, sep } from 'node:path';
 import {
   CommandError,
   DOCUMENT_LIMITS,
+  fileBytes,
   fileKind,
   formatProject,
   type JsonObject,
+  PROJECT_FOLDERS,
   type ProjectStore,
   type RObject,
   type Schema,
   type StoredProject,
   scanJson,
 } from '@retro32/commands';
+import { base64OfBytes, PICTURE_LIMITS } from '@retro32/runtime';
 import { findDuplicateKey } from '../project-validate.ts';
 
 const PROJECT_FILE = 'project.json';
-const FOLDERS = ['scripts', 'replays', 'tests'] as const;
 
 export class DiskStore implements ProjectStore {
   readonly label: string;
@@ -95,14 +98,17 @@ export class DiskStore implements ProjectStore {
     const project = await this.text(projectPath, PROJECT_FILE);
     const files = new Map<string, string>();
     let total = 0;
-    for (const folder of FOLDERS) {
+    for (const folder of PROJECT_FOLDERS) {
       for (const rel of await this.list(folder, 0)) {
         const path = this.abs(rel);
         // the size is looked at before the file is read: a huge file is refused, not loaded into memory first
         const size = (await lstat(path)).size;
+        const picture = fileKind(rel) === 'picture';
+        if (picture && size > PICTURE_LIMITS.bytes)
+          throw new CommandError('LIMIT_EXCEEDED', `${rel} is ${size} bytes; a picture may have at most ${PICTURE_LIMITS.bytes}`);
         if (size > DOCUMENT_LIMITS.fileChars * 4)
           throw new CommandError('LIMIT_EXCEEDED', `${rel} is ${size} bytes; a file may have at most ${DOCUMENT_LIMITS.fileChars} characters`);
-        const text = await this.text(path, rel);
+        const text = picture ? base64OfBytes(await readFile(path)) : await this.text(path, rel);
         total += text.length;
         if (text.length > DOCUMENT_LIMITS.fileChars)
           throw new CommandError('LIMIT_EXCEEDED', `${rel} is ${text.length} characters; the limit is ${DOCUMENT_LIMITS.fileChars}`);
@@ -186,8 +192,10 @@ export class DiskStore implements ProjectStore {
     if (!(await this.plain(this.root))) throw new CommandError('INVALID_STATE', `${this.label} is a symbolic link, which is not followed`);
     await mkdir(this.root, { recursive: true });
     const text = formatProject(project, this.schema);
-    // scripts, replays and tests first, the project file last
-    const outputs: [string, string][] = [...[...files.entries()].sort(([a], [b]) => a.localeCompare(b)), [PROJECT_FILE, text]];
+    // scripts, pictures, replays and tests first, the project file last
+    const outputs = [...[...files.entries()].sort(([a], [b]) => a.localeCompare(b)), [PROJECT_FILE, text] as const].map(
+      ([rel, content]) => [rel, fileBytes(rel, content)] as const,
+    );
     let bytes = 0;
     const staged: { temp: string; target: string }[] = [];
     try {
@@ -202,8 +210,8 @@ export class DiskStore implements ProjectStore {
         if (!(await this.plain(target))) throw new CommandError('INVALID_STATE', `${rel} is a symbolic link, which is not written through`);
         const temp = `${target}.tmp-${randomBytes(4).toString('hex')}`;
         staged.push({ temp, target });
-        await writeFile(temp, content, { encoding: 'utf8', flag: 'wx' });
-        bytes += Buffer.byteLength(content);
+        await writeFile(temp, content, { flag: 'wx' });
+        bytes += content.length;
       }
     } catch (e) {
       // nothing has been replaced yet: take the temporary files away and leave the folder as it was

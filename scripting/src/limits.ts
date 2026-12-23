@@ -47,6 +47,10 @@ export const LIMITS = {
   /** Characters of one script's source map, and of all of a game's together, in a game the editor hands over. */
   editMapChars: 2 * 1024 * 1024,
   editMapsTotalChars: 8 * 1024 * 1024,
+  /** Pictures of a game the editor hands over, and the characters (base64) of one and of all together: what a project may hold. */
+  editPictures: 600,
+  editPictureChars: 1024 * 1024,
+  editPicturesTotalChars: 8 * 1024 * 1024,
 } as const;
 
 export type Limits = { -readonly [K in keyof typeof LIMITS]: number };

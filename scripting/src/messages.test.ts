@@ -143,6 +143,12 @@ test('putGame accepts only an edit game id, plain script ids and sizes within th
     [game({ scripts: [script({ map: 'x'.repeat(LIMITS.editMapChars + 1) })] }), /\/scripts\/0\/map: must be at most/],
     [game({ scripts: [script({ url: '/game/x.js' })] }), /\/scripts\/0\/url: is not an allowed property/],
     [game({ scripts: [script({ code: undefined })] }), /\/scripts\/0\/code: must be a string/],
+    [game({ pictures: [{ source: 'assets/../x.png', data: '' }] }), /\/pictures\/0\/source: /],
+    [game({ pictures: [{ source: 'https://example.com/a.png', data: '' }] }), /\/pictures\/0\/source: /],
+    [game({ pictures: [{ source: 'scripts/a.js', data: '' }] }), /\/pictures\/0\/source: /],
+    [game({ pictures: [{ source: 'assets/a.png', data: 1 }] }), /\/pictures\/0\/data: must be a string/],
+    [game({ pictures: [{ source: 'assets/a.png', data: 'x'.repeat(LIMITS.editPictureChars + 1) }] }), /\/pictures\/0\/data: must be at most/],
+    [game({ pictures: new Array(LIMITS.editPictures + 1).fill({ source: 'assets/a.png', data: '' }) }), /at most 600 items/],
     [game({ extra: 1 }), /\/extra: is not an allowed property/],
     [{ type: 'putGame', game: 'edit-a', scripts: [] }, /\/project: must be a string/],
     [{ type: 'putGame', game: 'edit-a', project: '{}' }, /\/scripts: must be an array/],
@@ -154,6 +160,10 @@ test('putGame accepts only an edit game id, plain script ids and sizes within th
   }
   const edge = tryParse(toRuntime, game({ game: `edit-${'a'.repeat(59)}`, scripts: [script({ id: 'Z9_-' })] }));
   assert.ok(edge.ok, 'a 64-character game id and a mixed-case script id are accepted');
+  assert.ok(
+    tryParse(toRuntime, game({ pictures: [{ source: 'assets/ui/hero-1.png', data: 'AAAA' }] })).ok,
+    'and pictures, by the path they have in the project',
+  );
   const r = tryParse(fromRuntime, { type: 'gamePut', game: 'edit-a', ok: 'yes', message: '' });
   assert.ok(!r.ok && /\/ok: must be true or false/.test(r.error));
 });

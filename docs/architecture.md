@@ -300,5 +300,5 @@ Rules (and, in the same order, the script host) receive one list of events per s
 | `renderer/renderer-2d/{passes,sprites,tilemaps,effects}` folders | Flat modules; tilemaps and effects not implemented. |
 | `relay/` | Built (Phase 4): relay server, host and agent clients, MCP server. No end-to-end encryption between host and agent (backlog). |
 | `editor/` | Not created; no placeholder (Phase 5). |
-| Command API, headless mode, MCP | Built (Phase 4, and `entity.duplicate` in Phase 5): 62 commands, a headless host with a sandboxed runner, replays and test files, an MCP server through a relay or straight on a folder. Not built: file import, `project.export`, `runtime.reset`, `render.*` commands (see `backlog.md`). |
+| Command API, headless mode, MCP | Built (Phase 4, and `entity.duplicate` in Phase 5): 62 commands, a headless host with a sandboxed runner, replays and test files, an MCP server through a relay or straight on a folder. Phase 6 adds sprite sheets, clips and pictures of one's own ([commands.md](commands.md) lists what there is). Not built: import of 3D models, `project.export`, `runtime.reset`, `render.*` commands (see `backlog.md`). |
 | Golden tests on real GPUs | SwiftShader only (ADR 0003). |

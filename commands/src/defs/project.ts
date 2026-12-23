@@ -5,6 +5,7 @@ import { S } from '../dsl.ts';
 import { CommandError } from '../errors.ts';
 import { getAt, isRObject, type Json, type JsonObject, PointerError, parsePointer } from '../json.ts';
 import { lossesOf } from '../losses.ts';
+import { pictureProblems } from '../pictures.ts';
 import { newProject, PROJECT_KINDS, type ProjectKind } from '../templates.ts';
 import type { Context, ProjectStore } from '../types.ts';
 import { list, mergePatch, needTx, obj, SCENE_ID, str } from './util.ts';
@@ -142,12 +143,12 @@ export const projectValidate = defineCommand({
   name: 'project.validate',
   title: 'Check the project',
   description:
-    'Checks the whole project (schema, references between components, assets and scripts) and lists the problems. A project that changes only through commands is always valid; this is for a project opened from disk.',
+    'Checks the whole project (schema, references between components, assets, scripts and pictures) and lists the problems. A project that changes only through commands is always valid; this is for a project opened from disk.',
   scope: 'read',
   params: S.obj({}),
   result: S.obj({ valid: S.bool(), total: S.int(0), issues: S.arr(S.str(), { description: 'At most 100.' }) }),
   handler: (ctx) => {
-    const issues = ctx.doc.validate();
+    const issues = [...ctx.doc.validate(), ...pictureProblems(ctx.project, ctx.files)];
     return { valid: issues.length === 0, total: issues.length, issues: issues.slice(0, 100) };
   },
 });
@@ -197,7 +198,7 @@ export const projectOutline = defineCommand({
       dirty: ctx.doc.dirty,
       undoDepth: ctx.doc.undoDepth,
       redoDepth: ctx.doc.redoDepth,
-      valid: ctx.doc.validate().length === 0,
+      valid: ctx.doc.validate().length === 0 && pictureProblems(ctx.project, ctx.files).length === 0,
     };
   },
 });

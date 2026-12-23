@@ -28,13 +28,15 @@ const cases: Case[] = [
     },
   ],
   [
-    'files come back exactly as written: unicode, a byte order mark, CRLF, an empty file, nested folders',
+    'files come back exactly as written: unicode, a byte order mark, CRLF, an empty file, nested folders, pictures',
     async (s, id) => {
       const b = s.backend(id('b'));
       const files = new Map([
         [PROJECT_FILE, '{"name":"héllo — 日本語 🎮"}\n'],
         ['scripts/player.ts', '\uFEFFexport default class P {}\r\n'],
         ['scripts/ai/deep/er/boss.ts', ''],
+        ['assets/hero.png', 'iVBORw0KGgoAAAAN'],
+        ['assets/ui/icons/heart.png', 'iVBORw0KGgo='],
         ['replays/win.json', '[1,2,3]'],
         ['tests/win.test.json', '{}'],
       ]);

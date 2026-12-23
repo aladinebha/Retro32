@@ -6,20 +6,19 @@
  * is decided where every project is, when it is opened (the schema and the rules of the command layer), and an import that fails there
  * leaves nothing in the library.
  */
-import { DOCUMENT_LIMITS, fileKind } from '@retro32/commands';
+import { DOCUMENT_LIMITS, fileBytes, fileKind, PROJECT_PIXELS, pictureOf, pixelCount, tooManyPixels } from '@retro32/commands';
+import { base64OfBytes } from '@retro32/runtime';
 import type { Kind } from './examples.ts';
 import { formatBytes } from './format.ts';
 import { slugFor } from './script-model.ts';
 import { decodeUtf8, PROJECT_FILE } from './storage/backend.ts';
 import { readZip, writeZip, ZIP_LIMITS, type ZipLimits } from './zip.ts';
 
-const encoder = new TextEncoder();
-
 /** The ZIP file of a project's files: `project.json` first, then the others in order of path. The bytes depend on the files and the date only. */
 export function zipProject(files: ReadonlyMap<string, string>, modified?: Date): Promise<Uint8Array> {
   const paths = [...files.keys()].sort((a, b) => (a === PROJECT_FILE ? -1 : b === PROJECT_FILE ? 1 : a < b ? -1 : a > b ? 1 : 0));
   return writeZip(
-    paths.map((path) => ({ path, bytes: encoder.encode(files.get(path) ?? '') })),
+    paths.map((path) => ({ path, bytes: fileBytes(path, files.get(path) ?? '') })),
     modified ? { modified } : {},
   );
 }
@@ -65,16 +64,16 @@ export async function unzipProject(archive: Uint8Array, fallbackName: string, li
   }
   if (!usable.some((e) => e.path === PROJECT_FILE))
     throw new Error(
-      'This ZIP file has no project.json at its top, so it is not a retro32 project. A project\u2019s ZIP file holds project.json, and the folders scripts, replays and tests.',
+      'This ZIP file has no project.json at its top, so it is not a retro32 project. A project\u2019s ZIP file holds project.json, and the folders scripts, assets, replays and tests.',
     );
   const foreign = usable.filter((e) => e.path !== PROJECT_FILE && fileKind(e.path) === undefined).map((e) => e.path);
   if (foreign.length > 0)
     throw new Error(
-      `A project cannot hold ${some(foreign)}. A project holds project.json, scripts/<name>.ts, replays/<name>.json and tests/<name>.test.json. Take the other files out of the ZIP file and try again.`,
+      `A project cannot hold ${some(foreign)}. A project holds project.json, scripts/<name>.ts, assets/<name>.png, replays/<name>.json and tests/<name>.test.json. Take the other files out of the ZIP file and try again.`,
     );
 
   const files = new Map<string, string>();
-  for (const e of usable) files.set(e.path, decodeUtf8(e.bytes, e.path));
+  for (const e of usable) files.set(e.path, fileKind(e.path) === 'picture' ? base64OfBytes(e.bytes) : decodeUtf8(e.bytes, e.path));
   tooMuchForAProject(files, usable);
   let parsed: unknown;
   try {
@@ -87,6 +86,17 @@ export async function unzipProject(archive: Uint8Array, fallbackName: string, li
   const { name, kind } = parsed as { name?: unknown; kind?: unknown };
   if (kind !== '2d' && kind !== '3d' && kind !== 'hybrid')
     throw new Error('The project.json in this ZIP file does not say whether the game is 2D, 3D or both ("kind"), so the project cannot be read.');
+  const pictures = [...files.keys()].filter((path) => fileKind(path) === 'picture');
+  const pixels = pixelCount(files, pictures);
+  if (pixels > PROJECT_PIXELS) throw new Error(`This project is too large: ${tooManyPixels(pixels)}.`);
+  // A picture that cannot be read does not keep the rest of the project out: another one can be put in its place.
+  for (const path of pictures) {
+    try {
+      pictureOf(files, path);
+    } catch (e) {
+      notes.push(`${path} cannot be shown: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
   return { name: typeof name === 'string' && name.trim() !== '' ? name.trim().slice(0, 128) : fallbackName, kind, files, notes };
 }
 

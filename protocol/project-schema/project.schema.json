@@ -1174,7 +1174,7 @@
         "source": {
           "type": "string",
           "maxLength": 128,
-          "description": "Atlases, textures and meshes: a built-in procedural source such as builtin:hero (file import arrives with the asset pipeline). Scripts: a project-relative TypeScript path such as scripts/player.ts."
+          "description": "Atlases and textures: a PNG file of the project such as assets/hero.png, or a built-in picture such as builtin:hero. Meshes: a built-in mesh such as builtin:cube. Scripts: a TypeScript file such as scripts/player.ts."
         },
         "grid": {
           "$ref": "#/$defs/grid"
@@ -1267,7 +1267,7 @@
             },
             "properties": {
               "source": {
-                "$ref": "#/$defs/builtinSource"
+                "$ref": "#/$defs/pictureSource"
               }
             }
           }
@@ -1306,7 +1306,7 @@
             },
             "properties": {
               "source": {
-                "$ref": "#/$defs/builtinSource"
+                "$ref": "#/$defs/pictureSource"
               }
             }
           }
@@ -1399,6 +1399,9 @@
     },
     "builtinSource": {
       "pattern": "^builtin:[a-z0-9][a-z0-9-]{0,63}$"
+    },
+    "pictureSource": {
+      "pattern": "^(builtin:[a-z0-9][a-z0-9-]{0,63}|assets/[a-z0-9][a-z0-9_-]*(/[a-z0-9][a-z0-9_-]*){0,5}\\.png)$"
     },
     "scriptSource": {
       "pattern": "^scripts/[a-z0-9][a-z0-9_-]*(/[a-z0-9][a-z0-9_-]*){0,5}\\.ts$"

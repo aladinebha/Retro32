@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "engineVersion": "0.1.0",
+  "id": "fixture",
+  "name": "x",
+  "kind": "2d",
+  "settings": {
+    "simulation": {
+      "fixedStepHz": 60,
+      "seed": 0
+    },
+    "render2d": {
+      "virtualWidth": 320,
+      "virtualHeight": 224,
+      "displayAspect": "square"
+    }
+  },
+  "assets": [
+    {
+      "id": "hero",
+      "kind": "atlas",
+      "source": "assets/Hero.png",
+      "grid": {
+        "cell": [16, 16],
+        "columns": 4,
+        "frames": 4
+      }
+    }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "name": "Main",
+      "entities": [
+        {
+          "id": 1,
+          "name": "a",
+          "components": {
+            "Transform2D": {}
+          }
+        }
+      ]
+    }
+  ],
+  "entryScene": "main"
+}

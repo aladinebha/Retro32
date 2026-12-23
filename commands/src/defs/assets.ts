@@ -6,8 +6,9 @@ import { fileKind } from '../document.ts';
 import { S } from '../dsl.ts';
 import { CommandError } from '../errors.ts';
 import { isRObject, type Json, type JsonObject } from '../json.ts';
+import { isPictureFile, pictureSizeOf } from '../pictures.ts';
 import type { Context, ScriptDiagnostic } from '../types.ts';
-import { ASSET_FIELDS, ASSET_ID, appendTo, everyComponents, findAsset, list, needTx, obj, pictureSize, str } from './util.ts';
+import { ASSET_FIELDS, ASSET_ID, appendTo, everyComponents, findAsset, list, needTx, obj, pictureSize, pixelsOf, str } from './util.ts';
 
 const KIND = S.enums(
   ['atlas', 'texture', 'mesh', 'script'],
@@ -36,16 +37,25 @@ const MAX_SCRIPTS = 256;
 const bytes = (text: string): number => new TextEncoder().encode(text).length;
 
 /**
- * A picture or a mesh has to come from a built-in source of the right type: the project's own rules only check how the name is written, and a source that does
- * not exist, or is a mesh where a picture is needed, would be a valid project that fails when the game loads. Checked when the host measures the built-in sources
- * (`services.builtins`).
+ * A picture comes from a PNG file of the project or from a built-in source, a mesh from a built-in source: the project's own rules only check how the name is
+ * written, and a source that does not exist, is damaged, or is a mesh where a picture is needed would be a valid project that fails when the game loads. The
+ * built-in ones are checked when the host measures them (`services.builtins`).
  */
 function checkSource(ctx: Context, id: string, kind: string, source: string): void {
+  if (kind === 'script') return;
+  if (isPictureFile(source)) {
+    if (kind === 'mesh') throw new CommandError('INVALID_PARAMS', `asset "${id}": ${source} is a picture, and a mesh asset needs a mesh`);
+    pixelsOf(ctx, source);
+    return;
+  }
   const builtins = ctx.services.builtins;
-  if (!builtins || kind === 'script') return;
+  if (!builtins) return;
   const info = builtins.find((b) => b.source === source);
   if (!info)
-    throw new CommandError('INVALID_PARAMS', `asset "${id}": "${source}" is not a built-in source; they are ${builtins.map((b) => b.source).join(', ')}`);
+    throw new CommandError(
+      'INVALID_PARAMS',
+      `asset "${id}": "${source}" is not a built-in source, nor a picture file of the project (assets/<name>.png); the built-in ones are ${builtins.map((b) => b.source).join(', ')}`,
+    );
   const need = kind === 'mesh' ? 'mesh' : 'image';
   if (info.type !== need)
     throw new CommandError(
@@ -106,7 +116,7 @@ export const assetBuiltins = defineCommand({
   title: 'List the built-in art and meshes',
   description:
     'The art and meshes that come with the engine, which asset kinds each can back, its size, and (for images) the grid that cuts it into frames. ' +
-    'Use asset.add with one of these sources; importing your own image files arrives with the asset pipeline.',
+    'Use asset.add with one of these sources; sprite.import brings in a PNG file of your own.',
   scope: 'read',
   noProject: true,
   params: S.obj({}),
@@ -146,7 +156,7 @@ export const assetAdd = defineCommand<{ id: string; kind: 'atlas' | 'texture' | 
   name: 'asset.add',
   title: 'Add an asset',
   description:
-    "Adds an asset to the project. Art and meshes use a built-in source (see asset.builtins); an atlas without a `grid` (or `rects`, frames cut by hand) gets the built-in's suggested grid, and the frames have to fit the source's picture; a source that is not a built-in of the right type is refused. " +
+    "Adds an asset to the project. A picture comes from a built-in source (see asset.builtins) or from a PNG file that the project has (picture.list; sprite.import brings one in), a mesh from a built-in source. An atlas without a `grid` (or `rects`, frames cut by hand) gets the built-in's suggested grid, or the whole picture as one frame, and the frames have to fit the picture. " +
     'A script asset names a script file that exists (write it with script.write first, or use script.write with `asset`). Components refer to assets by id.',
   scope: 'edit',
   transactional: true,
@@ -159,20 +169,23 @@ export const assetAdd = defineCommand<{ id: string; kind: 'atlas' | 'texture' | 
   handler: (ctx, p) => {
     const tx = needTx(ctx);
     if (list(ctx.project.assets).some((a) => obj(a)?.id === p.id)) throw new CommandError('INVALID_STATE', `asset "${p.id}" already exists`);
+    checkSource(ctx, p.id, p.kind, p.source);
     let grid = p.grid;
     if (grid && p.rects) throw new CommandError('INVALID_PARAMS', 'give either `grid` or `rects`, not both');
     if (p.kind === 'atlas' && !grid && !p.rects) {
       const note = BUILTIN_NOTES.find((n) => n.source === p.source);
-      if (!note)
+      if (isPictureFile(p.source)) {
+        const { width, height } = pixelsOf(ctx, p.source);
+        grid = { cell: [width, height], columns: 1, frames: 1 };
+      } else if (!note)
         throw new CommandError(
           'INVALID_PARAMS',
           `an atlas needs a grid, and "${p.source}" is not a built-in source with a suggested one (asset.builtins lists them)`,
         );
-      if (!note.grid)
+      else if (!note.grid)
         throw new CommandError('INVALID_PARAMS', `${p.source} has no suggested grid: give a grid yourself ({"cell":[w,h],"columns":n,"frames":n})`);
-      grid = { cell: [...note.grid.cell], columns: note.grid.columns, frames: note.grid.frames };
+      else grid = { cell: [...note.grid.cell], columns: note.grid.columns, frames: note.grid.frames };
     }
-    checkSource(ctx, p.id, p.kind, p.source);
     if (p.kind === 'atlas') checkCutFits(ctx, p.id, p.source, { grid, rects: p.rects });
     if (p.kind === 'script' && !ctx.files.has(p.source)) {
       throw new CommandError(
@@ -197,7 +210,7 @@ export const assetUpdate = defineCommand<{ id: string; source?: string; repeat?:
   name: 'asset.update',
   title: 'Change an asset',
   description:
-    'Changes the source, the cut (atlases: `grid`, or `rects` for frames cut by hand) or `repeat` (textures) of an asset. A new cut replaces the old one; sprite.slice works one out from the size of the picture. Frames that components use must still exist, the source must be a built-in of the right type, and the frames must lie inside its picture: the change is refused otherwise.',
+    'Changes the source, the cut (atlases: `grid`, or `rects` for frames cut by hand) or `repeat` (textures) of an asset. A new cut replaces the old one; sprite.slice works one out from the size of the picture. Frames that components use must still exist, the source must be a picture (a file of the project or a built-in) or a mesh as the kind asks, and the frames must lie inside the picture: the change is refused otherwise. A picture file that is no longer used stays in the project (picture.delete).',
   scope: 'edit',
   transactional: true,
   params: S.obj({ id: ASSET_ID }, { source: S.str({ min: 1, max: 128 }), grid: GRID, rects: RECTS, repeat: S.bool() }),
@@ -252,7 +265,7 @@ export const assetRemove = defineCommand<{ id: string; deleteFile?: boolean }>({
   title: 'Remove an asset',
   description:
     'Removes an asset. Refused (and nothing changes) if a component still uses it: the message names where. Handles of the assets after it move up by one. ' +
-    'For a script asset the file stays unless `deleteFile` is true.',
+    'A picture file that no other asset uses goes with it. For a script asset the file stays unless `deleteFile` is true.',
   scope: 'edit',
   transactional: true,
   params: S.obj({ id: ASSET_ID }, { deleteFile: S.bool() }),
@@ -263,7 +276,68 @@ export const assetRemove = defineCommand<{ id: string; deleteFile?: boolean }>({
     tx.remove(`/assets/${index}`);
     const source = str(asset.source);
     if (p.deleteFile && asset.kind === 'script' && source && tx.files.has(source)) tx.deleteFile(source);
+    if (source && isPictureFile(source) && tx.files.has(source) && !list(ctx.project.assets).some((a) => obj(a)?.source === source)) tx.deleteFile(source);
     ctx.describe(`remove asset "${p.id}"`);
+    return {};
+  },
+});
+
+const PICTURE_PATH = S.str({
+  pattern: '^assets/[a-z0-9][a-z0-9_-]*(/[a-z0-9][a-z0-9_-]*){0,5}\\.png$',
+  max: 128,
+  description: 'A picture file, for example assets/hero.png.',
+});
+
+const usersOf = (ctx: Context, path: string): string[] =>
+  list(ctx.project.assets).flatMap((a) => (obj(a)?.source === path && typeof obj(a)?.id === 'string' ? [String(obj(a)?.id)] : []));
+
+export const pictureList = defineCommand({
+  name: 'picture.list',
+  title: 'List the picture files',
+  description: 'Lists the PNG files of the project with their size and the assets that show them. sprite.import brings a picture in.',
+  scope: 'read',
+  params: S.obj({}),
+  result: S.obj({
+    pictures: S.arr(
+      S.obj(
+        { path: S.str(), bytes: S.int(0), usedBy: S.arr(S.str(), { description: 'Ids of the assets with this picture.' }) },
+        { width: S.int(1), height: S.int(1) },
+      ),
+    ),
+  }),
+  handler: (ctx) => ({
+    pictures: [...ctx.files.keys()]
+      .filter((path) => fileKind(path) === 'picture')
+      .sort()
+      .map((path) => {
+        const text = ctx.files.get(path) ?? '';
+        const size = pictureSizeOf(ctx.files, path);
+        return {
+          path,
+          ...(size ? { width: size.width, height: size.height } : {}),
+          bytes: Math.floor((text.length * 3) / 4) - (text.endsWith('==') ? 2 : text.endsWith('=') ? 1 : 0),
+          usedBy: usersOf(ctx, path),
+        };
+      }),
+  }),
+});
+
+export const pictureDelete = defineCommand<{ path: string }>({
+  name: 'picture.delete',
+  title: 'Delete a picture file',
+  description: 'Deletes a PNG file of the project. Refused while an asset shows it (asset.remove removes the asset and its picture).',
+  scope: 'edit',
+  transactional: true,
+  params: S.obj({ path: PICTURE_PATH }),
+  result: S.obj({}),
+  handler: (ctx, p) => {
+    const tx = needTx(ctx);
+    if (!ctx.files.has(p.path)) throw new CommandError('NOT_FOUND', `there is no picture "${p.path}"`);
+    const users = usersOf(ctx, p.path);
+    if (users.length > 0)
+      throw new CommandError('INVALID_STATE', `${p.path} is the picture of ${users.map((u) => `"${u}"`).join(', ')}: remove the asset instead`);
+    tx.deleteFile(p.path);
+    ctx.describe(`delete picture ${p.path}`);
     return {};
   },
 });
@@ -436,6 +510,8 @@ export const assetCommands = [
   assetUpdate,
   assetRename,
   assetRemove,
+  pictureList,
+  pictureDelete,
   scriptList,
   scriptRead,
   scriptWrite,

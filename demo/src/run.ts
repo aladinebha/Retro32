@@ -40,7 +40,7 @@ import { LIMITS } from '@retro32/scripting/limits';
 import { type FromRuntime, type LogEntry, type ToRuntime, toRuntime, tryParse } from '@retro32/scripting/messages';
 import { WorkerFailure, WorkerPort } from '@retro32/scripting/worker-port';
 import { putEditGame } from './edit-store.ts';
-import { fetchBytes, fetchScripts, fetchText, GAME_ID } from './game-files.ts';
+import { fetchBytes, fetchPictures, fetchScripts, fetchText, GAME_ID } from './game-files.ts';
 
 const params = new URLSearchParams(location.search);
 const testMode = params.has('test');
@@ -218,7 +218,7 @@ async function openSession(id: string): Promise<Session> {
   lastStats = undefined;
   const projectText = await fetchText(`/game/${id}/project.json`);
   const project = parseProject(projectText);
-  const scripts = await fetchScripts(id, project, 1);
+  const [scripts, pictures] = await Promise.all([fetchScripts(id, project, 1), fetchPictures(id, project)]);
   let created: Session | undefined;
   const port = await WorkerPort.create({
     // The Worker gets its own copy of the core's bytes, which it takes over.
@@ -233,7 +233,7 @@ async function openSession(id: string): Promise<Session> {
     },
   });
   renderer.resetSession();
-  bindAssets(renderer, project.assets ?? []);
+  bindAssets(renderer, project.assets ?? [], pictures);
   const mapper = new InputMapper(project.settings.input);
   const host = new GameHost(port, renderer, mapper, {
     onFrame,

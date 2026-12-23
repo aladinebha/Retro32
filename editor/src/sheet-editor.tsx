@@ -3,13 +3,26 @@
  * its animation clips with a preview that plays them. It takes the place of the viewport while it is open. Every change is one command and one undo step.
  */
 import type { ImageData8 } from '@retro32/renderer/resources';
-import { clipSeconds, cutPicture, cutProblem, frameBounds, frameCount, framePivot, frameRect, type Rect4, type Sheet, type SheetClip } from '@retro32/runtime';
+import {
+  clipSeconds,
+  cutPicture,
+  cutProblem,
+  findFrames,
+  frameBounds,
+  frameCount,
+  framePivot,
+  frameRect,
+  type Rect4,
+  type Sheet,
+  type SheetClip,
+} from '@retro32/runtime';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { cropOf, drawCrop, imageOfSource, surfaceOf } from './asset-preview.ts';
+import { cropOf, drawCrop, surfaceOf } from './asset-preview.ts';
 import { Prompt } from './dialogs.tsx';
 import type { Edits } from './edit.ts';
 import type { EditorHost } from './host.ts';
 import { IconBack, IconHand, IconPause, IconPlay, IconPlus, IconStep } from './icons.tsx';
+import { imageOfSource } from './pictures.ts';
 import { type AssetView, assetsOf, entityOf, sceneOf } from './project-view.ts';
 import { NumberInput } from './schema-form.tsx';
 import { SheetCanvas, type SheetTool } from './sheet-canvas.ts';
@@ -61,7 +74,7 @@ const framesText = (n: number): string => `${n} frame${n === 1 ? '' : 's'}`;
 export function SheetEditor({ host, ui, edits, id }: SheetProps) {
   useStore(host.state);
   const asset = assetsOf(host.project, 'atlas').find((a) => a.id === id);
-  const image = asset ? imageOfSource(asset.source) : undefined;
+  const image = asset ? imageOfSource(asset.source, host.files) : undefined;
   const fallback = defaultPivotOf(host.project);
   const [tab, setTab] = useState<'frames' | 'clips'>(asset?.clips ? 'clips' : 'frames');
   const [tool, setTool] = useState<SheetTool>('pick');
@@ -322,6 +335,7 @@ function FramesPanel(p: FramesProps) {
   return (
     <>
       <EqualFrames asset={asset} image={image} edits={edits} onProposal={p.onProposal} />
+      <FoundFrames asset={asset} image={image} edits={edits} onProposal={p.onProposal} />
       <fieldset class="grid-fields">
         <legend>{picked.size === 0 ? 'No frame is picked' : one !== undefined ? `Frame ${one}` : `${picked.size} frames`}</legend>
         {one !== undefined ? <FrameFields asset={asset} image={image} frame={one} onCut={p.onCut} onPick={p.onPick} /> : null}
@@ -429,6 +443,46 @@ function EqualFrames({
           }
         >
           Cut into {framesText(made)}
+        </button>
+      </div>
+    </fieldset>
+  );
+}
+
+/** Cutting a sheet whose pictures have clear pixels between them: how many there are, and how near two parts of one picture may be. */
+function FoundFrames({
+  asset,
+  image,
+  edits,
+  onProposal,
+}: {
+  asset: AssetView;
+  image: ImageData8 | undefined;
+  edits: Edits;
+  onProposal: FramesProps['onProposal'];
+}) {
+  const [gap, setGap] = useState(1);
+  const rects = useMemo(() => (image ? findFrames(image, { gap }) : undefined), [image, gap]);
+  const same = JSON.stringify(rects) === JSON.stringify(asset.rects);
+  if (!rects || rects.length < 2) return null;
+  const show = (on: boolean) => () => onProposal(on && !same ? rects : undefined);
+  return (
+    <fieldset class="grid-fields">
+      <legend>Separate pictures</legend>
+      <Field id="find-gap" label="Belongs together within" value={gap} min={0} max={64} onCommit={(n) => setGap(n ?? 1)} />
+      <p class="muted">{same ? 'The frames are cut where the pictures are.' : `${rects.length} pictures have clear pixels all around them.`}</p>
+      <div class="actions">
+        <button
+          type="button"
+          disabled={same}
+          onPointerEnter={show(true)}
+          onPointerLeave={show(false)}
+          onClick={() => {
+            onProposal(undefined);
+            void edits.findSheetFrames(asset.id, gap);
+          }}
+        >
+          Cut around the {rects.length} pictures
         </button>
       </div>
     </fieldset>

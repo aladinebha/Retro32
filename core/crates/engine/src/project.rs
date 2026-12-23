@@ -1140,7 +1140,7 @@ fn load_assets(v: &Value, markers: &mut MarkerTable, pivot: PivotMode) -> R<Vec<
         };
         let source = string(o.req("source")?, &o.at("source"), 128)?;
         if kind == AssetKind::Script {
-            if !script_source_ok(source) {
+            if !file_source_ok(source, "scripts/", ".ts") {
                 return fail(
                     &o.at("source"),
                     "must be a script path such as \"scripts/player.ts\" (lowercase letters, digits, - and _, ending in .ts)",
@@ -1150,10 +1150,15 @@ fn load_assets(v: &Value, markers: &mut MarkerTable, pivot: PivotMode) -> R<Vec<
             let builtin_ok = source
                 .strip_prefix("builtin:")
                 .is_some_and(|n| id_pattern(n, b"-"));
-            if !builtin_ok {
+            let picture = kind != AssetKind::Mesh;
+            if !builtin_ok && !(picture && file_source_ok(source, "assets/", ".png")) {
                 return fail(
                     &o.at("source"),
-                    "must be a built-in source such as \"builtin:hero\" (file import is not available yet)",
+                    if picture {
+                        "must be a picture of the project such as \"assets/hero.png\" (lowercase letters, digits, - and _), or a built-in one such as \"builtin:hero\""
+                    } else {
+                        "must be a built-in mesh such as \"builtin:cube\""
+                    },
                 );
             }
         }
@@ -1287,12 +1292,9 @@ fn load_rects(v: &Value, path: &str) -> R<Vec<[u16; 4]>> {
     Ok(out)
 }
 
-/// `scripts/<dir>/<name>.ts` with lowercase, digit, `-` and `_` segments.
-fn script_source_ok(s: &str) -> bool {
-    let Some(rest) = s
-        .strip_prefix("scripts/")
-        .and_then(|r| r.strip_suffix(".ts"))
-    else {
+/// `<folder>/<dir>/<name>.<ending>` with lowercase, digit, `-` and `_` segments.
+fn file_source_ok(s: &str, folder: &str, ending: &str) -> bool {
+    let Some(rest) = s.strip_prefix(folder).and_then(|r| r.strip_suffix(ending)) else {
         return false;
     };
     let mut segments = 0;

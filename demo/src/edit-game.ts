@@ -10,7 +10,7 @@
  * This file is what the page and the service worker agree on: which paths exist, how a stored file is keyed, and
  * what an answer looks like. Nothing here touches the network or the DOM, so the tests run it in Node.
  */
-import { ASSET_ID_PATTERN, EDIT_GAME_ID_PATTERN } from '@retro32/scripting/messages';
+import { ASSET_ID_PATTERN, EDIT_GAME_ID_PATTERN, PICTURE_SOURCE_PATTERN } from '@retro32/scripting/messages';
 import { runtimeCommonHeaders, workerCsp } from '@retro32/scripting/policy';
 
 /** The Cache that holds the one edited game. */
@@ -22,11 +22,11 @@ export const EDIT_SW_URL = '/sw.js';
 /** Every path of an edited game starts like this; anything under it that is not a file of a game is refused, never fetched. */
 export const EDIT_PATH_PREFIX = '/game/edit-';
 
-/** A file of an edited game: the project, or a compiled script or its source map. */
+/** A file of an edited game: the project, a compiled script or its source map, or a picture. */
 export interface EditFile {
   /** The game's id, `edit-` and a name. */
   id: string;
-  /** The path below the game's folder: `project.json`, `scripts/<script>.js` or `scripts/<script>.js.map`. */
+  /** The path below the game's folder: `project.json`, `scripts/<script>.js`, `scripts/<script>.js.map` or `assets/<name>.png`. */
   name: string;
   contentType: string;
 }
@@ -42,6 +42,10 @@ export function parseEditPath(pathname: string): EditFile | undefined {
   const id = parts[2] as string;
   if (!EDIT_GAME_ID_PATTERN.test(id)) return undefined;
   if (parts.length === 4 && parts[3] === 'project.json') return { id, name: 'project.json', contentType: 'application/json' };
+  if (parts[3] === 'assets') {
+    const name = parts.slice(3).join('/');
+    return name.length <= 128 && PICTURE_SOURCE_PATTERN.test(name) ? { id, name, contentType: 'image/png' } : undefined;
+  }
   if (parts.length === 5 && parts[3] === 'scripts') {
     const file = parts[4] as string;
     const map = file.endsWith('.js.map');

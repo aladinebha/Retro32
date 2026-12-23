@@ -41,10 +41,11 @@ export function tooLargeToRun(files: RunFiles): string | undefined {
   return undefined;
 }
 
-/** A project as the runner needs it: the project file's text and the compiled scripts. */
+/** A project as the runner needs it: the project file's text, the compiled scripts, and the picture files its assets name. */
 export interface RunFiles {
   project: string;
   scripts: readonly { id: string; code: string; map: string }[];
+  pictures?: readonly { source: string; bytes: Uint8Array }[];
 }
 
 /** A run of identical steps. `buttons` is the bit mask of the project's button actions; each axis is -127 to 127. */

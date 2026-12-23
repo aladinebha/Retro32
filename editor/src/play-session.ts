@@ -14,7 +14,7 @@
  * The session keeps no DOM: the frame, the clock and the compiler are handed in, so the tests run the whole flow in
  * Node with a game page that is a few lines of code.
  */
-import type { RObject } from '@retro32/commands';
+import { pictureFilesOf, pictureProblems, type RObject } from '@retro32/commands';
 import { LIMITS } from '@retro32/scripting/limits';
 import type { FromRuntime, ToRuntime } from '@retro32/scripting/messages';
 import type { CompileResult, ScriptSource } from '@retro32/scripting/script-check';
@@ -195,6 +195,11 @@ export class PlaySession {
         this.line(...problems.map((text): NewLine => ({ level: 'error', text })));
         throw new PlayFailure('The project lists a script it does not have. Nothing was started.', true);
       }
+      const unseen = pictureProblems(project, files);
+      if (unseen.length > 0) {
+        this.line(...unseen.map((text): NewLine => ({ level: 'error', text })));
+        throw new PlayFailure('A picture of the project cannot be shown. Nothing was started.', true);
+      }
       const compiled = sources.length > 0 ? await this.compile(sources) : { scripts: [], diagnostics: [] };
       if (gen !== this.generation) return;
       if (compiled.diagnostics.length > 0) {
@@ -209,6 +214,7 @@ export class PlaySession {
       if (text.length > LIMITS.editProjectChars)
         throw new PlayFailure(`The project is too large to play from the editor (${text.length} characters; the limit is ${LIMITS.editProjectChars}).`);
       const game = editGameId(project.id);
+      const pictures = pictureFilesOf(project).map((source) => ({ source, data: files.get(source) ?? '' }));
 
       this.patch({ phase: 'starting' });
       if (!reuse) {
@@ -233,6 +239,7 @@ export class PlaySession {
         game,
         project: text,
         scripts: compiled.scripts.map((s) => ({ id: s.id, code: s.code, ...(s.map ? { map: s.map } : {}) })),
+        ...(pictures.length > 0 ? { pictures } : {}),
       });
       const put = await handed;
       if (gen !== this.generation) return;

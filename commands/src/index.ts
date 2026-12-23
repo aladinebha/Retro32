@@ -19,8 +19,10 @@ export {
   DOCUMENT_LIMITS,
   Document,
   type FileKind,
+  fileBytes,
   fileKind,
   type Op,
+  PROJECT_FOLDERS,
   type Rules,
   Transaction,
 } from './document.ts';
@@ -37,6 +39,7 @@ export {
 } from './formats.ts';
 export * from './json.ts';
 export { lossesOf, type SavedState } from './losses.ts';
+export { isPictureFile, PROJECT_PIXELS, pictureFilesOf, pictureOf, pictureProblems, pictureSizeOf, pixelCount, tooManyPixels } from './pictures.ts';
 export {
   type CompileOutput,
   fromRunnerError,

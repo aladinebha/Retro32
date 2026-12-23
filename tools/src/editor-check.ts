@@ -60,6 +60,7 @@ import { fitCrisp, gridStepFor, toScreen, toWorld } from '../../editor/src/view2
 import { viewport3d, viewport3dTouch } from './editor-check-3d.ts';
 import { assets } from './editor-check-assets.ts';
 import { crash } from './editor-check-crash.ts';
+import { pictures, picturesTouch } from './editor-check-pictures.ts';
 import { pwa } from './editor-check-pwa.ts';
 import { scenario } from './editor-check-scenario.ts';
 import { sprites, spritesTouch } from './editor-check-sprites.ts';
@@ -2987,6 +2988,10 @@ try {
     sprites: async () => {
       await sprites(browser, base, report, clean);
       await spritesTouch(browser, base, report, clean);
+    },
+    pictures: async () => {
+      await pictures(browser, base, report, clean);
+      await picturesTouch(browser, base, report, clean);
     },
     zip: () => zip(browser, base, report, clean),
     pwa: () => pwa(browser, base, report, clean),

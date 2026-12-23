@@ -12,7 +12,7 @@ Protocol `retro32-commands/1`. This file is generated from the command definitio
 - Some commands need a person to approve them (CONFIRMATION_REQUIRED). Nothing has happened yet. Tell the person, wait for them to approve in the retro32 host, then repeat the exact call with the "confirmation" id from the error.
 - Errors name what went wrong and what to do next. The symbolic code is in error.data.code.
 - Reads are cheap. The project is small enough to read part by part (project.outline, scene.get, entity.get, component.get).
-- A command that is not in the list does not exist in this version: there is no entity.duplicate, asset.import, project.export, scene.snapshot or render.* yet. Build the same result with the listed commands (for example entity.get, then entity.create with the same components).
+- A command that is not in the list does not exist in this version: there is no asset.import (pictures come in with sprite.import), project.export, scene.snapshot or render.* yet. Build the same result with the listed commands (for example entity.get, then entity.create with the same components).
 
 ### Errors
 
@@ -42,13 +42,14 @@ Protocol `retro32-commands/1`. This file is generated from the command definitio
 - **component**: [`component.get`](#componentget), [`component.remove`](#componentremove), [`component.set`](#componentset)
 - **entity**: [`entity.create`](#entitycreate), [`entity.delete`](#entitydelete), [`entity.duplicate`](#entityduplicate), [`entity.get`](#entityget), [`entity.list`](#entitylist), [`entity.update`](#entityupdate)
 - **history**: [`history.list`](#historylist), [`history.redo`](#historyredo), [`history.undo`](#historyundo)
+- **picture**: [`picture.delete`](#picturedelete), [`picture.list`](#picturelist)
 - **prefab**: [`prefab.delete`](#prefabdelete), [`prefab.get`](#prefabget), [`prefab.list`](#prefablist), [`prefab.set`](#prefabset)
 - **project**: [`project.create`](#projectcreate), [`project.get`](#projectget), [`project.open`](#projectopen), [`project.outline`](#projectoutline), [`project.save`](#projectsave), [`project.schema`](#projectschema), [`project.update`](#projectupdate), [`project.validate`](#projectvalidate)
 - **replay**: [`replay.delete`](#replaydelete), [`replay.get`](#replayget), [`replay.list`](#replaylist), [`replay.play`](#replayplay), [`replay.save`](#replaysave)
 - **runtime**: [`runtime.assert`](#runtimeassert), [`runtime.diff`](#runtimediff), [`runtime.logs`](#runtimelogs), [`runtime.run`](#runtimerun), [`runtime.screenshot`](#runtimescreenshot), [`runtime.snapshot`](#runtimesnapshot), [`runtime.state`](#runtimestate), [`runtime.status`](#runtimestatus), [`runtime.step`](#runtimestep), [`runtime.stop`](#runtimestop)
 - **scene**: [`scene.create`](#scenecreate), [`scene.delete`](#scenedelete), [`scene.get`](#sceneget), [`scene.list`](#scenelist), [`scene.update`](#sceneupdate)
 - **script**: [`script.delete`](#scriptdelete), [`script.getApi`](#scriptgetapi), [`script.list`](#scriptlist), [`script.read`](#scriptread), [`script.validate`](#scriptvalidate), [`script.write`](#scriptwrite)
-- **sprite**: [`sprite.get`](#spriteget), [`sprite.setFrameMetadata`](#spritesetframemetadata), [`sprite.slice`](#spriteslice)
+- **sprite**: [`sprite.draw`](#spritedraw), [`sprite.get`](#spriteget), [`sprite.import`](#spriteimport), [`sprite.setFrameMetadata`](#spritesetframemetadata), [`sprite.slice`](#spriteslice)
 - **test**: [`test.delete`](#testdelete), [`test.get`](#testget), [`test.list`](#testlist), [`test.run`](#testrun), [`test.write`](#testwrite)
 
 ## animation2D
@@ -295,7 +296,7 @@ Result:
 
 ### asset.add
 
-**Add an asset.** Adds an asset to the project. Art and meshes use a built-in source (see asset.builtins); an atlas without a `grid` (or `rects`, frames cut by hand) gets the built-in's suggested grid, and the frames have to fit the source's picture; a source that is not a built-in of the right type is refused. A script asset names a script file that exists (write it with script.write first, or use script.write with `asset`). Components refer to assets by id.
+**Add an asset.** Adds an asset to the project. A picture comes from a built-in source (see asset.builtins) or from a PNG file that the project has (picture.list; sprite.import brings one in), a mesh from a built-in source. An atlas without a `grid` (or `rects`, frames cut by hand) gets the built-in's suggested grid, or the whole picture as one frame, and the frames have to fit the picture. A script asset names a script file that exists (write it with script.write first, or use script.write with `asset`). Components refer to assets by id.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -342,7 +343,7 @@ Example, the built-in hero art as an atlas:
 
 ### asset.builtins
 
-**List the built-in art and meshes.** The art and meshes that come with the engine, which asset kinds each can back, its size, and (for images) the grid that cuts it into frames. Use asset.add with one of these sources; importing your own image files arrives with the asset pipeline.
+**List the built-in art and meshes.** The art and meshes that come with the engine, which asset kinds each can back, its size, and (for images) the grid that cuts it into frames. Use asset.add with one of these sources; sprite.import brings in a PNG file of your own.
 
 _scope `read`; works without an open project._
 
@@ -378,7 +379,7 @@ Result:
 
 ### asset.remove
 
-**Remove an asset.** Removes an asset. Refused (and nothing changes) if a component still uses it: the message names where. Handles of the assets after it move up by one. For a script asset the file stays unless `deleteFile` is true.
+**Remove an asset.** Removes an asset. Refused (and nothing changes) if a component still uses it: the message names where. Handles of the assets after it move up by one. A picture file that no other asset uses goes with it. For a script asset the file stays unless `deleteFile` is true.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -445,7 +446,7 @@ Example, a better name for the player art:
 
 ### asset.update
 
-**Change an asset.** Changes the source, the cut (atlases: `grid`, or `rects` for frames cut by hand) or `repeat` (textures) of an asset. A new cut replaces the old one; sprite.slice works one out from the size of the picture. Frames that components use must still exist, the source must be a built-in of the right type, and the frames must lie inside its picture: the change is refused otherwise.
+**Change an asset.** Changes the source, the cut (atlases: `grid`, or `rects` for frames cut by hand) or `repeat` (textures) of an asset. A new cut replaces the old one; sprite.slice works one out from the size of the picture. Frames that components use must still exist, the source must be a picture (a file of the project or a built-in) or a mesh as the kind asks, and the frames must lie inside the picture: the change is refused otherwise. A picture file that is no longer used stays in the project (picture.delete).
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -955,6 +956,50 @@ Result:
 | `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 
+## picture
+
+### picture.delete
+
+**Delete a picture file.** Deletes a PNG file of the project. Refused while an asset shows it (asset.remove removes the asset and its picture).
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `path` | string (pattern) (at most 128 characters) | required | A picture file, for example assets/hero.png. |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+### picture.list
+
+**List the picture files.** Lists the PNG files of the project with their size and the assets that show them. sprite.import brings a picture in.
+
+_scope `read`._
+
+Parameters:
+
+_none_
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `pictures` | list of object | required |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+
 ## prefab
 
 ### prefab.delete
@@ -1245,7 +1290,7 @@ Result:
 
 ### project.validate
 
-**Check the project.** Checks the whole project (schema, references between components, assets and scripts) and lists the problems. A project that changes only through commands is always valid; this is for a project opened from disk.
+**Check the project.** Checks the whole project (schema, references between components, assets, scripts and pictures) and lists the problems. A project that changes only through commands is always valid; this is for a project opened from disk.
 
 _scope `read`._
 
@@ -2093,6 +2138,77 @@ Example, a script that does nothing yet:
 
 ## sprite
 
+### sprite.draw
+
+**Draw a picture as text.** Draws pixel art from text and puts it into the project as a sprite sheet (or with `kind` "texture" as a texture for meshes): every character of a line is one pixel, and `palette` gives its colour; a dot and a space are clear. Every frame is a list of lines, and all frames have the same size, at most 256 pixels on a side. The sheet is cut into these frames, in this order. With `replace` the drawing takes the place of the picture the asset has: pivots and clips stay, and have to fit the new frames.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | An asset id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `palette` | object (any content) | required | The colour of each character: {"r": "#e04040"}. "#rrggbbaa" sets how solid it is. |
+| `frames` | list of list of string (at most 512 characters) | required | The frames, each a list of lines from top to bottom. |
+| `kind` | "atlas" \| "texture" |  | atlas (the default): a sprite sheet; texture: a picture for meshes. |
+| `repeat` | boolean |  | Textures only: repeat (wrap) the image when UVs go past 1; default true. |
+| `replace` | boolean |  | Put the picture in the place of the one that the asset has. |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string | required |  |
+| `source` | string | required | The file in the project. |
+| `width` | integer ≥ 1 | required |  |
+| `height` | integer ≥ 1 | required |  |
+| `replaced` | boolean | required |  |
+| `frameCount` | integer ≥ 1 |  |  |
+| `cut` | "grid" \| "rects" |  |  |
+| `columns` | integer ≥ 1 |  |  |
+| `rows` | integer ≥ 1 |  |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, a coin of two frames:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "sprite.draw",
+  "params": {
+    "id": "coin",
+    "palette": {
+      "o": "#a86810",
+      "y": "#f8c830",
+      "w": "#fff8c0"
+    },
+    "frames": [
+      [
+        ".oo.",
+        "owyo",
+        "oyyo",
+        ".oo."
+      ],
+      [
+        ".oo.",
+        ".oo.",
+        ".oo.",
+        ".oo."
+      ]
+    ]
+  }
+}
+```
+
 ### sprite.get
 
 **Read a sprite sheet.** How a sprite sheet (an atlas asset) is cut into frames, where their pivots and solid parts are, its animation clips, and which entities show it. Lists up to 256 frames from `from` on. `pivot` is left out for frames that use the project's default pivot (settings.assetDefaults.spritePivot).
@@ -2133,6 +2249,64 @@ Example, the frames and clips of a sheet:
   "method": "sprite.get",
   "params": {
     "id": "hero"
+  }
+}
+```
+
+### sprite.import
+
+**Bring in a picture.** Puts a PNG file into the project (`assets/<id>.png`) and makes a sprite sheet of it, or with `kind` "texture" a texture for meshes. `data` is the file as base64 text: at most 786432 bytes and 2048 by 2048 pixels. A sheet is cut as sprite.slice does it (`cell`, `rects` or `find`); without a cut the whole picture is one frame. With `replace` the new picture takes the place of the one the asset has: its frames, pivots and clips stay, and have to fit, unless a new cut is given. Only the picture itself is kept: notes, dates, places and colour profiles that the file holds are left out.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | An asset id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `data` | string (at most 1048576 characters) | required | The PNG file as base64 text. |
+| `kind` | "atlas" \| "texture" |  | atlas (the default): a sprite sheet; texture: a picture for meshes. |
+| `repeat` | boolean |  | Textures only: repeat (wrap) the image when UVs go past 1; default true. |
+| `replace` | boolean |  | Put the picture in the place of the one that the asset has. |
+| `cell` | list of exactly 2 of integer 1–1024 |  | Frame size [width, height] in pixels. |
+| `origin` | list of exactly 2 of integer 0–4095 |  | With `cell`: where the first frame starts; default [0, 0]. |
+| `spacing` | list of exactly 2 of integer 0–1024 |  | With `cell`: empty pixels between frames [across, down]; default [0, 0]. |
+| `frames` | integer 1–4096 |  | With `cell`: how many frames to make, when the last row is not full. |
+| `rects` | list of list of exactly 4 of integer 0–4095 |  | Frames cut by hand: frame i is the i-th rectangle. |
+| `find` | object |  | Finds the pictures by themselves: whatever has transparent pixels all around it becomes a frame, row by row and from left to right. |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string | required |  |
+| `source` | string | required | The file in the project. |
+| `width` | integer ≥ 1 | required |  |
+| `height` | integer ≥ 1 | required |  |
+| `replaced` | boolean | required |  |
+| `frameCount` | integer ≥ 1 |  |  |
+| `cut` | "grid" \| "rects" |  |  |
+| `columns` | integer ≥ 1 |  |  |
+| `rows` | integer ≥ 1 |  |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, a picture of one red pixel:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "sprite.import",
+  "params": {
+    "id": "dot",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg=="
   }
 }
 ```
@@ -2204,7 +2378,7 @@ Example, one frame leans forward:
 
 ### sprite.slice
 
-**Cut a sprite sheet into frames.** Cuts the picture of a sprite sheet again. Give `cell` (the size of one frame) for equal frames, as many as fit, row by row, with `origin` and `spacing` if the sheet has a border or gaps; or `rects` for frames of any size. Clips and the pivots of frames that still exist stay as they are; the data of frames that are gone is dropped. Refused if a clip or an entity uses a frame that would be gone (the message says where), or if a frame lies outside the picture.
+**Cut a sprite sheet into frames.** Cuts the picture of a sprite sheet again. Give `cell` (the size of one frame) for equal frames, as many as fit, row by row, with `origin` and `spacing` if the sheet has a border or gaps; `find` for pictures of any size that transparent pixels separate; or `rects` for frames cut by hand. Clips and the pivots of frames that still exist stay as they are; the data of frames that are gone is dropped. Refused if a clip or an entity uses a frame that would be gone (the message says where), or if a frame lies outside the picture.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -2218,6 +2392,7 @@ Parameters:
 | `spacing` | list of exactly 2 of integer 0–1024 |  | With `cell`: empty pixels between frames [across, down]; default [0, 0]. |
 | `frames` | integer 1–4096 |  | With `cell`: how many frames to make, when the last row is not full. |
 | `rects` | list of list of exactly 4 of integer 0–4095 |  | Frames cut by hand: frame i is the i-th rectangle. |
+| `find` | object |  | Finds the pictures by themselves: whatever has transparent pixels all around it becomes a frame, row by row and from left to right. |
 | `was` | list of integer 0–4095 or null |  | With `rects`, when frames are deleted, added in between or put in another order: the number each frame had before, or null for a new one. The clips, the frame data and the entities of the sheet are changed to go on showing the same pictures. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
 | `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |

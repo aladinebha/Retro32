@@ -1,0 +1,75 @@
+{
+  "about": "PNG files written by Pillow 13 (Python), and the CRC-32 of their pixels as RGBA bytes as Pillow reads them (16 bits cut to 8). Made to check the reader in runtime/src/png.ts against another program.",
+  "pictures": {
+    "rgb": {
+      "width": 23,
+      "height": 17,
+      "sum": 347794289
+    },
+    "rgb-noise": {
+      "width": 23,
+      "height": 17,
+      "sum": 681607715
+    },
+    "rgba": {
+      "width": 23,
+      "height": 17,
+      "sum": 960847424
+    },
+    "grey": {
+      "width": 23,
+      "height": 17,
+      "sum": 2047844843
+    },
+    "grey-alpha": {
+      "width": 23,
+      "height": 17,
+      "sum": 3427558377
+    },
+    "one-bit": {
+      "width": 23,
+      "height": 17,
+      "sum": 301125639
+    },
+    "palette-4": {
+      "width": 23,
+      "height": 17,
+      "sum": 3364473116
+    },
+    "palette-2": {
+      "width": 23,
+      "height": 17,
+      "sum": 2257510990
+    },
+    "palette-8": {
+      "width": 23,
+      "height": 17,
+      "sum": 2496615879
+    },
+    "palette-clear": {
+      "width": 23,
+      "height": 17,
+      "sum": 1604204071
+    },
+    "rgb-key": {
+      "width": 23,
+      "height": 17,
+      "sum": 595338528
+    },
+    "grey-key": {
+      "width": 23,
+      "height": 17,
+      "sum": 4055600204
+    },
+    "grey-16": {
+      "width": 23,
+      "height": 17,
+      "sum": 670377702
+    },
+    "level-0": {
+      "width": 23,
+      "height": 17,
+      "sum": 347794289
+    }
+  }
+}

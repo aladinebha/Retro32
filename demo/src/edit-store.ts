@@ -3,9 +3,10 @@
  * running, and replace the stored game (ADR 0013).
  *
  * The message has been shape-checked by `toRuntime` before it gets here; this adds what a shape cannot say: sizes in
- * bytes and in total, and one script per id. Only one edited game is kept: a new one removes the old one first, so a
+ * bytes and in total, and one file per name. Only one edited game is kept: a new one removes the old one first, so a
  * script of the previous project never survives into the next.
  */
+import { bytesOfBase64 } from '@retro32/runtime';
 import { LIMITS } from '@retro32/scripting/limits';
 import type { ToRuntime } from '@retro32/scripting/messages';
 import { EDIT_CACHE, EDIT_SW_URL, editKey } from './edit-game.ts';
@@ -29,6 +30,13 @@ export function problemWithGame(m: PutGame): string | undefined {
   }
   if (total > LIMITS.totalScriptBytes) return `the compiled scripts total ${total} bytes; the limit is ${LIMITS.totalScriptBytes}`;
   if (maps > LIMITS.editMapsTotalChars) return `the source maps total ${maps} characters; the limit is ${LIMITS.editMapsTotalChars}`;
+  let pictures = 0;
+  for (const p of m.pictures ?? []) {
+    if (seen.has(p.source)) return `the picture "${p.source}" was sent twice`;
+    seen.add(p.source);
+    pictures += p.data.length;
+  }
+  if (pictures > LIMITS.editPicturesTotalChars) return `the pictures total ${pictures} characters; the limit is ${LIMITS.editPicturesTotalChars}`;
   return undefined;
 }
 
@@ -76,12 +84,17 @@ export async function putEditGame(m: PutGame): Promise<{ ok: boolean; message: s
     // One edited game at a time, and never a mix of two: everything stored goes first.
     for (const key of await cache.keys()) await cache.delete(key);
     const origin = location.origin;
-    const put = (name: string, type: string, body: string): Promise<void> =>
+    const put = (name: string, type: string, body: BodyInit): Promise<void> =>
       cache.put(editKey(origin, m.game, name), new Response(body, { headers: { 'content-type': type } }));
     await put('project.json', 'application/json', m.project);
     for (const s of m.scripts) {
       await put(`scripts/${s.id}.js`, 'text/javascript', s.code);
       if (s.map !== undefined) await put(`scripts/${s.id}.js.map`, 'application/json', s.map);
+    }
+    for (const p of m.pictures ?? []) {
+      const bytes = bytesOfBase64(p.data);
+      if (!bytes) throw new Error(`the picture "${p.source}" is not base64 text`);
+      await put(p.source, 'image/png', bytes as Uint8Array<ArrayBuffer>);
     }
     return { ok: true, message: '' };
   } catch (e) {

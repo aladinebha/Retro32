@@ -3,14 +3,16 @@
  * scene, put on the selected entity, cut into frames differently, renamed, removed), and the sheet that adds the engine's built-in
  * pictures and meshes. It reads the project and sends commands through `Edits`; it keeps nothing of its own but what is open.
  */
-import type { JsonObject } from '@retro32/commands';
+import { isPictureFile, type JsonObject } from '@retro32/commands';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ASSET_KIND_LABEL, type AssetEntry, assetGroups, assetNote, type BuiltinEntry, builtinName, parseBuiltins, sizeNote, whoUses } from './asset-model.ts';
-import { drawAtlas, drawCrop, drawMesh, drawThumb, imageOfSource, meshOfSource, thumbCrop } from './asset-preview.ts';
+import { drawAtlas, drawCrop, drawMesh, drawThumb, meshOfSource, thumbCrop } from './asset-preview.ts';
 import { Prompt, useEscape, useModal } from './dialogs.tsx';
 import type { Edits } from './edit.ts';
 import type { EditorHost } from './host.ts';
 import { IconPlus } from './icons.tsx';
+import { PictureButton } from './picture-bring.tsx';
+import { imageOfSource } from './pictures.ts';
 import { type AssetView, assetsOf, entityOf, sceneOf } from './project-view.ts';
 import { NumberInput, Switch } from './schema-form.tsx';
 import { messageOf, toast } from './toasts.ts';
@@ -53,13 +55,14 @@ function useBuiltins(host: EditorHost): BuiltinEntry[] | undefined {
 const cutKey = (a: Pick<AssetView, 'grid' | 'rects'>): string => JSON.stringify(a.grid ?? a.rects ?? '');
 
 /** A small picture of an asset; a script has none, and gets a mark for a file. */
-function Thumb({ asset, side }: { asset: Pick<AssetView, 'kind' | 'source' | 'grid' | 'rects'>; side: number }) {
+function Thumb({ asset, side, host }: { asset: Pick<AssetView, 'kind' | 'source' | 'grid' | 'rects'>; side: number; host: EditorHost }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const key = cutKey(asset);
+  const image = asset.kind === 'mesh' || asset.kind === 'script' ? undefined : imageOfSource(asset.source, host.files);
   useEffect(() => {
     const canvas = ref.current;
-    if (canvas) canvas.dataset.drawn = drawThumb(canvas, asset, side) ? 'yes' : 'no';
-  }, [asset.kind, asset.source, key, side]);
+    if (canvas) canvas.dataset.drawn = drawThumb(canvas, asset, image, side) ? 'yes' : 'no';
+  }, [asset.kind, asset.source, key, side, image]);
   if (asset.kind === 'script') {
     return (
       <span class="thumb-box file" aria-hidden="true">
@@ -75,9 +78,10 @@ function Thumb({ asset, side }: { asset: Pick<AssetView, 'kind' | 'source' | 'gr
 }
 
 /** The large picture of the open asset: a sprite sheet with its frames outlined and numbered, a texture, a mesh. */
-function Picture({ asset }: { asset: AssetView }) {
+function Picture({ asset, host }: { asset: AssetView; host: EditorHost }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const key = cutKey(asset);
+  const image = asset.kind === 'mesh' || asset.kind === 'script' ? undefined : imageOfSource(asset.source, host.files);
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas) return;
@@ -85,16 +89,14 @@ function Picture({ asset }: { asset: AssetView }) {
     if (asset.kind === 'mesh') {
       const mesh = meshOfSource(asset.source);
       drawn = mesh ? drawMesh(canvas, mesh, 168) : false;
-    } else {
-      const image = imageOfSource(asset.source);
-      if (image)
-        drawn =
-          asset.kind === 'atlas'
-            ? drawAtlas(canvas, image, asset, { w: 300, h: 168 })
-            : drawCrop(canvas, image, thumbCrop('texture', undefined, image), { w: 300, h: 168 });
+    } else if (image) {
+      drawn =
+        asset.kind === 'atlas'
+          ? drawAtlas(canvas, image, asset, { w: 300, h: 168 })
+          : drawCrop(canvas, image, thumbCrop('texture', undefined, image), { w: 300, h: 168 });
     }
     canvas.dataset.drawn = drawn ? 'yes' : 'no';
-  }, [asset.kind, asset.source, key]);
+  }, [asset.kind, asset.source, key, image]);
   if (asset.kind === 'script') return null;
   return (
     <div class="asset-picture">
@@ -127,7 +129,7 @@ export function AssetList({ host, ui, edits }: { host: EditorHost; ui: EditorUi;
       {groups.length === 0 ? (
         <p class="muted">
           This project has no assets yet. Assets are the pictures and 3D shapes a game draws, and the scripts it runs. Press Add asset to take some of the ones
-          that come with the engine. Bringing in your own files is not built yet.
+          that come with the engine or to bring in a picture of your own. A picture file can also be dropped here.
         </p>
       ) : (
         groups.map((g) => (
@@ -143,7 +145,7 @@ export function AssetList({ host, ui, edits }: { host: EditorHost; ui: EditorUi;
           </section>
         ))
       )}
-      {adding ? <AddAssetDialog host={host} edits={edits} onClose={() => setAdding(false)} /> : null}
+      {adding ? <AddAssetDialog host={host} ui={ui} edits={edits} onClose={() => setAdding(false)} /> : null}
     </div>
   );
 }
@@ -159,7 +161,7 @@ function AssetItem(p: { entry: AssetEntry; open: boolean; builtins: BuiltinEntry
   return (
     <li ref={row} class={p.open ? 'selected' : ''} data-asset={asset.id}>
       <button type="button" class="asset-open" aria-expanded={p.open} onClick={() => p.ui.selectAsset(p.open ? undefined : asset.id)}>
-        <Thumb asset={asset} side={44} />
+        <Thumb asset={asset} side={44} host={p.host} />
         <span class="text">
           <span class="name">{asset.id}</span>
           <span class="note">{`${assetNote(asset, info)} · ${used}`}</span>
@@ -195,9 +197,10 @@ function AssetDetail(p: {
   };
   const hasFile = asset.kind === 'script' && host.files.has(asset.source);
   const sources = (p.builtins ?? []).filter((b) => (asset.kind === 'mesh' ? b.type === 'mesh' : b.type === 'image'));
+  const own = asset.kind === 'mesh' ? [] : [...host.files.keys()].filter(isPictureFile).sort();
   return (
     <section class="asset-detail" aria-label={`${asset.id}`}>
-      <Picture asset={asset} />
+      <Picture asset={asset} host={host} />
       {p.info?.description ? <p class="muted">{p.info.description}</p> : null}
       {asset.kind === 'script' ? (
         <p class="muted">
@@ -222,7 +225,14 @@ function AssetDetail(p: {
                 });
             }}
           >
-            {sources.some((b) => b.source === asset.source) ? null : <option value={asset.source}>{builtinName(asset.source)}</option>}
+            {sources.some((b) => b.source === asset.source) || own.includes(asset.source) ? null : (
+              <option value={asset.source}>{builtinName(asset.source)}</option>
+            )}
+            {own.map((path) => (
+              <option key={path} value={path}>
+                {`${path.replace(/^assets\//, '')} (your picture)`}
+              </option>
+            ))}
             {sources.map((b) => (
               <option key={b.source} value={b.source}>
                 {`${builtinName(b.source)} (${sizeNote(b)})`}
@@ -231,11 +241,14 @@ function AssetDetail(p: {
           </select>
         </div>
       )}
-      {asset.kind === 'atlas' ? (
+      {asset.kind === 'atlas' || asset.kind === 'texture' ? (
         <div class="actions">
-          <button type="button" class="primary" onClick={() => ui.openSheet(asset.id)}>
-            Edit frames and clips
-          </button>
+          {asset.kind === 'atlas' ? (
+            <button type="button" class="primary" onClick={() => ui.openSheet(asset.id)}>
+              Edit frames and clips
+            </button>
+          ) : null}
+          <PictureButton ui={ui} label="Another picture…" replace={asset.id} />
         </div>
       ) : null}
       {asset.kind === 'atlas' ? <GridFields asset={asset} edits={edits} /> : null}
@@ -374,7 +387,7 @@ function GridFields({ asset, edits }: { asset: AssetView; edits: Edits }) {
 // -- adding --------------------------------------------------------------------------------------------
 
 /** The sheet that adds the engine's built-in pictures and meshes. It stays open, so that several can be added; the rows say what has been. */
-function AddAssetDialog({ host, edits, onClose }: { host: EditorHost; edits: Edits; onClose(): void }) {
+function AddAssetDialog({ host, ui, edits, onClose }: { host: EditorHost; ui: EditorUi; edits: Edits; onClose(): void }) {
   useStore(host.state);
   const builtins = useBuiltins(host);
   const dialog = useRef<HTMLDivElement>(null);
@@ -388,7 +401,7 @@ function AddAssetDialog({ host, edits, onClose }: { host: EditorHost; edits: Edi
     const add = (kind: 'atlas' | 'texture' | 'mesh') => () => void edits.addAsset(b.source, kind);
     return (
       <li class="builtin" key={b.source} data-source={b.source}>
-        <Thumb asset={{ kind: b.type === 'mesh' ? 'mesh' : 'texture', source: b.source }} side={56} />
+        <Thumb asset={{ kind: b.type === 'mesh' ? 'mesh' : 'texture', source: b.source }} side={56} host={host} />
         <div class="text">
           <span class="name">{name}</span>
           <span class="note">{sizeNote(b)}</span>
@@ -419,19 +432,22 @@ function AddAssetDialog({ host, edits, onClose }: { host: EditorHost; edits: Edi
     <div class="scrim">
       <div class="dialog wide" ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="add-asset-title">
         <h2 id="add-asset-title">Add an asset</h2>
-        <p class="muted">
-          What comes with the engine. Adding one puts it in your project, where you can cut it into frames or put it in the scene. Your own files cannot be
-          brought in yet.
-        </p>
+        <h3 class="group-title">Your own picture</h3>
+        <div class="own-picture">
+          <PictureButton ui={ui} label="Choose a picture…" primary onChosen={onClose} />
+          <p class="muted">
+            PNG, JPEG, WebP or GIF. You can also drop a picture anywhere on the editor, or paste one. It stays on this device, in your project.
+          </p>
+        </div>
         {builtins === undefined ? (
           <output class="muted">Loading…</output>
         ) : (
           <>
-            <h3 class="group-title">Pictures</h3>
+            <h3 class="group-title">Pictures from the engine</h3>
             <ul class="builtin-list" aria-label="Pictures">
               {builtins.filter((b) => b.type === 'image').map(row)}
             </ul>
-            <h3 class="group-title">3D shapes</h3>
+            <h3 class="group-title">3D shapes from the engine</h3>
             <ul class="builtin-list" aria-label="3D shapes">
               {builtins.filter((b) => b.type === 'mesh').map(row)}
             </ul>

@@ -1,7 +1,7 @@
 {
   "name": "project.validate",
   "title": "Check the project",
-  "description": "Checks the whole project (schema, references between components, assets and scripts) and lists the problems. A project that changes only through commands is always valid; this is for a project opened from disk.",
+  "description": "Checks the whole project (schema, references between components, assets, scripts and pictures) and lists the problems. A project that changes only through commands is always valid; this is for a project opened from disk.",
   "scope": "read",
   "mutates": false,
   "transactional": false,

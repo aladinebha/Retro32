@@ -19,6 +19,8 @@ export class EditorUi {
   readonly asset = new Store<string | undefined>(undefined);
   /** The sprite sheet open in the sprite editor, which takes the place of the viewport. */
   readonly sheet = new Store<string | undefined>(undefined);
+  /** Picture files that are being brought in, or the one that takes the place of an asset's picture. */
+  readonly bring = new Store<{ files: readonly File[]; replace?: string } | undefined>(undefined);
   private readonly host: EditorHost;
   private readonly unsubscribe: () => void;
 

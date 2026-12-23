@@ -99,8 +99,8 @@ test('a ZIP file that is not a project says why: no project.json, other files, t
   await assert.rejects(unzipProject(await zipOf({ 'readme.txt': 'hello' }), 'x'), /no project\.json at its top/);
   await assert.rejects(unzipProject(await zipOf({ 'a/project.json': PROJECT, 'b/other.txt': 'x' }), 'x'), /no project\.json at its top/);
   await assert.rejects(
-    unzipProject(await zipOf({ 'project.json': PROJECT, 'README.md': '#', 'assets/hero.png': 'x', 'scripts/Bad Name.ts': 'x' }), 'x'),
-    /cannot hold README\.md, assets\/hero\.png, scripts\/Bad Name\.ts/,
+    unzipProject(await zipOf({ 'project.json': PROJECT, 'README.md': '#', 'assets/hero.gif': 'x', 'scripts/Bad Name.ts': 'x' }), 'x'),
+    /cannot hold README\.md, assets\/hero\.gif, scripts\/Bad Name\.ts/,
   );
   await assert.rejects(
     unzipProject(await zipOf({ 'project.json': PROJECT, 'a.ts': 'x', 'b.ts': 'x', 'c.ts': 'x', 'd.ts': 'x', 'e.ts': 'x', 'f.ts': 'x' }), 'x'),

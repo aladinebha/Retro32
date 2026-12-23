@@ -1,17 +1,17 @@
 /**
  * Projects in the origin private file system (OPFS), the first choice for storage:
  *
- *   retro32-editor/projects/<id>/project.json, scripts/..., replays/..., tests/...   the project
- *   retro32-editor/projects/<id>/meta.json                                            what the library shows
+ *   retro32-editor/projects/<id>/project.json, scripts/..., assets/..., replays/..., tests/...   the project
+ *   retro32-editor/projects/<id>/meta.json                                                        what the library shows
  *
  * Each file is written through `createWritable`, which writes to a swap file and replaces the real one only when the
  * stream is closed, so a file is never half written. Across files a crash can leave some new and some old; the project
- * file goes last, so it never names a script that is not there yet.
+ * file goes last, so it never names a script that is not there yet. A picture is written as the text the project holds (base64), like every other file.
  */
+import { PROJECT_FOLDERS } from '@retro32/commands';
 import { decodeUtf8, type FileBackend, type LibraryEntry, PROJECT_FILE, type ProjectStorage, writeOrder } from './backend.ts';
 
 const ROOT = 'retro32-editor';
-const FOLDERS = ['scripts', 'replays', 'tests'] as const;
 /** A project file path (see `fileKind`) has at most 7 parts. */
 const MAX_DEPTH = 6;
 
@@ -66,7 +66,7 @@ export class OpfsBackend implements FileBackend {
       const path = `${prefix}${name}`;
       if (handle.kind === 'directory') {
         if (depth < MAX_DEPTH) await this.walk(handle as FileSystemDirectoryHandle, `${path}/`, depth + 1, out);
-      } else if (/\.(ts|json)$/.test(name)) {
+      } else if (/\.(ts|json|png)$/.test(name)) {
         out.set(path, decodeUtf8(await (await (handle as FileSystemFileHandle).getFile()).arrayBuffer(), path));
       }
     }
@@ -78,7 +78,7 @@ export class OpfsBackend implements FileBackend {
     const project = await readText(dir, PROJECT_FILE, PROJECT_FILE);
     if (project === undefined) return undefined;
     const out = new Map<string, string>([[PROJECT_FILE, project]]);
-    for (const folder of FOLDERS) {
+    for (const folder of PROJECT_FOLDERS) {
       const sub = await child(dir, folder, false);
       if (sub) await this.walk(sub, `${folder}/`, 1, out);
     }

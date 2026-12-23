@@ -15,6 +15,8 @@ test('the paths of an edited game: the project, compiled scripts and their maps,
     contentType: 'text/javascript; charset=utf-8',
   });
   assert.deepEqual(parseEditPath('/game/edit-a/scripts/x-y.js.map'), { id: 'edit-a', name: 'scripts/x-y.js.map', contentType: 'application/json' });
+  assert.deepEqual(parseEditPath('/game/edit-a/assets/hero.png'), { id: 'edit-a', name: 'assets/hero.png', contentType: 'image/png' });
+  assert.deepEqual(parseEditPath('/game/edit-a/assets/ui/heart_2.png'), { id: 'edit-a', name: 'assets/ui/heart_2.png', contentType: 'image/png' });
 
   const refused = [
     '/',
@@ -38,6 +40,17 @@ test('the paths of an edited game: the project, compiled scripts and their maps,
     '/game/edit-a/scripts/a.b.js',
     '/game/edit-a/scripts/a/b.js',
     '/game/edit-a/other/a.js',
+    '/game/edit-a/assets',
+    '/game/edit-a/assets/',
+    '/game/edit-a/assets/.png',
+    '/game/edit-a/assets/a.svg',
+    '/game/edit-a/assets/a.png.js',
+    '/game/edit-a/assets/A.png',
+    '/game/edit-a/assets/../project.json',
+    '/game/edit-a/assets/..%2fproject.png',
+    '/game/edit-a/assets//a.png',
+    '/game/edit-a/assets/a.png/',
+    `/game/edit-a/assets/${'a/'.repeat(6)}b.png`,
     '/game/edit-a/../worker.js',
     '/game/edit-a/./project.json',
     '/game/edit-a/%2e%2e/worker.js',
@@ -161,4 +174,12 @@ test('a game the editor hands over is checked for sizes in bytes and for one scr
   assert.match(problemWithGame(put({ scripts: [0, 1, 2, 3, 4].map((i) => ({ id: `s${i}`, code: big })) })) ?? '', /scripts total 1310720 bytes/);
   const map = 'm'.repeat(LIMITS.editMapChars);
   assert.match(problemWithGame(put({ scripts: [0, 1, 2, 3, 4].map((i) => ({ id: `s${i}`, code: '', map })) })) ?? '', /source maps total 10485760 characters/);
+  const picture = { source: 'assets/a.png', data: 'AAAA' };
+  assert.equal(problemWithGame(put({ pictures: [picture] })), undefined);
+  assert.match(problemWithGame(put({ pictures: [picture, picture] })) ?? '', /the picture "assets\/a\.png" was sent twice/);
+  const most = 'A'.repeat(LIMITS.editPictureChars);
+  assert.match(
+    problemWithGame(put({ pictures: Array.from({ length: 9 }, (_, i) => ({ source: `assets/p${i}.png`, data: most })) })) ?? '',
+    /pictures total 9437184 characters; the limit is 8388608/,
+  );
 });

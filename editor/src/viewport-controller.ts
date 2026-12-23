@@ -399,7 +399,7 @@ export class ViewportController {
     let frame: GameFrame | undefined;
     let note = this.pictureNote;
     if (this.picture) {
-      const loaded = this.picture.load(projectForView(project, preview, sceneId));
+      const loaded = this.picture.load(projectForView(project, preview, sceneId), host.files);
       if (loaded.ok) frame = loaded.frame;
       else note = `The picture of this scene could not be made: ${loaded.error}`;
       if (this.picture.artProblem) note = `The art of this project could not be loaded: ${this.picture.artProblem}`;

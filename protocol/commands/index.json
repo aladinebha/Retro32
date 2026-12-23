@@ -177,6 +177,20 @@
       "file": "history.undo.json"
     },
     {
+      "name": "picture.delete",
+      "title": "Delete a picture file",
+      "scope": "edit",
+      "mutates": true,
+      "file": "picture.delete.json"
+    },
+    {
+      "name": "picture.list",
+      "title": "List the picture files",
+      "scope": "read",
+      "mutates": false,
+      "file": "picture.list.json"
+    },
+    {
       "name": "prefab.delete",
       "title": "Delete a prefab",
       "scope": "edit",
@@ -443,11 +457,25 @@
       "file": "script.write.json"
     },
     {
+      "name": "sprite.draw",
+      "title": "Draw a picture as text",
+      "scope": "edit",
+      "mutates": true,
+      "file": "sprite.draw.json"
+    },
+    {
       "name": "sprite.get",
       "title": "Read a sprite sheet",
       "scope": "read",
       "mutates": false,
       "file": "sprite.get.json"
+    },
+    {
+      "name": "sprite.import",
+      "title": "Bring in a picture",
+      "scope": "edit",
+      "mutates": true,
+      "file": "sprite.import.json"
     },
     {
       "name": "sprite.setFrameMetadata",

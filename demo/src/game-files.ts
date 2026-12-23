@@ -1,10 +1,10 @@
 /**
  * How the runtime page and the headless runner page read a game from their
  * own origin: the project file, and the compiled scripts with their source
- * maps. Paths are built from checked ids only, and every file has a size cap.
+ * maps, and the pictures. Paths are built from checked names only, and every file has a size cap.
  */
-import type { ProjectFile } from '@retro32/runtime';
-import { ASSET_ID_PATTERN, GAME_ID_PATTERN, type ScriptBundle } from '@retro32/scripting/messages';
+import { decodePng, type ImageData8, type ProjectFile, pictureFiles } from '@retro32/runtime';
+import { ASSET_ID_PATTERN, GAME_ID_PATTERN, PICTURE_SOURCE_PATTERN, type ScriptBundle } from '@retro32/scripting/messages';
 
 export const GAME_ID = GAME_ID_PATTERN;
 export const ASSET_ID = ASSET_ID_PATTERN;
@@ -39,5 +39,22 @@ export async function fetchScripts(id: string, project: ProjectFile, version: nu
     const map = await fetchText(`${base}.map`).catch(() => undefined);
     out.push({ id: a.id, url: `${base}?v=${version}`, ...(map === undefined ? {} : { map }) });
   }
+  return out;
+}
+
+/** The pixels of the picture files a project uses, by their path in the project. Nothing is taken from a file that is not a sound PNG. */
+export async function fetchPictures(id: string, project: ProjectFile): Promise<Map<string, ImageData8>> {
+  const out = new Map<string, ImageData8>();
+  await Promise.all(
+    pictureFiles(project.assets).map(async (source) => {
+      if (!PICTURE_SOURCE_PATTERN.test(source)) throw new Error(`"${source}" is not the name of a picture file`);
+      const bytes = new Uint8Array(await fetchBytes(`/game/${id}/${source}`));
+      try {
+        out.set(source, decodePng(bytes));
+      } catch (e) {
+        throw new Error(`${source}: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }),
+  );
   return out;
 }

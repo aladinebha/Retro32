@@ -1,9 +1,11 @@
 /** Helpers the command definitions share. */
 
+import { BUILTIN_SOURCES, type ImageData8, PngError } from '@retro32/runtime';
 import type { Transaction } from '../document.ts';
 import { S } from '../dsl.ts';
 import { CommandError } from '../errors.ts';
 import { isRObject, type Json, type RJson, type RObject } from '../json.ts';
+import { isPictureFile, pictureOf, pictureSizeOf } from '../pictures.ts';
 import type { Context } from '../types.ts';
 
 /** The component names a project may use (the tools tests check this list against the project schema). */
@@ -89,8 +91,24 @@ export function findAsset(project: RObject, id: string): { index: number; asset:
   return { index, asset };
 }
 
-/** The size of the picture behind a source, for the sources the host can measure. */
+/** The pixels behind an asset's source: a picture file of the project, or a built-in one. A source that is neither is a CommandError that says what is wrong. */
+export function pixelsOf(ctx: Context, source: string): ImageData8 {
+  if (isPictureFile(source)) {
+    try {
+      return pictureOf(ctx.files, source);
+    } catch (e) {
+      if (e instanceof PngError) throw new CommandError(ctx.files.has(source) ? 'INVALID_PARAMS' : 'NOT_FOUND', `${source}: ${e.message}`);
+      throw e;
+    }
+  }
+  const builtin = BUILTIN_SOURCES.get(source);
+  if (builtin?.type !== 'image') throw new CommandError('INVALID_PARAMS', `"${source}" is not a picture`);
+  return builtin.create();
+}
+
+/** The size of the picture behind a source, for the picture files of the project and the sources the host can measure. */
 export function pictureSize(ctx: Context, source: string): { width: number; height: number } | undefined {
+  if (isPictureFile(source)) return pictureSizeOf(ctx.files, source);
   const info = ctx.services.builtins?.find((b) => b.source === source);
   return info?.type === 'image' && info.width !== undefined && info.height !== undefined ? { width: info.width, height: info.height } : undefined;
 }

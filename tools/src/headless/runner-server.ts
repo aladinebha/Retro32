@@ -55,7 +55,7 @@ export async function startRunnerServer(dir: string, port = 0): Promise<RunnerSe
     const parts = pathname.split('/'); // ['', 'game', run, 'project.json'] or ['', 'game', run, 'scripts', 'a.js']
     if (parts[1] !== 'game') return false;
     const run = runs.get(parts[2] ?? '');
-    const send = (type: string, body: string): void => {
+    const send = (type: string, body: string | Uint8Array): void => {
       res.writeHead(200, { 'content-type': type, 'cache-control': 'no-store', ...headersFor(pathname) });
       res.end(req.method === 'HEAD' ? undefined : body);
     };
@@ -66,6 +66,11 @@ export async function startRunnerServer(dir: string, port = 0): Promise<RunnerSe
     if (!run) return missing();
     if (parts.length === 4 && parts[3] === 'project.json') {
       send('application/json', run.project);
+      return true;
+    }
+    const picture = parts[3] === 'assets' ? run.pictures?.find((p) => p.source === parts.slice(3).join('/')) : undefined;
+    if (picture) {
+      send('image/png', picture.bytes);
       return true;
     }
     const m = parts.length === 5 && parts[3] === 'scripts' ? SCRIPT_FILE.exec(parts[4] ?? '') : null;

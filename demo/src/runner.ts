@@ -22,7 +22,7 @@ import type { Diagnostic, InspectQuery } from '@retro32/scripting';
 import { LIMITS } from '@retro32/scripting/limits';
 import type { LogEntry } from '@retro32/scripting/messages';
 import { WorkerFailure, WorkerPort } from '@retro32/scripting/worker-port';
-import { fetchBytes, fetchScripts, fetchText, GAME_ID } from './game-files.ts';
+import { fetchBytes, fetchPictures, fetchScripts, fetchText, GAME_ID } from './game-files.ts';
 
 /** Log lines kept between two reads of the log. */
 const KEPT_LOGS = 2000;
@@ -255,7 +255,7 @@ async function screenshot(): Promise<Outcome<{ width: number; height: number; pn
     if (!renderer) renderer = await Renderer.create(canvas, { backend: 'auto', onWarning: (m) => console.warn(`retro32: ${m}`) });
     if (rendererBound !== s) {
       renderer.resetSession();
-      bindAssets(renderer, s.project.assets ?? []);
+      bindAssets(renderer, s.project.assets ?? [], await fetchPictures(s.id, s.project));
       rendererBound = s;
     }
     // Zero steps: this only builds the packet for the state as it is.

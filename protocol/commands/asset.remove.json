@@ -1,7 +1,7 @@
 {
   "name": "asset.remove",
   "title": "Remove an asset",
-  "description": "Removes an asset. Refused (and nothing changes) if a component still uses it: the message names where. Handles of the assets after it move up by one. For a script asset the file stays unless `deleteFile` is true.",
+  "description": "Removes an asset. Refused (and nothing changes) if a component still uses it: the message names where. Handles of the assets after it move up by one. A picture file that no other asset uses goes with it. For a script asset the file stays unless `deleteFile` is true.",
   "scope": "edit",
   "mutates": true,
   "transactional": true,

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { fitScale, imageOfSource, meshOfSource, projectMesh, thumbCrop } from './asset-preview.ts';
+import { fitScale, meshOfSource, projectMesh, thumbCrop } from './asset-preview.ts';
+import { imageOfSource } from './pictures.ts';
 
 test('the sources the engine makes are the pictures and meshes the browser shows, made once', () => {
   const hero = imageOfSource('builtin:hero');

@@ -6,12 +6,13 @@
  * 60 ticks (so a run can be saved as a replay without running it twice),
  * evaluating conditions against the game, and taking and comparing snapshots.
  */
-import { buttonActions } from '@retro32/runtime';
+import { buttonActions, bytesOfBase64 } from '@retro32/runtime';
 import type { InspectQuery } from '@retro32/scripting';
 import type { LogEntry } from '@retro32/scripting/messages';
 import { type Condition, type ConditionResult, evaluate, type StateView } from './conditions.ts';
 import { CommandError } from './errors.ts';
 import { deepEqual, isObject, type Json, type JsonObject, type RJson, type RObject } from './json.ts';
+import { pictureFilesOf, pictureProblems } from './pictures.ts';
 import { type Failure, type InputSegment, type RunFiles, type Runner, RunnerError, type RunSession, type Screenshot } from './runner.ts';
 import type { ScriptDiagnostic } from './types.ts';
 
@@ -57,6 +58,7 @@ export interface Prepared {
   readonly project: RObject;
   readonly sources: readonly { id: string; file: string; text: string }[];
   readonly scripts: readonly { id: string; code: string; map: string }[];
+  readonly pictures: readonly { source: string; bytes: Uint8Array }[];
 }
 
 export interface Run {
@@ -157,7 +159,18 @@ export class RuntimeController {
         },
       );
     }
-    return { project, sources, scripts: compiled.scripts };
+    const problems = pictureProblems(project, files);
+    if (problems.length > 0)
+      throw new CommandError(
+        'VALIDATION_FAILED',
+        `the game cannot be shown (${problems.length} problem${problems.length === 1 ? '' : 's'} with its pictures), first: ${problems[0]}`,
+        {
+          issues: problems.slice(0, 20),
+          total: problems.length,
+        },
+      );
+    const pictures = pictureFilesOf(project).map((source) => ({ source, bytes: bytesOfBase64(files.get(source) ?? '') ?? new Uint8Array(0) }));
+    return { project, sources, scripts: compiled.scripts, pictures };
   }
 
   /** Starts a game from a prepared project and returns it without making it the current one (the caller ends it with `release`). */
@@ -173,7 +186,7 @@ export class RuntimeController {
     const runner = this.opts.runner(o.runner);
     let session: RunSession;
     try {
-      session = await runner.open({ project: text, scripts: prepared.scripts } satisfies RunFiles);
+      session = await runner.open({ project: text, scripts: prepared.scripts, pictures: prepared.pictures } satisfies RunFiles);
     } catch (e) {
       throw fromRunnerError(e);
     }

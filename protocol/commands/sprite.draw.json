@@ -1,0 +1,157 @@
+{
+  "name": "sprite.draw",
+  "title": "Draw a picture as text",
+  "description": "Draws pixel art from text and puts it into the project as a sprite sheet (or with `kind` \"texture\" as a texture for meshes): every character of a line is one pixel, and `palette` gives its colour; a dot and a space are clear. Every frame is a list of lines, and all frames have the same size, at most 256 pixels on a side. The sheet is cut into these frames, in this order. With `replace` the drawing takes the place of the picture the asset has: pivots and clips stay, and have to fit the new frames.",
+  "scope": "edit",
+  "mutates": true,
+  "transactional": true,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "description": "An asset id: lower-case letters, digits, \"-\" and \"_\", at most 64 characters, starting with a letter or digit."
+      },
+      "palette": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string",
+          "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"
+        },
+        "minProperties": 1,
+        "maxProperties": 256,
+        "description": "The colour of each character: {\"r\": \"#e04040\"}. \"#rrggbbaa\" sets how solid it is."
+      },
+      "frames": {
+        "type": "array",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 512
+          },
+          "minItems": 1,
+          "maxItems": 256
+        },
+        "minItems": 1,
+        "maxItems": 256,
+        "description": "The frames, each a list of lines from top to bottom."
+      },
+      "kind": {
+        "type": "string",
+        "enum": ["atlas", "texture"],
+        "description": "atlas (the default): a sprite sheet; texture: a picture for meshes."
+      },
+      "repeat": {
+        "type": "boolean",
+        "description": "Textures only: repeat (wrap) the image when UVs go past 1; default true."
+      },
+      "replace": {
+        "type": "boolean",
+        "description": "Put the picture in the place of the one that the asset has."
+      },
+      "ifRevision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing."
+      },
+      "dryRun": {
+        "type": "boolean",
+        "description": "Check the change (including validation of the whole project) and report what would happen without changing anything."
+      }
+    },
+    "required": ["id", "palette", "frames"],
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "source": {
+        "type": "string",
+        "description": "The file in the project."
+      },
+      "width": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "height": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "replaced": {
+        "type": "boolean"
+      },
+      "frameCount": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "cut": {
+        "type": "string",
+        "enum": ["grid", "rects"]
+      },
+      "columns": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "rows": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      },
+      "changed": {
+        "type": "boolean",
+        "description": "True if the command made a new revision; false if it changed nothing."
+      },
+      "dryRun": {
+        "type": "boolean",
+        "description": "Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen."
+      },
+      "wouldChange": {
+        "type": "boolean",
+        "description": "Dry run only: true if a real call would make a new revision."
+      },
+      "issues": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED."
+      },
+      "needsConfirmation": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Dry run only: what a person would have to approve before a real call."
+      }
+    },
+    "required": ["id", "source", "width", "height", "replaced", "revision", "changed"],
+    "additionalProperties": false
+  },
+  "examples": [
+    {
+      "title": "A coin of two frames",
+      "params": {
+        "id": "coin",
+        "palette": {
+          "o": "#a86810",
+          "y": "#f8c830",
+          "w": "#fff8c0"
+        },
+        "frames": [[".oo.", "owyo", "oyyo", ".oo."], [".oo.", ".oo.", ".oo.", ".oo."]]
+      }
+    }
+  ]
+}

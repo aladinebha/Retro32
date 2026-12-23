@@ -14,7 +14,12 @@
  *     a picture or a gradient cannot be computed that way and is counted, not guessed.
  * A dialog that holds the focus (a modal) is audited alone, because what lies under its backdrop is out of reach on purpose.
  */
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { encodePng, type ImageData8 } from '@retro32/runtime';
 import type { Browser } from 'puppeteer-core';
+import { chooseFile } from './editor-check-zip.ts';
 import { type Ed, openEditor, PHONE, type Report, SMALL_PHONE, shotPath, sleep } from './editor-kit.ts';
 
 const A = 'phone sweep';
@@ -277,6 +282,13 @@ async function tapSheet(ed: Ed, x: number, y: number): Promise<void> {
   await ed.frames(2);
 }
 
+/** A sheet of 600 colours on white paper: the window shows every choice it has. */
+function paperSheet(): ImageData8 {
+  const data = new Uint8Array(512 * 128 * 4).fill(255);
+  for (let f = 0; f < 4; f++) for (let y = 20; y < 110; y++) for (let x = 30; x < 100; x++) data.set([x * 2, y * 2, f * 40, 255], (y * 512 + f * 128 + x) * 4);
+  return { width: 512, height: 128, data };
+}
+
 async function walk(browser: Browser, base: string, viewport: typeof PHONE, label: string, report: Report, clean: (ed: Ed) => string): Promise<Screen[]> {
   const screens: Screen[] = [];
   const context = await browser.createBrowserContext();
@@ -346,7 +358,14 @@ async function walk(browser: Browser, base: string, viewport: typeof PHONE, labe
   await ed.wait('.dialog li.builtin');
   await sleep(300);
   await look('Add asset dialog', '.dialog');
-  await tap(ed, '.dialog button.primary', 'Done');
+  const dir = mkdtempSync(join(tmpdir(), 'r32-sweep-'));
+  const photo = join(dir, 'sheet.png');
+  writeFileSync(photo, encodePng(paperSheet()));
+  await chooseFile(ed, () => tap(ed, '.dialog button', 'Choose a picture'), photo);
+  await ed.wait('.picture-form');
+  await ed.frames(4);
+  await look('Bring in a picture window', '.dialog');
+  await tap(ed, '.picture-form button', 'Cancel');
   await ed.until(() => document.querySelector('.dialog') === null, 5000, 'the dialog to close');
   await tap(ed, '.seg button', 'Scripts');
   await ed.wait('.script-list');

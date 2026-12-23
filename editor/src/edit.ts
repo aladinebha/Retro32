@@ -5,8 +5,10 @@
  * method says so by returning false or undefined.
  */
 import type { Json, JsonObject } from '@retro32/commands';
+import { base64OfBytes } from '@retro32/runtime';
 import { ASSET_ID, assetIdFor, assetUses, planNewEntity, planUseOn, whoUses } from './asset-model.ts';
 import { CallError, type EditorHost } from './host.ts';
+import type { CutChoice } from './picture-tools.ts';
 import { type AddPlan, type EntityPreset, type Problem, planAddComponent, type Step } from './presets.ts';
 import { assetsOf, entityOf, sceneOf, scenesOf } from './project-view.ts';
 import type { ScriptBuffer } from './script-buffer.ts';
@@ -353,11 +355,44 @@ export class Edits {
     return this.run(plan.steps);
   }
 
+  // -- pictures ------------------------------------------------------------------------------------------
+
+  /**
+   * Puts a picture into the project: as a new asset with a name that is free, or in the place of the picture an asset has. A new sheet of several frames
+   * opens in the sprite editor. Returns the asset's id.
+   */
+  async bringPicture(p: {
+    bytes: Uint8Array;
+    kind: 'atlas' | 'texture';
+    name?: string;
+    replace?: string;
+    cut: CutChoice | undefined;
+  }): Promise<string | undefined> {
+    const taken = new Set(assetsOf(this.host.project).map((a) => a.id));
+    const id = p.replace ?? assetIdFor(p.name ?? '', p.kind, taken);
+    const r = await this.call('sprite.import', {
+      id,
+      data: base64OfBytes(p.bytes),
+      ...(p.replace !== undefined ? { replace: true } : { kind: p.kind }),
+      ...((p.cut?.params ?? {}) as JsonObject),
+    });
+    if (!r) return undefined;
+    this.ui.selectAsset(id);
+    if (p.replace === undefined && (p.cut?.frames ?? 1) > 1) this.ui.openSheet(id);
+    return id;
+  }
+
   // -- sprite sheets ---------------------------------------------------------------------------------
 
   /** Cuts a sheet into equal frames, as many as fit. */
   async sliceSheet(id: string, cut: { cell: [number, number]; origin?: [number, number]; spacing?: [number, number]; frames?: number }): Promise<boolean> {
     return (await this.call('sprite.slice', { id, ...cut })) !== undefined;
+  }
+
+  /** Cuts a sheet where its pictures are: whatever has transparent pixels all around it becomes a frame. Returns how many frames there are now. */
+  async findSheetFrames(id: string, gap: number): Promise<number | undefined> {
+    const r = await this.call('sprite.slice', { id, find: { gap } });
+    return typeof r?.frameCount === 'number' ? r.frameCount : undefined;
   }
 
   /** Cuts a sheet by hand: `was` says which frame each rectangle used to be, so clips and entities go on showing the same pictures. */

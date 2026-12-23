@@ -11,6 +11,7 @@ import { Hierarchy } from './hierarchy.tsx';
 import type { EditorHost } from './host.ts';
 import { IconBack, IconClose, IconRedo, IconSave, IconUndo } from './icons.tsx';
 import { Inspector } from './inspector.tsx';
+import { PictureImports, usePictureDrop } from './picture-bring.tsx';
 import { ConsolePanel, ConsoleToggle, PlayToggle, PlayView } from './play.tsx';
 import { DomFramePort } from './play-frame.ts';
 import type { Where } from './play-model.ts';
@@ -96,6 +97,7 @@ export function EditorScreen({ app, session, onLeave, updates }: EditorScreenPro
     if (phase === 'error' && !wide) setSheet('console');
   }, [phase, wide]);
   const sheetId = useStore(ui.sheet);
+  const dropping = usePictureDrop(ui);
   useEffect(() => {
     if (sheetId !== undefined) setSheet((cur) => (cur === 'scene' ? undefined : cur));
   }, [sheetId]);
@@ -179,6 +181,8 @@ export function EditorScreen({ app, session, onLeave, updates }: EditorScreenPro
           </aside>
         )}
       </div>
+      <PictureImports host={host} ui={ui} edits={edits} />
+      {dropping ? <output class="drop-hint">Drop the picture to bring it into the project</output> : null}
       {wide ? null : (
         <nav class="tabs" aria-label="Panels">
           {(['scene', 'inspector'] as const).map((p) => (

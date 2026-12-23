@@ -1,7 +1,7 @@
 {
   "name": "sprite.slice",
   "title": "Cut a sprite sheet into frames",
-  "description": "Cuts the picture of a sprite sheet again. Give `cell` (the size of one frame) for equal frames, as many as fit, row by row, with `origin` and `spacing` if the sheet has a border or gaps; or `rects` for frames of any size. Clips and the pivots of frames that still exist stay as they are; the data of frames that are gone is dropped. Refused if a clip or an entity uses a frame that would be gone (the message says where), or if a frame lies outside the picture.",
+  "description": "Cuts the picture of a sprite sheet again. Give `cell` (the size of one frame) for equal frames, as many as fit, row by row, with `origin` and `spacing` if the sheet has a border or gaps; `find` for pictures of any size that transparent pixels separate; or `rects` for frames cut by hand. Clips and the pivots of frames that still exist stay as they are; the data of frames that are gone is dropped. Refused if a clip or an entity uses a frame that would be gone (the message says where), or if a frame lies outside the picture.",
   "scope": "edit",
   "mutates": true,
   "transactional": true,
@@ -70,6 +70,19 @@
         "minItems": 1,
         "maxItems": 4096,
         "description": "Frames cut by hand: frame i is the i-th rectangle."
+      },
+      "find": {
+        "type": "object",
+        "properties": {
+          "gap": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 64,
+            "description": "Parts that are at most this many transparent pixels apart are one picture; default 1."
+          }
+        },
+        "additionalProperties": false,
+        "description": "Finds the pictures by themselves: whatever has transparent pixels all around it becomes a frame, row by row and from left to right."
       },
       "was": {
         "type": "array",

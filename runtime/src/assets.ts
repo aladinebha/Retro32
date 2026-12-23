@@ -2,8 +2,9 @@
  * Built-in asset sources and binding of a project's assets to renderer
  * resources. Resource IDs are asset handles: the asset's index in the
  * project's `assets` list plus one, which is what the core writes into frame
- * packets. Images and meshes are generated in code (see `art.ts` and
- * `meshes.ts`); importing files arrives with the asset pipeline.
+ * packets. Built-in images and meshes are generated in code (see `art.ts` and
+ * `meshes.ts`); a project's own pictures are PNG files (`assets/hero.png`,
+ * see `png.ts`), which the caller reads and hands over as pixels.
  */
 import { cube, plane } from '@retro32/renderer/primitives';
 import type { AtlasDesc, ImageData8, MeshData, TextureDesc } from '@retro32/renderer/resources';
@@ -41,6 +42,11 @@ export interface ResourceSink {
   createMesh(id: number, mesh: MeshData): void;
 }
 
+/** The picture files of a project that its assets name, each once: `assets/hero.png`. */
+export function pictureFiles(assets: readonly AssetEntry[] = []): string[] {
+  return [...new Set(assets.filter((a) => (a.kind === 'atlas' || a.kind === 'texture') && a.source.startsWith('assets/')).map((a) => a.source))];
+}
+
 export interface BoundAsset {
   id: string;
   kind: Exclude<AssetEntry['kind'], 'script'>;
@@ -52,18 +58,21 @@ export interface BoundAsset {
 /**
  * Creates one renderer resource per project asset that is art (scripts are
  * not the renderer's business and are skipped; the handle of an asset is its
- * position in the project's list plus one either way). Throws, naming the asset,
- * when a source is unknown or of the wrong type, or when the renderer rejects
- * it, or when an atlas has a frame outside its picture. Call
+ * position in the project's list plus one either way). `pictures` holds the
+ * pixels of the project's own files (see `pictureFiles`). Throws, naming the
+ * asset, when a source is unknown or of the wrong type, or when the renderer
+ * rejects it, or when an atlas has a frame outside its picture. Call
  * `renderer.resetSession()` first when replacing another project's assets.
  */
-export function bindAssets(sink: ResourceSink, assets: readonly AssetEntry[] = []): BoundAsset[] {
+export function bindAssets(sink: ResourceSink, assets: readonly AssetEntry[] = [], pictures: ReadonlyMap<string, ImageData8> = new Map()): BoundAsset[] {
   const out: BoundAsset[] = [];
   assets.forEach((a, i) => {
     if (a.kind === 'script') return;
     const handle = i + 1;
     const where = `asset "${a.id}" (${a.source})`;
-    const src = BUILTIN_SOURCES.get(a.source);
+    const own = pictures.get(a.source);
+    const src = own ? image(() => own) : BUILTIN_SOURCES.get(a.source);
+    if (!src && a.source.startsWith('assets/')) throw new Error(`${where}: the picture is not there`);
     if (!src) throw new Error(`${where}: unknown source; built-in sources are ${[...BUILTIN_SOURCES.keys()].join(', ')}`);
     try {
       if (a.kind === 'mesh') {

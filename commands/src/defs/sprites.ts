@@ -2,13 +2,37 @@
  * Sprite sheets and their animation clips: how a picture is cut into frames, where the pivot and the solid part of a frame are, and which clips play
  * them. All of it belongs to the atlas asset, so every entity that shows the sheet can use it.
  */
-import { clipSeconds, cutPicture, cutProblem, frameBounds, frameCount, frameRect, layoutClip, type Rect4, type Sheet, type SheetClip } from '@retro32/runtime';
+import {
+  base64OfBytes,
+  bytesOfBase64,
+  cleanPng,
+  clipSeconds,
+  cutPicture,
+  cutProblem,
+  drawPixels,
+  encodePng,
+  findFrames,
+  frameBounds,
+  frameCount,
+  frameRect,
+  type ImageData8,
+  layoutClip,
+  MAX_FRAME_SIDE,
+  PICTURE_LIMITS,
+  PIXEL_ART_LIMITS,
+  PngError,
+  type Rect4,
+  type Sheet,
+  type SheetClip,
+} from '@retro32/runtime';
 import { defineCommand } from '../define.ts';
+import { DOCUMENT_LIMITS, fileKind } from '../document.ts';
 import { S } from '../dsl.ts';
 import { CommandError } from '../errors.ts';
 import type { Json, JsonObject, RObject } from '../json.ts';
+import { isPictureFile, PROJECT_PIXELS, pixelCount, tooManyPixels } from '../pictures.ts';
 import type { Context } from '../types.ts';
-import { ASSET_ID, everyComponents, findAsset, ID_PATTERN, needTx, obj, pictureSize, str } from './util.ts';
+import { ASSET_ID, appendTo, everyComponents, findAsset, ID_PATTERN, list, needTx, obj, pictureSize, pixelsOf, str } from './util.ts';
 
 const PIXELS = S.int(0, 4095);
 const RECT = S.tuple(4, PIXELS, '[x, y, width, height] in the pixels of the picture.');
@@ -182,13 +206,79 @@ export const spriteGet = defineCommand<{ id: string; from?: number; limit?: numb
   },
 });
 
-interface SliceParams {
-  id: string;
+/** The ways to cut a picture, for the commands that do. */
+interface CutChoice {
   cell?: [number, number];
   origin?: [number, number];
   spacing?: [number, number];
   frames?: number;
   rects?: [number, number, number, number][];
+  find?: { gap?: number };
+}
+
+const CUT = {
+  cell: S.tuple(2, S.int(1, 1024), 'Frame size [width, height] in pixels.'),
+  origin: S.tuple(2, PIXELS, 'With `cell`: where the first frame starts; default [0, 0].'),
+  spacing: S.tuple(2, S.int(0, 1024), 'With `cell`: empty pixels between frames [across, down]; default [0, 0].'),
+  frames: S.int(1, 4096, 'With `cell`: how many frames to make, when the last row is not full.'),
+  rects: S.arr(RECT, { min: 1, max: 4096, description: 'Frames cut by hand: frame i is the i-th rectangle.' }),
+  find: S.obj(
+    {},
+    { gap: S.int(0, 64, 'Parts that are at most this many transparent pixels apart are one picture; default 1.') },
+    { description: 'Finds the pictures by themselves: whatever has transparent pixels all around it becomes a frame, row by row and from left to right.' },
+  ),
+};
+
+interface Cut {
+  grid?: Sheet['grid'];
+  rects?: readonly Rect4[];
+  columns?: number;
+  rows?: number;
+}
+
+/** Works out a cut and holds it against the picture. `pixels` is asked only when the pictures have to be found. */
+function cutFor(p: CutChoice, name: string, size: { width: number; height: number } | undefined, pixels: () => ImageData8): Cut {
+  if ([p.cell, p.rects, p.find].filter((c) => c !== undefined).length !== 1)
+    throw new CommandError('INVALID_PARAMS', 'give one of `cell` (equal frames), `rects` (frames cut by hand) and `find` (separate pictures)');
+  if (!p.cell && (p.origin || p.spacing || p.frames !== undefined)) throw new CommandError('INVALID_PARAMS', '`origin`, `spacing` and `frames` go with `cell`');
+  let cut: Cut;
+  if (p.cell) {
+    if (!size)
+      throw new CommandError('NOT_SUPPORTED', `this host does not know the size of the picture of "${name}": give \`rects\`, or a grid with asset.update`);
+    try {
+      cut = cutPicture(size, {
+        cell: p.cell,
+        ...(p.origin ? { origin: p.origin } : {}),
+        ...(p.spacing ? { spacing: p.spacing } : {}),
+        ...(p.frames !== undefined ? { frames: p.frames } : {}),
+      });
+    } catch (e) {
+      throw new CommandError('INVALID_PARAMS', e instanceof Error ? e.message : String(e));
+    }
+  } else if (p.find) {
+    const rects = findFrames(pixels(), p.find);
+    if (!rects || rects.length === 0)
+      throw new CommandError(
+        'INVALID_PARAMS',
+        rects
+          ? `the picture of "${name}" is empty`
+          : `no separate pictures were found in "${name}": it has no transparent pixels, or more than 4096 parts; give \`cell\` or \`rects\``,
+      );
+    cut = { rects };
+  } else cut = { rects: p.rects as readonly Rect4[] };
+  const problem = size ? cutProblem({ ...(cut.grid ? { grid: cut.grid } : {}), ...(cut.rects ? { rects: cut.rects } : {}) }, size) : undefined;
+  if (problem && size) throw new CommandError('INVALID_PARAMS', `${problem}, and the picture of "${name}" is ${size.width}x${size.height}`);
+  return cut;
+}
+
+const cutView = (cut: Cut): JsonObject => ({
+  frameCount: frameCount(cut as Sheet),
+  cut: cut.grid ? 'grid' : 'rects',
+  ...(cut.columns !== undefined && cut.rows !== undefined ? { columns: cut.columns, rows: cut.rows } : {}),
+});
+
+interface SliceParams extends CutChoice {
+  id: string;
   was?: (number | null)[];
 }
 
@@ -239,18 +329,14 @@ export const spriteSlice = defineCommand<SliceParams>({
   title: 'Cut a sprite sheet into frames',
   description:
     'Cuts the picture of a sprite sheet again. Give `cell` (the size of one frame) for equal frames, as many as fit, row by row, with `origin` and `spacing` if the sheet has a border or gaps; ' +
-    'or `rects` for frames of any size. Clips and the pivots of frames that still exist stay as they are; the data of frames that are gone is dropped. ' +
+    '`find` for pictures of any size that transparent pixels separate; or `rects` for frames cut by hand. Clips and the pivots of frames that still exist stay as they are; the data of frames that are gone is dropped. ' +
     'Refused if a clip or an entity uses a frame that would be gone (the message says where), or if a frame lies outside the picture.',
   scope: 'edit',
   transactional: true,
   params: S.obj(
     { id: ASSET_ID },
     {
-      cell: S.tuple(2, S.int(1, 1024), 'Frame size [width, height] in pixels.'),
-      origin: S.tuple(2, PIXELS, 'With `cell`: where the first frame starts; default [0, 0].'),
-      spacing: S.tuple(2, S.int(0, 1024), 'With `cell`: empty pixels between frames [across, down]; default [0, 0].'),
-      frames: S.int(1, 4096, 'With `cell`: how many frames to make, when the last row is not full.'),
-      rects: S.arr(RECT, { min: 1, max: 4096, description: 'Frames cut by hand: frame i is the i-th rectangle.' }),
+      ...CUT,
       was: S.arr(S.oneOf(S.int(0, 4095), { type: 'null' }), {
         min: 1,
         max: 4096,
@@ -284,29 +370,9 @@ export const spriteSlice = defineCommand<SliceParams>({
     const tx = needTx(ctx);
     const { index, asset, sheet } = findSheet(ctx.project, p.id);
     const source = str(asset.source) ?? '';
-    if ((p.cell === undefined) === (p.rects === undefined))
-      throw new CommandError('INVALID_PARAMS', 'give either `cell` (equal frames) or `rects` (frames cut by hand)');
     if (p.was && !p.rects) throw new CommandError('INVALID_PARAMS', '`was` goes with `rects`');
-    if (p.rects && (p.origin || p.spacing || p.frames !== undefined))
-      throw new CommandError('INVALID_PARAMS', '`origin`, `spacing` and `frames` go with `cell`, not with `rects`');
-    const picture = pictureSize(ctx, source);
-    let cut: { grid?: Sheet['grid']; rects?: readonly Rect4[]; columns?: number; rows?: number };
-    if (p.cell) {
-      if (!picture) throw new CommandError('NOT_SUPPORTED', `this host does not know the size of ${source}: give \`rects\`, or a grid with asset.update`);
-      try {
-        cut = cutPicture(picture, {
-          cell: p.cell,
-          ...(p.origin ? { origin: p.origin } : {}),
-          ...(p.spacing ? { spacing: p.spacing } : {}),
-          ...(p.frames !== undefined ? { frames: p.frames } : {}),
-        });
-      } catch (e) {
-        throw new CommandError('INVALID_PARAMS', e instanceof Error ? e.message : String(e));
-      }
-    } else cut = { rects: p.rects as readonly Rect4[] };
+    const cut = cutFor(p, p.id, pictureSize(ctx, source), () => pixelsOf(ctx, source));
     const next: Sheet = { ...(cut.grid ? { grid: cut.grid } : {}), ...(cut.rects ? { rects: cut.rects } : {}) };
-    const problem = picture ? cutProblem(next, picture) : undefined;
-    if (problem && picture) throw new CommandError('INVALID_PARAMS', `${problem}, and the picture of "${p.id}" is ${picture.width}x${picture.height}`);
     // `sheet` is the project as it stands in the transaction: count before it changes.
     const before = frameCount(sheet);
     const at = `/assets/${index}`;
@@ -324,12 +390,215 @@ export const spriteSlice = defineCommand<SliceParams>({
     if (p.was) renumber(ctx, p.id, index, sheet, p.was, before, count);
     else if (dropped > 0) setOrRemove(ctx, `${at}/frameData`, kept.length > 0 ? (kept as unknown as Json) : undefined);
     ctx.describe(`cut "${p.id}" into ${count} frame${count === 1 ? '' : 's'}`);
-    return {
-      frameCount: count,
-      cut: next.grid ? 'grid' : 'rects',
-      dropped,
-      ...(cut.columns !== undefined && cut.rows !== undefined ? { columns: cut.columns, rows: cut.rows } : {}),
-    };
+    return { ...cutView(cut), dropped };
+  },
+});
+
+/** A path for a picture that no file has yet, made from an asset's id. */
+function freePath(files: ReadonlyMap<string, string>, id: string): string {
+  for (let n = 1; ; n++) {
+    const path = `assets/${id.toLowerCase()}${n === 1 ? '' : `-${n}`}.png`;
+    if (fileKind(path) === 'picture' && !files.has(path)) return path;
+  }
+}
+
+/** What the commands that bring a picture in have in common: where it goes. */
+interface Placed {
+  id: string;
+  kind?: 'atlas' | 'texture';
+  replace?: boolean;
+  repeat?: boolean;
+}
+
+const PLACED = {
+  kind: S.enums(['atlas', 'texture'], 'atlas (the default): a sprite sheet; texture: a picture for meshes.'),
+  repeat: S.bool('Textures only: repeat (wrap) the image when UVs go past 1; default true.'),
+  replace: S.bool('Put the picture in the place of the one that the asset has.'),
+};
+
+const PLACED_RESULT = S.obj(
+  { id: S.str(), source: S.str({ description: 'The file in the project.' }), width: S.int(1), height: S.int(1), replaced: S.bool() },
+  { frameCount: S.int(1), cut: S.enums(['grid', 'rects']), columns: S.int(1), rows: S.int(1) },
+);
+
+const CUT_KEYS = ['cell', 'origin', 'spacing', 'frames', 'rects', 'find'] as const;
+
+const assetAt = (ctx: Context, id: string): number => list(ctx.project.assets).findIndex((a) => obj(a)?.id === id);
+
+/** Whether the picture becomes a sheet or a texture: what the call says, or what the asset is. */
+const kindOf = (ctx: Context, p: Placed): string => p.kind ?? str(obj(list(ctx.project.assets)[assetAt(ctx, p.id)])?.kind) ?? 'atlas';
+
+/** Runs something that reads a picture; a picture that cannot be read is an answer to the caller. */
+function readable<T>(read: () => T): T {
+  try {
+    return read();
+  } catch (e) {
+    if (e instanceof PngError) throw new CommandError('INVALID_PARAMS', e.message);
+    throw e;
+  }
+}
+
+/** Puts the bytes of a PNG file into the project, and into an asset: a new one, or the one that `replace` names. */
+function placePicture(ctx: Context, p: Placed, bytes: Uint8Array, picture: ImageData8, given: Cut | undefined): JsonObject {
+  const tx = needTx(ctx);
+  const existing = assetAt(ctx, p.id);
+  const old = existing >= 0 ? obj(list(ctx.project.assets)[existing]) : undefined;
+  if (old && !p.replace)
+    throw new CommandError(
+      'INVALID_STATE',
+      `asset "${p.id}" already exists: give \`replace\`: true to put the picture in the place of the one it has, or choose another id`,
+    );
+  if (!old && p.replace) findAsset(ctx.project, p.id);
+  const kind = kindOf(ctx, p);
+  const a = (k: unknown): string => (k === 'atlas' ? 'an atlas' : `a ${String(k)}`);
+  if (old && old.kind !== kind) throw new CommandError('INVALID_STATE', `asset "${p.id}" is ${a(old.kind)}, not ${a(kind)}`);
+  if (kind !== 'atlas' && kind !== 'texture') throw new CommandError('INVALID_STATE', `asset "${p.id}" is ${a(kind)}, which has no picture`);
+  if (kind === 'atlas' && p.repeat !== undefined) throw new CommandError('INVALID_PARAMS', '`repeat` is for textures');
+  const { width, height } = picture;
+  if (bytes.length > PICTURE_LIMITS.bytes)
+    throw new CommandError('LIMIT_EXCEEDED', `the picture takes ${bytes.length} bytes, and a file has at most ${PICTURE_LIMITS.bytes}`);
+
+  let cut = given;
+  if (kind === 'atlas' && !cut && !old) {
+    if (width > MAX_FRAME_SIDE || height > MAX_FRAME_SIDE)
+      throw new CommandError(
+        'INVALID_PARAMS',
+        `the picture is ${width}x${height}, and one frame has at most ${MAX_FRAME_SIDE}x${MAX_FRAME_SIDE}: say how to cut it (\`cell\`, \`rects\` or \`find\`)`,
+      );
+    cut = { grid: { cell: [width, height], columns: 1, frames: 1 }, columns: 1, rows: 1 };
+  }
+  if (cut && old) {
+    // The new cut goes in first, so that nothing is held against the new picture with the old frames.
+    const at = `/assets/${existing}`;
+    const count = frameCount(cut as Sheet);
+    if (cut.grid) {
+      if (old.rects !== undefined) tx.remove(`${at}/rects`);
+      tx.set(`${at}/grid`, cut.grid as unknown as Json);
+    } else {
+      if (old.grid !== undefined) tx.remove(`${at}/grid`);
+      tx.set(`${at}/rects`, cut.rects as unknown as Json);
+    }
+    const kept = ((old.frameData as Sheet['frameData']) ?? []).filter((f) => f.frame < count);
+    if (old.frameData !== undefined) setOrRemove(ctx, `${at}/frameData`, kept.length > 0 ? (kept as unknown as Json) : undefined);
+  }
+
+  const oldSource = str(old?.source) ?? '';
+  const source = isPictureFile(oldSource) ? oldSource : freePath(ctx.files, p.id);
+  const others = [...ctx.files.keys()].filter((path) => fileKind(path) === 'picture' && path !== source);
+  const pixels = pixelCount(ctx.files, others) + width * height;
+  if (pixels > PROJECT_PIXELS) throw new CommandError('LIMIT_EXCEEDED', `with this picture ${tooManyPixels(pixels)}`);
+  // Every sheet that shows the file has to fit the new picture.
+  for (const a of old ? list(ctx.project.assets) : []) {
+    const asset = obj(a);
+    if (asset?.kind !== 'atlas' || (asset.id !== p.id && asset.source !== source)) continue;
+    const problem = cutProblem(asset as unknown as Sheet, picture);
+    if (problem)
+      throw new CommandError(
+        'INVALID_PARAMS',
+        `the frames of "${String(asset.id)}" do not fit the new picture: ${problem}, and it is ${width}x${height}; give a cut with it`,
+      );
+  }
+  tx.writeFile(source, base64OfBytes(bytes));
+  if (old) {
+    if (oldSource !== source) tx.set(`/assets/${existing}/source`, source);
+    if (p.repeat !== undefined) tx.set(`/assets/${existing}/repeat`, p.repeat);
+  } else {
+    appendTo(tx, 'assets', {
+      id: p.id,
+      kind,
+      source,
+      ...(cut?.grid ? { grid: cut.grid } : {}),
+      ...(cut?.rects ? { rects: cut.rects } : {}),
+      ...(p.repeat !== undefined ? { repeat: p.repeat } : {}),
+    } as unknown as Json);
+  }
+  ctx.describe(old ? `replace the picture of "${p.id}"` : `bring in picture "${p.id}" (${width}x${height})`);
+  return { id: p.id, source, width, height, replaced: old !== undefined, ...(cut ? cutView(cut) : {}) };
+}
+
+export const spriteImport = defineCommand<{ data: string } & Placed & CutChoice>({
+  name: 'sprite.import',
+  title: 'Bring in a picture',
+  description:
+    'Puts a PNG file into the project (`assets/<id>.png`) and makes a sprite sheet of it, or with `kind` "texture" a texture for meshes. ' +
+    `\`data\` is the file as base64 text: at most ${PICTURE_LIMITS.bytes} bytes and ${PICTURE_LIMITS.side} by ${PICTURE_LIMITS.side} pixels. ` +
+    'A sheet is cut as sprite.slice does it (`cell`, `rects` or `find`); without a cut the whole picture is one frame. ' +
+    'With `replace` the new picture takes the place of the one the asset has: its frames, pivots and clips stay, and have to fit, unless a new cut is given. ' +
+    'Only the picture itself is kept: notes, dates, places and colour profiles that the file holds are left out.',
+  scope: 'edit',
+  transactional: true,
+  params: S.obj({ id: ASSET_ID, data: S.str({ min: 1, max: DOCUMENT_LIMITS.fileChars, description: 'The PNG file as base64 text.' }) }, { ...PLACED, ...CUT }),
+  result: PLACED_RESULT,
+  examples: [
+    {
+      title: 'A picture of one red pixel',
+      params: { id: 'dot', data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==' },
+    },
+  ],
+  handler: (ctx, p) => {
+    if (kindOf(ctx, p) === 'texture' && CUT_KEYS.some((k) => p[k] !== undefined)) throw new CommandError('INVALID_PARAMS', 'a texture is not cut into frames');
+    const bytes = bytesOfBase64(p.data);
+    if (!bytes)
+      throw new CommandError('INVALID_PARAMS', '`data` is not base64 text (letters, digits, "+" and "/", with "=" at the end, and nothing around it)');
+    const { bytes: clean, picture } = readable(() => cleanPng(bytes));
+    const cut = CUT_KEYS.some((k) => p[k] !== undefined) ? cutFor(p, p.id, picture, () => picture) : undefined;
+    return placePicture(ctx, p, clean, picture, cut);
+  },
+});
+
+export const spriteDraw = defineCommand<{ palette: Record<string, string>; frames: string[][] } & Placed>({
+  name: 'sprite.draw',
+  title: 'Draw a picture as text',
+  description:
+    'Draws pixel art from text and puts it into the project as a sprite sheet (or with `kind` "texture" as a texture for meshes): every character of a line is one pixel, ' +
+    `and \`palette\` gives its colour; a dot and a space are clear. Every frame is a list of lines, and all frames have the same size, at most ${PIXEL_ART_LIMITS.side} pixels on a side. ` +
+    'The sheet is cut into these frames, in this order. With `replace` the drawing takes the place of the picture the asset has: pivots and clips stay, and have to fit the new frames.',
+  scope: 'edit',
+  transactional: true,
+  params: S.obj(
+    {
+      id: ASSET_ID,
+      palette: {
+        type: 'object',
+        additionalProperties: S.str({ pattern: '^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$' }),
+        minProperties: 1,
+        maxProperties: 256,
+        description: 'The colour of each character: {"r": "#e04040"}. "#rrggbbaa" sets how solid it is.',
+      },
+      frames: S.arr(S.arr(S.str({ max: PIXEL_ART_LIMITS.side * 2 }), { min: 1, max: PIXEL_ART_LIMITS.side }), {
+        min: 1,
+        max: PIXEL_ART_LIMITS.frames,
+        description: 'The frames, each a list of lines from top to bottom.',
+      }),
+    },
+    PLACED,
+  ),
+  result: PLACED_RESULT,
+  examples: [
+    {
+      title: 'A coin of two frames',
+      params: {
+        id: 'coin',
+        palette: { o: '#a86810', y: '#f8c830', w: '#fff8c0' },
+        frames: [
+          ['.oo.', 'owyo', 'oyyo', '.oo.'],
+          ['.oo.', '.oo.', '.oo.', '.oo.'],
+        ],
+      },
+    },
+  ],
+  handler: (ctx, p) => {
+    let drawn: ReturnType<typeof drawPixels>;
+    try {
+      drawn = drawPixels({ palette: p.palette, frames: p.frames });
+    } catch (e) {
+      throw new CommandError('INVALID_PARAMS', e instanceof Error ? e.message : String(e));
+    }
+    const { picture, cell, columns, frames } = drawn;
+    if (kindOf(ctx, p) === 'texture' && frames > 1) throw new CommandError('INVALID_PARAMS', 'a texture has one frame');
+    const rows = Math.ceil(frames / columns);
+    const cut = kindOf(ctx, p) === 'texture' ? undefined : { grid: { cell, columns, frames }, columns, rows };
+    return placePicture(ctx, p, encodePng(picture), picture, cut);
   },
 });
 
@@ -584,6 +853,8 @@ export const animation2dPreview = defineCommand<{ id: string; name: string }>({
 
 export const spriteCommands = [
   spriteGet,
+  spriteImport,
+  spriteDraw,
   spriteSlice,
   spriteSetFrameMetadata,
   animation2dCreate,

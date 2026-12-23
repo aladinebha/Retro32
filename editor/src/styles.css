@@ -1557,6 +1557,57 @@ textarea.json {
 .builtin .actions {
   grid-column: 1 / -1;
 }
+.own-picture {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+.own-picture p {
+  margin: 0;
+}
+.picture-form .asset-picture {
+  display: grid;
+  place-items: center;
+  min-height: 72px;
+  justify-self: stretch;
+}
+.picture-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0 14px;
+}
+.picture-form > :not(.field) {
+  grid-column: 1 / -1;
+}
+.picture-form .field {
+  margin: 8px 0;
+}
+.picture-form select {
+  width: 100%;
+}
+.swatch {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.drop-hint {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  font-size: 1.1rem;
+  font-weight: 600;
+  text-align: center;
+  color: var(--text);
+  background: rgb(10 12 24 / 0.78);
+  outline: 3px dashed var(--accent);
+  outline-offset: -14px;
+  pointer-events: none;
+}
 .script-list li > button:not(.script-open, .icon) {
   flex: none;
   margin-right: 4px;

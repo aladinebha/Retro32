@@ -1,0 +1,61 @@
+{
+  "name": "picture.list",
+  "title": "List the picture files",
+  "description": "Lists the PNG files of the project with their size and the assets that show them. sprite.import brings a picture in.",
+  "scope": "read",
+  "mutates": false,
+  "transactional": false,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "pictures": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "bytes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "usedBy": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Ids of the assets with this picture."
+            },
+            "width": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "height": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": ["path", "bytes", "usedBy"],
+          "additionalProperties": false
+        }
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      }
+    },
+    "required": ["pictures", "revision"],
+    "additionalProperties": false
+  },
+  "examples": []
+}

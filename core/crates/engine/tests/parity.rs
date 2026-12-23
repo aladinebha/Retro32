@@ -94,6 +94,18 @@ const EXPECTED: &[(&str, &str)] = &[
         "/assets/0/source: must be a script path such as",
     ),
     (
+        "picture-bad-source.json",
+        "/assets/0/source: must be a picture of the project such as",
+    ),
+    (
+        "picture-outside-assets.json",
+        "/assets/0/source: must be a picture of the project such as",
+    ),
+    (
+        "mesh-from-picture.json",
+        "/assets/0/source: must be a built-in mesh such as",
+    ),
+    (
         "script-wrong-asset-kind.json",
         "asset \"hero\" is not a script",
     ),

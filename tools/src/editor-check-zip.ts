@@ -514,9 +514,9 @@ async function desktop(browser: Browser, base: string, report: Report, clean: (e
       file: 'foreign.zip',
       bytes: rawZip([
         { name: 'project.json', data: project },
-        { name: 'assets/hero.png', data: 'not a picture' },
+        { name: 'assets/hero.gif', data: 'not a picture' },
       ]),
-      says: /A project cannot hold assets\/hero\.png/,
+      says: /A project cannot hold assets\/hero\.gif/,
       what: 'a project with a file a project may not have',
     },
     {

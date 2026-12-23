@@ -1,7 +1,7 @@
 {
   "name": "asset.builtins",
   "title": "List the built-in art and meshes",
-  "description": "The art and meshes that come with the engine, which asset kinds each can back, its size, and (for images) the grid that cuts it into frames. Use asset.add with one of these sources; importing your own image files arrives with the asset pipeline.",
+  "description": "The art and meshes that come with the engine, which asset kinds each can back, its size, and (for images) the grid that cuts it into frames. Use asset.add with one of these sources; sprite.import brings in a PNG file of your own.",
   "scope": "read",
   "mutates": false,
   "transactional": false,

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { RObject } from '@retro32/commands';
+import { base64OfBytes, encodePng } from '@retro32/runtime';
 import { LIMITS } from '@retro32/scripting/limits';
 import type { ToRuntime } from '@retro32/scripting/messages';
 import type { CompileResult, ScriptSource } from '@retro32/scripting/script-check';
@@ -449,6 +450,53 @@ test('a project with no scripts never starts the compiler', async () => {
   assert.equal(calls, 0);
   assert.equal(r.session.state.get().phase, 'running');
   assert.deepEqual((r.port.sent[0] as Extract<ToRuntime, { type: 'putGame' }>).scripts, []);
+});
+
+test('the pictures that the assets show go with the game, each once, and nothing else of the files does', async () => {
+  const r = rig();
+  const red = base64OfBytes(encodePng({ width: 2, height: 2, data: new Uint8Array(16).fill(255) }));
+  const atlas = (id: string, source: string) => ({ id, kind: 'atlas', source, grid: { cell: [1, 1], columns: 2, frames: 4 } });
+  const assets = [atlas('a', 'assets/a.png'), atlas('b', 'assets/a.png'), atlas('hero', 'builtin:hero'), { id: 't', kind: 'texture', source: 'assets/t.png' }];
+  const files = new Map([
+    ['assets/a.png', red],
+    ['assets/t.png', red],
+    ['assets/unused.png', red],
+    ['replays/x.json', '{}'],
+  ]);
+  r.setProject(projectWith(assets), files);
+  await r.session.start();
+  assert.equal(r.session.state.get().phase, 'running');
+  assert.deepEqual((r.port.sent[0] as Extract<ToRuntime, { type: 'putGame' }>).pictures, [
+    { source: 'assets/a.png', data: red },
+    { source: 'assets/t.png', data: red },
+  ]);
+});
+
+test('a picture that is missing, damaged or too small for its frames stops Play before anything starts, and is named', async () => {
+  const r = rig();
+  const small = base64OfBytes(encodePng({ width: 2, height: 2, data: new Uint8Array(16).fill(255) }));
+  const assets = [
+    { id: 'gone', kind: 'texture', source: 'assets/gone.png' },
+    { id: 'broken', kind: 'texture', source: 'assets/broken.png' },
+    { id: 'small', kind: 'atlas', source: 'assets/small.png', grid: { cell: [2, 2], columns: 2, frames: 2 } },
+  ];
+  r.setProject(
+    projectWith(assets),
+    new Map([
+      ['assets/broken.png', 'AAAA'],
+      ['assets/small.png', small],
+    ]),
+  );
+  await r.session.start();
+  assert.equal(r.session.state.get().phase, 'error');
+  assert.equal(r.port.mounts, 0);
+  const said = r.session.console.get().lines.map((l) => l.text);
+  assert.ok(said.some((l) => l.includes('asset "gone" (assets/gone.png): There is no file assets/gone.png in the project.')));
+  assert.ok(said.some((l) => l.includes('asset "broken" (assets/broken.png): This is not a PNG picture.')));
+  assert.ok(
+    said.some((l) => /asset "small" \(assets\/small\.png\): .*need 4x2 pixels, and the picture is 2x2/.test(l)),
+    said.join('\n'),
+  );
 });
 
 test('problems in the scripts are listed with file, line and column and nothing is started', async () => {

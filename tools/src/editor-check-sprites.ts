@@ -129,6 +129,8 @@ async function newClip(ed: Ed, name: string): Promise<void> {
   await ed.waitText('.clip-list button[aria-pressed="true"]', name);
 }
 
+/** What the panel says is picked: "Frame 2", "3 frames" or "No frame is picked". */
+const pickedText = async (ed: Ed): Promise<string | undefined> => (await legends(ed)).find((l) => /^(Frame \d+|\d+ frames|No frame is picked)$/.test(l));
 const legends = (ed: Ed): Promise<string[]> => ed.page.$$eval('.sheet-side legend', (l) => l.map((e) => e.textContent ?? ''));
 const val = (ed: Ed, selector: string): Promise<string> => ed.page.$eval(selector, (e) => (e as HTMLInputElement).value);
 
@@ -191,7 +193,7 @@ export async function sprites(browser: Browser, base: string, report: Report, cl
   await ed.type('#cut-w', '32');
 
   await tapPixel(ed, 80, 16);
-  const frame2 = [await val(ed, '#frame-x'), await val(ed, '#frame-w'), (await legends(ed))[1]];
+  const frame2 = [await val(ed, '#frame-x'), await val(ed, '#frame-w'), await pickedText(ed)];
   report.check(A, 'a tap picks the frame under it and shows its place', JSON.stringify(frame2) === '["64","32","Frame 2"]', JSON.stringify(frame2));
 
   await ed.press('.vp-bar button', 'Cut');
@@ -200,7 +202,7 @@ export async function sprites(browser: Browser, base: string, report: Report, cl
   report.check(
     A,
     'the Cut tool makes a frame of the box that is dragged, in whole pixels, and picks it',
-    JSON.stringify(boxed?.rects?.[4]) === '[3,2,18,28]' && boxed?.grid === undefined && (await legends(ed))[1] === 'Frame 4',
+    JSON.stringify(boxed?.rects?.[4]) === '[3,2,18,28]' && boxed?.grid === undefined && (await pickedText(ed)) === 'Frame 4',
     `rects: ${JSON.stringify(boxed?.rects)}`,
   );
   await ed.type('#frame-w', '10');
@@ -403,7 +405,7 @@ export async function spritesTouch(browser: Browser, base: string, report: Repor
   };
 
   await tap(80, 16);
-  report.check(A, 'phone: a tap picks the frame under the finger', (await legends(ed))[1] === 'Frame 2', (await legends(ed)).join(', '));
+  report.check(A, 'phone: a tap picks the frame under the finger', (await pickedText(ed)) === 'Frame 2', (await legends(ed)).join(', '));
 
   // Two fingers over the picture, first 80 and then 160 pixels apart.
   const pixel = async (): Promise<number> => (await at(ed, 1, 0))[0] - (await at(ed, 0, 0))[0];
@@ -422,7 +424,7 @@ export async function spritesTouch(browser: Browser, base: string, report: Repor
   report.check(
     A,
     'phone: moving two fingers from 80 to 160 pixels apart doubles the picture, and cuts and picks nothing',
-    Math.abs(after / before - 2) < 0.02 && (await legends(ed))[1] === 'Frame 2',
+    Math.abs(after / before - 2) < 0.02 && (await pickedText(ed)) === 'Frame 2',
     `a pixel was ${before.toFixed(2)} wide and is ${after.toFixed(2)} wide; ${(await legends(ed)).join(', ')}`,
   );
   await ed.click('.sheet-zoom button[title="Show the whole picture"]');

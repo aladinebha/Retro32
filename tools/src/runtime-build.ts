@@ -14,7 +14,9 @@
  * its global scope alone. The shipped build never sets it.
  */
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { type ProjectFile, pictureFiles } from '@retro32/runtime';
 import { build, type Plugin } from 'esbuild';
 import { type CompiledScript, compileScripts, formatDiagnostic, readProjectScripts } from './script-compiler.ts';
 
@@ -28,6 +30,8 @@ export interface GameFiles {
   /** Project file text. */
   project: string;
   scripts: CompiledScript[];
+  /** The picture files its assets name. */
+  pictures?: { source: string; bytes: Uint8Array }[];
 }
 
 /** Compiles the scripts of a project under `examples/` (and stops with every diagnostic if one does not compile). */
@@ -35,7 +39,12 @@ export async function compileExample(id: string): Promise<GameFiles> {
   const path = `${root}examples/${id}/project.json`;
   const result = await compileScripts(readProjectScripts(path), { minify: true });
   if (result.diagnostics.length > 0) throw new Error(`${id}: scripts do not compile:\n${result.diagnostics.map(formatDiagnostic).join('\n')}`);
-  return { id, project: readFileSync(path, 'utf8'), scripts: result.scripts };
+  const project = readFileSync(path, 'utf8');
+  const pictures = pictureFiles((JSON.parse(project) as ProjectFile).assets).map((source) => ({
+    source,
+    bytes: new Uint8Array(readFileSync(`${root}examples/${id}/${source}`)),
+  }));
+  return { id, project, scripts: result.scripts, pictures };
 }
 
 /** Bundles entry points into `out` (cleaned first unless `keep`), returning the size of each output. */
@@ -78,6 +87,11 @@ export function writeGame(out: string, game: GameFiles): void {
   for (const s of game.scripts) {
     writeFileSync(`${dir}/scripts/${s.id}.js`, s.code);
     writeFileSync(`${dir}/scripts/${s.id}.js.map`, s.map);
+  }
+  rmSync(`${dir}/assets`, { recursive: true, force: true });
+  for (const p of game.pictures ?? []) {
+    mkdirSync(dirname(`${dir}/${p.source}`), { recursive: true });
+    writeFileSync(`${dir}/${p.source}`, p.bytes);
   }
 }
 

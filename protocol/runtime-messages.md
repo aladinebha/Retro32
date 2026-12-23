@@ -181,6 +181,7 @@ origin that only its service worker reads, and answers with `gamePut`. `load` th
 | `game` | The game's id: `edit-` and a name of lower-case letters, digits and `-`, 64 characters at most in all |
 | `project` | The project file's text, at most 4,194,304 characters |
 | `scripts` | At most 256 scripts. Each has `id` (letters, digits, `-` and `_`, at most 64 characters; no two alike), `code` (the compiled module, at most 262,144 bytes, and 1,048,576 bytes in all) and, optionally, `map` (the source map's text, at most 2,097,152 characters, and 8,388,608 in all) |
+| `pictures` | Optional: at most 600 picture files that the project's assets name. Each has `source` (the path the asset names: lower-case names under `assets/`, ending in `.png`, at most 128 characters; no two alike) and `data` (the bytes of the PNG file as base64 text, at most 1,048,576 characters, and 8,388,608 in all) |
 
 ### `toRuntime.pause`
 

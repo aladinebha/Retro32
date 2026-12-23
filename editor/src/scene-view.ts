@@ -3,11 +3,12 @@
  * frame, and the engine's own renderer draws it, so what the person sees is what the game draws. Nothing here decides how
  * anything looks. (It needs WebAssembly and WebGL2; the viewport keeps working on outlines when they are not there.)
  */
-import type { RObject } from '@retro32/commands';
+import { pictureFilesOf, type RObject } from '@retro32/commands';
 import { Renderer } from '@retro32/renderer';
 import { type AssetEntry, bindAssets, GameCore } from '@retro32/runtime';
 import type { GameFrame } from './geometry2d.ts';
 import { EDITOR_LIMITS, type Game3D, game3DOf, gameFrameOf, packetFor2D, packetFor3D, type View2DParams, type View3DParams } from './packet-view.ts';
+import { picturesFor } from './pictures.ts';
 
 /** The engine's own picture of the scene: its 2D frame (where its camera is, and the size of its picture) and its 3D pass, whichever of them the project has. */
 export type Loaded = { ok: true; frame: GameFrame | undefined; game3d: Game3D | undefined } | { ok: false; error: string };
@@ -21,6 +22,7 @@ export class ScenePicture {
   private readonly core: GameCore;
   private base: Uint8Array | undefined;
   private assetsKey: string | undefined;
+  private pictures: readonly (string | undefined)[] = [];
   private assetError: string | undefined;
   /** Why the engine did not take the project the last time (its own words), so that the viewport can say it instead of "no picture yet". */
   private loadError: string | undefined;
@@ -44,21 +46,26 @@ export class ScenePicture {
   }
 
   /**
-   * Gives the core the project as the viewport shows it. The art is bound again only when the project's asset list changed.
+   * Gives the core the project as the viewport shows it. The art is bound again only when the project's asset list or a picture changed.
    * Returns what the game's own frame holds (where its 2D camera is and the size of its picture, and its 3D pass), or why the core
    * did not take the project. `need` is what the viewport cannot do without: the 2D viewport a 2D frame, the 3D viewport a 3D pass.
    */
-  load(project: RObject, need: '2d' | '3d' = '2d'): Loaded {
+  load(project: RObject, files: ReadonlyMap<string, string>, need: '2d' | '3d' = '2d'): Loaded {
     const assets = (project.assets ?? []) as unknown as readonly AssetEntry[];
     const key = JSON.stringify(assets);
-    if (key !== this.assetsKey) {
+    // The files are compared as they are held: a picture that nobody changed is the same text object, which costs nothing to compare.
+    const texts = pictureFilesOf(project).map((source) => files.get(source));
+    if (key !== this.assetsKey || texts.length !== this.pictures.length || texts.some((t, i) => t !== this.pictures[i])) {
       this.assetsKey = key;
+      this.pictures = texts;
       this.assetError = undefined;
       try {
         this.renderer.resetSession();
-        bindAssets(this.renderer, assets);
+        const { pictures, problems } = picturesFor(project, files);
+        if (problems.length > 0) this.assetError = `${problems[0]}${problems.length > 1 ? ` (and ${problems.length - 1} more)` : ''}`;
+        bindAssets(this.renderer, assets, pictures);
       } catch (e) {
-        this.assetError = message(e);
+        this.assetError ??= message(e);
       }
     }
     try {
@@ -108,7 +115,7 @@ export class ScenePicture {
     }
   }
 
-  /** The art of the project could not be made (a source this build does not know), or undefined. */
+  /** What is wrong with the art of the project (a picture that is missing, a source this build does not know), or undefined. */
   get artProblem(): string | undefined {
     return this.assetError;
   }

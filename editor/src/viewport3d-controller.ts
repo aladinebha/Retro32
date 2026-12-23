@@ -489,7 +489,7 @@ export class Viewport3Controller {
     let game: Game3D | undefined;
     let note = this.pictureNote;
     if (this.picture) {
-      const loaded = this.picture.load(projectForView(project, preview, sceneId), '3d');
+      const loaded = this.picture.load(projectForView(project, preview, sceneId), host.files, '3d');
       if (loaded.ok) game = loaded.game3d;
       else note = `The picture of this scene could not be made: ${loaded.error}`;
       if (this.picture.artProblem) note = `The art of this project could not be loaded: ${this.picture.artProblem}`;
