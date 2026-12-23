@@ -59,6 +59,9 @@ pub struct PointerState {
     pub released: bool,
     /// This press was used up; nothing is seen of it until the finger is lifted.
     pub taken: bool,
+    /// This press is on a button of the game (something with the tag "button"),
+    /// so it is the game's own: no dialogue hears it or uses it up.
+    pub kept: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -99,6 +102,8 @@ impl InputState {
         self.look_axis = [axis(raw.look_axis[0]), axis(raw.look_axis[1])];
         let p = &mut self.pointer;
         p.taken &= pressed;
+        // For as long as it lasts, and in the step in which it is let go.
+        p.kept &= p.down;
         let down = pressed && !p.taken;
         p.pressed = down && !p.down;
         p.released = p.down && !down;
@@ -118,7 +123,7 @@ impl InputState {
         self.down &= !used;
         self.pressed &= !used;
         let p = &mut self.pointer;
-        if p.pressed {
+        if p.pressed && !p.kept {
             p.taken = true;
             p.down = false;
             p.pressed = false;
@@ -135,6 +140,9 @@ impl InputState {
         self.move_axis = [0; 2];
         self.look_axis = [0; 2];
         let p = &mut self.pointer;
+        if p.kept {
+            return;
+        }
         p.taken |= p.down;
         p.down = false;
         p.pressed = false;

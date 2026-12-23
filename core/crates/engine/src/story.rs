@@ -606,6 +606,10 @@ impl World {
         {
             return;
         }
+        // Whoever presses a button of the game does not mean the one who talks.
+        if self.input.pointer.pressed && self.is_on_button(project) {
+            self.input.pointer.kept = true;
+        }
         let mut players = core::mem::take(&mut self.dialogue);
         let parts = self.dialogue_parts(&players);
         let mut budget = OPS_FOR_ALL;
@@ -623,6 +627,15 @@ impl World {
             self.show_dialogue(project, p, mine);
         }
         self.dialogue = players;
+    }
+
+    /// Whether the pointer is on something with the tag "button".
+    fn is_on_button(&self, project: &Project) -> bool {
+        self.tag("button").is_some_and(|tag| {
+            self.with_tag(tag)
+                .into_iter()
+                .any(|e| crate::pointer::over(project, self, e))
+        })
     }
 
     /// Hides the parts of dialogues in a scene that has just been loaded.
@@ -666,9 +679,11 @@ impl World {
         if let Some(b) = &mut p.background {
             b.age = b.age.saturating_add(1);
         }
-        let tapped = self.input.pointer.pressed;
-        let pressed =
-            tapped || self.input.was_pressed(self.talk_buttons) || p.ask == Some(Ask::Next);
+        let kept = self.input.pointer.kept;
+        let tapped = self.input.pointer.pressed && !kept;
+        // A press of the pointer may hold buttons down, too.
+        let buttons = self.talk_buttons & !if kept { self.pointer_buttons } else { 0 };
+        let pressed = tapped || self.input.was_pressed(buttons) || p.ask == Some(Ask::Next);
         match p.moment {
             Moment::Idle | Moment::GoingOn => {}
             Moment::Wait(n) => {
@@ -710,7 +725,7 @@ impl World {
         if p.freeze {
             self.input.take_all();
         } else if pressed {
-            self.input.take_presses(self.talk_buttons);
+            self.input.take_presses(buttons);
         }
     }
 

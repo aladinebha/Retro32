@@ -52,6 +52,11 @@ fn try_game(passages: &str, player: &str) -> Result<project::Project, String> {
     for i in 1..=6 {
         parts.push(text(20 + i, &format!("Choice {i}"), 20 * i as i32, ""));
     }
+    parts.push(
+        r#"{ "id": 40, "name": "Menu", "components": { "Transform2D": { "position": [300, 40] },
+            "SpriteRenderer": { "atlas": "ben", "space": "screen" }, "Tags": ["button"] } }"#
+            .to_string(),
+    );
     let text = format!(
         r#"{{ "schemaVersion": 1, "engineVersion": "0.1.0", "id": "test", "name": "t", "kind": "2d",
         "settings": {{ "simulation": {{ "fixedStepHz": 60, "seed": 3 }}, "render2d": {{ "virtualWidth": 320, "virtualHeight": 240, "displayAspect": "square" }},
@@ -602,6 +607,34 @@ fn a_game_that_goes_on_only_loses_the_presses_that_were_used() {
         (input.down, input.pressed, input.move_axis),
         (FIRE, FIRE, [100, 0])
     );
+}
+
+#[test]
+fn a_press_on_a_button_of_the_game_is_not_for_the_one_who_talks() {
+    let lines = r#"{ "id": "start", "steps": [ { "type": "say", "text": "a" }, { "type": "say", "text": "b" } ] }"#;
+    for freeze in [true, false] {
+        let mut e = game_with(lines, &format!(r#""dialogue": "d", "freeze": {freeze}"#));
+        idle(&mut e, 5);
+        let pointer = |e: &Engine| {
+            let p = e.world().input.pointer;
+            (p.down, p.pressed, p.released)
+        };
+        // The menu is at 300, 40. Its press is seen for as long as it lasts.
+        e.step(point(300, 30, 2));
+        assert_eq!(pointer(&e), (true, true, false), "freeze: {freeze}");
+        e.step(point(300, 30, 2));
+        assert_eq!(pointer(&e), (true, false, false));
+        // Also when the finger slips off it.
+        e.step(point(100, 100, 2));
+        assert_eq!(pointer(&e), (true, false, false));
+        assert_eq!(now(&mut e), "line : a", "nobody goes on");
+        e.step(point(100, 100, 1));
+        assert_eq!(pointer(&e), (false, false, true));
+        // A press beside it is one for the dialogue.
+        e.step(point(100, 100, 2));
+        assert_eq!(pointer(&e), (false, false, false));
+        assert_eq!(now(&mut e), "line : b");
+    }
 }
 
 #[test]

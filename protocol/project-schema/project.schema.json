@@ -693,7 +693,7 @@
             },
             "freeze": {
               "type": "boolean",
-              "description": "Whether the rest of the game gets no input while somebody talks, so that characters stand still. Default true. Without it, only the presses that the dialogue uses are taken away."
+              "description": "Whether the rest of the game gets no input while somebody talks, so that characters stand still. Default true. Without it, only the presses that the dialogue uses are taken away. A tap on something with the tag \"button\" is never for the dialogue, so that a story can have a menu."
             },
             "lines": {
               "type": "integer",
@@ -1182,7 +1182,7 @@
         },
         "Tags": {
           "type": "array",
-          "description": "Free labels (a list of strings) that scripts, queries, conditions and tests use to find entities, for example [\"coin\"].",
+          "description": "Free labels (a list of strings) that scripts, queries, conditions and tests use to find entities, for example [\"coin\"]. One has a meaning of its own: a tap on something with the tag \"button\" does not make a dialogue go on.",
           "items": {
             "type": "string",
             "minLength": 1,

@@ -319,6 +319,9 @@ impl World {
             for v in [p.here, p.down, p.pressed, p.released] {
                 h.bool(v);
             }
+            if p.kept {
+                h.u8(b'K');
+            }
         }
         if self.input.taken != 0 || p.taken {
             h.u8(b'I');

@@ -35,7 +35,8 @@ reads like a script for a play. And a story is seldom the whole game: somebody t
    whole game a pointer game ([ADR 0026](0026-text-and-pointer.md)). The stick and the buttons of a phone stay; a short touch on the half with the stick is a tap on
    what lies under it.
 9. **A dialogue takes the presses that it uses**, and by default the rest of the game stands still while it plays (`freeze`). The tap that ends a talk is not also
-   a jump, and choices cannot be picked in the first moments, so a press that was meant for the line before does not answer.
+   a jump, and choices cannot be picked in the first moments, so a press that was meant for the line before does not answer. A press on something with the tag `button` belongs to the game
+   for as long as it lasts, also while everything else stands still: so a story can have a menu, or a button that hurries through lines.
 
 ## Consequences
 

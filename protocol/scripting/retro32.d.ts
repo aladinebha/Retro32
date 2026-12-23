@@ -109,7 +109,7 @@ declare module 'retro32' {
   export interface DialogueAccess {
     /** Whether somebody talks. */
     readonly playing: boolean;
-    /** Whether the rest of the game gets no input while somebody talks. */
+    /** Whether the rest of the game gets no input while somebody talks. A tap on something with the tag "button" is always for the game: the dialogue does not hear it. */
     freeze: boolean;
     /** What it waits for: `line` until the words are read, `choice` until something is picked, `wait` in a pause. `starting` in the step in which `play` was called, `idle` when nothing plays. */
     readonly moment: 'idle' | 'starting' | 'line' | 'choice' | 'wait';
