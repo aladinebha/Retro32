@@ -368,7 +368,10 @@ async function hostile(sandbox: SandboxRunner, canary: Awaited<ReturnType<typeof
   {
     const t0 = performance.now();
     const s = await openGame('adv-buffer-bomb');
-    const out = await attempt(() => s.step([{ ...IDLE, steps: 16 }]));
+    // The watchdog looks a few times a second, and a fast machine fills the whole gigabyte between two looks, so the game is played on until it is ended.
+    const more = (): ReturnType<typeof attempt> => attempt(() => s.step([{ ...IDLE, steps: 16 }]));
+    let out = await more();
+    while (out.ok && performance.now() - t0 < 20_000) out = await more();
     const message = String((out as { error?: Error }).error?.message);
     const seen = (s as unknown as { peakMemoryBytes?: number }).peakMemoryBytes ?? 0;
     check(
