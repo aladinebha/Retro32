@@ -70,4 +70,4 @@ export {
 } from './sheet.ts';
 export { LocalPort, type PortFrame, type SimulationPort } from './sim-port.ts';
 export { attachTouchControls, type TouchControlsOptions } from './touch.ts';
-export { eulerToQuat, type Quat, quatToEuler, type Turn, turned, turnPoint, undone } from './turn.ts';
+export { eulerToQuat, type Quat, quatToEuler, type Turn, turnPoint } from './turn.ts';

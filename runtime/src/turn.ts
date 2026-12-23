@@ -33,19 +33,6 @@ export function quatToEuler(q: Quat): [number, number, number] {
   return [ex / DEG, Math.atan2(-m31, m11) / DEG, 0];
 }
 
-/** Turned by `b` first and then by `a`: what a child with the rotation `b` has when its parent has `a`. */
-export function turned(a: Quat, b: Quat): [number, number, number, number] {
-  return [
-    a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
-    a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
-    a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
-    a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
-  ];
-}
-
-/** The rotation that undoes a unit quaternion. */
-export const undone = (q: Quat): [number, number, number, number] => [-q[0], -q[1], -q[2], q[3]];
-
 /** A point, turned about the origin. */
 export function turnPoint(q: Quat, p: Turn): [number, number, number] {
   const [x, y, z, w] = q;
