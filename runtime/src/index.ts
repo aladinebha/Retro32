@@ -1,6 +1,6 @@
 export type { ImageData8 } from '@retro32/renderer/resources';
 export { bannerAtlas, checkerTexture, coinAtlas, crateTexture, FONT_CHARSET, flagAtlas, fontAtlas, heroAtlas, levelAtlas, tilesAtlas } from './art.ts';
-export { type BoundAsset, BUILTIN_SOURCES, type BuiltinSource, bindAssets, pictureFiles, type ResourceSink } from './assets.ts';
+export { type BoundAsset, BUILTIN_SOURCES, type BuiltinSource, bindAssets, meshOf, pictureFiles, type ResourceSink, shapeKind } from './assets.ts';
 export { base64OfBytes, bytesOfBase64 } from './base64.ts';
 export { type Advance, type ClockOptions, FixedStepClock } from './clock.ts';
 export { EXPECTED_ABI, formatHash, GameCore, type InputNumbers, inputNumbers, type Look, MATH_OPS, SET_ERRORS } from './engine.ts';
@@ -44,6 +44,7 @@ export {
   simulationMismatches,
   statusMismatches,
 } from './replay.ts';
+export { DEFAULT_SEGMENTS, meshBounds, SHAPE_KINDS, type Shape, type ShapeKind, shapeMesh } from './shapes.ts';
 export {
   type CutOptions,
   clipPosition,

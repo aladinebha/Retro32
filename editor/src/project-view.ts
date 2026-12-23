@@ -1,6 +1,6 @@
 /** The committed project as the interface reads it: plain shapes and the few lookups the panels need. The project itself is only ever changed by commands. */
 import type { RObject } from '@retro32/commands';
-import type { Sheet, SheetClip } from '@retro32/runtime';
+import type { Shape, Sheet, SheetClip } from '@retro32/runtime';
 
 export interface EntityView {
   id: number;
@@ -24,6 +24,7 @@ export interface AssetView extends Sheet {
   kind: AssetKind;
   source: string;
   repeat?: boolean;
+  shape?: Shape;
 }
 
 export const scenesOf = (project: RObject): readonly SceneView[] => (project.scenes ?? []) as unknown as SceneView[];

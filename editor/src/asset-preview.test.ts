@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { fitScale, meshOfSource, projectMesh, thumbCrop } from './asset-preview.ts';
+import { fitScale, projectMesh, thumbCrop } from './asset-preview.ts';
+import { meshOfSource } from './mesh-shapes.ts';
 import { imageOfSource } from './pictures.ts';
 
 test('the sources the engine makes are the pictures and meshes the browser shows, made once', () => {
@@ -14,7 +15,11 @@ test('the sources the engine makes are the pictures and meshes the browser shows
   assert.equal(meshOfSource('builtin:hero'), undefined, 'a picture is not a mesh');
   // every built-in source can be shown
   for (const source of ['hero', 'tiles', 'level', 'coin', 'flag', 'font', 'banner', 'crate', 'checker']) assert.ok(imageOfSource(`builtin:${source}`), source);
-  for (const source of ['cube', 'plane', 'gem', 'disc']) assert.ok(meshOfSource(`builtin:${source}`), source);
+  for (const source of ['cube', 'sphere', 'cylinder', 'cone', 'capsule', 'plane', 'gem', 'disc']) assert.ok(meshOfSource(`builtin:${source}`), source);
+  const tall = meshOfSource('builtin:cube', { size: [1, 3, 1] });
+  assert.equal(meshOfSource('builtin:cube', { size: [1, 3, 1] }), tall, 'made once for each shape');
+  assert.notEqual(tall, meshOfSource('builtin:cube'));
+  assert.equal(meshOfSource('builtin:plane', { size: [1, 3, 1] }), undefined, 'a plane cannot be shaped');
 });
 
 test('a thumbnail shows the first frame of a sprite sheet and all of a texture', () => {

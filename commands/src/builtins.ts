@@ -74,7 +74,31 @@ export const BUILTIN_NOTES: readonly BuiltinNote[] = [
   },
   { source: 'builtin:crate', kinds: ['texture', 'atlas'], description: 'A 32x32 wooden crate texture.' },
   { source: 'builtin:checker', kinds: ['texture', 'atlas'], description: 'A 16x16 two-tone checker for floors; repeats when the texture asset has repeat on.' },
-  { source: 'builtin:cube', kinds: ['mesh'], description: 'A unit cube centred on the origin (12 triangles), one UV square per face.' },
+  {
+    source: 'builtin:cube',
+    kinds: ['mesh'],
+    description: 'A unit cube centred on the origin (12 triangles), one UV square per face. Can be shaped: size, taper, colours (mesh.createPrimitive).',
+  },
+  {
+    source: 'builtin:sphere',
+    kinds: ['mesh'],
+    description: 'A ball of diameter 1 with 8 corners around, centred on the origin (48 triangles). Can be shaped: size, corners, smooth, colours.',
+  },
+  {
+    source: 'builtin:cylinder',
+    kinds: ['mesh'],
+    description: 'An upright cylinder 1 high and 1 wide, centred on the origin (32 triangles). Can be shaped: size, corners, taper, smooth, colours.',
+  },
+  {
+    source: 'builtin:cone',
+    kinds: ['mesh'],
+    description: 'An upright cone 1 high and 1 wide with its tip at the top, centred on the origin (16 triangles). Can be shaped; four corners make a pyramid.',
+  },
+  {
+    source: 'builtin:capsule',
+    kinds: ['mesh'],
+    description: 'A cylinder with round ends, for arms and legs: give it a height with a shape (as high as it is wide it is a ball). Can be shaped.',
+  },
   {
     source: 'builtin:plane',
     kinds: ['mesh'],

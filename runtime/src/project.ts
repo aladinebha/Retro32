@@ -3,6 +3,7 @@
  * is `protocol/project-schema/project.schema.json`; the core validates the
  * whole file when it loads it, so the host only relies on these fields.
  */
+import type { Shape } from './shapes.ts';
 import type { Sheet } from './sheet.ts';
 
 export interface KeyBinding {
@@ -29,6 +30,8 @@ export interface AssetEntry extends Sheet {
   kind: 'atlas' | 'texture' | 'mesh' | 'script';
   source: string;
   repeat?: boolean;
+  /** Meshes: how a simple shape is made. */
+  shape?: Shape;
 }
 
 export interface ProjectFile {

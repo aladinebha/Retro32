@@ -2,8 +2,8 @@
  * Built-in asset sources and binding of a project's assets to renderer
  * resources. Resource IDs are asset handles: the asset's index in the
  * project's `assets` list plus one, which is what the core writes into frame
- * packets. Built-in images and meshes are generated in code (see `art.ts` and
- * `meshes.ts`); a project's own pictures are PNG files (`assets/hero.png`,
+ * packets. Built-in images and meshes are generated in code (see `art.ts`,
+ * `meshes.ts` and `shapes.ts`); a project's own pictures are PNG files (`assets/hero.png`,
  * see `png.ts`), which the caller reads and hands over as pixels.
  */
 import { cube, plane } from '@retro32/renderer/primitives';
@@ -12,6 +12,7 @@ import { bannerAtlas, checkerTexture, coinAtlas, crateTexture, flagAtlas, fontAt
 import { lettersAtlas } from './letters.ts';
 import { discMesh, gemMesh } from './meshes.ts';
 import type { AssetEntry } from './project.ts';
+import { SHAPE_KINDS, type Shape, type ShapeKind, shapeMesh } from './shapes.ts';
 import { cutProblem, frameCount } from './sheet.ts';
 
 export type BuiltinSource = { type: 'image'; create: () => ImageData8 } | { type: 'mesh'; create: () => MeshData };
@@ -35,7 +36,23 @@ export const BUILTIN_SOURCES: ReadonlyMap<string, BuiltinSource> = new Map([
   ['builtin:plane', mesh(() => plane(16, 16))],
   ['builtin:gem', mesh(gemMesh)],
   ['builtin:disc', mesh(() => discMesh(16))],
+  ...SHAPE_KINDS.filter((kind) => kind !== 'cube').map((kind) => [`builtin:${kind}`, mesh(() => shapeMesh(kind))] as const),
 ]);
+
+/** Which simple shape a source is: one that takes a `shape` with its size, its corners and so on. */
+export function shapeKind(source: string): ShapeKind | undefined {
+  return SHAPE_KINDS.find((kind) => source === `builtin:${kind}`);
+}
+
+/** The triangles of a mesh asset; throws when there is no such mesh, or when it cannot be shaped. */
+export function meshOf({ source, shape }: { source: string; shape?: Shape }): MeshData {
+  const src = BUILTIN_SOURCES.get(source);
+  if (src?.type !== 'mesh') throw new Error(src ? 'is an image, not a mesh' : `there is no mesh "${source}"`);
+  if (!shape) return src.create();
+  const kind = shapeKind(source);
+  if (!kind) throw new Error(`${source} has no shape to change; these have: ${SHAPE_KINDS.map((k) => `builtin:${k}`).join(', ')}`);
+  return shapeMesh(kind, shape);
+}
 
 /** The renderer methods used to create resources (a `Renderer` satisfies this). */
 export interface ResourceSink {
@@ -78,8 +95,7 @@ export function bindAssets(sink: ResourceSink, assets: readonly AssetEntry[] = [
     if (!src) throw new Error(`${where}: unknown source; built-in sources are ${[...BUILTIN_SOURCES.keys()].join(', ')}`);
     try {
       if (a.kind === 'mesh') {
-        if (src.type !== 'mesh') throw new Error('is an image, not a mesh');
-        sink.createMesh(handle, src.create());
+        sink.createMesh(handle, meshOf(a));
       } else {
         if (src.type !== 'image') throw new Error(`is a mesh, not an image for a ${a.kind}`);
         if (a.kind === 'atlas') {

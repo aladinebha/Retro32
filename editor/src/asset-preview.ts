@@ -1,6 +1,6 @@
 /**
  * Pictures of assets for the asset browser. Pictures are files of the project or come from the engine (`pictures.ts`), meshes are made by the engine in
- * code (`BUILTIN_SOURCES`, the same generators the renderer is given), so the page can draw the real pixels and the real triangles of what a project
+ * code (`meshOfSource`, the same generators the renderer is given), so the page can draw the real pixels and the real triangles of what a project
  * uses, without the renderer or WebGL: pictures are copied to a 2D canvas (whole-number scales when enlarging, so pixel art stays sharp), meshes are
  * shaded flat and drawn back to front.
  *
@@ -8,20 +8,9 @@
  * without a browser; the drawing functions need a canvas.
  */
 import { type ImageData8, MESH_VERTEX_STRIDE, type MeshData } from '@retro32/renderer/resources';
-import { BUILTIN_SOURCES, frameCount, frameRect, type Rect4, type Sheet } from '@retro32/runtime';
+import { frameCount, frameRect, type Rect4, type Sheet } from '@retro32/runtime';
+import { meshOfSource } from './mesh-shapes.ts';
 import type { AssetView } from './project-view.ts';
-
-const meshes = new Map<string, MeshData | null>();
-
-/** The triangles of a built-in mesh, made once; undefined for a source that is not a mesh. */
-export function meshOfSource(source: string): MeshData | undefined {
-  const known = meshes.get(source);
-  if (known !== undefined) return known ?? undefined;
-  const b = BUILTIN_SOURCES.get(source);
-  const made = b?.type === 'mesh' ? b.create() : null;
-  meshes.set(source, made);
-  return made ?? undefined;
-}
 
 export interface Crop {
   x: number;
@@ -250,12 +239,12 @@ export function drawMesh(canvas: HTMLCanvasElement, mesh: MeshData, side: number
 /** A small picture of an asset (a thumbnail): the first frame of a sprite sheet, a texture, a mesh. False for assets with nothing to show (scripts). */
 export function drawThumb(
   canvas: HTMLCanvasElement,
-  asset: Pick<AssetView, 'kind' | 'source' | 'grid' | 'rects' | 'font'>,
+  asset: Pick<AssetView, 'kind' | 'source' | 'grid' | 'rects' | 'font' | 'shape'>,
   image: ImageData8 | undefined,
   side: number,
 ): boolean {
   if (asset.kind === 'mesh') {
-    const mesh = meshOfSource(asset.source);
+    const mesh = meshOfSource(asset.source, asset.shape);
     return mesh ? drawMesh(canvas, mesh, side) : false;
   }
   if (!image) return false;

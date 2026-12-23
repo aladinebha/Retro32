@@ -6,11 +6,12 @@
 import { isPictureFile, type JsonObject } from '@retro32/commands';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ASSET_KIND_LABEL, type AssetEntry, assetGroups, assetNote, type BuiltinEntry, builtinName, parseBuiltins, sizeNote, whoUses } from './asset-model.ts';
-import { drawAtlas, drawCrop, drawMesh, drawThumb, meshOfSource, thumbCrop } from './asset-preview.ts';
+import { drawAtlas, drawCrop, drawMesh, drawThumb, thumbCrop } from './asset-preview.ts';
 import { Prompt, useEscape, useModal } from './dialogs.tsx';
 import type { Edits } from './edit.ts';
 import type { EditorHost } from './host.ts';
 import { IconPlus } from './icons.tsx';
+import { meshOfSource } from './mesh-shapes.ts';
 import { PictureButton } from './picture-bring.tsx';
 import { imageOfSource } from './pictures.ts';
 import { type AssetView, assetsOf, entityOf, sceneOf } from './project-view.ts';
@@ -52,10 +53,18 @@ function useBuiltins(host: EditorHost): BuiltinEntry[] | undefined {
 // -- pictures ------------------------------------------------------------------------------------------
 
 /** Tells one cut of a sheet from another. */
-const cutKey = (a: Pick<AssetView, 'grid' | 'rects'>): string => JSON.stringify(a.grid ?? a.rects ?? '');
+const cutKey = (a: Pick<AssetView, 'grid' | 'rects' | 'shape'>): string => JSON.stringify(a.grid ?? a.rects ?? a.shape ?? '');
 
 /** A small picture of an asset; a script has none, and gets a mark for a file. */
-export function Thumb({ asset, side, host }: { asset: Pick<AssetView, 'kind' | 'source' | 'grid' | 'rects' | 'font'>; side: number; host: EditorHost }) {
+export function Thumb({
+  asset,
+  side,
+  host,
+}: {
+  asset: Pick<AssetView, 'kind' | 'source' | 'grid' | 'rects' | 'font' | 'shape'>;
+  side: number;
+  host: EditorHost;
+}) {
   const ref = useRef<HTMLCanvasElement>(null);
   const key = cutKey(asset);
   const image = asset.kind === 'mesh' || asset.kind === 'script' ? undefined : imageOfSource(asset.source, host.files);
@@ -87,7 +96,7 @@ function Picture({ asset, host }: { asset: AssetView; host: EditorHost }) {
     if (!canvas) return;
     let drawn = false;
     if (asset.kind === 'mesh') {
-      const mesh = meshOfSource(asset.source);
+      const mesh = meshOfSource(asset.source, asset.shape);
       drawn = mesh ? drawMesh(canvas, mesh, 168) : false;
     } else if (image) {
       drawn =

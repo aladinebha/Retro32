@@ -1,10 +1,10 @@
 /**
- * The triangles of the meshes a project uses, as the 3D viewport needs them to pick: the same built-in meshes the renderer is given
- * (`bindAssets` makes them from the same sources), so what is clicked is what is drawn.
+ * The triangles of the meshes a project uses: for the pictures of the asset browser, and as the 3D viewport needs them to pick. They are
+ * the same meshes the renderer is given (`bindAssets` makes them with the same function), so what is clicked is what is drawn.
  */
 import type { RObject } from '@retro32/commands';
-import { MESH_VERTEX_STRIDE } from '@retro32/renderer/resources';
-import { BUILTIN_SOURCES } from '@retro32/runtime';
+import { MESH_VERTEX_STRIDE, type MeshData } from '@retro32/renderer/resources';
+import { meshOf, type Shape } from '@retro32/runtime';
 import type { MeshLookup, MeshShape } from './geometry3d.ts';
 import { assetsOf } from './project-view.ts';
 
@@ -31,23 +31,42 @@ export function meshShapeOf(data: { vertices: Float32Array; indices: ArrayLike<n
   return { positions, indices: data.indices, min: lo, max: hi };
 }
 
-const made = new Map<string, MeshShape | null>();
-
-/** The shape of a built-in mesh by its source (`builtin:cube`), or undefined for a source that is not a mesh. Made once. */
-export function builtinMeshShape(source: string): MeshShape | undefined {
-  const known = made.get(source);
-  if (known !== undefined) return known ?? undefined;
-  const b = BUILTIN_SOURCES.get(source);
-  const shape = b?.type === 'mesh' ? meshShapeOf(b.create()) : undefined;
-  made.set(source, shape ?? null);
-  return shape;
+interface Made {
+  data: MeshData;
+  shape: MeshShape;
 }
+
+/** Meshes are made once. Changing the size of a shape by hand makes many that are soon forgotten, so the oldest leave when there are too many. */
+const made = new Map<string, Made | null>();
+const KEEP = 256;
+
+function madeOf(source: string, shape: Shape | undefined): Made | null {
+  const key = JSON.stringify([source, shape]);
+  const known = made.get(key);
+  if (known !== undefined) return known;
+  let mesh: Made | null = null;
+  try {
+    const data = meshOf({ source, ...(shape ? { shape } : {}) });
+    mesh = { data, shape: meshShapeOf(data) };
+  } catch {
+    // Not a mesh, or one that cannot be shaped: the problems of a project are listed elsewhere, here there is nothing to draw.
+  }
+  if (made.size >= KEEP) for (const old of [...made.keys()].slice(0, KEEP / 4)) made.delete(old);
+  made.set(key, mesh);
+  return mesh;
+}
+
+/** The triangles of a mesh asset by its source and shape; undefined for a source that is not a mesh. */
+export const meshOfSource = (source: string, shape?: Shape): MeshData | undefined => madeOf(source, shape)?.data;
+
+/** The same as the viewport needs it. */
+export const builtinMeshShape = (source: string, shape?: Shape): MeshShape | undefined => madeOf(source, shape)?.shape;
 
 /** The meshes of a project by asset id. An asset that is not a mesh, or whose source this build does not know, has no shape. */
 export function meshLookup(project: RObject): MeshLookup {
-  const sources = new Map(assetsOf(project, 'mesh').map((a) => [a.id, a.source]));
+  const assets = new Map(assetsOf(project, 'mesh').map((a) => [a.id, a]));
   return (id) => {
-    const source = sources.get(id);
-    return source === undefined ? undefined : builtinMeshShape(source);
+    const asset = assets.get(id);
+    return asset && builtinMeshShape(asset.source, asset.shape);
   };
 }
