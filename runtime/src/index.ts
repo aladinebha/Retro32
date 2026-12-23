@@ -19,6 +19,8 @@ export {
   keyLabel,
   POINTER,
   type PointerSample,
+  type PointerUse,
+  pointerUse,
   quantize,
   resolveBindings,
   STICK_DEADZONE,
@@ -30,7 +32,7 @@ export { discMesh, faceNormal, gemMesh } from './meshes.ts';
 export { drawPixels, PIXEL_ART_LIMITS, type PixelArt } from './pixel-art.ts';
 export { cleanPng, decodePng, isPng, PICTURE_LIMITS, PngError, pngSize } from './png.ts';
 export { encodePng } from './png-write.ts';
-export { attachPointer, type PointerOptions, pictureSize } from './pointer.ts';
+export { attachPointer, type PointerOptions, pictureSize, tapPicture } from './pointer.ts';
 export { type AssetEntry, type InputSettings, type ProjectFile, parseProject } from './project.ts';
 export {
   expandInputs,

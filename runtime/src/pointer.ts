@@ -1,5 +1,5 @@
 /**
- * The mouse and fingers of a player, for games that are clicked or tapped (see `usesPointer`). The place is a whole pixel of the game's picture,
+ * The mouse and fingers of a player, for games that are clicked or tapped, all of them or their dialogues (see `pointerUse`). The place is a whole pixel of the game's picture,
  * wherever that picture is on the canvas and however large it is shown, so a step's input means the same on every screen and in a replay.
  *
  * There is one pointer: the mouse, or the finger that was put down last. A press beside the picture (on the bars around it) counts at the nearest
@@ -21,6 +21,23 @@ export function pictureSize(project: ProjectFile): [number, number] {
   return [r?.virtualWidth ?? 320, r?.virtualHeight ?? 240];
 }
 
+/** The pixel of the picture under a point of the page, or the nearest one, and whether the point is on the picture. */
+function pixelAt(canvas: HTMLCanvasElement, o: PointerOptions, at: { clientX: number; clientY: number }): { x: number; y: number; inside: boolean } {
+  const box = canvas.getBoundingClientRect();
+  const r = o.picture() ?? { x: 0, y: 0, width: canvas.width, height: canvas.height };
+  const across = (((at.clientX - box.left) / (box.width || 1)) * canvas.width - r.x) / (r.width || 1);
+  const down = (((at.clientY - box.top) / (box.height || 1)) * canvas.height - r.y) / (r.height || 1);
+  const pixel = (part: number, count: number) => Math.min(count - 1, Math.max(0, Math.floor(part * count)));
+  return { x: pixel(across, o.size[0]), y: pixel(down, o.size[1]), inside: across >= 0 && across < 1 && down >= 0 && down < 1 };
+}
+
+/** A tap that is over, on something that lies over the picture (such as the on-screen stick): the game gets it at the place where it was. */
+export function tapPicture(canvas: HTMLCanvasElement, input: InputMapper, o: PointerOptions, at: { clientX: number; clientY: number }): void {
+  const { x, y } = pixelAt(canvas, o, at);
+  input.setPointer(x, y, POINTER.pressed);
+  input.setPointer(x, y, POINTER.gone);
+}
+
 /** Gives the mouse and fingers on `canvas` to the mapper. Returns a function that stops it. */
 export function attachPointer(canvas: HTMLCanvasElement, input: InputMapper, o: PointerOptions): () => void {
   /** The mouse or finger that is pressed. */
@@ -28,13 +45,9 @@ export function attachPointer(canvas: HTMLCanvasElement, input: InputMapper, o: 
   let last: [number, number] = [0, 0];
 
   const placeOf = (e: PointerEvent): { x: number; y: number; inside: boolean } => {
-    const box = canvas.getBoundingClientRect();
-    const r = o.picture() ?? { x: 0, y: 0, width: canvas.width, height: canvas.height };
-    const across = (((e.clientX - box.left) / (box.width || 1)) * canvas.width - r.x) / (r.width || 1);
-    const down = (((e.clientY - box.top) / (box.height || 1)) * canvas.height - r.y) / (r.height || 1);
-    const pixel = (part: number, count: number) => Math.min(count - 1, Math.max(0, Math.floor(part * count)));
-    last = [pixel(across, o.size[0]), pixel(down, o.size[1])];
-    return { x: last[0], y: last[1], inside: across >= 0 && across < 1 && down >= 0 && down < 1 };
+    const place = pixelAt(canvas, o, e);
+    last = [place.x, place.y];
+    return place;
   };
   const press = (e: PointerEvent): void => {
     // A second finger takes over: the first one is let go, so the game sees two presses.

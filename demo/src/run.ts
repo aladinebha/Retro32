@@ -33,9 +33,11 @@ import {
   type ProjectFile,
   parseProject,
   pictureSize,
+  pointerUse,
   type ReplayFile,
   type ReplayTarget,
   runReplay,
+  tapPicture,
 } from '@retro32/runtime';
 import type { Diagnostic } from '@retro32/scripting';
 import { LIMITS } from '@retro32/scripting/limits';
@@ -236,7 +238,7 @@ async function openSession(id: string): Promise<Session> {
   });
   renderer.resetSession();
   bindAssets(renderer, project.assets ?? [], pictures);
-  const mapper = new InputMapper(project.settings.input);
+  const mapper = new InputMapper(project.settings.input, { pointer: pointerUse(project) });
   const host = new GameHost(port, renderer, mapper, {
     onFrame,
     onPauseChange: (paused) => {
@@ -265,11 +267,14 @@ async function openSession(id: string): Promise<Session> {
     packetVersion: (port.info?.packetVersion ?? '').slice(0, 16),
   });
   if (!testMode) {
-    if (mapper.bindings.pointer) {
-      s.detachTouch = attachPointer(canvas, mapper, { size: pictureSize(project), picture: () => renderer.picture });
-    } else if (params.get('touch') === '1' || matchMedia('(pointer: coarse)').matches) {
-      s.detachTouch = attachTouchControls(stage, mapper);
-    }
+    const { pointer } = mapper.bindings;
+    const picture = { size: pictureSize(project), picture: () => renderer.picture };
+    const detach: (() => void)[] = [];
+    if (pointer) detach.push(attachPointer(canvas, mapper, picture));
+    // The stick lies over half of the picture, and a dialogue is tapped there too.
+    if (pointer !== 'game' && (params.get('touch') === '1' || matchMedia('(pointer: coarse)').matches))
+      detach.push(attachTouchControls(stage, mapper, pointer ? { onTap: (at) => tapPicture(canvas, mapper, picture, at) } : {}));
+    if (detach.length > 0) s.detachTouch = () => detach.forEach((off) => void off());
     host.start();
     canvas.focus();
   }

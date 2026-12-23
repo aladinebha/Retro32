@@ -6,7 +6,7 @@
  * 60 ticks (so a run can be saved as a replay without running it twice),
  * evaluating conditions against the game, and taking and comparing snapshots.
  */
-import { buttonActions, bytesOfBase64, POINTER, usesPointer } from '@retro32/runtime';
+import { buttonActions, bytesOfBase64, POINTER, pointerUse } from '@retro32/runtime';
 import type { InspectQuery } from '@retro32/scripting';
 import type { LogEntry } from '@retro32/scripting/messages';
 import { type Condition, type ConditionResult, evaluate, type StateView } from './conditions.ts';
@@ -63,7 +63,7 @@ export interface PlayedWith {
 
 /** What to say when a game without the pointer is given one. */
 export const NO_POINTER =
-  '`press` and `pointer` are for games that use the mouse and fingers: set settings.input.pointer to true, or bind an action to it with "pointer": true';
+  '`press` and `pointer` are for games that use the mouse and fingers: set settings.input.pointer to true, or bind an action to it with "pointer": true (a game with a DialoguePlayer takes them as it is)';
 
 /** One run of equal inputs, in the form a replay file keeps. */
 export interface LoggedInput extends Held {
@@ -159,7 +159,7 @@ export class RuntimeController {
   /** What a project can be played with: the names of its button actions, in the bit order the runner takes, and whether it uses the mouse and fingers. */
   playedWith(project: RObject): PlayedWith {
     const settings = (project.settings ?? {}) as { input?: Parameters<typeof buttonActions>[0] };
-    return { buttons: buttonActions(settings.input), pointer: usesPointer(settings.input) };
+    return { buttons: buttonActions(settings.input), pointer: pointerUse(project as Parameters<typeof pointerUse>[0]) !== false };
   }
 
   /** Compiles the scripts of a project. A script that does not compile is a VALIDATION_FAILED that lists the diagnostics. */
@@ -219,7 +219,7 @@ export class RuntimeController {
       projectRevision: revision,
       projectId: typeof project.id === 'string' ? project.id : '',
       buttons: buttonActions(settings.input),
-      pointer: usesPointer(settings.input),
+      pointer: this.playedWith(project).pointer,
       stepHz: session.info.stepHz,
       seed,
       seedOverridden: o.seed !== undefined,

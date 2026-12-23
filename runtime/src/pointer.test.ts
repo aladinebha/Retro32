@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { describeKeys, InputMapper, POINTER, resolveBindings, usesPointer } from './input.ts';
-import { attachPointer, pictureSize } from './pointer.ts';
+import { describeKeys, InputMapper, POINTER, pointerUse, resolveBindings, usesPointer } from './input.ts';
+import { attachPointer, pictureSize, tapPicture } from './pointer.ts';
 import type { InputSettings, ProjectFile } from './project.ts';
 
 const tapped: InputSettings = { actions: { move: {}, jump: { keys: ['Space'], pointer: true }, pause: { keys: ['KeyP'] } } };
@@ -20,6 +20,33 @@ test('a game uses the pointer when its settings or one of its button actions say
   );
   assert.equal(describeKeys(resolveBindings(tapped)), 'jump: Space/tap | pause: P');
   assert.match(describeKeys(resolveBindings({ pointer: true, actions: { jump: { keys: ['Space'] } } })), /^jump: Space \| mouse or touch$/);
+});
+
+test('the dialogues of any game are tapped, while the rest of it is played as before', () => {
+  const player = { components: { DialoguePlayer: {} } };
+  assert.equal(pointerUse({}), false);
+  assert.equal(pointerUse({ scenes: [{ entities: [{ components: { Text2D: {} } }, {}] }, {}], prefabs: [{}] }), false);
+  assert.equal(pointerUse({ scenes: [{}, { entities: [player] }] }), 'dialogue');
+  assert.equal(pointerUse({ prefabs: [player] }), 'dialogue');
+  assert.equal(pointerUse({ settings: { input: { pointer: true } }, scenes: [{ entities: [player] }] }), 'game');
+  const m = new InputMapper({ actions: { jump: { keys: ['Space'] } } }, { gamepads: () => [], pointer: 'dialogue' });
+  m.setPointer(5, 6, pressed);
+  assert.deepEqual(m.sample(), { buttons: 0, move: [0, 0], look: [0, 0], pointer: [5, 6, pressed] });
+  assert.equal(describeKeys(m.bindings), 'jump: Space | tap: go on in a dialogue');
+});
+
+test('a tap on something that lies over the picture reaches the game at its place', () => {
+  const canvas = new FakeCanvas();
+  const m = mapper();
+  const [clientX, clientY] = at(33, 44);
+  tapPicture(canvas as unknown as HTMLCanvasElement, m, { size: [320, 224], picture: () => ({ x: 40, y: 30, width: 560, height: 420 }) }, { clientX, clientY });
+  assert.deepEqual(
+    [m.sample().pointer, m.sample().pointer],
+    [
+      [33, 44, pressed],
+      [33, 44, gone],
+    ],
+  );
 });
 
 test('a game that does not use the pointer gets none', () => {

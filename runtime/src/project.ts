@@ -42,6 +42,8 @@ export interface ProjectFile {
     input?: InputSettings;
   };
   assets?: AssetEntry[];
+  scenes?: { entities?: { components?: Record<string, unknown> }[] }[];
+  prefabs?: { components?: Record<string, unknown> }[];
   entryScene: string;
 }
 

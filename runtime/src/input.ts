@@ -3,15 +3,15 @@
  * button mask (bit i is the i-th button action in declaration order, the
  * same order the core uses) and two axes, `move` and `look`, quantised to
  * integers in [-127, 127] with +x right and +y up. Games that say so in
- * their settings also get the pointer: the place of the mouse or a finger
- * in whole pixels of the picture (see `pointer.ts`).
+ * their settings, and games with dialogues, also get the pointer: the place
+ * of the mouse or a finger in whole pixels of the picture (see `pointer.ts`).
  *
  * Keyboard bindings use `KeyboardEvent.code` (physical keys, so WASD works
  * on any layout). Gamepads use the W3C "standard" mapping and are polled
  * once per displayed frame. A button pressed and released between two steps
  * still reaches the next step: presses are latched until `sample()`.
  */
-import type { AxisBinding, InputSettings } from './project.ts';
+import type { AxisBinding, InputSettings, ProjectFile } from './project.ts';
 
 export interface StepInput {
   buttons: number;
@@ -99,8 +99,7 @@ export interface Bindings {
   buttons: readonly ButtonBinding[];
   move: AxisBindings;
   look: AxisBindings;
-  /** The mouse and fingers belong to the game (see `usesPointer`). */
-  pointer: boolean;
+  pointer: PointerUse;
   /** Bindings that were ignored, with the reason. */
   warnings: readonly string[];
 }
@@ -110,9 +109,22 @@ export function buttonActions(input?: InputSettings): string[] {
   return Object.keys(input?.actions ?? DEFAULT_ACTIONS).filter((n) => !isAxisAction(n));
 }
 
+/**
+ * What the mouse and fingers on the picture do. `game`: the game is played with them, so a phone shows no stick and buttons.
+ * `dialogue`: only its dialogues are tapped, and the rest is played as any other game. False: nothing.
+ */
+export type PointerUse = false | 'game' | 'dialogue';
+
 /** Whether a game is played with the mouse or a finger on its picture: it reads the pointer, or an action is bound to it. */
 export function usesPointer(input?: InputSettings): boolean {
   return input?.pointer === true || Object.entries(input?.actions ?? {}).some(([name, a]) => !isAxisAction(name) && a.pointer === true);
+}
+
+/** What a project does with the mouse and fingers. */
+export function pointerUse(project: Pick<ProjectFile, 'scenes' | 'prefabs'> & { settings?: { input?: InputSettings } }): PointerUse {
+  if (usesPointer(project.settings?.input)) return 'game';
+  const owners = [...(project.scenes ?? []).flatMap((s) => s.entities ?? []), ...(project.prefabs ?? [])];
+  return owners.some((o) => o.components?.DialoguePlayer !== undefined) && 'dialogue';
 }
 
 function resolveAxis(name: string, def: AxisBinding | undefined, warnings: string[]): AxisBindings {
@@ -140,7 +152,7 @@ function resolveAxis(name: string, def: AxisBinding | undefined, warnings: strin
   return { left: new Set(dirs.left), right: new Set(dirs.right), up: new Set(dirs.up), down: new Set(dirs.down), sticks, dpad };
 }
 
-export function resolveBindings(input?: InputSettings): Bindings {
+export function resolveBindings(input?: InputSettings, pointer: PointerUse = usesPointer(input) && 'game'): Bindings {
   const actions = input?.actions ?? DEFAULT_ACTIONS;
   const warnings: string[] = [];
   const buttons: ButtonBinding[] = [];
@@ -156,7 +168,7 @@ export function resolveBindings(input?: InputSettings): Bindings {
   }
   if (buttons.length > 32) throw new Error(`${buttons.length} button actions; at most 32 fit the step input`);
   const [move, look] = [resolveAxis('move', actions['move'], warnings), resolveAxis('look', actions['look'], warnings)];
-  return { buttons, move, look, pointer: usesPointer(input), warnings };
+  return { buttons, move, look, pointer, warnings };
 }
 
 /** Clamps to [-1, 1] and scales to the core's integer axis range. */
@@ -184,6 +196,8 @@ export interface GamepadLike {
 export interface InputMapperOptions {
   /** Defaults to `navigator.getGamepads()` when available. */
   gamepads?: () => readonly (GamepadLike | null)[];
+  /** What the mouse and fingers do (see `pointerUse`). Default: what the settings say. */
+  pointer?: PointerUse;
 }
 
 function browserGamepads(): readonly (GamepadLike | null)[] {
@@ -217,7 +231,7 @@ export class InputMapper {
   private gamepads: () => readonly (GamepadLike | null)[];
 
   constructor(input?: InputSettings, options: InputMapperOptions = {}) {
-    this.bindings = resolveBindings(input);
+    this.bindings = resolveBindings(input, options.pointer);
     this.gamepads = options.gamepads ?? browserGamepads;
     for (const b of this.bindings.buttons) {
       for (const k of b.keys) this.keyBits.set(k, (this.keyBits.get(k) ?? 0) | (1 << b.bit));
@@ -372,6 +386,7 @@ export function describeKeys(b: Bindings): string {
     if (btn.pointer) ways.push('tap');
     if (ways.length > 0) parts.push(`${btn.name}: ${ways.join('/')}`);
   }
-  if (b.pointer && !b.buttons.some((btn) => btn.pointer)) parts.push('mouse or touch');
+  if (b.pointer === 'dialogue') parts.push('tap: go on in a dialogue');
+  else if (b.pointer && !b.buttons.some((btn) => btn.pointer)) parts.push('mouse or touch');
   return parts.join(' | ');
 }

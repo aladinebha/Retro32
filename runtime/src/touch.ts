@@ -10,7 +10,12 @@ export interface TouchControlsOptions {
   actions?: readonly string[];
   /** Stick travel radius in CSS pixels. */
   radius?: number;
+  /** A finger touched the half with the stick and was gone again at once, without moving: that was a tap on what is under it. */
+  onTap?: (at: { clientX: number; clientY: number }) => void;
 }
+
+/** A tap is shorter than this (in ms) and moves less than this (in CSS pixels). */
+const TAP = { time: 350, way: 10 };
 
 function style(el: HTMLElement, css: Partial<CSSStyleDeclaration>): HTMLElement {
   Object.assign(el.style, css);
@@ -47,6 +52,8 @@ export function attachTouchControls(container: HTMLElement, input: InputMapper, 
   zone.appendChild(knob);
   let stickPointer = -1;
   let origin = [0, 0];
+  let since = 0;
+  let isTap = false;
   const moveKnob = (x: number, y: number) => {
     knob.style.left = `${x}px`;
     knob.style.top = `${y}px`;
@@ -57,6 +64,8 @@ export function attachTouchControls(container: HTMLElement, input: InputMapper, 
     zone.setPointerCapture(e.pointerId);
     const r = zone.getBoundingClientRect();
     origin = [e.clientX - r.left, e.clientY - r.top];
+    since = e.timeStamp;
+    isTap = true;
     knob.style.display = 'block';
     moveKnob(origin[0]!, origin[1]!);
     e.preventDefault();
@@ -67,6 +76,7 @@ export function attachTouchControls(container: HTMLElement, input: InputMapper, 
     let dx = (e.clientX - r.left - origin[0]!) / radius;
     let dy = (e.clientY - r.top - origin[1]!) / radius;
     const m = Math.hypot(dx, dy);
+    if (m * radius > TAP.way) isTap = false;
     if (m > 1) {
       dx /= m;
       dy /= m;
@@ -79,6 +89,7 @@ export function attachTouchControls(container: HTMLElement, input: InputMapper, 
     stickPointer = -1;
     knob.style.display = 'none';
     input.setTouchMove(0, 0);
+    if (isTap && e.type === 'pointerup' && e.timeStamp - since < TAP.time) opts.onTap?.(e);
   };
   zone.addEventListener('pointerup', endStick);
   zone.addEventListener('pointercancel', endStick);
