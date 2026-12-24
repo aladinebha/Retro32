@@ -777,10 +777,13 @@ textarea {
   background: var(--panel);
   border-top: 1px solid var(--line);
   --lane: 34px;
+  --ruler: 26px;
+  position: relative;
 }
 @media (pointer: coarse) {
   .timeline {
     --lane: 44px;
+    --ruler: 44px;
   }
 }
 .tl-head,
@@ -817,9 +820,6 @@ textarea {
   gap: 4px;
   width: min(300px, calc(100vw - 16px));
   max-height: calc(100cqh - 230px);
-}
-.tl-menu .danger {
-  color: var(--danger);
 }
 .tl-usual {
   display: flex;
@@ -880,7 +880,7 @@ textarea {
 }
 .tl-names {
   display: grid;
-  grid-template-rows: 26px;
+  grid-template-rows: var(--ruler);
   grid-auto-rows: var(--lane);
   min-width: 0;
 }
@@ -900,7 +900,7 @@ textarea {
 }
 .tl-ruler {
   position: relative;
-  height: 26px;
+  height: var(--ruler);
   border-bottom: 1px solid var(--line);
   color: var(--muted);
   font-size: 0.75rem;
@@ -911,8 +911,8 @@ textarea {
 }
 .tl-ruler span {
   position: absolute;
-  top: 5px;
-  transform: translateX(-50%);
+  top: 50%;
+  transform: translate(-50%, -50%);
   pointer-events: none;
 }
 /* The steps of a movement as faint lines, from the first moment on. */
@@ -1026,6 +1026,23 @@ textarea {
   .tl-hint {
     padding-left: 26px;
   }
+  /* The menu is as wide as the timeline: beside its button it would go over the edge of a small phone. */
+  .timeline .vp-view {
+    position: static;
+  }
+  .tl-menu {
+    left: 8px;
+    right: 8px;
+    width: auto;
+    max-height: calc(100cqh - 256px);
+  }
+}
+/* Eight buttons of a finger's width side by side leave eight pixels on the smallest phones. */
+@container (max-width: 370px) {
+  .tl-bar {
+    gap: 0;
+    padding: 2px 3px;
+  }
 }
 @media (max-height: 520px) and (min-width: 560px) {
   .vp.posing {
@@ -1057,9 +1074,13 @@ textarea {
   .vp.posing .tl-bar {
     gap: 1px;
   }
+  .timeline .vp-view {
+    position: relative;
+  }
   .tl-menu {
     left: auto;
     right: 0;
+    width: min(300px, calc(100vw - 16px));
     bottom: auto;
     top: calc(100% + 4px);
     max-height: 60vh;
@@ -2098,7 +2119,9 @@ textarea.json {
   font-family: var(--mono);
 }
 .story-hint {
-  flex: none;
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: auto;
   padding: 8px 12px;
   background: var(--panel);
   border-top: 1px solid var(--line);
@@ -2117,6 +2140,10 @@ textarea.json {
 }
 @media (max-width: 899px) {
   .story-play span {
+    display: none;
+  }
+  /* Both together leave no room for the text. */
+  .story-how ~ .story-hint {
     display: none;
   }
 }

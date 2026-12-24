@@ -92,6 +92,7 @@ export const METHODS = {
   'skeleton.create': { scope: 'edit', mutates: true },
   'skeleton.mirror': { scope: 'edit', mutates: true },
   'skeleton.query': { scope: 'read', mutates: false },
+  'sprite.createHero': { scope: 'edit', mutates: true },
   'sprite.draw': { scope: 'edit', mutates: true },
   'sprite.get': { scope: 'read', mutates: false },
   'sprite.import': { scope: 'edit', mutates: true },

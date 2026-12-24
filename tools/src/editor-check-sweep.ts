@@ -20,7 +20,7 @@ import { join } from 'node:path';
 import { encodePng, type ImageData8 } from '@retro32/runtime';
 import type { Browser } from 'puppeteer-core';
 import { chooseFile } from './editor-check-zip.ts';
-import { type Ed, openEditor, PHONE, type Report, SMALL_PHONE, shotPath, sleep } from './editor-kit.ts';
+import { type Ed, entityNamed, openEditor, PHONE, type Report, SMALL_PHONE, shotPath, sleep } from './editor-kit.ts';
 
 const A = 'phone sweep';
 
@@ -103,6 +103,18 @@ function audit(ed: Ed, scope: string | undefined): Promise<Audit> {
       if (!named(e)) result.unnamed.push(name);
       // A control in a strip that scrolls sideways (the code editor's extra keys) is reached by scrolling the strip: look where it is afterwards.
       (e as HTMLElement).scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      // That also moves boxes that a person cannot scroll, because what sticks out of them is cut off: whatever is only seen then is not on the screen.
+      let cut = false;
+      for (let p = e.parentElement; p; p = p.parentElement) {
+        const moved = getComputedStyle(p);
+        if ((p.scrollLeft !== 0 && !/auto|scroll/.test(moved.overflowX)) || (p.scrollTop !== 0 && !/auto|scroll/.test(moved.overflowY))) {
+          p.scrollLeft = 0;
+          p.scrollTop = 0;
+          result.outside.push(`${name} is cut off by ${label(p).slice(0, 40)}`);
+          cut = true;
+        }
+      }
+      if (cut) continue;
       const r = e.getBoundingClientRect();
       if (r.left < -0.5 || r.right > width + 0.5) result.outside.push(`${name} at ${r.left.toFixed(0)}..${r.right.toFixed(0)}`);
       const x = Math.min(Math.max(r.left + r.width / 2, 0), width - 1);
@@ -479,6 +491,55 @@ async function walk(browser: Browser, base: string, viewport: typeof PHONE, labe
   await ed.page.click('.vp-zoom').catch(() => undefined);
   await look('3D viewport, View menu');
   await ed.page.click('.vp-zoom').catch(() => undefined);
+
+  // -- a character, and animating it ----------------------------------------------------------------------------------------
+  await tap(ed, '.tabs button', 'Scene');
+  await ed.wait('.sheet');
+  await tap(ed, 'button', 'Add');
+  await tap(ed, '.menu button.choice', 'Person');
+  await ed.savedUntil((p) => entityNamed(p, 'Person') !== undefined);
+  await closeSheet(ed);
+  await tap(ed, '.tabs button', 'Inspector');
+  await ed.waitText('.sheet button', 'Pose and animate');
+  await look('Inspector, a character');
+  await tap(ed, '.sheet button', 'Pose and animate');
+  await ed.wait('.timeline');
+  await ed.frames(6);
+  await look('character editor, the figure and its timeline');
+  await tap(ed, '.timeline button[aria-label="More about this movement"]', '');
+  await ed.wait('.tl-menu');
+  await look('character editor, more about a movement', '.tl-menu');
+  await tap(ed, '.timeline button[aria-label="More about this movement"]', '');
+  await tap(ed, '.tabs button', 'Inspector');
+  await ed.wait('.sheet');
+  await look('Inspector, a character that is animated', '.sheet');
+  await closeSheet(ed);
+  await tap(ed, '.vp-bar button', 'Done');
+
+  // -- a story -----------------------------------------------------------------------------------------------------------
+  await tap(ed, '.tabs button', 'Scene');
+  await ed.wait('.sheet');
+  await tap(ed, '.seg button', 'Story');
+  await tap(ed, '.toolbar button', 'New character');
+  await ed.wait('.dialog input');
+  await tap(ed, '.dialog button', 'Create');
+  await ed.waitText('.characters', 'Mia');
+  await look('Story tab, a character');
+  await tap(ed, '.toolbar button', 'New dialogue');
+  await ed.wait('.dialog input');
+  await tap(ed, '.dialog button', 'Create');
+  await ed.wait('.story .cm-content');
+  await ed.savedUntil((p) => ((p as { story?: { dialogues?: unknown[] } }).story?.dialogues?.length ?? 0) > 0);
+  await look('dialogue editor, a new dialogue');
+  await tap(ed, '.story button[aria-label="How to write a dialogue"]', '');
+  await look('dialogue editor, how to write');
+  await tap(ed, '.story button[aria-label="Close the dialogue"]', '');
+  await tap(ed, '.tabs button', 'Scene');
+  await ed.wait('.sheet');
+  await tap(ed, '.seg button', 'Story');
+  await tap(ed, '.script-list button', '');
+  await ed.wait('.story .cm-content');
+  await tap(ed, '.story button[aria-label="Close the dialogue"]', '');
   await ed.page.click('button[aria-label="Back to your projects"]');
   await ed.wait('.library');
   await ed.wait('.cards .card');
@@ -520,6 +581,7 @@ async function selfTest(browser: Browser, base: string, report: Report): Promise
       <div style="position:fixed;left:0;top:390px;width:100px;height:80px;z-index:9999"></div>
       <input style="position:fixed;left:10px;top:500px;width:120px;height:50px">
       <button type="button" style="position:fixed;left:200px;top:600px;width:60px;height:60px">fine</button>
+      <div style="position:fixed;left:200px;top:200px;width:100px;height:60px;overflow:hidden"><button type="button" style="margin-left:80px;width:60px;height:60px">cut off</button></div>
       <p style="position:fixed;left:10px;top:70px;margin:0;color:#4a4a6a;background:#1b1b2b">faint words</p>
       <p style="position:fixed;left:10px;top:100px;margin:0;color:#e8e8f4;background:#1b1b2b">clear words</p>
       <input type="text" aria-label="faint field" style="position:fixed;left:200px;top:700px;width:120px;height:50px;background:#14141f;border:1px solid #1b1b2b">`;
@@ -529,12 +591,13 @@ async function selfTest(browser: Browser, base: string, report: Report): Promise
   await context.close();
   report.check(
     A,
-    'the audit finds what it looks for: on a page with a 20 px button, a button half off the screen, a button under another box, a field without a name, grey words on a dark panel and a field whose edge fades into its surroundings, it reports each of them and nothing more',
-    found.controls === 6 &&
+    'the audit finds what it looks for: on a page with a 20 px button, a button half off the screen, a button that a box cuts off, a button under another box, a field without a name, grey words on a dark panel and a field whose edge fades into its surroundings, it reports each of them and nothing more',
+    found.controls === 7 &&
       found.small.length === 1 &&
       /tiny/.test(found.small[0] ?? '') &&
-      found.outside.length === 1 &&
+      found.outside.length === 2 &&
       /aside/.test(found.outside[0] ?? '') &&
+      /cut off/.test(found.outside[1] ?? '') &&
       found.covered.length === 1 &&
       /hidden/.test(found.covered[0] ?? '') &&
       found.unnamed.length === 1 &&
