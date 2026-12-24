@@ -62,13 +62,19 @@ keep one process open with `retro32 serve <folder>`, which speaks JSON-RPC 2.0
 (one message per line on standard input and output) and ends with
 `project.save`; or use the MCP server or the host below.
 
+`history.undo` takes back the newest change of the one who asks, and never the work of somebody else. `dryRun: true` lists every place that a command
+would change, with what is there and what would be there.
+
+A project folder has `project.json`, and a file for every scene, dialogue and prefab ([ADR 0032](adr/0032-a-project-in-many-files.md)). An older project is
+converted when it is opened; the first save keeps its files in `before-version-1/`.
+
 ## Approvals
 
 A few commands need a **person** to approve them: saving when the folder holds
 something this session has not read or that changed on disk since, saving when that
 deletes files from the project folder, saving when it would lose content (entities,
 scenes, assets or prefabs that the folder has and the project does not, or a file that
-becomes less than half its size; one request says all of it, up to 800 characters), opening or creating
+becomes less than half its size; one request names every reason, and says how much it leaves out when the text is longer than 800 characters), opening or creating
 a project while the open one has unsaved changes, and deleting a scene. A save that only
 adds or changes things never asks. The command answers `CONFIRMATION_REQUIRED`
 with a request id and changes nothing. Where the CLI runs, it asks the person

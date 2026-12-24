@@ -15,10 +15,9 @@ names, so a translation or a recorded voice had nothing to hold on to when a lin
    In the editor a button under the text declares what is missing. What is only known while the game runs stops the game with the same words.
 2. **Every line and every choice has an id** (`project/src/lines.ts`). It is made when the line is written and stays when the text around it, or the text itself, changes.
    The text form of a dialogue does not show ids; what was a line before is found by comparing the two texts.
-3. **Old projects:** the conversion finds the names in the story, the texts, the scripts and the tests' project and declares them with the type their values have.
+3. **Old projects:** the conversion finds the names in the story, the texts and the scripts and declares them. A script that makes names up while it runs gets a family.
 
 ## Consequences
 
 - The state of the game holds the same values as before, so every recorded game keeps its state hashes.
-- A script that builds names while it runs needs a family.
 - A line that is rewritten and moved in the same edit gets a new id.

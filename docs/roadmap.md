@@ -22,8 +22,12 @@ without waiting; they can say "stop" at any time.
 ## A new direction, asked for on 2026-12-24
 
 The person wrote a second brief, [`PRODUCT_EVOLUTION_PROMPT.md`](PRODUCT_EVOLUTION_PROMPT.md): retro32 as an instrument for complete games of many hours, with a
-Game Director, a Cinematic Studio, asset and audio pipelines and a new shell. Its first task is an audit and a proposal. Nothing of it is approved or built yet, and
-Phases 7 and 8 wait for the decision about it.
+Game Director, a Cinematic Studio, asset and audio pipelines and a new shell. The audit and the proposal are done. On the same day the person approved its first
+milestone, *solid ground*, which is implemented ([report](reports/milestone-1-report.md)). The later milestones are not approved yet, and Phases 7 and 8 wait for the
+decision about them.
+
+Then the person asked for a first large game, the first large game. Its brief starts with an inspection of the engine and a plan; nothing is built for it before the person
+approves that plan, which also says whether the game changes the order of the milestones.
 
 ## Approved additions
 

@@ -16,9 +16,10 @@ that something is built.
 | 4 — Command API, headless testing and MCP | Implemented 2026-12-20 to the plan in [`plans/phase-4-plan.md`](plans/phase-4-plan.md), with deviations listed in the report; awaiting review. The exit criterion is met for the tool surface with a **scripted** client; no language-model agent has been tried. Report: [`reports/phase-4-report.md`](reports/phase-4-report.md); independent review and its dispositions: [`reports/phase-4/review.md`](reports/phase-4/review.md). |
 | 5 — Visual editor | Implemented 2026-12-20 and 2026-12-21 to the plan in [`plans/phase-5-plan.md`](plans/phase-5-plan.md), with deviations listed in the report; awaiting review. The exit criterion ("a human can create, edit, play and save a simple 2D and 3D game in the browser") is met only for a **scripted** person in headless Chrome 158: a program made, played, saved, reopened and exported a 2D game, a 3D game and a 2D game on a phone through the editor's screens. **That is not a human test**; whether a person can do it is not known. Built: the app shell and storage (E1), the scene tree and inspector (E2), the 2D viewport (E3), play with the console (E4), the script editor (E5), the 3D viewport (E6), the asset browser (E7), ZIP export and import, the update bar, install, touch controls and a phone sweep (E8), the scripted-person scenario and copies of the build broken on purpose (E9), and an independent review whose 24 findings are all answered (E10); see the rows marked "Editor" under What works. Report: [`reports/phase-5-report.md`](reports/phase-5-report.md); the review and its dispositions: [`reports/phase-5/review.md`](reports/phase-5/review.md). |
 | 6 — Character and animation tools, genre templates | Implemented 2026-12-22 to 2026-12-24 to the plan in [`plans/phase-6-plan.md`](plans/phase-6-plan.md), with deviations listed in the report; awaiting review. The exit criterion ("create and animate a 2D and a 3D character without editing raw source files") is met for a **scripted** person in headless Chrome 158, at a desktop size and at a phone size: a drawn figure and one of bones were brought in or made, given movements, and played. **That is not a human test.** Built: sprite sheets and the sprite editor (C1, C2), own pictures (C3), tile maps, parallax and painting levels (C4, C5), 3D characters (C6), the character editor (C7), texts and one pointer (G1), dialogues (G2), six templates (G3), the gallery (G4), and an independent review whose 12 findings are all repaired (C8). Report: [`reports/phase-6-report.md`](reports/phase-6-report.md); the review and its answers: [`reports/phase-6/review.md`](reports/phase-6/review.md). |
+| Milestone 1 of the new direction — Solid ground | Implemented 2026-12-24 after the person chose "Yes, start milestone 1". Report with the evidence for every line of its acceptance list: [`reports/milestone-1-report.md`](reports/milestone-1-report.md). Two parts were taken out by the person on the same day and are **not done**: the test with 100 MB of pictures (with the copies of the editor that are broken on purpose), and test tiers of 5 and 12 minutes. |
 
-**Next step:** the person asked on 2026-12-24 for an audit of the repository and a proposal for where the product goes from here
-([`PRODUCT_EVOLUTION_PROMPT.md`](PRODUCT_EVOLUTION_PROMPT.md)). Nothing of the new direction is built before the person approves the proposal.
+**Next step:** the person asked for a first large game, the first large game, whose brief begins with an inspection of the engine and a plan. Neither the engine nor a game
+project is changed for it before the person approves that plan. The later milestones of the proposal have not been started.
 What the exit criteria of Phases 4 to 6 still need, and no program can supply: a person who opens the editor (`pnpm serve`, then
 `http://127.0.0.1:8032/editor/` in Chrome) and makes a small game by hand, and an AI client tried on `retro32 mcp <folder>`.
 
@@ -29,7 +30,7 @@ What the exit criteria of Phases 4 to 6 still need, and no program can supply: a
 | Frame packet 1.0 | Spec (`protocol/frame-packet.md`); Rust writer that refuses out-of-range values; TypeScript validator with renderer budgets; accessors, dumper, reference encoder; 4 shared test vectors | 4 Rust tests; 59 protocol tests including 47 single-defect rejections and 5,000 random corruptions |
 | 2D sprites, retro 3D, hybrid, backends | Unchanged since Phase 1: atlas sprites on a 320×224 virtual canvas; low-resolution 3D with vertex snapping, affine textures, Gouraud lighting, fog, quantisation and dither; WebGPU first with WebGL2 fallback | 14 Phase 1 golden images (0.0000% difference), 10 style checks, 5 fallback and 2 resource checks |
 | Engine core | `core/crates/engine` (`no_std` + `alloc`): entities with stable IDs, never reused within a session; sorted component stores; parent hierarchy; 2D and 3D world transforms. Added in Phase 3: `Script` components, prefabs, game variables, caps (20,000 live entities, 1,000 spawns a step), and the script call interface (`script.rs`, `vars.rs`): a JSON request dispatcher over a property table, run in a two-part step | 64 unit tests, 23 world tests, 5 scripting tests; the parts of Phase 6 have their own files (characters 19, sheets 7, stories 21, texts 10, tiles 16) |
-| Project loading | Strict JSON parser and loader in the core, with JSON-pointer paths in errors and limits (4 MiB, 10,000 entities a scene, nesting depth 64). Phase 3 adds the asset kind `script`, the `Script` component with checked `props`, and `prefabs` (all optional, so schema version 1 files stay valid) | 9 hostile-input tests; parity tests: the Rust loader and the TypeScript validator accept the same 13 examples, 5 test games and 8 valid fixtures and reject the same 95 invalid ones, each for its own reason |
+| Project loading | Strict JSON parser and loader in the core, with JSON-pointer paths in errors and limits (16 MiB, 10,000 entities a scene, nesting depth 64). Phase 3 adds the asset kind `script`, the `Script` component with checked `props`, and `prefabs` (all optional, so schema version 1 files stay valid) | 9 hostile-input tests; parity tests: the Rust loader and the TypeScript validator accept the same 13 examples, 5 test games and 8 valid fixtures and reject the same 95 invalid ones, each for its own reason |
 | Simulation | Fixed step at the project rate, documented step order (`architecture.md`), own deterministic math, PCG32 random numbers, FNV-1a state hash | 10 recorded games (four of them also with the Phase 2 Rust rules); hashes identical in the native build, in WebAssembly in Node and in WebAssembly in Chrome on both backends. The scripts and the Rust rules also give the same world hash at each of 2,026 steps |
 | Input actions | Buttons (down, pressed, released; presses latched until the next step) and two axes (`move`, `look`); keyboard (`KeyboardEvent.code`), standard gamepads and an on-screen touch stick and buttons | Runtime input tests; 7 interactive checks in Chrome (the loop runs, move, jump, pause, resume, touch stick, clean console) |
 | Collision | 2D rectangles and circles, 3D boxes and spheres; solid and trigger colliders with enter/exit events; raycasts; kinematic character controllers | World tests |
@@ -44,6 +45,9 @@ What the exit criteria of Phases 4 to 6 still need, and no program can supply: a
 | Sample games | Coin Run (2D platformer: 8 coins and a flag) and Gem Garden (3D: 6 gems, crates and platforms, 2D HUD); project files and TypeScript scripts in `examples/`. The Phase 2 Rust rules stay in `core/crates/samples` behind the `reference-rules` feature, in test builds only | Replays clear both games and test falling and respawning; golden frames at three steps of each game on both backends |
 | **Sprite sheets with frames and clips** (Phase 6, C1) | An atlas is cut by a grid or by a rectangle for each frame, and holds the pivot and the solid part of its frames and the animation clips that every entity on it can play. A clip loops, plays once (and may name the clip that follows) or plays there and back. 9 commands: `sprite.get`, `sprite.slice`, `sprite.setFrameMetadata`, `animation2D.create`, `.setFrames`, `.rename`, `.delete`, `.preview`, and `asset.rename`. The solid part is data only: nothing collides with it yet. [ADR 0022](adr/0022-sprite-sheets-frames-and-clips.md) | 7 core tests; 12 broken and 1 good project judged the same by both loaders; 9 tests of the commands, one of which plays 6 clips for 300 steps in the core and compares each frame with the tools' arithmetic; the old replays keep their hashes |
 | **State inspection** | `inspect`, a read-only operation of the Rust core (`inspect.rs`), returns entities, components with values, variables, status and events as JSON with filters, paging and a byte budget; the Worker carries it as a validated message. It needs no export of its own | 8 Rust tests; read through the commands in the exit scenario |
+| **Project format 2** (milestone 1) | A project is a folder: `project.json`, and a file for every scene, dialogue and prefab; pictures are stored by what they hold. A save writes what is different and is finished by whoever opens the project next when it was cut off. Projects of version 1 are converted when they are opened, and the first save keeps their old files; a newer version is refused with a sentence. The same store serves disks, the browser and ZIP files. [ADR 0032](adr/0032-a-project-in-many-files.md), [ADR 0033](adr/0033-pictures-are-stored-by-what-they-hold.md) | `folder-store.test.ts` (saves cut off before every write), `old-projects.test.ts` (24 old states of projects and 18 of today), `old-games.test.ts` (18 recorded games and 38 tests of 12 old projects), `scale/save.test.ts`; `pnpm editor:check`, groups `storage` and `zip` |
+| **Declared variables, lasting line ids** (milestone 1) | Up to 4,096 game variables with type, start, limits and group; one that nobody declared is an error that names the place. Every line and choice of a dialogue has an id that survives edits around it. [ADR 0034](adr/0034-declared-variables-and-lasting-line-ids.md) | `variables.test.ts` (1,200 in one game), `lines.test.ts`, `migrate.test.ts`; group `texts` |
+| **Authors, undo, dry runs** (milestone 1) | Everybody undoes their own changes; a dry run shows every place with before and after. [ADR 0035](adr/0035-everybody-undoes-their-own-changes.md) | `dispatcher.test.ts` (the attack of the audit), `transpose.test.ts`, `authors.test.ts`, `changes.test.ts` |
 | **Command layer** | `commands/`: JSON-RPC 2.0 dispatcher; the project as a **document with revisions** (small operations with inverses: atomic batches of up to 200, dry runs, rollback on an invalid project, undo/redo, `ifRevision`, a command log); scopes `read`, `edit`, `run`, `export`; approvals; an audit record per call; a rate limit; a result cap. **105 commands** defined once and generated into `protocol/commands/*.json` and [`commands.md`](commands.md) | 113 tests in the package; drift tests; every example validates against its own schema |
 | **Headless runners** | The **sandboxed runner** (default): headless Chrome, throwaway profile, the Phase 3 Worker, lockdown and policies, a dead proxy that leaves only the runner's own port reachable, a capped heap plus a memory watchdog, closed on Ctrl-C. The **trusted runner**: in the Node process with no lockdown, only with `--allow-trusted` on `serve`, `call`, `check` or `test`; never through a relay or MCP | `pnpm runner:check`: 60 rows against real Chrome; both runners give the same hash at every checkpoint of 4 replays |
 | **Command line and host** | `retro32` with the commands `describe`, `call`, `check`, `test`, `serve`, `relay`, `host` and `mcp`; `check` and `test` are local CI (Node and Chrome, no relay). The host's disk store builds paths from checked names, follows no links, checks sizes before reading, accepts UTF-8 only, and writes through temporary files and renames; a save that overwrites what changed, deletes files or loses content asks a person | `tools/src/headless/*.test.ts`; exit scenario |
@@ -78,33 +82,27 @@ What the exit criteria of Phases 4 to 6 still need, and no program can supply: a
 
 ## Latest automated results
 
-Run on 2026-12-24 in a Linux x64 container (Ubuntu 24.04.5, 4 cores, no GPU)
-with rustc 1.97.0, Node 22.23.5, pnpm 10.28.0 and Chrome for Testing
-158.0.8127.88, in a fresh clone of commit `1e468c1`. Full log:
-[`reports/phase-6/verify-output-run1.txt`](reports/phase-6/verify-output-run1.txt). Every step
-passed but the last one, the editor check, which **failed on 1 of its 538 rows**: the check
-pressed the start key of one game too early. The check was corrected (`fde5141`; no file of the
-product changed) and its group was run again, whole, in the same clone: 24 of 24
-([log](reports/phase-6/verify-output-run1-templates.txt)). The other steps were not repeated.
+Run on 2026-12-24 in a Linux x64 container (Ubuntu 24.04.5, 4 cores, no GPU) with rustc 1.97.0, Node 22.23.5, pnpm 10.28.0 and Chrome for Testing
+158.0.8127.88, on the code of commit `7e7f205` (only documents changed after it). The steps of `pnpm verify` were run one by one and partly side by side, not as one command. A
+fresh clone of the commit was installed from the lockfile and built; its built files are byte for byte the ones that were tested. The run for Phase 6 is in
+[`reports/phase-6-report.md`](reports/phase-6-report.md).
 
 | Check | Command | Result |
 |---|---|---|
-| Rust format, Clippy (`-D warnings`), tests | `pnpm rust:check` | pass; 200 tests (engine: 64 unit, characters 19, hostile 9, parity 4, scripting 5, sheets 7, stories 21, texts 10, tiles 16, world 23; ffi 14; frame-packet 4; samples: 4 replay tests) |
-| Lint and format | `pnpm lint` | pass (Biome, 686 files) |
-| Type check | `pnpm typecheck` | pass (`tsc`, strict) |
-| Build | `pnpm build` | pass; core WASM 468,614 B with 36 exports, 0 imports and a 2,048-page memory maximum; the runner bundle 102,569 B |
-| Unit tests | `pnpm test` | 1,010 of 1,010 pass |
-| Project validation | `pnpm validate:projects` | 13 examples, 5 test games and 8 fixtures valid; 95 invalid fixtures rejected, each for its expected reason |
+| Rust format, Clippy (`-D warnings`), tests | `pnpm rust:check` | pass; 205 tests |
+| Lint, format, type check, build | `pnpm lint`, `pnpm typecheck`, `pnpm build` | pass; core WASM 488,345 B |
+| Unit tests | `pnpm test` | 1,097 of 1,097 pass |
+| Project validation | `pnpm validate:projects` | VALID |
+| Speed in a large project | `pnpm scale` | pass; edits 1.0 to 5.2 ms (budget 16), one picture of a drag 4.9 to 7.1 ms (budget 8), medians of several runs in Node ([output](reports/milestone-1/speed.txt)) |
 | WASM replays in Node | `pnpm replay:wasm` | 30 of 30 rows pass (10 recorded games, three ways each) |
 | Size report | `pnpm size` | see below; within the editor's budget |
-| Golden images and browser checks | `pnpm golden` | 86 of 86 pass, 54 of them pictures ([report](reports/phase-6/golden-report.md)) |
-| Adversarial tests | `pnpm adversarial` | 92 of 92 pass ([report](reports/phase-6/adversarial-report.md)) |
-| Runner checks against real Chrome | `pnpm runner:check` | 62 of 62 pass ([report](reports/phase-6/runner-report.md)) |
+| Golden images and browser checks | `pnpm golden` | all 140 rows pass, the same rows as in Phase 6 ([output](reports/milestone-1/golden.txt)) |
+| Adversarial tests | `pnpm adversarial` | 92 of 92 pass ([report](reports/milestone-1/adversarial-report.md)) |
+| Runner checks against real Chrome | `pnpm runner:check` | 62 of 62 pass ([report](reports/milestone-1/runner-report.md)) |
 | Example projects under the sandboxed runner | `pnpm examples:test` | 10 projects, all their tests and replays pass |
-| Exit scenario | `pnpm exit-scenario` | 62 of 62 checks in 75.7 s |
-| The editor, driven by a scripted person in headless Chrome | `pnpm editor:check` | 538 rows in 24 groups: **537 pass, 1 failed**; the group of the failed row passes with the corrected check (above) ([report](reports/phase-6/editor-report.md)) |
-| Broken copies of the build | `pnpm editor:mutants` (not part of `verify`) | 19 copies, three at a time: the unchanged one passes, and each of the 18 broken ones is noticed by the group that is meant to notice it ([output](reports/phase-6/mutants-output.txt)) |
-| CI | `pnpm verify` | local only by decision (ADR 0004); 24 min 27 s in the fresh clone after `pnpm install --frozen-lockfile` |
+| Exit scenario | `pnpm exit-scenario` | 62 of 62 ([output](reports/milestone-1/agent-scenario.txt)) |
+| The editor, driven by a scripted person in headless Chrome | `pnpm editor:check` | 545 rows in 24 groups, all pass ([output](reports/milestone-1/editor-checks.txt)). One row of `characters` failed when three groups ran side by side (a movement played at 78 % of the clock) and passed when the group ran alone |
+| Broken copies of the build | `pnpm editor:mutants` | **not run since Phase 6**, at the person's request |
 
 ## Measurements
 
@@ -113,36 +111,32 @@ real-device results yet.
 
 ### Sizes (`pnpm size`)
 
-From the fresh clone of commit `1e468c1` ([`reports/phase-6/size-report.md`](reports/phase-6/size-report.md)).
+Commit `7e7f205` ([`reports/milestone-1/size-report.md`](reports/milestone-1/size-report.md)).
 
 | Artefact | Raw | gzip -9 | Brotli -11 |
 |---|---:|---:|---:|
-| Core WASM (`retro32_ffi.wasm`) | 468,614 B | 167.9 KiB | 139.4 KiB |
-| Runtime page bundle (`run.js`: renderer + runtime + Worker port) | 125,988 B | 42.6 KiB | 37.6 KiB |
-| Script Worker bundle (`worker.js`: core wrapper + script host + lockdown) | 70,440 B | 23.9 KiB | 21.0 KiB |
-| Shell page bundle (`play.js`: checked messages + page) | 12,147 B | 4.9 KiB | 4.4 KiB |
-| Renderer demo bundle (`main.js`) | 82,129 B | 27.0 KiB | 23.8 KiB |
-| Coin Run project and its two scripts | 44,811 B + 2,042 B | 2.9 + 1.0 KiB | 2.2 + 0.8 KiB |
-| Gem Garden project and its script | 19,417 B + 2,196 B | 2.0 + 1.0 KiB | 1.7 + 0.9 KiB |
-| **Games page total** (shell, runtime page, Worker, core, Coin Run) | 710.7 KiB | 244.7 KiB | 206.6 KiB |
-| **Editor, initial JavaScript** (the entry `editor.js` and the 20 chunks it imports at once) | 1,062.9 KiB | 297.5 KiB | 237.7 KiB |
-| **Editor, first load** (initial JavaScript, styles and page) | 1,098.9 KiB | 305.6 KiB | 244.8 KiB |
-| Editor with a 2D project open (first load, 2D viewport, core) | 1,643.5 KiB | 502.5 KiB | 410.1 KiB |
-| Editor with a 3D project open (first load, 3D viewport, core) | 1,661.8 KiB | 509.3 KiB | 416.3 KiB |
-| Editor, lazy: the code editor (CodeMirror), loaded with the first script | 498.9 KiB | 168.1 KiB | 141.7 KiB |
-| Editor, lazy: the TypeScript compiler (`compile-worker.js`), loaded at the first Play or script check | 3,977.3 KiB | 1,059.0 KiB | 818.6 KiB |
-| Editor, lazy: the 2D and the 3D viewport controllers | 23.5 and 37.9 KiB | 8.1 and 13.4 KiB | 7.3 and 12.1 KiB |
+| Core WASM (`retro32_ffi.wasm`) | 488,345 B | 174.2 KiB | 144.5 KiB |
+| Runtime page bundle (`run.js`: renderer + runtime + Worker port) | 126,275 B | 42.6 KiB | 37.7 KiB |
+| Script Worker bundle (`worker.js`: core wrapper + script host + lockdown) | 70,510 B | 23.9 KiB | 21.0 KiB |
+| Shell page bundle (`play.js`: checked messages + page) | 12,290 B | 4.9 KiB | 4.4 KiB |
+| Renderer demo bundle (`main.js`) | 82,267 B | 27.0 KiB | 23.9 KiB |
+| **Games page total** (shell, runtime page, Worker, core, Coin Run) | 730.8 KiB | 251.1 KiB | 211.8 KiB |
+| **Editor, initial JavaScript** (the entry `editor.js` and the chunks it imports at once) | 800.8 KiB | 279.1 KiB | 240.0 KiB |
+| **Editor, first load** (initial JavaScript, styles and page) | 837.4 KiB | 287.3 KiB | 247.2 KiB |
+| Editor, lazy: the rules of a project, asked for as soon as the list of projects is shown | 339.8 KiB | 43.5 KiB | 26.6 KiB |
+| Editor with a 2D project open (first load, rules, 2D viewport, core) | 1,733.0 KiB | 531.3 KiB | 441.9 KiB |
+| Editor with a 3D project open (first load, rules, 3D viewport, core) | 1,751.2 KiB | 538.2 KiB | 448.2 KiB |
+| Editor, lazy: the code editor (CodeMirror), loaded with the first script | 498.9 KiB | 168.1 KiB | 141.9 KiB |
+| Editor, lazy: the TypeScript compiler (`compile-worker.js`), loaded at the first Play or script check | 3,979.1 KiB | 1,059.7 KiB | 819.2 KiB |
 
-Targets from the master prompt: core WASM ≤ 500 KB Brotli (142.8 KB), runtime and renderer
-JavaScript ≤ 180 KB Brotli (the three games-page bundles add up to 63.0 KiB, 64.5 KB), initial
-editor JavaScript ≤ 250 KB Brotli without the lazy code editor (**243.4 KB: 97 % of the budget is
+Targets from the master prompt: core WASM ≤ 500 KB Brotli (148.0 KB), runtime and renderer
+JavaScript ≤ 180 KB Brotli (the three games-page bundles add up to 63.1 KiB, 64.6 KB), initial
+editor JavaScript ≤ 250 KB Brotli without the lazy code editor (**245.7 KB: 98 % of the budget is
 used**, and the next feature that loads at the start will not fit). All three are met. The compiler
 is the biggest file the editor can load; it is fetched at the first Play or script check, and on a
 slow connection that is the first wait a person will notice (not measured on a phone).
 
-Since the end of Phase 5 the core grew by 150,107 B (96.6 to 139.4 KiB Brotli) and the editor's
-first JavaScript from 111.3 to 237.7 KiB. The headless runner's bundle is a developer-tool file; it
-is not part of a game.
+The headless runner's bundle is a developer-tool file; it is not part of a game.
 
 ### CPU time per frame (`pnpm bench`)
 

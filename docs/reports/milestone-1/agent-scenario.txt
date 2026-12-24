@@ -1,0 +1,75 @@
+pass  [2d] the agent sees the tools it needs: 110 tools, over MCP modern
+pass  [2d] project.create makes the project: id star-catcher, revision 1
+pass  [2d] script.getApi describes the script API: 22145 characters of declarations
+pass  [2d] project.schema lists the components: 20 components
+pass  [2d] the scripts compile: 3 scripts, 0 diagnostics
+pass  [2d] one batch builds the whole scene: 25 commands, revision 2 to 3
+pass  [2d] ifRevision refuses a change made on an old revision: REVISION_CONFLICT
+pass  [2d] the project and its scripts validate: 0 problems, 3 scripts checked
+pass  [2d] runtime.run starts the game in the sandbox: runner sandbox, 3 scripts, 830.6 ms
+pass  [2d] the agent wins the game by playing it: 73 looks at the game, 432 ticks, caught 5 stars and missed 2; status {"tick":432,"scene":"main","caught":5,"lost":false,"misses":2,"won":true}
+pass  [2d] screenshots are real pictures and the picture changed: 12463 and 13505 bytes; what they show is not judged by this script
+pass  [2d] replay.save records the playthrough: 432 steps, 13 input runs, 8 state hashes
+pass  [2d] test.write stores the tests: win-by-catching-five, lose-when-idle, stars-keep-coming
+pass  [2d] test.run: every test passes: 3 ran, 0 failed in 1065.6 ms: lose-when-idle pass (260 ticks); stars-keep-coming pass (46 ticks); win-by-catching-five pass (432 ticks)
+pass  [2d] replay.play reproduces every recorded state hash: 8 hashes compared over 432 ticks
+pass  [2d] the bug to introduce can be applied to the script: "const WIN_AT = 5;" becomes "const WIN_AT = 6;" in director.ts
+pass  [2d] with the bug the tests fail and say where: win-by-catching-five failed at step 1, tick 432: variable "won" equals true, but it is false; status "won" equals true, but it is false
+pass  [2d] history.undo takes the bug back and the tests pass again: undone: change script scripts/director.ts
+pass  [2d] project.save writes the project to its folder: 10 files, 16970 bytes (10 files on disk)
+pass  [2d] the relay and host audit logs record calls without their content: relay: 170 calls, 170 results, 106 turned away by the rate limit; host: 171 entries; 53 script lines of 30 or more characters looked for in both logs, found: 0
+pass  [2d] retro32 check accepts the saved project: project star-catcher "Star Catcher": 1 scene(s), 7 file(s), 3 script(s) checked | ok
+pass  [2d] retro32 test (no relay, no editor) passes on the saved folder: exit 0: 4 passed, 0 failed (2.0 s)
+pass  [2d] the same command fails on a copy with the bug (exit code 1): exit 1: 2 passed, 2 failed (1.9 s)
+pass  [2d] a repeat run saves exactly the files kept in examples/star-catcher (repeatability, not quality): 8 files, 18360 bytes
+pass  [3d] the agent sees the tools it needs: 110 tools, over MCP modern
+pass  [3d] project.create makes the project: id crystal-rush, revision 1
+pass  [3d] script.getApi describes the script API: 22145 characters of declarations
+pass  [3d] project.schema lists the components: 20 components
+pass  [3d] the scripts compile: 3 scripts, 0 diagnostics
+pass  [3d] one batch builds the whole scene: 45 commands, revision 2 to 3
+pass  [3d] ifRevision refuses a change made on an old revision: REVISION_CONFLICT
+pass  [3d] the project and its scripts validate: 0 problems, 3 scripts checked
+pass  [3d] runtime.run starts the game in the sandbox: runner sandbox, 3 scripts, 612.5 ms
+pass  [3d] the agent wins the game by playing it: 95 looks at the game, 453 ticks, collected 5 of 5 crystals, 0 hits, waited 0 ticks for the sentinel; status {"tick":453,"scene":"main","collected":5,"hits":0,"lost":false,"spawn":[0,0,7],"stepsLeft":1049,"total":5,"won":true}
+pass  [3d] screenshots are real pictures and the picture changed: 50107 and 48338 bytes; what they show is not judged by this script
+pass  [3d] replay.save records the playthrough: 453 steps, 41 input runs, 8 state hashes
+pass  [3d] test.write stores the tests: collect-all-crystals, time-runs-out, sentinel-patrols, sentinel-sends-the-player-home, restart-after-the-end
+pass  [3d] test.run: every test passes: 5 ran, 0 failed in 3523 ms: collect-all-crystals pass (453 ticks); restart-after-the-end pass (1503 ticks); sentinel-patrols pass (225 ticks); sentinel-sends-the-player-home pass (146 ticks); time-runs-out pass (1500 ticks)
+pass  [3d] replay.play reproduces every recorded state hash: 8 hashes compared over 453 ticks
+pass  [3d] the bug to introduce can be applied to the script: "STEPS_PER_SECOND = 60" becomes "STEPS_PER_SECOND = 30" in director.ts
+pass  [3d] with the bug the tests fail and say where: collect-all-crystals failed at step 1, tick 453: variable "stepsLeft" is more than 900, but it is 299
+pass  [3d] history.undo takes the bug back and the tests pass again: undone: change script scripts/director.ts
+pass  [3d] the first save of a new folder needs no approval: 12 files written
+pass  [3d] deleting a file from disk asks for a person: project.save answers CONFIRMATION_REQUIRED and changes nothing: request c-d7911be4a0e0: delete 1 file from the project folder "crystal-rush" that this project no longer has: scripts/notes-draft.ts
+pass  [3d] repeating the call before anyone approved still changes nothing: CONFIRMATION_REQUIRED
+pass  [3d] the host console shows the person what is asked and by whom: APPROVAL NEEDED [c-d7911be4a0e0]: project.save, asked by session relay:s-19b1233cc38f84a1 ("agent (crystal-rush)"): |   delete 1 file from the project folder "crystal-rush" that this project no longer has: scripts/notes-draft.ts |   call: {}
+pass  [3d] after the person typed y (typed by this script, standing in for the person) the same call deletes the file: removed 1 file, 11 files remain
+pass  [3d] a save that would lose an entity asks a person and names it: project.save answers CONFIRMATION_REQUIRED and changes nothing: request c-5bab71103aac: replace what the project folder "crystal-rush" holds with a project that loses content: removes 1 entity ("Sentinel") from scene "main" (35 → 34)
+pass  [3d] after the person typed n (typed by this script, standing in for the person) the same call does not go through and the file on disk is as it was: CONFIRMATION_REQUIRED: a person denied this request (c-5bab71103aac): replace what the project folder "crystal-rush" holds with a pro
+pass  [3d] project.save writes the project to its folder: 11 files, 34257 bytes (11 files on disk)
+pass  [3d] the relay and host audit logs record calls without their content: relay: 220 calls, 220 results, 145 turned away by the rate limit; host: 221 entries; 72 script lines of 30 or more characters looked for in both logs, found: 0
+pass  [3d] retro32 check accepts the saved project: project crystal-rush "Crystal Rush": 1 scene(s), 9 file(s), 3 script(s) checked | ok
+pass  [3d] retro32 test (no relay, no editor) passes on the saved folder: exit 0: 6 passed, 0 failed (4.4 s)
+pass  [3d] the same command fails on a copy with the bug (exit code 1): exit 1: 3 passed, 3 failed (3.7 s)
+pass  [3d] a repeat run saves exactly the files kept in examples/crystal-rush (repeatability, not quality): 10 files, 37186 bytes
+pass  [scopes] a session with the read scope is offered only reading tools (MCP, older protocol): 40 tools; offered of the edit and run tools: none
+pass  [scopes] it can read the project the host opened: id "crystal-rush"
+pass  [scopes] asking for an edit tool by name is refused: -32602: unknown tool "entity.create"
+pass  [scopes] the host console will not hand out scopes beyond what it was started with: this host was started with --scopes read; it cannot hand out edit
+pass  [scopes] the relay refuses edit and run calls, a batch that hides one, and unknown methods, before the host sees them: entity.create: refused by the relay (-32001); runtime.run: refused by the relay (-32001); commands.batch: refused by the relay (-32001); no.such.method: refused by the relay (-32601)
+pass  [scopes] the same session can read: {"path":"/id","value":"crystal-rush","revision":1}
+pass  [scopes] the relay audit log records the refusals: 4 denied events
+
+all tool calls: 389 calls, median 7.6 ms, 95th percentile 43 ms, max 3529.3 ms
+runtime.step: 159 calls, median 9.9 ms, 95th percentile 12.3 ms, max 32.4 ms
+runtime.state: 170 calls, median 6.9 ms, 95th percentile 7.9 ms, max 23.1 ms
+entity.create: none
+commands.batch: 6 calls, median 21.9 ms, 95th percentile 551.7 ms, max 551.7 ms
+test.run: 6 calls, median 2633.1 ms, 95th percentile 3529.3 ms, max 3529.3 ms
+runtime.run: 2 calls, median 836 ms, 95th percentile 836 ms, max 836 ms
+runtime.screenshot: 4 calls, median 238.3 ms, 95th percentile 459.6 ms, max 459.6 ms
+project.save: 8 calls, median 12.5 ms, 95th percentile 42.3 ms, max 42.3 ms
+star-catcher: 169 calls, 106 turned away by the rate limit; crystal-rush: 219 calls, 145 turned away by the rate limit; read-only: 2 calls, 0 turned away by the rate limit
+
+62 of 62 checks passed in 82.9 s

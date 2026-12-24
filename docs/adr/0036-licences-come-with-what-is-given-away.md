@@ -1,6 +1,6 @@
 # 0036: Licences come with what is given away
 
-- Status: accepted (milestone 1). The licence of retro32 itself is **not decided**; it is a question to the person.
+- Status: accepted (milestone 1). The name of the holder of retro32's own licence is a question to the person.
 - Date: 2026-12-24
 
 ## Context
@@ -12,8 +12,11 @@ come with it. They did not.
 
 Every build writes `LICENSES.txt` with the text of every package that is in it (`tools/src/notices.ts`). The list comes from the bundler's own list of what it put in, so
 a new dependency cannot be forgotten. A package whose licence is not on the project's list, or that has no licence text, stops the build. The editor's first screen links to it.
-Rust crates are listed with the core.
+What the engine contains (parts of the Rust standard library) is in `tools/notices/engine.txt`.
+
+Every package of retro32 already named "MIT OR Apache-2.0". The two texts are now in the repository, with "the retro32 authors" as the holder.
 
 ## Consequences
 
-- Until the person chooses a licence for retro32, nobody else has the right to use it. The proposal recommends a permissive one.
+- If the person chooses another licence or another name, two files and the `license` line of each package change.
+- Games and pictures that somebody makes with retro32 are theirs; the file says so.
