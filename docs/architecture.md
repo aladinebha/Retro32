@@ -38,23 +38,26 @@ retro32 mcp ──── WebSocket, opened by this side with a pairing code ─�
                                          commands/ (Dispatcher: scopes, revisions, confirmations, audit, rate limit)
                                                                                                 │
                            ┌──────────────────────────────┬─────────────────────────────────────┴───────────────┐
-                    Document (revisions,         DiskStore (one folder,         RuntimeController ── runner ── sandbox: headless Chrome → runner page →
-                    operations with inverses,    atomic writes, change          snapshots, diffs,              Worker (lockdown, CSP) → WASM core + scripts
-                    undo/redo, history)          detection)                     replays, tests                 trusted: the same code in the Node process (opt-in)
+                    Document (revisions,         FolderStore (one folder,       RuntimeController ── runner ── sandbox: headless Chrome → runner page →
+                    operations with inverses,    writes what changed,           snapshots, diffs,              Worker (lockdown, CSP) → WASM core + scripts
+                    undo by author, history)     finishes a cut-off save)       replays, tests                 trusted: the same code in the Node process (opt-in)
 ```
 
 | Part | Where | What it is |
 |---|---|---|
 | Command definitions | `commands/src/defs/`, generated to `protocol/commands/*.json` and `docs/commands.md` | 105 commands, each with scope, schemas, description for an agent and examples; no Node or browser API in the package |
-| Document and history | `commands/src/document.ts` | The project as JSON with a revision; changes are operations that carry their inverse; whole-project validation before a commit; undo, redo, a log |
+| Document and history | `commands/src/document.ts`, `history.ts`, `transpose.ts` | The project as JSON with a revision; changes are operations that carry their inverse; before a commit what is new is checked, and the whole project when it is opened; everybody undoes their own changes; a log |
+| Store | `commands/src/folder-store.ts`, `folder.ts`, `files.ts`; `project/src/layout.ts`, `migrate.ts` | The project in many files, the same for a disk, the browser and a ZIP file: writes what is different, finishes a save that was cut off, converts older projects and keeps their files |
 | Dispatcher | `commands/src/dispatcher.ts`, `confirmations.ts` | JSON-RPC 2.0, scopes, `ifRevision`, `dryRun`, batches, approvals, audit, rate limit |
 | Runtime layer | `commands/src/runtime.ts`, `runner.ts`, `conditions.ts`, `formats.ts` | One running game per host, stepped by commands; state views, snapshots, diffs, conditions, replay and test files |
-| Host | `tools/src/headless/host.ts`, `disk-store.ts`, `approvals.ts` | Wires the above to a folder, a runner and a person who approves; the CLI (`retro32 describe, call, check, test, serve, host, mcp, relay`) |
+| Host | `tools/src/headless/host.ts`, `disk-folder.ts`, `approvals.ts` | Wires the above to a folder, a runner and a person who approves; the CLI (`retro32 describe, call, check, test, serve, host, mcp, relay`) |
 | Runners | `tools/src/headless/sandbox-runner.ts`, `runner-server.ts`, `trusted-runner.ts`; `demo/runner.html`, `demo/src/runner.ts` | The sandbox runner serves a runner page to headless Chrome, which starts the same Worker as the play page; the core's `inspect` operation reads state between steps |
 | Relay | `relay/src/` | Wire protocol `retro32-relay/1`, pairing, sessions, scope table, limits, audit; clients that run in Node and in browsers |
 | MCP server | `relay/src/mcp/` | Tools from the catalog, two protocol eras, a stdio loop; `HostLink` is either the relay or an in-process dispatcher |
 
 Designs: [ADR 0009](adr/0009-one-command-layer-over-a-revisioned-project-document.md),
+[ADR 0032](adr/0032-a-project-in-many-files.md),
+[ADR 0035](adr/0035-everybody-undoes-their-own-changes.md),
 [ADR 0010](adr/0010-sandboxed-headless-runner-in-chrome.md),
 [ADR 0011](adr/0011-relay-pairing-and-mcp-server.md). Use: [`headless.md`](headless.md). What each layer enforces and what it does not:
 [`security-model.md`](security-model.md).

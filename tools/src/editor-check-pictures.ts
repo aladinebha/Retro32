@@ -364,11 +364,12 @@ export async function pictures(browser: Browser, base: string, report: Report, c
   await ed.press('.inspector button', 'Download ZIP');
   const zipPath = await newDownload(dir, had);
   const entries = new Map((await readZip(new Uint8Array(readFileSync(zipPath)))).map((e) => [e.path, e.bytes]));
-  const inZip = entries.get('assets/man-walk-1.png');
+  const names = (JSON.parse(new TextDecoder().decode(entries.get('project.json'))) as { files: Record<string, string> }).files;
+  const inZip = entries.get(`assets/${names['assets/man-walk-1.png']}.png`);
   report.check(
     A,
-    'in the ZIP file the pictures are real PNG files',
-    inZip !== undefined && base64OfBytes(inZip) === stored && entries.has('assets/sunset.png'),
+    'in the ZIP file the pictures are real PNG files, and project.json says which one is which',
+    inZip !== undefined && base64OfBytes(inZip) === stored && entries.has(`assets/${names['assets/sunset.png']}.png`),
     `${asked.join()}: ${[...entries.keys()].join(', ')}`,
   );
 

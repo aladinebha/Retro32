@@ -123,6 +123,7 @@ export const starCatcher: GameDef = {
   name: 'Star Catcher',
   kind: '2d',
   winDescription: 'The agent catches five stars before three reach the ground, and the game says it is won.',
+  variables: { caught: 'int', misses: 'int', won: 'bool', lost: 'bool' },
   scripts: [
     { file: 'catcher.ts', asset: 'catcher-script' },
     { file: 'faller.ts', asset: 'faller-script' },

@@ -5,13 +5,15 @@
  * installed, and the hostile archives are made by a small writer in this file, not by the editor's.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateRawSync } from 'node:zlib';
 import type { Browser, BrowserContext } from 'puppeteer-core';
+import { readZip, writeZip } from '../../editor/src/zip.ts';
 import { type Ed, openEditor, PHONE, type Report, shotPath, sleep } from './editor-kit.ts';
+import { oldProjects } from './old-projects.ts';
 
 const A = 'zip files';
 
@@ -157,7 +159,7 @@ export async function stored(ed: Ed, id: string): Promise<Record<string, string>
     const walk = async (d: FileSystemDirectoryHandle, prefix: string): Promise<void> => {
       for await (const [name, handle] of d.entries()) {
         if (handle.kind === 'directory') await walk(handle as FileSystemDirectoryHandle, `${prefix}${name}/`);
-        else if (name !== 'meta.json') out[`${prefix}${name}`] = await (await (handle as FileSystemFileHandle).getFile()).text();
+        else if (name !== 'meta.json' && name !== 'mark') out[`${prefix}${name}`] = await (await (handle as FileSystemFileHandle).getFile()).text();
       }
     };
     await walk(dir, '');
@@ -305,6 +307,7 @@ export async function zip(browser: Browser, base: string, report: Report, clean:
   const given = mkdtempSync(join(tmpdir(), 'r32-zip-given-'));
   await desktop(browser, base, report, clean, dir, given);
   await atTheLimit(browser, base, report, clean, given);
+  await olderVersion(browser, base, report, clean, given);
   await onPhone(browser, base, report, clean, mkdtempSync(join(tmpdir(), 'r32-zip-phone-')));
 }
 
@@ -394,7 +397,7 @@ async function desktop(browser: Browser, base: string, report: Report, clean: (e
   report.check(
     A,
     'importing the file with the file chooser makes a new project that opens: the same name, the same number of entities, and a message that says what came in',
-    importedId !== originalId && name.includes('Coin Run') && entities === 83 && toasts.some((t) => /Imported Coin Run: 7 files\./.test(t)),
+    importedId !== originalId && name.includes('Coin Run') && entities === 83 && toasts.some((t) => /Imported Coin Run: 9 files\./.test(t)),
     `opened ${importedId} (the original is ${originalId}); "${name}"; ${entities} entities; messages: ${toasts.join(' | ')}`,
   );
   report.check(
@@ -431,7 +434,7 @@ async function desktop(browser: Browser, base: string, report: Report, clean: (e
   // -- hostile files ------------------------------------------------------------------------------------------------------
   const project = JSON.stringify({ id: 'x', name: 'Hostile', kind: '2d' });
   const zeros = (mib: number): Buffer => Buffer.alloc(mib * 1024 * 1024);
-  const cases: { file: string; bytes: Buffer; says: RegExp; what: string }[] = [
+  const cases: { file: string; bytes: Buffer; size?: number; says: RegExp; what: string }[] = [
     {
       file: 'traversal.zip',
       bytes: rawZip([
@@ -465,7 +468,7 @@ async function desktop(browser: Browser, base: string, report: Report, clean: (e
         { name: 'project.json', data: project },
         { name: 'replays/zeros.json', data: zeros(20), deflate: true },
       ]),
-      says: /is 20971520 bytes when unpacked, and the editor opens files up to 16777216 bytes/,
+      says: /is 20971520 bytes when unpacked, and the editor opens files up to 18874368 bytes/,
       what: 'a 20 MiB file of zeros packed into about 20 KB',
     },
     {
@@ -544,7 +547,7 @@ async function desktop(browser: Browser, base: string, report: Report, clean: (e
     {
       file: 'many-files.zip',
       bytes: rawZip([{ name: 'project.json', data: project }, ...Array.from({ length: 601 }, (_, i) => ({ name: `scripts/s${i}.ts`, data: 'x' }))]),
-      says: /holds 601 files besides project\.json, and a project holds at most 600/,
+      says: /the project has 601 files; the limit is 600/,
       what: '601 script files (a project holds 600)',
     },
     {
@@ -568,9 +571,10 @@ async function desktop(browser: Browser, base: string, report: Report, clean: (e
     },
     {
       file: 'huge.zip',
-      bytes: Buffer.alloc(40 * 1024 * 1024, 0x50),
-      says: /huge\.zip is 40\.0 MiB, and the editor opens ZIP files up to 32\.0 MiB/,
-      what: 'a 40 MiB file (refused before it is read)',
+      bytes: Buffer.alloc(0),
+      size: 330 * 1024 * 1024,
+      says: /huge\.zip is 330\.0 MiB, and the editor opens ZIP files up to 320\.0 MiB/,
+      what: 'a 330 MiB file (refused before it is read)',
     },
   ];
   const storageBefore = await projectDirs(ed);
@@ -579,6 +583,8 @@ async function desktop(browser: Browser, base: string, report: Report, clean: (e
   for (const c of cases) {
     const path = join(given, c.file);
     writeFileSync(path, c.bytes);
+    // A file of this size with nothing in it takes no room on the disk.
+    if (c.size !== undefined) truncateSync(path, c.size);
     const t0 = Date.now();
     await chooseFile(ed, () => ed.press('button', 'Import ZIP'), path);
     let said = '';
@@ -617,7 +623,7 @@ async function desktop(browser: Browser, base: string, report: Report, clean: (e
   report.notVerified(
     A,
     'archives of gigabytes, and archives built to unpack into gigabytes',
-    'the biggest file given to the browser was 40 MiB and the biggest declared size 20 MiB; the limits themselves are checked by unit tests',
+    'the biggest file given to the browser was 330 MiB and the biggest declared size 20 MiB; the limits themselves are checked by unit tests',
   );
   await ed.page.close();
   await insideEditor(context, base, report, clean, dir, asked);
@@ -658,6 +664,66 @@ async function insideEditor(
   );
   report.check(A, 'the in-editor run was clean', ed.problems.length === 0 && (await ed.violations()).length === 0, clean(ed));
   await ed.page.close();
+}
+
+/**
+ * A project that was made with an older version of the editor, on a phone-sized screen: it is converted, a person hears about it, and what they had
+ * can be downloaded again from the list of projects.
+ */
+async function olderVersion(browser: Browser, base: string, report: Report, clean: (ed: Ed) => string, given: string): Promise<void> {
+  const B = 'zip files: a project of an older version';
+  const old = (await oldProjects()).get('two-endings-89d947e') as ReadonlyMap<string, Uint8Array>;
+  const path = join(given, 'old-project.zip');
+  writeFileSync(path, await writeZip([...old].map(([name, bytes]) => ({ path: name, bytes }))));
+  const context = await browser.createBrowserContext();
+  const dir = mkdtempSync(join(tmpdir(), 'r32-zip-old-'));
+  await downloadsTo(browser, context, dir);
+  const ed = await openEditor(context, base, { viewport: PHONE });
+  await inLibrary(ed);
+  await chooseFile(ed, () => ed.press('button', 'Import ZIP'), path);
+  await ed.wait('.editor .workspace');
+  await ed.waitText('.toast', 'older version').catch(() => undefined);
+  const told = await toastsOf(ed);
+  await ed.page.screenshot({ path: shotPath('old-project-opened-phone.png') });
+  const before = JSON.parse((await stored(ed, idOf(ed)))['project.json'] ?? '{}') as { schemaVersion?: number };
+  await ed.until(() => document.querySelectorAll('.toast').length === 0, 20_000, 'the messages to go');
+  await (await ed.find('.tabs button', 'Inspector'))?.tap();
+  await ed.wait('.sheet');
+  await ed.type('#project-name-field', 'From An Older Version');
+  await ed.waitText('.save-status', 'Saved', 15_000);
+  const project = await ed.savedUntil((p) => p.name === 'From An Older Version');
+  const files = await stored(ed, idOf(ed));
+  report.check(
+    B,
+    'it is converted when it is opened, the person is told, and nothing is written before the first change; then every scene has a file of its own and the old files are kept',
+    told.some((t) => t.includes('with an older version of the editor and has been converted')) &&
+      before.schemaVersion === 1 &&
+      (project as unknown as { schemaVersion?: number })?.schemaVersion === 2 &&
+      [...old].every(([name, bytes]) => files[`before-version-2/${name}`] === Buffer.from(bytes).toString('utf8')),
+    `messages: ${told.join(' | ')}; stored: ${Object.keys(files).sort().join(', ')}`,
+  );
+  await ed.page.click('.sheet button[aria-label^="Close"]').catch(() => undefined);
+  await backToLibrary(ed);
+  const button = await ed.wait('.card .kept');
+  const box = await button.boundingBox();
+  await ed.page.screenshot({ path: shotPath('old-project-card-phone.png') });
+  const had = snapshot(dir);
+  await button.tap();
+  const file = await newDownload(dir, had);
+  const back = await readZip(new Uint8Array(readFileSync(file)));
+  report.check(
+    B,
+    "its card in the list of projects has a button of at least 44 CSS pixels that downloads the files from before the conversion: they are the person's own, byte for byte",
+    box !== null &&
+      box.height >= 43.5 &&
+      box.x >= 0 &&
+      box.x + box.width <= 390 &&
+      back.length === old.size &&
+      back.every((e) => Buffer.from(old.get(e.path) ?? []).equals(e.bytes)),
+    `${file}: ${back.map((e) => e.path).join(', ')}; button ${Math.round(box?.width ?? 0)}x${Math.round(box?.height ?? 0)}`,
+  );
+  report.check(B, 'the run was clean', ed.problems.length === 0 && (await ed.violations()).length === 0, clean(ed));
+  await context.close();
 }
 
 async function onPhone(browser: Browser, base: string, report: Report, clean: (ed: Ed) => string, dir: string): Promise<void> {

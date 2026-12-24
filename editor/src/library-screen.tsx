@@ -135,6 +135,18 @@ export function LibraryScreen({ app, storageNote, storageKind, onOpened, updates
                 >
                   <IconTrash />
                 </button>
+                {p.kept === undefined ? null : (
+                  <button
+                    type="button"
+                    class="link kept"
+                    aria-label={`Download ${p.name} as it was before it was converted`}
+                    title="The project was made with an older version of the editor. Its files from then are kept."
+                    onClick={() => void downloadProject(app, p.id, { before: true })}
+                    disabled={state.busy !== undefined}
+                  >
+                    Download the files from before the conversion
+                  </button>
+                )}
               </li>
             ))}
           </ul>

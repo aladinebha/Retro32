@@ -16,6 +16,7 @@ import {
   Dispatcher,
   Document,
   documentCommands,
+  type Files,
   type JsonObject,
   makeSession,
   type ProjectStore,
@@ -191,7 +192,7 @@ export class EditorHost {
     return this.doc.project;
   }
 
-  get files(): ReadonlyMap<string, string> {
+  get files(): Files {
     return this.doc.files;
   }
 

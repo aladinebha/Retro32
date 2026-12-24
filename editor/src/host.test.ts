@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { type JsonObject, makeSession } from '@retro32/commands';
+import { type JsonObject, type MemoryFolder, makeSession } from '@retro32/commands';
 import { CallError, type EditorHost } from './host.ts';
-import type { MemoryBackend } from './storage/backend.ts';
-import { memoryLibrary, newHost, openHost } from './test-kit.ts';
+import { failOnce, memoryLibrary, newHost, openHost } from './test-kit.ts';
 
 const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 
@@ -164,7 +163,7 @@ test('a storage failure leaves the project unsaved, says why, and the next save 
   await host.call('project.create', { id: 'fail-test', name: 'Fail', kind: '2d' });
   await host.save();
   await host.call('entity.create', { scene: 'main', name: 'More' });
-  (library.backend(entry.id) as MemoryBackend).failNextCommit = 'the disk is full';
+  failOnce(library, entry.id, 'the disk is full');
   await assert.rejects(host.save(), /disk is full/);
   assert.equal(host.state.get().dirty, true);
   assert.match(host.state.get().saveError ?? '', /disk is full/);
@@ -198,10 +197,10 @@ test('a project that someone else removed is not put back without asking', async
   await host.call('project.create', { id: 'removed', name: 'Removed', kind: '2d' });
   await host.save();
   // another tab removes the project: its files and its place in the library
-  const files = library.backend(entry.id) as MemoryBackend;
+  const files = library.storage.folder(entry.id) as MemoryFolder;
   const stored = () => files.files;
   await library.remove(entry.id);
-  files.files = undefined;
+  files.files = new Map();
   assert.equal((await library.list()).length, 0);
 
   await host.call('entity.create', { scene: 'main', name: 'Typed after the removal' });
@@ -211,7 +210,7 @@ test('a project that someone else removed is not put back without asking', async
   assert.match(asked[0]?.summary ?? '', /put the project back in this browser's storage: it was removed from there since it was opened or last saved/);
   host.answer(asked[0]?.id as string, false);
   await assert.rejects(saving, (e: unknown) => e instanceof CallError && e.data?.declined === true);
-  assert.equal(stored(), undefined, 'saying no wrote nothing');
+  assert.equal(stored().size, 0, 'saying no wrote nothing');
   assert.equal((await library.list()).length, 0, 'and the project did not come back in the library');
   assert.equal(host.state.get().dirty, true);
 
@@ -219,7 +218,7 @@ test('a project that someone else removed is not put back without asking', async
   host.answer((await question(host))[0]?.id as string, true);
   await again;
   assert.equal(host.state.get().dirty, false);
-  assert.ok(stored()?.has('project.json'));
+  assert.ok(stored().has('project.json'));
   assert.equal((await library.list()).length, 1, 'saying yes brings it back, and it is listed again');
 });
 
@@ -228,14 +227,14 @@ test('autosave does not put a removed project back: the question waits for a per
   const { host, entry } = await newHost(library, { autosaveMs: 15 });
   await host.call('project.create', { id: 'removed-auto', name: 'Removed auto', kind: '2d' });
   await host.save();
-  const files = library.backend(entry.id) as MemoryBackend;
+  const files = library.storage.folder(entry.id) as MemoryFolder;
   await library.remove(entry.id);
-  files.files = undefined;
+  files.files = new Map();
   await host.call('entity.create', { scene: 'main', name: 'More' });
   const waiting = await question(host);
   assert.equal(waiting.length, 1);
   assert.equal(waiting[0]?.origin, 'autosave');
-  assert.equal(files.files, undefined);
+  assert.equal(files.files.size, 0);
   assert.equal(host.state.get().dirty, true);
   host.dispose();
 });

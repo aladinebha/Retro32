@@ -1,5 +1,5 @@
 /** The script that is open in the code editor (see `text-buffer.ts`): sent as `script.write`, looked at by the compiler. */
-import type { JsonObject, ScriptDiagnostic } from '@retro32/commands';
+import { type JsonObject, type ScriptDiagnostic, textOf } from '@retro32/commands';
 import { normalizeText, type Problem, problemsOf } from './script-model.ts';
 import { type Sent, TextBuffer } from './text-buffer.ts';
 
@@ -7,7 +7,7 @@ const found = (r: JsonObject, path: string): readonly Problem[] => problemsOf((r
 
 export class ScriptBuffer extends TextBuffer {
   protected stored(path: string): string | undefined {
-    return this.host.files.get(path);
+    return textOf(this.host.files, path);
   }
 
   protected override shown(text: string): string {

@@ -193,9 +193,10 @@ test('test runs the tests and the replays of a project and says which failed and
   assert.equal(json.results.length, 2);
 
   // the game changes: a slower player still runs, but not like the recording
-  const text = readFileSync(join(dir, 'project.json'), 'utf8').replace('"speed": 110', '"speed": 60');
-  assert.notEqual(text, readFileSync(join(dir, 'project.json'), 'utf8'));
-  writeFileSync(join(dir, 'project.json'), text);
+  const level = join(dir, 'scenes/level-1.json');
+  const text = readFileSync(level, 'utf8').replace('"speed": 110', '"speed": 60');
+  assert.notEqual(text, readFileSync(level, 'utf8'));
+  writeFileSync(level, text);
   const failed = await run(['test', dir, '--runner', 'trusted', '--allow-trusted']);
   assert.equal(failed.code, 1);
   assert.match(failed.stdout, /FAIL {2}replay first-jump .*the game no longer reaches the recorded state: step 60 expected [0-9a-f]{16}, got [0-9a-f]{16}/);
@@ -265,7 +266,7 @@ test('serve speaks JSON-RPC line by line, and a person approves on the terminal,
   assert.equal(((first[3]?.error as JsonObject).data as JsonObject).code, 'METHOD_NOT_FOUND');
   // the folder holds the project this session read, so saving it overwrites nothing that changed: no approval needed
   assert.equal((first[4]?.result as JsonObject).saved, true);
-  assert.equal(JSON.parse(readFileSync(join(dir, 'project.json'), 'utf8')).scenes[0].entities[1].name, 'Hero');
+  assert.equal(JSON.parse(readFileSync(join(dir, 'scenes/level-1.json'), 'utf8')).entities[1].name, 'Hero');
 
   // someone else changes the project on disk; saving now overwrites their change, so a person has to say yes
   writeFileSync(join(dir, 'project.json'), readFileSync(join(dir, 'project.json'), 'utf8').replace('"Coin Run"', '"Coin Run (edited elsewhere)"'));

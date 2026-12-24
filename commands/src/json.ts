@@ -69,14 +69,24 @@ export function clone<T extends RJson>(v: T): T {
   return structuredClone(v);
 }
 
-/** Freezes a value and everything inside it, so a committed project cannot be changed by accident. */
+/** What `deepFreeze` was given, and is therefore frozen all the way down. */
+const settledValues = new WeakSet<object>();
+
+function freeze(v: RJson): void {
+  if (v === null || typeof v !== 'object' || Object.isFrozen(v)) return;
+  Object.freeze(v);
+  for (const child of Object.values(v)) freeze(child as RJson);
+}
+
+/** Freezes a value and everything inside it, so a committed project cannot be changed by accident. A part that is frozen already has to be so all the way down. */
 export function deepFreeze<T extends RJson>(v: T): T {
-  if (v !== null && typeof v === 'object' && !Object.isFrozen(v)) {
-    Object.freeze(v);
-    for (const child of Object.values(v)) deepFreeze(child as RJson);
-  }
+  freeze(v);
+  if (v !== null && typeof v === 'object') settledValues.add(v);
   return v;
 }
+
+/** A value that nobody can change any more: the same one when `deepFreeze` has seen it, and a frozen copy of any other. */
+export const settled = <T extends RJson>(v: T): T => (v !== null && typeof v === 'object' && settledValues.has(v) ? v : deepFreeze(clone(v)));
 
 export function deepEqual(a: RJson | undefined, b: RJson | undefined): boolean {
   if (a === b) return true;

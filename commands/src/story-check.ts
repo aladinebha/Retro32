@@ -2,11 +2,13 @@
  * A dialogue held against the rest of the project. The mistakes are what the project would be refused for, told by line instead of
  * by a path in the file; the warnings are what can be played, but is hardly meant.
  */
+
 import { kindFor, usesInSteps, type VariableUse } from '@retro32/project';
 import { closest } from '@retro32/protocol/alike';
 import { comparisonsIn, everyStep, type Story, type StoryCharacter, type StoryCondition, type StoryPassage, type StoryStep } from '@retro32/protocol/story';
 import { canEqual, kindHolds, namesInText, type Variable, type VariableKind } from '@retro32/protocol/variables';
 import { everyComponents, isInQuotes, list, obj } from './defs/util.ts';
+import { type Files, textFiles } from './files.ts';
 import type { RObject } from './json.ts';
 import { type ParsedDialogue, parseDialogue, type TextProblem } from './story-text.ts';
 
@@ -79,7 +81,7 @@ export interface StoryWorld {
   scripts: readonly string[];
 }
 
-export function storyWorld(project: RObject, files: ReadonlyMap<string, string>, dialogue: string): StoryWorld {
+export function storyWorld(project: RObject, files: Files, dialogue: string): StoryWorld {
   const story = storyOf(project);
   const entered = new Map<string, string>();
   const variables = project.schemaVersion === 1 ? undefined : (list(project.variables) as unknown as Variable[]);
@@ -101,7 +103,7 @@ export function storyWorld(project: RObject, files: ReadonlyMap<string, string>,
     entered,
     sets,
     variables: variables && new Map(variables.flatMap((v) => (v.id === undefined ? [] : [[v.id, v.type]]))),
-    scripts: [...files].flatMap(([path, text]) => (path.startsWith('scripts/') ? [text] : [])),
+    scripts: [...textFiles(files)].flatMap(([path, text]) => (path.startsWith('scripts/') ? [text] : [])),
   };
 }
 
@@ -132,7 +134,7 @@ export interface ReadOptions {
 /** Reads the text of a dialogue and holds it against the project. */
 export function readDialogue(
   project: RObject,
-  files: ReadonlyMap<string, string>,
+  files: Files,
   dialogue: string,
   text: string,
   { kept = [], addPassages = false, addVariables = false }: ReadOptions = {},

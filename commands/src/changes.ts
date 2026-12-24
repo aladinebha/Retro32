@@ -5,6 +5,7 @@
  *
  * Unchanged parts of a project are the same objects in both states, so they cost nothing to compare.
  */
+import { type FileContent, type Files, sameContent } from './files.ts';
 import { deepEqual, isRObject, type Json, type JsonObject, type RJson, type RObject } from './json.ts';
 
 export interface Change {
@@ -136,19 +137,18 @@ class Walk {
     }
   }
 
-  files(before: ReadonlyMap<string, string>, after: ReadonlyMap<string, string>): void {
+  files(before: Files, after: Files): void {
     if (before === after) return;
     for (const path of new Set([...before.keys(), ...after.keys()])) {
       const a = before.get(path);
       const b = after.get(path);
-      if (a === b) continue;
+      if (sameContent(a, b)) continue;
       const place = `file ${path}`;
-      if (path.endsWith('.png')) {
-        const size = (text: string): string => `a picture of ${Math.floor((text.length * 3) / 4)} bytes`;
+      if (typeof (a ?? b) !== 'string') {
+        const size = (content: FileContent): string => `a picture of ${content.length} bytes`;
         this.add({ place, path, ...(a === undefined ? {} : { before: size(a) }), ...(b === undefined ? {} : { after: size(b) }) });
-      } else if (a === undefined || b === undefined) {
-        this.add({ place, path, ...(a === undefined ? {} : { before: cut(a) }), ...(b === undefined ? {} : { after: cut(b) }) });
-      } else this.add(lines(a, b, place, path));
+      } else if (typeof a === 'string' && typeof b === 'string') this.add(lines(a, b, place, path));
+      else this.add({ place, path, ...(typeof a === 'string' ? { before: cut(a) } : {}), ...(typeof b === 'string' ? { after: cut(b) } : {}) });
     }
   }
 }
@@ -184,7 +184,7 @@ function lines(before: string, after: string, place: string, path: string): Chan
 
 export interface State {
   project: RObject;
-  files: ReadonlyMap<string, string>;
+  files: Files;
 }
 
 /** The places that are different, in the order of the project, and how many there are beyond the ones listed. */

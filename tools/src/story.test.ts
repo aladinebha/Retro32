@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { JsonObject } from '@retro32/commands';
 import type { Story } from '@retro32/protocol/story';
-import { base64OfBytes, bytesOfBase64, decodePng, encodePng } from '@retro32/runtime';
+import { base64OfBytes, decodePng, encodePng } from '@retro32/runtime';
 import { type Rig, reader, rig } from './command-rig.ts';
 import { startScriptedGame } from './script-runner.ts';
 import { IDLE } from './script-test-kit.ts';
@@ -147,8 +147,7 @@ test('a story without art gets plain pictures of its people and places, and they
   assert.deepEqual(sheet('kitchen'), { frames: 1, clips: [], cell: [320, 224] });
 
   // Somebody draws a better Mia: she is not painted over.
-  const face = r.doc.files.get('assets/mia.png') ?? '';
-  const picture = decodePng(bytesOfBase64(face) ?? new Uint8Array(0));
+  const picture = decodePng(r.doc.files.get('assets/mia.png') as Uint8Array);
   picture.data[4] = 255;
   await r.call('sprite.import', { id: 'mia', data: base64OfBytes(encodePng(picture)), replace: true });
   const own = r.doc.files.get('assets/mia.png');

@@ -2,7 +2,7 @@
  * What builds a template: its pictures are drawn by code, and its project is put together with the same commands that agents use and that the
  * editor runs for a person. So a template can hold nothing that somebody could not have made in the editor.
  */
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CommandError, makeSession } from '@retro32/commands';
@@ -10,7 +10,8 @@ import type { VariableKind } from '@retro32/protocol/variables';
 import type { ImageData8 } from '@retro32/runtime';
 import { type DialogueColours, drawDialogueLook } from '../../../commands/src/dialogue-look.ts';
 import { encodePng } from '../../../runtime/src/png-write.ts';
-import { createHost } from '../headless/host.ts';
+import { createHost, type Host } from '../headless/host.ts';
+import { oneFileForm } from '../one-file.ts';
 import { root } from '../runtime-build.ts';
 import type { Player } from './player.ts';
 
@@ -61,18 +62,26 @@ export class Kit {
   readonly folder: string;
   readonly call: (method: string, params?: Json) => Promise<Json>;
   scene = 'main';
+  private readonly host: Host;
 
   constructor(folder: string) {
     this.folder = folder;
-    const host = createHost({ folder, validateResults: true, rate: { perSecond: 1e6, burst: 1e6 } });
+    this.host = createHost({ folder, validateResults: true, rate: { perSecond: 1e6, burst: 1e6 } });
+    const { dispatcher } = this.host;
     const me = makeSession('maker', ['edit', 'read']);
     this.call = async (method, params = {}) => {
       try {
-        return (await host.dispatcher.execute(method, params, me)) as Json;
+        return (await dispatcher.execute(method, params, me)) as Json;
       } catch (e) {
         throw e instanceof CommandError ? new Error(`${method}: ${e.message} ${JSON.stringify(e.data ?? '').slice(0, 2000)}`) : e;
       }
     };
+  }
+
+  /** What the maker of the template is responsible for: the project and its pictures. Its scripts, tests and replays are written by hand (or recorded). */
+  made(): Map<string, Uint8Array> {
+    const { project, files } = this.host.doc;
+    return oneFileForm(project, new Map([...files].filter(([path]) => path.startsWith('assets/'))));
   }
 
   /** Declares the game variables. A name that ends with "*" stands for all that begin like it. */
@@ -153,11 +162,8 @@ export class Kit {
   }
 }
 
-/** Everything that a template's maker writes: the project and its pictures. Its scripts, tests and replays are written by hand (or recorded). */
-const MADE = ['project.json', 'assets'];
-
-/** Builds a template in a folder of its own and says where it is. */
-export async function buildTemplate(template: Template): Promise<string> {
+/** Builds a template in a folder of its own and says what its maker made. */
+export async function buildTemplate(template: Template): Promise<Map<string, Uint8Array>> {
   const from = join(root, 'examples', template.id);
   const folder = mkdtempSync(join(tmpdir(), `r32-${template.id}-`));
   for (const kept of ['scripts', 'dialogues', 'tests', 'replays'])
@@ -165,27 +171,14 @@ export async function buildTemplate(template: Template): Promise<string> {
   const kit = new Kit(folder);
   await kit.call('project.create', { id: template.id, name: template.name, kind: template.kind });
   await template.build(kit);
-  await kit.call('project.save');
-  return folder;
-}
-
-/** The files that the maker of a template is responsible for, by path. */
-export function madeFiles(folder: string): Map<string, Buffer> {
-  const out = new Map<string, Buffer>();
-  for (const one of MADE) {
-    const path = join(folder, one);
-    if (!existsSync(path)) continue;
-    if (one.endsWith('.json')) out.set(one, readFileSync(path));
-    else for (const file of readdirSync(path).sort()) out.set(`${one}/${file}`, readFileSync(join(path, file)));
-  }
-  return out;
+  rmSync(folder, { recursive: true, force: true });
+  return kit.made();
 }
 
 /** Puts what was built into `examples/`. */
-export function keepTemplate(id: string, built: string): string[] {
+export function keepTemplate(id: string, made: ReadonlyMap<string, Uint8Array>): string[] {
   const to = join(root, 'examples', id);
   mkdirSync(join(to, 'assets'), { recursive: true });
-  const files = madeFiles(built);
-  for (const [path, bytes] of files) writeFileSync(join(to, path), bytes);
-  return [...files.keys()];
+  for (const [path, bytes] of made) writeFileSync(join(to, path), bytes);
+  return [...made.keys()];
 }

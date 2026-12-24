@@ -79,6 +79,14 @@ export function EditorScreen({ app, session, onLeave, updates }: EditorScreenPro
   const texts = useMemo(() => [scripts, story], [scripts, story]);
   const edits = useMemo(() => new Edits(host, ui, scripts, story), [host, ui, scripts, story]);
   useEffect(() => () => ui.dispose(), [ui]);
+  useEffect(() => {
+    if (session.convertedFrom !== undefined)
+      toast(
+        'info',
+        'This project was made with an older version of the editor and has been converted. When it is saved, your old files are kept too: the list of projects has a button to download them.',
+        { ms: 12_000 },
+      );
+  }, [session]);
   // A message with an Undo button is about this project; it must not outlive it.
   useEffect(() => dismissActionToasts, []);
   useEffect(

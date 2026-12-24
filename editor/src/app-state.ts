@@ -4,13 +4,14 @@
  * `EditorHost`; this file is only about choosing, creating, opening, closing and deleting projects.
  */
 
+import { PROJECT_FILE } from '@retro32/project';
 import { dropDrafts } from './drafts.ts';
 import type { ExampleBundle, Kind } from './examples.ts';
 import { forgetOrigin, rememberOrigin } from './first-steps.ts';
 import { projectIdFor } from './format.ts';
 import type { EditorHost, HostOptions } from './host.ts';
 import { baseName, tooBigToRead, unzipProject, zipFileName, zipProject } from './project-zip.ts';
-import { type LibraryEntry, PROJECT_FILE } from './storage/backend.ts';
+import type { LibraryEntry } from './storage/backend.ts';
 import type { Library } from './storage/library.ts';
 import { Store } from './store.ts';
 
@@ -19,6 +20,8 @@ export interface Session {
   host: EditorHost;
   /** Problems the project had when it was opened (it opens anyway; the first change has to fix them). */
   issues: readonly string[];
+  /** The version of the project format that it had, when it was an older one and has been converted. */
+  convertedFrom?: number;
 }
 
 /** What an import made. */
@@ -44,7 +47,7 @@ export interface AppState {
 export interface AppDeps {
   library: Library;
   /** Makes the command host for a library entry; `EditorHost`'s options except where the project lives. */
-  makeHost(entry: LibraryEntry): EditorHost;
+  makeHost(entry: LibraryEntry): EditorHost | Promise<EditorHost>;
   now(): number;
 }
 
@@ -98,13 +101,14 @@ export class EditorApp {
     return this.exclusive(`Creating ${title}…`, async () => {
       await this.closeCurrent();
       const entry = await this.deps.library.allocate(title, kind, this.deps.now());
-      const host = this.deps.makeHost(entry);
+      let host: EditorHost | undefined;
       try {
+        host = await this.deps.makeHost(entry);
         await host.call('project.create', { id: projectIdFor(title), name: title.slice(0, 128), kind });
         // The first save writes the files (nothing is in the way, so nothing needs approving).
         await host.save();
       } catch (e) {
-        host.dispose();
+        host?.dispose();
         await this.deps.library.remove(entry.id).catch(() => undefined);
         throw e;
       }
@@ -120,7 +124,7 @@ export class EditorApp {
       await this.closeCurrent();
       const entry = await this.deps.library.allocate(bundle.name, bundle.kind, this.deps.now());
       try {
-        await this.deps.library.install(entry, bundle.files, this.deps.now());
+        await this.deps.library.store(entry, this.deps.now).write(bundle.project, bundle.files);
         rememberOrigin(entry.id, bundle.id);
         await this.openEntry(entry);
       } catch (e) {
@@ -179,9 +183,19 @@ export class EditorApp {
       if (current?.entry.id === id) await current.host.save();
       const entry = (await this.deps.library.list()).find((e) => e.id === id);
       if (!entry) throw new Error('That project is not in this browser any more (it may have been deleted in another tab).');
-      const files = await this.deps.library.backend(id).readAll();
-      if (!files?.has(PROJECT_FILE)) throw new Error(`${entry.name} has no saved files yet, so there is nothing to download. Open it, and it is saved.`);
+      const files = await this.deps.library.stored(id);
+      if (!files.has(PROJECT_FILE)) throw new Error(`${entry.name} has no saved files yet, so there is nothing to download. Open it, and it is saved.`);
       return { fileName: zipFileName(entry.name), bytes: await zipProject(files, new Date(entry.updatedAt)) };
+    });
+  }
+
+  /** The ZIP file of a project as it was before it was converted from an older version. */
+  exportZipBefore(id: string): Promise<{ fileName: string; bytes: Uint8Array } | undefined> {
+    return this.exclusive('Preparing the ZIP file…', async () => {
+      const entry = (await this.deps.library.list()).find((e) => e.id === id);
+      const files = entry ? await this.deps.library.storedBefore(entry) : new Map<string, Uint8Array>();
+      if (!entry || files.size === 0) throw new Error('There is no copy from before the conversion of that project.');
+      return { fileName: zipFileName(`${entry.name} before the conversion`), bytes: await zipProject(files, new Date(entry.updatedAt)) };
     });
   }
 
@@ -198,11 +212,12 @@ export class EditorApp {
   }
 
   private async openEntry(entry: LibraryEntry): Promise<void> {
-    const host = this.deps.makeHost(entry);
+    const host = await this.deps.makeHost(entry);
     try {
       const opened = await host.call('project.open', {});
       const issues = Array.isArray(opened.issues) ? opened.issues.filter((i): i is string => typeof i === 'string') : [];
-      this.patch({ current: { entry, host, issues } });
+      const { convertedFrom } = opened;
+      this.patch({ current: { entry, host, issues, ...(typeof convertedFrom === 'number' ? { convertedFrom } : {}) } });
     } catch (e) {
       host.dispose();
       throw e;

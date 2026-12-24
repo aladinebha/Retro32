@@ -1,9 +1,10 @@
 /**
- * What every storage must do, written once. The Node tests run it over memory storage, and `pnpm editor:check` runs it
+ * What every storage of the editor has to do. The same cases run over the memory storage in Node (`contract.test.ts`) and
  * over the real OPFS and IndexedDB of headless Chrome (a bundle of this file is loaded into a page there). It uses only
  * its own project ids, and removes them when it is done, so it can run in a browser profile that holds other projects.
  */
-import { type FileBackend, type LibraryEntry, PROJECT_FILE, type ProjectStorage, writeOrder } from './backend.ts';
+import { type Folder, FolderStore, type JsonObject, newProject } from '@retro32/commands';
+import type { LibraryEntry, ProjectStorage } from './backend.ts';
 
 export interface ContractResult {
   name: string;
@@ -11,99 +12,126 @@ export interface ContractResult {
   detail: string;
 }
 
-const entry = (id: string, name = 'Contract test'): LibraryEntry => ({ id, name, kind: '2d', updatedAt: 1_700_000_000_000, bytes: 123 });
-const same = (a: ReadonlyMap<string, string> | undefined, b: ReadonlyMap<string, string>): boolean =>
-  a !== undefined && a.size === b.size && [...b].every(([k, v]) => a.get(k) === v);
-const text = (n: number): string => `{"filler":"${'é—'.repeat(n)}"}`;
+const encoder = new TextEncoder();
+const utf8 = (files: Record<string, string>): Map<string, Uint8Array> => new Map(Object.entries(files).map(([path, text]) => [path, encoder.encode(text)]));
+
+/** Everything in a folder. */
+async function contentOf(folder: Folder, below?: string): Promise<Map<string, Uint8Array>> {
+  const out = new Map<string, Uint8Array>();
+  for (const path of (await folder.list(below)).keys()) out.set(path, await folder.read(below === undefined ? path : `${below}/${path}`));
+  return out;
+}
+
+const same = (a: ReadonlyMap<string, Uint8Array>, b: ReadonlyMap<string, Uint8Array>): boolean =>
+  a.size === b.size && [...b].every(([path, bytes]) => a.get(path)?.length === bytes.length && bytes.every((x, i) => a.get(path)?.[i] === x));
+
+const names = (files: ReadonlyMap<string, unknown>): string => [...files.keys()].sort().join(',');
+
+const entry = (id: string, name = id): LibraryEntry => ({ id, name, kind: '2d', updatedAt: 1000, bytes: 10 });
 
 type Case = [name: string, run: (s: ProjectStorage, id: (n: string) => string) => Promise<string>];
 
 const cases: Case[] = [
   [
-    'a project with no files reads as nothing',
+    'a project with no files has none, and no mark',
     async (s, id) => {
-      const r = await s.backend(id('a')).readAll();
-      if (r !== undefined) throw new Error('expected undefined');
-      return 'undefined';
+      const folder = s.folder(id('a'));
+      if ((await folder.list()).size !== 0 || (await folder.mark?.()) !== undefined) throw new Error('something is there');
+      return 'nothing';
     },
   ],
   [
-    'files come back exactly as written: unicode, a byte order mark, CRLF, an empty file, nested folders, pictures',
+    'files come back exactly as written: unicode, a byte order mark, CRLF, an empty file, nested folders, bytes that are no text; what is no project file is refused',
     async (s, id) => {
-      const b = s.backend(id('b'));
-      const files = new Map([
-        [PROJECT_FILE, '{"name":"héllo — 日本語 🎮"}\n'],
-        ['scripts/player.ts', '\uFEFFexport default class P {}\r\n'],
-        ['scripts/ai/deep/er/boss.ts', ''],
-        ['assets/hero.png', 'iVBORw0KGgoAAAAN'],
-        ['assets/ui/icons/heart.png', 'iVBORw0KGgo='],
-        ['replays/win.json', '[1,2,3]'],
-        ['tests/win.test.json', '{}'],
-      ]);
-      await b.commit(files, []);
-      const back = await b.readAll();
-      if (!same(back, files)) throw new Error(`differs: ${JSON.stringify([...(back ?? [])].map(([k, v]) => [k, v.length]))}`);
+      const folder = s.folder(id('b'));
+      const files = utf8({
+        'project.json': '{"name":"héllo — 日本語 🎮"}\n',
+        'scenes/main.json': '{"id":"main"}',
+        'dialogues/hello.json': '{}',
+        'prefabs/coin.json': '{}',
+        'scripts/player.ts': '\uFEFFexport default class P {}\r\n',
+        'scripts/ai/deep/er/boss.ts': '',
+        'replays/win.json': '[1,2,3]',
+      });
+      files.set(
+        'assets/hero.png',
+        new Uint8Array(1000).map((_, i) => (i * 151) & 255),
+      );
+      files.set('assets/ui/icons/heart.png', new Uint8Array([0x89, 0x50, 0, 255, 254, 0xc3, 0x28]));
+      await folder.write(files, []);
+      if (!same(await contentOf(folder), files)) throw new Error('something differs');
+      const refused = await folder.write(utf8({ '../outside.json': 'x' }), []).then(
+        () => false,
+        () => true,
+      );
+      if (!refused) throw new Error('a path outside was taken');
       return `${files.size} files`;
     },
   ],
   [
-    'a large file (about 1.5 MB) round-trips, and a shorter version replaces it completely',
+    'a large file (3 MB) comes back, a shorter one replaces it completely, and its size and its stamp or the mark tell so',
     async (s, id) => {
-      const b = s.backend(id('c'));
-      const big = text(250_000);
-      await b.commit(new Map([[PROJECT_FILE, big]]), []);
-      if ((await b.readAll())?.get(PROJECT_FILE) !== big) throw new Error('large file differs');
-      await b.commit(new Map([[PROJECT_FILE, '{}']]), []);
-      const small = (await b.readAll())?.get(PROJECT_FILE);
-      if (small !== '{}') throw new Error(`the shorter file kept old content: ${small?.length} characters`);
-      return `${big.length} characters`;
+      const folder = s.folder(id('c'));
+      const big = new Uint8Array(3_000_000).map((_, i) => (i * 7919) & 255);
+      await folder.write(new Map([['assets/big.png', big]]), []);
+      const was = JSON.stringify([...(await folder.list())]) + String(await folder.mark?.());
+      if (!same(await contentOf(folder), new Map([['assets/big.png', big]]))) throw new Error('the large file differs');
+      await folder.write(utf8({ 'assets/big.png': '{}' }), []);
+      const small = await folder.read('assets/big.png');
+      if (small.length !== 2 || (await folder.list()).get('assets/big.png')?.size !== 2)
+        throw new Error(`the shorter file kept old content: ${small.length} bytes`);
+      if (JSON.stringify([...(await folder.list())]) + String(await folder.mark?.()) === was) throw new Error('nothing tells that it has changed');
+      return `${big.length} bytes`;
     },
   ],
   [
-    'a commit removes exactly the files it names, and removing a file that is not there is not an error',
+    'a write removes exactly the files it names, and removing a file that is not there is no error',
     async (s, id) => {
-      const b = s.backend(id('d'));
-      await b.commit(
-        new Map([
-          [PROJECT_FILE, '{}'],
-          ['scripts/a.ts', 'a'],
-          ['scripts/b.ts', 'b'],
-        ]),
-        [],
-      );
-      await b.commit(new Map([[PROJECT_FILE, '{"v":2}']]), ['scripts/a.ts', 'scripts/never-existed.ts', 'replays/none.json']);
-      const back = await b.readAll();
-      const names = [...(back?.keys() ?? [])].sort().join(',');
-      if (names !== `${PROJECT_FILE},scripts/b.ts`) throw new Error(`files left: ${names}`);
-      if (back?.get(PROJECT_FILE) !== '{"v":2}') throw new Error('project file not replaced');
-      return names;
+      const folder = s.folder(id('d'));
+      await folder.write(utf8({ 'project.json': '{}', 'scripts/a.ts': 'a', 'scripts/b.ts': 'b' }), []);
+      await folder.write(utf8({ 'project.json': '{"v":2}' }), ['scripts/a.ts', 'scripts/never-existed.ts', 'replays/none.json']);
+      const back = await contentOf(folder);
+      if (names(back) !== 'project.json,scripts/b.ts') throw new Error(`files left: ${names(back)}`);
+      if (back.get('project.json')?.length !== 7) throw new Error('project file not replaced');
+      return names(back);
     },
   ],
   [
-    'two projects do not see each other, and files committed at the same time to both stay apart',
+    'two projects do not see each other, and files written at the same time to both stay apart',
     async (s, id) => {
-      const x = s.backend(id('x'));
-      const y = s.backend(id('y'));
-      await Promise.all([
-        x.commit(
-          new Map([
-            [PROJECT_FILE, '"x"'],
-            ['scripts/s.ts', 'x'],
-          ]),
-          [],
-        ),
-        y.commit(
-          new Map([
-            [PROJECT_FILE, '"y"'],
-            ['scripts/s.ts', 'y'],
-          ]),
-          [],
-        ),
-      ]);
-      const [rx, ry] = await Promise.all([x.readAll(), y.readAll()]);
-      if (rx?.get('scripts/s.ts') !== 'x' || ry?.get('scripts/s.ts') !== 'y' || rx.get(PROJECT_FILE) !== '"x"' || ry.get(PROJECT_FILE) !== '"y"')
-        throw new Error('mixed up');
+      const [x, y] = [s.folder(id('x')), s.folder(id('y'))];
+      const [fx, fy] = [utf8({ 'project.json': '"x"', 'scripts/s.ts': 'x' }), utf8({ 'project.json': '"y"', 'scripts/s.ts': 'y' })];
+      await Promise.all([x.write(fx, []), y.write(fy, [])]);
+      if (!same(await contentOf(x), fx) || !same(await contentOf(y), fy)) throw new Error('mixed up');
       return 'separate';
+    },
+  ],
+  [
+    'the copy of a project from before it was converted lies beside it and is not part of it',
+    async (s, id) => {
+      const folder = s.folder(id('k'));
+      await folder.write(utf8({ 'project.json': '{}', 'before-version-2/project.json': '{"old":1}', 'before-version-2/scripts/a.ts': 'old' }), []);
+      const [now, old] = [await contentOf(folder), await contentOf(folder, 'before-version-2')];
+      if (names(now) !== 'project.json' || names(old) !== 'project.json,scripts/a.ts') throw new Error(`${names(now)} / ${names(old)}`);
+      return `${names(now)} and ${names(old)}`;
+    },
+  ],
+  [
+    'a project is saved and read again, a small change writes one file, and somebody else sees that it has changed',
+    async (s, id) => {
+      const mine = new FolderStore(s.folder(id('p')));
+      const other = new FolderStore(s.folder(id('p')));
+      const project = newProject('2d', 'contract', 'Contract');
+      await mine.write(project, new Map([['scripts/a.ts', 'a']]));
+      const read = await other.read();
+      if (!read || JSON.stringify(read.project) !== JSON.stringify(project) || read.files.get('scripts/a.ts') !== 'a')
+        throw new Error('it comes back different');
+      const next = structuredClone(project) as JsonObject & { scenes: { name: string }[] };
+      (next.scenes[0] as { name: string }).name = 'Changed';
+      const { written, removed } = await mine.write(next, new Map([['scripts/a.ts', 'a']]));
+      if (written !== 1 || removed !== 0) throw new Error(`${written} files were written and ${removed} removed`);
+      if ((await other.fingerprint()) === read.fingerprint) throw new Error('the other one does not see it');
+      return 'one file';
     },
   ],
   [
@@ -113,36 +141,17 @@ const cases: Case[] = [
       const e2 = entry(id('e2'));
       await s.put(e1);
       await s.put(e2);
-      await s.backend(e1.id).commit(
-        new Map([
-          [PROJECT_FILE, '{}'],
-          ['scripts/z.ts', 'z'],
-        ]),
-        [],
-      );
-      await s.put({ ...e2, name: 'Renamed', bytes: 999 });
-      const listed = (await s.list()).filter((x) => x.id === e1.id || x.id === e2.id).sort((a, b) => a.id.localeCompare(b.id));
-      if (JSON.stringify(listed) !== JSON.stringify([e1, { ...e2, name: 'Renamed', bytes: 999 }].sort((a, b) => a.id.localeCompare(b.id))))
-        throw new Error(`listed: ${JSON.stringify(listed)}`);
+      await s.folder(e1.id).write(utf8({ 'project.json': '{}', 'scripts/z.ts': 'z' }), []);
+      const renamed = { ...e2, name: 'Renamed', bytes: 999, kept: 'before-version-2' };
+      await s.put(renamed);
+      const byId = (a: LibraryEntry, b: LibraryEntry): number => a.id.localeCompare(b.id);
+      const listed = (await s.list()).filter((x) => x.id === e1.id || x.id === e2.id).sort(byId);
+      if (JSON.stringify(listed) !== JSON.stringify([e1, renamed].sort(byId))) throw new Error(`listed: ${JSON.stringify(listed)}`);
       await s.remove(e1.id);
       if ((await s.list()).some((x) => x.id === e1.id)) throw new Error('entry still listed');
-      if ((await s.backend(e1.id).readAll()) !== undefined) throw new Error('files still there');
+      if ((await s.folder(e1.id).list()).size !== 0) throw new Error('files still there');
       await s.remove(e1.id); // removing again is fine
       return 'ok';
-    },
-  ],
-  [
-    'project.json is written last',
-    async () => {
-      const order = writeOrder(
-        new Map([
-          [PROJECT_FILE, '{}'],
-          ['tests/t.test.json', ''],
-          ['scripts/a.ts', ''],
-        ]),
-      ).map(([p]) => p);
-      if (order.at(-1) !== PROJECT_FILE || order[0] !== 'scripts/a.ts') throw new Error(order.join(','));
-      return order.join(' → ');
     },
   ],
 ];
@@ -158,26 +167,22 @@ export async function runStorageContract(open: () => Promise<ProjectStorage>): P
     made.add(v);
     return v;
   };
-  for (const [name, fn] of cases) {
+  const check = async (name: string, fn: () => Promise<string>): Promise<void> => {
     try {
-      results.push({ name, ok: true, detail: await fn(s, id) });
+      results.push({ name, ok: true, detail: await fn() });
     } catch (e) {
       results.push({ name, ok: false, detail: e instanceof Error ? e.message : String(e) });
     }
-  }
-  // A second handle on the same storage sees what the first one stored.
-  try {
+  };
+  for (const [name, fn] of cases) await check(name, () => fn(s, id));
+  await check('a second handle on the same storage sees what the first stored', async () => {
     const keep = id('persist');
     await s.put(entry(keep));
-    await s.backend(keep).commit(new Map([[PROJECT_FILE, '{"kept":true}']]), []);
+    await s.folder(keep).write(utf8({ 'project.json': '{"kept":true}' }), []);
     const again = await open();
-    const seen = (await again.list()).some((x) => x.id === keep) && (await again.backend(keep).readAll())?.get(PROJECT_FILE) === '{"kept":true}';
-    results.push({ name: 'a second handle on the same storage sees what the first stored', ok: seen, detail: seen ? 'ok' : 'not found' });
-  } catch (e) {
-    results.push({ name: 'a second handle on the same storage sees what the first stored', ok: false, detail: e instanceof Error ? e.message : String(e) });
-  }
+    if (!(await again.list()).some((x) => x.id === keep) || (await again.folder(keep).read('project.json')).length !== 13) throw new Error('not found');
+    return 'ok';
+  });
   for (const v of made) await s.remove(v).catch(() => undefined);
   return results;
 }
-
-export type { FileBackend };

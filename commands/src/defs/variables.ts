@@ -6,6 +6,7 @@ import { isVariableName, MAX_DECLARED, VARIABLE_KINDS, type Variable, type Varia
 import { defineCommand } from '../define.ts';
 import { S } from '../dsl.ts';
 import { CommandError } from '../errors.ts';
+import { type Files, textFiles } from '../files.ts';
 import { deepEqual, isRObject, type Json, type JsonObject, type RJson, type RObject } from '../json.ts';
 import type { Context } from '../types.ts';
 import { appendTo, everyComponents, isInQuotes, list, needTx } from './util.ts';
@@ -27,9 +28,9 @@ const variablesOf = (project: RObject): Variable[] => list(project.variables) as
 const called = (v: { id?: string; begins?: string }): string => (v.id === undefined ? `every name that begins with "${v.begins}"` : `"${v.id}"`);
 
 /** Everything in the project that names a variable. */
-function everyUse(project: RObject, files: ReadonlyMap<string, string>): VariableUse[] {
+function everyUse(project: RObject, files: Files): VariableUse[] {
   const uses = [...usesInProject(project)];
-  for (const [path, text] of files) if (path.startsWith('scripts/')) uses.push(...usesInScript(text, path).uses);
+  for (const [path, text] of textFiles(files)) if (path.startsWith('scripts/')) uses.push(...usesInScript(text, path).uses);
   return uses;
 }
 
@@ -224,7 +225,7 @@ export const variableRename = defineCommand<{ id: string; to: string }>({
     for (const [at, value] of changes) tx.set(at, value);
     let inScripts = 0;
     const scripts: string[] = [];
-    for (const [path, text] of ctx.files) {
+    for (const [path, text] of textFiles(ctx.files)) {
       if (!path.startsWith('scripts/')) continue;
       const next = text.replace(VARS_CALL, (all, call: string, quote: string, name: string) => {
         if (name !== p.id) return all;

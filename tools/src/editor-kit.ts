@@ -11,6 +11,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { joinProject, type ProjectParts } from '@retro32/project';
 import { PNG } from 'pngjs';
 import puppeteer, {
   type Browser,
@@ -317,36 +318,78 @@ export class Ed {
     await k.up('Control');
   }
 
-  /** The project as stored in the browser's private file system, read with the raw API and not through the editor; undefined while nothing is stored. */
-  async saved(): Promise<SavedProject | undefined> {
+  /** Files of the open project as they are in the browser's private file system, as base64 text: read with the raw API and not through the editor. */
+  private async rawFiles(paths: readonly string[]): Promise<(Buffer | undefined)[]> {
     const id = new URL(this.page.url()).hash.replace('#/p/', '');
-    const text = await this.page.evaluate(async (pid: string) => {
-      try {
+    const found = await this.page.evaluate(
+      async (pid: string, wanted: readonly string[]) => {
         const root = await navigator.storage.getDirectory();
-        const dir = await (await (await root.getDirectoryHandle('retro32-editor')).getDirectoryHandle('projects')).getDirectoryHandle(pid);
-        return await (await (await dir.getFileHandle('project.json')).getFile()).text();
-      } catch {
-        return undefined;
-      }
-    }, id);
-    return text === undefined ? undefined : (JSON.parse(text) as SavedProject);
-  }
-
-  /** A file of the open project as stored in the browser's private file system (read with the raw API, not through the editor). */
-  async readFile(path: string): Promise<string> {
-    const id = new URL(this.page.url()).hash.replace('#/p/', '');
-    return this.page.evaluate(
-      async (pid: string, rel: string) => {
-        const root = await navigator.storage.getDirectory();
-        let dir = await (await (await root.getDirectoryHandle('retro32-editor')).getDirectoryHandle('projects')).getDirectoryHandle(pid);
-        const parts = rel.split('/');
-        const name = parts.pop() as string;
-        for (const part of parts) dir = await dir.getDirectoryHandle(part);
-        return await (await (await dir.getFileHandle(name)).getFile()).text();
+        const top = await (await (await root.getDirectoryHandle('retro32-editor')).getDirectoryHandle('projects')).getDirectoryHandle(pid);
+        const read = async (rel: string): Promise<string | undefined> => {
+          try {
+            let dir = top;
+            const parts = rel.split('/');
+            const name = parts.pop() as string;
+            for (const part of parts) dir = await dir.getDirectoryHandle(part);
+            const bytes = new Uint8Array(await (await (await dir.getFileHandle(name)).getFile()).arrayBuffer());
+            let text = '';
+            for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode(...bytes.subarray(i, i + 8192));
+            return btoa(text);
+          } catch {
+            return undefined;
+          }
+        };
+        return Promise.all(wanted.map(read));
       },
       id,
-      path,
+      paths,
     );
+    // What is `undefined` in the page arrives here as `null`.
+    return found.map((text) => (typeof text === 'string' ? Buffer.from(text, 'base64') : undefined));
+  }
+
+  /** The project as stored, put together from its files; undefined while nothing is stored. */
+  async saved(): Promise<SavedProject | undefined> {
+    // Between two files of one save there is no project to be read: such a moment is waited out.
+    for (let i = 0; i < 20; i++) {
+      const [mark, saving, top] = await this.rawFiles(['mark', 'saving.json', 'project.json']);
+      if (!top) return undefined;
+      if (!saving) {
+        const found = await this.joined(top).catch(() => undefined);
+        const [after, savingAfter] = await this.rawFiles(['mark', 'saving.json']);
+        if (found && !savingAfter && String(after) === String(mark)) return found;
+      }
+      await sleep(40);
+    }
+    return undefined;
+  }
+
+  private async joined(top: Buffer): Promise<SavedProject> {
+    const { files: _, ...main } = JSON.parse(top.toString('utf8')) as ProjectParts;
+    const paths: string[] = [];
+    joinProject(main, (path) => {
+      paths.push(path);
+      return { id: path.replace(/^.*\/|\.json$/g, '') };
+    });
+    const parts = await this.rawFiles(paths);
+    return joinProject(main, (path) => {
+      const part = parts[paths.indexOf(path)];
+      return part && (JSON.parse(part.toString('utf8')) as ProjectParts);
+    }) as unknown as SavedProject;
+  }
+
+  /** A file of the open project as stored: its text, and for a picture the PNG file as base64 text. */
+  async readFile(path: string): Promise<string> {
+    let [found] = await this.rawFiles([path]);
+    // A picture has the name of what it holds. While another one takes its place, the name just read can be that of a file that is gone.
+    for (let i = 0; i < 5 && path.startsWith('assets/') && !found; i++) {
+      if (i > 0) await sleep(50);
+      const [top] = await this.rawFiles(['project.json']);
+      const name = top && (JSON.parse(top.toString('utf8')) as { files?: Record<string, string> }).files?.[path];
+      [found] = name === undefined ? [] : await this.rawFiles([`assets/${name}.png`]);
+    }
+    if (!found) throw new Error(`${path} is not stored`);
+    return found.toString(path.startsWith('assets/') ? 'base64' : 'utf8');
   }
 
   /** Writes a file of the open project in the browser's private file system, as another tool would; the editor sees it the next time the project is opened. */

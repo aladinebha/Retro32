@@ -14,7 +14,7 @@
  * The session keeps no DOM: the frame, the clock and the compiler are handed in, so the tests run the whole flow in
  * Node with a game page that is a few lines of code.
  */
-import { pictureFilesOf, pictureProblems, type RObject } from '@retro32/commands';
+import { type Files, pictureFilesOf, pictureProblems, type RObject } from '@retro32/commands';
 import { LIMITS } from '@retro32/scripting/limits';
 import type { FromRuntime, ToRuntime } from '@retro32/scripting/messages';
 import type { CompileResult, ScriptSource } from '@retro32/scripting/script-check';
@@ -108,7 +108,7 @@ export const browserTimers: Timers = {
 
 export interface PlayDeps {
   /** The open project as it is now. */
-  read(): { project: RObject; files: ReadonlyMap<string, string>; revision: number };
+  read(): { project: RObject; files: Files; revision: number };
   compiler: { compile(sources: readonly ScriptSource[]): Promise<CompileResult> };
   port: FramePort;
   timers?: Timers;
@@ -214,7 +214,10 @@ export class PlaySession {
       if (text.length > LIMITS.editProjectChars)
         throw new PlayFailure(`The project is too large to play from the editor (${text.length} characters; the limit is ${LIMITS.editProjectChars}).`);
       const game = editGameId(project.id);
-      const pictures = pictureFilesOf(project).map((source) => ({ source, data: files.get(source) ?? '' }));
+      const pictures = pictureFilesOf(project).flatMap((source) => {
+        const data = files.get(source);
+        return data instanceof Uint8Array ? [{ source, data }] : [];
+      });
 
       this.patch({ phase: 'starting' });
       if (!reuse) {

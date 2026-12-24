@@ -2,7 +2,7 @@
  * The script editor's plain logic, apart from the screen: which scripts a project has and who uses them, what a new
  * script is called and starts as, and where a compiler's line and column are in the text.
  */
-import type { RObject, ScriptDiagnostic } from '@retro32/commands';
+import { type Files, type RObject, type ScriptDiagnostic, textFiles } from '@retro32/commands';
 import type { VariableKind } from '@retro32/protocol/variables';
 import { assetsOf, scenesOf } from './project-view.ts';
 
@@ -59,11 +59,11 @@ export function scriptUsers(project: RObject): Map<string, string[]> {
 const lineCount = (text: string): number => (text === '' ? 0 : text.split('\n').length - (text.endsWith('\n') ? 1 : 0));
 
 /** The project's scripts by path, with the asset that registers each and who uses it. */
-export function scriptEntries(project: RObject, files: ReadonlyMap<string, string>): ScriptEntry[] {
+export function scriptEntries(project: RObject, files: Files): ScriptEntry[] {
   const assetOf = new Map<string, string>();
   for (const a of assetsOf(project, 'script')) if (!assetOf.has(a.source)) assetOf.set(a.source, a.id);
   const users = scriptUsers(project);
-  return [...files.entries()]
+  return [...textFiles(files)]
     .filter(([path]) => isScriptPath(path))
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([path, text]) => {
@@ -136,7 +136,7 @@ export interface NewScript {
 }
 
 /** The file, the asset and the text for a new script called `name`; names that are taken get a number. */
-export function newScriptPlan(name: string, project: RObject, files: ReadonlyMap<string, string>): NewScript {
+export function newScriptPlan(name: string, project: RObject, files: Files): NewScript {
   const slug = slugFor(name);
   const assets = new Set(assetsOf(project).map((a) => a.id));
   let base = slug;

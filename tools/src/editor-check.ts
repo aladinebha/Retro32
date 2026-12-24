@@ -310,12 +310,13 @@ async function storage(browser: Browser, base: string): Promise<void> {
     for await (const [n] of dir.entries()) names.push(n);
     const project = JSON.parse(await (await (await dir.getFileHandle('project.json')).getFile()).text());
     const meta = JSON.parse(await (await (await dir.getFileHandle('meta.json')).getFile()).text());
-    return { names: names.sort(), project: { id: project.id, name: project.name, kind: project.kind, scenes: project.scenes.length }, meta };
+    return { names: names.sort(), project: { id: project.id, name: project.name, kind: project.kind, scenes: project.scenes }, meta };
   }, id);
   report.check(
     A,
     'a created project is in the browser private file system (read back with the raw OPFS API, not through the editor)',
-    opfs.names.join() === 'meta.json,project.json' &&
+    opfs.names.join() === 'mark,meta.json,project.json,scenes' &&
+      opfs.project.scenes.join() === 'main' &&
       opfs.project.name === 'Stored in OPFS' &&
       opfs.project.kind === '2d' &&
       opfs.meta.name === 'Stored in OPFS' &&
@@ -386,7 +387,7 @@ async function storage(browser: Browser, base: string): Promise<void> {
         r.onerror = () => fail(r.error);
       });
     const entry = await get<{ name: string; kind: string; bytes: number }>('projects', pid);
-    const file = await get<string>('files', [pid, 'project.json']);
+    const file = new TextDecoder().decode(await get<Uint8Array>('files', [pid, 'project.json']));
     db.close();
     return { entry, project: JSON.parse(file) as { name: string; kind: string } };
   }, idbId);

@@ -20,9 +20,12 @@ export function saveAs(fileName: string, bytes: Uint8Array, type = 'application/
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-/** Saves the project, makes its ZIP file and hands it to the browser; says so, or says why not. */
-export async function downloadProject(app: EditorApp, id: string): Promise<void> {
-  const file = await app.exportZip(id);
+/**
+ * Saves the project, makes its ZIP file and hands it to the browser; says so, or says why not. With `before`, the project as it was before it was
+ * converted from an older version.
+ */
+export async function downloadProject(app: EditorApp, id: string, { before = false } = {}): Promise<void> {
+  const file = await (before ? app.exportZipBefore(id) : app.exportZip(id));
   if (!file) {
     toast('error', app.state.get().error ?? 'The ZIP file could not be made.');
     app.clearError();

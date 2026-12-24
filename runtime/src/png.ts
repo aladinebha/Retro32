@@ -24,8 +24,8 @@ export interface PictureLimits {
 export const PICTURE_LIMITS = {
   /** Pixels on a side: every WebGL2 device can hold a picture this large. */
   side: 2048,
-  /** Bytes of the file: as base64 text it fits in one file of a project (1,048,576 characters). */
-  bytes: 786_432,
+  /** Bytes of the file, 17 MiB: a picture of the largest size with a different colour in every pixel still fits. */
+  bytes: 17_825_792,
 } as const;
 
 const DEPTHS: Readonly<Record<number, readonly number[]>> = { 0: [1, 2, 4, 8, 16], 2: [8, 16], 3: [1, 2, 4, 8], 4: [8, 16], 6: [8, 16] };

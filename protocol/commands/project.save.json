@@ -33,15 +33,26 @@
       },
       "files": {
         "type": "integer",
-        "minimum": 0
+        "minimum": 0,
+        "description": "Files that the project has in the folder."
       },
       "bytes": {
         "type": "integer",
-        "minimum": 0
+        "minimum": 0,
+        "description": "Bytes of all of them."
+      },
+      "written": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Files that were new or different and have been written."
       },
       "removed": {
         "type": "integer",
         "minimum": 0
+      },
+      "kept": {
+        "type": "string",
+        "description": "The project was in an older form: the folder, beside the project, that holds its files as they were."
       },
       "revision": {
         "type": "integer",
@@ -54,7 +65,7 @@
         "description": "True if the command made a new revision; false if it changed nothing."
       }
     },
-    "required": ["saved", "files", "bytes", "removed", "revision", "changed"],
+    "required": ["saved", "files", "bytes", "written", "removed", "revision", "changed"],
     "additionalProperties": false
   },
   "examples": []

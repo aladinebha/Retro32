@@ -1,6 +1,6 @@
 /** A project's own pictures through the commands: brought in, drawn, cut, replaced, removed, written to a folder and read again. */
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { deflateSync } from 'node:zlib';
@@ -173,7 +173,7 @@ test('a drawing in text becomes a sheet with its frames, and its file has the sa
   };
   const made = await r.call('sprite.draw', { id: 'coin', ...coin });
   assert.deepEqual([made.width, made.height, made.frameCount, made.columns, made.source], [12, 3, 3, 3, 'assets/coin.png']);
-  const p = decodePng(bytesOfBase64(r.doc.files.get('assets/coin.png') as string) as Uint8Array);
+  const p = decodePng(r.doc.files.get('assets/coin.png') as Uint8Array);
   assert.deepEqual([...p.data.slice((12 + 1) * 4, (12 + 1) * 4 + 4)], [0xf8, 0xc8, 0x30, 255]);
   assert.match((await r.fail('sprite.draw', { id: 'two', palette: { r: '#f00' }, frames: [['rq']] })).message, /line 0 has "q"/);
   assert.match((await r.fail('sprite.draw', { id: 'two', kind: 'texture', palette: { r: '#f00' }, frames: [['r'], ['r']] })).message, /one frame/);
@@ -209,7 +209,7 @@ test('only the picture is kept: what else the file says about the person or the 
   const noted = withNote(withNote(encodePng(strip), 'tEXt', 'Author\0Somebody'), 'eXIf', 'II*\0 a place on the map');
   assert.ok(Buffer.from(noted).includes('Somebody'));
   await r.call('sprite.import', { id: 'hero', data: base64OfBytes(noted) });
-  const kept = Buffer.from(bytesOfBase64(r.doc.files.get('assets/hero.png') as string) as Uint8Array);
+  const kept = Buffer.from(r.doc.files.get('assets/hero.png') as Uint8Array);
   assert.equal(kept.includes('Somebody'), false);
   assert.equal(kept.includes('eXIf'), false);
   assert.deepEqual(kept, Buffer.from(encodePng(strip)), 'without the notes it is the file as it was');
@@ -224,16 +224,20 @@ test('in the project folder a picture is a real PNG file, and another program ca
     components: { Transform2D: { position: [9, 9] }, SpriteRenderer: { atlas: 'hero', frame: 3 } },
   });
   await r.call('project.save');
-  const file = join(r.dir, 'assets/hero.png');
-  assert.deepEqual(readFileSync(file), Buffer.from(encodePng(strip)));
+  // It is stored under a name made from what it holds, and `project.json` says which picture that is.
+  const [stored = ''] = readdirSync(join(r.dir, 'assets'));
+  assert.match(stored, /^[0-9a-f]{32}\.png$/);
+  assert.deepEqual(readFileSync(join(r.dir, 'assets', stored)), Buffer.from(encodePng(strip)));
+  assert.deepEqual(JSON.parse(readFileSync(join(r.dir, 'project.json'), 'utf8')).files, { 'assets/hero.png': stored.replace('.png', '') });
 
   const again = createHost({ folder: r.dir, validateResults: true });
   const { editor } = await import('./command-rig.ts');
   await again.dispatcher.execute('project.open', {}, editor);
-  assert.equal(again.doc.files.get('assets/hero.png'), text(strip));
+  assert.deepEqual(again.doc.files.get('assets/hero.png'), encodePng(strip));
   assert.deepEqual(await again.dispatcher.execute('project.validate', {}, editor), { valid: true, total: 0, issues: [], revision: 1 });
 
-  // Somebody makes the picture smaller in a paint program: the project opens and says what is wrong.
+  // Somebody puts a smaller picture there under the name it has in the project: the project opens and says what is wrong.
+  const file = join(r.dir, 'assets/hero.png');
   writeFileSync(file, encodePng(blocks(48, 16, [[0, 0, 48, 16]])));
   const third = createHost({ folder: r.dir, validateResults: true });
   await third.dispatcher.execute('project.open', {}, editor);
@@ -256,15 +260,15 @@ test('in the project folder a picture is a real PNG file, and another program ca
 test('the pictures of a project have a limit in pixels, counted before one of them is unpacked', async (t) => {
   const r = await game(t);
   const large = text(blocks(2048, 2048, [[0, 0, 4, 4]]));
-  for (let i = 0; i < 4; i++) await r.call('sprite.import', { id: `big${i}`, data: large, cell: [1024, 1024] });
+  for (let i = 0; i < 8; i++) await r.call('sprite.import', { id: `big${i}`, data: large, cell: [1024, 1024] });
   const e = await r.fail('sprite.import', { id: 'one', data: text(strip) });
-  assert.deepEqual([e.code, /with this picture the pictures of the project have 16\.8 million pixels together/.test(e.message)], ['LIMIT_EXCEEDED', true]);
+  assert.deepEqual([e.code, /with this picture the pictures of the project have 33\.6 million pixels together/.test(e.message)], ['LIMIT_EXCEEDED', true]);
 
   // A folder made elsewhere with files that are small and pictures that are large.
   await r.call('project.save');
   const lines = deflateSync(new Uint8Array((2048 * 4 + 1) * 2048));
   assert.ok(lines.length < 40_000);
-  for (let i = 0; i < 40; i++) writeFileSync(join(r.dir, `assets/more${i}.png`), Buffer.from(bytesOfBase64(large) as Uint8Array));
+  for (let i = 0; i < 40; i++) writeFileSync(join(r.dir, `assets/more${i}.png`), Buffer.from(large, 'base64'));
   const project = JSON.parse(readFileSync(join(r.dir, 'project.json'), 'utf8')) as { assets: JsonObject[] };
   for (let i = 0; i < 40; i++) project.assets.push({ id: `more${i}`, kind: 'texture', source: `assets/more${i}.png` });
   writeFileSync(join(r.dir, 'project.json'), JSON.stringify(project));
@@ -273,7 +277,7 @@ test('the pictures of a project have a limit in pixels, counted before one of th
   await host.dispatcher.execute('project.open', {}, editor);
   const started = performance.now();
   const checked = (await host.dispatcher.execute('project.validate', {}, editor)) as { issues: string[] };
-  assert.deepEqual(checked.issues, ['the pictures of the project have 184.5 million pixels together, and there is room for 16.8 million']);
+  assert.deepEqual(checked.issues, ['the pictures of the project have 201.3 million pixels together, and there is room for 33.6 million']);
   assert.ok(performance.now() - started < 1000, 'said without unpacking them');
 });
 

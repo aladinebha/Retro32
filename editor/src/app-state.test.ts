@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { oldProjects } from '../../tools/src/old-projects.ts';
 import { EditorApp } from './app-state.ts';
 import { parseExample } from './examples.ts';
 import { unzipProject } from './project-zip.ts';
-import type { MemoryBackend } from './storage/backend.ts';
-import { memoryLibrary, openHost } from './test-kit.ts';
+import { failOnce, memoryLibrary, openHost } from './test-kit.ts';
 import { writeZip } from './zip.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -115,7 +115,7 @@ test('downloading an open project saves it first: what is in the ZIP file is wha
   assert.ok(out);
   assert.equal(host.state.get().dirty, false);
   const bundle = await unzipProject(out.bytes, 'x');
-  assert.match(bundle.files.get('project.json') ?? '', /Just added/);
+  assert.match(new TextDecoder().decode(bundle.files.get('scenes/main.json')), /Just added/);
 });
 
 test('a ZIP file that is refused leaves the library as it was and the open project open, and says why', async () => {
@@ -141,14 +141,14 @@ test('a ZIP file that is refused leaves the library as it was and the open proje
   let read = false;
   const huge = {
     name: 'huge.zip',
-    size: 100 * 1024 * 1024,
+    size: 400 * 1024 * 1024,
     arrayBuffer: async (): Promise<ArrayBuffer> => {
       read = true;
       return new ArrayBuffer(0);
     },
   };
   assert.equal(await app.importZip(huge), undefined);
-  assert.match(app.state.get().error ?? '', /huge\.zip is 100\.0 MiB/);
+  assert.match(app.state.get().error ?? '', /huge\.zip is 400\.0 MiB/);
   assert.equal(read, false, 'a file that is too big is not read at all');
   assert.equal(app.state.get().projects.length, before.projects.length);
   assert.equal(app.state.get().current?.entry.id, before.current?.entry.id, 'still open');
@@ -206,7 +206,7 @@ test('a sample project is copied into the library and opens without problems; th
   assert.equal((await library.list())[0]?.name, 'Coin Run');
   const scene = (s.current?.host.project.scenes as { id: string }[])[0]?.id ?? '';
   await s.current?.host.call('entity.create', { scene, name: 'Extra' });
-  assert.equal(bundle.files.get('project.json')?.includes('"Extra"'), false);
+  assert.equal(JSON.stringify(bundle.project).includes('"Extra"'), false);
 });
 
 test('a copied sample and an imported ZIP file are listed as stored, with their size and date, before anything is saved', async () => {
@@ -242,7 +242,7 @@ test('a project that fails to be created leaves nothing behind in the library', 
   const allocate = library.allocate.bind(library);
   library.allocate = async (...args) => {
     const entry = await allocate(...args);
-    (library.backend(entry.id) as MemoryBackend).failNextCommit = 'the disk is full';
+    failOnce(library, entry.id, 'the disk is full');
     return entry;
   };
   assert.equal(await app.create('Doomed', '2d'), false);
@@ -257,7 +257,7 @@ test('a project that cannot be saved stays open when the person leaves it', asyn
   const current = app.state.get().current;
   assert.ok(current);
   await current.host.call('entity.create', { scene: 'main', name: 'Unsaved' });
-  (library.backend(current.entry.id) as MemoryBackend).failNextCommit = 'storage is not available';
+  failOnce(library, current.entry.id, 'storage is not available');
   assert.equal(await app.close(), false);
   assert.match(app.state.get().error ?? '', /storage is not available/);
   assert.equal(app.state.get().current?.entry.id, current.entry.id);
@@ -271,7 +271,7 @@ test('deleting removes the project and its files, also when it is the open one',
   assert.equal(await app.remove(id), true);
   assert.equal(app.state.get().current, undefined);
   assert.deepEqual(app.state.get().projects, []);
-  assert.equal(await library.backend(id).readAll(), undefined);
+  assert.equal((await library.stored(id)).size, 0);
 });
 
 test('a sample file with a path a project may not have, or no project file, is refused', () => {
@@ -279,4 +279,47 @@ test('a sample file with a path a project may not have, or no project file, is r
   assert.throws(() => parseExample({ id: 'x', name: 'X', kind: '2d', files: { 'scripts/a.ts': 'x' } }), /no project.json/);
   assert.throws(() => parseExample({ id: 'x', name: 'X', kind: '5d', files: {} }), /unknown kind/);
   assert.throws(() => parseExample(null), /not what the editor expects/);
+});
+
+test('a project of an older version is converted when it is opened, plays as before, and its old files can still be downloaded', async () => {
+  const old = (await oldProjects()).get('two-endings-89d947e') as ReadonlyMap<string, Uint8Array>;
+  const { app, library } = appOver();
+  const done = await app.importZip(zipFile(await writeZip([...old].map(([path, bytes]) => ({ path, bytes }))), 'two-endings.zip'));
+  assert.ok(done, app.state.get().error);
+  const current = app.state.get().current;
+  assert.equal(current?.convertedFrom, 1);
+  assert.deepEqual(current?.issues, []);
+  assert.equal(current?.host.project.schemaVersion, 2);
+  assert.equal(await app.exportZipBefore(done.id), undefined, 'nothing has been stored in the new form yet');
+  await current?.host.call('project.update', { name: 'Two endings, again' });
+  assert.equal(await app.close(), true);
+  const entry = (await library.list())[0];
+  assert.deepEqual([entry?.name, entry?.kept], ['Two endings, again', 'before-version-2']);
+  // What is downloaded now is the project in the new form, without the copy.
+  const now = await app.exportZip(done.id);
+  assert.ok(now);
+  const files = (await unzipProject(now.bytes, 'x')).files;
+  assert.ok(files.has('scenes/main.json') || [...files.keys()].some((p) => p.startsWith('scenes/')));
+  assert.equal(
+    [...files.keys()].some((p) => p.startsWith('before-')),
+    false,
+  );
+  // And the old one is there, byte for byte.
+  const before = await app.exportZipBefore(done.id);
+  assert.equal(before?.fileName, 'two-endings-again-before-the-conversion.zip');
+  const kept = (await unzipProject(before?.bytes ?? new Uint8Array(), 'x')).files;
+  assert.deepEqual([...kept.keys()].sort(), [...old.keys()].sort());
+  for (const [path, bytes] of old) assert.deepEqual(Buffer.from(kept.get(path) ?? []), Buffer.from(bytes), path);
+  // Opened again it is a project like any other.
+  assert.equal(await app.open(done.id), true);
+  assert.equal(app.state.get().current?.convertedFrom, undefined);
+});
+
+test('a ZIP file with a project of a newer version is refused with a sentence that says so, and leaves nothing behind', async () => {
+  const { app, library } = appOver();
+  const newer = { ...example('coin-run').project, schemaVersion: 3 };
+  const zip = await writeZip([{ path: 'project.json', bytes: new TextEncoder().encode(JSON.stringify(newer)) }]);
+  assert.equal(await app.importZip(zipFile(zip)), undefined);
+  assert.match(app.state.get().error ?? '', /was made by a newer version of retro32 than this one, which reads versions 1 to 2/);
+  assert.deepEqual(await library.list(), []);
 });

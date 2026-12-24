@@ -8,7 +8,7 @@
  * Every editor commits one value when the person is done with it (Enter, leaving the field, picking an option), never
  * on every key press, so a change is one step to undo and a half-typed number is never sent.
  */
-import { type Json, type RObject, storyOf } from '@retro32/commands';
+import { type Files, type Json, type RObject, storyOf, textOf } from '@retro32/commands';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { ControlsInput } from './controls-form.tsx';
@@ -45,7 +45,7 @@ export interface JSchema {
 export interface FormContext {
   project: RObject;
   /** The project's files by path, for the settings that a script takes. */
-  files: ReadonlyMap<string, string>;
+  files: Files;
   scene: SceneView | undefined;
   /** The entity being edited, when a component is. */
   entity: EntityView | undefined;
@@ -543,7 +543,7 @@ function EulerInput(p: { id: string; name: string; value: Quat | undefined; onCo
 function SettingsInput(p: { id: string; value: Record<string, unknown> | undefined; ctx: FormContext; onCommit(next: Json): void }) {
   const script = (p.ctx.entity?.components.Script as { script?: string } | undefined)?.script;
   const asset = assetsOf(p.ctx.project, 'script').find((a) => a.id === script);
-  const source = p.ctx.files.get(asset?.source ?? '');
+  const source = textOf(p.ctx.files, asset?.source ?? '');
   const schema = useMemo(() => settingsSchema(source, p.value ?? {}), [source, p.value]);
   const isEmpty = Object.keys(schema.properties ?? {}).length === 0;
   return (

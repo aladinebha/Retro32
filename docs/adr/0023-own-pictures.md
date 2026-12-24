@@ -3,6 +3,7 @@
 - **Status:** accepted (Phase 6, slice C3)
 - **Date:** 2026-12-23
 - **Deciders:** implementing agent, within the approved plan
+- Points 2 and 5 are replaced by [ADR 0033](0033-pictures-are-stored-by-what-they-hold.md): in the document a picture is bytes, and the limits are higher.
 
 ## Context
 

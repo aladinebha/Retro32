@@ -316,7 +316,7 @@ async function approval(ctx: SessionContext): Promise<void> {
   );
 
   // Losing work asks too: the agent takes the sentinel out of the scene and saves; the host asks; the person says no; the disk is as it was.
-  const projectFile = join(folder, 'project.json');
+  const projectFile = join(folder, 'scenes/main.json');
   const before = readFileSync(projectFile, 'utf8');
   const found = await agent.must('entity.list', { scene: 'main', name: 'Sentinel' });
   const sentinelId = (found.entities as { id: number }[])[0]?.id;
@@ -353,6 +353,7 @@ export const crystalRush: GameDef = {
   name: 'Crystal Rush',
   kind: '3d',
   winDescription: "The agent collects the five crystals, crossing the sentinel's row once, and wins with the clock still running.",
+  variables: { collected: 'int', total: 'int', hits: 'int', stepsLeft: 'int', won: 'bool', lost: 'bool', spawn: 'list' },
   scripts: [
     { file: 'runner.ts', asset: 'runner' },
     { file: 'sentinel.ts', asset: 'sentinel' },

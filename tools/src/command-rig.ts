@@ -1,15 +1,31 @@
 /** For tests of the commands: a host with the real project rules over a throwaway folder, and short ways to make calls that work and calls that fail. */
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { CommandError, type JsonObject, makeSession, type Session } from '@retro32/commands';
+import { CommandError, type FileContent, FolderStore, type JsonObject, makeSession, type Session } from '@retro32/commands';
+import { DiskFolder } from './headless/disk-folder.ts';
 import { createHost, type Host } from './headless/host.ts';
 
 export const editor = makeSession('editor', ['edit']);
 export const reader = makeSession('reader', ['read']);
 /** May also run games, in this process. */
 export const player = makeSession('player', ['read', 'edit', 'run'], { allowTrusted: true });
+
+/** The project that a folder holds, put together from its files. */
+export async function savedIn(dir: string): Promise<{ project: JsonObject; files: Map<string, FileContent> }> {
+  const found = await new FolderStore(new DiskFolder(dir)).read();
+  assert.ok(found, `there is no project in ${dir}`);
+  return { project: found.project, files: new Map(found.files) };
+}
+
+/** Every file in a folder with its bytes, whatever it is. */
+export function everyFile(dir: string): Map<string, string> {
+  const paths = readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((e) => e.isFile())
+    .map((e) => join(e.parentPath, e.name));
+  return new Map(paths.sort().map((path) => [path.slice(dir.length + 1).replaceAll('\\', '/'), readFileSync(path, 'latin1')]));
+}
 
 export interface Rig extends Host {
   dir: string;

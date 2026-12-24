@@ -3,6 +3,7 @@
 - **Status:** accepted (part of the Phase 4 plan the person approved on 2026-12-20; open to revision at review)
 - **Date:** 2026-12-20
 - **Deciders:** implementing agent, within the approved plan
+- Since milestone 1 the store is `commands/src/folder-store.ts` over a folder ([ADR 0032](0032-a-project-in-many-files.md)), and undo is by author ([ADR 0035](0035-everybody-undoes-their-own-changes.md)).
 
 ## Context
 

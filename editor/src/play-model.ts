@@ -3,7 +3,7 @@
  * scripts as the project gives them, how a diagnostic is written for a person, and how a message from the game's frame
  * is let in. Nothing here touches the DOM or the clock, so the tests run all of it in Node.
  */
-import type { RObject } from '@retro32/commands';
+import { type Files, type RObject, textOf } from '@retro32/commands';
 import { declaredNames } from '@retro32/protocol/variables';
 import type { Diagnostic } from '@retro32/scripting';
 import { LIMITS } from '@retro32/scripting/limits';
@@ -42,7 +42,7 @@ export function editGameId(projectId: unknown): string {
  * The scripts the game will load: the project's script assets, with the text of the file each names. An asset whose file the
  * project does not have is a problem the person can fix, so it is reported and the game is not started.
  */
-export function scriptSources(project: RObject, files: ReadonlyMap<string, string>): { sources: ScriptSource[]; problems: string[] } {
+export function scriptSources(project: RObject, files: Files): { sources: ScriptSource[]; problems: string[] } {
   const sources: ScriptSource[] = [];
   const problems: string[] = [];
   const declared = declaredNames(project);
@@ -53,7 +53,7 @@ export function scriptSources(project: RObject, files: ReadonlyMap<string, strin
     if (asset.kind !== 'script') continue;
     const id = String(asset.id);
     const file = String(asset.source);
-    const text = files.get(file);
+    const text = textOf(files, file);
     if (text === undefined) problems.push(`The script "${id}" names ${file}, which the project does not have.`);
     else sources.push({ id, file, text, declared });
   }

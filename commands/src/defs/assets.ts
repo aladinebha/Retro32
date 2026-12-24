@@ -1,11 +1,12 @@
 /** Assets (art, meshes, scripts as the project lists them) and the script files. */
+
 import { declaredNames } from '@retro32/protocol/variables';
 import { cutProblem, frameCount, type Sheet, type SheetFont, shapeKind } from '@retro32/runtime';
 import { BUILTIN_NOTES } from '../builtins.ts';
 import { defineCommand } from '../define.ts';
-import { fileKind } from '../document.ts';
 import { S } from '../dsl.ts';
 import { CommandError } from '../errors.ts';
+import { fileKind, textFiles, textOf } from '../files.ts';
 import { isRObject, type Json, type JsonObject } from '../json.ts';
 import { isPictureFile, pictureSizeOf } from '../pictures.ts';
 import { sheetUses } from '../story-check.ts';
@@ -331,12 +332,11 @@ export const pictureList = defineCommand({
       .filter((path) => fileKind(path) === 'picture')
       .sort()
       .map((path) => {
-        const text = ctx.files.get(path) ?? '';
         const size = pictureSizeOf(ctx.files, path);
         return {
           path,
           ...(size ? { width: size.width, height: size.height } : {}),
-          bytes: Math.floor((text.length * 3) / 4) - (text.endsWith('==') ? 2 : text.endsWith('=') ? 1 : 0),
+          bytes: ctx.files.get(path)?.length ?? 0,
           usedBy: usersOf(ctx, path),
         };
       }),
@@ -367,7 +367,7 @@ const scriptsOf = (ctx: Context): { path: string; text: string; asset?: string }
   const byFile = new Map<string, string>();
   for (const a of list(ctx.project.assets).filter(isRObject))
     if (a.kind === 'script' && typeof a.source === 'string' && typeof a.id === 'string') byFile.set(a.source, a.id);
-  return [...ctx.files.entries()]
+  return [...textFiles(ctx.files)]
     .filter(([path]) => fileKind(path) === 'script')
     .map(([path, text]) => ({ path, text, ...(byFile.has(path) ? { asset: byFile.get(path) as string } : {}) }));
 };
@@ -392,7 +392,7 @@ export const scriptRead = defineCommand<{ path: string }>({
   params: S.obj({ path: SCRIPT_PATH }),
   result: S.obj({ path: S.str(), source: S.str(), chars: S.int(0) }),
   handler: (ctx, p) => {
-    const text = ctx.files.get(p.path);
+    const text = textOf(ctx.files, p.path);
     if (text === undefined)
       throw new CommandError(
         'NOT_FOUND',

@@ -2,16 +2,16 @@
  * The pixels of the pictures a project uses, for the page: the project's own files (`assets/<name>.png`) and the engine's. Where a file is missing or
  * cannot be read, a stand-in takes its place, so that one bad picture does not take the whole scene away.
  */
-import { isPictureFile, PROJECT_PIXELS, pictureOf, pixelCount, type RObject, tooManyPixels } from '@retro32/commands';
+import { type Files, isPictureFile, PROJECT_PIXELS, pictureOf, pixelCount, type RObject, tooManyPixels } from '@retro32/commands';
 import type { ImageData8 } from '@retro32/renderer/resources';
 import { BUILTIN_SOURCES, frameCount, frameRect, PICTURE_LIMITS, PngError } from '@retro32/runtime';
 import { assetsOf } from './project-view.ts';
 
-const NO_FILES: ReadonlyMap<string, string> = new Map();
+const NO_FILES: Files = new Map();
 const made = new Map<string, ImageData8 | undefined>();
 
 /** The pixels behind the source of an atlas or a texture; undefined when there are none. */
-export function imageOfSource(source: string, files: ReadonlyMap<string, string> = NO_FILES): ImageData8 | undefined {
+export function imageOfSource(source: string, files: Files = NO_FILES): ImageData8 | undefined {
   if (isPictureFile(source)) {
     try {
       return pictureOf(files, source);
@@ -40,7 +40,7 @@ export function standIn(width: number, height: number, have?: ImageData8): Image
 }
 
 /** The pictures of the project's own files that its assets show, with stand-ins, and what is wrong with them. */
-export function picturesFor(project: RObject, files: ReadonlyMap<string, string>): { pictures: Map<string, ImageData8>; problems: string[] } {
+export function picturesFor(project: RObject, files: Files): { pictures: Map<string, ImageData8>; problems: string[] } {
   const pictures = new Map<string, ImageData8>();
   const problems: string[] = [];
   // How large each picture has to be for the frames that are cut from it.

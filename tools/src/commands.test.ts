@@ -21,7 +21,7 @@ import {
   validate,
 } from '@retro32/commands';
 import { BUILTIN_SOURCES } from '@retro32/runtime';
-import { type Rig, reader, rig } from './command-rig.ts';
+import { everyFile, type Rig, reader, rig, savedIn } from './command-rig.ts';
 import { generatedFiles } from './commands-docs.ts';
 import { createHost, measureBuiltins } from './headless/host.ts';
 import { validateProject } from './project-validate.ts';
@@ -117,14 +117,16 @@ test('each template makes a valid project, and the project can be saved, opened 
     assert.deepEqual(validateProject(r.doc.project), []);
     assert.equal(r.doc.dirty, false, 'a new project has no unsaved changes');
     await r.call('project.save');
-    const first = readFileSync(join(r.dir, 'project.json'), 'utf8');
-    assert.equal(first, formatProject(r.doc.project, schema));
+    const first = everyFile(r.dir);
+    assert.deepEqual([...first.keys()], ['project.json', 'scenes/main.json']);
+    assert.deepEqual((await savedIn(r.dir)).project, r.doc.project);
+    // The same project as one file, the way a person might write it by hand.
     const again = rig(t);
-    writeFileSync(join(again.dir, 'project.json'), first);
+    writeFileSync(join(again.dir, 'project.json'), formatProject(r.doc.project, schema));
     const opened = await again.call('project.open');
     assert.equal(opened.valid, true);
     await again.call('project.save');
-    assert.equal(readFileSync(join(again.dir, 'project.json'), 'utf8'), first, 'the second save writes the same bytes');
+    assert.deepEqual(everyFile(again.dir), first, 'the second save writes the same bytes');
   }
 });
 
@@ -366,7 +368,7 @@ test('a save that would lose content asks a person once, says everything it lose
     r.prompts.at(-1) ?? '',
     /replace what the project folder "[^"]+" holds with a project that loses content: removes 1 entity \("Extra"\) from scene "main"/,
   );
-  assert.match(JSON.stringify(JSON.parse(readFileSync(file, 'utf8'))), /Extra/, 'nothing was written');
+  assert.match(readFileSync(join(r.dir, 'scenes/main.json'), 'utf8'), /Extra/, 'nothing was written');
   await r.call('history.undo');
   await r.call('project.save'); // the entity is back, so there is nothing to lose any more
   assert.equal(r.prompts.length, 1, 'no second question');
@@ -403,15 +405,14 @@ test('a save that would lose content asks a person once, says everything it lose
   assert.match(readFileSync(file, 'utf8'), /Coin Dash \(by hand\)/, 'the hand edit is still there: nothing was overwritten');
   const done = await r.approve('project.save', {});
   assert.equal(done.saved, true);
-  assert.doesNotMatch(readFileSync(file, 'utf8'), /Doomed/);
+  assert.doesNotMatch(readFileSync(join(r.dir, 'scenes/main.json'), 'utf8'), /Doomed/);
+  assert.match(readFileSync(file, 'utf8'), /"Coin Dash"/);
 });
 
 test('a save is all or nothing for the files: when writing fails, no file has been replaced and no temporary file is left behind', async (t) => {
   const r = rig(t);
   await smallGame(r);
   await r.call('project.save');
-  const before = readFileSync(join(r.dir, 'project.json'), 'utf8');
-  const hero = readFileSync(join(r.dir, 'scripts', 'hero.ts'), 'utf8');
   await r.call('commands.batch', {
     commands: [
       { method: 'script.write', params: { path: 'scripts/hero.ts', source: `${heroScript}// changed\n` } },
@@ -421,16 +422,11 @@ test('a save is all or nothing for the files: when writing fails, no file has be
   });
   // a plain file where the second script needs a folder: the write fails after the first script was staged
   writeFileSync(join(r.dir, 'scripts', 'sub'), 'a file where a folder is needed');
+  const before = everyFile(r.dir);
   const failed = await r.fail('project.save');
   assert.match(failed.message, /could not be written/);
-  assert.match(failed.message, /files that were there are unchanged/);
-  assert.equal(readFileSync(join(r.dir, 'project.json'), 'utf8'), before);
-  assert.equal(readFileSync(join(r.dir, 'scripts', 'hero.ts'), 'utf8'), hero);
-  assert.deepEqual(
-    readdirSync(join(r.dir, 'scripts')).filter((n) => n.includes('.tmp-')),
-    [],
-    'no temporary file is left',
-  );
+  assert.match(failed.message, /What was there is unchanged\./);
+  assert.deepEqual(everyFile(r.dir), before, 'every file is as it was, and no temporary one is left');
   assert.equal(r.doc.dirty, true, 'and the project is still unsaved');
 });
 

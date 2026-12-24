@@ -1,21 +1,29 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { EXAMPLE_INFO } from '../../../editor/src/examples.ts';
 import { settingsIn } from '../../../editor/src/script-settings.ts';
 import { root } from '../runtime-build.ts';
 import { TEMPLATES } from './index.ts';
-import { buildTemplate, madeFiles } from './kit.ts';
+import { buildTemplate } from './kit.ts';
 import { Player } from './player.ts';
 
 for (const template of TEMPLATES) {
   test(`${template.name} is what its maker builds: every picture is drawn by the code in this repository`, async () => {
-    const kept = madeFiles(join(root, 'examples', template.id));
-    const built = madeFiles(await buildTemplate(template));
-    assert.deepEqual([...kept.keys()], [...built.keys()]);
+    const folder = join(root, 'examples', template.id);
+    const built = await buildTemplate(template);
+    assert.deepEqual(
+      [...built.keys()],
+      [
+        'project.json',
+        ...readdirSync(join(folder, 'assets'))
+          .sort()
+          .map((name) => `assets/${name}`),
+      ],
+    );
     for (const [path, bytes] of built)
-      assert.ok(kept.get(path)?.equals(bytes), `examples/${template.id}/${path} is not what tools/src/make-templates.ts makes`);
+      assert.ok(readFileSync(join(folder, path)).equals(bytes), `examples/${template.id}/${path} is not what tools/src/make-templates.ts makes`);
   });
 
   test(`${template.name}: every setting in the scene is one that its script explains`, () => {

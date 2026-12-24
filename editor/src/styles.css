@@ -96,6 +96,9 @@ p {
   font-size: 0.85em;
 }
 .about a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
   color: var(--muted);
 }
 .grow {
@@ -327,6 +330,7 @@ textarea {
 }
 .card {
   display: flex;
+  flex-wrap: wrap;
   align-items: stretch;
   background: var(--panel);
   border: 1px solid var(--line);
@@ -335,6 +339,7 @@ textarea {
 }
 .card-open {
   flex: 1;
+  min-width: 0;
   display: grid;
   gap: 2px 10px;
   grid-template-columns: 1fr auto;
@@ -362,6 +367,12 @@ textarea {
 }
 .card > .icon + .icon {
   margin-left: -2px;
+}
+.card > .kept {
+  flex: 1 0 100%;
+  justify-content: flex-start;
+  padding: 0 14px 10px;
+  text-align: left;
 }
 /* On a phone the heading and the label of Import make way, so that New project and Import still fit beside the logo. */
 @media (max-width: 520px) {

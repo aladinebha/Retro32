@@ -1,6 +1,6 @@
 /**
- * The project document: the project JSON plus the text files that belong to it
- * (scripts, recorded replays, test files), with a revision number, a history
+ * The project document: the project JSON plus the files that belong to it
+ * (scripts, recorded replays, test files, pictures), with a revision number, a history
  * and undo/redo.
  *
  * Every change goes through a transaction. A transaction never touches the
@@ -17,14 +17,12 @@
  */
 import { toNewest } from '@retro32/project';
 import { MAX_PROJECT_BYTES, MAX_PROJECT_VALUES } from '@retro32/protocol/limits';
-import { bytesOfBase64 } from '@retro32/runtime';
-import { PICTURE_SOURCE_PATTERN } from '@retro32/scripting/messages';
 import { CommandError } from './errors.ts';
+import { contentProblem, FILE_LIMITS, FILE_PATH_HELP, type FileContent, type Files, fileKind, filesOverLimit, sameContent, textFiles } from './files.ts';
 import { countValues, formattedBytes } from './format.ts';
 import { type Entry, History, nameOf, touchedBy } from './history.ts';
 import {
   arrayIndex,
-  clone,
   deepEqual,
   deepFreeze,
   formatPointer,
@@ -36,6 +34,7 @@ import {
   parsePointer,
   type RJson,
   type RObject,
+  settled,
 } from './json.ts';
 import type { Step } from './transpose.ts';
 
@@ -46,16 +45,11 @@ export type Op =
   | { op: 'insert'; path: string; value: Json }
   /** Remove an object member or an array item. */
   | { op: 'remove'; path: string }
-  /** Write (`content` text) or delete (`null`) a project file. */
-  | { op: 'file'; path: string; content: string | null };
+  /** Write (`content`) or delete (`null`) a project file. */
+  | { op: 'file'; path: string; content: FileContent | null };
 
 export const DOCUMENT_LIMITS = {
-  /** Files in a project. */
-  files: 600,
-  /** Characters in one file. */
-  fileChars: 1_048_576,
-  /** Characters in all files together. */
-  totalFileChars: 8_388_608,
+  ...FILE_LIMITS,
   /** Bytes of the project as one formatted text: the most the engine loads. */
   projectBytes: MAX_PROJECT_BYTES,
   /** Numbers, texts, lists and objects in the project: the most the engine loads. */
@@ -65,46 +59,6 @@ export const DOCUMENT_LIMITS = {
   /** Characters of operations kept for undo. */
   historyChars: 16_000_000,
 } as const;
-
-const SCRIPT_FILE = /^scripts\/[a-z0-9][a-z0-9_-]*(\/[a-z0-9][a-z0-9_-]*){0,5}\.ts$/;
-const REPLAY_FILE = /^replays\/[a-z0-9][a-z0-9_-]{0,63}\.json$/;
-const TEST_FILE = /^tests\/[a-z0-9][a-z0-9_-]{0,63}\.test\.json$/;
-
-export type FileKind = 'script' | 'replay' | 'test' | 'picture';
-
-/** Names Windows treats as devices, with or without an extension (`con.ts` is the console): a project that holds one cannot be saved there. */
-const WINDOWS_DEVICE = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/;
-
-/** Which kind of project file a path names, or `undefined` if it is not a path a project may hold. */
-export function fileKind(path: string): FileKind | undefined {
-  const kind = SCRIPT_FILE.test(path)
-    ? 'script'
-    : REPLAY_FILE.test(path)
-      ? 'replay'
-      : TEST_FILE.test(path)
-        ? 'test'
-        : path.length <= 128 && PICTURE_SOURCE_PATTERN.test(path)
-          ? 'picture'
-          : undefined;
-  if (kind === undefined) return undefined;
-  for (const part of path.split('/')) if (WINDOWS_DEVICE.test(part.split('.')[0] ?? '')) return undefined;
-  return kind;
-}
-
-/** The folders of a project: every file but `project.json` is in one of them, or in a folder inside. */
-export const PROJECT_FOLDERS = ['scripts', 'assets', 'replays', 'tests'] as const;
-
-/** What a file of a project is outside of the document, on a disk or in a ZIP file: text as UTF-8, a picture as the PNG file it is. */
-export function fileBytes(path: string, content: string): Uint8Array {
-  if (fileKind(path) !== 'picture') return new TextEncoder().encode(content);
-  const bytes = bytesOfBase64(content);
-  if (!bytes) throw new CommandError('INTERNAL', `the picture ${path} is not base64 text, so it cannot be written as a file`);
-  return bytes;
-}
-
-/** What a project file path may look like, for messages. */
-export const FILE_PATH_HELP =
-  'scripts/<name>.ts, assets/<name>.png, replays/<name>.json or tests/<name>.test.json (lower-case letters, digits, "-" and "_"; not con, prn, aux, nul, com0-com9 or lpt0-lpt9, which Windows treats as devices)';
 
 export interface Rules {
   /** Problems with the project JSON (schema and semantic rules) as sentences; empty when it is valid. */
@@ -144,15 +98,15 @@ export class Transaction {
   /** Highest entity id handed out per scene by this transaction. @internal */
   readonly bumps = new Map<string, number>();
   private work: RObject;
-  private fileMap: ReadonlyMap<string, string>;
+  private fileMap: Files;
   /** The objects and lists that this transaction has made, and so may change. Everything else belongs to a committed project and is frozen. */
   private readonly own = new Set<object>();
-  private ownFiles: Map<string, string> | undefined;
+  private ownFiles: Map<string, FileContent> | undefined;
   private readonly doc: Document;
   private done = false;
 
   /** @internal Use `Document.begin()`. */
-  constructor(doc: Document, project: RObject, files: ReadonlyMap<string, string>, revision: number) {
+  constructor(doc: Document, project: RObject, files: Files, revision: number) {
     this.doc = doc;
     this.work = project;
     this.fileMap = files;
@@ -167,7 +121,7 @@ export class Transaction {
     return this.work;
   }
 
-  get files(): ReadonlyMap<string, string> {
+  get files(): Files {
     return this.fileMap;
   }
 
@@ -197,7 +151,7 @@ export class Transaction {
     return old as RJson;
   }
 
-  writeFile(path: string, content: string): void {
+  writeFile(path: string, content: FileContent): void {
     this.run({ op: 'file', path, content });
   }
 
@@ -258,13 +212,12 @@ export class Transaction {
     }
   }
 
-  private applyFile(path: string, content: string | null): Op | undefined {
-    const kind = fileKind(path);
-    if (kind === undefined) throw new PointerError(`"${path}" is not a project file path; use ${FILE_PATH_HELP}`);
-    if (kind === 'picture' && content !== null && bytesOfBase64(content) === undefined)
-      throw new PointerError(`"${path}" is a picture, so its content has to be a PNG file as base64 text`);
+  private applyFile(path: string, content: FileContent | null): Op | undefined {
+    if (fileKind(path) === undefined) throw new PointerError(`"${path}" is not a project file path; use ${FILE_PATH_HELP}`);
+    const problem = content === null ? undefined : contentProblem(path, content);
+    if (problem) throw new PointerError(problem);
     const old = this.fileMap.get(path);
-    if ((old ?? null) === content) return undefined;
+    if (sameContent(old ?? null, content)) return undefined;
     if (!this.ownFiles) {
       this.ownFiles = new Map(this.fileMap);
       this.fileMap = this.ownFiles;
@@ -360,7 +313,7 @@ export class Transaction {
   }
 
   /** @internal Freezes what this transaction made, which is all of the project that is not frozen yet. */
-  settle(): { project: RObject; files: ReadonlyMap<string, string> } {
+  settle(): { project: RObject; files: Files } {
     for (const o of this.own) Object.freeze(o);
     return { project: this.work, files: this.fileMap };
   }
@@ -387,9 +340,6 @@ export interface CommitResult {
 
 const list = (v: RJson | undefined): readonly RJson[] => (Array.isArray(v) ? (v as readonly RJson[]) : []);
 
-/** A value of its own that nobody can change any more: a copy, unless it is frozen through and through because it comes out of a project. */
-const settled = (value: Json): Json => deepFreeze(clone(value));
-
 /** The highest id of the entities of a scene, remembered for lists that cannot change any more. */
 const highest = new WeakMap<object, number>();
 
@@ -406,7 +356,7 @@ function highestId(entities: readonly RJson[]): number {
 const NOBODY = 'somebody';
 
 export class Document {
-  private state: { project: RObject; files: ReadonlyMap<string, string>; valid: boolean } | undefined;
+  private state: { project: RObject; files: Files; valid: boolean } | undefined;
   private counter = 0;
   private current = 0;
   private readonly past: History;
@@ -438,7 +388,7 @@ export class Document {
     return this.need().project;
   }
 
-  get files(): ReadonlyMap<string, string> {
+  get files(): Files {
     return this.need().files;
   }
 
@@ -483,7 +433,7 @@ export class Document {
     return this.nextRedoOf(NOBODY)?.summary;
   }
 
-  private need(): { project: RObject; files: ReadonlyMap<string, string>; valid: boolean } {
+  private need(): { project: RObject; files: Files; valid: boolean } {
     if (!this.state) throw new CommandError('INVALID_STATE', 'no project is open: call project.create or project.open first');
     return this.state;
   }
@@ -503,7 +453,7 @@ export class Document {
    * Problems a project and its files would have: the rules of the host plus the consistency of files and limits. `quick` leaves out a second
    * look at parts that an earlier, valid project had; the answer is the same.
    */
-  check(project: RObject, files: ReadonlyMap<string, string>, quick = false): string[] {
+  check(project: RObject, files: Files, quick = false): string[] {
     const { rules } = this.opts;
     const issues = [...(quick && rules.recheck ? rules.recheck(project) : rules.validate(project))];
     const assets = list(project.assets);
@@ -512,13 +462,7 @@ export class Document {
         issues.push(`/assets/${i}/source: the script file "${a.source}" does not exist (write it with script.write)`);
       }
     });
-    if (files.size > DOCUMENT_LIMITS.files) issues.push(`the project has ${files.size} files; the limit is ${DOCUMENT_LIMITS.files}`);
-    let total = 0;
-    for (const [path, text] of files) {
-      total += text.length;
-      if (text.length > DOCUMENT_LIMITS.fileChars) issues.push(`${path}: ${text.length} characters; the limit is ${DOCUMENT_LIMITS.fileChars}`);
-    }
-    if (total > DOCUMENT_LIMITS.totalFileChars) issues.push(`the files hold ${total} characters; the limit is ${DOCUMENT_LIMITS.totalFileChars}`);
+    issues.push(...filesOverLimit(files));
     // The engine refuses a project file over its limit, and the file is the formatted text: spread over lines, a story of many small steps is
     // more than six times as long as its compact JSON. So the size that is checked is the size of the file, always, and never a guess from the JSON.
     const bytes = formattedBytes(project);
@@ -549,12 +493,12 @@ export class Document {
    * file): the problems are returned and the next change has to fix them all. A valid project of an older version is converted to the newest one;
    * nothing is lost when that is not saved, because it comes out the same every time. History starts again, the revision keeps counting.
    */
-  load(project: JsonObject, files: ReadonlyMap<string, string>, info: CommitInfo): { revision: number; issues: string[]; convertedFrom?: number } {
+  load(project: JsonObject, files: Files, info: CommitInfo): { revision: number; issues: string[]; convertedFrom?: number } {
     if (this.open) throw new CommandError('INTERNAL', 'a transaction is open');
-    let frozen = deepFreeze(clone(project)) as RObject;
+    let frozen = settled(project) as RObject;
     const fileCopy = new Map(files);
     let issues = this.check(frozen, fileCopy);
-    const { project: newest, from } = issues.length === 0 ? toNewest(frozen, fileCopy) : { project: frozen };
+    const { project: newest, from } = issues.length === 0 ? toNewest(frozen, new Map(textFiles(fileCopy))) : { project: frozen };
     if (newest !== frozen) {
       frozen = deepFreeze(newest as JsonObject);
       issues = this.check(frozen, fileCopy);

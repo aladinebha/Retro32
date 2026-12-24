@@ -239,6 +239,11 @@ export async function tapped(browser: Browser, base: string, report: Report, cle
     const count = { id: 90, name: 'Count', components: { Transform2D: { position: [160, 120] }, Text2D: { ...textOf(project), text: 'Taps: {taps:2}' } } };
     (project.scenes[0] as unknown as { entities: unknown[] }).entities.push(count);
     (project.assets as unknown[]).push({ id: 'button', kind: 'script', source: 'scripts/button.ts' });
+    project.variables = [
+      { id: 'taps', type: 'int' },
+      { id: 'jumps', type: 'int' },
+      { id: 'there', type: 'bool' },
+    ];
     const settings = project.settings as Record<string, unknown>;
     settings.input = { pointer: true, actions: { jump: { keys: ['Space'], pointer: true } } };
     await ed.writeFile('scripts/button.ts', SCRIPT);

@@ -65,7 +65,7 @@ export class CompileClient implements ScriptService {
     return new Promise<CompileReply>((resolve) => {
       const timer = setTimeout(() => this.drop(`the script checker did not answer within ${Math.round(this.timeoutMs / 1000)} s`), this.timeoutMs);
       this.waiting.set(id, { resolve, timer });
-      worker.postMessage({ id, type, sources: sources.map((s) => ({ id: s.id, file: s.file, text: s.text })) });
+      worker.postMessage({ id, type, sources: sources.map(({ id, file, text, declared }) => ({ id, file, text, declared })) });
     });
   }
 

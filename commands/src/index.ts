@@ -35,16 +35,24 @@ export {
   type CommitResult,
   DOCUMENT_LIMITS,
   Document,
-  type FileKind,
-  fileBytes,
-  fileKind,
   type Op,
-  PROJECT_FOLDERS,
   type Rules,
   Transaction,
 } from './document.ts';
 export { CONFIRMATION_PARAM, MUTATION_PARAMS, S } from './dsl.ts';
 export { CommandError, type ErrorCode, normalizeScopes, RPC_CODES, SCOPES, type Scope } from './errors.ts';
+export * from './files.ts';
+export {
+  type Folder,
+  type FolderEntry,
+  isKeptFolder,
+  isStoredPath,
+  JOURNAL_FILE,
+  MemoryFolder,
+  mayWrite,
+  STORED_FOLDERS,
+} from './folder.ts';
+export { FolderStore, type FolderStoreOptions, pictureBytes } from './folder-store.ts';
 export { countValues, formatJson, formatProject, formattedBytes } from './format.ts';
 export {
   CONDITION_HELP,

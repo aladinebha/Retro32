@@ -1,7 +1,7 @@
 {
   "name": "sprite.import",
   "title": "Bring in a picture",
-  "description": "Puts a PNG file into the project (`assets/<id>.png`) and makes a sprite sheet of it, or with `kind` \"texture\" a texture for meshes. `data` is the file as base64 text: at most 786432 bytes and 2048 by 2048 pixels. A sheet is cut as sprite.slice does it (`cell`, `rects` or `find`); without a cut the whole picture is one frame. With `replace` the new picture takes the place of the one the asset has: its frames, pivots and clips stay, and have to fit, unless a new cut is given. Only the picture itself is kept: notes, dates, places and colour profiles that the file holds are left out.",
+  "description": "Puts a PNG file into the project (`assets/<id>.png`) and makes a sprite sheet of it, or with `kind` \"texture\" a texture for meshes. `data` is the file as base64 text: at most 17825792 bytes and 2048 by 2048 pixels. A sheet is cut as sprite.slice does it (`cell`, `rects` or `find`); without a cut the whole picture is one frame. With `replace` the new picture takes the place of the one the asset has: its frames, pivots and clips stay, and have to fit, unless a new cut is given. Only the picture itself is kept: notes, dates, places and colour profiles that the file holds are left out.",
   "scope": "edit",
   "mutates": true,
   "transactional": true,
@@ -18,7 +18,7 @@
       "data": {
         "type": "string",
         "minLength": 1,
-        "maxLength": 1048576,
+        "maxLength": 23767724,
         "description": "The PNG file as base64 text."
       },
       "kind": {

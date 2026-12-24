@@ -2,8 +2,8 @@
  * Sprite sheets and their animation clips: how a picture is cut into frames, where the pivot and the solid part of a frame are, and which clips play
  * them. All of it belongs to the atlas asset, so every entity that shows the sheet can use it.
  */
+
 import {
-  base64OfBytes,
   bytesOfBase64,
   cleanPng,
   clipSeconds,
@@ -29,9 +29,9 @@ import {
   type SheetFont,
 } from '@retro32/runtime';
 import { defineCommand } from '../define.ts';
-import { DOCUMENT_LIMITS, fileKind } from '../document.ts';
 import { S } from '../dsl.ts';
 import { CommandError } from '../errors.ts';
+import { type Files, fileKind } from '../files.ts';
 import type { Json, JsonObject, RObject } from '../json.ts';
 import { isPictureFile, PROJECT_PIXELS, pixelCount, tooManyPixels } from '../pictures.ts';
 import { clipUses, sheetUses } from '../story-check.ts';
@@ -468,7 +468,7 @@ export const spriteSlice = defineCommand<SliceParams>({
 });
 
 /** A path for a picture that no file has yet, made from an asset's id. */
-function freePath(files: ReadonlyMap<string, string>, id: string): string {
+function freePath(files: Files, id: string): string {
   for (let n = 1; ; n++) {
     const path = `assets/${id.toLowerCase()}${n === 1 ? '' : `-${n}`}.png`;
     if (fileKind(path) === 'picture' && !files.has(path)) return path;
@@ -571,7 +571,7 @@ export function placePicture(ctx: Context, p: Placed, bytes: Uint8Array, picture
         `the frames of "${String(asset.id)}" do not fit the new picture: ${problem}, and it is ${width}x${height}; give a cut with it`,
       );
   }
-  tx.writeFile(source, base64OfBytes(bytes));
+  tx.writeFile(source, bytes);
   if (old) {
     if (oldSource !== source) tx.set(`/assets/${existing}/source`, source);
     if (p.repeat !== undefined) tx.set(`/assets/${existing}/repeat`, p.repeat);
@@ -600,7 +600,10 @@ export const spriteImport = defineCommand<{ data: string } & Placed & CutChoice>
     'Only the picture itself is kept: notes, dates, places and colour profiles that the file holds are left out.',
   scope: 'edit',
   transactional: true,
-  params: S.obj({ id: ASSET_ID, data: S.str({ min: 1, max: DOCUMENT_LIMITS.fileChars, description: 'The PNG file as base64 text.' }) }, { ...PLACED, ...CUT }),
+  params: S.obj(
+    { id: ASSET_ID, data: S.str({ min: 1, max: Math.ceil(PICTURE_LIMITS.bytes / 3) * 4, description: 'The PNG file as base64 text.' }) },
+    { ...PLACED, ...CUT },
+  ),
   result: PLACED_RESULT,
   examples: [
     {

@@ -3,9 +3,8 @@
  * deleting one means for storage. It is not part of the command layer: commands work on the one project that
  * is open, and "which project" is the host's decision, as it is for the command line (a folder).
  */
-import type { RObject, Schema } from '@retro32/commands';
-import { type FileBackend, type LibraryEntry, MemoryStorage, type ProjectStorage } from './backend.ts';
-import { BrowserStore } from './browser-store.ts';
+import { type Folder, FolderStore, fileKind, JOURNAL_FILE, pictureBytes, type Schema } from '@retro32/commands';
+import { type LibraryEntry, MemoryStorage, type ProjectStorage } from './backend.ts';
 import { openIdb } from './idb.ts';
 import { openOpfs } from './opfs.ts';
 
@@ -36,6 +35,16 @@ function newId(): string {
   return `p-${[...bytes].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
 }
 
+async function filesIn(folder: Folder, below = ''): Promise<ReadonlyMap<string, Uint8Array>> {
+  const out = new Map<string, Uint8Array>();
+  for (const path of (await folder.list(below)).keys())
+    if (path !== JOURNAL_FILE) {
+      const bytes = await folder.read(below === '' ? path : `${below}/${path}`);
+      out.set(path, fileKind(path) === 'picture' ? pictureBytes(bytes) : bytes);
+    }
+  return out;
+}
+
 export class Library {
   readonly storage: ProjectStorage;
   private readonly schema: Schema | undefined;
@@ -61,36 +70,43 @@ export class Library {
   }
 
   /**
-   * Writes the files of a project that did not come from a save (a copied sample, an imported ZIP file) and records their size and date,
-   * so that the library lists a stored project as stored and not as "not saved yet".
+   * Puts the files of a project as they are into the folder of an entry (an imported ZIP file), and records their size and date, so that the
+   * library lists a stored project as stored and not as "not saved yet".
    */
-  async install(entry: LibraryEntry, files: ReadonlyMap<string, string>, now: number): Promise<void> {
-    await this.storage.backend(entry.id).commit(files, []);
-    let bytes = 0;
-    for (const text of files.values()) bytes += new TextEncoder().encode(text).length;
-    entry.bytes = bytes;
+  async install(entry: LibraryEntry, files: ReadonlyMap<string, Uint8Array>, now: number): Promise<void> {
+    await this.storage.folder(entry.id).write(files, []);
+    entry.bytes = [...files.values()].reduce((n, b) => n + b.length, 0);
     entry.updatedAt = now;
     await this.storage.put({ ...entry });
   }
 
-  backend(id: string): FileBackend {
-    return this.storage.backend(id);
-  }
-
   /** The store the command layer uses for this library entry. Every save updates the entry's name, kind, date and size. */
-  store(entry: LibraryEntry, now: () => number): BrowserStore {
-    return new BrowserStore(this.storage.backend(entry.id), {
+  store(entry: LibraryEntry, now: () => number): FolderStore {
+    return new FolderStore(this.storage.folder(entry.id), {
       ...(this.schema ? { schema: this.schema } : {}),
-      onSaved: ({ project, bytes }: { project: RObject; bytes: number }) => {
-        const name = typeof project.name === 'string' ? project.name : entry.name;
-        const kind = project.kind === '2d' || project.kind === '3d' || project.kind === 'hybrid' ? project.kind : entry.kind;
-        entry.name = name;
-        entry.kind = kind;
+      onSaved: ({ project, bytes, kept }) => {
+        const { name, kind } = project;
+        if (typeof name === 'string') entry.name = name;
+        if (kind === '2d' || kind === '3d' || kind === 'hybrid') entry.kind = kind;
         entry.updatedAt = now();
         entry.bytes = bytes;
+        if (kept !== undefined) entry.kept = kept;
         return this.storage.put({ ...entry });
       },
     });
+  }
+
+  /** The files of a project as they are stored now: what a ZIP file of it holds. Nothing when there are none yet. */
+  async stored(id: string): Promise<ReadonlyMap<string, Uint8Array>> {
+    const folder = this.storage.folder(id);
+    // Opening it finishes a save that was cut off.
+    if ((await folder.list()).has(JOURNAL_FILE)) await new FolderStore(folder).read();
+    return filesIn(folder);
+  }
+
+  /** The files of a project as they were before it was converted from an older version. */
+  async storedBefore(entry: LibraryEntry): Promise<ReadonlyMap<string, Uint8Array>> {
+    return entry.kept === undefined ? new Map() : filesIn(this.storage.folder(entry.id), entry.kept);
   }
 
   remove(id: string): Promise<void> {

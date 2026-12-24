@@ -306,7 +306,7 @@ test('a file that is not a sound picture is refused with a sentence', () => {
   }
   const huge = new Uint8Array(PICTURE_LIMITS.bytes + 1);
   huge.set(good);
-  assert.throws(() => decodePng(huge), /786433 bytes; the most is 786432/);
+  assert.throws(() => decodePng(huge), /17825793 bytes; the most is 17825792/);
 });
 
 test('a small file that unpacks to a lot is refused before it has been unpacked', () => {

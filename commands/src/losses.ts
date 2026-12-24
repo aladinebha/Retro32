@@ -9,8 +9,10 @@
  * The comparison is a plain function of two states, so the same rule applies
  * wherever a project is saved: the headless host today, the editor later.
  */
+
 import type { StoryStep } from '@retro32/protocol/story';
-import { fileKind } from './document.ts';
+import { type Files, fileKind } from './files.ts';
+
 import { isRObject, type RJson, type RObject } from './json.ts';
 import { pictureSizeOf } from './pictures.ts';
 import { everyStep } from './story-check.ts';
@@ -18,7 +20,7 @@ import { countTiles, type TileChunk } from './tiles.ts';
 
 export interface SavedState {
   project: RObject;
-  files: ReadonlyMap<string, string>;
+  files: Files;
 }
 
 /** A file counts as emptied when it loses more than half of its characters and at least this many. */
@@ -175,9 +177,9 @@ export function lossesOf(before: SavedState, after: SavedState): string[] {
   const now = JSON.stringify(after.project).length;
   if (now * 2 < was && was - now >= PROJECT_SHRINK_MIN_CHARS) out.push(`makes the project description much smaller (${was} → ${now} characters)`);
 
-  for (const [path, text] of [...before.files].sort(([a], [b]) => a.localeCompare(b))) {
+  for (const [path, was] of [...before.files].sort(([a], [b]) => a.localeCompare(b))) {
     const next = after.files.get(path);
-    if (next === undefined) continue; // a removed file is a separate question (`removals`)
+    if (next === undefined || next === was) continue; // a removed file is a separate question (`removals`)
     if (fileKind(path) === 'picture') {
       // The length of a packed picture says nothing about how much is on it, its size does.
       const [a, b] = [pictureSizeOf(before.files, path), pictureSizeOf(after.files, path)];
@@ -185,8 +187,8 @@ export function lossesOf(before: SavedState, after: SavedState): string[] {
         out.push(`makes ${clean(path, 60)} much smaller (${a.width}x${a.height} → ${b.width}x${b.height} pixels)`);
       continue;
     }
-    if (next.length * 2 < text.length && text.length - next.length >= SHRINK_MIN_CHARS) {
-      out.push(`makes ${clean(path, 60)} much smaller (${text.length} → ${next.length} characters)`);
+    if (next.length * 2 < was.length && was.length - next.length >= SHRINK_MIN_CHARS) {
+      out.push(`makes ${clean(path, 60)} much smaller (${was.length} → ${next.length} characters)`);
     }
   }
 

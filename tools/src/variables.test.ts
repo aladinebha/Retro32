@@ -105,7 +105,7 @@ test('a variable is renamed in dialogues, texts and scripts, in one change', asy
   assert.deepEqual(ids(), had, 'the lines are the same lines');
   const { entity } = (await r.call('entity.get', { scene: 'main', id: 2 })) as { entity: { components: { Text2D: { text: string } } } };
   assert.equal(entity.components.Text2D.text, '{gold:3} {{gold}}');
-  const text = r.doc.files.get('scripts/till.ts') ?? '';
+  const text = String(r.doc.files.get('scripts/till.ts'));
   assert.ok(text.includes(`vars.get('gold') === undefined) vars.set("gold", 3)`), text);
   assert.ok(text.includes("const label = 'coins'") && text.includes('// coins are gold'), 'only what is certainly the variable is changed in a script');
   await r.call('history.undo');

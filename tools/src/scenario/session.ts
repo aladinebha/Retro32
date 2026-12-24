@@ -3,8 +3,9 @@
  * The game itself (its scripts, entities, playing style and tests) comes from a `GameDef`.
  */
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
+import { readAsOneFile } from '../one-file.ts';
 import type { Report } from './report.ts';
 import { type Agent, type JsonObject, runCli, Stack } from './stack.ts';
 
@@ -35,6 +36,8 @@ export interface GameDef {
   readonly kind: '2d' | '3d';
   /** The script files the agent writes (names inside scripts/) and the asset id each one gets. */
   readonly scripts: readonly { file: string; asset: string }[];
+  /** The game variables that the scripts keep, each declared once. */
+  readonly variables: Readonly<Record<string, 'int' | 'bool' | 'list'>>;
   /** The commands that create the assets, the scene and the entities. They run as one batch, so as one change. */
   build(): Command[];
   /** What the replay of the winning playthrough shows. */
@@ -165,12 +168,15 @@ export async function runGame(game: GameDef, env: Environment): Promise<SessionS
       `${components.length} components`,
     );
 
-    // 3. The scripts, as one change; the compiler's diagnostics come back with it.
+    // 3. The variables and the scripts, as one change; the compiler's diagnostics come back with it.
     const read = (file: string): string => readFileSync(join(example, 'scripts', file), 'utf8');
     const scriptBatch = await agent.must('commands.batch', {
-      commands: game.scripts.map((s) => ({ method: 'script.write', params: { path: `scripts/${s.file}`, source: read(s.file), asset: s.asset } })),
+      commands: [
+        ...Object.entries(game.variables).map(([id, type]) => ({ method: 'variable.set', params: { id, type } })),
+        ...game.scripts.map((s) => ({ method: 'script.write', params: { path: `scripts/${s.file}`, source: read(s.file), asset: s.asset } })),
+      ],
     });
-    const diagnostics = (scriptBatch.results as { diagnostics: unknown[] }[]).flatMap((r) => r.diagnostics);
+    const diagnostics = (scriptBatch.results as { diagnostics?: unknown[] }[]).flatMap((r) => r.diagnostics ?? []);
     report.check(section, 'the scripts compile', diagnostics.length === 0, `${game.scripts.length} scripts, ${diagnostics.length} diagnostics`);
 
     // 4. Assets, scene and entities as one atomic change.
@@ -358,13 +364,15 @@ export async function runGame(game: GameDef, env: Environment): Promise<SessionS
   // 11. A repeat of the run saves what examples/ holds. Those files were produced by an earlier run of this same scenario (with --update), so this
   // shows that the run is repeatable and the saved bytes do not drift; it does not show that the games are good (the tests and the replays do).
   // (The scripts the scenario types are read from examples/<id>/scripts, so for them this is a round trip through the whole stack, not a comparison with an independent copy.)
-  const saved = filesOf(folder);
-  const kept = existsSync(example) ? filesOf(example) : [];
-  const differs = [...new Set([...saved, ...kept])].filter(
-    (f) => !saved.includes(f) || !kept.includes(f) || !readFileSync(join(folder, f)).equals(readFileSync(join(example, f))),
-  );
+  // The examples are kept with the whole project in one file (`one-file.ts`), so what was saved is put into that form.
+  const saved = await readAsOneFile(folder);
+  const kept = new Map(existsSync(example) ? filesOf(example).map((f) => [f, readFileSync(join(example, f))]) : []);
+  const differs = [...new Set([...saved.keys(), ...kept.keys()])].filter((f) => !kept.get(f)?.equals(saved.get(f) ?? new Uint8Array()));
   if (env.update && differs.length) {
-    cpSync(folder, example, { recursive: true });
+    for (const [f, bytes] of saved) {
+      mkdirSync(dirname(join(example, f)), { recursive: true });
+      writeFileSync(join(example, f), bytes);
+    }
     report.check(section, `examples/${game.id} updated from what the agent saved`, true, `${differs.length} files differed: ${differs.join(', ')}`);
   } else {
     report.check(
@@ -373,7 +381,7 @@ export async function runGame(game: GameDef, env: Environment): Promise<SessionS
       differs.length === 0,
       differs.length
         ? `differs: ${differs.join(', ')} (run with --update to take the new files)`
-        : `${saved.length} files, ${saved.reduce((n, f) => n + statSync(join(folder, f)).size, 0)} bytes`,
+        : `${saved.size} files, ${[...saved.values()].reduce((n, b) => n + b.length, 0)} bytes`,
     );
   }
   return stats;

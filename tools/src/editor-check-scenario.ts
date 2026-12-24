@@ -140,8 +140,8 @@ async function projectWhere(ed: Ed, ok: (p: Project) => boolean, timeout = 15_00
   let last: Project | undefined;
   while (Date.now() < end) {
     try {
-      last = JSON.parse(await ed.readFile('project.json')) as Project;
-      if (ok(last)) return last;
+      last = (await ed.saved()) as unknown as Project | undefined;
+      if (last && ok(last)) return last;
     } catch {
       // Not stored yet.
     }
@@ -196,7 +196,7 @@ export async function addAssetToScene(ed: Ed, phone: boolean, label: string, id:
 }
 
 /** New script with a name, the code replaced, and the compiler's answer waited for; leaves the code editor open. */
-async function writeScript(ed: Ed, phone: boolean, name: string, code: string): Promise<{ problems: string; storedOk: boolean }> {
+async function writeScript(ed: Ed, phone: boolean, name: string, code: string): Promise<{ first: string; problems: string; storedOk: boolean }> {
   await leftPanel(ed, phone, 'Scripts');
   await hit(ed, phone, '.toolbar button.primary', 'New script');
   await ed.wait('.dialog');
@@ -212,13 +212,23 @@ async function writeScript(ed: Ed, phone: boolean, name: string, code: string): 
   await pasteScript(ed, code);
   // The text reaches the project a moment after the pause, and the compiler's answer comes back with it; read the answer when it is final.
   const storedOk = await fileIs(ed, `scripts/${name}.ts`, code);
-  const problems = await until(
+  const checked = (): Promise<string> =>
+    until(
+      () => codeStatus(ed),
+      (s) => /^(No problems|\d+ problems?)$/.test(s.trim()),
+      40_000,
+      'the new text to be checked',
+    );
+  const first = await checked();
+  // The text uses a variable that the project does not have yet: a button under it declares it.
+  await hit(ed, phone, '.code button', 'Declare ');
+  await until(
     () => codeStatus(ed),
-    (s) => /^(No problems|\d+ problems?)$/.test(s.trim()),
+    (s) => /No problems/.test(s),
     40_000,
-    'the new text to be checked',
+    'the text to have no problems any more',
   );
-  return { problems, storedOk };
+  return { first, problems: await checked(), storedOk };
 }
 
 /** Closes the code editor, selects the entity and puts the script on it with Add component. */
@@ -336,9 +346,9 @@ async function game2d(browser: Browser, base: string, report: Report, clean: (ed
   const wrote = await writeScript(ed, false, 'walker', WALKER);
   report.check(
     A,
-    'a script is made with New script and its text replaced: the compiler finds no problem and the stored file has exactly that text',
-    /No problems/.test(wrote.problems) && wrote.storedOk,
-    `compiler: ${wrote.problems}; stored file equal to the text: ${wrote.storedOk}`,
+    'a script is made with New script and its text replaced: the stored file has exactly that text, the compiler names the variable that the project does not have, and a button declares it',
+    wrote.first.trim() === '1 problem' && /No problems/.test(wrote.problems) && wrote.storedOk,
+    `compiler: ${wrote.first}, then ${wrote.problems}; stored file equal to the text: ${wrote.storedOk}`,
   );
   await attachScript(ed, false, 'Hero');
   const attached = await projectWhere(ed, (p) => (entityOf(p, 'Hero')?.components.Script as { script?: string } | undefined)?.script === 'walker-script');
@@ -547,9 +557,9 @@ async function game3d(browser: Browser, base: string, report: Report, clean: (ed
   const wrote = await writeScript(ed, false, 'spinner', SPINNER);
   report.check(
     A,
-    'a script that turns the mesh is written: the compiler finds no problem and the stored file has exactly that text',
-    /No problems/.test(wrote.problems) && wrote.storedOk,
-    `compiler: ${wrote.problems}; stored file equal to the text: ${wrote.storedOk}`,
+    'a script that turns the mesh is written: the stored file has exactly that text, and after its variable is declared the compiler finds no problem',
+    wrote.first.trim() === '1 problem' && /No problems/.test(wrote.problems) && wrote.storedOk,
+    `compiler: ${wrote.first}, then ${wrote.problems}; stored file equal to the text: ${wrote.storedOk}`,
   );
   await attachScript(ed, false, 'Gem');
   await projectWhere(ed, (p) => (entityOf(p, 'Gem')?.components.Script as { script?: string } | undefined)?.script === 'spinner-script');
@@ -636,9 +646,9 @@ async function onPhone(browser: Browser, base: string, report: Report, clean: (e
   const wrote = await writeScript(ed, true, 'walker', WALKER);
   report.check(
     A,
-    'a script is made and its text replaced on the phone-sized screen: no problem, stored as written',
-    /No problems/.test(wrote.problems) && wrote.storedOk,
-    `compiler: ${wrote.problems}; stored equal: ${wrote.storedOk}`,
+    'a script is made and its text replaced on the phone-sized screen: stored as written, and no problem after its variable is declared with a tap',
+    wrote.first.trim() === '1 problem' && /No problems/.test(wrote.problems) && wrote.storedOk,
+    `compiler: ${wrote.first}, then ${wrote.problems}; stored equal: ${wrote.storedOk}`,
   );
   await attachScript(ed, true, 'Hero');
   const attached = await projectWhere(ed, (p) => (entityOf(p, 'Hero')?.components.Script as { script?: string } | undefined)?.script === 'walker-script');

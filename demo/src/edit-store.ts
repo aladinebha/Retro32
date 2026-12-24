@@ -6,7 +6,6 @@
  * bytes and in total, and one file per name. Only one edited game is kept: a new one removes the old one first, so a
  * script of the previous project never survives into the next.
  */
-import { bytesOfBase64 } from '@retro32/runtime';
 import { LIMITS } from '@retro32/scripting/limits';
 import type { ToRuntime } from '@retro32/scripting/messages';
 import { EDIT_CACHE, EDIT_SW_URL, editKey } from './edit-game.ts';
@@ -36,7 +35,7 @@ export function problemWithGame(m: PutGame): string | undefined {
     seen.add(p.source);
     pictures += p.data.length;
   }
-  if (pictures > LIMITS.editPicturesTotalChars) return `the pictures total ${pictures} characters; the limit is ${LIMITS.editPicturesTotalChars}`;
+  if (pictures > LIMITS.editPicturesTotalBytes) return `the pictures total ${pictures} bytes; the limit is ${LIMITS.editPicturesTotalBytes}`;
   return undefined;
 }
 
@@ -91,11 +90,7 @@ export async function putEditGame(m: PutGame): Promise<{ ok: boolean; message: s
       await put(`scripts/${s.id}.js`, 'text/javascript', s.code);
       if (s.map !== undefined) await put(`scripts/${s.id}.js.map`, 'application/json', s.map);
     }
-    for (const p of m.pictures ?? []) {
-      const bytes = bytesOfBase64(p.data);
-      if (!bytes) throw new Error(`the picture "${p.source}" is not base64 text`);
-      await put(p.source, 'image/png', bytes as Uint8Array<ArrayBuffer>);
-    }
+    for (const p of m.pictures ?? []) await put(p.source, 'image/png', p.data as Uint8Array<ArrayBuffer>);
     return { ok: true, message: '' };
   } catch (e) {
     // A game stored in part would load as a different game; none is better.

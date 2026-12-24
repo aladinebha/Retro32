@@ -1,7 +1,9 @@
 /** What the "New project" dialog offers: games to start from, with what to change in them first, and three empty projects. */
-import { fileKind } from '@retro32/commands';
+
+import { type FileContent, fileKind, type JsonObject } from '@retro32/commands';
+import { PROJECT_FILE } from '@retro32/project';
+import { bytesOfBase64 } from '@retro32/runtime';
 import type { Place } from './first-steps.ts';
-import { PROJECT_FILE } from './storage/backend.ts';
 
 export type Kind = '2d' | '3d' | 'hybrid';
 
@@ -246,12 +248,13 @@ export const EXAMPLE_INFO: readonly ExampleInfo[] = [
   },
 ];
 
-/** A sample project as the build writes it to `examples/<id>.json`. */
+/** A sample project as the build writes it to `examples/<id>.json`: its `project.json`, its text files, and its pictures as base64 text. */
 export interface ExampleBundle {
   id: string;
   name: string;
   kind: Kind;
-  files: Map<string, string>;
+  project: JsonObject;
+  files: Map<string, FileContent>;
 }
 
 /** Checks a downloaded sample: it is the build's own output, but the page does not trust a file's shape because of where it came from. */
@@ -261,23 +264,27 @@ export function parseExample(value: unknown): ExampleBundle {
     throw new Error('the sample project file is not what the editor expects');
   if (v.kind !== '2d' && v.kind !== '3d' && v.kind !== 'hybrid') throw new Error('the sample project has an unknown kind');
   if (typeof v.files !== 'object' || v.files === null || Array.isArray(v.files)) throw new Error('the sample project has no files');
-  const files = new Map<string, string>();
+  const files = new Map<string, FileContent>();
+  let project: JsonObject | undefined;
   for (const [path, text] of Object.entries(v.files)) {
     if (typeof text !== 'string') throw new Error(`the sample project's file ${path} is not text`);
-    if (path !== PROJECT_FILE && fileKind(path) === undefined) throw new Error(`the sample project holds a file a project may not have: ${path}`);
-    files.set(path, text);
+    if (path === PROJECT_FILE) project = JSON.parse(text) as JsonObject;
+    else {
+      const kind = fileKind(path);
+      if (kind === undefined) throw new Error(`the sample project holds a file a project may not have: ${path}`);
+      const content = kind === 'picture' ? bytesOfBase64(text) : text;
+      if (content === undefined) throw new Error(`the sample project's picture ${path} is not base64 text`);
+      files.set(path, content);
+    }
   }
-  if (!files.has(PROJECT_FILE)) throw new Error('the sample project has no project.json');
-  return { id: v.id, name: v.name, kind: v.kind, files };
+  if (!project) throw new Error('the sample project has no project.json');
+  return { id: v.id, name: v.name, kind: v.kind, project, files };
 }
 
 /** The same project with a name of its own; without one it keeps the name of the sample. */
 export function named(bundle: ExampleBundle, name: string): ExampleBundle {
   const title = name.trim().slice(0, 128);
-  if (title === '' || title === bundle.name) return bundle;
-  const project = JSON.parse(bundle.files.get(PROJECT_FILE) ?? '{}') as Record<string, unknown>;
-  const files = new Map(bundle.files).set(PROJECT_FILE, `${JSON.stringify({ ...project, name: title }, null, 2)}\n`);
-  return { ...bundle, name: title, files };
+  return title === '' || title === bundle.name ? bundle : { ...bundle, name: title, project: { ...bundle.project, name: title } };
 }
 
 export async function fetchExample(id: string, fetcher: typeof fetch = fetch): Promise<ExampleBundle> {

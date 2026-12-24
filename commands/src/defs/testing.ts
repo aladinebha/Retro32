@@ -1,8 +1,10 @@
 /** Replays and tests: the project files that prove a game still behaves the way it did. */
+
 import { evaluate } from '../conditions.ts';
 import { defineCommand } from '../define.ts';
 import { S } from '../dsl.ts';
 import { CommandError } from '../errors.ts';
+import { textFiles, textOf } from '../files.ts';
 import { formatJson } from '../format.ts';
 import { formatReplay, parseReplay, parseTest, REPLAY_SCHEMA, type ReplayFile, type ReplayInput, TEST_SCHEMA, type TestFile } from '../formats.ts';
 import type { Json, JsonObject } from '../json.ts';
@@ -28,7 +30,7 @@ const testPath = (name: string): string => `tests/${name}.test.json`;
 function filesOf(ctx: Context, dir: 'replays' | 'tests'): { name: string; path: string; text: string }[] {
   const suffix = dir === 'replays' ? '.json' : '.test.json';
   const out: { name: string; path: string; text: string }[] = [];
-  for (const [path, text] of ctx.files) {
+  for (const [path, text] of textFiles(ctx.files)) {
     if (path.startsWith(`${dir}/`) && path.endsWith(suffix)) out.push({ name: path.slice(dir.length + 1, path.length - suffix.length), path, text });
   }
   return out.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
@@ -36,7 +38,7 @@ function filesOf(ctx: Context, dir: 'replays' | 'tests'): { name: string; path: 
 
 function readFile(ctx: Context, dir: 'replays' | 'tests', name: string): { path: string; text: string } {
   const path = dir === 'replays' ? replayPath(name) : testPath(name);
-  const text = ctx.files.get(path);
+  const text = textOf(ctx.files, path);
   if (text === undefined) {
     const names = filesOf(ctx, dir).map((f) => f.name);
     const what = dir === 'replays' ? 'replay' : 'test';

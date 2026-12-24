@@ -4,6 +4,7 @@ import { BUILTIN_SOURCES, type ImageData8, PngError } from '@retro32/runtime';
 import type { Transaction } from '../document.ts';
 import { S } from '../dsl.ts';
 import { CommandError } from '../errors.ts';
+import { textFiles } from '../files.ts';
 import { isRObject, type Json, type RJson, type RObject } from '../json.ts';
 import { isPictureFile, pictureOf, pictureSizeOf } from '../pictures.ts';
 import type { Context } from '../types.ts';
@@ -195,7 +196,7 @@ export const isInQuotes = (text: string, name: string): boolean => [`'${name}'`,
 
 /** The script files that have a name in quotes. */
 export const scriptsNaming = (ctx: Context, name: string): string[] =>
-  [...ctx.files].flatMap(([path, text]) => (path.startsWith('scripts/') && isInQuotes(text, name) ? [path] : [])).sort();
+  [...textFiles(ctx.files)].flatMap(([path, text]) => (path.startsWith('scripts/') && isInQuotes(text, name) ? [path] : [])).sort();
 
 /** A game of one kind never draws what belongs to the other kind. It is better to say so than to add something that nobody will see. */
 export function mustDraw(ctx: Context, space: '2d' | '3d', what: string): void {

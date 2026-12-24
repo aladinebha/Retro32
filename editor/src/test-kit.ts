@@ -1,7 +1,7 @@
 /** Shared by the editor's tests: a host over in-memory storage, with the project rules checked by Ajv as the command line does. */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { type JsonObject, measureBuiltins, type Schema } from '@retro32/commands';
+import { type JsonObject, type MemoryFolder, measureBuiltins, type Schema } from '@retro32/commands';
 import type { SchemaCheck } from '@retro32/protocol/project-validate';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import { EditorHost, type HostOptions } from './host.ts';
@@ -44,4 +44,13 @@ export function openHost(library: Library, entry: Awaited<ReturnType<Library['al
     now,
     ...options,
   });
+}
+
+/** Lets the next write to the storage of a project fail before anything is changed. */
+export function failOnce(library: Library, id: string, why: string): void {
+  const folder = library.storage.folder(id) as MemoryFolder;
+  folder.before = () => {
+    folder.before = undefined;
+    throw new Error(why);
+  };
 }

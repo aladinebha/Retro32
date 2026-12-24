@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { RObject } from '@retro32/commands';
-import { base64OfBytes, encodePng } from '@retro32/runtime';
+import type { FileContent, RObject } from '@retro32/commands';
+import { encodePng } from '@retro32/runtime';
 import { LIMITS } from '@retro32/scripting/limits';
 import type { ToRuntime } from '@retro32/scripting/messages';
 import type { CompileResult, ScriptSource } from '@retro32/scripting/script-check';
@@ -149,7 +149,7 @@ interface Rig {
   port: FakePort;
   timers: FakeTimers;
   compiled: ScriptSource[][];
-  setProject(p: RObject, files?: Map<string, string>): void;
+  setProject(p: RObject, files?: Map<string, FileContent>): void;
   revision: number;
 }
 
@@ -159,7 +159,7 @@ function rig(options: { compile?: (s: readonly ScriptSource[]) => Promise<Compil
   const compiled: ScriptSource[][] = [];
   const state = {
     project: projectWith([{ id: 'player', kind: 'script', source: 'scripts/player.ts' }]),
-    files: new Map([['scripts/player.ts', COIN_SCRIPT]]),
+    files: new Map<string, FileContent>([['scripts/player.ts', COIN_SCRIPT]]),
     revision: 3,
   };
   const session = new PlaySession({
@@ -460,10 +460,10 @@ test('a project with no scripts never starts the compiler', async () => {
 
 test('the pictures that the assets show go with the game, each once, and nothing else of the files does', async () => {
   const r = rig();
-  const red = base64OfBytes(encodePng({ width: 2, height: 2, data: new Uint8Array(16).fill(255) }));
+  const red = encodePng({ width: 2, height: 2, data: new Uint8Array(16).fill(255) });
   const atlas = (id: string, source: string) => ({ id, kind: 'atlas', source, grid: { cell: [1, 1], columns: 2, frames: 4 } });
   const assets = [atlas('a', 'assets/a.png'), atlas('b', 'assets/a.png'), atlas('hero', 'builtin:hero'), { id: 't', kind: 'texture', source: 'assets/t.png' }];
-  const files = new Map([
+  const files = new Map<string, FileContent>([
     ['assets/a.png', red],
     ['assets/t.png', red],
     ['assets/unused.png', red],
@@ -480,7 +480,7 @@ test('the pictures that the assets show go with the game, each once, and nothing
 
 test('a picture that is missing, damaged or too small for its frames stops Play before anything starts, and is named', async () => {
   const r = rig();
-  const small = base64OfBytes(encodePng({ width: 2, height: 2, data: new Uint8Array(16).fill(255) }));
+  const small = encodePng({ width: 2, height: 2, data: new Uint8Array(16).fill(255) });
   const assets = [
     { id: 'gone', kind: 'texture', source: 'assets/gone.png' },
     { id: 'broken', kind: 'texture', source: 'assets/broken.png' },
@@ -489,7 +489,7 @@ test('a picture that is missing, damaged or too small for its frames stops Play 
   r.setProject(
     projectWith(assets),
     new Map([
-      ['assets/broken.png', 'AAAA'],
+      ['assets/broken.png', new Uint8Array(3)],
       ['assets/small.png', small],
     ]),
   );

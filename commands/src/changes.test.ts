@@ -2,9 +2,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { changesBetween, type State } from './changes.ts';
+import type { FileContent } from './files.ts';
 import { deepFreeze, type JsonObject, type RObject } from './json.ts';
 
-const state = (project: JsonObject, files: Record<string, string> = {}): State => ({
+const state = (project: JsonObject, files: Record<string, FileContent> = {}): State => ({
   project: deepFreeze(project) as RObject,
   files: new Map(Object.entries(files)),
 });
@@ -92,8 +93,8 @@ test('an order that changed is said, and a new list is told by its items', () =>
 });
 
 test('files are told by the lines that are different, and pictures by their size', () => {
-  const before = { 'scripts/a.ts': 'one\ntwo\nthree\nfour', 'scripts/b.ts': 'gone', 'assets/p.png': 'AAAA' };
-  const after = { 'scripts/a.ts': 'one\n2\n2b\nthree\nfour', 'scripts/c.ts': 'new', 'assets/p.png': 'AAAAAAAA' };
+  const before = { 'scripts/a.ts': 'one\ntwo\nthree\nfour', 'scripts/b.ts': 'gone', 'assets/p.png': new Uint8Array(3) };
+  const after = { 'scripts/a.ts': 'one\n2\n2b\nthree\nfour', 'scripts/c.ts': 'new', 'assets/p.png': new Uint8Array(6) };
   assert.deepEqual(changesBetween(state(base(), before), state(base(), after)).changes, [
     { place: 'file scripts/a.ts › line 2', path: 'scripts/a.ts', before: 'two', after: '2\n2b' },
     { place: 'file scripts/b.ts', path: 'scripts/b.ts', before: 'gone' },

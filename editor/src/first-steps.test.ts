@@ -49,16 +49,14 @@ test('a copy gets the name that was typed, in its project file too, and keeps th
     id: 'fox-dash',
     name: 'Fox Dash',
     kind: '2d',
-    files: new Map([
-      ['project.json', `${JSON.stringify(project, null, 2)}\n`],
-      ['scenes/main.scene.json', '{}\n'],
-    ]),
+    project,
+    files: new Map([['scripts/a.ts', 'export {};\n']]),
   };
   const mine = named(bundle, '  Wolf Dash ');
   assert.equal(mine.name, 'Wolf Dash');
-  assert.deepEqual(JSON.parse(mine.files.get('project.json') ?? ''), { ...project, name: 'Wolf Dash' });
-  assert.equal(mine.files.get('scenes/main.scene.json'), '{}\n');
-  assert.equal(JSON.parse(bundle.files.get('project.json') ?? '').name, 'Fox Dash', 'the sample itself is as it was');
+  assert.deepEqual(mine.project, { ...project, name: 'Wolf Dash' });
+  assert.equal(mine.files, bundle.files);
+  assert.equal(bundle.project.name, 'Fox Dash', 'the sample itself is as it was');
   assert.equal(named(bundle, '   '), bundle);
   assert.equal(named(bundle, 'x'.repeat(500)).name.length, 128);
 });

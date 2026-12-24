@@ -2352,9 +2352,11 @@ Result:
 | name | type | | description |
 |---|---|---|---|
 | `saved` | boolean | required |  |
-| `files` | integer ≥ 0 | required |  |
-| `bytes` | integer ≥ 0 | required |  |
+| `files` | integer ≥ 0 | required | Files that the project has in the folder. |
+| `bytes` | integer ≥ 0 | required | Bytes of all of them. |
+| `written` | integer ≥ 0 | required | Files that were new or different and have been written. |
 | `removed` | integer ≥ 0 | required |  |
+| `kept` | string |  | The project was in an older form: the folder, beside the project, that holds its files as they were. |
 | `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 
@@ -3776,7 +3778,7 @@ Example, the frames and clips of a sheet:
 
 ### sprite.import
 
-**Bring in a picture.** Puts a PNG file into the project (`assets/<id>.png`) and makes a sprite sheet of it, or with `kind` "texture" a texture for meshes. `data` is the file as base64 text: at most 786432 bytes and 2048 by 2048 pixels. A sheet is cut as sprite.slice does it (`cell`, `rects` or `find`); without a cut the whole picture is one frame. With `replace` the new picture takes the place of the one the asset has: its frames, pivots and clips stay, and have to fit, unless a new cut is given. Only the picture itself is kept: notes, dates, places and colour profiles that the file holds are left out.
+**Bring in a picture.** Puts a PNG file into the project (`assets/<id>.png`) and makes a sprite sheet of it, or with `kind` "texture" a texture for meshes. `data` is the file as base64 text: at most 17825792 bytes and 2048 by 2048 pixels. A sheet is cut as sprite.slice does it (`cell`, `rects` or `find`); without a cut the whole picture is one frame. With `replace` the new picture takes the place of the one the asset has: its frames, pivots and clips stay, and have to fit, unless a new cut is given. Only the picture itself is kept: notes, dates, places and colour profiles that the file holds are left out.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -3785,7 +3787,7 @@ Parameters:
 | name | type | | description |
 |---|---|---|---|
 | `id` | string (pattern) | required | An asset id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
-| `data` | string (at most 1048576 characters) | required | The PNG file as base64 text. |
+| `data` | string (at most 23767724 characters) | required | The PNG file as base64 text. |
 | `kind` | "atlas" \| "texture" |  | atlas (the default): a sprite sheet; texture: a picture for meshes. |
 | `repeat` | boolean |  | Textures only: repeat (wrap) the image when UVs go past 1; default true. |
 | `replace` | boolean |  | Put the picture in the place of the one that the asset has. |

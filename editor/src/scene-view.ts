@@ -3,7 +3,7 @@
  * frame, and the engine's own renderer draws it, so what the person sees is what the game draws. Nothing here decides how
  * anything looks. (It needs WebAssembly and WebGL2; the viewport keeps working on outlines when they are not there.)
  */
-import { type CellEdit, pictureFilesOf, type RObject } from '@retro32/commands';
+import { type CellEdit, type FileContent, type Files, pictureFilesOf, type RObject } from '@retro32/commands';
 import { Renderer } from '@retro32/renderer';
 import { type AssetEntry, bindAssets, GameCore } from '@retro32/runtime';
 import type { GameFrame, TextBox } from './geometry2d.ts';
@@ -38,7 +38,7 @@ export class ScenePicture {
   /** The scene has tile maps or layers that repeat: the engine makes a frame with only what is in view of them, so it is asked again for each view. */
   private endless = false;
   private assetsKey: string | undefined;
-  private pictures: readonly (string | undefined)[] = [];
+  private pictures: readonly (FileContent | undefined)[] = [];
   private assetError: string | undefined;
   /** Why the engine did not take the project the last time (its own words), so that the viewport can say it instead of "no picture yet". */
   private loadError: string | undefined;
@@ -66,14 +66,14 @@ export class ScenePicture {
    * Returns what the game's own frame holds (where its 2D camera is and the size of its picture, and its 3D pass), or why the core
    * did not take the project. `need` is what the viewport cannot do without: the 2D viewport a 2D frame, the 3D viewport a 3D pass.
    */
-  load(project: RObject, files: ReadonlyMap<string, string>, need: '2d' | '3d' = '2d'): Loaded {
+  load(project: RObject, files: Files, need: '2d' | '3d' = '2d'): Loaded {
     const assets = (project.assets ?? []) as unknown as readonly AssetEntry[];
     const key = JSON.stringify(assets);
-    // The files are compared as they are held: a picture that nobody changed is the same text object, which costs nothing to compare.
-    const texts = pictureFilesOf(project).map((source) => files.get(source));
-    if (key !== this.assetsKey || texts.length !== this.pictures.length || texts.some((t, i) => t !== this.pictures[i])) {
+    // The files are compared as they are held: a picture that nobody changed is the same object, which costs nothing to compare.
+    const used = pictureFilesOf(project).map((source) => files.get(source));
+    if (key !== this.assetsKey || used.length !== this.pictures.length || used.some((t, i) => t !== this.pictures[i])) {
       this.assetsKey = key;
-      this.pictures = texts;
+      this.pictures = used;
       this.assetError = undefined;
       try {
         this.renderer.resetSession();

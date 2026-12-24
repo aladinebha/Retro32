@@ -7,14 +7,15 @@ import { readZip, writeZip, ZipError } from './zip.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const enc = new TextEncoder();
+const dec = new TextDecoder('utf-8', { ignoreBOM: true });
 
 /** The files of `examples/<id>` as the editor keeps a project. */
-function files(id: string): Map<string, string> {
-  const out = new Map<string, string>();
+function files(id: string): Map<string, Uint8Array> {
+  const out = new Map<string, Uint8Array>();
   const walk = (dir: string, prefix: string): void => {
     for (const name of readdirSync(dir).sort()) {
       if (statSync(`${dir}/${name}`).isDirectory()) walk(`${dir}/${name}`, `${prefix}${name}/`);
-      else out.set(`${prefix}${name}`, readFileSync(`${dir}/${name}`, 'utf8'));
+      else out.set(`${prefix}${name}`, new Uint8Array(readFileSync(`${dir}/${name}`)));
     }
   };
   walk(`${root}examples/${id}`, '');
@@ -38,8 +39,8 @@ test('every sample project goes out as a ZIP file and comes back as the same pro
     );
     const back = await unzipProject(zip, 'fallback');
     assert.deepEqual([...back.files.keys()].sort(), [...before.keys()].sort(), id);
-    for (const [path, text] of before) assert.equal(back.files.get(path), text, `${id}: ${path}`);
-    assert.equal(back.name, (JSON.parse(before.get('project.json') ?? '{}') as { name: string }).name);
+    for (const [path, bytes] of before) assert.deepEqual(back.files.get(path), bytes, `${id}: ${path}`);
+    assert.equal(back.name, (JSON.parse(dec.decode(before.get('project.json'))) as { name: string }).name);
     assert.deepEqual(back.notes, []);
   }
 });
@@ -48,11 +49,11 @@ test('text that has a byte order mark, CRLF, and characters outside ASCII comes 
   const text = '\uFEFFexport default class Ünïcode {}\r\n// ✓ 日本語\r\n';
   const zip = await zipProject(
     new Map([
-      ['project.json', PROJECT],
-      ['scripts/odd.ts', text],
+      ['project.json', enc.encode(PROJECT)],
+      ['scripts/odd.ts', enc.encode(text)],
     ]),
   );
-  assert.equal((await unzipProject(zip, 'x')).files.get('scripts/odd.ts'), text);
+  assert.equal(dec.decode((await unzipProject(zip, 'x')).files.get('scripts/odd.ts')), text);
 });
 
 test('the same project is the same file, and the date of the last save is in it', async () => {
@@ -112,8 +113,8 @@ test('a ZIP file that is not a project says why: no project.json, other files, t
   ]);
   await assert.rejects(unzipProject(notUtf8, 'x'), /scripts\/latin\.ts is not valid UTF-8 text/);
   await assert.rejects(unzipProject(await zipOf({ 'project.json': '{"name": ' }), 'x'), /not valid JSON/);
-  await assert.rejects(unzipProject(await zipOf({ 'project.json': '[1,2,3]' }), 'x'), /not a project/);
-  await assert.rejects(unzipProject(await zipOf({ 'project.json': '"text"' }), 'x'), /not a project/);
+  await assert.rejects(unzipProject(await zipOf({ 'project.json': '[1,2,3]' }), 'x'), /must hold a JSON object/);
+  await assert.rejects(unzipProject(await zipOf({ 'project.json': '"text"' }), 'x'), /must hold a JSON object/);
   await assert.rejects(unzipProject(await zipOf({ 'project.json': '{"name":"x"}' }), 'x'), /2D, 3D or both/);
   await assert.rejects(unzipProject(await zipOf({ 'project.json': '{"name":"x","kind":"4d"}' }), 'x'), /2D, 3D or both/);
 });
@@ -136,7 +137,7 @@ test('an archive that is hostile as a ZIP file is refused before it is looked at
 
 test('a file too big to read is said so before it is read', () => {
   assert.equal(tooBigToRead('a.zip', 100), undefined);
-  assert.match(tooBigToRead('huge.zip', 40 * 1024 * 1024) ?? '', /huge\.zip is 40\.0 MiB, and the editor opens ZIP files up to 32\.0 MiB/);
+  assert.match(tooBigToRead('huge.zip', 400 * 1024 * 1024) ?? '', /huge\.zip is 400\.0 MiB, and the editor opens ZIP files up to 320\.0 MiB/);
 });
 
 /** Text that is not one repeated letter, which the ZIP reader would refuse for how well it packs. */
@@ -153,19 +154,19 @@ function noise(chars: number, seed = 1): string {
 test('a ZIP file that holds more than a project may is refused with the number that is too big, before anything is written', async () => {
   const many: Record<string, string> = { 'project.json': PROJECT };
   for (let i = 0; i < 601; i++) many[`scripts/s${i}.ts`] = 'x';
-  await assert.rejects(unzipProject(await zipOf(many), 'f'), /holds 601 files besides project\.json, and a project holds at most 600/);
+  await assert.rejects(unzipProject(await zipOf(many), 'f'), /the project has 601 files; the limit is 600/);
   const long = noise(1_048_577);
   await assert.rejects(
     unzipProject(await zipOf({ 'project.json': PROJECT, 'scripts/long.ts': long }), 'f'),
-    /scripts\/long\.ts in this ZIP file is 1048577 characters long.*at most 1048576 characters each/,
+    /scripts\/long\.ts: 1048577 characters; the limit is 1048576/,
   );
   // Nine files of 1,000,000 characters: each is allowed, and together they are more than a project may hold (8,388,608).
   const wide: Record<string, string> = { 'project.json': PROJECT };
   for (let i = 0; i < 9; i++) wide[`scripts/w${i}.ts`] = noise(1_000_000, i + 1);
-  await assert.rejects(unzipProject(await zipOf(wide), 'f'), /hold 9000\d+ characters in all.*at most 8388608 together/);
-  const big = JSON.stringify({ id: 'x', name: 'Big', kind: '2d', note: noise(16 * 1024 * 1024 + 1) });
+  await assert.rejects(unzipProject(await zipOf(wide), 'f'), /the text files hold 9000\d+ characters; the limit is 8388608/);
+  const big = JSON.stringify({ id: 'x', name: 'Big', kind: '2d', note: noise(18 * 1024 * 1024 + 1) });
   await assert.rejects(
     unzipProject(await zipOf({ 'project.json': big }), 'f'),
-    /project\.json.*is \d+ bytes when unpacked, and the editor opens files up to 16777216 bytes/,
+    /project\.json.*is \d+ bytes when unpacked, and the editor opens files up to 18874368 bytes/,
   );
 });

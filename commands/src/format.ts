@@ -113,9 +113,13 @@ function write(value: RJson, node: Node, root: Schema, indent: string, used: num
   return `{\n${lines.join(',\n')}\n${indent}}`;
 }
 
-/** The canonical text of a project (ends with a newline). `schema` is the project schema, used only for the order of keys. */
-export function formatProject(project: RJson, schema: Schema | undefined): string {
-  return `${write(project, schema, schema ?? {}, '', 0)}\n`;
+/**
+ * The canonical text of a project (ends with a newline). `schema` is the project schema, used only for the order of keys. With `part` the value is
+ * not a whole project but what the schema calls by that name, such as a `scene`.
+ */
+export function formatProject(project: RJson, schema: Schema | undefined, part?: string): string {
+  const node = part === undefined || !schema ? schema : resolve({ $ref: `#/$defs/${part}` }, schema);
+  return `${write(project, node, schema ?? {}, '', 0)}\n`;
 }
 
 /** The canonical text of any other JSON file of a project (a replay, a test): keys keep their order. */

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DOCUMENT_LIMITS, Document, fileKind } from './document.ts';
+import { DOCUMENT_LIMITS, Document } from './document.ts';
 import { CommandError } from './errors.ts';
+import { fileKind } from './files.ts';
 import { formatProject } from './format.ts';
 import { clone, type Json, type JsonObject, type RJson, type RObject } from './json.ts';
 

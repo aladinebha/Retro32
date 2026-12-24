@@ -1,9 +1,11 @@
 /** The project as a whole: creating, opening, saving, reading and its history. */
+
 import { madeByNewer, SCHEMA_VERSION } from '@retro32/protocol/project-validate';
 import { defineCommand } from '../define.ts';
-import { type ChangeInfo, fileKind } from '../document.ts';
+import type { ChangeInfo } from '../document.ts';
 import { S } from '../dsl.ts';
 import { CommandError } from '../errors.ts';
+import { fileKind } from '../files.ts';
 import { nameOf } from '../history.ts';
 import { getAt, isRObject, type Json, type JsonObject, PointerError, parsePointer } from '../json.ts';
 import { lossesOf } from '../losses.ts';
@@ -129,10 +131,20 @@ export const projectSave = defineCommand({
   mutates: true,
   confirms: true,
   params: S.obj({}),
-  result: S.obj({ saved: S.bool(), files: S.int(0), bytes: S.int(0), removed: S.int(0) }),
+  result: S.obj(
+    {
+      saved: S.bool(),
+      files: S.int(0, undefined, 'Files that the project has in the folder.'),
+      bytes: S.int(0, undefined, 'Bytes of all of them.'),
+      written: S.int(0, undefined, 'Files that were new or different and have been written.'),
+      removed: S.int(0),
+    },
+    { kept: S.str({ description: 'The project was in an older form: the folder, beside the project, that holds its files as they were.' }) },
+  ),
   handler: async (ctx) => {
     const store = needStore(ctx, 'project.save');
-    const issues = ctx.doc.validate();
+    // The rules have looked at every change, so only a project that was opened with problems has to be looked at again.
+    const issues = ctx.doc.valid ? [] : ctx.doc.validate();
     if (issues.length > 0) {
       throw new CommandError(
         'VALIDATION_FAILED',
@@ -172,7 +184,14 @@ export const projectSave = defineCommand({
     const written = await store.write(ctx.project, ctx.files);
     ctx.doc.disk = { fingerprint: written.fingerprint };
     ctx.doc.markSaved();
-    return { saved: true, files: written.files, bytes: written.bytes, removed: written.removed };
+    return {
+      saved: true,
+      files: written.files,
+      bytes: written.bytes,
+      written: written.written,
+      removed: written.removed,
+      ...(written.kept === undefined ? {} : { kept: written.kept }),
+    };
   },
 });
 

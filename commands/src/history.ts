@@ -10,6 +10,7 @@
  * away. While it waits it is kept up to date with what happens to the project.
  */
 import { CommandError } from './errors.ts';
+import type { FileContent } from './files.ts';
 import { Conflict, moveBehind, rebase, reversed, type Step } from './transpose.ts';
 
 export interface Entry {
@@ -48,10 +49,15 @@ const LINES = 16;
 /** How much moving one undo may take: steps of the change times steps that came after it. */
 const MOST_MOVES = 2_000_000;
 
+/** Bytes of a picture that count as one character: they are held once, by the project or by the history, and never copied. */
+const BYTES_PER_CHAR = 16;
+const weightOf = (content: FileContent | null): number =>
+  content === null ? 0 : typeof content === 'string' ? content.length : Math.ceil(content.length / BYTES_PER_CHAR);
+
 const charsOf = (steps: readonly Step[]): number =>
   steps.reduce((n, s) => {
     for (const op of [s.do, s.undo])
-      n += 40 + op.path.length + (op.op === 'remove' ? 0 : op.op === 'file' ? (op.content?.length ?? 0) : JSON.stringify(op.value).length);
+      n += 40 + op.path.length + (op.op === 'remove' ? 0 : op.op === 'file' ? weightOf(op.content) : JSON.stringify(op.value).length);
     return n;
   }, 0);
 

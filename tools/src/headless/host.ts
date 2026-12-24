@@ -16,6 +16,7 @@ import {
   Dispatcher,
   Document,
   documentCommands,
+  FolderStore,
   type JsonObject,
   measureBuiltins,
   type Pending,
@@ -30,7 +31,7 @@ import { projectRules } from '../project-validate.ts';
 import { compileScripts } from '../script-compiler.ts';
 import { readWasm, SHIPPED_WASM } from '../script-runner.ts';
 import { closeOnExit } from './cleanup.ts';
-import { DiskStore } from './disk-store.ts';
+import { DiskFolder } from './disk-folder.ts';
 import { type SandboxOptions, SandboxRunner } from './sandbox-runner.ts';
 import { TrustedRunner } from './trusted-runner.ts';
 
@@ -142,7 +143,7 @@ export function createHost(options: HostOptions = {}): Host {
     scriptApi: read('protocol/scripting/retro32.d.ts'),
     builtins: measureBuiltins(),
     scripts: { check: async (sources) => (await compileScripts(sources)).diagnostics },
-    ...(options.folder ? { store: new DiskStore(options.folder, schema as Schema) } : {}),
+    ...(options.folder ? { store: new FolderStore(new DiskFolder(options.folder), { schema: schema as Schema, engineVersion: ENGINE_VERSION }) } : {}),
   };
   const doc = new Document({ now, rules: projectRules() });
   const confirmations = new Confirmations({

@@ -82,8 +82,11 @@ authoring tools) are tracked in `docs/roadmap.md` instead.
 ## Project format
 
 - Canonical serialiser with predictable key ordering (editor phase).
-- Schema migrations: none needed yet (schema version 1); every future bump must ship one.
-- Asset manifest, scene and prefab files split out of `project.json` (section 23 layout).
+- A project near the limits (100 MB of pictures) has not been tried; playing it from the editor sends all pictures each time.
+- A warning above 16.8 million pixels, which may be much for phones.
+- The clip in the state hash by its id and not by its place, with a version of the hash in recorded games ([ADR 0037](adr/0037-recorded-games-and-versions.md)).
+- Deleting the copy from before a conversion in the editor (today: with the project).
+- A save that replaces most of a dialogue or a script asks nobody when its length stays the same.
 
 ## Tooling
 

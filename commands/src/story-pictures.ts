@@ -2,10 +2,12 @@
  * Which pictures a dialogue names that the project does not have, and drawing plain ones for them (`plain-pictures.ts`). A plain picture
  * that nobody has touched gets the faces and the times of day that the story needs later; one that somebody painted on is left alone.
  */
+
 import type { StoryCharacter, StoryPassage } from '@retro32/protocol/story';
-import { base64OfBytes, encodePng, type Sheet } from '@retro32/runtime';
+import { encodePng, type Sheet } from '@retro32/runtime';
 import { list, obj, str } from './defs/util.ts';
 import { layOutDialogue } from './dialogue-look.ts';
+import { type Files, sameContent } from './files.ts';
 import type { RObject } from './json.ts';
 import { drawPerson, drawPlace, type PlainSheet } from './plain-pictures.ts';
 import { everyStep, storyOf } from './story-check.ts';
@@ -43,20 +45,15 @@ export function drawMissing(project: RObject, m: Pick<MissingPicture, 'id' | 'ch
 }
 
 /** Whether a sheet is what would be drawn for it, to the last pixel: then nobody has painted on it, and it can be drawn again with more clips. */
-function isPlain(project: RObject, files: ReadonlyMap<string, string>, sheet: RObject, character: StoryCharacter | undefined): boolean {
+function isPlain(project: RObject, files: Files, sheet: RObject, character: StoryCharacter | undefined): boolean {
   const file = files.get(str(sheet.source) ?? '');
   if (file === undefined) return false;
   const drawn = drawMissing(project, { id: str(sheet.id) ?? '', ...(character ? { character } : {}), clips: clipsInOrder(sheet as unknown as Sheet) });
-  return base64OfBytes(encodePng(drawn.picture)) === file;
+  return sameContent(encodePng(drawn.picture), file);
 }
 
 /** The pictures that these passages name and that could be drawn plainly: places first, then the people who are shown (or everybody who speaks, when nobody is). */
-export function missingPictures(
-  project: RObject,
-  files: ReadonlyMap<string, string>,
-  passages: readonly StoryPassage[],
-  newCharacters: readonly StoryCharacter[],
-): MissingPicture[] {
+export function missingPictures(project: RObject, files: Files, passages: readonly StoryPassage[], newCharacters: readonly StoryCharacter[]): MissingPicture[] {
   const assets = new Map(list(project.assets).map((a) => [str(obj(a)?.id) ?? '', obj(a) as RObject]));
   const steps = passages.flatMap((p) => [...everyStep(p.steps)].map((s) => s.step));
   const cast = new Map([...(storyOf(project).characters ?? []), ...newCharacters].map((c) => [c.id, c]));

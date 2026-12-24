@@ -76,6 +76,7 @@ const editorInitial = staticClosure(editorEntry);
 const viewport2d = chunk('viewport-controller-');
 const viewport3d = chunk('viewport3d-controller-');
 const codeEditor = chunk('code-editor-');
+const rules = chunk('schema-check-');
 const editorPage = [`${EDITOR}/editor.css`, `${EDITOR}/index.html`];
 const editorCore = `${EDITOR}/retro32_ffi.wasm`;
 const editorFiles = [
@@ -83,6 +84,7 @@ const editorFiles = [
   ...editorInitial.filter((p) => p !== editorEntry).map((p) => ({ name: `editor chunk imported at once (${p.split('/').pop()})`, path: p })),
   { name: 'editor styles (editor.css)', path: `${EDITOR}/editor.css` },
   { name: 'editor page (index.html)', path: `${EDITOR}/index.html` },
+  { name: 'editor, lazy: opening any project (schema-check, asked for as soon as the list of projects is shown)', path: rules },
   { name: 'editor, lazy: opening a 2D project (viewport-controller)', path: viewport2d },
   { name: 'editor, lazy: opening a 3D project (viewport3d-controller)', path: viewport3d },
   { name: 'editor, lazy: opening a script (code editor with CodeMirror)', path: codeEditor },
@@ -95,11 +97,11 @@ const editorPages = [
   { name: 'editor first load (initial JavaScript, styles and page)', paths: union(editorInitial, editorPage) },
   {
     name: 'editor with a 2D project open (first load, the 2D viewport and the core)',
-    paths: union(editorInitial, editorPage, staticClosure(viewport2d), [editorCore]),
+    paths: union(editorInitial, editorPage, staticClosure(rules), staticClosure(viewport2d), [editorCore]),
   },
   {
     name: 'editor with a 3D project open (first load, the 3D viewport and the core)',
-    paths: union(editorInitial, editorPage, staticClosure(viewport3d), [editorCore]),
+    paths: union(editorInitial, editorPage, staticClosure(rules), staticClosure(viewport3d), [editorCore]),
   },
 ];
 /** The master prompt's budget: the initial editor JavaScript, without the lazy code editor, at most 250 KB (decimal, the stricter reading) with Brotli. */

@@ -39,12 +39,12 @@ export interface ZipLimits {
 
 const MiB = 1024 * 1024;
 
-/** A project is a few text files; these are generous for that and small enough for a phone. */
+/** What a project may hold (`FILE_LIMITS` of the command layer), with some room for the ZIP file around it. */
 export const ZIP_LIMITS: ZipLimits = {
-  archiveBytes: 32 * MiB,
+  archiveBytes: 320 * MiB,
   entries: 2000,
-  fileBytes: 16 * MiB,
-  totalBytes: 64 * MiB,
+  fileBytes: 18 * MiB,
+  totalBytes: 320 * MiB,
   pathBytes: 200,
   depth: 8,
   ratio: 500,
@@ -249,7 +249,7 @@ function dosStamp(at: Date): { time: number; date: number } {
 
 /**
  * A ZIP file of `files`, in the order given. Every path is checked like one that is read; an entry is deflated when that makes it
- * smaller and stored otherwise. The bytes depend only on the files and `modified`, so the same project is the same file.
+ * smaller and stored otherwise. A PNG file is packed already, so it is stored as it is. The bytes depend only on the files and `modified`, so the same project is the same file.
  */
 export async function writeZip(files: readonly ZipInput[], options: { modified?: Date; limits?: ZipLimits } = {}): Promise<Uint8Array> {
   const limits = options.limits ?? ZIP_LIMITS;
@@ -268,7 +268,7 @@ export async function writeZip(files: readonly ZipInput[], options: { modified?:
     if (file.bytes.length >= 0xffffffff) throw new ZipError('too-big', `${quoteName(path)} is too big for a ZIP file.`);
     const name = encoder.encode(path);
     const crc = crc32(file.bytes);
-    const packed = file.bytes.length === 0 ? undefined : await deflateRaw(file.bytes);
+    const packed = file.bytes.length === 0 || path.endsWith('.png') ? undefined : await deflateRaw(file.bytes);
     const deflated = packed !== undefined && packed.length < file.bytes.length;
     const data = deflated ? packed : file.bytes;
     const method = deflated ? 8 : 0;

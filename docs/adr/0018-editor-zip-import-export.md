@@ -3,6 +3,7 @@
 - **Status:** accepted (Phase 5, slice E8)
 - **Date:** 2026-12-21
 - **Deciders:** implementing agent, within the approved plan
+- Since milestone 1 a project has a file for each scene ([ADR 0032](0032-a-project-in-many-files.md)) and the limits are 320 MiB for the archive, 18 MiB for a file and 320 MiB unpacked ([ADR 0033](0033-pictures-are-stored-by-what-they-hold.md)).
 
 ## Context
 

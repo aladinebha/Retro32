@@ -406,7 +406,7 @@ test('the limits on the archive and on the number of entries', async () => {
   await refused(zip, 'too-big', /lists 3 entries/, { entries: 2 });
   assert.equal((await readZip(zip, { entries: 3 })).length, 3);
   assert.equal(ZIP_LIMITS.entries, 2000, 'the default is the one the ADR gives');
-  assert.equal(ZIP_LIMITS.archiveBytes, 32 * 1024 * 1024);
+  assert.equal(ZIP_LIMITS.archiveBytes, 320 * 1024 * 1024);
 });
 
 test('a count of entries that does not fit in the end record is not trusted over the real list', async () => {

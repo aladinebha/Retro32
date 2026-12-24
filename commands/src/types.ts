@@ -1,8 +1,10 @@
 /** What a command is, what a handler can use, and what the host provides. */
+
 import type { DeclaredNames } from '@retro32/protocol/variables';
 import type { GameCore } from '@retro32/runtime';
 import type { Document, Transaction } from './document.ts';
 import type { Scope } from './errors.ts';
+import type { FileContent, Files } from './files.ts';
 import type { JsonObject, RObject } from './json.ts';
 import type { RuntimeController } from './runtime.ts';
 import type { Schema } from './schema.ts';
@@ -25,9 +27,23 @@ export interface Session {
 
 export interface StoredProject {
   project: JsonObject;
-  files: Map<string, string>;
+  files: Map<string, FileContent>;
   /** Identifies what was read, so a later save can tell whether the disk changed in between. */
   fingerprint: string;
+}
+
+/** What a save has done. */
+export interface Written {
+  /** Identifies what is stored now. */
+  fingerprint: string;
+  /** What is in the folder afterwards. */
+  files: number;
+  bytes: number;
+  /** Files that this save has written, and removed. */
+  written: number;
+  removed: number;
+  /** The folder in which the files of an older version were kept, when this save was the first after the conversion. */
+  kept?: string;
 }
 
 /** Where the project lives. The host decides where (a folder it is rooted at); commands never see or give a path. */
@@ -41,9 +57,9 @@ export interface ProjectStore {
   /** The project files on disk that writing this set of files would remove (files this session read or wrote that are no longer in the project). */
   removals(files: ReadonlySet<string>): string[];
   /** What is on disk now, read for comparison only (nothing about the store changes), or undefined if there is nothing there or it cannot be read as a project. */
-  previous?(): Promise<{ project: RObject; files: ReadonlyMap<string, string> } | undefined>;
+  previous?(): Promise<{ project: RObject; files: Files } | undefined>;
   /** Writes the project and its files, and removes what `removals` names. */
-  write(project: RObject, files: ReadonlyMap<string, string>): Promise<{ fingerprint: string; bytes: number; files: number; removed: number }>;
+  write(project: RObject, files: Files): Promise<Written>;
 }
 
 /** What the engine knows about one built-in asset source (measured from the source itself). */
@@ -102,7 +118,7 @@ export interface Context {
   readonly doc: Document;
   /** The committed project, or inside a transaction the project as it stands there. Read-only. */
   readonly project: RObject;
-  readonly files: ReadonlyMap<string, string>;
+  readonly files: Files;
   /** Present when the command is `transactional`: change the project only through it. */
   readonly tx: Transaction | undefined;
   readonly dryRun: boolean;

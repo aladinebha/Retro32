@@ -43,6 +43,15 @@ export const text =
     return v;
   };
 
+/** At most `max` bytes. */
+export const bytes =
+  (max: number): Check<Uint8Array> =>
+  (v, path) => {
+    if (!(v instanceof Uint8Array)) return fail(path, 'must be bytes');
+    if (v.length > max) return fail(path, `must be at most ${max} bytes`);
+    return v;
+  };
+
 /** A string of at most `max` characters that matches `re` (which must not have the `g` or `y` flag, so that testing is stateless). */
 export const pattern =
   (re: RegExp, max: number, what: string): Check<string> =>
@@ -271,10 +280,10 @@ export const ASSET_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 /** A picture file of a project, as an asset names it: a path of lower-case names under `assets/`. */
 export const PICTURE_SOURCE_PATTERN = /^assets\/[a-z0-9][a-z0-9_-]*(\/[a-z0-9][a-z0-9_-]*){0,5}\.png$/;
 
-/** A picture of a game the editor hands over: the bytes of its PNG file as base64 text. */
+/** A picture of a game the editor hands over: the bytes of its PNG file. */
 export const editPicture = shape({
   source: pattern(PICTURE_SOURCE_PATTERN, 128, 'a PNG file under assets/'),
-  data: text(LIMITS.editPictureChars),
+  data: bytes(LIMITS.editPictureBytes),
 });
 
 /** A script of a game the editor hands over: compiled in the editor's page, so the code comes with its source map. */

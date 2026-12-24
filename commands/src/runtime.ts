@@ -6,12 +6,14 @@
  * 60 ticks (so a run can be saved as a replay without running it twice),
  * evaluating conditions against the game, and taking and comparing snapshots.
  */
+
 import { declaredNames } from '@retro32/protocol/variables';
-import { buttonActions, bytesOfBase64, POINTER, pointerUse } from '@retro32/runtime';
+import { buttonActions, POINTER, pointerUse } from '@retro32/runtime';
 import type { InspectQuery } from '@retro32/scripting';
 import type { LogEntry } from '@retro32/scripting/messages';
 import { type Condition, type ConditionResult, evaluate, type StateView } from './conditions.ts';
 import { CommandError } from './errors.ts';
+import { type Files, textOf } from './files.ts';
 import { deepEqual, isObject, type Json, type JsonObject, type RJson, type RObject } from './json.ts';
 import { pictureFilesOf, pictureProblems } from './pictures.ts';
 import { type Failure, type InputSegment, type RunFiles, type Runner, RunnerError, type RunSession, type Screenshot, sameInput } from './runner.ts';
@@ -164,12 +166,12 @@ export class RuntimeController {
   }
 
   /** Compiles the scripts of a project. A script that does not compile is a VALIDATION_FAILED that lists the diagnostics. */
-  async prepare(project: RObject, files: ReadonlyMap<string, string>): Promise<Prepared> {
+  async prepare(project: RObject, files: Files): Promise<Prepared> {
     const assets = (Array.isArray(project.assets) ? project.assets : []).filter(
       (a): a is RObject & { id: string; source: string } => isObject(a) && a.kind === 'script' && typeof a.id === 'string' && typeof a.source === 'string',
     );
     const declared = declaredNames(project);
-    const sources = assets.map((a) => ({ id: a.id, file: a.source, text: files.get(a.source) ?? '', declared }));
+    const sources = assets.map((a) => ({ id: a.id, file: a.source, text: textOf(files, a.source) ?? '', declared }));
     const compiled = sources.length > 0 ? await this.opts.compile(sources) : { scripts: [], diagnostics: [] };
     if (compiled.diagnostics.length > 0) {
       const first = compiled.diagnostics[0] as ScriptDiagnostic;
@@ -192,7 +194,10 @@ export class RuntimeController {
           total: problems.length,
         },
       );
-    const pictures = pictureFilesOf(project).map((source) => ({ source, bytes: bytesOfBase64(files.get(source) ?? '') ?? new Uint8Array(0) }));
+    const pictures = pictureFilesOf(project).flatMap((source) => {
+      const bytes = files.get(source);
+      return bytes instanceof Uint8Array ? [{ source, bytes }] : [];
+    });
     return { project, sources, scripts: compiled.scripts, pictures };
   }
 
@@ -240,7 +245,7 @@ export class RuntimeController {
   }
 
   /** Ends the current game, compiles the project and starts a new game that becomes the current one. */
-  async start(project: RObject, files: ReadonlyMap<string, string>, revision: number, o: { runner: RunnerKind; seed?: number }): Promise<Run> {
+  async start(project: RObject, files: Files, revision: number, o: { runner: RunnerKind; seed?: number }): Promise<Run> {
     await this.stop();
     const run = await this.launch(await this.prepare(project, files), revision, o);
     this.run = run;
@@ -254,7 +259,7 @@ export class RuntimeController {
   }
 
   /** True if the project or the scripts it runs are not what the game was started from (other files of the project do not matter). */
-  stale(run: Run, project: RObject, files: ReadonlyMap<string, string>): boolean {
+  stale(run: Run, project: RObject, files: Files): boolean {
     if (!deepEqual(run.source.project, project)) return true;
     return run.source.sources.some((s) => files.get(s.file) !== s.text);
   }

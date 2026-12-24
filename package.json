@@ -25,7 +25,7 @@
     "golden:update": "node tools/src/golden.ts --update",
     "serve": "node tools/src/serve.ts",
     "rust:check": "cd core && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test",
-    "verify": "pnpm rust:check && pnpm lint && pnpm typecheck && pnpm build && pnpm test && pnpm validate:projects && pnpm replay:wasm && pnpm size && pnpm golden && pnpm adversarial && pnpm runner:check && pnpm examples:test && pnpm exit-scenario && pnpm editor:check",
+    "verify": "pnpm rust:check && pnpm lint && pnpm typecheck && pnpm build && pnpm test && pnpm validate:projects && pnpm scale && pnpm replay:wasm && pnpm size && pnpm golden && pnpm adversarial && pnpm runner:check && pnpm examples:test && pnpm exit-scenario && pnpm editor:check",
     "bench": "node tools/src/bench.ts",
     "replay:wasm": "node tools/src/replay-wasm.ts",
     "replay:record-scripted": "node tools/src/replay-wasm.ts --record-scripted",

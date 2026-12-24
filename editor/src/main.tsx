@@ -10,7 +10,6 @@ import { EditorApp } from './app-state.ts';
 import { scriptCompiler } from './compile-client.ts';
 import { ErrorBoundary } from './error-boundary.tsx';
 import { EditorHost } from './host.ts';
-import { schemaCheck } from './schema-check.ts';
 import { Library, openStorage } from './storage/library.ts';
 import './styles.css';
 import { type InstallEvent, InstallOffer, UpdateWatch } from './update.ts';
@@ -33,6 +32,20 @@ if (updates) {
   addEventListener('online', look);
 }
 
+/**
+ * The check of the project file is a large piece of generated code that the list of projects does not need. It is asked for as soon as the list is
+ * on the screen, so that it is mostly there when a project is opened.
+ */
+let rules: Promise<typeof import('./schema-check.ts')> | undefined;
+function loadRules(): Promise<typeof import('./schema-check.ts')> {
+  rules ??= import('./schema-check.ts').catch((e: unknown) => {
+    // No network, the first time: the next project asks again.
+    rules = undefined;
+    throw new Error(`A part of the editor could not be loaded: ${e instanceof Error ? e.message : String(e)}`);
+  });
+  return rules;
+}
+
 async function start(): Promise<void> {
   const root = document.getElementById('app');
   if (!root) throw new Error('the page has no #app element');
@@ -43,8 +56,9 @@ async function start(): Promise<void> {
   const app = new EditorApp({
     library,
     now: () => Date.now(),
-    makeHost: (entry) =>
-      new EditorHost({
+    makeHost: async (entry) => {
+      const { schemaCheck } = await loadRules();
+      return new EditorHost({
         store: library.store(entry, () => Date.now()),
         schemaCheck,
         projectSchema,
@@ -61,7 +75,8 @@ async function start(): Promise<void> {
         },
         engineVersion: __ENGINE_VERSION__,
         builtins,
-      }),
+      });
+    },
   });
   await app.refresh();
   root.replaceChildren();
@@ -71,6 +86,7 @@ async function start(): Promise<void> {
     </ErrorBoundary>,
     root,
   );
+  void loadRules().catch(() => undefined);
 }
 
 start().catch((e) => {

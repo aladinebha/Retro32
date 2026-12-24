@@ -2,13 +2,13 @@
  * Projects in IndexedDB, the fallback where the origin private file system is missing or cannot be written.
  *
  *   database `retro32-editor`, version 1
- *     `projects`  one record per project: id, name, kind, updatedAt, bytes
- *     `files`     one record per file, keyed by [project id, path], holding the text
+ *     `projects`  one record per project: id, name, kind, updatedAt, bytes, kept
+ *     `files`     one record per file, keyed by [project id, path], holding its bytes (an earlier version stored text), and one with the index
  *
  * A save is one transaction, so it is all or nothing across files.
  */
-import type { FileBackend, LibraryEntry, ProjectStorage } from './backend.ts';
-import { PROJECT_FILE, writeOrder } from './backend.ts';
+import { type Folder, type FolderEntry, isStoredPath, mayWrite } from '@retro32/commands';
+import { type LibraryEntry, newMark, type ProjectStorage, STORAGE_LABEL } from './backend.ts';
 
 const DB_NAME = 'retro32-editor';
 
@@ -27,8 +27,20 @@ function done(tx: IDBTransaction): Promise<void> {
   });
 }
 
-class IdbBackend implements FileBackend {
-  readonly kind = 'idb';
+/** What is known about the files of a project without reading them, kept beside them. */
+interface Index {
+  mark: string;
+  files: Record<string, FolderEntry>;
+}
+
+/** The place of the index among the files of a project: no project file has this name. */
+const INDEX = '.index';
+
+const bytesOf = (stored: unknown): Uint8Array => (typeof stored === 'string' ? new TextEncoder().encode(stored) : (stored as Uint8Array));
+
+class IdbFolder implements Folder {
+  readonly label = STORAGE_LABEL;
+  readonly atomic = true;
   private readonly db: IDBDatabase;
   private readonly id: string;
 
@@ -37,23 +49,61 @@ class IdbBackend implements FileBackend {
     this.id = id;
   }
 
-  async readAll(): Promise<Map<string, string> | undefined> {
-    const tx = this.db.transaction('files', 'readonly');
-    const store = tx.objectStore('files');
-    const range = IDBKeyRange.bound([this.id, ''], [this.id, '\uffff']);
-    const keys = (await request(store.getAllKeys(range))) as [string, string][];
-    const values = (await request(store.getAll(range))) as string[];
-    const out = new Map<string, string>();
-    for (const [i, k] of keys.entries()) out.set(k[1], values[i] as string);
-    return out.has(PROJECT_FILE) ? out : undefined;
+  private files(mode: IDBTransactionMode): { tx: IDBTransaction; store: IDBObjectStore } {
+    const tx = this.db.transaction('files', mode);
+    return { tx, store: tx.objectStore('files') };
   }
 
-  async commit(files: ReadonlyMap<string, string>, remove: readonly string[]): Promise<void> {
-    const tx = this.db.transaction('files', 'readwrite');
-    const store = tx.objectStore('files');
-    for (const [path, text] of writeOrder(files)) store.put(text, [this.id, path]);
-    for (const path of remove) store.delete([this.id, path]);
-    await done(tx);
+  /** The index. A project that an earlier version of the editor has stored has none, so its files are looked at. */
+  private async index(store: IDBObjectStore): Promise<Index> {
+    const found = (await request(store.get([this.id, INDEX]))) as Index | undefined;
+    if (found) return found;
+    const files: Index['files'] = {};
+    const range = IDBKeyRange.bound([this.id, ''], [this.id, '\uffff']);
+    const keys = (await request(store.getAllKeys(range))) as [string, string][];
+    const values = await request(store.getAll(range));
+    for (const [i, [, path]] of keys.entries()) files[path] = { size: bytesOf(values[i]).length, stamp: '' };
+    return { mark: '', files };
+  }
+
+  async list(below = ''): Promise<ReadonlyMap<string, FolderEntry>> {
+    const { files } = await this.index(this.files('readonly').store);
+    const start = below === '' ? '' : `${below}/`;
+    return new Map(
+      Object.entries(files).flatMap(([path, entry]): [string, FolderEntry][] => {
+        const rest = path.slice(start.length);
+        return path.startsWith(start) && isStoredPath(rest) ? [[rest, entry]] : [];
+      }),
+    );
+  }
+
+  async read(path: string): Promise<Uint8Array> {
+    const stored: unknown = await request(this.files('readonly').store.get([this.id, path]));
+    if (stored === undefined) throw new Error(`the file ${path} is not there any more`);
+    return bytesOf(stored);
+  }
+
+  async write(files: ReadonlyMap<string, Uint8Array>, remove: readonly string[]): Promise<void> {
+    for (const path of files.keys()) if (!mayWrite(path)) throw new Error(`"${path}" is not a project file`);
+    const { tx, store } = this.files('readwrite');
+    const finished = done(tx);
+    const index = await this.index(store);
+    const mark = newMark();
+    for (const [path, bytes] of files) {
+      store.put(bytes, [this.id, path]);
+      index.files[path] = { size: bytes.length, stamp: mark };
+    }
+    for (const path of remove) {
+      store.delete([this.id, path]);
+      delete index.files[path];
+    }
+    store.put({ mark, files: index.files } satisfies Index, [this.id, INDEX]);
+    await finished;
+  }
+
+  async mark(): Promise<string | undefined> {
+    const found = (await request(this.files('readonly').store.get([this.id, INDEX]))) as Index | undefined;
+    return found?.mark;
   }
 }
 
@@ -83,8 +133,8 @@ export class IdbStorage implements ProjectStorage {
     await done(tx);
   }
 
-  backend(id: string): FileBackend {
-    return new IdbBackend(this.db, id);
+  folder(id: string): Folder {
+    return new IdbFolder(this.db, id);
   }
 }
 

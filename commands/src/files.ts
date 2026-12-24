@@ -1,0 +1,122 @@
+/**
+ * The files of a project besides `project.json`: gameplay scripts, recorded games and test files, which are text, and pictures, which are the
+ * bytes of the file as they are (ADR 0033). Which paths a project may hold is decided here, in one place, for the document and for every store.
+ */
+import { PICTURE_LIMITS } from '@retro32/runtime';
+import { PICTURE_SOURCE_PATTERN } from '@retro32/scripting/messages';
+import { CommandError } from './errors.ts';
+
+/** What a file holds: text, or bytes that nobody changes once they are here. A picture that is changed is a new piece of bytes. */
+export type FileContent = string | Uint8Array;
+
+/** The files of a project, by path. */
+export type Files = ReadonlyMap<string, FileContent>;
+
+export const FILE_LIMITS = {
+  /** Files in a project. */
+  files: 600,
+  /** Characters in one text file. */
+  fileChars: 1_048_576,
+  /** Characters in all text files together. */
+  totalFileChars: 8_388_608,
+  /** Bytes of one picture. */
+  assetBytes: PICTURE_LIMITS.bytes,
+  /** Bytes of all pictures together. */
+  totalAssetBytes: 268_435_456,
+} as const;
+
+const SCRIPT_FILE = /^scripts\/[a-z0-9][a-z0-9_-]*(\/[a-z0-9][a-z0-9_-]*){0,5}\.ts$/;
+const REPLAY_FILE = /^replays\/[a-z0-9][a-z0-9_-]{0,63}\.json$/;
+const TEST_FILE = /^tests\/[a-z0-9][a-z0-9_-]{0,63}\.test\.json$/;
+
+export type FileKind = 'script' | 'replay' | 'test' | 'picture';
+
+/** Names Windows treats as devices, with or without an extension (`con.ts` is the console): a project that holds one cannot be saved there. */
+const WINDOWS_DEVICE = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/;
+
+/** Whether every system can have a file or a folder of this name. */
+export const isPlainName = (name: string): boolean => !WINDOWS_DEVICE.test(name.split('.')[0] ?? '');
+
+/** Which kind of project file a path names, or `undefined` if it is not a path a project may hold. */
+export function fileKind(path: string): FileKind | undefined {
+  const kind = SCRIPT_FILE.test(path)
+    ? 'script'
+    : REPLAY_FILE.test(path)
+      ? 'replay'
+      : TEST_FILE.test(path)
+        ? 'test'
+        : path.length <= 128 && PICTURE_SOURCE_PATTERN.test(path)
+          ? 'picture'
+          : undefined;
+  return kind !== undefined && path.split('/').every(isPlainName) ? kind : undefined;
+}
+
+/** The folders that these files are in. */
+export const PROJECT_FOLDERS = ['scripts', 'assets', 'replays', 'tests'] as const;
+
+/** What a project file path may look like, for messages. */
+export const FILE_PATH_HELP =
+  'scripts/<name>.ts, assets/<name>.png, replays/<name>.json or tests/<name>.test.json (lower-case letters, digits, "-" and "_"; not con, prn, aux, nul, com0-com9 or lpt0-lpt9, which Windows reserves)';
+
+/** Whether files of this kind are bytes, and not text. */
+export const holdsBytes = (kind: FileKind | undefined): boolean => kind === 'picture';
+
+/** The text of a file, or `undefined` when it is not there or is not text. */
+export function textOf(files: Files, path: string): string | undefined {
+  const content = files.get(path);
+  return typeof content === 'string' ? content : undefined;
+}
+
+/** The text files among them. */
+export function* textFiles(files: Files): Generator<[path: string, text: string]> {
+  for (const [path, content] of files) if (typeof content === 'string') yield [path, content];
+}
+
+export function sameContent(a: FileContent | null | undefined, b: FileContent | null | undefined): boolean {
+  if (a === b) return true;
+  if (!(a instanceof Uint8Array) || !(b instanceof Uint8Array) || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+/** What is wrong with the content of a file, or `undefined`. */
+export function contentProblem(path: string, content: FileContent): string | undefined {
+  const bytes = holdsBytes(fileKind(path));
+  if (bytes && typeof content === 'string') return `"${path}" is a picture, so it holds the bytes of a PNG file and not text`;
+  if (!bytes && typeof content !== 'string') return `"${path}" holds text, not bytes`;
+  return undefined;
+}
+
+/** The limits that these files are over, one sentence each. */
+export function filesOverLimit(files: Files): string[] {
+  const out: string[] = [];
+  if (files.size > FILE_LIMITS.files) out.push(`the project has ${files.size} files; the limit is ${FILE_LIMITS.files}`);
+  let chars = 0;
+  let bytes = 0;
+  for (const [path, content] of files) {
+    if (typeof content === 'string') {
+      chars += content.length;
+      if (content.length > FILE_LIMITS.fileChars) out.push(`${path}: ${content.length} characters; the limit is ${FILE_LIMITS.fileChars}`);
+    } else {
+      bytes += content.length;
+      if (content.length > FILE_LIMITS.assetBytes) out.push(`${path}: ${content.length} bytes; the limit is ${FILE_LIMITS.assetBytes}`);
+    }
+  }
+  if (chars > FILE_LIMITS.totalFileChars) out.push(`the text files hold ${chars} characters; the limit is ${FILE_LIMITS.totalFileChars}`);
+  if (bytes > FILE_LIMITS.totalAssetBytes) out.push(`the pictures hold ${bytes} bytes; the limit is ${FILE_LIMITS.totalAssetBytes}`);
+  return out;
+}
+
+const encoder = new TextEncoder();
+
+/** What a file is outside of the document, on a disk or in a ZIP file. */
+export const fileBytes = (content: FileContent): Uint8Array => (typeof content === 'string' ? encoder.encode(content) : content);
+
+/** Reads bytes as UTF-8 and refuses anything else: text that would come back changed when saved is not loaded. A byte order mark is kept. */
+export function decodeUtf8(bytes: Uint8Array, name: string): string {
+  try {
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    throw new CommandError('VALIDATION_FAILED', `${name} is not valid UTF-8 text, so it cannot be read without changing it; fix or remove it`);
+  }
+}
