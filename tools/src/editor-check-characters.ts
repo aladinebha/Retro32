@@ -706,13 +706,13 @@ export async function heroAtOnce(browser: Browser, base: string, report: Report,
     componentOf(made, 'Camera', 'Camera3D')?.follow === entityNamed(made, 'Hero')?.id &&
       entityNamed(made, 'Floor') !== undefined &&
       hero0.n > 40 &&
-      hero1.n > 40 &&
+      hero1.n > 10 && // seen from the side, and an arm that swings covers part of it
       near(hero0.x, 0.5, 0.06) &&
       near(hero1.x, 0.5, 0.12) &&
       near(hero0.y, hero1.y, 0.05) &&
       block0.n > 40 &&
       block1.x < block0.x - 0.1,
-    `the hero at ${fix(hero0.x)}, ${fix(hero0.y)}, then ${fix(hero1.x)}, ${fix(hero1.y)} of the picture; the block at ${fix(block0.x)}, then ${block1.n > 0 ? fix(block1.x) : 'out of sight'}`,
+    `the hero (${hero0.n} points) at ${fix(hero0.x)}, ${fix(hero0.y)}, then (${hero1.n} points) ${fix(hero1.x)}, ${fix(hero1.y)} of the picture; the block (${block0.n} points) at ${fix(block0.x)}, then ${block1.n > 0 ? fix(block1.x) : 'out of sight'}`,
   );
   report.check(A, 'that run was clean', ed.problems.length === 0 && (await ed.violations()).length === 0, clean(ed));
   await context.close();
