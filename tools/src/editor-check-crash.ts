@@ -4,7 +4,7 @@
  * entity tree), as the `pwa` group serves a copy with another build id. What it looks at is what the page then does: it used to leave an empty
  * page, and the address of the project brought the empty page back at every reload.
  */
-import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Browser } from 'puppeteer-core';
@@ -17,14 +17,18 @@ export async function crash(browser: Browser, report: Report, _clean: (ed: Ed) =
   const dir = mkdtempSync(join(tmpdir(), 'r32-crash-'));
   cpSync(shellDir, dir, { recursive: true });
   // The row of the entity tree is drawn from `({ entity, depth, hasChildren }) => ...`; the copy's version of that function throws first.
-  const file = `${dir}/editor/editor.js`;
-  const js = readFileSync(file, 'utf8');
+  // It is in one of the chunks, because the screen of a project is loaded after the library.
   const place = /\(\{entity:[\w$]+,depth:[\w$]+,hasChildren:[\w$]+\}\)=>\{/g;
-  const found = js.match(place) ?? [];
-  if (found.length !== 1)
+  const scripts = ['editor.js', ...readdirSync(`${dir}/editor/chunks`).map((name) => `chunks/${name}`)].filter((name) => name.endsWith('.js'));
+  const found = scripts
+    .map((name) => ({ file: `${dir}/editor/${name}`, js: readFileSync(`${dir}/editor/${name}`, 'utf8') }))
+    .flatMap((script) => (script.js.match(place) ?? []).map(() => script));
+  const [only] = found;
+  if (!only || found.length !== 1)
     throw new Error(
-      `expected the entity tree's row function exactly once in editor.js, found ${found.length}: the build has changed, so this check must be updated`,
+      `expected the entity tree's row function exactly once in the build, found ${found.length}: the build has changed, so this check must be updated`,
     );
+  const { file, js } = only;
   writeFileSync(
     file,
     js.replace(place, (m) => `${m}throw new Error("planted failure for the crash screen check");`),

@@ -1996,7 +1996,7 @@ async function play(browser: Browser, base: string, runtimeOrigin: string): Prom
     'the game is in a sandboxed frame on the runtime origin, on another host than the editor: the editor cannot read into it, and it can neither read the editor page nor see the editor\u2019s stored projects',
     attrs.src.startsWith(`${runtimeOrigin}/run.html`) &&
       attrs.sandbox === 'allow-scripts allow-same-origin' &&
-      attrs.allow === 'gamepad' &&
+      attrs.allow === 'gamepad; autoplay' &&
       attrs.referrer === 'no-referrer' &&
       attrs.readable === false &&
       new URL(base).hostname !== new URL(runtimeOrigin).hostname &&
@@ -2194,8 +2194,8 @@ async function play(browser: Browser, base: string, runtimeOrigin: string): Prom
   const marker = "    if (time.tick === 30) throw new Error('boom from the check');\n";
   const thrower = original
     .replace(
-      "import { Behavior, type Entity, input, vars, world } from 'retro32';",
-      "import { Behavior, type Entity, input, time, vars, world } from 'retro32';",
+      "import { audio, Behavior, type Entity, input, vars, world } from 'retro32';",
+      "import { audio, Behavior, type Entity, input, time, vars, world } from 'retro32';",
     )
     .replace('  onUpdate(): void {\n', `  onUpdate(): void {\n${marker}`);
   const throwLines = thrower.split('\n');
