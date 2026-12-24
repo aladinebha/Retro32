@@ -24,7 +24,7 @@ import { type Ed, entityNamed, openEditor, PHONE, type Report, SMALL_PHONE, shot
 
 const A = 'phone sweep';
 
-interface Audit {
+export interface Audit {
   controls: number;
   small: string[];
   outside: string[];
@@ -45,223 +45,230 @@ interface Audit {
   bare: number;
 }
 
-/** Measures the screen as it is now. `scope` limits the controls to those inside it (a modal dialog). */
-function audit(ed: Ed, scope: string | undefined): Promise<Audit> {
-  return ed.page.evaluate((scopeSelector) => {
-    const width = document.documentElement.clientWidth;
-    const height = innerHeight;
-    const root: ParentNode = scopeSelector ? (document.querySelector(scopeSelector) ?? document) : document;
-    const selector =
-      'button, a[href], input:not([type=hidden]), select, textarea, summary, [role=button], [role=tab], [role=menuitem], [role=switch], [role=checkbox], [role=slider], [contenteditable=true], [tabindex]:not([tabindex="-1"])';
-    const label = (e: Element): string => {
-      const text = (e.getAttribute('aria-label') ?? e.textContent ?? (e as HTMLInputElement).placeholder ?? '').trim().replace(/\s+/g, ' ').slice(0, 28);
-      return `${e.tagName.toLowerCase()}${e.className && typeof e.className === 'string' ? `.${e.className.split(' ')[0]}` : ''} "${text}"`;
-    };
-    const named = (e: Element): boolean => {
-      if (e.getAttribute('aria-label')?.trim() || e.getAttribute('aria-labelledby') || e.getAttribute('title')?.trim()) return true;
-      if ((e.textContent ?? '').trim() !== '') return true;
-      const field = e as HTMLInputElement;
-      if (field.labels && field.labels.length > 0) return true;
-      return false;
-    };
-    const result: Audit = {
-      controls: 0,
-      small: [],
-      outside: [],
-      covered: [],
-      unnamed: [],
-      pageSideways: false,
-      scrollers: [],
-      lowText: [],
-      texts: 0,
-      textsUnknown: 0,
-      noBoundary: [],
-      bounded: 0,
-      bare: 0,
-    };
-    const seen = new Set<Element>();
-    const list = [...root.querySelectorAll(selector)];
-    if (root instanceof Element && root.matches(selector)) list.unshift(root);
-    for (const e of list) {
-      if (seen.has(e)) continue;
-      seen.add(e);
-      // The code editor's own text is a field the size of the screen and not a control; its extra keys are controls.
-      if (e.closest('.cm-editor')) continue;
-      // The viewport's drawing surface can be focused for the keyboard; it is a screen-sized area that a sheet or menu covers in part on purpose.
-      if (e.matches('.vp-area, .sheet-area')) continue;
-      if (e.closest('[hidden], [inert], [aria-hidden="true"]')) continue;
-      const style = getComputedStyle(e);
-      // What a closed fold holds has a size, but it is not on the screen (the walk opens the folds that hold controls).
-      if (style.visibility === 'hidden' || style.display === 'none' || !e.checkVisibility()) continue;
-      const first = e.getBoundingClientRect();
-      if (first.width === 0 || first.height === 0) continue;
-      // A file input that is hidden is not a control.
-      if (e instanceof HTMLInputElement && e.type === 'file') continue;
-      result.controls++;
-      const name = label(e);
-      if (first.width < 43.5 || first.height < 43.5) result.small.push(`${name} ${first.width.toFixed(0)}x${first.height.toFixed(0)}`);
-      if (!named(e)) result.unnamed.push(name);
-      // A control in a strip that scrolls sideways (the code editor's extra keys) is reached by scrolling the strip: look where it is afterwards.
-      (e as HTMLElement).scrollIntoView({ block: 'nearest', inline: 'nearest' });
-      // That also moves boxes that a person cannot scroll, because what sticks out of them is cut off: whatever is only seen then is not on the screen.
-      let cut = false;
-      for (let p = e.parentElement; p; p = p.parentElement) {
-        const moved = getComputedStyle(p);
-        if ((p.scrollLeft !== 0 && !/auto|scroll/.test(moved.overflowX)) || (p.scrollTop !== 0 && !/auto|scroll/.test(moved.overflowY))) {
-          p.scrollLeft = 0;
-          p.scrollTop = 0;
-          result.outside.push(`${name} is cut off by ${label(p).slice(0, 40)}`);
-          cut = true;
+/**
+ * Measures the screen as it is now. `scope` limits the controls to those inside it (a modal dialog). `least` is how large a control has to be, in CSS
+ * pixels: 44 for a finger.
+ */
+export function audit(ed: Ed, scope: string | undefined, least = 44): Promise<Audit> {
+  return ed.page.evaluate(
+    (scopeSelector, smallest) => {
+      const width = document.documentElement.clientWidth;
+      const height = innerHeight;
+      const root: ParentNode = scopeSelector ? (document.querySelector(scopeSelector) ?? document) : document;
+      const selector =
+        'button, a[href], input:not([type=hidden]), select, textarea, summary, [role=button], [role=tab], [role=menuitem], [role=switch], [role=checkbox], [role=slider], [contenteditable=true], [tabindex]:not([tabindex="-1"])';
+      const label = (e: Element): string => {
+        const text = (e.getAttribute('aria-label') ?? e.textContent ?? (e as HTMLInputElement).placeholder ?? '').trim().replace(/\s+/g, ' ').slice(0, 28);
+        return `${e.tagName.toLowerCase()}${e.className && typeof e.className === 'string' ? `.${e.className.split(' ')[0]}` : ''} "${text}"`;
+      };
+      const named = (e: Element): boolean => {
+        if (e.getAttribute('aria-label')?.trim() || e.getAttribute('aria-labelledby') || e.getAttribute('title')?.trim()) return true;
+        if ((e.textContent ?? '').trim() !== '') return true;
+        const field = e as HTMLInputElement;
+        if (field.labels && field.labels.length > 0) return true;
+        return false;
+      };
+      const result: Audit = {
+        controls: 0,
+        small: [],
+        outside: [],
+        covered: [],
+        unnamed: [],
+        pageSideways: false,
+        scrollers: [],
+        lowText: [],
+        texts: 0,
+        textsUnknown: 0,
+        noBoundary: [],
+        bounded: 0,
+        bare: 0,
+      };
+      const seen = new Set<Element>();
+      const list = [...root.querySelectorAll(selector)];
+      if (root instanceof Element && root.matches(selector)) list.unshift(root);
+      for (const e of list) {
+        if (seen.has(e)) continue;
+        seen.add(e);
+        // The code editor's own text is a field the size of the screen and not a control; its extra keys are controls.
+        if (e.closest('.cm-editor')) continue;
+        // The viewport's drawing surface can be focused for the keyboard; it is a screen-sized area that a sheet or menu covers in part on purpose.
+        if (e.matches('.vp-area, .sheet-area')) continue;
+        if (e.closest('[hidden], [inert], [aria-hidden="true"]')) continue;
+        const style = getComputedStyle(e);
+        // What a closed fold holds has a size, but it is not on the screen (the walk opens the folds that hold controls).
+        if (style.visibility === 'hidden' || style.display === 'none' || !e.checkVisibility()) continue;
+        const first = e.getBoundingClientRect();
+        if (first.width === 0 || first.height === 0) continue;
+        // A file input that is hidden is not a control.
+        if (e instanceof HTMLInputElement && e.type === 'file') continue;
+        result.controls++;
+        const name = label(e);
+        if (first.width < smallest - 0.5 || first.height < smallest - 0.5) result.small.push(`${name} ${first.width.toFixed(0)}x${first.height.toFixed(0)}`);
+        if (!named(e)) result.unnamed.push(name);
+        // A control in a strip that scrolls sideways (the code editor's extra keys) is reached by scrolling the strip: look where it is afterwards.
+        (e as HTMLElement).scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        // That also moves boxes that a person cannot scroll, because what sticks out of them is cut off: whatever is only seen then is not on the screen.
+        let cut = false;
+        for (let p = e.parentElement; p; p = p.parentElement) {
+          const moved = getComputedStyle(p);
+          if ((p.scrollLeft !== 0 && !/auto|scroll/.test(moved.overflowX)) || (p.scrollTop !== 0 && !/auto|scroll/.test(moved.overflowY))) {
+            p.scrollLeft = 0;
+            p.scrollTop = 0;
+            result.outside.push(`${name} is cut off by ${label(p).slice(0, 40)}`);
+            cut = true;
+          }
+        }
+        if (cut) continue;
+        const r = e.getBoundingClientRect();
+        if (r.left < -0.5 || r.right > width + 0.5) result.outside.push(`${name} at ${r.left.toFixed(0)}..${r.right.toFixed(0)}`);
+        const x = Math.min(Math.max(r.left + r.width / 2, 0), width - 1);
+        const y = Math.min(Math.max(r.top + r.height / 2, 0), height - 1);
+        const hit = document.elementFromPoint(x, y);
+        // An open list and an open panel lie over the work on purpose: a tap beside them, or their button, puts them away.
+        const over = hit?.closest('.menu.pop, .panel.sheet');
+        if (over && !over.contains(e) && (over.matches('.menu') || e.closest('.stage-col'))) continue;
+        if (!hit || !(hit === e || e.contains(hit) || hit.contains(e))) {
+          result.covered.push(`${name} under ${hit ? label(hit) : 'nothing'}`);
         }
       }
-      if (cut) continue;
-      const r = e.getBoundingClientRect();
-      if (r.left < -0.5 || r.right > width + 0.5) result.outside.push(`${name} at ${r.left.toFixed(0)}..${r.right.toFixed(0)}`);
-      const x = Math.min(Math.max(r.left + r.width / 2, 0), width - 1);
-      const y = Math.min(Math.max(r.top + r.height / 2, 0), height - 1);
-      const hit = document.elementFromPoint(x, y);
-      // An open list and an open panel lie over the work on purpose: a tap beside them, or their button, puts them away.
-      const over = hit?.closest('.menu.pop, .panel.sheet');
-      if (over && !over.contains(e) && (over.matches('.menu') || e.closest('.stage-col'))) continue;
-      if (!hit || !(hit === e || e.contains(hit) || hit.contains(e))) {
-        result.covered.push(`${name} under ${hit ? label(hit) : 'nothing'}`);
-      }
-    }
 
-    // -- colour -----------------------------------------------------------------------------------------------------------------------------
-    type Rgb = [number, number, number];
-    const parse = (css: string): [number, number, number, number] | undefined => {
-      const m = /^rgba?\(([^)]*)\)$/.exec(css.trim());
-      if (!m) return undefined;
-      const n = (m[1] ?? '')
-        .split(/[\s,/]+/)
-        .filter(Boolean)
-        .map(Number);
-      if (n.length < 3 || n.some((x) => Number.isNaN(x))) return undefined;
-      return [n[0] ?? 0, n[1] ?? 0, n[2] ?? 0, n[3] ?? 1];
-    };
-    const mix = (top: [number, number, number, number], under: Rgb): Rgb =>
-      [0, 1, 2].map((i) => (top[i] ?? 0) * top[3] + (under[i] ?? 0) * (1 - top[3])) as Rgb;
-    const relative = (c: Rgb): number => {
-      const [r = 0, g = 0, b = 0] = c.map((v) => {
-        const x = v / 255;
-        return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
-      });
-      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    };
-    const ratio = (a: Rgb, b: Rgb): number => {
-      const [hi, lo] = [relative(a), relative(b)].sort((x, y) => y - x);
-      return ((hi ?? 0) + 0.05) / ((lo ?? 0) + 0.05);
-    };
-    /** What is behind an element's own box (layers of background-color up to the first opaque one); `known` is false when a picture or gradient is in the way. */
-    const behind = (start: Element | null, includeSelf: boolean): { rgb: Rgb; known: boolean } => {
-      const layers: [number, number, number, number][] = [];
-      let known = true;
-      for (let n = includeSelf ? start : (start?.parentElement ?? null); n; n = n.parentElement) {
-        const st = getComputedStyle(n);
-        if (st.backgroundImage !== 'none') known = false;
-        const c = parse(st.backgroundColor);
-        if (!c) {
-          known = false;
+      // -- colour -----------------------------------------------------------------------------------------------------------------------------
+      type Rgb = [number, number, number];
+      const parse = (css: string): [number, number, number, number] | undefined => {
+        const m = /^rgba?\(([^)]*)\)$/.exec(css.trim());
+        if (!m) return undefined;
+        const n = (m[1] ?? '')
+          .split(/[\s,/]+/)
+          .filter(Boolean)
+          .map(Number);
+        if (n.length < 3 || n.some((x) => Number.isNaN(x))) return undefined;
+        return [n[0] ?? 0, n[1] ?? 0, n[2] ?? 0, n[3] ?? 1];
+      };
+      const mix = (top: [number, number, number, number], under: Rgb): Rgb =>
+        [0, 1, 2].map((i) => (top[i] ?? 0) * top[3] + (under[i] ?? 0) * (1 - top[3])) as Rgb;
+      const relative = (c: Rgb): number => {
+        const [r = 0, g = 0, b = 0] = c.map((v) => {
+          const x = v / 255;
+          return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const ratio = (a: Rgb, b: Rgb): number => {
+        const [hi, lo] = [relative(a), relative(b)].sort((x, y) => y - x);
+        return ((hi ?? 0) + 0.05) / ((lo ?? 0) + 0.05);
+      };
+      /** What is behind an element's own box (layers of background-color up to the first opaque one); `known` is false when a picture or gradient is in the way. */
+      const behind = (start: Element | null, includeSelf: boolean): { rgb: Rgb; known: boolean } => {
+        const layers: [number, number, number, number][] = [];
+        let known = true;
+        for (let n = includeSelf ? start : (start?.parentElement ?? null); n; n = n.parentElement) {
+          const st = getComputedStyle(n);
+          if (st.backgroundImage !== 'none') known = false;
+          const c = parse(st.backgroundColor);
+          if (!c) {
+            known = false;
+            continue;
+          }
+          if (c[3] > 0) layers.push(c);
+          if (c[3] >= 1) break;
+        }
+        let rgb: Rgb = [255, 255, 255];
+        for (const layer of layers.reverse()) rgb = mix(layer, rgb);
+        return { rgb, known };
+      };
+      const opacityOf = (e: Element): number => {
+        let o = 1;
+        for (let n: Element | null = e; n; n = n.parentElement) o *= Number(getComputedStyle(n).opacity);
+        return o;
+      };
+      const visible = (e: Element): boolean => {
+        if (e.closest('[hidden], [aria-hidden="true"], .cm-editor')) return false;
+        const st = getComputedStyle(e);
+        if (st.visibility === 'hidden' || st.display === 'none') return false;
+        const box = e.getBoundingClientRect();
+        return box.width > 0 && box.height > 0;
+      };
+      const off = (e: Element): boolean =>
+        e.closest('button:disabled, input:disabled, select:disabled, textarea:disabled, fieldset:disabled, [aria-disabled="true"]') !== null;
+
+      // Text: every element that holds text of its own, and every field that shows a value or a hint.
+      const texty = [...root.querySelectorAll('*')];
+      if (root instanceof Element) texty.unshift(root);
+      for (const e of texty) {
+        if (['SCRIPT', 'STYLE', 'OPTION', 'OPTGROUP', 'SVG', 'CANVAS'].includes(e.tagName.toUpperCase()) || e instanceof SVGElement) continue;
+        const field = e as HTMLInputElement;
+        const isField = e instanceof HTMLInputElement || e instanceof HTMLTextAreaElement || e instanceof HTMLSelectElement;
+        const hasText = [...e.childNodes].some((c) => c.nodeType === 3 && (c.textContent ?? '').trim() !== '');
+        const shownValue =
+          isField &&
+          (e instanceof HTMLSelectElement ||
+            (field.type !== 'color' && field.type !== 'range' && field.type !== 'checkbox' && field.type !== 'radio' && field.value !== ''));
+        const hint = isField && !(e instanceof HTMLSelectElement) && field.value === '' && (field.placeholder ?? '') !== '';
+        if (!hasText && !shownValue && !hint) continue;
+        if (!visible(e) || off(e)) continue;
+        const st = getComputedStyle(e, hint ? '::placeholder' : null);
+        const fg = parse(st.color);
+        const bg = behind(e, true);
+        if (!fg || !bg.known) {
+          result.textsUnknown++;
           continue;
         }
-        if (c[3] > 0) layers.push(c);
-        if (c[3] >= 1) break;
+        const alpha = fg[3] * opacityOf(e);
+        const text = mix([fg[0], fg[1], fg[2], alpha], bg.rgb);
+        const size = Number.parseFloat(getComputedStyle(e).fontSize);
+        const bold = Number.parseInt(getComputedStyle(e).fontWeight, 10) >= 700;
+        const need = size >= 24 || (size >= 18.66 && bold) ? 3 : 4.5;
+        const got = ratio(text, bg.rgb);
+        result.texts++;
+        if (got < need) result.lowText.push(`${label(e)} ${got.toFixed(2)}:1 (needs ${need}:1)`);
       }
-      let rgb: Rgb = [255, 255, 255];
-      for (const layer of layers.reverse()) rgb = mix(layer, rgb);
-      return { rgb, known };
-    };
-    const opacityOf = (e: Element): number => {
-      let o = 1;
-      for (let n: Element | null = e; n; n = n.parentElement) o *= Number(getComputedStyle(n).opacity);
-      return o;
-    };
-    const visible = (e: Element): boolean => {
-      if (e.closest('[hidden], [aria-hidden="true"], .cm-editor')) return false;
-      const st = getComputedStyle(e);
-      if (st.visibility === 'hidden' || st.display === 'none') return false;
-      const box = e.getBoundingClientRect();
-      return box.width > 0 && box.height > 0;
-    };
-    const off = (e: Element): boolean =>
-      e.closest('button:disabled, input:disabled, select:disabled, textarea:disabled, fieldset:disabled, [aria-disabled="true"]') !== null;
 
-    // Text: every element that holds text of its own, and every field that shows a value or a hint.
-    const texty = [...root.querySelectorAll('*')];
-    if (root instanceof Element) texty.unshift(root);
-    for (const e of texty) {
-      if (['SCRIPT', 'STYLE', 'OPTION', 'OPTGROUP', 'SVG', 'CANVAS'].includes(e.tagName.toUpperCase()) || e instanceof SVGElement) continue;
-      const field = e as HTMLInputElement;
-      const isField = e instanceof HTMLInputElement || e instanceof HTMLTextAreaElement || e instanceof HTMLSelectElement;
-      const hasText = [...e.childNodes].some((c) => c.nodeType === 3 && (c.textContent ?? '').trim() !== '');
-      const shownValue =
-        isField &&
-        (e instanceof HTMLSelectElement ||
-          (field.type !== 'color' && field.type !== 'range' && field.type !== 'checkbox' && field.type !== 'radio' && field.value !== ''));
-      const hint = isField && !(e instanceof HTMLSelectElement) && field.value === '' && (field.placeholder ?? '') !== '';
-      if (!hasText && !shownValue && !hint) continue;
-      if (!visible(e) || off(e)) continue;
-      const st = getComputedStyle(e, hint ? '::placeholder' : null);
-      const fg = parse(st.color);
-      const bg = behind(e, true);
-      if (!fg || !bg.known) {
-        result.textsUnknown++;
-        continue;
-      }
-      const alpha = fg[3] * opacityOf(e);
-      const text = mix([fg[0], fg[1], fg[2], alpha], bg.rgb);
-      const size = Number.parseFloat(getComputedStyle(e).fontSize);
-      const bold = Number.parseInt(getComputedStyle(e).fontWeight, 10) >= 700;
-      const need = size >= 24 || (size >= 18.66 && bold) ? 3 : 4.5;
-      const got = ratio(text, bg.rgb);
-      result.texts++;
-      if (got < need) result.lowText.push(`${label(e)} ${got.toFixed(2)}:1 (needs ${need}:1)`);
-    }
-
-    // Boundaries: a field or a button is found by its edge or its fill. A control with neither is found by its text or glyph, and is counted.
-    for (const e of list) {
-      if (!seen.has(e) || e.closest('.cm-editor, [hidden], [inert], [aria-hidden="true"]') || !visible(e) || off(e)) continue;
-      if (
-        !(
-          e instanceof HTMLButtonElement ||
-          e instanceof HTMLSelectElement ||
-          e instanceof HTMLTextAreaElement ||
-          (e instanceof HTMLInputElement && e.type !== 'file' && e.type !== 'checkbox' && e.type !== 'radio' && e.type !== 'range')
+      // Boundaries: a field or a button is found by its edge or its fill. A control with neither is found by its text or glyph, and is counted.
+      for (const e of list) {
+        if (!seen.has(e) || e.closest('.cm-editor, [hidden], [inert], [aria-hidden="true"]') || !visible(e) || off(e)) continue;
+        if (
+          !(
+            e instanceof HTMLButtonElement ||
+            e instanceof HTMLSelectElement ||
+            e instanceof HTMLTextAreaElement ||
+            (e instanceof HTMLInputElement && e.type !== 'file' && e.type !== 'checkbox' && e.type !== 'radio' && e.type !== 'range')
+          )
         )
-      )
-        continue;
-      if (e.matches('.vp-area, .sheet-area')) continue;
-      // A button is found by its words or its sign, which have to be readable (above); a field has nothing but its edge or its fill while it is empty.
-      if (e instanceof HTMLButtonElement && (e.textContent?.trim() || e.querySelector('svg, img, canvas'))) {
-        result.bare++;
-        continue;
+          continue;
+        if (e.matches('.vp-area, .sheet-area')) continue;
+        // A button is found by its words or its sign, which have to be readable (above); a field has nothing but its edge or its fill while it is empty.
+        if (e instanceof HTMLButtonElement && (e.textContent?.trim() || e.querySelector('svg, img, canvas'))) {
+          result.bare++;
+          continue;
+        }
+        const st = getComputedStyle(e);
+        const outside = behind(e, false);
+        const fill = parse(st.backgroundColor);
+        const edge = parse(st.borderTopColor);
+        const hasEdge = Number.parseFloat(st.borderTopWidth) > 0 && st.borderTopStyle !== 'none' && edge !== undefined && edge[3] > 0;
+        const hasFill = fill !== undefined && fill[3] > 0;
+        if (!hasEdge && !hasFill) {
+          result.bare++;
+          continue;
+        }
+        result.bounded++;
+        if (!outside.known) continue;
+        const fillRatio = hasFill ? ratio(mix(fill as [number, number, number, number], outside.rgb), outside.rgb) : 0;
+        const edgeRatio = hasEdge ? ratio(mix(edge as [number, number, number, number], outside.rgb), outside.rgb) : 0;
+        if (Math.max(fillRatio, edgeRatio) < 3) result.noBoundary.push(`${label(e)} edge ${edgeRatio.toFixed(2)}:1, fill ${fillRatio.toFixed(2)}:1`);
       }
-      const st = getComputedStyle(e);
-      const outside = behind(e, false);
-      const fill = parse(st.backgroundColor);
-      const edge = parse(st.borderTopColor);
-      const hasEdge = Number.parseFloat(st.borderTopWidth) > 0 && st.borderTopStyle !== 'none' && edge !== undefined && edge[3] > 0;
-      const hasFill = fill !== undefined && fill[3] > 0;
-      if (!hasEdge && !hasFill) {
-        result.bare++;
-        continue;
+      result.pageSideways = document.documentElement.scrollWidth > width;
+      // Boxes that scroll sideways by themselves, listed for the reader (the code's lines do on purpose).
+      for (const e of document.querySelectorAll('*')) {
+        if (e.closest('.cm-editor')) continue;
+        const s = getComputedStyle(e);
+        if ((s.overflowX === 'auto' || s.overflowX === 'scroll') && e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1) result.scrollers.push(label(e));
       }
-      result.bounded++;
-      if (!outside.known) continue;
-      const fillRatio = hasFill ? ratio(mix(fill as [number, number, number, number], outside.rgb), outside.rgb) : 0;
-      const edgeRatio = hasEdge ? ratio(mix(edge as [number, number, number, number], outside.rgb), outside.rgb) : 0;
-      if (Math.max(fillRatio, edgeRatio) < 3) result.noBoundary.push(`${label(e)} edge ${edgeRatio.toFixed(2)}:1, fill ${fillRatio.toFixed(2)}:1`);
-    }
-    result.pageSideways = document.documentElement.scrollWidth > width;
-    // Boxes that scroll sideways by themselves, listed for the reader (the code's lines do on purpose).
-    for (const e of document.querySelectorAll('*')) {
-      if (e.closest('.cm-editor')) continue;
-      const s = getComputedStyle(e);
-      if ((s.overflowX === 'auto' || s.overflowX === 'scroll') && e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1) result.scrollers.push(label(e));
-    }
-    return result;
-  }, scope);
+      return result;
+    },
+    scope,
+    least,
+  );
 }
 
 interface Screen {

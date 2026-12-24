@@ -33,7 +33,7 @@ export function saveStatus(
   // A save that is waiting for a person's yes is not "Saving…": nothing is being written until they answer.
   if (host.approvals.some((a) => a.method === 'project.save')) return { text: 'Waiting for your answer', tone: 'warn' };
   if (host.saving || typing.saving) return { text: 'Saving…', tone: 'busy' };
-  if (host.dirty || typing.dirty) return { text: 'Unsaved changes', tone: 'warn' };
+  if (host.dirty || typing.dirty) return { text: 'Unsaved changes', tone: 'busy' };
   if (typing.refused) return { text: 'Kept as a draft', tone: 'warn' };
   return { text: host.savedAt !== undefined ? `Saved ${formatClock(host.savedAt)}` : 'Saved', tone: 'ok' };
 }

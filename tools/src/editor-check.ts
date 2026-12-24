@@ -42,6 +42,9 @@
  *             back in), and the 2D path again on a phone-sized screen with taps and a finger
  *   crash     the page when drawing fails: a copy of the build that throws in the entity tree, and what the person sees (words and a way back,
  *             not an empty page)
+ *   places    the start page (pictures, search, rename, copy), the five places and what a project remembers, and the palette that finds everything
+ *   several   several things at once: chosen, moved, copied, pasted, grouped and made a prefab, which is opened and changed
+ *   keys      every place on a wide screen: the size and the contrast of its controls, and the way to each of them with the keyboard alone
  *   phone     controls are at least 44 CSS pixels at phone sizes, and the editor fits the screen
  *   play      the Play button: the project is compiled in the page and played in a frame on the other origin; keyboard,
  *             pause, step and speed; a change made while it runs is played after Restart; a game edited in the editor
@@ -70,9 +73,12 @@ import { characterByHand, characters, charactersTouch, heroAtOnce } from './edit
 import { crash } from './editor-check-crash.ts';
 import { figures } from './editor-check-figures.ts';
 import { gallery } from './editor-check-gallery.ts';
+import { keys } from './editor-check-keys.ts';
 import { pictures, picturesTouch } from './editor-check-pictures.ts';
+import { places } from './editor-check-places.ts';
 import { pwa } from './editor-check-pwa.ts';
 import { scenario } from './editor-check-scenario.ts';
+import { several } from './editor-check-several.ts';
 import { sounds, soundsTouch } from './editor-check-sounds.ts';
 import { sprites, spritesTouch } from './editor-check-sprites.ts';
 import { story, storyOnPhone } from './editor-check-story.ts';
@@ -3076,6 +3082,9 @@ try {
     pwa: () => pwa(browser, base, report, clean),
     sweep: () => sweep(browser, base, report, clean),
     scenario: () => scenario(browser, base, report, clean),
+    places: () => places(browser, base, report, clean),
+    several: () => several(browser, base, report, clean),
+    keys: () => keys(browser, base, report, clean),
     crash: () => crash(browser, report, clean),
     phone: () => phone(browser, base),
     play: () => play(browser, base, site.runtimeOrigin),

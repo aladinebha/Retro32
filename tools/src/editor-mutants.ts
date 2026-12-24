@@ -132,7 +132,7 @@ const MUTANTS: Mutant[] = [
     name: 'never-unsaved',
     broken: 'the top bar never says "Unsaved changes": it says Saved while changes are waiting',
     group: 'edit',
-    find: /[\w$]+\.dirty\|\|[\w$]+\.dirty\?\{text:"Unsaved changes",tone:"warn"\}:/,
+    find: /[\w$]+\.dirty\|\|[\w$]+\.dirty\?\{text:"Unsaved changes",tone:"busy"\}:/,
     by: '',
     noticed: /bar tells the truth about saving/,
   },

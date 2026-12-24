@@ -571,6 +571,7 @@ const ICONS: ActionContext['icons'] = {
   'thing.paste': IconPaste,
   'thing.delete': IconTrash,
   'thing.group': IconGroup,
+  'thing.duplicate': IconPlus,
   'thing.prefab': IconPrefab,
   'thing.animate': IconAnimate,
   'tool.move': IconMove,
