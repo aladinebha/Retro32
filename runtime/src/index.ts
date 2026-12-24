@@ -5,7 +5,7 @@ export { base64OfBytes, bytesOfBase64 } from './base64.ts';
 export { type Advance, type ClockOptions, FixedStepClock } from './clock.ts';
 export { EXPECTED_ABI, formatHash, GameCore, type InputNumbers, inputNumbers, type Look, MATH_OPS, SET_ERRORS } from './engine.ts';
 export { type FindOptions, findFrames } from './find-frames.ts';
-export { attachKeyboard, type FrameInfo, GameHost, type GameHostOptions } from './game-host.ts';
+export { attachKeyboard, type FrameInfo, GameHost, type GameHostOptions, type Loudspeaker } from './game-host.ts';
 export {
   AXIS_MAX,
   applyDeadzone,
@@ -70,5 +70,20 @@ export {
   seenPart,
 } from './sheet.ts';
 export { LocalPort, type PortFrame, type SimulationPort } from './sim-port.ts';
+export { SOUND_MEMORY, SoundBank, type SoundBankOptions } from './sound-bank.ts';
+export {
+  decodeWav,
+  encodeWav,
+  prepareSoundFile,
+  resample,
+  SoundFileError,
+  type SoundFileInfo,
+  type SoundFormat,
+  soundFileInfo,
+  soundFormat,
+} from './sound-file.ts';
+export { type Beginning, type Heard, type HeardVoice, MAX_HEARD_NUMBERS, MAX_VOICES, readHeard, sameHeard, splitSounds } from './sound-list.ts';
+export { SoundPlayer, type SoundPlayerOptions } from './sound-player.ts';
+export { finish, peakOf, renderRecipe, renderTone, renderTune, SOUND_RATE } from './synth.ts';
 export { attachTouchControls, type TouchControlsOptions } from './touch.ts';
 export { eulerToQuat, type Quat, quatToEuler, type Turn, turnPoint } from './turn.ts';

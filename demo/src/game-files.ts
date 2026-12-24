@@ -1,10 +1,10 @@
 /**
  * How the runtime page and the headless runner page read a game from their
  * own origin: the project file, and the compiled scripts with their source
- * maps, and the pictures. Paths are built from checked names only, and every file has a size cap.
+ * maps, the pictures and the sounds. Paths are built from checked names only, and every file has a size cap.
  */
 import { decodePng, type ImageData8, type ProjectFile, pictureFiles } from '@retro32/runtime';
-import { ASSET_ID_PATTERN, GAME_ID_PATTERN, PICTURE_SOURCE_PATTERN, type ScriptBundle } from '@retro32/scripting/messages';
+import { ASSET_ID_PATTERN, GAME_ID_PATTERN, PICTURE_SOURCE_PATTERN, type ScriptBundle, SOUND_SOURCE_PATTERN } from '@retro32/scripting/messages';
 
 export const GAME_ID = GAME_ID_PATTERN;
 export const ASSET_ID = ASSET_ID_PATTERN;
@@ -57,4 +57,10 @@ export async function fetchPictures(id: string, project: ProjectFile): Promise<M
     }),
   );
   return out;
+}
+
+/** The bytes of a sound file of a project. */
+export async function fetchSound(id: string, source: string): Promise<ArrayBuffer> {
+  if (!SOUND_SOURCE_PATTERN.test(source)) throw new Error(`"${source}" is not the name of a sound file`);
+  return await fetchBytes(`/game/${id}/${source}`);
 }

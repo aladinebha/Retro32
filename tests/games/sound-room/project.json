@@ -1,0 +1,180 @@
+{
+  "schemaVersion": 2,
+  "engineVersion": "0.1.0",
+  "id": "sound-room",
+  "name": "Sound room",
+  "kind": "2d",
+  "settings": {
+    "simulation": {
+      "fixedStepHz": 60,
+      "seed": 32
+    },
+    "render2d": {
+      "virtualWidth": 320,
+      "virtualHeight": 224,
+      "displayAspect": [4, 3]
+    },
+    "input": {
+      "actions": {
+        "move": {
+          "axis": {
+            "left": ["ArrowLeft"],
+            "right": ["ArrowRight"],
+            "up": ["ArrowUp"],
+            "down": ["ArrowDown"]
+          }
+        },
+        "jump": {
+          "keys": ["Space"]
+        },
+        "pause": {
+          "keys": ["Escape"]
+        }
+      }
+    }
+  },
+  "assets": [
+    {
+      "id": "bell",
+      "kind": "sound",
+      "source": "assets/beep.mp3",
+      "seconds": 0.25,
+      "loop": true
+    },
+    {
+      "id": "lamp",
+      "kind": "sound",
+      "source": "assets/vorbis.ogg",
+      "seconds": 0.25,
+      "loop": true
+    },
+    {
+      "id": "call",
+      "kind": "sound",
+      "source": "assets/opus.ogg",
+      "seconds": 0.25,
+      "loop": true
+    },
+    {
+      "id": "hum",
+      "kind": "sound",
+      "source": "builtin:tone",
+      "loop": true,
+      "tone": {
+        "layers": [
+          {
+            "wave": "sine",
+            "from": 200,
+            "attack": 0,
+            "hold": 1,
+            "fall": 0,
+            "volume": 0.8
+          }
+        ]
+      }
+    },
+    {
+      "id": "theme",
+      "kind": "sound",
+      "source": "builtin:tune",
+      "group": "music",
+      "tune": {
+        "tempo": 120,
+        "steps": 2,
+        "instruments": {
+          "oud": {
+            "layers": [
+              {
+                "wave": "string",
+                "from": 261.63,
+                "fall": 1.5
+              }
+            ]
+          }
+        },
+        "tracks": [
+          {
+            "instrument": "oud",
+            "notes": ["D4 . Ed4 . | F4 . D4 . | C4 . Bb3 . | A3 . . ."]
+          }
+        ]
+      }
+    }
+  ],
+  "scenes": [
+    {
+      "id": "room",
+      "name": "Room",
+      "sound": {
+        "music": "theme",
+        "echo": {
+          "seconds": 1.2,
+          "amount": 0.2
+        }
+      },
+      "entities": [
+        {
+          "id": 1,
+          "name": "Camera",
+          "components": {
+            "Transform2D": {},
+            "Camera2D": {}
+          }
+        },
+        {
+          "id": 2,
+          "name": "Bell",
+          "components": {
+            "Transform2D": {
+              "position": [-120, 0]
+            },
+            "SoundSource": {
+              "sound": "bell",
+              "volume": 0.5
+            }
+          }
+        },
+        {
+          "id": 3,
+          "name": "Lamp",
+          "components": {
+            "Transform2D": {
+              "position": [120, 0]
+            },
+            "SoundSource": {
+              "sound": "lamp",
+              "volume": 0.5
+            }
+          }
+        },
+        {
+          "id": 4,
+          "name": "Call",
+          "components": {
+            "Transform2D": {
+              "position": [0, 0]
+            },
+            "SoundSource": {
+              "sound": "call",
+              "volume": 0.5
+            }
+          }
+        },
+        {
+          "id": 5,
+          "name": "Hum",
+          "components": {
+            "Transform2D": {
+              "position": [40, 0]
+            },
+            "SoundSource": {
+              "sound": "hum",
+              "volume": 0.5
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "entryScene": "room"
+}

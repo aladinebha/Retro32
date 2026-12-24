@@ -17,6 +17,7 @@
  */
 import type { StepInput } from '@retro32/runtime';
 import { MATH_OPS, SET_ERRORS, TILE_NO_MAP } from '@retro32/runtime/engine';
+import { sameHeard, splitSounds } from '@retro32/runtime/sound-list';
 import type * as R32 from 'retro32';
 import { type Diagnostic, ScriptApiError, ScriptFailure, ScriptLimitError } from './errors.ts';
 import type { EventRecord } from './inspect.ts';
@@ -35,6 +36,7 @@ export interface CoreBridge {
   scriptTile(entity: number, column: number, row: number): number;
   scriptSetTile(entity: number, column: number, row: number, tile: number): number;
   scriptMath(op: number, a?: number, b?: number): number;
+  sounds(): Float64Array | undefined;
 }
 
 /** Events kept for inspection. */
@@ -127,6 +129,7 @@ const ACCESSORS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     width: 'text2d.width',
   },
   dialogue: { playing: 'dialogue.playing', freeze: 'dialogue.freeze' },
+  sound: { playing: 'sound.playing', volume: 'sound.volume', pitch: 'sound.pitch' },
   animation: { playing: 'animation.playing', time: 'animation.time', speed: 'animation.speed', blend: 'animation.blend' },
   mesh: { tint: 'mesh.tint', visible: 'mesh.visible' },
   controller2D: {
@@ -177,6 +180,17 @@ const ENVIRONMENT: Record<keyof R32.EnvironmentApi, string> = {
   fogColor: 'environment.fogColor',
   fogNear: 'environment.fogNear',
   fogFar: 'environment.fogFar',
+};
+
+/** From where to where the numbers of the sound module go. The core holds the same ones. */
+const SOUND_RANGES: Readonly<Record<string, readonly [number, number]>> = {
+  volume: [0, 2],
+  pitch: [0.25, 4],
+  fade: [0, 60],
+  near: [0, 1e5],
+  far: [0.1, 1e6],
+  seconds: [0.1, 8],
+  amount: [0, 1],
 };
 
 /** What the core says about the input of a step. */
@@ -269,6 +283,11 @@ export class ScriptHost {
   private eventLog: EventRecord[] = [];
   /** The highest tick of an event that was dropped from `eventLog`, or -1. */
   private eventsLostThrough = -1;
+  /** The ids of the project's sounds, by their numbers in the core. */
+  private soundNames = new Map<number, string>();
+  /** What was heard after the last step, and whether the page knows it. */
+  private heard: number[] = [];
+  private heardIsNews = false;
 
   constructor(core: CoreBridge, opts: HostOptions) {
     this.core = core;
@@ -304,6 +323,8 @@ export class ScriptHost {
     this.dt = Math.fround(1 / project.stepHz);
     this.buttons = project.buttons;
     this.usesPointer = project.pointer;
+    const { names } = this.rawCall({ op: 'soundNames' }) as { names: Record<string, string> };
+    this.soundNames = new Map(Object.entries(names).map(([number, id]) => [Number(number), id]));
   }
 
   /** Registers the compiled script classes by asset id, replacing earlier ones. */
@@ -524,6 +545,9 @@ export class ScriptHost {
       get mesh() {
         return this.#component('mesh');
       }
+      get sound() {
+        return this.#component('sound');
+      }
       get controller2D() {
         return this.#component('controller2D');
       }
@@ -710,6 +734,107 @@ export class ScriptHost {
       play(clip) {
         if (typeof clip !== 'string') throw new ScriptApiError('play needs a clip name');
         return ask(this, 'playAnimation', { clip, keep: true }) as boolean;
+      },
+    };
+  }
+
+  /** The sounds of the module: what `audio` can do. */
+  private buildAudio(): R32.AudioApi {
+    const host = this;
+    /** A number of the options, or an error that names it: a missing one is fine, and one that is no number is a mistake. */
+    const number = (what: string, value: unknown): number | undefined => {
+      if (value === undefined) return undefined;
+      const [min, max] = SOUND_RANGES[what] ?? [Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY];
+      if (typeof value !== 'number' || !Number.isFinite(value)) throw new ScriptApiError(`${what} must be a number (got ${String(value)})`);
+      if (value < min || value > max) throw new ScriptApiError(`${what} must be from ${min} to ${max} (got ${value})`);
+      return value;
+    };
+    /** Asks the core about a sound of the project. What it refuses is told with the call and the name. */
+    const about = (what: string, name: unknown, req: Record<string, unknown>): Record<string, unknown> => {
+      if (typeof name !== 'string') throw new ScriptApiError(`audio.${what} needs the id of a sound`);
+      try {
+        return host.call({ ...req, name });
+      } catch (e) {
+        if (e instanceof ScriptApiError && e.code !== 0) throw new ScriptApiError(`audio.${what}("${name}"): ${e.message}`, e.code);
+        throw e;
+      }
+    };
+    type State = { playing: boolean; volume?: number; pitch?: number; time?: number };
+    class PlayingSound {
+      readonly #id: number;
+      constructor(id: number) {
+        this.#id = id;
+      }
+      #ask(more: Record<string, unknown> = {}): State {
+        return host.call({ op: 'voice', id: this.#id, ...more }) as State;
+      }
+      get playing(): boolean {
+        return this.#ask().playing;
+      }
+      get time(): number {
+        return this.#ask().time ?? 0;
+      }
+      get volume(): number {
+        return this.#ask().volume ?? 0;
+      }
+      set volume(value: number) {
+        this.#ask({ volume: number('volume', value) });
+      }
+      get pitch(): number {
+        return this.#ask().pitch ?? 0;
+      }
+      set pitch(value: number) {
+        this.#ask({ pitch: number('pitch', value) });
+      }
+      stop(fade = 0): void {
+        this.#ask({ stop: number('fade', fade) });
+      }
+    }
+    Object.freeze(PlayingSound.prototype);
+    this.objectClassList.push(PlayingSound);
+
+    const track = (of: 'music' | 'ambience', sound: unknown, { volume, fade }: R32.TrackOptions = {}): void => {
+      const req = { op: 'track', of, volume: number('volume', volume), fade: number('fade', fade) };
+      if (sound === undefined || sound === null) host.call(req);
+      else about(of, sound, req);
+    };
+    return {
+      play(sound, options = {}) {
+        const { at, near, far, volume, pitch, loop, fade } = options;
+        const req: Record<string, unknown> = {
+          op: 'sound',
+          volume: number('volume', volume),
+          pitch: number('pitch', pitch),
+          near: number('near', near),
+          far: number('far', far),
+          fade: number('fade', fade),
+        };
+        if (loop !== undefined) req.loop = loop === true;
+        if (at !== undefined) {
+          if (typeof at !== 'object' || at === null) throw new ScriptApiError('at is an entity or a point ({ x, y } or { x, y, z })');
+          if ('id' in at) req.entity = at.id;
+          else req.at = [number('at.x', at.x) ?? 0, number('at.y', at.y) ?? 0, ...('z' in at ? [number('at.z', at.z) ?? 0] : [])];
+        }
+        return new PlayingSound((about('play', sound, req) as { id: number }).id);
+      },
+      stop(sound, fade) {
+        const req = { op: 'soundStop', fade: number('fade', fade) };
+        if (sound === undefined) host.call(req);
+        else about('stop', sound, req);
+      },
+      playing: (sound) => (about('playing', sound, { op: 'sounding' }) as { v: boolean }).v,
+      music: (sound, options) => track('music', sound, options),
+      ambience: (sound, options) => track('ambience', sound, options),
+      volume(group, value, fade) {
+        if (typeof group !== 'string') throw new ScriptApiError('audio.volume needs the name of a group: effects, music, ambience, voice or interface');
+        return (host.call({ op: 'level', group, value: number('volume', value), fade: number('fade', fade) }) as { v: number }).v;
+      },
+      echo(seconds, amount) {
+        const { seconds: s, amount: a } = host.call({ op: 'echo', seconds: number('seconds', seconds), amount: number('amount', amount) }) as {
+          seconds: number;
+          amount: number;
+        };
+        return { seconds: s, amount: a };
       },
     };
   }
@@ -937,7 +1062,7 @@ export class ScriptHost {
       warn: (...a) => host.writeLog('warn', a),
       error: (...a) => host.writeLog('error', a),
     };
-    const api = { Behavior: BehaviorBase as unknown as typeof R32.Behavior, world, input, time, rng, math, physics, vars, log };
+    const api = { Behavior: BehaviorBase as unknown as typeof R32.Behavior, world, input, time, rng, math, physics, audio: this.buildAudio(), vars, log };
     for (const part of Object.values(api)) {
       if (typeof part === 'function') Object.freeze(part.prototype);
       Object.freeze(part);
@@ -999,6 +1124,7 @@ export class ScriptHost {
     this.order.sort((a, b) => a.id - b.id);
     this.pendingStarts = [...this.order];
     this.flush();
+    this.noteSounds(this.core.tick);
   }
 
   private beginStep(): void {
@@ -1016,8 +1142,27 @@ export class ScriptHost {
     for (const rec of this.order.slice()) this.invoke(rec, 'onUpdate', this.dt);
     this.inStep = false;
     const changed = this.core.stepEnd();
+    // What began in this step has its tick, like the other events of it.
+    this.noteSounds(this.core.tick - 1);
     if (changed) this.start();
     return changed;
+  }
+
+  /** Keeps what is heard now for the page, and what began for whoever asks what happened. */
+  private noteSounds(tick: number): void {
+    const list = this.core.sounds();
+    if (!list) return;
+    const { heard, began } = splitSounds(list);
+    for (const [entity, sound] of began) this.record('sound', entity, this.soundNames.get(sound) ?? '', tick);
+    this.heardIsNews ||= !sameHeard(heard, this.heard);
+    this.heard = heard;
+  }
+
+  /** What is heard now, for the page: nothing when it is the same as the last time. */
+  takeHeard(): number[] | undefined {
+    if (!this.heardIsNews) return undefined;
+    this.heardIsNews = false;
+    return this.heard;
   }
 
   /** After a failure: refuses further script calls and finishes an interrupted step in the core, so the world stays consistent and drawable. */
@@ -1053,8 +1198,8 @@ export class ScriptHost {
   }
 
   /** Keeps what the core reported, bounded, so that tests and agents can ask what happened in the last steps. */
-  private record(kind: EventRecord['kind'], a: number, b: number | string | undefined): void {
-    this.eventLog.push(b === undefined ? { tick: this.core.tick, kind, a } : { tick: this.core.tick, kind, a, b });
+  private record(kind: EventRecord['kind'], a: number, b: number | string | undefined, tick = this.core.tick): void {
+    this.eventLog.push(b === undefined ? { tick, kind, a } : { tick, kind, a, b });
     if (this.eventLog.length > MAX_EVENT_LOG + 200) {
       const dropped = this.eventLog.splice(0, this.eventLog.length - MAX_EVENT_LOG);
       this.eventsLostThrough = Math.max(this.eventsLostThrough, dropped[dropped.length - 1]?.tick ?? -1);

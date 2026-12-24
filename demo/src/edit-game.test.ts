@@ -44,6 +44,8 @@ test('the paths of an edited game: the project, compiled scripts and their maps,
     '/game/edit-a/assets/',
     '/game/edit-a/assets/.png',
     '/game/edit-a/assets/a.svg',
+    '/game/edit-a/assets/a.flac',
+    '/game/edit-a/assets/a.ogg.js',
     '/game/edit-a/assets/a.png.js',
     '/game/edit-a/assets/A.png',
     '/game/edit-a/assets/../project.json',
@@ -180,6 +182,9 @@ test('a game the editor hands over is checked for sizes in bytes and for one scr
   const most = new Uint8Array(LIMITS.editPictureBytes);
   assert.match(
     problemWithGame(put({ pictures: Array.from({ length: 16 }, (_, i) => ({ source: `assets/p${i}.png`, data: most })) })) ?? '',
-    /pictures total 285212672 bytes; the limit is 268435456/,
+    /pictures and sounds total 285212672 bytes; the limit is 268435456/,
   );
+  const sound = { source: 'assets/a.ogg', data: new Uint8Array(3) };
+  assert.equal(problemWithGame(put({ pictures: [picture], sounds: [sound] })), undefined);
+  assert.match(problemWithGame(put({ sounds: [sound, sound] })) ?? '', /the sound "assets\/a\.ogg" was sent twice/);
 });

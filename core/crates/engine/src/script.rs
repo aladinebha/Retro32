@@ -902,6 +902,10 @@ impl Engine {
                 op_sounds(project, world, out);
                 Ok(())
             }
+            "soundNames" => {
+                op_sound_names(project, out);
+                Ok(())
+            }
             "varSet" => op_var_set(world, &req, out),
             "varGet" => {
                 let key = declared(world, req.str("key")?)?;
@@ -1260,6 +1264,25 @@ fn op_sounds(project: &Project, w: &World, out: &mut String) {
         "}},\"echo\":{{\"seconds\":{},\"amount\":{}}}}}",
         echo.seconds, echo.amount
     ));
+}
+
+/// The sounds of the project by the numbers that the list of what is heard
+/// has for them: `{"names":{"3":"slash"}}`.
+fn op_sound_names(project: &Project, out: &mut String) {
+    out.push_str("{\"names\":{");
+    let mut first = true;
+    for (i, a) in project.assets.iter().enumerate() {
+        if a.sound.is_none() {
+            continue;
+        }
+        if !first {
+            out.push(',');
+        }
+        first = false;
+        out.push_str(&format!("\"{}\":", i + 1));
+        write_string(out, &a.id);
+    }
+    out.push_str("}}");
 }
 
 fn op_props(out: &mut String) -> Out {

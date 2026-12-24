@@ -3,6 +3,7 @@
  * is `protocol/project-schema/project.schema.json`; the core validates the
  * whole file when it loads it, so the host only relies on these fields.
  */
+import type { SoundAsset } from '@retro32/protocol/sound';
 import type { Variable } from '@retro32/protocol/variables';
 import type { Shape } from './shapes.ts';
 import type { Sheet } from './sheet.ts';
@@ -26,9 +27,10 @@ export interface InputSettings {
   pointer?: boolean;
 }
 
-export interface AssetEntry extends Sheet {
+/** One asset of any kind; what belongs to another kind is not there. */
+export interface AssetEntry extends Sheet, Partial<Omit<SoundAsset, 'id' | 'kind' | 'source'>> {
   id: string;
-  kind: 'atlas' | 'texture' | 'mesh' | 'script';
+  kind: 'atlas' | 'texture' | 'mesh' | 'script' | 'sound';
   source: string;
   repeat?: boolean;
   /** Meshes: how a simple shape is made. */
@@ -47,7 +49,7 @@ export interface ProjectFile {
   };
   variables?: Variable[];
   assets?: AssetEntry[];
-  scenes?: { entities?: { components?: Record<string, unknown> }[] }[];
+  scenes?: { id?: string; sound?: { music?: string; ambience?: string }; entities?: { components?: Record<string, unknown> }[] }[];
   prefabs?: { components?: Record<string, unknown> }[];
   entryScene: string;
 }

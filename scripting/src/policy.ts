@@ -14,7 +14,6 @@
 /** Features the pages and the Worker never need; denied in every response. */
 const DENIED_FEATURES = [
   'accelerometer',
-  'autoplay',
   'camera',
   'clipboard-read',
   'clipboard-write',
@@ -33,8 +32,12 @@ const DENIED_FEATURES = [
   'xr-spatial-tracking',
 ];
 
-export function permissionsPolicy(gamepad: string): string {
-  return [...DENIED_FEATURES.map((f) => `${f}=()`), `gamepad=(${gamepad})`].join(', ');
+/** What a running game needs: the gamepad, and sound without another press in its frame after Play was pressed in the page around it. */
+const GAME_FEATURES = ['autoplay', 'gamepad'];
+
+/** `game` names the origins that may use what a running game needs. */
+export function permissionsPolicy(game: string): string {
+  return [...DENIED_FEATURES.map((f) => `${f}=()`), ...GAME_FEATURES.map((f) => `${f}=(${game})`)].join(', ');
 }
 
 /** The policy of the runtime page (and its files). `shellOrigin` is the only page allowed to frame it. */

@@ -68,15 +68,15 @@ export function pictureFiles(assets: readonly AssetEntry[] = []): string[] {
 
 export interface BoundAsset {
   id: string;
-  kind: Exclude<AssetEntry['kind'], 'script'>;
+  kind: Exclude<AssetEntry['kind'], 'script' | 'sound'>;
   /** Renderer resource ID of this asset's kind. */
   handle: number;
   source: string;
 }
 
 /**
- * Creates one renderer resource per project asset that is art (scripts are
- * not the renderer's business and are skipped; the handle of an asset is its
+ * Creates one renderer resource per project asset that is art (scripts and
+ * sounds are not the renderer's business and are skipped; the handle of an asset is its
  * position in the project's list plus one either way). `pictures` holds the
  * pixels of the project's own files (see `pictureFiles`). Throws, naming the
  * asset, when a source is unknown or of the wrong type, or when the renderer
@@ -86,7 +86,7 @@ export interface BoundAsset {
 export function bindAssets(sink: ResourceSink, assets: readonly AssetEntry[] = [], pictures: ReadonlyMap<string, ImageData8> = new Map()): BoundAsset[] {
   const out: BoundAsset[] = [];
   assets.forEach((a, i) => {
-    if (a.kind === 'script') return;
+    if (a.kind === 'script' || a.kind === 'sound') return;
     const handle = i + 1;
     const where = `asset "${a.id}" (${a.source})`;
     const own = pictures.get(a.source);

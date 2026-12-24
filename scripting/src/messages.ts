@@ -15,6 +15,7 @@
  * are written as small combinators so the shapes stay readable and the same
  * code serves the tests that throw random garbage at them.
  */
+import { MAX_HEARD_NUMBERS } from '@retro32/runtime/sound-list';
 import type { Diagnostic } from './errors.ts';
 import { COMPONENT_NAMES } from './inspect.ts';
 import { LIMITS } from './limits.ts';
@@ -186,6 +187,7 @@ export const inspectQuery = shape({
   limit: optional(int(1, 500)),
   vars: optional(bool),
   status: optional(bool),
+  sounds: optional(bool),
   events: optional(shape({ since: int(0, 0xffff_ffff), limit: optional(int(1, 200)) })),
 });
 
@@ -236,6 +238,8 @@ export const fromWorker = union({
     stepMs: float(0, 1e9),
     packetMs: float(0, 1e9),
     packet: optional(buffer(LIMITS.packetBytes)),
+    /** What is heard now, when that has changed: the numbers that `readHeard` of the runtime reads. */
+    heard: optional(list(float(-1e9, 1e9), MAX_HEARD_NUMBERS)),
     logs: list(logEntry, LIMITS.logLinesPerFrame),
     droppedLogs: int(0, 0x7fff_ffff),
   }),
@@ -280,10 +284,19 @@ export const ASSET_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 /** A picture file of a project, as an asset names it: a path of lower-case names under `assets/`. */
 export const PICTURE_SOURCE_PATTERN = /^assets\/[a-z0-9][a-z0-9_-]*(\/[a-z0-9][a-z0-9_-]*){0,5}\.png$/;
 
+/** A sound file of a project: like a picture, with another ending. */
+export const SOUND_SOURCE_PATTERN = /^assets\/[a-z0-9][a-z0-9_-]*(\/[a-z0-9][a-z0-9_-]*){0,5}\.(wav|mp3|ogg)$/;
+
 /** A picture of a game the editor hands over: the bytes of its PNG file. */
 export const editPicture = shape({
   source: pattern(PICTURE_SOURCE_PATTERN, 128, 'a PNG file under assets/'),
   data: bytes(LIMITS.editPictureBytes),
+});
+
+/** A sound file of a game the editor hands over, as it is in the project. */
+export const editSound = shape({
+  source: pattern(SOUND_SOURCE_PATTERN, 128, 'a WAV, MP3 or OGG file under assets/'),
+  data: bytes(LIMITS.editSoundBytes),
 });
 
 /** A script of a game the editor hands over: compiled in the editor's page, so the code comes with its source map. */
@@ -306,10 +319,13 @@ export const toRuntime = union({
     project: text(LIMITS.editProjectChars),
     scripts: list(editScript, LIMITS.scripts),
     pictures: optional(list(editPicture, LIMITS.editPictures)),
+    sounds: optional(list(editSound, LIMITS.editSounds)),
   }),
   pause: shape({ type: literal('pause'), paused: bool }),
   step: shape({ type: literal('step') }),
   speed: shape({ type: literal('speed'), value: float(0.1, 8) }),
+  /** How loud the game is for the person who plays, 0 for silent. It is kept for the games that are loaded later. */
+  volume: shape({ type: literal('volume'), value: float(0, 1) }),
   restart: shape({ type: literal('restart') }),
   hotReload: shape({ type: literal('hotReload') }),
   dump: shape({ type: literal('dump') }),

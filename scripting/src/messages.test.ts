@@ -13,7 +13,7 @@ const goodToWorker = [
   { type: 'frame', seq: 2, inputs: [] },
   { type: 'query', seq: 3, what: 'worldHash' },
   { type: 'inspect', seq: 5, query: {} },
-  { type: 'inspect', seq: 6, query: { limit: 10, fields: ['Transform2D'], vars: true, status: true, events: { since: 0, limit: 20 } } },
+  { type: 'inspect', seq: 6, query: { limit: 10, fields: ['Transform2D'], vars: true, status: true, sounds: true, events: { since: 0, limit: 20 } } },
   { type: 'inspect', seq: 7, query: { ids: [1, 2, 3], has: 'Collider2D', name: 'player', tag: 'coin', after: 4, entities: false } },
   { type: 'reload', seq: 4, scripts: [] },
   { type: 'shutdown' },
@@ -24,6 +24,7 @@ const goodFromWorker = [
   { type: 'frame', seq: 1, tick: 5, stepMs: 0.2, packetMs: 0.1, packet: new ArrayBuffer(64), logs: [{ level: 'info', text: 'hi' }], droppedLogs: 0 },
   { type: 'frame', seq: 1, tick: 5, stepMs: 0.2, packetMs: 0.1, logs: [], droppedLogs: 3 },
   { type: 'frame', seq: 1, tick: 5, stepMs: 0.2, packetMs: 0.1, logs: [{ level: 'info', text: 'hi', tick: 4 }], droppedLogs: 0 },
+  { type: 'frame', seq: 1, tick: 5, stepMs: 0.2, packetMs: 0.1, heard: [1.5, 0.3, 7, 3, 0.25, 0.5, -0.2, 1, 3], logs: [], droppedLogs: 0 },
   { type: 'answer', seq: 2, value: '{"a":1}' },
   { type: 'reloaded', seq: 3, scripts: 1 },
   { type: 'error', seq: 0, diagnostic: { kind: 'script', message: 'x', file: 'scripts/a.ts', line: 1, column: 2, callback: 'onUpdate', entity: 7 } },
@@ -50,6 +51,7 @@ const goodToRuntime = [
   { type: 'pause', paused: true },
   { type: 'step' },
   { type: 'speed', value: 2 },
+  { type: 'volume', value: 0 },
   { type: 'restart' },
   { type: 'hotReload' },
   { type: 'dump' },
@@ -101,7 +103,8 @@ test('messages between the shell and the runtime page that break a rule are refu
     [toRuntime, { type: 'load', game: 'x'.repeat(65) }, /\/game: must be at most 64 characters/],
     [toRuntime, { type: 'pause', paused: 'yes' }, /\/paused: must be true or false/],
     [toRuntime, { type: 'speed', value: 0 }, /\/value: must be between 0.1 and 8/],
-    [toRuntime, { type: 'eval', code: 'alert(1)' }, /\/type: must be one of load, putGame, pause, step, speed, restart, hotReload, dump/],
+    [toRuntime, { type: 'volume', value: 1.1 }, /\/value: must be between 0 and 1/],
+    [toRuntime, { type: 'eval', code: 'alert(1)' }, /\/type: must be one of load, putGame, pause, step, speed, volume, restart, hotReload, dump/],
     [toRuntime, { type: 'step', extra: 1 }, /\/extra: is not an allowed property/],
     [fromRuntime, { type: 'ready', backend: 'x'.repeat(65), diagnostics: '' }, /\/backend: must be at most 64 characters/],
     [fromRuntime, { type: 'loaded', game: 'a', name: 'A', scripts: 1, controls: '' }, /\/abi: must be an integer/],
@@ -149,6 +152,10 @@ test('putGame accepts only an edit game id, plain script ids and sizes within th
     [game({ pictures: [{ source: 'assets/a.png', data: 'AAAA' }] }), /\/pictures\/0\/data: must be bytes/],
     [game({ pictures: [{ source: 'assets/a.png', data: new Uint8Array(LIMITS.editPictureBytes + 1) }] }), /\/pictures\/0\/data: must be at most/],
     [game({ pictures: new Array(LIMITS.editPictures + 1).fill({ source: 'assets/a.png', data: new Uint8Array(0) }) }), /at most 600 items/],
+    [game({ sounds: [{ source: 'assets/a.png', data: new Uint8Array(0) }] }), /\/sounds\/0\/source: must be a WAV, MP3 or OGG file/],
+    [game({ sounds: [{ source: 'assets/../a.ogg', data: new Uint8Array(0) }] }), /\/sounds\/0\/source: /],
+    [game({ sounds: [{ source: 'assets/a.ogg', data: 'T2dn' }] }), /\/sounds\/0\/data: must be bytes/],
+    [game({ sounds: [{ source: 'assets/a.ogg', data: new Uint8Array(LIMITS.editSoundBytes + 1) }] }), /\/sounds\/0\/data: must be at most/],
     [game({ extra: 1 }), /\/extra: is not an allowed property/],
     [{ type: 'putGame', game: 'edit-a', scripts: [] }, /\/project: must be a string/],
     [{ type: 'putGame', game: 'edit-a', project: '{}' }, /\/scripts: must be an array/],
@@ -164,6 +171,7 @@ test('putGame accepts only an edit game id, plain script ids and sizes within th
     tryParse(toRuntime, game({ pictures: [{ source: 'assets/ui/hero-1.png', data: new Uint8Array(4) }] })).ok,
     'and pictures, by the path they have in the project',
   );
+  assert.ok(tryParse(toRuntime, game({ sounds: [{ source: 'assets/music/one.ogg', data: new Uint8Array(4) }] })).ok, 'and sounds');
   const r = tryParse(fromRuntime, { type: 'gamePut', game: 'edit-a', ok: 'yes', message: '' });
   assert.ok(!r.ok && /\/ok: must be true or false/.test(r.error));
 });
@@ -236,6 +244,16 @@ test('messages that break a rule are refused, each with a message that names the
       fromWorker,
       { type: 'frame', seq: 1, tick: 1, stepMs: Number.POSITIVE_INFINITY, packetMs: 0, logs: [], droppedLogs: 0 },
       /\/stepMs: must be a finite number/,
+    ],
+    [
+      fromWorker,
+      { type: 'frame', seq: 1, tick: 1, stepMs: 0, packetMs: 0, heard: new Array(227).fill(0), logs: [], droppedLogs: 0 },
+      /\/heard: must have at most 226 items/,
+    ],
+    [
+      fromWorker,
+      { type: 'frame', seq: 1, tick: 1, stepMs: 0, packetMs: 0, heard: [0, Number.NaN], logs: [], droppedLogs: 0 },
+      /\/heard\/1: must be a finite number/,
     ],
     [fromWorker, { type: 'answer', seq: 1, value: 'x'.repeat(LIMITS.textChars + 1) }, /\/value: must be at most 65536 characters/],
     [fromWorker, { type: 'error', seq: 0, diagnostic: { kind: 'hacked', message: 'x' } }, /\/diagnostic\/kind: must be one of/],

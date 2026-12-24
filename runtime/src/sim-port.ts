@@ -6,12 +6,15 @@
  */
 import type { GameCore } from './engine.ts';
 import type { StepInput } from './input.ts';
+import { splitSounds } from './sound-list.ts';
 
 export interface PortFrame {
   /** The tick after the last step of this frame. */
   tick: number;
   /** The packet to draw, if one was asked for. */
   packet: Uint8Array | undefined;
+  /** What is heard now (`readHeard` reads it), if that has changed. */
+  heard?: number[] | undefined;
   /** CPU time of the steps (including the scripts) and of building the packet, in ms. */
   stepMs: number;
   packetMs: number;
@@ -41,6 +44,13 @@ export class LocalPort implements SimulationPort {
     for (const input of inputs) this.core.step(input);
     const t1 = performance.now();
     const packet = alpha === undefined ? undefined : this.core.packet(alpha);
-    return Promise.resolve({ tick: this.core.tick, packet, stepMs: t1 - t0, packetMs: performance.now() - t1 });
+    const sounds = this.core.sounds();
+    return Promise.resolve({
+      tick: this.core.tick,
+      packet,
+      heard: sounds && splitSounds(sounds).heard,
+      stepMs: t1 - t0,
+      packetMs: performance.now() - t1,
+    });
   }
 }

@@ -134,6 +134,16 @@ declare module 'retro32' {
     choose(index: number): void;
   }
 
+  /** The sound of an entity with a `SoundSource`: a fire, an engine, somebody who hums. It comes from where the entity is. */
+  export interface SoundAccess {
+    /** Whether it sounds. Set it to start the sound or to end it. It turns false by itself when a sound that plays once is over. */
+    playing: boolean;
+    /** 0 to 2; 1 is as loud as the sound was made. */
+    volume: number;
+    /** How fast and how high, 0.25 to 4: 2 is twice as fast and an octave higher. */
+    pitch: number;
+  }
+
   export interface MeshAccess {
     tint: number;
     visible: boolean;
@@ -290,6 +300,7 @@ declare module 'retro32' {
     readonly dialogue: DialogueAccess | undefined;
     readonly animation: AnimationAccess | undefined;
     readonly mesh: MeshAccess | undefined;
+    readonly sound: SoundAccess | undefined;
     readonly controller2D: Controller2DAccess | undefined;
     readonly controller3D: Controller3DAccess | undefined;
     readonly camera2D: Camera2DAccess | undefined;
@@ -456,6 +467,67 @@ declare module 'retro32' {
     raycast3D(origin: Vec3, direction: Vec3, options?: RayOptions): RayHit3D | undefined;
   }
 
+  /** What sounds belong to, so that a game can change the loudness of all of them at once: a slider for the music in its menu. */
+  export type SoundGroup = 'effects' | 'music' | 'ambience' | 'voice' | 'interface';
+
+  export interface PlayOptions {
+    /** Where it comes from: an entity, which it follows, or a point of the level. Without it, it is heard everywhere in the same way. */
+    at?: Entity | Vec2 | Vec3;
+    /** It is as loud as it can be up to `near`, and not heard any more from `far`: metres in 3D, world units in 2D. */
+    near?: number;
+    far?: number;
+    /** 0 to 2, default 1. */
+    volume?: number;
+    /** 0.25 to 4, default 1. */
+    pitch?: number;
+    /** Again and again, until it is stopped or its entity is gone. Default: as the sound was made. */
+    loop?: boolean;
+    /** Seconds in which it comes in, default 0. */
+    fade?: number;
+  }
+
+  export interface TrackOptions {
+    /** Seconds in which the old one goes and the new one comes, default 1. */
+    fade?: number;
+    /** 0 to 2, default 1. */
+    volume?: number;
+  }
+
+  /** A sound that was started. When it is over, or was never heard because there were too many, `playing` is false and the rest does nothing. */
+  export interface PlayingSound {
+    readonly playing: boolean;
+    /** Seconds that it has played. */
+    readonly time: number;
+    volume: number;
+    pitch: number;
+    /** Ends it, in so many seconds (default at once). */
+    stop(fade?: number): void;
+  }
+
+  /**
+   * Sounds and music. Sounds are assets of the project and are named by their ids. What is heard is a part of the game like everything else: it is the
+   * same in every run, and tests can ask for it. The most sounds at one time are 32, and four of the same one.
+   *
+   * Many sounds need no script: a scene names its music, a `SoundSource` gives an entity a sound and sounds for its animation events, and a story has
+   * steps for them.
+   */
+  export interface AudioApi {
+    /** Starts a sound: `audio.play('slash', { at: this.entity })`. */
+    play(sound: string, options?: PlayOptions): PlayingSound;
+    /** Ends every one of this sound, or all sounds but the music and the ambience, in `fade` seconds. */
+    stop(sound?: string, fade?: number): void;
+    /** Whether the sound is heard now. */
+    playing(sound: string): boolean;
+    /** Goes over to other music. The same music again just goes on. With `undefined` it ends. */
+    music(sound: string | undefined, options?: TrackOptions): void;
+    /** The same for the sound of a place: wind, a market, rain. */
+    ambience(sound: string | undefined, options?: TrackOptions): void;
+    /** The loudness of a group, 0 to 2, after changing it to `value` in `fade` seconds. */
+    volume(group: SoundGroup, value?: number, fade?: number): number;
+    /** The echo of the scene, after changing it: how many seconds a clap is heard (0.1 to 8), and how much of it (0 to 1). */
+    echo(seconds?: number, amount?: number): { readonly seconds: number; readonly amount: number };
+  }
+
   /** A game variable: a number, boolean, string (128 characters at most) or a list of up to 16 numbers. */
   export type VarValue = number | boolean | string | readonly number[];
 
@@ -521,6 +593,7 @@ declare module 'retro32' {
   export const rng: RngApi;
   export const math: MathApi;
   export const physics: PhysicsApi;
+  export const audio: AudioApi;
   export const vars: VarsApi;
   export const log: LogApi;
 }

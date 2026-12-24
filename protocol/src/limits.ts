@@ -10,3 +10,6 @@ export const MAX_PROJECT_BYTES = 16 * 1024 * 1024;
  * bytes: a list of single digits needs two bytes for each value in the file, and sixteen in memory.
  */
 export const MAX_PROJECT_VALUES = 2_100_000;
+
+/** Bytes of one sound file of a project. */
+export const MAX_SOUND_FILE_BYTES = 8 * 1024 * 1024;

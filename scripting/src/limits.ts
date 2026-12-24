@@ -1,4 +1,4 @@
-import { MAX_PROJECT_BYTES } from '@retro32/protocol/limits';
+import { MAX_PROJECT_BYTES, MAX_SOUND_FILE_BYTES } from '@retro32/protocol/limits';
 
 /**
  * Limits on what scripts and the Worker that runs them may do. Everything
@@ -49,10 +49,12 @@ export const LIMITS = {
   /** Characters of one script's source map, and of all of a game's together, in a game the editor hands over. */
   editMapChars: 2 * 1024 * 1024,
   editMapsTotalChars: 8 * 1024 * 1024,
-  /** Pictures of a game the editor hands over, and the bytes of one and of all together: what a project may hold. */
+  /** Pictures and sound files of a game the editor hands over, the bytes of one, and the bytes of all of them together: what a project may hold. */
   editPictures: 600,
   editPictureBytes: 17 * 1024 * 1024,
-  editPicturesTotalBytes: 256 * 1024 * 1024,
+  editSounds: 600,
+  editSoundBytes: MAX_SOUND_FILE_BYTES,
+  editAssetsTotalBytes: 256 * 1024 * 1024,
 } as const;
 
 export type Limits = { -readonly [K in keyof typeof LIMITS]: number };

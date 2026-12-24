@@ -8,7 +8,7 @@
  */
 import { LIMITS } from '@retro32/scripting/limits';
 import type { ToRuntime } from '@retro32/scripting/messages';
-import { EDIT_CACHE, EDIT_SW_URL, editKey } from './edit-game.ts';
+import { EDIT_CACHE, EDIT_SW_URL, editKey, soundType } from './edit-game.ts';
 
 export type PutGame = Extract<ToRuntime, { type: 'putGame' }>;
 
@@ -29,13 +29,18 @@ export function problemWithGame(m: PutGame): string | undefined {
   }
   if (total > LIMITS.totalScriptBytes) return `the compiled scripts total ${total} bytes; the limit is ${LIMITS.totalScriptBytes}`;
   if (maps > LIMITS.editMapsTotalChars) return `the source maps total ${maps} characters; the limit is ${LIMITS.editMapsTotalChars}`;
-  let pictures = 0;
+  let assets = 0;
   for (const p of m.pictures ?? []) {
     if (seen.has(p.source)) return `the picture "${p.source}" was sent twice`;
     seen.add(p.source);
-    pictures += p.data.length;
+    assets += p.data.length;
   }
-  if (pictures > LIMITS.editPicturesTotalBytes) return `the pictures total ${pictures} bytes; the limit is ${LIMITS.editPicturesTotalBytes}`;
+  for (const s of m.sounds ?? []) {
+    if (seen.has(s.source)) return `the sound "${s.source}" was sent twice`;
+    seen.add(s.source);
+    assets += s.data.length;
+  }
+  if (assets > LIMITS.editAssetsTotalBytes) return `the pictures and sounds total ${assets} bytes; the limit is ${LIMITS.editAssetsTotalBytes}`;
   return undefined;
 }
 
@@ -91,6 +96,7 @@ export async function putEditGame(m: PutGame): Promise<{ ok: boolean; message: s
       if (s.map !== undefined) await put(`scripts/${s.id}.js.map`, 'application/json', s.map);
     }
     for (const p of m.pictures ?? []) await put(p.source, 'image/png', p.data as Uint8Array<ArrayBuffer>);
+    for (const s of m.sounds ?? []) await put(s.source, soundType(s.source), s.data as Uint8Array<ArrayBuffer>);
     return { ok: true, message: '' };
   } catch (e) {
     // A game stored in part would load as a different game; none is better.

@@ -171,7 +171,7 @@ export class WorkerPort implements SimulationPort {
     if (m.type !== 'frame') throw new WorkerFailure({ kind: 'worker', message: `the Worker answered a frame with "${m.type}"` });
     this.tick = m.tick;
     if (m.logs.length > 0 || m.droppedLogs > 0) this.opts.onLog?.(m.logs, m.droppedLogs);
-    return { tick: m.tick, packet: m.packet ? new Uint8Array(m.packet) : undefined, stepMs: m.stepMs, packetMs: m.packetMs };
+    return { tick: m.tick, packet: m.packet ? new Uint8Array(m.packet) : undefined, heard: m.heard, stepMs: m.stepMs, packetMs: m.packetMs };
   }
 
   async query(what: 'hash' | 'worldHash' | 'status'): Promise<string> {

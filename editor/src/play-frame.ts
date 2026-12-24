@@ -54,7 +54,7 @@ export class DomFramePort implements FramePort {
     const el = document.createElement('iframe');
     // Scripts and the origin the Worker needs; nothing else (no forms, popups, downloads, modals or top navigation).
     el.setAttribute('sandbox', 'allow-scripts allow-same-origin');
-    el.setAttribute('allow', 'gamepad');
+    el.setAttribute('allow', 'gamepad; autoplay');
     el.setAttribute('referrerpolicy', 'no-referrer');
     el.setAttribute('title', 'The running game');
     el.className = 'play-frame';

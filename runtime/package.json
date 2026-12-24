@@ -6,7 +6,8 @@
   "license": "MIT OR Apache-2.0",
   "exports": {
     ".": "./src/index.ts",
-    "./engine": "./src/engine.ts"
+    "./engine": "./src/engine.ts",
+    "./sound-list": "./src/sound-list.ts"
   },
   "dependencies": {
     "@retro32/protocol": "workspace:*",

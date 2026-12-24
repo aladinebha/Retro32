@@ -22,7 +22,16 @@ export interface FrameInfo {
   packetMs: number;
 }
 
+/** What plays the sounds of the game (a `SoundPlayer` does). */
+export interface Loudspeaker {
+  /** Takes what is heard now, whenever it has changed (`readHeard` reads it). */
+  hear(list: readonly number[]): void;
+  /** Stands still with the game. */
+  setPaused(paused: boolean): void;
+}
+
 export interface GameHostOptions {
+  sound?: Loudspeaker | undefined;
   /** Button action that toggles pause; `null` leaves every action to the game. Default "pause". */
   pauseAction?: string | null;
   onFrame?: (info: FrameInfo) => void;
@@ -91,7 +100,13 @@ export class GameHost {
     this.clock.paused = paused;
     // Presses around a pause (including the pause key itself) must not reach the game later.
     this.input.clearLatched();
+    this.quiet();
     this.opts.onPauseChange?.(paused);
+  }
+
+  /** Sounds stand still while the game does: paused, stopped, or on a page that nobody sees. */
+  private quiet(): void {
+    this.opts.sound?.setPaused(!this.running || this.clock.paused || document.visibilityState === 'hidden');
   }
 
   /** While paused, runs exactly one step on the next frame. */
@@ -112,6 +127,7 @@ export class GameHost {
     for (let i = 0; i < steps; i++) inputs.push(this.input.sample());
     const idle = steps === 0 && this.clock.paused && !this.dirty;
     const done = await this.port.advance(inputs, idle ? undefined : alpha);
+    if (done.heard) this.opts.sound?.hear(done.heard);
     const info: FrameInfo = { steps, alpha, tick: done.tick, packetBytes: 0, stats: undefined, stepMs: done.stepMs, packetMs: done.packetMs };
     if (!done.packet) return info;
     info.packetBytes = done.packet.byteLength;
@@ -129,6 +145,7 @@ export class GameHost {
     const generation = ++this.generation;
     const current = () => this.running && this.generation === generation;
     this.clock.resetTiming();
+    this.quiet();
     this.dirty = true;
     const loop = async (now: number) => {
       if (!current()) return;
@@ -157,6 +174,7 @@ export class GameHost {
     const onVisibility = () => {
       this.input.releaseAll();
       this.clock.resetTiming();
+      this.quiet();
     };
     const onBlur = () => this.input.releaseAll();
     document.addEventListener('visibilitychange', onVisibility);
@@ -171,6 +189,7 @@ export class GameHost {
   stop(): void {
     this.running = false;
     this.generation++;
+    this.quiet();
     cancelAnimationFrame(this.raf);
     for (const d of this.detach.splice(0)) d();
     this.input.releaseAll();

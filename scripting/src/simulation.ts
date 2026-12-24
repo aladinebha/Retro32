@@ -36,6 +36,8 @@ export interface FrameResult {
   packetMs: number;
   /** A copy of the packet that the caller owns (to transfer), if one was wanted. */
   packet: ArrayBuffer | undefined;
+  /** What is heard now (`sound-list.ts` of the runtime), if that has changed. */
+  heard: number[] | undefined;
   logs: LogEntry[];
   droppedLogs: number;
 }
@@ -165,7 +167,7 @@ export class Simulation {
     const droppedLogs = this.droppedLogs;
     this.logs = [];
     this.droppedLogs = 0;
-    return { tick: this.core.tick, stepMs: t1 - t0, packetMs: t2 - t1, packet, logs, droppedLogs };
+    return { tick: this.core.tick, stepMs: t1 - t0, packetMs: t2 - t1, packet, heard: this.host.takeHeard(), logs, droppedLogs };
   }
 
   /** Records the failure, stops the scripts and finishes the interrupted step in the core so the last state can still be drawn. */
@@ -190,7 +192,7 @@ export class Simulation {
 
   /**
    * Answers an inspection (see `inspect.ts`) as JSON text of at most `INSPECT_REPLY_CHARS` characters: the entities the
-   * core lists, then the game variables, the status and the recent events if they were asked for and still fit (what
+   * core lists, then the game variables, the status, what is heard and the recent events if they were asked for and still fit (what
    * does not is named in `omitted`). Reads only; the state hash is the same before and after.
    */
   inspect(q: InspectQuery): string {
@@ -210,6 +212,7 @@ export class Simulation {
     const optional: [string, () => string][] = [];
     if (q.status) optional.push(['status', () => `"status":${this.status()}`]);
     if (q.vars) optional.push(['vars', () => `"vars":${this.vars()}`]);
+    if (q.sounds) optional.push(['sounds', () => `"sounds":${this.core.scriptCall('{"op":"sounds"}')}`]);
     if (q.events) {
       const { since, limit } = q.events;
       optional.push([

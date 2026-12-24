@@ -132,7 +132,17 @@ async function handle(data: unknown): Promise<void> {
       try {
         const r = sim.frame(decodeInputs(m.inputs), m.alpha);
         send(
-          { type: 'frame', seq: m.seq, tick: r.tick, stepMs: r.stepMs, packetMs: r.packetMs, packet: r.packet, logs: r.logs, droppedLogs: r.droppedLogs },
+          {
+            type: 'frame',
+            seq: m.seq,
+            tick: r.tick,
+            stepMs: r.stepMs,
+            packetMs: r.packetMs,
+            packet: r.packet,
+            heard: r.heard,
+            logs: r.logs,
+            droppedLogs: r.droppedLogs,
+          },
           r.packet ? [r.packet] : [],
         );
       } catch (e) {

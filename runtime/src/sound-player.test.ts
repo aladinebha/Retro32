@@ -1,0 +1,353 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { AssetEntry } from './project.ts';
+import { SoundBank } from './sound-bank.ts';
+import { readHeard, sameHeard, splitSounds } from './sound-list.ts';
+import { SoundPlayer } from './sound-player.ts';
+
+// -- A loudspeaker that writes down what it is told ---------------------------------------------------------------------
+
+class Param {
+  value: number;
+  constructor(value: number) {
+    this.value = value;
+  }
+  cancelScheduledValues(): void {}
+  setTargetAtTime(value: number): void {
+    this.value = value;
+  }
+}
+
+class FakeNode {
+  readonly to = new Set<FakeNode>();
+  readonly gain = new Param(1);
+  readonly pan = new Param(0);
+  readonly playbackRate = new Param(1);
+  buffer: { duration: number } | undefined;
+  loop = false;
+  loopStart = 0;
+  loopEnd = 0;
+  started: { at: number; offset: number } | undefined;
+  stopped: number | undefined;
+  onended: (() => void) | undefined;
+  connect(node: FakeNode): FakeNode {
+    this.to.add(node);
+    return node;
+  }
+  disconnect(): void {
+    this.to.clear();
+  }
+  start(at: number, offset: number): void {
+    this.started = { at, offset };
+  }
+  stop(at: number): void {
+    this.stopped = at;
+  }
+}
+
+class FakeContext {
+  currentTime = 0;
+  readonly sampleRate = 32_000;
+  readonly destination = new FakeNode();
+  readonly sources: FakeNode[] = [];
+  readonly echoes: FakeNode[] = [];
+  createGain = (): FakeNode => new FakeNode();
+  createStereoPanner = (): FakeNode => new FakeNode();
+  createWaveShaper = (): FakeNode => new FakeNode();
+  createConvolver = (): FakeNode => {
+    const n = new FakeNode();
+    this.echoes.push(n);
+    return n;
+  };
+  createBufferSource = (): FakeNode => {
+    const n = new FakeNode();
+    this.sources.push(n);
+    return n;
+  };
+  createBuffer = (channels: number, length: number, rate: number) => {
+    const data = Array.from({ length: channels }, () => new Float32Array(length));
+    return {
+      length,
+      numberOfChannels: channels,
+      duration: length / rate,
+      getChannelData: (c: number) => data[c],
+      copyToChannel: (from: Float32Array, c: number) => void data[c]?.set(from),
+    };
+  };
+}
+
+const tone = (hold: number) => ({ layers: [{ wave: 'sine' as const, hold }] });
+const ASSETS: AssetEntry[] = [
+  { id: 'hero', kind: 'atlas', source: 'builtin:hero' },
+  { id: 'hit', kind: 'sound', source: 'builtin:tone', tone: tone(0.795) },
+  { id: 'wind', kind: 'sound', source: 'builtin:tone', group: 'ambience', tone: tone(1.795), loopFrom: 0.5 },
+  { id: 'song', kind: 'sound', source: 'assets/song.ogg', group: 'music', seconds: 5 },
+  { id: 'long', kind: 'sound', source: 'builtin:tone', tone: tone(9.795) },
+];
+const [HIT, WIND, SONG, LONG] = [2, 3, 4, 5];
+
+interface Said {
+  id: number;
+  sound: number;
+  time?: number;
+  loudness?: number;
+  side?: number;
+  pitch?: number;
+  loops?: boolean;
+  room?: boolean;
+}
+const list = (voices: Said[], echo: [number, number] = [0, 0]): number[] => [
+  ...echo,
+  ...voices.flatMap((v) => [v.id, v.sound, v.time ?? 0, v.loudness ?? 0.5, v.side ?? 0, v.pitch ?? 1, (v.loops ? 1 : 0) + (v.room ? 2 : 0)]),
+];
+
+function stage(opts: { running?: () => boolean; ready?: boolean } = {}) {
+  const context = new FakeContext();
+  const problems: string[] = [];
+  const bank = new SoundBank(context as unknown as BaseAudioContext, ASSETS, {
+    read: () => Promise.reject(new Error('no such file')),
+    onProblem: (m) => problems.push(m),
+  });
+  let clock = 0;
+  const player = new SoundPlayer(context as unknown as BaseAudioContext, bank, { running: opts.running ?? (() => true), now: () => clock });
+  /** Time goes on, for the game and, unless it is told not to, for the loudspeaker. */
+  const wait = (s: number, heard = true): void => {
+    clock += s;
+    if (heard) context.currentTime += s;
+  };
+  const make = async (...sounds: number[]): Promise<void> => {
+    for (const s of sounds) await bank.load(s);
+  };
+  return { context, bank, player, problems, wait, make };
+}
+
+// -- What the game says ------------------------------------------------------------------------------------------------
+
+test('the list of the core comes apart into what is heard and what began', () => {
+  const voice = [7, 3, 0.25, 0.5, -0.2, 1.5, 3];
+  const { heard, began } = splitSounds(Float64Array.from([1, 2, 1.5, 0.3, ...voice, 9, 3, 0, 2]));
+  assert.deepEqual(heard, [1.5, 0.3, ...voice]);
+  assert.deepEqual(began, [
+    [9, 3],
+    [0, 2],
+  ]);
+  assert.deepEqual(readHeard(heard), {
+    echo: { seconds: 1.5, amount: 0.3 },
+    voices: [{ id: 7, sound: 3, time: 0.25, loudness: 0.5, side: -0.2, pitch: 1.5, loops: true, inRoom: true }],
+  });
+  assert.ok(sameHeard(heard, [1.5, 0.3, 7, 3, 0.9, 0.5, -0.2, 1.5, 3]), 'the time does not count');
+  assert.ok(!sameHeard(heard, [1.5, 0.3, 7, 3, 0.25, 0.4, -0.2, 1.5, 3]) && !sameHeard(heard, [1.5, 0.3]));
+});
+
+test('numbers that no loudspeaker could take are brought into range', () => {
+  const [v] = readHeard([99, -1, 1, 2, -5, 1e9, 7, 0, 1e9]).voices;
+  assert.deepEqual([v?.time, v?.loudness, v?.side, v?.pitch], [0, 4, 1, 0.05]);
+  assert.equal(readHeard([0, 0, Number.NaN, 2, 0]).voices.length, 0, 'half a voice is none');
+  assert.deepEqual(readHeard([99, 5]).echo, { seconds: 10, amount: 1 });
+});
+
+// -- The player --------------------------------------------------------------------------------------------------------
+
+test('a sound starts once, follows the game, and is ended when the game has it no more', async () => {
+  const { context, player, wait, make } = stage();
+  await make(HIT, WIND);
+  player.hear(
+    list([
+      { id: 1, sound: HIT },
+      { id: 2, sound: WIND, loops: true, side: -0.5 },
+    ]),
+  );
+  const [hit, wind] = context.sources as [FakeNode, FakeNode];
+  assert.deepEqual(
+    [hit.started, wind.started],
+    [
+      { at: 0, offset: 0 },
+      { at: 0, offset: 0 },
+    ],
+  );
+  assert.ok(!hit.loop && wind.loop && wind.loopStart === 0.5 && Math.abs(wind.loopEnd - 2) < 0.001);
+
+  wait(0.1);
+  player.hear(
+    list([
+      { id: 1, sound: HIT, time: 0.1 },
+      { id: 2, sound: WIND, time: 0.1, loops: true, loudness: 0.2, pitch: 2 },
+    ]),
+  );
+  assert.equal(context.sources.length, 2, 'nothing starts again');
+  assert.equal([...wind.to][0]?.gain.value, 0.2);
+  assert.equal(wind.playbackRate.value, 2);
+
+  player.hear(list([{ id: 1, sound: HIT, time: 0.1 }]));
+  assert.ok(wind.stopped !== undefined && wind.stopped > 0.1 && wind.stopped < 0.15, 'it goes away quickly, but not from one sample to the next');
+  assert.equal(hit.stopped, undefined);
+  assert.deepEqual(player.playing, [1]);
+});
+
+test('the last bit of a sound is not cut off when the game says that it is over', async () => {
+  const { context, player, wait, make } = stage();
+  await make(HIT);
+  player.hear(list([{ id: 1, sound: HIT }]));
+  wait(0.92);
+  player.hear(list([]));
+  assert.equal(context.sources[0]?.stopped, undefined, 'it has less than a tenth of a second left');
+});
+
+test('a sound that comes a little late starts at its beginning; one that comes too late is not heard; music is heard from where it is', async () => {
+  const { context, player, wait, make } = stage();
+  await make(HIT, WIND, LONG);
+  player.hear(
+    list([
+      { id: 1, sound: HIT, time: 0.03 },
+      { id: 2, sound: HIT, time: 0.2 },
+      { id: 3, sound: HIT, time: 0.5 },
+      { id: 4, sound: LONG, time: 4 },
+      { id: 5, sound: WIND, time: 4, loops: true },
+    ]),
+  );
+  const offsets = context.sources.map((s) => Number(s.started?.offset.toFixed(3)));
+  // The loop goes from half a second to two seconds: after four seconds it is at one second for the second time.
+  assert.deepEqual(offsets, [0, 0.2, 4, 1]);
+  wait(0.1);
+});
+
+test('a sound that is not ready yet starts as soon as it is, from the right place', async () => {
+  const { context, player, wait } = stage();
+  player.hear(list([{ id: 1, sound: LONG }]));
+  assert.equal(context.sources.length, 0);
+  wait(0.4);
+  for (let i = 0; i < 50 && context.sources.length === 0; i++) await new Promise((done) => setTimeout(done, 5));
+  assert.equal(context.sources[0]?.started?.offset, 0.4);
+});
+
+test('nothing piles up while the browser does not play yet: afterwards only what still sounds is heard', async () => {
+  let allowed = false;
+  const { context, player, wait, make } = stage({ running: () => allowed });
+  await make(HIT, WIND);
+  for (let i = 1; i < 20; i++) {
+    player.hear(
+      list([
+        { id: i, sound: HIT },
+        { id: 100, sound: WIND, time: i, loops: true },
+      ]),
+    );
+    wait(1, false);
+  }
+  assert.equal(context.sources.length, 0);
+  allowed = true;
+  player.wake();
+  assert.equal(context.sources.length, 1);
+  assert.ok(context.sources[0]?.loop, 'the wind');
+});
+
+test('sound stands still with the game', async () => {
+  const { context, player, wait, make } = stage();
+  await make(LONG);
+  player.setPaused(true);
+  player.hear(list([{ id: 1, sound: LONG }]));
+  wait(5, false);
+  player.setPaused(false);
+  assert.equal(context.sources.length, 1);
+  assert.equal(context.sources[0]?.started?.offset, 0, 'the five seconds of the pause do not count');
+});
+
+test('a sound that cannot be read is told once, and the game goes on', async () => {
+  const { context, player, problems, make } = stage();
+  await make(SONG, HIT);
+  player.hear(
+    list([
+      { id: 1, sound: SONG, loops: true },
+      { id: 2, sound: HIT },
+      { id: 3, sound: 1 },
+      { id: 4, sound: 77 },
+    ]),
+  );
+  player.hear(
+    list([
+      { id: 1, sound: SONG, loops: true, loudness: 0.1 },
+      { id: 2, sound: HIT },
+    ]),
+  );
+  assert.deepEqual(problems, ['the sound "song" cannot be played: no such file']);
+  assert.equal(context.sources.length, 1);
+});
+
+test('what is in the room is heard in its echo, and another room is another echo', async () => {
+  const { context, player, make } = stage();
+  await make(HIT, WIND);
+  player.hear(
+    list(
+      [
+        { id: 1, sound: HIT, room: true },
+        { id: 2, sound: WIND, loops: true },
+      ],
+      [2, 0.4],
+    ),
+  );
+  const [cave] = context.echoes as [FakeNode];
+  const heardIn = (echo: FakeNode): number[] =>
+    context.sources.flatMap((s, i) => {
+      const side = [...([...s.to][0]?.to ?? [])][0];
+      return [...(side?.to ?? [])].some((n) => n.to.has(echo)) ? [i] : [];
+    });
+  assert.equal(cave.buffer?.duration, 2);
+  assert.deepEqual(heardIn(cave), [0]);
+  player.hear(
+    list(
+      [
+        { id: 1, sound: HIT, room: true },
+        { id: 2, sound: WIND, loops: true },
+      ],
+      [0.5, 0.2],
+    ),
+  );
+  assert.equal(context.echoes.length, 2);
+  assert.deepEqual([heardIn(cave), heardIn(context.echoes[1] as FakeNode)], [[], [0]]);
+  player.hear(list([], [0, 0]));
+  assert.equal(context.echoes.length, 2);
+});
+
+test('the volume belongs to who listens, and a closed player is silent', async () => {
+  const { context, player, make } = stage();
+  await make(WIND);
+  player.volume = 7;
+  assert.equal(player.volume, 1);
+  player.volume = 0.25;
+  player.hear(list([{ id: 1, sound: WIND, loops: true }]));
+  player.close();
+  assert.ok(context.sources[0]?.stopped !== undefined);
+  player.hear(list([{ id: 2, sound: WIND, loops: true }]));
+  assert.equal(context.sources.length, 1);
+});
+
+// -- The store of ready sounds ------------------------------------------------------------------------------------------
+
+test('sounds are made before they are needed, those of the first scene first, until there is enough', async () => {
+  const context = new FakeContext();
+  const made: string[] = [];
+  const real = context.createBuffer;
+  context.createBuffer = (c, l, r) => {
+    made.push((l / r).toFixed(1));
+    return real(c, l, r);
+  };
+  const bank = new SoundBank(context as unknown as BaseAudioContext, ASSETS, { read: () => Promise.reject(new Error('x')), memory: 2_000_000 });
+  bank.prepare(['wind']);
+  for (let i = 0; i < 50 && bank.size < 3; i++) await new Promise((done) => setTimeout(done, 5));
+  assert.deepEqual(made, ['2.0', '1.0', '10.0'], 'wind, hit, long');
+  bank.close();
+});
+
+test('what was not used for longest is forgotten when the memory is full, and made again when it is wanted', async () => {
+  const context = new FakeContext();
+  // Two of the three fit: 1 s, 2 s and 10 s of 32,000 samples with 4 bytes.
+  const bank = new SoundBank(context as unknown as BaseAudioContext, ASSETS, { read: () => Promise.reject(new Error('x')), memory: 1_600_000 });
+  await bank.load(HIT);
+  await bank.load(WIND);
+  assert.ok(bank.get(HIT));
+  await bank.load(LONG);
+  assert.ok(bank.bytes <= 1_600_000);
+  assert.equal(bank.size, 2);
+  assert.ok(bank.get(HIT), 'it was used after the wind');
+  assert.equal(bank.get(WIND), undefined);
+  assert.ok(await bank.load(WIND));
+});

@@ -1,7 +1,7 @@
 /**
  * The runtime page: the part of a running game that lives in the runtime
- * origin. It draws (renderer and canvas), reads input (keyboard, gamepad,
- * touch), keeps the fixed-step loop, and talks to the script Worker, where the
+ * origin. It draws (renderer and canvas), plays what is heard, reads input (keyboard,
+ * gamepad, touch), keeps the fixed-step loop, and talks to the script Worker, where the
  * core and the game's scripts run.
  *
  * The page sits in a sandboxed iframe of the shell page (another origin, see
@@ -37,6 +37,9 @@ import {
   type ReplayFile,
   type ReplayTarget,
   runReplay,
+  SOUND_RATE,
+  SoundBank,
+  SoundPlayer,
   tapPicture,
 } from '@retro32/runtime';
 import type { Diagnostic } from '@retro32/scripting';
@@ -44,7 +47,7 @@ import { LIMITS } from '@retro32/scripting/limits';
 import { type FromRuntime, type LogEntry, type ToRuntime, toRuntime, tryParse } from '@retro32/scripting/messages';
 import { WorkerFailure, WorkerPort } from '@retro32/scripting/worker-port';
 import { putEditGame } from './edit-store.ts';
-import { fetchBytes, fetchPictures, fetchScripts, fetchText, GAME_ID } from './game-files.ts';
+import { fetchBytes, fetchPictures, fetchScripts, fetchSound, fetchText, GAME_ID } from './game-files.ts';
 import { shortStatus } from './status.ts';
 
 const params = new URLSearchParams(location.search);
@@ -64,6 +67,9 @@ interface Session {
   port: WorkerPort;
   host: GameHost;
   mapper: InputMapper;
+  /** Plays the sounds of a game that has some. */
+  sound: SoundPlayer | undefined;
+  bank: SoundBank | undefined;
   detachTouch: (() => void) | undefined;
   /** Counts hot reloads, so every reload fetches new script URLs. */
   version: number;
@@ -192,6 +198,44 @@ const onFrame = (info: FrameInfo): void => {
   }
 };
 
+// -- Sound ----------------------------------------------------------------------------------------
+
+/** One for the page: browsers allow only a few, and one that a press has started stays started. */
+let audio: AudioContext | undefined;
+let volume = 1;
+
+function audioContext(): AudioContext | undefined {
+  if (audio) return audio;
+  try {
+    audio = new AudioContext({ sampleRate: SOUND_RATE, latencyHint: 'interactive' });
+  } catch (e) {
+    onLog([{ level: 'warn', text: `this browser plays no sound: ${e instanceof Error ? e.message : String(e)}`.slice(0, 500) }], 0);
+    return undefined;
+  }
+  // A browser plays nothing before the player has pressed something, and a phone may stop it later (a call).
+  const wake = () => session?.sound?.wake();
+  for (const type of ['pointerdown', 'pointerup', 'keydown', 'touchend']) window.addEventListener(type, wake, { capture: true, passive: true });
+  audio.addEventListener('statechange', wake);
+  return audio;
+}
+
+/** The loudspeaker for a game, or nothing when the game has no sounds. */
+function openSound(id: string, project: ProjectFile): Pick<Session, 'sound' | 'bank'> {
+  const none = { sound: undefined, bank: undefined };
+  if (!project.assets?.some((a) => a.kind === 'sound')) return none;
+  const context = audioContext();
+  if (!context) return none;
+  const bank = new SoundBank(context, project.assets, {
+    read: (source) => fetchSound(id, source),
+    onProblem: (text) => onLog([{ level: 'warn', text: text.slice(0, 500) }], 0),
+  });
+  const sound = new SoundPlayer(context, bank);
+  sound.volume = volume;
+  const scene = project.scenes?.find((s) => s.id === project.entryScene);
+  bank.prepare([scene?.sound?.music, scene?.sound?.ambience].filter((s) => s !== undefined));
+  return { sound, bank };
+}
+
 // -- Sessions -------------------------------------------------------------------------------------
 
 function resizeCanvas(): void {
@@ -212,6 +256,8 @@ function closeSession(): void {
   if (!s) return;
   s.host.stop();
   s.detachTouch?.();
+  s.sound?.close();
+  s.bank?.close();
   s.port.dispose();
 }
 
@@ -241,7 +287,9 @@ async function openSession(id: string): Promise<Session> {
   bindAssets(renderer, project.assets ?? [], pictures);
   renderer.fit = project.settings.render2d?.scaling === 'fit';
   const mapper = new InputMapper(project.settings.input, { pointer: pointerUse(project) });
+  const { sound, bank } = openSound(id, project);
   const host = new GameHost(port, renderer, mapper, {
+    sound,
     onFrame,
     onPauseChange: (paused) => {
       pausedEl.style.display = paused ? 'block' : 'none';
@@ -253,7 +301,7 @@ async function openSession(id: string): Promise<Session> {
   const pauseKeys = mapper.bindings.buttons.find((b) => b.name === 'pause');
   pausedEl.textContent = pauseKeys && pauseKeys.keys.size > 0 ? `Paused (press ${[...pauseKeys.keys].join(' or ')} to resume)` : 'Paused';
   pausedEl.style.display = 'none';
-  const s: Session = { id, project, port, host, mapper, detachTouch: undefined, version: 1, tainted: false, reported: false };
+  const s: Session = { id, project, port, host, mapper, sound, bank, detachTouch: undefined, version: 1, tainted: false, reported: false };
   created = s;
   // One session at a time: close one that another path (a test hook, say) opened while this game was loading.
   if (session) closeSession();
@@ -338,7 +386,11 @@ function schedule<T>(task: () => Promise<T>): Promise<T> | undefined {
 }
 
 function enqueue(m: ToRuntime): void {
-  const result = schedule(() => onCommand(m));
+  const result = schedule(async () => {
+    await onCommand(m);
+    // Behind most commands is a press in the page around this one, and that is as good as one here.
+    session?.sound?.wake();
+  });
   if (!result) {
     console.debug(`retro32: dropped a "${m.type}" command, ${pendingCommands} commands are waiting`);
     return;
@@ -372,6 +424,10 @@ async function onCommand(m: ToRuntime): Promise<void> {
     case 'speed':
       speed = m.value;
       if (session) session.host.clock.timeScale = speed;
+      return;
+    case 'volume':
+      volume = m.value;
+      if (session?.sound) session.sound.volume = volume;
       return;
     case 'hotReload': {
       const r = await reloadScripts();
@@ -410,6 +466,9 @@ async function capture(s: Session) {
   if (!res.ok || !res.pixels) throw new Error(res.ok ? 'capture returned no pixels' : res.error);
   return { width: res.pixels.width, height: res.pixels.height, rgba: toBase64(res.pixels.data), stats: res.stats, packetBytes: f.packet.byteLength };
 }
+
+let meter: AnalyserNode | undefined;
+let metered: SoundPlayer | undefined;
 
 function installHooks(): void {
   const w = window as unknown as Record<string, unknown>;
@@ -480,6 +539,27 @@ function installHooks(): void {
       }
       await capture(s);
       return { steps: inputs.length, step: stat(stepMs), packet: stat(packetMs), render: stat(renderMs) };
+    },
+    /** What the page plays: the state of its loudspeaker, the voices it knows, the sounds that are ready, and how loud it is just now. */
+    sound() {
+      const s = session;
+      if (!audio || !s?.sound || !s.bank) return undefined;
+      if (!meter) {
+        meter = audio.createAnalyser();
+        meter.fftSize = 8192;
+      }
+      if (metered !== s.sound) s.sound.tap(meter);
+      metered = s.sound;
+      const samples = new Float32Array(meter.fftSize);
+      meter.getFloatTimeDomainData(samples);
+      return {
+        state: audio.state,
+        rate: audio.sampleRate,
+        playing: s.sound.playing,
+        ready: s.bank.size,
+        bytes: s.bank.bytes,
+        peak: samples.reduce((m, v) => Math.max(m, Math.abs(v)), 0),
+      };
     },
     open: async (gameId: string) => {
       await openSession(gameId);

@@ -1,13 +1,13 @@
 /**
  * Wrapper for the core's `r32_game_*` and `r32_s_*` WebAssembly exports (ABI
- * version 5). The core owns all game state; the host writes the project JSON
+ * version 6). The core owns all game state; the host writes the project JSON
  * once, then calls `step` once per fixed step and `packet` once per displayed
  * frame. Scripted games step in two halves (`stepBegin`, `stepEnd`) with the
  * script calls (`scriptCall`, `scriptGet`, `scriptSet`, `scriptMath`) between.
  */
 import { POINTER, type StepInput } from './input.ts';
 
-export const EXPECTED_ABI = 5;
+export const EXPECTED_ABI = 6;
 
 /** A step's input as the core takes it, which is also how it travels to the Worker. */
 export type InputNumbers = [buttons: number, moveX: number, moveY: number, lookX: number, lookY: number, pointerX: number, pointerY: number, pointer: number];
@@ -49,6 +49,8 @@ interface GameExports {
   r32_s_tile(entity: number, column: number, row: number): number;
   r32_s_set_tile(entity: number, column: number, row: number, tile: number): number;
   r32_s_math(op: number, a: number, b: number): number;
+  r32_game_sounds(): number;
+  r32_game_sounds_ptr(): number;
 }
 
 const REQUIRED: readonly (keyof GameExports)[] = [
@@ -83,6 +85,8 @@ const REQUIRED: readonly (keyof GameExports)[] = [
   'r32_s_tile',
   'r32_s_set_tile',
   'r32_s_math',
+  'r32_game_sounds',
+  'r32_game_sounds_ptr',
 ];
 
 /** Operation numbers of `scriptMath` (see the core's `script` module). */
@@ -280,6 +284,15 @@ export class GameCore {
     const out = this.scratch.subarray(0, len);
     out.set(new Uint8Array(this.x.memory.buffer, ptr, len));
     return out;
+  }
+
+  /**
+   * What is heard now, in the numbers that `sound-list.ts` reads. A sound that begins is told once, so there is one reader.
+   * Undefined in a game that has not used sound.
+   */
+  sounds(): Float64Array | undefined {
+    const count = this.x.r32_game_sounds();
+    return count === 0 ? undefined : new Float64Array(this.x.memory.buffer, this.x.r32_game_sounds_ptr(), count).slice();
   }
 
   /** State hash after the latest step (16 hex digits). */
