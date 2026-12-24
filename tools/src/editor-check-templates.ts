@@ -252,7 +252,8 @@ export async function templates(browser: Browser, base: string, report: Report, 
     for (const phone of [false, true]) {
       const ed = await openTemplate(browser, base, game.title, phone);
       await ed.press(phone ? '.tabs button' : '.topbar button', 'Play');
-      const begun = await playedUntil(ed, (s) => s.phase === 'running' && s.tick > 10, 30_000);
+      // Nobody presses anything in the first half second, and a title may leave out what comes that early: it can be the key that pressed Play.
+      const begun = await playedUntil(ed, (s) => s.phase === 'running' && s.tick > 30, 30_000);
       const seen = begun.phase === 'running' ? await game.play(ed, phone) : `the game is ${begun.phase}`;
       report.check(A, `${game.title}, ${phone ? 'with a finger on a phone-sized screen' : 'with the mouse'}: ${game.what}`, game.ok(seen), seen);
       report.check(A, `${game.title}: no errors on the page (${phone ? 'phone' : 'desktop'})`, ed.problems.length === 0, clean(ed));
