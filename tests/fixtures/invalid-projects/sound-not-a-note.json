@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 2,
+  "engineVersion": "0.1.0",
+  "id": "sound-not-a-note",
+  "name": "x",
+  "kind": "hybrid",
+  "settings": {
+    "simulation": {
+      "fixedStepHz": 60,
+      "seed": 0
+    },
+    "render2d": {
+      "virtualWidth": 320,
+      "virtualHeight": 224,
+      "displayAspect": "square"
+    },
+    "render3d": "authentic-3d-retro"
+  },
+  "assets": [
+    {
+      "id": "theme",
+      "kind": "sound",
+      "source": "builtin:tune",
+      "group": "music",
+      "volume": 0.8,
+      "loopFrom": 0.5,
+      "tune": {
+        "tempo": 120,
+        "steps": 2,
+        "swing": 0.2,
+        "instruments": {
+          "oud": {
+            "sustain": true,
+            "layers": [
+              {
+                "wave": "string",
+                "fall": 0.8
+              }
+            ]
+          },
+          "drum": {
+            "bits": 8,
+            "layers": [
+              {
+                "wave": "noise",
+                "from": 4000,
+                "fall": 0.1
+              },
+              {
+                "wave": "sine",
+                "from": 120,
+                "to": 40,
+                "fall": 0.2,
+                "volume": 0.9
+              }
+            ]
+          }
+        },
+        "tracks": [
+          {
+            "instrument": "oud",
+            "pan": -0.3,
+            "notes": ["D3 - Ed3 F3 | A3,D4! . Bb3? -", "G#4 H2 C0 B8"]
+          },
+          {
+            "instrument": "drum",
+            "volume": 0.7,
+            "notes": ["x . x! x?"]
+          }
+        ]
+      }
+    }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "name": "Main",
+      "entities": []
+    }
+  ],
+  "entryScene": "main"
+}

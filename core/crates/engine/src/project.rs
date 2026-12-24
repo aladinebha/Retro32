@@ -10,6 +10,7 @@ use crate::components::*;
 use crate::json::{self, Value};
 use crate::math::{self, PI, Quat, Vec2, Vec3};
 use crate::sort;
+use crate::sound::{SceneSound, SoundDef, SoundSource};
 use crate::story::{DialoguePlayer, Story};
 use crate::text::{Align, Font, MAX_CHARS, MAX_TEXT, Text2D};
 use crate::tiles::{
@@ -23,6 +24,7 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use retro32_frame_packet::rgba;
 
+mod sounds;
 mod story;
 mod variables;
 
@@ -163,6 +165,8 @@ pub enum AssetKind {
     Mesh,
     /// A gameplay script. Hosts compile and run it; it has no renderer resource.
     Script,
+    /// Something to hear: a file, or a recipe that hosts make a sound from.
+    Sound,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -263,6 +267,8 @@ pub struct AssetDef {
     pub source: String,
     /// Atlases only.
     pub sheet: Option<Sheet>,
+    /// Sounds only.
+    pub sound: Option<SoundDef>,
     pub repeat: bool,
 }
 
@@ -315,6 +321,7 @@ pub struct ComponentDefs {
     pub animation: Option<(AnimationPlayer, StartTime)>,
     pub bone: Option<Bone>,
     pub script: Option<ScriptRef>,
+    pub sound: Option<SoundSource>,
 }
 
 /// A reusable entity template scripts can spawn by id.
@@ -338,6 +345,7 @@ pub struct SceneDef {
     pub id: String,
     pub name: String,
     pub environment: Environment,
+    pub sound: SceneSound,
     pub entities: Vec<EntityDef>,
 }
 
@@ -480,6 +488,9 @@ fn finish_clips(project: &mut Project, renumber: &[Marker]) {
             for clip in &mut p.clips {
                 clip.events.iter_mut().for_each(|(_, m)| fix(m));
             }
+        }
+        if let Some(s) = &mut c.sound {
+            Rc::make_mut(&mut s.on).iter_mut().for_each(|(m, _)| fix(m));
         }
     };
     for scene in &mut project.scenes {
@@ -1243,6 +1254,14 @@ fn load_assets(v: &Value, markers: &mut MarkerTable, pivot: PivotMode) -> R<Vec<
             "font",
             "repeat",
             "shape",
+            "seconds",
+            "group",
+            "volume",
+            "loop",
+            "loopFrom",
+            "vary",
+            "tone",
+            "tune",
         ])?;
         let id = name_id(o.req("id")?, &o.at("id"), b"_-")?.to_string();
         if out.iter().any(|x| x.id == id) {
@@ -1253,10 +1272,11 @@ fn load_assets(v: &Value, markers: &mut MarkerTable, pivot: PivotMode) -> R<Vec<
             "texture" => AssetKind::Texture,
             "mesh" => AssetKind::Mesh,
             "script" => AssetKind::Script,
+            "sound" => AssetKind::Sound,
             _ => {
                 return fail(
                     &o.at("kind"),
-                    "must be one of \"atlas\", \"texture\", \"mesh\", \"script\"",
+                    "must be one of \"atlas\", \"texture\", \"mesh\", \"script\", \"sound\"",
                 );
             }
         };
@@ -1268,6 +1288,8 @@ fn load_assets(v: &Value, markers: &mut MarkerTable, pivot: PivotMode) -> R<Vec<
                     "must be a script path such as \"scripts/player.ts\" (lowercase letters, digits, - and _, ending in .ts)",
                 );
             }
+        } else if kind == AssetKind::Sound {
+            sounds::source_ok(source, &o.at("source"))?;
         } else {
             let builtin_ok = source
                 .strip_prefix("builtin:")
@@ -1317,11 +1339,20 @@ fn load_assets(v: &Value, markers: &mut MarkerTable, pivot: PivotMode) -> R<Vec<
             }
             check_shape(v, &o.at("shape"))?;
         }
+        let sound = if kind == AssetKind::Sound {
+            Some(sounds::load(&o, source)?)
+        } else {
+            if let Some(key) = sounds::KEYS.iter().find(|k| o.get(k).is_some()) {
+                return fail(&o.at(key), format!("only sounds have {key}"));
+            }
+            None
+        };
         out.push(AssetDef {
             id,
             kind,
             source: source.to_string(),
             sheet,
+            sound,
             repeat,
         });
     }
@@ -1595,12 +1626,16 @@ fn load_grid(v: &Value, path: &str) -> R<Grid> {
 
 fn load_scene(p: &Project, markers: &mut MarkerTable, v: &Value, path: &str) -> R<SceneDef> {
     let o = Obj::new(v, path)?;
-    o.allow(&["id", "name", "environment", "entities"])?;
+    o.allow(&["id", "name", "environment", "sound", "entities"])?;
     let id = name_id(o.req("id")?, &o.at("id"), b"_-")?.to_string();
     let name = string(o.req("name")?, &o.at("name"), 128)?.to_string();
     let environment = match o.get("environment") {
         Some(e) => load_environment(e, &o.at("environment"))?,
         None => Environment::default(),
+    };
+    let sound = match o.get("sound") {
+        Some(s) => sounds::load_scene_sound(p, s, &o.at("sound"))?,
+        None => SceneSound::default(),
     };
     let ents = array(o.req("entities")?, &o.at("entities"))?;
     if ents.len() > MAX_ENTITIES_PER_SCENE {
@@ -1632,6 +1667,7 @@ fn load_scene(p: &Project, markers: &mut MarkerTable, v: &Value, path: &str) -> 
         id,
         name,
         environment,
+        sound,
         entities,
     })
 }
@@ -1922,6 +1958,7 @@ fn kind_name(k: AssetKind) -> &'static str {
         AssetKind::Texture => "a texture",
         AssetKind::Mesh => "a mesh",
         AssetKind::Script => "a script",
+        AssetKind::Sound => "a sound",
     }
 }
 
@@ -1965,6 +2002,7 @@ fn load_components(
         "AnimationPlayer",
         "Bone",
         "Script",
+        "SoundSource",
     ])?;
     let mut c = ComponentDefs::default();
     if o.get("Transform2D").is_some() && o.get("Transform3D").is_some() {
@@ -2341,6 +2379,16 @@ fn load_components(
     }
     if let Some(v) = o.get("Script") {
         c.script = Some(load_script(p, v, &o.at("Script"))?);
+    }
+    if let Some(v) = o.get("SoundSource") {
+        let deep = c.transform3d.is_some();
+        c.sound = Some(sounds::load_source(
+            p,
+            markers,
+            v,
+            &o.at("SoundSource"),
+            deep,
+        )?);
     }
     Ok(c)
 }

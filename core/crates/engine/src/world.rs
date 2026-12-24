@@ -18,6 +18,7 @@ use crate::math::{Quat, Vec2, Vec3};
 use crate::project::{ComponentDefs, Environment, Project, StartTime};
 use crate::rng::{Pcg32, WORLD_STREAM};
 use crate::sort;
+use crate::sound::{SoundSource, Sounds};
 use crate::story::DialoguePlayer;
 use crate::text::Text2D;
 use crate::tiles::{MAX_CHANGED_CHUNKS, Parallax2D, SetError, Tilemap2D};
@@ -176,6 +177,9 @@ pub struct World {
     pub bone: Store<Bone>,
     /// Scripts attached to entities. Not hashed: the script host owns them.
     pub scripts: Store<ScriptRef>,
+    /// Who can be heard, and what is heard. Not hashed (see `sound`).
+    pub sound: Store<SoundSource>,
+    pub sounds: Sounds,
 
     pub(crate) anim_offsets: Store<AnimOffsets>,
     /// Whom the clips of a player move: one entry for each of its `targets`,
@@ -256,6 +260,8 @@ impl World {
             animation: Store::default(),
             bone: Store::default(),
             scripts: Store::default(),
+            sound: Store::default(),
+            sounds: Sounds::default(),
             anim_offsets: Store::default(),
             moved: Store::default(),
             world2d: Store::default(),
@@ -319,6 +325,7 @@ impl World {
         self.prev3d.clone_from(&self.world3d);
         self.prev_view2d = self.view2d;
         self.prev_view3d = self.view3d;
+        self.begin_scene_sound(project, &scene.sound);
     }
 
     /// Adds the components of `c` to entity `e`: tags, sprites (with their
@@ -403,6 +410,9 @@ impl World {
         if let Some(v) = &c.script {
             self.scripts.insert(e, v.clone());
         }
+        if let Some(v) = &c.sound {
+            self.sound.insert(e, v.clone());
+        }
     }
 
     /// Creates an entity from prefab `index` of `project`, optionally under
@@ -462,6 +472,7 @@ impl World {
         self.bone.clear();
         self.moved.clear();
         self.scripts.clear();
+        self.sound.clear();
         self.anim_offsets.clear();
         self.world2d.clear();
         self.prev2d.clear();
@@ -614,6 +625,7 @@ impl World {
         self.bone.retain(|e| !gone(e));
         self.moved.retain(|e| !gone(e));
         self.scripts.retain(|e| !gone(e));
+        self.sound.retain(|e| !gone(e));
         self.carriers.retain(|e| !gone(e));
         self.anim_offsets.retain(|e| !gone(e));
         self.world2d.retain(|e| !gone(e));

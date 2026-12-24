@@ -1,0 +1,242 @@
+{
+  "schemaVersion": 2,
+  "engineVersion": "0.1.0",
+  "id": "sounds",
+  "name": "x",
+  "kind": "hybrid",
+  "settings": {
+    "simulation": {
+      "fixedStepHz": 60,
+      "seed": 0
+    },
+    "render2d": {
+      "virtualWidth": 320,
+      "virtualHeight": 224,
+      "displayAspect": "square"
+    },
+    "render3d": "authentic-3d-retro"
+  },
+  "assets": [
+    {
+      "id": "hit",
+      "kind": "sound",
+      "source": "assets/hit.wav",
+      "seconds": 0.4
+    },
+    {
+      "id": "rain",
+      "kind": "sound",
+      "source": "assets/weather/rain.ogg",
+      "seconds": 12.5,
+      "group": "ambience"
+    },
+    {
+      "id": "song",
+      "kind": "sound",
+      "source": "assets/song.mp3",
+      "seconds": 95.25,
+      "group": "music",
+      "loop": false
+    },
+    {
+      "id": "theme",
+      "kind": "sound",
+      "source": "builtin:tune",
+      "group": "music",
+      "volume": 0.8,
+      "loopFrom": 0.5,
+      "tune": {
+        "tempo": 120,
+        "steps": 2,
+        "swing": 0.2,
+        "instruments": {
+          "oud": {
+            "sustain": true,
+            "layers": [
+              {
+                "wave": "string",
+                "fall": 0.8
+              }
+            ]
+          },
+          "drum": {
+            "bits": 8,
+            "layers": [
+              {
+                "wave": "noise",
+                "from": 4000,
+                "fall": 0.1
+              },
+              {
+                "wave": "sine",
+                "from": 120,
+                "to": 40,
+                "fall": 0.2,
+                "volume": 0.9
+              }
+            ]
+          }
+        },
+        "tracks": [
+          {
+            "instrument": "oud",
+            "pan": -0.3,
+            "notes": ["D3 - Ed3 F3 | A3,D4! . Bb3? -", "G#4 Bt2 C0 B8"]
+          },
+          {
+            "instrument": "drum",
+            "volume": 0.7,
+            "notes": ["x . x! x?"]
+          }
+        ]
+      }
+    },
+    {
+      "id": "step",
+      "kind": "sound",
+      "source": "builtin:tone",
+      "group": "effects",
+      "vary": 0.15,
+      "loop": false,
+      "tone": {
+        "bits": 6,
+        "rate": 8000,
+        "layers": [
+          {
+            "wave": "noise",
+            "from": 900,
+            "to": 300,
+            "at": 0.01,
+            "attack": 0,
+            "hold": 0.02,
+            "fall": 0.08,
+            "volume": 0.4,
+            "low": 2000,
+            "lowTo": 400,
+            "high": 100
+          },
+          {
+            "wave": "square",
+            "from": 220,
+            "duty": 0.1,
+            "vibrato": [6, 0.5]
+          }
+        ]
+      }
+    }
+  ],
+  "story": {
+    "characters": [
+      {
+        "id": "ali",
+        "name": "Ali",
+        "voice": "step"
+      }
+    ],
+    "dialogues": [
+      {
+        "id": "d",
+        "passages": [
+          {
+            "id": "start",
+            "steps": [
+              {
+                "type": "music",
+                "sound": "theme",
+                "fade": 2
+              },
+              {
+                "type": "sound",
+                "sound": "hit"
+              },
+              {
+                "type": "say",
+                "who": "ali",
+                "text": "Hello"
+              },
+              {
+                "type": "music"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "scenes": [
+    {
+      "id": "main",
+      "name": "Main",
+      "sound": {
+        "music": "theme",
+        "ambience": "rain",
+        "echo": {
+          "seconds": 1.8,
+          "amount": 0.3
+        }
+      },
+      "entities": [
+        {
+          "id": 1,
+          "name": "Thing",
+          "components": {
+            "Transform2D": {},
+            "SoundSource": {
+              "sound": "rain",
+              "volume": 0.5,
+              "pitch": 0.9,
+              "near": 50,
+              "far": 400
+            }
+          }
+        },
+        {
+          "id": 2,
+          "name": "Hero",
+          "components": {
+            "Transform3D": {},
+            "AnimationPlayer": {
+              "clip": "a",
+              "clips": {
+                "a": {
+                  "duration": 1,
+                  "tracks": [
+                    {
+                      "property": "position.x",
+                      "keys": [[0, 0]]
+                    }
+                  ],
+                  "events": [
+                    {
+                      "time": 0.5,
+                      "name": "step"
+                    }
+                  ]
+                }
+              }
+            },
+            "SoundSource": {
+              "on": {
+                "step": "step",
+                "open-door": "hit"
+              },
+              "far": 2
+            }
+          }
+        },
+        {
+          "id": 3,
+          "name": "Speaker",
+          "components": {
+            "SoundSource": {
+              "sound": "hit",
+              "playing": false,
+              "space": "screen"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "entryScene": "main"
+}

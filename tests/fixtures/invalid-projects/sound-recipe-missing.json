@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 2,
+  "engineVersion": "0.1.0",
+  "id": "sound-recipe-missing",
+  "name": "x",
+  "kind": "hybrid",
+  "settings": {
+    "simulation": {
+      "fixedStepHz": 60,
+      "seed": 0
+    },
+    "render2d": {
+      "virtualWidth": 320,
+      "virtualHeight": 224,
+      "displayAspect": "square"
+    },
+    "render3d": "authentic-3d-retro"
+  },
+  "assets": [
+    {
+      "id": "theme",
+      "kind": "sound",
+      "source": "builtin:tune",
+      "group": "music",
+      "volume": 0.8,
+      "loopFrom": 0.5
+    }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "name": "Main",
+      "entities": []
+    }
+  ],
+  "entryScene": "main"
+}

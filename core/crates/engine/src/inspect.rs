@@ -42,7 +42,7 @@ const BUDGET: usize = 48 * 1024;
 
 /// The components that can be filtered and selected, in output order. A bit of
 /// a `fields` mask is the index in this list.
-const COMPONENTS: [&str; 19] = [
+const COMPONENTS: [&str; 20] = [
     "Transform2D",
     "Transform3D",
     "SpriteRenderer",
@@ -62,6 +62,7 @@ const COMPONENTS: [&str; 19] = [
     "Text2D",
     "DialoguePlayer",
     "Bone",
+    "SoundSource",
 ];
 const ALL: u32 = (1 << COMPONENTS.len()) - 1;
 
@@ -185,6 +186,7 @@ fn present(w: &World, e: Entity, index: usize) -> bool {
         16 => w.text.contains(e),
         17 => w.dialogue.contains(e),
         18 => w.bone.contains(e),
+        19 => w.sound.contains(e),
         _ => false,
     }
 }
@@ -581,6 +583,33 @@ fn write_component(out: &mut String, project: &Project, w: &World, e: Entity, in
             let Some(b) = w.bone.get(e) else { return };
             out.push_str("{\"tip\":");
             vec(out, [b.tip.x, b.tip.y, b.tip.z]);
+            out.push('}');
+        }
+        19 => {
+            let Some(s) = w.sound.get(e) else { return };
+            out.push_str("{\"playing\":");
+            flag(out, s.playing);
+            if s.sound != 0 {
+                field(out, "sound");
+                asset_id(out, project, s.sound);
+            }
+            field(out, "volume");
+            num(out, s.volume);
+            field(out, "pitch");
+            num(out, s.pitch);
+            field(out, "space");
+            write_string(
+                out,
+                if s.space == Space::Screen {
+                    "screen"
+                } else {
+                    "world"
+                },
+            );
+            field(out, "near");
+            num(out, s.reach.near);
+            field(out, "far");
+            num(out, s.reach.far);
             out.push('}');
         }
         _ => {}

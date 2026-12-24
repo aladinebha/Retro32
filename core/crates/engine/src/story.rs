@@ -21,6 +21,7 @@ use crate::hash::Fnv64;
 use crate::json::write_string;
 use crate::math::{self, Vec2};
 use crate::project::Project;
+use crate::sound::Start;
 use crate::text;
 use crate::vars::{Var, Vars};
 use crate::world::{Event, World};
@@ -40,6 +41,8 @@ const OPS_FOR_ALL: u32 = 10_000;
 /// Steps for which new choices cannot be picked, so that a press that was
 /// meant for the line before does not pick one.
 const UNREADY: u32 = 10;
+/// The voice of a character is heard once for this many letters.
+const LETTERS_FOR_A_SOUND: u32 = 3;
 /// How far the stick is pushed when it moves to the next choice.
 const PUSHED: i32 = 64;
 
@@ -70,6 +73,8 @@ pub struct Character {
     pub atlas: Option<AssetHandle>,
     /// The face of a character for whom the story names none.
     pub(crate) usual: Option<Face>,
+    /// The sound that is heard with every few letters of its words, or 0.
+    pub voice: AssetHandle,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -147,6 +152,9 @@ pub(crate) enum Op {
     /// A sheet and one of its clips.
     Background(Option<(AssetHandle, Option<u16>)>),
     Scene(u32),
+    Sound(AssetHandle),
+    /// The music goes over into this one (0 for silence), in so many seconds.
+    Music(AssetHandle, Option<f32>),
     End,
 }
 
@@ -626,6 +634,7 @@ impl World {
                 budget -= self.go_on(project, e, p, mine, ops, events);
             }
             p.ask = None;
+            self.voice_dialogue(project, e, p, mine);
             self.show_dialogue(project, p, mine);
         }
         self.dialogue = players;
@@ -889,10 +898,62 @@ impl World {
                     self.request_scene(*index as usize);
                     end(p, e, events);
                 }
+                Some(Op::Sound(sound)) => {
+                    let how = Start {
+                        entity: Some(e),
+                        ..Start::default()
+                    };
+                    self.start_sound(project, *sound, how);
+                    p.at = next;
+                }
+                Some(Op::Music(sound, fade)) => {
+                    self.set_music(project, *sound, 1.0, *fade);
+                    p.at = next;
+                }
                 Some(Op::End) | None => end(p, e, events),
             }
         }
         used
+    }
+
+    /// The voice of whoever talks: a short sound with every few letters that
+    /// are written.
+    fn voice_dialogue(
+        &mut self,
+        project: &Project,
+        e: Entity,
+        p: &DialoguePlayer,
+        parts: Parts<'_>,
+    ) {
+        if p.moment != Moment::Line {
+            return;
+        }
+        let story = &project.story;
+        let speaker = story.line(p.line).and_then(|(who, _, _)| who);
+        let voice = speaker
+            .and_then(|w| story.character(w))
+            .map_or(0, |c| c.voice);
+        let Some(t) = only(parts, Part::Line).find_map(|e| self.text.get(e)) else {
+            return;
+        };
+        if voice == 0 || t.speed <= 0.0 || t.age == u32::MAX || t.age == 0 {
+            return;
+        }
+        let mut words = String::new();
+        text::expand(&t.text, &self.vars, &mut words);
+        let count = words.chars().count() as u32;
+        let hz = project.simulation.fixed_step_hz;
+        let now = t.shown(count, hz);
+        let before = t.shown_at(t.age - 1, count, hz);
+        let due = |shown: u32| shown.div_ceil(LETTERS_FOR_A_SOUND);
+        let letter = words.chars().nth(now.saturating_sub(1) as usize);
+        if due(now) > due(before) && letter.is_some_and(char::is_alphanumeric) {
+            let how = Start {
+                entity: Some(e),
+                ..Start::default()
+            };
+            self.start_sound(project, voice, how);
+        }
     }
 
     /// Whether all letters of the words on this page are there.

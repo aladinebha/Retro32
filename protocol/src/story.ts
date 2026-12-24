@@ -10,6 +10,8 @@ export interface StoryCharacter {
   name: string;
   color?: string;
   atlas?: string;
+  /** A short sound that is heard while their words are written. */
+  voice?: string;
 }
 
 export type StoryValue = number | boolean | string;
@@ -48,6 +50,8 @@ export type StoryStep =
   | { type: 'hide'; who?: string }
   | { type: 'background'; atlas?: string; clip?: string }
   | { type: 'scene'; to: string }
+  | { type: 'sound'; sound: string }
+  | { type: 'music'; sound?: string; fade?: number }
   | { type: 'note'; text: string }
   | { type: 'end' };
 
@@ -177,9 +181,18 @@ function sheetOf(id: string, path: string, look: Lookups, errors: string[]): Ass
   return a?.kind === 'atlas' ? a : undefined;
 }
 
+/** Something that is to be heard: it has to be there, and a sound. */
+export function checkSoundRef(id: unknown, path: string, look: Lookups, errors: string[]): void {
+  if (typeof id !== 'string') return;
+  const a = look.asset(id);
+  if (!a) errors.push(`${path} asset "${id}" does not exist`);
+  else if (a.kind !== 'sound') errors.push(`${path} asset "${id}" is not a sound`);
+}
+
 export function checkCharacter(c: StoryCharacter, path: string, look: Lookups, errors: string[]): void {
   checkText(c.name, `${path}/name`, look, errors);
   if (c.atlas !== undefined) sheetOf(c.atlas, `${path}/atlas`, look, errors);
+  checkSoundRef(c.voice, `${path}/voice`, look, errors);
 }
 
 /** The dialogue and the passage that an entity's player names. */
@@ -268,6 +281,10 @@ export class DialogueChecker {
           this.#errors.push(`${path}/clip clip "${step.clip}" does not exist`);
         break;
       }
+      case 'sound':
+      case 'music':
+        checkSoundRef(step.sound, `${path}/sound`, this.#look, this.#errors);
+        break;
       case 'scene':
         if (!this.#look.scene(step.to)) this.#errors.push(`${path}/to scene "${step.to}" does not exist`);
         break;

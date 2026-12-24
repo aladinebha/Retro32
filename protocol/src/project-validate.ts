@@ -11,10 +11,12 @@
  */
 import { closest } from './alike.ts';
 import { MAX_PICTURE_PIXELS } from './frame-packet.ts';
+import { checkSound, type SoundAsset } from './sound.ts';
 import {
   type AssetFacts,
   checkCharacter,
   checkPlayer,
+  checkSoundRef,
   checkText,
   DialogueChecker,
   indexStory,
@@ -53,7 +55,7 @@ interface SpriteClip {
 }
 interface Asset {
   id: string;
-  kind: 'atlas' | 'texture' | 'mesh' | 'script';
+  kind: 'atlas' | 'texture' | 'mesh' | 'script' | 'sound';
   grid?: Grid;
   rects?: number[][];
   bounds?: number[];
@@ -74,6 +76,7 @@ interface Prefab {
 interface Scene {
   id: string;
   environment?: { fogNear?: number; fogFar?: number };
+  sound?: { music?: string; ambience?: string };
   entities: Entity[];
 }
 interface Project {
@@ -219,6 +222,7 @@ function checkAsset(a: Asset, path: string, errors: string[]): void {
     if (right > MAX_GRID_EXTENT || bottom > MAX_GRID_EXTENT) errors.push(`${path}/grid grid extends beyond 4096x4096 pixels`);
   }
   if (a.kind === 'atlas') checkSheet(a, path, errors);
+  if (a.kind === 'sound') checkSound(a as unknown as SoundAsset, path, errors);
 }
 
 /** `label` names what is checked in messages, such as `scene "level-1"` or `prefab "sparkle"`. */
@@ -274,6 +278,13 @@ function checkComponents(label: string, e: Entity, path: string, look: Lookups, 
     const props = script.props;
     if (props !== undefined && JSON.stringify(props).length > MAX_SCRIPT_PROPS_BYTES)
       errors.push(`${path}/Script/props at most ${MAX_SCRIPT_PROPS_BYTES} bytes of JSON`);
+  }
+  const sound = c.SoundSource;
+  if (sound) {
+    checkSoundRef(sound.sound, `${path}/SoundSource/sound`, look, errors);
+    for (const [event, id] of Object.entries((sound.on ?? {}) as Obj)) checkSoundRef(id, `${path}/SoundSource/on/${event}`, look, errors);
+    if (typeof sound.near === 'number' && typeof sound.far === 'number' && sound.far <= sound.near)
+      errors.push(`${path}/SoundSource/far must be greater than near`);
   }
   const mesh = c.MeshRenderer;
   if (mesh) {
@@ -507,9 +518,17 @@ function checkPrefab(prefab: Prefab, path: string, look: Lookups, errors: string
 }
 
 /** One scene. `components` checks what a thing is made of: whoever remembers what was fine before leaves some out. */
-function checkScene(scene: Scene, path: string, components: (e: Entity, path: string, byId: ReadonlyMap<number, Entity>) => void, errors: string[]): void {
+function checkScene(
+  scene: Scene,
+  path: string,
+  look: Lookups,
+  components: (e: Entity, path: string, byId: ReadonlyMap<number, Entity>) => void,
+  errors: string[],
+): void {
   const env = scene.environment;
   if (env && (env.fogFar ?? 40) <= (env.fogNear ?? 10)) errors.push(`${path}/environment fogFar must be greater than fogNear`);
+  checkSoundRef(scene.sound?.music, `${path}/sound/music`, look, errors);
+  checkSoundRef(scene.sound?.ambience, `${path}/sound/ambience`, look, errors);
   const byId = new Map<number, Entity>();
   let parents = false;
   for (const e of scene.entities) {
@@ -588,7 +607,7 @@ export function validateProjectWith(schema: SchemaCheck, data: unknown): string[
     errors,
   );
   p.scenes.forEach((scene, si) => {
-    checkScene(scene, `/scenes/${si}`, (e, path, byId) => checkComponents(`scene "${scene.id}"`, e, path, look, byId, errors), errors);
+    checkScene(scene, `/scenes/${si}`, look, (e, path, byId) => checkComponents(`scene "${scene.id}"`, e, path, look, byId, errors), errors);
   });
   if (!look.scenes.has(p.entryScene)) errors.push(`entryScene "${p.entryScene}" does not exist`);
   return errors;
@@ -777,6 +796,7 @@ export class ProjectRules {
         checkScene(
           scene,
           '',
+          l,
           (e, _, byId) => {
             const c = e.components as Record<string, Obj | undefined>;
             // Whom a camera follows is a matter of the scene, which the things in it do not answer for.

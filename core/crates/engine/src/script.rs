@@ -27,6 +27,7 @@ use crate::json::{self, Value, write_f64, write_string};
 use crate::math::{self, Quat, Vec2, Vec3};
 use crate::physics::RayFilter;
 use crate::project::{MAX_SCRIPT_PROPS_BYTES, Project};
+use crate::sound::{GROUPS, Group, Place, Reach, Start};
 use crate::story::Ask;
 use crate::text::MAX_TEXT;
 use crate::tiles::{EMPTY, SetError};
@@ -249,6 +250,10 @@ pub const PROPS: &[PropDef] = &[
     rw("light.direction.z", F, -BIG, BIG),
     // 91: CharacterController3D
     rw("controller3d.stepHeight", F, 0.0, 100.0),
+    // 92..95: SoundSource
+    rw("sound.playing", B, 0.0, 1.0),
+    rw("sound.volume", F, 0.0, 2.0),
+    rw("sound.pitch", F, 0.25, 4.0),
 ];
 
 /// The properties that belong to the scene and not to an entity.
@@ -371,6 +376,9 @@ pub fn get_prop(w: &World, e: Entity, prop: usize) -> Option<f64> {
         89 => num(w.light.get(e)?.direction.y),
         90 => num(w.light.get(e)?.direction.z),
         91 => num(c3()?.step_height),
+        92 => flag(w.sound.get(e)?.playing),
+        93 => num(w.sound.get(e)?.volume),
+        94 => num(w.sound.get(e)?.pitch),
         _ => return None,
     })
 }
@@ -489,6 +497,9 @@ pub fn set_prop(w: &mut World, e: Entity, prop: usize, value: f64) -> i32 {
             89 => w.light.get_mut(e)?.direction.y = x,
             90 => w.light.get_mut(e)?.direction.z = x,
             91 => w.controller3d.get_mut(e)?.step_height = x,
+            92 => w.sound.get_mut(e)?.playing = on,
+            93 => w.sound.get_mut(e)?.volume = x,
+            94 => w.sound.get_mut(e)?.pitch = x,
             _ => return None,
         }
         Some(())
@@ -575,6 +586,14 @@ impl Req<'_> {
             None | Some(Value::Null) => Ok(None),
             Some(Value::Number(n)) => Ok(Some(*n)),
             Some(_) => Err(bad("a number field has the wrong type")),
+        }
+    }
+    /// A number that must be within a range, if there is one.
+    fn within(&self, key: &str, lo: f32, hi: f32) -> Result<Option<f32>, Fail> {
+        match self.opt_num(key)? {
+            None => Ok(None),
+            Some(n) if n >= f64::from(lo) && n <= f64::from(hi) => Ok(Some(n as f32)),
+            Some(_) => Err(Fail(E_BAD_VALUE, "a number is out of its range")),
         }
     }
     fn flag(&self, key: &str, default: bool) -> Result<bool, Fail> {
@@ -856,6 +875,33 @@ impl Engine {
             }
             "text" => op_text(project, world, &req, out),
             "dialogue" => op_dialogue(project, world, &req, out),
+            "sound" => op_sound(project, world, &req, out),
+            "track" => op_track(project, world, &req, out),
+            "voice" => op_voice(world, &req, out),
+            "soundStop" => {
+                let sound = match req.opt_str("name")? {
+                    Some(name) => Some(sound_named(project, name)?),
+                    None => None,
+                };
+                world.stop_sounds(sound, req.within("fade", 0.0, 60.0)?.unwrap_or(0.0));
+                out.push_str("{}");
+                Ok(())
+            }
+            "sounding" => {
+                let sound = sound_named(project, req.str("name")?)?;
+                let voices = world.sounds.voices();
+                yes_no(
+                    out,
+                    voices.iter().any(|v| v.sound == sound && !v.is_ending()),
+                );
+                Ok(())
+            }
+            "level" => op_level(world, &req, out),
+            "echo" => op_echo(world, &req, out),
+            "sounds" => {
+                op_sounds(project, world, out);
+                Ok(())
+            }
             "varSet" => op_var_set(world, &req, out),
             "varGet" => {
                 let key = declared(world, req.str("key")?)?;
@@ -1003,6 +1049,217 @@ fn op_dialogue(project: &Project, w: &mut World, req: &Req, out: &mut String) ->
     w.write_dialogue(project, p, out);
     out.push('}');
     Ok(())
+}
+
+// -- Sounds -------------------------------------------------------------------
+
+fn sound_named(project: &Project, name: &str) -> Result<AssetHandle, Fail> {
+    project
+        .asset_handle(name)
+        .filter(|h| project.sound(*h).is_some())
+        .ok_or(Fail(E_NOT_FOUND, "no such sound"))
+}
+
+/// Starts a sound: at an entity (which it follows), at a point (`at`, with two
+/// numbers in the 2D world and three in the 3D world), or everywhere.
+fn op_sound(project: &Project, w: &mut World, req: &Req, out: &mut String) -> Out {
+    let sound = sound_named(project, req.str("name")?)?;
+    let entity = req.opt_entity("entity")?;
+    if entity.is_some_and(|e| !w.is_alive(e)) {
+        return Err(Fail(E_NOT_FOUND, "no such entity"));
+    }
+    let point = match req.0.get("at") {
+        None | Some(Value::Null) => None,
+        Some(Value::Array(a)) if a.len() == 2 => {
+            let [x, y] = req.vector::<2>("at")?;
+            Some(Place::Flat(
+                Vec2::new(x, y),
+                reach(req, project.usual_reach(false))?,
+            ))
+        }
+        Some(_) => {
+            let [x, y, z] = req.vector::<3>("at")?;
+            Some(Place::Deep(
+                Vec3::new(x, y, z),
+                reach(req, project.usual_reach(true))?,
+            ))
+        }
+    };
+    let place = match (point, entity) {
+        (Some(place), _) => place,
+        (None, Some(e)) => {
+            let usual = w.sound.get(e).map_or_else(
+                || project.usual_reach(w.transform3d.contains(e)),
+                |s| s.reach,
+            );
+            let own = req.opt_num("near")?.is_some() || req.opt_num("far")?.is_some();
+            let wanted = reach(req, usual)?;
+            w.sound_place(project, e, own.then_some(wanted))
+        }
+        (None, None) => Place::Nowhere { pan: 0.0 },
+    };
+    let looping = match req.0.get("loop") {
+        None | Some(Value::Null) => None,
+        Some(_) => Some(req.flag("loop", false)?),
+    };
+    let how = Start {
+        entity: entity.filter(|_| point.is_none()),
+        place,
+        volume: req.within("volume", 0.0, 2.0)?.unwrap_or(1.0),
+        pitch: req.within("pitch", 0.25, 4.0)?.unwrap_or(1.0),
+        looping,
+        fade: req.within("fade", 0.0, 60.0)?.unwrap_or(0.0),
+    };
+    let id = w.start_sound(project, sound, how);
+    out.push_str(&format!("{{\"id\":{id}}}"));
+    Ok(())
+}
+
+/// How far a sound is to carry: what the request says, and else what is usual.
+fn reach(req: &Req, usual: Reach) -> Result<Reach, Fail> {
+    let near = req.within("near", 0.0, 1.0e5)?;
+    let far = req.within("far", 0.1, 1.0e6)?;
+    let found = match (near, far) {
+        (Some(near), Some(far)) => Reach { near, far },
+        (Some(near), None) => Reach {
+            near,
+            far: math::max(usual.far, near * 2.0),
+        },
+        (None, Some(far)) => Reach {
+            near: math::min(usual.near, far * 0.4),
+            far,
+        },
+        (None, None) => usual,
+    };
+    if found.far <= found.near && near.is_some() {
+        return Err(Fail(E_BAD_VALUE, "far must be greater than near"));
+    }
+    Ok(found)
+}
+
+/// Lets the music or the ambience go over into another sound, or into silence.
+fn op_track(project: &Project, w: &mut World, req: &Req, out: &mut String) -> Out {
+    let sound = match req.opt_str("name")? {
+        Some(name) => sound_named(project, name)?,
+        None => 0,
+    };
+    let volume = req.within("volume", 0.0, 2.0)?.unwrap_or(1.0);
+    let fade = req.within("fade", 0.0, 60.0)?;
+    let id = if req.str("of")? == "ambience" {
+        w.set_ambience(project, sound, volume, fade)
+    } else {
+        w.set_music(project, sound, volume, fade)
+    };
+    out.push_str(&format!("{{\"id\":{id}}}"));
+    Ok(())
+}
+
+/// Says how a voice does, after changing its loudness or its pitch, or after
+/// letting it go away (`stop` says in how many seconds).
+fn op_voice(w: &mut World, req: &Req, out: &mut String) -> Out {
+    let id = req.index("id")?;
+    let id = u32::try_from(id).unwrap_or(0);
+    let volume = req.within("volume", 0.0, 2.0)?;
+    let pitch = req.within("pitch", 0.25, 4.0)?;
+    if let Some(v) = w.sounds.voice_mut(id) {
+        v.volume = volume.unwrap_or(v.volume);
+        v.pitch = pitch.unwrap_or(v.pitch);
+    }
+    if let Some(fade) = req.within("stop", 0.0, 60.0)? {
+        w.stop_sound(id, fade);
+    }
+    match w.sounds.voice(id).filter(|v| !v.is_ending()) {
+        Some(v) => out.push_str(&format!(
+            "{{\"playing\":true,\"volume\":{},\"pitch\":{},\"time\":{}}}",
+            v.volume, v.pitch, v.time
+        )),
+        None => out.push_str("{\"playing\":false}"),
+    }
+    Ok(())
+}
+
+/// The loudness of a group, after changing it.
+fn op_level(w: &mut World, req: &Req, out: &mut String) -> Out {
+    let Some(group) = Group::named(req.str("group")?) else {
+        return Err(Fail(
+            E_NOT_FOUND,
+            "the groups are effects, music, ambience, voice and interface",
+        ));
+    };
+    if let Some(to) = req.within("value", 0.0, 2.0)? {
+        let seconds = req.within("fade", 0.0, 60.0)?.unwrap_or(0.0);
+        let dt = w.dt;
+        w.sounds.set_level(group, to, seconds, dt);
+    }
+    out.push_str("{\"v\":");
+    write_f64(out, num(w.sounds.level(group)));
+    out.push('}');
+    Ok(())
+}
+
+/// The echo of the room, after changing it.
+fn op_echo(w: &mut World, req: &Req, out: &mut String) -> Out {
+    let seconds = req.within("seconds", 0.1, 8.0)?;
+    let amount = req.within("amount", 0.0, 1.0)?;
+    let echo = w.sounds.echo_mut();
+    echo.seconds = seconds.unwrap_or(echo.seconds);
+    echo.amount = amount.unwrap_or(echo.amount);
+    if echo.amount > 0.0 && echo.seconds == 0.0 {
+        echo.seconds = 1.0;
+    }
+    out.push_str(&format!(
+        "{{\"seconds\":{},\"amount\":{}}}",
+        echo.seconds, echo.amount
+    ));
+    Ok(())
+}
+
+/// What is heard, for tests and tools.
+fn op_sounds(project: &Project, w: &World, out: &mut String) {
+    let name = |h: AssetHandle| project.asset(h).map_or("", |a| a.id.as_str());
+    out.push_str("{\"playing\":[");
+    for (i, v) in w.sounds.voices().iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        out.push_str("{\"sound\":");
+        write_string(out, name(v.sound));
+        if let Some(e) = v.entity {
+            out.push_str(&format!(",\"entity\":{}", e.0));
+        }
+        out.push_str(&format!(
+            ",\"time\":{},\"loudness\":{},\"side\":{},\"pitch\":{},\"ending\":{}}}",
+            v.time,
+            v.gain,
+            v.pan,
+            v.pitch,
+            v.is_ending()
+        ));
+    }
+    out.push(']');
+    for (key, voice) in [
+        ("music", w.sounds.music()),
+        ("ambience", w.sounds.ambience()),
+    ] {
+        out.push_str(&format!(",\"{key}\":"));
+        match voice {
+            Some(v) => write_string(out, name(v.sound)),
+            None => out.push_str("null"),
+        }
+    }
+    out.push_str(",\"groups\":{");
+    for (i, key) in GROUPS.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        let level = Group::named(key).map_or(1.0, |g| w.sounds.level(g));
+        out.push_str(&format!("\"{key}\":{level}"));
+    }
+    let echo = w.sounds.echo();
+    out.push_str(&format!(
+        "}},\"echo\":{{\"seconds\":{},\"amount\":{}}}}}",
+        echo.seconds, echo.amount
+    ));
 }
 
 fn op_props(out: &mut String) -> Out {
@@ -1414,10 +1671,12 @@ mod tests {
             (86, "light.color"),
             (90, "light.direction.z"),
             (91, "controller3d.stepHeight"),
+            (92, "sound.playing"),
+            (94, "sound.pitch"),
         ] {
             assert_eq!(PROPS[i].name, name, "index {i}");
         }
-        assert_eq!(PROPS.len(), 92);
+        assert_eq!(PROPS.len(), 95);
     }
 
     #[test]

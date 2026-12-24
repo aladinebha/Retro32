@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 2,
+  "engineVersion": "0.1.0",
+  "id": "sound-with-grid",
+  "name": "x",
+  "kind": "hybrid",
+  "settings": {
+    "simulation": {
+      "fixedStepHz": 60,
+      "seed": 0
+    },
+    "render2d": {
+      "virtualWidth": 320,
+      "virtualHeight": 224,
+      "displayAspect": "square"
+    },
+    "render3d": "authentic-3d-retro"
+  },
+  "assets": [
+    {
+      "id": "hit",
+      "kind": "sound",
+      "source": "assets/hit.wav",
+      "seconds": 0.4,
+      "repeat": true
+    }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "name": "Main",
+      "entities": []
+    }
+  ],
+  "entryScene": "main"
+}

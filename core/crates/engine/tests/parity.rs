@@ -415,6 +415,62 @@ const EXPECTED: &[(&str, &str)] = &[
         "/steps/1/choices/0/id: line id \"intro.a1\" is duplicated",
     ),
     ("line-id-pattern.json", "/steps/0/id: must match pattern"),
+    (
+        "sound-without-seconds.json",
+        "/assets/0: must have required property 'seconds'",
+    ),
+    (
+        "sound-bad-source.json",
+        "/assets/0/source: must be a sound of the project such as",
+    ),
+    (
+        "sound-recipe-missing.json",
+        "\"source\": \"builtin:tune\" and \"tune\" go together",
+    ),
+    (
+        "sound-recipe-too-long.json",
+        "/assets/0/tone: must be 0.01 to 30 seconds long",
+    ),
+    (
+        "sound-not-a-note.json",
+        "/assets/0/tune/tracks/0/notes/1: \"H2\" is not a note",
+    ),
+    (
+        "sound-missing-instrument.json",
+        "instrument \"harp\" does not exist",
+    ),
+    (
+        "sound-loops-from-after-end.json",
+        "/assets/0/loopFrom: must be before the end",
+    ),
+    (
+        "sound-on-texture.json",
+        "/assets/0/volume: only sounds have volume",
+    ),
+    (
+        "sound-with-grid.json",
+        "/assets/0/repeat: only textures repeat",
+    ),
+    (
+        "music-from-texture.json",
+        "/scenes/0/sound/music: asset \"crate\" is not a sound",
+    ),
+    (
+        "source-far-before-near.json",
+        "/SoundSource/far: must be greater than near",
+    ),
+    (
+        "source-event-without-sound.json",
+        "/SoundSource/on/step: asset \"stomp\" does not exist",
+    ),
+    (
+        "story-sound-missing.json",
+        "/steps/0/sound: asset \"bell\" does not exist",
+    ),
+    (
+        "character-voice-from-texture.json",
+        "/story/characters/0/voice: asset \"crate\" is not a sound",
+    ),
 ];
 
 fn json_files(dir: &Path) -> Vec<PathBuf> {

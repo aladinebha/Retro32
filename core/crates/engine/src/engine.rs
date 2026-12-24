@@ -11,7 +11,8 @@
 //! 7. game rules, which see the step's events (dialogue events first, then
 //!    animation events, both by entity ID, then trigger events, by entity
 //!    pair) and may change any component;
-//! 8. animation offsets and world transforms again, then cameras;
+//! 8. animation offsets and world transforms again, then cameras, then what
+//!    there is to hear (sounds that go with the step's events begin before 7);
 //! 9. a pending scene change, if a dialogue or the rules asked for one.
 //!
 //! The order is part of the determinism contract: the same project, seed and
@@ -188,6 +189,7 @@ impl Engine {
         w.run_animation(&mut self.events);
         w.update_world_transforms();
         w.detect_triggers(&mut self.events);
+        w.start_event_sounds(&self.project, &self.events);
     }
 
     /// Second half of a step: animation offsets, transforms and cameras for
@@ -200,6 +202,7 @@ impl Engine {
         w.sample_animations();
         w.update_world_transforms();
         w.update_cameras(&self.project);
+        w.run_sounds(&self.project);
         w.tick += 1;
         if let Some(req) = w.take_request() {
             let index = match req {
@@ -231,6 +234,11 @@ impl Engine {
     pub fn build_packet_for(&mut self, look: Look) -> Result<&[u8], WriteError> {
         self.builder
             .build(&self.project, &self.world, 1.0, Some(look))
+    }
+
+    /// What there is to hear after the last step (`World::take_sounds`).
+    pub fn take_sounds(&mut self) -> &[f64] {
+        self.world.take_sounds(&self.project)
     }
 
     /// Whether the last packet had to leave tiles out, because more were in

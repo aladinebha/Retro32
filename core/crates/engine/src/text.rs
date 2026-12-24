@@ -255,10 +255,15 @@ impl Text2D {
     /// How many of `count` letters are to be seen, in a game with this many
     /// steps a second.
     pub fn shown(&self, count: u32, step_hz: u32) -> u32 {
-        if self.speed <= 0.0 || self.age == u32::MAX {
+        self.shown_at(self.age, count, step_hz)
+    }
+
+    /// The same for the step in which it is `age` steps old.
+    pub(crate) fn shown_at(&self, age: u32, count: u32, step_hz: u32) -> u32 {
+        if self.speed <= 0.0 || age == u32::MAX {
             return count;
         }
-        let n = f64::from(self.age) * f64::from(self.speed) / f64::from(step_hz.max(1));
+        let n = f64::from(age) * f64::from(self.speed) / f64::from(step_hz.max(1));
         if n >= f64::from(count) {
             count
         } else {

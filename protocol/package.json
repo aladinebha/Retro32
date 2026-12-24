@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./alike": "./src/alike.ts",
     "./limits": "./src/limits.ts",
+    "./sound": "./src/sound.ts",
     "./project-validate": "./src/project-validate.ts",
     "./variables": "./src/variables.ts",
     "./story": "./src/story.ts"

@@ -1,4 +1,4 @@
-//! retro32 WebAssembly exports (ABI version 5).
+//! retro32 WebAssembly exports (ABI version 6).
 //!
 //! The surface is intentionally narrow: plain C-ABI functions taking and
 //! returning integers and floats. Byte data crosses the boundary through
@@ -32,7 +32,7 @@ use std::cell::RefCell;
 
 pub use demo::{DemoState, Style3D};
 
-pub const ABI_VERSION: u32 = 5;
+pub const ABI_VERSION: u32 = 6;
 
 thread_local! {
     static STATE: RefCell<DemoState> = RefCell::new(DemoState::new());
@@ -53,6 +53,8 @@ struct Game {
     script_in: Vec<u8>,
     /// Script reply (`r32_s_out_ptr`).
     script_out: String,
+    /// Where the latest list of sounds is (`r32_game_sounds`).
+    sounds: usize,
 }
 
 /// Game rules for a project. Games are scripted, so the shipped build runs
@@ -395,6 +397,27 @@ pub extern "C" fn r32_game_left_out() -> u32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn r32_game_packet_ptr() -> *const u8 {
     with_game(std::ptr::null(), |g| g.packet.0 as *const u8)
+}
+
+/// Writes the list of what there is to hear after the latest step, and
+/// returns how many doubles it has: none in a game without sounds. Read it
+/// through `r32_game_sounds_ptr` before the next call. `World::take_sounds`
+/// in the engine says what is in it.
+#[unsafe(no_mangle)]
+pub extern "C" fn r32_game_sounds() -> u32 {
+    with_game(0, |g| {
+        let Some(e) = g.engine.as_mut() else {
+            return 0;
+        };
+        let list = e.take_sounds();
+        g.sounds = list.as_ptr() as usize;
+        u32::try_from(list.len()).unwrap_or(0)
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn r32_game_sounds_ptr() -> *const f64 {
+    with_game(std::ptr::null(), |g| g.sounds as *const f64)
 }
 
 /// State hash after the latest step (0 when no game is loaded).

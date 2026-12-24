@@ -30,6 +30,7 @@ pub mod project;
 pub mod rng;
 pub mod script;
 mod sort;
+pub mod sound;
 pub mod state;
 pub mod story;
 pub mod text;

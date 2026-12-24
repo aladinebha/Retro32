@@ -16,12 +16,16 @@ const ASSETS: &str = r#"
       "happy": { "frames": [1], "fps": 1 }, "happy-talk": { "frames": [2, 1], "fps": 10 } } },
   { "id": "ben", "kind": "atlas", "source": "builtin:hero", "grid": { "cell": [32, 32], "columns": 4, "frames": 2 } },
   { "id": "garden", "kind": "atlas", "source": "builtin:sky", "grid": { "cell": [160, 60], "columns": 1, "frames": 2 },
-    "clips": { "rain": { "frames": [1], "fps": 1 } } }"#;
+    "clips": { "rain": { "frames": [1], "fps": 1 } } },
+  { "id": "chirp", "kind": "sound", "source": "builtin:tone", "group": "voice", "tone": { "layers": [{ "wave": "square", "fall": 0.05 }] } },
+  { "id": "door", "kind": "sound", "source": "assets/door.wav", "seconds": 0.4 },
+  { "id": "song", "kind": "sound", "source": "assets/song.mp3", "seconds": 60, "group": "music" }"#;
 
 const CHARACTERS: &str = r##"
   { "id": "mia", "name": "Mia", "color": "#ff8000", "atlas": "mia" },
   { "id": "ben", "name": "Ben", "atlas": "ben" },
-  { "id": "voice", "name": "{hero}" }"##;
+  { "id": "voice", "name": "{hero}" },
+  { "id": "eli", "name": "Eli", "voice": "chirp" }"##;
 
 /// Loads a game that plays `passages` (the dialogue `d`) in the scene `main`, with `player` as the settings of its player.
 fn try_game(passages: &str, player: &str) -> Result<project::Project, String> {
@@ -934,4 +938,51 @@ fn a_story_that_cannot_be_played_is_refused() {
         let error = try_game(passages, player).unwrap_err();
         assert!(error.contains(message), "{error}\n  {message}");
     }
+}
+
+/// What is heard: the names of the sounds that play.
+fn heard(e: &Engine) -> Vec<&str> {
+    let name = |v: &retro32_engine::sound::Voice| e.project().asset(v.sound).map_or("", |a| &a.id);
+    e.world().sounds.voices().iter().map(name).collect()
+}
+
+#[test]
+fn a_story_starts_sounds_and_changes_the_music() {
+    let mut e = game(
+        r#"{ "type": "music", "sound": "song" }, { "type": "sound", "sound": "door" }, { "type": "say", "text": "hello" },
+        { "type": "music", "fade": 0 }, { "type": "say", "text": "quiet" }"#,
+    );
+    idle(&mut e, 1);
+    assert_eq!(heard(&e), ["song", "door"]);
+    idle(&mut e, 30);
+    assert_eq!(heard(&e), ["song"]);
+    tap(&mut e);
+    assert!(heard(&e).is_empty());
+    let wrong = |step: &str| {
+        try_game(&format!(r#"{{ "id": "start", "steps": [{step}] }}"#), "").unwrap_err()
+    };
+    assert!(
+        wrong(r#"{ "type": "sound", "sound": "mia" }"#).contains("asset \"mia\" is not a sound")
+    );
+    assert!(wrong(r#"{ "type": "music", "sound": "none" }"#).contains("does not exist"));
+}
+
+#[test]
+fn a_character_with_a_voice_is_heard_while_the_words_come() {
+    // Sixty letters a second: one in every step, and a sound for every three.
+    let mut e = game(
+        r#"{ "type": "say", "who": "eli", "text": "aaaaaa   aaa" }, { "type": "say", "who": "mia", "text": "aaaaaa" }"#,
+    );
+    let mut began = Vec::new();
+    for step in 0..20 {
+        e.step(RawInput::default());
+        let list = e.take_sounds();
+        if list.get(1).is_some_and(|n| *n > 0.0) {
+            began.push(step);
+        }
+    }
+    assert_eq!(began, [1, 4, 10], "not for the gap between the words");
+    tap(&mut e);
+    idle(&mut e, 10);
+    assert_eq!(e.take_sounds()[1], 0.0, "the other one has no voice");
 }

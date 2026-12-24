@@ -398,6 +398,40 @@
             }
           }
         },
+        "sound": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "What the scene sounds like by itself.",
+          "properties": {
+            "music": {
+              "$ref": "#/$defs/assetId",
+              "description": "The music of the scene. The same music in the next scene goes on without a break; another one comes while it goes. Without it there is silence, unless a script says otherwise."
+            },
+            "ambience": {
+              "$ref": "#/$defs/assetId",
+              "description": "What is always heard here: wind, rain, a market."
+            },
+            "echo": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "The room in which the sounds of the scene are heard. Music and interface sounds have no echo.",
+              "properties": {
+                "seconds": {
+                  "type": "number",
+                  "minimum": 0.1,
+                  "maximum": 8,
+                  "description": "How long it takes until nothing is left: 0.4 a small room, 1.5 a hall, 4 a cave. Default 1."
+                },
+                "amount": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "description": "How loud the echo is. Default 0.25."
+                }
+              }
+            }
+          }
+        },
         "entities": {
           "type": "array",
           "maxItems": 10000,
@@ -1301,6 +1335,60 @@
               }
             }
           }
+        },
+        "SoundSource": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Something that can be heard: a sound of its own, and sounds that go with its animations.",
+          "properties": {
+            "sound": {
+              "$ref": "#/$defs/assetId",
+              "description": "The sound of the entity itself: a fire, a waterfall, an engine."
+            },
+            "playing": {
+              "type": "boolean",
+              "description": "Whether its own sound plays from the beginning. Default true; without it a script starts it (entity.sound.playing = true)."
+            },
+            "volume": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 2,
+              "description": "How loud its sounds are. Default 1."
+            },
+            "pitch": {
+              "type": "number",
+              "minimum": 0.25,
+              "maximum": 4,
+              "description": "How high and fast its sounds are: 2 is an octave higher. Default 1."
+            },
+            "space": {
+              "enum": ["world", "screen"],
+              "description": "world: it is heard from where it is, more softly the farther away. screen: equally loud wherever it is. Default world."
+            },
+            "near": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100000,
+              "description": "Up to this distance it is as loud as it gets (metres in 3D, pixels in 2D). Default 4 m, or as far as the picture shows."
+            },
+            "far": {
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 1000000,
+              "description": "From this distance on it is not heard. Default 30 m, or one and a half widths of the picture."
+            },
+            "on": {
+              "type": "object",
+              "maxProperties": 32,
+              "propertyNames": {
+                "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/assetId"
+              },
+              "description": "Sounds that begin with an event: of this entity's animations, or of any dialogue. {\"step\": \"footstep\"} plays the sound footstep whenever a clip comes to its event step."
+            }
+          }
         }
       },
       "not": {
@@ -1465,12 +1553,12 @@
           "$ref": "#/$defs/assetId"
         },
         "kind": {
-          "enum": ["atlas", "texture", "mesh", "script"]
+          "enum": ["atlas", "texture", "mesh", "script", "sound"]
         },
         "source": {
           "type": "string",
           "maxLength": 128,
-          "description": "Atlases and textures: a PNG file of the project such as assets/hero.png, or a built-in picture such as builtin:hero. Meshes: a built-in mesh such as builtin:cube (or sphere, cylinder, cone, capsule; see shape). Scripts: a TypeScript file such as scripts/player.ts."
+          "description": "Atlases and textures: a PNG file of the project such as assets/hero.png, or a built-in picture such as builtin:hero. Meshes: a built-in mesh such as builtin:cube (or sphere, cylinder, cone, capsule; see shape). Scripts: a TypeScript file such as scripts/player.ts. Sounds: a WAV, MP3 or OGG file such as assets/hit.wav, or builtin:tone or builtin:tune, which are made from the recipe in tone or tune."
         },
         "grid": {
           "$ref": "#/$defs/grid"
@@ -1614,6 +1702,44 @@
               "description": "The colour of the top and that of the bottom, with a gradient in between; or one colour for all. It is multiplied with the tint and the texture."
             }
           }
+        },
+        "seconds": {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 600,
+          "description": "Sounds from files only: how long the sound is."
+        },
+        "group": {
+          "enum": ["effects", "music", "ambience", "voice", "interface"],
+          "description": "Sounds only: what it belongs to, so that a game can change the loudness of all of them at once. Default effects. Music and interface are not heard in the echo of the scene's room."
+        },
+        "volume": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2,
+          "description": "Sounds only: how loud it is, 1 as it was made. Default 1."
+        },
+        "loop": {
+          "type": "boolean",
+          "description": "Sounds only: whether it begins again when it is over. Default true for music and ambience, and else false."
+        },
+        "loopFrom": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 600,
+          "description": "Sounds that loop only: the second at which it goes on after its end, for music with a beginning that is heard once. Default 0."
+        },
+        "vary": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.5,
+          "description": "Sounds only: how much higher or lower it may sound each time, so that steps are not all alike. 0.1 is a tenth. Default 0."
+        },
+        "tone": {
+          "$ref": "#/$defs/tone"
+        },
+        "tune": {
+          "$ref": "#/$defs/tune"
         }
       },
       "allOf": [
@@ -1645,6 +1771,30 @@
                 },
                 {
                   "required": ["shape"]
+                },
+                {
+                  "required": ["seconds"]
+                },
+                {
+                  "required": ["group"]
+                },
+                {
+                  "required": ["volume"]
+                },
+                {
+                  "required": ["loop"]
+                },
+                {
+                  "required": ["loopFrom"]
+                },
+                {
+                  "required": ["vary"]
+                },
+                {
+                  "required": ["tone"]
+                },
+                {
+                  "required": ["tune"]
                 }
               ]
             },
@@ -1690,6 +1840,30 @@
                 },
                 {
                   "required": ["shape"]
+                },
+                {
+                  "required": ["seconds"]
+                },
+                {
+                  "required": ["group"]
+                },
+                {
+                  "required": ["volume"]
+                },
+                {
+                  "required": ["loop"]
+                },
+                {
+                  "required": ["loopFrom"]
+                },
+                {
+                  "required": ["vary"]
+                },
+                {
+                  "required": ["tone"]
+                },
+                {
+                  "required": ["tune"]
                 }
               ]
             },
@@ -1735,6 +1909,30 @@
                 },
                 {
                   "required": ["repeat"]
+                },
+                {
+                  "required": ["seconds"]
+                },
+                {
+                  "required": ["group"]
+                },
+                {
+                  "required": ["volume"]
+                },
+                {
+                  "required": ["loop"]
+                },
+                {
+                  "required": ["loopFrom"]
+                },
+                {
+                  "required": ["vary"]
+                },
+                {
+                  "required": ["tone"]
+                },
+                {
+                  "required": ["tune"]
                 }
               ]
             },
@@ -1783,12 +1981,84 @@
                 },
                 {
                   "required": ["shape"]
+                },
+                {
+                  "required": ["seconds"]
+                },
+                {
+                  "required": ["group"]
+                },
+                {
+                  "required": ["volume"]
+                },
+                {
+                  "required": ["loop"]
+                },
+                {
+                  "required": ["loopFrom"]
+                },
+                {
+                  "required": ["vary"]
+                },
+                {
+                  "required": ["tone"]
+                },
+                {
+                  "required": ["tune"]
                 }
               ]
             },
             "properties": {
               "source": {
                 "$ref": "#/$defs/scriptSource"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["kind"],
+            "properties": {
+              "kind": {
+                "const": "sound"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": ["grid"]
+                },
+                {
+                  "required": ["rects"]
+                },
+                {
+                  "required": ["pivot"]
+                },
+                {
+                  "required": ["bounds"]
+                },
+                {
+                  "required": ["frameData"]
+                },
+                {
+                  "required": ["clips"]
+                },
+                {
+                  "required": ["font"]
+                },
+                {
+                  "required": ["repeat"]
+                },
+                {
+                  "required": ["shape"]
+                }
+              ]
+            },
+            "properties": {
+              "source": {
+                "$ref": "#/$defs/soundSource"
               }
             }
           }
@@ -1937,6 +2207,10 @@
         "atlas": {
           "$ref": "#/$defs/assetId",
           "description": "The sheet with the character's pictures. Its clips are the faces: happy, sad. The clip normal (or else the first one) is shown when the story names no face. When there is a clip happy-talk too, it plays while the words of a happy line are written."
+        },
+        "voice": {
+          "$ref": "#/$defs/assetId",
+          "description": "A short sound that is heard with every few letters while their words are written."
         }
       }
     },
@@ -1984,7 +2258,14 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["type"],
-      "oneOf": [{ "required": ["id"] }, { "required": ["begins"] }],
+      "oneOf": [
+        {
+          "required": ["id"]
+        },
+        {
+          "required": ["begins"]
+        }
+      ],
       "properties": {
         "id": {
           "$ref": "#/$defs/storyVariable"
@@ -2297,6 +2578,41 @@
         {
           "type": "object",
           "additionalProperties": false,
+          "required": ["type", "sound"],
+          "description": "Plays a sound.",
+          "properties": {
+            "type": {
+              "const": "sound"
+            },
+            "sound": {
+              "$ref": "#/$defs/assetId"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "description": "Changes the music.",
+          "properties": {
+            "type": {
+              "const": "music"
+            },
+            "sound": {
+              "$ref": "#/$defs/assetId",
+              "description": "Without it, the music goes away."
+            },
+            "fade": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 60,
+              "description": "Seconds in which the old music goes and the new one comes. Default 1."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
           "required": ["type", "text"],
           "description": "A note for the writers. The player does not see it. An empty one is an empty line in the text of the dialogue.",
           "properties": {
@@ -2366,6 +2682,227 @@
         },
         "not": {
           "$ref": "#/$defs/storyCondition"
+        }
+      }
+    },
+    "soundSource": {
+      "pattern": "^(builtin:(tone|tune)|assets/[a-z0-9][a-z0-9_-]*(/[a-z0-9][a-z0-9_-]*){0,5}\\.(wav|mp3|ogg))$"
+    },
+    "toneLayers": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "description": "What sounds together. Each layer comes (attack), stays (hold) and goes (fall).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["wave"],
+        "properties": {
+          "wave": {
+            "enum": ["sine", "triangle", "saw", "square", "noise", "string"],
+            "description": "What it is made of. string is a plucked string (a guitar, a lute); noise is wind, steps and breaking things."
+          },
+          "from": {
+            "type": "number",
+            "minimum": 10,
+            "maximum": 16000,
+            "description": "Its pitch in Hertz at the beginning, 440 is the A above the middle C. Default 440. For noise: how fast it changes; low is a rumble."
+          },
+          "to": {
+            "type": "number",
+            "minimum": 10,
+            "maximum": 16000,
+            "description": "Its pitch at the end. Default: the same."
+          },
+          "at": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10,
+            "description": "Seconds until it begins. Default 0."
+          },
+          "attack": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10,
+            "description": "Seconds in which it comes. Default 0.005."
+          },
+          "hold": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10,
+            "description": "Seconds in which it stays. Default 0."
+          },
+          "fall": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10,
+            "description": "Seconds in which it goes. Default 0.2."
+          },
+          "volume": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Default 0.5."
+          },
+          "duty": {
+            "type": "number",
+            "minimum": 0.05,
+            "maximum": 0.95,
+            "description": "Square only: how wide the upper half of the wave is. Default 0.5; 0.1 sounds thin and nasal."
+          },
+          "vibrato": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 50
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "[times a second, semitones] by which the pitch goes up and down."
+          },
+          "low": {
+            "type": "number",
+            "minimum": 10,
+            "maximum": 16000,
+            "description": "Lets only what is lower through: 800 sounds like behind a door. Default: everything."
+          },
+          "lowTo": {
+            "type": "number",
+            "minimum": 10,
+            "maximum": 16000,
+            "description": "Where low has moved to at the end."
+          },
+          "high": {
+            "type": "number",
+            "minimum": 10,
+            "maximum": 16000,
+            "description": "Lets only what is higher through. Default: everything."
+          }
+        }
+      }
+    },
+    "tone": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["layers"],
+      "description": "For source builtin:tone: how the sound is made, so that no file is needed. At most 30 seconds.",
+      "properties": {
+        "layers": {
+          "$ref": "#/$defs/toneLayers"
+        },
+        "bits": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16,
+          "description": "How coarse it is: 8 like an old console, 4 like a toy. Default 16."
+        },
+        "rate": {
+          "type": "number",
+          "minimum": 500,
+          "maximum": 32000,
+          "description": "How many steps a second it is made of: 8000 sounds like an old sampler. Default 32000."
+        }
+      }
+    },
+    "tune": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tempo", "instruments", "tracks"],
+      "description": "For source builtin:tune: a piece of music in notes, so that no file is needed. At most 300 seconds.",
+      "properties": {
+        "tempo": {
+          "type": "number",
+          "minimum": 20,
+          "maximum": 400,
+          "description": "Beats a minute."
+        },
+        "steps": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16,
+          "description": "Steps in a beat. Default 4."
+        },
+        "swing": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.75,
+          "description": "How much later every other step comes, as a part of a step. Default 0."
+        },
+        "instruments": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 16,
+          "propertyNames": {
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+          },
+          "description": "Tones that play the notes. A tone is as it was made for the note C4 (and for x), and higher or lower for the others.",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["layers"],
+            "properties": {
+              "layers": {
+                "$ref": "#/$defs/toneLayers"
+              },
+              "bits": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 16,
+                "description": "How coarse it is: 8 like an old console, 4 like a toy. Default 16."
+              },
+              "rate": {
+                "type": "number",
+                "minimum": 500,
+                "maximum": 32000,
+                "description": "How many steps a second it is made of: 8000 sounds like an old sampler. Default 32000."
+              },
+              "sustain": {
+                "type": "boolean",
+                "description": "Holds the sound for as long as the note is held (with -), instead of the hold of its layers. For strings, organs and flutes, not for drums."
+              }
+            }
+          }
+        },
+        "tracks": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["instrument", "notes"],
+            "properties": {
+              "instrument": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "volume": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "Default 1."
+              },
+              "pan": {
+                "type": "number",
+                "minimum": -1,
+                "maximum": 1,
+                "description": "From which side it comes: -1 left, 1 right. Default 0."
+              },
+              "notes": {
+                "type": "array",
+                "maxItems": 256,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 512
+                },
+                "description": "Lines of steps with spaces between them: a note such as C4, F#3 or Bb5 (d is a half flat and t a half sharp: Ed4), several with commas (C4,E4,G4), x for a drum, - to hold the last note, . for silence. ! after a note makes it loud and ? soft. | is only for the eye."
+              }
+            }
+          },
+          "description": "What is played at the same time. A track that is shorter than the longest one begins again."
         }
       }
     }

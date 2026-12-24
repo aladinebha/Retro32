@@ -181,7 +181,7 @@ pub(super) fn load(p: &Project, scenes: &[&str], markers: &mut MarkerTable, v: &
 
 fn load_character(p: &Project, v: &Value, path: &str) -> R<Character> {
     let o = Obj::new(v, path)?;
-    o.allow(&["id", "name", "color", "atlas"])?;
+    o.allow(&["id", "name", "color", "atlas", "voice"])?;
     let name = string(o.req("name")?, &o.at("name"), 64)?;
     check_text(p, name, &o.at("name"))?;
     let atlas = match o.get("atlas") {
@@ -196,6 +196,10 @@ fn load_character(p: &Project, v: &Value, path: &str) -> R<Character> {
         color: tint_or_white(&o, "color")?,
         atlas,
         usual,
+        voice: match o.get("voice") {
+            Some(_) => asset_ref(p, &o, "voice", AssetKind::Sound)?,
+            None => 0,
+        },
     })
 }
 
@@ -369,6 +373,23 @@ impl<'a> Compiler<'a> {
                 };
                 self.ops.push(Op::Scene(index));
             }
+            "sound" => {
+                o.allow(&["type", "sound"])?;
+                let sound = asset_ref(self.p, &o, "sound", AssetKind::Sound)?;
+                self.ops.push(Op::Sound(sound));
+            }
+            "music" => {
+                o.allow(&["type", "sound", "fade"])?;
+                let sound = match o.get("sound") {
+                    Some(_) => asset_ref(self.p, &o, "sound", AssetKind::Sound)?,
+                    None => 0,
+                };
+                let fade = match o.get("fade") {
+                    Some(v) => Some(float(v, &o.at("fade"), 0.0, MAX_WAIT)?),
+                    None => None,
+                };
+                self.ops.push(Op::Music(sound, fade));
+            }
             "note" => {
                 o.allow(&["type", "text"])?;
                 // Kept for the writers; a player does not see it.
@@ -386,7 +407,7 @@ impl<'a> Compiler<'a> {
             _ => {
                 return fail(
                     &o.at("type"),
-                    "must be one of \"say\", \"choose\", \"set\", \"add\", \"if\", \"go\", \"event\", \"wait\", \"show\", \"hide\", \"background\", \"scene\", \"note\", \"end\"",
+                    "must be one of \"say\", \"choose\", \"set\", \"add\", \"if\", \"go\", \"event\", \"wait\", \"show\", \"hide\", \"background\", \"scene\", \"sound\", \"music\", \"note\", \"end\"",
                 );
             }
         }
