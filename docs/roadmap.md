@@ -15,9 +15,15 @@ without waiting; they can say "stop" at any time.
 | 3 — Runtime and scripting | isolated runtime origin, sandboxed iframe, script Worker, `retro32.d.ts` | implemented 2026-12-20; the person asked to continue ([report](reports/phase-3-report.md)) |
 | 4 — Command API, headless testing and MCP | typed command layer, deterministic stepping, assertions, MCP relay | implemented 2026-12-20; awaiting review ([report](reports/phase-4-report.md)) |
 | 5 — Visual editor | PWA editor: scene editor, inspector, asset browser, playtest | implemented 2026-12-21; awaiting review ([report](reports/phase-5-report.md)); shown by a scripted person in headless Chrome, not by a human |
-| 6 — Character and animation tools | sprite and 3D character tools, animation clips; the genre templates below | started 2026-12-22 ([plan](plans/phase-6-plan.md)) |
-| 7 — Export and templates | static game export (the genre templates come earlier, in Phase 6) | not started |
+| 6 — Character and animation tools | sprite and 3D character tools, animation clips; the genre templates below | implemented 2026-12-24; awaiting review ([report](reports/phase-6-report.md)); shown by a scripted person in headless Chrome, not by a human |
+| 7 — Export and templates | static game export (the genre templates came earlier, in Phase 6) | not started; its place in the order depends on the proposal below |
 | 8 — Beta and optimisation | performance, device validation, hardening | not started |
+
+## A new direction, asked for on 2026-12-24
+
+The person wrote a second brief, [`PRODUCT_EVOLUTION_PROMPT.md`](PRODUCT_EVOLUTION_PROMPT.md): retro32 as an instrument for complete games of many hours, with a
+Game Director, a Cinematic Studio, asset and audio pipelines and a new shell. Its first task is an audit and a proposal. Nothing of it is approved or built yet, and
+Phases 7 and 8 wait for the decision about it.
 
 ## Approved additions
 
@@ -38,15 +44,15 @@ whole thing to feel smooth. They are built in the middle of Phase 6, after its 2
 
 The person asked whether writing the game itself (story, storyboard,
 chapters, small animations) could be part of retro32, and approved adding it
-to the roadmap. Nothing here is built yet. The intent is that a game can be
+to the roadmap. Dialogues are built (Phase 6); the other parts are not. The intent is that a game can be
 planned and played back as a story before final art exists.
 
 | Capability | What it covers | Planned phase |
 |---|---|---|
 | Story structure | Chapters and scenes as building blocks; a flow view showing how they connect and branch | planned for 5 (editor), **not built in it**; data model designed in 2 |
 | Storyboard view | Each scene as a sequence of panels using rough sketches or placeholder sprites, playable before final art | planned for 5, **not built in it** |
-| Dialogue and events | A simple script format and visual editor for conversations, choices, flags and triggers | data format and runtime in 3–4, editor planned for 5 and **not built in it** |
-| Small animations and cutscenes | A timeline for sprites, cameras, text boxes and effects, saved as data the engine plays directly | runtime playback in 2–3 (animation clock), timeline editor in 6 |
+| Dialogue and events | A simple script format and visual editor for conversations, choices, flags and triggers | built in 6 (`dialogue.*`, `DialoguePlayer`, the Story tab; written as text) |
+| Small animations and cutscenes | A timeline for sprites, cameras, text boxes and effects, saved as data the engine plays directly | runtime playback of clips in 2–3, a timeline for the clips of one character in 6; a timeline for whole scenes is **not built** |
 
 Architectural constraints that follow from the master prompt:
 
@@ -64,4 +70,4 @@ The Phase 2 design ([`design/story-data-model.md`](design/story-data-model.md))
 answers the open questions: dialogue is a small retro32 JSON format run by
 the core (Ink and Yarn were considered; no third-party format is adopted),
 and storyboard panels are camera shots that play as a slideshow cutscene and
-can be converted into timeline keys. It is a design only; nothing is built.
+can be converted into timeline keys. Of that design the dialogues are built ([ADR 0027](adr/0027-dialogues.md)); the rest is a design only.

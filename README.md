@@ -6,11 +6,11 @@ visual inspirations only: retro32 does not emulate hardware or run ROMs.
 
 **Status:** Phases 0 (foundations), 1 (dual rendering proof), 2 (shared
 engine core), 3 (runtime and scripting), 4 (command API, headless testing
-and MCP) and 5 (the visual editor) are implemented. Phase 4 is awaiting review
-([report](docs/reports/phase-4-report.md)). Phase 5 has had an independent review whose findings
-are answered ([report](docs/reports/phase-5-report.md)); its exit criterion, that a human can make
-and play a game in the editor, has been shown only by a scripted person in headless Chrome 158,
-never by a human. See [`docs/STATUS.md`](docs/STATUS.md) for what works, what was
+and MCP), 5 (the visual editor) and 6 (character and animation tools, templates
+for the main genres) are implemented. Phases 4 to 6 are awaiting review
+([4](docs/reports/phase-4-report.md), [5](docs/reports/phase-5-report.md), [6](docs/reports/phase-6-report.md)).
+Their exit criteria, that a human can make, animate and play a game in the editor, have been shown only by a scripted person in headless
+Chrome 158, never by a human. See [`docs/STATUS.md`](docs/STATUS.md) for what works, what was
 measured and what is not verified. The product vision is in
 [`docs/MASTER_PROMPT.md`](docs/MASTER_PROMPT.md); phase status and approved
 additions (such as story authoring tools) are in [`docs/roadmap.md`](docs/roadmap.md).
@@ -25,11 +25,11 @@ additions (such as story authoring tools) are in [`docs/roadmap.md`](docs/roadma
 | `runtime/` | Browser host: fixed-step clock, keyboard/gamepad/touch input, WASM wrapper, built-in art and meshes, game loop, replay runner |
 | `scripting/` | Script host, global lockdown, message validators, the Worker and its port (what runs and guards the gameplay scripts) |
 | `demo/` | Renderer demo (`index.html`), the shell page (`play.html`) and the runtime page it frames (`run.html`) |
-| `editor/` | The visual editor (Phase 5): a Preact app that edits a project only through the command layer running in the page, with the project in the browser's private storage; scene tree, inspector, 2D and 3D viewports, asset browser, script editor (CodeMirror, loaded when the first script opens), Play in the isolated runtime page, ZIP export and import, installable as an app |
-| `commands/` | The command layer: 62 typed commands over a project document with revisions, undo/redo, approvals, scopes, audit records and a JSON-RPC 2.0 dispatcher; the sandbox runner that plays a game in headless Chrome |
+| `editor/` | The visual editor (Phases 5 and 6): a Preact app that edits a project only through the command layer running in the page, with the project in the browser's private storage; scene tree, inspector, 2D and 3D viewports, asset browser, sprite editor, character editor with a timeline, tile painting, stories as text, script editor (CodeMirror, loaded when the first script opens), a gallery of six templates, Play in the isolated runtime page, ZIP export and import, installable as an app |
+| `commands/` | The command layer: 105 typed commands over a project document with revisions, undo/redo, approvals, scopes, audit records and a JSON-RPC 2.0 dispatcher; the sandbox runner that plays a game in headless Chrome |
 | `relay/` | The relay (pairing codes, scoped sessions, limits, audit logs) and the MCP server that an AI client talks to over standard input and output |
 | `tools/` | Build, script compiler, the two-origin servers, the `retro32` command line and host (`tools/src/headless/`), the exit scenario (`tools/src/scenario/`), size report, benchmark, golden-image, interaction, adversarial and runner tests, WASM replay check, project validation, packet dump |
-| `examples/` | Coin Run (2D) and Gem Garden (3D) projects with their TypeScript scripts, Star Catcher (2D) and Crystal Rush (3D), which the exit scenario's scripted agent built, plus empty 2D, 3D and hybrid projects |
+| `examples/` | Coin Run (2D) and Gem Garden (3D) projects with their TypeScript scripts, Star Catcher (2D) and Crystal Rush (3D), which the exit scenario's scripted agent built, the six templates (Fox Dash, Treasure Trail, Lantern Night, Tin Garden, Moon Under the Hill, Where the Wind Sleeps; see [`docs/templates.md`](docs/templates.md)), plus empty 2D, 3D and hybrid projects |
 | `tests/` | Golden images, replays, invalid-project fixtures and the device test plan (`tests/devices.md`) |
 | `docs/` | Status, roadmap, architecture, security model, scripting guide, command reference (`commands.md`), headless guide (`headless.md`), ADRs, backlog, dependencies, credits, plans and reports |
 
