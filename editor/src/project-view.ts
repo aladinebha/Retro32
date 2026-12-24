@@ -14,9 +14,10 @@ export interface SceneView {
   name: string;
   entities: EntityView[];
   environment?: { [key: string]: unknown };
+  sound?: { [key: string]: unknown };
 }
 
-export type AssetKind = 'atlas' | 'texture' | 'mesh' | 'script';
+export type AssetKind = 'atlas' | 'texture' | 'mesh' | 'sound' | 'script';
 
 /** An asset; a sprite sheet (`atlas`) says how its picture is cut, and which clips it has. */
 export interface AssetView extends Sheet {

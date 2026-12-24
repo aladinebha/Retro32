@@ -1,7 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { JsonObject } from '@retro32/commands';
-import { assetGroups, assetIdFor, assetNote, assetUses, entityNameFor, parseBuiltins, planNewEntity, planUseOn, sizeNote, whoUses } from './asset-model.ts';
+import {
+  assetGroups,
+  assetIdFor,
+  assetNote,
+  assetUses,
+  entityNameFor,
+  lengthNote,
+  parseBuiltins,
+  planNewEntity,
+  planUseOn,
+  sizeNote,
+  whoUses,
+} from './asset-model.ts';
 import { type AssetView, assetsOf, entityOf, sceneOf } from './project-view.ts';
 import { memoryLibrary, newHost } from './test-kit.ts';
 
@@ -265,4 +277,40 @@ test('a sheet with clips makes an entity that plays: the first clip or the asked
   assert.equal(entity().components.SpriteAnimator, undefined, 'a sheet without clips has nothing to play');
   await run(planUseOn(host.project, scene, entity(), sheet('hero')));
   assert.equal(entity().components.SpriteAnimator, undefined, 'a still sprite stays still until a clip is asked for');
+});
+
+test('sounds: what they are in a line, who uses them, and what putting one into the scene means', async () => {
+  const { host, scene, asset } = await rig('3d');
+  for (const [id, preset] of [
+    ['step', 'step'],
+    ['wind', 'wind'],
+    ['song', 'calm'],
+  ])
+    await host.call('sound.make', { id, preset } as JsonObject);
+  const of = (id: string): AssetView => asset(assetsOf(host.project, 'sound').find((a) => a.id === id));
+  assert.match(assetNote(of('step')), /^0\.\d+ s · effects$/);
+  assert.match(assetNote(of('song')), / · music, again and again$/);
+  assert.deepEqual([0.349, 3, 12.4, 59.7, 125].map(lengthNote), ['0.35 s', '3 s', '12 s', '1:00', '2:05']);
+
+  assert.deepEqual(planNewEntity(host.project, of('wind')), {
+    name: 'Wind',
+    components: { Transform3D: { position: [0, 0, 0] }, SoundSource: { sound: 'wind' } },
+  });
+  assert.deepEqual((planNewEntity(host.project, of('step')) as { components: JsonObject }).components.SoundSource, { sound: 'step', playing: false });
+
+  const made = await host.call('entity.create', { scene, name: 'Guard', components: { Transform3D: {}, SoundSource: { on: { step: 'step' } } } } as JsonObject);
+  const guard = entityOf(sceneOf(host.project, scene), Number(made.id ?? made.entity));
+  assert.ok(guard);
+  assert.deepEqual(planUseOn(host.project, scene, guard, of('wind')), {
+    steps: [{ method: 'component.set', params: { scene, entity: guard.id, name: 'SoundSource', value: { sound: 'wind' } } }],
+  });
+  await host.call('scene.update', { id: scene, sound: { music: 'song' } });
+  const uses = assetUses(host.project);
+  assert.deepEqual(uses.get('step'), [{ who: 'Guard', component: 'SoundSource', field: 'on step', scene, entity: guard.id }]);
+  assert.deepEqual(uses.get('song'), [{ who: `the music of scene "${scene}"`, component: 'scene', field: 'music' }]);
+  assert.equal(uses.get('wind'), undefined);
+  assert.deepEqual(
+    assetGroups(host.project).map((g) => g.label),
+    ['Sounds'],
+  );
 });

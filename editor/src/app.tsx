@@ -1,7 +1,7 @@
 /** The page: shows the library or the open project, follows the address (`#/` and `#/p/<id>`), and keeps the two in step. */
 import { useEffect, useState } from 'preact/hooks';
 import type { EditorApp } from './app-state.ts';
-import { EditorScreen } from './editor-screen.tsx';
+import type { EditorScreen } from './editor-screen.tsx';
 import { LibraryScreen } from './library-screen.tsx';
 import { dismiss, type Toast, toast, toasts } from './toasts.ts';
 import type { InstallOffer, UpdateWatch } from './update.ts';
@@ -29,12 +29,15 @@ function useRoute(): string | undefined {
 
 export function App({
   app,
+  screen,
   storageKind,
   storageNote,
   updates,
   install,
 }: {
   app: EditorApp;
+  /** The screen of a project: loaded by the time that one is open. */
+  screen(): typeof EditorScreen | undefined;
   storageKind: string;
   storageNote: string | undefined;
   updates?: UpdateWatch | undefined;
@@ -69,10 +72,11 @@ export function App({
       app.clearError();
     }
   }, [state.error, showing, app]);
+  const Screen = screen();
   return (
     <>
-      {showing ? (
-        <EditorScreen key={showing.entry.id} app={app} session={showing} updates={updates} onLeave={() => navigate('/')} />
+      {showing && Screen ? (
+        <Screen key={showing.entry.id} app={app} session={showing} updates={updates} onLeave={() => navigate('/')} />
       ) : (
         <LibraryScreen
           app={app}

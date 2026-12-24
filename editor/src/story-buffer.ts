@@ -18,8 +18,8 @@ type Dialogues = NonNullable<ReturnType<typeof storyOf>['dialogues']>;
 export class StoryBuffer extends TextBuffer {
   readonly drafts: Drafts;
   private printed: { passages: unknown; characters: unknown; text: string } | undefined;
-  /** While the text is sent to have pictures drawn for it: what was drawn. */
-  private drawing: { drew: readonly string[] } | undefined;
+  /** While the text is sent to have what is missing made for it: what is to be made, and what was. */
+  private making: { what: 'pictures' | 'sounds'; made: readonly string[] } | undefined;
 
   constructor(host: EditorHost, options: BufferOptions & { drafts?: Drafts } = {}) {
     super(host, options);
@@ -51,10 +51,10 @@ export class StoryBuffer extends TextBuffer {
 
   protected async send(path: string, text: string): Promise<Sent> {
     try {
-      const fillIn = this.drawing ? ['passages', 'pictures'] : ['passages'];
+      const fillIn = this.making ? ['passages', this.making.what] : ['passages'];
       const r: JsonObject = await this.host.call('dialogue.write', { id: path, text, fillIn });
       this.drafts.set(path, undefined);
-      if (this.drawing) this.drawing.drew = r.drawn as string[];
+      if (this.making) this.making.made = (this.making.what === 'pictures' ? r.drawn : r.newSounds) as string[];
       return { problems: found(r.warnings, 'warning') };
     } catch (e) {
       const problems = e instanceof CallError ? e.data?.problems : undefined;
@@ -69,15 +69,24 @@ export class StoryBuffer extends TextBuffer {
   }
 
   /** Sends the text and has plain pictures drawn for the people and places that it names. Returns the sheets that were drawn. */
-  async drawPictures(): Promise<readonly string[]> {
-    const drawing = { drew: [] as readonly string[] };
+  drawPictures(): Promise<readonly string[]> {
+    return this.make('pictures');
+  }
+
+  /** Sends the text and brings in the sounds of the engine that it names. Returns their names. */
+  bringSounds(): Promise<readonly string[]> {
+    return this.make('sounds');
+  }
+
+  private async make(what: 'pictures' | 'sounds'): Promise<readonly string[]> {
+    const making = { what, made: [] as readonly string[] };
     await this.flush();
-    this.drawing = drawing;
+    this.making = making;
     try {
       await this.commit(true);
     } finally {
-      this.drawing = undefined;
+      this.making = undefined;
     }
-    return drawing.drew;
+    return making.made;
   }
 }

@@ -4,6 +4,8 @@ import type { Edits } from './edit.ts';
 import type { EditorHost } from './host.ts';
 import type { PictureDialog } from './picture-dialog.tsx';
 import { mayBePicture, type ReadPicture, readPictureFile } from './picture-file.ts';
+import { bringSounds } from './sound-bring.tsx';
+import { mayBeSound } from './sound-files.ts';
 import { messageOf, toast } from './toasts.ts';
 import type { EditorUi } from './ui-state.ts';
 import { useStore } from './use-store.ts';
@@ -13,7 +15,8 @@ export const PICTURE_TYPES = 'image/png,image/jpeg,image/webp,image/gif,image/bm
 /** Opens the dialog for the picture files among these; says so when there are none. */
 export function bringPictures(ui: EditorUi, files: Iterable<File>, replace?: string): void {
   const pictures = [...files].filter(mayBePicture);
-  if (pictures.length === 0) toast('error', 'That is not a picture file. PNG, JPEG, WebP and GIF pictures can be brought in.');
+  if (pictures.length === 0)
+    toast('error', 'That is not a picture or a sound. PNG, JPEG, WebP and GIF pictures and WAV, MP3 and OGG sounds can be brought in.');
   else ui.bring.set({ files: replace !== undefined ? pictures.slice(0, 1) : pictures, ...(replace !== undefined ? { replace } : {}) });
 }
 
@@ -44,10 +47,10 @@ export function PictureButton(p: { ui: EditorUi; label: string; replace?: string
 }
 
 /**
- * Pictures dropped or pasted anywhere on the editor are brought in. Without this a dropped file would open in the place of the editor, and the page with
+ * Pictures and sounds dropped anywhere on the editor, and pictures that are pasted, are brought in. Without this a dropped file would open in the place of the editor, and the page with
  * the project would be gone.
  */
-export function usePictureDrop(ui: EditorUi): boolean {
+export function useFileDrop(ui: EditorUi, edits: Edits): boolean {
   const [over, setOver] = useState(false);
   useEffect(() => {
     const holdsFiles = (e: DragEvent): boolean => e.dataTransfer?.types.includes('Files') ?? false;
@@ -63,7 +66,12 @@ export function usePictureDrop(ui: EditorUi): boolean {
       setOver(false);
       if (!holdsFiles(e)) return;
       e.preventDefault();
-      if (ui.bring.get() === undefined) bringPictures(ui, e.dataTransfer?.files ?? []);
+      const files = [...(e.dataTransfer?.files ?? [])];
+      const sounds = files.filter(mayBeSound);
+      if (sounds.length > 0) void bringSounds(edits, sounds);
+      if (sounds.length < files.length || files.length === 0) {
+        if (ui.bring.get() === undefined) bringPictures(ui, files);
+      }
     };
     const onPaste = (e: ClipboardEvent): void => {
       const pictures = [...(e.clipboardData?.files ?? [])].filter(mayBePicture);
@@ -81,7 +89,7 @@ export function usePictureDrop(ui: EditorUi): boolean {
       document.removeEventListener('drop', onDrop);
       document.removeEventListener('paste', onPaste);
     };
-  }, [ui]);
+  }, [ui, edits]);
   return over;
 }
 

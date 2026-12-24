@@ -5,7 +5,18 @@
  */
 import { isPictureFile, type JsonObject } from '@retro32/commands';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { ASSET_KIND_LABEL, type AssetEntry, assetGroups, assetNote, type BuiltinEntry, builtinName, parseBuiltins, sizeNote, whoUses } from './asset-model.ts';
+import {
+  ASSET_KIND_LABEL,
+  type AssetEntry,
+  assetGroups,
+  assetNote,
+  type BuiltinEntry,
+  builtinName,
+  parseBuiltins,
+  sizeNote,
+  soundOf,
+  whoUses,
+} from './asset-model.ts';
 import { drawAtlas, drawCrop, drawMesh, drawThumb, thumbCrop } from './asset-preview.ts';
 import { Prompt, useEscape, useModal } from './dialogs.tsx';
 import type { Edits } from './edit.ts';
@@ -17,6 +28,8 @@ import { imageOfSource } from './pictures.ts';
 import { AS_HERO } from './presets.ts';
 import { type AssetView, assetsOf, entityOf, sceneOf } from './project-view.ts';
 import { NumberInput, Switch } from './schema-form.tsx';
+import { ListenButton } from './sound-listen.tsx';
+import type { AddSoundDialog, SoundDetail } from './sound-panel.tsx';
 import { messageOf, toast } from './toasts.ts';
 import type { EditorUi } from './ui-state.ts';
 import { useStore } from './use-store.ts';
@@ -53,10 +66,13 @@ function useBuiltins(host: EditorHost): BuiltinEntry[] | undefined {
 
 // -- pictures ------------------------------------------------------------------------------------------
 
+/** Whether an asset of this kind is a picture. */
+const isDrawn = (kind: AssetView['kind']): boolean => kind === 'atlas' || kind === 'texture';
+
 /** Tells one cut of a sheet from another. */
 const cutKey = (a: Pick<AssetView, 'grid' | 'rects' | 'shape'>): string => JSON.stringify(a.grid ?? a.rects ?? a.shape ?? '');
 
-/** A small picture of an asset; a script has none, and gets a mark for a file. */
+/** A small picture of an asset; a script and a sound have none, and get a mark. */
 export function Thumb({
   asset,
   side,
@@ -68,15 +84,15 @@ export function Thumb({
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const key = cutKey(asset);
-  const image = asset.kind === 'mesh' || asset.kind === 'script' ? undefined : imageOfSource(asset.source, host.files);
+  const image = !isDrawn(asset.kind) ? undefined : imageOfSource(asset.source, host.files);
   useEffect(() => {
     const canvas = ref.current;
     if (canvas) canvas.dataset.drawn = drawThumb(canvas, asset, image, side) ? 'yes' : 'no';
   }, [asset.kind, asset.source, key, side, image]);
-  if (asset.kind === 'script') {
+  if (asset.kind === 'script' || asset.kind === 'sound') {
     return (
       <span class="thumb-box file" aria-hidden="true">
-        TS
+        {asset.kind === 'sound' ? '♪' : 'TS'}
       </span>
     );
   }
@@ -91,7 +107,7 @@ export function Thumb({
 function Picture({ asset, host }: { asset: AssetView; host: EditorHost }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const key = cutKey(asset);
-  const image = asset.kind === 'mesh' || asset.kind === 'script' ? undefined : imageOfSource(asset.source, host.files);
+  const image = !isDrawn(asset.kind) ? undefined : imageOfSource(asset.source, host.files);
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas) return;
@@ -107,7 +123,7 @@ function Picture({ asset, host }: { asset: AssetView; host: EditorHost }) {
     }
     canvas.dataset.drawn = drawn ? 'yes' : 'no';
   }, [asset.kind, asset.source, key, image]);
-  if (asset.kind === 'script') return null;
+  if (asset.kind === 'script' || asset.kind === 'sound') return null;
   return (
     <div class="asset-picture">
       <canvas
@@ -129,17 +145,22 @@ export function AssetList({ host, ui, edits }: { host: EditorHost; ui: EditorUi;
   const builtins = useBuiltins(host);
   const groups = assetGroups(host.project);
   const [adding, setAdding] = useState(false);
+  const [sounds, setSounds] = useState(false);
+  const panel = useSoundPanel(sounds);
   return (
     <div class="panel-body tree-panel">
       <div class="toolbar">
         <button type="button" class="primary" onClick={() => setAdding(true)}>
           <IconPlus /> Add asset
         </button>
+        <button type="button" onClick={() => setSounds(true)}>
+          <IconPlus /> Add sound
+        </button>
       </div>
       {groups.length === 0 ? (
         <p class="muted">
-          This project has no assets yet. Assets are the pictures and 3D shapes a game draws, and the scripts it runs. Press Add asset to take some of the ones
-          that come with the engine or to bring in a picture of your own. A picture file can also be dropped here.
+          This project has no assets yet. Assets are the pictures and 3D shapes a game draws, the sounds it plays and the scripts it runs. Press Add asset or
+          Add sound to take some of the ones that come with the engine or to bring in your own. Files can also be dropped here.
         </p>
       ) : (
         groups.map((g) => (
@@ -156,6 +177,7 @@ export function AssetList({ host, ui, edits }: { host: EditorHost; ui: EditorUi;
         ))
       )}
       {adding ? <AddAssetDialog host={host} ui={ui} edits={edits} onClose={() => setAdding(false)} /> : null}
+      {sounds && panel ? <panel.AddSoundDialog host={host} edits={edits} onClose={() => setSounds(false)} /> : null}
     </div>
   );
 }
@@ -169,7 +191,8 @@ function AssetItem(p: { entry: AssetEntry; open: boolean; builtins: BuiltinEntry
   }, [p.open]);
   const used = uses.length === 0 ? 'not used yet' : `used by ${whoUses(uses, 2)}`;
   return (
-    <li ref={row} class={p.open ? 'selected' : ''} data-asset={asset.id}>
+    <li ref={row} class={[p.open ? 'selected' : '', asset.kind === 'sound' ? 'sound' : ''].join(' ').trim()} data-asset={asset.id}>
+      {asset.kind === 'sound' ? <ListenButton place={`row/${asset.id}`} asset={soundOf(asset)} host={p.host} /> : null}
       <button type="button" class="asset-open" aria-expanded={p.open} onClick={() => p.ui.selectAsset(p.open ? undefined : asset.id)}>
         <Thumb asset={asset} side={44} host={p.host} />
         <span class="text">
@@ -199,20 +222,28 @@ function AssetDetail(p: {
   const sel = useStore(ui.selection);
   const [renaming, setRenaming] = useState(false);
   const entity = entityOf(sceneOf(host.project, sel.scene), sel.entity);
+  const kind = asset.kind === 'sound' ? soundOf(asset).group : undefined;
+  const group = kind === 'music' || kind === 'ambience' ? kind : undefined;
   const makes: Record<AssetView['kind'], string> = {
     atlas: 'A sprite of this picture at the middle of the screen',
     texture: 'A mesh painted with this texture',
     mesh: 'This mesh at the origin',
+    sound: 'An entity that can be heard from where it is',
     script: 'An entity that runs this script',
   };
   const hasFile = asset.kind === 'script' && host.files.has(asset.source);
   const sources = (p.builtins ?? []).filter((b) => (asset.kind === 'mesh' ? b.type === 'mesh' : b.type === 'image'));
+  const panel = useSoundPanel(asset.kind === 'sound');
   const own = asset.kind === 'mesh' ? [] : [...host.files.keys()].filter(isPictureFile).sort();
   return (
     <section class="asset-detail" aria-label={`${asset.id}`}>
       <Picture asset={asset} host={host} />
       {p.info?.description ? <p class="muted">{p.info.description}</p> : null}
-      {asset.kind === 'script' ? (
+      {asset.kind === 'sound' ? (
+        panel ? (
+          <panel.SoundDetail asset={soundOf(asset)} host={host} edits={edits} />
+        ) : null
+      ) : asset.kind === 'script' ? (
         <p class="muted">
           The file <code>{asset.source}</code>
           {hasFile ? '' : ' is missing from the project'}.
@@ -304,7 +335,12 @@ function AssetDetail(p: {
         {uses.length > MAX_USES_SHOWN ? <p class="muted">{`and ${uses.length - MAX_USES_SHOWN} more`}</p> : null}
       </div>
       <div class="actions">
-        <button type="button" class="primary" title={makes[asset.kind]} onClick={() => void edits.useAsset(asset.id, 'new')}>
+        {group ? (
+          <button type="button" class="primary" onClick={() => void edits.soundOfScene(asset.id, group)}>
+            {`Use as ${group} of the scene`}
+          </button>
+        ) : null}
+        <button type="button" class={group === undefined ? 'primary' : ''} title={makes[asset.kind]} onClick={() => void edits.useAsset(asset.id, 'new')}>
           Add to scene
         </button>
         <button type="button" onClick={() => void edits.useAsset(asset.id, 'selected')}>
@@ -398,6 +434,28 @@ function GridFields({ asset, edits }: { asset: AssetView; edits: Edits }) {
     </fieldset>
   );
 }
+
+/** What belongs to sounds is a part of the page that loads when it is first needed. */
+function useSoundPanel(wanted: boolean): SoundPanel | undefined {
+  const [panel, setPanel] = useState<SoundPanel | undefined>(loadedPanel);
+  useEffect(() => {
+    if (!wanted || panel) return;
+    let live = true;
+    import('./sound-panel.tsx').then(
+      (m) => {
+        loadedPanel = m;
+        if (live) setPanel(m);
+      },
+      (e) => toast('error', `Could not load the tools for sounds: ${messageOf(e)}`),
+    );
+    return () => {
+      live = false;
+    };
+  }, [wanted, panel]);
+  return panel;
+}
+type SoundPanel = { AddSoundDialog: typeof AddSoundDialog; SoundDetail: typeof SoundDetail };
+let loadedPanel: SoundPanel | undefined;
 
 // -- adding --------------------------------------------------------------------------------------------
 

@@ -195,3 +195,19 @@ test('the passages of a text, who talks at a line, and words that are only looke
   now = { ...project };
   assert.notEqual(read(), first);
 });
+
+test('after [sound only what is over at once is offered, after [music what goes on, and silence', () => {
+  const project = {
+    kind: '2d',
+    assets: [
+      { id: 'bell', kind: 'sound', source: 'builtin:tone', tone: { layers: [{ wave: 'sine' }] } },
+      { id: 'calm', kind: 'sound', group: 'music', source: 'assets/calm.mp3', seconds: 20 },
+    ],
+  } as unknown as RObject;
+  const words = storyWords(project);
+  const labels = (before: string) => suggestionsFor(before, before, words)?.options.map((o) => o.label);
+  assert.deepEqual(labels('[sound '), ['bell']);
+  assert.deepEqual(labels('[music '), ['calm', 'none']);
+  assert.equal(labels('[music calm '), undefined);
+  assert.ok(labels('[so')?.includes('sound'));
+});

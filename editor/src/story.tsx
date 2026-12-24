@@ -1,6 +1,8 @@
 /** The story editor's screens: the dialogues and characters beside the scene tree, and the open dialogue, as text, over the viewport. */
 import { storyOf } from '@retro32/commands';
+import { loops } from '@retro32/protocol/sound';
 import { useEffect, useMemo, useState } from 'preact/hooks';
+import { soundOf } from './asset-model.ts';
 import { Thumb } from './assets.tsx';
 import type { Lines } from './code-editor.ts';
 import { CodeSlot, KeyRow, keepFocus, type OpenText, ProblemList, useCodeView } from './code-view.tsx';
@@ -152,6 +154,8 @@ function ShowButtons({ edits, dialogue }: { edits: Edits; dialogue: string | und
 function Character({ character: c, host, edits }: { character: CharacterEntry; host: EditorHost; edits: Edits }) {
   const sheets = assetsOf(host.project, 'atlas').filter((a) => a.font === undefined);
   const sheet = sheets.find((a) => a.id === c.atlas);
+  // Only what is over at once can be a voice.
+  const sounds = assetsOf(host.project, 'sound').filter((a) => a.id === c.voice || !loops(soundOf(a)));
   return (
     <li>
       {sheet ? <Thumb asset={sheet} side={40} host={host} /> : <span class="thumb-box" aria-hidden="true" />}
@@ -192,6 +196,21 @@ function Character({ character: c, host, edits }: { character: CharacterEntry; h
         optional
         onCommit={(next) => void edits.setCharacter(c.id, { atlas: typeof next === 'string' ? next : null })}
       />
+      {sounds.length > 0 ? (
+        <>
+          <label class="sr-only" for={`voice-of-${c.id}`}>
+            Voice of {c.name}: a short sound that is heard while the words are written
+          </label>
+          <AssetSelect
+            id={`voice-of-${c.id}`}
+            value={c.voice}
+            assets={sounds}
+            none="(no voice)"
+            optional
+            onCommit={(next) => void edits.setCharacter(c.id, { voice: typeof next === 'string' ? next : null })}
+          />
+        </>
+      ) : null}
     </li>
   );
 }
@@ -221,6 +240,8 @@ const SNIPPETS: readonly { label: string; title: string; lines(who: Who): Lines 
   { label: 'Background', title: 'The place behind everything', lines: () => ({ before: '[background ', selected: '', after: ']', suggest: true }) },
   { label: 'Show', title: 'Somebody comes: who, with which face, and where', lines: () => ({ before: '[show ', selected: '', after: ']', suggest: true }) },
   { label: 'Hide', title: 'Somebody goes', lines: () => ({ before: '[hide ', selected: '', after: ']', suggest: true }) },
+  { label: 'Sound', title: 'Something is heard', lines: () => ({ before: '[sound ', selected: '', after: ']', suggest: true }) },
+  { label: 'Music', title: 'Other music from here on', lines: () => ({ before: '[music ', selected: '', after: ']', suggest: true }) },
   { label: 'Remember', title: 'Remembers something, to ask for it later', lines: () => ({ before: '[set ', selected: 'has_key', after: ']' }) },
   {
     label: 'If',
@@ -239,6 +260,7 @@ const HOW: readonly (readonly [string, string])[] = [
   ['-> tea', 'goes to the passage; to another dialogue with -> chapter-2/start'],
   ['[background garden rain]', 'the place behind everything'],
   ['[show mia happy left]', 'Mia comes; [hide mia] and [hide all]'],
+  ['[sound bell]', 'something is heard; [music calm] and [music none] change the music'],
   ['[set has_key]', 'remembers something; [add coins 1] counts'],
   ['[if has_key] -> gate', 'only when it is so; or with indented lines below, and [else]'],
   ['You have {coins} coins.', 'shows what was counted'],
@@ -337,6 +359,14 @@ export function StoryScreen(p: { host: EditorHost; buffer: StoryBuffer; edits: E
               Draw plain pictures
             </button>
             <span class="muted">for the people and places that have none, until you have your own.</span>
+          </div>
+        ) : null}
+        {s.problems.some((x) => x.about === 'sound') ? (
+          <div class="row">
+            <button type="button" onClick={() => void edits.bringSounds().then(() => wide && text.view.current?.focus())}>
+              Add the missing sounds
+            </button>
+            <span class="muted">from those that come with the engine.</span>
           </div>
         ) : null}
       </ProblemList>

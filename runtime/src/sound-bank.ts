@@ -149,7 +149,10 @@ export class SoundBank {
           this.ready.delete(old);
         }
         this.answer(sound, buffer);
-        if (asked) this.onReady?.();
+        // It may have been asked for while it was made without being asked.
+        const awaited = this.wanted.indexOf(sound);
+        if (awaited >= 0) this.wanted.splice(awaited, 1);
+        if (asked || awaited >= 0) this.onReady?.();
       } catch (e) {
         this.broken.add(sound);
         this.opts.onProblem?.(`the sound "${asset.id}" cannot be played: ${e instanceof Error ? e.message : String(e)}`);

@@ -2314,8 +2314,61 @@ textarea.json {
     monospace;
   color: var(--muted);
 }
+.asset-list > li.sound {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.asset-list > li.sound > .listen {
+  grid-column: 2;
+  grid-row: 1;
+  margin-right: 6px;
+}
+.asset-list > li.sound > .asset-open {
+  grid-column: 1;
+  grid-row: 1;
+}
+.asset-list > li.sound > .asset-detail {
+  grid-column: 1 / -1;
+}
+.builtin.preset {
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  align-items: center;
+}
+.builtin.preset .actions {
+  grid-column: auto;
+}
+.builtin .listen {
+  width: 48px;
+  height: 48px;
+}
+.sound-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sound-shape {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  height: 56px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--accent);
+}
+.event-sounds {
+  display: grid;
+  gap: 6px;
+}
+.event-sounds .row {
+  display: grid;
+  grid-template-columns: minmax(48px, auto) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+}
 .asset-detail {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   padding: 2px 12px 14px;
 }
@@ -2341,7 +2394,7 @@ textarea.json {
 }
 .grid-fields {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 12px;
   margin: 0;
   padding: 0;

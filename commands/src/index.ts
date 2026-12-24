@@ -80,7 +80,7 @@ export {
 } from './runtime.ts';
 export { assertSupported, formatIssues, type Issue, type Schema, validate } from './schema.ts';
 export { measureSound, type SoundMeasure, type SoundPart } from './sound-measure.ts';
-export { SOUND_PRESETS, type SoundPreset, shapedTone } from './sound-presets.ts';
+export { presetAsset, SOUND_PRESETS, type SoundPreset, shapedTone } from './sound-presets.ts';
 export { isSoundFile, soundFilesOf, soundInfoIn, soundInfoOf, soundProblems, soundScripts, soundsOf, soundUses } from './sounds.ts';
 export { everyStoryStep, placeOf, playersOf, storyOf, targetsOf } from './story-check.ts';
 export { Cast, idOf, printDialogue, speakerOf } from './story-text.ts';

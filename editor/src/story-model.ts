@@ -2,7 +2,8 @@
  * The story editor's plain logic, apart from the screen: which dialogues and characters there are, what a new dialogue starts as, which
  * parts of a line mean what, what can be written next, and the project from which a game starts in the middle of a story.
  */
-import { Cast, everyStoryStep, idOf, placeOf, type RObject, speakerOf, storyOf, targetsOf } from '@retro32/commands';
+import { Cast, everyStoryStep, idOf, placeOf, type RObject, soundsOf, speakerOf, storyOf, targetsOf } from '@retro32/commands';
+import { loops } from '@retro32/protocol/sound';
 import type { StoryCharacter } from '@retro32/protocol/story';
 import type { Variable } from '@retro32/protocol/variables';
 import { assetsOf, type SceneView, scenesOf } from './project-view.ts';
@@ -220,6 +221,8 @@ export interface StoryWords {
   pictures: readonly { id: string; clips: readonly string[] }[];
   dialogues: readonly { id: string; first: string }[];
   scenes: readonly string[];
+  /** The sounds, and whether each goes on by itself, as music does. */
+  sounds: readonly { id: string; music: boolean }[];
   variables: readonly string[];
 }
 
@@ -240,6 +243,7 @@ export function storyWords(project: RObject, dialogue?: string): StoryWords {
       .map((a) => ({ id: a.id, clips: clips(a.id) })),
     dialogues: dialogues.filter((d) => d.id !== dialogue).map((d) => ({ id: d.id, first: d.passages[0]?.id ?? 'start' })),
     scenes: scenesOf(project).map((s) => s.id),
+    sounds: soundsOf(project).map((a) => ({ id: a.id, music: loops(a) })),
     variables: [...variables].sort(),
   };
 }
@@ -265,6 +269,8 @@ const COMMANDS: readonly Suggestion[] = [
   { label: 'background', insert: 'background ', detail: 'changes the picture behind everything' },
   { label: 'show', insert: 'show ', detail: 'somebody comes: [show mia happy left]' },
   { label: 'hide', insert: 'hide ', detail: 'somebody goes' },
+  { label: 'sound', insert: 'sound ', detail: 'is heard once: [sound bell]' },
+  { label: 'music', insert: 'music ', detail: 'other music: [music calm], [music none]' },
   { label: 'set', insert: 'set ', detail: 'remembers something: [set has_key]' },
   { label: 'add', insert: 'add ', detail: 'counts: [add coins 1]' },
   { label: 'if', insert: 'if ', detail: 'only when: [if has_key] -> gate' },
@@ -321,6 +327,11 @@ export function suggestionsFor(before: string, text: string, words: StoryWords):
     if (name === 'hide') return say(word, [...words.characters.map((c) => ({ label: c.id, detail: c.label })), { label: 'all', detail: 'everybody' }]);
     if (name === 'set' || name === 'add' || name === 'if' || name === 'else')
       return /^\w*$/.test(word) ? say(word, plain(words.variables, 'variable')) : undefined;
+    if (name === 'sound' || name === 'music') {
+      if (parts.length > 2) return undefined;
+      const fits = words.sounds.filter((s) => s.music === (name === 'music')).map((s) => s.id);
+      return say(word, [...plain(fits, name), ...(name === 'music' ? [{ label: 'none', detail: 'silence' }] : [])]);
+    }
     if (name === 'scene') return say(word, plain(words.scenes, 'scene'));
     return undefined;
   }

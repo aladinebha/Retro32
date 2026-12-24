@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { FileContent, RObject } from '@retro32/commands';
 import { encodePng } from '@retro32/runtime';
@@ -903,4 +904,34 @@ test('the console is cleared at the moment Play is pressed, not after the typed 
   release?.();
   await started;
   r.session.dispose();
+});
+
+test('sound files go with the game; one that is missing is a warning and the game starts without it', async () => {
+  const r = rig();
+  const project = projectWith([
+    { id: 'bell', kind: 'sound', source: 'builtin:tone', tone: { layers: [{ wave: 'sine' }] } },
+    { id: 'door', kind: 'sound', source: 'assets/door.mp3', seconds: 0.25 },
+    { id: 'gone', kind: 'sound', source: 'assets/gone.wav', seconds: 1 },
+  ]);
+  const door = new Uint8Array(readFileSync(new URL('../../tests/fixtures/sounds/beep.mp3', import.meta.url)));
+  r.setProject(project, new Map<string, FileContent>([['assets/door.mp3', door]]));
+  await r.session.start();
+  assert.equal(r.session.state.get().phase, 'running');
+  assert.deepEqual((r.port.sent[0] as Extract<ToRuntime, { type: 'putGame' }>).sounds, [{ source: 'assets/door.mp3', data: door }]);
+  const { warnings, errors, lines } = r.session.console.get();
+  assert.deepEqual([warnings, errors], [1, 0]);
+  assert.match(lines.map((l) => l.text).join(), /"gone" \(assets\/gone\.wav\)/);
+});
+
+test('the volume is what the person hears here: it stays for the next game, and nonsense is not sent', async () => {
+  const r = rig();
+  r.session.setVolume(0.25);
+  assert.deepEqual(r.port.types, []);
+  await r.session.start();
+  const volumes = () => r.port.sent.flatMap((m) => (m.type === 'volume' ? [m.value] : []));
+  assert.deepEqual(volumes(), [0.25]);
+  r.session.setVolume(1);
+  for (const bad of [-1, 1.5, Number.NaN]) r.session.setVolume(bad);
+  assert.deepEqual(volumes(), [0.25, 1]);
+  assert.equal(r.session.state.get().volume, 1);
 });

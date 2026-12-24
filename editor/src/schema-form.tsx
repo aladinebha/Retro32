@@ -15,7 +15,7 @@ import { ControlsInput } from './controls-form.tsx';
 import { patchBetween } from './json-patch.ts';
 import { eulerToQuat, fmt, parseNumber, type Quat, quatToEuler, toDegrees, toRadians } from './math.ts';
 import { fontsOf } from './presets.ts';
-import { type AssetKind, type AssetView, assetsOf, clipNames, type EntityView, type SceneView } from './project-view.ts';
+import { type AssetKind, type AssetView, assetsOf, clipNames, type EntityView, type SceneView, sheetOf } from './project-view.ts';
 import { settingsSchema } from './script-settings.ts';
 import { toast } from './toasts.ts';
 
@@ -57,6 +57,7 @@ type Hint =
   | { kind: 'euler' }
   | { kind: 'asset'; asset: AssetKind }
   | { kind: 'letters' }
+  | { kind: 'events' }
   | { kind: 'lines' }
   | { kind: 'entity'; needs: 'Transform2D' | 'Transform3D' }
   | { kind: 'clip'; of: 'SpriteAnimator' | 'AnimationPlayer' }
@@ -73,6 +74,10 @@ const HINTS: Record<string, Hint> = {
   'Text2D.text': { kind: 'lines' },
   'MeshRenderer.mesh': { kind: 'asset', asset: 'mesh' },
   'MeshRenderer.texture': { kind: 'asset', asset: 'texture' },
+  'SoundSource.sound': { kind: 'asset', asset: 'sound' },
+  'SoundSource.on': { kind: 'events' },
+  'scene.music': { kind: 'asset', asset: 'sound' },
+  'scene.ambience': { kind: 'asset', asset: 'sound' },
   'Script.script': { kind: 'asset', asset: 'script' },
   'SpriteAnimator.clip': { kind: 'clip', of: 'SpriteAnimator' },
   'AnimationPlayer.clip': { kind: 'clip', of: 'AnimationPlayer' },
@@ -158,11 +163,19 @@ const DEFAULTS: Record<string, unknown> = {
   'AnimationPlayer.speed': 1,
   'AnimationPlayer.blend': 0,
   'Bone.tip': [0, 0, 0],
+  'SoundSource.playing': true,
+  'SoundSource.volume': 1,
+  'SoundSource.pitch': 1,
+  'SoundSource.space': 'world',
+  'scene.echo.amount': 0.25,
 };
 
 /** Fields that are called something else than in the project file. */
 const LABELS: Record<string, string> = {
   'Script.props': 'Settings',
+  'SoundSource.on': 'With events',
+  'scene.echo.seconds': 'Length in seconds',
+  'scene.echo.amount': 'Loudness',
   'pose.degrees': 'Turn',
   'pose.scale': 'Size',
   'shape.primitive': 'Kind',
@@ -311,6 +324,7 @@ function Editor(p: EditorProps): ComponentChildren {
       />
     );
   }
+  if (hint?.kind === 'events') return <EventSounds id={id} value={isObject(value) ? value : {}} ctx={ctx} onCommit={set} />;
   if (hint?.kind === 'letters')
     return (
       <AssetSelect
@@ -637,6 +651,70 @@ export function AssetSelect(p: {
       ))}
     </select>
   );
+}
+
+/** Events, and the sound that is heard with each. */
+function EventSounds(p: { id: string; value: Record<string, unknown>; ctx: FormContext; onCommit(next: Json): void }) {
+  const sounds = assetsOf(p.ctx.project, 'sound');
+  const [first] = sounds;
+  const names = eventNames(p.ctx);
+  const add = (el: HTMLInputElement): void => {
+    const event = el.value.trim();
+    if (event === '') return;
+    if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(event)) {
+      toast('error', 'The name of an event is lower-case letters, digits, "-" and "_".');
+      return;
+    }
+    el.value = '';
+    if (first && p.value[event] === undefined) p.onCommit({ [event]: first.id });
+  };
+  if (!first) return <p class="muted">Add a sound in Assets first.</p>;
+  return (
+    <div class="event-sounds">
+      {Object.entries(p.value).map(([event, sound]) => (
+        <div class="row" key={event}>
+          <label for={`${p.id}-${event}`}>{event}</label>
+          <AssetSelect
+            id={`${p.id}-${event}`}
+            value={typeof sound === 'string' ? sound : undefined}
+            assets={sounds}
+            optional={false}
+            onCommit={(next) => p.onCommit({ [event]: next })}
+          />
+          <button type="button" class="icon" aria-label={`No sound with ${event}`} title="Remove" onClick={() => p.onCommit({ [event]: null })}>
+            ×
+          </button>
+        </div>
+      ))}
+      <input
+        id={p.id}
+        type="text"
+        list={`${p.id}-names`}
+        placeholder="Name of an event, for example step"
+        autoComplete="off"
+        spellcheck={false}
+        onKeyDown={(e) => commitKeys(e, () => setText(e.currentTarget, ''))}
+        onChange={(e) => add(e.currentTarget)}
+      />
+      <datalist id={`${p.id}-names`}>
+        {names
+          .filter((n) => p.value[n] === undefined)
+          .map((n) => (
+            <option key={n} value={n} />
+          ))}
+      </datalist>
+    </div>
+  );
+}
+
+/** The events that the animations of an entity and of its sheet have. */
+function eventNames({ project, entity }: FormContext): string[] {
+  const of = (holder: unknown): string[] =>
+    Object.values((holder as { clips?: Record<string, { events?: { name?: string }[] }> } | undefined)?.clips ?? {}).flatMap(
+      (c) => c.events?.flatMap((e) => e.name ?? []) ?? [],
+    );
+  const { components } = entity ?? { components: {} as EntityView['components'] };
+  return [...new Set([...of(components.SpriteAnimator), ...of(components.AnimationPlayer), ...of(entity && sheetOf(project, entity))])].sort();
 }
 
 function ClipSelect(p: { id: string; value: string | undefined; names: readonly string[]; onCommit(next: Json): void }) {

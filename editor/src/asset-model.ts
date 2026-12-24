@@ -4,7 +4,8 @@
  * means as commands. Nothing here touches the project; the plans only build the arguments of commands, and the command
  * layer decides whether the result is a valid project.
  */
-import { ASSET_FIELDS, everyStoryStep, type JsonObject, type RObject, storyOf } from '@retro32/commands';
+import { ASSET_FIELDS, everyStoryStep, type JsonObject, type RObject, soundsOf, soundUses, storyOf } from '@retro32/commands';
+import { loops, type SoundAsset, soundSeconds } from '@retro32/protocol/sound';
 import { frameCount } from '@retro32/runtime';
 import { type EntityPlan, type Problem, type Step, screenCenter } from './presets.ts';
 import { type AssetKind, type AssetView, assetsOf, type EntityView, hasTransform2D, hasTransform3D, scenesOf } from './project-view.ts';
@@ -16,11 +17,12 @@ export const ASSET_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 export type Grid = NonNullable<AssetView['grid']>;
 
 /** The order the browser lists kinds in, and what each is called to a person (the project says `atlas`). */
-export const KIND_ORDER: readonly AssetKind[] = ['atlas', 'texture', 'mesh', 'script'];
+export const KIND_ORDER: readonly AssetKind[] = ['atlas', 'texture', 'mesh', 'sound', 'script'];
 export const ASSET_KIND_LABEL: Readonly<Record<AssetKind, { one: string; many: string }>> = {
   atlas: { one: 'Sprite sheet', many: 'Sprite sheets' },
   texture: { one: 'Texture', many: 'Textures' },
   mesh: { one: 'Mesh', many: 'Meshes' },
+  sound: { one: 'Sound', many: 'Sounds' },
   script: { one: 'Script', many: 'Scripts' },
 };
 
@@ -65,6 +67,17 @@ export function assetUses(project: RObject): Map<string, AssetUse[]> {
   };
   for (const scene of scenesOf(project)) for (const e of scene.entities) scan(e.components, { who: e.name, scene: scene.id, entity: e.id });
   for (const p of prefabsOf(project)) scan(p.components, { who: `prefab ${p.name}`, prefab: p.id });
+  // Where the entities have it is listed already, so that a press can select them.
+  for (const { id } of soundsOf(project))
+    for (const { who, pointer } of soundUses(project, id)) {
+      const field = pointer.split('/').at(-1) ?? '';
+      if (pointer.includes('/SoundSource/on/')) {
+        const [, , at, , index] = pointer.split('/');
+        const scene = pointer.startsWith('/scenes/') ? scenesOf(project)[Number(at)] : undefined;
+        const e = scene?.entities[Number(index)];
+        add(id, { who: e?.name ?? who, component: 'SoundSource', field: `on ${field}`, ...(scene && e ? { scene: scene.id, entity: e.id } : {}) });
+      } else if (!pointer.includes('/SoundSource/')) add(id, { who, component: pointer.startsWith('/scenes/') ? 'scene' : 'story', field });
+    }
   for (const c of storyOf(project).characters ?? [])
     if (c.atlas !== undefined) add(c.atlas, { who: `the character ${c.name}`, component: 'story', field: 'atlas' });
   const seen = new Set<string>();
@@ -158,7 +171,7 @@ export function parseBuiltins(result: JsonObject): BuiltinEntry[] {
 /** `builtin:hero` is `hero`. */
 export const builtinName = (source: string): string => source.replace(/^builtin:/, '');
 
-const KIND_SUFFIX: Readonly<Record<AssetKind, string>> = { atlas: 'sheet', texture: 'texture', mesh: 'mesh', script: 'script' };
+const KIND_SUFFIX: Readonly<Record<AssetKind, string>> = { atlas: 'sheet', texture: 'texture', mesh: 'mesh', sound: 'sound', script: 'script' };
 
 /** The id a new asset gets: the source's name; if that is taken, with the kind (`crate-texture`), then with a number. */
 export function assetIdFor(source: string, kind: AssetKind, taken: ReadonlySet<string>): string {
@@ -178,6 +191,19 @@ export function sizeNote(b: Pick<BuiltinEntry, 'width' | 'height' | 'triangles'>
   return '';
 }
 
+/** What a person calls the groups of sounds, which the project says in one word. */
+export const SOUND_GROUP_LABEL = { effects: 'Effects', music: 'Music', ambience: 'Ambience', voice: 'Voices', interface: 'Menus and buttons' } as const;
+
+/** An asset of the kind `sound`, with what only sounds have. */
+export const soundOf = (a: AssetView): SoundAsset => a as unknown as SoundAsset;
+
+/** "0.35 s", "12 s", "2:05". */
+export function lengthNote(seconds: number): string {
+  if (seconds < 10) return `${Number(seconds.toFixed(seconds < 1 ? 2 : 1))} s`;
+  const whole = Math.round(seconds);
+  return whole < 60 ? `${whole} s` : `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
+}
+
 /** The second line of an asset in the list: what it is made of. */
 export function assetNote(a: AssetView, builtin?: Pick<BuiltinEntry, 'width' | 'height' | 'triangles'>): string {
   switch (a.kind) {
@@ -191,6 +217,10 @@ export function assetNote(a: AssetView, builtin?: Pick<BuiltinEntry, 'width' | '
       return [builtin ? sizeNote(builtin) : '', a.repeat === false ? 'does not repeat' : 'repeats'].filter((t) => t !== '').join(' · ');
     case 'mesh':
       return builtin ? sizeNote(builtin) : 'mesh';
+    case 'sound': {
+      const s = soundOf(a);
+      return `${lengthNote(soundSeconds(s))} · ${SOUND_GROUP_LABEL[s.group ?? 'effects'].toLowerCase()}${loops(s) ? ', again and again' : ''}`;
+    }
     default:
       return a.source;
   }
@@ -238,6 +268,17 @@ export function planNewEntity(project: RObject, asset: AssetView, clip?: string)
       const mesh = meshes.find((m) => m.source === 'builtin:cube') ?? meshes[0];
       if (!mesh) return { problem: 'A texture is painted on a mesh. Add a mesh (a cube, say) in Assets first.' };
       return { name, components: { Transform3D: { position: [0, 0, 0] }, MeshRenderer: { mesh: mesh.id, texture: asset.id } } };
+    }
+    case 'sound': {
+      // Heard from where it is. One that is over at once waits for a script or an animation, or it would only be heard when the scene begins.
+      const source = { sound: asset.id, ...(loops(soundOf(asset)) ? {} : { playing: false }) };
+      return {
+        name,
+        components: {
+          ...(kind === '2d' ? { Transform2D: { position: screenCenter(project) } } : { Transform3D: { position: [0, 0, 0] } }),
+          SoundSource: source,
+        },
+      };
     }
     default:
       return { name, components: { Script: { script: asset.id } } };
@@ -294,6 +335,10 @@ export function planUseOn(project: RObject, scene: string, entity: EntityView, a
       if (!isObject(entity.components.MeshRenderer))
         return { problem: `A texture is painted on a mesh, and ${entity.name} has none. Pick an entity with a mesh, or use Add to scene.` };
       return { steps: [patch('MeshRenderer', { texture: asset.id })] };
+    case 'sound': {
+      const has = isObject(entity.components.SoundSource);
+      return { steps: [patch('SoundSource', { sound: asset.id, ...(has || loops(soundOf(asset)) ? {} : { playing: false }) }, !has)] };
+    }
     default:
       return { steps: [patch('Script', { script: asset.id }, !isObject(entity.components.Script))] };
   }

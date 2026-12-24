@@ -7,6 +7,8 @@ export interface SchemaSet {
   components: ReadonlyMap<string, JSchema>;
   settings: JSchema;
   environment: JSchema;
+  /** What a scene sounds like. */
+  sound: JSchema;
 }
 
 async function part(host: EditorHost, name: string): Promise<JSchema> {
@@ -17,6 +19,7 @@ async function part(host: EditorHost, name: string): Promise<JSchema> {
 
 export async function loadSchemas(host: EditorHost): Promise<SchemaSet> {
   const names = Object.keys(COMPONENT_GROUP);
-  const [settings, environment, ...components] = await Promise.all([part(host, 'settings'), part(host, 'environment'), ...names.map((n) => part(host, n))]);
-  return { settings, environment, components: new Map(names.map((n, i) => [n, components[i] as JSchema])) };
+  const [settings, scene, ...components] = await Promise.all([part(host, 'settings'), part(host, 'scene'), ...names.map((n) => part(host, n))]);
+  const { environment = {}, sound = {} } = scene.properties ?? {};
+  return { settings, environment, sound, components: new Map(names.map((n, i) => [n, components[i] as JSchema])) };
 }

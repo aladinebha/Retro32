@@ -290,7 +290,7 @@ export class Edits {
     return (await this.call('project.update', patch as JsonObject)) !== undefined;
   }
 
-  async updateScene(id: string, patch: { name?: string; environment?: JsonObject }): Promise<boolean> {
+  async updateScene(id: string, patch: { name?: string; environment?: JsonObject; sound?: JsonObject }): Promise<boolean> {
     return (await this.call('scene.update', { id, ...patch } as JsonObject)) !== undefined;
   }
 
@@ -466,7 +466,7 @@ export class Edits {
   }
 
   /** Changes a character of the story; null takes the colour or the sheet away. */
-  async setCharacter(id: string, patch: { name?: string; color?: string | null; atlas?: string | null }): Promise<boolean> {
+  async setCharacter(id: string, patch: { name?: string; color?: string | null; atlas?: string | null; voice?: string | null }): Promise<boolean> {
     return (await this.call('dialogue.setCharacter', { id, ...patch })) !== undefined;
   }
 
@@ -496,6 +496,15 @@ export class Edits {
     else if (s?.error) toast('error', s.error);
     else if (s?.refused) toast('error', 'The text has a mistake. When it is right, the pictures can be drawn.');
     else toast('info', 'Nothing was drawn: these sheets are your own. Add the missing clips to them in the sprite editor.');
+  }
+
+  /** Brings in the sounds of the engine that the open dialogue names and the project does not have. */
+  async bringSounds(): Promise<void> {
+    const made = (await this.story?.bringSounds()) ?? [];
+    const s = this.story?.state.get();
+    if (made.length > 0) toast('info', `Added ${nameList(made)}. Listen to ${made.length === 1 ? 'it' : 'them'} in Assets.`);
+    else if (s?.error) toast('error', s.error);
+    else if (s?.refused) toast('error', 'The text has another mistake. When it is right, the sounds can be added.');
   }
 
   // -- assets --------------------------------------------------------------------------------------
@@ -647,6 +656,51 @@ export class Edits {
     this.ui.selectAsset(id);
     if (p.replace === undefined && (p.cut?.frames ?? 1) > 1) this.ui.openSheet(id);
     return id;
+  }
+
+  // -- sounds --------------------------------------------------------------------------------------------
+
+  private freeSoundId(name: string): string {
+    return assetIdFor(name, 'sound', new Set(assetsOf(this.host.project).map((a) => a.id)));
+  }
+
+  /** Puts a sound that comes with the engine into the project, higher or lower and longer or shorter when that is asked for. Returns its id. */
+  async addSound(preset: string, shape: { pitch?: number; length?: number } = {}): Promise<string | undefined> {
+    const id = this.freeSoundId(preset);
+    if (!(await this.call('sound.make', { id, preset, ...shape }))) return undefined;
+    this.ui.selectAsset(id);
+    return id;
+  }
+
+  /** Puts a sound file into the project: as a new sound, or in the place of the one that an asset has. Returns the asset's id. */
+  async bringSound(bytes: Uint8Array, name: string, replace?: string): Promise<string | undefined> {
+    const id = replace ?? this.freeSoundId(name);
+    const r = await this.call('sound.import', { id, data: base64OfBytes(bytes), ...(replace === undefined ? {} : { replace: true }) });
+    if (!r) return undefined;
+    if (typeof r.note === 'string') toast('info', r.note);
+    this.ui.selectAsset(id);
+    return id;
+  }
+
+  /** Puts another recipe in the place of the one that a sound has. */
+  async setTone(id: string, tone: JsonObject): Promise<boolean> {
+    return (await this.call('sound.make', { id, tone, replace: true })) !== undefined;
+  }
+
+  /** How a sound is played; null goes back to what is usual. */
+  async setSound(
+    id: string,
+    patch: { group?: string | null; volume?: number | null; loop?: boolean | null; loopFrom?: number | null; vary?: number | null },
+  ): Promise<boolean> {
+    return (await this.call('sound.set', { id, ...patch })) !== undefined;
+  }
+
+  /** Makes a sound the music or the ambience of the open scene. */
+  async soundOfScene(id: string, as: 'music' | 'ambience'): Promise<boolean> {
+    const scene = sceneOf(this.host.project, this.scene);
+    if (!scene || !(await this.updateScene(scene.id, { sound: { [as]: id } }))) return false;
+    toast('info', `${id} is the ${as} of ${scene.name} now. Press Play to hear it.`, { action: { label: 'Undo', run: () => void this.undo() } });
+    return true;
   }
 
   // -- sprite sheets ---------------------------------------------------------------------------------

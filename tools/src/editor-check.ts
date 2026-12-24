@@ -30,6 +30,7 @@
  *             that does not fit refused), changing the source, rename (one change, everywhere), remove (refused while used),
  *             Add to scene and Use on the selected entity in a 2D and a 3D game, scripts as assets, and the same on a
  *             phone-sized screen with taps
+ *   sounds    sounds: listened to, changed, brought in, given to the scene, an entity and a dialogue, and heard in the game
  *   gallery   the games in the New project dialog: their pictures, and where the first steps of each copy lead, on both screen sizes
  *   figures   the exit of Phase 6 in 2D: a drawn sheet becomes a hero that is played, without a script, with keys and with fingers
  *   templates every template of the New project dialog: started, played with the mouse, and played with a finger on a phone-sized screen
@@ -72,6 +73,7 @@ import { gallery } from './editor-check-gallery.ts';
 import { pictures, picturesTouch } from './editor-check-pictures.ts';
 import { pwa } from './editor-check-pwa.ts';
 import { scenario } from './editor-check-scenario.ts';
+import { sounds, soundsTouch } from './editor-check-sounds.ts';
 import { sprites, spritesTouch } from './editor-check-sprites.ts';
 import { story, storyOnPhone } from './editor-check-story.ts';
 import { sweep } from './editor-check-sweep.ts';
@@ -3041,6 +3043,10 @@ try {
     pictures: async () => {
       await pictures(browser, base, report, clean);
       await picturesTouch(browser, base, report, clean);
+    },
+    sounds: async () => {
+      await sounds(browser, base, report, clean);
+      await soundsTouch(browser, base, report, clean);
     },
     figures: async () => {
       await figures(browser, base, report, clean, false);

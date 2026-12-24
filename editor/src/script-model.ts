@@ -23,7 +23,7 @@ export interface Problem {
   /** Not wrong, but hardly meant. */
   severity?: 'warning';
   /** What could help: plain pictures, drawn for what a story names. */
-  about?: 'picture';
+  about?: 'picture' | 'sound';
   /** A game variable that has to be declared, with its type when that is known. */
   variable?: { id: string; type?: VariableKind };
 }

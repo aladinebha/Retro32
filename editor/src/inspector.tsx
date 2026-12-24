@@ -379,6 +379,13 @@ function ProjectInspector({
             skip={kind === '2d' ? ['fogColor', 'fogNear', 'fogFar'] : []}
             commit={(patch) => void edits.updateScene(scene.id, { environment: patch as JsonObject })}
           />
+          <Fields
+            schema={schemas.sound}
+            value={isObject(scene.sound) ? scene.sound : undefined}
+            scope="scene"
+            ctx={ctx}
+            commit={(patch) => void edits.updateScene(scene.id, { sound: patch as JsonObject })}
+          />
         </Block>
       ) : null}
       <Block id="p-variables" title="Variables" open={isOpen('p-variables')} onToggle={() => toggle('p-variables')}>

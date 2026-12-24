@@ -11,6 +11,8 @@ import type { ConsoleLine, Where } from './play-model.ts';
 import type { Phase, PlaySession, PlayState } from './play-session.ts';
 import { useStore } from './use-store.ts';
 
+/** The volumes to choose from, in percent. */
+const VOLUMES = [100, 75, 50, 25, 10, 0] as const;
 const SPEEDS = [0.25, 0.5, 1, 2, 4] as const;
 
 /** A button of the game's controls must not take the keyboard away from the game when a mouse or a finger presses it. */
@@ -138,6 +140,22 @@ export function PlayView({ session, host, port, inert }: { session: PlaySession;
           {SPEEDS.map((v) => (
             <option key={v} value={String(v)}>
               {v}×
+            </option>
+          ))}
+        </select>
+        <select
+          class="play-speed"
+          aria-label="Volume"
+          title="How loud you hear the game here. The game itself does not change."
+          value={String(Math.round(s.volume * 100))}
+          onChange={(e) => {
+            session.setVolume(Number(e.currentTarget.value) / 100);
+            session.focusGame();
+          }}
+        >
+          {VOLUMES.map((v) => (
+            <option key={v} value={String(v)}>
+              {v === 0 ? 'Sound off' : `Sound ${v}%`}
             </option>
           ))}
         </select>

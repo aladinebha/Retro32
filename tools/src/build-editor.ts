@@ -91,11 +91,11 @@ function walk(dir: string, prefix = ''): string[] {
   });
 }
 
-/** The files of an example project (project file, scripts, pictures, replays, tests) as the document holds them, by project-relative path: a picture as base64 text. */
+/** The files of an example project (project file, scripts, pictures, sounds, replays, tests) as the document holds them, by project-relative path: a picture or a sound as base64 text. */
 export function exampleFiles(id: string): Record<string, string> {
   const dir = `${root}examples/${id}`;
   const files: Record<string, string> = {};
-  for (const rel of walk(dir)) files[rel] = readFileSync(`${dir}/${rel}`, rel.endsWith('.png') ? 'base64' : 'utf8');
+  for (const rel of walk(dir)) files[rel] = readFileSync(`${dir}/${rel}`, /\.(png|wav|mp3|ogg)$/.test(rel) ? 'base64' : 'utf8');
   return files;
 }
 

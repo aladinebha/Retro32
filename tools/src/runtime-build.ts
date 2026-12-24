@@ -17,6 +17,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { type RObject, soundFilesOf } from '@retro32/commands';
 import { type ProjectFile, pictureFiles } from '@retro32/runtime';
 import { build, type Metafile, type Plugin } from 'esbuild';
 import { writeNotices } from './notices.ts';
@@ -34,6 +35,8 @@ export interface GameFiles {
   scripts: CompiledScript[];
   /** The picture files its assets name. */
   pictures?: { source: string; bytes: Uint8Array }[];
+  /** The sound files its assets name. */
+  sounds?: { source: string; bytes: Uint8Array }[];
 }
 
 /** Compiles the scripts of a project under `examples/` (and stops with every diagnostic if one does not compile). */
@@ -42,11 +45,9 @@ export async function compileExample(id: string): Promise<GameFiles> {
   const result = await compileScripts(readProjectScripts(path), { minify: true });
   if (result.diagnostics.length > 0) throw new Error(`${id}: scripts do not compile:\n${result.diagnostics.map(formatDiagnostic).join('\n')}`);
   const project = readFileSync(path, 'utf8');
-  const pictures = pictureFiles((JSON.parse(project) as ProjectFile).assets).map((source) => ({
-    source,
-    bytes: new Uint8Array(readFileSync(`${root}examples/${id}/${source}`)),
-  }));
-  return { id, project, scripts: result.scripts, pictures };
+  const { assets } = JSON.parse(project) as ProjectFile;
+  const read = (source: string) => ({ source, bytes: new Uint8Array(readFileSync(`${root}examples/${id}/${source}`)) });
+  return { id, project, scripts: result.scripts, pictures: pictureFiles(assets).map(read), sounds: soundFilesOf({ assets } as unknown as RObject).map(read) };
 }
 
 /** The size of each output, and what the bundler put into them. */
@@ -108,7 +109,7 @@ export function writeGame(out: string, game: GameFiles): void {
     writeFileSync(`${dir}/scripts/${s.id}.js.map`, s.map);
   }
   rmSync(`${dir}/assets`, { recursive: true, force: true });
-  for (const p of game.pictures ?? []) {
+  for (const p of [...(game.pictures ?? []), ...(game.sounds ?? [])]) {
     mkdirSync(dirname(`${dir}/${p.source}`), { recursive: true });
     writeFileSync(`${dir}/${p.source}`, p.bytes);
   }

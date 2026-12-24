@@ -1,6 +1,6 @@
 /** What the "New project" dialog offers: games to start from, with what to change in them first, and three empty projects. */
 
-import { type FileContent, fileKind, type JsonObject } from '@retro32/commands';
+import { type FileContent, fileKind, holdsBytes, type JsonObject } from '@retro32/commands';
 import { PROJECT_FILE } from '@retro32/project';
 import { bytesOfBase64 } from '@retro32/runtime';
 import type { Place } from './first-steps.ts';
@@ -248,7 +248,7 @@ export const EXAMPLE_INFO: readonly ExampleInfo[] = [
   },
 ];
 
-/** A sample project as the build writes it to `examples/<id>.json`: its `project.json`, its text files, and its pictures as base64 text. */
+/** A sample project as the build writes it to `examples/<id>.json`: its `project.json`, its text files, and its pictures and sounds as base64 text. */
 export interface ExampleBundle {
   id: string;
   name: string;
@@ -272,8 +272,8 @@ export function parseExample(value: unknown): ExampleBundle {
     else {
       const kind = fileKind(path);
       if (kind === undefined) throw new Error(`the sample project holds a file a project may not have: ${path}`);
-      const content = kind === 'picture' ? bytesOfBase64(text) : text;
-      if (content === undefined) throw new Error(`the sample project's picture ${path} is not base64 text`);
+      const content = holdsBytes(kind) ? bytesOfBase64(text) : text;
+      if (content === undefined) throw new Error(`the sample project's file ${path} is not base64 text`);
       files.set(path, content);
     }
   }

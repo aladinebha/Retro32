@@ -170,3 +170,22 @@ test('a ZIP file that holds more than a project may is refused with the number t
     /project\.json.*is \d+ bytes when unpacked, and the editor opens files up to 18874368 bytes/,
   );
 });
+
+test('a project with sound files goes out and comes in; one that cannot be played is told, and the rest comes in', async () => {
+  const mp3 = new Uint8Array(readFileSync(`${root}tests/fixtures/sounds/beep.mp3`));
+  const project = JSON.stringify({
+    ...JSON.parse(PROJECT),
+    assets: ['good', 'bad'].map((id) => ({ id, kind: 'sound', source: `assets/${id}.mp3`, seconds: 0.25 })),
+  });
+  const zip = await zipProject(
+    new Map([
+      ['project.json', enc.encode(project)],
+      ['assets/good.mp3', mp3],
+      ['assets/bad.mp3', enc.encode('no sound')],
+    ]),
+  );
+  const back = await unzipProject(zip, 'x');
+  assert.deepEqual(back.files.get('assets/good.mp3'), mp3);
+  assert.equal(back.notes.length, 1);
+  assert.match(back.notes[0] as string, /^assets\/bad\.mp3 cannot be played: /);
+});

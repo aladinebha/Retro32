@@ -351,3 +351,19 @@ test('what was not used for longest is forgotten when the memory is full, and ma
   assert.equal(bank.get(WIND), undefined);
   assert.ok(await bank.load(WIND));
 });
+
+test('a sound that is asked for while it is being made anyway is told to be ready', async () => {
+  const context = new FakeContext();
+  const bank = new SoundBank(context as unknown as BaseAudioContext, ASSETS, { read: () => Promise.reject(new Error('x')) });
+  let told = 0;
+  bank.onReady = () => {
+    told++;
+  };
+  // As at the beginning of a game: the music is on its way when the first list of the game wants it.
+  bank.prepare(['wind']);
+  assert.equal(bank.get(WIND), undefined);
+  for (let i = 0; i < 50 && bank.size < 3; i++) await new Promise((done) => setTimeout(done, 5));
+  assert.equal(told, 1);
+  assert.ok(bank.get(WIND));
+  bank.close();
+});

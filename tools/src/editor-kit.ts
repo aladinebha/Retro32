@@ -378,7 +378,7 @@ export class Ed {
     }) as unknown as SavedProject;
   }
 
-  /** A file of the open project as stored: its text, and for a picture the PNG file as base64 text. */
+  /** A file of the open project as stored: its text, and for a picture or a sound the file as base64 text. */
   async readFile(path: string): Promise<string> {
     let [found] = await this.rawFiles([path]);
     // A picture has the name of what it holds. While another one takes its place, the name just read can be that of a file that is gone.
@@ -386,7 +386,7 @@ export class Ed {
       if (i > 0) await sleep(50);
       const [top] = await this.rawFiles(['project.json']);
       const name = top && (JSON.parse(top.toString('utf8')) as { files?: Record<string, string> }).files?.[path];
-      [found] = name === undefined ? [] : await this.rawFiles([`assets/${name}.png`]);
+      [found] = name === undefined ? [] : await this.rawFiles([`assets/${name}${/\.\w+$/.exec(path)?.[0]}`]);
     }
     if (!found) throw new Error(`${path} is not stored`);
     return found.toString(path.startsWith('assets/') ? 'base64' : 'utf8');

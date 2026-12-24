@@ -19,6 +19,9 @@
  * A name or size is checked before anything is unpacked; the unpacking itself stops as soon as a file passes the size it declared.
  */
 
+/** Files that are packed already: packing them again takes time and saves nothing. */
+const PACKED = /\.(png|mp3|ogg)$/;
+
 export interface ZipLimits {
   /** The biggest archive that is read at all, in bytes. */
   archiveBytes: number;
@@ -268,7 +271,7 @@ export async function writeZip(files: readonly ZipInput[], options: { modified?:
     if (file.bytes.length >= 0xffffffff) throw new ZipError('too-big', `${quoteName(path)} is too big for a ZIP file.`);
     const name = encoder.encode(path);
     const crc = crc32(file.bytes);
-    const packed = file.bytes.length === 0 || path.endsWith('.png') ? undefined : await deflateRaw(file.bytes);
+    const packed = file.bytes.length === 0 || PACKED.test(path) ? undefined : await deflateRaw(file.bytes);
     const deflated = packed !== undefined && packed.length < file.bytes.length;
     const data = deflated ? packed : file.bytes;
     const method = deflated ? 8 : 0;

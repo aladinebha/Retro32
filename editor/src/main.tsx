@@ -33,16 +33,22 @@ if (updates) {
 }
 
 /**
- * The check of the project file is a large piece of generated code that the list of projects does not need. It is asked for as soon as the list is
- * on the screen, so that it is mostly there when a project is opened.
+ * The check of the project file, a large piece of generated code, and the screen of an open project are not needed for the list of projects. They are
+ * asked for as soon as the list is on the screen, so that they are mostly there when a project is opened.
  */
 let rules: Promise<typeof import('./schema-check.ts')> | undefined;
+let screen: typeof import('./editor-screen.tsx').EditorScreen | undefined;
 function loadRules(): Promise<typeof import('./schema-check.ts')> {
-  rules ??= import('./schema-check.ts').catch((e: unknown) => {
-    // No network, the first time: the next project asks again.
-    rules = undefined;
-    throw new Error(`A part of the editor could not be loaded: ${e instanceof Error ? e.message : String(e)}`);
-  });
+  rules ??= Promise.all([import('./schema-check.ts'), import('./editor-screen.tsx')])
+    .then(([check, m]) => {
+      screen = m.EditorScreen;
+      return check;
+    })
+    .catch((e: unknown) => {
+      // No network, the first time: the next project asks again.
+      rules = undefined;
+      throw new Error(`A part of the editor could not be loaded: ${e instanceof Error ? e.message : String(e)}`);
+    });
   return rules;
 }
 
@@ -82,7 +88,7 @@ async function start(): Promise<void> {
   root.replaceChildren();
   render(
     <ErrorBoundary>
-      <App app={app} storageKind={storage.kind} storageNote={note} updates={updates} install={installOffer} />
+      <App app={app} screen={() => screen} storageKind={storage.kind} storageNote={note} updates={updates} install={installOffer} />
     </ErrorBoundary>,
     root,
   );

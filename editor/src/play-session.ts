@@ -14,7 +14,7 @@
  * The session keeps no DOM: the frame, the clock and the compiler are handed in, so the tests run the whole flow in
  * Node with a game page that is a few lines of code.
  */
-import { type Files, pictureFilesOf, pictureProblems, type RObject } from '@retro32/commands';
+import { type Files, pictureFilesOf, pictureProblems, type RObject, soundFilesOf, soundProblems } from '@retro32/commands';
 import { LIMITS } from '@retro32/scripting/limits';
 import type { FromRuntime, ToRuntime } from '@retro32/scripting/messages';
 import type { CompileResult, ScriptSource } from '@retro32/scripting/script-check';
@@ -45,6 +45,8 @@ export interface PlayState {
   paused: boolean;
   /** The speed the person chose (the game runs at this multiple of real time). */
   speed: number;
+  /** How loud the person wants to hear the game, 0 to 1. The game does not know it. */
+  volume: number;
   /** The game's name, once it has loaded. */
   name: string | undefined;
   /** What the keys and the gamepad do in this game, once it has loaded. */
@@ -63,6 +65,7 @@ export const IDLE: PlayState = {
   phase: 'idle',
   paused: false,
   speed: 1,
+  volume: 1,
   name: undefined,
   controls: '',
   renderer: '',
@@ -200,6 +203,8 @@ export class PlaySession {
         this.line(...unseen.map((text): NewLine => ({ level: 'error', text })));
         throw new PlayFailure('A picture of the project cannot be shown. Nothing was started.', true);
       }
+      // A game without one of its sounds is still a game.
+      this.line(...soundProblems(project, files).map((text): NewLine => ({ level: 'warn', text })));
       const compiled = sources.length > 0 ? await this.compile(sources) : { scripts: [], diagnostics: [] };
       if (gen !== this.generation) return;
       if (compiled.diagnostics.length > 0) {
@@ -214,10 +219,12 @@ export class PlaySession {
       if (text.length > LIMITS.editProjectChars)
         throw new PlayFailure(`The project is too large to play from the editor (${text.length} characters; the limit is ${LIMITS.editProjectChars}).`);
       const game = editGameId(project.id);
-      const pictures = pictureFilesOf(project).flatMap((source) => {
+      const held = (source: string) => {
         const data = files.get(source);
         return data instanceof Uint8Array ? [{ source, data }] : [];
-      });
+      };
+      const pictures = pictureFilesOf(project).flatMap(held);
+      const sounds = soundFilesOf(project).flatMap(held);
 
       this.patch({ phase: 'starting' });
       if (!reuse) {
@@ -243,6 +250,7 @@ export class PlaySession {
         project: text,
         scripts: compiled.scripts.map((s) => ({ id: s.id, code: s.code, ...(s.map ? { map: s.map } : {}) })),
         ...(pictures.length > 0 ? { pictures } : {}),
+        ...(sounds.length > 0 ? { sounds } : {}),
       });
       const put = await handed;
       if (gen !== this.generation) return;
@@ -255,8 +263,9 @@ export class PlaySession {
       this.lastHeard = this.timers.now();
       this.patch({ phase: 'running', name: l.name, controls: l.controls, paused: false });
       this.line({ level: 'system', text: `Started ${l.name}. ${l.controls}` });
-      const speed = this.state.get().speed;
+      const { speed, volume } = this.state.get();
       if (speed !== 1) this.deps.port.post({ type: 'speed', value: speed });
+      if (volume !== 1) this.deps.port.post({ type: 'volume', value: volume });
       this.deps.port.focus();
     } catch (e) {
       if (gen !== this.generation) return;
@@ -290,6 +299,13 @@ export class PlaySession {
     if (!(value >= 0.1 && value <= 8)) return;
     this.patch({ speed: value });
     if (this.state.get().phase === 'running') this.deps.port.post({ type: 'speed', value });
+  }
+
+  /** How loud the game is heard here. It is remembered for the next game, and nothing in the project changes. */
+  setVolume(value: number): void {
+    if (!(value >= 0 && value <= 1)) return;
+    this.patch({ volume: value });
+    if (this.state.get().phase === 'running') this.deps.port.post({ type: 'volume', value });
   }
 
   /** Gives the keyboard back to the game (after a button of the editor was pressed). */
