@@ -124,18 +124,18 @@ export const projectSave = defineCommand({
     }
     // What somebody else stored is always named; what the person took out themselves is not.
     const expected = !strange && ctx.services.ownChangesOnly?.() === true;
+    const previous = onDisk !== undefined && !expected ? await store.previous?.() : undefined;
+    if (previous) {
+      const lost = lossesOf(previous, { project: ctx.project, files: ctx.files });
+      if (lost.length > 0) reasons.push(`replace what ${store.label} holds with a project that loses content: ${lost.join('; ')}`);
+    }
     const gone = expected ? [] : store.removals(new Set(ctx.files.keys()));
     if (gone.length > 0) {
       reasons.push(
         `delete ${gone.length} file${gone.length === 1 ? '' : 's'} from ${store.label} that this project no longer has: ${gone.slice(0, 5).join(', ')}${gone.length > 5 ? ', …' : ''}`,
       );
     }
-    const previous = onDisk !== undefined && !expected ? await store.previous?.() : undefined;
-    if (previous) {
-      const lost = lossesOf(previous, { project: ctx.project, files: ctx.files });
-      if (lost.length > 0) reasons.push(`replace what ${store.label} holds with a project that loses content: ${lost.join('; ')}`);
-    }
-    if (reasons.length > 0) ctx.requireConfirmation(reasons.join('; '));
+    if (reasons.length > 0) ctx.requireConfirmation(...reasons);
     const written = await store.write(ctx.project, ctx.files);
     ctx.doc.disk = { fingerprint: written.fingerprint };
     ctx.doc.markSaved();

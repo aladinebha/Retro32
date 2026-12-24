@@ -105,9 +105,10 @@ export interface Context {
   readonly inner?: { run(method: string, params: unknown): Promise<JsonObject> };
   /**
    * Call this before doing anything that cannot be undone. Unless a person already approved this exact call it
-   * does not return normally: the call fails with CONFIRMATION_REQUIRED and nothing has happened yet.
+   * does not return normally: the call fails with CONFIRMATION_REQUIRED and nothing has happened yet. Give each reason
+   * on its own, the worst one first: when they do not all fit on the person's screen, every one keeps a part of it.
    */
-  requireConfirmation(summary: string): void;
+  requireConfirmation(...reasons: string[]): void;
 }
 
 export interface CommandExample {

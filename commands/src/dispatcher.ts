@@ -126,19 +126,19 @@ class Call {
     this.confirmations = confirmations;
   }
 
-  require(summary: string): void {
+  require(...reasons: string[]): void {
     if (this.confirmed) return;
     if (this.confirmationId !== undefined && !this.dryRun && !this.tried) {
       this.tried = true;
       // a call that asks once (everything but a batch) is approved for the description the person saw, and for no other
-      const result = this.confirmations.consume(this.confirmationId, this.def.name, this.key, this.session.id, this.collect ? undefined : summary);
+      const result = this.confirmations.consume(this.confirmationId, this.def.name, this.key, this.session.id, this.collect ? undefined : reasons);
       if (result === 'ok') {
         this.confirmed = true;
         return;
       }
       this.refused = result;
     }
-    this.summaries.push(summary);
+    this.summaries.push(...reasons);
     if (!this.collect) throw new NeedsConfirmation();
   }
 }
@@ -354,7 +354,7 @@ export class Dispatcher {
       describe: (text) => {
         if (call.notes.length < 50) call.notes.push(text.slice(0, 200));
       },
-      requireConfirmation: (summary) => call.require(summary),
+      requireConfirmation: (...reasons) => call.require(...reasons),
     };
     if (def.name === 'commands.batch') return { ...ctx, inner: this.innerRunner(session, call, tx) };
     return ctx;
@@ -453,7 +453,7 @@ export class Dispatcher {
 
   private confirmationError(def: CommandDef, call: Call, key: string, session: Session, params: string): CommandError {
     const summary = call.summaries.join('; ');
-    const request = this.opts.confirmations.request(def.name, key, summary, session.id, params);
+    const request = this.opts.confirmations.request(def.name, key, call.summaries, session.id, params);
     const why = call.refused ? ` (the confirmation you gave could not be used: ${call.refused})` : '';
     const data = { confirmation: { id: request.id, summary: request.summary, expiresAt: request.expiresAt, state: request.state } };
     if (request.state === 'denied' && request.limited) {
