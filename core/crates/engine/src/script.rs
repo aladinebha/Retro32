@@ -290,11 +290,7 @@ pub fn get_prop(w: &World, e: Entity, prop: usize) -> Option<f64> {
         8 => num(t3()?.position.x),
         9 => num(t3()?.position.y),
         10 => num(t3()?.position.z),
-        11 => {
-            // Rotation about +y; exact for entities that are only yawed.
-            let q = t3()?.rotation;
-            num(math::wrap_angle(2.0 * math::atan2(q.y, q.w)))
-        }
+        11 => num(t3()?.rotation.heading()),
         12 => num(t3()?.scale.x),
         13 => num(t3()?.scale.y),
         14 => num(t3()?.scale.z),
@@ -411,7 +407,13 @@ pub fn set_prop(w: &mut World, e: Entity, prop: usize, value: f64) -> i32 {
             8 => w.transform3d.get_mut(e)?.position.x = x,
             9 => w.transform3d.get_mut(e)?.position.y = x,
             10 => w.transform3d.get_mut(e)?.position.z = x,
-            11 => w.transform3d.get_mut(e)?.rotation = Quat::from_yaw(x),
+            11 => {
+                w.transform3d.get_mut(e)?.rotation = Quat::from_yaw(x);
+                // The controller of a character says in every step where it faces.
+                if let Some(c) = w.controller3d.get_mut(e) {
+                    c.yaw = x;
+                }
+            }
             12 => w.transform3d.get_mut(e)?.scale.x = x,
             13 => w.transform3d.get_mut(e)?.scale.y = x,
             14 => w.transform3d.get_mut(e)?.scale.z = x,

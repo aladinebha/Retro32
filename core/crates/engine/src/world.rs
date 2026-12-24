@@ -376,7 +376,9 @@ impl World {
         if let Some(v) = c.collider3d {
             self.collider3d.insert(e, v);
         }
-        if let Some(v) = c.controller3d {
+        if let Some(mut v) = c.controller3d {
+            // A character begins facing the way that it was put.
+            v.yaw = c.transform3d.map_or(0.0, |t| t.rotation.heading());
             self.controller3d.insert(e, v);
         }
         if let Some((player, start)) = &c.animation {

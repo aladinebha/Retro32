@@ -8,7 +8,7 @@
 )]
 
 use retro32_engine::hash::Fnv64;
-use retro32_engine::math::{Vec2, Vec3, wrap_angle};
+use retro32_engine::math::{PI, Vec2, Vec3, wrap_angle};
 use retro32_engine::physics::RayFilter;
 use retro32_engine::{
     Engine, Entity, Event, NoRules, Project, RawInput, RawPointer, Rules, Status, World, project,
@@ -870,6 +870,43 @@ fn stairs_are_walked_up_and_down_without_a_jump() {
     }
     let (at, _) = hero_at(&e);
     assert!(close(at.z, -1.05) && close(at.y, 0.0), "{at:?}");
+}
+
+#[test]
+fn a_character_begins_facing_the_way_that_it_was_put() {
+    // A quarter of a turn to the left, as the editor saves it.
+    let entities = r#"{ "id": 1, "name": "hero", "components": {
+          "Transform3D": { "position": [0, 0, 0], "rotation": [0, 0.707107, 0, 0.707107] },
+          "Collider3D": { "shape": "box", "size": [0.5, 1.5, 0.5], "offset": [0, 0.75, 0] },
+          "CharacterController3D": { "speed": 3, "acceleration": 1000, "jumpSpeed": 6, "gravity": 18, "turnSpeed": 6 } } },
+        { "id": 2, "name": "floor", "components": { "Transform3D": { "position": [0, -0.5, 0] }, "Collider3D": { "shape": "box", "size": [40, 1, 40] } } }"#;
+    let mut e = engine("3d", "", entities);
+    let faces = |e: &Engine| {
+        let turned = e.world().transform3d.get(Entity(1)).unwrap().rotation;
+        let yaw = e.world().controller3d.get(Entity(1)).unwrap().yaw;
+        assert!(close(turned.heading(), yaw), "the body and its controller");
+        yaw
+    };
+    assert!(close(faces(&e), PI / 2.0));
+    for _ in 0..30 {
+        e.step(IDLE);
+    }
+    assert!(close(faces(&e), PI / 2.0), "nobody walked");
+    e.step(AWAY);
+    assert!(close(faces(&e), PI / 2.0 - 0.1), "it turns from there");
+    for _ in 0..30 {
+        e.step(AWAY);
+    }
+    assert!(close(faces(&e), 0.0));
+
+    // A script turns it with the transform, like everything else.
+    let yaw = retro32_engine::script::PROPS
+        .iter()
+        .position(|p| p.name == "transform3d.yaw")
+        .unwrap();
+    assert_eq!(e.script_set(Entity(1), yaw, -1.0), 0);
+    e.step(IDLE);
+    assert!(close(faces(&e), -1.0));
 }
 
 #[test]

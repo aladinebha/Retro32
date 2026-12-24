@@ -330,6 +330,11 @@ impl Quat {
         let (s, c) = sin_cos(angle * 0.5);
         Quat::new(0.0, s, 0.0, c)
     }
+    /// The angle that `from_yaw` made this rotation of. Of a rotation that also
+    /// tilts, it is the part about the Y axis.
+    pub fn heading(self) -> f32 {
+        wrap_angle(2.0 * atan2(self.y, self.w))
+    }
     /// Rolls about z, then pitches about x, then turns about y, by the angles
     /// (in radians) of `turn`.
     pub fn from_turn(turn: Vec3) -> Quat {

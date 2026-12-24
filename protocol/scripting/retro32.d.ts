@@ -49,7 +49,7 @@ declare module 'retro32' {
     readonly worldRotation: number;
   }
 
-  /** Local transform of an entity with a `Transform3D`. `yaw` is the rotation about +y; setting it replaces the whole rotation, so use it for entities that only turn left and right. */
+  /** Local transform of an entity with a `Transform3D`. `yaw` is the rotation about +y; setting it replaces the whole rotation, so use it for entities that only turn left and right. It also turns a character with a controller. */
   export interface Transform3DAccess {
     x: number;
     y: number;
