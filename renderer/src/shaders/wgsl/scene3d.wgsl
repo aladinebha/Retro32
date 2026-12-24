@@ -30,9 +30,9 @@ struct VsOut {
   @location(3) fog: f32,
 };
 
-// The place on a side of a thing in metres, seen from where the side looks.
+// The place on a side of a thing in metres, seen from where the side looks. A block, which reaches from -0.5 to 0.5, begins with a whole picture at a corner.
 fn metres(position: vec3f, normal: vec3f) -> vec2f {
-  let p = position * vec3f(length(draw.model[0].xyz), length(draw.model[1].xyz), length(draw.model[2].xyz));
+  let p = (position + 0.5) * vec3f(length(draw.model[0].xyz), length(draw.model[1].xyz), length(draw.model[2].xyz));
   let n = abs(normal);
   if (n.y >= n.x && n.y >= n.z) {
     return vec2f(p.x, select(p.z, -p.z, normal.y < 0.0));

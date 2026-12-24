@@ -26,9 +26,9 @@ out vec2 vUvp;
 out vec3 vUvw;
 out vec4 vColor;
 out float vFog;
-// The place on a side of a thing in metres, seen from where the side looks.
+// The place on a side of a thing in metres, seen from where the side looks. A block, which reaches from -0.5 to 0.5, begins with a whole picture at a corner.
 vec2 metres() {
-  vec3 p = aPos * vec3(length(model[0].xyz), length(model[1].xyz), length(model[2].xyz));
+  vec3 p = (aPos + 0.5) * vec3(length(model[0].xyz), length(model[1].xyz), length(model[2].xyz));
   vec3 n = abs(aNormal);
   if (n.y >= n.x && n.y >= n.z) return vec2(p.x, aNormal.y < 0.0 ? -p.z : p.z);
   if (n.x > n.z) return vec2(aNormal.x < 0.0 ? p.z : -p.z, -p.y);

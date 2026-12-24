@@ -39,6 +39,15 @@ test('presentLayout: fractional fallback when the output is smaller than one fra
   assert.equal(l.height, 120);
 });
 
+test('presentLayout: a picture that fits exactly is shown that large, whatever its shape', () => {
+  for (let vw = 97; vw < 700; vw += 3)
+    for (let vh = 101; vh < 700; vh += 7)
+      for (const k of [1, 2, 3]) {
+        const l = presentLayout(vw * k, vh * k, vw, vh, [0, 0]);
+        assert.deepEqual([l.x, l.y, l.width, l.height, l.scale], [0, 0, vw * k, vh * k, k], `${vw}x${vh}, ${k} times`);
+      }
+});
+
 test('presentLayout: a picture that shall fit uses all the room there is, in one direction, and keeps its shape', () => {
   const phone = presentLayout(780, 1300, 320, 180, [0, 0], true);
   assert.deepEqual([phone.width, phone.height, phone.x, phone.integer], [780, 439, 0, false]);

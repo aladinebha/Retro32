@@ -194,9 +194,9 @@ Shading (identical in WGSL and GLSL ES 3.00):
    interpolated; the fragment uses `mix(perspective, (uv·w)/w, affine)`.
    This works without `noperspective`, which GLSL ES 3.00 lacks.
 4. **Textures in true size:** when `REPEAT` is not 0, the UVs of a vertex are its
-   position in metres (object space times the scale of the model matrix)
+   position in metres (object space plus a half, times the scale of the model matrix)
    times `REPEAT`, seen from the side that its normal points to most: a wall that is
-   stretched shows more bricks, not longer ones.
+   stretched shows more bricks, not longer ones, and begins with a whole one at a corner.
 5. **Fog:** linear in view-space depth between `fog_near` and `fog_far`, clamped
    for each pixel, so that a floor that reaches from the camera into the fog
    disappears where the fog ends and not at its far corners.

@@ -15,6 +15,7 @@ picture on a long block was stretched into a smear, a floor that reached into th
   heroes that `character.create` makes have 0.3 m.
 - **`MeshRenderer.textureScale`**: the metres that a picture covers. It is then repeated in its own size on each side, however the thing is stretched. The place on
   the side is worked out in the vertex shader from the position and the scale of the thing; the frame packet carries the size in bits of a draw's flags that were not used.
+  A block begins with a whole picture at a corner: with the size of the block itself, the picture covers it once.
   Left out, the mesh says how the picture is laid on, as before. It is meant for flat sides: round, smooth shapes keep their own texture coordinates.
 - **The fog is cut off for each pixel**, not for each corner. A corner behind the end of the fog used to count as "just at its end", which made the fog thinner in the middle of
   long floors. Pictures of 3D games changed by at most 9 of 255 in a channel where a surface crosses a border of the fog.

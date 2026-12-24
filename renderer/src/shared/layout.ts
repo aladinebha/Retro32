@@ -26,9 +26,10 @@ export interface PresentLayout extends Rect {
  */
 export function presentLayout(outW: number, outH: number, vw: number, vh: number, aspect: readonly [number, number], fit = false): PresentLayout {
   const a = aspect[0] > 0 && aspect[1] > 0 ? aspect[0] / aspect[1] : vw / vh;
-  const maxScale = Math.min(outH / vh, outW / (vh * a));
+  // 780 / (341 * (390 / 341)) is a little less than 2: without the last bit a picture that fits twice would be shown once.
+  const maxScale = Math.min(outH / vh, outW / (vh * a)) + 1e-9;
   const integer = maxScale >= 1 && !fit;
-  const scale = integer ? Math.floor(maxScale) : maxScale;
+  const scale = integer ? Math.floor(maxScale) : maxScale - 1e-9;
   const height = Math.round(vh * scale);
   const width = Math.round(vh * scale * a);
   return { x: Math.floor((outW - width) / 2), y: Math.floor((outH - height) / 2), width, height, scale, integer };

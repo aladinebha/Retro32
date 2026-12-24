@@ -759,7 +759,7 @@
               "type": "number",
               "minimum": 0.01,
               "maximum": 1000,
-              "description": "Metres that the texture covers. It is then repeated in its own size on every side, however the thing is stretched. Left out: the mesh says how it is laid on, which for a cube is once over each side. For things with flat sides."
+              "description": "Metres that the texture covers. It is then repeated in its own size on every side, however the thing is stretched. It begins at a corner, so with the size of the thing itself it covers the thing once. Left out: the mesh says how it is laid on, which for a cube is once over each side. For things with flat sides."
             },
             "tint": {
               "$ref": "#/$defs/color"
