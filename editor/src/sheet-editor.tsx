@@ -16,6 +16,7 @@ import {
   type Sheet,
   type SheetClip,
   type SheetFont,
+  seenPart,
 } from '@retro32/runtime';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { cropOf, drawCrop, surfaceOf } from './asset-preview.ts';
@@ -24,6 +25,7 @@ import type { Edits } from './edit.ts';
 import type { EditorHost } from './host.ts';
 import { IconBack, IconHand, IconPause, IconPlay, IconPlus, IconStep } from './icons.tsx';
 import { imageOfSource } from './pictures.ts';
+import { AS_HERO } from './presets.ts';
 import { type AssetView, assetsOf, entityOf, nameList, sceneOf } from './project-view.ts';
 import { NumberInput } from './schema-form.tsx';
 import { SheetCanvas, type SheetTool } from './sheet-canvas.ts';
@@ -44,7 +46,6 @@ import {
   pick,
   pivotSteps,
   previewAt,
-  seenPart,
   seenTogether,
   withFrame,
   withFrameMoved,
@@ -1127,6 +1128,13 @@ function ClipActions({ asset, host, ui, edits, name, onRename, onOpen }: ClipsPr
         onClick={() => void edits.useAsset(asset.id, 'new', name).then((ok) => done(ok, `Added ${asset.id} to the scene, playing ${name}.`))}
       >
         Add to scene
+      </button>
+      <button
+        type="button"
+        title={AS_HERO}
+        onClick={() => void edits.useAsset(asset.id, 'hero').then((ok) => done(ok, `${asset.id} is the hero now. Press Play to try it.`))}
+      >
+        Use as hero
       </button>
       {entity ? (
         <button type="button" onClick={() => void edits.useAsset(asset.id, 'selected', name).then((ok) => done(ok, `${entity.name} starts with ${name} now.`))}>

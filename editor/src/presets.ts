@@ -6,7 +6,7 @@
 import { type JsonObject, type RObject, storyOf } from '@retro32/commands';
 import { pictureSize } from './geometry2d.ts';
 import { type AssetKind, type AssetView, assetsOf, type EntityView, freeName, hasTransform2D, hasTransform3D, type SceneView } from './project-view.ts';
-import { newBackgroundSteps, newMapSteps, tilesFor } from './tile-model.ts';
+import { floorSteps, newBackgroundSteps, newMapSteps, tilesFor } from './tile-model.ts';
 
 export type Group = '2d' | '3d' | 'any';
 export type Kind = '2d' | '3d' | 'hybrid';
@@ -91,7 +91,61 @@ function heroPlan(project: RObject, scene: SceneView): AddPlan {
   };
 }
 
+/** The sheet of a character that can stand and walk, if the project has one. */
+const sheetOfHero = (project: RObject): AssetView | undefined =>
+  assetsOf(project, 'atlas').find((a) => {
+    const clips = Object.keys(a.clips ?? {});
+    return clips.some((c) => /^(walk|run)/i.test(c)) && clips.some((c) => /^(idle|stand|wait)/i.test(c));
+  });
+
+/**
+ * The hero of a 2D game, with what it needs to be played with. Without a sheet it is one of the project's own characters, or the engine's small hero.
+ * Without a view the game is seen as its other characters see it.
+ */
+export function hero2dPlan(project: RObject, scene: SceneView, how: { atlas?: string; view?: 'side' | 'top' }): AddPlan {
+  const part = (e: EntityView, name: string) => e.components[name] as Record<string, unknown> | undefined;
+  const view = how.view ?? (scene.entities.some((e) => part(e, 'CharacterController2D')?.view === 'top') ? 'top' : 'side');
+  const solid = scene.entities.some(
+    (e) =>
+      (part(e, 'Collider2D') && part(e, 'Collider2D')?.trigger !== true && !part(e, 'CharacterController2D')) ||
+      (part(e, 'Tilemap2D') && part(e, 'Tilemap2D')?.solid !== false && ((part(e, 'Tilemap2D')?.chunks as unknown[] | undefined)?.length ?? 0) > 0),
+  );
+  const views = scene.entities.filter((e) => part(e, 'Camera2D'));
+  const camera =
+    views.length > 0
+      ? views.every((e) => part(e, 'Camera2D')?.follow === undefined && !part(e, 'Script'))
+      : scene.entities.some((e) => part(e, 'Transform2D') && (e.components.Tags as unknown as string[] | undefined)?.includes('camera'));
+  const ids = new Set(assetsOf(project).map((a) => a.id));
+  const own = how.atlas ?? sheetOfHero(project)?.id ?? assetsOf(project, 'atlas').find((a) => a.source === HERO)?.id;
+  const atlas = own ?? freeName(ids, 'hero', '-');
+  const [width, height] = pictureSize(project);
+  const position: [number, number] = [Math.round(width / 2), Math.round((height * (view === 'side' ? 0.75 : 0.5)) / 8) * 8];
+  const name = freeName(new Set(scene.entities.map((e) => e.name)), 'Hero', ' ');
+  return {
+    steps: [
+      ...(own === undefined ? [{ method: 'asset.add', params: { id: atlas, kind: 'atlas', source: HERO } }] : []),
+      { method: 'sprite.createHero', params: { scene: scene.id, atlas, name, position, ...(view === 'top' ? { view } : {}), ...(camera ? { camera } : {}) } },
+      ...(solid || view === 'top' ? [] : floorSteps(project, scene, position)),
+    ],
+  };
+}
+const HERO = 'builtin:hero';
+
 export const ENTITY_PRESETS: readonly EntityPreset[] = [
+  {
+    id: 'hero2d',
+    title: 'Hero seen from the side',
+    blurb: 'A figure that the player moves with keys, a stick or a finger. It walks and jumps, and the camera follows it.',
+    group: '2d',
+    plan: (p, scene) => hero2dPlan(p, scene, { view: 'side' }),
+  },
+  {
+    id: 'hero2d-top',
+    title: 'Hero seen from above',
+    blurb: 'A figure that walks to all sides, for a game that is seen from above.',
+    group: '2d',
+    plan: (p, scene) => hero2dPlan(p, scene, { view: 'top' }),
+  },
   {
     id: 'sprite',
     title: 'Sprite',
@@ -235,6 +289,9 @@ export const ENTITY_PRESETS: readonly EntityPreset[] = [
 
 /** The presets that fit a project kind. */
 export const presetsFor = (kind: Kind): readonly EntityPreset[] => ENTITY_PRESETS.filter((p) => p.group === 'any' || kind === 'hybrid' || p.group === kind);
+
+/** What the button "Use as hero" of a sheet does. */
+export const AS_HERO = 'A figure that the player moves: it walks, jumps and shows the clips of this sheet that are called so';
 
 export const COMPONENT_GROUP: Readonly<Record<string, Group>> = {
   Transform2D: '2d',

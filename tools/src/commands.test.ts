@@ -590,6 +590,7 @@ test('a read-only session can look at everything and change nothing; every chang
     ['animation3D.rename', { scene: 'main', entity: 2, name: 'x', to: 'y' }],
     ['animation3D.delete', { scene: 'main', entity: 2, name: 'x' }],
     ['character.create', { scene: 'main', kind: 'person' }],
+    ['sprite.createHero', { scene: 'main', atlas: 'hero' }],
     ['asset.update', { id: 'hero', repeat: true }],
     ['sprite.setFont', { id: 'hero', chars: 'abcd' }],
     ['asset.rename', { id: 'hero', to: 'x' }],

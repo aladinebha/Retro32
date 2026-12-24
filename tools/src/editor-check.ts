@@ -31,6 +31,7 @@
  *             Add to scene and Use on the selected entity in a 2D and a 3D game, scripts as assets, and the same on a
  *             phone-sized screen with taps
  *   gallery   the games in the New project dialog: their pictures, and where the first steps of each copy lead, on both screen sizes
+ *   figures   the exit of Phase 6 in 2D: a drawn sheet becomes a hero that is played, without a script, with keys and with fingers
  *   templates every template of the New project dialog: started, played with the mouse, and played with a finger on a phone-sized screen
  *   zip       ZIP export and import: real downloads read by other tools, the file chooser, hostile archives, the round trip
  *   pwa       the update bar (a simulated second build, the browser's own update and takeover) and the install button
@@ -66,6 +67,7 @@ import { viewport3d, viewport3dTouch } from './editor-check-3d.ts';
 import { assets } from './editor-check-assets.ts';
 import { characterByHand, characters, charactersTouch, heroAtOnce } from './editor-check-characters.ts';
 import { crash } from './editor-check-crash.ts';
+import { figures } from './editor-check-figures.ts';
 import { gallery } from './editor-check-gallery.ts';
 import { pictures, picturesTouch } from './editor-check-pictures.ts';
 import { pwa } from './editor-check-pwa.ts';
@@ -3037,6 +3039,10 @@ try {
     pictures: async () => {
       await pictures(browser, base, report, clean);
       await picturesTouch(browser, base, report, clean);
+    },
+    figures: async () => {
+      await figures(browser, base, report, clean, false);
+      await figures(browser, base, report, clean, true);
     },
     tiles: async () => {
       await tiles(browser, base, report, clean);

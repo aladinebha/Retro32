@@ -67,6 +67,7 @@ export {
   type SheetClip,
   type SheetFont,
   type SheetGrid,
+  seenPart,
 } from './sheet.ts';
 export { LocalPort, type PortFrame, type SimulationPort } from './sim-port.ts';
 export { attachTouchControls, type TouchControlsOptions } from './touch.ts';

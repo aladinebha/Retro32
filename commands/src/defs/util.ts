@@ -126,6 +126,22 @@ export function pictureSize(ctx: Context, source: string): { width: number; heig
   return info?.type === 'image' && info.width !== undefined && info.height !== undefined ? { width: info.width, height: info.height } : undefined;
 }
 
+/** A script that a command brings with a character: the one that an earlier character brought, as it is now, or a new one with this text. */
+export function broughtScript(ctx: Context, wanted: string, text: string): { id: string; path: string } {
+  for (let n = 1; ; n++) {
+    const id = n === 1 ? wanted : `${wanted}-${n}`;
+    const path = `scripts/${id}.ts`;
+    const there = list(ctx.project.assets)
+      .map(obj)
+      .find((a) => a?.id === id);
+    if (there?.kind === 'script' && there.source === path && ctx.files.has(path)) return { id, path };
+    if (there || ctx.files.has(path)) continue;
+    needTx(ctx).writeFile(path, text);
+    appendTo(needTx(ctx), 'assets', { id, kind: 'script', source: path });
+    return { id, path };
+  }
+}
+
 export function entityPointer(sceneIndex: number, entityIndex: number): string {
   return `/scenes/${sceneIndex}/entities/${entityIndex}`;
 }

@@ -632,6 +632,13 @@
       "file": "skeleton.query.json"
     },
     {
+      "name": "sprite.createHero",
+      "title": "Add a 2D character that the player moves",
+      "scope": "edit",
+      "mutates": true,
+      "file": "sprite.createHero.json"
+    },
+    {
       "name": "sprite.draw",
       "title": "Draw a picture as text",
       "scope": "edit",

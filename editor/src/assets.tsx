@@ -14,6 +14,7 @@ import { IconPlus } from './icons.tsx';
 import { meshOfSource } from './mesh-shapes.ts';
 import { PictureButton } from './picture-bring.tsx';
 import { imageOfSource } from './pictures.ts';
+import { AS_HERO } from './presets.ts';
 import { type AssetView, assetsOf, entityOf, sceneOf } from './project-view.ts';
 import { NumberInput, Switch } from './schema-form.tsx';
 import { messageOf, toast } from './toasts.ts';
@@ -309,6 +310,11 @@ function AssetDetail(p: {
         <button type="button" onClick={() => void edits.useAsset(asset.id, 'selected')}>
           {entity ? `Use on ${entity.name}` : 'Use on selected'}
         </button>
+        {asset.kind === 'atlas' && !asset.font ? (
+          <button type="button" title={AS_HERO} onClick={() => void edits.useAsset(asset.id, 'hero')}>
+            Use as hero
+          </button>
+        ) : null}
         {hasFile ? (
           <button type="button" onClick={() => void edits.openScript(asset.source)}>
             Open

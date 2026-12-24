@@ -10,7 +10,7 @@ import { ASSET_ID, assetIdFor, assetUses, planNewEntity, planUseOn, whoUses } fr
 import { grownCollider } from './collider-model.ts';
 import { CallError, type EditorHost } from './host.ts';
 import type { CutChoice } from './picture-tools.ts';
-import { type AddPlan, type EntityPreset, type Problem, planAddComponent, playerSteps, type Step } from './presets.ts';
+import { type AddPlan, type EntityPreset, hero2dPlan, type Problem, planAddComponent, playerSteps, type Step } from './presets.ts';
 import { assetsOf, type EntityView, entityOf, nameList, sceneOf, scenesOf } from './project-view.ts';
 import type { ScriptBuffer } from './script-buffer.ts';
 import { newScriptPlan, scriptEntries, scriptName, slugFor } from './script-model.ts';
@@ -516,11 +516,18 @@ export class Edits {
     return next;
   }
 
-  /** Puts an asset into the scene: as a new entity (`new`), or on the selected entity (`selected`), playing `clip` when it is a sprite sheet. Says why when it cannot. */
-  async useAsset(id: string, mode: 'new' | 'selected', clip?: string): Promise<boolean> {
+  /**
+   * Puts an asset into the scene: as a new entity (`new`), or on the selected entity (`selected`), playing `clip` when it is a sprite
+   * sheet; or as a character that the player moves (`hero`). Says why when it cannot.
+   */
+  async useAsset(id: string, mode: 'new' | 'selected' | 'hero', clip?: string): Promise<boolean> {
     const project = this.host.project;
     const asset = assetsOf(project).find((a) => a.id === id);
     if (!asset) return false;
+    if (mode === 'hero') {
+      const scene = sceneOf(project, this.scene);
+      return scene !== undefined && (await this.makeEntity(hero2dPlan(project, scene, { atlas: id }).steps)) !== undefined;
+    }
     if (mode === 'new') {
       const plan = planNewEntity(project, asset, clip);
       if ('problem' in plan) {

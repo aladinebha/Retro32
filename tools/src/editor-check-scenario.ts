@@ -21,7 +21,7 @@ import type { Browser, BrowserContext } from 'puppeteer-core';
 import { chooseFile, downloadsTo, idOf, newDownload, snapshot, stored, tool } from './editor-check-zip.ts';
 import { type Ed, openEditor, PHONE, type Pixels, type Report, shotPath, sleep } from './editor-kit.ts';
 
-const finger = (ed: Ed) => ed.page.createCDPSession();
+export const finger = (ed: Ed) => ed.page.createCDPSession();
 
 // -- what a person reads and does ---------------------------------------------------------------------------------------
 
@@ -31,7 +31,7 @@ interface Stage {
   status: Record<string, unknown>;
 }
 
-const stageOf = (ed: Ed): Promise<Stage> =>
+export const stageOf = (ed: Ed): Promise<Stage> =>
   ed.page.$eval('.play-stage', (e) => {
     const d = (e as HTMLElement).dataset;
     let status: Record<string, unknown> = {};
@@ -47,7 +47,7 @@ const stageOf = (ed: Ed): Promise<Stage> =>
 const show = (v: unknown, max = 160): string => (JSON.stringify(v) ?? 'nothing').slice(0, max);
 
 /** Reads until `ok` holds; throws, with the last thing read, when the time is up. */
-async function until<T>(read: () => Promise<T>, ok: (v: T) => boolean, timeout: number, what: string): Promise<T> {
+export async function until<T>(read: () => Promise<T>, ok: (v: T) => boolean, timeout: number, what: string): Promise<T> {
   const end = Date.now() + timeout;
   let last: T | undefined;
   do {
@@ -58,7 +58,7 @@ async function until<T>(read: () => Promise<T>, ok: (v: T) => boolean, timeout: 
   throw new Error(`timed out waiting for ${what}; last read: ${show(last, 260)}`);
 }
 
-const running = (ed: Ed, what = 'the game to run'): Promise<Stage> =>
+export const running = (ed: Ed, what = 'the game to run'): Promise<Stage> =>
   until(
     () => stageOf(ed),
     (s) => s.phase === 'running' && s.tick > 5,
@@ -67,7 +67,7 @@ const running = (ed: Ed, what = 'the game to run'): Promise<Stage> =>
   );
 
 /** A press: a click with a mouse, or a tap with a finger on a phone. */
-async function hit(ed: Ed, phone: boolean, selector: string, text: string): Promise<void> {
+export async function hit(ed: Ed, phone: boolean, selector: string, text: string): Promise<void> {
   const end = Date.now() + 10_000;
   for (;;) {
     const h = await ed.find(selector, text);
@@ -90,7 +90,7 @@ async function hitLabel(ed: Ed, phone: boolean, label: string): Promise<void> {
   else await h.click();
 }
 
-const closeSheet = async (ed: Ed): Promise<void> => {
+export const closeSheet = async (ed: Ed): Promise<void> => {
   const close = await ed.page.$('.sheet .panel-head button');
   if (close) {
     await close.click();
@@ -119,7 +119,7 @@ async function fileIs(ed: Ed, path: string, text: string, timeout = 15_000): Pro
   return false;
 }
 
-const saved = (ed: Ed): Promise<void> =>
+export const saved = (ed: Ed): Promise<void> =>
   ed.until(() => document.querySelector('.save-status')?.textContent?.startsWith('Saved') === true, 15_000, 'the project to be saved');
 
 interface Entity {
@@ -159,7 +159,7 @@ async function typeInto(ed: Ed, selector: string, text: string): Promise<void> {
 }
 
 /** The first step of every scenario: a name typed into the dialog and a template chosen. */
-async function newProject(ed: Ed, phone: boolean, name: string, template: string): Promise<void> {
+export async function newProject(ed: Ed, phone: boolean, name: string, template: string): Promise<void> {
   await hit(ed, phone, 'button', 'New project');
   await ed.wait('.dialog');
   await typeInto(ed, '.dialog input[type=text]', name);
@@ -169,7 +169,7 @@ async function newProject(ed: Ed, phone: boolean, name: string, template: string
 }
 
 /** Opens the left panel on its tab (on a phone: the bottom bar's Scene opens the sheet first). */
-async function leftPanel(ed: Ed, phone: boolean, tab: 'Scene' | 'Assets' | 'Scripts'): Promise<void> {
+export async function leftPanel(ed: Ed, phone: boolean, tab: 'Scene' | 'Assets' | 'Scripts'): Promise<void> {
   if (phone && (await ed.page.$('.sheet .seg')) === null) {
     await closeSheet(ed);
     await hit(ed, true, '.tabs button', 'Scene');
@@ -179,7 +179,7 @@ async function leftPanel(ed: Ed, phone: boolean, tab: 'Scene' | 'Assets' | 'Scri
 }
 
 /** Adds a built-in picture or mesh from the Add asset list and puts it in the scene with the asset's own button. */
-async function addAssetToScene(ed: Ed, phone: boolean, label: string, id: string): Promise<void> {
+export async function addAssetToScene(ed: Ed, phone: boolean, label: string, id: string): Promise<void> {
   await leftPanel(ed, phone, 'Assets');
   await hit(ed, phone, '.toolbar button.primary', 'Add asset');
   await ed.wait('.dialog li.builtin');
@@ -239,7 +239,7 @@ async function attachScript(ed: Ed, phone: boolean, entity: string): Promise<voi
 }
 
 /** The game frame's rectangle on the page, in CSS pixels. */
-const frameRect = (ed: Ed): Promise<{ x: number; y: number; width: number; height: number }> =>
+export const frameRect = (ed: Ed): Promise<{ x: number; y: number; width: number; height: number }> =>
   ed.page.$eval('.play-frame', (e) => {
     const r = e.getBoundingClientRect();
     return { x: r.left, y: r.top, width: r.width, height: r.height };

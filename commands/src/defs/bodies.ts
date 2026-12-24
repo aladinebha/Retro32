@@ -10,7 +10,7 @@ import { WALKER_SCRIPT } from '../walker.ts';
 import { COLOR } from './meshes.ts';
 import { stored } from './movements.ts';
 import { addBones, addEntity, IDS_BY_NAME, PLACE, transformOf } from './skeletons.ts';
-import { appendTo, findScene, list, NAME, needTx, obj, SCENE_ID } from './util.ts';
+import { appendTo, broughtScript, findScene, list, NAME, needTx, obj, SCENE_ID } from './util.ts';
 
 const BODIES = { person: PERSON, animal: ANIMAL, creature: CREATURE } as const satisfies Record<string, Body>;
 type Kind = keyof typeof BODIES;
@@ -38,22 +38,6 @@ function meshId(ctx: Context, wanted: string, primitive: string, shape: Shape): 
 }
 const FIELDS = ['size', 'segments', 'taper', 'smooth', 'colors'] as const;
 const sameShape = (a: Shape | undefined, b: Shape): boolean => FIELDS.every((f) => JSON.stringify(a?.[f]) === JSON.stringify(b[f]));
-
-/** The script that chooses the movements: the one that an earlier character brought, as it is now, or a new one. */
-function walker(ctx: Context): { id: string; path: string } {
-  for (let n = 1; ; n++) {
-    const id = n === 1 ? 'walker' : `walker-${n}`;
-    const path = `scripts/${id}.ts`;
-    const there = list(ctx.project.assets)
-      .map(obj)
-      .find((a) => a?.id === id);
-    if (there?.kind === 'script' && there.source === path && ctx.files.has(path)) return { id, path };
-    if (there || ctx.files.has(path)) continue;
-    needTx(ctx).writeFile(path, WALKER_SCRIPT);
-    appendTo(needTx(ctx), 'assets', { id, kind: 'script', source: path });
-    return { id, path };
-  }
-}
 
 interface CreateParams {
   scene: string;
@@ -150,7 +134,7 @@ export const characterCreate = defineCommand<CreateParams>({
     };
     let script: string | undefined;
     if (p.player) {
-      const { id, path } = walker(ctx);
+      const { id, path } = broughtScript(ctx, 'walker', WALKER_SCRIPT);
       script = path;
       components.Collider3D = {
         shape: 'box',

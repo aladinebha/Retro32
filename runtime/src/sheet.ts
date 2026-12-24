@@ -80,6 +80,21 @@ export function framePivot(s: Sheet, frame: number, fallback: DefaultPivot): rea
 /** The solid part of a frame: the frame's own, else the sheet's. */
 export const frameBounds = (s: Sheet, frame: number): Rect4 | undefined => s.frameData?.find((f) => f.frame === frame)?.bounds ?? s.bounds;
 
+/** The smallest box around the pixels of a frame that can be seen, inside the frame; undefined for an empty frame. */
+export function seenPart(image: ImageData8, [x, y, w, h]: Rect4): Rect4 | undefined {
+  let [minX, minY, maxX, maxY] = [w, h, -1, -1];
+  for (let j = 0; j < h; j++) {
+    for (let i = 0; i < w; i++) {
+      if ((image.data[((y + j) * image.width + x + i) * 4 + 3] ?? 0) === 0) continue;
+      minX = Math.min(minX, i);
+      maxX = Math.max(maxX, i);
+      minY = Math.min(minY, j);
+      maxY = j;
+    }
+  }
+  return maxX < 0 ? undefined : [minX, minY, maxX - minX + 1, maxY - minY + 1];
+}
+
 /** The frames of a clip in the order they are shown, once through (there and back for `'pingpong'`), and the events by position in that order. */
 export function layoutClip(clip: SheetClip): { frames: number[]; events: { index: number; name: string }[] } {
   const frames = [...clip.frames];

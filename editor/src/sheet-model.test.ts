@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ImageData8 } from '@retro32/renderer/resources';
-import type { Rect4, Sheet, SheetClip } from '@retro32/runtime';
+import { type Rect4, type Sheet, type SheetClip, seenPart } from '@retro32/runtime';
 import {
   clipBox,
   colliderOf,
@@ -17,7 +17,6 @@ import {
   pivotSteps,
   previewAt,
   rectBetween,
-  seenPart,
   seenTogether,
   withFrame,
   withFrameMoved,

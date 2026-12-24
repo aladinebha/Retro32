@@ -382,7 +382,8 @@ export async function characters(browser: Browser, base: string, report: Report,
   await settle(ed);
   const opened = await shown(ed);
   await h.tl('Paste the pose mirrored');
-  const sneak = clipOf(await ed.savedUntil((p) => (clipOf(p, 'Person', 'sneak-in')?.tracks.length ?? 0) > 0), 'Person', 'sneak-in');
+  // A new movement has one track from the beginning, so it is the pasted ones that are waited for.
+  const sneak = clipOf(await ed.savedUntil((p) => (clipOf(p, 'Person', 'sneak-in')?.tracks.length ?? 0) > 1), 'Person', 'sneak-in');
   const pairs = [
     ['left leg', 'right leg'],
     ['left shin', 'right shin'],
@@ -623,6 +624,29 @@ export async function characterByHand(browser: Browser, base: string, report: Re
     'the running game shows the character that was made by hand, and it waves: its green hand goes up and down in the picture',
     heights.length === looks.length && bottom - top > 0.03 && turns >= 1,
     `the hand was seen in ${heights.length} of ${looks.length} pictures, between ${fix(top * 100, 1)} % and ${fix(bottom * 100, 1)} % of the height, and turned round ${turns} times`,
+  );
+  await ed.press('button', 'Stop');
+  await ed.until(() => document.querySelector('.play') === null, 8000, 'the game screen to go');
+  await ed.waitText('.save-status', 'Saved');
+  const url = ed.page.url();
+  await ed.page.goto('about:blank');
+  await ed.page.goto(url, { waitUntil: 'load' });
+  await ed.wait('.editor .workspace');
+  await ed.page.waitForSelector('.vp-area[data-drawn]', { timeout: 30_000 });
+  await ed.press('button', 'Play');
+  await ed.wait('iframe.play-frame');
+  await playedUntil(ed, (s) => s.phase === 'running' && s.tick > 5);
+  const later: number[] = [];
+  for (let i = 0; i < 40 && !(Math.max(...later) - Math.min(...later) > 0.03); i++) {
+    const g = await find(ed, 'green');
+    if (g.n > 0) later.push(g.y);
+    await sleep(70);
+  }
+  report.check(
+    A,
+    'after the page was closed and opened again the character is still there, and waves in the game',
+    Math.max(...later) - Math.min(...later) > 0.03,
+    `the hand was seen ${later.length} times, between ${fix(Math.min(...later) * 100, 1)} % and ${fix(Math.max(...later) * 100, 1)} % of the height`,
   );
   report.check(A, 'the run by hand was clean too', ed.problems.length === 0 && (await ed.violations()).length === 0, clean(ed));
   await context.close();

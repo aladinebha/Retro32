@@ -1,6 +1,8 @@
-# 3D characters
+# Characters
 
-A character is made of bones and simple shapes. Everything about it is in the project and can be changed: in the editor, by commands
+A character of a 2D game is a sprite sheet: see [In two dimensions](#in-two-dimensions). Everything before that is about 3D.
+
+A 3D character is made of bones and simple shapes. Everything about it is in the project and can be changed: in the editor, by commands
 ([commands.md](commands.md): `character.*`, `skeleton.*`, `mesh.*`, `animation3D.*`), and it is played by scripts.
 
 ## In the editor
@@ -27,6 +29,19 @@ this.entity.animation?.play('wave');            // false if there is no such mov
 
 `scripts/walker.ts`, which comes with a character that the player moves, chooses between standing, walking, running, jumping and falling. It is a file of the
 project: change it, or write another.
+
+## In two dimensions
+
+**Start with one that is there.** *Add* has a **Hero seen from the side** (it walks and jumps, and brings a floor) and a **Hero seen from above** (it walks to all
+sides). The camera follows both.
+
+**Draw your own.** Bring in a picture with all the poses side by side (*Assets*, *Add asset*, *Choose a picture*). The coloured paper is taken off and the frames are
+found. In the sprite editor, pick the frames of a movement with **Several** and make a clip of them: `idle`, `walk`, `jump` and `fall` are the names that the game
+looks for (`stand`, `run` and a few others are understood too). Then press **Use as hero**, and **Play**. A sheet without clips works as well: its frames are the walk.
+
+What the button adds is one entity with a box as large as the figure, a `CharacterController2D` with speeds that suit its height, and `scripts/walker-2d.ts`, which shows the
+clip that fits and turns the picture round. The names of the clips are settings of the script in the Inspector, and so is *Looks left*, for pictures that do. Seen from
+above, the script plays `walk-up` and `walk-down` if the sheet has them. Agents do the same with the command `sprite.createHero`.
 
 ## What it is not for
 

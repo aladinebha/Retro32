@@ -18,6 +18,7 @@ import {
   type Rect4,
   type Sheet,
   type SheetClip,
+  seenPart,
 } from '@retro32/runtime';
 import type { Step } from './presets.ts';
 
@@ -65,21 +66,6 @@ export function rectBetween(a: readonly [number, number], b: readonly [number, n
   const [x, w] = span(a[0], b[0], wx, ww);
   const [y, h] = span(a[1], b[1], wy, wh);
   return [x, y, w, h];
-}
-
-/** The smallest box around the pixels of a frame that can be seen, inside the frame; undefined for an empty frame. */
-export function seenPart(image: ImageData8, [x, y, w, h]: Rect4): Rect4 | undefined {
-  let [minX, minY, maxX, maxY] = [w, h, -1, -1];
-  for (let j = 0; j < h; j++) {
-    for (let i = 0; i < w; i++) {
-      if ((image.data[((y + j) * image.width + x + i) * 4 + 3] ?? 0) === 0) continue;
-      minX = Math.min(minX, i);
-      maxX = Math.max(maxX, i);
-      minY = Math.min(minY, j);
-      maxY = j;
-    }
-  }
-  return maxX < 0 ? undefined : [minX, minY, maxX - minX + 1, maxY - minY + 1];
 }
 
 /** The box around the seen parts of several frames, when all of them share one (for the solid part of a whole sheet). */

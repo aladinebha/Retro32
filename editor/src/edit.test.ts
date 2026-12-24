@@ -222,6 +222,31 @@ test('a hero comes with a floor and a camera that follows it, unless the scene h
   assert.equal(ui.entity, block);
 });
 
+test('a 2D hero comes with a floor and a camera too; a sheet of the project becomes the hero, seen as the others in the scene are seen', async () => {
+  const { host, edits, scene } = await rig('2d');
+  const preset = (id: string) => ENTITY_PRESETS.find((p) => p.id === id) as (typeof ENTITY_PRESETS)[number];
+  const part = (id: number, name: string) => (entityOf(scene(), id)?.components[name] ?? {}) as Record<string, unknown>;
+  const named = (name: string) => (scene()?.entities ?? []).filter((e) => e.name.startsWith(name)).map((e) => e.id);
+  const revision = host.doc.revision;
+  const hero = (await edits.addPreset(preset('hero2d'))) as number;
+  assert.equal(host.doc.revision, revision + 1, 'one change');
+  assert.deepEqual([entityOf(scene(), hero)?.name, part(hero, 'Transform2D').position], ['Hero', [160, 168]]);
+  assert.equal(part(named('Camera')[0] as number, 'Camera2D').follow, hero);
+  const [floor] = named('Floor') as [number];
+  assert.equal((part(floor, 'Transform2D').position as number[])[1], 168, 'it stands on the floor');
+  assert.ok(((part(floor, 'Tilemap2D').chunks as unknown[]) ?? []).length > 0);
+
+  // The second one finds the floor, the camera and the sheet.
+  const atlases = assetsOf(host.project, 'atlas').length;
+  const second = (await edits.addPreset(preset('hero2d-top'))) as number;
+  assert.deepEqual([named('Floor').length, assetsOf(host.project, 'atlas').length, part(named('Camera')[0] as number, 'Camera2D').follow], [1, atlases, hero]);
+  assert.deepEqual([part(second, 'CharacterController2D').view, entityOf(scene(), second)?.name], ['top', 'Hero 2']);
+
+  assert.equal(await edits.useAsset(part(hero, 'SpriteRenderer').atlas as string, 'hero'), true);
+  const third = Math.max(...(scene()?.entities ?? []).map((e) => e.id));
+  assert.equal(part(third, 'CharacterController2D').view, 'top', 'there is somebody who is seen from above');
+});
+
 test('scenes: ids from names, a new scene is shown, the entry scene stays, and the selection finds its way back when the shown scene goes', async () => {
   assert.equal(sceneIdFor('Level 2: The Cave!', new Set()), 'level-2-the-cave');
   assert.equal(sceneIdFor('Main', new Set(['main'])), 'main-2');

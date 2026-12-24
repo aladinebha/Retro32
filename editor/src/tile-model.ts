@@ -17,7 +17,7 @@ import {
   tileReader,
 } from '@retro32/commands';
 import { frameBounds, frameCount, frameRect, type Sheet } from '@retro32/runtime';
-import type { Pt, T2 } from './geometry2d.ts';
+import { type Pt, pictureSize, type T2 } from './geometry2d.ts';
 import type { Step } from './presets.ts';
 import { type AssetView, assetsOf, type EntityView, freeName, type SceneView, scenesOf } from './project-view.ts';
 import type { Rect } from './view2d.ts';
@@ -346,7 +346,11 @@ export function sheetForTiles(project: RObject): AssetView | undefined {
 /** The sheet for a new map; a project that has none gets the engine's own tiles, of which grass and earth are solid. */
 export function tilesFor(project: RObject): { atlas: string; steps: Step[] } {
   const sheet = sheetForTiles(project);
-  if (sheet) return { atlas: sheet.id, steps: [] };
+  return sheet ? { atlas: sheet.id, steps: [] } : engineTiles(project);
+}
+
+/** The engine's own tiles as a new sheet: frame 0 is grass and frame 1 is earth, and both are solid. */
+function engineTiles(project: RObject): { atlas: string; steps: Step[] } {
   const id = freeName(new Set(assetsOf(project).map((a) => a.id)), 'tiles', '-');
   const steps: Step[] = [
     { method: 'asset.add', params: { id, kind: 'atlas', source: 'builtin:tiles' } },
@@ -361,6 +365,24 @@ const nameIn = (scene: SceneView, wish: string): string => freeName(new Set(scen
 export function newMapSteps(project: RObject, scene: SceneView): Step[] {
   const { atlas, steps } = tilesFor(project);
   return [...steps, { method: 'tilemap.create', params: { scene: scene.id, name: nameIn(scene, 'Tile map'), atlas } }];
+}
+
+/** What makes a floor with its middle at x and its top at y, eight screens wide and deep enough to fill the picture below somebody who walks on it. */
+export function floorSteps(project: RObject, scene: SceneView, [x, y]: readonly [number, number]): Step[] {
+  const own = sheetForTiles(project);
+  const solid = own ? Array.from({ length: Math.min(frameCount(own), 64) }, (_, i) => i).find((i) => frameBounds(own, i)) : undefined;
+  const { atlas, steps } = own && solid !== undefined ? { atlas: own.id, steps: [] } : engineTiles(project);
+  const [top, below] = own && solid !== undefined ? [solid, solid] : [0, 1];
+  const [, , w, h] = own && solid !== undefined ? frameRect(own, solid) : [0, 0, 16, 16];
+  const [width, height] = pictureSize(project);
+  const columns = Math.ceil((width * 8) / w);
+  const deep = Math.ceil(height / 2 / h) + 1;
+  const rows = ['='.repeat(columns), ...Array.from({ length: deep }, () => '#'.repeat(columns))];
+  const position = [Math.round(x - (columns * w) / 2), y];
+  return [
+    ...steps,
+    { method: 'tilemap.create', params: { scene: scene.id, name: nameIn(scene, 'Floor'), atlas, position, rows, legend: { '=': top, '#': below } } },
+  ];
 }
 
 /** What makes an empty map that is far away: behind everything, and moving half as fast as the level. */

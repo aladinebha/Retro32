@@ -55,7 +55,7 @@ Protocol `retro32-commands/1`. This file is generated from the command definitio
 - **scene**: [`scene.create`](#scenecreate), [`scene.delete`](#scenedelete), [`scene.get`](#sceneget), [`scene.list`](#scenelist), [`scene.update`](#sceneupdate)
 - **script**: [`script.delete`](#scriptdelete), [`script.getApi`](#scriptgetapi), [`script.list`](#scriptlist), [`script.read`](#scriptread), [`script.validate`](#scriptvalidate), [`script.write`](#scriptwrite)
 - **skeleton**: [`skeleton.addBone`](#skeletonaddbone), [`skeleton.attach`](#skeletonattach), [`skeleton.create`](#skeletoncreate), [`skeleton.mirror`](#skeletonmirror), [`skeleton.query`](#skeletonquery)
-- **sprite**: [`sprite.draw`](#spritedraw), [`sprite.get`](#spriteget), [`sprite.import`](#spriteimport), [`sprite.setFont`](#spritesetfont), [`sprite.setFrameMetadata`](#spritesetframemetadata), [`sprite.slice`](#spriteslice)
+- **sprite**: [`sprite.createHero`](#spritecreatehero), [`sprite.draw`](#spritedraw), [`sprite.get`](#spriteget), [`sprite.import`](#spriteimport), [`sprite.setFont`](#spritesetfont), [`sprite.setFrameMetadata`](#spritesetframemetadata), [`sprite.slice`](#spriteslice)
 - **test**: [`test.delete`](#testdelete), [`test.get`](#testget), [`test.list`](#testlist), [`test.run`](#testrun), [`test.write`](#testwrite)
 - **tilemap**: [`tilemap.create`](#tilemapcreate), [`tilemap.query`](#tilemapquery), [`tilemap.setCells`](#tilemapsetcells)
 
@@ -3476,6 +3476,80 @@ Result:
 | `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
 
 ## sprite
+
+### sprite.createHero
+
+**Add a 2D character that the player moves.** Adds an entity that shows a sprite sheet and is moved by the keys, the stick or the finger: it gets a box to collide with (the part of the picture that is not empty), a CharacterController2D whose speeds suit its size, and a small script that plays the clip that fits and turns the picture to the side where it goes. Clips that are called idle, walk, jump and fall are found (also stand, run and the like); others are named in `clips`. A sheet without clips gets "walk" of its frames, and one without a clip for standing gets "idle" of the first picture of its walk. View "side" is for platform games: it falls, so it needs something to stand on (a tile map with solid tiles, or a Collider2D). View "top" is for games seen from above: it walks to all sides, and plays "walk-up" and "walk-down" if the sheet has them. For a person or an animal in 3D use character.create.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `atlas` | string (pattern) | required | The sprite sheet (an asset of the kind "atlas"). |
+| `name` | string (at most 128 characters) |  | Default "Hero". |
+| `position` | list of exactly 2 of number -1000000–1000000 |  | [x, y]: where its feet are; default [0, 0]. |
+| `view` | "side" \| "top" |  | How the game is seen; default "side". |
+| `clips` | object |  | Which clip of the sheet shows which movement, where the names do not say it. |
+| `camera` | boolean |  | Whether the camera of the scene follows it; default false. |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | integer ≥ 1 | required |  |
+| `name` | string | required |  |
+| `clips` | object (any content) | required | The clip that is played for each movement: idle, walk, jump, fall. What is not there has no clip. |
+| `script` | string | required | The file of the script that chooses the clips. |
+| `made` | list of string |  | Clips that the sheet did not have and has now. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, the hero of a platform game:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "sprite.createHero",
+  "params": {
+    "scene": "main",
+    "atlas": "hero",
+    "position": [
+      160,
+      176
+    ],
+    "camera": true
+  }
+}
+```
+
+Example, seen from above, with clips of other names:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "sprite.createHero",
+  "params": {
+    "scene": "main",
+    "atlas": "hero",
+    "name": "Knight",
+    "view": "top",
+    "clips": {
+      "walk": "walk"
+    }
+  }
+}
+```
 
 ### sprite.draw
 
