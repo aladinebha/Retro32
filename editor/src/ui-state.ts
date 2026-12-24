@@ -5,14 +5,34 @@
  */
 import { bodyOf, characterOf, clampTime, moverOf, type Poses } from './character-model.ts';
 import type { EditorHost } from './host.ts';
-import { type AssetView, assetsOf, entityOf, type SceneView, sceneOf, scenesOf } from './project-view.ts';
+import type { PlaceId } from './places/places.ts';
+import { type AssetView, assetsOf, entityOf, prefabsOf, type SceneView, sceneOf, scenesOf } from './project-view.ts';
 import { Store } from './store.ts';
 import { fitting, oneTile, type Painting } from './tile-model.ts';
 
 export interface Selection {
   scene: string;
+  /** The one that was selected last: what the inspector, the painter and the animator work on. */
   entity: number | undefined;
+  /** What is selected besides it. */
+  others?: readonly number[];
 }
+
+/** Something the editor asks for in a window, whatever part of it wants to know. */
+export type Asking =
+  | 'thing'
+  | 'asset'
+  | 'sound'
+  | 'scene'
+  | 'scene name'
+  | 'game name'
+  | 'dialogue'
+  | 'character'
+  | 'script'
+  | 'prefab name'
+  | 'group name'
+  | 'find'
+  | 'keys';
 
 /** A character (or another thing in 3D) that is being animated: the movement that is open, and the moment of it that the scene shows. */
 export interface Posing {
@@ -31,7 +51,26 @@ export interface Posed {
   poses: Poses;
 }
 
+/** What the scene view can be asked to do from outside of it: by the list of actions. */
+export interface SceneTools {
+  setTool(tool: 'move' | 'rotate' | 'scale' | 'pan'): void;
+  toggleGrid(): void;
+  toggleSnap(): void;
+  toggleColliders(): void;
+  zoomStep(dir: 1 | -1): void;
+  fitAll(): void;
+  frameSelection(): void;
+  /** Shows what the player sees first. */
+  showGame(): void;
+}
+
 export class EditorUi {
+  /** Takes the picture of the scene for the start page. */
+  onCover: ((picture: Promise<Blob | null>) => void) | undefined;
+  /** The place that is open. What belongs to another place takes the person there: a dialogue to Story, a sheet to Animate. */
+  readonly place = new Store<PlaceId>('scene');
+  /** The scene view that is on the screen. */
+  readonly tools = new Store<SceneTools | undefined>(undefined);
   readonly selection: Store<Selection>;
   readonly folded = new Store<ReadonlySet<number>>(new Set());
   /** An entity that the scene view is to bring into sight. The view takes it away when it has. */
@@ -46,10 +85,24 @@ export class EditorUi {
   readonly painting = new Store<Painting | undefined>(undefined);
   /** While painting: which cell the pointer is on and what is there, or how large the rectangle is that is being dragged. */
   readonly cell = new Store<string>('');
+  /** Where the pointer is in the scene, as its numbers. */
+  readonly pointed = new Store<string>('');
   /** Who is being animated; undefined when the viewport shows everything as it stands. */
   readonly posing = new Store<Posing | undefined>(undefined);
   /** The pose at the moment that is shown, for the fields and for copying it. */
   readonly posed = new Store<Posed | undefined>(undefined);
+  /** The window that is open. */
+  readonly asking = new Store<Asking | undefined>(undefined);
+  /** The prefab that is open in the inspector, in place of a thing of the scene. */
+  readonly prefab = new Store<string | undefined>(undefined);
+  /** A tap in the list adds to the selection, for a finger that has no Ctrl key. */
+  readonly several = new Store(false);
+  /** How each scene was looked at, for the next time the project is open: the numbers of its camera. */
+  readonly looks = new Map<string, readonly number[]>();
+  /** Counts the changes of `looks`. */
+  readonly looked = new Store(0);
+  /** Who was animated when the person went to the scene: Animate goes on with it. */
+  private resting: Posing | undefined;
   /** What was painted with the last time, for when painting goes on. */
   private lastPaint: Omit<Painting, 'entity'> = { tool: 'brush', stamp: oneTile(0) };
   private readonly host: EditorHost;
@@ -72,8 +125,71 @@ export class EditorUi {
     return this.selection.get().entity;
   }
 
+  keepLook(scene: string, look: readonly number[]): void {
+    this.looks.set(
+      scene,
+      look.map((n) => Math.round(n * 1e4) / 1e4),
+    );
+    this.looked.update((n) => n + 1);
+  }
+
+  /** Everything that is selected, the last one first. */
+  get chosen(): readonly number[] {
+    const { entity, others = [] } = this.selection.get();
+    return entity === undefined ? [] : [entity, ...others];
+  }
+
+  /** Selects several things; the first one is the one that the inspector shows. */
+  choose(ids: readonly number[]): void {
+    const [entity, ...others] = [...new Set(ids)];
+    if (others.length === 0) {
+      this.select(entity);
+      return;
+    }
+    this.paint(undefined);
+    this.prefab.set(undefined);
+    this.selection.set({ scene: this.scene, entity, others });
+  }
+
+  /** Takes a thing into the selection, or out of it. */
+  toggle(id: number): void {
+    const now = this.chosen;
+    this.choose(now.includes(id) ? now.filter((x) => x !== id) : [id, ...now]);
+  }
+
+  /** Opens a prefab in the inspector; undefined closes it. */
+  openPrefab(id: string | undefined): void {
+    if (id !== undefined) {
+      this.go('scene');
+      this.select(undefined);
+    }
+    if (this.prefab.get() !== id) this.prefab.set(id);
+  }
+
+  /**
+   * Goes to a place. A tile map is painted in the scene and a character is animated in Animate, so leaving those ends the one and rests the other;
+   * the open sheet, dialogue and script stay as they are.
+   */
+  go(place: PlaceId): void {
+    if (place === this.place.get()) return;
+    if (place === 'scene' && this.posing.get()) {
+      const posing = this.posing.get();
+      this.pose(undefined);
+      this.resting = posing;
+    }
+    if (place === 'animate') this.paint(undefined);
+    this.place.set(place);
+    const resting = this.resting;
+    if (place === 'animate' && resting && !this.sheet.get()) {
+      this.resting = undefined;
+      this.pose(resting.entity, resting.clip);
+      this.setPosing({ time: resting.time });
+    }
+  }
+
   /** Selects an entity and brings it into sight. */
   show(entity: number): void {
+    this.go('scene');
     this.select(entity);
     this.sought.set(entity);
   }
@@ -81,7 +197,8 @@ export class EditorUi {
   select(entity: number | undefined): void {
     const cur = this.selection.get();
     if (this.sought.get() !== entity) this.sought.set(undefined);
-    if (cur.entity !== entity) this.selection.set({ scene: cur.scene, entity });
+    if (entity !== undefined) this.prefab.set(undefined);
+    if (cur.entity !== entity || cur.others) this.selection.set({ scene: cur.scene, entity });
     // Picking another tile map goes on painting there; picking anything else ends the painting.
     if (this.painting.get() && this.painting.get()?.entity !== entity) this.paint(entity);
     // The bones and shapes of the character that is animated are picked while it is; anything else ends that.
@@ -93,6 +210,7 @@ export class EditorUi {
     if (scene === this.scene) return;
     this.paint(undefined);
     this.pose(undefined);
+    this.prefab.set(undefined);
     this.selection.set({ scene, entity: undefined });
   }
 
@@ -105,6 +223,7 @@ export class EditorUi {
     }
     if (this.painting.get()?.entity === entity) return;
     this.pose(undefined);
+    this.go('scene');
     this.painting.set({ entity, tool: this.lastPaint.tool, stamp: fitting(this.lastPaint.stamp, sheet) });
     if (this.entity !== entity) this.selection.set({ scene: this.scene, entity });
   }
@@ -140,6 +259,9 @@ export class EditorUi {
       return;
     }
     this.paint(undefined);
+    this.resting = undefined;
+    this.openSheet(undefined);
+    this.go('animate');
     const shown = clip !== undefined && Object.hasOwn(body.clips, clip) ? clip : cur?.entity === body.id && cur.clip !== undefined ? cur.clip : body.first;
     if (cur?.entity !== body.id || cur.clip !== shown) this.posing.set({ entity: body.id, clip: shown, time: 0, playing: false });
     if (this.entity !== entity) this.selection.set({ scene: this.scene, entity });
@@ -174,7 +296,12 @@ export class EditorUi {
 
   /** Opens a sprite sheet in the sprite editor; undefined closes it. */
   openSheet(id: string | undefined): void {
+    if (id !== undefined) {
+      this.pose(undefined);
+      this.resting = undefined;
+    }
     if (this.sheet.get() !== id) this.sheet.set(id);
+    if (id !== undefined) this.go('animate');
   }
 
   toggleFolded(id: number): void {
@@ -204,6 +331,14 @@ export class EditorUi {
       const entry = typeof project.entryScene === 'string' ? sceneOf(project, project.entryScene) : undefined;
       scene = entry ?? scenesOf(project)[0];
       this.selection.set({ scene: scene?.id ?? '', entity: undefined });
+      return;
+    }
+    const prefab = this.prefab.get();
+    if (prefab !== undefined && !prefabsOf(project).some((p) => p.id === prefab)) this.prefab.set(undefined);
+    if (cur.others) {
+      const there = new Set(scene.entities.map((e) => e.id));
+      const left = this.chosen.filter((id) => there.has(id));
+      if (left.length !== cur.others.length + 1) this.choose(left);
       return;
     }
     if (cur.entity !== undefined && !entityOf(scene, cur.entity)) this.selection.set({ scene: cur.scene, entity: undefined });

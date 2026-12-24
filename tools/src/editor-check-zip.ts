@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateRawSync } from 'node:zlib';
-import type { Browser, BrowserContext } from 'puppeteer-core';
+import type { Browser, BrowserContext, ElementHandle } from 'puppeteer-core';
 import { readZip, writeZip } from '../../editor/src/zip.ts';
 import { type Ed, openEditor, PHONE, type Report, shotPath, sleep } from './editor-kit.ts';
 import { oldProjects } from './old-projects.ts';
@@ -179,7 +179,7 @@ async function projectDirs(ed: Ed): Promise<string[]> {
 }
 
 export const idOf = (ed: Ed): string => new URL(ed.page.url()).hash.replace('#/p/', '');
-const cards = (ed: Ed): Promise<number> => ed.page.$$eval('.cards .card', (c) => c.length);
+const cards = (ed: Ed): Promise<number> => ed.page.$$eval('.card', (c) => c.length);
 const toastsOf = (ed: Ed): Promise<string[]> => ed.page.$$eval('.toast', (els) => els.map((e) => e.textContent ?? ''));
 
 /** What the download folder holds now, with each file's time: the browser replaces a file of the same name, so a name alone does not say a file is new. */
@@ -245,23 +245,9 @@ async function atTheLimit(browser: Browser, base: string, report: Report, clean:
   const context = await browser.createBrowserContext();
   const ed = await openEditor(context, base);
   await ed.wait('.library');
-  const rowsOf = (): Promise<{ rows: number; deepest: number }> =>
-    ed.page.evaluate(() => {
-      const rows = [...document.querySelectorAll<HTMLElement>('.tree [role="treeitem"]')];
-      return { rows: rows.length, deepest: Math.max(0, ...rows.map((r) => Number(r.getAttribute('aria-level') ?? 0))) };
-    });
-  /** The rows of the tree, once the page has drawn them all (or when a minute has passed). */
-  const drawn = async (): Promise<{ rows: number; deepest: number }> => {
-    const end = Date.now() + 60_000;
-    let now = await rowsOf();
-    while (now.rows < 10_000 && Date.now() < end) {
-      await sleep(250);
-      now = await rowsOf();
-    }
-    return now;
-  };
+  const none = { all: 0, drawn: 0, deepest: 0 };
   const t0 = Date.now();
-  await chooseFile(ed, () => ed.press('button', 'Import ZIP'), path);
+  await chooseFile(ed, () => ed.press('button', 'Open a file'), path);
   let opened = true;
   try {
     await ed.wait('.editor .workspace', 90_000);
@@ -269,12 +255,38 @@ async function atTheLimit(browser: Browser, base: string, report: Report, clean:
     opened = false;
   }
   const ms = Date.now() - t0;
-  const first = opened ? await drawn() : { rows: 0, deepest: 0 };
+  const first = opened ? await ed.treeSize() : none;
   report.check(
     B,
-    'a scene that is one chain of 10,000 entities (the most the engine loads) is imported and its tree is drawn: 10,000 rows, no error in the page',
-    opened && first.rows === 10_000 && ed.problems.length === 0,
-    `${ms} ms; ${first.rows} rows, the deepest at level ${first.deepest}; ${ed.problems.length} page problems${ed.problems[0] ? `: ${ed.problems[0].slice(0, 120)}` : ''}`,
+    'a scene that is one chain of 10,000 entities (the most the engine loads) is imported and its tree has all of them, down to the last one at level 9,999 (the camera is one of them), no error in the page',
+    opened && first.all === 10_000 && first.deepest === 9_999 && ed.problems.length === 0,
+    `${ms} ms; room for ${first.all} rows, the last at level ${first.deepest}; ${ed.problems.length} page problems${ed.problems[0] ? `: ${ed.problems[0].slice(0, 120)}` : ''}`,
+  );
+  // Through the whole list in 60 steps: at every one the rows in view are there, and only a few more are drawn.
+  const walk = await ed.page.$eval('.tree', async (e) => {
+    const frame = (): Promise<number> => new Promise((r) => requestAnimationFrame(r));
+    const row = (e.querySelector('[role="treeitem"]') as HTMLElement).getBoundingClientRect().height;
+    const inView = Math.ceil(e.clientHeight / row) + 1;
+    let [most, empty] = [0, 0];
+    const began = performance.now();
+    for (let i = 0; i <= 60; i++) {
+      e.scrollTop = ((e.scrollHeight - e.clientHeight) * i) / 60;
+      await frame();
+      await frame();
+      const rows = [...e.querySelectorAll('[role="treeitem"]')].map((r) => r.getBoundingClientRect());
+      const box = e.getBoundingClientRect();
+      most = Math.max(most, rows.length);
+      if (!rows.some((r) => r.top <= box.top + 1) || !rows.some((r) => r.bottom >= box.bottom - 1)) empty++;
+    }
+    const ms = performance.now() - began;
+    e.scrollTop = 0;
+    return { most, empty, inView, perStep: ms / 61 };
+  });
+  report.check(
+    B,
+    'scrolling through the tree of 10,000 draws only the rows in view and at most 12 more, and never shows an empty strip',
+    walk.most <= walk.inView + 12 && walk.empty === 0,
+    `${walk.inView} rows fit, at most ${walk.most} were drawn; ${walk.empty} of 61 positions with an empty strip; ${walk.perStep.toFixed(0)} ms per position, two frames each, on this machine without a graphics card`,
   );
   const address = ed.page.url();
   await ed.page.goto('about:blank');
@@ -285,13 +297,13 @@ async function atTheLimit(browser: Browser, base: string, report: Report, clean:
   } catch {
     again = false;
   }
-  const second = again ? await drawn() : { rows: 0, deepest: 0 };
+  const second = again ? await ed.treeSize() : none;
   const blank = again ? '' : (await ed.text()).slice(0, 100);
   report.check(
     B,
     'the address of that project opens it again after the page is left and loaded anew (it used to leave an empty page, at every reload)',
-    again && second.rows === 10_000,
-    again ? `${second.rows} rows` : `no workspace; the page shows ${JSON.stringify(blank)}`,
+    again && second.all === 10_000,
+    again ? `room for ${second.all} rows` : `no workspace; the page shows ${JSON.stringify(blank)}`,
   );
   report.check(
     B,
@@ -322,7 +334,7 @@ async function desktop(browser: Browser, base: string, report: Report, clean: (e
 
   // -- going out ---------------------------------------------------------------------------------------------------
   const before = snapshot(dir);
-  await ed.click('button[aria-label="Download Coin Run as a ZIP file"]');
+  await ed.gameMenu('Coin Run', 'Download as a ZIP file');
   const exported = await newDownload(dir, before);
   const exportedBytes = readFileSync(exported);
   const told = await toastsOf(ed);
@@ -386,18 +398,18 @@ async function desktop(browser: Browser, base: string, report: Report, clean: (e
   }
 
   // -- coming in -----------------------------------------------------------------------------------------------------
-  await chooseFile(ed, () => ed.press('button', 'Import ZIP'), exported);
+  await chooseFile(ed, () => ed.press('button', 'Open a file'), exported);
   await ed.wait('.editor .workspace');
   await ed.waitText('.save-status', 'Saved').catch(() => undefined);
   const importedId = idOf(ed);
   const importedFiles = await stored(ed, importedId);
-  const entities = await ed.page.$$eval('.tree .row-name', (l) => l.length);
+  const entities = (await ed.treeSize()).all;
   const name = await ed.page.$eval('.project-name', (e) => e.textContent ?? '');
   const toasts = await toastsOf(ed);
   report.check(
     A,
     'importing the file with the file chooser makes a new project that opens: the same name, the same number of entities, and a message that says what came in',
-    importedId !== originalId && name.includes('Coin Run') && entities === 83 && toasts.some((t) => /Imported Coin Run: 9 files\./.test(t)),
+    importedId !== originalId && name.includes('Coin Run') && entities === 83 && toasts.some((t) => /Opened Coin Run: 9 files\./.test(t)),
     `opened ${importedId} (the original is ${originalId}); "${name}"; ${entities} entities; messages: ${toasts.join(' | ')}`,
   );
   report.check(
@@ -416,10 +428,10 @@ async function desktop(browser: Browser, base: string, report: Report, clean: (e
   const wrapped = join(given, 'wrapped.zip');
   const rewrap = tool('python3', ['-I', '-c', PYTHON_REWRAP, exported, wrapped]);
   if (rewrap && !rewrap.failed && existsSync(wrapped)) {
-    await chooseFile(ed, () => ed.press('button', 'Import ZIP'), wrapped);
+    await chooseFile(ed, () => ed.press('button', 'Open a file'), wrapped);
     await ed.wait('.editor .workspace');
     const t = await toastsOf(ed);
-    const count = await ed.page.$$eval('.tree .row-name', (l) => l.length);
+    const count = (await ed.treeSize()).all;
     report.check(
       A,
       'a ZIP file written by Python, with the project inside a folder and with the files a Mac adds, is imported, and the person is told what was left out and that the folder was taken off',
@@ -586,7 +598,7 @@ async function desktop(browser: Browser, base: string, report: Report, clean: (e
     // A file of this size with nothing in it takes no room on the disk.
     if (c.size !== undefined) truncateSync(path, c.size);
     const t0 = Date.now();
-    await chooseFile(ed, () => ed.press('button', 'Import ZIP'), path);
+    await chooseFile(ed, () => ed.press('button', 'Open a file'), path);
     let said = '';
     try {
       await ed.wait('.bar.error', 15_000);
@@ -644,13 +656,13 @@ async function insideEditor(
 ): Promise<void> {
   const ed = await openEditor(context, base);
   await inLibrary(ed);
-  await ed.press('.card-open', 'Coin Run');
+  await ed.openGame('Coin Run');
   await ed.wait('.editor .workspace');
   await ed.type('#project-name-field', 'Renamed In The Editor');
   await ed.waitText('.project-name', 'Renamed In The Editor');
   const statusThen = await ed.page.$eval('.save-status', (e) => e.textContent ?? '');
   const before2 = snapshot(dir);
-  await ed.press('.inspector button', 'Download ZIP');
+  await ed.press('.inspector-body button', 'Download ZIP');
   const second = await newDownload(dir, before2).catch((e: unknown) => {
     throw new Error(`${e instanceof Error ? e.message : e}; the browser was asked to save: ${asked.join(', ') || 'nothing'}`);
   });
@@ -680,14 +692,14 @@ async function olderVersion(browser: Browser, base: string, report: Report, clea
   await downloadsTo(browser, context, dir);
   const ed = await openEditor(context, base, { viewport: PHONE });
   await inLibrary(ed);
-  await chooseFile(ed, () => ed.press('button', 'Import ZIP'), path);
+  await chooseFile(ed, () => ed.press('button', 'Open a file'), path);
   await ed.wait('.editor .workspace');
   await ed.waitText('.toast', 'older version').catch(() => undefined);
   const told = await toastsOf(ed);
   await ed.page.screenshot({ path: shotPath('old-project-opened-phone.png') });
   const before = JSON.parse((await stored(ed, idOf(ed)))['project.json'] ?? '{}') as { schemaVersion?: number };
   await ed.until(() => document.querySelectorAll('.toast').length === 0, 20_000, 'the messages to go');
-  await (await ed.find('.tabs button', 'Inspector'))?.tap();
+  await (await ed.find('.strip button', 'Inspector'))?.tap();
   await ed.wait('.sheet');
   await ed.type('#project-name-field', 'From An Older Version');
   await ed.waitText('.save-status', 'Saved', 15_000);
@@ -704,7 +716,9 @@ async function olderVersion(browser: Browser, base: string, report: Report, clea
   );
   await ed.page.click('.sheet button[aria-label^="Close"]').catch(() => undefined);
   await backToLibrary(ed);
-  const button = await ed.wait('.card .kept');
+  await ed.click('button[aria-label^="More for"]');
+  await ed.waitText('.menu button', 'before the conversion');
+  const button = (await ed.find('.menu button', 'before the conversion')) as ElementHandle;
   const box = await button.boundingBox();
   await ed.page.screenshot({ path: shotPath('old-project-card-phone.png') });
   const had = snapshot(dir);
@@ -747,14 +761,16 @@ async function onPhone(browser: Browser, base: string, report: Report, clean: (e
   });
   report.check(
     A,
-    'phone size: the library with its Import, New project and Download buttons fits a 390 px screen, every button is at least 44 CSS pixels each way, and nothing scrolls sideways',
+    'phone size: the library with its buttons for a file, a new project and what can be done with a project fits a 390 px screen, every button is at least 44 CSS pixels each way, and nothing scrolls sideways',
     layout.tooSmall.length === 0 && layout.outside.length === 0 && !layout.wide,
     `too small: ${layout.tooSmall.join(', ') || 'none'}; outside the screen: ${layout.outside.join(', ') || 'none'}; sideways scroll: ${layout.wide}`,
   );
   await ed.page.screenshot({ path: shotPath('zip-library-phone.png') });
 
   const before = snapshot(dir);
-  await (await ed.page.$('button[aria-label^="Download "]'))?.tap();
+  await (await ed.page.$('button[aria-label^="More for"]'))?.tap();
+  await ed.waitText('.menu button', 'Download as a ZIP file');
+  await (await ed.find('.menu button', 'Download as a ZIP file'))?.tap();
   const file = await newDownload(dir, before);
   const test = tool('unzip', ['-t', file]);
   report.check(
@@ -770,11 +786,11 @@ async function onPhone(browser: Browser, base: string, report: Report, clean: (e
   const page2 = await openEditor(context, base, { viewport: PHONE });
   await inLibrary(page2);
   const countBefore = await cards(page2);
-  await chooseFile(page2, async () => void (await (await page2.page.$('button[aria-label="Import a project from a ZIP file"]'))?.tap()), file);
+  await chooseFile(page2, async () => void (await (await page2.page.$('button[aria-label="Open a project from a ZIP file"]'))?.tap()), file);
   await page2.wait('.editor .workspace');
   report.check(
     A,
-    'phone size: a tap on Import, with a file chosen, opens the imported project',
+    'phone size: a tap on Open a file, with a file chosen, opens the imported project',
     idOf(page2) !== '' && (await page2.page.$('.project-name')) !== null,
     `opened ${idOf(page2)} after ${countBefore} cards`,
   );
@@ -782,7 +798,7 @@ async function onPhone(browser: Browser, base: string, report: Report, clean: (e
   // The messages about the import sit over the bottom of the screen for a few seconds; a person waits for them to go, or reads them.
   await page2.until(() => document.querySelectorAll('.toast').length === 0, 12_000, 'the messages to go');
   // The project's own page is the Inspector sheet when nothing is selected.
-  await (await page2.find('.tabs button', 'Inspector'))?.tap();
+  await (await page2.find('.strip button', 'Inspector'))?.tap();
   await page2.wait('.sheet');
   const download = await page2.find('.sheet button', 'Download ZIP');
   const box = await download?.boundingBox();

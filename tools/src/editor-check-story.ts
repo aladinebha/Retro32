@@ -102,7 +102,7 @@ export async function story(browser: Browser, base: string, report: Report, clea
   const { context, ed } = await openNew2D(browser, base);
 
   // -- a new dialogue ---------------------------------------------------------------------------------------------
-  await ed.press('.seg button', 'Story');
+  await ed.place('story');
   await ed.press('.toolbar button', 'New dialogue');
   await ed.wait('.dialog input');
   await ed.page.keyboard.press('Enter');
@@ -135,7 +135,7 @@ export async function story(browser: Browser, base: string, report: Report, clea
   const kept = await ed.saved();
   await ed.page.reload({ waitUntil: 'load' });
   await ed.wait('.editor .workspace');
-  await ed.press('.seg button', 'Story');
+  await ed.place('story');
   await ed.wait('.script-open');
   const marked = await ed.page.$eval('.script-open', (e) => (e as HTMLElement).innerText.replaceAll('\n', ' '));
   await ed.click('.script-open');
@@ -236,8 +236,8 @@ export async function story(browser: Browser, base: string, report: Report, clea
   );
 
   // -- in the scene ----------------------------------------------------------------------------------------------------
-  await ed.click('.story button[aria-label="Close the dialogue"]');
-  await ed.press('.seg button', 'Scene');
+  await ed.place('scene');
+  await ed.place('scene');
   await ed.frames(6);
   const sky = async (): Promise<number[]> => {
     const at = await ed.vpPoint(160, 8);
@@ -262,7 +262,7 @@ export async function story(browser: Browser, base: string, report: Report, clea
   );
 
   // -- playing from the middle ---------------------------------------------------------------------------------------------
-  await ed.press('.seg button', 'Story');
+  await ed.place('story');
   await ed.click('.script-open');
   await ed.wait('.story .cm-content');
   await ed.until(() => document.querySelectorAll('.story .cm-line').length > 10, 5000, 'the text');
@@ -330,8 +330,8 @@ export async function story(browser: Browser, base: string, report: Report, clea
 /** The same with a finger, on a screen of a phone. */
 export async function storyOnPhone(browser: Browser, base: string, report: Report, clean: (ed: Ed) => string): Promise<void> {
   const { context, ed } = await openNew2D(browser, base, PHONE);
-  await ed.press('.tabs button', 'Scene');
-  await ed.press('.seg button', 'Story');
+  await ed.place('story');
+  await ed.list();
   await ed.page.screenshot({ path: shotPath('story-phone-list.png') });
   await ed.press('.toolbar button', 'New dialogue');
   await ed.wait('.dialog input');

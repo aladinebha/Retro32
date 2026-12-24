@@ -33,6 +33,27 @@ type Case = [name: string, run: (s: ProjectStorage, id: (n: string) => string) =
 
 const cases: Case[] = [
   [
+    'a picture for the start page is kept beside the files and is none of them; it goes with the project, and a project that is not there gets none',
+    async (s, id) => {
+      const [here, gone] = [id('cover'), id('no-cover')];
+      const picture = new Blob([new Uint8Array([1, 2, 3])], { type: 'image/webp' });
+      await s.setCover(gone, picture);
+      if ((await s.list()).some((e) => e.id === gone) || (await s.cover(gone))) throw new Error('a picture made a project');
+      await s.put(entry(here));
+      await s.folder(here).write(utf8({ 'project.json': '{}' }), []);
+      const mark = await s.folder(here).mark?.();
+      if (await s.cover(here)) throw new Error('there is one already');
+      await s.setCover(here, picture);
+      const back = await s.cover(here);
+      if (!back || [...new Uint8Array(await back.arrayBuffer())].join() !== '1,2,3') throw new Error('it did not come back');
+      if (names(await s.folder(here).list()) !== 'project.json') throw new Error('it is among the files');
+      if ((await s.folder(here).mark?.()) !== mark) throw new Error('the files look changed');
+      await s.remove(here);
+      if (await s.cover(here)) throw new Error('it was left behind');
+      return 'ok';
+    },
+  ],
+  [
     'a project with no files has none, and no mark',
     async (s, id) => {
       const folder = s.folder(id('a'));

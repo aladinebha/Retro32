@@ -24,7 +24,13 @@ export interface Preview {
   component: string;
   /** The values of that component that the drag has changed. */
   value: { [key: string]: unknown };
+  /** The other selected things, which go along: the same component of each. */
+  others?: readonly { entity: number; value: { [key: string]: unknown } }[];
 }
+
+/** What a preview changes of an entity, if it changes anything. */
+export const previewOf = (p: Pick<Preview, 'entity' | 'value' | 'others'> | undefined, entity: number): { [key: string]: unknown } | undefined =>
+  p === undefined ? undefined : p.entity === entity ? p.value : p.others?.find((o) => o.entity === entity)?.value;
 
 /** The movement of one entity that the picture shows. */
 export interface ShownPose {
@@ -56,12 +62,12 @@ export function projectForView(project: RObject, preview?: Preview, scene?: stri
   const own = ((project.scenes ?? []) as unknown as SceneView[]).find((s) => s.id === shown);
 
   const asDrawn = (e: EntityView): EntityView => {
-    const previewed = preview !== undefined && preview.scene === shown && preview.entity === e.id;
+    const previewed = preview?.scene === shown ? previewOf(preview, e.id) : undefined;
     const { AnimationPlayer: animation, SpriteAnimator: animator, Parallax2D: parallax, ...rest } = e.components;
     const written = obj(rest.Text2D).speed !== undefined;
     const posed = pose !== undefined && pose.entity === e.id && Object.hasOwn(clipsOf(e.components as RObject), pose.clip);
     const walks = pose?.playing === true && (rest.CharacterController3D !== undefined || rest.CharacterController2D !== undefined);
-    if (animation === undefined && animator === undefined && parallax === undefined && !written && !previewed && !walks) return e;
+    if (animation === undefined && animator === undefined && parallax === undefined && !written && previewed === undefined && !walks) return e;
     if (posed) rest.AnimationPlayer = shownPlayer(e.components as RObject, pose);
     if (walks) {
       delete rest.CharacterController3D;
@@ -74,7 +80,7 @@ export function projectForView(project: RObject, preview?: Preview, scene?: stri
       const sprite = obj(rest.SpriteRenderer);
       rest.SpriteRenderer = { ...sprite, frame: shownFrame(sheets.get(String(sprite.atlas)), e.components) };
     }
-    const components = previewed && preview ? { ...rest, [preview.component]: { ...obj(rest[preview.component]), ...preview.value } } : rest;
+    const components = previewed && preview ? { ...rest, [preview.component]: { ...obj(rest[preview.component]), ...previewed } } : rest;
     return { ...e, components };
   };
 

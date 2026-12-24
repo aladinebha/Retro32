@@ -181,6 +181,55 @@ test('building a small game: entities, components, assets and a script, all thro
   assert.equal(r.doc.undoDepth > 3, true);
 });
 
+test('entities from elsewhere are put into a scene with new ids: links among them stay, links to what did not come along go', async (t) => {
+  const r = rig(t);
+  await smallGame(r);
+  const before = r.doc.undoDepth;
+  const entities = [
+    { id: 70, name: 'Boat', components: { Transform2D: { position: [5, 6] } } },
+    { id: 71, name: 'Sail', parent: 70, components: { Transform2D: {} } },
+    { id: 72, name: 'Eye', parent: 999, components: { Transform2D: {}, Camera2D: { follow: 71 } } },
+    { id: 73, name: 'Lost eye', components: { Transform2D: {}, Camera2D: { follow: 998, zoom: 2 } } },
+  ];
+  const { copies } = (await r.call('entity.insert', { scene: 'main', entities })) as { copies: { from: number; id: number }[] };
+  const to = Object.fromEntries(copies.map((c) => [c.from, c.id]));
+  const get = async (from: number) =>
+    (await r.call('entity.get', { scene: 'main', id: to[from] as number })).entity as { name: string; parent?: number; components: JsonObject };
+  assert.equal(r.doc.undoDepth, before + 1, 'one change');
+  assert.deepEqual((await get(70)).components, { Transform2D: { position: [5, 6] } });
+  assert.equal((await get(71)).parent, to[70]);
+  assert.equal((await get(72)).parent, undefined, 'a parent that is not among them is left behind');
+  assert.equal(((await get(72)).components.Camera2D as { follow: number }).follow, to[71]);
+  assert.deepEqual((await get(73)).components.Camera2D, { zoom: 2 }, 'nothing here to follow');
+  const under = (await r.call('entity.insert', { scene: 'main', entities: entities.slice(0, 2), parent: 2 })) as { copies: { id: number }[] };
+  assert.equal(((await r.call('entity.get', { scene: 'main', id: under.copies[0]?.id as number })).entity as { parent: number }).parent, 2);
+  assert.equal((await r.fail('entity.insert', { scene: 'main', entities: [entities[0], entities[0]] as never })).code, 'INVALID_PARAMS', 'an id twice');
+  assert.equal((await r.fail('entity.insert', { scene: 'main', entities, parent: 5555 })).code, 'NOT_FOUND');
+});
+
+test('a group stands in the middle of what is in it, and everything stays where it was', async (t) => {
+  const r = rig(t);
+  await smallGame(r);
+  const make = async (name: string, position: number[], parent?: number): Promise<number> =>
+    (await r.call('entity.create', { scene: 'main', name, components: { Transform2D: { position } }, ...(parent === undefined ? {} : { parent }) }))
+      .id as number;
+  const a = await make('A', [10, 20]);
+  const b = await make('B', [30, 60]);
+  const kid = await make('Kid', [1, 1], a);
+  const depth = r.doc.undoDepth;
+  const id = (await r.call('entity.group', { scene: 'main', ids: [a, b], name: 'Pair' })).id as number;
+  assert.equal(r.doc.undoDepth, depth + 1, 'one change');
+  const get = async (e: number) =>
+    (await r.call('entity.get', { scene: 'main', id: e })).entity as { parent?: number; components: { Transform2D: JsonObject } };
+  assert.deepEqual((await get(id)).components.Transform2D.position, [20, 40]);
+  assert.deepEqual([(await get(a)).parent, (await get(a)).components.Transform2D.position], [id, [-10, -20]]);
+  assert.deepEqual([(await get(b)).parent, (await get(b)).components.Transform2D.position], [id, [10, 20]]);
+  assert.equal((await get(kid)).parent, a);
+  assert.equal((await r.fail('entity.group', { scene: 'main', ids: [a, 2], name: 'x' })).code, 'INVALID_STATE', 'they are not beside each other');
+  await r.call('history.undo');
+  assert.deepEqual([(await get(a)).parent, (await get(a)).components.Transform2D.position], [undefined, [10, 20]]);
+});
+
 test('duplicating an entity copies its subtree with new ids, keeps the links among the copies, and is one change to undo', async (t) => {
   const r = rig(t);
   await smallGame(r);
@@ -572,6 +621,8 @@ test('a read-only session can look at everything and change nothing; every chang
     ['entity.update', { scene: 'main', id: 2, name: 'x' }],
     ['entity.delete', { scene: 'main', id: 2 }],
     ['entity.duplicate', { scene: 'main', id: 2 }],
+    ['entity.insert', { scene: 'main', entities: [{ id: 1, name: 'x' }] }],
+    ['entity.group', { scene: 'main', ids: [2], name: 'x' }],
     ['component.set', { scene: 'main', entity: 2, name: 'Tags', value: [] }],
     ['component.remove', { scene: 'main', entity: 2, name: 'Tags' }],
     ['prefab.set', { id: 'x', name: 'x' }],

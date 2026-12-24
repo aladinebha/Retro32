@@ -49,8 +49,8 @@ async function settle(ed: Ed): Promise<void> {
   }
 }
 
-/** Presses a tab of the left panel (on a phone the panel is a sheet that has to be open). */
-const tab = (ed: Ed, name: 'Scene' | 'Assets' | 'Scripts'): Promise<void> => ed.press('.seg button', name);
+/** Goes to where a list is. */
+const tab = (ed: Ed, name: 'Scene' | 'Assets' | 'Scripts'): Promise<void> => (name === 'Assets' ? ed.assets() : ed.place(name === 'Scene' ? 'scene' : 'code'));
 
 /** The ids of the assets in the list, in the order they are shown. */
 const listed = (ed: Ed): Promise<string[]> => ed.page.$$eval('.asset-list > li', (els) => els.map((e) => (e as HTMLElement).dataset.asset ?? ''));
@@ -84,7 +84,7 @@ async function openAsset(ed: Ed, id: string): Promise<void> {
   const open = await ed.page.$eval(`.asset-list > li[data-asset="${id}"] .asset-open`, (b) => b.getAttribute('aria-expanded') === 'true');
   if (!open) await ed.page.click(`.asset-list > li[data-asset="${id}"] .asset-open`);
   try {
-    await ed.wait(`.asset-list > li[data-asset="${id}"] .asset-detail`);
+    await ed.wait(`.asset-detail[aria-label="${id}"]`);
   } catch (e) {
     const state = await ed.page.evaluate(() =>
       [...document.querySelectorAll('.asset-list > li')]
@@ -104,34 +104,34 @@ const undo = (ed: Ed): Promise<void> => ed.page.click('button[aria-label^="Undo"
 async function canvasOf(
   ed: Ed,
   selector: string,
-): Promise<{ drawn: string; width: number; height: number; shown: number; teal: number; sig: number } | undefined> {
+): Promise<{ drawn: string; width: number; height: number; shown: number; outline: number; sig: number } | undefined> {
   return ed.page.evaluate((sel) => {
     const c = document.querySelector<HTMLCanvasElement>(sel);
     if (!c) return undefined;
-    if (c.width === 0 || c.height === 0) return { drawn: c.dataset.drawn ?? '', width: c.width, height: c.height, shown: 0, teal: 0, sig: 0 };
+    if (c.width === 0 || c.height === 0) return { drawn: c.dataset.drawn ?? '', width: c.width, height: c.height, shown: 0, outline: 0, sig: 0 };
     // Read a copy: the page's own canvas was made without the read-often hint, and reading it again and again makes Chrome warn.
     const copy = document.createElement('canvas');
     copy.width = c.width;
     copy.height = c.height;
     const ctx = copy.getContext('2d', { willReadFrequently: true });
-    if (!ctx) return { drawn: c.dataset.drawn ?? '', width: c.width, height: c.height, shown: 0, teal: 0, sig: 0 };
+    if (!ctx) return { drawn: c.dataset.drawn ?? '', width: c.width, height: c.height, shown: 0, outline: 0, sig: 0 };
     ctx.drawImage(c, 0, 0);
     const d = ctx.getImageData(0, 0, c.width, c.height).data;
     let shown = 0;
-    let teal = 0;
+    let outline = 0;
     let sig = 0;
     for (let i = 0; i < d.length; i += 4) {
       sig = (sig * 31 + (d[i] as number) * 3 + (d[i + 1] as number) * 5 + (d[i + 2] as number) * 7 + (d[i + 3] as number)) >>> 0;
       if ((d[i + 3] as number) > 0) shown++;
       if (
-        Math.abs((d[i] as number) - 79) < 30 &&
-        Math.abs((d[i + 1] as number) - 209) < 30 &&
-        Math.abs((d[i + 2] as number) - 197) < 30 &&
+        Math.abs((d[i] as number) - 143) < 30 &&
+        Math.abs((d[i + 1] as number) - 184) < 30 &&
+        Math.abs((d[i + 2] as number) - 255) < 30 &&
         (d[i + 3] as number) > 200
       )
-        teal++;
+        outline++;
     }
-    return { drawn: c.dataset.drawn ?? '', width: c.width, height: c.height, shown, teal, sig };
+    return { drawn: c.dataset.drawn ?? '', width: c.width, height: c.height, shown, outline, sig };
   }, selector);
 }
 
@@ -163,7 +163,7 @@ export async function assets(browser: Browser, base: string, report: Report, cle
 
   // -- nothing yet, and the sheet that adds ---------------------------------------------------------------------
   await tab(ed, 'Assets');
-  await ed.wait('.toolbar button.primary');
+  await ed.wait('.toolbar button');
   const empty = await ed.text();
   report.check(
     A,
@@ -172,7 +172,7 @@ export async function assets(browser: Browser, base: string, report: Report, cle
     'the tab says: "This project has no assets yet."',
   );
 
-  await ed.press('.toolbar button.primary', 'Add asset');
+  await ed.press('.toolbar button', 'Add asset');
   await ed.wait('.dialog li.builtin');
   await sleep(200);
   const sheet = await ed.page.$$eval('li.builtin', (rows) =>
@@ -268,8 +268,8 @@ export async function assets(browser: Browser, base: string, report: Report, cle
   report.check(
     A,
     'opening an asset shows its picture with every frame outlined, and the frame fields as the project has them',
-    big?.drawn === 'yes' && (big?.shown ?? 0) > 1000 && (big?.teal ?? 0) > 60 && JSON.stringify(fields) === JSON.stringify(['32', '32', '4', '4', '0', '0']),
-    `picture ${big?.width}x${big?.height}, ${big?.shown} visible and ${big?.teal} outline pixels; fields ${fields.join(',')}`,
+    big?.drawn === 'yes' && (big?.shown ?? 0) > 1000 && (big?.outline ?? 0) > 60 && JSON.stringify(fields) === JSON.stringify(['32', '32', '4', '4', '0', '0']),
+    `picture ${big?.width}x${big?.height}, ${big?.shown} visible and ${big?.outline} outline pixels; fields ${fields.join(',')}`,
   );
   await ed.page.screenshot({ path: shotPath('assets-detail.png') });
 
@@ -484,7 +484,7 @@ async function threeD(browser: Browser, base: string, report: Report, clean: (ed
   await ed.page.waitForSelector('.vp-area[data-drawn]', { timeout: 30_000 });
   await settle(ed);
   await tab(ed, 'Assets');
-  await ed.press('.toolbar button.primary', 'Add asset');
+  await ed.press('.toolbar button', 'Add asset');
   await ed.wait('.dialog li.builtin');
   for (const label of ['Add cube as a mesh', 'Add gem as a mesh', 'Add crate as a texture', 'Add checker as a texture', 'Add font as a sprite sheet'])
     await ed.page.click(`button[aria-label="${label}"]`);
@@ -583,10 +583,8 @@ async function onPhone(browser: Browser, base: string, report: Report, clean: (e
       await sleep(50);
     }
   };
-  await tap('nav.tabs button', 'Scene');
-  await ed.wait('.panel.sheet');
-  await tap('.seg button', 'Assets');
-  await tap('.toolbar button.primary', 'Add asset');
+  await ed.assets();
+  await tap('.toolbar button', 'Add asset');
   await ed.wait('.dialog li.builtin');
   await sleep(200);
   const small = await ed.page.evaluate(() => {

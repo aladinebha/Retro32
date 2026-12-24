@@ -120,6 +120,9 @@ function audit(ed: Ed, scope: string | undefined): Promise<Audit> {
       const x = Math.min(Math.max(r.left + r.width / 2, 0), width - 1);
       const y = Math.min(Math.max(r.top + r.height / 2, 0), height - 1);
       const hit = document.elementFromPoint(x, y);
+      // An open list and an open panel lie over the work on purpose: a tap beside them, or their button, puts them away.
+      const over = hit?.closest('.menu.pop, .panel.sheet');
+      if (over && !over.contains(e) && (over.matches('.menu') || e.closest('.stage-col'))) continue;
       if (!hit || !(hit === e || e.contains(hit) || hit.contains(e))) {
         result.covered.push(`${name} under ${hit ? label(hit) : 'nothing'}`);
       }
@@ -229,6 +232,11 @@ function audit(ed: Ed, scope: string | undefined): Promise<Audit> {
       )
         continue;
       if (e.matches('.vp-area, .sheet-area')) continue;
+      // A button is found by its words or its sign, which have to be readable (above); a field has nothing but its edge or its fill while it is empty.
+      if (e instanceof HTMLButtonElement && (e.textContent?.trim() || e.querySelector('svg, img, canvas'))) {
+        result.bare++;
+        continue;
+      }
       const st = getComputedStyle(e);
       const outside = behind(e, false);
       const fill = parse(st.backgroundColor);
@@ -262,7 +270,7 @@ interface Screen {
 }
 
 const closeSheet = async (ed: Ed): Promise<void> => {
-  const close = await ed.page.$('.sheet .panel-head button');
+  const close = await ed.page.$('.sheet .panel-head button[aria-label^="Close"]');
   if (close) {
     await close.click();
     await ed.until(() => document.querySelector('.sheet') === null, 5000, 'the sheet to close');
@@ -343,16 +351,17 @@ async function walk(browser: Browser, base: string, viewport: typeof PHONE, labe
   await ed.until(() => document.querySelector('.tiles') === null, 5000, 'the tiles to close');
   // The new, empty level goes again: the rest of the walk is about the game as it was.
   await ed.page.click('button[aria-label^="Undo"]');
-  await tap(ed, '.tabs button', 'Scene');
+  await ed.list();
   await ed.wait('.sheet');
   await look('Scene sheet, tree');
-  await tap(ed, '.toolbar button.primary', 'Add');
-  await look('Scene sheet, Add menu');
-  await tap(ed, '.toolbar button.primary', 'Add');
+  await tap(ed, 'button[aria-label="Add a thing"]', '');
+  await ed.wait('.palette');
+  await look('Add a thing', '.palette');
+  await tap(ed, '.palette .key', '');
   await ed.page.click('button[aria-label="Scene options"]');
   await look('Scene sheet, Scene options menu');
   await ed.page.click('button[aria-label="Scene options"]');
-  await tap(ed, '.seg button', 'Assets');
+  await ed.assets();
   await ed.wait('.asset-list');
   await look('Assets tab, list');
   await tap(ed, '.asset-open', 'coin');
@@ -377,11 +386,11 @@ async function walk(browser: Browser, base: string, viewport: typeof PHONE, labe
   await ed.wait('.clip-strip li button');
   await (await ed.wait('.clip-strip li button')).tap();
   await look('sprite editor, a clip with a picked frame');
-  await ed.page.click('button[aria-label="Close the sprite sheet"]');
-  await ed.until(() => document.querySelector('.sheet-editor') === null, 5000, 'the sprite editor to close');
-  await tap(ed, '.tabs button', 'Scene');
+  await ed.place('scene');
+  await ed.until(() => !document.querySelector<HTMLElement>('.sheet-editor')?.offsetParent, 5000, 'the sprite editor to close');
+  await ed.assets();
   await ed.wait('.asset-list');
-  await tap(ed, '.toolbar button.primary', 'Add asset');
+  await tap(ed, '.toolbar button', 'Add asset');
   await ed.wait('.dialog li.builtin');
   await sleep(300);
   await look('Add asset dialog', '.dialog');
@@ -394,32 +403,32 @@ async function walk(browser: Browser, base: string, viewport: typeof PHONE, labe
   await look('Bring in a picture window', '.dialog');
   await tap(ed, '.picture-form button', 'Cancel');
   await ed.until(() => document.querySelector('.dialog') === null, 5000, 'the dialog to close');
-  await tap(ed, '.seg button', 'Scripts');
+  await ed.place('code');
+  await ed.list();
   await ed.wait('.script-list');
   await look('Scripts tab, list');
   await tap(ed, '.script-open', 'player');
   await ed.wait('.code .cm-content', 30_000);
   await sleep(500);
   await look('code editor, with its extra keys');
-  await ed.page.click('.code button[aria-label="Close the script"]').catch(async () => {
-    await tap(ed, '.code button', 'Close');
-  });
-  await ed.until(() => document.querySelector('.code') === null, 8000, 'the code editor to close');
+  await ed.place('scene');
+  await ed.until(() => !document.querySelector<HTMLElement>('.code')?.offsetParent, 8000, 'the code editor to close');
   await closeSheet(ed);
 
   // -- the inspector ------------------------------------------------------------------------------------------------------
-  await tap(ed, '.tabs button', 'Inspector');
+  await ed.side();
   await ed.wait('.comp');
   await look('Inspector, nothing selected');
   await tap(ed, '.controls summary', 'All controls as JSON');
   await ed.until(() => document.querySelector<HTMLDetailsElement>('.controls details')?.open === true, 5000, 'the controls to unfold');
   await look('Inspector, the controls as JSON');
   await closeSheet(ed);
-  await tap(ed, '.tabs button', 'Scene');
-  await tap(ed, '.seg button', 'Scene');
+  await ed.place('scene');
+  await ed.list();
+  await ed.seekThing('Player');
   await tap(ed, '.tree .row-name', 'Player');
   await closeSheet(ed);
-  await tap(ed, '.tabs button', 'Inspector');
+  await ed.side();
   await ed.wait('#entity-name');
   await look('Inspector, the player');
   await ed.page.click('.add-component > button');
@@ -432,7 +441,7 @@ async function walk(browser: Browser, base: string, viewport: typeof PHONE, labe
   await ed.page.waitForFunction(() => document.querySelector('.play-stage')?.getAttribute('data-phase') === 'running', { timeout: 30_000 });
   await sleep(500);
   await look('Play, the game running');
-  await tap(ed, '.tabs button', 'Console');
+  await tap(ed, '.strip button', 'Console');
   await ed.wait('.sheet .console .line');
   await look('Play, the console sheet');
   await ed.page.click('.sheet button[aria-label="Close the console"]');
@@ -441,10 +450,13 @@ async function walk(browser: Browser, base: string, viewport: typeof PHONE, labe
 
   // -- a message with a button, and the question about a save over what another tab stored -----------------------------------
   const deleteCoin = async (n: number): Promise<void> => {
-    await tap(ed, '.tabs button', 'Scene');
+    await ed.list();
     await ed.wait('.sheet');
+    await ed.seekThing(`Coin ${n}`);
     await tap(ed, '.tree .row-name', `Coin ${n}`);
-    await ed.page.click('button[aria-label="Delete the selected entity"]');
+    await closeSheet(ed);
+    await ed.side();
+    await ed.thingMenu('Delete');
     await closeSheet(ed);
   };
   await deleteCoin(1);
@@ -493,13 +505,12 @@ async function walk(browser: Browser, base: string, viewport: typeof PHONE, labe
   await ed.page.click('.vp-zoom').catch(() => undefined);
 
   // -- a character, and animating it ----------------------------------------------------------------------------------------
-  await tap(ed, '.tabs button', 'Scene');
+  await ed.list();
   await ed.wait('.sheet');
-  await tap(ed, 'button', 'Add');
-  await tap(ed, '.menu button.choice', 'Person');
+  await ed.addThing('Person');
   await ed.savedUntil((p) => entityNamed(p, 'Person') !== undefined);
   await closeSheet(ed);
-  await tap(ed, '.tabs button', 'Inspector');
+  await ed.side();
   await ed.waitText('.sheet button', 'Pose and animate');
   await look('Inspector, a character');
   await tap(ed, '.sheet button', 'Pose and animate');
@@ -510,16 +521,15 @@ async function walk(browser: Browser, base: string, viewport: typeof PHONE, labe
   await ed.wait('.tl-menu');
   await look('character editor, more about a movement', '.tl-menu');
   await tap(ed, '.timeline button[aria-label="More about this movement"]', '');
-  await tap(ed, '.tabs button', 'Inspector');
+  await ed.side();
   await ed.wait('.sheet');
   await look('Inspector, a character that is animated', '.sheet');
   await closeSheet(ed);
   await tap(ed, '.vp-bar button', 'Done');
 
   // -- a story -----------------------------------------------------------------------------------------------------------
-  await tap(ed, '.tabs button', 'Scene');
-  await ed.wait('.sheet');
-  await tap(ed, '.seg button', 'Story');
+  await ed.place('story');
+  await ed.list();
   await tap(ed, '.toolbar button', 'New character');
   await ed.wait('.dialog input');
   await tap(ed, '.dialog button', 'Create');
@@ -533,17 +543,16 @@ async function walk(browser: Browser, base: string, viewport: typeof PHONE, labe
   await look('dialogue editor, a new dialogue');
   await tap(ed, '.story button[aria-label="How to write a dialogue"]', '');
   await look('dialogue editor, how to write');
-  await tap(ed, '.story button[aria-label="Close the dialogue"]', '');
-  await tap(ed, '.tabs button', 'Scene');
-  await ed.wait('.sheet');
-  await tap(ed, '.seg button', 'Story');
+  await ed.place('scene');
+  await ed.place('story');
+  await ed.list();
   await tap(ed, '.script-list button', '');
   await ed.wait('.story .cm-content');
-  await tap(ed, '.story button[aria-label="Close the dialogue"]', '');
+  await ed.place('scene');
   await ed.page.click('button[aria-label="Back to your projects"]');
   await ed.wait('.library');
-  await ed.wait('.cards .card');
-  const cards = await ed.page.$$eval('.cards .card', (c) => c.map((x) => (x as HTMLElement).innerText.replace(/\s+/g, ' ').trim()));
+  await ed.wait('.card');
+  const cards = await ed.page.$$eval('.card', (c) => c.map((x) => (x as HTMLElement).innerText.replace(/\s+/g, ' ').trim()));
   const staleUndo = await ed.page.$$eval('.toast', (t) => t.filter((x) => /Undo/.test(x.textContent ?? '')).length);
   report.check(
     A,
@@ -552,7 +561,9 @@ async function walk(browser: Browser, base: string, viewport: typeof PHONE, labe
     `messages with Undo left: ${staleUndo}; cards: ${cards.join(' | ')}`,
   );
   await look('library, with projects');
-  await ed.click('.card button[aria-label^="Delete"]');
+  await ed.click('.card button[aria-label^="More for"]');
+  await look('library, what can be done with a project', '.menu');
+  await tap(ed, '.menu button', 'Delete');
   await ed.wait('.dialog');
   await look('Delete dialog', '.dialog');
   report.check(A, `${label}: the walk reached every screen without a script error or a stuck step`, true, `${screens.length} screens audited`);
@@ -621,7 +632,7 @@ export async function sweep(browser: Browser, base: string, report: Report, clea
     const listing = (pick: (a: Audit) => string[]): string =>
       screens
         .filter((s) => pick(s.audit).length > 0)
-        .map((s) => `[${s.name}] ${pick(s.audit).slice(0, 6).join('; ')}`)
+        .map((s) => `[${s.name}] ${pick(s.audit).slice(0, 12).join('; ')}`)
         .join(' / ') || 'none';
     const total = screens.reduce((t, s) => t + s.audit.controls, 0);
     const where = `${screens.length} screens, ${total} controls measured`;
@@ -661,7 +672,7 @@ export async function sweep(browser: Browser, base: string, report: Report, clea
     );
     report.check(
       A,
-      `${label}: every field and button shows its edge or its fill at 3:1 or more against what is behind it (${bounded} measured; ${bare} have neither and are found by their text or glyph)`,
+      `${label}: every field, and every button without words or a sign, shows its edge or its fill at 3:1 or more against what is behind it (${bounded} measured; ${bare} have neither and are found by their text or glyph)`,
       sum((a) => a.noBoundary) === 0,
       `weak: ${listing((a) => a.noBoundary)}`,
     );

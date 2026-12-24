@@ -1,38 +1,86 @@
-/** The editing screen: a top bar, the panels around the viewport, and (on a phone) a bar of tabs that opens them as sheets. */
+/**
+ * The screen of an open project. Five places share it (ADR 0040): Story, Scene, Animate, Code and Play. Around the one that is open are the top bar, the
+ * list of what is there, what is selected, and under it the assets and the console; on a phone these are sheets that open from the bottom. What has been
+ * opened in a place stays there while the person is in another one.
+ */
 import { storyOf } from '@retro32/commands';
 import type { ComponentChildren } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { type Action, type ActionContext, actionFor, projectActions } from './actions.ts';
 import type { EditorApp, Session } from './app-state.ts';
 import { Approvals } from './approvals.tsx';
 import { AssetList } from './assets.tsx';
+import { moverOf } from './character-model.ts';
 import { scriptCompiler } from './compile-client.ts';
 import { downloadProject } from './download.ts';
 import { Drafts } from './drafts.ts';
 import { Edits } from './edit.ts';
 import { EXAMPLE_INFO } from './examples.ts';
+import type { Found } from './finder.ts';
 import { forgetOrigin, originOf, type Place } from './first-steps.ts';
 import { FirstStepsBar, pointAt } from './first-steps-bar.tsx';
-import { Hierarchy } from './hierarchy.tsx';
+import { Hierarchy, THING_ACTIONS } from './hierarchy.tsx';
 import type { EditorHost } from './host.ts';
-import { IconBack, IconClose, IconRedo, IconSave, IconUndo } from './icons.tsx';
+import {
+  IconAnimate,
+  IconAssets,
+  IconCamera,
+  IconClose,
+  IconConsole,
+  IconCopy,
+  IconCut,
+  IconDownload,
+  IconGrid,
+  IconGroup,
+  IconHand,
+  IconKeyboard,
+  IconMagnet,
+  IconMore,
+  IconMove,
+  IconPaste,
+  IconPen,
+  IconPlay,
+  IconPlus,
+  IconPrefab,
+  IconRedo,
+  IconRotate,
+  IconSave,
+  IconScale,
+  IconSliders,
+  IconStop,
+  IconTiles,
+  IconTrash,
+  IconUndo,
+  IconZoomIn,
+  IconZoomOut,
+} from './icons.tsx';
 import { Inspector } from './inspector.tsx';
 import { PictureImports, useFileDrop } from './picture-bring.tsx';
-import { ConsolePanel, ConsoleToggle, PlayToggle, PlayView } from './play.tsx';
+import { AnimateList, openFirstMove } from './places/animate-list.tsx';
+import { CodeSide } from './places/code-side.tsx';
+import { keepWhere, whereWas } from './places/place-keep.ts';
+import { type PlaceId, placeOf } from './places/places.ts';
+import { ConsolePanel, ConsoleToggle, PlayView } from './play.tsx';
 import { DomFramePort } from './play-frame.ts';
 import type { Where } from './play-model.ts';
 import { PlaySession, type PlayState } from './play-session.ts';
-import { sceneOf } from './project-view.ts';
-import { saveStatus, typingIn } from './save-status.ts';
+import { assetsOf, entityOf, sceneOf, scenesOf } from './project-view.ts';
 import { loadSchemas, type SchemaSet } from './schemas.ts';
 import { ScriptBuffer } from './script-buffer.ts';
+import { scriptEntries } from './script-model.ts';
 import { CodeScreen, ScriptList } from './scripts.tsx';
 import type { SheetEditor } from './sheet-editor.tsx';
+import { Asks } from './shell/asks.tsx';
+import { BottomBar } from './shell/bottom-bar.tsx';
+import { PLACE_ICON, PlaceButtons } from './shell/place-buttons.tsx';
+import { TopBar } from './shell/top-bar.tsx';
 import { StoryList, StoryScreen } from './story.tsx';
 import { StoryBuffer } from './story-buffer.ts';
 import { passageAt, playFrom } from './story-model.ts';
 import type { BufferState, TextBuffer } from './text-buffer.ts';
 import type { Painting } from './tile-model.ts';
 import { dismissActionToasts, messageOf, toast } from './toasts.ts';
+import { itemsOf, MenuButton } from './ui/menu.tsx';
 import { EditorUi, type Posing } from './ui-state.ts';
 import type { UpdateWatch } from './update.ts';
 import { UpdateBar } from './update-bar.tsx';
@@ -43,23 +91,18 @@ import { Viewport3D } from './viewport3d.tsx';
 export interface EditorScreenProps {
   app: EditorApp;
   session: Session;
+  /** It was opened to be played: that begins at once. */
+  play?: boolean;
   /** Called when the person leaves the project (after it has been saved). */
   onLeave(): void;
   /** Whether a newer editor has taken over; the bar that says so reloads only after saving this project. */
   updates?: UpdateWatch | undefined;
 }
 
-type Panel = 'scene' | 'inspector' | 'console';
-type Left = 'scene' | 'assets' | 'story' | 'scripts';
-const LEFT: readonly { id: Left; title: string }[] = [
-  { id: 'scene', title: 'Scene' },
-  { id: 'assets', title: 'Assets' },
-  { id: 'story', title: 'Story' },
-  { id: 'scripts', title: 'Scripts' },
-];
+/** What opens over a place on a phone. */
+type Panel = 'list' | 'side' | 'assets' | 'console';
 
 const phaseOf = (s: PlayState): PlayState['phase'] => s.phase;
-const isOpen = (s: BufferState): boolean => s.path !== undefined;
 const pathOf = (s: BufferState): string | undefined => s.path;
 const isPainting = (p: Painting | undefined): boolean => p !== undefined;
 const isPosing = (p: Posing | undefined): boolean => p !== undefined;
@@ -69,14 +112,22 @@ async function flushAll(texts: readonly TextBuffer[]): Promise<void> {
   for (const t of texts) await t.flush();
 }
 
-export function EditorScreen({ app, session, onLeave, updates }: EditorScreenProps) {
+export function EditorScreen({ app, session, play: begin, onLeave, updates }: EditorScreenProps) {
   const { host } = session;
   const wide = useMedia('(min-width: 900px)');
   const [sheet, setSheet] = useState<Panel | undefined>(undefined);
-  const ui = useMemo(() => new EditorUi(host), [host]);
+  const was = useMemo(() => whereWas(session.entry.id), [session.entry.id]);
+  const ui = useMemo(() => {
+    const made = new EditorUi(host);
+    made.onCover = (picture) => void app.keepCover(session.entry.id, picture);
+    for (const [scene, look] of Object.entries(was?.looks ?? {})) made.looks.set(scene, look);
+    if (was?.scene !== undefined && sceneOf(host.project, was.scene)) made.showScene(was.scene);
+    if (entityOf(sceneOf(host.project, made.scene), was?.entity)) made.select(was?.entity);
+    return made;
+  }, [host, was]);
   const scripts = useMemo(() => new ScriptBuffer(host), [host]);
   const story = useMemo(() => new StoryBuffer(host, { drafts: new Drafts(session.entry.id) }), [host, session.entry.id]);
-  const texts = useMemo(() => [scripts, story], [scripts, story]);
+  const texts = useMemo(() => [scripts, story] as const, [scripts, story]);
   const edits = useMemo(() => new Edits(host, ui, scripts, story), [host, ui, scripts, story]);
   useEffect(() => () => ui.dispose(), [ui]);
   useEffect(() => {
@@ -99,9 +150,10 @@ export function EditorScreen({ app, session, onLeave, updates }: EditorScreenPro
     if (wide) setSheet(undefined);
   }, [wide]);
   const schemas = useSchemas(host);
-  useShortcuts(host, ui, edits);
   useKeepSafe(host, texts);
-  const sel = useStore(ui.selection);
+  const place = useStore(ui.place);
+
+  // -- the game
   const port = useMemo(() => new DomFramePort(), [host]);
   /** Where the story begins when a part of it is played; else the game begins at its start. */
   const from = useRef<{ dialogue: string; passage: string | undefined } | undefined>(undefined);
@@ -130,49 +182,25 @@ export function EditorScreen({ app, session, onLeave, updates }: EditorScreenPro
   // The screen redraws when the game starts or stops, not for every statistic the game reports.
   const phase = useSelected(play.state, phaseOf);
   const playing = phase !== 'idle';
-  const [consoleOpen, setConsoleOpen] = useState(false);
-  const [left, setLeft] = useState<Left>('scene');
-  const scriptOpen = useSelected(scripts.state, isOpen);
-  const dialogue = useSelected(story.state, pathOf);
-  // While a part of the story is played its text waits behind the game, where the person left it.
-  const [behind, setBehind] = useState(false);
-  useEffect(() => {
-    if (!playing) setBehind(false);
-  }, [playing]);
-  const storyShown = dialogue !== undefined && !(playing && behind);
-  const codeOpen = scriptOpen || storyShown;
-  const at = useSelected(scripts.state, atOf);
-  // A text that is opened (from the list, or from a line of the console) is what the person wants to see: the panels over it make way.
-  useEffect(() => {
-    if (codeOpen || at) setSheet((cur) => (cur === 'scene' || cur === 'console' ? undefined : cur));
-  }, [codeOpen, at, dialogue]);
-  // A game that did not start, or stopped with an error, is explained in the console: on a phone it is brought up, on a large screen it is already there.
-  useEffect(() => {
-    if (phase === 'error' && !wide) setSheet('console');
-  }, [phase, wide]);
-  const sheetId = useStore(ui.sheet);
-  const dropping = useFileDrop(ui, edits);
-  useEffect(() => {
-    if (sheetId !== undefined) setSheet((cur) => (cur === 'scene' ? undefined : cur));
-  }, [sheetId]);
-  const painting = useSelected(ui.painting, isPainting);
-  useEffect(() => {
-    // The level is under the panels of a phone.
-    if (painting) setSheet((cur) => (cur === 'scene' || cur === 'inspector' ? undefined : cur));
-  }, [painting]);
-  const posing = useSelected(ui.posing, isPosing);
-  useEffect(() => {
-    // So is the character that is animated.
-    if (posing) setSheet((cur) => (cur === 'scene' || cur === 'inspector' ? undefined : cur));
-  }, [posing]);
-  const onPlay = (): void => {
-    from.current = undefined;
-    if (wide) setConsoleOpen(true);
-    else setSheet(undefined);
-    // The game takes the place of the code.
-    void scripts.close();
-    setBehind(true);
+  /** What is open under each place on a wide screen, one thing at a time: the place keeps the room it needs, and has it as it was when somebody comes back. */
+  const [drawers, setDrawers] = useState<Partial<Record<PlaceId, 'assets' | 'console'>>>({ play: 'console' });
+  const setDrawer = (what: 'assets' | 'console' | undefined): void => setDrawers((d) => ({ ...d, [ui.place.get()]: what }));
+  /** The place that Play was pressed in: Stop goes back to it. */
+  const before = useRef<PlaceId>('scene');
+  const enterPlay = (): void => {
+    if (ui.place.get() !== 'play') before.current = ui.place.get();
+    ui.go('play');
+    if (wide) setDrawer('console');
+    setSheet(undefined);
   };
+  const start = (part?: { dialogue: string; passage: string | undefined }): void => {
+    from.current = part;
+    enterPlay();
+    void play.start();
+  };
+  useEffect(() => {
+    if (!playing && ui.place.get() === 'play') ui.go(before.current);
+  }, [playing, ui]);
   /** Plays the open dialogue from the passage that has this line. */
   const playHere = async (line: number): Promise<void> => {
     await story.flush();
@@ -183,53 +211,77 @@ export function EditorScreen({ app, session, onLeave, updates }: EditorScreenPro
     if (!playFrom(host.project, path, passage))
       return toast('error', 'Nothing shows dialogues yet. Add what shows them first: the buttons are under the text.');
     if (refused) toast('info', 'The text has a mistake, so the game plays the text before it.');
-    onPlay();
-    from.current = { dialogue: path, passage };
-    void play.start();
+    start({ dialogue: path, passage });
   };
-  // -- the first steps in a project that was made from a game
+  // A game that did not start, or stopped with an error, is explained in the console: on a phone it is brought up, on a large screen it is already there.
+  useEffect(() => {
+    if (phase === 'error' && !wide) setSheet('console');
+  }, [phase, wide]);
+
+  // -- what makes way on a phone: whoever opens something wants to see it, and not the panel that it was opened from
+  const script = useSelected(scripts.state, pathOf);
+  const dialogue = useSelected(story.state, pathOf);
+  const at = useSelected(scripts.state, atOf);
+  const sheetId = useStore(ui.sheet);
+  const painting = useSelected(ui.painting, isPainting);
+  const posing = useSelected(ui.posing, (p) => p?.entity);
+  useEffect(() => {
+    setSheet((cur) => (cur === 'side' ? cur : undefined));
+  }, [script, dialogue, at, sheetId]);
+  useEffect(() => {
+    if (painting || posing !== undefined) setSheet(undefined);
+  }, [painting, posing]);
+  // Another place has other panels.
+  useEffect(() => ui.place.subscribe(() => setSheet((cur) => (cur === 'assets' ? cur : undefined))), [ui]);
+
+  // -- going somewhere
+  /** Opens a place. One with nothing open opens the first thing that there is, so that nobody looks at an empty screen. */
+  const goTo = useCallback(
+    (to: PlaceId): void => {
+      ui.go(to);
+      const { project } = host;
+      if (to === 'story' && story.path === undefined) {
+        const first = storyOf(project).dialogues?.[0];
+        if (first) void edits.openDialogue(first.id);
+      } else if (to === 'code' && scripts.path === undefined) {
+        const first = scriptEntries(project, host.files)[0];
+        if (first) void edits.openScript(first.path);
+      } else if (to === 'animate') openFirstMove(host, ui);
+    },
+    [host, ui, edits, story, scripts],
+  );
+  useWhereabouts({ id: session.entry.id, was, ui, host, edits, scripts, story, goTo, atEnd: () => begin && start() });
   const [origin, setOrigin] = useState(() => originOf(session.entry.id));
   const steps = EXAMPLE_INFO.find((e) => e.id === origin)?.steps ?? [];
-  const goTo = async (place: Place): Promise<void> => {
-    // The bar is only there on a phone while nothing plays; on a large screen a game that runs is where these things are shown.
-    if (!('field' in place || 'character' in place) && playing) play.stop();
+  /** The first steps in a project that was made from a game. */
+  const goToStep = async (step: Place): Promise<void> => {
     setSheet(undefined);
-    if ('dialogue' in place) {
-      setBehind(false);
-      setLeft('story');
-      return void edits.openDialogue(place.dialogue);
-    }
-    // What is typed in an open text is sent first. If it cannot be, the text stays open and says why.
-    for (const t of texts) if (!(await t.close())) return;
-    if ('sheet' in place) {
-      setLeft('assets');
-      return ui.openSheet(place.sheet);
-    }
-    ui.openSheet(undefined);
+    if ('dialogue' in step) return void edits.openDialogue(step.dialogue);
+    if ('sheet' in step) return ui.openSheet(step.sheet);
     let there: boolean;
     let name: string;
-    if ('character' in place) {
-      name = place.character;
-      setLeft('story');
-      if (!wide) setSheet('scene');
+    if ('character' in step) {
+      name = step.character;
+      goTo('story');
+      if (!wide) setSheet('list');
       there = await pointAt(`name-of-${name}`, wide);
     } else {
-      name = 'paint' in place ? place.paint : 'show' in place ? place.show : 'pose' in place ? place.pose : place.entity;
-      setLeft('scene');
+      name = 'paint' in step ? step.paint : 'show' in step ? step.show : 'pose' in step ? step.pose : step.entity;
+      ui.go('scene');
       const { project } = host;
-      ui.showScene(('scene' in place ? place.scene : undefined) ?? (typeof project.entryScene === 'string' ? project.entryScene : ui.scene));
+      ui.showScene(('scene' in step ? step.scene : undefined) ?? (typeof project.entryScene === 'string' ? project.entryScene : ui.scene));
       const entity = sceneOf(project, ui.scene)?.entities.find((e) => e.name === name);
-      if (entity && 'paint' in place) return void edits.startPainting(entity.id);
+      if (entity && 'paint' in step) return void edits.startPainting(entity.id);
       ui.paint(undefined);
       ui.pose(undefined);
       ui.select(entity?.id);
-      if (entity && 'show' in place) return ui.show(entity.id);
-      if (entity && 'pose' in place) {
-        ui.pose(entity.id, place.clip);
-        if (ui.posing.get()?.clip === place.clip) return;
+      if (entity && 'show' in step) return ui.show(entity.id);
+      if (entity && 'pose' in step) {
+        ui.pose(entity.id, step.clip);
+        if (ui.posing.get()?.clip === step.clip) return;
       }
-      if (entity && 'field' in place && !wide) setSheet('inspector');
-      there = entity !== undefined && 'field' in place && (await pointAt(`f-${place.field}`, wide, `c-${place.field.split('.')[0]}-title`));
+      if (entity && 'field' in step && !wide) setSheet('side');
+      there = entity !== undefined && 'field' in step && (await pointAt(`f-${step.field}`, wide, `c-${step.field.split('.')[0]}-title`));
     }
     if (!there) toast('info', `"${name}" is not there any more, or does not have this setting now.`);
   };
@@ -238,17 +290,165 @@ export function EditorScreen({ app, session, onLeave, updates }: EditorScreenPro
     setOrigin(undefined);
   };
   const openFromConsole = (where: Where): void => void edits.openScript(where.file, { line: where.line, column: where.column });
+  const drawer = drawers[place];
+  const writing = useWriting(`${place} ${script ?? ''} ${dialogue ?? ''}`);
+  const toggleAssets = (): void => (wide ? setDrawer(drawer === 'assets' ? undefined : 'assets') : setSheet(sheet === 'assets' ? undefined : 'assets'));
+  const toggleConsole = (): void => (wide ? setDrawer(drawer === 'console' ? undefined : 'console') : setSheet(sheet === 'console' ? undefined : 'console'));
+  const openFound = (f: Found): void => {
+    const { scene, entity, id, line } = f.at ?? {};
+    if (f.action) f.action.run();
+    else if (scene !== undefined) {
+      ui.go('scene');
+      ui.showScene(scene);
+      if (entity !== undefined) ui.show(entity);
+    } else if (id === undefined) return;
+    else if (f.kind === 'dialogue') void edits.openDialogue(id);
+    else if (f.kind === 'line') void edits.openDialogue(id, line);
+    else if (f.kind === 'script') void edits.openScript(id);
+    else if (f.kind === 'prefab') {
+      ui.openPrefab(id);
+      if (!wide) setSheet('side');
+    } else if (f.kind === 'character') {
+      goTo('story');
+      if (!wide) setSheet('list');
+      void pointAt(`name-of-${id}`, wide);
+    } else if (f.kind === 'asset') {
+      ui.selectAsset(id);
+      if (wide) setDrawer('assets');
+      else setSheet('assets');
+    }
+  };
+  const leave = async (): Promise<void> => {
+    await flushAll(texts);
+    if (await app.close()) onLeave();
+  };
+
+  // -- what can be done: one list, for the menus, the keys and the search
+  const doing: ActionContext = {
+    can: {
+      undo: () => host.state.get().undoLabel,
+      redo: () => host.state.get().redoLabel,
+      save: () => {
+        const s = host.state.get();
+        return !s.saving && (s.dirty || s.saveError !== undefined || texts.some((t) => t.pending));
+      },
+      chosen: () => ui.chosen.length,
+      paste: () => edits.copied.get().length > 0,
+      playing: () => play.state.get().phase !== 'idle',
+      view: () => ui.place.get() === 'scene' && ui.tools.get() !== undefined,
+      place: () => ui.place.get(),
+      paints: () => ui.place.get() === 'scene' && host.project.kind !== '3d',
+      animates: () => {
+        const scene = sceneOf(host.project, ui.scene);
+        return scene !== undefined && ui.entity !== undefined && (moverOf(scene, ui.entity) !== undefined || sheetOfThing(host, ui) !== undefined);
+      },
+    },
+    icons: ICONS,
+    go: goTo,
+    undo: () => void edits.undo(),
+    redo: () => void edits.redo(),
+    save: () => void edits.save(),
+    play: () => start(),
+    stop: () => play.stop(),
+    find: () => ui.asking.set('find'),
+    assets: toggleAssets,
+    console: toggleConsole,
+    keys: () => ui.asking.set('keys'),
+    leave: () => void leave(),
+    download: () => void downloadProject(app, session.entry.id),
+    renameGame: () => ui.asking.set('game name'),
+    settings: () => {
+      ui.go('scene');
+      ui.prefab.set(undefined);
+      ui.select(undefined);
+      if (!wide) setSheet('side');
+      void pointAt('project-name-field', false);
+    },
+    addThing: () => {
+      ui.go('scene');
+      ui.asking.set('thing');
+    },
+    addAsset: () => ui.asking.set('asset'),
+    addSound: () => ui.asking.set('sound'),
+    newScene: () => ui.asking.set('scene'),
+    newDialogue: () => ui.asking.set('dialogue'),
+    newCharacter: () => {
+      goTo('story');
+      ui.asking.set('character');
+    },
+    newScript: () => ui.asking.set('script'),
+    duplicate: () => void edits.duplicateEntities(ui.chosen),
+    remove: () => void edits.deleteEntities(ui.chosen),
+    copy: () => said(edits.copyEntities(ui.chosen), 'Copied'),
+    cut: () => {
+      edits.copyEntities(ui.chosen);
+      void edits.deleteEntities(ui.chosen);
+    },
+    paste: () => void edits.pasteEntities(),
+    chooseAll: () => ui.choose((sceneOf(host.project, ui.scene)?.entities ?? []).map((e) => e.id)),
+    chooseNone: () => ui.select(undefined),
+    prefab: () => (ui.chosen.length > 1 ? void edits.makePrefabs(ui.chosen) : ui.asking.set('prefab name')),
+    group: () => ui.asking.set('group name'),
+    animate: () => {
+      const id = sheetOfThing(host, ui);
+      if (id !== undefined) ui.openSheet(id);
+      else ui.pose(ui.entity);
+    },
+    paint: () => void edits.startPainting(),
+    tool: (tool) => ui.tools.get()?.setTool(tool),
+    view: (what) => {
+      const t = ui.tools.get();
+      if (!t) return;
+      if (what === 'grid') t.toggleGrid();
+      else if (what === 'snap') t.toggleSnap();
+      else if (what === 'shapes') t.toggleColliders();
+      else if (what === 'in') t.zoomStep(1);
+      else if (what === 'out') t.zoomStep(-1);
+      else if (what === 'all') t.fitAll();
+      else if (what === 'selection') t.frameSelection();
+      else t.showGame();
+    },
+  };
+  // The list is made once; what it calls is what this screen would do now.
+  const now = useRef(doing);
+  now.current = doing;
+  const actions = useMemo(() => projectActions(latest(now)), []);
+  useShortcuts(host, actions);
+
+  // -- the parts
+  const info = placeOf(place);
+  const list: ComponentChildren =
+    place === 'scene' ? (
+      <Hierarchy host={host} ui={ui} edits={edits} actions={actions} />
+    ) : place === 'story' ? (
+      <StoryList host={host} ui={ui} buffer={story} edits={edits} />
+    ) : place === 'code' ? (
+      <ScriptList host={host} ui={ui} buffer={scripts} edits={edits} />
+    ) : place === 'animate' ? (
+      <AnimateList host={host} ui={ui} />
+    ) : null;
+  // The sprite editor has its own panel on the right.
+  const hasSide = place === 'scene' || place === 'code' || (place === 'animate' && posing !== undefined);
+  const side: ComponentChildren = !hasSide ? null : place === 'code' ? (
+    <CodeSide host={host} ui={ui} edits={edits} scripts={scripts} schemas={schemas} />
+  ) : (
+    <Inspector host={host} ui={ui} edits={edits} schemas={schemas} actions={actions} onDownload={() => void downloadProject(app, session.entry.id)} />
+  );
+  const sideMenu =
+    place === 'scene' ? (
+      <MenuButton label="What can be done with it" class="icon" right items={() => itemsOf(actions, THING_ACTIONS)}>
+        <IconMore />
+      </MenuButton>
+    ) : null;
+  // The scene view is made when it is first needed, and stays.
+  const seen = useRef(false);
+  seen.current ||= place === 'scene' || posing !== undefined;
+  const sceneShown = place === 'scene' || (place === 'animate' && sheetId === undefined && posing !== undefined);
+  const dropping = useFileDrop(ui, edits);
 
   return (
-    <div class="screen editor">
-      <TopBar app={app} host={host} edits={edits} scripts={scripts} story={story} onLeave={onLeave}>
-        {wide ? (
-          <>
-            <ConsoleToggle session={play} open={consoleOpen} onToggle={() => setConsoleOpen(!consoleOpen)} />
-            <PlayToggle session={play} onPlay={onPlay} />
-          </>
-        ) : null}
-      </TopBar>
+    <div class={`screen editor at-${place}${writing ? ' writing' : ''}`}>
+      <TopBar host={host} ui={ui} actions={actions} texts={texts} play={play} playing={playing} wide={wide} onLeave={leave} onGo={goTo} />
       <Approvals host={host} />
       <UpdateBar watch={updates} beforeReload={() => edits.save()} />
       {session.issues.length > 0 ? (
@@ -257,77 +457,277 @@ export function EditorScreen({ app, session, onLeave, updates }: EditorScreenPro
           {session.issues.length === 1 ? 'it' : 'them'}. First: {session.issues[0]}
         </output>
       ) : null}
-      {steps.length > 0 && (wide || !playing) ? <FirstStepsBar steps={steps} wide={wide} onGo={(place) => void goTo(place)} onClose={closeSteps} /> : null}
-      <div class={`workspace ${wide ? 'wide' : 'narrow'}${wide && sheetId !== undefined ? ' no-inspector' : ''}`}>
-        {wide || sheet === 'scene' ? (
-          <aside class={`panel scene${wide ? '' : ' sheet'}`} aria-label="Project">
-            <PanelHead title={LEFT.find((x) => x.id === left)?.title ?? ''} onClose={wide ? undefined : () => setSheet(undefined)} />
-            <fieldset class="seg">
-              <legend class="sr-only">Show</legend>
-              {LEFT.map((x) => (
-                <button key={x.id} type="button" aria-pressed={left === x.id} onClick={() => setLeft(x.id)}>
-                  {x.title}
-                </button>
-              ))}
-            </fieldset>
-            {left === 'scene' ? (
-              <Hierarchy host={host} ui={ui} edits={edits} />
-            ) : left === 'assets' ? (
-              <AssetList host={host} ui={ui} edits={edits} />
-            ) : left === 'story' ? (
-              <StoryList host={host} ui={ui} buffer={story} edits={edits} onOpen={() => setBehind(false)} />
-            ) : (
-              <ScriptList host={host} buffer={scripts} edits={edits} />
-            )}
+      {steps.length > 0 && (wide || place !== 'play') ? (
+        <FirstStepsBar steps={steps} wide={wide} onGo={(step) => void goToStep(step)} onClose={closeSteps} />
+      ) : null}
+      <div class={`workspace ${wide ? 'wide' : 'narrow'}${list ? ' has-list' : ''}${hasSide ? ' has-side' : ''}`}>
+        {list && (wide || sheet === 'list') ? (
+          <aside class={`panel list${wide ? '' : ' sheet'}`} aria-label={info.list}>
+            {wide ? null : <PanelHead title={info.list ?? ''} onClose={() => setSheet(undefined)} />}
+            {list}
           </aside>
         ) : null}
         <div class="stage-col">
-          <section class="viewport" aria-label="Viewport">
-            {/* While the game is on screen the scene view stays where it is, under it, and cannot be reached. */}
-            <div class="vp-holder" inert={playing || codeOpen || sheetId !== undefined}>
-              <SceneViewport host={host} ui={ui} edits={edits} />
-            </div>
+          <main class="viewport" aria-label={info.title}>
+            {seen.current ? (
+              <div class="vp-holder" inert={!sceneShown}>
+                <SceneViewport host={host} ui={ui} edits={edits} />
+              </div>
+            ) : null}
             {sheetId !== undefined ? (
-              <div class="sheet-holder" inert={playing || codeOpen}>
+              <div class="sheet-holder" hidden={place !== 'animate'}>
                 <SheetScreen key={sheetId} id={sheetId} host={host} ui={ui} edits={edits} />
               </div>
             ) : null}
-            {playing ? <PlayView session={play} host={host} port={port} inert={codeOpen} /> : null}
-            {scriptOpen ? <CodeScreen host={host} buffer={scripts} edits={edits} /> : null}
+            {script !== undefined ? <CodeScreen host={host} buffer={scripts} edits={edits} hidden={place !== 'code'} /> : null}
             {dialogue !== undefined ? (
-              <StoryScreen host={host} buffer={story} edits={edits} hidden={!storyShown} onPlay={(line) => void playHere(line)} />
+              <StoryScreen host={host} buffer={story} edits={edits} hidden={place !== 'story'} onPlay={(line) => void playHere(line)} />
             ) : null}
-          </section>
-          {wide && consoleOpen ? <ConsolePanel session={play} onClose={() => setConsoleOpen(false)} onOpen={openFromConsole} /> : null}
+            <Nothing place={place} ui={ui} open={place === 'code' ? script : place === 'story' ? dialogue : (sheetId ?? posing)} />
+            {/* The game goes on under the other places: a page that is not drawn would stand still. */}
+            {playing ? <PlayView session={play} host={host} port={port} inert={place !== 'play'} /> : null}
+          </main>
+          {wide && drawer === 'console' ? <ConsolePanel session={play} onClose={() => setDrawer(undefined)} onOpen={openFromConsole} /> : null}
         </div>
-        {/* The sprite editor has its own panel on the right; it takes the Inspector's room on a large screen. */}
-        {(wide && sheetId === undefined) || sheet === 'inspector' ? (
-          <aside class={`panel inspector${wide ? '' : ' sheet'}`} aria-label="Inspector">
-            <PanelHead title="Inspector" onClose={wide ? undefined : () => setSheet(undefined)} />
-            <Inspector host={host} ui={ui} edits={edits} schemas={schemas} onDownload={() => void downloadProject(app, session.entry.id)} />
+        {hasSide && (wide || sheet === 'side') ? (
+          <aside class={`panel side${wide ? '' : ' sheet'}`} aria-label={info.side}>
+            <PanelHead title={info.side ?? ''} onClose={wide ? undefined : () => setSheet(undefined)}>
+              {sideMenu}
+            </PanelHead>
+            {side}
           </aside>
         ) : null}
-        {wide || sheet !== 'console' ? null : (
-          <aside class="panel sheet" aria-label="Console">
-            <ConsolePanel session={play} onClose={() => setSheet(undefined)} onOpen={openFromConsole} />
+        {!wide && (sheet === 'console' || sheet === 'assets') ? (
+          <aside class="panel sheet" aria-label={sheet === 'console' ? 'Console' : 'Assets'}>
+            {sheet === 'console' ? (
+              <ConsolePanel session={play} onClose={() => setSheet(undefined)} onOpen={openFromConsole} />
+            ) : (
+              <>
+                <PanelHead title="Assets" onClose={() => setSheet(undefined)} />
+                <AssetList host={host} ui={ui} edits={edits} beside={false} />
+              </>
+            )}
           </aside>
-        )}
+        ) : null}
       </div>
+      {wide && drawer === 'assets' ? (
+        <section class="drawer" aria-label="Assets">
+          <PanelHead title="Assets" onClose={() => setDrawer(undefined)} />
+          <AssetList host={host} ui={ui} edits={edits} beside />
+        </section>
+      ) : null}
       <PictureImports host={host} ui={ui} edits={edits} />
+      <Asks host={host} ui={ui} edits={edits} actions={actions} onFound={openFound} />
       {dropping ? <output class="drop-hint">Drop the picture or sound to bring it into the project</output> : null}
-      {wide ? null : (
-        <nav class="tabs" aria-label="Panels">
-          {(['scene', 'inspector'] as const).map((p) => (
-            <button key={p} type="button" aria-pressed={sheet === p} onClick={() => setSheet(sheet === p ? undefined : p)}>
-              {p === 'scene' ? 'Scene' : sel.entity === undefined ? 'Inspector' : 'Inspector ●'}
-            </button>
-          ))}
-          <ConsoleToggle session={play} open={sheet === 'console'} onToggle={() => setSheet(sheet === 'console' ? undefined : 'console')} />
-          <PlayToggle session={play} onPlay={onPlay} />
-        </nav>
+      {wide ? (
+        <BottomBar ui={ui} play={play} assets={drawer === 'assets'} onAssets={toggleAssets} console={drawer === 'console'} onConsole={toggleConsole} />
+      ) : (
+        <div class="phone-bars">
+          <fieldset class="strip">
+            <legend class="sr-only">Panels</legend>
+            {list ? (
+              <StripButton icon={PLACE_ICON[place]} title={info.list ?? ''} open={sheet === 'list'} onToggle={(o) => setSheet(o ? 'list' : undefined)} />
+            ) : null}
+            {hasSide ? <SideButton ui={ui} title={info.side ?? ''} open={sheet === 'side'} onToggle={(o) => setSheet(o ? 'side' : undefined)} /> : null}
+            <StripButton icon={IconAssets} title="Assets" open={sheet === 'assets'} onToggle={toggleAssets} />
+            <ConsoleToggle session={play} open={sheet === 'console'} onToggle={toggleConsole} />
+          </fieldset>
+          <PlaceButtons ui={ui} playing={playing} onGo={goTo} phone={{ onPlay: () => start(), onStop: () => play.stop() }} />
+        </div>
       )}
     </div>
   );
+}
+
+const said = (n: number, what: string): void => {
+  if (n > 0) toast('info', `${what} ${n === 1 ? 'one thing' : `${n} things`}.`);
+};
+
+const ICONS: ActionContext['icons'] = {
+  'edit.undo': IconUndo,
+  'edit.redo': IconRedo,
+  'game.play': IconPlay,
+  'game.stop': IconStop,
+  'go.story': PLACE_ICON.story,
+  'go.scene': PLACE_ICON.scene,
+  'go.animate': PLACE_ICON.animate,
+  'go.code': PLACE_ICON.code,
+  'show.assets': IconAssets,
+  'show.console': IconConsole,
+  'show.keys': IconKeyboard,
+  'project.save': IconSave,
+  'project.rename': IconPen,
+  'project.settings': IconSliders,
+  'project.download': IconDownload,
+  'add.thing': IconPlus,
+  'add.asset': IconPlus,
+  'add.sound': IconPlus,
+  'add.scene': IconPlus,
+  'add.dialogue': IconPlus,
+  'add.character': IconPlus,
+  'add.script': IconPlus,
+  'thing.copy': IconCopy,
+  'thing.cut': IconCut,
+  'thing.paste': IconPaste,
+  'thing.delete': IconTrash,
+  'thing.group': IconGroup,
+  'thing.prefab': IconPrefab,
+  'thing.animate': IconAnimate,
+  'tool.move': IconMove,
+  'tool.rotate': IconRotate,
+  'tool.scale': IconScale,
+  'tool.pan': IconHand,
+  'tool.paint': IconTiles,
+  'view.grid': IconGrid,
+  'view.snap': IconMagnet,
+  'view.in': IconZoomIn,
+  'view.out': IconZoomOut,
+  'view.game': IconCamera,
+};
+
+/** The context of the last drawing of the screen, behind functions that never change. */
+function latest(ref: { current: ActionContext }): ActionContext {
+  const pass = <T extends object>(read: () => T): T =>
+    new Proxy({} as T, {
+      get: (_, key) => {
+        const value = Reflect.get(read(), key) as unknown;
+        if (typeof value !== 'function') return key === 'can' ? pass(() => ref.current.can) : value;
+        return (...args: unknown[]) => (Reflect.get(read(), key) as (...a: unknown[]) => unknown)(...args);
+      },
+    });
+  return pass(() => ref.current);
+}
+
+/** The sheet of the selected thing, when it is a picture that has one. */
+function sheetOfThing(host: EditorHost, ui: EditorUi): string | undefined {
+  const parts = entityOf(sceneOf(host.project, ui.scene), ui.entity)?.components;
+  const atlas = (parts?.SpriteRenderer as { atlas?: string } | undefined)?.atlas;
+  return assetsOf(host.project, 'atlas').some((a) => a.id === atlas) ? atlas : undefined;
+}
+
+/** What a place says as long as nothing is open in it. */
+function Nothing({ place, ui, open }: { place: PlaceId; ui: EditorUi; open: unknown }) {
+  if (open !== undefined || place === 'scene' || place === 'play') return null;
+  const [text, button, asks] = (
+    {
+      story: [
+        'Tell a story, or let people in your game talk. A dialogue is written like a play: a name, a colon, and what is said.',
+        'New dialogue',
+        'dialogue',
+      ],
+      code: ['A script makes a thing of the game do something: move, collect, win.', 'New script', 'script'],
+      animate: ['A sheet is a picture with the frames of a movement side by side. Its frames become clips here.', 'Add a sheet', 'asset'],
+    } as const
+  )[place];
+  return (
+    <div class="nothing">
+      <p>{text}</p>
+      <button type="button" class="primary" onClick={() => ui.asking.set(asks)}>
+        <IconPlus /> {button}
+      </button>
+    </div>
+  );
+}
+
+function StripButton({ icon: Icon, title, open, onToggle }: { icon: typeof IconAssets; title: string; open: boolean; onToggle(open: boolean): void }) {
+  return (
+    <button type="button" aria-pressed={open} onClick={() => onToggle(!open)}>
+      <Icon />
+      <span>{title}</span>
+    </button>
+  );
+}
+
+/** The button of the inspector, with a dot while something is selected. */
+function SideButton({ ui, title, open, onToggle }: { ui: EditorUi; title: string; open: boolean; onToggle(open: boolean): void }) {
+  const some = useSelected(ui.selection, (s) => s.entity !== undefined);
+  return (
+    <button type="button" aria-pressed={open} onClick={() => onToggle(!open)}>
+      <IconSliders />
+      <span>{title}</span>
+      {some ? <span class="dot" role="img" aria-label="Something is selected" /> : null}
+    </button>
+  );
+}
+
+/** Opens a project where the person was the last time, and remembers where they go. */
+/** Where the person is, in words: the start page says it when they come back. */
+function whereNow(project: EditorHost['project'], place: PlaceId, ui: EditorUi, story: StoryBuffer, scripts: ScriptBuffer): string {
+  const scene = sceneOf(project, ui.scene);
+  const thing = entityOf(scene, ui.entity)?.name;
+  if (place === 'story' && story.path !== undefined) return `You were writing the dialogue ${story.path}.`;
+  if (place === 'code' && scripts.path !== undefined) return `You were changing the script ${scripts.path.replace(/^scripts\//, '')}.`;
+  if (place === 'animate') return thing === undefined ? 'You were animating.' : `You were animating ${thing}.`;
+  return `The scene ${scene?.name ?? ui.scene}${thing === undefined ? '' : `. You had ${thing} selected`}.`;
+}
+
+function useWhereabouts(p: {
+  id: string;
+  was: ReturnType<typeof whereWas>;
+  ui: EditorUi;
+  host: EditorHost;
+  edits: Edits;
+  scripts: ScriptBuffer;
+  story: StoryBuffer;
+  goTo(place: PlaceId): void;
+  /** Called when everything is as it was. */
+  atEnd(): void;
+}): void {
+  const { id, was, ui, host, edits, scripts, story } = p;
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let dead = false;
+    const back = async (): Promise<void> => {
+      if (!was) return;
+      const { project, files } = host;
+      const selected = ui.selection.get();
+      // What was open is opened again, as long as it is still there; the place comes last, because opening something goes to its place.
+      if (was.dialogue !== undefined && storyOf(project).dialogues?.some((d) => d.id === was.dialogue)) await edits.openDialogue(was.dialogue);
+      if (was.script !== undefined && scriptEntries(project, files).some((s) => s.path === was.script)) await edits.openScript(was.script);
+      if (was.sheet !== undefined && assetsOf(project, 'atlas').some((a) => a.id === was.sheet)) ui.openSheet(was.sheet);
+      if (dead) return;
+      ui.go('scene');
+      if (scenesOf(project).some((s) => s.id === selected.scene)) ui.selection.set(selected);
+      if (was.place !== 'scene' && was.place !== 'play') p.goTo(was.place);
+    };
+    void back().then(() => {
+      if (dead) return;
+      p.atEnd();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const keep = (): void => {
+        clearTimeout(timer);
+        timer = undefined;
+        const place = ui.place.get();
+        const { scene, entity } = ui.selection.get();
+        const known = new Set(scenesOf(host.project).map((s) => s.id));
+        keepWhere(id, {
+          place: place === 'play' ? 'scene' : place,
+          scene,
+          ...(entity === undefined ? {} : { entity }),
+          ...(story.path === undefined ? {} : { dialogue: story.path }),
+          ...(scripts.path === undefined ? {} : { script: scripts.path }),
+          ...(ui.sheet.get() === undefined ? {} : { sheet: ui.sheet.get() as string }),
+          note: whereNow(host.project, place, ui, story, scripts),
+          looks: Object.fromEntries([...ui.looks].filter(([key]) => known.has(key.slice(key.indexOf('/') + 1)))),
+        });
+      };
+      const soon = (): void => {
+        timer ??= setTimeout(keep, 400);
+      };
+      const stops = [ui.place, ui.selection, ui.sheet, ui.looked].map((s) => (s as { subscribe(on: () => void): () => void }).subscribe(soon));
+      stops.push(scripts.state.subscribe(soon), story.state.subscribe(soon));
+      addEventListener('pagehide', keep);
+      stop = () => {
+        for (const s of stops) s();
+        removeEventListener('pagehide', keep);
+        keep();
+      };
+    });
+    return () => {
+      dead = true;
+      stop?.();
+    };
+  }, [id, ui]);
 }
 
 /** The scene as the project's kind has it: a 2D game's 2D view, a 3D game's 3D view, and for a game that is both, either one (the 3D view first). */
@@ -423,32 +823,68 @@ function isTypingIn(target: EventTarget | null): boolean {
   return TYPING.has(el.tagName) && !(el instanceof HTMLInputElement && NOT_TEXT.has(el.type));
 }
 
-/** Ctrl+Z, Ctrl+Shift+Z (or Ctrl+Y), Ctrl+S and Ctrl+D. Inside a text field Ctrl+Z is left to the field; a question waiting for an answer blocks them. */
-function useShortcuts(host: EditorHost, ui: EditorUi, edits: Edits): void {
+/** What works while somebody types, too: it has nothing to do with the text. */
+const ANYWHERE = /^(edit\.find|project\.|game\.|go\.|show\.)/;
+
+/** How long the bars of a phone stay away after the text lost the cursor (ms): the finger that took it away is still on the button it wants. */
+const LET_GO = 300;
+
+/** Does somebody write in a text editor? It says no a moment after they stopped, so that nothing moves under the finger that is just pressing something. */
+function useWriting(open: string): boolean {
+  const [writing, setWriting] = useState(false);
+  // A text that goes away takes the cursor with it and says nothing.
+  useEffect(() => {
+    if (!document.activeElement?.closest('.cm-content')) setWriting(false);
+  }, [open]);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const inText = (target: EventTarget | null): boolean => target instanceof Element && target.closest('.cm-content') !== null;
+    const enter = (e: FocusEvent): void => {
+      if (!inText(e.target)) return;
+      clearTimeout(timer);
+      setWriting(true);
+    };
+    const leave = (e: FocusEvent): void => {
+      if (!inText(e.target)) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => setWriting(false), LET_GO);
+    };
+    addEventListener('focusin', enter);
+    addEventListener('focusout', leave);
+    return () => {
+      clearTimeout(timer);
+      removeEventListener('focusin', enter);
+      removeEventListener('focusout', leave);
+    };
+  }, []);
+  return writing;
+}
+
+/** The keys of the actions. A field where somebody types keeps the keys that are about its text; a question waiting for an answer blocks them all. */
+function useShortcuts(host: EditorHost, actions: readonly Action[]): void {
   useEffect(() => {
     const on = (e: KeyboardEvent): void => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
-      const key = e.key.toLowerCase();
+      if (!(e.ctrlKey || e.metaKey || e.altKey)) return;
       if (host.state.get().approvals.length > 0 || document.querySelector('.scrim')) return;
-      if (key === 's') {
-        e.preventDefault();
-        void edits.save();
-      } else if (isTypingIn(e.target)) {
+      const action = actionFor(actions, e);
+      if (!action) {
+        // The browser would save the page.
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') e.preventDefault();
         return;
-      } else if (key === 'z' && !e.shiftKey) {
-        e.preventDefault();
-        void edits.undo();
-      } else if ((key === 'z' && e.shiftKey) || key === 'y') {
-        e.preventDefault();
-        void edits.redo();
-      } else if (key === 'd' && ui.entity !== undefined) {
-        e.preventDefault();
-        void edits.duplicateEntity(ui.entity);
       }
+      if (isTypingIn(e.target) && !ANYWHERE.test(action.id)) return;
+      // In a box of several lines this is how its text is taken (`commitKeys`).
+      if (e.key === 'Enter' && e.target instanceof HTMLTextAreaElement) return;
+      // Text that is marked on the page is copied as text.
+      if (action.id === 'thing.copy' && !(getSelection()?.isCollapsed ?? true)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      action.run();
     };
-    addEventListener('keydown', on);
-    return () => removeEventListener('keydown', on);
-  }, [host, ui, edits]);
+    // Before the text editor sees the key, which has other ideas about some of them.
+    addEventListener('keydown', on, true);
+    return () => removeEventListener('keydown', on, true);
+  }, [host, actions]);
 }
 
 /**
@@ -485,96 +921,16 @@ function useKeepSafe(host: EditorHost, texts: readonly TextBuffer[]): void {
   }, [host, texts]);
 }
 
-function PanelHead({ title, onClose }: { title: string; onClose?: (() => void) | undefined }) {
+function PanelHead({ title, onClose, children }: { title: string; onClose?: (() => void) | undefined; children?: ComponentChildren }) {
   return (
     <header class="panel-head">
       <h2>{title}</h2>
+      {children}
       {onClose ? (
-        <button type="button" class="icon" aria-label={`Close ${title}`} onClick={onClose}>
+        <button type="button" class="icon" aria-label={`Close ${title}`} title="Close" onClick={onClose}>
           <IconClose />
         </button>
       ) : null}
-    </header>
-  );
-}
-
-function TopBar({
-  app,
-  host,
-  edits,
-  scripts,
-  story,
-  onLeave,
-  children,
-}: {
-  app: EditorApp;
-  host: EditorHost;
-  edits: Edits;
-  scripts: ScriptBuffer;
-  story: StoryBuffer;
-  onLeave(): void;
-  children?: ComponentChildren;
-}) {
-  const state = useStore(host.state);
-  const name = String(host.project.name ?? '');
-  const status = saveStatus(state, typingIn([useStore(scripts.state), useStore(story.state)]));
-  const [leaving, setLeaving] = useState(false);
-  return (
-    <header class="topbar">
-      <button
-        type="button"
-        class="icon"
-        aria-label="Back to your projects"
-        title="Back to your projects"
-        disabled={leaving}
-        onClick={async () => {
-          setLeaving(true);
-          try {
-            await flushAll([scripts, story]);
-            if (await app.close()) onLeave();
-          } finally {
-            setLeaving(false);
-          }
-        }}
-      >
-        <IconBack />
-      </button>
-      <h1 class="project-name" title={name}>
-        {name}
-      </h1>
-      <output class={`save-status ${status.tone}`}>{status.text}</output>
-      <span class="grow" />
-      <button
-        type="button"
-        class="icon"
-        aria-label={state.undoLabel ? `Undo ${state.undoLabel}` : 'Undo'}
-        title={state.undoLabel ? `Undo ${state.undoLabel}` : 'Nothing to undo'}
-        disabled={!state.undoLabel}
-        onClick={() => void edits.undo()}
-      >
-        <IconUndo />
-      </button>
-      <button
-        type="button"
-        class="icon"
-        aria-label={state.redoLabel ? `Redo ${state.redoLabel}` : 'Redo'}
-        title={state.redoLabel ? `Redo ${state.redoLabel}` : 'Nothing to redo'}
-        disabled={!state.redoLabel}
-        onClick={() => void edits.redo()}
-      >
-        <IconRedo />
-      </button>
-      <button
-        type="button"
-        class="icon"
-        aria-label="Save"
-        title="Save"
-        disabled={state.saving || (!state.dirty && !state.saveError)}
-        onClick={() => void edits.save()}
-      >
-        <IconSave />
-      </button>
-      {children}
     </header>
   );
 }

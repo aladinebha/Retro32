@@ -13,3 +13,14 @@ export function patchBetween(before: unknown, after: Json): Json {
   }
   return patch;
 }
+
+/** What a merge patch makes of a value, as `component.set` works it out: `null` takes a value out. */
+export function patched(before: unknown, patch: Json): Json {
+  if (!isObject(patch)) return patch;
+  const out: Record<string, Json> = isObject(before) ? { ...(before as Record<string, Json>) } : {};
+  for (const [key, next] of Object.entries(patch)) {
+    if (next === null) delete out[key];
+    else out[key] = patched(out[key], next as Json);
+  }
+  return out;
+}

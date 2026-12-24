@@ -1,0 +1,123 @@
+/* The editor's colours, type, spaces, corners and times (ADR 0039). Everything else in the editor names one of these: `ui/tokens.test.ts` fails on a
+   colour, a font, a size of letters, a space, a corner or a time that is written out anywhere else.
+
+   Quiet tools, loud games: everything around the game is grey, with a trace of blue. One filled berry button on a screen says what comes next. */
+
+:root {
+  color-scheme: dark;
+
+  /* Surfaces, from the back to the front. */
+  --stage: #0c0c0e;
+  --ground: #121214;
+  --panel: #18181b;
+  --field: #232327;
+  --raised: #2e2e34;
+  --chosen: #34343a;
+  /* A line between two things on one surface. */
+  --hair: #2a2a2f;
+  /* The edge of a field: 3:1 or more against the panel, the ground and the field itself, as WCAG 2.2 asks of what shows a control. */
+  --edge: #74747d;
+  --off: #4a4a51;
+
+  /* Letters. Nothing is darker than quiet: 4.5:1 or more on every surface up to raised (on a chosen row, use second). */
+  --text: #ececea;
+  --second: #b4b4b0;
+  --quiet: #9a9a96;
+
+  /* Berry: the one filled button. Light berry: what has the keyboard, links, what is switched on. Ice: the frame around a thing in the scene. */
+  --berry: #b5305f;
+  --berry-hover: #c43a6b;
+  --on-berry: #ffffff;
+  --light-berry: #f07ba5;
+  --ice: #8fb8ff;
+  --on-light: #121214;
+
+  /* The tracks of a timeline. */
+  --track-camera: #3a4b62;
+  --track-people: #494462;
+  --track-words: #575036;
+  --track-sound: #2f544b;
+  --track-world: #5a423e;
+  --track-events: #3a3a41;
+
+  /* The words of a script and of a dialogue. */
+  --code-word: #f2a7c3;
+  --code-text: #a9d3a0;
+  --code-type: #8fd0c8;
+  --code-chosen: #3a4b62;
+
+  /* States. Never by colour alone: each comes with a sign or a sentence. */
+  --good: #7fbf9a;
+  --look: #e0b15a;
+  --broken: #f08a7a;
+  --broken-ground: rgb(240 138 122 / 0.1);
+
+  /* Over other things. */
+  --veil: rgb(12 12 14 / 0.72);
+  --over: rgb(24 24 27 / 0.94);
+  --step-line: rgb(236 236 234 / 0.16);
+  --check-a: #2a2a2f;
+  --check-b: #232327;
+  --shadow: 0 6px 20px rgb(0 0 0 / 0.35);
+  --shadow-window: 0 24px 70px rgb(0 0 0 / 0.55);
+
+  /* Letters: six sizes, and nothing between them. */
+  --font: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Consolas, Menlo, "Liberation Mono", monospace;
+  --type-game: 44px;
+  --type-title: 20px;
+  --type-large: 15px;
+  --type-body: 13px;
+  --type-small: 12px;
+  --type-key: 11px;
+  /* A phone zooms into a field whose letters are smaller than this. */
+  --type-phone-field: 16px;
+  --regular: 400;
+  --medium: 500;
+  --semibold: 600;
+
+  /* Spaces: steps of four, and half a step inside a control. */
+  --s-half: 2px;
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 40px;
+  --s7: 56px;
+
+  /* Corners: a row or a field, a card or floating tools, a window, and round. */
+  --corner: 6px;
+  --corner-card: 10px;
+  --corner-window: 14px;
+  --corner-round: 999px;
+
+  /* Times. Choosing, typing, dragging and changing the place take none. */
+  --quick: 120ms;
+  --slide: 180ms;
+  --point: 2600ms;
+
+  /* A row or a control: what a mouse can hit, and (below) what a finger can. */
+  --row: 30px;
+  --target: 30px;
+  /* The arrow that folds a row, the one that puts a default back: small, beside a larger control. */
+  --small-target: 24px;
+  --bar: 52px;
+}
+
+@media (pointer: coarse), (max-width: 899px) {
+  :root {
+    --row: 44px;
+    --target: 44px;
+    --small-target: 44px;
+    --type-body: 15px;
+    --type-small: 13px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --quick: 0ms;
+    --slide: 0ms;
+  }
+}

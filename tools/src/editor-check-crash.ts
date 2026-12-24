@@ -16,9 +16,9 @@ const A = 'crash screen';
 export async function crash(browser: Browser, report: Report, _clean: (ed: Ed) => string): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), 'r32-crash-'));
   cpSync(shellDir, dir, { recursive: true });
-  // The row of the entity tree is drawn from `({ entity, depth, hasChildren }) => ...`; the copy's version of that function throws first.
+  // The row of the entity tree is drawn from `({ entity, depth, hasChildren, at, of }) => ...`; the copy's version of that function throws first.
   // It is in one of the chunks, because the screen of a project is loaded after the library.
-  const place = /\(\{entity:[\w$]+,depth:[\w$]+,hasChildren:[\w$]+\}\)=>\{/g;
+  const place = /\(\{entity:[\w$]+,depth:[\w$]+,hasChildren:[\w$]+,at:[\w$]+,of:[\w$]+\}\)=>\{/g;
   const scripts = ['editor.js', ...readdirSync(`${dir}/editor/chunks`).map((name) => `chunks/${name}`)].filter((name) => name.endsWith('.js'));
   const found = scripts
     .map((name) => ({ file: `${dir}/editor/${name}`, js: readFileSync(`${dir}/editor/${name}`, 'utf8') }))
@@ -80,9 +80,9 @@ export async function crash(browser: Browser, report: Report, _clean: (ed: Ed) =
     );
 
     await ed.press('.crash button', 'Back to the library');
-    await ed.wait('.library .cards .card', 10_000);
+    await ed.wait('.library .card', 10_000);
     const crashed = (await ed.page.$('.crash')) !== null;
-    const cards = await ed.page.$$eval('.library .cards .card', (c) => c.length);
+    const cards = await ed.page.$$eval('.library .card', (c) => c.length);
     report.check(
       A,
       'Back to the library shows the library, with the project in it, and no crash screen',
@@ -96,8 +96,8 @@ export async function crash(browser: Browser, report: Report, _clean: (ed: Ed) =
     await ed.wait('.crash', 15_000);
     const shownAgain = (await ed.page.$eval('.crash [role="alert"]', (e) => e.textContent ?? '').catch(() => '')).includes('could not draw this screen');
     await ed.press('.crash button', 'Back to the library');
-    await ed.wait('.library .cards .card', 10_000);
-    const cardsAgain = await ed.page.$$eval('.library .cards .card', (c) => c.length);
+    await ed.wait('.library .card', 10_000);
+    const cardsAgain = await ed.page.$$eval('.library .card', (c) => c.length);
     report.check(
       A,
       'after the address of the project is loaded anew the failure shows the same screen, and the way back works again',

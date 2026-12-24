@@ -13,16 +13,17 @@ import type { Gizmo, GizmoHandle, HandleId3 } from './gizmo3d.ts';
 import type { Vec3 } from './math.ts';
 import { dot } from './math3d.ts';
 import { drawReadout, OVERLAY_COLORS } from './overlay2d.ts';
+import { canvasFont, INK, LETTERS, sheer } from './ui/ink.ts';
 import type { Size } from './view2d.ts';
 import { type Cam, clipSegment, projectPoint, segmentOnScreen } from './view3d.ts';
 
 export const OVERLAY3_COLORS = {
   ...OVERLAY_COLORS,
-  axisZ: '#63b3ed',
-  light: '#f6e05e',
-  bone: '#f0f0fa',
-  boneInk: 'rgba(10, 10, 24, 0.7)',
-  key: '#f6ad55',
+  axisZ: INK.axisZ,
+  light: INK.lamp,
+  bone: INK.text,
+  boneInk: sheer(INK.stage, 0.7),
+  key: INK.look,
 } as const;
 
 const AXIS_COLOURS = [OVERLAY3_COLORS.moveX, OVERLAY3_COLORS.moveY, OVERLAY3_COLORS.axisZ] as const;
@@ -37,6 +38,10 @@ export interface Overlay3Model {
   colliders: boolean;
   visuals: readonly Visual3[];
   selected: Visual3 | undefined;
+  /** The rest of the selection. */
+  others: readonly Visual3[];
+  /** How far the axes are below the top, where tools float over the picture. */
+  axesBelow: number;
   /** The sizes the helpers are drawn at (see `OutlineOptions`; its `collider` is not used here). */
   outline: OutlineOptions;
   /** Draw the box of every mesh (there is no picture to show them). */
@@ -58,6 +63,7 @@ export function drawOverlay3(ctx: CanvasRenderingContext2D, m: Overlay3Model): v
   ctx.setLineDash([]);
   if (m.grid.show) drawGrid(ctx, m);
   for (const v of m.visuals) if (v.id !== m.selected?.id) drawShapes(ctx, m, v);
+  for (const v of m.others) drawOther(ctx, m, v);
   if (m.selected) drawSelected(ctx, m, m.selected);
   drawBones(ctx, m);
   drawGizmo(ctx, m);
@@ -120,7 +126,7 @@ function drawGrid(ctx: CanvasRenderingContext2D, m: Overlay3Model): void {
     for (let level = 0; level < LEVELS; level++) {
       const list = paths[kind][level] as [number, number, number, number][];
       if (list.length === 0) continue;
-      ctx.strokeStyle = `rgba(255, 255, 255, ${ALPHA[kind][level]})`;
+      ctx.strokeStyle = sheer(INK.text, ALPHA[kind][level] as number);
       ctx.beginPath();
       for (const s of list) {
         ctx.moveTo(s[0], s[1]);
@@ -214,6 +220,13 @@ function drawSelected(ctx: CanvasRenderingContext2D, m: Overlay3Model, v: Visual
   strokeSegments(ctx, cam, crossSegments(v.world.position, outline.locator * (v.mesh ? 0.6 : 1)));
 }
 
+/** One of several selected things: its box, or a cross where it is. */
+function drawOther(ctx: CanvasRenderingContext2D, m: Overlay3Model, v: Visual3): void {
+  ctx.strokeStyle = OVERLAY3_COLORS.selected;
+  ctx.lineWidth = 1.5;
+  strokeSegments(ctx, m.cam, v.mesh ? boxSegments(v.world, v.mesh.shape.min, v.mesh.shape.max) : crossSegments(v.world.position, m.outline.locator));
+}
+
 // -- bones ---------------------------------------------------------------------------------------------------
 
 /**
@@ -245,7 +258,7 @@ function drawBones(ctx: CanvasRenderingContext2D, m: Overlay3Model): void {
         ctx.lineTo(bx, by);
         ctx.lineTo(ax + dx * neck + dy * wide, ay + dy * neck - dx * wide);
         ctx.closePath();
-        ctx.fillStyle = on ? 'rgba(79, 209, 197, 0.4)' : 'rgba(240, 240, 250, 0.16)';
+        ctx.fillStyle = on ? sheer(INK.ice, 0.4) : sheer(INK.text, 0.16);
         ctx.fill();
         outlined(ctx, colour, on ? 2 : Math.min(1.25, dot * 0.5));
       }
@@ -291,7 +304,7 @@ function drawGizmo(ctx: CanvasRenderingContext2D, m: Overlay3Model): void {
   if (g.tool === 'rotate' || g.subject.kind === 'light') {
     // A faint disc shows what a ring or an aim handle turns around.
     if (origin.front) {
-      ctx.fillStyle = 'rgba(79, 209, 197, 0.06)';
+      ctx.fillStyle = sheer(INK.ice, 0.06);
       ctx.beginPath();
       ctx.arc(origin.x, origin.y, 80, 0, Math.PI * 2);
       ctx.fill();
@@ -345,7 +358,7 @@ function drawGizmo(ctx: CanvasRenderingContext2D, m: Overlay3Model): void {
   }
   // The middle of a move handle is the entity itself: a see-through ring shows that a press there drags it over the ground.
   if (g.tool === 'move' && g.subject.kind === 'transform' && origin.front) {
-    ctx.fillStyle = 'rgba(79, 209, 197, 0.18)';
+    ctx.fillStyle = sheer(INK.ice, 0.18);
     ctx.strokeStyle = m.active === 'body' ? OVERLAY3_COLORS.handleActive : OVERLAY3_COLORS.handle;
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -370,10 +383,10 @@ function box(ctx: CanvasRenderingContext2D, x: number, y: number, size: number):
 function drawAxes(ctx: CanvasRenderingContext2D, m: Overlay3Model): void {
   const { cam, size } = m;
   const cx = size.width - 40;
-  const cy = 40;
-  if (cx < 40 || size.height < 90) return;
+  const cy = 40 + m.axesBelow;
+  if (cx < 40 || size.height < 90 + m.axesBelow) return;
   const L = 22;
-  ctx.fillStyle = 'rgba(10, 10, 20, 0.4)';
+  ctx.fillStyle = sheer(INK.stage, 0.4);
   ctx.beginPath();
   ctx.arc(cx, cy, 31, 0, Math.PI * 2);
   ctx.fill();
@@ -386,7 +399,7 @@ function drawAxes(ctx: CanvasRenderingContext2D, m: Overlay3Model): void {
   const placed = axes
     .map((a) => ({ ...a, x: dot(a.v, cam.right) * L, y: -dot(a.v, cam.up) * L, depth: dot(a.v, cam.forward) }))
     .sort((p, q) => q.depth - p.depth);
-  ctx.font = 'bold 11px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+  ctx.font = canvasFont(LETTERS.key, 600);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   for (const a of placed) {

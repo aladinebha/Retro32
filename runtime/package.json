@@ -3,11 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "license": "MIT OR Apache-2.0",
   "exports": {
     ".": "./src/index.ts",
     "./engine": "./src/engine.ts",
-    "./sound-list": "./src/sound-list.ts"
+    "./sound-list": "./src/sound-list.ts",
+    "./png": "./src/png.ts",
+    "./base64": "./src/base64.ts"
   },
   "dependencies": {
     "@retro32/protocol": "workspace:*",

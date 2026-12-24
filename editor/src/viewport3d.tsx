@@ -11,9 +11,9 @@ import { IconDown, IconGrid, IconHand, IconMagnet, IconMove, IconRotate, IconSca
 import { Store } from './store.ts';
 import type { Timeline } from './timeline.tsx';
 import { messageOf, toast } from './toasts.ts';
+import { useDismiss } from './ui/menu.tsx';
 import type { EditorUi, Posing, Selection } from './ui-state.ts';
 import { useSelected, useStore } from './use-store.ts';
-import { useDismiss } from './viewport.tsx';
 import type { Viewport3Controller, Viewport3State } from './viewport3d-controller.ts';
 
 const IDLE = new Store<Viewport3State>({ tool: 'move', grid: true, snap: false, colliders: false, look: true, step: 1, note: undefined, ready: false });
@@ -60,6 +60,7 @@ export function Viewport3D({ host, ui, edits, lead }: Viewport3Props) {
         if (live) {
           made = c;
           setController(c);
+          ui.tools.set(c);
         } else {
           c.dispose();
         }
@@ -71,6 +72,7 @@ export function Viewport3D({ host, ui, edits, lead }: Viewport3Props) {
       live = false;
       made?.dispose();
       setController(undefined);
+      if (ui.tools.get() === made) ui.tools.set(undefined);
     };
   }, [host, ui, edits]);
 
@@ -82,7 +84,7 @@ export function Viewport3D({ host, ui, edits, lead }: Viewport3Props) {
   const idle = useSelected(ui.selection, isNothing);
   return (
     <div class={`vp vp3${animates ? ' posing' : ''}`}>
-      <Tools controller={controller} state={state} lead={posing ? undefined : lead} refocus={refocus} onDone={posing ? () => ui.pose(undefined) : undefined} />
+      <Tools controller={controller} state={state} lead={posing ? undefined : lead} refocus={refocus} onDone={posing ? () => ui.go('scene') : undefined} />
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a drawing surface that handles its own keys is what role="application" is for; every action also has a button or a field */}
       <div class="vp-area" ref={area} tabIndex={0} role="application" aria-label="Scene view" aria-describedby="vp-help">
         <canvas ref={picture} class="vp-picture" />
@@ -160,80 +162,84 @@ function Tools({
     };
   return (
     <div class="vp-bar" role="toolbar" aria-label="Scene tools">
-      {lead}
-      {TOOLS.map(({ id, label, key, Icon }) => (
-        <button
-          key={id}
-          type="button"
-          class="icon"
-          aria-pressed={state.tool === id}
-          aria-label={label}
-          aria-keyshortcuts={key}
-          title={`${label} (${key})`}
-          disabled={off}
-          onClick={act((c) => c.setTool(id))}
-        >
-          <Icon />
-        </button>
-      ))}
-      <span class={more ? 'vp-sep roomy' : 'vp-sep'} aria-hidden="true" />
-      <button
-        type="button"
-        class={more ? 'icon roomy' : 'icon'}
-        aria-pressed={state.grid}
-        aria-label="Grid"
-        title="Show the floor grid"
-        disabled={off}
-        onClick={act((c) => c.toggleGrid())}
-      >
-        <IconGrid />
-      </button>
-      <button
-        type="button"
-        class={more ? 'icon roomy' : 'icon'}
-        aria-pressed={state.snap}
-        aria-label="Snap to the grid"
-        title={`Snap to the grid: steps of ${state.step}, turns of 15°, scales of 0.25`}
-        disabled={off}
-        onClick={act((c) => c.toggleSnap())}
-      >
-        <IconMagnet />
-      </button>
+      <div class="vp-float tools">
+        {lead}
+        {TOOLS.map(({ id, label, key, Icon }) => (
+          <button
+            key={id}
+            type="button"
+            class="icon"
+            aria-pressed={state.tool === id}
+            aria-label={label}
+            aria-keyshortcuts={key}
+            title={`${label} (${key})`}
+            disabled={off}
+            onClick={act((c) => c.setTool(id))}
+          >
+            <Icon />
+          </button>
+        ))}
+      </div>
       <span class="grow" />
-      <div class="vp-view" ref={box}>
-        <button type="button" class="vp-zoom" aria-expanded={menu} aria-label="View" disabled={off} onClick={() => setMenu(!menu)}>
-          <span aria-hidden="true">View</span>
-          <IconDown />
+      <div class="vp-float">
+        <button
+          type="button"
+          class={more ? 'icon roomy' : 'icon'}
+          aria-pressed={state.grid}
+          aria-label="Grid"
+          title="Show the floor grid"
+          disabled={off}
+          onClick={act((c) => c.toggleGrid())}
+        >
+          <IconGrid />
         </button>
-        {menu ? (
-          <ul class="menu vp-menu wide" aria-label="View">
-            <MenuItem onClick={act((c) => c.gameCamera())}>Game camera</MenuItem>
-            <MenuItem onClick={act((c) => c.resetView())}>Reset view</MenuItem>
-            <MenuItem onClick={act((c) => c.preset('top'))}>Top view</MenuItem>
-            <MenuItem onClick={act((c) => c.preset('front'))}>Front view</MenuItem>
-            <MenuItem onClick={act((c) => c.preset('side'))}>Side view</MenuItem>
-            <MenuItem onClick={act((c) => c.zoomStep(1), true)}>Zoom in</MenuItem>
-            <MenuItem onClick={act((c) => c.zoomStep(-1), true)}>Zoom out</MenuItem>
-            <MenuItem onClick={act((c) => c.frameSelection())}>Frame selection</MenuItem>
-            <MenuItem onClick={act((c) => c.fitAll())}>Fit everything</MenuItem>
-            <MenuItem pressed={state.colliders} onClick={act((c) => c.toggleColliders(), true)}>
-              Collision shapes
-            </MenuItem>
-            <MenuItem pressed={state.look} onClick={act((c) => c.toggleLook(), true)}>
-              Game look
-            </MenuItem>
-            {more ? (
-              <>
-                <MenuItem pressed={state.grid} onClick={act((c) => c.toggleGrid(), true)}>
-                  Floor grid
-                </MenuItem>
-                <MenuItem pressed={state.snap} onClick={act((c) => c.toggleSnap(), true)}>
-                  {onDone ? 'Turns of 15°' : 'Snap to the grid'}
-                </MenuItem>
-              </>
-            ) : null}
-          </ul>
-        ) : null}
+        <button
+          type="button"
+          class={more ? 'icon roomy' : 'icon'}
+          aria-pressed={state.snap}
+          aria-label="Snap to the grid"
+          title={`Snap to the grid: steps of ${state.step}, turns of 15°, scales of 0.25`}
+          disabled={off}
+          onClick={act((c) => c.toggleSnap())}
+        >
+          <IconMagnet />
+        </button>
+        <span class={more ? 'vp-sep roomy' : 'vp-sep'} aria-hidden="true" />
+        <div class="vp-view" ref={box}>
+          <button type="button" class="vp-zoom" aria-expanded={menu} aria-label="View" disabled={off} onClick={() => setMenu(!menu)}>
+            <span aria-hidden="true">View</span>
+            <IconDown />
+          </button>
+          {menu ? (
+            <ul class="menu vp-menu wide" aria-label="View">
+              <MenuItem onClick={act((c) => c.gameCamera())}>Game camera</MenuItem>
+              <MenuItem onClick={act((c) => c.resetView())}>Reset view</MenuItem>
+              <MenuItem onClick={act((c) => c.preset('top'))}>Top view</MenuItem>
+              <MenuItem onClick={act((c) => c.preset('front'))}>Front view</MenuItem>
+              <MenuItem onClick={act((c) => c.preset('side'))}>Side view</MenuItem>
+              <MenuItem onClick={act((c) => c.zoomStep(1), true)}>Zoom in</MenuItem>
+              <MenuItem onClick={act((c) => c.zoomStep(-1), true)}>Zoom out</MenuItem>
+              <MenuItem onClick={act((c) => c.frameSelection())}>Frame selection</MenuItem>
+              <MenuItem onClick={act((c) => c.fitAll())}>Fit everything</MenuItem>
+              <MenuItem pressed={state.colliders} onClick={act((c) => c.toggleColliders(), true)}>
+                Collision shapes
+              </MenuItem>
+              <MenuItem pressed={state.look} onClick={act((c) => c.toggleLook(), true)}>
+                Game look
+              </MenuItem>
+              {more ? (
+                <>
+                  <MenuItem pressed={state.grid} onClick={act((c) => c.toggleGrid(), true)}>
+                    Floor grid
+                  </MenuItem>
+                  <MenuItem pressed={state.snap} onClick={act((c) => c.toggleSnap(), true)}>
+                    {onDone ? 'Turns of 15°' : 'Snap to the grid'}
+                  </MenuItem>
+                </>
+              ) : null}
+            </ul>
+          ) : null}
+        </div>
       </div>
       {onDone ? (
         <button type="button" class="primary vp-done" onClick={onDone}>

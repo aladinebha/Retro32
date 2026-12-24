@@ -11,6 +11,7 @@ import { IconDown, IconGrid, IconHand, IconMagnet, IconMove, IconRotate, IconSca
 import { Store } from './store.ts';
 import type * as TilePanels from './tile-panel.tsx';
 import { messageOf, toast } from './toasts.ts';
+import { useDismiss } from './ui/menu.tsx';
 import type { EditorUi, Selection } from './ui-state.ts';
 import { useSelected, useStore } from './use-store.ts';
 import { percent } from './view2d.ts';
@@ -58,6 +59,7 @@ export function Viewport({ host, ui, edits, lead }: ViewportProps) {
         if (live) {
           made = c;
           setController(c);
+          ui.tools.set(c);
         } else {
           c.dispose();
         }
@@ -69,6 +71,7 @@ export function Viewport({ host, ui, edits, lead }: ViewportProps) {
       live = false;
       made?.dispose();
       setController(undefined);
+      if (ui.tools.get() === made) ui.tools.set(undefined);
     };
   }, [host, ui, edits]);
 
@@ -135,25 +138,6 @@ function useTilePanels(wanted: boolean, ui: EditorUi): typeof TilePanels | undef
   return panels;
 }
 
-/** Closes a menu when something else is pressed or Escape is. */
-export function useDismiss(open: boolean, close: () => void, within: { current: HTMLElement | null }): void {
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: PointerEvent): void => {
-      if (!within.current?.contains(e.target as Node)) close();
-    };
-    const esc = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') close();
-    };
-    document.addEventListener('pointerdown', away, true);
-    document.addEventListener('keydown', esc);
-    return () => {
-      document.removeEventListener('pointerdown', away, true);
-      document.removeEventListener('keydown', esc);
-    };
-  }, [open, close, within]);
-}
-
 const isNothing = (s: Selection): boolean => s.entity === undefined;
 
 function Tools({
@@ -179,50 +163,54 @@ function Tools({
   };
   return (
     <div class="vp-bar" role="toolbar" aria-label="Scene tools">
-      {lead}
-      {TOOLS.map(({ id, label, key, Icon }) => (
-        <button
-          key={id}
-          type="button"
-          class="icon"
-          aria-pressed={state.tool === id}
-          aria-label={label}
-          aria-keyshortcuts={key}
-          title={`${label} (${key})`}
-          disabled={off}
-          onClick={act((c) => c.setTool(id))}
-        >
-          <Icon />
+      <div class="vp-float tools">
+        {lead}
+        {TOOLS.map(({ id, label, key, Icon }) => (
+          <button
+            key={id}
+            type="button"
+            class="icon"
+            aria-pressed={state.tool === id}
+            aria-label={label}
+            aria-keyshortcuts={key}
+            title={`${label} (${key})`}
+            disabled={off}
+            onClick={act((c) => c.setTool(id))}
+          >
+            <Icon />
+          </button>
+        ))}
+        <button type="button" class="icon" aria-label="Paint tiles" aria-keyshortcuts="T" title="Paint tiles (T)" disabled={off} onClick={act(onTiles)}>
+          <IconTiles />
         </button>
-      ))}
-      <button type="button" class="icon" aria-label="Paint tiles" aria-keyshortcuts="T" title="Paint tiles (T)" disabled={off} onClick={act(onTiles)}>
-        <IconTiles />
-      </button>
-      <span class="vp-sep roomy" aria-hidden="true" />
-      <button
-        type="button"
-        class="icon roomy"
-        aria-pressed={state.grid}
-        aria-label="Grid"
-        title="Show the grid"
-        disabled={off}
-        onClick={act((c) => c.toggleGrid())}
-      >
-        <IconGrid />
-      </button>
-      <button
-        type="button"
-        class="icon roomy"
-        aria-pressed={state.snap}
-        aria-label="Snap to the grid"
-        title={`Snap to the grid: steps of ${state.step}, turns of 15°, scales of 0.25`}
-        disabled={off}
-        onClick={act((c) => c.toggleSnap())}
-      >
-        <IconMagnet />
-      </button>
+      </div>
       <span class="grow" />
-      {children}
+      <div class="vp-float">
+        <button
+          type="button"
+          class="icon roomy"
+          aria-pressed={state.grid}
+          aria-label="Grid"
+          title="Show the grid"
+          disabled={off}
+          onClick={act((c) => c.toggleGrid())}
+        >
+          <IconGrid />
+        </button>
+        <button
+          type="button"
+          class="icon roomy"
+          aria-pressed={state.snap}
+          aria-label="Snap to the grid"
+          title={`Snap to the grid: steps of ${state.step}, turns of 15°, scales of 0.25`}
+          disabled={off}
+          onClick={act((c) => c.toggleSnap())}
+        >
+          <IconMagnet />
+        </button>
+        <span class="vp-sep roomy" aria-hidden="true" />
+        {children}
+      </div>
     </div>
   );
 }

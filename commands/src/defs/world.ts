@@ -380,6 +380,126 @@ export const entityDuplicate = defineCommand<{ scene: string; id: number }>({
   },
 });
 
+/** What a pasted or grouped set of entities is made of: `id` and `parent` are only meant among themselves. */
+interface Loose {
+  id: number;
+  name: string;
+  parent?: number;
+  components?: JsonObject;
+}
+
+export const entityInsert = defineCommand<{ scene: string; entities: Loose[]; parent?: number }>({
+  name: 'entity.insert',
+  title: 'Insert copied entities',
+  description:
+    'Puts a set of entities into a scene, as entity.get returns them: what was copied from this scene or another one. They get new ids. An `id` in the list only says who is ' +
+    'whose `parent`, and who a camera follows, within the list: a parent that is not in the list is left out, or is `parent` when that is given, and a camera that follows ' +
+    'somebody who is not in the list follows nobody. Returns every pair of id in the list and new id. One change: one undo removes all of them.',
+  scope: 'edit',
+  transactional: true,
+  params: S.obj(
+    {
+      scene: SCENE_ID,
+      entities: S.arr(S.obj({ id: ENTITY_ID, name: NAME }, { parent: ENTITY_ID, components: COMPONENTS }), { min: 1, max: 10_000 }),
+    },
+    { parent: ENTITY_ID },
+  ),
+  result: S.obj({ copies: S.arr(S.obj({ from: ENTITY_ID, id: ENTITY_ID })) }),
+  examples: [
+    {
+      title: 'A post with a lamp on it',
+      params: {
+        scene: 'main',
+        entities: [
+          { id: 1, name: 'Post', components: { Transform2D: { position: [40, 80] } } },
+          { id: 2, name: 'Lamp', parent: 1, components: { Transform2D: { position: [0, -20] } } },
+        ],
+      },
+    },
+  ],
+  handler: (ctx, p) => {
+    const tx = needTx(ctx);
+    const { index: si, scene } = findScene(ctx.project, p.scene);
+    if (p.parent !== undefined) findEntity(scene, p.parent);
+    const copyOf = new Map<number, number>();
+    for (const e of p.entities) {
+      if (copyOf.has(e.id)) throw new CommandError('INVALID_PARAMS', `two of the entities have the id ${e.id}`);
+      copyOf.set(e.id, tx.allocEntityId(p.scene));
+    }
+    for (const e of p.entities) {
+      const components = JSON.parse(JSON.stringify(e.components ?? {})) as JsonObject;
+      for (const name of ['Camera2D', 'Camera3D']) {
+        const camera = components[name] as JsonObject | undefined;
+        if (typeof camera?.follow !== 'number') continue;
+        const follow = copyOf.get(camera.follow);
+        if (follow === undefined) delete camera.follow;
+        else camera.follow = follow;
+      }
+      const parent = (e.parent === undefined ? undefined : copyOf.get(e.parent)) ?? p.parent;
+      tx.insert(`/scenes/${si}/entities/-`, { id: copyOf.get(e.id) as number, name: e.name, ...(parent !== undefined ? { parent } : {}), components });
+    }
+    const first = p.entities[0] as Loose;
+    ctx.describe(p.entities.length === 1 ? `paste "${first.name}" into "${p.scene}"` : `paste ${p.entities.length} entities into "${p.scene}"`);
+    return { copies: p.entities.map((e) => ({ from: e.id, id: copyOf.get(e.id) as number })) };
+  },
+});
+
+export const entityGroup = defineCommand<{ scene: string; ids: number[]; name: string }>({
+  name: 'entity.group',
+  title: 'Put entities into a group',
+  description:
+    'Makes an entity in the middle of others and puts them below it, so that they move, turn and scale together. Everything stays where it is. The entities must have the same ' +
+    'parent; the group takes their place under it. Returns the id of the group.',
+  scope: 'edit',
+  transactional: true,
+  params: S.obj({ scene: SCENE_ID, ids: S.arr(ENTITY_ID, { min: 1, max: 10_000 }), name: NAME }),
+  result: S.obj({ id: ENTITY_ID }),
+  examples: [{ title: 'A row of coins', params: { scene: 'main', ids: [5, 6, 7], name: 'Coins' } }],
+  handler: (ctx, p) => {
+    const tx = needTx(ctx);
+    const { index: si, scene } = findScene(ctx.project, p.scene);
+    const members = [...new Set(p.ids)].map((id) => findEntity(scene, id));
+    const parent = members[0]?.entity.parent;
+    if (members.some((m) => m.entity.parent !== parent))
+      throw new CommandError(
+        'INVALID_STATE',
+        'the entities have different parents, so one group cannot hold them where they are: choose entities on the same level',
+      );
+    const component = (['Transform2D', 'Transform3D'] as const).find((t) => members.some((m) => obj(obj(m.entity.components)?.[t]) !== undefined));
+    const placeOf = (m: (typeof members)[number]): number[] | undefined => {
+      const t = component && obj(obj(m.entity.components)?.[component]);
+      return t && ((t.position as number[] | undefined) ?? (component === 'Transform2D' ? [0, 0] : [0, 0, 0]));
+    };
+    const places = members.map(placeOf);
+    const known = places.filter((x) => x !== undefined);
+    // Whole numbers in 2D, where a place is a pixel; hundredths in 3D. The members are then moved by numbers that are as round.
+    const round = (n: number): number => (component === 'Transform2D' ? Math.round(n) : Math.round(n * 100) / 100);
+    const middle = (known[0] ?? []).map((_, i) => {
+      const along = known.map((k) => k[i] as number);
+      return round((Math.min(...along) + Math.max(...along)) / 2);
+    });
+    const id = tx.allocEntityId(p.scene);
+    tx.insert(`/scenes/${si}/entities/-`, {
+      id,
+      name: p.name,
+      ...(typeof parent === 'number' ? { parent } : {}),
+      components: component ? { [component]: { position: middle } } : {},
+    });
+    for (const [i, m] of members.entries()) {
+      const at = entityPointer(si, m.index);
+      const place = places[i];
+      if (place && component)
+        tx.set(
+          `${at}/components/${component}/position`,
+          place.map((n, k) => Math.round((n - (middle[k] as number)) * 1e6) / 1e6),
+        );
+      tx.set(`${at}/parent`, id);
+    }
+    ctx.describe(`group ${members.length === 1 ? `entity ${p.ids[0]}` : `${members.length} entities`} as "${p.name}" in "${p.scene}"`);
+    return { id };
+  },
+});
+
 export const componentGet = defineCommand<{ scene: string; entity: number; name?: string }>({
   name: 'component.get',
   title: 'Get components',
@@ -526,6 +646,8 @@ export const worldCommands = [
   entityUpdate,
   entityDelete,
   entityDuplicate,
+  entityInsert,
+  entityGroup,
   componentGet,
   componentSet,
   componentRemove,

@@ -5,7 +5,7 @@
  * Three kinds exist. OPFS (the origin private file system) is the first choice, IndexedDB the second, and memory the last: it is lost
  * when the page closes, and the editor says so.
  */
-import { type Folder, MemoryFolder } from '@retro32/commands';
+import { type Folder, MemoryFolder } from '@retro32/commands/folder';
 
 export type StorageKind = 'opfs' | 'idb' | 'memory';
 
@@ -33,6 +33,10 @@ export interface ProjectStorage {
   /** Removes the entry and every file of the project. */
   remove(id: string): Promise<void>;
   folder(id: string): Folder;
+  /** The picture of the project for the start page. It is no file of the project: nothing in the project's folder changes with it. */
+  cover(id: string): Promise<Blob | undefined>;
+  /** Keeps a picture for a project that is there, and does nothing for one that is not. */
+  setCover(id: string, picture: Blob): Promise<void>;
 }
 
 /** What another tab would have to do to change this: a new mark for every write. */
@@ -42,6 +46,7 @@ export class MemoryStorage implements ProjectStorage {
   readonly kind = 'memory';
   private entries = new Map<string, LibraryEntry>();
   private folders = new Map<string, MemoryFolder>();
+  private covers = new Map<string, Blob>();
 
   async list(): Promise<LibraryEntry[]> {
     return [...this.entries.values()].map((e) => ({ ...e }));
@@ -52,6 +57,13 @@ export class MemoryStorage implements ProjectStorage {
   async remove(id: string): Promise<void> {
     this.entries.delete(id);
     this.folders.delete(id);
+    this.covers.delete(id);
+  }
+  async cover(id: string): Promise<Blob | undefined> {
+    return this.covers.get(id);
+  }
+  async setCover(id: string, picture: Blob): Promise<void> {
+    if (this.entries.has(id)) this.covers.set(id, picture);
   }
   folder(id: string): MemoryFolder {
     let b = this.folders.get(id);

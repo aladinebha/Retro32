@@ -7,6 +7,7 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import { EditorHost, type HostOptions } from './host.ts';
 import { MemoryStorage } from './storage/backend.ts';
 import { Library } from './storage/library.ts';
+import { storeOf } from './storage/project-files.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 export const projectSchema = JSON.parse(readFileSync(`${root}protocol/project-schema/project.schema.json`, 'utf8')) as JsonObject;
@@ -17,7 +18,7 @@ export const schemaCheck: SchemaCheck = (data) =>
   validateSchema(data) ? undefined : (validateSchema.errors ?? []).map((e) => `${e.instancePath || '/'} ${e.message ?? 'is invalid'}`);
 
 export function memoryLibrary(): Library {
-  return new Library(new MemoryStorage(), projectSchema as Schema);
+  return new Library(new MemoryStorage());
 }
 
 /** A host on a new library entry. `clock` lets a test control time. */
@@ -34,7 +35,7 @@ export async function newHost(
 export function openHost(library: Library, entry: Awaited<ReturnType<Library['allocate']>>, options: Partial<HostOptions> = {}): EditorHost {
   const now = options.now ?? (() => Date.now());
   return new EditorHost({
-    store: library.store(entry, now),
+    store: storeOf(library, entry, now, projectSchema as Schema),
     schemaCheck,
     projectSchema,
     scriptApi,

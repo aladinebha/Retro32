@@ -10,12 +10,14 @@ import { base64OfBytes } from '@retro32/runtime';
 import { ASSET_ID, assetIdFor, assetUses, planNewEntity, planUseOn, whoUses } from './asset-model.ts';
 import { grownCollider } from './collider-model.ts';
 import { CallError, type EditorHost } from './host.ts';
+import { patched } from './json-patch.ts';
 import type { CutChoice } from './picture-tools.ts';
 import { type AddPlan, type EntityPreset, hero2dPlan, isHero2d, type Problem, planAddComponent, playerSteps, type Step } from './presets.ts';
-import { assetsOf, type EntityView, entityOf, nameList, sceneOf, scenesOf } from './project-view.ts';
+import { assetsOf, type EntityView, entityOf, freeName, nameList, prefabsOf, sceneOf, scenesOf, subtreeIds, topOf } from './project-view.ts';
 import type { ScriptBuffer } from './script-buffer.ts';
 import { newScriptPlan, scriptEntries, scriptName, slugFor } from './script-model.ts';
 import { EVENT_NAME, freeClipName, type HandCut } from './sheet-model.ts';
+import { Store } from './store.ts';
 import type { StoryBuffer } from './story-buffer.ts';
 import { newDialogue } from './story-model.ts';
 import { type LayerPlace, MOST_FILLED, mapEntities, newLayerStep, newMapSteps } from './tile-model.ts';
@@ -62,11 +64,20 @@ export function sceneIdFor(name: string, taken: ReadonlySet<string>): string {
   return id;
 }
 
+/** What a thing is made of, as a prefab can have it: a camera in a prefab follows nobody. */
+function partsForPrefab(e: EntityView): JsonObject {
+  const components = JSON.parse(JSON.stringify(e.components)) as JsonObject;
+  for (const camera of ['Camera2D', 'Camera3D']) delete (components[camera] as JsonObject | undefined)?.follow;
+  return components;
+}
+
 export class Edits {
   private readonly host: EditorHost;
   private readonly ui: EditorUi;
   private readonly scripts: ScriptBuffer | undefined;
   private readonly story: StoryBuffer | undefined;
+  /** The things that were copied last, for this project as long as it is open. */
+  readonly copied = new Store<readonly EntityView[]>([]);
 
   /** `scripts` and `story` are the buffers of the open script and dialogue: what is typed there is sent to the project before an undo, a redo or a save. */
   constructor(host: EditorHost, ui: EditorUi, scripts?: ScriptBuffer, story?: StoryBuffer) {
@@ -168,11 +179,16 @@ export class Edits {
   }
 
   /** Deletes an entity and what is below it. It is a change like any other, so it asks nothing, and the message offers to undo it. */
-  async deleteEntity(entity: number): Promise<boolean> {
+  deleteEntity(entity: number): Promise<boolean> {
+    return this.deleteEntities([entity]);
+  }
+
+  async deleteEntities(ids: readonly number[]): Promise<boolean> {
     const scene = sceneOf(this.host.project, this.scene);
-    const name = entityOf(scene, entity)?.name ?? 'the entity';
-    const all = scene?.entities ?? [];
-    const gone = new Set([entity]);
+    const tops = scene ? topOf(scene, ids) : [];
+    if (!scene || tops.length === 0) return false;
+    const all = scene.entities;
+    const gone = new Set(tops);
     for (let had = 0; had < gone.size; ) {
       had = gone.size;
       for (const e of all) if (e.parent !== undefined && gone.has(e.parent)) gone.add(e.id);
@@ -185,11 +201,167 @@ export class Edits {
           : [],
       ),
     );
-    if (!(await this.run([...left, { method: 'entity.delete', params: { scene: this.scene, id: entity } }]))) return false;
-    const below = gone.size > 1 ? ` and ${gone.size - 1} below it` : '';
-    toast('info', `Deleted ${name}${below}.${left.length > 0 ? ' The camera followed it and stands still now.' : ''}`, {
-      action: { label: 'Undo', run: () => void this.undo() },
+    if (!(await this.run([...left, ...tops.map((id) => ({ method: 'entity.delete', params: { scene: this.scene, id } }))]))) return false;
+    const names = tops.map((id) => entityOf(scene, id)?.name ?? 'the entity');
+    const below = gone.size > tops.length ? ` and ${gone.size - tops.length} below ${tops.length === 1 ? 'it' : 'them'}` : '';
+    toast(
+      'info',
+      `Deleted ${names.length > 3 ? `${names.length} things` : nameList(names)}${below}.${left.length > 0 ? ' The camera followed it and stands still now.' : ''}`,
+      { action: { label: 'Undo', run: () => void this.undo() } },
+    );
+    return true;
+  }
+
+  /** Copies the things in their places, and selects the copies. */
+  async duplicateEntities(ids: readonly number[]): Promise<boolean> {
+    const scene = sceneOf(this.host.project, this.scene);
+    const tops = scene ? topOf(scene, ids) : [];
+    if (tops.length <= 1) return tops[0] !== undefined && (await this.duplicateEntity(tops[0])) !== undefined;
+    return this.chooseNew(() => this.run(tops.map((id) => ({ method: 'entity.duplicate', params: { scene: this.scene, id } }))));
+  }
+
+  /** Does something that makes entities, and selects those of them that are not below another new one. */
+  private async chooseNew(work: () => Promise<boolean>): Promise<boolean> {
+    const had = new Set(sceneOf(this.host.project, this.scene)?.entities.map((e) => e.id));
+    if (!(await work())) return false;
+    const made = (sceneOf(this.host.project, this.scene)?.entities ?? []).filter((e) => !had.has(e.id));
+    const fresh = new Set(made.map((e) => e.id));
+    this.ui.choose(made.filter((e) => e.parent === undefined || !fresh.has(e.parent)).map((e) => e.id));
+    return true;
+  }
+
+  /** Remembers the things with all that is below them, for `paste`. Returns how many. */
+  copyEntities(ids: readonly number[]): number {
+    const scene = sceneOf(this.host.project, this.scene);
+    if (!scene) return 0;
+    const taken = new Set(topOf(scene, ids).flatMap((id) => subtreeIds(scene, id)));
+    // The project is never written to, so what is held here stays as it was copied.
+    this.copied.set(scene.entities.filter((e) => taken.has(e.id)));
+    return taken.size;
+  }
+
+  /** Puts what was copied into the scene that is open, where it was in its own. */
+  async pasteEntities(): Promise<boolean> {
+    const entities = this.copied.get();
+    if (entities.length === 0) return false;
+    return this.chooseNew(() => this.run([{ method: 'entity.insert', params: { scene: this.scene, entities: entities as unknown as Json } }]));
+  }
+
+  async groupEntities(ids: readonly number[], name: string): Promise<boolean> {
+    const scene = sceneOf(this.host.project, this.scene);
+    if (!scene) return false;
+    const r = await this.call('entity.group', { scene: this.scene, ids: topOf(scene, ids), name: name.trim() || 'Group' });
+    if (typeof r?.id === 'number') this.ui.select(r.id);
+    return r !== undefined;
+  }
+
+  /** Puts several things somewhere, as one change: what a drag of all of them comes to. */
+  async setTransforms(scene: string, name: 'Transform2D' | 'Transform3D', all: readonly { entity: number; value: JsonObject }[]): Promise<boolean> {
+    return this.run(all.map(({ entity, value }) => ({ method: 'component.set', params: { scene, entity, name, value } })));
+  }
+
+  /** Moves things by so many pixels or metres, as one change. What is below one of them goes along with it. */
+  async moveBy(ids: readonly number[], by: readonly number[]): Promise<boolean> {
+    const scene = sceneOf(this.host.project, this.scene);
+    if (!scene) return false;
+    const name = by.length === 2 ? 'Transform2D' : 'Transform3D';
+    const steps = topOf(scene, ids).flatMap((id): Step[] => {
+      const t = entityOf(scene, id)?.components[name] as { position?: number[] } | undefined;
+      if (!t) return [];
+      const position = by.map((n, i) => Math.round(((t.position?.[i] ?? 0) + n) * 1e6) / 1e6);
+      return [{ method: 'component.set', params: { scene: this.scene, entity: id, name, value: { position } } }];
     });
+    return steps.length > 0 && this.run(steps);
+  }
+
+  // -- prefabs -------------------------------------------------------------------------------------
+
+  /** Makes a prefab of a thing, which stays in the scene. A prefab is one thing: what is below it is not taken along, and the message says so. */
+  async makePrefab(entity: number, name: string): Promise<string | undefined> {
+    const scene = sceneOf(this.host.project, this.scene);
+    const e = entityOf(scene, entity);
+    if (!scene || !e) return undefined;
+    const label = name.trim() || e.name;
+    const id = freeName(new Set(prefabsOf(this.host.project).map((p) => p.id)), idOf(label, 'prefab'), '-');
+    if (!(await this.call('prefab.set', { id, name: label.slice(0, 128), components: partsForPrefab(e) }))) return undefined;
+    const below = subtreeIds(scene, entity).length - 1;
+    const alone = below > 0 ? ` A prefab is one thing, so the ${below === 1 ? 'one' : below} below it ${below === 1 ? 'is' : 'are'} not in it.` : '';
+    toast('info', `${label} is a prefab now.${alone} Add a thing puts more of them into a scene, and a script makes one with world.spawn("${id}").`, {
+      action: { label: 'Open it', run: () => this.ui.openPrefab(id) },
+    });
+    return id;
+  }
+
+  /** Makes a prefab of each of several things, as one change. */
+  async makePrefabs(ids: readonly number[]): Promise<boolean> {
+    const scene = sceneOf(this.host.project, this.scene);
+    if (!scene) return false;
+    const taken = new Set(prefabsOf(this.host.project).map((p) => p.id));
+    const names: string[] = [];
+    const steps = ids.flatMap((entity): Step[] => {
+      const e = entityOf(scene, entity);
+      if (!e) return [];
+      const id = freeName(taken, idOf(e.name, 'prefab'), '-');
+      taken.add(id);
+      names.push(e.name);
+      return [{ method: 'prefab.set', params: { id, name: e.name, components: partsForPrefab(e) } }];
+    });
+    if (steps.length === 0 || !(await this.run(steps))) return false;
+    toast(
+      'info',
+      `${names.length > 3 ? `${names.length} things` : nameList(names)} are prefabs now, one for each. Add a thing puts more of them into a scene.`,
+    );
+    return true;
+  }
+
+  /** Puts a copy of a prefab into the scene. It is a thing like any other from then on. */
+  async placePrefab(id: string): Promise<boolean> {
+    const p = prefabsOf(this.host.project).find((x) => x.id === id);
+    if (!p) return false;
+    return (await this.createEntity(p.name, JSON.parse(JSON.stringify(p.components)) as JsonObject)) !== undefined;
+  }
+
+  /** Changes a prefab: another name, or other components. */
+  async setPrefab(id: string, change: { name?: string; components?: { [name: string]: unknown } }): Promise<boolean> {
+    const p = prefabsOf(this.host.project).find((x) => x.id === id);
+    if (!p) return false;
+    const next = { id, name: change.name ?? p.name, components: (change.components ?? p.components) as Json };
+    return (await this.call('prefab.set', next)) !== undefined;
+  }
+
+  /** Changes one component of a prefab, by a merge patch as `component.set` takes it, or as a whole. */
+  async setPrefabComponent(id: string, name: string, patch: Json, replace = false): Promise<boolean> {
+    const p = prefabsOf(this.host.project).find((x) => x.id === id);
+    return p !== undefined && this.setPrefab(id, { components: { ...p.components, [name]: replace ? patch : patched(p.components[name], patch) } });
+  }
+
+  async removePrefabComponent(id: string, name: string): Promise<boolean> {
+    const p = prefabsOf(this.host.project).find((x) => x.id === id);
+    if (!p) return false;
+    const { [name]: _, ...components } = p.components;
+    return this.setPrefab(id, { components });
+  }
+
+  /** Adds a component to a prefab with usable values, together with what it needs, as one change. */
+  async addPrefabComponent(id: string, name: string): Promise<boolean> {
+    const p = prefabsOf(this.host.project).find((x) => x.id === id);
+    if (!p) return false;
+    const plan = planAddComponent(this.host.project, this.scene, { id: 0, name: p.name, components: p.components }, name);
+    if ('problem' in plan) {
+      toast('error', plan.problem);
+      return false;
+    }
+    // The plan is for a thing of a scene: what it sets there is set in the prefab, and what it brings into the project is brought.
+    const components: { [name: string]: unknown } = { ...p.components };
+    for (const s of plan.steps) if (s.method === 'component.set') components[s.params.name as string] = s.params.value;
+    const others = plan.steps.filter((s) => s.method !== 'component.set');
+    return this.run([...others, { method: 'prefab.set', params: { id, name: p.name, components: components as Json } }]);
+  }
+
+  async deletePrefab(id: string): Promise<boolean> {
+    const name = prefabsOf(this.host.project).find((x) => x.id === id)?.name ?? id;
+    if (!(await this.call('prefab.delete', { id }))) return false;
+    toast('info', `Deleted the prefab ${name}. A script that spawns "${id}" fails from now on.`, { action: { label: 'Undo', run: () => void this.undo() } });
     return true;
   }
 
@@ -206,12 +378,12 @@ export class Edits {
    * Changes some of a component's values: `patch` is merged into it, a `null` value removes that value (it goes back to its default). What is made larger
    * or smaller takes its collision shape along, in the same change.
    */
-  async setComponent(entity: number, name: string, patch: Json, replace = false): Promise<boolean> {
+  async setComponent(entity: number, name: string, patch: Json, replace = false, scene = this.scene): Promise<boolean> {
     const set = (component: string, value: Json, more: JsonObject = {}): Step => ({
       method: 'component.set',
-      params: { scene: this.scene, entity, name: component, value, ...more },
+      params: { scene, entity, name: component, value, ...more },
     });
-    const grown = replace ? undefined : grownCollider(entityOf(sceneOf(this.host.project, this.scene), entity)?.components ?? {}, name, patch);
+    const grown = replace ? undefined : grownCollider(entityOf(sceneOf(this.host.project, scene), entity)?.components ?? {}, name, patch);
     return this.run([set(name, patch, replace ? { replace: true } : {}), ...(grown ? [set(grown.name, grown.value)] : [])]);
   }
 
@@ -352,8 +524,11 @@ export class Edits {
 
   /** Opens a script in the code editor, at a line and column if given. Says why when it cannot (what is open could not be saved, or there is no such script). */
   async openScript(path: string, at?: { line: number; column: number }): Promise<boolean> {
-    if (!this.scripts || !(await this.closeDialogue())) return false;
-    if (await this.scripts.open(path, at)) return true;
+    if (!this.scripts) return false;
+    if (await this.scripts.open(path, at)) {
+      this.ui.go('code');
+      return true;
+    }
     const s = this.scripts.state.get();
     if (s.path !== undefined && s.dirty) toast('error', `${s.path} could not be saved${s.error ? `: ${s.error}` : ''}. It stays open until it can.`);
     else toast('error', `There is no script ${path}.`);
@@ -403,10 +578,13 @@ export class Edits {
 
   // -- stories -------------------------------------------------------------------------------------
 
-  /** Opens a dialogue as text. It takes the place of a script that is open. */
-  async openDialogue(id: string): Promise<boolean> {
-    if (!this.story || !(await this.closeScript())) return false;
-    if (await this.story.open(id)) return true;
+  /** Opens a dialogue as text. */
+  async openDialogue(id: string, line?: number): Promise<boolean> {
+    if (!this.story) return false;
+    if (await this.story.open(id, line === undefined ? undefined : { line, column: 1 })) {
+      this.ui.go('story');
+      return true;
+    }
     if (this.story.path === undefined || !this.story.pending) toast('error', `There is no dialogue ${id}.`);
     else this.stays();
     return false;

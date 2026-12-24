@@ -8,6 +8,7 @@ import { type DefaultPivot, frameBounds, frameCount, framePivot, frameRect, type
 import { surfaceOf } from './asset-preview.ts';
 import { frameAt, rectBetween } from './sheet-model.ts';
 import { Store } from './store.ts';
+import { canvasFont, INK, LETTERS, sheer } from './ui/ink.ts';
 import { clampZoom, fitCrisp, panBy, pinch, type Size, stepZoom, toScreen, toWorld, type View, zoomAt } from './view2d.ts';
 
 export type SheetTool = 'pick' | 'pivot' | 'solid' | 'cut' | 'hand';
@@ -37,11 +38,11 @@ export interface SheetGestures {
 /** The height of the zoom buttons over the picture, with their distance from the edge. */
 const ZOOM_BAR = 52;
 const TAP = 5;
-const LINE = 'rgba(79, 209, 197, 0.9)';
-const PICKED = '#f6ad55';
-const PIVOT = '#fc8181';
-const SOLID = '#68d391';
-const PROPOSED = '#e8e8f4';
+const LINE = sheer(INK.ice, 0.9);
+const PICKED = INK.look;
+const PIVOT = INK.broken;
+const SOLID = INK.good;
+const PROPOSED = INK.text;
 
 type Drag =
   | { kind: 'press'; at: [number, number]; add: boolean; moved: boolean; view: View }
@@ -285,7 +286,7 @@ export class SheetCanvas {
     if (!image || !view) return;
     const s = view.zoom * dpr;
     const [ox, oy] = toScreen(view, size, 0, 0).map((v) => Math.round(v * dpr)) as [number, number];
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.045)';
+    ctx.fillStyle = sheer(INK.text, 0.05);
     ctx.fillRect(ox, oy, image.width * s, image.height * s);
     ctx.imageSmoothingEnabled = s < 1;
     ctx.drawImage(surfaceOf(image), ox, oy, image.width * s, image.height * s);
@@ -297,7 +298,7 @@ export class SheetCanvas {
     ];
     const shown = (r: Rect4): boolean => ox + (r[0] + r[2]) * s > 0 && oy + (r[1] + r[3]) * s > 0 && ox + r[0] * s < w && oy + r[1] * s < h;
     ctx.lineWidth = Math.max(1, Math.round(dpr));
-    ctx.font = `${Math.round(11 * dpr)}px system-ui, sans-serif`;
+    ctx.font = canvasFont(LETTERS.key * dpr);
     ctx.textBaseline = 'top';
     const count = frameCount(scene.sheet);
     for (let i = 0; i < count; i++) {
@@ -310,9 +311,9 @@ export class SheetCanvas {
       if (picked) ctx.strokeRect(...box(r, 1));
       if (r[2] * s >= 26 * dpr && r[3] * s >= 24 * dpr) {
         const [bx, by] = box(r);
-        ctx.fillStyle = picked ? PICKED : 'rgba(8, 10, 20, 0.78)';
+        ctx.fillStyle = picked ? PICKED : sheer(INK.stage, 0.78);
         ctx.fillRect(bx, by, ctx.measureText(String(i)).width + 6 * dpr, 14 * dpr);
-        ctx.fillStyle = picked ? '#1b1206' : '#e6fffb';
+        ctx.fillStyle = picked ? INK.onLight : INK.text;
         ctx.fillText(String(i), bx + 3 * dpr, by + 2 * dpr);
       }
       const d = this.drag;
@@ -338,9 +339,9 @@ export class SheetCanvas {
       ctx.strokeRect(...box(this.drag.box));
       const text = `${this.drag.box[2]} × ${this.drag.box[3]}`;
       const [bx, by, , bh] = box(this.drag.box);
-      ctx.fillStyle = 'rgba(8, 10, 20, 0.85)';
+      ctx.fillStyle = sheer(INK.stage, 0.85);
       ctx.fillRect(bx, by + bh + 2 * dpr, ctx.measureText(text).width + 8 * dpr, 15 * dpr);
-      ctx.fillStyle = '#e8e8f4';
+      ctx.fillStyle = INK.text;
       ctx.fillText(text, bx + 4 * dpr, by + bh + 4 * dpr);
     }
   }
@@ -348,7 +349,7 @@ export class SheetCanvas {
   private cross(ctx: CanvasRenderingContext2D, x: number, y: number, dpr: number): void {
     const arm = 7 * dpr;
     for (const [colour, width] of [
-      ['rgba(8, 10, 20, 0.9)', 4],
+      [sheer(INK.stage, 0.9), 4],
       [PIVOT, 2],
     ] as const) {
       ctx.strokeStyle = colour;

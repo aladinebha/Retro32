@@ -1,0 +1,865 @@
+/* The bars and the panels around an open project. A phone has the places at the bottom and opens the panels as sheets; from 900 pixels on they stand beside
+   the picture, which fills the middle. */
+
+/* -- The top bar ------------------------------------------------------------------------------------------ */
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  min-height: var(--bar);
+  padding: var(--s1) var(--s2);
+  background: var(--panel);
+  border-bottom: 1px solid var(--hair);
+}
+.logo-button {
+  padding: 0 var(--s2);
+  background: transparent;
+}
+.project-name {
+  min-width: 0;
+  font-size: var(--type-body);
+}
+.project-name > .menu-box > button {
+  max-width: 100%;
+  padding: 0 var(--s2);
+  color: var(--text);
+  font-weight: var(--medium);
+}
+.project-name .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.save-status {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--type-small);
+  color: var(--quiet);
+}
+.save-status.warn {
+  color: var(--look);
+}
+.save-status.error {
+  color: var(--broken);
+}
+.places {
+  flex: none;
+  display: flex;
+  gap: var(--s-half);
+  padding: var(--s-half);
+  border-radius: var(--corner-card);
+  background: var(--ground);
+}
+.places button {
+  background: transparent;
+  color: var(--second);
+}
+:is(.places, .tabs) button[aria-current] {
+  background: var(--chosen);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+.find {
+  padding: 0 var(--s1) 0 var(--s2);
+  color: var(--second);
+}
+.play-toggle > span,
+.find > span {
+  white-space: nowrap;
+}
+
+/* -- Menus ------------------------------------------------------------------------------------------------ */
+
+.menu {
+  list-style: none;
+  margin: var(--s1) 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s-half);
+}
+.menu-box {
+  position: relative;
+  min-width: 0;
+}
+.menu.pop {
+  position: absolute;
+  left: 0;
+  top: calc(100% + var(--s1));
+  z-index: 40;
+  width: max-content;
+  min-width: 200px;
+  max-width: min(320px, calc(100vw - 2 * var(--s2)));
+  max-height: 70dvh;
+  overflow: auto;
+  margin: 0;
+  padding: var(--s1);
+  border: 1px solid var(--hair);
+  border-radius: var(--corner-card);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  font-size: var(--type-body);
+  font-weight: var(--regular);
+  animation: appear var(--quick) ease-out;
+}
+.menu.pop.right {
+  left: auto;
+  right: 0;
+}
+.menu.pop button {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 0 var(--s2);
+  background: transparent;
+}
+.menu.pop button:is(:hover, :focus-visible):not(:disabled) {
+  background: var(--raised);
+}
+.menu.pop .name {
+  flex: 1;
+  text-align: left;
+}
+.menu.pop .apart {
+  margin-top: var(--s1);
+  padding-top: var(--s1);
+  border-top: 1px solid var(--hair);
+}
+.no-icon {
+  width: 16px;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes rise {
+  from {
+    transform: translateY(var(--s5));
+    opacity: 0;
+  }
+}
+
+/* -- The workspace ---------------------------------------------------------------------------------------- */
+
+.workspace {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.stage-col {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.viewport {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+  background: var(--stage);
+}
+.vp-holder {
+  position: absolute;
+  inset: 0;
+}
+.vp-holder[inert] {
+  visibility: hidden;
+}
+:is(.sheet-holder, .code)[hidden] {
+  display: none;
+}
+/* The game that goes on under another place. */
+.play[inert] {
+  z-index: 0;
+}
+.nothing {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: var(--s2);
+  padding: var(--s5);
+  background: var(--ground);
+  color: var(--second);
+  text-align: center;
+}
+.nothing p {
+  max-width: 34em;
+}
+
+/* The tools float on the picture. While tiles are painted or a character is animated they are a strip above it. */
+.vp-float {
+  display: contents;
+}
+.vp:not(.painting, .posing) > .vp-bar {
+  position: absolute;
+  inset: var(--s3) var(--s3) auto;
+  align-items: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  pointer-events: none;
+}
+.vp:not(.painting, .posing) > .vp-bar > .vp-float {
+  display: flex;
+  align-items: center;
+  gap: var(--s-half);
+  padding: var(--s1);
+  border-radius: var(--corner-card);
+  background: var(--over);
+  box-shadow: var(--shadow);
+  pointer-events: auto;
+}
+/* The tool in the hand is the lightest thing around the picture. */
+.vp-bar .tools button.icon[aria-pressed="true"] {
+  background: var(--text);
+  color: var(--on-light);
+  box-shadow: none;
+}
+
+/* -- Panels ----------------------------------------------------------------------------------------------- */
+
+.panel,
+.drawer {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--panel);
+}
+.panel-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  min-height: calc(var(--target) + 2 * var(--s1));
+  padding: var(--s1) var(--s1) var(--s1) var(--s3);
+}
+.panel-head h2 {
+  flex: 1;
+  font-size: var(--type-body);
+}
+.panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--s1) var(--s3) var(--s4);
+}
+.sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 62%;
+  z-index: 20;
+  border-top: 1px solid var(--edge);
+  border-radius: var(--corner-window) var(--corner-window) 0 0;
+  box-shadow: var(--shadow);
+  animation: rise var(--slide) ease-out;
+}
+.toolbar {
+  display: flex;
+  gap: var(--s1);
+  margin: var(--s2) 0;
+}
+.toolbar button {
+  flex: 1;
+  padding: 0 var(--s2);
+}
+.toolbar button.icon {
+  flex: none;
+}
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--light-berry);
+}
+
+/* -- The things of a scene -------------------------------------------------------------------------------- */
+
+.scene-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--s-half);
+  padding: var(--s2);
+}
+.scene-bar select {
+  flex: 1;
+  min-width: 0;
+}
+.list-none {
+  padding: var(--s1) var(--s3);
+}
+/* All rows are as high as --row, which is what `ui/virtual.ts` counts with. */
+.tree {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 var(--s2);
+}
+.tree-room {
+  overflow: hidden;
+}
+.tree [role="treeitem"] {
+  display: flex;
+  align-items: center;
+  height: var(--row);
+  border-radius: var(--corner);
+}
+:is(.tree [role="treeitem"], .script-list li, .asset-list > li).selected {
+  background: var(--chosen);
+  box-shadow: inset 2px 0 0 var(--light-berry);
+}
+/* Quiet letters are too faint on it. */
+:is(.tree, .script-list, .asset-list) .selected :is(.muted, .note) {
+  color: var(--second);
+}
+.fold,
+.fold-gap {
+  flex: none;
+  width: var(--small-target);
+  min-width: var(--small-target);
+}
+.fold {
+  height: var(--row);
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--quiet);
+}
+.fold svg {
+  transition: transform var(--quick) ease-out;
+}
+.fold.open svg {
+  transform: rotate(90deg);
+}
+.row-name {
+  flex: 1;
+  min-width: 0;
+  height: var(--row);
+  justify-content: flex-start;
+  gap: var(--s2);
+  padding: 0 var(--s2) 0 var(--s1);
+  background: transparent;
+  text-align: left;
+}
+.row-name svg {
+  color: var(--quiet);
+}
+.row-name:hover:not(:disabled) {
+  background: transparent;
+}
+.tree [role="treeitem"]:hover:not(.selected),
+.script-list li:hover:not(.selected) {
+  background: var(--field);
+}
+.row-name .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The lists of the other places. */
+.script-list {
+  list-style: none;
+  margin: 0 calc(-1 * var(--s1));
+  padding: 0;
+}
+.script-list li {
+  display: flex;
+  align-items: center;
+  min-height: var(--row);
+  border-radius: var(--corner);
+}
+.script-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0 var(--s2);
+  padding: var(--s1) var(--s2);
+  background: transparent;
+  text-align: left;
+}
+.script-open:hover:not(:disabled) {
+  background: transparent;
+}
+.script-open .name,
+.script-open .note {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.script-open .name {
+  flex: 1;
+}
+.script-open .note {
+  flex: 0 1 100%;
+  color: var(--quiet);
+  font-size: var(--type-small);
+}
+.script-open .thumb-box {
+  width: 24px;
+  height: 24px;
+}
+.script-open:is(:has(.thumb-box), :has(svg)) .note {
+  flex: none;
+}
+.script-list li > button:not(.script-open, .icon) {
+  flex: none;
+  margin-right: var(--s1);
+}
+/* What can be done with a row is there when somebody is at it; a finger has it all the time. */
+@media (hover: hover) and (pointer: fine) {
+  .script-list li:not(:hover, :focus-within, .selected) > button.icon {
+    opacity: 0;
+  }
+}
+
+/* A name on the left and what it is set to on the right; what needs more room goes below its name. */
+.panel .field-row:has(> :is(input, select, .num, .switch, .color)) {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: center;
+  gap: 0 var(--s2);
+}
+.panel .field-row > :is(.help, .caution) {
+  grid-column: 1 / -1;
+}
+.panel .field-head {
+  min-height: 0;
+}
+.panel .field-head label {
+  color: var(--second);
+  overflow-wrap: anywhere;
+}
+.panel .reset {
+  min-width: var(--small-target);
+  min-height: var(--small-target);
+  justify-content: center;
+  padding: 0;
+}
+
+/* -- Several things at once -------------------------------------------------------------------------------- */
+
+.thing-title {
+  margin: 0;
+  font-size: var(--type-title);
+  font-weight: var(--semibold);
+}
+.do-list {
+  list-style: none;
+  margin: var(--s3) 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s-half);
+}
+.do-list button {
+  width: 100%;
+  justify-content: flex-start;
+}
+.do-list .name {
+  flex: 1;
+  text-align: left;
+}
+.move-by fieldset {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  align-items: end;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.move-by label {
+  color: var(--quiet);
+  font-size: var(--type-small);
+}
+
+/* -- The search ------------------------------------------------------------------------------------------- */
+
+.scrim.top {
+  place-items: start center;
+  padding-top: min(16vh, 120px);
+}
+.palette {
+  width: min(94vw, 620px);
+  max-height: min(70dvh, 560px);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--hair);
+  border-radius: var(--corner-window);
+  background: var(--panel);
+  box-shadow: var(--shadow-window);
+  animation: appear var(--quick) ease-out;
+}
+.palette:focus {
+  outline: none;
+}
+.palette-field {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s2) var(--s3);
+  border-bottom: 1px solid var(--hair);
+  color: var(--quiet);
+}
+.palette-field input {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--type-large);
+}
+/* The whole window belongs to the field, so its ring would only be a second frame. */
+.palette-field input:focus-visible {
+  outline: none;
+}
+.palette-field:focus-within {
+  box-shadow: inset 0 -1px 0 var(--light-berry);
+}
+.palette-field .key {
+  background: transparent;
+  color: var(--quiet);
+  font: var(--type-key) var(--mono);
+}
+.palette-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--s1) var(--s2) var(--s2);
+}
+.palette-group {
+  padding: var(--s2) var(--s2) var(--s1);
+  color: var(--quiet);
+  font-size: var(--type-small);
+}
+.palette-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: calc(var(--row) + var(--s1));
+  padding: var(--s1) var(--s2);
+  border-radius: var(--corner);
+  cursor: pointer;
+}
+.palette-row[aria-selected="true"] {
+  background: var(--chosen);
+  box-shadow: inset 2px 0 0 var(--light-berry);
+}
+.palette-row svg {
+  flex: none;
+  color: var(--second);
+}
+.palette-row .name {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.palette-row .note {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--second);
+  font-size: var(--type-small);
+}
+.palette-none {
+  padding: var(--s4) var(--s2);
+}
+.palette-foot {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s4);
+  margin: 0;
+  padding: var(--s2) var(--s4);
+  border-top: 1px solid var(--hair);
+  color: var(--quiet);
+  font-size: var(--type-small);
+}
+.keys-list {
+  columns: 2 220px;
+  column-gap: var(--s5);
+}
+.keys-list section {
+  break-inside: avoid;
+}
+.keys-list dl {
+  margin: 0;
+}
+.keys-list dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s2);
+  padding: var(--s1) 0;
+}
+.keys-list dd {
+  margin: 0;
+}
+
+/* -- The assets and the bar at the bottom ------------------------------------------------------------------ */
+
+.drawer {
+  flex: none;
+  height: min(46%, 380px);
+  border-top: 1px solid var(--hair);
+  animation: rise var(--slide) ease-out;
+}
+.assets-beside {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 380px);
+}
+.assets-beside > .panel-body + .panel-body {
+  border-left: 1px solid var(--hair);
+}
+.assets-beside .toolbar button {
+  flex: none;
+}
+.assets-beside .asset-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: var(--s1);
+}
+.bottombar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  min-height: 36px;
+  padding: 0 var(--s2);
+  background: var(--panel);
+  border-top: 1px solid var(--hair);
+  color: var(--quiet);
+  font-size: var(--type-small);
+}
+.bottombar .hint {
+  margin: 0 0 0 var(--s2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pointed-at {
+  font: var(--type-small) var(--mono);
+  white-space: nowrap;
+}
+.console-toggle {
+  background: transparent;
+  color: var(--second);
+}
+
+/* -- A phone ---------------------------------------------------------------------------------------------- */
+
+.phone-bars {
+  flex: none;
+  background: var(--panel);
+  border-top: 1px solid var(--hair);
+}
+.strip {
+  display: flex;
+  gap: var(--s1);
+  margin: 0;
+  padding: var(--s1) var(--s2) 0;
+  border: 0;
+  min-inline-size: 0;
+}
+.strip button {
+  flex: 1;
+  min-width: 0;
+  gap: var(--s1);
+  padding: 0 var(--s1);
+  font-size: var(--type-small);
+  position: relative;
+}
+/* In the corner, so that the name keeps its room. */
+.strip .dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}
+.strip button > span:not(.dot, .badge) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tabs {
+  display: flex;
+  gap: var(--s-half);
+  padding: var(--s1) var(--s2);
+}
+.tabs button {
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--s-half);
+  min-height: 48px;
+  padding: 0;
+  background: transparent;
+  color: var(--second);
+  font-size: var(--type-small);
+}
+.tabs .play-toggle:not([aria-current]) {
+  background: var(--berry);
+  color: var(--on-berry);
+}
+/* On a narrow phone the names of the panels need the room of their signs. */
+@media (max-width: 380px) {
+  .vp:not(.painting, .posing) > .vp-bar {
+    inset: var(--s2) var(--s1) auto;
+  }
+  .vp:not(.painting, .posing) > .vp-bar > .vp-float {
+    padding: var(--s-half);
+  }
+  .vp-bar .vp-sep {
+    display: none;
+  }
+  .strip button > svg {
+    display: none;
+  }
+}
+/* The keys of the phone take half of the screen: while a text is written the row of the panels makes room for it. The places and Play stay. */
+@media (max-width: 899px) and (pointer: coarse) {
+  .editor.writing .strip {
+    display: none;
+  }
+  .topbar .save-status {
+    flex: 1 1 0;
+  }
+  /* There is no room for good news: what is seen here is what somebody has to know. It is still said. */
+  .topbar .save-status:is(.ok, .busy) > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .topbar .grow {
+    display: none;
+  }
+}
+/* A phone on its side has no height to give away: the places and the panels share one row. */
+@media (max-width: 899px) and (max-height: 520px) {
+  .phone-bars {
+    display: flex;
+    align-items: center;
+  }
+  .phone-bars > * {
+    flex: 1;
+    padding: var(--s-half) var(--s1);
+  }
+  .strip button > span:not(.badge, .dot) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .tabs button {
+    min-height: var(--target);
+    gap: 0;
+  }
+  .sheet {
+    height: 86%;
+  }
+}
+
+@media (min-width: 900px) {
+  .workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "stage";
+  }
+  .workspace.has-list {
+    grid-template-columns: 232px minmax(0, 1fr);
+    grid-template-areas: "list stage";
+  }
+  .workspace.has-list.has-side {
+    grid-template-columns: 232px minmax(0, 1fr) 300px;
+    grid-template-areas: "list stage side";
+  }
+  .panel.list {
+    grid-area: list;
+    border-right: 1px solid var(--hair);
+  }
+  .panel.side {
+    grid-area: side;
+    border-left: 1px solid var(--hair);
+  }
+  .stage-col {
+    grid-area: stage;
+  }
+  .topbar {
+    gap: var(--s2);
+  }
+  /* The first steps are one line: the steps, and beside them what the chosen one is about. */
+  .first-steps {
+    display: flex;
+    align-items: center;
+    gap: var(--s2);
+    min-height: 44px;
+  }
+  .first-row {
+    display: contents;
+  }
+  .first-row > ul {
+    flex: none;
+    overflow: visible;
+  }
+  .first-steps > p {
+    flex: 1;
+    min-width: 0;
+    order: 1;
+    margin: 0;
+    font-size: var(--type-small);
+    line-height: 1.3;
+  }
+  .first-steps .icon {
+    order: 2;
+  }
+  .stage-col > .console {
+    height: clamp(130px, 24%, 260px);
+  }
+  .topbar > .grow {
+    flex: 1 1 0;
+  }
+  /* The places stand in the middle whatever the game is called. */
+  .topbar > .project-name {
+    max-width: 22vw;
+  }
+  .topbar > .save-status {
+    max-width: 16vw;
+  }
+  .vp:not(.painting, .posing) > .vp-bar > .tools {
+    flex-direction: column;
+  }
+  .vp:not(.painting, .posing) > .vp-bar .vp-sep {
+    align-self: center;
+    height: 16px;
+    margin: 0 var(--s-half);
+  }
+  .vp:not(.painting, .posing) > .vp-bar > .tools .vp-sep {
+    width: 16px;
+    height: 1px;
+    margin: var(--s-half) 0;
+  }
+}

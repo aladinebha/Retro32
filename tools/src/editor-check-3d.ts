@@ -698,12 +698,12 @@ export async function viewport3dTouch(browser: Browser, base: string, report: Re
     await touch('touchEnd', []);
     await settle(ed);
   };
-  const marked = (): Promise<boolean> => ed.page.$$eval('.tabs button', (b) => b.some((x) => (x.textContent ?? '').includes('●')));
+  const marked = (): Promise<boolean> => ed.page.$('.strip .dot').then((d) => d !== null);
   const inspectorName = async (): Promise<string> => {
-    await ed.press('.tabs button', 'Inspector');
+    await ed.side();
     await ed.wait('.sheet #entity-name');
     const name = await ed.page.$eval('#entity-name', (e) => (e as HTMLInputElement).value);
-    await (await ed.wait('.sheet .panel-head button')).click();
+    await (await ed.wait('.sheet .panel-head button[aria-label^="Close"]')).click();
     await ed.frames(2);
     return name;
   };
@@ -758,7 +758,7 @@ export async function viewport3dTouch(browser: Browser, base: string, report: Re
   // A drag that starts on the sky turns the view, and the project does not change.
   const stored1 = JSON.stringify((await ed.savedUntil(() => true))?.scenes);
   const v0 = await ed.vp3();
-  const sky = { x: v0.left + 50, y: v0.top + 60 };
+  const sky = { x: v0.left + 60, y: v0.top + 110 };
   await finger(sky, { x: sky.x + 80, y: sky.y + 10 });
   const v1 = await ed.vp3();
   report.check(
@@ -794,7 +794,7 @@ export async function viewport3dTouch(browser: Browser, base: string, report: Re
   );
 
   // A tap on empty sky clears the selection.
-  await tap({ x: g2.left + 40, y: g2.top + 50 });
+  await tap({ x: g2.left + 60, y: g2.top + 110 });
   report.check(A, 'a tap on empty sky clears the selection', !(await marked()), `Inspector tab marked: ${await marked()}`);
 
   const overflow = await ed.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

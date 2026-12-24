@@ -1,0 +1,236 @@
+/* The start page: one large picture of the game that was worked on last, the others below it, and games to begin with. */
+
+.hub {
+  overflow-y: auto;
+  padding: 0 clamp(var(--s4), 5vw, 72px) var(--s7);
+}
+.hub-bar,
+.hub-main {
+  width: 100%;
+  max-width: 1296px;
+  margin: 0 auto;
+}
+.hub-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+  padding: var(--s5) 0;
+}
+.hub-bar h1 {
+  display: flex;
+}
+.hub-bar h1 svg {
+  width: 57px;
+  height: 24px;
+}
+.hub-bar .find kbd {
+  margin-left: var(--s1);
+}
+.hub-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s7);
+}
+.hub-main > .bar {
+  margin: 0;
+}
+.hub-main h2 {
+  font-size: var(--type-title);
+  font-weight: var(--semibold);
+}
+.hub-main section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+}
+.hub-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s1) var(--s3);
+}
+.cover {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  image-rendering: pixelated;
+}
+.cover.none {
+  display: grid;
+  place-items: center;
+  background: var(--field);
+  color: var(--quiet);
+}
+
+/* The last game. */
+.hub-main .hero {
+  flex-flow: row wrap;
+  gap: 0;
+  border-radius: var(--corner-window);
+  background: var(--panel);
+}
+.hero > .card-open {
+  flex: 999 1 560px;
+  min-width: 0;
+  height: clamp(200px, 50vw, 432px);
+  border-radius: var(--corner-window) 0 0 var(--corner-window);
+}
+.hero-text {
+  flex: 1 1 360px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  padding: var(--s6);
+}
+.hero-when {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.hero-text p {
+  margin: 0;
+  font-size: var(--type-large);
+  color: var(--second);
+}
+.hero-text .muted {
+  font-size: var(--type-body);
+  color: var(--quiet);
+}
+.hub-main .hero h2 {
+  font-size: var(--type-game);
+  line-height: 1.06;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.hero-do {
+  margin-top: auto;
+  padding-top: var(--s3);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+button.large {
+  min-height: 44px;
+  padding: 0 var(--s5);
+  border-radius: var(--corner-card);
+  font-size: var(--type-large);
+  font-weight: var(--medium);
+}
+
+/* The others, and the games to begin with. */
+ul.cards,
+.starts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s5);
+}
+ul.cards {
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+}
+.starts {
+  grid-template-columns: repeat(auto-fill, minmax(min(180px, 45%), 1fr));
+}
+.card-open {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  border-radius: var(--corner-card);
+}
+ul.cards .card-open {
+  aspect-ratio: 16 / 10;
+}
+.card-open:focus-visible,
+.start:focus-visible {
+  outline-offset: 3px;
+}
+.card-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding-top: var(--s1);
+}
+.card-foot .card-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--type-large);
+  font-weight: var(--medium);
+}
+.card-foot button {
+  background: transparent;
+}
+.start {
+  display: grid;
+  width: 100%;
+  gap: 0;
+  padding: 0;
+  justify-content: stretch;
+  justify-items: start;
+  text-align: left;
+  background: transparent;
+}
+.start:hover:not(:disabled) {
+  background: transparent;
+}
+.start:hover:not(:disabled) strong {
+  text-decoration: underline;
+}
+.start strong {
+  padding-top: var(--s2);
+  font-weight: var(--medium);
+}
+.start > img,
+.start > .empty-picture {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: var(--corner-card);
+  image-rendering: pixelated;
+}
+.empty-picture {
+  display: grid;
+  place-items: center;
+  border: 1px dashed var(--off);
+  color: var(--second);
+}
+/* On a phone the labels in the bar make way, and the large picture stands above its text. */
+@media (max-width: 899px) {
+  .hub {
+    padding-bottom: var(--s6);
+  }
+  .hub-main {
+    gap: var(--s6);
+  }
+  .hub-bar {
+    padding: var(--s3) 0;
+  }
+  .hub-bar :is(.find, .import, .install) .label,
+  .hub-bar kbd {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .hero > .card-open {
+    border-radius: var(--corner-window) var(--corner-window) 0 0;
+  }
+  .hero-text {
+    padding: var(--s4);
+  }
+  .hub-main .hero h2 {
+    font-size: var(--type-title);
+  }
+}

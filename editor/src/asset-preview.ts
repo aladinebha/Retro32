@@ -11,6 +11,7 @@ import { type ImageData8, MESH_VERTEX_STRIDE, type MeshData } from '@retro32/ren
 import { frameCount, frameRect, type Rect4, type Sheet } from '@retro32/runtime';
 import { meshOfSource } from './mesh-shapes.ts';
 import type { AssetView } from './project-view.ts';
+import { canvasFont, INK, LETTERS, sheer } from './ui/ink.ts';
 
 export interface Crop {
   x: number;
@@ -180,7 +181,7 @@ export function drawCrop(canvas: HTMLCanvasElement, image: ImageData8, crop: Cro
   return true;
 }
 
-const GRID_LINE = 'rgba(79, 209, 197, 0.95)';
+const GRID_LINE = sheer(INK.ice, 0.95);
 
 /** Draws a whole sprite sheet with its frames outlined and, when they are big enough, numbered. */
 export function drawAtlas(canvas: HTMLCanvasElement, image: ImageData8, sheet: Sheet, box: Box): boolean {
@@ -195,16 +196,16 @@ export function drawAtlas(canvas: HTMLCanvasElement, image: ImageData8, sheet: S
   const ratio = canvas.width / image.width;
   ctx.strokeStyle = GRID_LINE;
   ctx.lineWidth = Math.max(1, Math.round(dpr));
-  ctx.font = `${Math.round(11 * dpr)}px system-ui, sans-serif`;
+  ctx.font = canvasFont(LETTERS.key * dpr);
   ctx.textBaseline = 'top';
   for (let i = 0; i < frames; i++) {
     const r = cropOf(frameRect(sheet, i));
     ctx.strokeRect(r.x * ratio + 0.5, r.y * ratio + 0.5, Math.max(1, r.w * ratio - 1), Math.max(1, r.h * ratio - 1));
     if (r.w * ratio >= 26 && r.h * ratio >= 22) {
       const text = String(i);
-      ctx.fillStyle = 'rgba(8, 10, 20, 0.78)';
+      ctx.fillStyle = sheer(INK.stage, 0.78);
       ctx.fillRect(r.x * ratio + 1, r.y * ratio + 1, ctx.measureText(text).width + 6 * dpr, 14 * dpr);
-      ctx.fillStyle = '#e6fffb';
+      ctx.fillStyle = INK.text;
       ctx.fillText(text, r.x * ratio + 4 * dpr, r.y * ratio + 2 * dpr);
     }
   }

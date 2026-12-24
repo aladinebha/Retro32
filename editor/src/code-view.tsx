@@ -16,11 +16,16 @@ export interface OpenText {
   failed: string | undefined;
 }
 
-/** Shows the text of a buffer in the code editor, and what is wrong with it. `options` are read when the editor is made. */
-export function useCodeView(buffer: TextBuffer, options: Omit<CodeOptions, 'text' | 'onChange'>): OpenText {
+/**
+ * Shows the text of a buffer in the code editor, and what is wrong with it. `options` are read when the editor is made. `shown` says whether its place
+ * is on the screen: a text that is not seen cannot take the cursor.
+ */
+export function useCodeView(buffer: TextBuffer, shown: boolean, options: Omit<CodeOptions, 'text' | 'onChange'>): OpenText {
   const s = useStore(buffer.state);
   const slot = useRef<HTMLDivElement>(null);
   const view = useRef<CodeView | undefined>(undefined);
+  /** The place in the text that somebody asked for last and was taken to: coming back later leaves the cursor where it is. */
+  const went = useRef<unknown>(undefined);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState<string | undefined>(undefined);
 
@@ -57,8 +62,11 @@ export function useCodeView(buffer: TextBuffer, options: Omit<CodeOptions, 'text
     if (v && cur.checked !== undefined && v.text() === cur.checked) v.setProblems(cur.problems);
   }, [ready, buffer, s.epoch, s.problems, s.checked]);
   useEffect(() => {
-    if (ready && s.at) view.current?.reveal(s.at.line, s.at.column);
-  }, [ready, s.epoch, s.at?.nonce, s.at]);
+    if (ready && shown && s.at && s.at !== went.current) {
+      went.current = s.at;
+      view.current?.reveal(s.at.line, s.at.column);
+    }
+  }, [ready, shown, s.epoch, s.at]);
   return { state: s, slot, view, ready, failed };
 }
 

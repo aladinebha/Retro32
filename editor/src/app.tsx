@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { EditorApp } from './app-state.ts';
 import type { EditorScreen } from './editor-screen.tsx';
-import { LibraryScreen } from './library-screen.tsx';
+import { Hub } from './hub/hub.tsx';
 import { dismiss, type Toast, toast, toasts } from './toasts.ts';
 import type { InstallOffer, UpdateWatch } from './update.ts';
 import { useStore } from './use-store.ts';
@@ -45,6 +45,8 @@ export function App({
 }) {
   const state = useStore(app.state);
   const routeId = useRoute();
+  /** The project that was opened with Play. */
+  const [playing, setPlaying] = useState<string | undefined>(undefined);
 
   // The address is the person's way to say which project they want (the back button included). It is followed when it changes,
   // not whenever something else does, so a project that was just created is not closed because the address has not caught up yet.
@@ -76,15 +78,28 @@ export function App({
   return (
     <>
       {showing && Screen ? (
-        <Screen key={showing.entry.id} app={app} session={showing} updates={updates} onLeave={() => navigate('/')} />
+        <Screen
+          key={showing.entry.id}
+          app={app}
+          session={showing}
+          play={playing === showing.entry.id}
+          updates={updates}
+          onLeave={() => {
+            setPlaying(undefined);
+            navigate('/');
+          }}
+        />
       ) : (
-        <LibraryScreen
+        <Hub
           app={app}
           storageKind={storageKind}
           storageNote={storageNote}
           updates={updates}
           install={install}
-          onOpened={(id) => navigate(`/p/${id}`)}
+          onOpened={(id, play) => {
+            setPlaying(play ? id : undefined);
+            navigate(`/p/${id}`);
+          }}
         />
       )}
       <Toasts />

@@ -1,14 +1,13 @@
 /** The script editor's screens: the list of scripts that sits beside the scene tree, and the code view that covers the viewport while a script is open. */
 import scriptApi from 'virtual:script-api';
-import { useState } from 'preact/hooks';
 import { CodeSlot, KeyRow, keepFocus, ProblemList, useCodeView } from './code-view.tsx';
-import { Prompt } from './dialogs.tsx';
 import type { Edits } from './edit.ts';
 import type { EditorHost } from './host.ts';
-import { IconBack, IconPlus, IconTrash } from './icons.tsx';
+import { IconPlus, IconTrash } from './icons.tsx';
 import type { ScriptBuffer } from './script-buffer.ts';
 import { type ScriptEntry, scriptEntries } from './script-model.ts';
 import type { BufferState } from './text-buffer.ts';
+import type { EditorUi } from './ui-state.ts';
 import { useMedia, useSelected, useStore } from './use-store.ts';
 import { DeclareButtons } from './variables.tsx';
 
@@ -22,15 +21,14 @@ function noteOf(s: ScriptEntry): string {
 }
 
 /** The scripts of the project: open one, make one, delete one. */
-export function ScriptList({ host, buffer, edits }: { host: EditorHost; buffer: ScriptBuffer; edits: Edits }) {
+export function ScriptList({ host, ui, buffer, edits }: { host: EditorHost; ui: EditorUi; buffer: ScriptBuffer; edits: Edits }) {
   useStore(host.state);
   const open = useSelected(buffer.state, pathOf);
   const entries = scriptEntries(host.project, host.files);
-  const [naming, setNaming] = useState(false);
   return (
     <div class="panel-body tree-panel">
       <div class="toolbar">
-        <button type="button" class="primary" onClick={() => setNaming(true)}>
+        <button type="button" onClick={() => ui.asking.set('script')}>
           <IconPlus /> New script
         </button>
       </div>
@@ -59,19 +57,6 @@ export function ScriptList({ host, buffer, edits }: { host: EditorHost; buffer: 
           ))}
         </ul>
       )}
-      {naming ? (
-        <Prompt
-          title="New script"
-          label="Name"
-          initial="Player"
-          action="Create"
-          onCancel={() => setNaming(false)}
-          onSubmit={(name) => {
-            setNaming(false);
-            void edits.newScript(name);
-          }}
-        />
-      ) : null}
     </div>
   );
 }
@@ -99,18 +84,15 @@ const KEYS: readonly { label: string; text: string; back?: number; name: string 
 ];
 
 /** The open script, over the viewport: its text, what the compiler found in it, and (on a phone) the keys the keyboard lacks. */
-export function CodeScreen({ host, buffer, edits }: { host: EditorHost; buffer: ScriptBuffer; edits: Edits }) {
+export function CodeScreen({ host, buffer, edits, hidden }: { host: EditorHost; buffer: ScriptBuffer; edits: Edits; hidden: boolean }) {
   useStore(host.state);
   const wide = useMedia('(min-width: 900px)');
-  const text = useCodeView(buffer, { label: 'Script code', describedBy: 'code-help', apiText: scriptApi });
+  const text = useCodeView(buffer, !hidden, { label: 'Script code', describedBy: 'code-help', apiText: scriptApi });
   const { state: s } = text;
   const status = statusOf(s);
   return (
-    <section class="code" aria-label="Script">
+    <section class="code" aria-label="Script" hidden={hidden}>
       <header class="code-head">
-        <button type="button" class="icon" aria-label="Close the script" title="Close the script" onClick={() => void edits.closeScript()}>
-          <IconBack />
-        </button>
         <h2 class="code-name" title={s.path}>
           {s.path}
         </h2>

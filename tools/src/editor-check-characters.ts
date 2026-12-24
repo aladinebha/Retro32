@@ -108,17 +108,13 @@ async function openNew3D(browser: Browser, base: string, viewport?: typeof PHONE
 function hands(ed: Ed) {
   const api = {
     async add(what: string): Promise<void> {
-      await ed.press('button', 'Add');
-      await ed.press('.menu button.choice', what);
+      await ed.addThing(what);
       await settle(ed);
     },
     /** Selects something by its line in the tree. */
     async pick(name: string): Promise<void> {
-      const line = await ed.page.evaluateHandle(
-        (n) => [...document.querySelectorAll('.tree [role=treeitem] .name')].find((e) => e.textContent === n) as HTMLElement,
-        name,
-      );
-      await line.click();
+      if (await ed.shown('.editor.at-animate')) await ed.press('.panel.list .script-open', name);
+      else await ed.pickThing(name);
       await settle(ed);
     },
     /** Opens a block of the inspector if it is closed. */
@@ -732,9 +728,9 @@ export async function charactersTouch(browser: Browser, base: string, report: Re
     await touch('touchEnd', []);
     await settle(ed);
   };
-  await ed.press('.tabs button', 'Scene');
+  await ed.list();
   await h.add('Person');
-  await ed.press('.tabs button', 'Inspector');
+  await ed.side();
   await ed.press('.sheet button', 'Pose and animate');
   await ed.wait('.timeline');
   await settle(ed);

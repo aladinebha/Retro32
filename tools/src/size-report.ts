@@ -76,7 +76,8 @@ const editorInitial = staticClosure(editorEntry);
 const viewport2d = chunk('viewport-controller-');
 const viewport3d = chunk('viewport3d-controller-');
 const codeEditor = chunk('code-editor-');
-const rules = chunk('schema-check-');
+const openProject = chunk('open-project-');
+const sheetEditor = chunk('sheet-editor-');
 const editorPage = [`${EDITOR}/editor.css`, `${EDITOR}/index.html`];
 const editorCore = `${EDITOR}/retro32_ffi.wasm`;
 const editorFiles = [
@@ -84,10 +85,11 @@ const editorFiles = [
   ...editorInitial.filter((p) => p !== editorEntry).map((p) => ({ name: `editor chunk imported at once (${p.split('/').pop()})`, path: p })),
   { name: 'editor styles (editor.css)', path: `${EDITOR}/editor.css` },
   { name: 'editor page (index.html)', path: `${EDITOR}/index.html` },
-  { name: 'editor, lazy: opening any project (schema-check, asked for as soon as the list of projects is shown)', path: rules },
+  { name: 'editor, lazy: opening any project (open-project, asked for as soon as the start page is shown)', path: openProject },
   { name: 'editor, lazy: opening a 2D project (viewport-controller)', path: viewport2d },
   { name: 'editor, lazy: opening a 3D project (viewport3d-controller)', path: viewport3d },
-  { name: 'editor, lazy: opening a script (code editor with CodeMirror)', path: codeEditor },
+  { name: 'editor, lazy: Story and Code (the text editor, CodeMirror)', path: codeEditor },
+  { name: 'editor, lazy: Animate, for a sheet (sheet-editor)', path: sheetEditor },
   { name: 'editor, lazy: the first Play (compile-worker.js, the TypeScript compiler)', path: `${EDITOR}/compile-worker.js` },
   { name: 'editor, lazy: the core, when a viewport opens (retro32_ffi.wasm)', path: editorCore },
   { name: 'editor service worker (sw.js)', path: `${EDITOR}/sw.js` },
@@ -97,15 +99,28 @@ const editorPages = [
   { name: 'editor first load (initial JavaScript, styles and page)', paths: union(editorInitial, editorPage) },
   {
     name: 'editor with a 2D project open (first load, the 2D viewport and the core)',
-    paths: union(editorInitial, editorPage, staticClosure(rules), staticClosure(viewport2d), [editorCore]),
+    paths: union(editorInitial, editorPage, staticClosure(openProject), staticClosure(viewport2d), [editorCore]),
   },
   {
     name: 'editor with a 3D project open (first load, the 3D viewport and the core)',
-    paths: union(editorInitial, editorPage, staticClosure(rules), staticClosure(viewport3d), [editorCore]),
+    paths: union(editorInitial, editorPage, staticClosure(openProject), staticClosure(viewport3d), [editorCore]),
   },
 ];
-/** The master prompt's budget: the initial editor JavaScript, without the lazy code editor, at most 250 KB (decimal, the stricter reading) with Brotli. */
-const EDITOR_INITIAL_BUDGET = 250_000;
+/** What is loaded in addition when something opens: only what is not there yet. */
+const beyond = (path: string, there: string[]): string[] => staticClosure(path).filter((p) => !there.includes(p));
+const opened2d = union(editorInitial, staticClosure(openProject), staticClosure(viewport2d));
+const opened3d = union(editorInitial, staticClosure(openProject), staticClosure(viewport3d));
+/**
+ * The budgets of the editor's JavaScript, with Brotli, in decimal kilobytes (the stricter reading): 90 KB before the start page is there, 450 KB with a
+ * project open, and 60 KB for what a place adds. The text editor that Story and Code share is one library of about 145 KB and is held to 150.
+ */
+const budgets = [
+  { name: 'the start page', paths: editorInitial, most: 90_000 },
+  { name: 'a 2D project open', paths: opened2d, most: 450_000 },
+  { name: 'a 3D project open', paths: opened3d, most: 450_000 },
+  { name: 'Animate adds, for a sheet', paths: beyond(sheetEditor, opened2d), most: 60_000 },
+  { name: 'Story and Code add, together (the text editor)', paths: beyond(codeEditor, opened2d), most: 150_000 },
+];
 
 function measure(path: string) {
   const data = readFileSync(`${root}${path}`);
@@ -136,9 +151,10 @@ const md = [
 writeFileSync(`${root}dist/size-report.json`, `${JSON.stringify({ generated: new Date().toISOString(), rows, totals }, null, 2)}\n`);
 writeFileSync(`${root}dist/size-report.md`, `${md}\n`);
 console.log(md);
-const initial = totals.find((t) => t.name.startsWith('editor initial JavaScript'));
-if (initial) {
-  const met = initial.brotli <= EDITOR_INITIAL_BUDGET;
-  console.log(`\nInitial editor JavaScript: ${initial.brotli} B with Brotli; the budget is ${EDITOR_INITIAL_BUDGET} B (250 KB): ${met ? 'met' : 'NOT MET'}`);
+console.log('\nJavaScript of the editor, with Brotli:');
+for (const b of budgets) {
+  const size = b.paths.reduce((n, p) => n + measure(p).brotli, 0);
+  const met = size <= b.most;
+  console.log(`  ${b.name}: ${size} B of at most ${b.most} B: ${met ? 'met' : 'NOT MET'}`);
   if (!met) process.exitCode = 1;
 }

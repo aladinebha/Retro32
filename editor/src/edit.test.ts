@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Edits, sceneIdFor } from './edit.ts';
 import { addableComponents, adjustPatch, ENTITY_PRESETS, planAddComponent, presetsFor } from './presets.ts';
-import { assetsOf, entityOf, orderForTree, sceneOf, subtreeIds } from './project-view.ts';
+import { assetsOf, entityOf, orderForTree, prefabsOf, sceneOf, subtreeIds } from './project-view.ts';
 import { memoryLibrary, newHost } from './test-kit.ts';
 import { toasts } from './toasts.ts';
 import { EditorUi } from './ui-state.ts';
@@ -353,4 +353,101 @@ test('a collider that changes shape trades its size for a radius (and back) in o
     'never below the least the project allows',
   );
   assert.deepEqual(adjustPatch('Light', {}, { shape: 'x' }), { shape: 'x' });
+});
+
+test('several things are deleted, copied, moved and grouped, each as one change; what is below a chosen thing goes along once', async () => {
+  const { host, ui, edits, scene } = await rig();
+  const make = async (name: string, position: number[], parent?: number): Promise<number> =>
+    (await edits.createEntity(name, { Transform2D: { position } }, parent)) as number;
+  const a = await make('A', [0, 0]);
+  const b = await make('B', [10, 0]);
+  const kid = await make('Kid', [1, 1], a);
+  const at = (id: number) => (entityOf(scene(), id)?.components.Transform2D as { position: number[] } | undefined)?.position;
+  const once = async (work: Promise<unknown>): Promise<void> => {
+    const depth = host.doc.undoDepth;
+    await work;
+    assert.equal(host.doc.undoDepth, depth + 1, 'one change');
+  };
+  await once(edits.moveBy([a, kid, b], [5, 0.5]));
+  assert.deepEqual(
+    [at(a), at(b), at(kid)],
+    [
+      [5, 0.5],
+      [15, 0.5],
+      [1, 1],
+    ],
+  );
+  await once(
+    edits.setTransforms(ui.scene, 'Transform2D', [
+      { entity: a, value: { position: [0, 0] } },
+      { entity: b, value: { position: [10, 0] } },
+    ]),
+  );
+  assert.deepEqual(
+    [at(a), at(b)],
+    [
+      [0, 0],
+      [10, 0],
+    ],
+  );
+
+  await once(edits.duplicateEntities([a, kid, b]));
+  assert.deepEqual(
+    ui.chosen.map((id) => entityOf(scene(), id)?.name),
+    ['A copy', 'B copy'],
+    'the copies are selected',
+  );
+  assert.equal(edits.copyEntities([a, b]), 3);
+  await once(edits.pasteEntities());
+  assert.equal(ui.chosen.length, 2);
+  assert.equal(scene()?.entities.filter((e) => e.name === 'Kid').length, 3);
+  const pasted = ui.chosen;
+  await once(edits.groupEntities(pasted, 'Pair'));
+  assert.equal(entityOf(scene(), ui.entity)?.name, 'Pair');
+  assert.ok(pasted.every((id) => entityOf(scene(), id)?.parent === ui.entity));
+  await once(edits.deleteEntities([a, b, kid]));
+  assert.deepEqual(
+    [a, b, kid].map((id) => entityOf(scene(), id)),
+    [undefined, undefined, undefined],
+  );
+  await edits.undo();
+  assert.equal(entityOf(scene(), kid)?.parent, a);
+});
+
+test('the selection: the first one has the handles, the others go along, and what is deleted leaves it', async () => {
+  const { ui, edits } = await rig();
+  const ids: number[] = [];
+  for (const n of ['A', 'B', 'C']) ids.push((await edits.createEntity(n, { Transform2D: {} })) as number);
+  const [a, b, c] = ids as [number, number, number];
+  ui.choose([a, b, c, a]);
+  assert.deepEqual([ui.entity, ui.chosen], [a, [a, b, c]]);
+  ui.toggle(a);
+  assert.deepEqual(ui.chosen, [b, c]);
+  ui.toggle(a);
+  assert.deepEqual(new Set(ui.chosen), new Set([a, b, c]));
+  await edits.deleteEntity(b);
+  assert.deepEqual(new Set(ui.chosen), new Set([a, c]));
+  ui.select(undefined);
+  assert.deepEqual(ui.chosen, []);
+});
+
+test('a prefab is made from a thing, opened, changed, placed and deleted; it has no place of its own', async () => {
+  const { host, ui, edits, scene } = await rig();
+  const coin = (await edits.createEntity('Gold coin', { Transform2D: { position: [40, 50], scale: [2, 2] }, Tags: ['coin'] })) as number;
+  const id = (await edits.makePrefab(coin, '')) as string;
+  assert.equal(id, 'gold-coin');
+  const prefab = () => prefabsOf(host.project).find((p) => p.id === id);
+  assert.equal(prefab()?.name, 'Gold coin');
+  ui.openPrefab(id);
+  assert.equal(ui.prefab.get(), id);
+  assert.equal(await edits.setPrefabComponent(id, 'Tags', ['coin', 'gold'], true), true);
+  assert.deepEqual(prefab()?.components.Tags, ['coin', 'gold']);
+  assert.deepEqual(entityOf(scene(), coin)?.components.Tags, ['coin'], 'the thing it was made from is a thing of its own');
+  assert.equal(await edits.placePrefab(id), true);
+  assert.deepEqual(entityOf(scene(), ui.entity)?.components.Tags, ['coin', 'gold']);
+  assert.equal(await edits.makePrefabs([coin, ui.entity as number]), true);
+  assert.equal(prefabsOf(host.project).length, 3, 'names that are taken get a number');
+  assert.equal(await edits.deletePrefab(id), true);
+  assert.equal(prefab(), undefined);
+  assert.equal(ui.prefab.get(), undefined, 'and it is not open any more');
 });

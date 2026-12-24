@@ -25,14 +25,16 @@ const OFFER = `(outcome) => {
   return e.defaultPrevented;
 }`;
 
+/** The buttons that are too small for a finger, or on a wide screen for a mouse, or not inside the page. */
 const smallOnes = (ed: Ed, selector: string): Promise<string[]> =>
-  ed.page.$$eval(selector, (l) =>
-    l
+  ed.page.$$eval(selector, (l) => {
+    const least = innerWidth < 900 ? 43.5 : 29.5;
+    return l
       .filter((b) => (b as HTMLElement).offsetParent !== null)
       .map((b) => ({ n: (b.getAttribute('aria-label') ?? b.textContent ?? '').trim().slice(0, 24), r: b.getBoundingClientRect() }))
-      .filter(({ r }) => r.width < 43.5 || r.height < 43.5 || r.left < -0.5 || r.right > document.documentElement.clientWidth + 0.5)
-      .map(({ n, r }) => `${n} ${r.width.toFixed(0)}x${r.height.toFixed(0)} at ${r.left.toFixed(0)},${r.top.toFixed(0)}`),
-  );
+      .filter(({ r }) => r.width < least || r.height < least || r.left < -0.5 || r.right > document.documentElement.clientWidth + 0.5)
+      .map(({ n, r }) => `${n} ${r.width.toFixed(0)}x${r.height.toFixed(0)} at ${r.left.toFixed(0)},${r.top.toFixed(0)}`);
+  });
 
 // -- the install button -------------------------------------------------------------------------------------------
 
@@ -85,24 +87,24 @@ async function installButton(browser: Browser, base: string, report: Report, cle
   );
   await context.close();
 
-  // On a phone: icon only, beside Import and New project, every one at least 44 pixels, nothing outside the screen.
+  // On a phone: icon only, beside the others, every one at least 44 pixels, nothing outside the screen.
   const phoneContext = await browser.createBrowserContext();
   const phone = await openEditor(phoneContext, base, { viewport: PHONE });
   await phone.wait('.library');
   await phone.page.evaluate(`(${OFFER})('accepted')`);
   await phone.wait('.install');
-  const small = await smallOnes(phone, '.topbar button');
+  const small = await smallOnes(phone, '.hub-bar button');
   const sideways = await phone.page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
   const labelHidden = await phone.page.$eval('.install .label', (e) => {
     const r = e.getBoundingClientRect();
     return r.width <= 1 && r.height <= 1;
   });
-  const buttons = await phone.page.$$eval('.topbar button', (b) => b.map((x) => (x.getAttribute('aria-label') ?? x.textContent ?? '').trim().slice(0, 30)));
+  const buttons = await phone.page.$$eval('.hub-bar button', (b) => b.map((x) => (x.getAttribute('aria-label') ?? x.textContent ?? '').trim().slice(0, 30)));
   await phone.page.screenshot({ path: shotPath('install-phone.png') });
   report.check(
     A,
-    'phone size: Install, Import and New project fit the top bar of a 390 px screen, each at least 44 CSS pixels, with Install as an icon, and nothing scrolls sideways',
-    small.length === 0 && !sideways && labelHidden && buttons.length === 3,
+    'phone size: Install, Find, Open a file and New project fit the top bar of a 390 px screen, each at least 44 CSS pixels, with Install as an icon, and nothing scrolls sideways',
+    small.length === 0 && !sideways && labelHidden && buttons.length === 4,
     `buttons: ${buttons.join(' | ')}; too small or outside: ${small.join('; ') || 'none'}; sideways scroll: ${sideways}; label hidden: ${labelHidden}`,
   );
   report.check(A, 'the phone run was clean', phone.problems.length === 0, clean(phone));

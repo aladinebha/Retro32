@@ -4,13 +4,14 @@
  * `EditorHost`; this file is only about choosing, creating, opening, closing and deleting projects.
  */
 
-import { PROJECT_FILE } from '@retro32/project';
+import type { FolderStore } from '@retro32/commands';
+import { PROJECT_FILE } from '@retro32/project/layout';
 import { dropDrafts } from './drafts.ts';
 import type { ExampleBundle, Kind } from './examples.ts';
-import { forgetOrigin, rememberOrigin } from './first-steps.ts';
+import { forgetOrigin, originOf, rememberOrigin } from './first-steps.ts';
 import { projectIdFor } from './format.ts';
 import type { EditorHost, HostOptions } from './host.ts';
-import { baseName, tooBigToRead, unzipProject, zipFileName, zipProject } from './project-zip.ts';
+import { forgetWhere } from './places/place-keep.ts';
 import type { LibraryEntry } from './storage/backend.ts';
 import type { Library } from './storage/library.ts';
 import { Store } from './store.ts';
@@ -48,8 +49,14 @@ export interface AppDeps {
   library: Library;
   /** Makes the command host for a library entry; `EditorHost`'s options except where the project lives. */
   makeHost(entry: LibraryEntry): EditorHost | Promise<EditorHost>;
+  /** Where the project of an entry is read from and written to. */
+  makeStore(entry: LibraryEntry): FolderStore | Promise<FolderStore>;
   now(): number;
 }
+
+// Neither is needed to show the list of projects.
+const projectFiles = () => import('./storage/project-files.ts');
+const zips = () => import('./project-zip.ts');
 
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
@@ -124,7 +131,7 @@ export class EditorApp {
       await this.closeCurrent();
       const entry = await this.deps.library.allocate(bundle.name, bundle.kind, this.deps.now());
       try {
-        await this.deps.library.store(entry, this.deps.now).write(bundle.project, bundle.files);
+        await (await this.deps.makeStore(entry)).write(bundle.project, bundle.files);
         rememberOrigin(entry.id, bundle.id);
         await this.openEntry(entry);
       } catch (e) {
@@ -144,6 +151,7 @@ export class EditorApp {
    */
   importZip(file: { name: string; size: number; arrayBuffer(): Promise<ArrayBuffer> }): Promise<ImportedProject | undefined> {
     return this.exclusive(`Reading ${file.name.slice(0, 60)}…`, async () => {
+      const { baseName, tooBigToRead, unzipProject } = await zips();
       const big = tooBigToRead(file.name, file.size);
       if (big !== undefined) throw new Error(big);
       const bundle = await unzipProject(new Uint8Array(await file.arrayBuffer()), baseName(file.name));
@@ -183,8 +191,9 @@ export class EditorApp {
       if (current?.entry.id === id) await current.host.save();
       const entry = (await this.deps.library.list()).find((e) => e.id === id);
       if (!entry) throw new Error('That project is not in this browser any more (it may have been deleted in another tab).');
-      const files = await this.deps.library.stored(id);
+      const files = await (await projectFiles()).stored(this.deps.library, id);
       if (!files.has(PROJECT_FILE)) throw new Error(`${entry.name} has no saved files yet, so there is nothing to download. Open it, and it is saved.`);
+      const { zipFileName, zipProject } = await zips();
       return { fileName: zipFileName(entry.name), bytes: await zipProject(files, new Date(entry.updatedAt)) };
     });
   }
@@ -193,8 +202,9 @@ export class EditorApp {
   exportZipBefore(id: string): Promise<{ fileName: string; bytes: Uint8Array } | undefined> {
     return this.exclusive('Preparing the ZIP file…', async () => {
       const entry = (await this.deps.library.list()).find((e) => e.id === id);
-      const files = entry ? await this.deps.library.storedBefore(entry) : new Map<string, Uint8Array>();
+      const files = entry ? await (await projectFiles()).storedBefore(this.deps.library, entry) : new Map<string, Uint8Array>();
       if (!entry || files.size === 0) throw new Error('There is no copy from before the conversion of that project.');
+      const { zipFileName, zipProject } = await zips();
       return { fileName: zipFileName(`${entry.name} before the conversion`), bytes: await zipProject(files, new Date(entry.updatedAt)) };
     });
   }
@@ -255,6 +265,87 @@ export class EditorApp {
     this.patch({ current: undefined });
   }
 
+  /** Gives a project of the library another name. The one that is open is renamed in its own screen, where it can be undone. */
+  rename(id: string, name: string): Promise<boolean> {
+    const title = name.trim().slice(0, 128);
+    return this.exclusive('Renaming…', async () => {
+      const entry = await this.entryOf(id);
+      if (title === '' || title === entry.name) return true;
+      await this.putName(entry, title);
+      await this.refresh();
+      return true;
+    }).then((ok) => ok === true);
+  }
+
+  /** Makes a second project with the same files, with a name of its own. */
+  copy(id: string): Promise<boolean> {
+    return this.exclusive('Copying…', async () => {
+      const from = await this.entryOf(id);
+      const names = new Set((await this.deps.library.list()).map((e) => e.name));
+      const base = from.name.slice(0, 116);
+      let name = `${base} copy`;
+      for (let n = 2; names.has(name); n++) name = `${base} copy ${n}`;
+      const files = await (await projectFiles()).stored(this.deps.library, id);
+      if (!files.has(PROJECT_FILE)) throw new Error(`${from.name} has no saved files yet, so there is nothing to copy. Open it, and it is saved.`);
+      const entry = await this.deps.library.allocate(from.name, from.kind, this.deps.now());
+      try {
+        await this.deps.library.install(entry, files, this.deps.now());
+        await this.putName(entry, name);
+      } catch (e) {
+        await this.deps.library.remove(entry.id).catch(() => undefined);
+        throw e;
+      }
+      const cover = await this.cover(id);
+      if (cover) await this.deps.library.storage.setCover(entry.id, cover).catch(() => undefined);
+      const origin = originOf(id);
+      if (origin !== undefined) rememberOrigin(entry.id, origin);
+      await this.refresh();
+      return true;
+    }).then((ok) => ok === true);
+  }
+
+  private async entryOf(id: string): Promise<LibraryEntry> {
+    const entry = (await this.deps.library.list()).find((e) => e.id === id);
+    if (!entry) throw new Error('That project is not in this browser any more (it may have been deleted in another tab).');
+    return entry;
+  }
+
+  /** The name is in the project's own files, so it is changed the way everything in them is. */
+  private async putName(entry: LibraryEntry, name: string): Promise<void> {
+    const host = await this.deps.makeHost(entry);
+    try {
+      const opened = await host.call('project.open', {});
+      if (opened.convertedFrom !== undefined)
+        throw new Error(
+          `${entry.name} was made with an older version of the editor. Open it once, so that it is brought up to date, and then rename or copy it.`,
+        );
+      await host.call('project.update', { name });
+      await host.save();
+    } finally {
+      host.dispose();
+    }
+  }
+
+  // -- the pictures of the start page
+
+  /** Goes up when a picture was kept, so that a start page that is up already shows it. */
+  readonly covers = new Store(0);
+
+  async keepCover(id: string, picture: Promise<Blob | null>): Promise<void> {
+    try {
+      const made = await picture;
+      if (!made) return;
+      await this.deps.library.storage.setCover(id, made);
+      this.covers.set(this.covers.get() + 1);
+    } catch {
+      // The project has the picture that it had before, or none.
+    }
+  }
+
+  cover(id: string): Promise<Blob | undefined> {
+    return this.deps.library.storage.cover(id).catch(() => undefined);
+  }
+
   /** Deletes a project and its files. The caller asks the person first. */
   remove(id: string): Promise<boolean> {
     return this.exclusive('Deleting…', async () => {
@@ -266,6 +357,7 @@ export class EditorApp {
       await this.deps.library.remove(id);
       dropDrafts(id);
       forgetOrigin(id);
+      forgetWhere(id);
       await this.refresh();
       return true;
     }).then((ok) => ok === true);

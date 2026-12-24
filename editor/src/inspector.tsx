@@ -7,17 +7,19 @@
 import type { Json, JsonObject, TileChunk } from '@retro32/commands';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { type Action, keysText } from './actions.ts';
 import type { CharacterPanel } from './character-panel.tsx';
 import type { Edits } from './edit.ts';
 import { KIND_LABEL } from './format.ts';
 import type { EditorHost } from './host.ts';
-import { IconChevron, IconClose, IconDownload, IconPlus, IconTiles } from './icons.tsx';
+import { IconChevron, IconClose, IconDownload, IconPlus, IconTiles, IconTrash } from './icons.tsx';
 import { addableComponents, adjustPatch, COMPONENT_BLURB, COMPONENT_GROUP, type Kind } from './presets.ts';
-import { type EntityView, entityOf, nameList, type SceneView, sceneOf, scenesOf, sheetOf, subtreeIds } from './project-view.ts';
+import { type EntityView, entityOf, nameList, type PrefabView, prefabsOf, type SceneView, sceneOf, scenesOf, sheetOf, subtreeIds } from './project-view.ts';
 import { commitKeys, Fields, type FormContext, isObject, type JSchema, setText, Whole } from './schema-form.tsx';
 import type { SchemaSet } from './schemas.ts';
 import { mapFacts, touchableOn } from './tile-model.ts';
 import { messageOf, toast } from './toasts.ts';
+import { itemsOf } from './ui/menu.tsx';
 import type { EditorUi, Posing } from './ui-state.ts';
 import { useSelected, useStore } from './use-store.ts';
 import { VariableList } from './variables.tsx';
@@ -30,14 +32,19 @@ interface Props {
   schemas: SchemaSet | undefined;
   /** Downloads the project as a ZIP file; the project's own page offers it when this is given. */
   onDownload?: (() => void) | undefined;
+  actions: readonly Action[];
 }
 
-export function Inspector({ host, ui, edits, schemas, onDownload }: Props) {
-  useStore(host.state);
+export function Inspector({ host, ui, edits, schemas, onDownload, actions }: Props) {
+  useSelected(host.state, (s) => s.revision);
   const sel = useStore(ui.selection);
+  const prefab = useStore(ui.prefab);
   const scene = sceneOf(host.project, sel.scene);
   const entity = entityOf(scene, sel.entity);
   if (!schemas) return <p class="muted panel-body">Reading what the project allows…</p>;
+  const open = prefabsOf(host.project).find((p) => p.id === prefab);
+  if (open) return <PrefabInspector key={`prefab/${open.id}`} host={host} ui={ui} edits={edits} schemas={schemas} prefab={open} />;
+  if (scene && sel.others) return <SeveralInspector scene={scene} ids={ui.chosen} actions={actions} edits={edits} />;
   if (scene && entity)
     return <EntityInspector key={`${scene.id}/${entity.id}`} host={host} ui={ui} edits={edits} schemas={schemas} scene={scene} entity={entity} />;
   return <ProjectInspector key={scene?.id ?? ''} host={host} edits={edits} schemas={schemas} scene={scene} onDownload={onDownload} />;
@@ -178,9 +185,6 @@ const isPosing = (p: Posing | undefined): boolean => p !== undefined;
 function EntityInspector({ host, ui, edits, schemas, scene, entity }: EntityProps) {
   const kind = host.project.kind as Kind;
   const ctx: FormContext = { project: host.project, files: host.files, scene, entity };
-  const [isOpen, toggle] = useFolds();
-  const [adding, setAdding] = useState(false);
-  const addable = addableComponents(kind, entity);
   const sheet = sheetOf(host.project, entity)?.id;
   const below = new Set(subtreeIds(scene, entity.id));
   const parents = scene.entities.filter((e) => !below.has(e.id));
@@ -214,46 +218,72 @@ function EntityInspector({ host, ui, edits, schemas, scene, entity }: EntityProp
         </select>
       </Row>
       {special}
-      {orderedComponents(entity.components).map((name) => {
+      <Components
+        components={entity.components}
+        ctx={ctx}
+        schemas={schemas}
+        kind={kind}
+        // The tiles are painted, not typed, and the movements of a character have a timeline.
+        skip={(name) => (name === 'Tilemap2D' ? ['chunks'] : name === 'AnimationPlayer' && special ? ['clips'] : [])}
+        commit={(name, value, whole) => void edits.setComponent(entity.id, name, value, whole)}
+        remove={(name) => void edits.removeComponent(entity.id, name)}
+        add={(name) => void edits.addComponent(entity.id, name)}
+        more={(name, value) =>
+          name === 'SpriteRenderer' && sheet !== undefined ? (
+            <button type="button" onClick={() => ui.openSheet(sheet)}>
+              Edit frames and clips
+            </button>
+          ) : name === 'Tilemap2D' ? (
+            <TilemapFacts value={value} onPaint={() => void edits.startPainting(entity.id)} />
+          ) : name === 'Parallax2D' ? (
+            <ParallaxNote names={touchableOn(host.project, scene, entity.id)} />
+          ) : null
+        }
+      />
+    </div>
+  );
+}
+
+interface ComponentsProps {
+  components: { [name: string]: unknown };
+  ctx: FormContext;
+  schemas: SchemaSet;
+  kind: Kind;
+  skip(name: string): string[];
+  /** A merge patch, or the whole value. */
+  commit(name: string, value: Json, whole: boolean): void;
+  remove(name: string): void;
+  add(name: string): void;
+  /** What goes under the fields of a component. */
+  more?(name: string, value: unknown): ComponentChildren;
+}
+
+/** One card for each component, with its fields, and the button that adds another one: for a thing of a scene and for a prefab. */
+function Components({ components, ctx, schemas, kind, skip, commit, remove, add, more }: ComponentsProps) {
+  const [isOpen, toggle] = useFolds();
+  const [adding, setAdding] = useState(false);
+  const addable = addableComponents(kind, { id: 0, name: '', components });
+  return (
+    <>
+      {orderedComponents(components).map((name) => {
         const schema = schemas.components.get(name) ?? {};
-        const value = entity.components[name];
+        const value = components[name];
         const id = `c-${name}`;
         return (
-          <Block
-            key={name}
-            id={id}
-            title={name}
-            blurb={COMPONENT_BLURB[name]}
-            open={isOpen(id)}
-            onToggle={() => toggle(id)}
-            onRemove={() => void edits.removeComponent(entity.id, name)}
-          >
+          <Block key={name} id={id} title={name} blurb={COMPONENT_BLURB[name]} open={isOpen(id)} onToggle={() => toggle(id)} onRemove={() => remove(name)}>
             {schema.type === 'object' && schema.properties ? (
               <Fields
                 schema={schema}
                 value={isObject(value) ? value : undefined}
                 scope={name}
                 ctx={ctx}
-                // The tiles are painted, not typed, and the movements of a character have a timeline.
-                skip={name === 'Tilemap2D' ? ['chunks'] : name === 'AnimationPlayer' && special ? ['clips'] : []}
-                commit={(patch) => void edits.setComponent(entity.id, name, adjustPatch(name, value, patch as JsonObject))}
+                skip={skip(name)}
+                commit={(patch) => commit(name, adjustPatch(name, value, patch as JsonObject), false)}
               />
             ) : (
-              <Whole
-                schema={schema}
-                value={value}
-                scope={name}
-                ctx={ctx}
-                set={(next) => void edits.setComponent(entity.id, name, next ?? (Array.isArray(value) ? [] : {}), true)}
-              />
+              <Whole schema={schema} value={value} scope={name} ctx={ctx} set={(next) => commit(name, next ?? (Array.isArray(value) ? [] : {}), true)} />
             )}
-            {name === 'SpriteRenderer' && sheet !== undefined ? (
-              <button type="button" onClick={() => ui.openSheet(sheet)}>
-                Edit frames and clips
-              </button>
-            ) : null}
-            {name === 'Tilemap2D' ? <TilemapFacts value={value} onPaint={() => void edits.startPainting(entity.id)} /> : null}
-            {name === 'Parallax2D' ? <ParallaxNote names={touchableOn(host.project, scene, entity.id)} /> : null}
+            {more?.(name, value)}
           </Block>
         );
       })}
@@ -268,9 +298,9 @@ function EntityInspector({ host, ui, edits, schemas, scene, entity }: EntityProp
                 <button
                   type="button"
                   class="choice"
-                  onClick={async () => {
+                  onClick={() => {
                     setAdding(false);
-                    await edits.addComponent(entity.id, name);
+                    add(name);
                   }}
                 >
                   <strong>{name}</strong>
@@ -281,6 +311,89 @@ function EntityInspector({ host, ui, edits, schemas, scene, entity }: EntityProp
           </ul>
         ) : null}
       </div>
+    </>
+  );
+}
+
+// -- several things, and prefabs -----------------------------------------------------------------------
+
+/** What can be done with several things at once; the fields of each are there when it is selected alone. */
+function SeveralInspector({ scene, ids, actions, edits }: { scene: SceneView; ids: readonly number[]; actions: readonly Action[]; edits: Edits }) {
+  const [x, y] = [useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null)];
+  const names = ids.map((id) => entityOf(scene, id)?.name ?? '');
+  const flat = ids.some((id) => entityOf(scene, id)?.components.Transform2D !== undefined);
+  return (
+    <div class="panel-body inspector-body">
+      <h3 class="thing-title">{`${ids.length} things`}</h3>
+      <p class="muted">{nameList(names.length > 8 ? [...names.slice(0, 7), `${names.length - 7} more`] : names)}</p>
+      <ul class="do-list" aria-label="What can be done with them">
+        {itemsOf(actions, ['thing.duplicate', 'thing.copy', 'thing.cut', 'thing.group', 'thing.prefab', 'thing.delete']).map((a) => (
+          <li key={a.title}>
+            <button type="button" disabled={a.disabled} onClick={a.run}>
+              {a.icon ? <a.icon /> : null}
+              <span class="name">{a.title}</span>
+              {a.keys ? <kbd>{keysText(a.keys)}</kbd> : null}
+            </button>
+          </li>
+        ))}
+      </ul>
+      <form
+        class="move-by"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const by = [x, y].map((f) => Number(f.current?.value ?? 0));
+          if (by.every(Number.isFinite) && by.some((n) => n !== 0)) void edits.moveBy(ids, flat ? [by[0] ?? 0, by[1] ?? 0] : [by[0] ?? 0, 0, by[1] ?? 0]);
+        }}
+      >
+        <fieldset>
+          <legend>Move them by</legend>
+          <label>
+            Across
+            <input ref={x} type="number" step="any" defaultValue="0" />
+          </label>
+          <label>
+            {flat ? 'Down' : 'Deep'}
+            <input ref={y} type="number" step="any" defaultValue="0" />
+          </label>
+          <button type="submit">Move</button>
+        </fieldset>
+      </form>
+    </div>
+  );
+}
+
+function PrefabInspector({ host, ui, edits, schemas, prefab }: { host: EditorHost; ui: EditorUi; edits: Edits; schemas: SchemaSet; prefab: PrefabView }) {
+  const { id } = prefab;
+  const ctx: FormContext = { project: host.project, files: host.files, scene: undefined, entity: { id: 0, name: prefab.name, components: prefab.components } };
+  return (
+    <div class="panel-body inspector-body">
+      <Row label="Name" for="prefab-name" extra={<span class="badge">prefab</span>}>
+        <NameField id="prefab-name" label="Prefab name" value={prefab.name} onCommit={(name) => edits.setPrefab(id, { name: name.trim() || prefab.name })} />
+      </Row>
+      <p class="muted">
+        A thing to make more of. Scripts make one with <code>{`world.spawn("${id}")`}</code>. Changing it here changes the ones that are made from now on.
+      </p>
+      <div class="actions">
+        <button type="button" onClick={() => void edits.placePrefab(id)}>
+          <IconPlus /> Put one in the scene
+        </button>
+        <button type="button" onClick={() => void edits.deletePrefab(id)}>
+          <IconTrash /> Delete
+        </button>
+        <button type="button" onClick={() => ui.openPrefab(undefined)}>
+          Close
+        </button>
+      </div>
+      <Components
+        components={prefab.components}
+        ctx={ctx}
+        schemas={schemas}
+        kind={host.project.kind as Kind}
+        skip={(name) => (name === 'Tilemap2D' ? ['chunks'] : [])}
+        commit={(name, value, whole) => void edits.setPrefabComponent(id, name, value, whole)}
+        remove={(name) => void edits.removePrefabComponent(id, name)}
+        add={(name) => void edits.addPrefabComponent(id, name)}
+      />
     </div>
   );
 }

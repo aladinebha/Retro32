@@ -1,8 +1,9 @@
 /** What the "New project" dialog offers: games to start from, with what to change in them first, and three empty projects. */
 
-import { type FileContent, fileKind, holdsBytes, type JsonObject } from '@retro32/commands';
-import { PROJECT_FILE } from '@retro32/project';
-import { bytesOfBase64 } from '@retro32/runtime';
+import type { JsonObject } from '@retro32/commands';
+import { type FileContent, fileKind, holdsBytes } from '@retro32/commands/files';
+import { PROJECT_FILE } from '@retro32/project/layout';
+import { bytesOfBase64 } from '@retro32/runtime/base64';
 import type { Place } from './first-steps.ts';
 
 export type Kind = '2d' | '3d' | 'hybrid';

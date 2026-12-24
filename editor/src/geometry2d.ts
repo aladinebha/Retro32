@@ -456,6 +456,14 @@ export function outlineOf(v: Visual): Pt[] {
   return Array.from({ length: 40 }, (_, i) => ({ x: c.cx + c.r * Math.cos((i / 40) * 2 * Math.PI), y: c.cy + c.r * Math.sin((i / 40) * 2 * Math.PI) }));
 }
 
+/** The middle of what an entity covers, or where it is when it has no shape. */
+export function middleOf(v: Visual): Pt {
+  const poly = outlineOf(v);
+  if (poly.length === 0) return { x: v.world.x, y: v.world.y };
+  const [xs, ys] = [poly.map((p) => p.x), poly.map((p) => p.y)];
+  return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
+}
+
 /** The box that holds everything the scene shows, for "fit all"; undefined for an empty scene. */
 export function contentBounds(visuals: readonly Visual[]): Rect | undefined {
   let r: Rect | undefined;

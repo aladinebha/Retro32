@@ -151,8 +151,8 @@ export async function pictures(browser: Browser, base: string, report: Report, c
   writeFileSync(sheetFile, encodePng(paper));
 
   // -- a sheet on coloured paper, through the file chooser --
-  await ed.press('.seg button', 'Assets');
-  await ed.press('.toolbar button.primary', 'Add asset');
+  await ed.assets();
+  await ed.press('.toolbar button', 'Add asset');
   await ed.waitText('.dialog h3', 'Your own picture');
   await ed.page.screenshot({ path: shotPath('pictures-add.png') });
   await chooseFile(ed, () => ed.press('.dialog button', 'Choose a picture'), sheetFile);
@@ -205,7 +205,7 @@ export async function pictures(browser: Browser, base: string, report: Report, c
   const p2 = await ed.savedUntil(
     (p) => (p.scenes[0]?.entities.length ?? 0) > 0 && p.scenes[0]?.entities.some((e) => e.components.SpriteAnimator !== undefined) === true,
   );
-  await ed.click('button[aria-label="Close the sprite sheet"]');
+  await ed.place('scene');
   await ed.frames(6);
   await sleep(200);
   const stage = await boxOf(ed, '.viewport');
@@ -226,6 +226,8 @@ export async function pictures(browser: Browser, base: string, report: Report, c
   await ed.page.screenshot({ path: shotPath('pictures-play.png') });
   report.check(A, 'the running game shows it too', (inGame[0] as number) > 8 && (inGame[1] as number) > 8, `${inGame.join(' and ')} pixels of its two colours`);
   await ed.press('button', 'Stop');
+  await ed.wait('.asset-list');
+  await ed.frames(4);
 
   // -- another picture in its place --
   const bold = drawPixels({ palette: { b: '#00b0f0' }, frames: [Array.from({ length: 32 }, () => 'b'.repeat(32))] }).picture;
@@ -335,7 +337,7 @@ export async function pictures(browser: Browser, base: string, report: Report, c
   await chooseFile(
     ed,
     async () => {
-      await ed.press('.toolbar button.primary', 'Add asset');
+      await ed.press('.toolbar button', 'Add asset');
       await ed.press('.dialog button', 'Choose a picture');
     },
     sheetFile,
@@ -353,7 +355,7 @@ export async function pictures(browser: Browser, base: string, report: Report, c
   // -- loaded again, and the ZIP file --
   await ed.page.reload({ waitUntil: 'load' });
   await ed.wait('.editor .workspace');
-  await ed.press('.seg button', 'Assets');
+  await ed.assets();
   await ed.wait('.asset-list > li[data-asset="man-walk-1"]');
   const small = (): Promise<(string | undefined)[]> => ed.page.$$eval('.asset-list canvas', (c) => c.map((e) => (e as HTMLElement).dataset.drawn));
   await holds(async () => (await small()).every((d) => d === 'yes'));
@@ -361,7 +363,9 @@ export async function pictures(browser: Browser, base: string, report: Report, c
   report.check(A, 'after the page is loaded again every picture is still there', again.length >= 4 && again.every((d) => d === 'yes'), again.join());
   const asked = await downloadsTo(browser, context, dir);
   const had = snapshot(dir);
-  await ed.press('.inspector button', 'Download ZIP');
+  await ed.place('scene');
+  await ed.click('.project-name');
+  await ed.press('.menu button', 'Download the game');
   const zipPath = await newDownload(dir, had);
   const entries = new Map((await readZip(new Uint8Array(readFileSync(zipPath)))).map((e) => [e.path, e.bytes]));
   const names = (JSON.parse(new TextDecoder().decode(entries.get('project.json'))) as { files: Record<string, string> }).files;
@@ -409,9 +413,8 @@ export async function picturesTouch(browser: Browser, base: string, report: Repo
     await found.tap();
     await ed.frames(3);
   };
-  await tap('.tabs button', 'Scene');
-  await tap('.seg button', 'Assets');
-  await tap('.toolbar button.primary', 'Add asset');
+  await ed.assets();
+  await tap('.toolbar button', 'Add asset');
   await chooseFile(ed, () => tap('.dialog button', 'Choose a picture'), file);
   await ed.wait('.picture-form');
   await ed.frames(4);

@@ -3,10 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "license": "MIT OR Apache-2.0",
   "exports": {
     ".": "./src/index.ts",
-    "./runner": "./src/runner.ts"
+    "./runner": "./src/runner.ts",
+    "./files": "./src/files.ts",
+    "./folder": "./src/folder.ts"
   },
   "dependencies": {
     "@retro32/project": "workspace:*",

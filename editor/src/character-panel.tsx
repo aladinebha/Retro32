@@ -18,7 +18,7 @@ import { Fields, type FormContext, type JSchema } from './schema-form.tsx';
 import { slugFor } from './script-model.ts';
 import { useStore } from './use-store.ts';
 
-export const IconPose = make(<path d="M12 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM5 8l7 2 7-4M12 10v5l-4 6M12 15l5 5" />);
+export const IconPose = make('M6.6 3.2a1.4 1.4 0 1 0 2.8 0a1.4 1.4 0 1 0 -2.8 0M3 5.5l5 1.2 5-1.2M8 6.7V10l-3 4M8 10l3.5 3.5');
 
 interface Props extends Studio {
   scene: SceneView;

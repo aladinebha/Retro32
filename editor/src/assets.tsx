@@ -32,7 +32,7 @@ import { ListenButton } from './sound-listen.tsx';
 import type { AddSoundDialog, SoundDetail } from './sound-panel.tsx';
 import { messageOf, toast } from './toasts.ts';
 import type { EditorUi } from './ui-state.ts';
-import { useStore } from './use-store.ts';
+import { useSelected, useStore } from './use-store.ts';
 
 // -- what the engine offers ----------------------------------------------------------------------------
 
@@ -138,22 +138,24 @@ function Picture({ asset, host }: { asset: AssetView; host: EditorHost }) {
 
 // -- the list ------------------------------------------------------------------------------------------
 
-/** The assets of the project: look at one, put it to use, change it, remove it; add the engine's. */
-export function AssetList({ host, ui, edits }: { host: EditorHost; ui: EditorUi; edits: Edits }) {
-  useStore(host.state);
+/**
+ * The assets of the project: look at one, put it to use, change it, remove it; add the engine's. The one that is open is shown under its name, or
+ * `beside` the list, where there is room.
+ */
+export function AssetList({ host, ui, edits, beside }: { host: EditorHost; ui: EditorUi; edits: Edits; beside: boolean }) {
+  useSelected(host.state, (s) => s.revision);
   const open = useStore(ui.asset);
   const builtins = useBuiltins(host);
   const groups = assetGroups(host.project);
-  const [adding, setAdding] = useState(false);
-  const [sounds, setSounds] = useState(false);
-  const panel = useSoundPanel(sounds);
-  return (
+  const shown = beside ? groups.flatMap((g) => g.entries).find((e) => e.asset.id === open) : undefined;
+  const infoOf = (a: AssetView): BuiltinEntry | undefined => builtins?.find((b) => b.source === a.source);
+  const list = (
     <div class="panel-body tree-panel">
       <div class="toolbar">
-        <button type="button" class="primary" onClick={() => setAdding(true)}>
+        <button type="button" onClick={() => ui.asking.set('asset')}>
           <IconPlus /> Add asset
         </button>
-        <button type="button" onClick={() => setSounds(true)}>
+        <button type="button" onClick={() => ui.asking.set('sound')}>
           <IconPlus /> Add sound
         </button>
       </div>
@@ -170,19 +172,38 @@ export function AssetList({ host, ui, edits }: { host: EditorHost; ui: EditorUi;
             </h3>
             <ul class="asset-list">
               {g.entries.map((e) => (
-                <AssetItem key={e.asset.id} entry={e} open={open === e.asset.id} builtins={builtins} host={host} ui={ui} edits={edits} />
+                <AssetItem key={e.asset.id} entry={e} open={open === e.asset.id} beside={beside} builtins={builtins} host={host} ui={ui} edits={edits} />
               ))}
             </ul>
           </section>
         ))
       )}
-      {adding ? <AddAssetDialog host={host} ui={ui} edits={edits} onClose={() => setAdding(false)} /> : null}
-      {sounds && panel ? <panel.AddSoundDialog host={host} edits={edits} onClose={() => setSounds(false)} /> : null}
+    </div>
+  );
+  if (!beside) return list;
+  return (
+    <div class="assets-beside">
+      {list}
+      <div class="panel-body">
+        {shown ? (
+          <AssetDetail key={shown.asset.id} entry={shown} info={infoOf(shown.asset)} builtins={builtins} host={host} ui={ui} edits={edits} />
+        ) : (
+          <p class="muted">Pick an asset to see it, to put it into the scene, or to change it.</p>
+        )}
+      </div>
     </div>
   );
 }
 
-function AssetItem(p: { entry: AssetEntry; open: boolean; builtins: BuiltinEntry[] | undefined; host: EditorHost; ui: EditorUi; edits: Edits }) {
+function AssetItem(p: {
+  entry: AssetEntry;
+  open: boolean;
+  beside: boolean;
+  builtins: BuiltinEntry[] | undefined;
+  host: EditorHost;
+  ui: EditorUi;
+  edits: Edits;
+}) {
   const { asset, uses } = p.entry;
   const row = useRef<HTMLLIElement>(null);
   const info = p.builtins?.find((b) => b.source === asset.source);
@@ -200,7 +221,7 @@ function AssetItem(p: { entry: AssetEntry; open: boolean; builtins: BuiltinEntry
           <span class="note">{`${assetNote(asset, info)} · ${used}`}</span>
         </span>
       </button>
-      {p.open ? <AssetDetail entry={p.entry} info={info} builtins={p.builtins} host={p.host} ui={p.ui} edits={p.edits} /> : null}
+      {p.open && !p.beside ? <AssetDetail entry={p.entry} info={info} builtins={p.builtins} host={p.host} ui={p.ui} edits={p.edits} /> : null}
     </li>
   );
 }
@@ -436,7 +457,7 @@ function GridFields({ asset, edits }: { asset: AssetView; edits: Edits }) {
 }
 
 /** What belongs to sounds is a part of the page that loads when it is first needed. */
-function useSoundPanel(wanted: boolean): SoundPanel | undefined {
+export function useSoundPanel(wanted: boolean): SoundPanel | undefined {
   const [panel, setPanel] = useState<SoundPanel | undefined>(loadedPanel);
   useEffect(() => {
     if (!wanted || panel) return;
@@ -460,7 +481,7 @@ let loadedPanel: SoundPanel | undefined;
 // -- adding --------------------------------------------------------------------------------------------
 
 /** The sheet that adds the engine's built-in pictures and meshes. It stays open, so that several can be added; the rows say what has been. */
-function AddAssetDialog({ host, ui, edits, onClose }: { host: EditorHost; ui: EditorUi; edits: Edits; onClose(): void }) {
+export function AddAssetDialog({ host, ui, edits, onClose }: { host: EditorHost; ui: EditorUi; edits: Edits; onClose(): void }) {
   useStore(host.state);
   const builtins = useBuiltins(host);
   const dialog = useRef<HTMLDivElement>(null);

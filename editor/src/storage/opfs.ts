@@ -3,19 +3,21 @@
  *
  *   retro32-editor/projects/<id>/meta.json     what the library shows
  *   retro32-editor/projects/<id>/mark          a mark that every write changes
+ *   retro32-editor/projects/<id>/cover         its picture for the start page
  *   retro32-editor/projects/<id>/...           the files of the project, as in a folder on a disk
  *
  * Each file is written through `createWritable`, which writes to a swap file and replaces the real one only when the
  * stream is closed, so a file is never half written. A save that is cut off between files is finished by `FolderStore`.
  */
-import { type Folder, type FolderEntry, isKeptFolder, isStoredPath, mayWrite, STORED_FOLDERS } from '@retro32/commands';
-import { PROJECT_FILE } from '@retro32/project';
+import { type Folder, type FolderEntry, isKeptFolder, isStoredPath, mayWrite, STORED_FOLDERS } from '@retro32/commands/folder';
+import { PROJECT_FILE } from '@retro32/project/layout';
 import { type LibraryEntry, newMark, type ProjectStorage, STORAGE_LABEL } from './backend.ts';
 
 const ROOT = 'retro32-editor';
 /** A project file path (see `fileKind`) has at most 7 parts. */
 const MAX_DEPTH = 6;
 const MARK_FILE = 'mark';
+const COVER_FILE = 'cover';
 
 async function child(dir: FileSystemDirectoryHandle, name: string, create: boolean): Promise<FileSystemDirectoryHandle | undefined> {
   try {
@@ -35,12 +37,12 @@ async function fileIn(dir: FileSystemDirectoryHandle, name: string, create: bool
   }
 }
 
-async function writeFile(dir: FileSystemDirectoryHandle, name: string, content: string | Uint8Array): Promise<void> {
+async function writeFile(dir: FileSystemDirectoryHandle, name: string, content: string | Uint8Array | Blob): Promise<void> {
   const handle = await fileIn(dir, name, true);
   if (!handle) throw new Error(`could not create ${name}`);
   const stream = await handle.createWritable();
   try {
-    await stream.write(content as string | Uint8Array<ArrayBuffer>);
+    await stream.write(content as string | Uint8Array<ArrayBuffer> | Blob);
     await stream.close();
   } catch (e) {
     await stream.abort().catch(() => undefined);
@@ -182,6 +184,22 @@ export class OpfsStorage implements ProjectStorage {
     } catch (e) {
       if (!(e instanceof DOMException && e.name === 'NotFoundError')) throw e;
     }
+  }
+
+  private async own(id: string): Promise<FileSystemDirectoryHandle | undefined> {
+    const projects = await this.projects(false);
+    return projects && child(projects, id, false);
+  }
+
+  async cover(id: string): Promise<Blob | undefined> {
+    const dir = await this.own(id);
+    const handle = dir && (await fileIn(dir, COVER_FILE, false));
+    return handle?.getFile();
+  }
+
+  async setCover(id: string, picture: Blob): Promise<void> {
+    const dir = await this.own(id);
+    if (dir && (await fileIn(dir, 'meta.json', false))) await writeFile(dir, COVER_FILE, picture);
   }
 
   folder(id: string): Folder {

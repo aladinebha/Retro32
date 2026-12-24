@@ -254,6 +254,20 @@
       "file": "entity.get.json"
     },
     {
+      "name": "entity.group",
+      "title": "Put entities into a group",
+      "scope": "edit",
+      "mutates": true,
+      "file": "entity.group.json"
+    },
+    {
+      "name": "entity.insert",
+      "title": "Insert copied entities",
+      "scope": "edit",
+      "mutates": true,
+      "file": "entity.insert.json"
+    },
+    {
       "name": "entity.list",
       "title": "List entities",
       "scope": "read",

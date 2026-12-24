@@ -38,6 +38,8 @@ export const METHODS = {
   'entity.delete': { scope: 'edit', mutates: true },
   'entity.duplicate': { scope: 'edit', mutates: true },
   'entity.get': { scope: 'read', mutates: false },
+  'entity.group': { scope: 'edit', mutates: true },
+  'entity.insert': { scope: 'edit', mutates: true },
   'entity.list': { scope: 'read', mutates: false },
   'entity.update': { scope: 'edit', mutates: true },
   'history.list': { scope: 'read', mutates: false },

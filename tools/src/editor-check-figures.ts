@@ -136,8 +136,8 @@ export async function figures(browser: Browser, base: string, report: Report, cl
   // -- the picture ---------------------------------------------------------------------------------------------------------------
   const file = join(mkdtempSync(join(tmpdir(), 'r32-figures-')), 'Little Man.png');
   writeFileSync(file, encodePng(sheet()));
-  await leftPanel(ed, phone, 'Assets');
-  await press('.toolbar button.primary', 'Add asset');
+  await leftPanel(ed, 'Assets');
+  await press('.toolbar button', 'Add asset');
   await chooseFile(ed, () => press('.dialog button', 'Choose a picture'), file);
   await ed.wait('.picture-form');
   await ed.frames(4);
@@ -210,7 +210,7 @@ export async function figures(browser: Browser, base: string, report: Report, cl
       made?.scenes[0]?.entities.some((e) => (e.components.Camera2D as { follow?: number } | undefined)?.follow === hero?.id) === true,
     `settings ${JSON.stringify(props)}; box ${JSON.stringify(hero?.components.Collider2D)}; scene: ${made?.scenes[0]?.entities.map((e) => e.name).join(', ')}`,
   );
-  await ed.click('button[aria-label="Close the sprite sheet"]');
+  await ed.place('scene');
   // Something that stays where it is, to see by it that the figure moves.
   await addAssetToScene(ed, phone, 'Add coin as a sprite sheet', 'coin');
   await ed.savedUntil((p) => entityNamed(p, 'Coin') !== undefined);

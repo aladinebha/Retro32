@@ -28,6 +28,7 @@ import {
   trs,
 } from './math3d.ts';
 import type { EntityView, SceneView } from './project-view.ts';
+import { previewOf } from './view-project.ts';
 import { type Cam, clipSegment, projectPoint, rayAt } from './view3d.ts';
 
 const num = (v: unknown, fallback: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
@@ -303,14 +304,16 @@ export interface Preview3 {
   entity: number;
   component: string;
   value: { [key: string]: unknown };
+  others?: readonly { entity: number; value: { [key: string]: unknown } }[];
 }
 
 /** Every entity of the scene that has something to show in 3D: a transform, a camera or a light. */
 export function visualsOf3(scene: SceneView, world: ReadonlyMap<number, T3>, meshes: MeshLookup, preview?: Preview3): Visual3[] {
   const out: Visual3[] = [];
   const view = (e: EntityView): EntityView => {
-    if (!preview || preview.entity !== e.id || e.components[preview.component] === undefined) return e;
-    return { ...e, components: { ...e.components, [preview.component]: { ...obj(e.components[preview.component]), ...preview.value } } };
+    const value = previewOf(preview, e.id);
+    if (!preview || !value || e.components[preview.component] === undefined) return e;
+    return { ...e, components: { ...e.components, [preview.component]: { ...obj(e.components[preview.component]), ...value } } };
   };
   const activeCamera = Math.min(...scene.entities.filter((e) => e.components.Camera3D !== undefined).map((e) => e.id));
   for (const raw of scene.entities) {

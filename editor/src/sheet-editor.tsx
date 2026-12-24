@@ -23,7 +23,7 @@ import { cropOf, drawCrop, surfaceOf } from './asset-preview.ts';
 import { Prompt } from './dialogs.tsx';
 import type { Edits } from './edit.ts';
 import type { EditorHost } from './host.ts';
-import { IconBack, IconHand, IconPause, IconPlay, IconPlus, IconStep } from './icons.tsx';
+import { IconHand, IconPause, IconPlay, IconPlus, IconStep } from './icons.tsx';
 import { imageOfSource } from './pictures.ts';
 import { AS_HERO } from './presets.ts';
 import { type AssetView, assetsOf, entityOf, nameList, sceneOf } from './project-view.ts';
@@ -54,6 +54,7 @@ import {
 } from './sheet-model.ts';
 import { mapsShowing } from './tile-model.ts';
 import { toast } from './toasts.ts';
+import { INK, sheer } from './ui/ink.ts';
 import type { EditorUi } from './ui-state.ts';
 import { useStore } from './use-store.ts';
 import { percent } from './view2d.ts';
@@ -164,9 +165,6 @@ export function SheetEditor({ host, ui, edits, id }: SheetProps) {
   return (
     <section class="sheet-editor" aria-label="Sprite sheet">
       <header class="code-head">
-        <button type="button" class="icon" aria-label="Close the sprite sheet" title="Close the sprite sheet" onClick={() => ui.openSheet(undefined)}>
-          <IconBack />
-        </button>
         <h2 class="code-name" title={id}>
           {id}
         </h2>
@@ -901,7 +899,7 @@ function Preview({
       const [x, y, w, h] = frameRect(asset, s.frame);
       const [px, py] = framePivot(asset, s.frame, fallbackKey);
       ctx.clearRect(0, 0, el.width, el.height);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.fillStyle = sheer(INK.text, 0.14);
       ctx.fillRect(0, oy, el.width, Math.max(1, Math.round(dpr)));
       ctx.imageSmoothingEnabled = scale < 1;
       ctx.drawImage(surfaceOf(image), x, y, w, h, Math.round(ox - px * scale), Math.round(oy - py * scale), w * scale, h * scale);

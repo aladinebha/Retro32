@@ -6,13 +6,19 @@ import { oldProjects } from '../../tools/src/old-projects.ts';
 import { EditorApp } from './app-state.ts';
 import { parseExample } from './examples.ts';
 import { unzipProject } from './project-zip.ts';
+import { stored, storeOf } from './storage/project-files.ts';
 import { failOnce, memoryLibrary, openHost } from './test-kit.ts';
 import { writeZip } from './zip.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
 function appOver(library = memoryLibrary()) {
-  const app = new EditorApp({ library, makeHost: (entry) => openHost(library, entry), now: () => Date.now() });
+  const app = new EditorApp({
+    library,
+    makeHost: (entry) => openHost(library, entry),
+    makeStore: (entry) => storeOf(library, entry, () => Date.now()),
+    now: () => Date.now(),
+  });
   return { app, library };
 }
 
@@ -271,7 +277,7 @@ test('deleting removes the project and its files, also when it is the open one',
   assert.equal(await app.remove(id), true);
   assert.equal(app.state.get().current, undefined);
   assert.deepEqual(app.state.get().projects, []);
-  assert.equal((await library.stored(id)).size, 0);
+  assert.equal((await stored(library, id)).size, 0);
 });
 
 test('a sample file with a path a project may not have, or no project file, is refused', () => {
@@ -322,4 +328,47 @@ test('a ZIP file with a project of a newer version is refused with a sentence th
   assert.equal(await app.importZip(zipFile(zip)), undefined);
   assert.match(app.state.get().error ?? '', /was made by a newer version of retro32 than this one, which reads versions 1 to 2/);
   assert.deepEqual(await library.list(), []);
+});
+
+test('a project is renamed and copied from the start page: the name is in its files too, the copy is a project of its own', async () => {
+  const { app, library } = appOver();
+  await app.create('First', '2d');
+  const id = app.state.get().current?.entry.id as string;
+  await app.keepCover(id, Promise.resolve(new Blob(['x'])));
+  await app.close();
+  assert.equal(await app.rename(id, '  Second  '), true);
+  assert.deepEqual(
+    app.state.get().projects.map((p) => p.name),
+    ['Second'],
+  );
+  const nameIn = async (which: string): Promise<string> => JSON.parse(new TextDecoder().decode((await stored(library, which)).get('project.json'))).name;
+  assert.equal(await nameIn(id), 'Second');
+  assert.equal(await app.rename(id, '   '), true, 'no name is no change');
+  assert.equal(await nameIn(id), 'Second');
+
+  assert.equal(await app.copy(id), true);
+  assert.equal(await app.copy(id), true);
+  const all = app.state.get().projects;
+  assert.deepEqual(all.map((p) => p.name).sort(), ['Second', 'Second copy', 'Second copy 2']);
+  const copy = all.find((p) => p.name === 'Second copy')?.id as string;
+  assert.equal(await nameIn(copy), 'Second copy');
+  assert.equal(await (await app.cover(copy))?.text(), 'x', 'with its picture');
+  assert.equal(app.state.get().current, undefined, 'nothing was opened');
+  await app.remove(copy);
+  assert.equal(await nameIn(id), 'Second');
+  assert.equal(await app.rename(copy, 'Gone'), false);
+  assert.match(app.state.get().error ?? '', /not in this browser any more/);
+});
+
+test('a project from an older version is neither renamed nor copied before it was opened once, and it stays as it is', async () => {
+  const old = (await oldProjects()).get('two-endings-89d947e') as ReadonlyMap<string, Uint8Array>;
+  const { app, library } = appOver();
+  const entry = await library.allocate('Old', '2d', 1);
+  await library.install(entry, old, 1);
+  const before = [...(await stored(library, entry.id)).keys()].sort();
+  assert.equal(await app.rename(entry.id, 'New'), false);
+  assert.match(app.state.get().error ?? '', /older version/);
+  assert.equal(await app.copy(entry.id), false);
+  assert.deepEqual([...(await stored(library, entry.id)).keys()].sort(), before);
+  assert.equal(app.state.get().projects.length <= 1 && (await library.list()).length, 1, 'no half-made copy');
 });

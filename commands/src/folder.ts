@@ -2,7 +2,7 @@
  * A place that holds the files of one project: a folder on a disk, the storage of a browser, a ZIP file that is being made or read. It knows
  * names and bytes and nothing about projects; `FolderStore` makes a project of them.
  */
-import { isPartPath, PART_FOLDERS, PROJECT_FILE } from '@retro32/project';
+import { isPartPath, PART_FOLDERS, PROJECT_FILE } from '@retro32/project/layout';
 import { fileKind, PROJECT_FOLDERS } from './files.ts';
 
 /** What tells that a file has changed without reading it. */

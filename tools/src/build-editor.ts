@@ -124,6 +124,9 @@ async function main(): Promise<void> {
     define: { __ENGINE_VERSION__: JSON.stringify(version) },
   });
 
+  // What is in which file, for whoever wants to know why one is as large as it is (`pnpm size` reads the files themselves).
+  writeFileSync(`${root}dist/editor-parts.json`, JSON.stringify(app.metafile));
+
   // The script checker and compiler: its own file, so the editor's first load does not pay for it. No source map: the bulk of it is TypeScript's.
   const worker = await build({
     entryPoints: { 'compile-worker': `${root}editor/src/compile-worker.ts` },

@@ -10,6 +10,7 @@ import { type Clip, type JsonObject, type Pose, withPose } from '@retro32/comman
 import { type BoneLine, boneLines, bonesAt } from './bones3d.ts';
 import { deleteKeys, goToKey, selectedBone, togglePlay } from './character-edits.ts';
 import { anglesNear, type Body, bodyOf, changed, characterOf, keyedAt, playedTime, poseBetween, posesOf, tapOrder } from './character-model.ts';
+import { CoverTaker, cut } from './cover.ts';
 import type { Edits } from './edit.ts';
 import { chooseTarget, NO_SNAP, type Snapping } from './geometry2d.ts';
 import {
@@ -50,11 +51,11 @@ import {
 } from './gizmo3d.ts';
 import type { EditorHost } from './host.ts';
 import { quatToEuler, type Vec3 } from './math.ts';
-import { add, mul, qAxisAngle, qMul, qRotate } from './math3d.ts';
+import { add, mul, qAxisAngle, qMul, qRotate, sub } from './math3d.ts';
 import { meshLookup } from './mesh-shapes.ts';
 import { drawOverlay3 } from './overlay3d.ts';
 import { type Game3D, pictureSizeFor } from './packet-view.ts';
-import { entityOf, type SceneView, sceneOf, subtreeIds } from './project-view.ts';
+import { entityOf, type SceneView, sceneOf, subtreeIds, topOf } from './project-view.ts';
 import { ScenePicture } from './scene-view.ts';
 import { Store } from './store.ts';
 import type { EditorUi } from './ui-state.ts';
@@ -109,6 +110,8 @@ export interface Viewport3Parts {
 const SLOP = { mouse: 4, touch: 9, pen: 6 } as const;
 /** How near a click or tap may miss a thin shape or a marker (CSS pixels). */
 const REACH = { mouse: 6, touch: 20, pen: 10 } as const;
+/** The room of the tools that float at the top of the picture (CSS pixels). */
+const FLOATING_TOOLS = 56;
 /** How near a press may miss a handle of the gizmo (CSS pixels). */
 const HANDLE_REACH = { mouse: 7, touch: 20, pen: 12 } as const;
 /** How near a press may be to the middle of the Move handle and still be a press on the entity itself (CSS pixels), not on the start of one of the arrows. */
@@ -177,6 +180,8 @@ interface Drag3 {
   wasValue: Vec3;
   revision: number;
   patch: JsonObject | undefined;
+  /** The other selected things, when all of them are moved: each goes as far as this one does. */
+  mates: readonly { entity: number; start: T3; parent: T3 | undefined; patch?: JsonObject }[];
   pose?: PoseDrag;
   /** It goes on from a change that is made already, so it is one too even if it ends where it began. */
   again?: true;
@@ -184,7 +189,8 @@ interface Drag3 {
 
 type Gesture =
   | { kind: 'none' }
-  | { kind: 'orbit' | 'pan' | 'dolly'; pointer: number; x: number; y: number }
+  /** `tap` is what lifting the pointer takes into the selection, or out of it, as long as it has not moved. */
+  | { kind: 'orbit' | 'pan' | 'dolly'; pointer: number; x: number; y: number; tap?: number }
   | { kind: 'pinch'; ids: [number, number]; start: { view: View3; a: [number, number]; b: [number, number] } }
   | {
       kind: 'press';
@@ -224,6 +230,12 @@ export class Viewport3Controller {
   private world = new Map<number, T3>();
   private visuals: Visual3[] = [];
   private preview: Preview | undefined;
+  /** The picture that is drawn now only puts back what was there before the cover was taken. */
+  private covering = false;
+  private readonly cover = new CoverTaker(
+    () => this.takeCover(),
+    (picture) => this.parts.ui.onCover?.(picture),
+  );
   /** The bones that are shown: those of the character that is animated, or that something is selected of. */
   private bones: BoneLine[] = [];
   /** The character that is animated, as the project has it. */
@@ -288,6 +300,7 @@ export class Viewport3Controller {
   private attach(): void {
     const { host, ui, area, overlay } = this.parts;
     this.shown = ui.scene;
+    this.recall();
     const listen = <K extends keyof HTMLElementEventMap>(
       el: HTMLElement,
       type: K,
@@ -325,6 +338,7 @@ export class Viewport3Controller {
   dispose(): void {
     if (this.disposed) return;
     this.commitNudge();
+    this.cover.dispose();
     this.disposed = true;
     if (this.raf !== 0) cancelAnimationFrame(this.raf);
     for (const c of this.cleanup.splice(0)) c();
@@ -421,8 +435,23 @@ export class Viewport3Controller {
     return this.size.width >= 2 && this.size.height >= 2;
   }
 
+  /** Looks at the scene as the person did the last time the project was open. */
+  private recall(): void {
+    const [x, y, z, yaw, pitch, distance, fovY] = this.parts.ui.looks.get(`3d/${this.shown}`) ?? [];
+    if (x === undefined || y === undefined || z === undefined || yaw === undefined || pitch === undefined || !distance || !fovY) return;
+    this.view = { ...DEFAULT_VIEW, target: [x, y, z], yaw, pitch, distance, fovY };
+    this.fitPending = false;
+  }
+
+  /** What the player sees first, for the list of actions. */
+  showGame(): void {
+    this.gameCamera();
+  }
+
   private setView(view: View3): void {
     this.view = view;
+    // How a character is looked at while it is animated is not how the scene is.
+    if (this.animated === undefined) this.parts.ui.keepLook(`3d/${this.shown}`, [...view.target, view.yaw, view.pitch, view.distance, view.fovY]);
     this.invalidate('picture');
   }
 
@@ -448,11 +477,15 @@ export class Viewport3Controller {
       this.shown = ui.scene;
       const remembered = this.views.get(ui.scene);
       if (remembered) this.view = remembered;
-      else this.fitPending = true;
+      else {
+        this.fitPending = true;
+        this.recall();
+      }
       this.invalidate('project');
       return;
     }
     if (this.gesture.kind === 'drag' && this.gesture.drag.entity !== ui.entity) this.cancelGesture();
+    this.nudged = undefined;
     this.showBones();
     this.invalidate('overlay');
   }
@@ -650,6 +683,10 @@ export class Viewport3Controller {
     if (preview?.component === 'Transform3D') {
       const local = localOf3(entityOf(scene, preview.entity)?.components ?? {});
       if (local) override = new Map([[preview.entity, withPatch3(local, preview.value as TransformPatch3)]]);
+      for (const o of preview.others ?? []) {
+        const mate = localOf3(entityOf(scene, o.entity)?.components ?? {});
+        if (mate) override?.set(o.entity, withPatch3(mate, o.value as TransformPatch3));
+      }
     }
     this.world = worldTransforms3(scene, override);
     let game: Game3D | undefined;
@@ -719,6 +756,8 @@ export class Viewport3Controller {
           area.dataset.draws = String(result.draws);
           area.dataset.picture = `${result.picture.width}x${result.picture.height}`;
           if (!this.state.get().ready) this.patchState({ ready: true });
+          if (!this.covering) this.cover.changed();
+          this.covering = false;
         } else {
           this.patchState({ note: `The picture could not be drawn: ${result.error}`, ready: true });
         }
@@ -732,6 +771,24 @@ export class Viewport3Controller {
         this.patchState({ note: `The picture could not be drawn: ${e instanceof Error ? e.message : String(e)}`, ready: true });
       },
     );
+  }
+
+  /** What the game's own camera sees (see the 2D controller): drawn, copied, and drawn over with what the person looks at. */
+  private takeCover(): HTMLCanvasElement | undefined {
+    const { picture } = this;
+    const canvas = this.parts.picture;
+    if (!picture || this.rendering || this.gesture.kind !== 'none' || this.parts.ui.posing.get() || canvas.width < 2 || canvas.height < 2) return undefined;
+    const c = gameCameraOf(this.visuals);
+    const { view, projection } = matrices(viewFromEye(c.eye, c.target, c.fovY), this.shape.aspect);
+    const params = { width: canvas.width, height: canvas.height, pixel: this.shape.pixel, look: true, view, projection };
+    picture.draw3D(params).catch(() => undefined);
+    const out = cut(canvas, { x: 0, y: 0, w: canvas.width, h: canvas.height });
+    this.covering = true;
+    // A change that waits for the next frame still has to be drawn then.
+    const due = this.pictureDirty;
+    this.drawPicture();
+    this.pictureDirty = due;
+    return out;
   }
 
   private cam(): Cam {
@@ -782,6 +839,8 @@ export class Viewport3Controller {
       colliders: state.colliders,
       visuals: this.visuals,
       selected,
+      others: posing ? [] : this.visuals.filter((v) => v.id !== selected?.id && this.parts.ui.chosen.includes(v.id)),
+      axesBelow: posing ? 0 : FLOATING_TOOLS,
       outline: this.outlineOptions(cam),
       boxes: !this.picture,
       gizmo: selected && !(dragging?.handle === 'swing' || dragging?.handle === 'slide') ? this.gizmoOf(selected, cam) : undefined,
@@ -914,6 +973,9 @@ export class Viewport3Controller {
       // The right button slides the view and the middle one moves the camera in and out, whatever the tool.
       if (e.button === 2 || e.button === 1 || (e.button === 0 && e.shiftKey)) {
         this.startView(e.button === 1 ? 'dolly' : 'pan', e.pointerId, p);
+        // A click with Shift takes something into the selection; only a drag with it slides the view.
+        const tap = e.button === 0 && !this.parts.ui.posing.get() ? this.candidatesAt(p.x, p.y, p.kind)[0] : undefined;
+        if (tap !== undefined && 'pointer' in this.gesture) this.gesture = { kind: 'pan', pointer: e.pointerId, x: p.x, y: p.y, tap };
         return;
       }
       if (e.button !== 0) return;
@@ -982,8 +1044,9 @@ export class Viewport3Controller {
       return;
     }
     if ((g.kind === 'orbit' || g.kind === 'pan' || g.kind === 'dolly') && g.pointer === e.pointerId) {
+      if (g.tap !== undefined && Math.hypot(p.x - g.x, p.y - g.y) <= SLOP[p.kind]) return;
       this.moveView(g.kind, p.x - g.x, p.y - g.y);
-      this.gesture = { ...g, x: p.x, y: p.y };
+      this.gesture = { kind: g.kind, pointer: g.pointer, x: p.x, y: p.y };
       return;
     }
     if (g.kind === 'press' && g.pointer === e.pointerId) {
@@ -1029,12 +1092,16 @@ export class Viewport3Controller {
     }
     if (!('pointer' in g) || g.pointer !== e.pointerId) return;
     this.gesture = { kind: 'none' };
+    if (g.kind === 'pan' && g.tap !== undefined) this.parts.ui.toggle(g.tap);
     if (g.kind === 'drag') {
       void this.commitDrag(g.drag);
     } else if (g.kind === 'press' && p) {
       const { ui } = this.parts;
+      const add = (e.ctrlKey || e.metaKey || ui.several.get()) && !ui.posing.get();
+      const one = add ? g.candidates[0] : undefined;
+      if (one !== undefined) ui.toggle(one);
       // A press next to the character that is animated means the whole of it.
-      ui.select(chooseTarget(g.candidates, ui.entity, g.cycle) ?? ui.posing.get()?.entity);
+      else if (!add) ui.select(chooseTarget(g.candidates, ui.entity, g.cycle) ?? ui.posing.get()?.entity);
     }
     this.invalidate('overlay');
   }
@@ -1087,7 +1154,7 @@ export class Viewport3Controller {
     if (!subject || !scene || !entity) return undefined;
     const ctx = beginDrag3(handle, subject, this.cam(), px);
     const revision = this.parts.host.state.get().revision;
-    const base = { entity: entity.id, scene: scene.id, tool, handle, ctx, revision, patch: undefined };
+    const base = { entity: entity.id, scene: scene.id, tool, handle, ctx, revision, patch: undefined, mates: [] };
     const posing = this.parts.ui.posing.get();
     if (posing) {
       const clip = posing.clip === undefined ? undefined : this.body?.clips[posing.clip];
@@ -1142,7 +1209,31 @@ export class Viewport3Controller {
     const was = localOf3(entity.components);
     if (!world || !was) return undefined;
     const parent = entity.parent !== undefined ? this.world.get(entity.parent) : undefined;
-    return { ...base, target: 'transform', component: 'Transform3D', start: world, parent, end: world, value: world.position, was, wasValue: world.position };
+    const mates = tool === 'move' ? this.matesOf(entity.id, scene) : [];
+    return {
+      ...base,
+      target: 'transform',
+      component: 'Transform3D',
+      start: world,
+      parent,
+      end: world,
+      value: world.position,
+      was,
+      wasValue: world.position,
+      mates,
+    };
+  }
+
+  /** What goes along when an entity is moved: the other selected things that are not below one of them. */
+  private matesOf(entity: number, scene: SceneView): Drag3['mates'] {
+    const { chosen } = this.parts.ui;
+    if (chosen.length < 2) return [];
+    return topOf(scene, chosen).flatMap((id) => {
+      const start = this.world.get(id);
+      const e = entityOf(scene, id);
+      if (id === entity || !e?.components.Transform3D || !start) return [];
+      return [{ entity: id, start, parent: e.parent === undefined ? undefined : this.world.get(e.parent) }];
+    });
   }
 
   private moveDrag(drag: Drag3, px: [number, number], invertSnap: boolean): void {
@@ -1168,7 +1259,13 @@ export class Viewport3Controller {
     if (drag.target === 'transform') drag.patch = transformPatch3(drag.tool, drag.parent, drag.end) as unknown as JsonObject;
     else if (drag.target === 'eye') drag.patch = { offset: rounded(drag.value, 3) };
     else drag.patch = { direction: rounded(drag.value, 4) };
-    this.preview = { scene: drag.scene, entity: drag.entity, component: drag.component, value: { ...drag.patch } };
+    const by = sub(drag.end.position, drag.start.position);
+    drag.mates = drag.mates.map((m) => ({
+      ...m,
+      patch: transformPatch3('move', m.parent, { ...m.start, position: add(m.start.position, by) }) as unknown as JsonObject,
+    }));
+    const others = drag.mates.map((m) => ({ entity: m.entity, value: { ...m.patch } }));
+    this.preview = { scene: drag.scene, entity: drag.entity, component: drag.component, value: { ...drag.patch }, others };
     this.invalidate('project');
   }
 
@@ -1199,6 +1296,9 @@ export class Viewport3Controller {
       if (p) {
         const pose: JsonObject = p.name === null ? { self: p.change as JsonObject } : { bones: { [p.name]: p.change as JsonObject } };
         await this.parts.edits.does('animation3D.setPose', { scene: drag.scene, entity: p.character, name: p.clipName, time: p.time, ...pose });
+      } else if (drag.mates.length > 0) {
+        const all = [drag, ...drag.mates].map((m) => ({ entity: m.entity, value: m.patch as JsonObject }));
+        await this.parts.edits.setTransforms(drag.scene, 'Transform3D', all);
       } else {
         await this.parts.edits.setComponent(drag.entity, drag.component, drag.patch);
       }
@@ -1260,7 +1360,7 @@ export class Viewport3Controller {
       case 'Backspace':
         if (ui.entity !== undefined) {
           e.preventDefault();
-          void edits.deleteEntity(ui.entity);
+          void edits.deleteEntities(ui.chosen);
         }
         return;
       case '+':

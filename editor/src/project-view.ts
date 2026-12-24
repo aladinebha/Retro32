@@ -32,6 +32,13 @@ export const scenesOf = (project: RObject): readonly SceneView[] => (project.sce
 export const sceneOf = (project: RObject, id: string): SceneView | undefined => scenesOf(project).find((s) => s.id === id);
 export const assetsOf = (project: RObject, kind?: AssetKind): readonly AssetView[] =>
   ((project.assets ?? []) as unknown as AssetView[]).filter((a) => kind === undefined || a.kind === kind);
+/** A template that scripts spawn and that can be put into a scene: one entity without a place in the tree. */
+export interface PrefabView {
+  id: string;
+  name: string;
+  components: { [name: string]: unknown };
+}
+export const prefabsOf = (project: RObject): readonly PrefabView[] => (project.prefabs ?? []) as unknown as PrefabView[];
 export const entityOf = (scene: SceneView | undefined, id: number | undefined): EntityView | undefined =>
   id === undefined ? undefined : scene?.entities.find((e) => e.id === id);
 
@@ -70,15 +77,21 @@ export function clipNames(project: RObject, entity: EntityView | undefined, of: 
   return [...new Set([...own, ...shared])];
 }
 
+/** A row of the tree: a thing, how deep it is, and that it is number `at` of the `of` things beside it. */
+export interface TreeRow<E> {
+  entity: E;
+  depth: number;
+  hasChildren: boolean;
+  at: number;
+  of: number;
+}
+
 /**
  * Parents before their children, each child right after its parent, in the order the project lists them. An entity whose parent is missing is shown
  * as a root. It works with a stack of its own and never calls itself: a scene may be one chain of as many entities as a scene holds (10,000), and a
  * call for each level would run out of stack long before that.
  */
-export function orderForTree<E extends { id: number; parent?: number }>(
-  entities: readonly E[],
-  collapsed: ReadonlySet<number> = new Set(),
-): { entity: E; depth: number; hasChildren: boolean }[] {
+export function orderForTree<E extends { id: number; parent?: number }>(entities: readonly E[], collapsed: ReadonlySet<number> = new Set()): TreeRow<E>[] {
   const ids = new Set<number>();
   for (const e of entities) ids.add(e.id);
   const byParent = new Map<number | undefined, E[]>();
@@ -88,7 +101,7 @@ export function orderForTree<E extends { id: number; parent?: number }>(
     if (siblings) siblings.push(e);
     else byParent.set(key, [e]);
   }
-  const out: { entity: E; depth: number; hasChildren: boolean }[] = [];
+  const out: TreeRow<E>[] = [];
   const seen = new Set<number>();
   const stack: { list: readonly E[]; next: number; depth: number }[] = [{ list: byParent.get(undefined) ?? [], next: 0, depth: 0 }];
   for (let top = stack.at(-1); top; top = stack.at(-1)) {
@@ -100,10 +113,24 @@ export function orderForTree<E extends { id: number; parent?: number }>(
     if (seen.has(e.id)) continue;
     seen.add(e.id);
     const kids = byParent.get(e.id) ?? [];
-    out.push({ entity: e, depth: top.depth, hasChildren: kids.length > 0 });
+    out.push({ entity: e, depth: top.depth, hasChildren: kids.length > 0, at: top.next, of: top.list.length });
     if (kids.length > 0 && !collapsed.has(e.id)) stack.push({ list: kids, next: 0, depth: top.depth + 1 });
   }
   return out;
+}
+
+/** Those of the ids that are not below another one of them: what happens to them happens to the rest too. */
+export function topOf(scene: SceneView, ids: readonly number[]): number[] {
+  const chosen = new Set(ids);
+  const parentOf = new Map(scene.entities.map((e) => [e.id, e.parent]));
+  return ids.filter((id) => {
+    const seen = new Set<number>([id]);
+    for (let up = parentOf.get(id); up !== undefined && !seen.has(up); up = parentOf.get(up)) {
+      if (chosen.has(up)) return false;
+      seen.add(up);
+    }
+    return parentOf.has(id);
+  });
 }
 
 /** `id` and everything below it. */

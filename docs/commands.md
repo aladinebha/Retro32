@@ -43,7 +43,7 @@ Protocol `retro32-commands/1`. This file is generated from the command definitio
 - **commands**: [`commands.batch`](#commandsbatch)
 - **component**: [`component.get`](#componentget), [`component.remove`](#componentremove), [`component.set`](#componentset)
 - **dialogue**: [`dialogue.createPlayer`](#dialoguecreateplayer), [`dialogue.delete`](#dialoguedelete), [`dialogue.deleteCharacter`](#dialoguedeletecharacter), [`dialogue.list`](#dialoguelist), [`dialogue.read`](#dialogueread), [`dialogue.rename`](#dialoguerename), [`dialogue.setCharacter`](#dialoguesetcharacter), [`dialogue.write`](#dialoguewrite)
-- **entity**: [`entity.create`](#entitycreate), [`entity.delete`](#entitydelete), [`entity.duplicate`](#entityduplicate), [`entity.get`](#entityget), [`entity.list`](#entitylist), [`entity.update`](#entityupdate)
+- **entity**: [`entity.create`](#entitycreate), [`entity.delete`](#entitydelete), [`entity.duplicate`](#entityduplicate), [`entity.get`](#entityget), [`entity.group`](#entitygroup), [`entity.insert`](#entityinsert), [`entity.list`](#entitylist), [`entity.update`](#entityupdate)
 - **history**: [`history.list`](#historylist), [`history.redo`](#historyredo), [`history.undo`](#historyundo)
 - **mesh**: [`mesh.createPrimitive`](#meshcreateprimitive), [`mesh.get`](#meshget), [`mesh.setGeometry`](#meshsetgeometry)
 - **parallax**: [`parallax.set`](#parallaxset)
@@ -1699,6 +1699,125 @@ Result:
 |---|---|---|---|
 | `entity` | object (any content) | required |  |
 | `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+
+### entity.group
+
+**Put entities into a group.** Makes an entity in the middle of others and puts them below it, so that they move, turn and scale together. Everything stays where it is. The entities must have the same parent; the group takes their place under it. Returns the id of the group.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `ids` | list of integer 1–4294967295 | required |  |
+| `name` | string (at most 128 characters) | required | A name of 1 to 128 characters. |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | integer 1–4294967295 | required | An entity id (unique within its scene; not given out again while the project stays loaded). |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, a row of coins:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "entity.group",
+  "params": {
+    "scene": "main",
+    "ids": [
+      5,
+      6,
+      7
+    ],
+    "name": "Coins"
+  }
+}
+```
+
+### entity.insert
+
+**Insert copied entities.** Puts a set of entities into a scene, as entity.get returns them: what was copied from this scene or another one. They get new ids. An `id` in the list only says who is whose `parent`, and who a camera follows, within the list: a parent that is not in the list is left out, or is `parent` when that is given, and a camera that follows somebody who is not in the list follows nobody. Returns every pair of id in the list and new id. One change: one undo removes all of them.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `entities` | list of object | required |  |
+| `parent` | integer 1–4294967295 |  | An entity id (unique within its scene; not given out again while the project stays loaded). |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `copies` | list of object | required |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, a post with a lamp on it:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "entity.insert",
+  "params": {
+    "scene": "main",
+    "entities": [
+      {
+        "id": 1,
+        "name": "Post",
+        "components": {
+          "Transform2D": {
+            "position": [
+              40,
+              80
+            ]
+          }
+        }
+      },
+      {
+        "id": 2,
+        "name": "Lamp",
+        "parent": 1,
+        "components": {
+          "Transform2D": {
+            "position": [
+              0,
+              -20
+            ]
+          }
+        }
+      }
+    ]
+  }
+}
+```
 
 ### entity.list
 

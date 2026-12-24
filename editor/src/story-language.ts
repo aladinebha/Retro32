@@ -5,16 +5,16 @@ import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate
 import { type Part, piecesOf, type StoryWords, type Suggestion, suggestionsFor } from './story-model.ts';
 
 const theme = EditorView.theme({
-  '.st-head': { borderTop: '1px solid var(--line)', paddingTop: '3px' },
-  '.st-heading': { color: '#ffd479', fontWeight: '700' },
-  '.st-note': { color: '#9a9bc0', fontStyle: 'italic' },
-  '.st-name': { color: '#7fd4ff', fontWeight: '700' },
-  '.st-face': { color: '#a5e08a' },
-  '.st-choice': { color: '#f6ad55', fontWeight: '700' },
-  '.st-command': { color: '#c4a7ff' },
-  '.st-value': { color: '#f6ad55' },
-  '.st-target': { color: '#4fd1c5' },
-  '.st-variable': { color: '#f6ad55' },
+  '.st-head': { borderTop: '1px solid var(--hair)', paddingTop: '3px' },
+  '.st-heading': { color: 'var(--look)', fontWeight: '700' },
+  '.st-note': { color: 'var(--quiet)', fontStyle: 'italic' },
+  '.st-name': { color: 'var(--ice)', fontWeight: '700' },
+  '.st-face': { color: 'var(--code-text)' },
+  '.st-choice': { color: 'var(--look)', fontWeight: '700' },
+  '.st-command': { color: 'var(--code-word)' },
+  '.st-value': { color: 'var(--look)' },
+  '.st-target': { color: 'var(--code-type)' },
+  '.st-variable': { color: 'var(--look)' },
 });
 
 const marks = new Map<string, Decoration>();

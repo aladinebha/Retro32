@@ -1,17 +1,14 @@
 /** Starts the editor: opens the browser's storage, builds the library and the app around it, shows the page, registers the service worker. */
 
-import projectSchema from 'virtual:project-schema';
-import scriptApi from 'virtual:script-api';
-import { measureBuiltins } from '@retro32/commands';
-import { GameCore } from '@retro32/runtime';
 import { render } from 'preact';
 import { App } from './app.tsx';
 import { EditorApp } from './app-state.ts';
-import { scriptCompiler } from './compile-client.ts';
 import { ErrorBoundary } from './error-boundary.tsx';
-import { EditorHost } from './host.ts';
 import { Library, openStorage } from './storage/library.ts';
+import './ui/tokens.css';
 import './styles.css';
+import './shell/shell.css';
+import './hub/hub.css';
 import { type InstallEvent, InstallOffer, UpdateWatch } from './update.ts';
 
 // The browser's offer to install the editor as an app arrives early, before the page has drawn; it is kept for the library's button.
@@ -32,57 +29,34 @@ if (updates) {
   addEventListener('online', look);
 }
 
-/**
- * The check of the project file, a large piece of generated code, and the screen of an open project are not needed for the list of projects. They are
- * asked for as soon as the list is on the screen, so that they are mostly there when a project is opened.
- */
-let rules: Promise<typeof import('./schema-check.ts')> | undefined;
-let screen: typeof import('./editor-screen.tsx').EditorScreen | undefined;
-function loadRules(): Promise<typeof import('./schema-check.ts')> {
-  rules ??= Promise.all([import('./schema-check.ts'), import('./editor-screen.tsx')])
-    .then(([check, m]) => {
+/** The part that an open project needs (see `open-project.ts`): asked for as soon as the start page is on the screen. */
+let part: Promise<typeof import('./open-project.ts')> | undefined;
+let screen: typeof import('./open-project.ts').EditorScreen | undefined;
+function loadPart(): Promise<typeof import('./open-project.ts')> {
+  part ??= import('./open-project.ts').then(
+    (m) => {
       screen = m.EditorScreen;
-      return check;
-    })
-    .catch((e: unknown) => {
+      return m;
+    },
+    (e: unknown) => {
       // No network, the first time: the next project asks again.
-      rules = undefined;
+      part = undefined;
       throw new Error(`A part of the editor could not be loaded: ${e instanceof Error ? e.message : String(e)}`);
-    });
-  return rules;
+    },
+  );
+  return part;
 }
 
 async function start(): Promise<void> {
   const root = document.getElementById('app');
   if (!root) throw new Error('the page has no #app element');
   const { storage, note } = await openStorage();
-  const library = new Library(storage, projectSchema as never);
-  const builtins = measureBuiltins();
-  let core: Promise<GameCore> | undefined;
+  const library = new Library(storage);
   const app = new EditorApp({
     library,
     now: () => Date.now(),
-    makeHost: async (entry) => {
-      const { schemaCheck } = await loadRules();
-      return new EditorHost({
-        store: library.store(entry, () => Date.now()),
-        schemaCheck,
-        projectSchema,
-        scriptApi,
-        scripts: scriptCompiler(),
-        core: () => {
-          // One that did not come (no network, the first time) is asked for again the next time.
-          if (!core)
-            core = GameCore.fromUrl(new URL('retro32_ffi.wasm', document.baseURI).href).catch((e) => {
-              core = undefined;
-              throw e;
-            });
-          return core;
-        },
-        engineVersion: __ENGINE_VERSION__,
-        builtins,
-      });
-    },
+    makeHost: async (entry) => (await loadPart()).hostFor(library, entry),
+    makeStore: async (entry) => (await loadPart()).storeFor(library, entry),
   });
   await app.refresh();
   root.replaceChildren();
@@ -92,7 +66,7 @@ async function start(): Promise<void> {
     </ErrorBoundary>,
     root,
   );
-  void loadRules().catch(() => undefined);
+  void loadPart().catch(() => undefined);
 }
 
 start().catch((e) => {

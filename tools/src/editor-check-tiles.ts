@@ -314,8 +314,8 @@ export async function tiles(browser: Browser, base: string, report: Report, clea
     warned.includes('Tile map') && warned.includes('Background'),
     warned,
   );
-  await ed.page.click('button[aria-label="Close the sprite sheet"]');
-  await ed.page.waitForFunction(() => !document.querySelector('.sheet-editor'));
+  await ed.place('scene');
+  await ed.page.waitForFunction(() => !document.querySelector<HTMLElement>('.sheet-editor')?.offsetParent);
   if (await ed.page.$('.tiles')) await ed.press('.vp-bar button', 'Done');
   await ed.page.waitForFunction(() => !document.querySelector('.tiles'));
 
@@ -331,17 +331,17 @@ export async function tiles(browser: Browser, base: string, report: Report, clea
   const name = await ed.page.$eval('#entity-name', (e) => (e as HTMLInputElement).value);
   report.check(
     A,
-    'a click on a tile selects its map; a drag that starts there moves the view and not the level',
-    name === 'Tile map' && Math.abs(view.cx - moved.cx - 32) < 0.6 && (place?.position ?? [0, 0]).join() === '0,0',
+    'a click on a tile selects its map; a drag that starts there draws a frame around things and moves neither the level nor the view',
+    name === 'Tile map' && view.cx === moved.cx && view.cy === moved.cy && (place?.position ?? [0, 0]).join() === '0,0',
     `selected ${name}; the view moved by ${(view.cx - moved.cx).toFixed(1)}; the map is at ${(place?.position ?? [0, 0]).join()}`,
   );
   const facts = await ed.page.$$eval('.comp .muted', (e) => e.map((x) => x.textContent ?? '').find((t) => /tiles, /.test(t)));
   await ed.press('.add-component button', 'Add component');
   await ed.press('.add-component .choice', 'Parallax2D');
-  await ed.wait('.caution');
-  const caution = await ed.page.$eval('.caution', (e) => e.textContent ?? '');
+  await ed.wait('.inspector-body .caution');
+  const caution = await ed.page.$eval('.inspector-body .caution', (e) => e.textContent ?? '');
   await ed.ctrl('z');
-  await ed.page.waitForFunction(() => !document.querySelector('.caution'));
+  await ed.page.waitForFunction(() => !document.querySelector('.inspector-body .caution'));
   const counted = countOf(await ed.saved(), 'Tile map');
   report.check(
     A,
@@ -351,8 +351,7 @@ export async function tiles(browser: Browser, base: string, report: Report, clea
   );
 
   // -- the game ---------------------------------------------------------------------------------------------------------
-  await ed.press('.toolbar button', 'Add');
-  await ed.press('.menu .choice', 'Sprite');
+  await ed.addThing('Sprite');
   await ed.savedUntil((p) => entityNamed(p, 'Sprite') !== undefined);
   await ed.type('[id="f-SpriteRenderer.frame"]', '2');
   await ed.press('.add-component button', 'Add component');
@@ -494,11 +493,11 @@ export async function tilesTouch(browser: Browser, base: string, report: Report,
   await ed.press('.vp-bar button', 'Done');
   await ed.page.waitForFunction(() => !document.querySelector('.tiles'));
   // From the inspector, which lies over the scene on a phone.
-  await ed.press('.tabs button', 'Inspector');
-  await ed.press('.inspector button', 'Paint tiles');
+  await ed.side();
+  await ed.press('.inspector-body button', 'Paint tiles');
   await ed.wait('.tiles');
   const free = await ed.page
-    .waitForFunction(() => document.querySelector('.panel.inspector') === null, { timeout: 3000 })
+    .waitForFunction(() => document.querySelector('.panel.side') === null, { timeout: 3000 })
     .then(
       () => true,
       () => false,

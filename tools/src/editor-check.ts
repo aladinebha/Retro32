@@ -453,7 +453,7 @@ async function storage(browser: Browser, base: string): Promise<void> {
   const tabB = await openEditor(ctx5, base);
   await tabB.wait('.library');
   await tabB.waitText('.card', 'Two tabs');
-  await tabB.click('button[aria-label="Delete Two tabs"]');
+  await tabB.gameMenu('Two tabs', 'Delete');
   await tabB.wait('.dialog[role=alertdialog]');
   await tabB.press('.dialog button.danger', 'Delete');
   await tabB.until(() => !document.body.innerText.includes('Two tabs'), 5000, 'the card to go');
@@ -473,7 +473,7 @@ async function storage(browser: Browser, base: string): Promise<void> {
 
   // The first tab still has the project open, and edits it.
   await tabA.page.bringToFront();
-  await tabA.press('.tree .row-name', 'Camera');
+  await tabA.pickThing('Camera');
   await tabA.type('#entity-name', 'Camera of tab A');
   await tabA.waitText('.bar.warn', 'put the project back', 8000).catch(() => undefined);
   const bar = ((await (await tabA.find('.bar.warn', ''))?.evaluate((e) => (e as HTMLElement).innerText)) ?? '').replace(/\s+/g, ' ');
@@ -496,7 +496,7 @@ async function storage(browser: Browser, base: string): Promise<void> {
     afterNo === undefined && /^Not saved|^Unsaved/.test(statusNo),
     `folder: ${JSON.stringify(afterNo)}; status: "${statusNo}"`,
   );
-  await tabA.press('.tree .row-name', 'Camera');
+  await tabA.pickThing('Camera');
   await tabA.type('#entity-name', 'Camera, again');
   await tabA.waitText('.bar.warn', 'put the project back', 8000);
   await tabA.press('.bar.warn button', 'Save anyway');
@@ -604,7 +604,7 @@ async function flow(browser: Browser, base: string): Promise<void> {
     await ed.wait('.dialog');
     await ed.press('.dialog button.choice', sample);
     await ed.wait('.editor .workspace');
-    const count = await ed.page.$$eval('.tree .row-name', (l) => l.length);
+    const count = (await ed.treeSize()).all;
     const issues = await ed.find('.bar.warn', 'problem');
     const files = await ed.page.evaluate(() =>
       [...document.querySelectorAll('.facts dt')].map((d) => `${d.textContent} ${d.nextElementSibling?.textContent}`).join(', '),
@@ -622,7 +622,7 @@ async function flow(browser: Browser, base: string): Promise<void> {
   report.check(A, 'the library lists all seven projects, newest first', cards.length === 7 && cards[0] === 'Crystal Rush', cards.join(', '));
 
   // Opening by address, and an unknown address.
-  await ed.press('.card-open', 'Coin Run');
+  await ed.openGame('Coin Run');
   await ed.wait('.editor .workspace');
   const url = ed.page.url();
   const p2 = await context.newPage();
@@ -658,7 +658,7 @@ async function flow(browser: Browser, base: string): Promise<void> {
   await ed.page.$eval('.bar.error button', (b) => (b as HTMLElement).click());
 
   // The browser's back button leaves the project.
-  await ed.press('.card-open', 'Star Catcher');
+  await ed.openGame('Star Catcher');
   await ed.wait('.editor .workspace');
   await ed.page.goBack();
   await ed.wait('.library');
@@ -668,13 +668,13 @@ async function flow(browser: Browser, base: string): Promise<void> {
   // (The library is on screen the moment the address changes, with its buttons greyed out while the project is saved and the list is read; a
   // person waits for them, and so does the check: a click on a greyed-out button does nothing.)
   const n = (await ed.page.$$('.card')).length;
-  await ed.click('button[aria-label="Delete Star Catcher"]');
+  await ed.gameMenu('Star Catcher', 'Delete');
   await ed.wait('.dialog[role=alertdialog]');
   await ed.until(() => document.activeElement?.textContent === 'Cancel', 3000, 'the focus on Cancel').catch(() => undefined);
   const focused = await ed.page.evaluate(() => document.activeElement?.textContent);
   await ed.press('.dialog button', 'Cancel');
   const afterCancel = (await ed.page.$$('.card')).length;
-  await ed.click('button[aria-label="Delete Star Catcher"]');
+  await ed.gameMenu('Star Catcher', 'Delete');
   await ed.press('.dialog button.danger', 'Delete');
   await ed.until(() => document.querySelectorAll('.card').length === 6, 5000, 'the card to go');
   report.check(
@@ -777,9 +777,10 @@ async function edit(browser: Browser, base: string): Promise<void> {
   });
 
   // Adding an entity.
-  await ed.press('.toolbar button.primary', 'Add');
-  const presetNames = await ed.page.$$eval('.menu button.choice strong', (l) => l.map((e) => e.textContent ?? ''));
-  await ed.press('.menu button.choice', 'Empty 2D entity');
+  await ed.click('button[aria-label="Add a thing"]');
+  await ed.wait('.palette-row');
+  const presetNames = await ed.page.$$eval('.palette-row .name', (l) => l.map((e) => e.textContent ?? ''));
+  await ed.press('.palette-row', 'Empty 2D entity');
   await ed.waitText('.tree .row-name', 'Entity');
   report.check(
     A,
@@ -912,7 +913,7 @@ async function edit(browser: Browser, base: string): Promise<void> {
     oneTag === '["player"]' && entityNamed(saved, 'Hero')?.components.Tags === undefined && componentOf(saved, 'Hero', 'Collider2D')?.trigger === true,
     `after one Undo: ${oneTag}; after three: ${JSON.stringify(entityNamed(saved, 'Hero')?.components.Tags)}`,
   );
-  await ed.page.click('.topbar .project-name');
+  await ed.page.click('.save-status');
   await ed.ctrl('z');
   await ed.ctrl('z');
   saved = await ed.savedUntil((p) => componentOf(p, 'Hero', 'Collider2D')?.shape === 'rect');
@@ -939,12 +940,12 @@ async function edit(browser: Browser, base: string): Promise<void> {
   await ed.ctrl('z');
   const depthAfter = await ed.page.$eval(undoButton, (b) => b.getAttribute('aria-label'));
   report.check(A, 'Ctrl+Z in a text field is left to the field and does not undo the project', depthBefore === depthAfter, `${depthBefore} → ${depthAfter}`);
-  await ed.page.click('.topbar .project-name');
+  await ed.page.click('.save-status');
 
-  await ed.page.click('.topbar .project-name');
+  await ed.page.click('.save-status');
 
   // Duplicate, move under a parent, fold, delete, and undo the delete from the message.
-  await ed.press('.toolbar button', 'Duplicate');
+  await ed.thingMenu('Duplicate');
   await ed.waitText('.tree .row-name', 'Hero copy');
   report.check(
     A,
@@ -972,8 +973,8 @@ async function edit(browser: Browser, base: string): Promise<void> {
     !folded.includes('Hero copy') && (await names()).includes('Hero copy'),
     `folded: ${folded.join(', ')}`,
   );
-  await ed.press('.tree .row-name', 'Hero copy');
-  await ed.page.click('button[aria-label="Delete the selected entity"]');
+  await ed.pickThing('Hero copy');
+  await ed.thingMenu('Delete');
   await ed.waitText('.toast', 'Deleted Hero copy');
   const gone = !(await names()).includes('Hero copy');
   await ed.press('.toast button', 'Undo');
@@ -986,7 +987,7 @@ async function edit(browser: Browser, base: string): Promise<void> {
   );
 
   // Keyboard in the tree.
-  await ed.press('.tree .row-name', 'Camera');
+  await ed.pickThing('Camera');
   await ed.page.keyboard.press('ArrowDown');
   const afterDown = await selectedName();
   await ed.page.keyboard.press('End');
@@ -1008,7 +1009,7 @@ async function edit(browser: Browser, base: string): Promise<void> {
 
   // A second scene, and the question the command layer asks before one is deleted.
   await ed.page.click('button[aria-label="Scene options"]');
-  await ed.press('.menu button.choice', 'New scene');
+  await ed.press('.menu button', 'New scene');
   await ed.wait('.dialog input[type=text]');
   await ed.until(() => document.activeElement?.closest('.dialog') !== null, 3000, 'the focus in the dialog');
   await ed.page.keyboard.type('Level B');
@@ -1018,11 +1019,10 @@ async function edit(browser: Browser, base: string): Promise<void> {
     5000,
     'the new scene',
   );
-  await ed.press('.toolbar button.primary', 'Add');
-  await ed.press('.menu button.choice', 'Solid block');
+  await ed.addThing('Solid block');
   await ed.waitText('.tree .row-name', 'Block');
   await ed.page.click('button[aria-label="Scene options"]');
-  await ed.press('.menu button.choice', 'Delete this scene');
+  await ed.press('.menu button', 'Delete this scene');
   await ed.wait('.dialog[role=alertdialog]');
   const question = await ed.page.$eval('.dialog[role=alertdialog] p', (e) => e.textContent ?? '');
   // The focus is set as the dialog is drawn; the wait only covers the browser's own timing, and what is read afterwards is what the person has.
@@ -1033,7 +1033,7 @@ async function edit(browser: Browser, base: string): Promise<void> {
   await sleep(150);
   const stillThere = (await ed.page.$$eval('select[aria-label=Scene] option', (o) => o.map((x) => x.textContent ?? ''))).some((t) => t.startsWith('Level B'));
   await ed.page.click('button[aria-label="Scene options"]');
-  await ed.press('.menu button.choice', 'Delete this scene');
+  await ed.press('.menu button', 'Delete this scene');
   await ed.wait('.dialog[role=alertdialog]');
   await ed.press('.dialog button.danger', 'Go ahead');
   await ed.waitText('.toast', 'Scene deleted');
@@ -1046,10 +1046,10 @@ async function edit(browser: Browser, base: string): Promise<void> {
   );
 
   // Saving: Ctrl+S does not wait for the autosave, and a reload shows the same project.
-  await ed.press('.tree .row-name', 'Hero');
+  await ed.pickThing('Hero');
   await ed.type('#entity-name', 'Hero Prime');
   const waiting = (await ed.page.$eval('.save-status', (e) => e.textContent ?? '')).trim();
-  await ed.page.click('.topbar .project-name');
+  await ed.page.click('.save-status');
   const t0 = Date.now();
   await ed.ctrl('s');
   saved = await ed.savedUntil((p) => entityNamed(p, 'Hero Prime') !== undefined, 700);
@@ -1132,26 +1132,27 @@ async function phone(browser: Browser, base: string): Promise<void> {
     );
     await ed.page.click('.vp-zoom');
     report.check(A, `${label}: the viewport's tool strip and its View menu fit inside the screen`, stripFits, `fits: ${stripFits}`);
-    await ed.press('.tabs button', 'Scene');
+    await ed.list();
     await ed.wait('.sheet');
     tooSmall.push(...(await small()));
     // The menus of the scene panel, then the inspector with nothing selected (the project, the scene, the game settings).
-    await ed.press('.toolbar button.primary', 'Add');
+    await ed.click('button[aria-label="Add a thing"]');
+    await ed.wait('.palette');
     tooSmall.push(...(await small()));
-    await ed.press('.toolbar button.primary', 'Add');
+    await ed.click('.palette .key');
     await ed.page.click('button[aria-label="Scene options"]');
     tooSmall.push(...(await small()));
     await ed.page.click('button[aria-label="Scene options"]');
-    await (await ed.wait('.sheet .panel-head button')).click();
-    await ed.press('.tabs button', 'Inspector');
+    await (await ed.wait('.sheet .panel-head button[aria-label^="Close"]')).click();
+    await ed.side();
     await ed.wait('.comp');
     tooSmall.push(...(await small()));
     // An entity with many components (the player), its inspector and the list of what can be added.
-    await (await ed.wait('.sheet .panel-head button')).click();
-    await ed.press('.tabs button', 'Scene');
-    await ed.press('.tree .row-name', 'Player');
-    await (await ed.wait('.sheet .panel-head button')).click();
-    await ed.press('.tabs button', 'Inspector');
+    await (await ed.wait('.sheet .panel-head button[aria-label^="Close"]')).click();
+    await ed.list();
+    await ed.pickThing('Player');
+    await (await ed.wait('.sheet .panel-head button[aria-label^="Close"]')).click();
+    await ed.side();
     await ed.wait('#entity-name');
     tooSmall.push(...(await small()));
     await ed.page.click('.add-component > button');
@@ -1181,7 +1182,8 @@ async function phone(browser: Browser, base: string): Promise<void> {
 // -- viewport ---------------------------------------------------------------------------------------------
 
 const near = (a: number, b: number, eps = 1e-6): boolean => Math.abs(a - b) <= eps;
-const ACCENT = [79, 209, 197];
+/** The colour of what is chosen (`INK.ice`). */
+const ACCENT = [143, 184, 255];
 
 /** The parity (even or odd) of the places where colours change along the rows and columns of a box: a picture drawn at a whole zoom changes only at the edges of its blocks. */
 function changeParities(shot: Pixels, x0: number, y0: number, w: number, h: number): { edges: number; parities: number } {
@@ -1621,7 +1623,7 @@ async function viewport(browser: Browser, base: string): Promise<void> {
   for (let wx = 4; wx < 300; wx += 4) edgePoints.push([(wx - g.cx) * g.zoom + g.width / 2, (192 - g.cy) * g.zoom + g.height / 2]);
   const row: number[][] = [];
   for (const dy of [-1, 0, 1]) row.push(...(await ed.overlayAt(edgePoints.map(([x, y]) => [x, y + dy] as [number, number]))));
-  const green = row.filter((p) => (p[3] as number) > 100 && Math.abs((p[1] as number) - 211) < 8 && (p[0] as number) < 140).length;
+  const green = row.filter((p) => (p[3] as number) > 100 && Math.abs((p[1] as number) - 191) < 8 && (p[0] as number) < 140).length;
   report.check(
     A,
     '"Show collision shapes" draws the ground collider (a dashed green line along y = 192)',
@@ -1663,7 +1665,7 @@ async function viewport(browser: Browser, base: string): Promise<void> {
 
   // A view for each scene.
   await ed.page.click('button[aria-label="Scene options"]');
-  await ed.press('.menu button.choice', 'New scene');
+  await ed.press('.menu button', 'New scene');
   await ed.wait('.dialog input[type=text]');
   await ed.until(() => document.activeElement?.closest('.dialog') !== null, 3000, 'the focus in the dialog');
   await ed.page.keyboard.type('Level B');
@@ -1764,13 +1766,13 @@ async function viewportTouch(browser: Browser, base: string): Promise<void> {
     await touch('touchEnd', []);
     await ed.frames(2);
   };
-  const marked = (): Promise<boolean> => ed.page.$$eval('.tabs button', (b) => b.some((x) => (x.textContent ?? '').includes('●')));
+  const marked = (): Promise<boolean> => ed.page.$('.strip .dot').then((d) => d !== null);
   const openInspector = async (): Promise<void> => {
-    await ed.press('.tabs button', 'Inspector');
+    await ed.side();
     await ed.wait('.sheet #entity-name');
   };
   const closeSheet = async (): Promise<void> => {
-    await (await ed.wait('.sheet .panel-head button')).click();
+    await (await ed.wait('.sheet .panel-head button[aria-label^="Close"]')).click();
     await ed.frames(2);
   };
 
@@ -2070,7 +2072,8 @@ async function play(browser: Browser, base: string, runtimeOrigin: string): Prom
   );
 
   // -- a change made while it runs, played after Restart ---------------------------------------------------------------------
-  await ed.press('.tree .row-name', 'Player');
+  await ed.place('scene');
+  await ed.pickThing('Player');
   await ed.type('input[aria-label="Position x"]', '100');
   await saved();
   const stale = await waitFor(
@@ -2080,6 +2083,7 @@ async function play(browser: Browser, base: string, runtimeOrigin: string): Prom
     'the note that the project changed',
   );
   const notPushed = await stage();
+  await ed.place('play');
   await ed.press('.play-bar button', 'Restart');
   const restarted = await waitFor(
     stage,
@@ -2096,17 +2100,19 @@ async function play(browser: Browser, base: string, runtimeOrigin: string): Prom
   );
 
   // -- a game edited in the editor and won with the keyboard -----------------------------------------------------------------
+  await ed.place('scene');
   for (let n = 1; n <= 8; n++) {
-    await ed.press('.tree .row-name', `Coin ${n}`);
-    await ed.page.click('button[aria-label="Delete the selected entity"]');
+    await ed.pickThing(`Coin ${n}`);
+    await ed.thingMenu('Delete');
     await ed.waitText('.toast', `Deleted Coin ${n}`);
   }
-  await ed.press('.tree .row-name', 'Goal flag');
+  await ed.pickThing('Goal flag');
   await ed.type('input[aria-label="Position x"]', '170');
   await savedAfterApproving();
   const editedProject = await ed.savedUntil(
     (p) => entityNamed(p, 'Goal flag') !== undefined && JSON.stringify(componentOf(p, 'Goal flag', 'Transform2D')?.position) === '[170,192]',
   );
+  await ed.place('play');
   await ed.press('.play-bar button', 'Restart');
   const fresh0 = await waitFor(stage, (s) => s.phase === 'running' && s.tick >= 0 && s.tick < 90 && s.status.total !== undefined, 15_000, 'the edited game');
   const tWin = Date.now();
@@ -2135,6 +2141,8 @@ async function play(browser: Browser, base: string, runtimeOrigin: string): Prom
   // The browser reports a removed frame to this program a moment after the page has removed it.
   const framesLeft = (): number => ed.page.frames().filter((f) => f.url().startsWith(`${runtimeOrigin}/`)).length;
   for (let i = 0; i < 40 && framesLeft() > 0; i++) await sleep(50);
+  await ed.press('.bottombar button', 'Console');
+  await ed.wait('.console');
   const afterStop = {
     frames: framesLeft(),
     iframes: await ed.page.$$eval('iframe', (l) => l.length),
@@ -2144,7 +2152,7 @@ async function play(browser: Browser, base: string, runtimeOrigin: string): Prom
   };
   report.check(
     A,
-    'Stop takes the game away (no frame left), the button says Play again, the scene view is back, and what the console says stays to be read',
+    'Stop takes the game away (no frame left), the button says Play again, the scene view is back, and what the console said is still there to be read',
     afterStop.frames === 0 &&
       afterStop.iframes === 0 &&
       afterStop.label === 'Play' &&
@@ -2355,8 +2363,8 @@ async function playOnPhone(browser: Browser, base: string): Promise<void> {
   const tabsSmall = await small('.tabs button');
   report.check(
     A,
-    'the bottom bar has Scene, Inspector, Console and Play, each at least 44 x 44 CSS pixels',
-    (await ed.page.$$eval('.tabs button', (b) => b.length)) === 4 && tabsSmall.length === 0 && (await ed.find('.tabs button', 'Play')) !== undefined,
+    'the bottom bar has the five places, each at least 44 x 44 CSS pixels',
+    (await ed.page.$$eval('.tabs button', (b) => b.length)) === 5 && tabsSmall.length === 0 && (await ed.find('.tabs button', 'Play')) !== undefined,
     tabsSmall.join('; ') || 'none smaller',
   );
   await ed.press('.tabs button', 'Play');
@@ -2466,13 +2474,13 @@ async function playOnPhone(browser: Browser, base: string): Promise<void> {
     report.check(A, 'the stick and the jump button can be worked with fingers', false, 'the controls were not found, so no finger was put on them');
   }
   await ed.page.screenshot({ path: shotPath('play-phone-touched.png') });
-  const consoleBefore = await ed.page.$eval('.tabs .console-toggle', (b) => b.getAttribute('aria-pressed'));
-  await ed.press('.tabs button', 'Console');
+  const consoleBefore = await ed.page.$eval('.strip .console-toggle', (b) => b.getAttribute('aria-pressed'));
+  await ed.press('.strip button', 'Console');
   try {
     await ed.wait('.sheet .console .line');
   } catch (e) {
     const seen = await ed.page.evaluate(() => ({
-      pressed: document.querySelector('.tabs .console-toggle')?.getAttribute('aria-pressed'),
+      pressed: document.querySelector('.strip .console-toggle')?.getAttribute('aria-pressed'),
       sheet: document.querySelector('.sheet') !== null,
       lines: document.querySelectorAll('.console .line').length,
     }));
@@ -2481,7 +2489,7 @@ async function playOnPhone(browser: Browser, base: string): Promise<void> {
     );
   }
   const sheet = await ed.page.$$eval('.sheet .console .line', (l) => l.map((x) => (x as HTMLElement).innerText));
-  const sheetOpen = await ed.page.$eval('.tabs .console-toggle', (b) => b.getAttribute('aria-pressed'));
+  const sheetOpen = await ed.page.$eval('.strip .console-toggle', (b) => b.getAttribute('aria-pressed'));
   await ed.page.click('.sheet button[aria-label="Close the console"]');
   await ed.frames(2);
   report.check(
@@ -2611,9 +2619,9 @@ async function script(browser: Browser, base: string): Promise<void> {
   const lastLine = template.split('\n').length;
 
   // The list, and a new script.
-  await ed.press('fieldset.seg button', 'Scripts');
-  await ed.wait('.toolbar button.primary');
-  const emptyNote = await ed.page.$eval('.panel.scene .panel-body', (e) => (e as HTMLElement).innerText);
+  await ed.place('code');
+  await ed.wait('.toolbar button');
+  const emptyNote = await ed.page.$eval('.panel.list .panel-body', (e) => (e as HTMLElement).innerText);
   const early = await resources();
   report.check(
     A,
@@ -2621,7 +2629,7 @@ async function script(browser: Browser, base: string): Promise<void> {
     /no scripts yet/.test(emptyNote) && early.length === 0 && (await ed.page.$('.cm-editor')) === null,
     `list says: ${emptyNote.replace(/\s+/g, ' ').slice(0, 90)}; code editor files fetched so far: ${early.length}`,
   );
-  await ed.press('.toolbar button.primary', 'New script');
+  await ed.press('.toolbar button', 'New script');
   await ed.wait('.dialog');
   await ed.type('.dialog input[type=text]', 'Spinner');
   await ed.wait('.code .cm-content', 20_000);
@@ -2741,9 +2749,8 @@ async function script(browser: Browser, base: string): Promise<void> {
   await waitFor(status, (v) => /No problems/.test(v), 20_000, 'the script to settle');
 
   // Attaching the script to an entity and playing it.
-  await ed.press('fieldset.seg button', 'Scene');
-  await ed.press('.toolbar button.primary', 'Add');
-  await ed.press('.menu button.choice', 'Empty 2D entity');
+  await ed.place('scene');
+  await ed.addThing('Empty 2D entity');
   await ed.page.click('.add-component > button');
   await ed.press('.menu button.choice', 'Script');
   await ed.wait('[id="f-Script.script"]');
@@ -2768,14 +2775,14 @@ async function script(browser: Browser, base: string): Promise<void> {
   report.check(
     A,
     'Play with the script attached: the script\u2019s own log line "Entity started" appears in the console, and the code editor made way for the game',
-    lines.some((l) => l.includes('Entity started')) && (await ed.page.$('.code')) === null,
+    lines.some((l) => l.includes('Entity started')) && !(await ed.shown('.code')),
     `console: ${JSON.stringify(lines).slice(0, 200)}`,
   );
   await ed.press('.topbar button', 'Stop');
   await ed.until(() => document.querySelector('.play') === null, 5000, 'the game screen to go');
 
   // A script that does not compile: Play says so in the console, and the console line opens the script at that place.
-  await ed.press('fieldset.seg button', 'Scripts');
+  await ed.place('code');
   await ed.press('.script-open', 'spinner');
   await ed.wait('.code .cm-content');
   await ed.page.click('.cm-content');
@@ -2785,11 +2792,10 @@ async function script(browser: Browser, base: string): Promise<void> {
   await ed.press('.topbar button', 'Play');
   await ed.wait('.console .line.error');
   const errorLine = await ed.page.$eval('.console .line.error', (e) => (e as HTMLElement).innerText);
-  const noGame = (await ed.page.$('.code')) === null;
+  const noGame = !(await ed.shown('.code'));
   await ed.press('.console .line.error button', 'scripts/spinner.ts');
   await ed.wait('.code .cm-content');
-  await waitFor(activeLine, (t) => t.includes('const broken'), 8000, 'the cursor to be on the line with the error');
-  const caret = await caretBefore();
+  const caret = await waitFor(caretBefore, (t) => t === 'const ', 8000, 'the cursor to be on the word with the error').catch(caretBefore);
   report.check(
     A,
     'Play with a mistake in the script does not start the game and writes "file:line:column code message" in the console; clicking that line opens the script with the cursor on the word it names',
@@ -2845,9 +2851,9 @@ async function script(browser: Browser, base: string): Promise<void> {
   await ed.press('.topbar button', 'Stop').catch(() => undefined);
 
   // Deleting: a script that an entity uses stays; one that nothing uses goes, and Undo brings it back.
-  await ed.page.click('button[aria-label="Close the script"]');
-  await ed.until(() => document.querySelector('.code') === null, 5000, 'the code editor to close');
-  await ed.press('fieldset.seg button', 'Scripts');
+  await ed.place('scene');
+  await ed.until(() => !document.querySelector<HTMLElement>('.code')?.offsetParent, 5000, 'the code editor to close');
+  await ed.place('code');
   await ed.page.click('button[aria-label="Delete spinner"]');
   await ed.wait('.toast.error');
   const refused = await toasts();
@@ -2858,10 +2864,10 @@ async function script(browser: Browser, base: string): Promise<void> {
     /Entity uses spinner\. Remove the Script component first/.test(refused) && stillThere,
     `message: ${refused.slice(0, 120)}; scripts listed: ${(await ed.page.$$('.script-list li')).length}`,
   );
-  await ed.press('fieldset.seg button', 'Scene');
-  await ed.press('.tree .row-name', 'Entity');
+  await ed.place('scene');
+  await ed.pickThing('Entity');
   await ed.page.click('button[aria-label="Remove Script"]');
-  await ed.press('fieldset.seg button', 'Scripts');
+  await ed.place('code');
   await ed.page.click('button[aria-label="Delete spinner"]');
   await ed.until(() => document.querySelectorAll('.script-list li').length === 0, 5000, 'the script to leave the list');
   const deletedToast = (await ed.page.$$eval('.toast', (l) => l.map((e) => e.textContent ?? ''))).at(-1) ?? '';
@@ -2906,11 +2912,11 @@ async function scriptOnPhone(browser: Browser, base: string): Promise<void> {
   await ed.waitText('.save-status', 'Saved');
   const { status, waitStatus, doc, caretBefore, type, focusInText } = codeKit(ed);
 
-  await ed.press('.tabs button', 'Scene');
-  await ed.press('.sheet fieldset.seg button', 'Scripts');
-  await ed.wait('.sheet .toolbar button.primary');
-  const listSmall = await tooSmall(ed, '.sheet fieldset.seg button, .sheet .toolbar button, .sheet .panel-head button');
-  await ed.press('.sheet .toolbar button.primary', 'New script');
+  await ed.place('code');
+  await ed.list();
+  await ed.wait('.sheet .toolbar button');
+  const listSmall = await tooSmall(ed, '.tabs button, .strip button, .sheet .toolbar button, .sheet .panel-head button');
+  await ed.press('.sheet .toolbar button', 'New script');
   await ed.wait('.dialog');
   await ed.type('.dialog input[type=text]', 'Phone');
   await ed.wait('.code .cm-content', 20_000);
@@ -2984,7 +2990,7 @@ async function scriptOnPhone(browser: Browser, base: string): Promise<void> {
   await ed.press('.tabs button', 'Play');
   await ed.wait('.sheet .console .line.error');
   const line = await ed.page.$eval('.sheet .console .line.error', (e) => (e as HTMLElement).innerText);
-  const codeGone = (await ed.page.$('.code')) === null;
+  const codeGone = !(await ed.shown('.code'));
   await ed.press('.sheet .console .line.error button', 'scripts/phone.ts');
   await ed.wait('.code .cm-content');
   await ed.until(() => document.querySelector('.sheet') === null, 5000, 'the console sheet to make way');

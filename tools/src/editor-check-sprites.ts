@@ -104,8 +104,8 @@ function heroBox(): number[] {
 }
 
 async function addHero(ed: Ed): Promise<void> {
-  await ed.press('.seg button', 'Assets');
-  await ed.press('.toolbar button.primary', 'Add asset');
+  await ed.assets();
+  await ed.press('.toolbar button', 'Add asset');
   await ed.click(
     'li.builtin[data-source="builtin:hero"] button[aria-label="Add Hero as a sprite sheet"], li.builtin[data-source="builtin:hero"] .actions button',
   );
@@ -364,8 +364,8 @@ export async function sprites(browser: Browser, base: string, report: Report, cl
   await ed.press('button', 'Stop');
   await ed.page.waitForFunction(() => !document.querySelector('.play'));
   report.check(A, 'after the game is stopped the sprite editor is still open', (await ed.page.$('.sheet-editor')) !== null, 'the sheet is where it was');
-  await ed.click('button[aria-label="Close the sprite sheet"]');
-  await ed.page.waitForFunction(() => !document.querySelector('.sheet-editor'));
+  await ed.place('scene');
+  await ed.page.waitForFunction(() => !document.querySelector<HTMLElement>('.sheet-editor')?.offsetParent);
 
   report.check(
     A,
@@ -379,7 +379,7 @@ export async function sprites(browser: Browser, base: string, report: Report, cl
 /** The same editor under a finger: a phone-sized screen, driven with the browser's own touch events. */
 export async function spritesTouch(browser: Browser, base: string, report: Report, clean: (ed: Ed) => string): Promise<void> {
   const { context, ed } = await openNew(browser, base, PHONE);
-  await ed.press('.tabs button', 'Scene');
+  await ed.list();
   await addHero(ed);
   await openSheet(ed);
   await ed.page.screenshot({ path: shotPath('sprites-phone-frames.png') });

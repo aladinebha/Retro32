@@ -9,7 +9,7 @@ import { CodeSlot, KeyRow, keepFocus, type OpenText, ProblemList, useCodeView } 
 import { Prompt } from './dialogs.tsx';
 import type { Edits } from './edit.ts';
 import type { EditorHost } from './host.ts';
-import { IconBack, IconHelp, IconPen, IconPlay, IconPlus, IconTrash } from './icons.tsx';
+import { IconHelp, IconPen, IconPlay, IconPlus, IconTrash } from './icons.tsx';
 import { assetsOf, nameList, sceneOf } from './project-view.ts';
 import { AssetSelect } from './schema-form.tsx';
 import type { StoryBuffer } from './story-buffer.ts';
@@ -31,8 +31,8 @@ function noteOf(d: DialogueEntry): string {
 
 type Asking = { title: string; label: string; initial: string; action: string; done(text: string): void };
 
-/** The dialogues and the characters of the project. `onOpen` is called when the person wants to see a dialogue. */
-export function StoryList({ host, ui, buffer, edits, onOpen }: { host: EditorHost; ui: EditorUi; buffer: StoryBuffer; edits: Edits; onOpen(): void }) {
+/** The dialogues and the characters of the project. */
+export function StoryList({ host, ui, buffer, edits }: { host: EditorHost; ui: EditorUi; buffer: StoryBuffer; edits: Edits }) {
   useStore(host.state);
   const open = useSelected(buffer.state, pathOf);
   // A text that is refused, or no longer is, changes what is a draft.
@@ -44,25 +44,11 @@ export function StoryList({ host, ui, buffer, edits, onOpen }: { host: EditorHos
   const drafts = new Set(buffer.drafts.dialogues);
   const scene = sceneOf(host.project, sceneId);
   const isShown = scene?.entities.some((e) => e.components.DialoguePlayer !== undefined) ?? true;
-  const show = (id: string): void => {
-    onOpen();
-    void edits.openDialogue(id);
-  };
   const ask = (a: Asking) => (): void => setAsking(a);
-  const newDialogue = ask({
-    title: 'New dialogue',
-    label: 'Name',
-    initial: dialogues.length === 0 ? 'intro' : `chapter-${dialogues.length + 1}`,
-    action: 'Create',
-    done: (name) => {
-      onOpen();
-      void edits.newDialogue(name);
-    },
-  });
   return (
     <div class="panel-body tree-panel story-list">
       <div class="toolbar">
-        <button type="button" class="primary" onClick={newDialogue}>
+        <button type="button" onClick={() => ui.asking.set('dialogue')}>
           <IconPlus /> New dialogue
         </button>
       </div>
@@ -74,7 +60,7 @@ export function StoryList({ host, ui, buffer, edits, onOpen }: { host: EditorHos
         <ul class="script-list" aria-label="Dialogues">
           {dialogues.map((d) => (
             <li key={d.id} class={d.id === open ? 'selected' : ''}>
-              <button type="button" class="script-open" aria-current={d.id === open ? 'true' : undefined} onClick={() => show(d.id)}>
+              <button type="button" class="script-open" aria-current={d.id === open ? 'true' : undefined} onClick={() => void edits.openDialogue(d.id)}>
                 <span class="name">{d.id}</span>
                 {drafts.has(d.id) ? <span class="note warn">has a mistake: the game plays the text before it</span> : <span class="note">{noteOf(d)}</span>}
               </button>
@@ -114,10 +100,7 @@ export function StoryList({ host, ui, buffer, edits, onOpen }: { host: EditorHos
         ))}
       </ul>
       <div class="toolbar">
-        <button
-          type="button"
-          onClick={ask({ title: 'New character', label: 'Name', initial: 'Mia', action: 'Create', done: (name) => void edits.newCharacter(name) })}
-        >
+        <button type="button" onClick={() => ui.asking.set('character')}>
           <IconPlus /> New character
         </button>
       </div>
@@ -275,11 +258,11 @@ export function StoryScreen(p: { host: EditorHost; buffer: StoryBuffer; edits: E
   useStore(host.state);
   const wide = useMedia('(min-width: 900px)');
   const words = useMemo(() => wordsNow(() => ({ project: host.project, dialogue: buffer.path })), [host, buffer]);
-  const text = useCodeView(buffer, { label: 'Dialogue', describedBy: 'story-help', story: words });
+  const text = useCodeView(buffer, !p.hidden, { label: 'Dialogue', describedBy: 'story-help', story: words });
   // Whoever opens a dialogue wants to write; on a phone the keyboard would cover half of the text, so there it waits for a tap.
   useEffect(() => {
-    if (wide && text.ready) text.view.current?.focus();
-  }, [text.ready, text.state.path]);
+    if (wide && text.ready && !p.hidden) text.view.current?.focus();
+  }, [text.ready, text.state.path, p.hidden]);
   const { state: s } = text;
   const [help, setHelp] = useState(false);
   const status = statusOf(s);
@@ -315,9 +298,6 @@ export function StoryScreen(p: { host: EditorHost; buffer: StoryBuffer; edits: E
   return (
     <section class="code story" aria-label="Dialogue" hidden={p.hidden}>
       <header class="code-head">
-        <button type="button" class="icon" aria-label="Close the dialogue" title="Close the dialogue" onClick={() => void edits.closeDialogue()}>
-          <IconBack />
-        </button>
         <h2 class="code-name" title={s.path}>
           {s.path}
         </h2>

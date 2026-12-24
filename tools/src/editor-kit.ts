@@ -439,14 +439,157 @@ export class Ed {
     );
   }
 
-  /** Double-clicks an entity in the scene tree, wherever it is in the list. */
+  // -- the screen of a project
+
+  /** Whether the page is as narrow as a phone's: the places are at the bottom then, and the panels open over them. */
+  private narrow(): boolean {
+    return (this.page.viewport()?.width ?? 1280) < 900;
+  }
+
+  /** Goes to a place by its button. */
+  async place(name: 'story' | 'scene' | 'animate' | 'code' | 'play'): Promise<void> {
+    await this.click(`[data-place="${name}"]`);
+    await this.wait(`.editor.at-${name}`);
+  }
+
+  /** Opens the list of the place that is open. It is always there on a wide screen. */
+  async list(): Promise<void> {
+    // After Stop the place that Play was pressed in comes back first.
+    await this.wait('.editor:not(.at-play)');
+    if (this.narrow() && (await this.page.$('.panel.list')) === null) await this.click('.strip button');
+    await this.wait('.panel.list');
+    await this.calm();
+  }
+
+  /** Opens the inspector. It is always there on a wide screen. */
+  async side(): Promise<void> {
+    if (this.narrow() && (await this.page.$('.panel.side')) === null) await this.press('.strip button', 'Inspector');
+    await this.wait('.panel.side');
+    await this.calm();
+  }
+
+  /** Opens the assets: a drawer from the bottom, or a panel on a phone. */
+  async assets(): Promise<void> {
+    if ((await this.page.$('.drawer, .panel[aria-label="Assets"]')) === null) await this.press(this.narrow() ? '.strip button' : '.bottombar button', 'Assets');
+    await this.wait('.drawer, .panel[aria-label="Assets"]');
+    await this.calm();
+  }
+
+  /** Until nothing on the page slides or fades any more: a person does not aim at what still moves. */
+  async calm(): Promise<void> {
+    await this.until(
+      () => document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getTiming().iterations === Infinity),
+      3000,
+      'the page to be still',
+    );
+  }
+
+  /** Is it there and to be seen? */
+  shown(selector: string): Promise<boolean> {
+    return this.page.$$eval(selector, (l) => l.some((e) => (e as HTMLElement).checkVisibility()));
+  }
+
+  /** Adds something to the scene that is open: the button above the tree, and the name in the list it opens. */
+  async addThing(name: string): Promise<void> {
+    await this.list();
+    await this.click('button[aria-label="Add a thing"]');
+    await this.wait('.palette');
+    await this.press('.palette-row', name);
+  }
+
+  /** What can be done with the selected things: an entry of the menu of the inspector. */
+  async thingMenu(entry: string): Promise<void> {
+    await this.click('button[aria-label="What can be done with it"]');
+    await this.press('.menu button', entry);
+  }
+
+  /** Opens a project from the start page. */
+  async openGame(name: string): Promise<void> {
+    await this.click(`.card-open[aria-label="Open ${name}"]`);
+    await this.wait('.editor .workspace');
+  }
+
+  /** An entry of the menu that a project has on the start page. */
+  async gameMenu(name: string, entry: string): Promise<void> {
+    await this.click(`button[aria-label="More for ${name}"]`);
+    await this.press('.menu button', entry);
+  }
+
+  /** Scrolls the scene tree until the row of the first thing with this in its name is drawn and in view. */
+  async seekThing(name: string): Promise<void> {
+    await this.wait('.tree');
+    for (let from = 0; ; ) {
+      const next = await this.page.$eval(
+        '.tree',
+        (tree, text, top) => {
+          if (top === 0) tree.scrollTop = 0;
+          const row = [...tree.querySelectorAll('.row-name')].find((e) => e.textContent?.includes(text));
+          if (row) {
+            row.scrollIntoView({ block: 'nearest' });
+            return -1;
+          }
+          const was = tree.scrollTop;
+          tree.scrollTop += tree.clientHeight * 0.8;
+          return tree.scrollTop === was ? -2 : tree.scrollTop;
+        },
+        name,
+        from,
+      );
+      await this.frames(3);
+      if (next === -1) return;
+      if (next === -2) throw new Error(`nothing in the scene is called "${name}"`);
+      from = next;
+    }
+  }
+
+  /** Clicks a thing in the scene tree. */
+  async pickThing(name: string): Promise<void> {
+    await this.seekThing(name);
+    await this.press('.tree .row-name', name);
+  }
+
+  /** Double-clicks an entity in the scene tree, wherever it is in the list: only the rows in view are drawn, so the list is scrolled until it is one of them. */
+  /** The tree draws only the rows in view: how many things it has room for, how many rows are drawn, and the deepest of those at its end. */
+  async treeSize(): Promise<{ all: number; drawn: number; deepest: number }> {
+    await this.page.$eval('.tree', (e) => {
+      e.scrollTop = e.scrollHeight;
+    });
+    await this.frames(3);
+    const size = await this.page.$eval('.tree', (e) => {
+      const rows = [...e.querySelectorAll<HTMLElement>('[role="treeitem"]')];
+      const room = (e.querySelector('.tree-room') as HTMLElement).getBoundingClientRect().height;
+      return {
+        all: Math.round(room / ((rows[0] as HTMLElement).getBoundingClientRect().height || 1)),
+        drawn: rows.length,
+        deepest: Math.max(0, ...rows.map((r) => Number(r.getAttribute('aria-level') ?? 0))),
+      };
+    });
+    await this.page.$eval('.tree', (e) => {
+      e.scrollTop = 0;
+    });
+    await this.frames(2);
+    return size;
+  }
+
   async findInTree(id: number | undefined): Promise<void> {
     const row = `#row-${id}`;
-    // Only the list is scrolled, as with a wheel: `scrollIntoView` would also move what holds it.
-    await this.page.$eval(row, (e) => {
-      const list = e.closest('.panel-body');
-      if (list) list.scrollTop += e.getBoundingClientRect().top - list.getBoundingClientRect().top - list.clientHeight / 2;
+    await this.page.$eval('.tree', (e) => {
+      e.scrollTop = 0;
     });
+    for (;;) {
+      await this.frames(2);
+      const more = await this.page.evaluate((selector) => {
+        const list = document.querySelector('.tree') as HTMLElement;
+        const e = document.querySelector(selector);
+        const [box, at] = [list.getBoundingClientRect(), e?.getBoundingClientRect()];
+        if (at && at.top >= box.top && at.bottom <= box.bottom) return false;
+        const was = list.scrollTop;
+        // Only the list is scrolled, as with a wheel.
+        list.scrollTop += at ? at.top - box.top - box.height / 2 : box.height * 0.8;
+        return list.scrollTop !== was;
+      }, row);
+      if (!more) break;
+    }
     await this.page.click(row, { count: 2 });
   }
 

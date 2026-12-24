@@ -105,7 +105,7 @@ export async function sounds(browser: Browser, base: string, report: Report, cle
   const ed = await open(browser, base);
 
   // -- sounds of the engine --
-  await ed.press('.seg button', 'Assets');
+  await ed.assets();
   await ed.press('.toolbar button', 'Add sound');
   await ed.waitText('.dialog h2', 'Add a sound');
   const offered = await ed.page.$$eval('.builtin[data-preset]', (els) => els.length);
@@ -142,7 +142,7 @@ export async function sounds(browser: Browser, base: string, report: Report, cle
   );
 
   // -- one is changed --
-  if ((await ed.page.$('li[data-asset="coin"] .asset-detail')) === null) await ed.click('li[data-asset="coin"] .asset-open');
+  if ((await ed.page.$('.asset-detail[aria-label="coin"]')) === null) await ed.click('li[data-asset="coin"] .asset-open');
   await ed.wait('.sound-shape[data-drawn="yes"]');
   const was = soundIn(p1, 'coin')?.tone?.layers[0]?.from ?? 0;
   await ed.press('.asset-detail button', 'Higher');
@@ -154,7 +154,7 @@ export async function sounds(browser: Browser, base: string, report: Report, cle
   const now = soundIn(p2, 'coin')?.tone?.layers[0]?.from ?? 0;
   await ed.type('#sound-volume-coin', '0.5');
   const p3 = await ed.savedUntil((p) => soundIn(p, 'coin')?.volume === 0.5);
-  const fits = await ed.page.$$eval('.panel.scene .panel-body, .asset-detail', (els) => els.every((e) => e.scrollWidth <= e.clientWidth + 1));
+  const fits = await ed.page.$$eval('.panel.list .panel-body, .asset-detail', (els) => els.every((e) => e.scrollWidth <= e.clientWidth + 1));
   await ed.page.screenshot({ path: shotPath('sounds-detail.png') });
   report.check(
     A,
@@ -207,7 +207,7 @@ export async function sounds(browser: Browser, base: string, report: Report, cle
   }
 
   // -- the scene, an entity --
-  if ((await ed.page.$('li[data-asset="adventure"] .asset-detail')) === null) await ed.click('li[data-asset="adventure"] .asset-open');
+  if ((await ed.page.$('.asset-detail[aria-label="adventure"]')) === null) await ed.click('li[data-asset="adventure"] .asset-open');
   await ed.press('.asset-detail button', 'Use as music of the scene');
   const p6 = await ed.savedUntil((p) => sceneSound(p)?.music === 'adventure');
   await ed.waitText('.asset-detail .uses', 'the music of scene');
@@ -254,8 +254,8 @@ export async function sounds(browser: Browser, base: string, report: Report, cle
   await ed.press('button', 'Stop');
 
   // -- a dialogue --
-  await ed.press('.seg button', 'Story');
-  await ed.press('.panel.scene button', 'New dialogue');
+  await ed.place('story');
+  await ed.press('.panel.list button', 'New dialogue');
   await ed.press('.dialog button.primary', 'Create');
   await ed.wait('.story .cm-content');
   await ed.page.click('.story .cm-content');
@@ -276,15 +276,15 @@ export async function sounds(browser: Browser, base: string, report: Report, cle
   );
 
   // -- out and in again --
-  await ed.click('button[aria-label="Close the dialogue"]');
+  await ed.place('scene');
   const mine = await ed.readFile('assets/door-creak-2.wav');
   const asked = await downloadsTo(browser, ed.page.browserContext(), dir);
   const had = snapshot(dir);
-  await ed.press('.seg button', 'Scene');
+  await ed.place('scene');
   // Pressing the empty part of the scene shows the project.
   const area = await (await ed.wait('.vp-overlay')).boundingBox();
   await ed.page.mouse.click((area?.x ?? 0) + 20, (area?.y ?? 0) + (area?.height ?? 0) - 40);
-  await ed.press('.inspector button', 'Download ZIP');
+  await ed.press('.inspector-body button', 'Download ZIP');
   const zip = await newDownload(dir, had);
   const inside = await readZip(new Uint8Array(readFileSync(zip)));
   const byPath = new Map(inside.map((e) => [e.path, e.bytes]));
@@ -293,7 +293,7 @@ export async function sounds(browser: Browser, base: string, report: Report, cle
   const held = (path: string): string => base64OfBytes(byPath.get(`assets/${files[path]}${path.slice(-4)}`) ?? new Uint8Array());
   await ed.click('button[aria-label="Back to your projects"]');
   await ed.wait('.library');
-  await chooseFile(ed, () => ed.press('button', 'Import ZIP'), zip);
+  await chooseFile(ed, () => ed.press('button', 'Open a file'), zip);
   await ed.wait('.editor .workspace');
   const p10 = await ed.savedUntil((p) => soundIn(p, 'door-creak-2') !== undefined);
   report.check(
@@ -309,8 +309,7 @@ export async function sounds(browser: Browser, base: string, report: Report, cle
 /** On a phone: add, listen, make it louder or softer while playing. */
 export async function soundsTouch(browser: Browser, base: string, report: Report, clean: (ed: Ed) => string): Promise<void> {
   const ed = await open(browser, base, PHONE);
-  await ed.press('.tabs button', 'Scene');
-  await ed.press('.seg button', 'Assets');
+  await ed.assets();
   await ed.press('.toolbar button', 'Add sound');
   await ed.waitText('.dialog h2', 'Add a sound');
   await ed.click('button[aria-label="Listen to Jump"]');

@@ -29,9 +29,10 @@ import {
   stampFromPalette,
   tilesOf,
 } from './tile-model.ts';
+import { INK, sheer } from './ui/ink.ts';
+import { useDismiss } from './ui/menu.tsx';
 import type { EditorUi } from './ui-state.ts';
 import { useStore } from './use-store.ts';
-import { useDismiss } from './viewport.tsx';
 
 const TOOLS: { id: PaintTool; label: string; key: string; hint: string; Icon: () => JSX.Element }[] = [
   { id: 'brush', label: 'Brush', key: 'B', hint: 'Paints where you press and drag', Icon: IconBrush },
@@ -268,13 +269,13 @@ function Palette(p: { sheet: AssetView; image: ImageData8 | undefined; stamp: St
         if (i >= layout.count) break;
         const [x, y] = [GAP + col * w, GAP + r * h];
         const [fx, fy, fw, fh] = frameRect(sheet, i);
-        ctx.fillStyle = '#1c1c2b';
+        ctx.fillStyle = INK.field;
         ctx.fillRect(x, y, size.w, size.h);
         if (picture) ctx.drawImage(picture, fx, fy, fw, fh, x, y, fw * size.scale, fh * size.scale);
         const b = frameBounds(sheet, i);
         if (b) {
           // Solid tiles have a corner in the colour of collision shapes.
-          ctx.fillStyle = '#68d391';
+          ctx.fillStyle = INK.good;
           ctx.beginPath();
           ctx.moveTo(x + size.w, y + size.h - 9);
           ctx.lineTo(x + size.w, y + size.h);
@@ -287,10 +288,10 @@ function Palette(p: { sheet: AssetView; image: ImageData8 | undefined; stamp: St
     if (shown) {
       const box = [GAP + shown[0] * w - 1, GAP + shown[1] * h - 1, shown[2] * w - GAP + 2, shown[3] * h - GAP + 2] as const;
       ctx.lineWidth = 5;
-      ctx.strokeStyle = 'rgba(6, 6, 14, 0.85)';
+      ctx.strokeStyle = sheer(INK.stage, 0.85);
       ctx.strokeRect(...box);
       ctx.lineWidth = 2.5;
-      ctx.strokeStyle = '#f6ad55';
+      ctx.strokeStyle = INK.look;
       ctx.strokeRect(...box);
     }
     c.dataset.drawn = picture ? 'yes' : 'no';

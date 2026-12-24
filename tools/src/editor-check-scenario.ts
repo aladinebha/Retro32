@@ -91,7 +91,7 @@ async function hitLabel(ed: Ed, phone: boolean, label: string): Promise<void> {
 }
 
 export const closeSheet = async (ed: Ed): Promise<void> => {
-  const close = await ed.page.$('.sheet .panel-head button');
+  const close = await ed.page.$('.sheet .panel-head button[aria-label^="Close"]');
   if (close) {
     await close.click();
     await ed.until(() => document.querySelector('.sheet') === null, 5000, 'the sheet to close');
@@ -168,20 +168,17 @@ export async function newProject(ed: Ed, phone: boolean, name: string, template:
   await ed.page.waitForSelector('.vp-area[data-drawn]', { timeout: 40_000 });
 }
 
-/** Opens the left panel on its tab (on a phone: the bottom bar's Scene opens the sheet first). */
-export async function leftPanel(ed: Ed, phone: boolean, tab: 'Scene' | 'Assets' | 'Scripts'): Promise<void> {
-  if (phone && (await ed.page.$('.sheet .seg')) === null) {
-    await closeSheet(ed);
-    await hit(ed, true, '.tabs button', 'Scene');
-    await ed.wait('.sheet');
-  }
-  await hit(ed, phone, '.seg button', tab);
+/** Goes to where a list is (on a phone it is a sheet that opens from the bottom bar). */
+export async function leftPanel(ed: Ed, tab: 'Scene' | 'Assets' | 'Scripts'): Promise<void> {
+  if (tab === 'Assets') return ed.assets();
+  await ed.place(tab === 'Scene' ? 'scene' : 'code');
+  await ed.list();
 }
 
 /** Adds a built-in picture or mesh from the Add asset list and puts it in the scene with the asset's own button. */
 export async function addAssetToScene(ed: Ed, phone: boolean, label: string, id: string): Promise<void> {
-  await leftPanel(ed, phone, 'Assets');
-  await hit(ed, phone, '.toolbar button.primary', 'Add asset');
+  await leftPanel(ed, 'Assets');
+  await hit(ed, phone, '.toolbar button', 'Add asset');
   await ed.wait('.dialog li.builtin');
   await sleep(250);
   await hitLabel(ed, phone, label);
@@ -197,8 +194,8 @@ export async function addAssetToScene(ed: Ed, phone: boolean, label: string, id:
 
 /** New script with a name, the code replaced, and the compiler's answer waited for; leaves the code editor open. */
 async function writeScript(ed: Ed, phone: boolean, name: string, code: string): Promise<{ first: string; problems: string; storedOk: boolean }> {
-  await leftPanel(ed, phone, 'Scripts');
-  await hit(ed, phone, '.toolbar button.primary', 'New script');
+  await leftPanel(ed, 'Scripts');
+  await hit(ed, phone, '.toolbar button', 'New script');
   await ed.wait('.dialog');
   await typeInto(ed, '.dialog input[type=text]', name);
   await ed.page.keyboard.press('Enter');
@@ -233,13 +230,14 @@ async function writeScript(ed: Ed, phone: boolean, name: string, code: string): 
 
 /** Closes the code editor, selects the entity and puts the script on it with Add component. */
 async function attachScript(ed: Ed, phone: boolean, entity: string): Promise<void> {
-  await ed.page.click('.code button[aria-label="Close the script"]');
-  await ed.until(() => document.querySelector('.code') === null, 8000, 'the code editor to close');
-  await leftPanel(ed, phone, 'Scene');
+  await ed.place('scene');
+  await ed.until(() => !document.querySelector<HTMLElement>('.code')?.offsetParent, 8000, 'the code editor to close');
+  await leftPanel(ed, 'Scene');
+  await ed.seekThing(entity);
   await hit(ed, phone, '.tree .row-name', entity);
   if (phone) {
     await closeSheet(ed);
-    await hit(ed, true, '.tabs button', 'Inspector');
+    await ed.side();
     await ed.wait('#entity-name');
   }
   await ed.page.click('.add-component > button');
@@ -416,9 +414,9 @@ async function game2d(browser: Browser, base: string, report: Report, clean: (ed
   await ed.wait('.editor .workspace');
   await ed.page.waitForSelector('.vp-area[data-drawn]', { timeout: 40_000 });
   const name = await ed.page.$eval('.project-name', (e) => e.textContent);
-  await ed.press('.seg button', 'Scene');
+  await ed.place('scene');
   const tree = await ed.page.$$eval('.tree .row-name', (r) => r.map((x) => (x.textContent ?? '').trim()));
-  await ed.press('.seg button', 'Scripts');
+  await ed.place('code');
   await ed.wait('.script-list');
   const scriptRow = await ed.page.$eval('.script-list li', (e) => (e as HTMLElement).innerText.replace(/\s+/g, ' '));
   report.check(
@@ -456,7 +454,7 @@ async function game2d(browser: Browser, base: string, report: Report, clean: (ed
   await ed.page.click('button[aria-label="Back to your projects"]');
   await ed.wait('.library');
   const before0 = snapshot(downloads);
-  await ed.click('button[aria-label="Download Sprite Walker as a ZIP file"]');
+  await ed.gameMenu('Sprite Walker', 'Download as a ZIP file');
   const file = await newDownload(downloads, before0);
   const listing = tool('unzip', ['-Z1', file]);
   const script = tool('unzip', ['-p', file, 'scripts/walker.ts']);
@@ -718,18 +716,17 @@ async function onPhone(browser: Browser, base: string, report: Report, clean: (e
   );
   await hit(ed, true, '.tabs button', 'Stop');
   await ed.until(() => document.querySelector('.play') === null, 8000, 'the game screen to go');
-  // The project as a ZIP file, from the Inspector sheet.
-  await hit(ed, true, '.tabs button', 'Inspector');
-  await ed.wait('.sheet');
+  // The project as a ZIP file, from the menu of the game.
   const before0 = snapshot(downloads);
-  await hit(ed, true, '.sheet button', 'Download ZIP');
+  await hit(ed, true, '.project-name button', '');
+  await hit(ed, true, '.menu button', 'Download the game');
   const file = await newDownload(downloads, before0);
   const tested = tool('unzip', ['-t', file]);
   const script = tool('unzip', ['-p', file, 'scripts/walker.ts']);
   const projectFiles = await stored(ed, id);
   report.check(
     A,
-    'Download ZIP in the Inspector sheet gives a file that `unzip` accepts, with the script as it was written',
+    'Download in the menu of the game gives a file that `unzip` accepts, with the script as it was written',
     tested === undefined || (tested.failed === false && script?.out.toString('utf8') === WALKER && WALKER === projectFiles['scripts/walker.ts']),
     tested === undefined
       ? 'unzip is not installed here'

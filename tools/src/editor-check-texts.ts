@@ -36,8 +36,7 @@ async function whiteAround(ed: Ed, [cx, cy]: readonly [number, number], w: numbe
 }
 
 const addText = async (ed: Ed): Promise<void> => {
-  await ed.press('.toolbar button', 'Add');
-  await ed.press('.menu button.choice', 'Text');
+  await ed.addThing('Text');
   await ed.wait('[id="f-Text2D.text"]');
 };
 const selected = (ed: Ed): Promise<string> => ed.page.$eval('#entity-name', (e) => (e as HTMLInputElement).value).catch(() => '');
@@ -48,7 +47,11 @@ export async function texts(browser: Browser, base: string, report: Report, clea
   const before = await whiteAround(ed, middle, 60, 20);
   await addText(ed);
   const made = (await ed.savedUntil((p) => textOf(p) !== undefined)) as Assets | undefined;
-  const shown = await whiteAround(ed, middle, 60, 20);
+  // The letters are a picture that is fetched when the first text needs it.
+  const asked = Date.now();
+  let shown = await whiteAround(ed, middle, 60, 20);
+  while (shown === 0 && Date.now() - asked < 2000) shown = await whiteAround(ed, middle, 60, 20);
+  const after = Date.now() - asked;
   report.check(
     A,
     'Add, Text puts a word in the middle of the picture, brings the engine’s own letters along, and selects it: the word is seen in the scene at once',
@@ -58,7 +61,7 @@ export async function texts(browser: Browser, base: string, report: Report, clea
       (await selected(ed)) === 'Text' &&
       before === 0 &&
       shown > 40,
-    `${JSON.stringify(textOf(made))}; almost white pixels in the middle: ${before} before, ${shown} after`,
+    `${JSON.stringify(textOf(made))}; almost white pixels in the middle: ${before} before, ${shown} after, seen ${after} ms after the project was saved`,
   );
 
   // -- words ----------------------------------------------------------------------------------------------------
@@ -111,7 +114,7 @@ export async function texts(browser: Browser, base: string, report: Report, clea
   );
 
   // -- the letters ------------------------------------------------------------------------------------------------
-  await ed.press('.seg button', 'Assets');
+  await ed.assets();
   await ed.wait('.asset-list > li[data-asset="letters"]');
   if ((await ed.page.$('.asset-detail')) === null) await ed.click('.asset-list > li[data-asset="letters"] .asset-open');
   await ed.press('.asset-detail button', 'Edit frames');
@@ -140,7 +143,7 @@ export async function texts(browser: Browser, base: string, report: Report, clea
       /keeps its letters while a text is written with it: entity \d+ "Text"/.test(refused),
     `${[...letters.chars].length} characters; spacing ${wide?.assets?.[0]?.font?.spacing}; "Not for texts" says: ${refused.replaceAll('\n', ' ').slice(0, 160)}`,
   );
-  await ed.click('.sheet-editor button[aria-label="Close the sprite sheet"]');
+  await ed.place('scene');
   await ed.wait('.vp-area');
 
   // -- the controls -------------------------------------------------------------------------------------------------
@@ -226,7 +229,7 @@ export async function tapped(browser: Browser, base: string, report: Report, cle
   for (const phone of [false, true]) {
     const { context, ed } = await openNew2D(browser, base, phone ? PHONE : undefined);
     if (phone) {
-      await ed.press('.tabs button', 'Scene');
+      await ed.list();
       await ed.wait('.sheet');
     }
     await addTextAnywhere(ed);
@@ -306,6 +309,5 @@ export async function tapped(browser: Browser, base: string, report: Report, cle
 }
 
 async function addTextAnywhere(ed: Ed): Promise<void> {
-  await ed.press('.toolbar button', 'Add');
-  await ed.press('.menu button.choice', 'Text');
+  await ed.addThing('Text');
 }

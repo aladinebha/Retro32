@@ -7,7 +7,7 @@
  *
  * A save is one transaction, so it is all or nothing across files.
  */
-import { type Folder, type FolderEntry, isStoredPath, mayWrite } from '@retro32/commands';
+import { type Folder, type FolderEntry, isStoredPath, mayWrite } from '@retro32/commands/folder';
 import { type LibraryEntry, newMark, type ProjectStorage, STORAGE_LABEL } from './backend.ts';
 
 const DB_NAME = 'retro32-editor';
@@ -36,6 +36,9 @@ interface Index {
 /** The place of the index among the files of a project: no project file has this name. */
 const INDEX = '.index';
 
+/** The picture for the start page, in the same way. */
+const COVER = '.cover';
+
 const bytesOf = (stored: unknown): Uint8Array => (typeof stored === 'string' ? new TextEncoder().encode(stored) : (stored as Uint8Array));
 
 class IdbFolder implements Folder {
@@ -62,7 +65,7 @@ class IdbFolder implements Folder {
     const range = IDBKeyRange.bound([this.id, ''], [this.id, '\uffff']);
     const keys = (await request(store.getAllKeys(range))) as [string, string][];
     const values = await request(store.getAll(range));
-    for (const [i, [, path]] of keys.entries()) files[path] = { size: bytesOf(values[i]).length, stamp: '' };
+    for (const [i, [, path]] of keys.entries()) if (path !== COVER) files[path] = { size: bytesOf(values[i]).length, stamp: '' };
     return { mark: '', files };
   }
 
@@ -131,6 +134,18 @@ export class IdbStorage implements ProjectStorage {
     tx.objectStore('projects').delete(id);
     tx.objectStore('files').delete(IDBKeyRange.bound([id, ''], [id, '\uffff']));
     await done(tx);
+  }
+
+  async cover(id: string): Promise<Blob | undefined> {
+    const found: unknown = await request(this.db.transaction('files', 'readonly').objectStore('files').get([id, COVER]));
+    return found instanceof Blob ? found : undefined;
+  }
+
+  async setCover(id: string, picture: Blob): Promise<void> {
+    const tx = this.db.transaction(['projects', 'files'], 'readwrite');
+    const finished = done(tx);
+    if ((await request(tx.objectStore('projects').getKey(id))) !== undefined) tx.objectStore('files').put(picture, [id, COVER]);
+    await finished;
   }
 
   folder(id: string): Folder {

@@ -27,19 +27,16 @@ import {
 import { clampTime, keysOf, meantTime, type Poses, repeats, stepOf, tidyTime } from './character-model.ts';
 import type { Edits } from './edit.ts';
 import type { EditorHost } from './host.ts';
-import { IconPause, IconPlay, IconPlus, IconTrash, make } from './icons.tsx';
+import { IconCopy, IconMore, IconPaste, IconPause, IconPlay, IconPlus, IconTrash, make } from './icons.tsx';
 import { Store } from './store.ts';
+import { useDismiss } from './ui/menu.tsx';
 import type { EditorUi, Posing } from './ui-state.ts';
 import { useSelected, useStore } from './use-store.ts';
-import { useDismiss } from './viewport.tsx';
 
-const IconBefore = make(<path d="M17 6l-8 6 8 6zM6 6v12" />);
-const IconAfter = make(<path d="M7 6l8 6-8 6zM18 6v12" />);
-const IconMore = make(<path d="M5 12h.01M12 12h.01M19 12h.01" />);
-const IconKey = make(<path d="M9 5l6 6-6 6-6-6zM19 14v6M16 17h6" />);
-const IconCopy = make(<path d="M9 9h11v11H9zM5 15H4V4h11v1" />);
-const IconPaste = make(<path d="M9 4h6v3H9zM9 5H5v15h14V5h-4M9 13h6" />);
-const IconMirror = make(<path d="M12 3v18M9 7L4 17h5zM15 7l5 10h-5z" />);
+const IconBefore = make('M11.5 3.5v9L6 8zM3.5 3.5v9');
+const IconAfter = make('M4.5 3.5v9L10 8zM12.5 3.5v9');
+const IconKey = make('M6 3.5 10 8 6 12.5 2 8zM12.5 9.5v4M10.5 11.5h4');
+const IconMirror = make('M8 2v12M6 4.5 2.5 11.5H6zM10 4.5l3.5 7H10z');
 
 /** The pose that was copied last: it can be put into another movement, and onto another character whose bones have the same names. */
 const copied = new Store<Poses | undefined>(undefined);

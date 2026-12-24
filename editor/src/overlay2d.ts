@@ -20,31 +20,32 @@ import {
   type Visual,
 } from './geometry2d.ts';
 import { cellsBox, cellsIn, type MapView, type Stamp } from './tile-model.ts';
+import { canvasFont, INK, LETTERS, sheer } from './ui/ink.ts';
 import { type Rect, type Size, toScreen, toWorld, type View } from './view2d.ts';
 
-/** Colours of the overlay (the accent is the editor's own). */
+/** Colours of the overlay (the frame around a thing is ice). */
 export const OVERLAY_COLORS = {
-  grid: 'rgba(255, 255, 255, 0.07)',
-  gridMajor: 'rgba(255, 255, 255, 0.16)',
-  axisX: 'rgba(252, 129, 129, 0.55)',
-  axisY: 'rgba(104, 211, 145, 0.55)',
-  dim: 'rgba(6, 6, 14, 0.5)',
-  frame: '#4fd1c5',
-  collider: '#68d391',
-  trigger: '#f6ad55',
-  camera: '#f6ad55',
-  marker: '#a3a3c2',
-  selected: '#4fd1c5',
-  handle: '#4fd1c5',
-  handleActive: '#ffffff',
-  handleInk: '#052a27',
-  moveX: '#fc8181',
-  moveY: '#68d391',
-  paint: '#4fd1c5',
-  erase: '#fc8181',
-  pick: '#f6ad55',
-  readoutBack: 'rgba(10, 10, 20, 0.88)',
-  readoutInk: '#e8e8f4',
+  grid: sheer(INK.text, 0.08),
+  gridMajor: sheer(INK.text, 0.16),
+  axisX: sheer(INK.axisX, 0.55),
+  axisY: sheer(INK.axisY, 0.55),
+  dim: sheer(INK.stage, 0.5),
+  frame: INK.text,
+  collider: INK.good,
+  trigger: INK.look,
+  camera: INK.look,
+  marker: INK.second,
+  selected: INK.ice,
+  handle: INK.ice,
+  handleActive: INK.white,
+  handleInk: INK.onLight,
+  moveX: INK.axisX,
+  moveY: INK.axisY,
+  paint: INK.ice,
+  erase: INK.broken,
+  pick: INK.look,
+  readoutBack: sheer(INK.stage, 0.88),
+  readoutInk: INK.text,
 } as const;
 
 export interface OverlayModel {
@@ -55,6 +56,10 @@ export interface OverlayModel {
   frame: GameFrame | undefined;
   visuals: readonly Visual[];
   selected: Visual | undefined;
+  /** The rest of the selection, or what a frame that is being drawn would select. */
+  others?: readonly Visual[];
+  /** The frame that is being drawn, from one corner to the other. */
+  framed?: { x: number; y: number; to: Pt } | undefined;
   tool: Tool;
   handles: readonly Handle[];
   /** The handle being dragged, if any. */
@@ -78,7 +83,7 @@ export interface PaintOverlay {
   ghost: { stamp: Stamp; at: readonly [number, number]; picture: CanvasImageSource } | undefined;
 }
 
-const FONT = '12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+const FONT = canvasFont(LETTERS.small);
 
 export function drawOverlay(ctx: CanvasRenderingContext2D, m: OverlayModel): void {
   ctx.setTransform(m.ratio, 0, 0, m.ratio, 0, 0);
@@ -96,8 +101,10 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, m: OverlayModel): voi
     drawPaint(ctx, m, m.paint);
   } else {
     for (const v of m.visuals) drawShapes(ctx, m, v);
+    for (const v of m.others ?? []) drawOther(ctx, m, v);
     if (m.selected) drawSelected(ctx, m, m.selected);
     drawHandles(ctx, m);
+    if (m.framed) drawFramed(ctx, m.framed);
   }
   if (m.readout) drawReadout(ctx, m.readout, m.size);
 }
@@ -242,7 +249,7 @@ function drawPaint(ctx: CanvasRenderingContext2D, m: OverlayModel, p: PaintOverl
   if (!p.cells) return;
   const [x, y, w, h] = onScreen(m, cellsBox(map, p.cells));
   ctx.lineWidth = 4;
-  ctx.strokeStyle = 'rgba(6, 6, 14, 0.7)';
+  ctx.strokeStyle = sheer(INK.stage, 0.7);
   ctx.strokeRect(x, y, w, h);
   ctx.lineWidth = 2;
   ctx.strokeStyle = OVERLAY_COLORS[p.does];
@@ -343,6 +350,29 @@ function drawSelected(ctx: CanvasRenderingContext2D, m: OverlayModel, v: Visual)
   ctx.stroke();
 }
 
+/** One of several selected things: its outline, or a small ring where it is. */
+function drawOther(ctx: CanvasRenderingContext2D, m: OverlayModel, v: Visual): void {
+  const outline = outlineOf(v);
+  ctx.strokeStyle = OVERLAY_COLORS.selected;
+  ctx.lineWidth = 1.5;
+  if (outline.length > 0) polygon(ctx, m.view, m.size, outline);
+  else {
+    const o = originOnScreen(v, m.view, m.size);
+    ctx.beginPath();
+    ctx.arc(o.x, o.y, 9, 0, Math.PI * 2);
+  }
+  ctx.stroke();
+}
+
+function drawFramed(ctx: CanvasRenderingContext2D, f: { x: number; y: number; to: Pt }): void {
+  const box = [Math.min(f.x, f.to.x), Math.min(f.y, f.to.y), Math.abs(f.to.x - f.x), Math.abs(f.to.y - f.y)] as const;
+  ctx.fillStyle = sheer(INK.ice, 0.12);
+  ctx.fillRect(...box);
+  ctx.strokeStyle = OVERLAY_COLORS.selected;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(...box);
+}
+
 function arrow(ctx: CanvasRenderingContext2D, from: Pt, to: Pt, colour: string, width: number): void {
   const a = Math.atan2(to.y - from.y, to.x - from.x);
   ctx.strokeStyle = colour;
@@ -373,7 +403,7 @@ function knob(ctx: CanvasRenderingContext2D, at: Pt, active: boolean, size = 10)
 
 /** The middle handle of the move tool is a see-through ring, so that a small sprite can still be seen under it. */
 function centre(ctx: CanvasRenderingContext2D, at: Pt, active: boolean): void {
-  ctx.fillStyle = 'rgba(79, 209, 197, 0.18)';
+  ctx.fillStyle = sheer(INK.ice, 0.18);
   ctx.strokeStyle = active ? OVERLAY_COLORS.handleActive : OVERLAY_COLORS.handle;
   ctx.lineWidth = 2;
   ctx.beginPath();

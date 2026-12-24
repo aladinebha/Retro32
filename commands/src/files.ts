@@ -3,7 +3,7 @@
  * the bytes of the file as they are (ADR 0033). Which paths a project may hold is decided here, in one place, for the document and for every store.
  */
 import { MAX_SOUND_FILE_BYTES } from '@retro32/protocol/limits';
-import { PICTURE_LIMITS } from '@retro32/runtime';
+import { PICTURE_LIMITS } from '@retro32/runtime/png';
 import { PICTURE_SOURCE_PATTERN, SOUND_SOURCE_PATTERN } from '@retro32/scripting/messages';
 import { CommandError } from './errors.ts';
 
