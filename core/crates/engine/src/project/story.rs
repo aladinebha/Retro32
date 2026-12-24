@@ -145,6 +145,7 @@ pub(super) fn load(p: &Project, scenes: &[&str], markers: &mut MarkerTable, v: &
         let to = dialogues[usize::from(d)].1[usize::from(passage)];
         c.ops[op] = Op::Jump(to);
     }
+    let sets = c.sets.iter().map(|name| Rc::from(*name)).collect();
     let ops = c.ops;
     let mut named = Vec::with_capacity(dialogues.len());
     for ((id, starts), outline) in dialogues.into_iter().zip(&outlines) {
@@ -166,6 +167,7 @@ pub(super) fn load(p: &Project, scenes: &[&str], markers: &mut MarkerTable, v: &
         characters,
         dialogues: named,
         ops,
+        sets,
     })
 }
 

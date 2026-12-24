@@ -56,6 +56,8 @@ pub struct Story {
     pub dialogues: Vec<Dialogue>,
     /// The directions of all dialogues, one passage after the other.
     pub(crate) ops: Vec<Op>,
+    /// The variables that directions set, sorted.
+    pub(crate) sets: Vec<Rc<str>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -833,14 +835,18 @@ impl World {
                     }
                 }
                 Some(Op::Set { var, value }) => {
-                    // The loader has checked the name and the value, so all
-                    // that can be wrong is that scripts have set too many.
-                    let _ = self.vars.set(var, value.clone());
+                    // The loader has checked the name and the value, and the
+                    // store keeps room for what a story sets.
+                    let done = self.vars.set(var, value.clone());
+                    debug_assert!(done.is_ok(), "{var}: {done:?}");
                     p.at = next;
                 }
                 Some(Op::Add { var, by }) => {
+                    // A sum that is no number any more stays at the end of
+                    // the line of numbers, where everything still counts.
                     let sum = number_of(self.vars.get(var)).unwrap_or(0.0) + by;
-                    let _ = self.vars.set(var, Var::Num(sum));
+                    let done = self.vars.set(var, Var::Num(sum.clamp(f64::MIN, f64::MAX)));
+                    debug_assert!(done.is_ok(), "{var}: {done:?}");
                     p.at = next;
                 }
                 Some(Op::Unless { cond, to }) => {

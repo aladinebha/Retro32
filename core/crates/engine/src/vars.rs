@@ -5,9 +5,14 @@
 //! The limits keep a hostile script from growing the store without bound:
 //! at most [`MAX_VARS`] entries, short keys, short text and short number
 //! lists. Numbers must be finite. Variables persist across scene loads.
+//!
+//! The variables that the story sets have their room from the start, so a
+//! story never comes to a store that scripts have filled: the script that
+//! asks for one too many is the one that hears about it.
 
 use crate::engine::Status;
 use crate::hash::Fnv64;
+use alloc::rc::Rc;
 use alloc::string::String;
 use alloc::vec::Vec;
 
@@ -28,7 +33,8 @@ pub enum Var {
 pub enum VarError {
     /// Empty, too long, or not `[A-Za-z_][A-Za-z0-9_]*`; or a reserved name.
     BadKey,
-    /// The store already holds [`MAX_VARS`] other variables.
+    /// There is no room for another variable besides the ones that the store
+    /// holds and the ones that the story sets.
     TooMany,
     /// Text or a number list is over its limit.
     TooLong,
@@ -42,7 +48,9 @@ impl VarError {
             VarError::BadKey => {
                 "variable names match ^[A-Za-z_][A-Za-z0-9_]{0,31}$ and cannot be tick or scene"
             }
-            VarError::TooMany => "too many game variables (at most 64)",
+            VarError::TooMany => {
+                "too many game variables (at most 64, with the ones that the story sets)"
+            }
             VarError::TooLong => {
                 "variable text is at most 128 characters, lists at most 16 numbers"
             }
@@ -55,6 +63,9 @@ impl VarError {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Vars {
     items: Vec<(String, Var)>,
+    /// The names that the story sets, sorted: their room is taken from the
+    /// start. Part of the project, not of the state, so not in the hash.
+    kept: Vec<Rc<str>>,
 }
 
 pub(crate) fn key_ok(key: &str) -> bool {
@@ -68,6 +79,25 @@ pub(crate) fn key_ok(key: &str) -> bool {
 }
 
 impl Vars {
+    /// An empty store with room for the `kept` names, which are sorted and at
+    /// most [`MAX_VARS`].
+    pub fn with_room_for(kept: Vec<Rc<str>>) -> Vars {
+        Vars {
+            items: Vec::new(),
+            kept,
+        }
+    }
+
+    fn is_kept(&self, key: &str) -> bool {
+        self.kept.binary_search_by(|k| k.as_ref().cmp(key)).is_ok()
+    }
+
+    /// Whether a variable that is not there yet may be added.
+    fn has_room_for(&self, key: &str) -> bool {
+        let others = self.items.iter().filter(|(k, _)| !self.is_kept(k)).count();
+        self.is_kept(key) || others + self.kept.len() < MAX_VARS
+    }
+
     pub fn len(&self) -> usize {
         self.items.len()
     }
@@ -103,7 +133,7 @@ impl Vars {
         match self.find(key) {
             Ok(i) => self.items[i].1 = value,
             Err(i) => {
-                if self.items.len() >= MAX_VARS {
+                if !self.has_room_for(key) {
                     return Err(VarError::TooMany);
                 }
                 self.items.insert(i, (String::from(key), value));
@@ -232,6 +262,23 @@ mod tests {
         assert_eq!(v.len(), MAX_VARS);
         assert_eq!(v.set("one_more", Var::Bool(false)), Err(VarError::TooMany));
         v.set("k0", Var::Bool(true)).unwrap();
+    }
+
+    #[test]
+    fn the_names_that_are_kept_have_their_room() {
+        let mut v = Vars::with_room_for(alloc::vec!["coins".into(), "mood".into()]);
+        for i in 0..MAX_VARS - 2 {
+            v.set(&alloc::format!("k{i}"), Var::Bool(false)).unwrap();
+        }
+        assert_eq!(v.set("one_more", Var::Bool(false)), Err(VarError::TooMany));
+        v.set("mood", Var::Num(1.0)).unwrap();
+        assert_eq!(v.set("one_more", Var::Bool(false)), Err(VarError::TooMany));
+        v.set("coins", Var::Num(1.0)).unwrap();
+        assert_eq!(v.len(), MAX_VARS);
+        assert!(v.remove("k0") && v.remove("coins"));
+        v.set("one_more", Var::Bool(false)).unwrap();
+        assert_eq!(v.set("two_more", Var::Bool(false)), Err(VarError::TooMany));
+        v.set("coins", Var::Num(2.0)).unwrap();
     }
 
     #[test]

@@ -225,7 +225,7 @@ impl World {
             entities: Vec::new(),
             next_id: 1,
             spawned_this_step: 0,
-            vars: Vars::default(),
+            vars: Vars::with_room_for(project.story.sets.clone()),
             names: Store::default(),
             parents: Store::default(),
             tags: Store::default(),

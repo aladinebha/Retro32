@@ -739,6 +739,38 @@ fn the_state_hash_knows_what_was_chosen() {
     assert_eq!(yes, play(0));
 }
 
+/// Scripts can fill the store of variables, but not the room of the story: what the player did in a dialogue is never lost without a word.
+#[test]
+fn a_story_can_set_its_variables_however_many_scripts_have_set() {
+    let mut e = game(
+        r#"{ "type": "say", "text": "a" }, { "type": "set", "var": "saved_the_village", "value": true },
+        { "type": "add", "var": "friends", "value": 1 }, { "type": "say", "text": "b" }"#,
+    );
+    idle(&mut e, 5);
+    let mut refused = Vec::new();
+    for i in 0..64 {
+        let reply = call(
+            &mut e,
+            &format!(r#"{{"op":"varSet","key":"mine_{i}","value":{i}}}"#),
+        );
+        if let Some(why) = reply.get("m") {
+            refused.push(format!("{i}: {why:?}"));
+        }
+    }
+    assert_eq!(refused.len(), 2, "{refused:?}");
+    assert!(refused[0].contains("62: "), "{refused:?}");
+    assert!(
+        refused[0].contains("with the ones that the story sets"),
+        "the script is told why: {refused:?}"
+    );
+    tap(&mut e);
+    tap(&mut e);
+    let vars = &e.world().vars;
+    assert_eq!(vars.get("saved_the_village"), Some(&Var::Bool(true)));
+    assert_eq!(vars.get("friends"), Some(&Var::Num(1.0)));
+    assert_eq!(vars.len(), 64);
+}
+
 /// Stories that cannot be played, and what the loader says about them.
 #[test]
 fn a_story_that_cannot_be_played_is_refused() {
