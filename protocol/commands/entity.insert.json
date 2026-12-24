@@ -45,7 +45,9 @@
           },
           "required": ["id", "name"],
           "additionalProperties": false
-        }
+        },
+        "minItems": 1,
+        "maxItems": 10000
       },
       "parent": {
         "type": "integer",

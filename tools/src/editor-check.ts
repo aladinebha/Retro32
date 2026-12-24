@@ -1233,6 +1233,11 @@ async function viewport(browser: Browser, base: string): Promise<void> {
   const { mouse, keyboard } = ed.page;
 
   const selected = (): Promise<string> => ed.page.evaluate(() => document.querySelector('.tree [role=treeitem][aria-selected=true] .name')?.textContent ?? '');
+  /** The same, once there is one: the tree shows it a moment after the press (or nothing, after three seconds). */
+  const nowSelected = async (): Promise<string> => {
+    for (const end = Date.now() + 3000; Date.now() < end; await sleep(30)) if (await selected()) break;
+    return selected();
+  };
   const field = (label: string): Promise<number> => ed.page.$eval(`input[aria-label="${label}"]`, (e) => Number((e as HTMLInputElement).value));
   const position = async (): Promise<[number, number]> => [await field('Position x'), await field('Position y')];
   const undoLabel = (): Promise<string> => ed.page.$eval('button[aria-label^="Undo"]', (e) => e.getAttribute('aria-label') ?? '');
@@ -1328,7 +1333,7 @@ async function viewport(browser: Browser, base: string): Promise<void> {
 
   // -- selecting ------------------------------------------------------------------------------------------
   await clickOn(144, 176);
-  const first = await selected();
+  const first = await nowSelected();
   g = await ed.vp();
   const topEdge = (144 - g.cx) * g.zoom + g.width / 2;
   const topEdgeY = (168 - g.cy) * g.zoom + g.height / 2;
@@ -1435,7 +1440,7 @@ async function viewport(browser: Browser, base: string): Promise<void> {
   await undo();
   await clickOn(272, 128);
   await press('Scale');
-  const second = await selected();
+  const second = await nowSelected();
   const [sx0, sy0] = await position();
   const s0 = await ed.vpPoint(sx0, sy0);
   await drag({ x: s0.x + 36, y: s0.y }, { x: s0.x + 72, y: s0.y });
@@ -1642,7 +1647,7 @@ async function viewport(browser: Browser, base: string): Promise<void> {
 
   // The HUD: drawn in the game's own picture, moved in picture pixels.
   await clickOn(16, 14);
-  const hudName = await selected();
+  const hudName = await nowSelected();
   const h0 = await position();
   const hp = await ed.vpPoint(16, 14);
   g = await ed.vp();
@@ -1725,7 +1730,7 @@ async function viewport(browser: Browser, base: string): Promise<void> {
     await e2.page.waitForFunction(() => document.querySelector('.vp-loading') === null, { timeout: 8000 });
     const p = await e2.vpPoint(144, 176);
     await e2.page.mouse.click(p.x, p.y);
-    await e2.frames(2);
+    await e2.page.waitForFunction(() => document.querySelector('.tree [role=treeitem][aria-selected=true]') !== null, { timeout: 3000 }).catch(() => {});
     const pick = await e2.page.evaluate(() => document.querySelector('.tree [role=treeitem][aria-selected=true] .name')?.textContent ?? '');
     const blank = await e2.pixels((({ left, top, width, height }) => ({ x: left, y: top, width, height }))(await e2.vp()));
     report.check(

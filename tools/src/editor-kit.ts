@@ -651,9 +651,18 @@ export class Ed {
 
   /** The page as pixels (what is on the screen, the WebGL picture and the overlay together), or a part of it given in CSS pixels. */
   async pixels(clip?: { x: number; y: number; width: number; height: number }): Promise<Pixels> {
-    const shot = await this.page.screenshot({ type: 'png', ...(clip ? { clip } : {}) });
-    const png = PNG.sync.read(Buffer.from(shot));
-    return new Pixels(png.data, png.width, png.height);
+    // The whole screen, cut here. Asked for a part, the browser moves the page for a moment so that the part lies in its corner, and now and then keeps
+    // sending the mouse to where the game's frame was in that moment: every later press on the page is lost.
+    const png = PNG.sync.read(Buffer.from(await this.page.screenshot({ type: 'png' })));
+    if (!clip) return new Pixels(png.data, png.width, png.height);
+    const scale = png.width / (await this.page.evaluate(() => innerWidth));
+    const [left, top] = [Math.round(clip.x), Math.round(clip.y)];
+    const [x, y] = [Math.round(left * scale), Math.round(top * scale)];
+    const [w, h] = [Math.round((clip.x + clip.width - left) * scale), Math.round((clip.y + clip.height - top) * scale)];
+    if (x < 0 || y < 0 || x + w > png.width || y + h > png.height) throw new Error(`the part ${JSON.stringify(clip)} is not on the screen`);
+    const part = new PNG({ width: w, height: h });
+    PNG.bitblt(png, part, x, y, w, h, 0, 0);
+    return new Pixels(part.data, w, h);
   }
 
   /** The overlay canvas's own pixels (what the editor drew over the picture), read back from the canvas itself, as [r, g, b, a] at CSS-pixel positions of the canvas. */

@@ -144,7 +144,7 @@ async function pictures(ed: Ed, wanted: number, timeout = 8000): Promise<number>
   // Looked at after uneven times: in step with the clip, the same few of its frames would be seen again and again.
   let n = 0;
   for (const end = Date.now() + timeout; seen.size < wanted && Date.now() < end; await sleep(30 + ((n++ * 37) % 100)))
-    seen.add(String(await ed.page.screenshot({ clip: box, encoding: 'base64' })));
+    seen.add(Buffer.from((await ed.pixels(box)).data).toString('base64'));
   return seen.size;
 }
 
