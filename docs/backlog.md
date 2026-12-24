@@ -63,7 +63,9 @@ authoring tools) are tracked in `docs/roadmap.md` instead.
   next. No skinning or vertex animation, no colour or visibility tracks, no layers (one clip per player at a time).
 - Third-person camera collision and smoothing: the Gem Garden camera can pass into crates and pillars (visible in the golden frame
   `game-gem-garden-s450`).
-- Audio (master prompt section 16): not started.
+- Sound (ADR 0038): long music is decoded as a whole and not streamed (three minutes in stereo take about 46 MB); recorded speech for the lines of a dialogue (by the line's
+  id); sound at a place in a cutscene; a mixer with effects for each group; a view of the notes of a tune in the editor (its recipe is changed as text or by commands).
+  Not tried: Firefox, Safari, phones. Known from their documentation: Safari before 18.4 cannot play OGG, and the switch on the side of an iPhone silences Web Audio.
 - Done in Phase 3: the core caps live entities at 20,000 and spawns at 1,000 per step; `world.spawn` returns `undefined` beyond that.
 - Entity storage beyond a few thousand entities (ADR 0005): sparse sets with dense arrays or archetypes behind the same API.
 - Generate the TypeScript validator's semantic checks and the Rust loader's rules from one description, instead of keeping two
@@ -73,7 +75,7 @@ authoring tools) are tracked in `docs/roadmap.md` instead.
 
 - Text (`Text2D`, ADR 0026) is letters from a picture, left to right, without kerning. A game in Arabic, Hebrew, Chinese, Japanese or
   Hindi needs a sheet drawn for what it says, and right-to-left lines are not laid out. One pointer: no pinch, no two thumbs.
-- Dialogues (ADR 0027): voices and sounds for lines (there is no sound yet), saving and loading in the middle of a story, holding a button to
+- Dialogues (ADR 0027): recorded speech for lines (sounds, music and a babbling voice are built), saving and loading in the middle of a story, holding a button to
   skip lines that were read before, a log of what was said, words in another colour inside a line, translations of a story, and a map of
   the passages drawn as boxes and arrows.
 - An agent taps at a place (`press: [x, y]`). It has to work out where an entity is on the screen; `press: { entity: ... }` and the place on the screen in
@@ -134,7 +136,7 @@ Commands that the plan or the master prompt mention and that were not built:
 
 - A command that moves an entity to another scene (`entity.duplicate` was added in Phase 5, for the editor), and a report of what uses an asset (`asset.usage`) before it is removed (the editor works the users out itself, from the project it holds; another client would need the command).
 - `scene.snapshot` and `scene.diff` for authored scenes (today `runtime.snapshot` and `runtime.diff` compare the state of a running game; an authored scene is compared with `scene.get`).
-- Importing 3D models (glTF) and sounds. Pictures are built (`sprite.import`, ADR 0023).
+- Importing 3D models (glTF). Pictures (`sprite.import`, ADR 0023) and sounds (`sound.import`, ADR 0038) are built.
 - `project.export` (Phase 7) and the `export` scope has no commands yet.
 - `render.*` commands (render settings preview, picture comparison against a stored image). `runtime.screenshot` returns a picture, but no command compares pictures; it also takes no size parameter and does not say the tick and the state hash the picture belongs to.
 - Assertions on frame time and memory (a test cannot say "the step takes under 2 ms" or "the game holds under 64 MB"; `runtime.status` reports both for a person or an agent to read), and hot reload of a changed script into a running game (a script change today means `runtime.run` again).
@@ -167,7 +169,7 @@ The relay, the host and the MCP server:
 Planned for Phase 5 and not built (the Phase 5 report, section 8, and STATUS, "Not implemented", say the same):
 
 - The storyboard, chapters and cutscene views of the roadmap (dialogues came in Phase 6).
-- Importing the person's own models and sounds (pictures are built), and dragging an asset from the
+- Importing the person's own models (pictures and sounds are built), and dragging an asset from the
   asset list into the viewport (an opened asset is put in the scene with **Add to scene** today).
 - A history-list panel (undo and redo work, the list of steps is not shown), hot reload of a changed script into a running game,
   and an AI connection panel (the editor has no relay connection).

@@ -115,8 +115,8 @@ Resources take a separate path. `bindAssets` (runtime) creates one renderer
 resource per entry of the project's `assets` list with resource ID = asset
 index + 1, which is the handle the core writes into packets. Sources are
 built-in procedural images and meshes (`builtin:*`), the project's own PNG files
-(ADR 0023) and meshes made from numbers (ADR 0029); models and sounds cannot be
-imported yet. The renderer validates the data, registers the ID
+(ADR 0023) and meshes made from numbers (ADR 0029); models cannot be
+imported yet. Sounds are assets too, but not the renderer's: the page's sound player makes or decodes them ([sound.md](sound.md)). The renderer validates the data, registers the ID
 (never reused within a session) and uploads through the backend.
 
 The Phase 1 demo scenes (`r32_demo_frame`) remain in the same WASM module
@@ -309,7 +309,7 @@ Rules (and, in the same order, the script host) receive one list of events per s
 
 | Target (master prompt) | Today |
 |---|---|
-| ECS, scene model, fixed-step simulation, physics, input, audio in Rust | ECS, scenes, fixed step, input, kinematic controllers, AABB/circle/sphere collision, triggers (with a sweep-and-prune broad phase) and raycasts exist. Character controllers and raycasts still test every solid collider. Audio, capsules, polygons, triangle meshes and rigid bodies are not built. |
+| ECS, scene model, fixed-step simulation, physics, input, audio in Rust | ECS, scenes, fixed step, input, kinematic controllers, AABB/circle/sphere collision, triggers (with a sweep-and-prune broad phase) and raycasts exist. Character controllers and raycasts still test every solid collider. Sound is built: the core decides what is heard, the page plays it ([ADR 0038](adr/0038-the-game-decides-what-is-heard.md)). Capsules, polygons, triangle meshes and rigid bodies are not built. |
 | Isolated runtime origin, sandboxed iframe, script Workers | Built (Phase 3): two origins, a sandboxed frame, one Worker per loaded game with the core and the scripts. The Worker's JavaScript heap cannot be capped (see `security-model.md`); only Chrome has been tested. |
 | Gameplay scripting | Built (Phase 3): TypeScript behaviors against `retro32.d.ts`, compiled ahead of time; both sample games run on scripts. Scripts cannot import each other yet (backlog). |
 | Resource-update channel/queue | In-process API with stable, non-reused IDs; no serialised message format yet. |

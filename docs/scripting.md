@@ -102,6 +102,8 @@ re-created by a hot reload and by a restart.
 | `time` | `tick`, `dt`, `seconds`, `stepHz` |
 | `rng` | `float()`, `int(limit)`, `range(min, max)`, `chance(p)`, `pick(items)`; from the game's seed, so a game has the same luck each time it is opened until `stir(value)` mixes a number in, for example `rng.stir(time.tick)` when the player presses Start |
 | `math` | `PI`, `TAU`, `sin`, `cos`, `tan`, `atan2`, `sqrt`, `clamp`, `lerp` |
+| `audio` | `play(sound, { at, near, far, volume, pitch, loop, fade })`, `stop(sound?, fade?)`, `playing(sound)`, `music(sound)` and `ambience(sound)` (go over into the next one; `undefined` ends them), `volume(group, value, fade)`, `echo(seconds, amount)`. More in [sound.md](sound.md) |
+| `sound` of an entity | What its `SoundSource` plays: `playing`, `volume`, `pitch` |
 | `physics` | `raycast2D(origin, direction, options)`, `raycast3D(...)` |
 | `vars` | `get`, `set`, `delete`: the variables that the project declares (numbers, yes or no, text of up to 128 characters, lists of up to 16 numbers); part of the state hash and of the game status. See [Variables](#variables) |
 | `log` | `info`, `warn`, `error`: lines in the runtime log |

@@ -25,3 +25,4 @@ In the document a picture was base64 text and counted as a text file: 768 KiB at
   send pictures of up to about 3 MB; larger ones go into the folder.
 - Playing from the editor sends all pictures to the game each time.
 - **Not tested:** a project that comes near these limits. The person took the test with 100 MB of pictures out of the milestone on 2026-12-24.
+- Sound files (WAV, MP3, OGG) have been stored in the same way since [ADR 0038](0038-the-game-decides-what-is-heard.md).

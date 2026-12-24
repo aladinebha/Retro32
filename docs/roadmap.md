@@ -26,8 +26,14 @@ Game Director, a Cinematic Studio, asset and audio pipelines and a new shell. Th
 milestone, *solid ground*, which is implemented ([report](reports/milestone-1-report.md)). The later milestones are not approved yet, and Phases 7 and 8 wait for the
 decision about them.
 
-Then the person asked for a first large game, the first large game. Its brief starts with an inspection of the engine and a plan; nothing is built for it before the person
-approves that plan, which also says whether the game changes the order of the milestones.
+Then the person asked for a first large game, the first large game, and approved the order of its plan with "we need sound before, and then A":
+
+| Step | State |
+|---|---|
+| Sound in the engine, the editor, the commands and the ten example games ([sound.md](sound.md)) | implemented 2026-12-24; nobody has listened to it yet |
+| A. The fight pack: what the engine lacks for fights in 3D (scripts that share code, prefabs with children, messages between entities, overlap questions, turning, saved games, mouse look, leaving out what the camera cannot see) | next |
+| B. A grey room with three plain figures, for the person to play. Nothing goes on before they say that it feels right | |
+| Later steps of that game | |
 
 ## Approved additions
 
