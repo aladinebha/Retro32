@@ -182,7 +182,7 @@ object literals instead.
 | The page waits for the Worker | 1.5 s per frame, 10 s while loading |
 | Live entities | 20,000 (`world.spawn` returns `undefined` beyond it and logs a warning) |
 | Spawns in one step | 1,000 (same) |
-| Game variables | 64; names like identifiers of up to 32 characters (not `tick` or `scene`) |
+| Game variables | 4,096 declared ones; names like identifiers of up to 32 characters (not `tick` or `scene`) |
 | Log lines | 200 a second, 500 characters each |
 
 A script that goes over a limit or throws stops the game with its position, as
