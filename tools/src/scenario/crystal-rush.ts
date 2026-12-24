@@ -188,6 +188,8 @@ function build(): Command[] {
   }
   // Enter starts a new game once this one is over.
   c.push({ method: 'project.update', params: { settings: { input: { actions: { confirm: { keys: ['Enter'] } } } } } });
+  for (const id of ['coin', 'hit', 'battle', 'victory', 'defeat']) c.push({ method: 'sound.make', params: { id, preset: id } });
+  c.push({ method: 'scene.update', params: { id: 'main', sound: { music: 'battle' } } });
   return c;
 }
 
@@ -412,6 +414,7 @@ export const crystalRush: GameDef = {
                 { var: 'hits', equals: 0 },
                 { var: 'won', equals: false },
                 { count: { tag: 'crystal' }, equals: 5 },
+                { event: { kind: 'sound', b: 'defeat' } },
               ],
             },
           ],
@@ -451,6 +454,7 @@ export const crystalRush: GameDef = {
                 player('/position/2', 7, 0.5),
                 player('/position/0', 0, 0.2),
                 { var: 'stepsLeft', lt: 1380 },
+                { event: { kind: 'sound', b: 'hit' } },
               ],
             },
           ],

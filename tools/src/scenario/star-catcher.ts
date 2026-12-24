@@ -83,6 +83,10 @@ function build(): Command[] {
       },
     });
   }
+  // `coin` is the picture of the star already, so the sound has a name of its own.
+  for (const [id, preset] of Object.entries({ 'coin-sound': 'coin', lose: 'lose', calm: 'calm', victory: 'victory', defeat: 'defeat' }))
+    commands.push({ method: 'sound.make', params: { id, preset } });
+  commands.push({ method: 'scene.update', params: { id: 'main', sound: { music: 'calm' } } });
   return commands;
 }
 
@@ -164,6 +168,8 @@ export const starCatcher: GameDef = {
               { var: 'misses', equals: 3 },
               { var: 'won', equals: false },
               { var: 'caught', equals: 0 },
+              { event: { kind: 'sound', b: 'lose' } },
+              { event: { kind: 'sound', b: 'defeat' } },
             ],
           },
         ],

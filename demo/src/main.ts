@@ -1,7 +1,7 @@
 import { dumpPacket } from '@retro32/protocol';
 import { type BackendPreference, cube, plane, Renderer, STYLE_3D_PRESETS, type Style3DPresetName } from '@retro32/renderer';
-import { checkerTexture, crateTexture, heroAtlas, tilesAtlas } from '@retro32/runtime';
-import { Core, DemoMode, EXPECTED_ABI } from './core.ts';
+import { checkerTexture, crateTexture, EXPECTED_ABI, heroAtlas, tilesAtlas } from '@retro32/runtime';
+import { Core, DemoMode } from './core.ts';
 
 const params = new URLSearchParams(location.search);
 const testMode = params.has('test');

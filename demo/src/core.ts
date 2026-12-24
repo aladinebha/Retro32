@@ -1,3 +1,5 @@
+import { EXPECTED_ABI } from '@retro32/runtime';
+
 /** Loads the Rust/WASM core and wraps its narrow C ABI. */
 
 interface CoreExports {
@@ -11,7 +13,6 @@ interface CoreExports {
   r32_packet_ptr(): number;
 }
 
-export const EXPECTED_ABI = 5;
 export const DemoMode = { TwoD: 0, ThreeD: 1, Hybrid: 2 } as const;
 
 export class Core {

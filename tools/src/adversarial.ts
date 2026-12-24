@@ -565,7 +565,8 @@ async function pageBoundary(browser: Browser, site: Site, canary: Canary): Promi
       area,
       'the game frame is sandboxed with the least it needs and sits on another origin',
       attrs.sandbox === 'allow-scripts allow-same-origin' &&
-        attrs.allow === 'gamepad' &&
+        // The second one lets the game be heard once somebody has pressed Play in the page around it.
+        attrs.allow === 'gamepad; autoplay' &&
         attrs.referrerpolicy === 'no-referrer' &&
         new URL(attrs.src).origin !== site.shellOrigin,
       `sandbox="${attrs.sandbox}" allow="${attrs.allow}" referrerpolicy=${attrs.referrerpolicy}; shell ${site.shellOrigin}, frame ${new URL(attrs.src).origin}`,
