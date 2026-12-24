@@ -45,7 +45,7 @@ export {
 } from './document.ts';
 export { CONFIRMATION_PARAM, MUTATION_PARAMS, S } from './dsl.ts';
 export { CommandError, type ErrorCode, normalizeScopes, RPC_CODES, SCOPES, type Scope } from './errors.ts';
-export { formatJson, formatProject } from './format.ts';
+export { formatJson, formatProject, formattedBytes } from './format.ts';
 export {
   CONDITION_HELP,
   formatReplay,

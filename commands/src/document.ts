@@ -14,7 +14,7 @@
 import { bytesOfBase64 } from '@retro32/runtime';
 import { PICTURE_SOURCE_PATTERN } from '@retro32/scripting/messages';
 import { CommandError } from './errors.ts';
-import { formatProject } from './format.ts';
+import { formattedBytes } from './format.ts';
 import {
   arrayIndex,
   clone,
@@ -48,8 +48,6 @@ export const DOCUMENT_LIMITS = {
   fileChars: 1_048_576,
   /** Characters in all files together. */
   totalFileChars: 8_388_608,
-  /** Characters in the project JSON. */
-  projectChars: 8_388_608,
   /** Bytes of the project file as it is saved: the most the engine loads (`MAX_PROJECT_BYTES` in the core). */
   projectBytes: 4_194_304,
   /** Changes kept for undo, and for `history.list`. */
@@ -57,9 +55,6 @@ export const DOCUMENT_LIMITS = {
   /** Characters of operations kept for undo. */
   historyChars: 16_000_000,
 } as const;
-
-/** Below this many characters of compact JSON a project file cannot reach the engine's limit once formatted. */
-const FORMAT_CHECK_FROM = 1_000_000;
 
 const SCRIPT_FILE = /^scripts\/[a-z0-9][a-z0-9_-]*(\/[a-z0-9][a-z0-9_-]*){0,5}\.ts$/;
 const REPLAY_FILE = /^replays\/[a-z0-9][a-z0-9_-]{0,63}\.json$/;
@@ -449,15 +444,11 @@ export class Document {
       if (text.length > DOCUMENT_LIMITS.fileChars) issues.push(`${path}: ${text.length} characters; the limit is ${DOCUMENT_LIMITS.fileChars}`);
     }
     if (total > DOCUMENT_LIMITS.totalFileChars) issues.push(`the files hold ${total} characters; the limit is ${DOCUMENT_LIMITS.totalFileChars}`);
-    const size = JSON.stringify(project).length;
-    if (size > DOCUMENT_LIMITS.projectChars) issues.push(`the project is ${size} characters long; the limit is ${DOCUMENT_LIMITS.projectChars}`);
-    // The engine refuses a project file of more than 4 MiB, and the file is the formatted text, which is longer than the compact JSON. The
-    // formatted text is made only when the compact one is big enough for that to matter (the format adds a few tenths, not a multiple).
-    else if (size > FORMAT_CHECK_FROM) {
-      const bytes = new TextEncoder().encode(formatProject(project, undefined)).length;
-      if (bytes > DOCUMENT_LIMITS.projectBytes)
-        issues.push(`the project file would be ${bytes} bytes long; the engine loads at most ${DOCUMENT_LIMITS.projectBytes}`);
-    }
+    // The engine refuses a project file over its limit, and the file is the formatted text: spread over lines, a story of many small steps is
+    // more than six times as long as its compact JSON. So the size that is checked is the size of the file, always, and never a guess from the JSON.
+    const bytes = formattedBytes(project);
+    if (bytes > DOCUMENT_LIMITS.projectBytes)
+      issues.push(`the project file would be ${bytes} bytes long; the engine loads at most ${DOCUMENT_LIMITS.projectBytes}`);
     return issues;
   }
 

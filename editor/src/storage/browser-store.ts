@@ -62,7 +62,7 @@ export class BrowserStore implements ProjectStore {
     const all = await this.backend.readAll();
     const project = all?.get(PROJECT_FILE);
     if (!all || project === undefined) return undefined;
-    if (project.length > DOCUMENT_LIMITS.projectChars) throw new CommandError('LIMIT_EXCEEDED', `${PROJECT_FILE} is larger than the limit`);
+    if (project.length > DOCUMENT_LIMITS.projectBytes * 2) throw new CommandError('LIMIT_EXCEEDED', `${PROJECT_FILE} is larger than the limit`);
     const files = new Map<string, string>();
     let total = 0;
     for (const [rel, text] of [...all].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {

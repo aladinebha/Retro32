@@ -122,3 +122,94 @@ export function formatProject(project: RJson, schema: Schema | undefined): strin
 export function formatJson(value: RJson): string {
   return formatProject(value, undefined);
 }
+
+/** The bytes of a text in UTF-8, as `JSON.stringify` writes it. */
+function stringBytes(text: string): number {
+  let n = 2;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c === 0x22 || c === 0x5c) n += 2;
+    else if (c >= 0x20 && c < 0x80) n += 1;
+    // Control characters, and halves of a pair that stand alone: rare enough to ask the real writer.
+    else if (c < 0x20 || (c >= 0xd800 && c < 0xe000)) return new TextEncoder().encode(JSON.stringify(text)).length;
+    else n += c < 0x800 ? 2 : 3;
+  }
+  return n;
+}
+
+/** The size of a list on one line, in characters (what the width is compared with) and in bytes. */
+interface Line {
+  chars: number;
+  bytes: number;
+}
+
+function lineOf(value: RJson): Line {
+  if (typeof value === 'string') {
+    const bytes = stringBytes(value);
+    // Only a text with other characters than plain ones has fewer characters than bytes.
+    return { chars: bytes === value.length + 2 ? bytes : JSON.stringify(value).length, bytes };
+  }
+  if (isScalar(value)) {
+    const n = JSON.stringify(value).length;
+    return { chars: n, bytes: n };
+  }
+  const items = value as readonly RJson[];
+  const out = { chars: 2, bytes: 2 };
+  items.forEach((x, i) => {
+    const l = lineOf(x);
+    out.chars += l.chars + (i > 0 ? 2 : 0);
+    out.bytes += l.bytes + (i > 0 ? 2 : 0);
+  });
+  return out;
+}
+
+/** What was measured before, for values that cannot change any more. The place counts, because a line that is indented further has less room. */
+const measured = new WeakMap<object, { indent: number; used: number; bytes: number }>();
+
+function measure(value: RJson, indent: number, used: number): number {
+  if (typeof value === 'string') return stringBytes(value);
+  if (isScalar(value)) return JSON.stringify(value).length;
+  const known = measured.get(value as object);
+  if (known && known.indent === indent && known.used === used) return known.bytes;
+  const bytes = Array.isArray(value) ? measureList(value as readonly RJson[], indent, used) : measureObject(value as { readonly [key: string]: RJson }, indent);
+  if (Object.isFrozen(value)) measured.set(value as object, { indent, used, bytes });
+  return bytes;
+}
+
+function measureList(items: readonly RJson[], indent: number, used: number): number {
+  if (items.length === 0) return 2;
+  const inner = indent + 2;
+  if (isFlat(items)) {
+    const line = lineOf(items);
+    if (used + line.chars <= WIDTH) return line.bytes;
+  }
+  if (items.length > COLUMNS && items.every((x) => typeof x === 'number')) {
+    const widest = Math.max(...items.map((x) => JSON.stringify(x).length));
+    const rows = Math.ceil(items.length / COLUMNS);
+    // Every row has its indent and, but for the last, a comma and a line break; the numbers of a row have ", " between them.
+    return 2 + rows * inner + items.length * widest + (items.length - rows) * 2 + (rows - 1) * 2 + 1 + indent + 1;
+  }
+  let n = 2 + (items.length - 1) * 2 + 1 + indent + 1;
+  for (const x of items) n += inner + measure(x, inner, inner);
+  return n;
+}
+
+function measureObject(obj: { readonly [key: string]: RJson }, indent: number): number {
+  const keys = Object.keys(obj);
+  if (keys.length === 0) return 2;
+  const inner = indent + 2;
+  let n = 2 + (keys.length - 1) * 2 + 1 + indent + 1;
+  for (const k of keys) {
+    const key = lineOf(k);
+    n += inner + key.bytes + 2 + measure(obj[k] as RJson, inner, inner + key.chars + 2);
+  }
+  return n;
+}
+
+/**
+ * How many bytes `formatProject` would write, without writing them. Parts that are frozen (a committed project is) are measured once and
+ * remembered, so after a small change only what is new is measured. The order of keys makes no difference to a size, so no schema is needed.
+ */
+export function formattedBytes(project: RJson): number {
+  return measure(project, 0, 0) + 1;
+}

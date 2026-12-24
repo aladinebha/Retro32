@@ -94,7 +94,7 @@ export class DiskStore implements ProjectStore {
     if (!existsSync(projectPath)) return undefined;
     if (!(await this.plain(projectPath))) throw new CommandError('INVALID_STATE', `${PROJECT_FILE} is a symbolic link, which is not followed`);
     const info = await lstat(projectPath);
-    if (info.size > DOCUMENT_LIMITS.projectChars * 4) throw new CommandError('LIMIT_EXCEEDED', `${PROJECT_FILE} is larger than the limit`);
+    if (info.size > DOCUMENT_LIMITS.projectBytes * 8) throw new CommandError('LIMIT_EXCEEDED', `${PROJECT_FILE} is larger than the limit`);
     const project = await this.text(projectPath, PROJECT_FILE);
     const files = new Map<string, string>();
     let total = 0;
