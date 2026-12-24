@@ -23,8 +23,8 @@ without waiting; they can say "stop" at any time.
 
 The person wrote a second brief, [`PRODUCT_EVOLUTION_PROMPT.md`](PRODUCT_EVOLUTION_PROMPT.md): retro32 as an instrument for complete games of many hours, with a
 Game Director, a Cinematic Studio, asset and audio pipelines and a new shell. The audit and the proposal are done. On the same day the person approved its first
-milestone, *solid ground*, which is implemented ([report](reports/milestone-1-report.md)). The later milestones are not approved yet, and Phases 7 and 8 wait for the
-decision about them.
+milestone, *solid ground*, which is implemented ([report](reports/milestone-1-report.md)). The later milestones were not approved then; that evening the person
+asked to continue with them (below). Milestone 3 takes in the export of Phase 7; Phase 8 waits.
 
 Then the person asked for a first large game, the first large game, and approved the order of its plan with "we need sound before, and then A":
 

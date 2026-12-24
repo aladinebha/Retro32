@@ -49,6 +49,7 @@ The sizes are JavaScript as the browser loads it, compressed with Brotli. The co
 | Buttons for the ZIP file, delete and kept files on every card | they are in the menu of the card, and the ZIP file also in the menu of the game |
 | Every button has an edge of 3:1 | fields have it. A button with words or a sign is known by those, and their contrast is checked |
 | A control under an open menu counts as covered | it does not, while the menu or the sheet of a phone is open |
+| The drawn hero is watched at the normal speed of the game | it is watched at half speed, because a photograph takes about a quarter of a second here. That the choice of speed reaches the game is checked in the group `play` |
 
 ## Faults that the checks found, now repaired
 
@@ -59,15 +60,20 @@ The sizes are JavaScript as the browser loads it, compressed with Brotli. The co
 - In Animate, a joint could be picked only in the picture. There is a list now.
 - Text on a chosen row had too little contrast.
 
-**One fault was seen and not caught in the act.** Twice in about thirty runs the tree did not come to a thing that was picked in the picture. The likely causes are repaired, and it has not
-come back in the runs since; that is no proof. Please tell me if you see it.
+**Three were faults of the checks, not of the editor:**
 
-**Two were faults of the checks.** Now and then a press of Stop did nothing: the check had photographed only a part of the page, and Chrome then kept sending the mouse to the wrong place (9 of
-76 runs before the check was changed, none of 76 after). And a tap on the jump button of a phone was missed when it came while a photograph was being taken. The editor was not the cause.
+- Now and then a press of Stop did nothing. The check had photographed only a part of the page, and Chrome then kept sending the mouse to the wrong place: 9 of 76 runs before the check was
+  changed, none of 76 after.
+- A tap on the jump button of a phone was missed when it came while a photograph was being taken.
+- Two rows looked at the tree before it had been drawn again. They wait for it now, and the group has passed in all 24 runs since.
+
+*Corrected on 2026-12-24 at 23:35: this report first said that the tree had twice failed to show a thing that was picked in the picture, and asked you to look out for it. That was wrong. It
+was one miss of a check that looked too early; for the second I had read the output of an old run. While looking for the fault I changed the tree, so that it draws the rows it goes to at
+once. That does no harm, but it repaired nothing that was shown to be broken.*
 
 ## Test results
 
-Machine: Linux container, 4 cores, no GPU, Chrome 158 headless with software rendering. The steps were run one by one. The last change (the tree) touches only the editor; after it, all
+Machine: Linux container, 4 cores, no GPU, Chrome 158 headless with software rendering. The steps were run one by one. The last change of the program (the tree) touches only the editor; after it, all
 groups of the editor check were run again, and the other steps were not.
 
 | Step | Result |
@@ -81,7 +87,7 @@ groups of the editor check were run again, and the other steps were not.
 | Runner in real Chrome | 62 of 62 |
 | Tests that ship with the examples | 10 of 10 projects |
 | Agent scenario | 62 of 62 |
-| Editor check, 28 groups | 584 rows, all pass ([output](milestone-2/editor-checks.txt)). Afterwards only the way of taking pictures in the checks was changed, and the eleven groups that use it passed again |
+| Editor check, 28 groups | 584 rows, all pass ([output](milestone-2/editor-checks.txt)). Afterwards only the checks were changed (how they take pictures, and the half speed for the drawn hero), and the eleven groups that take such pictures passed again |
 | Copies of the editor broken on purpose | not run, at your request |
 
 ## Not in this milestone
