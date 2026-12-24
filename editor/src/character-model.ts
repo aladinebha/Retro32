@@ -164,11 +164,14 @@ export function tintsOf(parts: readonly Limb[]): Tint[] {
 
 // -- movements ---------------------------------------------------------------------------------------------
 
-/** When a movement has keys: of the whole body, or of one bone (null: the character itself). */
+/**
+ * When a movement has keys: of the whole body, or of one bone (null: the character itself). These are the times that are stored, not rounded ones:
+ * a key is moved, deleted and written over by its time, and one that was made faster or slower need not lie on a thousandth of a second.
+ */
 export const keysOf = (clip: Clip, target?: string | null): number[] =>
-  keyTimes(target === undefined ? clip : { ...clip, tracks: clip.tracks.filter((t) => (t.target ?? null) === target) }).map(tidyTime);
+  keyTimes(target === undefined ? clip : { ...clip, tracks: clip.tracks.filter((t) => (t.target ?? null) === target) });
 
-/** Times are kept to a thousandth of a second. */
+/** A time that a hand gives is kept to a thousandth of a second. */
 export const tidyTime = (t: number): number => Math.round(t * 1000) / 1000 + 0;
 
 /** The steps that a hand takes along a movement, and the lines that are drawn: round numbers, and at most so many of them. */

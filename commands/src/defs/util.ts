@@ -181,6 +181,32 @@ export const isInQuotes = (text: string, name: string): boolean => [`'${name}'`,
 export const scriptsNaming = (ctx: Context, name: string): string[] =>
   [...ctx.files].flatMap(([path, text]) => (path.startsWith('scripts/') && isInQuotes(text, name) ? [path] : [])).sort();
 
+/** A game of one kind never draws what belongs to the other kind. It is better to say so than to add something that nobody will see. */
+export function mustDraw(ctx: Context, space: '2d' | '3d', what: string): void {
+  const kind = str(ctx.project.kind);
+  if (kind === space || kind === 'hybrid') return;
+  throw new CommandError(
+    'INVALID_STATE',
+    `this is a ${space === '2d' ? '3D' : '2D'} game, and ${what}: make it a 2D + 3D game first (project.update with the kind "hybrid" and settings.render${space})`,
+  );
+}
+
+/** The settings of the script on somebody that are just this name. The scripts that heroes get are told in their settings which clips to play. */
+export function settingsNaming(project: RObject, owner: { components: RObject; pointer: string; who: string }, name: string) {
+  const script = obj(owner.components.Script);
+  const file = str(obj(list(project.assets).find((a) => obj(a)?.id === script?.script))?.source);
+  return Object.entries(obj(script?.props) ?? {}).flatMap(([setting, value]) =>
+    value === name ? [{ who: owner.who, setting, ...(file === undefined ? {} : { script: file }), pointer: `${owner.pointer}/Script/props/${setting}` }] : [],
+  );
+}
+/** The same for the result of a command, with what the command did about them. */
+export const settingsSchema = (what: string) =>
+  S.arr(S.obj({ who: S.str(), setting: S.str() }, { script: S.str() }), {
+    description: `Settings of scripts, on whoever shows the clip, that are the name of the clip${what}`,
+  });
+export const settingsView = (found: ReturnType<typeof settingsNaming>): { who: string; setting: string; script?: string }[] =>
+  found.map(({ pointer: _, ...rest }) => rest);
+
 /** The short description of an entity that listings use. */
 export function entitySummary(e: RObject): { [key: string]: Json } {
   const components = obj(e.components) ?? {};

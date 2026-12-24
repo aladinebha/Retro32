@@ -278,6 +278,49 @@ test('keys are set, copied in the mirror, moved and taken away; the start and th
   );
 });
 
+test('the keys of a bone that was deleted do not stand in the way: the movement can be copied, and its moments moved', async (t) => {
+  const { r, hero } = await heroGame(t);
+  await r.call('skeleton.create', { ...hero, bones: ARM });
+  const wave = { ...hero, name: 'wave' };
+  await r.call('animation3D.create', {
+    ...wave,
+    duration: 1,
+    loop: false,
+    poses: [{ time: 0.25, bones: { 'left arm': { degrees: [30, 0, 0] }, 'left forearm': { degrees: [60, 0, 0] } } }],
+  });
+  await r.call('entity.delete', { scene: 'main', id: called(r, 'left forearm').id });
+  const clips = () => called(r, 'Hero').components.AnimationPlayer?.clips as Record<string, { tracks: { target?: string; keys: number[][] }[] }>;
+  const { tracks } = clips().wave as { tracks: JsonObject[] };
+  assert.ok(tracks.some((x) => x.target === 'left forearm'));
+  await r.call('animation3D.create', { ...hero, name: 'wave-2', duration: 1, tracks });
+  assert.deepEqual(clips()['wave-2']?.tracks, tracks, 'a copy has the same keys, those of the bone that is gone too');
+  await r.call('animation3D.copyPose', { ...wave, from: 0.25, to: 0.5, move: true });
+  assert.ok(clips().wave?.tracks.every((x) => x.keys.every(([at]) => at !== 0.25)));
+  // A name that comes from the caller is still looked up: it may be a slip of the pen.
+  assert.match((await r.fail('animation3D.create', { ...hero, name: 'x', tracks: [{ ...tracks[0], target: 'left hand' }] })).message, /is called "left hand"/);
+  assert.match(
+    (await r.fail('animation3D.setPose', { ...wave, time: 0, bones: { 'left forearm': { degrees: [1, 0, 0] } } })).message,
+    /is called "left forearm"/,
+  );
+});
+
+test('a movement that the settings of the script name takes them along when it is renamed', async (t) => {
+  const { r, hero } = await heroGame(t);
+  await r.call('script.write', {
+    path: 'scripts/door.ts',
+    asset: 'door',
+    source: "import { Script } from 'retro32';\nexport default class Door extends Script {\n  opens = '';\n}\n",
+  });
+  await r.call('component.set', { scene: 'main', entity: hero.entity, name: 'Script', value: { script: 'door', props: { opens: 'swing', says: 'swing it' } } });
+  await r.call('animation3D.create', { ...hero, name: 'shut' });
+  await r.call('animation3D.create', { ...hero, name: 'swing' });
+  const props = () => called(r, 'Hero').components.Script?.props;
+  const who = `entity ${hero.entity} "Hero"`;
+  const renamed = await r.call('animation3D.rename', { ...hero, name: 'swing', to: 'open' });
+  assert.deepEqual([renamed.settings, props()], [[{ who, setting: 'opens', script: 'scripts/door.ts' }], { opens: 'open', says: 'swing it' }]);
+  assert.deepEqual((await r.call('animation3D.delete', { ...hero, name: 'open' })).settings, [{ who, setting: 'opens', script: 'scripts/door.ts' }]);
+});
+
 test('the tracks of a movement can be changed one by one, and the whole movement made slower', async (t) => {
   const { r, hero } = await heroGame(t);
   await r.call('skeleton.create', { ...hero, bones: ARM });
@@ -369,6 +412,23 @@ test('a bone that gets another name is still found by the clips', async (t) => {
   await r.call('entity.update', { scene: 'main', id: called(r, 'hand').id, name: 'claw' });
   await r.call('entity.delete', { scene: 'main', id: called(r, 'wing').id });
   assert.deepEqual((await r.call('animation3D.preview', { ...hero, name: 'lift' })).missing, ['wing'], 'what is gone is named');
+});
+
+test('a part that nothing moves gets no name with which it would be found in the place of a bone that is moved', async (t) => {
+  const { r, hero } = await heroGame(t);
+  await r.call('skeleton.create', { ...hero, bones: ARM });
+  await r.call('animation3D.create', { ...hero, name: 'lift', duration: 1, poses: [{ time: 0.5, bones: { 'left forearm': { degrees: [90, 0, 0] } } }] });
+  const { id: hat } = await r.call('entity.create', { scene: 'main', name: 'hat', parent: hero.entity, components: { Transform3D: {} } });
+  const forearm = called(r, 'left forearm').id;
+  assert.match(
+    (await r.fail('entity.update', { scene: 'main', id: hat as number, name: 'left forearm' })).message,
+    new RegExp(`the clips of "Hero" move entity ${forearm} by the name "left forearm", and they would find this one in its place`),
+  );
+  await r.call('entity.update', { scene: 'main', id: hat as number, name: 'cap' });
+  // A name that a clip has and nobody else is a way to give the movement back to somebody.
+  await r.call('entity.delete', { scene: 'main', id: forearm });
+  await r.call('entity.update', { scene: 'main', id: hat as number, name: 'left forearm' });
+  assert.deepEqual((await r.call('animation3D.preview', { ...hero, name: 'lift' })).missing, []);
 });
 
 test('a door without bones and a coin in 2D can move too', async (t) => {

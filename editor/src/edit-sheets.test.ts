@@ -104,6 +104,17 @@ test('renaming a clip renames it where entities start with it; a bad name and a 
   assert.match(last(), /jump/);
 });
 
+test('the hero that a sheet was used for keeps its walk when the clip is renamed, and the message says so', async () => {
+  const { edits, last, selected } = await rig();
+  await edits.makeClip('hero', 'walk', [0, 1]);
+  assert.equal((await edits.useAsHero('hero')) !== undefined, true);
+  assert.equal(await edits.renameClip('hero', 'walk', 'stroll'), 'stroll');
+  assert.equal((selected()?.components.Script as { props: Record<string, string> }).props.walk, 'stroll');
+  assert.equal(last(), 'Renamed, also in the settings of Hero.');
+  assert.equal(await edits.deleteClip('hero', 'stroll'), true);
+  assert.equal(last(), 'Deleted the clip stroll. Hero played it: choose another clip in the settings of the script.');
+});
+
 test('a clip that an entity starts with is kept; another one goes, with an Undo in the message', async () => {
   const { edits, sheet, last } = await rig();
   await edits.makeClip('hero', 'walk', [0, 1]);

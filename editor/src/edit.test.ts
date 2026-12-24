@@ -242,9 +242,46 @@ test('a 2D hero comes with a floor and a camera too; a sheet of the project beco
   assert.deepEqual([named('Floor').length, assetsOf(host.project, 'atlas').length, part(named('Camera')[0] as number, 'Camera2D').follow], [1, atlases, hero]);
   assert.deepEqual([part(second, 'CharacterController2D').view, entityOf(scene(), second)?.name], ['top', 'Hero 2']);
 
-  assert.equal(await edits.useAsset(part(hero, 'SpriteRenderer').atlas as string, 'hero'), true);
+  const said = await edits.useAsHero(part(hero, 'SpriteRenderer').atlas as string);
+  assert.equal(said, 'Hero 3 stands beside Hero, Hero 2: all of them obey the same keys. Delete the one that you do not want.');
   const third = Math.max(...(scene()?.entities ?? []).map((e) => e.id));
   assert.equal(part(third, 'CharacterController2D').view, 'top', 'there is somebody who is seen from above');
+  assert.equal(new Set([hero, second, third].map((id) => JSON.stringify(part(id, 'Transform2D').position))).size, 3, 'nobody stands in somebody else');
+});
+
+test('a hero that the camera follows can be deleted: the camera stands still, and one undo brings both back', async () => {
+  for (const [kind, id, camera] of [
+    ['2d', 'hero2d', 'Camera2D'],
+    ['3d', 'hero3d', 'Camera3D'],
+  ] as const) {
+    const { host, edits, scene } = await rig(kind);
+    const hero = (await edits.addPreset(ENTITY_PRESETS.find((p) => p.id === id) as (typeof ENTITY_PRESETS)[number])) as number;
+    const follows = () => scene()?.entities.flatMap((e) => ((e.components[camera] as { follow?: number } | undefined)?.follow === undefined ? [] : [e.name]));
+    assert.equal(follows()?.length, 1);
+    const [before, revision] = [JSON.stringify(host.project), host.doc.revision];
+    assert.equal(await edits.deleteEntity(hero), true);
+    assert.match(toasts.get().at(-1)?.text ?? '', /^Deleted Hero.*\. The camera followed it and stands still now\.$/);
+    assert.deepEqual([entityOf(scene(), hero), follows(), host.doc.revision], [undefined, [], revision + 1]);
+    await edits.undo();
+    assert.equal(JSON.stringify(host.project), before);
+  }
+});
+
+test('a sheet becomes a hero only where it is drawn, and it is said when no clip is a walk', async () => {
+  const flat = await rig('3d');
+  await flat.host.call('asset.add', { id: 'hero', kind: 'atlas', source: 'builtin:hero' });
+  const revision = flat.host.doc.revision;
+  assert.equal(await flat.edits.useAsHero('hero'), undefined);
+  assert.match(flat.messages().at(-1) ?? '', /3D game, and a drawn hero walks in 2D/);
+  assert.equal(flat.host.doc.revision, revision);
+
+  const { edits, host } = await rig('2d');
+  await host.call('asset.add', { id: 'monk', kind: 'atlas', source: 'builtin:hero' });
+  await host.call('animation2D.create', { id: 'monk', name: 'attack', frames: [2, 3] });
+  assert.equal(
+    await edits.useAsHero('monk'),
+    'monk is the hero now. Press Play to try it. No clip of monk is called walk or run, so its picture does not change when it goes. Rename the clip that is meant.',
+  );
 });
 
 test('scenes: ids from names, a new scene is shown, the entry scene stays, and the selection finds its way back when the shown scene goes', async () => {

@@ -112,6 +112,14 @@
         },
         "description": "Clips that the sheet did not have and has now."
       },
+      "missing": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": ["idle", "walk"]
+        },
+        "description": "Movements that no clip of the sheet is called after, so the picture does not change with them. Name them in `clips`, or rename the clips."
+      },
       "revision": {
         "type": "integer",
         "minimum": 0,

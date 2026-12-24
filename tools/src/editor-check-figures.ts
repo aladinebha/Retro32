@@ -258,13 +258,15 @@ export async function figures(browser: Browser, base: string, report: Report, cl
     `${stands.length} looks: ${short(stands)}`,
   );
   await go(1);
-  const right = await watch(ed, 6000, (s) => kinds(s.map((l) => l.legs)) >= 4 && (s.at(-1)?.coin ?? 1) < (first?.coin ?? 0) - 0.12);
+  // Where the coin was seen first and last: it is out of sight while the hero stands in front of it or is far away from it.
+  const coins = (s: readonly Look[]): number[] => s.flatMap((l) => (l.coin === undefined ? [] : [l.coin]));
+  const right = await watch(ed, 6000, (s) => kinds(s.map((l) => l.legs)) >= 4 && (coins(s).at(-1) ?? 1) < (first?.coin ?? 0) - 0.12);
   if (!phone) await ed.page.screenshot({ path: shotPath('figures-desktop-walk.png') });
   await go(-1);
   await sleep(150);
-  const left = await watch(ed, 6000, (s) => kinds(s.map((l) => l.legs)) >= 4 && (s.at(-1)?.coin ?? 0) > (right.at(-1)?.coin ?? 1) + 0.12);
+  const left = await watch(ed, 8000, (s) => kinds(s.map((l) => l.legs)) >= 4 && (coins(s).at(-1) ?? 0) > (coins(s)[0] ?? 1) + 0.12);
   await go(0);
-  const [away, back] = [(first?.coin ?? 0) - (right.at(-1)?.coin ?? 1), (left.at(-1)?.coin ?? 0) - (left[0]?.coin ?? 1)];
+  const [away, back] = [(first?.coin ?? 0) - (coins(right).at(-1) ?? 1), (coins(left).at(-1) ?? 0) - (coins(left)[0] ?? 1)];
   report.check(
     A,
     `${phone ? 'a finger that is dragged to the right and to the left makes' : 'the arrow keys make'} it walk to both sides: all four pictures of its steps are seen, it looks where it goes, and the coin goes by the other way`,

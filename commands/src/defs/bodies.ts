@@ -10,7 +10,7 @@ import { WALKER_SCRIPT } from '../walker.ts';
 import { COLOR } from './meshes.ts';
 import { stored } from './movements.ts';
 import { addBones, addEntity, IDS_BY_NAME, PLACE, transformOf } from './skeletons.ts';
-import { appendTo, broughtScript, findScene, list, NAME, needTx, obj, SCENE_ID } from './util.ts';
+import { appendTo, broughtScript, findScene, list, mustDraw, NAME, needTx, obj, SCENE_ID } from './util.ts';
 
 const BODIES = { person: PERSON, animal: ANIMAL, creature: CREATURE } as const satisfies Record<string, Body>;
 type Kind = keyof typeof BODIES;
@@ -119,6 +119,7 @@ export const characterCreate = defineCommand<CreateParams>({
   ],
   handler: (ctx, p) => {
     const body: Body = BODIES[p.kind];
+    mustDraw(ctx, '3d', 'a character that is made of bones and meshes is drawn in 3D');
     const { index: sceneIndex } = findScene(ctx.project, p.scene);
     const unknown = Object.keys(p.colors ?? {}).find((c) => !Object.hasOwn(body.colors, c));
     if (unknown !== undefined)

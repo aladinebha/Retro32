@@ -1,7 +1,7 @@
 {
   "name": "animation3D.rename",
   "title": "Rename a movement",
-  "description": "Gives a clip of a character another name, also where the character starts with it and where other clips go on with it. Scripts that play it by name are listed, not changed.",
+  "description": "Gives a clip of a character another name, also where the character starts with it, where other clips go on with it, and in the settings of its script. Scripts that play it by name are listed, not changed.",
   "scope": "edit",
   "mutates": true,
   "transactional": true,
@@ -48,6 +48,26 @@
   "result": {
     "type": "object",
     "properties": {
+      "settings": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "who": {
+              "type": "string"
+            },
+            "setting": {
+              "type": "string"
+            },
+            "script": {
+              "type": "string"
+            }
+          },
+          "required": ["who", "setting"],
+          "additionalProperties": false
+        },
+        "description": "Settings of scripts, on whoever shows the clip, that are the name of the clip. They were changed too."
+      },
       "scripts": {
         "type": "array",
         "items": {
@@ -88,7 +108,7 @@
         "description": "Dry run only: what a person would have to approve before a real call."
       }
     },
-    "required": ["scripts", "revision", "changed"],
+    "required": ["settings", "scripts", "revision", "changed"],
     "additionalProperties": false
   },
   "examples": []

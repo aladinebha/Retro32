@@ -22,7 +22,7 @@ import {
   tileReader,
   withChanges,
 } from '../tiles.ts';
-import { ASSET_ID, ENTITY_ID, entityPointer, findAsset, findEntity, findScene, ID_PATTERN, list, NAME, needTx, obj, SCENE_ID, str } from './util.ts';
+import { ASSET_ID, ENTITY_ID, entityPointer, findAsset, findEntity, findScene, ID_PATTERN, list, mustDraw, NAME, needTx, obj, SCENE_ID, str } from './util.ts';
 
 /** The most cells one call writes or reads. */
 const MOST_CELLS = 65_536;
@@ -221,6 +221,7 @@ export const tilemapCreate = defineCommand<
   ],
   handler: (ctx, p) => {
     const tx = needTx(ctx);
+    mustDraw(ctx, '2d', 'a tile map is drawn in 2D');
     const { index, scene } = findScene(ctx.project, p.scene);
     if (p.parent !== undefined) findEntity(scene, p.parent);
     const sheet = findSheet(ctx.project, p.atlas);

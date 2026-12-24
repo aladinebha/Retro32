@@ -336,6 +336,32 @@ export async function characters(browser: Browser, base: string, report: Report,
     `dragged from ${atMoment.time} to ${goal}: landed at ${landed}; keys afterwards ${keysOf(clipOf(gone, 'Person', 'walk')).length} of ${old.length}`,
   );
 
+  // The moments that the ready-made walk came with, not only one that was put there by this check: they need not lie on round times.
+  await ed.page.focus('.vp-area');
+  for (let i = 0; i < old.length && (await shown(ed)).time > 1e-6; i++) await h.tl('Key before');
+  const reached: string[] = [];
+  for (let i = 1; i < old.length - 1; i++) {
+    await h.tl('Key after');
+    const at = (await shown(ed)).time;
+    const free = await ed.page.$eval('.timeline button[aria-label="Delete the key"]', (b) => !(b as HTMLButtonElement).disabled);
+    if (!free || !near(at, old[i] as number, 1e-6)) reached.push(`${old[i]} (shows ${at}${free ? '' : ', no key there'})`);
+  }
+  while ((await shown(ed)).time > k0 + 1e-6) await h.tl('Key before');
+  await h.tl('Delete the key');
+  const lacking = await ed.savedUntil((p) => keysOf(clipOf(p, 'Person', 'walk')).length === old.length - 1);
+  const left = keysOf(clipOf(lacking, 'Person', 'walk'));
+  await h.undo();
+  const again = await ed.savedUntil((p) => keysOf(clipOf(p, 'Person', 'walk')).length === old.length);
+  report.check(
+    A,
+    'Key after stops at every moment that the ready-made walk came with, each has a key to delete there, and Delete the key takes the first one away',
+    reached.length === 0 &&
+      left.length === old.length - 1 &&
+      !left.some((k) => near(k, k0, 1e-6)) &&
+      JSON.stringify(clipOf(again, 'Person', 'walk')) === JSON.stringify(walk),
+    `${old.length} moments: ${old.map((k) => fix(k, 4)).join(' ')}; ${reached.length === 0 ? 'all reached' : `not reached: ${reached.join(', ')}`}; ${left.length} left after the deletion, and all of them back after Undo`,
+  );
+
   // -- playing ---------------------------------------------------------------------------------------------------------------
   const stored = JSON.stringify((await ed.saved())?.scenes);
   const undoBefore = await h.undoLabel();

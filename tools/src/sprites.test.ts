@@ -104,6 +104,44 @@ test('frames cut by hand can be deleted, added in between and put in another ord
   assert.match((await r.fail('sprite.slice', { id: 'hero', cell: [8, 8], was: [0] })).message, /`was` goes with `rects`/);
 });
 
+test('the painted tiles of a level keep their pictures when the frames of the sheet get other numbers', async (t) => {
+  const r = await heroGame(t);
+  const cells = [0, 1, 2, 3].map((i) => [i * 32, 0, 32, 32]);
+  // More than one chunk, one of them in a prefab, and a map of another sheet that has nothing to do with it.
+  const tiles = (at: [number, number], first: number[]) => ({ at, tiles: [...first, ...new Array(256 - first.length).fill(-1)] });
+  const level = { atlas: 'hero', chunks: [tiles([0, 0], [0, 2, -1, 3]), tiles([1, 0], [0])] };
+  const { id } = await r.call('entity.create', { scene: 'main', name: 'Level', components: { Transform2D: {}, Tilemap2D: level } });
+  await r.call('prefab.set', { id: 'bridge', name: 'Bridge', components: { Transform2D: {}, Tilemap2D: level } });
+  await r.call('asset.add', { id: 'coin', kind: 'atlas', source: 'builtin:coin' });
+  const other = await r.call('entity.create', {
+    scene: 'main',
+    name: 'Coins',
+    components: { Transform2D: {}, Tilemap2D: { atlas: 'coin', chunks: [tiles([0, 0], [2])] } },
+  });
+  const seen = async (entity: unknown) => {
+    const { Tilemap2D } = (await r.call('component.get', { scene: 'main', entity: entity as number })).components as Record<string, typeof level>;
+    return Tilemap2D?.chunks.map((c) => c.tiles.slice(0, 4));
+  };
+  const before = JSON.stringify(r.doc.project);
+  // Frame 1 is deleted, a new one comes first, and the last two change places.
+  await r.call('sprite.slice', { id: 'hero', rects: [[0, 0, 8, 8], cells[0], cells[3], cells[2]], was: [null, 0, 3, 2] } as unknown as JsonObject);
+  const now = [
+    [1, 3, -1, 2],
+    [1, -1, -1, -1],
+  ];
+  assert.deepEqual(await seen(id), now);
+  const prefab = (r.doc.project.prefabs as unknown as { components: { Tilemap2D: typeof level } }[])[0];
+  assert.deepEqual(
+    prefab?.components.Tilemap2D.chunks.map((c) => c.tiles.slice(0, 4)),
+    now,
+  );
+  assert.deepEqual(await seen(other.id), [[2, -1, -1, -1]]);
+  await r.call('history.undo');
+  assert.equal(JSON.stringify(r.doc.project), before, 'one step back');
+  const gone = await r.fail('sprite.slice', { id: 'hero', rects: [cells[0], cells[1], cells[2]], was: [0, 1, 2] } as unknown as JsonObject);
+  assert.match(gone.message, /frame 3 is shown by the tiles of .*Level.*: show another frame there first/);
+});
+
 test('renaming an asset changes everything that names it, and it keeps its place, its clips and its handle', async (t) => {
   const r = await heroGame(t);
   await r.call('animation2D.create', { id: 'hero', name: 'walk', frames: [0, 1] });
@@ -195,6 +233,7 @@ test('clips: made, changed, renamed with everything that names them, and only de
 
   assert.deepEqual(await r.call('animation2D.rename', { id: 'hero', name: 'walk', to: 'run' }), {
     updated: 2,
+    settings: [],
     scripts: ['scripts/hero.ts'],
     revision: r.doc.revision,
     changed: true,

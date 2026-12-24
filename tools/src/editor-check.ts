@@ -781,7 +781,8 @@ async function edit(browser: Browser, base: string): Promise<void> {
   report.check(
     A,
     'Add offers what fits a 2D project (no meshes, no lights) and a new entity appears selected, with its Transform2D in the inspector',
-    presetNames.join() === 'Sprite,Tile map,Background layer,Text,Dialogue screen,Dialogue box,Empty 2D entity,Solid block,Trigger zone' &&
+    presetNames.join() ===
+      'Hero seen from the side,Hero seen from above,Sprite,Tile map,Background layer,Text,Dialogue screen,Dialogue box,Empty 2D entity,Solid block,Trigger zone' &&
       (await selectedName()) === 'Entity' &&
       (await ed.find('.comp-title', 'Transform2D')) !== undefined,
     `menu: ${presetNames.join(', ')}; selected: ${await selectedName()}`,

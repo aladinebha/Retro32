@@ -26,7 +26,20 @@ import type { Json, JsonObject } from '../json.ts';
 import { pointAt } from '../poses.ts';
 import type { Context } from '../types.ts';
 import { askCore, BOX, boxOf, CHARACTER_ID, type Character, DEGREES, findCharacter, PLACE } from './skeletons.ts';
-import { CLIP_NAME, ID_PATTERN, LOOP, LOOP_NOTE, needTx, obj, SCENE_ID, SCRIPTS_NOTE, scriptsNaming } from './util.ts';
+import {
+  CLIP_NAME,
+  ID_PATTERN,
+  LOOP,
+  LOOP_NOTE,
+  needTx,
+  obj,
+  SCENE_ID,
+  SCRIPTS_NOTE,
+  scriptsNaming,
+  settingsNaming,
+  settingsSchema,
+  settingsView,
+} from './util.ts';
 
 const SECONDS = S.num(0, 3600);
 const DURATION = S.num(0.001, 3600, 'Seconds that the clip takes once through.');
@@ -123,6 +136,12 @@ function checkNames(c: Character, names: Iterable<string | undefined>): void {
   );
 }
 
+/** Those names that no clip of the character has yet. When a bone is deleted, its keys stay in the clips, and they may come along into a copy. */
+function newNames(c: Character, names: readonly (string | undefined)[]): (string | undefined)[] {
+  const had = new Set(Object.values(clipsOf(obj(c.entity.components))).flatMap((clip) => clip.tracks.map((t) => t.target)));
+  return names.filter((n) => !had.has(n));
+}
+
 function checkTime(clip: Clip, name: string, time: number): void {
   if (time > clip.duration && !sameTime(time, clip.duration))
     throw new CommandError(
@@ -202,7 +221,13 @@ export const animation3dCreate = defineCommand<
       ...(p.events ? { events: p.events } : {}),
     };
     if (p.next != null && !Object.hasOwn(clips, p.next) && p.next !== p.name) findClip(c, p.next);
-    checkNames(c, [...(p.poses ?? []).flatMap((x) => Object.keys(x.bones ?? {})), ...clip.tracks.map((t) => t.target)]);
+    checkNames(c, [
+      ...(p.poses ?? []).flatMap((x) => Object.keys(x.bones ?? {})),
+      ...newNames(
+        c,
+        clip.tracks.map((t) => t.target),
+      ),
+    ]);
     for (const pose of [...(p.poses ?? [])].sort((a, b) => a.time - b.time)) {
       checkTime(clip, p.name, pose.time);
       clip = posed(clip, pose.time, pose);
@@ -400,7 +425,10 @@ export const animation3dCopyPose = defineCommand<
     );
     checkNames(
       c,
-      copies.map((k) => k.target),
+      newNames(
+        c,
+        copies.map((k) => k.target),
+      ),
     );
     const rest = p.move ? withoutKeys(source, p.from, new Set(keys.map((k) => k.track.target))) : source;
     if (p.move && into !== p.name) put(ctx, c, p.name, rest);
@@ -414,19 +442,27 @@ export const animation3dCopyPose = defineCommand<
   },
 });
 
+/** The settings of the script on the character that name a clip. */
+const settingsOf = (ctx: Context, c: Character, name: string) =>
+  settingsNaming(
+    ctx.project,
+    { components: obj(c.entity.components) ?? {}, pointer: `${c.pointer}/components`, who: `entity ${c.id} "${String(c.entity.name)}"` },
+    name,
+  );
+
 export const animation3dRename = defineCommand<Named & { to: string }>({
   name: 'animation3D.rename',
   title: 'Rename a movement',
   description:
-    'Gives a clip of a character another name, also where the character starts with it and where other clips go on with it. Scripts that play it by name are listed, not changed.',
+    'Gives a clip of a character another name, also where the character starts with it, where other clips go on with it, and in the settings of its script. Scripts that play it by name are listed, not changed.',
   scope: 'edit',
   transactional: true,
   params: S.obj({ ...NAMED, to: CLIP_NAME }),
-  result: S.obj({ scripts: S.arr(S.str(), { description: SCRIPTS_NOTE }) }),
+  result: S.obj({ settings: settingsSchema('. They were changed too.'), scripts: S.arr(S.str(), { description: SCRIPTS_NOTE }) }),
   handler: (ctx, p) => {
     const c = findMover(ctx, p.scene, p.entity);
     findClip(c, p.name);
-    if (p.to === p.name) return { scripts: [] };
+    if (p.to === p.name) return { settings: [], scripts: [] };
     const player = obj(obj(c.entity.components)?.AnimationPlayer);
     const clips = clipsOf(obj(c.entity.components));
     if (Object.hasOwn(clips, p.to)) throw new CommandError('INVALID_STATE', `entity ${p.entity} already has a clip "${p.to}"`);
@@ -437,8 +473,10 @@ export const animation3dRename = defineCommand<Named & { to: string }>({
     const tx = needTx(ctx);
     tx.set(`${c.pointer}/${PLAYER}/clips`, Object.fromEntries(renamed) as unknown as Json);
     if (player?.clip === p.name) tx.set(`${c.pointer}/${PLAYER}/clip`, p.to);
+    const settings = settingsOf(ctx, c, p.name);
+    for (const { pointer } of settings) tx.set(pointer, p.to);
     ctx.describe(`rename movement "${p.name}" of entity ${p.entity} to "${p.to}"`);
-    return { scripts: scriptsNaming(ctx, p.name) };
+    return { settings: settingsView(settings), scripts: scriptsNaming(ctx, p.name) };
   },
 });
 
@@ -450,7 +488,7 @@ export const animation3dDelete = defineCommand<Named>({
   scope: 'edit',
   transactional: true,
   params: S.obj(NAMED),
-  result: S.obj({ scripts: S.arr(S.str(), { description: SCRIPTS_NOTE }) }),
+  result: S.obj({ settings: settingsSchema(', which is gone. Give them another one.'), scripts: S.arr(S.str(), { description: SCRIPTS_NOTE }) }),
   handler: (ctx, p) => {
     const tx = needTx(ctx);
     const c = findMover(ctx, p.scene, p.entity);
@@ -466,7 +504,7 @@ export const animation3dDelete = defineCommand<Named>({
       tx.remove(`${c.pointer}/${PLAYER}/clips/${p.name}`);
     }
     ctx.describe(`delete movement "${p.name}" of entity ${p.entity} in "${p.scene}"`);
-    return { scripts: scriptsNaming(ctx, p.name) };
+    return { settings: settingsView(settingsOf(ctx, c, p.name)), scripts: scriptsNaming(ctx, p.name) };
   },
 });
 

@@ -6,7 +6,7 @@ import { CommandError } from '../errors.ts';
 import type { Json, JsonObject, RObject } from '../json.ts';
 import type { Context } from '../types.ts';
 import { WALKER_2D_SCRIPT } from '../walker.ts';
-import { ASSET_ID, broughtScript, CLIP_NAME, findAsset, findScene, list, NAME, needTx, obj, pixelsOf, SCENE_ID } from './util.ts';
+import { ASSET_ID, broughtScript, CLIP_NAME, findAsset, findScene, list, mustDraw, NAME, needTx, obj, pixelsOf, SCENE_ID } from './util.ts';
 
 const ROLES = ['idle', 'walk', 'jump', 'fall'] as const;
 type Role = (typeof ROLES)[number];
@@ -125,7 +125,13 @@ export const spriteCreateHero = defineCommand<HeroParams>({
       clips: S.free('The clip that is played for each movement: idle, walk, jump, fall. What is not there has no clip.'),
       script: S.str({ description: 'The file of the script that chooses the clips.' }),
     },
-    { made: S.arr(S.str(), { description: 'Clips that the sheet did not have and has now.' }) },
+    {
+      made: S.arr(S.str(), { description: 'Clips that the sheet did not have and has now.' }),
+      missing: S.arr(S.enums(['idle', 'walk']), {
+        description:
+          'Movements that no clip of the sheet is called after, so the picture does not change with them. Name them in `clips`, or rename the clips.',
+      }),
+    },
   ),
   examples: [
     { title: 'The hero of a platform game', params: { scene: 'main', atlas: 'hero', position: [160, 176], camera: true } },
@@ -133,6 +139,7 @@ export const spriteCreateHero = defineCommand<HeroParams>({
   ],
   handler: (ctx, p) => {
     const tx = needTx(ctx);
+    mustDraw(ctx, '2d', 'a character that is made of sprites walks in 2D');
     const { index: sceneIndex } = findScene(ctx.project, p.scene);
     const { index, sheet, source } = sheetOf(ctx.project, p.atlas);
     const clips = clipsFor(sheet, p.atlas, p.clips ?? {});
@@ -175,7 +182,15 @@ export const spriteCreateHero = defineCommand<HeroParams>({
     if (p.camera) followed(ctx, sceneIndex, p.scene, id, rounded(feet - size[1] / 2));
     ctx.describe(`add the hero "${name}" to "${p.scene}"`);
     const added = Object.keys(made);
-    return { id, name, clips: { ...clips }, script: path, ...(added.length > 0 ? { made: added } : {}) };
+    const missing = (['idle', 'walk'] as const).filter((role) => clips[role] === undefined && Object.keys(sheet.clips ?? {}).length > 0);
+    return {
+      id,
+      name,
+      clips: { ...clips },
+      script: path,
+      ...(added.length > 0 ? { made: added } : {}),
+      ...(missing.length > 0 ? { missing } : {}),
+    };
   },
 });
 

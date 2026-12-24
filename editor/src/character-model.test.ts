@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { type Clip, type Pose, withPose } from '@retro32/commands';
+import { type Clip, keysAt, type Pose, withPose } from '@retro32/commands';
 import { GameCore } from '@retro32/runtime';
+import { ANIMAL, CREATURE, PERSON } from '../../commands/src/bodies.ts';
 import {
   anglesNear,
   bodyOf,
@@ -147,6 +148,20 @@ test('the keys of a movement: of the whole body, of one bone, and of the charact
   assert.deepEqual([...keyedAt(walk, 0.5)], ['left arm']);
   assert.deepEqual([...keyedAt(walk, 1)].sort(), [null, 'left arm'].sort(), 'in a movement that starts again the end is the start');
   assert.deepEqual([...keyedAt({ ...walk, loop: false }, 1)], ['left arm']);
+});
+
+test('the timeline has the times as they are stored: with a rounded one a key could not be found again', () => {
+  const kinds = { PERSON, ANIMAL, CREATURE };
+  for (const [kind, body] of Object.entries(kinds)) {
+    for (const [name, clip] of Object.entries(body.clips)) {
+      const keys = keysOf(clip);
+      assert.ok(keys.length > 0);
+      for (const time of keys) {
+        assert.notEqual(keysAt(clip, time).length, 0, `${kind} ${name} has a key at ${time}`);
+        assert.equal(meantTime(time + 0.004, keys, clip.duration, 0.005), time, 'a press near a key means the key, not a time beside it');
+      }
+    }
+  }
 });
 
 test('a hand on the timeline lands on a key when one is near, else on a round step', () => {

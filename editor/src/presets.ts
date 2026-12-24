@@ -98,6 +98,10 @@ const sheetOfHero = (project: RObject): AssetView | undefined =>
     return clips.some((c) => /^(walk|run)/i.test(c)) && clips.some((c) => /^(idle|stand|wait)/i.test(c));
   });
 
+/** Whether somebody is a character that the player moves in 2D. */
+export const isHero2d = (e: EntityView): boolean =>
+  e.components.CharacterController2D !== undefined && ((e.components.Tags as unknown as string[] | undefined)?.includes('player') ?? false);
+
 /**
  * The hero of a 2D game, with what it needs to be played with. Without a sheet it is one of the project's own characters, or the engine's small hero.
  * Without a view the game is seen as its other characters see it.
@@ -120,6 +124,12 @@ export function hero2dPlan(project: RObject, scene: SceneView, how: { atlas?: st
   const atlas = own ?? freeName(ids, 'hero', '-');
   const [width, height] = pictureSize(project);
   const position: [number, number] = [Math.round(width / 2), Math.round((height * (view === 'side' ? 0.75 : 0.5)) / 8) * 8];
+  // Another hero may stand there: this one stands beside it.
+  const near = (e: EntityView): boolean => {
+    const [x, y] = (part(e, 'Transform2D')?.position as [number, number] | undefined) ?? [0, 0];
+    return Math.abs(x - position[0]) < 32 && Math.abs(y - position[1]) < 64;
+  };
+  while (scene.entities.some((e) => isHero2d(e) && near(e))) position[0] += 32;
   const name = freeName(new Set(scene.entities.map((e) => e.name)), 'Hero', ' ');
   return {
     steps: [

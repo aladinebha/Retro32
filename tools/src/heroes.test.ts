@@ -105,6 +105,24 @@ test('clips are found by what they are called, or named; a jump and a fall are s
   assert.equal((await state(r)).clip, 'stand');
 });
 
+test('a hero goes on walking when the clip of its walk gets another name, and is named when the clip is deleted', async (t) => {
+  const r = await game(t);
+  await floor(r);
+  const hero = await make(r, { position: [160, 200] });
+  const settings = () => entity(r, hero.id).components.Script?.props as Record<string, string>;
+  const who = `entity ${hero.id} "Hero" of scene "main"`;
+  const renamed = await r.call('animation2D.rename', { id: 'hero', name: 'walk', to: 'stroll' });
+  assert.deepEqual([renamed.settings, settings().walk], [[{ who, setting: 'walk', script: 'scripts/walker-2d.ts' }], 'stroll']);
+  await r.call('runtime.run', { runner: 'trusted' }, player);
+  await step(r, 30, { move: [127, 0] });
+  assert.equal((await state(r)).clip, 'stroll');
+  await r.call('runtime.stop', {}, player);
+  // The setting stays as it is when the clip goes, because nobody can say which other clip is meant. Whoever calls is told.
+  await r.call('animation2D.setFrames', { id: 'hero', name: 'idle', frames: [1] });
+  const gone = await r.call('animation2D.delete', { id: 'hero', name: 'stroll' });
+  assert.deepEqual([gone.settings, settings().walk], [[{ who, setting: 'walk', script: 'scripts/walker-2d.ts' }], 'stroll']);
+});
+
 test('seen from above it walks to all sides, shows its back and its face if the sheet has them, and stands in front of who is behind it', async (t) => {
   const r = await game(t);
   for (const [name, frames] of Object.entries({ 'idle-side': [0], 'walk-side': [0, 1], 'walk-up': [2], 'walk-down': [3], 'idle-up': [2] }))
@@ -148,4 +166,41 @@ test('two characters share the script; a scene without a camera cannot follow, a
   assert.match(none.message, /has no Camera2D that could follow/);
   await r.call('asset.add', { id: 'box', kind: 'mesh', source: 'builtin:cube' });
   assert.match((await r.fail('sprite.createHero', { scene: 'main', atlas: 'box' })).message, /is a mesh, not a sprite sheet/);
+});
+
+test('clips whose names say nothing are told, and nothing is added to a game that would not draw it', async (t) => {
+  const r = await game(t);
+  await r.call('animation2D.create', { id: 'hero', name: 'attack', frames: [2] });
+  assert.deepEqual((await r.call('sprite.createHero', { scene: 'main', atlas: 'hero' })).missing, ['idle', 'walk']);
+  assert.deepEqual((await r.call('sprite.createHero', { scene: 'main', atlas: 'hero', clips: { walk: 'attack' } })).missing, undefined);
+  assert.match(
+    (await r.fail('character.create', { scene: 'main', kind: 'person' })).message,
+    /this is a 2D game, and .* is drawn in 3D: make it a 2D \+ 3D game first/,
+  );
+  const solid = rig(t);
+  await solid.call('project.create', { id: 'solid', name: 'Solid', kind: '3d' });
+  await solid.call('asset.add', { id: 'hero', kind: 'atlas', source: 'builtin:hero' });
+  assert.match((await solid.fail('sprite.createHero', { scene: 'main', atlas: 'hero' })).message, /this is a 3D game, and .* walks in 2D/);
+  assert.match(
+    (await solid.fail('tilemap.create', { scene: 'main', name: 'Level', atlas: 'hero' })).message,
+    /this is a 3D game, and a tile map is drawn in 2D/,
+  );
+  const both = rig(t);
+  await both.call('project.create', { id: 'both', name: 'Both', kind: 'hybrid' });
+  await both.call('asset.add', { id: 'hero', kind: 'atlas', source: 'builtin:hero' });
+  await both.call('sprite.createHero', { scene: 'main', atlas: 'hero' });
+  await both.call('character.create', { scene: 'main', kind: 'creature' });
+});
+
+test('somebody whom a camera follows is not deleted before the camera is told, and the message says how', async (t) => {
+  const r = await game(t);
+  const hero = await make(r, { camera: true });
+  const camera = entities(r).find((e) => e.components.Camera2D) as Entity;
+  const { message } = await r.fail('entity.delete', { scene: 'main', id: hero.id });
+  assert.equal(
+    message,
+    `the camera of entity ${camera.id} "${camera.name}" follows entity ${hero.id}: let it follow somebody else first, or nobody (component.set Camera2D {"follow":null})`,
+  );
+  await r.call('component.set', { scene: 'main', entity: camera.id, name: 'Camera2D', value: { follow: null } });
+  await r.call('entity.delete', { scene: 'main', id: hero.id });
 });

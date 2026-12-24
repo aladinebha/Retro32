@@ -35,6 +35,7 @@ import { CommandError } from '../errors.ts';
 import type { Json, JsonObject, RObject } from '../json.ts';
 import { isPictureFile, PROJECT_PIXELS, pixelCount, tooManyPixels } from '../pictures.ts';
 import { clipUses, sheetUses } from '../story-check.ts';
+import type { TileChunk } from '../tiles.ts';
 import type { Context } from '../types.ts';
 import {
   ASSET_ID,
@@ -52,6 +53,9 @@ import {
   pixelsOf,
   SCRIPTS_NOTE,
   scriptsNaming,
+  settingsNaming,
+  settingsSchema,
+  settingsView,
   str,
 } from './util.ts';
 
@@ -101,6 +105,7 @@ interface Shows {
   entity?: number;
   /** Where the owner's components are. */
   pointer: string;
+  components: RObject;
   sprite: RObject;
   animator: RObject | undefined;
 }
@@ -119,7 +124,14 @@ function showing(project: RObject, id: string): Shows[] {
   for (const { components, pointer, who, scene, entity } of everyComponents(project)) {
     const sprite = obj(components.SpriteRenderer);
     if (sprite?.atlas !== id) continue;
-    out.push({ who, ...(scene !== undefined && entity !== undefined ? { scene, entity } : {}), pointer, sprite, animator: obj(components.SpriteAnimator) });
+    out.push({
+      who,
+      ...(scene !== undefined && entity !== undefined ? { scene, entity } : {}),
+      pointer,
+      components,
+      sprite,
+      animator: obj(components.SpriteAnimator),
+    });
   }
   return out;
 }
@@ -136,6 +148,13 @@ function animatorUses(project: RObject, id: string, name: string): { who: string
   }
   return out;
 }
+
+/** The settings of scripts that name a clip of the sheet, on whoever shows it. */
+const settingUses = (project: RObject, id: string, name: string) =>
+  showing(project, id).flatMap((u) => {
+    const own = obj(u.animator?.clips);
+    return own && Object.hasOwn(own, name) ? [] : settingsNaming(project, u, name);
+  });
 
 const clipView = (name: string, c: SheetClip): JsonObject => ({
   name,
@@ -313,8 +332,8 @@ interface SliceParams extends CutChoice {
 }
 
 /**
- * Follows frames that got other numbers (one was deleted, or moved in the order): the frame data goes with its frame, and the clips and the entities of the
- * sheet go on showing the same pictures. A frame that is gone while something shows it stops the change.
+ * Follows frames that got other numbers (one was deleted, or moved in the order): the frame data goes with its frame, and the clips, the entities and the
+ * painted maps of the sheet go on showing the same pictures. A frame that is gone while something shows it stops the change.
  */
 function renumber(ctx: Context, id: string, index: number, sheet: Sheet, was: readonly (number | null)[], before: number, count: number): void {
   const tx = needTx(ctx);
@@ -353,6 +372,14 @@ function renumber(ctx: Context, id: string, index: number, sheet: Sheet, was: re
       );
     }
   }
+  for (const { who, pointer, components } of everyComponents(ctx.project)) {
+    const map = obj(components.Tilemap2D);
+    if (map?.atlas !== id) continue;
+    for (const [i, { tiles }] of ((map.chunks ?? []) as unknown as readonly TileChunk[]).entries()) {
+      const next = tiles.map((t) => (t < 0 ? t : moved(t, `the tiles of ${who}`)));
+      if (next.some((t, k) => t !== tiles[k])) tx.set(`${pointer}/Tilemap2D/chunks/${i}/tiles`, next);
+    }
+  }
 }
 
 /** The characters go with their frames. They are written down as one text in frame order, so there can be no frame without one between them. */
@@ -374,7 +401,7 @@ export const spriteSlice = defineCommand<SliceParams>({
   description:
     'Cuts the picture of a sprite sheet again. Give `cell` (the size of one frame) for equal frames, as many as fit, row by row, with `origin` and `spacing` if the sheet has a border or gaps; ' +
     '`find` for pictures of any size that transparent pixels separate; or `rects` for frames cut by hand. Clips and the pivots of frames that still exist stay as they are; the data of frames that are gone is dropped. ' +
-    'Refused if a clip or an entity uses a frame that would be gone (the message says where), or if a frame lies outside the picture.',
+    'Without `was`, whoever shows frame 3 shows the new frame 3 afterwards, painted tile maps too. Refused if a clip, an entity or a tile map uses a frame that would be gone (the message says where), or if a frame lies outside the picture.',
   scope: 'edit',
   transactional: true,
   params: S.obj(
@@ -385,7 +412,7 @@ export const spriteSlice = defineCommand<SliceParams>({
         min: 1,
         max: 4096,
         description:
-          'With `rects`, when frames are deleted, added in between or put in another order: the number each frame had before, or null for a new one. The clips, the frame data and the entities of the sheet are changed to go on showing the same pictures.',
+          'With `rects`, when frames are deleted, added in between or put in another order: the number each frame had before, or null for a new one. The clips, the frame data, the entities and the tile maps of the sheet are changed to go on showing the same pictures.',
       }),
     },
   ),
@@ -869,22 +896,25 @@ export const animation2dRename = defineCommand<{ id: string; name: string; to: s
   name: 'animation2D.rename',
   title: 'Rename an animation clip',
   description:
-    'Gives a clip another name and changes everything in the project that names it: the animators that start with it, the clips that go on with it, and the dialogues that use it as a face or a background. Scripts are not changed; the result lists those that may name it.',
+    'Gives a clip another name and changes everything in the project that names it: the animators that start with it, the clips that go on with it, and the dialogues that use it as a face or a background, and the settings of scripts on entities that show the sheet. Scripts are not changed; the result lists those that may name it.',
   scope: 'edit',
   transactional: true,
   params: S.obj({ id: ASSET_ID, name: CLIP_NAME, to: CLIP_NAME }),
   result: S.obj({
-    updated: S.int(0, undefined, 'How many animators, clips and lines of dialogues were changed with it.'),
+    updated: S.int(0, undefined, 'How many animators, clips, settings and lines of dialogues were changed with it.'),
+    settings: settingsSchema('. They were changed too.'),
     scripts: S.arr(S.str(), { description: SCRIPTS_NOTE }),
   }),
   handler: (ctx, p) => {
     const tx = needTx(ctx);
     const { index, sheet } = findSheet(ctx.project, p.id);
     findClip(sheet, p.id, p.name);
-    if (p.to === p.name) return { updated: 0, scripts: [] };
+    if (p.to === p.name) return { updated: 0, settings: [], scripts: [] };
     if (sheet.clips && Object.hasOwn(sheet.clips, p.to)) throw new CommandError('INVALID_STATE', `sprite sheet "${p.id}" already has a clip "${p.to}"`);
+    const settings = settingUses(ctx.project, p.id, p.name);
     const uses = [
       ...animatorUses(ctx.project, p.id, p.name).map((u) => `${u.pointer}/${u.member}`),
+      ...settings.map((u) => u.pointer),
       ...[...clipUses(ctx.project, p.id, p.name)].map((u) => u.pointer),
     ];
     let updated = uses.length;
@@ -897,7 +927,7 @@ export const animation2dRename = defineCommand<{ id: string; name: string; to: s
     tx.set(`/assets/${index}/clips`, Object.fromEntries(clips) as unknown as Json);
     for (const at of uses) tx.set(at, p.to);
     ctx.describe(`rename clip "${p.name}" of "${p.id}" to "${p.to}"`);
-    return { updated, scripts: scriptsNaming(ctx, p.name) };
+    return { updated, settings: settingsView(settings), scripts: scriptsNaming(ctx, p.name) };
   },
 });
 
@@ -905,11 +935,11 @@ export const animation2dDelete = defineCommand<{ id: string; name: string }>({
   name: 'animation2D.delete',
   title: 'Delete an animation clip',
   description:
-    'Removes a clip from a sprite sheet. Refused (and nothing changes) while an animator starts with it, another clip goes on with it, or a dialogue uses it as a face or a background: the message names where.',
+    'Removes a clip from a sprite sheet. Refused (and nothing changes) while an animator starts with it, another clip goes on with it, or a dialogue uses it as a face or a background: the message names where. A script whose settings name it finds nothing to play afterwards; the result lists them.',
   scope: 'edit',
   transactional: true,
   params: S.obj({ id: ASSET_ID, name: CLIP_NAME }),
-  result: S.obj({ scripts: S.arr(S.str(), { description: SCRIPTS_NOTE }) }),
+  result: S.obj({ settings: settingsSchema(', which is gone. Give them another one.'), scripts: S.arr(S.str(), { description: SCRIPTS_NOTE }) }),
   handler: (ctx, p) => {
     const tx = needTx(ctx);
     const { index, sheet } = findSheet(ctx.project, p.id);
@@ -926,10 +956,11 @@ export const animation2dDelete = defineCommand<{ id: string; name: string }>({
         `clip "${p.name}" is used by ${users.slice(0, 5).join(', ')}${more}: give ${users.length === 1 ? 'it' : 'them'} another clip first`,
       );
     }
+    const settings = settingUses(ctx.project, p.id, p.name);
     if (Object.keys(sheet.clips ?? {}).length === 1) tx.remove(`/assets/${index}/clips`);
     else tx.remove(`/assets/${index}/clips/${p.name}`);
     ctx.describe(`delete clip "${p.name}" of "${p.id}"`);
-    return { scripts: scriptsNaming(ctx, p.name) };
+    return { settings: settingsView(settings), scripts: scriptsNaming(ctx, p.name) };
   },
 });
 

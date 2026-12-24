@@ -10,7 +10,7 @@ import { ASSET_ID, assetIdFor, assetUses, planNewEntity, planUseOn, whoUses } fr
 import { grownCollider } from './collider-model.ts';
 import { CallError, type EditorHost } from './host.ts';
 import type { CutChoice } from './picture-tools.ts';
-import { type AddPlan, type EntityPreset, hero2dPlan, type Problem, planAddComponent, playerSteps, type Step } from './presets.ts';
+import { type AddPlan, type EntityPreset, hero2dPlan, isHero2d, type Problem, planAddComponent, playerSteps, type Step } from './presets.ts';
 import { assetsOf, type EntityView, entityOf, nameList, sceneOf, scenesOf } from './project-view.ts';
 import type { ScriptBuffer } from './script-buffer.ts';
 import { newScriptPlan, scriptEntries, scriptName, slugFor } from './script-model.ts';
@@ -29,6 +29,19 @@ export async function attempt<T>(work: () => Promise<T>): Promise<T | undefined>
     if (!(e instanceof CallError && e.data?.declined === true)) toast('error', messageOf(e));
     return undefined;
   }
+}
+
+/**
+ * Who had the name of a clip that was renamed or deleted in the settings of a script, and the other scripts that have it in quotes. A script that was told
+ * the name in its settings does not have to be looked into.
+ */
+export function namesLeft(result: JsonObject): { owners: string[]; scripts: string[] } {
+  const settings = (result.settings ?? []) as unknown as readonly { who: string; script?: string }[];
+  const told = new Set(settings.map((s) => s.script));
+  return {
+    owners: [...new Set(settings.map(({ who }) => who.match(/"(.*?)"/)?.[1] ?? who))],
+    scripts: ((result.scripts ?? []) as unknown as readonly string[]).filter((s) => !told.has(s)),
+  };
 }
 
 const SCENE_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
@@ -155,11 +168,25 @@ export class Edits {
 
   /** Deletes an entity and what is below it. It is a change like any other, so it asks nothing, and the message offers to undo it. */
   async deleteEntity(entity: number): Promise<boolean> {
-    const e = entityOf(sceneOf(this.host.project, this.scene), entity);
-    const r = await this.call('entity.delete', { scene: this.scene, id: entity });
-    if (!r) return false;
-    const n = Array.isArray(r.removed) ? r.removed.length : 1;
-    toast('info', n > 1 ? `Deleted ${e?.name ?? 'the entity'} and ${n - 1} below it.` : `Deleted ${e?.name ?? 'the entity'}.`, {
+    const scene = sceneOf(this.host.project, this.scene);
+    const name = entityOf(scene, entity)?.name ?? 'the entity';
+    const all = scene?.entities ?? [];
+    const gone = new Set([entity]);
+    for (let had = 0; had < gone.size; ) {
+      had = gone.size;
+      for (const e of all) if (e.parent !== undefined && gone.has(e.parent)) gone.add(e.id);
+    }
+    // A camera that follows what goes stays where it is, in the same change.
+    const left = all.flatMap((e) =>
+      ['Camera2D', 'Camera3D'].flatMap((camera): Step[] =>
+        !gone.has(e.id) && gone.has((e.components[camera] as { follow?: number } | undefined)?.follow ?? Number.NaN)
+          ? [{ method: 'component.set', params: { scene: this.scene, entity: e.id, name: camera, value: { follow: null } } }]
+          : [],
+      ),
+    );
+    if (!(await this.run([...left, { method: 'entity.delete', params: { scene: this.scene, id: entity } }]))) return false;
+    const below = gone.size > 1 ? ` and ${gone.size - 1} below it` : '';
+    toast('info', `Deleted ${name}${below}.${left.length > 0 ? ' The camera followed it and stands still now.' : ''}`, {
       action: { label: 'Undo', run: () => void this.undo() },
     });
     return true;
@@ -518,16 +545,12 @@ export class Edits {
 
   /**
    * Puts an asset into the scene: as a new entity (`new`), or on the selected entity (`selected`), playing `clip` when it is a sprite
-   * sheet; or as a character that the player moves (`hero`). Says why when it cannot.
+   * sheet. Says why when it cannot.
    */
-  async useAsset(id: string, mode: 'new' | 'selected' | 'hero', clip?: string): Promise<boolean> {
+  async useAsset(id: string, mode: 'new' | 'selected', clip?: string): Promise<boolean> {
     const project = this.host.project;
     const asset = assetsOf(project).find((a) => a.id === id);
     if (!asset) return false;
-    if (mode === 'hero') {
-      const scene = sceneOf(project, this.scene);
-      return scene !== undefined && (await this.makeEntity(hero2dPlan(project, scene, { atlas: id }).steps)) !== undefined;
-    }
     if (mode === 'new') {
       const plan = planNewEntity(project, asset, clip);
       if ('problem' in plan) {
@@ -547,6 +570,30 @@ export class Edits {
       return false;
     }
     return this.run(plan.steps);
+  }
+
+  /** Makes a character that the player moves of a sprite sheet. Returns what to say about it, or undefined when it could not be done. */
+  async useAsHero(id: string): Promise<string | undefined> {
+    const project = this.host.project;
+    const scene = sceneOf(project, this.scene);
+    if (!scene) return undefined;
+    if (project.kind === '3d') {
+      toast('error', 'This is a 3D game, and a drawn hero walks in 2D. Start a 2D or a 2D + 3D game to use one.');
+      return undefined;
+    }
+    const others = scene.entities.filter(isHero2d);
+    const made = await this.makeEntity(hero2dPlan(project, scene, { atlas: id }).steps);
+    const hero = entityOf(sceneOf(this.host.project, this.scene), made);
+    if (!hero) return undefined;
+    const props = (hero.components.Script as { props?: Record<string, unknown> } | undefined)?.props ?? {};
+    return [
+      others.length > 0
+        ? `${hero.name} stands beside ${nameList(others.map((e) => e.name))}: all of them obey the same keys. Delete the one that you do not want.`
+        : `${id} is the hero now. Press Play to try it.`,
+      props.walk === undefined ? `No clip of ${id} is called walk or run, so its picture does not change when it goes. Rename the clip that is meant.` : '',
+    ]
+      .join(' ')
+      .trim();
   }
 
   // -- pictures ------------------------------------------------------------------------------------------
@@ -635,16 +682,20 @@ export class Edits {
     }
     const r = await this.call('animation2D.rename', { id, name, to });
     if (!r) return undefined;
-    const scripts = Array.isArray(r.scripts) ? r.scripts.map(String) : [];
-    if (scripts.length > 0)
-      toast('info', `Renamed. Look into ${scripts.join(', ')}: ${scripts.length === 1 ? 'it has' : 'they have'} the name "${name}" in quotes.`);
+    const { owners, scripts } = namesLeft(r);
+    const also = owners.length > 0 ? `, also in the settings of ${nameList(owners)}` : '';
+    const look = scripts.length > 0 ? ` Look into ${scripts.join(', ')}: ${scripts.length === 1 ? 'it has' : 'they have'} the name "${name}" in quotes.` : '';
+    if (also !== '' || look !== '') toast('info', `Renamed${also}.${look}`);
     return to;
   }
 
-  /** Deletes a clip nothing starts with; the message has an Undo. */
+  /** Deletes a clip nothing starts with; the message has an Undo, and says whose settings still name the clip. */
   async deleteClip(id: string, name: string): Promise<boolean> {
-    if (!(await this.call('animation2D.delete', { id, name }))) return false;
-    toast('info', `Deleted the clip ${name}.`, { action: { label: 'Undo', run: () => void this.undo() } });
+    const r = await this.call('animation2D.delete', { id, name });
+    if (!r) return false;
+    const { owners } = namesLeft(r);
+    const still = owners.length > 0 ? ` ${nameList(owners)} played it: choose another clip in the settings of the script.` : '';
+    toast('info', `Deleted the clip ${name}.${still}`, { action: { label: 'Undo', run: () => void this.undo() } });
     return true;
   }
 }

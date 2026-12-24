@@ -143,7 +143,7 @@ Example, a blink that goes back to standing:
 
 ### animation2D.delete
 
-**Delete an animation clip.** Removes a clip from a sprite sheet. Refused (and nothing changes) while an animator starts with it, another clip goes on with it, or a dialogue uses it as a face or a background: the message names where.
+**Delete an animation clip.** Removes a clip from a sprite sheet. Refused (and nothing changes) while an animator starts with it, another clip goes on with it, or a dialogue uses it as a face or a background: the message names where. A script whose settings name it finds nothing to play afterwards; the result lists them.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -160,6 +160,7 @@ Result:
 
 | name | type | | description |
 |---|---|---|---|
+| `settings` | list of object | required | Settings of scripts, on whoever shows the clip, that are the name of the clip, which is gone. Give them another one. |
 | `scripts` | list of string | required | Script files that have the name in quotes and may play the clip; they are not changed. |
 | `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
@@ -194,7 +195,7 @@ Result:
 
 ### animation2D.rename
 
-**Rename an animation clip.** Gives a clip another name and changes everything in the project that names it: the animators that start with it, the clips that go on with it, and the dialogues that use it as a face or a background. Scripts are not changed; the result lists those that may name it.
+**Rename an animation clip.** Gives a clip another name and changes everything in the project that names it: the animators that start with it, the clips that go on with it, and the dialogues that use it as a face or a background, and the settings of scripts on entities that show the sheet. Scripts are not changed; the result lists those that may name it.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -212,7 +213,8 @@ Result:
 
 | name | type | | description |
 |---|---|---|---|
-| `updated` | integer ≥ 0 | required | How many animators, clips and lines of dialogues were changed with it. |
+| `updated` | integer ≥ 0 | required | How many animators, clips, settings and lines of dialogues were changed with it. |
+| `settings` | list of object | required | Settings of scripts, on whoever shows the clip, that are the name of the clip. They were changed too. |
 | `scripts` | list of string | required | Script files that have the name in quotes and may play the clip; they are not changed. |
 | `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
@@ -448,6 +450,7 @@ Result:
 
 | name | type | | description |
 |---|---|---|---|
+| `settings` | list of object | required | Settings of scripts, on whoever shows the clip, that are the name of the clip, which is gone. Give them another one. |
 | `scripts` | list of string | required | Script files that have the name in quotes and may play the clip; they are not changed. |
 | `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
@@ -491,7 +494,7 @@ Result:
 
 ### animation3D.rename
 
-**Rename a movement.** Gives a clip of a character another name, also where the character starts with it and where other clips go on with it. Scripts that play it by name are listed, not changed.
+**Rename a movement.** Gives a clip of a character another name, also where the character starts with it, where other clips go on with it, and in the settings of its script. Scripts that play it by name are listed, not changed.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -510,6 +513,7 @@ Result:
 
 | name | type | | description |
 |---|---|---|---|
+| `settings` | list of object | required | Settings of scripts, on whoever shows the clip, that are the name of the clip. They were changed too. |
 | `scripts` | list of string | required | Script files that have the name in quotes and may play the clip; they are not changed. |
 | `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
@@ -3506,6 +3510,7 @@ Result:
 | `clips` | object (any content) | required | The clip that is played for each movement: idle, walk, jump, fall. What is not there has no clip. |
 | `script` | string | required | The file of the script that chooses the clips. |
 | `made` | list of string |  | Clips that the sheet did not have and has now. |
+| `missing` | list of "idle" \| "walk" |  | Movements that no clip of the sheet is called after, so the picture does not change with them. Name them in `clips`, or rename the clips. |
 | `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
@@ -3837,7 +3842,7 @@ Example, one frame leans forward:
 
 ### sprite.slice
 
-**Cut a sprite sheet into frames.** Cuts the picture of a sprite sheet again. Give `cell` (the size of one frame) for equal frames, as many as fit, row by row, with `origin` and `spacing` if the sheet has a border or gaps; `find` for pictures of any size that transparent pixels separate; or `rects` for frames cut by hand. Clips and the pivots of frames that still exist stay as they are; the data of frames that are gone is dropped. Refused if a clip or an entity uses a frame that would be gone (the message says where), or if a frame lies outside the picture.
+**Cut a sprite sheet into frames.** Cuts the picture of a sprite sheet again. Give `cell` (the size of one frame) for equal frames, as many as fit, row by row, with `origin` and `spacing` if the sheet has a border or gaps; `find` for pictures of any size that transparent pixels separate; or `rects` for frames cut by hand. Clips and the pivots of frames that still exist stay as they are; the data of frames that are gone is dropped. Without `was`, whoever shows frame 3 shows the new frame 3 afterwards, painted tile maps too. Refused if a clip, an entity or a tile map uses a frame that would be gone (the message says where), or if a frame lies outside the picture.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -3852,7 +3857,7 @@ Parameters:
 | `frames` | integer 1–4096 |  | With `cell`: how many frames to make, when the last row is not full. |
 | `rects` | list of list of exactly 4 of integer 0–4095 |  | Frames cut by hand: frame i is the i-th rectangle. |
 | `find` | object |  | Finds the pictures by themselves: whatever has transparent pixels all around it becomes a frame, row by row and from left to right. |
-| `was` | list of integer 0–4095 or null |  | With `rects`, when frames are deleted, added in between or put in another order: the number each frame had before, or null for a new one. The clips, the frame data and the entities of the sheet are changed to go on showing the same pictures. |
+| `was` | list of integer 0–4095 or null |  | With `rects`, when frames are deleted, added in between or put in another order: the number each frame had before, or null for a new one. The clips, the frame data, the entities and the tile maps of the sheet are changed to go on showing the same pictures. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
 | `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
 

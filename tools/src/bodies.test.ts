@@ -1,7 +1,7 @@
 /** The people and animals that `character.create` makes: what is in the project afterwards, how their feet go, and how they move in a running game. */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { JsonObject } from '@retro32/commands';
+import { type Clip, type JsonObject, keyTimes } from '@retro32/commands';
 import { player, type Rig, rig } from './command-rig.ts';
 
 type V = [number, number, number];
@@ -141,6 +141,27 @@ test('a creature is the least that is a character: one bone that breathes, to bu
 
 /** Which feet each body has, and where the middle of the sole is from the joint of the bone. */
 const FEET = { person: ['left foot', 'right foot'], animal: ['left front shin', 'right front shin', 'left back shin', 'right back shin'] };
+
+test('every key of a ready-made movement can be taken hold of at the time that is stored, also after the movement was made faster', async (t) => {
+  const r = await game(t);
+  for (const kind of ['person', 'animal', 'creature'] as const) {
+    const { id, clips } = await make(r, { kind, name: kind });
+    for (const name of clips) {
+      const clip = { scene: 'main', entity: id, name };
+      const stored = () => (entity(r, id).components.AnimationPlayer?.clips as Record<string, Clip>)[name] as Clip;
+      await r.call('animation3D.setKeyframes', { ...clip, duration: Math.round(stored().duration * 700) / 1000, stretch: true });
+      const times = keyTimes(stored());
+      for (const time of times.slice(1, -1)) {
+        const before = JSON.stringify(stored());
+        const posed = await r.call('animation3D.setPose', { ...clip, time, self: { move: [0, 0.1, 0] } });
+        assert.deepEqual(keyTimes(stored()).length, times.length, `${kind} ${name} ${time}: posing at a key makes no second one, but ${posed.times}`);
+        await r.call('animation3D.copyPose', { ...clip, from: time, to: time + 0.001, move: true });
+        await r.call('history.undo', { steps: 2 });
+        assert.equal(JSON.stringify(stored()), before);
+      }
+    }
+  }
+});
 
 test('every movement that repeats ends as it begins, and those on the ground stay on it', async (t) => {
   const r = await game(t);

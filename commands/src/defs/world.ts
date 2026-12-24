@@ -234,7 +234,19 @@ function renameInClips(ctx: Context, sceneIndex: number, scene: RObject, id: num
     if (names.size === 0) continue;
     // The nearest player with names is the only one that moves it.
     const limbs = limbsOf(scene, above as number);
-    if (from === to || !names.has(from) || whoIsMoved(limbs, names).get(from)?.id !== id) return;
+    if (from === to) return;
+    const moved = whoIsMoved(limbs, names);
+    if (moved.get(from)?.id !== id) {
+      // Nothing moves this one yet. With its new name it must not be found in the place of somebody who is moved.
+      const other = moved.get(to);
+      const renamed = limbs.map((l) => (l.id === id ? { ...l, name: to } : l));
+      if (other && whoIsMoved(renamed, names).get(to)?.id === id)
+        throw new CommandError(
+          'INVALID_STATE',
+          `the clips of "${String(owner.e.name)}" move entity ${other.id} by the name "${to}", and they would find this one in its place: choose another name`,
+        );
+      return;
+    }
     if (limbs.some((l) => l.id !== id && l.name === to))
       throw new CommandError(
         'INVALID_STATE',
@@ -279,6 +291,15 @@ export const entityUpdate = defineCommand<{ scene: string; id: number; name?: st
   },
 });
 
+/** The cameras of a scene that follow somebody. */
+export const followers = (scene: RObject): { id: number; name: string; camera: 'Camera2D' | 'Camera3D'; follow: number }[] =>
+  list(scene.entities).flatMap((e) =>
+    (['Camera2D', 'Camera3D'] as const).flatMap((camera) => {
+      const follow = obj(obj(obj(e)?.components)?.[camera])?.follow;
+      return typeof follow === 'number' ? [{ id: Number(obj(e)?.id), name: String(obj(e)?.name), camera, follow }] : [];
+    }),
+  );
+
 export const entityDelete = defineCommand<{ scene: string; id: number }>({
   name: 'entity.delete',
   title: 'Delete an entity',
@@ -293,6 +314,13 @@ export const entityDelete = defineCommand<{ scene: string; id: number }>({
     const { index: si, scene } = findScene(ctx.project, p.scene);
     findEntity(scene, p.id);
     const doomed = [p.id, ...descendants(scene, p.id)];
+    for (const { id, name, camera, follow } of followers(scene)) {
+      if (doomed.includes(id) || !doomed.includes(follow)) continue;
+      throw new CommandError(
+        'INVALID_STATE',
+        `the camera of entity ${id} "${name}" follows entity ${follow}: let it follow somebody else first, or nobody (component.set ${camera} {"follow":null})`,
+      );
+    }
     // remove from the end of the array so earlier indexes stay valid
     const indexes = doomed.map((id) => findEntity(scene, id).index).sort((a, b) => b - a);
     for (const i of indexes) tx.remove(entityPointer(si, i));

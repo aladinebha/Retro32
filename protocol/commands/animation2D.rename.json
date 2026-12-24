@@ -1,7 +1,7 @@
 {
   "name": "animation2D.rename",
   "title": "Rename an animation clip",
-  "description": "Gives a clip another name and changes everything in the project that names it: the animators that start with it, the clips that go on with it, and the dialogues that use it as a face or a background. Scripts are not changed; the result lists those that may name it.",
+  "description": "Gives a clip another name and changes everything in the project that names it: the animators that start with it, the clips that go on with it, and the dialogues that use it as a face or a background, and the settings of scripts on entities that show the sheet. Scripts are not changed; the result lists those that may name it.",
   "scope": "edit",
   "mutates": true,
   "transactional": true,
@@ -45,7 +45,27 @@
       "updated": {
         "type": "integer",
         "minimum": 0,
-        "description": "How many animators, clips and lines of dialogues were changed with it."
+        "description": "How many animators, clips, settings and lines of dialogues were changed with it."
+      },
+      "settings": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "who": {
+              "type": "string"
+            },
+            "setting": {
+              "type": "string"
+            },
+            "script": {
+              "type": "string"
+            }
+          },
+          "required": ["who", "setting"],
+          "additionalProperties": false
+        },
+        "description": "Settings of scripts, on whoever shows the clip, that are the name of the clip. They were changed too."
       },
       "scripts": {
         "type": "array",
@@ -87,7 +107,7 @@
         "description": "Dry run only: what a person would have to approve before a real call."
       }
     },
-    "required": ["updated", "scripts", "revision", "changed"],
+    "required": ["updated", "settings", "scripts", "revision", "changed"],
     "additionalProperties": false
   },
   "examples": []

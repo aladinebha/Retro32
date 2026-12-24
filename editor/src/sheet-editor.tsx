@@ -341,7 +341,8 @@ function FramesPanel(p: FramesProps) {
     <>
       {maps.length > 0 ? (
         <p class="caution">
-          The level is painted with these frames by their number ({nameList(maps)}). A new cut or another order changes which picture its tiles show.
+          The level is painted with these frames ({nameList(maps)}). A new cut changes which picture its tiles show. When you delete, add or sort frames, the
+          tiles keep their pictures.
         </p>
       ) : null}
       <EqualFrames asset={asset} image={image} edits={edits} onProposal={p.onProposal} />
@@ -1129,11 +1130,7 @@ function ClipActions({ asset, host, ui, edits, name, onRename, onOpen }: ClipsPr
       >
         Add to scene
       </button>
-      <button
-        type="button"
-        title={AS_HERO}
-        onClick={() => void edits.useAsset(asset.id, 'hero').then((ok) => done(ok, `${asset.id} is the hero now. Press Play to try it.`))}
-      >
+      <button type="button" title={AS_HERO} onClick={() => void edits.useAsHero(asset.id).then((text) => done(text !== undefined, text ?? ''))}>
         Use as hero
       </button>
       {entity ? (

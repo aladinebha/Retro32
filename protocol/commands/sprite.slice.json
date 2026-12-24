@@ -1,7 +1,7 @@
 {
   "name": "sprite.slice",
   "title": "Cut a sprite sheet into frames",
-  "description": "Cuts the picture of a sprite sheet again. Give `cell` (the size of one frame) for equal frames, as many as fit, row by row, with `origin` and `spacing` if the sheet has a border or gaps; `find` for pictures of any size that transparent pixels separate; or `rects` for frames cut by hand. Clips and the pivots of frames that still exist stay as they are; the data of frames that are gone is dropped. Refused if a clip or an entity uses a frame that would be gone (the message says where), or if a frame lies outside the picture.",
+  "description": "Cuts the picture of a sprite sheet again. Give `cell` (the size of one frame) for equal frames, as many as fit, row by row, with `origin` and `spacing` if the sheet has a border or gaps; `find` for pictures of any size that transparent pixels separate; or `rects` for frames cut by hand. Clips and the pivots of frames that still exist stay as they are; the data of frames that are gone is dropped. Without `was`, whoever shows frame 3 shows the new frame 3 afterwards, painted tile maps too. Refused if a clip, an entity or a tile map uses a frame that would be gone (the message says where), or if a frame lies outside the picture.",
   "scope": "edit",
   "mutates": true,
   "transactional": true,
@@ -100,7 +100,7 @@
         },
         "minItems": 1,
         "maxItems": 4096,
-        "description": "With `rects`, when frames are deleted, added in between or put in another order: the number each frame had before, or null for a new one. The clips, the frame data and the entities of the sheet are changed to go on showing the same pictures."
+        "description": "With `rects`, when frames are deleted, added in between or put in another order: the number each frame had before, or null for a new one. The clips, the frame data, the entities and the tile maps of the sheet are changed to go on showing the same pictures."
       },
       "ifRevision": {
         "type": "integer",

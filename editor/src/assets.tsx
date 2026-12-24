@@ -311,7 +311,7 @@ function AssetDetail(p: {
           {entity ? `Use on ${entity.name}` : 'Use on selected'}
         </button>
         {asset.kind === 'atlas' && !asset.font ? (
-          <button type="button" title={AS_HERO} onClick={() => void edits.useAsset(asset.id, 'hero')}>
+          <button type="button" title={AS_HERO} onClick={() => void edits.useAsHero(asset.id).then((text) => text !== undefined && toast('info', text))}>
             Use as hero
           </button>
         ) : null}

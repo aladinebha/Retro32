@@ -4,7 +4,7 @@
  */
 import { type Clip, type JsonObject, keysAt, sameTime, twins } from '@retro32/commands';
 import { type Body, bodyOf, clipNameFor, keysOf, meantTime, mirroredPoses, nextKey, type Poses, poseParams, repeats } from './character-model.ts';
-import type { Edits } from './edit.ts';
+import { type Edits, namesLeft } from './edit.ts';
 import type { EditorHost } from './host.ts';
 import { sceneOf } from './project-view.ts';
 import { toast } from './toasts.ts';
@@ -161,7 +161,8 @@ export async function deleteMovement(s: Studio): Promise<boolean> {
   const name = o.posing.clip as string;
   const r = await s.edits.ask('animation3D.delete', named(s, o));
   if (!r) return false;
-  toast('info', `Deleted the movement ${name}.`, { action: { label: 'Undo', run: () => void s.edits.undo() } });
+  const still = namesLeft(r).owners.length > 0 ? ' The settings of its script name it: choose another movement there.' : '';
+  toast('info', `Deleted the movement ${name}.${still}`, { action: { label: 'Undo', run: () => void s.edits.undo() } });
   tellScripts(r, 'plays it');
   return true;
 }
@@ -174,6 +175,6 @@ export const startWith = async (s: Studio): Promise<boolean> => {
 
 /** Says which scripts name a movement that is not there any more. */
 function tellScripts(result: JsonObject, what: string): void {
-  const scripts = (result.scripts ?? []) as unknown as readonly string[];
+  const { scripts } = namesLeft(result);
   if (scripts.length > 0) toast('info', `${scripts.slice(0, 3).join(', ')} still ${what}. Change it there too.`);
 }

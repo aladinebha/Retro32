@@ -43,6 +43,26 @@
   "result": {
     "type": "object",
     "properties": {
+      "settings": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "who": {
+              "type": "string"
+            },
+            "setting": {
+              "type": "string"
+            },
+            "script": {
+              "type": "string"
+            }
+          },
+          "required": ["who", "setting"],
+          "additionalProperties": false
+        },
+        "description": "Settings of scripts, on whoever shows the clip, that are the name of the clip, which is gone. Give them another one."
+      },
       "scripts": {
         "type": "array",
         "items": {
@@ -83,7 +103,7 @@
         "description": "Dry run only: what a person would have to approve before a real call."
       }
     },
-    "required": ["scripts", "revision", "changed"],
+    "required": ["settings", "scripts", "revision", "changed"],
     "additionalProperties": false
   },
   "examples": []
