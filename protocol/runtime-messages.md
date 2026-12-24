@@ -43,7 +43,7 @@ First message. Loads the core and the scripts; answered by `ready`.
 |---|---|
 | `type` | `"init"` |
 | `wasm` | The core's WebAssembly bytes, an `ArrayBuffer` of at most 16 MiB, transferred |
-| `project` | The project JSON text, at most 4 MiB |
+| `project` | The project JSON text, at most 16 MiB |
 | `scripts` | Up to 256 compiled scripts: `id` (at most 64 characters), `url` (at most 300; the Worker's policy lets it import only from `/game/` on the runtime origin) and optionally `map` (source map JSON text, at most 2 MiB) |
 | `limits` | Optional overrides for tests: `watchdogMs`, `stepBudgetMs`, `callsPerStep` |
 

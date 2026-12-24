@@ -460,23 +460,23 @@ test('values put into the project are copies: the caller keeps no way to change 
 
 test('a project file the engine would refuse for its size is refused when the change that made it is committed (the file is the formatted text, in bytes)', () => {
   const doc = make();
-  // 2 million three-byte characters: fewer characters than the engine's 4 MiB, and 6 MB of file, which is more.
-  assert.ok(2_000_000 < DOCUMENT_LIMITS.projectBytes);
+  // 6 million three-byte characters: fewer characters than the engine's 16 MiB, and 18 MB of file, which is more.
+  assert.ok(6_000_000 < DOCUMENT_LIMITS.projectBytes);
   const refused = (() => {
     try {
-      edit(doc, (tx) => tx.set('/note', '\u20ac'.repeat(2_000_000)));
+      edit(doc, (tx) => tx.set('/note', '\u20ac'.repeat(6_000_000)));
       return undefined;
     } catch (e) {
       return e instanceof CommandError ? e : undefined;
     }
   })();
   assert.equal(refused?.code, 'VALIDATION_FAILED');
-  assert.match(refused?.message ?? '', /project file would be \d+ bytes long; the engine loads at most 4194304/);
+  assert.match(refused?.message ?? '', /project file would be \d+ bytes long; the engine loads at most 16777216/);
   assert.equal(doc.project.note, undefined, 'nothing was changed');
-  // Plain characters up to the limit are fine: 3 million bytes of text is a big project and a loadable one.
-  edit(doc, (tx) => tx.set('/note', 'x'.repeat(3_000_000)));
+  // Plain characters up to the limit are fine: 12 million bytes of text is a big project and a loadable one.
+  edit(doc, (tx) => tx.set('/note', 'x'.repeat(12_000_000)));
   const note: unknown = doc.project.note;
-  assert.equal(typeof note === 'string' ? note.length : -1, 3_000_000);
+  assert.equal(typeof note === 'string' ? note.length : -1, 12_000_000);
 });
 
 test('a story of many small steps cannot grow past what the engine loads, although its compact JSON is far below the limit', () => {
@@ -490,7 +490,7 @@ test('a story of many small steps cannot grow past what the engine loads, althou
   const dialogue = (n: number): Json => ({ id: `d${n}`, passages: [...Array(150)].map((_, i) => ({ id: `p${i}`, steps: choices(7) })) });
   edit(doc, (tx) => tx.set('/story', { dialogues: [] }));
   let refused: string | undefined;
-  for (let n = 0; n < 60 && refused === undefined; n++) {
+  for (let n = 0; n < 200 && refused === undefined; n++) {
     try {
       edit(doc, (tx) => tx.insert('/story/dialogues/-', dialogue(n)));
     } catch (e) {
@@ -500,5 +500,5 @@ test('a story of many small steps cannot grow past what the engine loads, althou
   assert.match(refused ?? '', /project file would be \d+ bytes long; the engine loads at most/);
   const file = new TextEncoder().encode(formatProject(doc.project, undefined)).length;
   assert.ok(file <= DOCUMENT_LIMITS.projectBytes, `the project that was kept is a file of ${file} bytes`);
-  assert.ok(JSON.stringify(doc.project).length < 1_000_000, 'the compact JSON alone never gave it away');
+  assert.ok(JSON.stringify(doc.project).length < DOCUMENT_LIMITS.projectBytes / 4, 'the compact JSON alone never gave it away');
 });

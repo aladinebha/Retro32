@@ -26,7 +26,7 @@
  * sizes (`Runtime.getHeapUsage`) every quarter of a second and ends a game that
  * holds more than `maxMemoryMb`. A game that allocates a few gigabytes within
  * one step can still get ahead of it, and Chrome as a whole is not capped (the
- * core's own memory has its maximum of 128 MiB). It has been tried on Chrome only.
+ * core's own memory has its maximum of 256 MiB). It has been tried on Chrome only.
  * See `docs/security-model.md`.
  */
 import { existsSync } from 'node:fs';

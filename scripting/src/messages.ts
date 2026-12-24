@@ -189,7 +189,7 @@ export const toWorker = union({
   init: shape({
     type: literal('init'),
     wasm: buffer(16 * 1024 * 1024),
-    project: text(4 * 1024 * 1024),
+    project: text(LIMITS.editProjectChars),
     scripts: list(scriptBundle, LIMITS.scripts),
     limits: optional(shape({ watchdogMs: optional(int(1, 600_000)), stepBudgetMs: optional(int(1, 600_000)), callsPerStep: optional(int(1, 10_000_000)) })),
   }),

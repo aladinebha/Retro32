@@ -213,3 +213,16 @@ function measureObject(obj: { readonly [key: string]: RJson }, indent: number): 
 export function formattedBytes(project: RJson): number {
   return measure(project, 0, 0) + 1;
 }
+
+const counted = new WeakMap<object, number>();
+
+/** How many values a project holds, as the engine counts them: every number, text, `true`, list and object is one. Frozen parts are counted once. */
+export function countValues(value: RJson): number {
+  if (isScalar(value)) return 1;
+  const known = counted.get(value as object);
+  if (known !== undefined) return known;
+  let n = 1;
+  for (const x of Array.isArray(value) ? (value as readonly RJson[]) : Object.values(value as { readonly [key: string]: RJson })) n += countValues(x);
+  if (Object.isFrozen(value)) counted.set(value as object, n);
+  return n;
+}

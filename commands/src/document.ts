@@ -15,10 +15,11 @@
  * becomes a new revision. The revision number only ever grows, also across
  * `load`, so a stale `ifRevision` can never match by accident.
  */
+import { MAX_PROJECT_BYTES, MAX_PROJECT_VALUES } from '@retro32/protocol/limits';
 import { bytesOfBase64 } from '@retro32/runtime';
 import { PICTURE_SOURCE_PATTERN } from '@retro32/scripting/messages';
 import { CommandError } from './errors.ts';
-import { formattedBytes } from './format.ts';
+import { countValues, formattedBytes } from './format.ts';
 import { type Entry, History, nameOf, touchedBy } from './history.ts';
 import {
   arrayIndex,
@@ -54,8 +55,10 @@ export const DOCUMENT_LIMITS = {
   fileChars: 1_048_576,
   /** Characters in all files together. */
   totalFileChars: 8_388_608,
-  /** Bytes of the project file as it is saved: the most the engine loads (`MAX_PROJECT_BYTES` in the core). */
-  projectBytes: 4_194_304,
+  /** Bytes of the project as one formatted text: the most the engine loads. */
+  projectBytes: MAX_PROJECT_BYTES,
+  /** Numbers, texts, lists and objects in the project: the most the engine loads. */
+  projectValues: MAX_PROJECT_VALUES,
   /** Changes kept for undo, and for `history.list`. */
   historyEntries: 1000,
   /** Characters of operations kept for undo. */
@@ -520,6 +523,9 @@ export class Document {
     const bytes = formattedBytes(project);
     if (bytes > DOCUMENT_LIMITS.projectBytes)
       issues.push(`the project file would be ${bytes} bytes long; the engine loads at most ${DOCUMENT_LIMITS.projectBytes}`);
+    const values = countValues(project);
+    if (values > DOCUMENT_LIMITS.projectValues)
+      issues.push(`the project would hold ${values} numbers, texts, lists and objects; the engine loads at most ${DOCUMENT_LIMITS.projectValues}`);
     return issues;
   }
 

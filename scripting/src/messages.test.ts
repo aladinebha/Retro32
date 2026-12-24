@@ -205,7 +205,7 @@ test('messages that break a rule are refused, each with a message that names the
     [toWorker, { type: 'inspect', seq: 1, query: {}, extra: 1 }, /\/extra: is not an allowed property/],
     [toWorker, { type: 'init', wasm: new Uint8Array(8), project: '{}', scripts: [] }, /\/wasm: must be an ArrayBuffer/],
     [toWorker, { type: 'init', wasm: new ArrayBuffer(17 * 1024 * 1024), project: '{}', scripts: [] }, /\/wasm: must be at most/],
-    [toWorker, { type: 'init', wasm: new ArrayBuffer(8), project: 'x'.repeat(4 * 1024 * 1024 + 1), scripts: [] }, /\/project: must be at most/],
+    [toWorker, { type: 'init', wasm: new ArrayBuffer(8), project: 'x'.repeat(16 * 1024 * 1024 + 1), scripts: [] }, /\/project: must be at most/],
     [
       toWorker,
       { type: 'init', wasm: new ArrayBuffer(8), project: '{}', scripts: new Array(LIMITS.scripts + 1).fill({ id: 'a', url: '/x' }) },

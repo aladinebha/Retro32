@@ -28,7 +28,7 @@ mod story;
 /// Pixels of the picture of a game, as many as the renderer draws
 /// (`MAX_PICTURE_PIXELS` in `protocol/src/frame-packet.ts`).
 pub const MAX_PICTURE_PIXELS: u32 = 4096 * 2160;
-pub const MAX_PROJECT_BYTES: usize = 4 * 1024 * 1024;
+pub const MAX_PROJECT_BYTES: usize = 16 * 1024 * 1024;
 pub const MAX_SCENES: usize = 256;
 pub const MAX_ENTITIES_PER_SCENE: usize = 10_000;
 pub const MAX_ASSETS: usize = 1024;

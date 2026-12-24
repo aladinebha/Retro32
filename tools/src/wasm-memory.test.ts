@@ -24,10 +24,10 @@ test('a module that is not whole is refused', () => {
   assert.throws(() => memoryLimits(new Uint8Array([...header, 5, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80])), /malformed|truncated/);
 });
 
-test('the shipped core caps its memory at 128 MiB (2048 pages)', { skip: !existsSync(new URL('../../dist/wasm/retro32_ffi.wasm', import.meta.url)) }, () => {
+test('the shipped core caps its memory at 256 MiB (4096 pages)', { skip: !existsSync(new URL('../../dist/wasm/retro32_ffi.wasm', import.meta.url)) }, () => {
   const m = memoryLimits(readFileSync(new URL('../../dist/wasm/retro32_ffi.wasm', import.meta.url)));
   assert.equal(m.length, 1, 'one memory');
-  assert.equal(m[0]?.maximum, 2048);
+  assert.equal(m[0]?.maximum, 4096);
   assert.equal(m[0]?.shared, false);
   assert.equal(m[0]?.memory64, false);
 });

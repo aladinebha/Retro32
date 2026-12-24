@@ -1,3 +1,5 @@
+import { MAX_PROJECT_BYTES } from '@retro32/protocol/limits';
+
 /**
  * Limits on what scripts and the Worker that runs them may do. Everything
  * here is enforced by code that does not trust the script: the core (entity,
@@ -42,8 +44,8 @@ export const LIMITS = {
   stepsPerFrame: 16,
   /** Scripts per project. */
   scripts: 256,
-  /** Characters of the project file the editor may hand to the runtime page to play (the same cap as the Worker's `init` message). */
-  editProjectChars: 4 * 1024 * 1024,
+  /** Characters of the project file the editor may hand to the runtime page to play (the same cap as the Worker's `init` message, and as the engine's). */
+  editProjectChars: MAX_PROJECT_BYTES,
   /** Characters of one script's source map, and of all of a game's together, in a game the editor hands over. */
   editMapChars: 2 * 1024 * 1024,
   editMapsTotalChars: 8 * 1024 * 1024,

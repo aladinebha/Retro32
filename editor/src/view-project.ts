@@ -7,6 +7,10 @@
  * core starts, and a drag in progress is applied, so the picture follows the pointer while only the one change at the end goes to the
  * project. The one animation that is shown is that of the character that is being animated: it stands as it is at a moment of a movement, or plays it.
  * The project itself is never touched.
+ *
+ * The copy holds the one scene that is shown. The engine reads it again for every step of a drag, and the other scenes, the story (whose
+ * players `story-still.ts` has already turned into what they show) and the prefabs are no part of the picture: a drag costs the same in a
+ * project of sixty scenes as in one of a single scene.
  */
 import { type Clip, clipsOf, type RObject } from '@retro32/commands';
 import { assetsOf, type EntityView, type SceneView, shownFrame } from './project-view.ts';
@@ -42,36 +46,39 @@ function shownPlayer(components: RObject, pose: ShownPose): RObject {
 const obj = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 
 /**
- * `selected` is the entity that is selected in the shown scene: the choices of a dialogue are only seen when one of them is. `pose` is the movement that
- * is shown; while it plays, nobody else moves: characters do not fall, because the engine runs without the rest of the game.
+ * `scene` is the scene that is shown; without it, the one that the game starts with. `selected` is the entity that is selected in it: the
+ * choices of a dialogue are only seen when one of them is. `pose` is the movement that is shown; while it plays, nobody else moves: characters
+ * do not fall, because the engine runs without the rest of the game.
  */
 export function projectForView(project: RObject, preview?: Preview, scene?: string, selected?: number, pose?: ShownPose): RObject {
   const sheets = new Map(assetsOf(project, 'atlas').map((a) => [a.id, a]));
-  const scenes = ((project.scenes ?? []) as unknown as SceneView[]).map((own) => ({
-    ...own,
-    entities: stillScene(project, own, own.id === scene ? selected : undefined).entities.map((e): EntityView => {
-      const previewed = preview !== undefined && preview.scene === own.id && preview.entity === e.id;
-      const { AnimationPlayer: animation, SpriteAnimator: animator, Parallax2D: parallax, ...rest } = e.components;
-      const written = obj(rest.Text2D).speed !== undefined;
-      const posed = pose !== undefined && own.id === scene && pose.entity === e.id && Object.hasOwn(clipsOf(e.components as RObject), pose.clip);
-      const walks = pose?.playing === true && (rest.CharacterController3D !== undefined || rest.CharacterController2D !== undefined);
-      if (animation === undefined && animator === undefined && parallax === undefined && !written && !previewed && !walks) return e;
-      if (posed) rest.AnimationPlayer = shownPlayer(e.components as RObject, pose);
-      if (walks) {
-        delete rest.CharacterController3D;
-        delete rest.CharacterController2D;
-      }
-      const repeat = obj(parallax).repeat;
-      if (repeat !== undefined) rest.Parallax2D = { factor: [1, 1], repeat };
-      if (written) rest.Text2D = { ...obj(rest.Text2D), speed: 0 };
-      if (animator !== undefined && rest.SpriteRenderer !== undefined) {
-        const sprite = obj(rest.SpriteRenderer);
-        rest.SpriteRenderer = { ...sprite, frame: shownFrame(sheets.get(String(sprite.atlas)), e.components) };
-      }
-      const components = previewed && preview ? { ...rest, [preview.component]: { ...obj(rest[preview.component]), ...preview.value } } : rest;
-      return { ...e, components };
-    }),
-  }));
-  // The core starts the entry scene; the viewport shows the scene the person is working on.
-  return { ...project, ...(scene !== undefined ? { entryScene: scene } : {}), scenes: scenes as unknown as RObject['scenes'] };
+  const shown = scene ?? project.entryScene;
+  const own = ((project.scenes ?? []) as unknown as SceneView[]).find((s) => s.id === shown);
+
+  const asDrawn = (e: EntityView): EntityView => {
+    const previewed = preview !== undefined && preview.scene === shown && preview.entity === e.id;
+    const { AnimationPlayer: animation, SpriteAnimator: animator, Parallax2D: parallax, ...rest } = e.components;
+    const written = obj(rest.Text2D).speed !== undefined;
+    const posed = pose !== undefined && pose.entity === e.id && Object.hasOwn(clipsOf(e.components as RObject), pose.clip);
+    const walks = pose?.playing === true && (rest.CharacterController3D !== undefined || rest.CharacterController2D !== undefined);
+    if (animation === undefined && animator === undefined && parallax === undefined && !written && !previewed && !walks) return e;
+    if (posed) rest.AnimationPlayer = shownPlayer(e.components as RObject, pose);
+    if (walks) {
+      delete rest.CharacterController3D;
+      delete rest.CharacterController2D;
+    }
+    const repeat = obj(parallax).repeat;
+    if (repeat !== undefined) rest.Parallax2D = { factor: [1, 1], repeat };
+    if (written) rest.Text2D = { ...obj(rest.Text2D), speed: 0 };
+    if (animator !== undefined && rest.SpriteRenderer !== undefined) {
+      const sprite = obj(rest.SpriteRenderer);
+      rest.SpriteRenderer = { ...sprite, frame: shownFrame(sheets.get(String(sprite.atlas)), e.components) };
+    }
+    const components = previewed && preview ? { ...rest, [preview.component]: { ...obj(rest[preview.component]), ...preview.value } } : rest;
+    return { ...e, components };
+  };
+
+  const scenes = own ? [{ ...own, entities: stillScene(project, own, selected).entities.map(asDrawn) }] : [];
+  const { story: _, prefabs: __, ...rest } = project;
+  return { ...rest, entryScene: shown, scenes } as unknown as RObject;
 }

@@ -1,0 +1,108 @@
+/**
+ * A project as large as the milestone asks for, made up by rule: 60 scenes with 200 things each and 50 dialogues. It is a valid project that
+ * the engine loads, with sheets, tile maps, characters, scripts' settings, movements and a story that names the scenes.
+ */
+import type { Json, JsonObject } from '@retro32/commands';
+
+export interface GiantOptions {
+  scenes?: number;
+  things?: number;
+  dialogues?: number;
+  /** Lines of a dialogue. */
+  lines?: number;
+}
+
+const WORDS = 'the old road goes down to the harbour where nobody has seen a lamp since the storm took the bridge and the baker left'.split(' ');
+
+export function giant({ scenes = 60, things = 200, dialogues = 50, lines = 120 }: GiantOptions = {}): JsonObject {
+  let seed = 3;
+  const random = (n: number): number => {
+    seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
+    return (seed >> 8) % n;
+  };
+  const sentence = (): string => [...Array(6 + random(12))].map(() => WORDS[random(WORDS.length)]).join(' ');
+
+  const thing = (id: number): JsonObject => {
+    const at: Json = { position: [random(4000), random(2000)] };
+    if (id === 1) return { id, name: 'Camera', components: { Transform2D: at, Camera2D: { follow: 2, bounds: [0, 0, 4000, 2000] } } };
+    if (id === 2)
+      return {
+        id,
+        name: 'Player',
+        components: {
+          Transform2D: at,
+          SpriteRenderer: { atlas: 'hero' },
+          SpriteAnimator: { clip: 'idle' },
+          Collider2D: { shape: 'rect', size: [12, 20] },
+          CharacterController2D: { speed: 90, jumpSpeed: 300, gravity: 900 },
+          Tags: ['player'],
+        },
+      };
+    if (id === 3)
+      return {
+        id,
+        name: 'Ground',
+        components: {
+          Transform2D: { position: [0, 0] },
+          Tilemap2D: { atlas: 'hero', chunks: [0, 1, 2].map((x) => ({ at: [x, 0], tiles: [...Array(256)].map(() => random(5) - 1) })) },
+        },
+      };
+    if (id === 4) return { id, name: 'Talk', components: { Transform2D: at, DialoguePlayer: { dialogue: `talk-${random(dialogues)}`, autoplay: false } } };
+    const sprite = { atlas: random(2) === 0 ? 'hero' : 'items', layer: random(5) };
+    const components: JsonObject = { Transform2D: at, SpriteRenderer: sprite };
+    if (id % 3 === 0) components.Collider2D = { shape: 'rect', size: [8 + random(16), 8 + random(16)], trigger: true };
+    if (id % 7 === 0) components.Tags = ['collectible', `group-${random(8)}`];
+    if (id % 10 === 0)
+      components.AnimationPlayer = {
+        clip: 'bob',
+        clips: { bob: { duration: 1, loop: true, tracks: [{ property: 'position.y', keys: [0, 0.25, 0.5, 0.75, 1].map((t) => [t, random(5)]) }] } },
+      };
+    return { id, name: `Thing ${id}`, ...(id % 25 === 0 ? { parent: id - 1 } : {}), components };
+  };
+
+  const talk = (n: number): JsonObject => {
+    const passages = [...Array(6)].map((_, p) => ({
+      id: p === 0 ? 'start' : `part-${p}`,
+      steps: [
+        ...[...Array(Math.floor(lines / 6))].map(() => ({ type: 'say', who: random(2) === 0 ? 'mia' : 'ben', text: sentence() })),
+        { type: 'add', var: `met_${n % 40}`, value: 1 },
+        {
+          type: 'choose',
+          choices: [
+            { text: 'Go on', when: { var: `met_${n % 40}`, gte: 1 }, go: `part-${Math.min(5, p + 1)}` },
+            { text: 'Leave', steps: [{ type: 'scene', to: `scene-${random(scenes)}` }] },
+          ],
+        },
+      ] as Json[],
+    }));
+    return { id: `talk-${n}`, passages };
+  };
+
+  return {
+    schemaVersion: 1,
+    engineVersion: '0.1.0',
+    id: 'giant',
+    name: 'Giant',
+    kind: '2d',
+    settings: { simulation: { fixedStepHz: 60, seed: 1 }, render2d: { virtualWidth: 320, virtualHeight: 180, displayAspect: 'square' } },
+    assets: [
+      {
+        id: 'hero',
+        kind: 'atlas',
+        source: 'builtin:hero',
+        grid: { cell: [32, 32], columns: 4, frames: 4 },
+        clips: { idle: { frames: [0, 1], fps: 4 }, walk: { frames: [0, 1, 2, 3], fps: 8 } },
+      },
+      { id: 'items', kind: 'atlas', source: 'builtin:hero', grid: { cell: [32, 32], columns: 4, frames: 4 } },
+    ],
+    story: {
+      characters: [
+        { id: 'mia', name: 'Mia', atlas: 'hero' },
+        { id: 'ben', name: 'Ben' },
+      ],
+      dialogues: [...Array(dialogues)].map((_, n) => talk(n)),
+    },
+    scenes: [...Array(scenes)].map((_, n) => ({ id: `scene-${n}`, name: `Scene ${n}`, entities: [...Array(things)].map((_, i) => thing(i + 1)) })),
+    entryScene: 'scene-0',
+  };
+}

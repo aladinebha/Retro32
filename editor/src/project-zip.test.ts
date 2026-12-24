@@ -163,6 +163,9 @@ test('a ZIP file that holds more than a project may is refused with the number t
   const wide: Record<string, string> = { 'project.json': PROJECT };
   for (let i = 0; i < 9; i++) wide[`scripts/w${i}.ts`] = noise(1_000_000, i + 1);
   await assert.rejects(unzipProject(await zipOf(wide), 'f'), /hold 9000\d+ characters in all.*at most 8388608 together/);
-  const big = JSON.stringify({ id: 'x', name: 'Big', kind: '2d', note: noise(4 * 1024 * 1024 + 1) });
-  await assert.rejects(unzipProject(await zipOf({ 'project.json': big }), 'f'), /project\.json in this ZIP file is 4\.0 MiB.*at most 4\.0 MiB/);
+  const big = JSON.stringify({ id: 'x', name: 'Big', kind: '2d', note: noise(16 * 1024 * 1024 + 1) });
+  await assert.rejects(
+    unzipProject(await zipOf({ 'project.json': big }), 'f'),
+    /project\.json.*is \d+ bytes when unpacked, and the editor opens files up to 16777216 bytes/,
+  );
 });

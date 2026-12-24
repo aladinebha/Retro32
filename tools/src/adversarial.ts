@@ -1321,7 +1321,7 @@ async function editGame(browser: Browser, site: Site, canary: Canary, ids: reado
     // What the shell may hand over.
     const big = 'x'.repeat(250 * 1024);
     const wrongId = await toFrame(page, site, putMessage('coin-run', example), ['gamePut'], 1500);
-    const hugeProject = await toFrame(page, site, { ...putMessage('edit-huge', example), project: 'x'.repeat(4 * 1024 * 1024 + 1) }, ['gamePut'], 1500);
+    const hugeProject = await toFrame(page, site, { ...putMessage('edit-huge', example), project: 'x'.repeat(16 * 1024 * 1024 + 1) }, ['gamePut'], 1500);
     const traversal = await toFrame(page, site, putMessage('edit-../../worker', example), ['gamePut'], 1500);
     const tooMuch = await toFrame(
       page,

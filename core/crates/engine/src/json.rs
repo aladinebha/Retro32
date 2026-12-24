@@ -10,6 +10,11 @@ use alloc::vec::Vec;
 /// Deepest nesting of arrays and objects accepted.
 pub const MAX_DEPTH: usize = 64;
 
+/// Most values in one text: every number, string, literal, array and object
+/// counts one. The text limit alone would not bound the memory: `[0,0,0]`
+/// needs two bytes for each value in the file and sixteen in memory.
+pub const MAX_VALUES: usize = 2_100_000;
+
 /// Objects with more keys than this are checked for duplicates by sorting
 /// once they are complete, instead of by a scan per key, so a hostile object
 /// with many keys parses in O(n log n). Either way the error points at the
@@ -120,7 +125,11 @@ pub fn parse(input: &[u8]) -> Result<Value, JsonError> {
             message: "input is not valid UTF-8",
         });
     }
-    let mut p = Parser { s: input, i: 0 };
+    let mut p = Parser {
+        s: input,
+        i: 0,
+        values: 0,
+    };
     p.ws();
     let v = p.value(0)?;
     p.ws();
@@ -133,6 +142,7 @@ pub fn parse(input: &[u8]) -> Result<Value, JsonError> {
 struct Parser<'a> {
     s: &'a [u8],
     i: usize,
+    values: usize,
 }
 
 impl Parser<'_> {
@@ -163,6 +173,10 @@ impl Parser<'_> {
     }
 
     fn value(&mut self, depth: usize) -> Result<Value, JsonError> {
+        self.values += 1;
+        if self.values > MAX_VALUES {
+            return self.err("there are more than 2100000 values");
+        }
         match self.peek() {
             None => self.err("unexpected end of input"),
             Some(b'{') => self.object(depth + 1),
@@ -223,6 +237,9 @@ impl Parser<'_> {
                             message: "duplicate key",
                         });
                     }
+                    // Most objects and lists are short, and a list that grows
+                    // takes room for four at once.
+                    out.shrink_to_fit();
                     return Ok(Value::Object(out));
                 }
                 _ => return self.err("expected ',' or '}'"),
@@ -249,6 +266,7 @@ impl Parser<'_> {
                 Some(b',') => self.i += 1,
                 Some(b']') => {
                     self.i += 1;
+                    out.shrink_to_fit();
                     return Ok(Value::Array(out));
                 }
                 _ => return self.err("expected ',' or ']'"),
@@ -506,6 +524,17 @@ mod tests {
             );
         }
         assert!(parse(object(40, &[]).as_bytes()).is_ok());
+    }
+
+    #[test]
+    fn limits_the_number_of_values() {
+        let list = |n: usize| String::from("[") + &"0,".repeat(n - 1) + "0]";
+        // The list itself is a value too.
+        assert!(parse(list(MAX_VALUES - 1).as_bytes()).is_ok());
+        assert_eq!(
+            parse(list(MAX_VALUES).as_bytes()).map_err(|e| e.message),
+            Err("there are more than 2100000 values")
+        );
     }
 
     #[test]
