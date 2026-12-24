@@ -32,8 +32,8 @@ import {
 } from './json.ts';
 
 export type Op =
-  /** Replace a value, or add an object member that is not there yet. */
-  | { op: 'set'; path: string; value: Json }
+  /** Replace a value, or add an object member that is not there yet: at the end, or in front of the member `before`. */
+  | { op: 'set'; path: string; value: Json; before?: string }
   /** Insert into an array (index or `-` for the end). */
   | { op: 'insert'; path: string; value: Json }
   /** Remove an object member or an array item. */
@@ -242,7 +242,7 @@ export class Transaction {
           return this.applyFile(op.path, op.content);
         // The project gets its own copy: the operation keeps its value for undo and redo, and no object is ever in both places.
         case 'set':
-          return this.applySet(op.path, clone(op.value));
+          return this.applySet(op.path, clone(op.value), op.before);
         case 'insert':
           return this.applyInsert(op.path, clone(op.value));
         case 'remove':
@@ -276,7 +276,7 @@ export class Transaction {
     return { parent, key: segs[segs.length - 1] as string, segs };
   }
 
-  private applySet(pointer: string, value: Json): Op | undefined {
+  private applySet(pointer: string, value: Json, before?: string): Op | undefined {
     const { parent, key } = this.parentOf(pointer);
     if (Array.isArray(parent)) {
       const i = arrayIndex(key, parent.length, false);
@@ -291,7 +291,13 @@ export class Transaction {
       parent[key] = value;
       return { op: 'set', path: pointer, value: old };
     }
+    // The members behind the place are taken out and put back, because a new member always goes to the end.
+    const names = Object.keys(parent);
+    const behind =
+      before === undefined || !Object.hasOwn(parent, before) ? [] : names.slice(names.indexOf(before)).map((n): [string, Json] => [n, parent[n] as Json]);
+    for (const [n] of behind) delete parent[n];
     parent[key] = value;
+    for (const [n, v] of behind) parent[n] = v;
     return { op: 'remove', path: pointer };
   }
 
@@ -311,9 +317,12 @@ export class Transaction {
       return { op: 'insert', path: pointer, value: old as Json };
     }
     if (!Object.hasOwn(parent, key)) throw new PointerError('there is nothing at this path');
+    // The core reads the members in their order (which clip is which number), so undo has to put this one back where it was.
+    const names = Object.keys(parent);
+    const next = names[names.indexOf(key) + 1];
     const old = parent[key] as Json;
     delete parent[key];
-    return { op: 'set', path: pointer, value: old };
+    return { op: 'set', path: pointer, value: old, ...(next === undefined ? {} : { before: next }) };
   }
 
   /** @internal */

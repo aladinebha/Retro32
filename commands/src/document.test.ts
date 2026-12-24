@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DOCUMENT_LIMITS, Document, fileKind } from './document.ts';
 import { CommandError } from './errors.ts';
-import { clone, deepEqual, type Json, type JsonObject, type RJson, type RObject } from './json.ts';
+import { clone, type Json, type JsonObject, type RJson, type RObject } from './json.ts';
 
 const rules = {
   validate(project: RObject): string[] {
@@ -199,6 +199,7 @@ test('a random walk of edits, undos and redos always lands on the state it shoul
     return seed % n;
   };
   const doc = make();
+  edit(doc, (tx) => tx.set('/clips', { c0: 0, c1: 1, c2: 2, c3: 3 }));
   const states: JsonObject[] = [clone(doc.project as JsonObject)]; // states[i] = the project after i changes on the current line
   let at = 0;
   for (let step = 0; step < 400; step++) {
@@ -211,7 +212,7 @@ test('a random walk of edits, undos and redos always lands on the state it shoul
             const scenes = (tx.project.scenes as RJson[]).length;
             const s = rnd(scenes);
             const ents = ((tx.project.scenes as RJson[])[s] as { entities: RJson[] }).entities.length;
-            switch (rnd(5)) {
+            switch (rnd(7)) {
               case 0:
                 tx.set(`/scenes/${s}/name`, `n${rnd(4)}`);
                 break;
@@ -224,8 +225,16 @@ test('a random walk of edits, undos and redos always lands on the state it shoul
               case 3:
                 if (ents > 0) tx.set(`/scenes/${s}/entities/${rnd(ents)}/name`, `renamed${rnd(9)}`);
                 break;
-              default:
+              case 4:
                 tx.writeFile(`scripts/s${rnd(3)}.ts`, `// ${rnd(100)}`);
+                break;
+              case 5:
+                tx.set(`/clips/c${rnd(6)}`, rnd(100));
+                break;
+              default: {
+                const names = Object.keys(tx.project.clips as RObject);
+                if (names.length > 0) tx.remove(`/clips/${names[rnd(names.length)]}`);
+              }
             }
           }
         });
@@ -246,11 +255,12 @@ test('a random walk of edits, undos and redos always lands on the state it shoul
       doc.redo(n, { method: 'r', summary: 'r' });
       at += n;
     }
-    assert.ok(deepEqual(doc.project, states[at] as JsonObject), `step ${step}: state differs from the expected one`);
+    // As text, because the order of the members of an object counts too: the core numbers the clips of a sheet by it.
+    assert.equal(JSON.stringify(doc.project), JSON.stringify(states[at]), `step ${step}: state differs from the expected one`);
   }
   // undo everything: back to the start, exactly
-  doc.undo(doc.undoDepth, { method: 'u', summary: 'u' });
-  assert.deepEqual(doc.project, states[0]);
+  doc.undo(doc.undoDepth - 1, { method: 'u', summary: 'u' });
+  assert.equal(JSON.stringify(doc.project), JSON.stringify(states[0]));
   assert.equal(doc.files.size, 0, 'files are undone too');
 });
 
