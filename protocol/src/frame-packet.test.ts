@@ -167,9 +167,13 @@ test('budgets reject oversized packets before any work', () => {
   assert.equal(validatePacket(packet(many), { limits: { maxPasses: 20, maxTargetPixelsPerPacket: 2e6 } }).ok, true);
   expectReject(packet([spritesPass()]), /2 sprites exceed the budget of 1/, { limits: { maxSpritesPerPass: 1 } });
   expectReject(packet([scenePass([draw, draw])]), /2 draws exceed the budget of 1/, { limits: { maxDrawsPerPass: 1 } });
-  expectReject(packet([scenePass([draw], { ...sceneHeader, internalWidth: 3000, internalHeight: 100 })]), /exceeds the budget of 2048/);
-  const big = { ...sceneHeader, internalWidth: 2048, internalHeight: 2048 };
-  expectReject(packet([scenePass([draw], big), scenePass([draw], big)]), /pixels per packet/);
+  expectReject(packet([scenePass([draw], { ...sceneHeader, internalWidth: 3000, internalHeight: 100 })]), /exceeds the budget of 2048/, {
+    limits: { maxTargetDimension: 2048 },
+  });
+  expectReject(packet([scenePass([draw], { ...sceneHeader, internalWidth: 4096, internalHeight: 2161 })]), /exceeds the budget of 8847360 pixels/);
+  const big = { ...sceneHeader, internalWidth: 4096, internalHeight: 2160 };
+  assert.equal(validatePacket(packet([scenePass([draw], big), scenePass([draw], big), scenePass([draw], big)])).ok, true);
+  expectReject(packet([scenePass([draw], big), scenePass([draw], big), scenePass([draw], big), spritesPass()]), /pixels per packet/);
   expectReject(packet([spritesPass()]), /208-byte budget|exceeds the 100-byte budget/, { limits: { maxPacketBytes: 100 } });
 });
 

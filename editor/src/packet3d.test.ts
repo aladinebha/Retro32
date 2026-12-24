@@ -112,17 +112,17 @@ test('the game look is on: its snapping, colour depth and dither stay; off: a cl
   assert.equal(clean.count, game.count);
 });
 
-test("a wide canvas is accepted with the editor's limits, in 2D and in 3D, and the limits are still there", async () => {
+test("a large canvas is accepted with the editor's limits, in 2D and in 3D, and the limits are still there", async () => {
   const flat = await engineBase('coin-run');
   const solid = await engineBase('gem-garden');
 
-  // A 3000 x 1400 canvas is wider than the default 2048-pixel limit: the editor's limits take it.
-  const wide2d = packetFor2D(flat, { width: 3000, height: 1400, cx: 160, cy: 112, zoom: 4 });
+  // A 3600 x 2600 canvas has more pixels than the picture of a game may have (4096 x 2160): the editor's limits take it.
+  const wide2d = packetFor2D(flat, { width: 3600, height: 2600, cx: 160, cy: 112, zoom: 4 });
   const checked2d = validatePacket(wide2d.packet, { limits: EDITOR_LIMITS });
   assert.ok(checked2d.ok, checked2d.ok ? '' : checked2d.error);
   assert.equal(validatePacket(wide2d.packet).ok, false, 'the default budget would have refused it (that is why the editor raises it)');
 
-  const wide3d = packetFor3D(solid, viewFor(3000, 1400, 1, false));
+  const wide3d = packetFor3D(solid, viewFor(3600, 2600, 1, false));
   const checked3d = validatePacket(wide3d.packet, { limits: EDITOR_LIMITS });
   assert.ok(checked3d.ok, checked3d.ok ? '' : checked3d.error);
   assert.equal(validatePacket(wide3d.packet).ok, false);

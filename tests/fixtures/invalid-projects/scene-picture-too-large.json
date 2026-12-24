@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "engineVersion": "0.1.0",
+  "id": "fixture",
+  "name": "x",
+  "kind": "3d",
+  "settings": { "simulation": { "fixedStepHz": 60, "seed": 0 }, "render3d": { "internalWidth": 4096, "internalHeight": 4096 } },
+  "scenes": [{ "id": "main", "name": "Main", "entities": [] }],
+  "entryScene": "main"
+}

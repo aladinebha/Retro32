@@ -83,6 +83,14 @@ const EXPECTED: &[(&str, &str)] = &[
         "entryScene \"other\" does not exist",
     ),
     ("wrong-asset-kind.json", "asset \"hero\" is not a mesh"),
+    (
+        "picture-too-large.json",
+        "/settings/render2d: a picture has at most 8847360 pixels",
+    ),
+    (
+        "scene-picture-too-large.json",
+        "/settings/render3d: a picture has at most 8847360 pixels",
+    ),
     ("zero-quaternion.json", "must be a non-zero quaternion"),
     ("bone-without-transform.json", "Bone needs Transform3D"),
     (

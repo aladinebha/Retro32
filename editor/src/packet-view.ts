@@ -23,9 +23,9 @@ import type { GameFrame } from './geometry2d.ts';
 /**
  * What the renderer may be asked to draw in the editor. The packets are made here, from the engine's own, so the budgets
  * that protect a renderer from a hostile packet are raised to what a large screen needs: each of the two sprite passes is
- * as large as the canvas, at most 4096 x 4096 (the default allows 2048 on a side, which a wide screen exceeds).
+ * as large as the canvas, at most 4096 x 4096 (the default allows a 4K picture, which a tall screen exceeds).
  */
-export const EDITOR_LIMITS = { maxTargetPixelsPerPacket: 2 * 4096 * 4096, maxTargetDimension: 4096 } as const;
+export const EDITOR_LIMITS = { maxTargetPixelsPerPacket: 2 * 4096 * 4096, maxTargetPixels: 4096 * 4096, maxTargetDimension: 4096 } as const;
 
 export interface View2DParams {
   /** The size of the canvas in device pixels. */

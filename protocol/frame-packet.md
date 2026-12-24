@@ -221,8 +221,12 @@ overridable through `Renderer.create(canvas, { limits })`):
 | passes per packet | 16 (format limit 64) |
 | sprites per pass | 65,536 (the engine writes at most 45,536 tiles and repeated pictures besides one sprite for each entity) |
 | draws per pass | 4,096 |
-| pass target width or height | 2,048 (format limit 4,096) |
-| sum of pass target pixels per packet | 4,194,304 |
+| pass target width or height | 4,096 (also the format limit) |
+| pass target pixels | 8,847,360 (4,096 x 2,160) |
+| sum of pass target pixels per packet | 26,542,080: three passes of that size, which are the 3D scene, the 2D world and what stands on the screen |
+
+A project cannot ask for more: the engine's loader and `project-validate.ts` refuse a picture of more than 8,847,360 pixels, and
+`tools/src/picture-sizes.test.ts` puts the largest pictures of every kind of game through this check.
 
 Backends cache at most 4 pass targets and destroy the least recently used
 one, so a stream of packets with changing resolutions cannot grow GPU memory

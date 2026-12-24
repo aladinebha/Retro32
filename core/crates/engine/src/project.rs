@@ -25,6 +25,9 @@ use retro32_frame_packet::rgba;
 mod story;
 
 /// Largest project file accepted, in bytes.
+/// Pixels of the picture of a game, as many as the renderer draws
+/// (`MAX_PICTURE_PIXELS` in `protocol/src/frame-packet.ts`).
+pub const MAX_PICTURE_PIXELS: u32 = 4096 * 2160;
 pub const MAX_PROJECT_BYTES: usize = 4 * 1024 * 1024;
 pub const MAX_SCENES: usize = 256;
 pub const MAX_ENTITIES_PER_SCENE: usize = 10_000;
@@ -864,6 +867,18 @@ fn load_simulation(v: &Value) -> R<Simulation> {
     })
 }
 
+/// The renderer refuses larger pictures, so a project that has one could be
+/// opened but never seen.
+fn picture(width: u16, height: u16, path: &str) -> R<()> {
+    if u32::from(width) * u32::from(height) > MAX_PICTURE_PIXELS {
+        return fail(
+            path,
+            format!("a picture has at most {MAX_PICTURE_PIXELS} pixels (4096 x 2160)"),
+        );
+    }
+    Ok(())
+}
+
 fn load_render2d(v: &Value) -> R<Render2D> {
     let o = Obj::new(v, "/settings/render2d")?;
     o.allow(&[
@@ -897,9 +912,12 @@ fn load_render2d(v: &Value) -> R<Render2D> {
     if let Some(v) = o.get("safeAreaGuides") {
         boolean(v, &o.at("safeAreaGuides"))?;
     }
+    let width = whole(o.req("virtualWidth")?, &o.at("virtualWidth"), 16, 4096)?;
+    let height = whole(o.req("virtualHeight")?, &o.at("virtualHeight"), 16, 4096)?;
+    picture(width, height, "/settings/render2d")?;
     Ok(Render2D {
-        width: whole(o.req("virtualWidth")?, &o.at("virtualWidth"), 16, 4096)?,
-        height: whole(o.req("virtualHeight")?, &o.at("virtualHeight"), 16, 4096)?,
+        width,
+        height,
         aspect,
         pixel_snap: match o.get("pixelSnap") {
             Some(v) => boolean(v, &o.at("pixelSnap"))?,
@@ -959,6 +977,7 @@ fn load_render3d(v: &Value) -> R<Style3D> {
     if let Some(v) = o.get("internalHeight") {
         s.internal_height = whole(v, &o.at("internalHeight"), 16, 4096)?;
     }
+    picture(s.internal_width, s.internal_height, path)?;
     if let Some(v) = o.get("vertexSnap") {
         s.vertex_snap = float(v, &o.at("vertexSnap"), 0.0, 16.0)?;
     }

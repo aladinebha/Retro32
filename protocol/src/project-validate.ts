@@ -9,6 +9,7 @@
  * `pnpm validate:projects` and the Rust parity test run both over the same
  * example and fixture files.
  */
+import { MAX_PICTURE_PIXELS } from './frame-packet.ts';
 import { isDeeperThan, type Story, StoryChecker } from './story.ts';
 
 /** Checks a value against the project JSON Schema. Returns the problems as `<pointer> <message>` lines, or nothing when the schema accepts it. */
@@ -61,7 +62,11 @@ interface Scene {
   entities: Entity[];
 }
 interface Project {
-  settings: { input?: { actions?: Obj } };
+  settings: {
+    input?: { actions?: Obj };
+    render2d?: { virtualWidth: number; virtualHeight: number };
+    render3d?: string | { internalWidth?: number; internalHeight?: number };
+  };
   assets?: Asset[];
   story?: Story;
   prefabs?: Prefab[];
@@ -133,6 +138,17 @@ function checkFont(font: { chars: string; widths?: number[] }, frames: number, p
   if (chars.length > frames) errors.push(`${path}/chars names ${chars.length} characters, but the sheet has frames for ${frames}`);
   if (new Set(chars).size < chars.length) errors.push(`${path}/chars has a character twice`);
   if (font.widths && font.widths.length !== chars.length) errors.push(`${path}/widths must have ${chars.length} items, one for each character`);
+}
+
+/** The renderer refuses larger pictures, so a project that has one could be opened but never seen. */
+function checkPictures(settings: Project['settings'], errors: string[]): void {
+  const check = (width: number, height: number, path: string) => {
+    if (width * height > MAX_PICTURE_PIXELS) errors.push(`${path} a picture has at most ${MAX_PICTURE_PIXELS} pixels (4096 x 2160)`);
+  };
+  const { render2d, render3d } = settings;
+  if (render2d) check(render2d.virtualWidth, render2d.virtualHeight, '/settings/render2d');
+  // A side that is not given is the preset's, and those are far below the limit.
+  if (typeof render3d === 'object') check(render3d.internalWidth ?? 0, render3d.internalHeight ?? 0, '/settings/render3d');
 }
 
 function checkAssets(p: Project, errors: string[]): Map<string, Asset> {
@@ -384,6 +400,7 @@ export function validateProjectWith(schema: SchemaCheck, data: unknown): string[
   const p = data as Project;
   const errors: string[] = [];
   checkNumbers(data, '', errors);
+  checkPictures(p.settings, errors);
   const actions = Object.keys(p.settings.input?.actions ?? {});
   if (actions.filter((a) => a !== 'move' && a !== 'look').length > MAX_BUTTON_ACTIONS)
     errors.push(`/settings/input/actions at most ${MAX_BUTTON_ACTIONS} button actions`);

@@ -76,17 +76,29 @@ export interface PacketLimits {
   maxDrawsPerPass: number;
   /** Largest width or height of a pass target. */
   maxTargetDimension: number;
+  /** Largest width x height of one pass target. */
+  maxTargetPixels: number;
   /** Sum of width x height over all passes of one packet. */
   maxTargetPixelsPerPacket: number;
 }
+
+/**
+ * The most pixels the picture of a game may have (a 4K screen has 3840 x 2160). The project's rules allow no larger one, in the engine's
+ * loader and in `project-validate.ts`, and the renderer draws every one they allow: a game that opens can be drawn.
+ */
+export const MAX_PICTURE_PIXELS = 4096 * 2160;
+
+/** The passes a game is made of at most: the 3D scene, the 2D world and what stands on the screen (texts, dialogues, bars), each as large as the picture. */
+export const PASSES_OF_A_GAME = 3;
 
 export const DEFAULT_LIMITS: Readonly<PacketLimits> = {
   maxPacketBytes: 8 * 1024 * 1024,
   maxPasses: 16,
   maxSpritesPerPass: 65536,
   maxDrawsPerPass: 4096,
-  maxTargetDimension: 2048,
-  maxTargetPixelsPerPacket: 4 * 1024 * 1024,
+  maxTargetDimension: 4096,
+  maxTargetPixels: MAX_PICTURE_PIXELS,
+  maxTargetPixelsPerPacket: PASSES_OF_A_GAME * MAX_PICTURE_PIXELS,
 };
 
 export interface ValidateOptions {
@@ -215,6 +227,7 @@ function validateInner(bytes: Uint8Array, opts: ValidateOptions): PacketView {
 function checkDims(ctx: Ctx, w: number, h: number, what: string): void {
   if (w === 0 || h === 0 || w > MAX_TARGET_DIMENSION || h > MAX_TARGET_DIMENSION) fail(`${what} ${w}x${h} out of range`);
   if (w > ctx.limits.maxTargetDimension || h > ctx.limits.maxTargetDimension) fail(`${what} ${w}x${h} exceeds the budget of ${ctx.limits.maxTargetDimension}`);
+  if (w * h > ctx.limits.maxTargetPixels) fail(`${what} ${w}x${h} exceeds the budget of ${ctx.limits.maxTargetPixels} pixels`);
   ctx.targetPixels += w * h;
   if (ctx.targetPixels > ctx.limits.maxTargetPixelsPerPacket)
     fail(`${what}: pass targets exceed the budget of ${ctx.limits.maxTargetPixelsPerPacket} pixels per packet`);

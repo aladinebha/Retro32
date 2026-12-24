@@ -27,6 +27,8 @@ export const INVALID_FIXTURE_REASONS: Readonly<Record<string, string>> = {
   'fog-order.json': 'fogFar must be greater than fogNear',
   'circle-with-size.json': '/scenes/0/entities/0/components/Collider2D must NOT be valid',
   'grid-too-large.json': 'grid extends beyond 4096x4096 pixels',
+  'picture-too-large.json': '/settings/render2d a picture has at most 8847360 pixels',
+  'scene-picture-too-large.json': '/settings/render3d a picture has at most 8847360 pixels',
   'parent-transform-mismatch.json': 'must use the same transform kind',
   'huge-number.json': '/Transform2D/position/0 must fit a 32-bit float',
   'zero-quaternion.json': 'must be a non-zero quaternion',
