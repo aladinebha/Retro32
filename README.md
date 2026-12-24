@@ -100,5 +100,6 @@ restart after a clear, P or Escape to pause; a standard gamepad works too.
 
 ## License
 
-MIT OR Apache-2.0. All demo and sample-game art is generated in code
+MIT OR Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE`). What ships with the editor and the games is listed with its
+licences in the `LICENSES.txt` of each build. All demo and sample-game art is generated in code
 (`runtime/src/art.ts`, `runtime/src/meshes.ts`); see `docs/credits.md`.

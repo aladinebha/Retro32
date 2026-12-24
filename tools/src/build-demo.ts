@@ -13,6 +13,7 @@
 // pipeline failure falls back to WebGL2.
 import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import type { Plugin } from 'esbuild';
+import { writeNotices } from './notices.ts';
 import { buildRunner, buildRuntime, bundle, compileExample, GAMES, root, writeGame } from './runtime-build.ts';
 
 const runtimeOut = `${root}dist/runtime`;
@@ -31,7 +32,8 @@ const wasm = `${root}dist/wasm/retro32_ffi.wasm`;
 if (!existsSync(wasm)) throw new Error('dist/wasm/retro32_ffi.wasm is missing; run `pnpm build:wasm` first');
 
 const out = `${root}demo/dist`;
-const sizes = await bundle(out, { main: 'demo/src/main.ts', play: 'demo/src/play.ts' });
+const { sizes, built } = await bundle(out, { main: 'demo/src/main.ts', play: 'demo/src/play.ts' });
+writeNotices(out, built);
 copyFileSync(wasm, `${out}/retro32_ffi.wasm`);
 copyFileSync(`${root}demo/index.html`, `${out}/index.html`);
 copyFileSync(`${root}demo/play.html`, `${out}/play.html`);

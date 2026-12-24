@@ -5,6 +5,7 @@
  *   chunks/                             the lazily loaded parts of the code
  *   compile-worker.js                   the script checker and compiler: TypeScript with its library files (loaded when first used)
  *   sw.js                               the service worker that makes the editor installable and usable offline
+ *   LICENSES.txt                        the licences of the programs that these files contain (notices.ts)
  *   manifest.webmanifest, icons/        the web app manifest and its icons
  *   examples/<id>.json                  the sample projects, as `{ id, name, kind, files }`, for "start from a game"
  *   gallery/<id>.png                    a picture of each of them (made by make-gallery.ts)
@@ -25,6 +26,7 @@ import standalone from 'ajv/dist/standalone/index.js';
 import { build, type Plugin } from 'esbuild';
 import ts from 'typescript';
 import { EXAMPLE_INFO } from '../../editor/src/examples.ts';
+import { installed, writeNotices } from './notices.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const out = `${root}demo/dist/editor`;
@@ -123,7 +125,7 @@ async function main(): Promise<void> {
   });
 
   // The script checker and compiler: its own file, so the editor's first load does not pay for it. No source map: the bulk of it is TypeScript's.
-  await build({
+  const worker = await build({
     entryPoints: { 'compile-worker': `${root}editor/src/compile-worker.ts` },
     outdir: out,
     bundle: true,
@@ -132,9 +134,14 @@ async function main(): Promise<void> {
     target: 'es2022',
     minify: true,
     legalComments: 'none',
+    metafile: true,
     logLevel: 'warning',
     plugins: [virtualModules()],
   });
+
+  // The licence texts of everything that these files contain. TypeScript's library files come in through a virtual module, which the bundler does
+  // not know as part of a package; the code that Ajv writes is Ajv's too.
+  const packages = writeNotices(out, [app.metafile, worker.metafile], [installed('typescript'), installed('ajv/dist/2020.js')]);
 
   copyFileSync(`${root}editor/index.html`, `${out}/index.html`);
   copyFileSync(`${root}editor/manifest.webmanifest`, `${out}/manifest.webmanifest`);
@@ -176,7 +183,7 @@ async function main(): Promise<void> {
   const size = (p: string): number => statSync(`${out}/${p}`).size;
   const initial = Object.entries(app.metafile.outputs).filter(([k]) => /chunks\/|editor\.js$/.test(k));
   console.log(
-    `editor: ${out} (editor.js ${size('editor.js')} bytes, editor.css ${size('editor.css')} bytes, compile-worker.js ${size('compile-worker.js')} bytes, ${initial.length - 1} chunks, ${precache.length} files kept offline, build ${buildId})`,
+    `editor: ${out} (editor.js ${size('editor.js')} bytes, editor.css ${size('editor.css')} bytes, compile-worker.js ${size('compile-worker.js')} bytes, ${initial.length - 1} chunks, ${precache.length} files kept offline, licences of ${packages.length} packages, build ${buildId})`,
   );
 }
 

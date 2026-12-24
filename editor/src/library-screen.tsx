@@ -139,6 +139,11 @@ export function LibraryScreen({ app, storageNote, storageKind, onOpened, updates
             ))}
           </ul>
         )}
+        <p class="about">
+          <a href="LICENSES.txt" target="_blank" rel="noopener">
+            Licences of the programs in this editor
+          </a>
+        </p>
       </main>
       {creating ? (
         <NewProject

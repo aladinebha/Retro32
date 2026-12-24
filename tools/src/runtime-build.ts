@@ -6,6 +6,7 @@
  *   <out>/worker.js                     the script Worker
  *   <out>/sw.js                         the service worker that serves the game being edited (ADR 0013)
  *   <out>/retro32_ffi.wasm              the core (the shipped build, without rules)
+ *   <out>/LICENSES.txt                  the licences of what is in these files
  *   <out>/game/<id>/project.json        a game
  *   <out>/game/<id>/scripts/<asset>.js  its compiled scripts, with `.js.map` next to each
  *
@@ -17,7 +18,8 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSyn
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type ProjectFile, pictureFiles } from '@retro32/runtime';
-import { build, type Plugin } from 'esbuild';
+import { build, type Metafile, type Plugin } from 'esbuild';
+import { writeNotices } from './notices.ts';
 import { type CompiledScript, compileScripts, formatDiagnostic, readProjectScripts } from './script-compiler.ts';
 
 export const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -47,15 +49,22 @@ export async function compileExample(id: string): Promise<GameFiles> {
   return { id, project, scripts: result.scripts, pictures };
 }
 
-/** Bundles entry points into `out` (cleaned first unless `keep`), returning the size of each output. */
+/** The size of each output, and what the bundler put into them. */
+export interface Bundled {
+  sizes: Record<string, number>;
+  built: Metafile[];
+}
+
+/** Bundles entry points into `out` (cleaned first unless `keep`). */
 export async function bundle(
   out: string,
   entries: Record<string, string>,
   opts: { plugins?: Plugin[]; define?: Record<string, string>; wasm?: boolean; keep?: boolean } = {},
-): Promise<Record<string, number>> {
+): Promise<Bundled> {
   if (!opts.keep) rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
   const sizes: Record<string, number> = {};
+  const built: Metafile[] = [];
   for (const [name, entry] of Object.entries(entries)) {
     const result = await build({
       entryPoints: [`${root}${entry}`],
@@ -74,8 +83,18 @@ export async function bundle(
     });
     const js = Object.entries(result.metafile.outputs).find(([k]) => k.endsWith(`${name}.js`));
     sizes[name] = js?.[1].bytes ?? 0;
+    built.push(result.metafile);
   }
-  return sizes;
+  return { sizes, built };
+}
+
+/** Puts the licence texts of everything that was bundled beside it, and says how large the outputs are. */
+function finish(out: string, parts: readonly Bundled[]): Record<string, number> {
+  writeNotices(
+    out,
+    parts.flatMap((p) => p.built),
+  );
+  return Object.assign({}, ...parts.map((p) => p.sizes)) as Record<string, number>;
 }
 
 /** Writes a game's project file and compiled scripts. Old script files of that game are removed first. */
@@ -106,18 +125,17 @@ export interface RuntimeBuildOptions {
 export async function buildRuntime(out: string, opts: RuntimeBuildOptions): Promise<Record<string, number>> {
   const wasm = opts.wasm ?? `${root}dist/wasm/retro32_ffi.wasm`;
   if (!existsSync(wasm)) throw new Error(`${wasm} is missing; run \`pnpm build:wasm\` first`);
-  const sizes = await bundle(out, { run: 'demo/src/run.ts' });
-  Object.assign(
-    sizes,
+  const parts = [
+    await bundle(out, { run: 'demo/src/run.ts' }),
     await bundle(out, { worker: 'scripting/src/worker.ts' }, { keep: true, define: { R32_TEST_NO_LOCKDOWN: opts.noLockdown ? 'true' : 'false' } }),
-  );
-  // The service worker that serves the game the editor is playing; the runtime page registers it only when asked to play one.
-  Object.assign(sizes, await bundle(out, { sw: 'demo/src/sw.ts' }, { keep: true }));
+    // The service worker that serves the game the editor is playing; the runtime page registers it only when asked to play one.
+    await bundle(out, { sw: 'demo/src/sw.ts' }, { keep: true }),
+  ];
   copyFileSync(`${root}demo/run.html`, `${out}/run.html`);
   copyFileSync(`${root}demo/run.css`, `${out}/run.css`);
   copyFileSync(wasm, `${out}/retro32_ffi.wasm`);
   for (const g of opts.games) writeGame(out, g);
-  return sizes;
+  return finish(out, parts);
 }
 
 /**
@@ -132,9 +150,11 @@ export async function buildRuntime(out: string, opts: RuntimeBuildOptions): Prom
 export async function buildRunner(out: string, opts: { wasm?: string } = {}): Promise<Record<string, number>> {
   const wasm = opts.wasm ?? `${root}dist/wasm/retro32_ffi.wasm`;
   if (!existsSync(wasm)) throw new Error(`${wasm} is missing; run \`pnpm build:wasm\` first`);
-  const sizes = await bundle(out, { runner: 'demo/src/runner.ts' });
-  Object.assign(sizes, await bundle(out, { worker: 'scripting/src/worker.ts' }, { keep: true, define: { R32_TEST_NO_LOCKDOWN: 'false' } }));
+  const parts = [
+    await bundle(out, { runner: 'demo/src/runner.ts' }),
+    await bundle(out, { worker: 'scripting/src/worker.ts' }, { keep: true, define: { R32_TEST_NO_LOCKDOWN: 'false' } }),
+  ];
   copyFileSync(`${root}demo/runner.html`, `${out}/runner.html`);
   copyFileSync(wasm, `${out}/retro32_ffi.wasm`);
-  return sizes;
+  return finish(out, parts);
 }
