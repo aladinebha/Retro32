@@ -2,24 +2,17 @@
  * A dialogue held against the rest of the project. The mistakes are what the project would be refused for, told by line instead of
  * by a path in the file; the warnings are what can be played, but is hardly meant.
  */
-import type { Story, StoryCharacter, StoryCondition, StoryPassage, StoryStep } from '@retro32/protocol/story';
+import { kindFor, usesInSteps, type VariableUse } from '@retro32/project';
+import { closest } from '@retro32/protocol/alike';
+import { comparisonsIn, everyStep, type Story, type StoryCharacter, type StoryCondition, type StoryPassage, type StoryStep } from '@retro32/protocol/story';
+import { canEqual, kindHolds, namesInText, type Variable, type VariableKind } from '@retro32/protocol/variables';
 import { everyComponents, isInQuotes, list, obj } from './defs/util.ts';
 import type { RObject } from './json.ts';
-import { closest, type ParsedDialogue, parseDialogue, type TextProblem } from './story-text.ts';
+import { type ParsedDialogue, parseDialogue, type TextProblem } from './story-text.ts';
+
+export { everyStep };
 
 export const storyOf = (project: RObject): Story => (project.story ?? {}) as unknown as Story;
-
-/** Every step of a list with the steps in its choices and conditions, and where it is. */
-export function* everyStep(steps: readonly StoryStep[], pointer = ''): Generator<{ step: StoryStep; pointer: string }> {
-  for (const [i, step] of steps.entries()) {
-    const at = `${pointer}/${i}`;
-    yield { step, pointer: at };
-    if (step.type === 'choose') for (const [k, c] of step.choices.entries()) yield* everyStep(c.steps ?? [], `${at}/choices/${k}/steps`);
-    if (step.type !== 'if') continue;
-    yield* everyStep(step.then, `${at}/then`);
-    yield* everyStep(step.else ?? [], `${at}/else`);
-  }
-}
 
 /** Every step of every dialogue. */
 export function* everyStoryStep(project: RObject): Generator<{ step: StoryStep; pointer: string; dialogue: string; passage: string }> {
@@ -43,7 +36,7 @@ export function placeOf(target: string, dialogue: string): { dialogue: string; p
 
 /** The players of a dialogue, or of all of them. */
 export function* playersOf(project: RObject, dialogue?: string): Generator<{ who: string; pointer: string; passage: string | undefined }> {
-  for (const { components, who, pointer } of everyComponents(project)) {
+  for (const { components, who, pointer } of everyComponents(project, 'DialoguePlayer')) {
     const player = obj(components.DialoguePlayer);
     if (!player || (dialogue !== undefined && player.dialogue !== dialogue)) continue;
     yield { who, pointer: `${pointer}/DialoguePlayer`, passage: typeof player.passage === 'string' ? player.passage : undefined };
@@ -79,15 +72,18 @@ export interface StoryWorld {
   scenes: ReadonlySet<string>;
   /** Passages that are entered from outside, and from where. */
   entered: ReadonlyMap<string, string>;
-  /** Variables that the other dialogues set. */
+  /** Variables that the other dialogues set, and those that hold something from the start. */
   sets: ReadonlySet<string>;
+  /** The variables that the project declares, by name; nothing for a project of version 1, where every name can be used. */
+  variables?: ReadonlyMap<string, VariableKind> | undefined;
   scripts: readonly string[];
 }
 
 export function storyWorld(project: RObject, files: ReadonlyMap<string, string>, dialogue: string): StoryWorld {
   const story = storyOf(project);
   const entered = new Map<string, string>();
-  const sets = new Set<string>();
+  const variables = project.schemaVersion === 1 ? undefined : (list(project.variables) as unknown as Variable[]);
+  const sets = new Set<string>(variables?.flatMap((v) => (v.id !== undefined && v.start !== undefined ? [v.id] : [])));
   for (const { step, dialogue: from } of everyStoryStep(project)) {
     if (from === dialogue) continue;
     if (step.type === 'set' || step.type === 'add') sets.add(step.var);
@@ -104,6 +100,7 @@ export function storyWorld(project: RObject, files: ReadonlyMap<string, string>,
     scenes: new Set(list(project.scenes).map((s) => String(obj(s)?.id))),
     entered,
     sets,
+    variables: variables && new Map(variables.flatMap((v) => (v.id === undefined ? [] : [[v.id, v.type]]))),
     scripts: [...files].flatMap(([path, text]) => (path.startsWith('scripts/') ? [text] : [])),
   };
 }
@@ -119,6 +116,8 @@ export interface ReadDialogue extends CheckedDialogue {
   passages: StoryPassage[];
   /** Who speaks and was not known before. Somebody whose sheet is there already is seen with it. */
   newCharacters: StoryCharacter[];
+  /** The declarations for what it sets and nobody has declared. */
+  newVariables: Variable[];
 }
 
 export interface ReadOptions {
@@ -126,6 +125,8 @@ export interface ReadOptions {
   kept?: readonly StoryPassage[] | undefined;
   /** Passages that something goes to and that are not written yet are added, empty, instead of being a mistake. */
   addPassages?: boolean;
+  /** The same for variables that it sets and that are not declared. */
+  addVariables?: boolean;
 }
 
 /** Reads the text of a dialogue and holds it against the project. */
@@ -134,7 +135,7 @@ export function readDialogue(
   files: ReadonlyMap<string, string>,
   dialogue: string,
   text: string,
-  { kept = [], addPassages = false }: ReadOptions = {},
+  { kept = [], addPassages = false, addVariables = false }: ReadOptions = {},
 ): ReadDialogue {
   const read = parseDialogue(text, storyOf(project).characters ?? []);
   const world = storyWorld(project, files, dialogue);
@@ -151,22 +152,38 @@ export function readDialogue(
       passages.push({ id, steps: [{ type: 'note', text: 'to be written' }] });
     }
   }
+  const newVariables = addVariables && world.variables ? undeclared(passages, world.variables) : [];
+  if (newVariables.length > 0) world.variables = new Map([...(world.variables ?? []), ...newVariables.map((v) => [v.id as string, v.type] as const)]);
   const { errors, warnings } = checkDialogue(dialogue, { ...read, passages }, world);
-  return { passages, newCharacters: read.newCharacters, errors: [...read.errors, ...errors].sort((x, y) => x.line - y.line), warnings };
+  return { passages, newCharacters: read.newCharacters, newVariables, errors: [...read.errors, ...errors].sort((x, y) => x.line - y.line), warnings };
 }
+
+/** Declarations for the variables that are set and that nobody has declared, with the type that all of their uses here agree on. */
+function undeclared(passages: readonly StoryPassage[], known: ReadonlyMap<string, unknown>): Variable[] {
+  const uses = usesOf(passages);
+  return [...uses].flatMap(([id, of]) => (known.has(id) || !of.some((u) => u.puts) ? [] : [{ id, type: kindFor(of) }]));
+}
+
+function usesOf(passages: readonly StoryPassage[]): Map<string, VariableUse[]> {
+  const uses = new Map<string, VariableUse[]>();
+  for (const p of passages) for (const u of usesInSteps(p.steps, '')) uses.set(u.name, [...(uses.get(u.name) ?? []), u]);
+  return uses;
+}
+
+/** What a variable of a type holds, for messages. */
+const HOLDS: Readonly<Record<VariableKind, string>> = {
+  any: 'anything',
+  int: 'whole numbers',
+  number: 'numbers',
+  bool: 'true or false',
+  text: 'words',
+  list: 'a list',
+};
 
 const did = (word: string, options: Iterable<string>): string => {
   const meant = closest(word, options);
   return meant === undefined ? '' : `: did you mean "${meant}"?`;
 };
-
-/** The game variables that a condition asks for. */
-export function* variablesIn(c: StoryCondition): Generator<string> {
-  if (c.var !== undefined) yield c.var;
-  for (const x of [...(c.all ?? []), ...(c.any ?? []), ...(c.not ? [c.not] : [])]) yield* variablesIn(x);
-}
-
-const IN_TEXT = /\{([A-Za-z_][A-Za-z0-9_]{0,31})(?::\d+)?\}/g;
 
 /** Checks a text that was read against the project. `dialogue` is the id that it has or will have. */
 export function checkDialogue(dialogue: string, text: ParsedDialogue, world: StoryWorld): CheckedDialogue {
@@ -209,6 +226,29 @@ export function checkDialogue(dialogue: string, text: ParsedDialogue, world: Sto
       errors.push({ line: line(at), message: `there is no passage "${place.passage}"${where}${near || `: start one with == ${place.passage}`}` });
     }
   };
+  const uses = usesOf(text.passages);
+  /** The type of a variable; one that is not declared is a mistake, told where it stands first. */
+  const typeOf = (id: string, at: object): VariableKind | undefined => {
+    if (!world.variables) return 'any';
+    const type = world.variables.get(id);
+    if (type === undefined && !told.has(`undeclared ${id}`)) {
+      told.add(`undeclared ${id}`);
+      errors.push({
+        line: line(at),
+        message: `the project declares no variable "${id}"${did(id, world.variables.keys())}`,
+        variable: { id, type: kindFor(uses.get(id) ?? []) },
+      });
+    }
+    return type;
+  };
+  const compared = (when: StoryCondition, at: object): void => {
+    for (const { name, value } of comparisonsIn(when)) {
+      const type = typeOf(name, at);
+      if (type !== undefined && !canEqual(type, value))
+        errors.push({ line: line(at), message: `this is never true: "${name}" holds ${HOLDS[type]}, and never ${JSON.stringify(value)}` });
+      if (type !== undefined) needs(name, at, 'it counts as 0 and as false');
+    }
+  };
   const needs = (name: string, at: object, what: string): void => {
     if (sets.has(name) || inScripts(name)) return;
     warn(at, `nothing sets "${name}"${did(name, sets) || `, so ${what}`}`, `var ${name}`);
@@ -224,7 +264,7 @@ export function checkDialogue(dialogue: string, text: ParsedDialogue, world: Sto
     for (const { to, at } of targetsOf(step)) target(to, at);
     switch (step.type) {
       case 'say': {
-        for (const m of step.text.matchAll(IN_TEXT)) needs(m[1] as string, step, 'nothing is written there');
+        for (const name of namesInText(step.text)) if (typeOf(name, step) !== undefined) needs(name, step, 'nothing is written there');
         if (/(?:->|→)\s*[a-z0-9_/-]+$/.test(step.text)) warn(step, 'an arrow behind words that are said does nothing: put it into the next line');
         if (step.who === undefined) break;
         face(step.who, step.face, step);
@@ -239,11 +279,21 @@ export function checkDialogue(dialogue: string, text: ParsedDialogue, world: Sto
         break;
       }
       case 'choose':
-        for (const c of step.choices) for (const name of c.when ? variablesIn(c.when) : []) needs(name, c, 'it counts as 0 and as false');
+        for (const c of step.choices) {
+          for (const name of namesInText(c.text)) if (typeOf(name, c) !== undefined) needs(name, c, 'nothing is written there');
+          if (c.when) compared(c.when, c);
+        }
         break;
       case 'if':
-        for (const name of variablesIn(step.when)) needs(name, step, 'it counts as 0 and as false');
+        compared(step.when, step);
         break;
+      case 'set':
+      case 'add': {
+        const type = typeOf(step.var, step);
+        if (type !== undefined && !kindHolds(type, step.value))
+          errors.push({ line: line(step), message: `"${step.var}" holds ${HOLDS[type]}, and ${JSON.stringify(step.value)} is something else` });
+        break;
+      }
       case 'background': {
         if (step.atlas === undefined) break;
         const clips = world.sheets.get(step.atlas);

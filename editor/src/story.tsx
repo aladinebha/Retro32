@@ -15,6 +15,7 @@ import { type CharacterEntry, characterEntries, type DialogueEntry, dialogueEntr
 import type { BufferState } from './text-buffer.ts';
 import type { EditorUi } from './ui-state.ts';
 import { useMedia, useSelected, useStore } from './use-store.ts';
+import { DeclareButtons, VariableList } from './variables.tsx';
 
 const pathOf = (s: BufferState): string | undefined => s.path;
 const refusedOf = (s: BufferState): boolean => s.refused;
@@ -118,6 +119,8 @@ export function StoryList({ host, ui, buffer, edits, onOpen }: { host: EditorHos
           <IconPlus /> New character
         </button>
       </div>
+      <h3 class="story-title">Variables</h3>
+      <VariableList project={host.project} edits={edits} />
       {asking ? (
         <Prompt
           {...asking}
@@ -327,6 +330,7 @@ export function StoryScreen(p: { host: EditorHost; buffer: StoryBuffer; edits: E
       ) : null}
       <CodeSlot text={text} />
       <ProblemList text={text}>
+        <DeclareButtons problems={s.problems} edits={edits} />
         {s.problems.some((x) => x.about === 'picture') ? (
           <div class="row">
             <button type="button" onClick={() => void edits.drawPictures().then(() => wide && text.view.current?.focus())}>

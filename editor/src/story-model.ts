@@ -4,6 +4,7 @@
  */
 import { Cast, everyStoryStep, idOf, placeOf, type RObject, speakerOf, storyOf, targetsOf } from '@retro32/commands';
 import type { StoryCharacter } from '@retro32/protocol/story';
+import type { Variable } from '@retro32/protocol/variables';
 import { assetsOf, type SceneView, scenesOf } from './project-view.ts';
 import { stageBefore } from './story-still.ts';
 
@@ -229,7 +230,7 @@ export function storyWords(project: RObject, dialogue?: string): StoryWords {
   const clips = (id: string | undefined): string[] =>
     Object.keys((sheets.get(id ?? '') as { clips?: object } | undefined)?.clips ?? {}).filter((c) => !c.endsWith('-talk'));
   const people = new Set(characters.map((c) => c.atlas));
-  const variables = new Set<string>();
+  const variables = new Set<string>(((project.variables ?? []) as unknown as Variable[]).flatMap((v) => v.id ?? []));
   for (const { step } of everyStoryStep(project)) if (step.type === 'set' || step.type === 'add') variables.add(step.var);
   return {
     cast,

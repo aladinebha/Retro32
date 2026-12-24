@@ -910,24 +910,26 @@ export class ScriptHost {
         return { entity: host.entity(id), distance, point: v3(point), normal: v3(normal) };
       },
     };
+    /** Asks the core about one variable. What it refuses is told with the call and the name. */
+    const variable = (what: 'get' | 'set' | 'delete', name: string, req: Record<string, unknown>): Record<string, unknown> => {
+      if (typeof name !== 'string') throw new ScriptApiError(`vars.${what} needs a name`);
+      try {
+        return host.call({ ...req, key: name });
+      } catch (e) {
+        if (e instanceof ScriptApiError && e.code !== 0) throw new ScriptApiError(`vars.${what}("${name}"): ${e.message}`, e.code);
+        throw e;
+      }
+    };
     const vars: R32.VarsApi = {
       get(name) {
-        if (typeof name !== 'string') throw new ScriptApiError('vars.get needs a name');
-        const v = (host.call({ op: 'varGet', key: name }) as { v: R32.VarValue | null }).v;
+        const { v } = variable('get', name, { op: 'varGet' }) as { v: R32.VarValue | null };
         return v === null ? undefined : v;
       },
       set(name, value) {
-        if (typeof name !== 'string') throw new ScriptApiError('vars.set needs a name');
-        try {
-          host.call({ op: 'varSet', key: name, value });
-        } catch (e) {
-          if (e instanceof ScriptApiError && e.code !== 0) throw new ScriptApiError(`vars.set("${name}"): ${e.message}`, e.code);
-          throw e;
-        }
+        variable('set', name, { op: 'varSet', value });
       },
       delete(name) {
-        if (typeof name !== 'string') throw new ScriptApiError('vars.delete needs a name');
-        return (host.call({ op: 'varDelete', key: name }) as { v: boolean }).v;
+        return (variable('delete', name, { op: 'varDelete' }) as { v: boolean }).v;
       },
     };
     const log: R32.LogApi = {

@@ -45,6 +45,7 @@ import { type FromRuntime, type LogEntry, type ToRuntime, toRuntime, tryParse } 
 import { WorkerFailure, WorkerPort } from '@retro32/scripting/worker-port';
 import { putEditGame } from './edit-store.ts';
 import { fetchBytes, fetchPictures, fetchScripts, fetchText, GAME_ID } from './game-files.ts';
+import { shortStatus } from './status.ts';
 
 const params = new URLSearchParams(location.search);
 const testMode = params.has('test');
@@ -165,7 +166,7 @@ async function publishStats(): Promise<void> {
         draws3d: st?.draws3d ?? 0,
         speed,
         canvas: `${canvas.width}x${canvas.height}`,
-        status: status.slice(0, LIMITS.statusChars),
+        status: shortStatus(status, LIMITS.statusChars),
       },
     });
   } catch {

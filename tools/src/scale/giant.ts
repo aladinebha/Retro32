@@ -3,6 +3,9 @@
  * the engine loads, with sheets, tile maps, characters, scripts' settings, movements and a story that names the scenes.
  */
 import type { Json, JsonObject } from '@retro32/commands';
+import { nameStory } from '@retro32/project';
+import { SCHEMA_VERSION } from '@retro32/protocol/project-validate';
+import type { StoryDialogue } from '@retro32/protocol/story';
 
 export interface GiantOptions {
   scenes?: number;
@@ -10,11 +13,13 @@ export interface GiantOptions {
   dialogues?: number;
   /** Lines of a dialogue. */
   lines?: number;
+  /** Declared variables. */
+  variables?: number;
 }
 
 const WORDS = 'the old road goes down to the harbour where nobody has seen a lamp since the storm took the bridge and the baker left'.split(' ');
 
-export function giant({ scenes = 60, things = 200, dialogues = 50, lines = 120 }: GiantOptions = {}): JsonObject {
+export function giant({ scenes = 60, things = 200, dialogues = 50, lines = 120, variables = 1000 }: GiantOptions = {}): JsonObject {
   let seed = 3;
   const random = (n: number): number => {
     seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
@@ -78,8 +83,8 @@ export function giant({ scenes = 60, things = 200, dialogues = 50, lines = 120 }
     return { id: `talk-${n}`, passages };
   };
 
-  return {
-    schemaVersion: 1,
+  const project: JsonObject = {
+    schemaVersion: SCHEMA_VERSION,
     engineVersion: '0.1.0',
     id: 'giant',
     name: 'Giant',
@@ -104,5 +109,8 @@ export function giant({ scenes = 60, things = 200, dialogues = 50, lines = 120 }
     },
     scenes: [...Array(scenes)].map((_, n) => ({ id: `scene-${n}`, name: `Scene ${n}`, entities: [...Array(things)].map((_, i) => thing(i + 1)) })),
     entryScene: 'scene-0',
+    variables: [...Array(variables)].map((_, n) => ({ id: n < 40 ? `met_${n}` : `fact_${n}`, type: 'number', start: 0 })),
   };
+  nameStory((project.story as unknown as { dialogues: StoryDialogue[] }).dialogues);
+  return project;
 }

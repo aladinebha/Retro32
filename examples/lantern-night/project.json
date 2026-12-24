@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "engineVersion": "0.1.0",
   "id": "lantern-night",
   "name": "Lantern Night",
@@ -44,6 +44,32 @@
       "spriteGridCell": [32, 32]
     }
   },
+  "variables": [
+    {
+      "id": "next",
+      "type": "text"
+    },
+    {
+      "id": "number",
+      "type": "int"
+    },
+    {
+      "id": "ending",
+      "type": "text"
+    },
+    {
+      "id": "trust",
+      "type": "int"
+    },
+    {
+      "id": "found",
+      "type": "int"
+    },
+    {
+      "begins": "found_",
+      "type": "bool"
+    }
+  ],
   "assets": [
     {
       "id": "street",
@@ -419,10 +445,12 @@
               },
               {
                 "type": "say",
+                "id": "lantern-night.6re3k",
                 "text": "The last train is gone. You did not choose this town. You fell asleep."
               },
               {
                 "type": "say",
+                "id": "lantern-night.5fygu",
                 "text": "Paper lanterns hang over the street. Somewhere there is music."
               },
               {
@@ -433,12 +461,14 @@
               },
               {
                 "type": "say",
+                "id": "lantern-night.oq0ex",
                 "who": "juna",
                 "face": "surprised",
                 "text": "Oh! A visitor. Tonight of all nights!"
               },
               {
                 "type": "say",
+                "id": "lantern-night.zgya6",
                 "who": "juna",
                 "face": "happy",
                 "text": "I am Juna. I make the lanterns. It is my first year without Grandmother, so please do not look too closely."
@@ -447,6 +477,7 @@
                 "type": "choose",
                 "choices": [
                   {
+                    "id": "lantern-night.z0rtp",
                     "text": "They are beautiful.",
                     "steps": [
                       {
@@ -456,6 +487,7 @@
                       },
                       {
                         "type": "say",
+                        "id": "lantern-night.xzdui",
                         "who": "juna",
                         "face": "shy",
                         "text": "There are two hundred and twelve. I have not slept much."
@@ -463,10 +495,12 @@
                     ]
                   },
                   {
+                    "id": "lantern-night.ze5wz",
                     "text": "When does the next train leave?",
                     "steps": [
                       {
                         "type": "say",
+                        "id": "lantern-night.7bo4j",
                         "who": "juna",
                         "face": "sad",
                         "text": "At six in the morning. Nobody asks for the train on Lantern Night."
@@ -477,11 +511,13 @@
               },
               {
                 "type": "say",
+                "id": "lantern-night.j3rnh",
                 "who": "juna",
                 "text": "Do you know what we do tonight? Everybody puts a lantern on the river, for somebody they miss."
               },
               {
                 "type": "say",
+                "id": "lantern-night.476ls",
                 "who": "juna",
                 "text": "The water carries it to the sea. That is true. Grandmother said so."
               },
@@ -496,6 +532,7 @@
             "steps": [
               {
                 "type": "say",
+                "id": "lantern-night.h5k0y",
                 "who": "juna",
                 "text": "One is left. It is a little crooked. Would you like it?"
               },
@@ -503,10 +540,12 @@
                 "type": "choose",
                 "choices": [
                   {
+                    "id": "lantern-night.wfe4c",
                     "text": "Yes. There is somebody I miss.",
                     "steps": [
                       {
                         "type": "say",
+                        "id": "lantern-night.7vpmj",
                         "who": "juna",
                         "face": "normal",
                         "text": "Then it is the right one for you."
@@ -514,6 +553,7 @@
                     ]
                   },
                   {
+                    "id": "lantern-night.xouar",
                     "text": "Is it not yours?",
                     "steps": [
                       {
@@ -523,18 +563,21 @@
                       },
                       {
                         "type": "say",
+                        "id": "lantern-night.2sx1w",
                         "who": "juna",
                         "face": "surprised",
                         "text": "How did you know?"
                       },
                       {
                         "type": "say",
+                        "id": "lantern-night.p5q1p",
                         "who": "juna",
                         "face": "sad",
                         "text": "I wanted to give it to Grandmother. But what if it sinks? I could not look."
                       },
                       {
                         "type": "say",
+                        "id": "lantern-night.4vv0z",
                         "who": "juna",
                         "face": "shy",
                         "text": "Take it to the water for me. Please."
@@ -545,6 +588,7 @@
               },
               {
                 "type": "say",
+                "id": "lantern-night.y4uz8",
                 "who": "juna",
                 "face": "normal",
                 "text": "Go over the bridge, the river is quiet there. I will come when the last candle is sold."
@@ -573,6 +617,7 @@
               },
               {
                 "type": "say",
+                "id": "lantern-night.vm1lg",
                 "text": "Behind the bridge it is dark and still. A boat lies at the bank, and somebody sits next to it."
               },
               {
@@ -583,6 +628,7 @@
               },
               {
                 "type": "say",
+                "id": "lantern-night.8esxa",
                 "who": "bram",
                 "text": "Evening. Mind the step. It is older than I am."
               },
@@ -590,10 +636,12 @@
                 "type": "choose",
                 "choices": [
                   {
+                    "id": "lantern-night.0lyzg",
                     "text": "What is a boat for, where there is a bridge?",
                     "steps": [
                       {
                         "type": "say",
+                        "id": "lantern-night.1ogv1",
                         "who": "bram",
                         "face": "happy",
                         "text": "Ha! You are the first one who asks in forty years."
@@ -601,10 +649,12 @@
                     ]
                   },
                   {
+                    "id": "lantern-night.hkyqf",
                     "text": "Good evening. Are you waiting for somebody?",
                     "steps": [
                       {
                         "type": "say",
+                        "id": "lantern-night.pygza",
                         "who": "bram",
                         "face": "happy",
                         "text": "For everybody. I wait until they are all asleep."
@@ -615,12 +665,14 @@
               },
               {
                 "type": "say",
+                "id": "lantern-night.vh53z",
                 "who": "bram",
                 "face": "normal",
                 "text": "I am Bram. When the town sleeps, I row out and fetch the lanterns back."
               },
               {
                 "type": "say",
+                "id": "lantern-night.yp403",
                 "who": "bram",
                 "face": "earnest",
                 "text": "The sea is two days from here, friend. They get as far as the reeds behind the bend."
@@ -636,18 +688,21 @@
             "steps": [
               {
                 "type": "say",
+                "id": "lantern-night.tm1el",
                 "who": "bram",
                 "face": "sad",
                 "text": "There were two of us, Juna's grandmother and I. We dried them on a line, and next year they were new again."
               },
               {
                 "type": "say",
+                "id": "lantern-night.mif6x",
                 "who": "bram",
                 "face": "sad",
                 "text": "The girl does not know. Half of what she hung over the street tonight is last year's."
               },
               {
                 "type": "say",
+                "id": "lantern-night.sdm9p",
                 "text": "You turn the crooked lantern in your hands. Inside, very small, there are names. One for every year."
               },
               {
@@ -658,6 +713,7 @@
               },
               {
                 "type": "say",
+                "id": "lantern-night.7d1h8",
                 "who": "juna",
                 "face": "happy",
                 "text": "There you are! Does it swim?"
@@ -670,14 +726,17 @@
                 "type": "choose",
                 "choices": [
                   {
+                    "id": "lantern-night.z1jyo",
                     "text": "Put the lantern on the water.",
                     "go": "light"
                   },
                   {
+                    "id": "lantern-night.zj4fe",
                     "text": "\"Bram, could you use two more hands?\"",
                     "go": "boat"
                   },
                   {
+                    "id": "lantern-night.6t8pu",
                     "text": "Show Juna the names.",
                     "when": {
                       "var": "trust",
@@ -694,6 +753,7 @@
             "steps": [
               {
                 "type": "say",
+                "id": "lantern-night.cpezz",
                 "text": "You kneel down and let go. The lantern turns around once, leans to one side, and swims."
               },
               {
@@ -716,12 +776,14 @@
               },
               {
                 "type": "say",
+                "id": "lantern-night.sf957",
                 "who": "juna",
                 "face": "happy",
                 "text": "It swims! Look, it catches up with the others!"
               },
               {
                 "type": "say",
+                "id": "lantern-night.s5xsq",
                 "who": "juna",
                 "face": "shy",
                 "text": "Good night, Grandmother."
@@ -734,6 +796,7 @@
               },
               {
                 "type": "say",
+                "id": "lantern-night.vpg5d",
                 "text": "Bram looks at his boots. You do not say anything either."
               },
               {
@@ -750,10 +813,12 @@
               },
               {
                 "type": "say",
+                "id": "lantern-night.40qzy",
                 "text": "The train at six is on time."
               },
               {
                 "type": "say",
+                "id": "lantern-night.iugo9",
                 "text": "Somebody stands on the bank and waves. In the reeds behind the bend, only for a moment, you see a light."
               },
               {
@@ -777,24 +842,28 @@
             "steps": [
               {
                 "type": "say",
+                "id": "lantern-night.uz9uu",
                 "who": "bram",
                 "face": "earnest",
                 "text": "It is cold work."
               },
               {
                 "type": "say",
+                "id": "lantern-night.rml11",
                 "who": "bram",
                 "face": "happy",
                 "text": "Get in."
               },
               {
                 "type": "say",
+                "id": "lantern-night.ykwnv",
                 "who": "juna",
                 "face": "surprised",
                 "text": "You two want to go out there? In the dark?"
               },
               {
                 "type": "say",
+                "id": "lantern-night.5hspm",
                 "who": "bram",
                 "face": "normal",
                 "text": "Only to see that they are well. Go to bed, child."
@@ -813,6 +882,7 @@
               },
               {
                 "type": "say",
+                "id": "lantern-night.rpwul",
                 "text": "The reeds are full of light. Two hundred and twelve lanterns, and not one of them has seen the sea."
               },
               {
@@ -823,17 +893,20 @@
               },
               {
                 "type": "say",
+                "id": "lantern-night.pzdpu",
                 "who": "bram",
                 "text": "That is the baker's. That one is for the teacher's brother. After forty years you know who misses whom."
               },
               {
                 "type": "say",
+                "id": "lantern-night.xm8g7",
                 "who": "bram",
                 "face": "sad",
                 "text": "Somebody has to know it."
               },
               {
                 "type": "say",
+                "id": "lantern-night.h1irj",
                 "text": "You lift them out of the water, one after the other, until the sky is grey."
               },
               {
@@ -850,6 +923,7 @@
               },
               {
                 "type": "say",
+                "id": "lantern-night.bv8rn",
                 "text": "You miss the train at six. You also miss the one on the next day."
               },
               {
@@ -873,22 +947,26 @@
             "steps": [
               {
                 "type": "say",
+                "id": "lantern-night.0mm1s",
                 "text": "You hold the lantern in front of the light, so that she can read."
               },
               {
                 "type": "say",
+                "id": "lantern-night.fdce3",
                 "who": "juna",
                 "face": "surprised",
                 "text": "That is her writing. The baker's brother. The old teacher. This one is from the year when I was born."
               },
               {
                 "type": "say",
+                "id": "lantern-night.jiw2e",
                 "who": "juna",
                 "face": "sad",
                 "text": "They do not go to the sea."
               },
               {
                 "type": "say",
+                "id": "lantern-night.m22za",
                 "who": "bram",
                 "face": "sad",
                 "text": "No, child. They never did."
@@ -897,10 +975,12 @@
                 "type": "choose",
                 "choices": [
                   {
+                    "id": "lantern-night.s3gm7",
                     "text": "\"She came back for every one of them.\"",
                     "steps": [
                       {
                         "type": "say",
+                        "id": "lantern-night.ljxpb",
                         "who": "bram",
                         "face": "normal",
                         "text": "Every year. With bad knees."
@@ -908,6 +988,7 @@
                     ]
                   },
                   {
+                    "id": "lantern-night.ggy9a",
                     "text": "Say nothing.",
                     "steps": [
                       {
@@ -916,6 +997,7 @@
                       },
                       {
                         "type": "say",
+                        "id": "lantern-night.00yj2",
                         "text": "Nobody says anything. The river is very loud."
                       }
                     ]
@@ -924,6 +1006,7 @@
               },
               {
                 "type": "say",
+                "id": "lantern-night.3vlmw",
                 "who": "juna",
                 "face": "shy",
                 "text": "Is there room for three in that boat?"
@@ -942,6 +1025,7 @@
               },
               {
                 "type": "say",
+                "id": "lantern-night.sgi70",
                 "text": "Behind the bend it is as bright as in a room."
               },
               {
@@ -958,12 +1042,14 @@
               },
               {
                 "type": "say",
+                "id": "lantern-night.u9i8i",
                 "who": "juna",
                 "face": "sad",
                 "text": "She told me that the river takes them to the sea."
               },
               {
                 "type": "say",
+                "id": "lantern-night.m238v",
                 "who": "bram",
                 "face": "happy",
                 "text": "She told me that I can sing."
@@ -976,10 +1062,12 @@
               },
               {
                 "type": "say",
+                "id": "lantern-night.hweam",
                 "text": "Juna laughs so much that the boat rocks."
               },
               {
                 "type": "say",
+                "id": "lantern-night.xvp9x",
                 "text": "At the bottom of the crooked lantern there is one more line. \"When you can read this, bring a warm coat.\""
               },
               {
@@ -1008,6 +1096,7 @@
               },
               {
                 "type": "say",
+                "id": "lantern-night.50nrw",
                 "who": "juna",
                 "face": "happy",
                 "text": "Next year we need a second boat."

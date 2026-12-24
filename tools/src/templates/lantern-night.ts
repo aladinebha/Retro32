@@ -78,6 +78,7 @@ export const lanternNight: Template = {
         },
       },
     });
+    await kit.variables({ next: 'text', number: 'int', ending: 'text', trust: 'int', found: 'int', 'found_*': 'bool' });
 
     // -- pictures
     for (const [id, picture, clip] of [

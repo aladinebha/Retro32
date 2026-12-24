@@ -140,3 +140,20 @@ test('drafts belong to a project, follow a new name and go with the project', ()
   nowhere.set('intro', 'one');
   assert.deepEqual([nowhere.get('intro'), nowhere.safe], ['one', false]);
 });
+
+test('a text that names a variable nobody has declared waits as a draft, and goes into the project as soon as it is declared', async () => {
+  const { host, buffer, settled, texts } = await kit();
+  await buffer.open('intro');
+  buffer.type('Mia: Hi.\n[set coins 3]\nMia: You have {coins}.\n');
+  await buffer.flush();
+  const { refused, problems } = buffer.state.get();
+  assert.equal(refused, true);
+  assert.deepEqual(
+    problems.map((p) => [p.line, p.message, p.variable]),
+    [[2, 'the project declares no variable "coins"', { id: 'coins', type: 'int' }]],
+  );
+  await host.call('variable.set', { id: 'coins', type: 'int' });
+  await settled();
+  assert.deepEqual([buffer.state.get().refused, buffer.state.get().problems, buffer.pending], [false, [], false]);
+  assert.match(String(await texts('intro')), /\{coins\}/);
+});

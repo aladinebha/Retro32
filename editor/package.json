@@ -15,6 +15,7 @@
     "@codemirror/view": "^6.44.3",
     "@lezer/highlight": "^1.2.5",
     "@retro32/commands": "workspace:*",
+    "@retro32/project": "workspace:*",
     "@retro32/protocol": "workspace:*",
     "@retro32/renderer": "workspace:*",
     "@retro32/runtime": "workspace:*",

@@ -13,6 +13,9 @@
  * with the text of the API declarations and of the library files, so it runs wherever TypeScript does. Diagnostics have a
  * file, line, column, code and message, in the order `tsc` prints them, so editors and CI understand them.
  */
+
+import { closest } from '@retro32/protocol/alike';
+import type { DeclaredNames } from '@retro32/protocol/variables';
 import type TS from 'typescript';
 import { LIMITS } from './limits.ts';
 
@@ -27,6 +30,8 @@ export interface ScriptSource {
   /** Path as written in the project, such as `scripts/player.ts`. */
   file: string;
   text: string;
+  /** The game variables of the project it belongs to. A name in the text that is not among them is a mistake; without this no name is looked at. */
+  declared?: DeclaredNames | undefined;
 }
 
 export interface CompileDiagnostic {
@@ -37,6 +42,8 @@ export interface CompileDiagnostic {
   line: number;
   column: number;
   message: string;
+  /** `undeclaredVariable`: its name. */
+  variable?: string;
 }
 
 export interface CompiledScript {
@@ -63,6 +70,7 @@ export const CODES = {
   dynamicImport: 'RETRO32-1006',
   asyncCallback: 'RETRO32-1007',
   noDefaultExport: 'RETRO32-1008',
+  undeclaredVariable: 'RETRO32-1009',
   size: 'RETRO32-1020',
   badPath: 'RETRO32-1021',
   bundle: 'RETRO32-1030',
@@ -253,6 +261,41 @@ function isNameOnly(ts: TypeScript, id: TS.Identifier): boolean {
   return false;
 }
 
+/** The names that `vars` of the `retro32` module goes by in a script. */
+function varsNames(ts: TypeScript, sf: TS.SourceFile): ReadonlySet<string> {
+  const names = new Set<string>();
+  for (const s of sf.statements) {
+    if (!ts.isImportDeclaration(s) || !ts.isStringLiteral(s.moduleSpecifier) || s.moduleSpecifier.text !== 'retro32') continue;
+    const bindings = s.importClause?.namedBindings;
+    if (bindings && ts.isNamedImports(bindings)) for (const e of bindings.elements) if ((e.propertyName ?? e.name).text === 'vars') names.add(e.name.text);
+  }
+  return names;
+}
+
+/** Every variable that a script names in quotes has to be declared. A name that it makes up is looked at when the game runs. */
+function checkVariables(ts: TypeScript, sf: TS.SourceFile, { file, declared }: ScriptSource, out: CompileDiagnostic[]): void {
+  if (!declared) return;
+  const names = new Set(declared.names);
+  const own = varsNames(ts, sf);
+  const visit = (node: TS.Node): void => {
+    ts.forEachChild(node, visit);
+    if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression)) return;
+    const { expression: target, name: method } = node.expression;
+    const [name] = node.arguments;
+    if (!ts.isIdentifier(target) || !own.has(target.text) || !['get', 'set', 'delete'].includes(method.text)) return;
+    if (!name || !ts.isStringLiteralLike(name) || names.has(name.text) || declared.begins.some((b) => name.text.startsWith(b))) return;
+    const meant = closest(name.text, names);
+    out.push({
+      code: CODES.undeclaredVariable,
+      file,
+      ...lineCol(sf, name.getStart(sf)),
+      variable: name.text,
+      message: `the project declares no variable "${name.text}"${meant === undefined ? '' : `: did you mean "${meant}"?`}`,
+    });
+  };
+  visit(sf);
+}
+
 function checkBans(ts: TypeScript, program: TS.Program, checker: TS.TypeChecker, sf: TS.SourceFile, file: string, out: CompileDiagnostic[]): void {
   const add = (node: TS.Node, code: string, message: string) => {
     const { line, column } = lineCol(sf, node.getStart(sf));
@@ -367,6 +410,7 @@ export function typeCheck(ts: TypeScript, env: CheckEnv, sources: readonly Scrip
     if (!sf) continue;
     const mine: CompileDiagnostic[] = [];
     checkBans(ts, program, checker, sf, source.file, mine);
+    checkVariables(ts, sf, source, mine);
     out.push(...mine);
     const seen = new Set(mine.map((d) => `${d.line}:${d.column}`));
     for (const d of [...program.getSyntacticDiagnostics(sf), ...program.getSemanticDiagnostics(sf)]) {

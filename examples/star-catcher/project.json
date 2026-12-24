@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "engineVersion": "0.1.0",
   "id": "star-catcher",
   "name": "Star Catcher",
@@ -43,6 +43,24 @@
       "spriteGridCell": [32, 32]
     }
   },
+  "variables": [
+    {
+      "id": "caught",
+      "type": "int"
+    },
+    {
+      "id": "misses",
+      "type": "int"
+    },
+    {
+      "id": "won",
+      "type": "bool"
+    },
+    {
+      "id": "lost",
+      "type": "bool"
+    }
+  ],
   "assets": [
     {
       "id": "catcher-script",

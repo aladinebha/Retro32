@@ -3,6 +3,7 @@ packages:
   - renderer
   - runtime
   - scripting
+  - project
   - commands
   - relay
   - demo

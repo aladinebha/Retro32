@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 2,
+  "engineVersion": "0.1.0",
+  "id": "fixture",
+  "name": "x",
+  "kind": "2d",
+  "settings": {
+    "simulation": {
+      "fixedStepHz": 60,
+      "seed": 0
+    },
+    "render2d": {
+      "virtualWidth": 320,
+      "virtualHeight": 224,
+      "displayAspect": "square"
+    }
+  },
+  "variables": [
+    {
+      "id": "a",
+      "type": "int",
+      "start": 5,
+      "max": 4
+    }
+  ],
+  "assets": [
+    {
+      "id": "letters",
+      "kind": "atlas",
+      "source": "builtin:hero",
+      "grid": {
+        "cell": [32, 32],
+        "columns": 4,
+        "frames": 4
+      },
+      "font": {
+        "chars": "abc "
+      }
+    }
+  ],
+  "story": {
+    "characters": [],
+    "dialogues": []
+  },
+  "scenes": [
+    {
+      "id": "main",
+      "name": "Main",
+      "entities": []
+    }
+  ],
+  "entryScene": "main"
+}

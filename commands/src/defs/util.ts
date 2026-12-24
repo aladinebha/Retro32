@@ -146,14 +146,29 @@ export function entityPointer(sceneIndex: number, entityIndex: number): string {
   return `/scenes/${sceneIndex}/entities/${entityIndex}`;
 }
 
-/** The components of every entity of every scene and of every prefab, with where they are and what to call their owner in a message. */
+/** Which entities of a list have a component, by its name. Remembered for lists that no longer change. */
+const holders = new WeakMap<object, Map<string, readonly number[]>>();
+
+function holding(entities: readonly RJson[], component: string): readonly number[] {
+  const known = holders.get(entities) ?? new Map<string, readonly number[]>();
+  const found = known.get(component) ?? entities.flatMap((e, i) => (obj(obj(e)?.components)?.[component] === undefined ? [] : [i]));
+  if (Object.isFrozen(entities)) holders.set(entities, known.set(component, found));
+  return found;
+}
+
+/**
+ * The components of every entity of every scene and of every prefab, with where they are and what to call their owner in a message. With the
+ * name of a component only those that have it, which costs next to nothing in a large project.
+ */
 export function* everyComponents(
   project: RObject,
+  having?: string,
 ): Generator<{ components: RObject; pointer: string; who: string; scene?: string; entity?: number; prefab?: string }> {
   for (const [si, s] of list(project.scenes).entries()) {
     const scene = str(obj(s)?.id) ?? '';
-    for (const [ei, e] of list(obj(s)?.entities).entries()) {
-      const entity = obj(e);
+    const entities = list(obj(s)?.entities);
+    for (const ei of having === undefined ? entities.keys() : holding(entities, having)) {
+      const entity = obj(entities[ei]);
       const components = obj(entity?.components);
       if (!entity || !components) continue;
       const id = Number(entity.id);
@@ -170,7 +185,8 @@ export function* everyComponents(
     const prefab = obj(p);
     const components = obj(prefab?.components);
     const id = str(prefab?.id) ?? '';
-    if (components) yield { components, pointer: `/prefabs/${pi}/components`, who: `prefab "${id}"`, prefab: id };
+    if (components && (having === undefined || components[having] !== undefined))
+      yield { components, pointer: `/prefabs/${pi}/components`, who: `prefab "${id}"`, prefab: id };
   }
 }
 
@@ -262,7 +278,7 @@ export function descendants(scene: RObject, id: number): number[] {
 }
 
 /** Appends to a top-level list of the project (`assets`, `prefabs`), creating the list if the project has none yet. Returns the index. */
-export function appendTo(tx: Transaction, key: 'assets' | 'prefabs', value: Json): number {
+export function appendTo(tx: Transaction, key: 'assets' | 'prefabs' | 'variables', value: Json): number {
   if (!Array.isArray(tx.project[key])) tx.set(`/${key}`, []);
   return tx.insert(`/${key}/-`, value);
 }

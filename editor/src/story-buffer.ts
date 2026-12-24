@@ -9,7 +9,7 @@ import type { Problem } from './script-model.ts';
 import { type BufferOptions, type Sent, TextBuffer } from './text-buffer.ts';
 
 function found(list: Json | undefined, severity?: 'warning'): Problem[] {
-  const problems = (list ?? []) as unknown as { line: number; message: string; about?: 'picture' }[];
+  const problems = (list ?? []) as unknown as Omit<Problem, 'code' | 'column' | 'severity'>[];
   return problems.map((p) => ({ code: '', column: 1, ...p, ...(severity ? { severity } : {}) }));
 }
 

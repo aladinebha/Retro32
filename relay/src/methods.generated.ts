@@ -107,4 +107,8 @@ export const METHODS = {
   'tilemap.create': { scope: 'edit', mutates: true },
   'tilemap.query': { scope: 'read', mutates: false },
   'tilemap.setCells': { scope: 'edit', mutates: true },
+  'variable.delete': { scope: 'edit', mutates: true },
+  'variable.list': { scope: 'read', mutates: false },
+  'variable.rename': { scope: 'edit', mutates: true },
+  'variable.set': { scope: 'edit', mutates: true },
 } as const satisfies Record<string, MethodInfo>;

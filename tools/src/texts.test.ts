@@ -31,6 +31,7 @@ test('the built-in letters are added with their characters, and a text can use t
   assert.equal(builtins.find((b) => b.source === 'builtin:letters')?.characters, LETTERS_FONT.chars);
   await r.call('asset.add', { id: 'letters', kind: 'atlas', source: 'builtin:letters' });
   assert.deepEqual(sheetOf(r, 'letters').font, { ...LETTERS_FONT });
+  await r.call('variable.set', { id: 'name', type: 'text' });
   await r.call('entity.create', { scene: 'main', name: 'Title', components: { Transform2D: {}, Text2D: { atlas: 'letters', text: 'Olá, {name}!' } } });
   const sheet = await r.call('sprite.get', { id: 'letters', limit: 1 }, reader);
   assert.equal(sheet.characters, LETTERS_FONT.chars);

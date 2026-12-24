@@ -6,9 +6,10 @@
 //! the other; places that were not known yet when a jump was written are
 //! filled in at the end.
 
+use super::variables::{check_text, undeclared};
 use super::*;
 use crate::story::{Character, Choice, Compare, Cond, Dialogue, Face, MAX_CHOICES, Op, Passage};
-use crate::vars::{self, MAX_VAR_TEXT, MAX_VARS, Var};
+use crate::vars::{self, MAX_VAR_TEXT, MAX_VARS, Var, VarKind};
 use alloc::boxed::Box;
 
 pub const MAX_CHARACTERS: usize = 64;
@@ -84,6 +85,8 @@ struct Compiler<'a> {
     jumps: Vec<(usize, u16, u16)>,
     /// The variables that the story sets.
     sets: Vec<&'a str>,
+    /// The ids of lines and choices, and where they stand.
+    lines: Vec<(&'a str, String)>,
     /// The dialogue that is being read.
     dialogue: u16,
 }
@@ -115,6 +118,7 @@ pub(super) fn load(p: &Project, scenes: &[&str], markers: &mut MarkerTable, v: &
         ops: Vec::new(),
         jumps: Vec::new(),
         sets: Vec::new(),
+        lines: Vec::new(),
         dialogue: 0,
     };
     let mut dialogues = Vec::new();
@@ -132,7 +136,11 @@ pub(super) fn load(p: &Project, scenes: &[&str], markers: &mut MarkerTable, v: &
     }
     sort::sort(&mut c.sets);
     c.sets.dedup();
-    if c.sets.len() > MAX_VARS {
+    sort::sort(&mut c.lines);
+    if let Some(w) = c.lines.windows(2).find(|w| w[0].0 == w[1].0) {
+        return fail(&w[1].1, format!("line id \"{}\" is duplicated", w[1].0));
+    }
+    if p.variables.is_none() && c.sets.len() > MAX_VARS {
         return fail(
             "/story",
             format!(
@@ -174,6 +182,8 @@ pub(super) fn load(p: &Project, scenes: &[&str], markers: &mut MarkerTable, v: &
 fn load_character(p: &Project, v: &Value, path: &str) -> R<Character> {
     let o = Obj::new(v, path)?;
     o.allow(&["id", "name", "color", "atlas"])?;
+    let name = string(o.req("name")?, &o.at("name"), 64)?;
+    check_text(p, name, &o.at("name"))?;
     let atlas = match o.get("atlas") {
         Some(_) => Some(asset_ref(p, &o, "atlas", AssetKind::Atlas)?),
         None => None,
@@ -182,7 +192,7 @@ fn load_character(p: &Project, v: &Value, path: &str) -> R<Character> {
     let usual = Face::find(clips, "normal").or_else(|| Face::find(clips, &clips.first()?.name));
     Ok(Character {
         id: string(o.req("id")?, &o.at("id"), 64)?.to_string(),
-        name: string(o.req("name")?, &o.at("name"), 64)?.into(),
+        name: name.into(),
         color: tint_or_white(&o, "color")?,
         atlas,
         usual,
@@ -244,11 +254,17 @@ impl<'a> Compiler<'a> {
         let kind = string(o.req("type")?, &o.at("type"), 32)?;
         match kind {
             "say" => {
-                o.allow(&["type", "who", "face", "text"])?;
+                o.allow(&["type", "id", "who", "face", "text"])?;
+                self.line(&o)?;
                 let who = self.opt_character(&o)?;
                 let face = self.face(&o, who)?;
-                let text = string(o.req("text")?, &o.at("text"), MAX_TEXT)?.into();
-                self.ops.push(Op::Say { who, face, text });
+                let text = string(o.req("text")?, &o.at("text"), MAX_TEXT)?;
+                check_text(self.p, text, &o.at("text"))?;
+                self.ops.push(Op::Say {
+                    who,
+                    face,
+                    text: text.into(),
+                });
             }
             "choose" => {
                 o.allow(&["type", "choices"])?;
@@ -256,19 +272,21 @@ impl<'a> Compiler<'a> {
             }
             "set" => {
                 o.allow(&["type", "var", "value"])?;
-                let var = self.variable(&o)?;
+                let (var, kind) = self.variable(&o)?;
                 let value = value_of(o.req("value")?, &o.at("value"))?;
+                fits(kind, &value, &o.at("value"))?;
                 self.ops.push(Op::Set { var, value });
             }
             "add" => {
                 o.allow(&["type", "var", "value"])?;
-                let var = self.variable(&o)?;
+                let (var, kind) = self.variable(&o)?;
                 let by = f64::from(float(o.req("value")?, &o.at("value"), -BIG, BIG)?);
+                fits(kind, &Var::Num(by), &o.at("value"))?;
                 self.ops.push(Op::Add { var, by });
             }
             "if" => {
                 o.allow(&["type", "when", "then", "else"])?;
-                let cond = condition(o.req("when")?, &o.at("when"))?;
+                let cond = condition(self.p, o.req("when")?, &o.at("when"))?;
                 let test = self.leave();
                 self.steps(o.req("then")?, &o.at("then"), nested + 1)?;
                 let mut to = self.here();
@@ -387,11 +405,14 @@ impl<'a> Compiler<'a> {
         let mut leaves = Vec::with_capacity(list.len());
         for (i, item) in list.iter().enumerate() {
             let c = Obj::new(item, &format!("{path}/{i}"))?;
-            c.allow(&["text", "when", "steps", "go"])?;
+            c.allow(&["id", "text", "when", "steps", "go"])?;
+            self.line(&c)?;
+            let text = string(c.req("text")?, &c.at("text"), MAX_CHOICE_TEXT)?;
+            check_text(self.p, text, &c.at("text"))?;
             choices.push(Choice {
-                text: string(c.req("text")?, &c.at("text"), MAX_CHOICE_TEXT)?.into(),
+                text: text.into(),
                 when: match c.get("when") {
-                    Some(w) => Some(condition(w, &c.at("when"))?),
+                    Some(w) => Some(condition(self.p, w, &c.at("when"))?),
                     None => None,
                 },
                 to: self.here(),
@@ -458,15 +479,48 @@ impl<'a> Compiler<'a> {
         Ok(Face::find(sheet_clips(self.p, c.atlas), name))
     }
 
-    fn variable(&mut self, o: &Obj<'a>) -> R<Rc<str>> {
-        let name = variable(o)?;
+    fn variable(&mut self, o: &Obj<'a>) -> R<(Rc<str>, VarKind)> {
+        let (name, kind) = variable(self.p, o)?;
         self.sets.push(name);
-        Ok(name.into())
+        Ok((name.into(), kind))
+    }
+
+    /// The name that a line or a choice keeps while its words change:
+    /// translations and recordings are found by it. The engine does not use it.
+    fn line(&mut self, o: &Obj<'a>) -> R<()> {
+        let Some(v) = o.get("id") else {
+            return Ok(());
+        };
+        let path = o.at("id");
+        let id = string(v, &path, 81)?;
+        let ok = id.split_once('.').is_some_and(|(dialogue, own)| {
+            id_pattern(dialogue, ID_EXTRA)
+                && (1..=16).contains(&own.len())
+                && own
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+        });
+        if !ok {
+            return fail(
+                &path,
+                "must match pattern \"^[a-z0-9][a-z0-9_-]{0,63}\\.[a-z0-9]{1,16}$\"",
+            );
+        }
+        self.lines.push((id, path));
+        Ok(())
     }
 }
 
-/// The name of the variable that a step or a comparison is about.
-fn variable<'a>(o: &Obj<'a>) -> R<&'a str> {
+/// What is put into a variable must be what the variable is declared to hold.
+fn fits(kind: VarKind, value: &Var, path: &str) -> R<()> {
+    if kind.holds(value) {
+        return Ok(());
+    }
+    fail(path, "does not fit the type of the variable")
+}
+
+/// The name of the variable that a step or a comparison is about, and what it holds.
+fn variable<'a>(p: &Project, o: &Obj<'a>) -> R<(&'a str, VarKind)> {
     let path = o.at("var");
     let name = string(o.req("var")?, &path, 32)?;
     if !vars::key_ok(name) {
@@ -475,11 +529,17 @@ fn variable<'a>(o: &Obj<'a>) -> R<&'a str> {
             "variable names match ^[A-Za-z_][A-Za-z0-9_]{0,31}$ and cannot be tick or scene",
         );
     }
-    Ok(name)
+    match &p.variables {
+        None => Ok((name, VarKind::Any)),
+        Some(declared) => match declared.exact(name) {
+            Some(d) => Ok((name, d.kind)),
+            None => undeclared(&path, name),
+        },
+    }
 }
 
 /// What a variable is set to or compared with.
-fn value_of(v: &Value, path: &str) -> R<Var> {
+pub(super) fn value_of(v: &Value, path: &str) -> R<Var> {
     match v {
         Value::Bool(b) => Ok(Var::Bool(*b)),
         Value::Number(_) => Ok(Var::Num(f64::from(float(v, path, -BIG, BIG)?))),
@@ -498,12 +558,18 @@ fn value_of(v: &Value, path: &str) -> R<Var> {
     }
 }
 
-fn condition(v: &Value, path: &str) -> R<Cond> {
+fn condition(p: &Project, v: &Value, path: &str) -> R<Cond> {
     let mut left = MAX_COMPARISONS;
-    nested_condition(v, path, 0, &mut left)
+    nested_condition(p, v, path, 0, &mut left)
 }
 
-fn nested_condition(v: &Value, path: &str, nested: usize, left: &mut usize) -> R<Cond> {
+fn nested_condition(
+    p: &Project,
+    v: &Value,
+    path: &str,
+    nested: usize,
+    left: &mut usize,
+) -> R<Cond> {
     if nested > MAX_NESTED_CONDITIONS {
         return fail(
             path,
@@ -520,7 +586,9 @@ fn nested_condition(v: &Value, path: &str, nested: usize, left: &mut usize) -> R
         items
             .iter()
             .enumerate()
-            .map(|(i, item)| nested_condition(item, &format!("{path}/{key}/{i}"), nested + 1, left))
+            .map(|(i, item)| {
+                nested_condition(p, item, &format!("{path}/{key}/{i}"), nested + 1, left)
+            })
             .collect()
     };
     if o.get("all").is_some() {
@@ -531,7 +599,7 @@ fn nested_condition(v: &Value, path: &str, nested: usize, left: &mut usize) -> R
     }
     if let Some(c) = o.get("not") {
         o.allow(&["not"])?;
-        let c = nested_condition(c, &o.at("not"), nested + 1, left)?;
+        let c = nested_condition(p, c, &o.at("not"), nested + 1, left)?;
         return Ok(Cond::Not(Box::new(c)));
     }
     *left = match left.checked_sub(1) {
@@ -559,14 +627,24 @@ fn nested_condition(v: &Value, path: &str, nested: usize, left: &mut usize) -> R
         );
     };
     o.allow(&["var", key])?;
-    let var = variable(&o)?.into();
+    let (var, kind) = variable(p, &o)?;
     let value = o.req(key)?;
     let value = match compare {
         Compare::Equals | Compare::NotEquals => value_of(value, &o.at(key))?,
         _ => Var::Num(f64::from(float(value, &o.at(key), -BIG, BIG)?)),
     };
+    // A yes or no can be asked of everything, and a yes or no counts as 1 or 0.
+    // Words are only equal to words, and a list to nothing.
+    let never = match (&value, kind) {
+        (Var::Text(_), kind) => !matches!(kind, VarKind::Any | VarKind::Text),
+        (Var::Num(_), kind) => matches!(kind, VarKind::Text | VarKind::List),
+        _ => false,
+    };
+    if never {
+        return fail(&o.at(key), "does not fit the type of the variable");
+    }
     Ok(Cond::Is {
-        var,
+        var: var.into(),
         compare: *compare,
         value,
     })

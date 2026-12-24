@@ -45,7 +45,10 @@ const EXPECTED: &[(&str, &str)] = &[
         "frame-out-of-range.json",
         "/SpriteRenderer/frame: must be between 0 and 3",
     ),
-    ("future-version.json", "/schemaVersion: must be 1"),
+    (
+        "future-version.json",
+        "/schemaVersion: is 3: the project was made by a newer version of retro32",
+    ),
     (
         "grid-too-large.json",
         "grid extends beyond 4096x4096 pixels",
@@ -335,6 +338,83 @@ const EXPECTED: &[(&str, &str)] = &[
         "texture-with-clips.json",
         "/assets/1/clips: only atlases have clips",
     ),
+    (
+        "variables-in-version-1.json",
+        "/variables: needs schemaVersion 2",
+    ),
+    (
+        "variable-twice.json",
+        "/variables/2/id: variable \"a\" is declared twice",
+    ),
+    (
+        "variable-family-twice.json",
+        "/variables/1/begins: family of variables \"door_\" is declared twice",
+    ),
+    (
+        "variable-id-and-begins.json",
+        "/variables/0: must have either an \"id\" or",
+    ),
+    (
+        "variable-type-word.json",
+        "/variables/0/type: must be one of \"any\"",
+    ),
+    (
+        "variable-start-fraction.json",
+        "/variables/0/start: does not fit the type of the variable",
+    ),
+    (
+        "variable-start-outside.json",
+        "/variables/0/start: must be between \"min\" and \"max\"",
+    ),
+    (
+        "variable-min-above-max.json",
+        "/variables/0/min: must not be greater than \"max\"",
+    ),
+    (
+        "variable-text-with-max.json",
+        "/variables/0/max: is only for a number",
+    ),
+    (
+        "variable-undeclared-set.json",
+        "/steps/0/var: variable \"coin\" is not declared",
+    ),
+    (
+        "variable-undeclared-condition.json",
+        "/steps/0/when/any/1/var: variable \"key\" is not declared",
+    ),
+    (
+        "variable-undeclared-line.json",
+        "/steps/0/text: variable \"coin\" is not declared",
+    ),
+    (
+        "variable-undeclared-choice.json",
+        "/steps/0/choices/0/text: variable \"price\" is not declared",
+    ),
+    (
+        "variable-undeclared-text.json",
+        "/entities/0/components/Text2D/text: variable \"score\" is not declared",
+    ),
+    (
+        "variable-undeclared-name.json",
+        "/story/characters/0/name: variable \"player\" is not declared",
+    ),
+    (
+        "variable-set-wrong-type.json",
+        "/steps/0/value: does not fit the type of the variable",
+    ),
+    (
+        "variable-add-to-text.json",
+        "/steps/0/value: does not fit the type of the variable",
+    ),
+    (
+        "variable-never-equal.json",
+        "/steps/0/when/gt: does not fit the type of the variable",
+    ),
+    (
+        "line-id-twice.json",
+        "/steps/1/choices/0/id: line id \"intro.a1\" is duplicated",
+    ),
+    ("line-id-pattern.json", "/steps/0/id: must match pattern"),
 ];
 
 fn json_files(dir: &Path) -> Vec<PathBuf> {

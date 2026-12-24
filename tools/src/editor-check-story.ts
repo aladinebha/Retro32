@@ -13,6 +13,7 @@ interface Story {
   dialogues?: { id: string; passages: { id: string; steps: { type: string; text?: string }[] }[] }[];
 }
 type Project = SavedProject & { story?: Story; assets?: { id: string; kind: string; clips?: object }[] };
+const variablesIn = (p: SavedProject | undefined): object[] => (p as { variables?: object[] } | undefined)?.variables ?? [];
 const storyIn = (p: SavedProject | undefined): Story => (p as Project | undefined)?.story ?? {};
 const passagesOf = (p: SavedProject | undefined, id = 'intro') => storyIn(p).dialogues?.find((d) => d.id === id)?.passages ?? [];
 const saysIn = (p: SavedProject | undefined, id = 'intro'): string[] =>
@@ -145,7 +146,7 @@ export async function story(browser: Browser, base: string, report: Report, clea
     A,
     'a text with a mistake stays as a draft, also after the page was loaded again: the line is named with what to write instead, a press goes there, and Undo does not take back something else',
     found.some((x) => /^Line 3 .*show/.test(x)) &&
-      /3 mistakes, kept as a draft/.test(said) &&
+      /4 mistakes, kept as a draft/.test(said) &&
       wrongLine === '[shwo tom right]' &&
       /Line \d+ of intro has a mistake/.test(undo) &&
       saysIn(kept)[0]?.startsWith('Hello!') === true &&
@@ -156,6 +157,16 @@ export async function story(browser: Browser, base: string, report: Report, clea
 
   // -- plain pictures ------------------------------------------------------------------------------------------------
   await replaceAll(ed, TEXT);
+  await ed.press('.story .problems button', 'Declare place');
+  await ed.until(() => /^2 mistakes/.test((document.querySelector('.story .code-status') as HTMLElement).innerText), 8000, 'the variable to be known');
+  const afterwards = await problems(ed);
+  const declared = (await ed.savedUntil((p) => variablesIn(p).length > 0)) as Project | undefined;
+  report.check(
+    A,
+    'a text that uses a variable which nobody has declared says so, and one press declares it with the type that the text gives it',
+    JSON.stringify(variablesIn(declared)) === '[{"id":"place","type":"text"}]' && !afterwards.some((x) => x.includes('variable')),
+    `${JSON.stringify(variablesIn(declared))}; left: ${afterwards.join(' / ')}`,
+  );
   await ed.press('.story .problems button', 'Draw plain pictures');
   const drawn = (await ed.savedUntil((p) => saysIn(p)[0] === 'You came! Tea?')) as Project | undefined;
   await ed.until(() => (document.querySelector('.story .code-status') as HTMLElement).innerText === 'No mistakes', 8000, 'no mistakes');
@@ -290,6 +301,27 @@ export async function story(browser: Browser, base: string, report: Report, clea
       /used by/.test(refused) &&
       passagesOf(await ed.saved(), 'tea-time').length === 2,
     refused,
+  );
+
+  // -- the list of variables ---------------------------------------------------------------------------------------------
+  await ed.wait('.story-list .variables li');
+  await ed.type('.story-list .variables input[aria-label="What place is at the start"]', 'nowhere');
+  await ed.savedUntil((p) => JSON.stringify(variablesIn(p)).includes('nowhere'));
+  await ed.type('.story-list .variables input[aria-label="Name of the variable place"]', 'the place');
+  const called = await ed.savedUntil((p) => JSON.stringify(variablesIn(p)).includes('the_place'));
+  await ed.click('.story-list .variables li button');
+  await ed.wait('.toast.error');
+  const used = await toast(ed);
+  await ed.page.$eval('.story-list .variables', (e) => e.scrollIntoView({ block: 'center' }));
+  await ed.page.screenshot({ path: shotPath('story-variables.png') });
+  const sets = passagesOf(called, 'tea-time').flatMap((x) => x.steps.filter((s) => s.type === 'set'));
+  report.check(
+    A,
+    'the story panel lists the variables: one gets a start and another name, which the dialogue follows, and one that is used is not deleted',
+    JSON.stringify(variablesIn(called)) === '[{"id":"the_place","type":"text","start":"nowhere"}]' &&
+      JSON.stringify(sets).includes('"the_place"') &&
+      /the_place" is used by .*tea-time/.test(used),
+    `${JSON.stringify(variablesIn(called))}; ${used}`,
   );
   report.check(A, 'no errors on the page', ed.problems.length === 0, clean(ed));
   await context.close();

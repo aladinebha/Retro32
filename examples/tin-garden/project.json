@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "engineVersion": "0.1.0",
   "id": "tin-garden",
   "name": "Tin Garden",
@@ -39,6 +39,76 @@
       "spriteGridCell": [32, 32]
     }
   },
+  "variables": [
+    {
+      "id": "started",
+      "type": "bool"
+    },
+    {
+      "id": "state",
+      "type": "text"
+    },
+    {
+      "id": "next",
+      "type": "text"
+    },
+    {
+      "id": "hearts",
+      "type": "int"
+    },
+    {
+      "id": "most",
+      "type": "int"
+    },
+    {
+      "id": "flowers",
+      "type": "int"
+    },
+    {
+      "id": "of",
+      "type": "int"
+    },
+    {
+      "id": "allFlowers",
+      "type": "int"
+    },
+    {
+      "id": "allOf",
+      "type": "int"
+    },
+    {
+      "id": "falls",
+      "type": "int"
+    },
+    {
+      "id": "gate",
+      "type": "text"
+    },
+    {
+      "id": "thrown",
+      "type": "bool"
+    },
+    {
+      "id": "backX",
+      "type": "number"
+    },
+    {
+      "id": "backY",
+      "type": "number"
+    },
+    {
+      "id": "seconds",
+      "type": "number"
+    },
+    {
+      "id": "clock",
+      "type": "text"
+    },
+    {
+      "id": "shake",
+      "type": "number"
+    }
+  ],
   "assets": [
     {
       "id": "robot",

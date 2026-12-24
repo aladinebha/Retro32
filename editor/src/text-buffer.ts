@@ -80,6 +80,8 @@ export abstract class TextBuffer {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private checkSeq = 0;
   private nonce = 0;
+  /** The declarations of the project that the text was held against. */
+  private variables: unknown;
   private readonly unsubscribe: () => void;
 
   constructor(host: EditorHost, options: BufferOptions = {}) {
@@ -151,6 +153,7 @@ export abstract class TextBuffer {
     if (text === undefined) return false;
     this.committed = text;
     this.sent = this.shown(text);
+    this.variables = this.host.project.variables;
     const draft = this.draft(path);
     const dirty = draft !== undefined && draft !== this.sent;
     this.state.set({
@@ -284,6 +287,14 @@ export abstract class TextBuffer {
     if (stored === undefined) {
       if (!this.writing) this.drop();
       return;
+    }
+    const { variables } = this.host.project;
+    const others = variables !== this.variables;
+    this.variables = variables;
+    // Somebody has declared a variable, or taken one away: that may have been all that was wrong with the text, or all that was right.
+    if (others && !this.writing && stored === this.committed) {
+      if (s.refused) void this.commit();
+      else if (!s.dirty) void this.check();
     }
     // Our own write, or text the person typed that has not been sent yet: that is the newer one.
     if (this.writing || s.dirty || stored === this.committed) return;

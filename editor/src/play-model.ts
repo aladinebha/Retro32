@@ -4,6 +4,7 @@
  * is let in. Nothing here touches the DOM or the clock, so the tests run all of it in Node.
  */
 import type { RObject } from '@retro32/commands';
+import { declaredNames } from '@retro32/protocol/variables';
 import type { Diagnostic } from '@retro32/scripting';
 import { LIMITS } from '@retro32/scripting/limits';
 import { EDIT_GAME_ID_PATTERN, type FromRuntime, fromRuntime, type LogEntry, RateLimit, tryParse } from '@retro32/scripting/messages';
@@ -44,6 +45,7 @@ export function editGameId(projectId: unknown): string {
 export function scriptSources(project: RObject, files: ReadonlyMap<string, string>): { sources: ScriptSource[]; problems: string[] } {
   const sources: ScriptSource[] = [];
   const problems: string[] = [];
+  const declared = declaredNames(project);
   const assets = Array.isArray(project.assets) ? project.assets : [];
   for (const a of assets) {
     if (typeof a !== 'object' || a === null || Array.isArray(a)) continue;
@@ -53,7 +55,7 @@ export function scriptSources(project: RObject, files: ReadonlyMap<string, strin
     const file = String(asset.source);
     const text = files.get(file);
     if (text === undefined) problems.push(`The script "${id}" names ${file}, which the project does not have.`);
-    else sources.push({ id, file, text });
+    else sources.push({ id, file, text, declared });
   }
   return { sources, problems };
 }

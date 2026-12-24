@@ -1,8 +1,9 @@
 // biome-ignore-all lint/suspicious/noThenProperty: it is what the steps of a condition are called in the project file
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { closest } from '@retro32/protocol/alike';
 import type { StoryCharacter, StoryCondition, StoryPassage, StoryStep } from '@retro32/protocol/story';
-import { closest, idOf, parseDialogue, printCondition, printDialogue } from './story-text.ts';
+import { idOf, parseDialogue, printCondition, printDialogue } from './story-text.ts';
 
 const CAST: StoryCharacter[] = [
   { id: 'mia', name: 'Mia', atlas: 'mia' },

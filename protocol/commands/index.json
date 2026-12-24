@@ -735,6 +735,34 @@
       "scope": "edit",
       "mutates": true,
       "file": "tilemap.setCells.json"
+    },
+    {
+      "name": "variable.delete",
+      "title": "Delete a game variable",
+      "scope": "edit",
+      "mutates": true,
+      "file": "variable.delete.json"
+    },
+    {
+      "name": "variable.list",
+      "title": "List the game variables",
+      "scope": "read",
+      "mutates": false,
+      "file": "variable.list.json"
+    },
+    {
+      "name": "variable.rename",
+      "title": "Rename a game variable",
+      "scope": "edit",
+      "mutates": true,
+      "file": "variable.rename.json"
+    },
+    {
+      "name": "variable.set",
+      "title": "Declare or change a game variable",
+      "scope": "edit",
+      "mutates": true,
+      "file": "variable.set.json"
     }
   ]
 }

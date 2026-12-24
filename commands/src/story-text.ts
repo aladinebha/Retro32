@@ -16,6 +16,7 @@
  * One line is one step. The project holds the steps (`story` in the project file), and the text is made from them when somebody reads
  * it, so there is one truth. A text that was read and is written back unchanged gives the same steps.
  */
+import { closest } from '@retro32/protocol/alike';
 import {
   COMPARISONS,
   type Comparison,
@@ -33,6 +34,7 @@ import {
   type StoryStep,
   type StoryValue,
 } from '@retro32/protocol/story';
+import { isVariableName, type VariableKind } from '@retro32/protocol/variables';
 
 export interface TextProblem {
   /** Counted from 1. */
@@ -40,6 +42,8 @@ export interface TextProblem {
   message: string;
   /** A picture that is missing: a plain one can be drawn (`fillIn` of dialogue.write). */
   about?: 'picture';
+  /** A game variable that is not declared, with the type that its use asks for (`fillIn` of dialogue.write declares those that the text sets). */
+  variable?: { id: string; type: VariableKind };
 }
 
 export interface ParsedDialogue {
@@ -54,8 +58,6 @@ export interface ParsedDialogue {
 
 const ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const VARIABLE = /^[A-Za-z_][A-Za-z0-9_]{0,31}$/;
-/** Names that the game's status uses, or that JavaScript objects have. */
-const TAKEN_VARIABLES = ['tick', 'scene', '__proto__', 'constructor', 'prototype'];
 const PLACES: Readonly<Record<string, StoryPlace>> = { left: 'left', middle: 'middle', center: 'middle', right: 'right' };
 const INDENT = '  ';
 const TAB = 4;
@@ -80,36 +82,6 @@ export function idOf(name: string, otherwise = 'part'): string {
     .replace(/^[-_]+|-+$/g, '')
     .slice(0, 64);
   return plain === '' ? otherwise : plain;
-}
-
-/** The word of `options` that somebody may have meant, if one is close. */
-export function closest(word: string, options: Iterable<string>): string | undefined {
-  const most = word.length < 4 ? 1 : 2;
-  let best: string | undefined;
-  let least = most + 1;
-  for (const o of options) {
-    if (o === word || Math.abs(o.length - word.length) > most) continue;
-    const d = distance(word.toLowerCase(), o.toLowerCase());
-    if (d < least && d < o.length) [best, least] = [o, d];
-  }
-  return best;
-}
-
-/** How many letters have to be put in, taken out, changed or swapped with the next one. */
-function distance(a: string, b: string): number {
-  let before: number[] = [];
-  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i++) {
-    const next = [i];
-    for (let j = 1; j <= b.length; j++) {
-      const same = a[i - 1] === b[j - 1];
-      let d = Math.min((row[j] as number) + 1, (next[j - 1] as number) + 1, (row[j - 1] as number) + (same ? 0 : 1));
-      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d = Math.min(d, (before[j - 2] as number) + 1);
-      next.push(d);
-    }
-    [before, row] = [row, next];
-  }
-  return row[b.length] as number;
 }
 
 const maybe = (word: string, options: Iterable<string>): string => {
@@ -251,7 +223,7 @@ function variable(name: string): string {
     const better = bare.replace(/[^A-Za-z0-9_]+/g, '_').slice(0, 32);
     throw new LineError(`"${bare}" cannot be a variable: it has letters, digits and "_"${VARIABLE.test(better) ? `, for example ${better}` : ''}`);
   }
-  if (TAKEN_VARIABLES.includes(bare)) throw new LineError(`"${bare}" is a name that the game uses itself: choose another one`);
+  if (!isVariableName(bare)) throw new LineError(`"${bare}" is a name that the game uses itself: choose another one`);
   return bare;
 }
 

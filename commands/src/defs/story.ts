@@ -1,19 +1,22 @@
 /**
  * Stories: dialogues, which are written as plain text, the characters who speak in them, and the entity that shows them.
  */
-import type { StoryCharacter, StoryDialogue } from '@retro32/protocol/story';
+import { lineIds, nameLines } from '@retro32/project';
+import type { StoryCharacter, StoryDialogue, StoryPassage } from '@retro32/protocol/story';
+import { VARIABLE_KINDS } from '@retro32/protocol/variables';
 import { encodePng, frameCount, frameRect, LETTERS_FONT, LETTERS_GRID, type Sheet } from '@retro32/runtime';
 import { defineCommand } from '../define.ts';
 import { drawDialogueLook, LOOK_FRAMES, layOutDialogue } from '../dialogue-look.ts';
 import { S } from '../dsl.ts';
 import { CommandError } from '../errors.ts';
-import type { Json, JsonObject, RObject } from '../json.ts';
+import { deepEqual, type Json, type JsonObject, type RJson, type RObject } from '../json.ts';
 import { everyStep, everyStoryStep, playersOf, type ReadDialogue, readDialogue, storyOf, targetsOf } from '../story-check.ts';
 import { drawMissing, missingPictures } from '../story-pictures.ts';
 import { printDialogue, type TextProblem } from '../story-text.ts';
 import type { Context } from '../types.ts';
 import { placePicture } from './sprites.ts';
 import { ASSET_ID, appendTo, ENTITY_ID, findAsset, findScene, ID_PATTERN, list, NAME, needTx, obj, SCENE_ID, scriptsNaming, str } from './util.ts';
+import { declare } from './variables.ts';
 
 const id = (description: string) => S.str({ pattern: ID_PATTERN, description });
 const DIALOGUE = id('A dialogue id: lower-case letters, digits, "-" and "_".');
@@ -28,7 +31,7 @@ const TEXT_FORM =
   '`- Yes, please! -> tea` is a choice that goes to a passage; without an arrow the indented lines below it are done, and then it goes on. `- [if coins >= 3] Buy it` is only offered then. ' +
   '`== tea` starts a passage, `-> tea` goes there, `-> other-dialogue/tea` too. ' +
   '`[background garden]`, `[show mia happy left]`, `[hide mia]`, `[hide all]`, `[set has_key]`, `[set coins 5]`, `[set name "Zoe"]`, `[add coins -1]`, `[if has_key and coins < 3] -> gate` (or with indented lines below, and `[else]`), ' +
-  '`[event open-door]` (scripts get onDialogueEvent), `[wait 0.5]`, `[scene level-2]`, `[end]`. `# ...` is a note. `{coins}` in words shows a game variable; scripts read and set the same ones with `vars`. ' +
+  '`[event open-door]` (scripts get onDialogueEvent), `[wait 0.5]`, `[scene level-2]`, `[end]`. `# ...` is a note. `{coins}` in words shows a game variable; scripts read and set the same ones with `vars`, and every one has to be declared (variable.set, or `fillIn` of dialogue.write). ' +
   'A backslash in front of a character takes its meaning away, for example `Warning\\: a storm`.';
 
 const PROBLEMS = S.arr(
@@ -39,6 +42,13 @@ const PROBLEMS = S.arr(
         ...S.enums(['picture']),
         description: 'A picture is missing: `fillIn` of dialogue.write draws a plain one, unless there is a painted sheet that lacks a clip.',
       },
+      variable: S.obj(
+        { id: S.str(), type: S.enums(VARIABLE_KINDS) },
+        {},
+        {
+          description: 'A variable that nobody has declared, with the type that its use asks for: variable.set declares it, or `fillIn`.',
+        },
+      ),
     },
   ),
 );
@@ -161,7 +171,7 @@ export const dialogueRead = defineCommand<{ id: string; passage?: string }>({
 
 const told = (problems: readonly TextProblem[]): string => problems.map((p) => (p.line > 0 ? `line ${p.line}: ${p.message}` : p.message)).join('\n');
 
-export const dialogueWrite = defineCommand<{ id: string; text: string; keepOthers?: boolean; fillIn?: ('passages' | 'pictures')[] }>({
+export const dialogueWrite = defineCommand<{ id: string; text: string; keepOthers?: boolean; fillIn?: ('passages' | 'pictures' | 'variables')[] }>({
   name: 'dialogue.write',
   title: 'Write a dialogue as text',
   description:
@@ -176,10 +186,11 @@ export const dialogueWrite = defineCommand<{ id: string; text: string; keepOther
       keepOthers: S.bool(
         'The passages in the text take the place of those with the same names, or are added at the end; all others stay. Default false: the text is the whole dialogue.',
       ),
-      fillIn: S.arr(S.enums(['passages', 'pictures']), {
-        max: 2,
+      fillIn: S.arr(S.enums(['passages', 'pictures', 'variables']), {
+        max: 3,
         description:
           'What the text names and is not there yet is made instead of being a mistake. "passages": empty ones, to be written later. ' +
+          '"variables": the game variables that the text sets are declared, with the type that it uses them as. ' +
           '"pictures": plain drawings of the people who are shown, with every face that they make, and of the backgrounds. They are drawn from the names, so that a story can be played before it has any art: ' +
           'a place looks like a room, a town, a beach, a forest, mountains or a garden, and its clips like night, evening, rain or snow. ' +
           'Bring in a better one with sprite.import and `replace`. A plain picture that nobody changed gets the clips that it lacks.',
@@ -190,6 +201,7 @@ export const dialogueWrite = defineCommand<{ id: string; text: string; keepOther
     created: S.bool(),
     passages: S.int(1),
     newCharacters: S.arr(S.obj({ id: S.str(), name: S.str() }, { atlas: S.str() })),
+    newVariables: S.arr(S.obj({ id: S.str(), type: S.str() }), { description: 'The variables that `fillIn` declared.' }),
     drawn: S.arr(S.str(), { description: 'The sheets that `fillIn` drew.' }),
     warnings: { ...PROBLEMS, description: 'What can be played but is hardly meant. Line 0 is about the whole dialogue.' },
     players: S.arr(S.str(), { description: 'The entities that play it. Empty: dialogue.createPlayer makes one, or a script plays it.' }),
@@ -200,6 +212,7 @@ export const dialogueWrite = defineCommand<{ id: string; text: string; keepOther
       params: {
         id: 'intro',
         text: '== start\nMia: You came! Tea?\n- Yes, please! -> tea\n- Only water.\n  Mia (sad): Oh. All right.\n\n== tea\n[set had_tea]\nMia (happy): Here you are.\n',
+        fillIn: ['variables'],
       },
     },
     { title: 'Changes one passage of a long story', params: { id: 'intro', keepOthers: true, text: '== tea\nMia (happy): Careful, it is hot.\n' } },
@@ -213,9 +226,13 @@ export const dialogueWrite = defineCommand<{ id: string; text: string; keepOther
     const story = storyOf(ctx.project);
     const index = (story.dialogues ?? []).findIndex((d) => d.id === p.id);
     const old = story.dialogues?.[index];
-    const options = { kept: p.keepOthers ? old?.passages : [], addPassages: p.fillIn?.includes('passages') ?? false };
+    const options = {
+      kept: p.keepOthers ? old?.passages : [],
+      addPassages: p.fillIn?.includes('passages') ?? false,
+      addVariables: p.fillIn?.includes('variables') ?? false,
+    };
     const drawn = p.fillIn?.includes('pictures') ? drawPictures(ctx, readDialogue(ctx.project, ctx.files, p.id, p.text, options)) : [];
-    const { errors, warnings, newCharacters, ...read } = readDialogue(ctx.project, ctx.files, p.id, p.text, options);
+    const { errors, warnings, newCharacters, newVariables, ...read } = readDialogue(ctx.project, ctx.files, p.id, p.text, options);
     if (errors.length > 0)
       throw new CommandError(
         'INVALID_PARAMS',
@@ -225,15 +242,20 @@ export const dialogueWrite = defineCommand<{ id: string; text: string; keepOther
         },
       );
     for (const c of newCharacters) addToStory(ctx, 'characters', c);
-    const passages = read.passages as unknown as Json;
+    declare(ctx, newVariables);
+    const passages: StoryPassage[] = structuredClone(read.passages);
+    const others = (story.dialogues ?? []).filter((d) => d !== old).flatMap((d) => lineIds(d.passages));
+    nameLines(p.id, passages, old?.passages, new Set(others));
     if (!old) addToStory(ctx, 'dialogues', { id: p.id, passages });
     // The same words again are no change, and nothing to undo.
-    else if (JSON.stringify(old.passages) !== JSON.stringify(passages)) tx.set(`/story/dialogues/${index}/passages`, passages);
+    else if (!deepEqual(old.passages as unknown as RJson, passages as unknown as RJson))
+      tx.set(`/story/dialogues/${index}/passages`, passages as unknown as Json);
     ctx.describe(`${old ? 'change' : 'write'} dialogue "${p.id}"`);
     return {
       created: !old,
       passages: read.passages.length,
       newCharacters: newCharacters.map((c) => ({ id: c.id, name: c.name, ...(c.atlas === undefined ? {} : { atlas: c.atlas }) })),
+      newVariables: newVariables as unknown as Json,
       drawn,
       warnings: warnings as unknown as Json,
       players: [...playersOf(ctx.project, p.id)].slice(0, 20).map((u) => u.who),

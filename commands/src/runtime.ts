@@ -6,6 +6,7 @@
  * 60 ticks (so a run can be saved as a replay without running it twice),
  * evaluating conditions against the game, and taking and comparing snapshots.
  */
+import { declaredNames } from '@retro32/protocol/variables';
 import { buttonActions, bytesOfBase64, POINTER, pointerUse } from '@retro32/runtime';
 import type { InspectQuery } from '@retro32/scripting';
 import type { LogEntry } from '@retro32/scripting/messages';
@@ -167,7 +168,8 @@ export class RuntimeController {
     const assets = (Array.isArray(project.assets) ? project.assets : []).filter(
       (a): a is RObject & { id: string; source: string } => isObject(a) && a.kind === 'script' && typeof a.id === 'string' && typeof a.source === 'string',
     );
-    const sources = assets.map((a) => ({ id: a.id, file: a.source, text: files.get(a.source) ?? '' }));
+    const declared = declaredNames(project);
+    const sources = assets.map((a) => ({ id: a.id, file: a.source, text: files.get(a.source) ?? '', declared }));
     const compiled = sources.length > 0 ? await this.opts.compile(sources) : { scripts: [], diagnostics: [] };
     if (compiled.diagnostics.length > 0) {
       const first = compiled.diagnostics[0] as ScriptDiagnostic;

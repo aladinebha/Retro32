@@ -284,6 +284,7 @@ export const whereTheWindSleeps: Template = {
         input: { actions: { attack: null } },
       },
     });
+    await kit.variables({ state: 'text', found: 'int', all: 'int', missing: 'int', row: 'list', met: 'bool', glad: 'bool', seconds: 'number', clock: 'text' });
 
     // -- pictures and shapes
     const pictures = {

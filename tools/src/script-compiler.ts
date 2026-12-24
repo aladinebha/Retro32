@@ -26,6 +26,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { declaredNames } from '@retro32/protocol/variables';
 import { build, type Plugin } from 'esbuild';
 import ts from 'typescript';
 import {
@@ -143,9 +144,14 @@ export async function compileScripts(sources: readonly ScriptSource[], options: 
 /** Reads the script assets of a project file (`assets` with kind `script`) and their sources from disk. */
 export function readProjectScripts(projectPath: string): ScriptSource[] {
   const dir = projectPath.replace(/[^/\\]*$/, '');
-  const project = JSON.parse(readFileSync(projectPath, 'utf8')) as { assets?: { id: string; kind: string; source: string }[] };
+  const project = JSON.parse(readFileSync(projectPath, 'utf8')) as {
+    schemaVersion?: number;
+    variables?: unknown;
+    assets?: { id: string; kind: string; source: string }[];
+  };
+  const declared = declaredNames(project);
   // A path the compiler will refuse is not read: `../` or an absolute path in a project file would otherwise read any file.
   return (project.assets ?? [])
     .filter((a) => a.kind === 'script')
-    .map((a) => ({ id: a.id, file: a.source, text: SCRIPT_FILE.test(a.source) ? readFileSync(`${dir}${a.source}`, 'utf8') : '' }));
+    .map((a) => ({ id: a.id, file: a.source, text: SCRIPT_FILE.test(a.source) ? readFileSync(`${dir}${a.source}`, 'utf8') : '', declared }));
 }

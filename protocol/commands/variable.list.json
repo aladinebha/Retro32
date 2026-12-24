@@ -1,0 +1,98 @@
+{
+  "name": "variable.list",
+  "title": "List the game variables",
+  "description": "Lists the game variables that the project declares, with their types and how often and where they are used. Stories and scripts share them, and may only use names that are declared (variable.set). At most `limit` per call (default 200); when `next` is given, call again with `after` set to it.",
+  "scope": "read",
+  "mutates": false,
+  "transactional": false,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {
+      "find": {
+        "type": "string",
+        "maxLength": 64,
+        "description": "Part of the name, the label or the group (case-insensitive)."
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 500
+      },
+      "after": {
+        "type": "string",
+        "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,31}$",
+        "description": "The name: letters, digits and \"_\", at most 32, not beginning with a digit."
+      }
+    },
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "variables": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": ["any", "int", "number", "bool", "text", "list"],
+              "description": "\"int\" is a whole number, \"number\" any number, \"bool\" true or false, \"text\" words, \"list\" up to 16 numbers, and \"any\" takes all of them."
+            },
+            "uses": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "places": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Where it is used, at most 5."
+            },
+            "id": {
+              "type": "string"
+            },
+            "begins": {
+              "type": "string"
+            },
+            "start": {},
+            "min": {
+              "type": "number"
+            },
+            "max": {
+              "type": "number"
+            },
+            "group": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            }
+          },
+          "required": ["type", "uses", "places"],
+          "additionalProperties": false
+        }
+      },
+      "total": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "How many variables match."
+      },
+      "next": {
+        "type": "string"
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      }
+    },
+    "required": ["variables", "total", "revision"],
+    "additionalProperties": false
+  },
+  "examples": []
+}

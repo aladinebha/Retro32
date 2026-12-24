@@ -1,4 +1,5 @@
 /** What a command is, what a handler can use, and what the host provides. */
+import type { DeclaredNames } from '@retro32/protocol/variables';
 import type { GameCore } from '@retro32/runtime';
 import type { Document, Transaction } from './document.ts';
 import type { Scope } from './errors.ts';
@@ -62,11 +63,14 @@ export interface ScriptDiagnostic {
   line: number;
   column: number;
   message: string;
+  /** The game variable that the project does not declare, when that is the problem. */
+  variable?: string;
 }
 
 /** Checks gameplay scripts against the script API the way the engine's compiler does. */
 export interface ScriptService {
-  check(sources: readonly { id: string; file: string; text: string }[]): Promise<ScriptDiagnostic[]>;
+  /** `declared` are the game variables of the project: a name that a script writes out and that is not among them is reported. */
+  check(sources: readonly { id: string; file: string; text: string; declared?: DeclaredNames | undefined }[]): Promise<ScriptDiagnostic[]>;
 }
 
 /** Everything the host provides to the commands. A command that needs a member the host lacks fails with NOT_SUPPORTED. */

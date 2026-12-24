@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "engineVersion": "0.1.0",
   "id": "tap-and-read",
   "name": "Tap and read",
@@ -16,7 +16,6 @@
       "pixelSnap": true
     },
     "input": {
-      "pointer": true,
       "actions": {
         "move": {
           "axis": {
@@ -30,12 +29,23 @@
           "keys": ["Space"],
           "pointer": true
         }
-      }
+      },
+      "pointer": true
     },
     "assetDefaults": {
       "spritePivot": "bottom-center"
     }
   },
+  "variables": [
+    {
+      "id": "coins",
+      "type": "int"
+    },
+    {
+      "id": "all",
+      "type": "int"
+    }
+  ],
   "assets": [
     {
       "id": "hero",
@@ -115,11 +125,13 @@
       }
     }
   ],
-  "entryScene": "main",
   "scenes": [
     {
       "id": "main",
       "name": "Main",
+      "environment": {
+        "clearColor": "#2b3350"
+      },
       "entities": [
         {
           "id": 1,
@@ -276,9 +288,9 @@
               "atlas": "letters",
               "text": "Words wrap at the edge and come one after the other. A tap makes the hero jump.",
               "width": 150,
-              "speed": 24,
               "space": "screen",
-              "layer": 10
+              "layer": 10,
+              "speed": 24
             }
           }
         },
@@ -305,8 +317,8 @@
           "components": {
             "Transform2D": {
               "position": [200, 150],
-              "scale": [2, 2],
-              "rotation": -0.2
+              "rotation": -0.2,
+              "scale": [2, 2]
             },
             "Text2D": {
               "atlas": "letters",
@@ -328,8 +340,8 @@
             "Text2D": {
               "atlas": "capitals",
               "text": "SMALL LETTERS\nare shown as big ones",
-              "layer": 2,
               "width": 120,
+              "layer": 2,
               "tint": "#8fe07a"
             }
           }
@@ -349,10 +361,8 @@
             }
           }
         }
-      ],
-      "environment": {
-        "clearColor": "#2b3350"
-      }
+      ]
     }
-  ]
+  ],
+  "entryScene": "main"
 }

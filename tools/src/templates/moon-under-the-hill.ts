@@ -411,6 +411,35 @@ export const moonUnderTheHill: Template = {
         input: { actions: { jump: null, attack: null, interact: { keys: ['Space', 'Enter', 'KeyE', 'KeyX'], gamepad: ['A', 'X'] } } },
       },
     });
+    await kit.variables({
+      started: 'bool',
+      begun: 'bool',
+      state: 'text',
+      next: 'text',
+      place: 'text',
+      hearts: 'int',
+      most: 'int',
+      needle: 'bool',
+      key: 'bool',
+      light: 'bool',
+      free: 'bool',
+      met: 'bool',
+      asked: 'bool',
+      hill_open: 'bool',
+      stone_open: 'bool',
+      chest_open: 'bool',
+      proud: 'bool',
+      slimes: 'int',
+      fires: 'int',
+      lit: 'int',
+      falls: 'int',
+      front: 'int',
+      used: 'int',
+      hurtBy: 'int',
+      seconds: 'number',
+      clock: 'text',
+      shake: 'number',
+    });
 
     // -- pictures
     const sides = ['down', 'side', 'up'].flatMap((side, i): [string, Json][] => [

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "engineVersion": "0.1.0",
   "id": "fox-dash",
   "name": "Fox Dash",
@@ -36,6 +36,44 @@
       "spriteGridCell": [32, 32]
     }
   },
+  "variables": [
+    {
+      "id": "state",
+      "type": "text"
+    },
+    {
+      "id": "hearts",
+      "type": "int"
+    },
+    {
+      "id": "berries",
+      "type": "int"
+    },
+    {
+      "id": "metres",
+      "type": "int"
+    },
+    {
+      "id": "best",
+      "type": "int"
+    },
+    {
+      "id": "record",
+      "type": "text"
+    },
+    {
+      "id": "again",
+      "type": "bool"
+    },
+    {
+      "id": "speed",
+      "type": "number"
+    },
+    {
+      "id": "shake",
+      "type": "number"
+    }
+  ],
   "assets": [
     {
       "id": "fox",

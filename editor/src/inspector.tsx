@@ -20,6 +20,7 @@ import { mapFacts, touchableOn } from './tile-model.ts';
 import { messageOf, toast } from './toasts.ts';
 import type { EditorUi, Posing } from './ui-state.ts';
 import { useSelected, useStore } from './use-store.ts';
+import { VariableList } from './variables.tsx';
 
 interface Props {
   host: EditorHost;
@@ -380,6 +381,9 @@ function ProjectInspector({
           />
         </Block>
       ) : null}
+      <Block id="p-variables" title="Variables" open={isOpen('p-variables')} onToggle={() => toggle('p-variables')}>
+        <VariableList project={project} edits={edits} />
+      </Block>
       <Block id="p-settings" title="Game settings" open={isOpen('p-settings')} onToggle={() => toggle('p-settings')}>
         <Fields
           schema={schemas.settings as JSchema}

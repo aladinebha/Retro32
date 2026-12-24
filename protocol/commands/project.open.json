@@ -1,7 +1,7 @@
 {
   "name": "project.open",
   "title": "Open the project from disk",
-  "description": "Loads the project in the host's project folder (the host decides which folder; commands never name paths). A project with problems opens anyway, and the problems are listed: the first change has to fix all of them. If the open project has unsaved changes, or changes of others that they could still undo, a person has to approve throwing them away.",
+  "description": "Loads the project in the host's project folder (the host decides which folder; commands never name paths). A project with problems opens anyway, and the problems are listed: the first change has to fix all of them. A project of an older version is converted (`convertedFrom`), and stored in the new form when it is saved; one of a newer version is refused. If the open project has unsaved changes, or changes of others that they could still undo, a person has to approve throwing them away.",
   "scope": "edit",
   "mutates": true,
   "transactional": false,
@@ -54,6 +54,11 @@
           "type": "string"
         },
         "description": "Problems found, as sentences that name the place (at most 20)."
+      },
+      "convertedFrom": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "The older version of the project format that the project had."
       },
       "revision": {
         "type": "integer",

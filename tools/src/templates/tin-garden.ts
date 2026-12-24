@@ -361,6 +361,25 @@ export const tinGarden: Template = {
         input: { actions: { attack: null } },
       },
     });
+    await kit.variables({
+      started: 'bool',
+      state: 'text',
+      next: 'text',
+      hearts: 'int',
+      most: 'int',
+      flowers: 'int',
+      of: 'int',
+      allFlowers: 'int',
+      allOf: 'int',
+      falls: 'int',
+      gate: 'text',
+      thrown: 'bool',
+      backX: 'number',
+      backY: 'number',
+      seconds: 'number',
+      clock: 'text',
+      shake: 'number',
+    });
 
     // -- pictures
     await kit.sheet('robot', art.robotPicture(), {

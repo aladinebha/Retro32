@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "engineVersion": "0.1.0",
   "id": "stairs-in-the-fog",
   "name": "Stairs in the fog",
@@ -52,32 +52,20 @@
           "name": "Hero",
           "components": {
             "Transform3D": {
-              "position": [
-                0,
-                0,
-                2
-              ]
-            },
-            "Collider3D": {
-              "shape": "box",
-              "size": [
-                0.5,
-                1.4,
-                0.5
-              ],
-              "offset": [
-                0,
-                0.7,
-                0
-              ]
-            },
-            "CharacterController3D": {
-              "speed": 3.2,
-              "stepHeight": 0.3
+              "position": [0, 0, 2]
             },
             "MeshRenderer": {
               "mesh": "cube",
               "visible": false
+            },
+            "Collider3D": {
+              "shape": "box",
+              "size": [0.5, 1.4, 0.5],
+              "offset": [0, 0.7, 0]
+            },
+            "CharacterController3D": {
+              "speed": 3.2,
+              "stepHeight": 0.3
             }
           }
         },
@@ -87,16 +75,8 @@
           "parent": 1,
           "components": {
             "Transform3D": {
-              "position": [
-                0,
-                0.7,
-                0
-              ],
-              "scale": [
-                0.5,
-                1.4,
-                0.5
-              ]
+              "position": [0, 0.7, 0],
+              "scale": [0.5, 1.4, 0.5]
             },
             "MeshRenderer": {
               "mesh": "cube",
@@ -112,16 +92,8 @@
             "Transform3D": {},
             "Camera3D": {
               "follow": 1,
-              "offset": [
-                0,
-                3.4,
-                5
-              ],
-              "lookOffset": [
-                0,
-                0.8,
-                -1.5
-              ],
+              "offset": [0, 3.4, 5],
+              "lookOffset": [0, 0.8, -1.5],
               "fovY": 60
             }
           }
@@ -131,11 +103,7 @@
           "name": "Sun",
           "components": {
             "Light": {
-              "direction": [
-                -0.5,
-                -1,
-                -0.4
-              ],
+              "direction": [-0.5, -1, -0.4],
               "color": "#ffffff",
               "ambient": "#707888"
             }
@@ -146,30 +114,18 @@
           "name": "Floor",
           "components": {
             "Transform3D": {
-              "position": [
-                0,
-                -0.5,
-                -10
-              ],
-              "scale": [
-                16,
-                1,
-                40
-              ]
+              "position": [0, -0.5, -10],
+              "scale": [16, 1, 40]
             },
             "MeshRenderer": {
               "mesh": "cube",
               "texture": "checker",
-              "tint": "#a8c890",
-              "textureScale": 2
+              "textureScale": 2,
+              "tint": "#a8c890"
             },
             "Collider3D": {
               "shape": "box",
-              "size": [
-                16,
-                1,
-                40
-              ]
+              "size": [16, 1, 40]
             }
           }
         },
@@ -178,30 +134,18 @@
           "name": "Step 1",
           "components": {
             "Transform3D": {
-              "position": [
-                0,
-                0.125,
-                -1.5
-              ],
-              "scale": [
-                3,
-                0.25,
-                0.5
-              ]
+              "position": [0, 0.125, -1.5],
+              "scale": [3, 0.25, 0.5]
             },
             "MeshRenderer": {
               "mesh": "cube",
               "texture": "crate",
-              "tint": "#e0d0b0",
-              "textureScale": 1
+              "textureScale": 1,
+              "tint": "#e0d0b0"
             },
             "Collider3D": {
               "shape": "box",
-              "size": [
-                3,
-                0.25,
-                0.5
-              ]
+              "size": [3, 0.25, 0.5]
             }
           }
         },
@@ -210,30 +154,18 @@
           "name": "Step 2",
           "components": {
             "Transform3D": {
-              "position": [
-                0,
-                0.25,
-                -2.0
-              ],
-              "scale": [
-                3,
-                0.5,
-                0.5
-              ]
+              "position": [0, 0.25, -2],
+              "scale": [3, 0.5, 0.5]
             },
             "MeshRenderer": {
               "mesh": "cube",
               "texture": "crate",
-              "tint": "#e0d0b0",
-              "textureScale": 1
+              "textureScale": 1,
+              "tint": "#e0d0b0"
             },
             "Collider3D": {
               "shape": "box",
-              "size": [
-                3,
-                0.5,
-                0.5
-              ]
+              "size": [3, 0.5, 0.5]
             }
           }
         },
@@ -242,30 +174,18 @@
           "name": "Step 3",
           "components": {
             "Transform3D": {
-              "position": [
-                0,
-                0.375,
-                -2.5
-              ],
-              "scale": [
-                3,
-                0.75,
-                0.5
-              ]
+              "position": [0, 0.375, -2.5],
+              "scale": [3, 0.75, 0.5]
             },
             "MeshRenderer": {
               "mesh": "cube",
               "texture": "crate",
-              "tint": "#e0d0b0",
-              "textureScale": 1
+              "textureScale": 1,
+              "tint": "#e0d0b0"
             },
             "Collider3D": {
               "shape": "box",
-              "size": [
-                3,
-                0.75,
-                0.5
-              ]
+              "size": [3, 0.75, 0.5]
             }
           }
         },
@@ -274,30 +194,18 @@
           "name": "Step 4",
           "components": {
             "Transform3D": {
-              "position": [
-                0,
-                0.5,
-                -3.0
-              ],
-              "scale": [
-                3,
-                1.0,
-                0.5
-              ]
+              "position": [0, 0.5, -3],
+              "scale": [3, 1, 0.5]
             },
             "MeshRenderer": {
               "mesh": "cube",
               "texture": "crate",
-              "tint": "#e0d0b0",
-              "textureScale": 1
+              "textureScale": 1,
+              "tint": "#e0d0b0"
             },
             "Collider3D": {
               "shape": "box",
-              "size": [
-                3,
-                1.0,
-                0.5
-              ]
+              "size": [3, 1, 0.5]
             }
           }
         },
@@ -306,30 +214,18 @@
           "name": "Step 5",
           "components": {
             "Transform3D": {
-              "position": [
-                0,
-                0.625,
-                -3.5
-              ],
-              "scale": [
-                3,
-                1.25,
-                0.5
-              ]
+              "position": [0, 0.625, -3.5],
+              "scale": [3, 1.25, 0.5]
             },
             "MeshRenderer": {
               "mesh": "cube",
               "texture": "crate",
-              "tint": "#e0d0b0",
-              "textureScale": 1
+              "textureScale": 1,
+              "tint": "#e0d0b0"
             },
             "Collider3D": {
               "shape": "box",
-              "size": [
-                3,
-                1.25,
-                0.5
-              ]
+              "size": [3, 1.25, 0.5]
             }
           }
         },
@@ -338,30 +234,18 @@
           "name": "Step 6",
           "components": {
             "Transform3D": {
-              "position": [
-                0,
-                0.75,
-                -4.0
-              ],
-              "scale": [
-                3,
-                1.5,
-                0.5
-              ]
+              "position": [0, 0.75, -4],
+              "scale": [3, 1.5, 0.5]
             },
             "MeshRenderer": {
               "mesh": "cube",
               "texture": "crate",
-              "tint": "#e0d0b0",
-              "textureScale": 1
+              "textureScale": 1,
+              "tint": "#e0d0b0"
             },
             "Collider3D": {
               "shape": "box",
-              "size": [
-                3,
-                1.5,
-                0.5
-              ]
+              "size": [3, 1.5, 0.5]
             }
           }
         },
@@ -370,30 +254,18 @@
           "name": "Landing",
           "components": {
             "Transform3D": {
-              "position": [
-                0,
-                0.75,
-                -7
-              ],
-              "scale": [
-                6,
-                1.5,
-                5.5
-              ]
+              "position": [0, 0.75, -7],
+              "scale": [6, 1.5, 5.5]
             },
             "MeshRenderer": {
               "mesh": "cube",
               "texture": "crate",
-              "tint": "#c8c0d8",
-              "textureScale": 1
+              "textureScale": 1,
+              "tint": "#c8c0d8"
             },
             "Collider3D": {
               "shape": "box",
-              "size": [
-                6,
-                1.5,
-                5.5
-              ]
+              "size": [6, 1.5, 5.5]
             }
           }
         },
@@ -402,16 +274,8 @@
           "name": "Wall as the mesh says",
           "components": {
             "Transform3D": {
-              "position": [
-                -3.5,
-                1,
-                -2.5
-              ],
-              "scale": [
-                2,
-                2,
-                4
-              ]
+              "position": [-3.5, 1, -2.5],
+              "scale": [2, 2, 4]
             },
             "MeshRenderer": {
               "mesh": "cube",
@@ -420,11 +284,7 @@
             },
             "Collider3D": {
               "shape": "box",
-              "size": [
-                2,
-                2,
-                4
-              ]
+              "size": [2, 2, 4]
             }
           }
         },
@@ -433,30 +293,18 @@
           "name": "Wall in true size",
           "components": {
             "Transform3D": {
-              "position": [
-                3.5,
-                1,
-                -2.5
-              ],
-              "scale": [
-                2,
-                2,
-                4
-              ]
+              "position": [3.5, 1, -2.5],
+              "scale": [2, 2, 4]
             },
             "MeshRenderer": {
               "mesh": "cube",
               "texture": "crate",
-              "tint": "#ffffff",
-              "textureScale": 1
+              "textureScale": 1,
+              "tint": "#ffffff"
             },
             "Collider3D": {
               "shape": "box",
-              "size": [
-                2,
-                2,
-                4
-              ]
+              "size": [2, 2, 4]
             }
           }
         },
@@ -465,36 +313,19 @@
           "name": "Turned",
           "components": {
             "Transform3D": {
-              "position": [
-                4,
-                1,
-                2
-              ],
-              "scale": [
-                1.5,
-                2,
-                1.5
-              ],
-              "rotation": [
-                0,
-                0.29552,
-                0,
-                0.955336
-              ]
+              "position": [4, 1, 2],
+              "rotation": [0, 0.29552, 0, 0.955336],
+              "scale": [1.5, 2, 1.5]
             },
             "MeshRenderer": {
               "mesh": "cube",
               "texture": "crate",
-              "tint": "#ffffff",
-              "textureScale": 1
+              "textureScale": 1,
+              "tint": "#ffffff"
             },
             "Collider3D": {
               "shape": "box",
-              "size": [
-                1.5,
-                2,
-                1.5
-              ]
+              "size": [1.5, 2, 1.5]
             }
           }
         },
@@ -503,16 +334,8 @@
           "name": "Tower",
           "components": {
             "Transform3D": {
-              "position": [
-                -3.5,
-                1.5,
-                2
-              ],
-              "scale": [
-                1.4,
-                3,
-                1.4
-              ]
+              "position": [-3.5, 1.5, 2],
+              "scale": [1.4, 3, 1.4]
             },
             "MeshRenderer": {
               "mesh": "cylinder",

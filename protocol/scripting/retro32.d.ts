@@ -462,8 +462,10 @@ declare module 'retro32' {
   /**
    * Game variables. Unlike fields of your behavior, they belong to the game:
    * they are part of the state hash, shown in the status object, kept across
-   * scene changes and visible to tests and replays. At most 64 variables;
-   * names look like identifiers of up to 32 characters.
+   * scene changes and visible to tests and replays. The project declares them
+   * (up to 4,096), with what they hold; a name that is not declared is an
+   * error here. A number stays between the declared `min` and `max`.
+   * Names look like identifiers of up to 32 characters.
    */
   export interface VarsApi {
     get(name: string): VarValue | undefined;

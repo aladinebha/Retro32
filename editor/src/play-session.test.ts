@@ -220,17 +220,23 @@ test('the scripts to play are the project\u2019s script assets with the text of 
     { id: 'b', kind: 'script', source: 'scripts/b.ts' },
     { id: 'gone', kind: 'script', source: 'scripts/gone.ts' },
   ]);
-  const r = scriptSources(project, files);
+  const variables = [
+    { id: 'coins', type: 'int' },
+    { begins: 'door_', type: 'bool' },
+  ];
+  const declared = { names: ['coins'], begins: ['door_'] };
+  const r = scriptSources({ ...project, variables } as unknown as RObject, files);
   assert.deepEqual(r.sources, [
-    { id: 'a', file: 'scripts/a.ts', text: 'A' },
-    { id: 'b', file: 'scripts/b.ts', text: 'B' },
+    { id: 'a', file: 'scripts/a.ts', text: 'A', declared },
+    { id: 'b', file: 'scripts/b.ts', text: 'B', declared },
   ]);
   assert.equal(r.problems.length, 1);
   assert.match(r.problems[0] as string, /"gone".*scripts\/gone\.ts.*does not have/);
   // A script file that no asset names is not played, and odd assets are skipped, not trusted.
-  assert.deepEqual(scriptSources({ assets: [null, 5, 'x', [], { kind: 'script', id: 'z', source: 'scripts/a.ts' }] } as unknown as RObject, files).sources, [
-    { id: 'z', file: 'scripts/a.ts', text: 'A' },
-  ]);
+  assert.deepEqual(
+    scriptSources({ schemaVersion: 1, assets: [null, 5, 'x', [], { kind: 'script', id: 'z', source: 'scripts/a.ts' }] } as unknown as RObject, files).sources,
+    [{ id: 'z', file: 'scripts/a.ts', text: 'A', declared: undefined }],
+  );
   assert.deepEqual(scriptSources({} as RObject, files), { sources: [], problems: [] });
 });
 
@@ -423,7 +429,7 @@ test('Play compiles the scripts, hands the project over, loads it, and the game 
   });
   assert.deepEqual(put.scripts, [{ id: 'player', code: '// compiled player', map: '{"version":3}' }]);
   assert.deepEqual(r.port.sent[1], { type: 'load', game: 'edit-coin-run' });
-  assert.deepEqual(r.compiled, [[{ id: 'player', file: 'scripts/player.ts', text: COIN_SCRIPT }]]);
+  assert.deepEqual(r.compiled, [[{ id: 'player', file: 'scripts/player.ts', text: COIN_SCRIPT, declared: { names: [], begins: [] } }]]);
   const s = r.session.state.get();
   assert.equal(s.phase, 'running');
   assert.equal(s.name, 'Coin Run');

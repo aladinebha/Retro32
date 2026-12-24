@@ -26,6 +26,7 @@
     "renderer/src",
     "runtime/src",
     "scripting/src",
+    "project/src",
     "commands/src",
     "relay/src",
     "demo/src",

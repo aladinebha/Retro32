@@ -1,0 +1,198 @@
+{
+  "schemaVersion": 2,
+  "engineVersion": "0.1.0",
+  "id": "fixture",
+  "name": "x",
+  "kind": "2d",
+  "settings": {
+    "simulation": {
+      "fixedStepHz": 60,
+      "seed": 0
+    },
+    "render2d": {
+      "virtualWidth": 320,
+      "virtualHeight": 224,
+      "displayAspect": "square"
+    }
+  },
+  "variables": [
+    {
+      "id": "coins",
+      "type": "int",
+      "start": 0,
+      "min": 0,
+      "max": 999,
+      "group": "Inventory",
+      "label": "Coins"
+    },
+    {
+      "id": "speed",
+      "type": "number",
+      "start": 1.5,
+      "min": -2.5
+    },
+    {
+      "id": "has_key",
+      "type": "bool",
+      "start": false
+    },
+    {
+      "id": "name",
+      "type": "text",
+      "start": ""
+    },
+    {
+      "id": "places",
+      "type": "list",
+      "start": [1, 2.5, 3]
+    },
+    {
+      "id": "old",
+      "type": "any"
+    },
+    {
+      "begins": "door_",
+      "type": "bool",
+      "label": "Doors that are open"
+    },
+    {
+      "begins": "door_at_",
+      "type": "list"
+    },
+    {
+      "begins": "",
+      "type": "any"
+    }
+  ],
+  "assets": [
+    {
+      "id": "letters",
+      "kind": "atlas",
+      "source": "builtin:hero",
+      "grid": {
+        "cell": [32, 32],
+        "columns": 4,
+        "frames": 4
+      },
+      "font": {
+        "chars": "abc "
+      }
+    }
+  ],
+  "story": {
+    "characters": [
+      {
+        "id": "you",
+        "name": "{name}"
+      }
+    ],
+    "dialogues": [
+      {
+        "id": "intro",
+        "passages": [
+          {
+            "id": "start",
+            "steps": [
+              {
+                "type": "say",
+                "id": "intro.k7",
+                "who": "you",
+                "text": "I have {coins:5} coins, and {this is no name} and {tick}."
+              },
+              {
+                "type": "set",
+                "var": "old",
+                "value": "anything"
+              },
+              {
+                "type": "set",
+                "var": "old",
+                "value": 1.5
+              },
+              {
+                "type": "add",
+                "var": "coins",
+                "value": -3
+              },
+              {
+                "type": "if",
+                "when": {
+                  "all": [
+                    {
+                      "var": "has_key",
+                      "equals": 1
+                    },
+                    {
+                      "var": "coins",
+                      "equals": true
+                    },
+                    {
+                      "var": "name",
+                      "notEquals": "x"
+                    },
+                    {
+                      "not": {
+                        "var": "speed",
+                        "gt": 2
+                      }
+                    },
+                    {
+                      "var": "old",
+                      "equals": "x"
+                    },
+                    {
+                      "var": "places",
+                      "equals": false
+                    }
+                  ]
+                },
+                "then": [
+                  {
+                    "type": "end"
+                  }
+                ]
+              },
+              {
+                "type": "choose",
+                "choices": [
+                  {
+                    "id": "intro.a",
+                    "text": "Take {coins}",
+                    "when": {
+                      "var": "coins",
+                      "gte": 1
+                    }
+                  },
+                  {
+                    "id": "other-one.zz09",
+                    "text": "No"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "scenes": [
+    {
+      "id": "main",
+      "name": "Main",
+      "entities": [
+        {
+          "id": 1,
+          "name": "T",
+          "components": {
+            "Transform2D": {},
+            "Text2D": {
+              "atlas": "letters",
+              "text": "{coins} {name}"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "entryScene": "main"
+}

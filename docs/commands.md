@@ -58,6 +58,7 @@ Protocol `retro32-commands/1`. This file is generated from the command definitio
 - **sprite**: [`sprite.createHero`](#spritecreatehero), [`sprite.draw`](#spritedraw), [`sprite.get`](#spriteget), [`sprite.import`](#spriteimport), [`sprite.setFont`](#spritesetfont), [`sprite.setFrameMetadata`](#spritesetframemetadata), [`sprite.slice`](#spriteslice)
 - **test**: [`test.delete`](#testdelete), [`test.get`](#testget), [`test.list`](#testlist), [`test.run`](#testrun), [`test.write`](#testwrite)
 - **tilemap**: [`tilemap.create`](#tilemapcreate), [`tilemap.query`](#tilemapquery), [`tilemap.setCells`](#tilemapsetcells)
+- **variable**: [`variable.delete`](#variabledelete), [`variable.list`](#variablelist), [`variable.rename`](#variablerename), [`variable.set`](#variableset)
 
 ## animation2D
 
@@ -1330,7 +1331,7 @@ Result:
 
 ### dialogue.read
 
-**Read a dialogue as text.** Returns a dialogue as plain text, or with `passage` only that part, in the form that dialogue.write takes. One line is one step. `Mia: Hello!` says it, `Mia (happy): Hello!` with a face (a clip of the sheet), and a line without a name is told by nobody. `- Yes, please! -> tea` is a choice that goes to a passage; without an arrow the indented lines below it are done, and then it goes on. `- [if coins >= 3] Buy it` is only offered then. `== tea` starts a passage, `-> tea` goes there, `-> other-dialogue/tea` too. `[background garden]`, `[show mia happy left]`, `[hide mia]`, `[hide all]`, `[set has_key]`, `[set coins 5]`, `[set name "Zoe"]`, `[add coins -1]`, `[if has_key and coins < 3] -> gate` (or with indented lines below, and `[else]`), `[event open-door]` (scripts get onDialogueEvent), `[wait 0.5]`, `[scene level-2]`, `[end]`. `# ...` is a note. `{coins}` in words shows a game variable; scripts read and set the same ones with `vars`. A backslash in front of a character takes its meaning away, for example `Warning\: a storm`.
+**Read a dialogue as text.** Returns a dialogue as plain text, or with `passage` only that part, in the form that dialogue.write takes. One line is one step. `Mia: Hello!` says it, `Mia (happy): Hello!` with a face (a clip of the sheet), and a line without a name is told by nobody. `- Yes, please! -> tea` is a choice that goes to a passage; without an arrow the indented lines below it are done, and then it goes on. `- [if coins >= 3] Buy it` is only offered then. `== tea` starts a passage, `-> tea` goes there, `-> other-dialogue/tea` too. `[background garden]`, `[show mia happy left]`, `[hide mia]`, `[hide all]`, `[set has_key]`, `[set coins 5]`, `[set name "Zoe"]`, `[add coins -1]`, `[if has_key and coins < 3] -> gate` (or with indented lines below, and `[else]`), `[event open-door]` (scripts get onDialogueEvent), `[wait 0.5]`, `[scene level-2]`, `[end]`. `# ...` is a note. `{coins}` in words shows a game variable; scripts read and set the same ones with `vars`, and every one has to be declared (variable.set, or `fillIn` of dialogue.write). A backslash in front of a character takes its meaning away, for example `Warning\: a storm`.
 
 _scope `read`._
 
@@ -1431,7 +1432,7 @@ Example, gives Mia a sheet and a colour:
 
 ### dialogue.write
 
-**Write a dialogue as text.** Creates a dialogue, or replaces it, from plain text. One line is one step. `Mia: Hello!` says it, `Mia (happy): Hello!` with a face (a clip of the sheet), and a line without a name is told by nobody. `- Yes, please! -> tea` is a choice that goes to a passage; without an arrow the indented lines below it are done, and then it goes on. `- [if coins >= 3] Buy it` is only offered then. `== tea` starts a passage, `-> tea` goes there, `-> other-dialogue/tea` too. `[background garden]`, `[show mia happy left]`, `[hide mia]`, `[hide all]`, `[set has_key]`, `[set coins 5]`, `[set name "Zoe"]`, `[add coins -1]`, `[if has_key and coins < 3] -> gate` (or with indented lines below, and `[else]`), `[event open-door]` (scripts get onDialogueEvent), `[wait 0.5]`, `[scene level-2]`, `[end]`. `# ...` is a note. `{coins}` in words shows a game variable; scripts read and set the same ones with `vars`. A backslash in front of a character takes its meaning away, for example `Warning\: a storm`. A name that speaks for the first time becomes a character (`newCharacters`); it gets the sheet with the same id if there is one, otherwise dialogue.setCharacter gives it one. If a line is wrong nothing is changed and the message says which lines and what to write instead. dialogue.createPlayer makes the entity that shows the dialogue in a scene.
+**Write a dialogue as text.** Creates a dialogue, or replaces it, from plain text. One line is one step. `Mia: Hello!` says it, `Mia (happy): Hello!` with a face (a clip of the sheet), and a line without a name is told by nobody. `- Yes, please! -> tea` is a choice that goes to a passage; without an arrow the indented lines below it are done, and then it goes on. `- [if coins >= 3] Buy it` is only offered then. `== tea` starts a passage, `-> tea` goes there, `-> other-dialogue/tea` too. `[background garden]`, `[show mia happy left]`, `[hide mia]`, `[hide all]`, `[set has_key]`, `[set coins 5]`, `[set name "Zoe"]`, `[add coins -1]`, `[if has_key and coins < 3] -> gate` (or with indented lines below, and `[else]`), `[event open-door]` (scripts get onDialogueEvent), `[wait 0.5]`, `[scene level-2]`, `[end]`. `# ...` is a note. `{coins}` in words shows a game variable; scripts read and set the same ones with `vars`, and every one has to be declared (variable.set, or `fillIn` of dialogue.write). A backslash in front of a character takes its meaning away, for example `Warning\: a storm`. A name that speaks for the first time becomes a character (`newCharacters`); it gets the sheet with the same id if there is one, otherwise dialogue.setCharacter gives it one. If a line is wrong nothing is changed and the message says which lines and what to write instead. dialogue.createPlayer makes the entity that shows the dialogue in a scene.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -1442,7 +1443,7 @@ Parameters:
 | `id` | string (pattern) | required | A dialogue id: lower-case letters, digits, "-" and "_". |
 | `text` | string (at most 400000 characters) | required | The dialogue, with line breaks. |
 | `keepOthers` | boolean |  | The passages in the text take the place of those with the same names, or are added at the end; all others stay. Default false: the text is the whole dialogue. |
-| `fillIn` | list of "passages" \| "pictures" |  | What the text names and is not there yet is made instead of being a mistake. "passages": empty ones, to be written later. "pictures": plain drawings of the people who are shown, with every face that they make, and of the backgrounds. They are drawn from the names, so that a story can be played before it has any art: a place looks like a room, a town, a beach, a forest, mountains or a garden, and its clips like night, evening, rain or snow. Bring in a better one with sprite.import and `replace`. A plain picture that nobody changed gets the clips that it lacks. |
+| `fillIn` | list of "passages" \| "pictures" \| "variables" |  | What the text names and is not there yet is made instead of being a mistake. "passages": empty ones, to be written later. "variables": the game variables that the text sets are declared, with the type that it uses them as. "pictures": plain drawings of the people who are shown, with every face that they make, and of the backgrounds. They are drawn from the names, so that a story can be played before it has any art: a place looks like a room, a town, a beach, a forest, mountains or a garden, and its clips like night, evening, rain or snow. Bring in a better one with sprite.import and `replace`. A plain picture that nobody changed gets the clips that it lacks. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
 | `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
@@ -1453,6 +1454,7 @@ Result:
 | `created` | boolean | required |  |
 | `passages` | integer ≥ 1 | required |  |
 | `newCharacters` | list of object | required |  |
+| `newVariables` | list of object | required | The variables that `fillIn` declared. |
 | `drawn` | list of string | required | The sheets that `fillIn` drew. |
 | `warnings` | list of object | required | What can be played but is hardly meant. Line 0 is about the whole dialogue. |
 | `players` | list of string | required | The entities that play it. Empty: dialogue.createPlayer makes one, or a script plays it. |
@@ -1474,7 +1476,10 @@ Example, a short talk with a choice:
   "method": "dialogue.write",
   "params": {
     "id": "intro",
-    "text": "== start\nMia: You came! Tea?\n- Yes, please! -> tea\n- Only water.\n  Mia (sad): Oh. All right.\n\n== tea\n[set had_tea]\nMia (happy): Here you are.\n"
+    "text": "== start\nMia: You came! Tea?\n- Yes, please! -> tea\n- Only water.\n  Mia (sad): Oh. All right.\n\n== tea\n[set had_tea]\nMia (happy): Here you are.\n",
+    "fillIn": [
+      "variables"
+    ]
   }
 }
 ```
@@ -2273,7 +2278,7 @@ Result:
 
 ### project.open
 
-**Open the project from disk.** Loads the project in the host's project folder (the host decides which folder; commands never name paths). A project with problems opens anyway, and the problems are listed: the first change has to fix all of them. If the open project has unsaved changes, or changes of others that they could still undo, a person has to approve throwing them away.
+**Open the project from disk.** Loads the project in the host's project folder (the host decides which folder; commands never name paths). A project with problems opens anyway, and the problems are listed: the first change has to fix all of them. A project of an older version is converted (`convertedFrom`), and stored in the new form when it is saved; one of a newer version is refused. If the open project has unsaved changes, or changes of others that they could still undo, a person has to approve throwing them away.
 
 _scope `edit`; changes the project (or its files); may need a person to approve; works without an open project._
 
@@ -2295,6 +2300,7 @@ Result:
 | `files` | integer ≥ 0 | required |  |
 | `valid` | boolean | required |  |
 | `issues` | list of string | required | Problems found, as sentences that name the place (at most 20). |
+| `convertedFrom` | integer ≥ 1 |  | The older version of the project format that the project had. |
 | `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 
@@ -4464,6 +4470,155 @@ Example, two single cells:
         2
       ]
     ]
+  }
+}
+```
+
+## variable
+
+### variable.delete
+
+**Delete a game variable.** Removes the declaration of a variable, or of a family (`begins`). Refused (and nothing changes) while a dialogue, a text or a script uses the variable: the message names them.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) |  | The name: letters, digits and "_", at most 32, not beginning with a digit. |
+| `begins` | string (pattern) |  | Instead of `id`: a family, for names that scripts make up, such as "door_" for `door_1`, `door_2`. An empty text allows every name. |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+### variable.list
+
+**List the game variables.** Lists the game variables that the project declares, with their types and how often and where they are used. Stories and scripts share them, and may only use names that are declared (variable.set). At most `limit` per call (default 200); when `next` is given, call again with `after` set to it.
+
+_scope `read`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `find` | string (at most 64 characters) |  | Part of the name, the label or the group (case-insensitive). |
+| `limit` | integer 1–500 |  |  |
+| `after` | string (pattern) |  | The name: letters, digits and "_", at most 32, not beginning with a digit. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `variables` | list of object | required |  |
+| `total` | integer ≥ 0 | required | How many variables match. |
+| `next` | string |  |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+
+### variable.rename
+
+**Rename a game variable.** Gives a variable another name, in the declaration, in all dialogues and texts, and in scripts where the name stands in vars.get, vars.set or vars.delete. `scripts` lists the files that still have the old name in quotes somewhere else.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | The name: letters, digits and "_", at most 32, not beginning with a digit. |
+| `to` | string (pattern) | required | The name: letters, digits and "_", at most 32, not beginning with a digit. |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `updated` | integer ≥ 0 | required | How many places were changed with it. |
+| `scripts` | list of string | required | Script files that have the old name in quotes in another place; look at them. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+### variable.set
+
+**Declare or change a game variable.** Declares a game variable, or changes the declaration of one; what is left out stays, and null takes it away. Stories (`[set coins 5]`, `{coins}`) and scripts (`vars.get("coins")`) may only use declared names, so that a name with a typing mistake is found. Without `start` a variable is not there until something is put into it, and counts as 0, as false and as no text. A number is kept between `min` and `max`.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) |  | The name: letters, digits and "_", at most 32, not beginning with a digit. |
+| `begins` | string (pattern) |  | Instead of `id`: a family, for names that scripts make up, such as "door_" for `door_1`, `door_2`. An empty text allows every name. |
+| `type` | "any" \| "int" \| "number" \| "bool" \| "text" \| "list" |  | "int" is a whole number, "number" any number, "bool" true or false, "text" words, "list" up to 16 numbers, and "any" takes all of them. Left out for a new variable: what its uses and `start` say. |
+| `start` | number or boolean or string (at most 256 characters) or list of number or null |  | What it holds when the game begins. |
+| `min` | number or null |  |  |
+| `max` | number or null |  |  |
+| `group` | string (at most 64 characters) or null |  |  |
+| `label` | string (at most 128 characters) or null |  |  |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `created` | boolean | required |  |
+| `type` | "any" \| "int" \| "number" \| "bool" \| "text" \| "list" | required | "int" is a whole number, "number" any number, "bool" true or false, "text" words, "list" up to 16 numbers, and "any" takes all of them. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, coins that begin at 3 and never go below 0:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "variable.set",
+  "params": {
+    "id": "coins",
+    "type": "int",
+    "start": 3,
+    "min": 0
+  }
+}
+```
+
+Example, one for each door that a script names:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "variable.set",
+  "params": {
+    "begins": "door_",
+    "type": "bool"
   }
 }
 ```

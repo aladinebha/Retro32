@@ -65,7 +65,7 @@ function findMesh(project: RObject, id: string): { index: number; asset: RObject
 }
 
 /** The entities and prefabs that show a mesh. */
-const showing = (project: RObject, id: string) => [...everyComponents(project)].filter((u) => obj(u.components.MeshRenderer)?.mesh === id);
+const showing = (project: RObject, id: string) => [...everyComponents(project, 'MeshRenderer')].filter((u) => obj(u.components.MeshRenderer)?.mesh === id);
 
 const NO_PLANE = 'a plane has no shape: scale the entity that shows it';
 

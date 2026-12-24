@@ -1,14 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://retro32.dev/schemas/project/1.json",
+  "$id": "https://retro32.dev/schemas/project/2.json",
   "title": "retro32 project",
-  "description": "Versioned retro32 project file (schema version 1). Later phases extend it through additive changes that keep earlier version-1 files valid; a breaking change bumps schemaVersion and ships a migration. Conventions: 2D positions are virtual pixels with +y down and rotations in radians, clockwise on screen; 3D is right-handed, +y up, -z forward, metres, rotations as unit quaternions [x, y, z, w]. A child entity's world transform is its parent's world transform applied to its local transform. Entity IDs are stable and never reused. Every number the engine stores must fit a 32-bit float.",
+  "description": "Versioned retro32 project (schema versions 1 and 2). It grows through additions that keep earlier files valid; a breaking change bumps schemaVersion and ships a migration. Version 2 declares its variables; a project of version 1 is converted when it is opened in the editor, and played as it is. Conventions: 2D positions are virtual pixels with +y down and rotations in radians, clockwise on screen; 3D is right-handed, +y up, -z forward, metres, rotations as unit quaternions [x, y, z, w]. A child entity's world transform is its parent's world transform applied to its local transform. Entity IDs are stable and never reused. Every number the engine stores must fit a 32-bit float.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schemaVersion", "engineVersion", "id", "name", "kind", "settings", "scenes", "entryScene"],
   "properties": {
     "schemaVersion": {
-      "const": 1,
+      "enum": [1, 2],
       "description": "Project schema version. Every bump ships a migration from the previous version."
     },
     "engineVersion": {
@@ -31,6 +31,14 @@
     },
     "settings": {
       "$ref": "#/$defs/settings"
+    },
+    "variables": {
+      "description": "The game variables, which stories, texts and scripts use (schema version 2). A name that is not declared here is an error where it is used.",
+      "type": "array",
+      "maxItems": 4096,
+      "items": {
+        "$ref": "#/$defs/variable"
+      }
     },
     "assets": {
       "description": "Resources referenced by components. An asset's handle is its index in this list plus one; hosts create renderer resources under that number.",
@@ -1972,6 +1980,63 @@
       "pattern": "^[a-z0-9][a-z0-9_-]{0,63}(/[a-z0-9][a-z0-9_-]{0,63})?$",
       "description": "A passage of the same dialogue, or dialogue/passage."
     },
+    "variable": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "oneOf": [{ "required": ["id"] }, { "required": ["begins"] }],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/storyVariable"
+        },
+        "begins": {
+          "type": "string",
+          "pattern": "^([A-Za-z_][A-Za-z0-9_]{0,30})?$",
+          "not": {
+            "enum": ["tick", "scene", "__proto__", "constructor", "prototype"]
+          },
+          "description": "In place of an id: every name that begins like this, for names that scripts make up, such as door_1 and door_2. Stories and texts still need each name declared."
+        },
+        "type": {
+          "enum": ["any", "int", "number", "bool", "text", "list"],
+          "description": "What it holds: a whole number, a number, true or false, a text, a list of up to 16 numbers, or any of these."
+        },
+        "start": {
+          "type": ["number", "boolean", "string", "array"],
+          "maxLength": 128,
+          "maxItems": 16,
+          "items": {
+            "type": "number"
+          },
+          "description": "What it holds when the game begins. Without it the variable is not there until something is put into it, and counts as 0, as false and as an empty text."
+        },
+        "min": {
+          "type": "number",
+          "description": "The lowest number it takes: a lower one becomes this one."
+        },
+        "max": {
+          "type": "number",
+          "description": "The highest number it takes: a higher one becomes this one."
+        },
+        "group": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "For people: the heading under which it is shown, such as Inventory."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "For people: what it is called."
+        }
+      }
+    },
+    "lineId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,63}\\.[a-z0-9]{1,16}$",
+      "description": "A name that a line or a choice keeps while its words change, unique in the project: translations and recordings are found by it. The editor gives it."
+    },
     "storyVariable": {
       "type": "string",
       "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,31}$",
@@ -1999,6 +2064,9 @@
           "properties": {
             "type": {
               "const": "say"
+            },
+            "id": {
+              "$ref": "#/$defs/lineId"
             },
             "who": {
               "$ref": "#/$defs/storyId",
@@ -2034,6 +2102,9 @@
                 "additionalProperties": false,
                 "required": ["text"],
                 "properties": {
+                  "id": {
+                    "$ref": "#/$defs/lineId"
+                  },
                   "text": {
                     "type": "string",
                     "minLength": 1,

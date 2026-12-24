@@ -22,6 +22,7 @@ Tom: Come in.
 async function story() {
   const { host } = await newHost(memoryLibrary());
   await host.call('project.create', { id: 'talk', name: 'Talk', kind: '2d' });
+  await host.call('variable.set', { id: 'days', type: 'int' });
   await host.call('dialogue.write', { id: 'intro', text: TEXT, fillIn: ['pictures'] });
   await host.call('dialogue.setCharacter', { id: 'mia', color: '#ff8800' });
   const made = await host.call('dialogue.createPlayer', { scene: 'main', dialogue: 'intro' });
@@ -83,7 +84,7 @@ test('a background fills the picture wherever the player stands; a scene without
 test('a passage that is played by itself begins as the text above it leaves the place, the people and what is remembered', async () => {
   const { host } = await story();
   const more = TEXT.replace('- Go in', '[set has_key]\n[hide tom]\n- Go in').replace('== inside', '  [add coins 1]\n\n== inside');
-  await host.call('dialogue.write', { id: 'intro', text: more });
+  await host.call('dialogue.write', { id: 'intro', text: more, fillIn: ['variables'] });
   const before = [
     { type: 'set', var: 'has_key', value: true },
     { type: 'background', atlas: 'garden', clip: 'rain' },

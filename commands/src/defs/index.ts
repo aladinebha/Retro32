@@ -11,6 +11,7 @@ import { spriteCommands } from './sprites.ts';
 import { storyCommands } from './story.ts';
 import { testingCommands } from './testing.ts';
 import { tileCommands } from './tiles.ts';
+import { variableCommands } from './variables.ts';
 import { worldCommands } from './world.ts';
 
 export { CONVENTIONS, PROTOCOL } from './api.ts';
@@ -30,6 +31,7 @@ export const documentCommands = [
   ...heroCommands,
   ...tileCommands,
   ...storyCommands,
+  ...variableCommands,
   ...runtimeCommands,
   ...testingCommands,
 ];

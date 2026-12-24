@@ -73,6 +73,10 @@
             },
             "message": {
               "type": "string"
+            },
+            "variable": {
+              "type": "string",
+              "description": "A game variable that has to be declared (variable.set)."
             }
           },
           "required": ["code", "file", "line", "column", "message"],

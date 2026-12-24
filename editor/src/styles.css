@@ -2083,6 +2083,34 @@ textarea.json {
   min-width: 0;
   width: 100%;
 }
+/* The game variables: a name and what it holds, one below the other. */
+.variables {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+}
+.variables li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 4px 6px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.variables li > :first-child {
+  grid-column: 1 / 3;
+}
+.variables .family {
+  font-family: var(--mono);
+}
+.variables li > .muted {
+  grid-column: 1 / -1;
+}
+.variables input,
+.variables select {
+  min-width: 0;
+  width: 100%;
+}
 .story .code-name {
   flex: 0 1 auto;
 }

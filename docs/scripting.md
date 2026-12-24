@@ -103,8 +103,34 @@ re-created by a hot reload and by a restart.
 | `rng` | `float()`, `int(limit)`, `range(min, max)`, `chance(p)`, `pick(items)`; from the game's seed, so a game has the same luck each time it is opened until `stir(value)` mixes a number in, for example `rng.stir(time.tick)` when the player presses Start |
 | `math` | `PI`, `TAU`, `sin`, `cos`, `tan`, `atan2`, `sqrt`, `clamp`, `lerp` |
 | `physics` | `raycast2D(origin, direction, options)`, `raycast3D(...)` |
-| `vars` | `get`, `set`, `delete`: at most 64 game variables (numbers, booleans, text of up to 128 characters, lists of up to 16 numbers); part of the state hash and of the game status |
+| `vars` | `get`, `set`, `delete`: the variables that the project declares (numbers, yes or no, text of up to 128 characters, lists of up to 16 numbers); part of the state hash and of the game status. See [Variables](#variables) |
 | `log` | `info`, `warn`, `error`: lines in the runtime log |
+
+### Variables
+
+What the game remembers is declared in the project, by name, with a type and,
+if wanted, a value at the start and a sentence that says what it is for:
+
+```json
+"variables": [
+  { "id": "coins", "type": "int", "start": 0, "min": 0, "max": 99 },
+  { "id": "has_key", "type": "bool", "start": false, "label": "The key from the well" },
+  { "begins": "met_", "type": "bool" }
+]
+```
+
+Types are `int`, `number`, `bool`, `text`, `list` and `any`. A number stays
+between `min` and `max`. `begins` declares a family: every name that begins
+like this, for scripts that put names together. The Variables list in the
+editor writes the declarations, and so do the commands `variable.set`,
+`variable.rename` and `variable.delete`; renaming one changes the dialogues and
+the scripts that use it. A project may declare up to 4,096.
+
+A script that names a variable nobody has declared does not compile
+(`RETRO32-1009`), and the message names the line and the nearest declared name.
+A name that the script puts together while the game runs is looked at then: the
+script stops with the name in its error. A value of another type is refused the
+same way.
 
 `Entity` objects are handles. Hold on to the entity, not to numbers you read
 from it, and check `alive` before using one you kept across steps.
@@ -125,6 +151,7 @@ a stable code and says what to use instead:
 | `RETRO32-1006` | `import()` | |
 | `RETRO32-1007` | `async` functions of any kind (callbacks, helpers, arrows): nothing in the engine is asynchronous, and what follows an `await` would run after the frame, at a time that differs from run to run | do the work in the callback |
 | `RETRO32-1008` | No default export that is a class extending `Behavior` | |
+| `RETRO32-1009` | `vars.get`, `vars.set` or `vars.delete` with a name that the project does not declare | declare it (the message offers it in the editor), or the name it was meant to be |
 | `RETRO32-1020` | A script over 256 KiB, or all scripts over 1 MiB, or more than 256 scripts | |
 | `RETRO32-1021` | A script path that does not look like `scripts/name.ts` (lower-case letters, digits, `-` and `_`), or an asset id that is not lower-case letters, digits, `-` and `_` (at most 64 characters): the id becomes a file name and a URL | |
 | `RETRO32-1030` | The bundler failed | read the message |

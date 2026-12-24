@@ -9,11 +9,13 @@
  * `pnpm validate:projects` and the Rust parity test run both over the same
  * example and fixture files.
  */
+import { closest } from './alike.ts';
 import { MAX_PICTURE_PIXELS } from './frame-packet.ts';
 import {
   type AssetFacts,
   checkCharacter,
   checkPlayer,
+  checkText,
   DialogueChecker,
   indexStory,
   isDeeperThan,
@@ -23,6 +25,7 @@ import {
   type Story,
   type StoryDialogue,
 } from './story.ts';
+import { checkVariables, type Variable, type VariableKind } from './variables.ts';
 
 /** Checks a value against the project JSON Schema. Returns the problems as `<pointer> <message>` lines, or nothing when the schema accepts it. */
 export type SchemaCheck = (data: unknown) => string[] | undefined;
@@ -74,6 +77,8 @@ interface Scene {
   entities: Entity[];
 }
 interface Project {
+  schemaVersion: number;
+  variables?: Variable[];
   settings: {
     input?: { actions?: Obj };
     render2d?: { virtualWidth: number; virtualHeight: number };
@@ -258,6 +263,7 @@ function checkComponents(label: string, e: Entity, path: string, look: Lookups, 
   const text = c.Text2D;
   if (text) {
     const letters = ref(text, 'Text2D', 'atlas', 'atlas', 'an');
+    if (text.text !== undefined) checkText(text.text as string, `${path}/Text2D/text`, look, errors);
     if (letters && !letters.hasFont()) errors.push(`${path}/Text2D/atlas is a sheet without a font: it does not say which characters its frames show`);
   }
   const player = c.DialoguePlayer;
@@ -437,12 +443,20 @@ function checkSettings(p: Project, errors: string[]): void {
     errors.push(`/settings/input/actions at most ${MAX_BUTTON_ACTIONS} button actions`);
 }
 
+function checkDeclarations(p: Project, errors: string[]): void {
+  if (p.variables === undefined) return;
+  if (p.schemaVersion === 1) errors.push('/variables needs schemaVersion 2');
+  checkVariables(p.variables, errors);
+}
+
 /** A project by its names, for the checks that look something up. */
 class Index implements Lookups {
   readonly assets: Map<string, Asset>;
   readonly characters: Set<string>;
   readonly dialogues: Map<string, StoryDialogue>;
   readonly scenes: Set<string>;
+  /** Nothing in a project of version 1, which declares nothing. */
+  readonly variables: Map<string, VariableKind> | undefined;
   private readonly passages: (d: StoryDialogue) => ReadonlySet<string>;
 
   constructor(p: Project, errors: string[], passages: (d: StoryDialogue) => ReadonlySet<string> = passagesOf) {
@@ -451,6 +465,7 @@ class Index implements Lookups {
     this.characters = characters;
     this.dialogues = dialogues;
     this.scenes = new Set(p.scenes.map((s) => s.id));
+    if (p.schemaVersion > 1) this.variables = new Map((p.variables ?? []).flatMap((v) => (v.id === undefined ? [] : [[v.id, v.type]])));
     this.passages = passages;
   }
 
@@ -471,6 +486,14 @@ class Index implements Lookups {
     const d = this.dialogues.get(dialogue);
     if (!d) return 'no dialogue';
     return passage === undefined || this.passages(d).has(passage) ? 'there' : 'no passage';
+  }
+
+  variable(name: string): VariableKind | undefined {
+    return this.variables ? this.variables.get(name) : 'any';
+  }
+
+  similar(name: string): string | undefined {
+    return closest(name, this.variables?.keys() ?? []);
   }
 }
 
@@ -520,14 +543,24 @@ function twice(ids: readonly string[], say: (id: string, i: number) => string, e
   });
 }
 
+/** The newest version of the project format; the engine reads it and the ones before it. */
+export const SCHEMA_VERSION = 2;
+
+/** What is said about a project of a format that this program does not know yet. */
+export const madeByNewer = (version: number): string =>
+  `is ${version}: the project was made by a newer version of retro32 than this one, which reads versions 1 to ${SCHEMA_VERSION}`;
+
 export function validateProjectWith(schema: SchemaCheck, data: unknown): string[] {
   if (isDeeperThan((data as { story?: unknown } | null)?.story, MAX_STORY_DEPTH)) return ['/story is nested too deeply'];
+  const version = (data as { schemaVersion?: unknown } | null)?.schemaVersion;
+  if (typeof version === 'number' && version > SCHEMA_VERSION) return [`/schemaVersion ${madeByNewer(version)}`];
   const schemaErrors = schema(data);
   if (schemaErrors) return schemaErrors;
   const p = data as Project;
   const errors: string[] = [];
   checkNumbers(data, '', errors);
   checkSettings(p, errors);
+  checkDeclarations(p, errors);
   const look = new Index(p, errors);
   p.assets?.forEach((a, i) => {
     checkAsset(a, `/assets/${i}`, errors);
@@ -539,7 +572,7 @@ export function validateProjectWith(schema: SchemaCheck, data: unknown): string[
   p.story?.dialogues?.forEach((d, i) => {
     story.check(d, `/story/dialogues/${i}`);
   });
-  if (story.sets.size > MAX_VARIABLES) errors.push(tooManyVariables(story.sets.size));
+  if (p.schemaVersion === 1 && story.sets.size > MAX_VARIABLES) errors.push(tooManyVariables(story.sets.size));
   const prefabs = p.prefabs ?? [];
   twice(
     prefabs.map((f) => f.id),
@@ -608,6 +641,14 @@ class Noting implements Lookups {
   passage(dialogue: string, passage?: string): 'there' | 'no dialogue' | 'no passage' {
     return this.note(`passage ${dialogue}/${passage ?? ''}`, (l) => l.passage(dialogue, passage));
   }
+
+  variable(name: string): VariableKind | undefined {
+    return this.note(`variable ${name}`, (l) => l.variable(name));
+  }
+
+  similar(name: string): string | undefined {
+    return this.look.similar(name);
+  }
 }
 
 /** Whether everything that was asked would be answered the same way now. */
@@ -633,6 +674,7 @@ export class ProjectRules {
   private readonly fine = new WeakMap<object, Answers>();
   private readonly passages = new WeakMap<object, ReadonlySet<string>>();
   private readonly sets = new WeakMap<object, ReadonlySet<string>>();
+  private readonly lines = new WeakMap<object, readonly string[]>();
 
   constructor(schema: SchemaCheck) {
     this.schema = schema;
@@ -688,6 +730,7 @@ export class ProjectRules {
   private rulesHold(p: Project): boolean {
     const errors: string[] = [];
     checkSettings(p, errors);
+    checkDeclarations(p, errors);
     const look = new Index(p, errors, (d) => this.remember(this.passages, d, () => passagesOf(d)));
     if (errors.length > 0) return false;
     const holds = (part: object, check: (look: Noting) => void): boolean => {
@@ -702,16 +745,21 @@ export class ProjectRules {
     for (const a of p.assets ?? []) if (!holds(a, () => checkAsset(a, '', errors))) return false;
     for (const c of p.story?.characters ?? []) if (!holds(c, (l) => checkCharacter(c, '', l, errors))) return false;
     const sets = new Set<string>();
+    const lines = new Set<string>();
+    let lineCount = 0;
     for (const d of p.story?.dialogues ?? []) {
       const fine = holds(d, (l) => {
         const checker = new DialogueChecker(l, errors);
         checker.check(d, '');
         this.sets.set(d, checker.sets);
+        this.lines.set(d, [...checker.lines.keys()]);
       });
       if (!fine) return false;
       for (const name of this.sets.get(d) ?? []) sets.add(name);
+      for (const id of this.lines.get(d) ?? []) lines.add(id);
+      lineCount += this.lines.get(d)?.length ?? 0;
     }
-    if (sets.size > MAX_VARIABLES) return false;
+    if ((p.schemaVersion === 1 && sets.size > MAX_VARIABLES) || lines.size < lineCount) return false;
     twice(
       (p.prefabs ?? []).map((f) => f.id),
       (id) => id,

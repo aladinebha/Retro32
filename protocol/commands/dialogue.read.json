@@ -1,7 +1,7 @@
 {
   "name": "dialogue.read",
   "title": "Read a dialogue as text",
-  "description": "Returns a dialogue as plain text, or with `passage` only that part, in the form that dialogue.write takes. One line is one step. `Mia: Hello!` says it, `Mia (happy): Hello!` with a face (a clip of the sheet), and a line without a name is told by nobody. `- Yes, please! -> tea` is a choice that goes to a passage; without an arrow the indented lines below it are done, and then it goes on. `- [if coins >= 3] Buy it` is only offered then. `== tea` starts a passage, `-> tea` goes there, `-> other-dialogue/tea` too. `[background garden]`, `[show mia happy left]`, `[hide mia]`, `[hide all]`, `[set has_key]`, `[set coins 5]`, `[set name \"Zoe\"]`, `[add coins -1]`, `[if has_key and coins < 3] -> gate` (or with indented lines below, and `[else]`), `[event open-door]` (scripts get onDialogueEvent), `[wait 0.5]`, `[scene level-2]`, `[end]`. `# ...` is a note. `{coins}` in words shows a game variable; scripts read and set the same ones with `vars`. A backslash in front of a character takes its meaning away, for example `Warning\\: a storm`.",
+  "description": "Returns a dialogue as plain text, or with `passage` only that part, in the form that dialogue.write takes. One line is one step. `Mia: Hello!` says it, `Mia (happy): Hello!` with a face (a clip of the sheet), and a line without a name is told by nobody. `- Yes, please! -> tea` is a choice that goes to a passage; without an arrow the indented lines below it are done, and then it goes on. `- [if coins >= 3] Buy it` is only offered then. `== tea` starts a passage, `-> tea` goes there, `-> other-dialogue/tea` too. `[background garden]`, `[show mia happy left]`, `[hide mia]`, `[hide all]`, `[set has_key]`, `[set coins 5]`, `[set name \"Zoe\"]`, `[add coins -1]`, `[if has_key and coins < 3] -> gate` (or with indented lines below, and `[else]`), `[event open-door]` (scripts get onDialogueEvent), `[wait 0.5]`, `[scene level-2]`, `[end]`. `# ...` is a note. `{coins}` in words shows a game variable; scripts read and set the same ones with `vars`, and every one has to be declared (variable.set, or `fillIn` of dialogue.write). A backslash in front of a character takes its meaning away, for example `Warning\\: a storm`.",
   "scope": "read",
   "mutates": false,
   "transactional": false,
@@ -56,6 +56,21 @@
               "type": "string",
               "enum": ["picture"],
               "description": "A picture is missing: `fillIn` of dialogue.write draws a plain one, unless there is a painted sheet that lacks a clip."
+            },
+            "variable": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string",
+                  "enum": ["any", "int", "number", "bool", "text", "list"]
+                }
+              },
+              "required": ["id", "type"],
+              "additionalProperties": false,
+              "description": "A variable that nobody has declared, with the type that its use asks for: variable.set declares it, or `fillIn`."
             }
           },
           "required": ["line", "message"],

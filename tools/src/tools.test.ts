@@ -86,7 +86,7 @@ test('a project file cannot make the script reader open a file outside scripts/'
   mkdirSync(join(dir, 'scripts'));
   writeFileSync(join(dir, 'secret.txt'), 'top secret');
   writeFileSync(join(dir, 'scripts', 'ok.ts'), 'export {};');
-  const project = (source: string) => ({ assets: [{ id: 'a', kind: 'script', source }] });
+  const project = (source: string) => ({ schemaVersion: 1, assets: [{ id: 'a', kind: 'script', source }] });
   try {
     for (const [source, text] of [
       ['scripts/ok.ts', 'export {};'],
@@ -96,7 +96,7 @@ test('a project file cannot make the script reader open a file outside scripts/'
       ['scripts/ok.ts\0', ''],
     ] as const) {
       writeFileSync(join(dir, 'project.json'), JSON.stringify(project(source)));
-      assert.deepEqual(readProjectScripts(join(dir, 'project.json')), [{ id: 'a', file: source, text }], JSON.stringify(source));
+      assert.deepEqual(readProjectScripts(join(dir, 'project.json')), [{ id: 'a', file: source, text, declared: undefined }], JSON.stringify(source));
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });

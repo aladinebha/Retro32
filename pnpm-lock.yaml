@@ -38,6 +38,9 @@ importers:
 
   commands:
     dependencies:
+      '@retro32/project':
+        specifier: workspace:*
+        version: link:../project
       '@retro32/protocol':
         specifier: workspace:*
         version: link:../protocol
@@ -95,6 +98,9 @@ importers:
       '@retro32/commands':
         specifier: workspace:*
         version: link:../commands
+      '@retro32/project':
+        specifier: workspace:*
+        version: link:../project
       '@retro32/protocol':
         specifier: workspace:*
         version: link:../protocol
@@ -110,6 +116,12 @@ importers:
       preact:
         specifier: ^11.3.0
         version: 11.3.0
+
+  project:
+    dependencies:
+      '@retro32/protocol':
+        specifier: workspace:*
+        version: link:../protocol
 
   protocol: {}
 
@@ -152,6 +164,9 @@ importers:
       '@retro32/commands':
         specifier: workspace:*
         version: link:../commands
+      '@retro32/project':
+        specifier: workspace:*
+        version: link:../project
       '@retro32/protocol':
         specifier: workspace:*
         version: link:../protocol

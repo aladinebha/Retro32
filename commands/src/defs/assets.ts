@@ -1,4 +1,5 @@
 /** Assets (art, meshes, scripts as the project lists them) and the script files. */
+import { declaredNames } from '@retro32/protocol/variables';
 import { cutProblem, frameCount, type Sheet, type SheetFont, shapeKind } from '@retro32/runtime';
 import { BUILTIN_NOTES } from '../builtins.ts';
 import { defineCommand } from '../define.ts';
@@ -30,7 +31,10 @@ const SCRIPT_PATH = S.str({
   max: 128,
   description: 'A script file, for example scripts/player.ts.',
 });
-const DIAGNOSTIC = S.obj({ code: S.str(), file: S.str(), line: S.int(0), column: S.int(0), message: S.str() });
+const DIAGNOSTIC = S.obj(
+  { code: S.str(), file: S.str(), line: S.int(0), column: S.int(0), message: S.str() },
+  { variable: S.str({ description: 'A game variable that has to be declared (variable.set).' }) },
+);
 const MAX_SCRIPT_BYTES = 256 * 1024;
 const MAX_TOTAL_BYTES = 1024 * 1024;
 const MAX_SCRIPTS = 256;
@@ -415,6 +419,7 @@ async function diagnose(ctx: Context, only?: readonly string[]): Promise<{ diagn
         .replaceAll('/', '-'),
     file: s.path,
     text: s.text,
+    declared: declaredNames(ctx.project),
   }));
   return { diagnostics: await service.check(sources), checked: sources.length };
 }

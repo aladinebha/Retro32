@@ -6,6 +6,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CommandError, makeSession } from '@retro32/commands';
+import type { VariableKind } from '@retro32/protocol/variables';
 import type { ImageData8 } from '@retro32/runtime';
 import { type DialogueColours, drawDialogueLook } from '../../../commands/src/dialogue-look.ts';
 import { encodePng } from '../../../runtime/src/png-write.ts';
@@ -72,6 +73,12 @@ export class Kit {
         throw e instanceof CommandError ? new Error(`${method}: ${e.message} ${JSON.stringify(e.data ?? '').slice(0, 2000)}`) : e;
       }
     };
+  }
+
+  /** Declares the game variables. A name that ends with "*" stands for all that begin like it. */
+  async variables(kinds: Record<string, VariableKind>): Promise<void> {
+    for (const [name, type] of Object.entries(kinds))
+      await this.call('variable.set', { ...(name.endsWith('*') ? { begins: name.slice(0, -1) } : { id: name }), type });
   }
 
   /** Adds a picture as a sheet of frames. */

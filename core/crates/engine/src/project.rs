@@ -15,6 +15,7 @@ use crate::text::{Align, Font, MAX_CHARS, MAX_TEXT, Text2D};
 use crate::tiles::{
     CHUNK_REACH, CHUNK_TILES, Chunk, EMPTY, MAX_CHUNKS, Parallax2D, Rect, Solids, Tilemap2D,
 };
+use crate::vars::Declared;
 use alloc::borrow::ToOwned;
 use alloc::format;
 use alloc::rc::Rc;
@@ -23,11 +24,15 @@ use alloc::vec::Vec;
 use retro32_frame_packet::rgba;
 
 mod story;
+mod variables;
 
 /// Largest project file accepted, in bytes.
 /// Pixels of the picture of a game, as many as the renderer draws
 /// (`MAX_PICTURE_PIXELS` in `protocol/src/frame-packet.ts`).
 pub const MAX_PICTURE_PIXELS: u32 = 4096 * 2160;
+/// The newest version of the project format that is read; the older ones are
+/// read as well.
+pub const SCHEMA_VERSION: i64 = 2;
 pub const MAX_PROJECT_BYTES: usize = 16 * 1024 * 1024;
 pub const MAX_SCENES: usize = 256;
 pub const MAX_ENTITIES_PER_SCENE: usize = 10_000;
@@ -351,6 +356,8 @@ pub struct Project {
     /// The bits of the button actions that a press of the pointer holds down.
     pub pointer_buttons: u32,
     pub assets: Vec<AssetDef>,
+    /// None in a project of version 1, which declares nothing.
+    pub variables: Option<Rc<Declared>>,
     pub story: Story,
     pub scenes: Vec<SceneDef>,
     pub prefabs: Vec<PrefabDef>,
@@ -693,6 +700,7 @@ fn load_value(root: &Value) -> R<Project> {
         "name",
         "kind",
         "settings",
+        "variables",
         "assets",
         "story",
         "prefabs",
@@ -705,12 +713,29 @@ fn load_value(root: &Value) -> R<Project> {
         i64::MIN,
         i64::MAX,
     )?;
-    if version != 1 {
+    if version > SCHEMA_VERSION {
         return fail(
             "/schemaVersion",
-            format!("must be 1 (this engine reads schema version 1, found {version})"),
+            format!(
+                "is {version}: the project was made by a newer version of retro32 than this one, which reads versions 1 to {SCHEMA_VERSION}"
+            ),
         );
     }
+    if version < 1 {
+        return fail(
+            "/schemaVersion",
+            format!("must be 1 to {SCHEMA_VERSION}, found {version}"),
+        );
+    }
+    // Version 1 declares nothing, and every variable that is used is there.
+    let variables = match o.get("variables") {
+        Some(_) if version == 1 => {
+            return fail("/variables", "needs schemaVersion 2");
+        }
+        Some(v) => Some(Rc::new(variables::load(v)?)),
+        None if version == 1 => None,
+        None => Some(Rc::default()),
+    };
     let engine_version = string(o.req("engineVersion")?, "/engineVersion", 64)?;
     if !is_semver(engine_version) {
         return fail(
@@ -790,6 +815,7 @@ fn load_value(root: &Value) -> R<Project> {
         pointer,
         pointer_buttons,
         assets,
+        variables,
         story: Story::default(),
         scenes: Vec::new(),
         prefabs: Vec::new(),
@@ -2375,7 +2401,11 @@ fn load_text(p: &Project, v: &Value, path: &str) -> R<Text2D> {
         atlas,
         text: match o.get("text") {
             Some(Value::String(s)) if s.is_empty() => "".into(),
-            Some(v) => string(v, &o.at("text"), MAX_TEXT)?.into(),
+            Some(v) => {
+                let text = string(v, &o.at("text"), MAX_TEXT)?;
+                variables::check_text(p, text, &o.at("text"))?;
+                text.into()
+            }
             None => "".into(),
         },
         width: match o.get("width") {

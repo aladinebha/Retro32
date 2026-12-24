@@ -16,8 +16,9 @@ export default class Item extends Behavior<{
 
   onStart(): void {
     this.y = this.entity.transform2D?.y ?? 0;
-    // What was taken before is not there again.
-    if (vars.get(this.props.gives ?? '') === true) this.entity.destroy();
+    // What was taken before is not there again. Only hearts come back every time.
+    const gives = this.props.gives ?? 'heart';
+    if (gives !== 'heart' && gives !== 'more' && vars.get(gives) === true) this.entity.destroy();
   }
 
   onUpdate(dt: number): void {

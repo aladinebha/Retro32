@@ -51,6 +51,17 @@ export const foxDash: Template = {
         },
       },
     });
+    await kit.variables({
+      state: 'text',
+      hearts: 'int',
+      berries: 'int',
+      metres: 'int',
+      best: 'int',
+      record: 'text',
+      again: 'bool',
+      speed: 'number',
+      shake: 'number',
+    });
 
     // -- pictures
     await kit.sheet('fox', art.foxPicture(), {

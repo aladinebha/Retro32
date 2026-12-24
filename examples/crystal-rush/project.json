@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "engineVersion": "0.1.0",
   "id": "crystal-rush",
   "name": "Crystal Rush",
@@ -39,6 +39,36 @@
       }
     }
   },
+  "variables": [
+    {
+      "id": "collected",
+      "type": "int"
+    },
+    {
+      "id": "total",
+      "type": "int"
+    },
+    {
+      "id": "hits",
+      "type": "int"
+    },
+    {
+      "id": "stepsLeft",
+      "type": "int"
+    },
+    {
+      "id": "won",
+      "type": "bool"
+    },
+    {
+      "id": "lost",
+      "type": "bool"
+    },
+    {
+      "id": "spawn",
+      "type": "list"
+    }
+  ],
   "assets": [
     {
       "id": "runner",

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "engineVersion": "0.1.0",
   "id": "two-endings",
   "name": "Two endings",
@@ -43,6 +43,16 @@
       "spriteGridCell": [32, 32]
     }
   },
+  "variables": [
+    {
+      "id": "ending",
+      "type": "text"
+    },
+    {
+      "id": "visits",
+      "type": "int"
+    }
+  ],
   "assets": [
     {
       "id": "mia",
@@ -181,12 +191,14 @@
               },
               {
                 "type": "say",
+                "id": "visit.m45qt",
                 "who": "mia",
                 "face": "happy",
                 "text": "Oh, hello! You found the little house. It is not on any map, so I hardly ever have guests, and the kettle is always too large for one."
               },
               {
                 "type": "say",
+                "id": "visit.x3f6v",
                 "text": "The door stands open, and it smells of bread."
               },
               {
@@ -205,6 +217,7 @@
               },
               {
                 "type": "say",
+                "id": "visit.gp97i",
                 "who": "mia",
                 "text": "What will you do?"
               },
@@ -212,10 +225,12 @@
                 "type": "choose",
                 "choices": [
                   {
+                    "id": "visit.6prz7",
                     "text": "Come in for a cup of tea",
                     "go": "tea"
                   },
                   {
+                    "id": "visit.tnwa8",
                     "text": "Ask about the map",
                     "when": {
                       "var": "visits",
@@ -224,6 +239,7 @@
                     "steps": [
                       {
                         "type": "say",
+                        "id": "visit.tfy0b",
                         "who": "mia",
                         "face": "sad",
                         "text": "I had one, once. The wind took it."
@@ -235,6 +251,7 @@
                     ]
                   },
                   {
+                    "id": "visit.eb3ao",
                     "text": "Go home before it gets dark",
                     "go": "home"
                   }
@@ -261,6 +278,7 @@
               },
               {
                 "type": "say",
+                "id": "visit.bg7it",
                 "who": "mia",
                 "face": "happy",
                 "text": "Stay as long as you like, {ending} is ready!"
@@ -284,6 +302,7 @@
               },
               {
                 "type": "say",
+                "id": "visit.zcla0",
                 "text": "You walk home. Behind you, a light goes out."
               },
               {
@@ -295,6 +314,7 @@
                 "then": [
                   {
                     "type": "say",
+                    "id": "visit.pmfb9",
                     "text": "You still think of the map."
                   }
                 ]

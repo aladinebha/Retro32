@@ -139,6 +139,31 @@ test('a part that was fine is looked at again when what it names has changed', (
   );
 });
 
+test('a dialogue that was fine is looked at again when a variable that it uses is gone, has another name or another type', () => {
+  const doc = new Document({ now: () => 0, rules: projectRules() });
+  const project = JSON.parse(readFileSync(`${root}tests/games/two-endings/project.json`, 'utf8')) as {
+    variables: { id: string; type: string; start?: Json }[];
+  } & JsonObject;
+  doc.load(project, new Map(), { method: 'x', summary: 'x' });
+  const told = (change: (tx: Transaction, at: string) => void): string[] =>
+    project.variables.map((v, i) => {
+      const tx = doc.begin();
+      try {
+        change(tx, `/variables/${i}`);
+        doc.commit(tx, { method: 'x', summary: 'x' });
+        return `${v.id} is not missed`;
+      } catch (e) {
+        doc.abort(tx);
+        return (e as Error).message;
+      }
+    });
+  assert.ok(project.variables.length > 0);
+  for (const message of [...told((tx, at) => tx.remove(at)), ...told((tx, at) => tx.set(`${at}/id`, 'renamed'))])
+    assert.match(message, /\/story\/dialogues\/.* is not declared/);
+  for (const message of told((tx, at) => tx.set(at, { id: project.variables[Number(at.split('/')[2])]?.id ?? '', type: 'list' })))
+    assert.match(message, /\/story\/dialogues\/.* (does not fit the type|must|is a list)/);
+});
+
 test('the lists are as long as the schema allows', () => {
   const schema = JSON.parse(readFileSync(`${root}protocol/project-schema/project.schema.json`, 'utf8')) as {
     properties: Record<string, { maxItems?: number }>;

@@ -5,6 +5,7 @@
  * method says so by returning false or undefined.
  */
 import { type CellEdit, idOf, type Json, type JsonObject, storyOf } from '@retro32/commands';
+import type { VariableKind, VariableValue } from '@retro32/protocol/variables';
 import { base64OfBytes } from '@retro32/runtime';
 import { ASSET_ID, assetIdFor, assetUses, planNewEntity, planUseOn, whoUses } from './asset-model.ts';
 import { grownCollider } from './collider-model.ts';
@@ -319,6 +320,31 @@ export class Edits {
     const r = await this.call('scene.delete', { id });
     if (!r) return false;
     toast('info', 'Scene deleted.', { action: { label: 'Undo', run: () => void this.undo() } });
+    return true;
+  }
+
+  // -- game variables ------------------------------------------------------------------------------
+
+  /** Declares a variable, or changes the declaration of one; null takes something away. */
+  async setVariable(v: { id: string; type?: VariableKind; start?: VariableValue | null; min?: null; max?: null }): Promise<boolean> {
+    return this.does('variable.set', v as JsonObject);
+  }
+
+  async renameVariable(id: string, to: string): Promise<boolean> {
+    await this.flush();
+    const r = await this.call('variable.rename', { id, to });
+    const scripts = (r?.scripts ?? []) as string[];
+    if (scripts.length > 0)
+      toast(
+        'info',
+        `Renamed ${id} to ${to}. ${nameList(scripts.map(scriptName))} still ${scripts.length === 1 ? 'has' : 'have'} the old name in quotes: look there.`,
+      );
+    return r !== undefined;
+  }
+
+  async deleteVariable(which: { id: string } | { begins: string }): Promise<boolean> {
+    if (!(await this.does('variable.delete', which))) return false;
+    toast('info', `Deleted ${'id' in which ? which.id : 'the names that scripts make up'}.`, { action: { label: 'Undo', run: () => void this.undo() } });
     return true;
   }
 

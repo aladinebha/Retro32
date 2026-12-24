@@ -15,6 +15,7 @@
  * becomes a new revision. The revision number only ever grows, also across
  * `load`, so a stale `ifRevision` can never match by accident.
  */
+import { toNewest } from '@retro32/project';
 import { MAX_PROJECT_BYTES, MAX_PROJECT_VALUES } from '@retro32/protocol/limits';
 import { bytesOfBase64 } from '@retro32/runtime';
 import { PICTURE_SOURCE_PATTERN } from '@retro32/scripting/messages';
@@ -545,12 +546,19 @@ export class Document {
 
   /**
    * Replaces the document with a project and its files. The result may be an invalid project (a person's hand-edited
-   * file): the problems are returned and the next change has to fix them all. History starts again, the revision keeps counting.
+   * file): the problems are returned and the next change has to fix them all. A valid project of an older version is converted to the newest one;
+   * nothing is lost when that is not saved, because it comes out the same every time. History starts again, the revision keeps counting.
    */
-  load(project: JsonObject, files: ReadonlyMap<string, string>, info: CommitInfo): { revision: number; issues: string[] } {
+  load(project: JsonObject, files: ReadonlyMap<string, string>, info: CommitInfo): { revision: number; issues: string[]; convertedFrom?: number } {
     if (this.open) throw new CommandError('INTERNAL', 'a transaction is open');
-    const frozen = deepFreeze(clone(project)) as RObject;
+    let frozen = deepFreeze(clone(project)) as RObject;
     const fileCopy = new Map(files);
+    let issues = this.check(frozen, fileCopy);
+    const { project: newest, from } = issues.length === 0 ? toNewest(frozen, fileCopy) : { project: frozen };
+    if (newest !== frozen) {
+      frozen = deepFreeze(newest as JsonObject);
+      issues = this.check(frozen, fileCopy);
+    }
     this.past.clear();
     this.disk = undefined;
     this.marks.clear();
@@ -558,11 +566,10 @@ export class Document {
     this.entries = [];
     this.current = ++this.counter;
     this.log({ revision: this.current, kind: 'load', info, steps: [] });
-    const issues = this.check(frozen, fileCopy);
     this.state = { project: frozen, files: fileCopy, valid: issues.length === 0 };
     // The parts are looked at once for `recheck` to know them, so that the first change is as quick as the ones after it.
     if (issues.length === 0) this.check(frozen, fileCopy, true);
-    return { revision: this.current, issues };
+    return { revision: this.current, issues, ...(from === undefined ? {} : { convertedFrom: from }) };
   }
 
   /** Marks the current state as saved (what `dirty` compares with). */

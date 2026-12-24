@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "engineVersion": "0.1.0",
   "id": "tile-walk",
   "name": "Tile walk",
@@ -138,11 +138,6 @@
             "Transform2D": {
               "position": [0, 16]
             },
-            "Parallax2D": {
-              "factor": [0, 0],
-              "repeat": [256, 0],
-              "scroll": [-12, 0]
-            },
             "Tilemap2D": {
               "atlas": "tiles",
               "layer": 0,
@@ -170,6 +165,11 @@
                   ]
                 }
               ]
+            },
+            "Parallax2D": {
+              "factor": [0, 0],
+              "repeat": [256, 0],
+              "scroll": [-12, 0]
             }
           }
         },
@@ -179,10 +179,6 @@
           "components": {
             "Transform2D": {
               "position": [0, 72]
-            },
-            "Parallax2D": {
-              "factor": [0.25, 1],
-              "repeat": [256, 0]
             },
             "Tilemap2D": {
               "atlas": "tiles",
@@ -213,6 +209,10 @@
                   ]
                 }
               ]
+            },
+            "Parallax2D": {
+              "factor": [0.25, 1],
+              "repeat": [256, 0]
             }
           }
         },

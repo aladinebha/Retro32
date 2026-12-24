@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "engineVersion": "0.1.0",
   "id": "gem-garden",
   "name": "Gem Garden",
@@ -42,6 +42,32 @@
       }
     }
   },
+  "variables": [
+    {
+      "id": "collected",
+      "type": "int"
+    },
+    {
+      "id": "total",
+      "type": "int"
+    },
+    {
+      "id": "falls",
+      "type": "int"
+    },
+    {
+      "id": "won",
+      "type": "bool"
+    },
+    {
+      "id": "spawn",
+      "type": "list"
+    },
+    {
+      "id": "player",
+      "type": "list"
+    }
+  ],
   "assets": [
     {
       "id": "cube",

@@ -10,6 +10,7 @@ import type { ScriptBuffer } from './script-buffer.ts';
 import { type ScriptEntry, scriptEntries } from './script-model.ts';
 import type { BufferState } from './text-buffer.ts';
 import { useMedia, useSelected, useStore } from './use-store.ts';
+import { DeclareButtons } from './variables.tsx';
 
 const pathOf = (s: BufferState): string | undefined => s.path;
 
@@ -119,7 +120,9 @@ export function CodeScreen({ host, buffer, edits }: { host: EditorHost; buffer: 
         Tab indents. To leave the text with the keyboard, press Escape and then Tab.
       </p>
       <CodeSlot text={text} />
-      <ProblemList text={text} />
+      <ProblemList text={text}>
+        <DeclareButtons problems={text.state.problems} edits={edits} />
+      </ProblemList>
       {wide ? null : (
         <KeyRow text={text}>
           {KEYS.map((k) => (

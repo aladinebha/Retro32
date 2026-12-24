@@ -116,12 +116,12 @@ const ownerOf = (u: { who: string; scene?: string; entity?: number }): JsonObjec
 });
 
 /** The entities and prefabs whose text is written with the letters of a sheet. */
-const writtenWith = (project: RObject, id: string) => [...everyComponents(project)].filter((u) => obj(u.components.Text2D)?.atlas === id);
+const writtenWith = (project: RObject, id: string) => [...everyComponents(project, 'Text2D')].filter((u) => obj(u.components.Text2D)?.atlas === id);
 
 /** The entities and prefabs that show a sheet, with what their sprite and their animator say. */
 function showing(project: RObject, id: string): Shows[] {
   const out: Shows[] = [];
-  for (const { components, pointer, who, scene, entity } of everyComponents(project)) {
+  for (const { components, pointer, who, scene, entity } of everyComponents(project, 'SpriteRenderer')) {
     const sprite = obj(components.SpriteRenderer);
     if (sprite?.atlas !== id) continue;
     out.push({
@@ -247,7 +247,9 @@ export const spriteGet = defineCommand<{ id: string; from?: number; limit?: numb
       clips: Object.entries(sheet.clips ?? {}).map(([name, c]) => clipView(name, c)),
       usedBy: [
         ...showing(ctx.project, p.id).map((u) => ({ ...ownerOf(u), ...(typeof u.animator?.clip === 'string' ? { clip: u.animator.clip } : {}) })),
-        ...[...everyComponents(ctx.project)].filter((u) => obj(u.components.Tilemap2D)?.atlas === p.id).map((u) => ({ ...ownerOf(u), tiles: true })),
+        ...[...everyComponents(ctx.project, 'Tilemap2D')]
+          .filter((u) => obj(u.components.Tilemap2D)?.atlas === p.id)
+          .map((u) => ({ ...ownerOf(u), tiles: true })),
         ...writtenWith(ctx.project, p.id).map((u) => ({ ...ownerOf(u), text: true })),
         ...[...new Set([...sheetUses(ctx.project, p.id)].map((u) => u.who))].map((who) => ({ who, story: true })),
       ].slice(0, 100),
@@ -372,7 +374,7 @@ function renumber(ctx: Context, id: string, index: number, sheet: Sheet, was: re
       );
     }
   }
-  for (const { who, pointer, components } of everyComponents(ctx.project)) {
+  for (const { who, pointer, components } of everyComponents(ctx.project, 'Tilemap2D')) {
     const map = obj(components.Tilemap2D);
     if (map?.atlas !== id) continue;
     for (const [i, { tiles }] of ((map.chunks ?? []) as unknown as readonly TileChunk[]).entries()) {

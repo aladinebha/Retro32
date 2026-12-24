@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "engineVersion": "0.1.0",
   "id": "treasure-trail",
   "name": "Treasure Trail",
@@ -44,6 +44,48 @@
       "spriteGridCell": [32, 32]
     }
   },
+  "variables": [
+    {
+      "id": "state",
+      "type": "text"
+    },
+    {
+      "id": "turn",
+      "type": "text"
+    },
+    {
+      "id": "who",
+      "type": "text"
+    },
+    {
+      "id": "winner",
+      "type": "text"
+    },
+    {
+      "id": "rolled",
+      "type": "int"
+    },
+    {
+      "id": "steps",
+      "type": "int"
+    },
+    {
+      "id": "rest",
+      "type": "bool"
+    },
+    {
+      "id": "again",
+      "type": "bool"
+    },
+    {
+      "id": "lucky",
+      "type": "bool"
+    },
+    {
+      "id": "squares",
+      "type": "list"
+    }
+  ],
   "assets": [
     {
       "id": "island",
@@ -472,6 +514,7 @@
               },
               {
                 "type": "say",
+                "id": "cards.munfp",
                 "text": "You should not be here."
               }
             ]
@@ -481,6 +524,7 @@
             "steps": [
               {
                 "type": "say",
+                "id": "cards.r939p",
                 "text": "A parrot lands on {who}'s head. \"Short cut, short cut!\""
               },
               {
@@ -495,10 +539,12 @@
             "steps": [
               {
                 "type": "say",
+                "id": "cards.getrn",
                 "text": "Ouch! A crab does not like to be stepped on."
               },
               {
                 "type": "say",
+                "id": "cards.i28kx",
                 "text": "{who} jumps back."
               },
               {
@@ -513,16 +559,19 @@
             "steps": [
               {
                 "type": "say",
+                "id": "cards.ar9ue",
                 "text": "A coconut falls down. Shake the tree for another one?"
               },
               {
                 "type": "choose",
                 "choices": [
                   {
+                    "id": "cards.l7cf8",
                     "text": "Yes, I am hungry",
                     "go": "shake"
                   },
                   {
+                    "id": "cards.3g86r",
                     "text": "No, that was close",
                     "go": "leave"
                   }
@@ -542,6 +591,7 @@
                 "then": [
                   {
                     "type": "say",
+                    "id": "cards.3ux83",
                     "text": "Coconut milk! {who} feels strong."
                   },
                   {
@@ -553,6 +603,7 @@
                 "else": [
                   {
                     "type": "say",
+                    "id": "cards.sr2p4",
                     "text": "Bonk."
                   },
                   {
@@ -569,6 +620,7 @@
             "steps": [
               {
                 "type": "say",
+                "id": "cards.mwdtt",
                 "text": "{who} walks on quietly."
               },
               {
@@ -583,16 +635,19 @@
             "steps": [
               {
                 "type": "say",
+                "id": "cards.lwosx",
                 "text": "There is a bottle in the sand, with a map in it. Follow the map?"
               },
               {
                 "type": "choose",
                 "choices": [
                   {
+                    "id": "cards.u7g35",
                     "text": "Follow it",
                     "go": "map"
                   },
                   {
+                    "id": "cards.ry9rz",
                     "text": "It is surely a trick",
                     "go": "leave"
                   }
@@ -612,6 +667,7 @@
                 "then": [
                   {
                     "type": "say",
+                    "id": "cards.h85p5",
                     "text": "It is a real one! {who} finds a path through the bushes."
                   },
                   {
@@ -623,6 +679,7 @@
                 "else": [
                   {
                     "type": "say",
+                    "id": "cards.i9h1t",
                     "text": "It leads in a circle."
                   },
                   {
@@ -639,6 +696,7 @@
             "steps": [
               {
                 "type": "say",
+                "id": "cards.44dvs",
                 "text": "A hammock between two palms. Just for a moment..."
               },
               {
@@ -653,6 +711,7 @@
             "steps": [
               {
                 "type": "say",
+                "id": "cards.0s0e9",
                 "text": "A warm wind blows {who} along the beach."
               },
               {

@@ -858,8 +858,9 @@ impl Engine {
             "dialogue" => op_dialogue(project, world, &req, out),
             "varSet" => op_var_set(world, &req, out),
             "varGet" => {
+                let key = declared(world, req.str("key")?)?;
                 out.push_str("{\"v\":");
-                match world.vars.get(req.str("key")?) {
+                match world.vars.get(key) {
                     Some(v) => Vars::write_json(v, out),
                     None => out.push_str("null"),
                 }
@@ -867,7 +868,8 @@ impl Engine {
                 Ok(())
             }
             "varDelete" => {
-                let had = world.vars.remove(req.str("key")?);
+                let key = declared(world, req.str("key")?)?;
+                let had = world.vars.remove(key);
                 yes_no(out, had);
                 Ok(())
             }
@@ -1279,6 +1281,15 @@ fn op_var_set(w: &mut World, req: &Req, out: &mut String) -> Out {
     }
 }
 
+/// A name that the project does not declare is a mistake in the script also
+/// when it is only read: nothing would ever be there.
+fn declared<'a>(w: &World, key: &'a str) -> Result<&'a str, Fail> {
+    if w.vars.known(key) {
+        return Ok(key);
+    }
+    Err(Fail(E_BAD_VALUE, VarError::Undeclared.message()))
+}
+
 /// Room kept free in a page of attachments for one more entry.
 const ATTACHMENT_ROOM: usize = MAX_SCRIPT_PROPS_BYTES + 256;
 
@@ -1558,17 +1569,25 @@ mod tests {
         assert!(r.contains("[\"sprite.flipX\",\"b\",1]"), "{r}");
         let (_, r) = call(
             &mut e,
-            "{\"op\":\"varSet\",\"key\":\"score\",\"value\":[1,2]}",
+            "{\"op\":\"varSet\",\"key\":\"collected\",\"value\":7}",
         );
         assert_eq!(r, "{}");
         let (_, r) = call(&mut e, "{\"op\":\"vars\"}");
-        assert_eq!(r, "{\"vars\":{\"score\":[1,2]}}");
-        assert!(e.status_json().contains("\"score\":[1,2]"));
+        assert_eq!(r, "{\"vars\":{\"collected\":7}}");
+        assert!(e.status_json().contains("\"collected\":7"));
+        let (_, r) = call(
+            &mut e,
+            "{\"op\":\"varSet\",\"key\":\"collected\",\"value\":[1,2]}",
+        );
+        assert!(
+            r.contains("another kind of value"),
+            "it is declared as a whole number: {r}"
+        );
         let before = e.state_hash();
         let world_before = e.world_hash();
         call(
             &mut e,
-            "{\"op\":\"varSet\",\"key\":\"score\",\"value\":[1,3]}",
+            "{\"op\":\"varSet\",\"key\":\"collected\",\"value\":8}",
         );
         assert_ne!(
             e.state_hash(),
@@ -1576,7 +1595,7 @@ mod tests {
             "variables are part of the state hash"
         );
         assert_eq!(e.world_hash(), world_before, "but not of the world hash");
-        let (_, r) = call(&mut e, "{\"op\":\"varDelete\",\"key\":\"score\"}");
+        let (_, r) = call(&mut e, "{\"op\":\"varDelete\",\"key\":\"collected\"}");
         assert_eq!(r, "{\"v\":true}");
     }
 

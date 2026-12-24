@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "engineVersion": "0.1.0",
   "id": "where-the-wind-sleeps",
   "name": "Where the Wind Sleeps",
@@ -39,6 +39,44 @@
       }
     }
   },
+  "variables": [
+    {
+      "id": "state",
+      "type": "text"
+    },
+    {
+      "id": "found",
+      "type": "int"
+    },
+    {
+      "id": "all",
+      "type": "int"
+    },
+    {
+      "id": "missing",
+      "type": "int"
+    },
+    {
+      "id": "row",
+      "type": "list"
+    },
+    {
+      "id": "met",
+      "type": "bool"
+    },
+    {
+      "id": "glad",
+      "type": "bool"
+    },
+    {
+      "id": "seconds",
+      "type": "number"
+    },
+    {
+      "id": "clock",
+      "type": "text"
+    }
+  ],
   "assets": [
     {
       "id": "ground",
@@ -530,16 +568,19 @@
               },
               {
                 "type": "say",
+                "id": "island.8r3ox",
                 "who": "ama",
                 "text": "There you are! Mind the edges. In this fog nobody sees their own feet."
               },
               {
                 "type": "say",
+                "id": "island.hy3b9",
                 "who": "ama",
                 "text": "The wind has fallen asleep, up there on the hill. So my mill stands still, and the fog stays where it is."
               },
               {
                 "type": "say",
+                "id": "island.80opp",
                 "who": "ama",
                 "text": "Her little ones wanted to play hide-and-seek. That was a week ago, and nobody has found them."
               },
@@ -547,10 +588,12 @@
                 "type": "choose",
                 "choices": [
                   {
+                    "id": "island.tf2b5",
                     "text": "I will find them!",
                     "go": "find"
                   },
                   {
+                    "id": "island.25q2b",
                     "text": "Where are they?",
                     "go": "look"
                   }
@@ -563,6 +606,7 @@
             "steps": [
               {
                 "type": "say",
+                "id": "island.rbjwe",
                 "who": "ama",
                 "text": "Each one blows some of the fog away. And they carry you a little when you jump!"
               }
@@ -573,6 +617,7 @@
             "steps": [
               {
                 "type": "say",
+                "id": "island.rb3yp",
                 "who": "ama",
                 "text": "Look on top of things, and behind them. The lamps show the way to the hill."
               }
@@ -583,6 +628,7 @@
             "steps": [
               {
                 "type": "say",
+                "id": "island.h4bxu",
                 "who": "ama",
                 "text": "{found} already? The fog is thinner, do you see? Go on, {missing} are still hiding."
               }
@@ -593,6 +639,7 @@
             "steps": [
               {
                 "type": "say",
+                "id": "island.v6owy",
                 "who": "ama",
                 "text": "So many! With them you get up the hill. Go and wake their mother."
               }
@@ -603,6 +650,7 @@
             "steps": [
               {
                 "type": "say",
+                "id": "island.8m26b",
                 "who": "ama",
                 "text": "All of them! Look at my mill! Now bring them home, up on the hill."
               }
@@ -613,6 +661,7 @@
             "steps": [
               {
                 "type": "say",
+                "id": "island.dxtzl",
                 "text": "She is as large as a house, and she sleeps. In her sleep she looks for somebody."
               }
             ]

@@ -43,6 +43,7 @@ export class Player {
     const bot = `${root}tools/src/templates/bots/${id}.ts`;
     if (withBot && existsSync(bot)) {
       scripts.push(...(await compileOrThrow([{ id: 'bot', file: 'scripts/bot.ts', text: readFileSync(bot, 'utf8') }])));
+      project.variables?.push({ id: 'bot', type: 'any' });
       project.assets?.push({ id: 'bot', kind: 'script', source: 'scripts/bot.ts' });
       for (const scene of project.scenes as { entities: { id: number; name: string; components: object }[] }[]) {
         const id = Math.max(...scene.entities.map((e) => e.id)) + 1;

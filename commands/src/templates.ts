@@ -1,4 +1,5 @@
 /** The projects `project.create` starts from: one scene with a camera (and, in 3D, a light), ready for entities. */
+import { SCHEMA_VERSION } from '@retro32/protocol/project-validate';
 import type { JsonObject } from './json.ts';
 
 export type ProjectKind = '2d' | '3d' | 'hybrid';
@@ -22,7 +23,7 @@ const CAMERA_3D: JsonObject = {
 const SKY = '#7f9fc0';
 
 export function newProject(kind: ProjectKind, id: string, name: string, engineVersion = '0.1.0'): JsonObject {
-  const head = { schemaVersion: 1, engineVersion, id, name, kind };
+  const head = { schemaVersion: SCHEMA_VERSION, engineVersion, id, name, kind };
   if (kind === '2d') {
     return {
       ...head,

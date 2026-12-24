@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "engineVersion": "0.1.0",
   "id": "moon-under-the-hill",
   "name": "Moon Under the Hill",
@@ -39,6 +39,116 @@
       "spriteGridCell": [32, 32]
     }
   },
+  "variables": [
+    {
+      "id": "started",
+      "type": "bool"
+    },
+    {
+      "id": "begun",
+      "type": "bool"
+    },
+    {
+      "id": "state",
+      "type": "text"
+    },
+    {
+      "id": "next",
+      "type": "text"
+    },
+    {
+      "id": "place",
+      "type": "text"
+    },
+    {
+      "id": "hearts",
+      "type": "int"
+    },
+    {
+      "id": "most",
+      "type": "int"
+    },
+    {
+      "id": "needle",
+      "type": "bool"
+    },
+    {
+      "id": "key",
+      "type": "bool"
+    },
+    {
+      "id": "light",
+      "type": "bool"
+    },
+    {
+      "id": "free",
+      "type": "bool"
+    },
+    {
+      "id": "met",
+      "type": "bool"
+    },
+    {
+      "id": "asked",
+      "type": "bool"
+    },
+    {
+      "id": "hill_open",
+      "type": "bool"
+    },
+    {
+      "id": "stone_open",
+      "type": "bool"
+    },
+    {
+      "id": "chest_open",
+      "type": "bool"
+    },
+    {
+      "id": "proud",
+      "type": "bool"
+    },
+    {
+      "id": "slimes",
+      "type": "int"
+    },
+    {
+      "id": "fires",
+      "type": "int"
+    },
+    {
+      "id": "lit",
+      "type": "int"
+    },
+    {
+      "id": "falls",
+      "type": "int"
+    },
+    {
+      "id": "front",
+      "type": "int"
+    },
+    {
+      "id": "used",
+      "type": "int"
+    },
+    {
+      "id": "hurtBy",
+      "type": "int"
+    },
+    {
+      "id": "seconds",
+      "type": "number"
+    },
+    {
+      "id": "clock",
+      "type": "text"
+    },
+    {
+      "id": "shake",
+      "type": "number"
+    }
+  ],
   "assets": [
     {
       "id": "mouse",
@@ -1074,6 +1184,7 @@
               },
               {
                 "type": "say",
+                "id": "island.munfp",
                 "text": "You should not be here."
               }
             ]
@@ -1122,17 +1233,20 @@
               },
               {
                 "type": "say",
+                "id": "island.5kv16",
                 "who": "toad",
                 "text": "Ribbit! Is that you, little mouse?"
               },
               {
                 "type": "say",
+                "id": "island.zjkmj",
                 "who": "toad",
                 "face": "sad",
                 "text": "Last night the moon fell out of the sky. It rolled into the hill, and it did not come out again."
               },
               {
                 "type": "say",
+                "id": "island.3fidj",
                 "who": "toad",
                 "face": "sad",
                 "text": "Since then it is dark, and slimes come out of the ground."
@@ -1141,10 +1255,12 @@
                 "type": "choose",
                 "choices": [
                   {
+                    "id": "island.oo24w",
                     "text": "I will bring it back!",
                     "go": "brave"
                   },
                   {
+                    "id": "island.6mu6w",
                     "text": "What can a mouse do?",
                     "go": "small"
                   }
@@ -1157,6 +1273,7 @@
             "steps": [
               {
                 "type": "say",
+                "id": "island.fxa6l",
                 "who": "toad",
                 "face": "glad",
                 "text": "Ha! Spoken like a knight."
@@ -1172,6 +1289,7 @@
             "steps": [
               {
                 "type": "say",
+                "id": "island.yxx4h",
                 "who": "toad",
                 "text": "A mouse fits where others do not. And you are not afraid of the dark."
               },
@@ -1191,11 +1309,13 @@
               },
               {
                 "type": "say",
+                "id": "island.hcae1",
                 "who": "toad",
                 "text": "My grandmother left her needle on the small island in the pond. West of here, over the bridge."
               },
               {
                 "type": "say",
+                "id": "island.v7gid",
                 "who": "toad",
                 "face": "glad",
                 "text": "In your hand it is a sword!"
@@ -1207,6 +1327,7 @@
             "steps": [
               {
                 "type": "say",
+                "id": "island.j8fkp",
                 "who": "toad",
                 "text": "The needle is on the small island in the pond, west of here."
               }
@@ -1217,17 +1338,20 @@
             "steps": [
               {
                 "type": "say",
+                "id": "island.dlmim",
                 "who": "toad",
                 "face": "glad",
                 "text": "It suits you!"
               },
               {
                 "type": "say",
+                "id": "island.0refb",
                 "who": "toad",
                 "text": "The door in the hill is locked. A golden slime has swallowed the key."
               },
               {
                 "type": "say",
+                "id": "island.y86zp",
                 "who": "toad",
                 "text": "I saw it in the meadow, behind the hedge in the east. A needle cuts a hedge, you know."
               }
@@ -1238,12 +1362,14 @@
             "steps": [
               {
                 "type": "say",
+                "id": "island.7tdvd",
                 "who": "toad",
                 "face": "glad",
                 "text": "The key! Now go north, to the door in the hill."
               },
               {
                 "type": "say",
+                "id": "island.d2bzd",
                 "who": "toad",
                 "text": "And make some light in there. The moon is afraid of the dark."
               }
@@ -1254,6 +1380,7 @@
             "steps": [
               {
                 "type": "say",
+                "id": "island.ng6o8",
                 "text": "West, the pond. East, the meadow. North, the hill."
               }
             ]
@@ -1263,10 +1390,12 @@
             "steps": [
               {
                 "type": "say",
+                "id": "island.mivwe",
                 "text": "THE HILL. Please knock."
               },
               {
                 "type": "say",
+                "id": "island.37ada",
                 "text": "Below it, somebody has written: \"Nobody opens.\""
               }
             ]
@@ -1276,6 +1405,7 @@
             "steps": [
               {
                 "type": "say",
+                "id": "island.ntbve",
                 "text": "The door is locked. The lock looks like a slime."
               }
             ]
@@ -1285,6 +1415,7 @@
             "steps": [
               {
                 "type": "say",
+                "id": "island.n9uws",
                 "text": "The stone does not move. There is a moon on it, and it is as cold as the four bowls in this cave."
               }
             ]
@@ -1294,10 +1425,12 @@
             "steps": [
               {
                 "type": "say",
+                "id": "island.s1bi0",
                 "text": "You have a needle!"
               },
               {
                 "type": "say",
+                "id": "island.qm5os",
                 "text": "The button swings it, when there is nobody to talk to."
               }
             ]
@@ -1307,6 +1440,7 @@
             "steps": [
               {
                 "type": "say",
+                "id": "island.55dw0",
                 "text": "The key to the hill! It is a little sticky."
               }
             ]
@@ -1316,6 +1450,7 @@
             "steps": [
               {
                 "type": "say",
+                "id": "island.tidvm",
                 "text": "There is a heart in the chest. Now you have one more!"
               }
             ]
@@ -1325,11 +1460,13 @@
             "steps": [
               {
                 "type": "say",
+                "id": "island.6ka12",
                 "who": "king-blub",
                 "text": "MINE! Round and shiny and MINE!"
               },
               {
                 "type": "say",
+                "id": "island.953rt",
                 "who": "king-blub",
                 "text": "You want it? Then come and get it, crumb!"
               }
@@ -1340,11 +1477,13 @@
             "steps": [
               {
                 "type": "say",
+                "id": "island.kvlmq",
                 "who": "moon",
                 "text": "Oh! It was so dark in there."
               },
               {
                 "type": "say",
+                "id": "island.lezoo",
                 "who": "moon",
                 "text": "Thank you, little mouse. Hold on tight, we are going up!"
               }

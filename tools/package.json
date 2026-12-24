@@ -6,6 +6,7 @@
   "license": "MIT OR Apache-2.0",
   "dependencies": {
     "@retro32/commands": "workspace:*",
+    "@retro32/project": "workspace:*",
     "@retro32/protocol": "workspace:*",
     "@retro32/relay": "workspace:*",
     "@retro32/runtime": "workspace:*",

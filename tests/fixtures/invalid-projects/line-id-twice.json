@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 2,
+  "engineVersion": "0.1.0",
+  "id": "fixture",
+  "name": "x",
+  "kind": "2d",
+  "settings": {
+    "simulation": {
+      "fixedStepHz": 60,
+      "seed": 0
+    },
+    "render2d": {
+      "virtualWidth": 320,
+      "virtualHeight": 224,
+      "displayAspect": "square"
+    }
+  },
+  "variables": [
+    {
+      "id": "coins",
+      "type": "int"
+    },
+    {
+      "id": "word",
+      "type": "text"
+    }
+  ],
+  "assets": [
+    {
+      "id": "letters",
+      "kind": "atlas",
+      "source": "builtin:hero",
+      "grid": {
+        "cell": [32, 32],
+        "columns": 4,
+        "frames": 4
+      },
+      "font": {
+        "chars": "abc "
+      }
+    }
+  ],
+  "story": {
+    "characters": [],
+    "dialogues": [
+      {
+        "id": "intro",
+        "passages": [
+          {
+            "id": "start",
+            "steps": [
+              {
+                "type": "say",
+                "id": "intro.a1",
+                "text": "a"
+              },
+              {
+                "type": "choose",
+                "choices": [
+                  {
+                    "id": "intro.a1",
+                    "text": "b"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "scenes": [
+    {
+      "id": "main",
+      "name": "Main",
+      "entities": []
+    }
+  ],
+  "entryScene": "main"
+}

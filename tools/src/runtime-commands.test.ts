@@ -413,6 +413,7 @@ test('scripts that do not compile stop the game from starting, and a script that
   assert.ok(Array.isArray(e.data?.diagnostics));
   assert.equal((await r.call('runtime.status')).running, false);
 
+  await r.call('variable.set', { id: 'seen', type: 'int' });
   const source = [
     "import { Behavior, time, vars } from 'retro32';",
     'export default class Player extends Behavior {',
@@ -626,6 +627,7 @@ test('a game that never ends is cut off and reported, and the host stays usable'
 async function tapGame(t: { after(fn: () => void | Promise<void>): void }): Promise<Rig> {
   const r = rig(t, { example: 'none' });
   await r.call('project.create', { id: 'taps', name: 'Taps', kind: '2d' });
+  for (const id of ['taps', 'jumps', 'hover']) await r.call('variable.set', { id, type: id === 'hover' ? 'bool' : 'int' });
   await r.call('project.update', { settings: { input: { pointer: true, actions: { jump: { keys: ['Space'], pointer: true } } } } });
   await r.call('asset.add', { id: 'letters', kind: 'atlas', source: 'builtin:letters' });
   await r.call('script.write', {

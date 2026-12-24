@@ -7,6 +7,7 @@ import { scriptEntries, scriptTemplate } from './script-model.ts';
 import { memoryLibrary, newHost } from './test-kit.ts';
 import { toasts } from './toasts.ts';
 import { EditorUi } from './ui-state.ts';
+import { variableName } from './variable-name.ts';
 
 const quiet: ScriptService = { check: async () => [] };
 
@@ -104,4 +105,46 @@ test('opening a script that does not exist says so, and one cannot be left while
   assert.equal(await edits.closeScript(), false);
   assert.equal(buffer.path, 'scripts/hero.ts');
   assert.equal(host.files.get('scripts/hero.ts'), scriptTemplate('Hero'));
+});
+
+test('variables are declared, renamed and deleted by hand, and an open script is looked at again', async () => {
+  let asked = 0;
+  toasts.set([]);
+  const { host } = await newHost(memoryLibrary(), {
+    scripts: {
+      check: async ([script]) => {
+        asked++;
+        const unknown = !script?.declared?.names.includes('coins');
+        return unknown ? [{ code: 'RETRO32-1009', file: script?.file ?? '', line: 2, column: 10, message: 'not declared', variable: 'coins' }] : [];
+      },
+    },
+  });
+  await host.call('project.create', { id: 'vars', name: 'Vars', kind: '2d' });
+  const buffer = new ScriptBuffer(host, { debounceMs: 1 });
+  const edits = new Edits(host, new EditorUi(host), buffer);
+  const settled = async (): Promise<void> => {
+    for (let i = 0; i < 100 && (buffer.state.get().checking || buffer.pending); i++) await new Promise((r) => setTimeout(r, 2));
+  };
+  const last = () => toasts.get().at(-1)?.text ?? '';
+  await edits.newScript('Shop');
+  const source = "import { vars } from 'retro32';\nvars.set('coins', 3);\nconst name = 'coins';\n";
+  buffer.type(source);
+  await buffer.flush();
+  assert.deepEqual(buffer.state.get().problems, [{ code: 'RETRO32-1009', line: 2, column: 10, message: 'not declared', variable: { id: 'coins' } }]);
+  // The type comes from what the script puts into it.
+  const before = asked;
+  assert.equal(await edits.setVariable({ id: 'coins' }), true);
+  await settled();
+  assert.deepEqual(host.project.variables, [{ id: 'coins', type: 'int' }]);
+  assert.deepEqual([buffer.state.get().problems, asked], [[], before + 1]);
+
+  assert.equal(await edits.deleteVariable({ id: 'coins' }), false);
+  assert.match(last(), /"coins" is used by scripts\/shop\.ts: change that first/);
+  assert.equal(await edits.renameVariable('coins', 'gold'), true);
+  assert.equal(buffer.state.get().text, source.replace("set('coins'", "set('gold'"), 'the open script shows the new name');
+  assert.match(last(), /Renamed coins to gold\. shop still has the old name in quotes/);
+  await edits.setVariable({ id: 'spare' });
+  assert.equal(await edits.deleteVariable({ id: 'spare' }), true);
+  assert.equal(variableName('  Has métal key! '), 'Has_metal_key');
+  assert.equal(variableName('2 coins'), '_2_coins');
 });

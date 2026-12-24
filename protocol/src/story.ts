@@ -3,6 +3,8 @@
  * (`core/crates/engine/src/project/story.rs`); the fixtures run both.
  */
 
+import { canEqual, kindHolds, namesInText, type VariableKind } from './variables.ts';
+
 export interface StoryCharacter {
   id: string;
   name: string;
@@ -24,6 +26,7 @@ export interface StoryCondition extends Partial<Record<Comparison, StoryValue>> 
 }
 
 export interface StoryChoice {
+  id?: string;
   text: string;
   when?: StoryCondition;
   steps?: StoryStep[];
@@ -33,7 +36,7 @@ export interface StoryChoice {
 export type StoryPlace = 'left' | 'middle' | 'right';
 
 export type StoryStep =
-  | { type: 'say'; who?: string; face?: string; text: string }
+  | { type: 'say'; id?: string; who?: string; face?: string; text: string }
   | { type: 'choose'; choices: StoryChoice[] }
   | { type: 'set'; var: string; value: StoryValue }
   | { type: 'add'; var: string; value: number }
@@ -72,6 +75,7 @@ export const MAX_NESTED = 8;
 export const MAX_COMPARISONS = 64;
 export const MAX_VARIABLES = 64;
 
+const UNFIT = 'does not fit the type of the variable';
 const COMPARES = COMPARISONS.map((c) => `"${c}"`).join(', ');
 
 /** What other parts of a project want to know about an asset. They ask no more than they need, so that an asset can change without everybody who shows it being looked at again. */
@@ -126,6 +130,25 @@ export interface Lookups {
   scene(id: string): boolean;
   /** Whether a dialogue has a passage; without the name of a passage, whether there is such a dialogue. */
   passage(dialogue: string, passage?: string): 'there' | 'no dialogue' | 'no passage';
+  /** What a declared variable holds; nothing for a name that is not declared. A project of version 1 declares none, and every name holds anything. */
+  variable(name: string): VariableKind | undefined;
+  /** For messages: a declared variable with a similar name. */
+  similar(name: string): string | undefined;
+}
+
+/** The variable that is named in `path` has to be declared. */
+function declared(name: string, path: string, look: Lookups, errors: string[]): VariableKind | undefined {
+  const kind = look.variable(name);
+  if (kind === undefined) {
+    const other = look.similar(name);
+    errors.push(`${path} variable "${name}" is not declared${other === undefined ? '' : ` (did you mean "${other}"?)`}`);
+  }
+  return kind;
+}
+
+/** The variables that a text shows have to be declared. */
+export function checkText(text: string, path: string, look: Lookups, errors: string[]): void {
+  for (const name of namesInText(text)) declared(name, path, look, errors);
 }
 
 /** The names of the passages of a dialogue. */
@@ -155,6 +178,7 @@ function sheetOf(id: string, path: string, look: Lookups, errors: string[]): Ass
 }
 
 export function checkCharacter(c: StoryCharacter, path: string, look: Lookups, errors: string[]): void {
+  checkText(c.name, `${path}/name`, look, errors);
   if (c.atlas !== undefined) sheetOf(c.atlas, `${path}/atlas`, look, errors);
 }
 
@@ -173,6 +197,8 @@ export function checkPlayer(player: { dialogue?: string; passage?: string }, pat
 export class DialogueChecker {
   /** The variables that the dialogue sets. */
   readonly sets = new Set<string>();
+  /** The ids of its lines and choices, and where they are. */
+  readonly lines = new Map<string, string>();
   readonly #look: Lookups;
   readonly #errors: string[];
 
@@ -201,6 +227,10 @@ export class DialogueChecker {
   #step(step: StoryStep, path: string, dialogue: string, nested: number): void {
     switch (step.type) {
       case 'say':
+        this.#line(step.id, path);
+        checkText(step.text, `${path}/text`, this.#look, this.#errors);
+        this.#face(step.who, step.face, path);
+        break;
       case 'show':
         this.#face(step.who, step.face, path);
         break;
@@ -210,15 +240,20 @@ export class DialogueChecker {
       case 'choose':
         for (const [i, c] of step.choices.entries()) {
           const at = `${path}/choices/${i}`;
+          this.#line(c.id, at);
+          checkText(c.text, `${at}/text`, this.#look, this.#errors);
           if (c.when) this.#condition(c.when, `${at}/when`);
           if (c.steps) this.#steps(c.steps, `${at}/steps`, dialogue, nested + 1);
           if (c.go !== undefined) this.#target(c.go, `${at}/go`, dialogue);
         }
         break;
       case 'set':
-      case 'add':
+      case 'add': {
         this.sets.add(step.var);
+        const kind = declared(step.var, `${path}/var`, this.#look, this.#errors);
+        if (kind !== undefined && !kindHolds(kind, step.value)) this.#errors.push(`${path}/value ${UNFIT}`);
         break;
+      }
       case 'if':
         this.#condition(step.when, `${path}/when`);
         this.#steps(step.then, `${path}/then`, dialogue, nested + 1);
@@ -242,6 +277,24 @@ export class DialogueChecker {
   #condition(when: StoryCondition, path: string): void {
     const problem = conditionProblem(when, path);
     if (problem) this.#errors.push(problem);
+    else this.#compared(when, path);
+  }
+
+  /** The variables of a condition, and whether the comparison can ever be true. */
+  #compared(when: StoryCondition, path: string): void {
+    for (const key of ['all', 'any'] as const) for (const [i, c] of (when[key] ?? []).entries()) this.#compared(c, `${path}/${key}/${i}`);
+    if (when.not) this.#compared(when.not, `${path}/not`);
+    if (when.var === undefined) return;
+    const kind = declared(when.var, `${path}/var`, this.#look, this.#errors);
+    const key = COMPARISONS.find((k) => when[k] !== undefined);
+    const value = key && when[key];
+    if (kind !== undefined && !canEqual(kind, value)) this.#errors.push(`${path}/${key} ${UNFIT}`);
+  }
+
+  #line(id: string | undefined, path: string): void {
+    if (id === undefined) return;
+    if (this.lines.has(id)) this.#errors.push(`${path}/id line id "${id}" is duplicated`);
+    this.lines.set(id, `${path}/id`);
   }
 
   #target(target: string, path: string, dialogue: string): void {
@@ -256,4 +309,23 @@ export class DialogueChecker {
     if (who !== undefined && !this.#look.character(who)) this.#errors.push(`${path}/who character "${who}" does not exist`);
     if (who === undefined && face !== undefined) this.#errors.push(`${path}/face needs a character: give "who"`);
   }
+}
+
+/** Every step of a list with the steps in its choices and conditions, and where it is. */
+export function* everyStep(steps: readonly StoryStep[], pointer = ''): Generator<{ step: StoryStep; pointer: string }> {
+  for (const [i, step] of steps.entries()) {
+    const at = `${pointer}/${i}`;
+    yield { step, pointer: at };
+    if (step.type === 'choose') for (const [k, c] of step.choices.entries()) yield* everyStep(c.steps ?? [], `${at}/choices/${k}/steps`);
+    if (step.type !== 'if') continue;
+    yield* everyStep(step.then, `${at}/then`);
+    yield* everyStep(step.else ?? [], `${at}/else`);
+  }
+}
+
+/** The comparisons in a condition: which game variable, and with what. */
+export function* comparisonsIn(c: StoryCondition): Generator<{ name: string; value: StoryValue | undefined }> {
+  const key = COMPARISONS.find((k) => c[k] !== undefined);
+  if (c.var !== undefined) yield { name: c.var, value: key && c[key] };
+  for (const x of [...(c.all ?? []), ...(c.any ?? []), ...(c.not ? [c.not] : [])]) yield* comparisonsIn(x);
 }

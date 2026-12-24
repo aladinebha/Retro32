@@ -153,6 +153,18 @@ export const treasureTrail: Template = {
         },
       },
     });
+    await kit.variables({
+      state: 'text',
+      turn: 'text',
+      who: 'text',
+      winner: 'text',
+      rolled: 'int',
+      steps: 'int',
+      rest: 'bool',
+      again: 'bool',
+      lucky: 'bool',
+      squares: 'list',
+    });
 
     // -- pictures
     await kit.sheet('island', art.islandPicture(), { cell: [16, 16], pivot: 'top-left' });

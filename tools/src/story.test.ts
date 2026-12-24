@@ -47,7 +47,8 @@ async function tale(t: { after(fn: () => void): void }): Promise<Rig> {
     ],
   });
   await r.call('animation2D.create', { id: 'garden', name: 'rain', frames: [1] });
-  await r.call('dialogue.write', { id: 'intro', text: INTRO });
+  await r.call('variable.set', { id: 'name', type: 'text' });
+  await r.call('dialogue.write', { id: 'intro', text: INTRO, fillIn: ['variables'] });
   return r;
 }
 
@@ -62,7 +63,7 @@ test('a dialogue is written as text, kept as steps and read back as the same tex
     id: 'tea',
     steps: [
       { type: 'set', var: 'had_tea', value: true },
-      { type: 'say', who: 'mia', text: 'Here you are.' },
+      { type: 'say', id: 'intro.g72np', who: 'mia', text: 'Here you are.' },
     ],
   });
   const read = await r.call('dialogue.read', { id: 'intro' }, reader);
@@ -76,6 +77,7 @@ test('a dialogue is written as text, kept as steps and read back as the same tex
   assert.equal(r.doc.revision, revision);
   await r.call('history.undo');
   assert.equal(r.doc.project.story, undefined);
+  assert.deepEqual(r.doc.project.variables, [{ id: 'name', type: 'text' }], 'and the variable that was declared with it');
 });
 
 test('who speaks for the first time is seen with the sheet of the same name', async (t) => {
@@ -104,7 +106,7 @@ test('passages that are written later are added empty when that is asked for, an
   assert.deepEqual(told(next.warnings), ['2: the passage "tea" is not written yet: start it with == tea', '5: there is nothing in the passage "the-end" yet']);
   assert.deepEqual((await r.call('dialogue.read', { id: 'talk' }, reader)).passages, ['start', 'the-end', 'tea']);
   // Another dialogue is not made up, and neither is a passage of another one.
-  const far = await r.fail('dialogue.write', { id: 'more', text: '-> talk/nowhere\n[if a]\n  -> shop/start\n', fillIn: ['passages'] });
+  const far = await r.fail('dialogue.write', { id: 'more', text: '-> talk/nowhere\n- Yes\n  -> shop/start\n', fillIn: ['passages'] });
   assert.match(far.message, /line 1: there is no passage "nowhere" in the dialogue "talk"/);
   assert.match(far.message, /line 3: there is no dialogue "shop"/);
   // Where somebody enters there has to be a passage.
@@ -201,13 +203,16 @@ Mia: Hi
 
 test('what can be played but is hardly meant is told as well', async (t) => {
   const r = await tale(t);
+  await r.call('variable.set', { id: 'coins', type: 'int' });
+  await r.call('variable.set', { id: 'gold', type: 'bool' });
+  await r.call('variable.set', { id: 'silver', type: 'int', start: 0 });
   await r.call('script.write', { path: 'scripts/hud.ts', source: "import { vars } from 'retro32';\nvars.set('coins', 1);\n// 'secret'" });
   const text = `== start
 [show ben]
 Ben: Hi
 Mia (angry): Go away! -> tea
 Mio: What?
-[if had_te and coins > 2 and gold]
+[if had_tea and coins > 2 and gold and silver > 1]
   [end]
   Ben: Never.
 -> tea
@@ -224,7 +229,6 @@ A script comes here.`;
     '4: an arrow behind words that are said does nothing: put it into the next line',
     '4: the sheet "mia" has no clip "angry", so Mia looks as usual',
     '4: Mia speaks and is never seen: write [show mia] above this line',
-    '6: nothing sets "had_te": did you mean "had_tea"?',
     '6: nothing sets "gold", so it counts as 0 and as false',
     '8: this line is never reached: the one above it goes somewhere else',
     '10: this line is never reached: the one above it goes somewhere else',
@@ -239,6 +243,7 @@ A script comes here.`;
 test('a circle in which nothing is ever said is told, and one with a way out is not', async (t) => {
   const r = rig(t);
   await r.call('project.create', { id: 'rounds', name: 'Rounds', kind: '2d' });
+  await r.call('variable.set', { id: 'lamp', type: 'bool' });
   const circles = async (text: string): Promise<string[]> => {
     const res = await r.call('dialogue.write', { id: 'round', text });
     return (res.warnings as unknown as { message: string }[]).filter((w) => w.message.includes('circle')).map((w) => w.message.split('"')[1] ?? '');

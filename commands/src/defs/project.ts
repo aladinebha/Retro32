@@ -1,4 +1,5 @@
 /** The project as a whole: creating, opening, saving, reading and its history. */
+import { madeByNewer, SCHEMA_VERSION } from '@retro32/protocol/project-validate';
 import { defineCommand } from '../define.ts';
 import { type ChangeInfo, fileKind } from '../document.ts';
 import { S } from '../dsl.ts';
@@ -81,18 +82,24 @@ export const projectOpen = defineCommand({
   title: 'Open the project from disk',
   description:
     "Loads the project in the host's project folder (the host decides which folder; commands never name paths). A project with problems opens anyway, and the problems are listed: " +
-    'the first change has to fix all of them. If the open project has unsaved changes, or changes of others that they could still undo, a person has to approve throwing them away.',
+    'the first change has to fix all of them. A project of an older version is converted (`convertedFrom`), and stored in the new form when it is saved; one of a newer version is refused. If the open project has unsaved changes, or changes of others that they could still undo, a person has to approve throwing them away.',
   scope: 'edit',
   mutates: true,
   confirms: true,
   noProject: true,
   params: S.obj({}),
-  result: S.obj({ id: S.str(), name: S.str(), kind: S.str(), scenes: S.int(0), files: S.int(0), valid: S.bool(), issues: ISSUES }),
+  result: S.obj(
+    { id: S.str(), name: S.str(), kind: S.str(), scenes: S.int(0), files: S.int(0), valid: S.bool(), issues: ISSUES },
+    { convertedFrom: S.int(1, undefined, 'The older version of the project format that the project had.') },
+  ),
   handler: async (ctx) => {
     const store = needStore(ctx, 'project.open');
     mayReplace(ctx, 'load the project from disk');
     const stored = await store.read();
     if (!stored) throw new CommandError('NOT_FOUND', `there is no project in ${store.label} yet; create one with project.create and save it`);
+    const version = stored.project.schemaVersion;
+    if (typeof version === 'number' && version > SCHEMA_VERSION)
+      throw new CommandError('NOT_SUPPORTED', `the project in ${store.label} is not opened: its schemaVersion ${madeByNewer(version)}`);
     const r = ctx.doc.load(stored.project, stored.files, {
       ...signed(ctx),
       method: 'project.open',
@@ -100,7 +107,12 @@ export const projectOpen = defineCommand({
     });
     ctx.doc.disk = { fingerprint: stored.fingerprint };
     await ctx.services.runtime?.stop();
-    return { ...loaded(ctx), valid: r.issues.length === 0, issues: r.issues.slice(0, 20) };
+    return {
+      ...loaded(ctx),
+      valid: r.issues.length === 0,
+      issues: r.issues.slice(0, 20),
+      ...(r.convertedFrom === undefined ? {} : { convertedFrom: r.convertedFrom }),
+    };
   },
 });
 

@@ -2,7 +2,8 @@
  * The script editor's plain logic, apart from the screen: which scripts a project has and who uses them, what a new
  * script is called and starts as, and where a compiler's line and column are in the text.
  */
-import type { RObject } from '@retro32/commands';
+import type { RObject, ScriptDiagnostic } from '@retro32/commands';
+import type { VariableKind } from '@retro32/protocol/variables';
 import { assetsOf, scenesOf } from './project-view.ts';
 
 /** The command layer's rule for a script's path (`scripts/` and a name, lower-case, with `.ts`). */
@@ -23,6 +24,8 @@ export interface Problem {
   severity?: 'warning';
   /** What could help: plain pictures, drawn for what a story names. */
   about?: 'picture';
+  /** A game variable that has to be declared, with its type when that is known. */
+  variable?: { id: string; type?: VariableKind };
 }
 
 export interface ScriptEntry {
@@ -144,10 +147,10 @@ export function newScriptPlan(name: string, project: RObject, files: ReadonlyMap
 // -- where a problem is --------------------------------------------------------------------------------
 
 /** Keeps the problems of one file, by position. */
-export function problemsOf(diagnostics: readonly { file: string; code: string; line: number; column: number; message: string }[], path: string): Problem[] {
+export function problemsOf(diagnostics: readonly ScriptDiagnostic[], path: string): Problem[] {
   return diagnostics
     .filter((d) => d.file === path)
-    .map(({ code, line, column, message }) => ({ code, line, column, message }))
+    .map(({ code, line, column, message, variable }) => ({ code, line, column, message, ...(variable === undefined ? {} : { variable: { id: variable } }) }))
     .sort((a, b) => a.line - b.line || a.column - b.column);
 }
 
