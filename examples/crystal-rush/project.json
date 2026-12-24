@@ -9,6 +9,11 @@
       "fixedStepHz": 60,
       "seed": 1
     },
+    "render2d": {
+      "virtualWidth": 320,
+      "virtualHeight": 240,
+      "scaling": "fit"
+    },
     "render3d": "authentic-3d-retro",
     "input": {
       "actions": {
@@ -84,6 +89,9 @@
         "cell": [8, 8],
         "columns": 16,
         "frames": 41
+      },
+      "font": {
+        "chars": "0123456789/!-: ABCDEFGHIJKLMNOPQRSTUVWXYZ"
       }
     },
     {
@@ -114,7 +122,7 @@
           "components": {
             "Transform3D": {
               "position": [0, 8, 16],
-              "rotation": [0, 0, 0, 1]
+              "rotation": [-0.104528, 0, 0, 0.994522]
             },
             "Camera3D": {
               "follow": 3,

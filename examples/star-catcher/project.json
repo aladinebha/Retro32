@@ -87,6 +87,9 @@
         "cell": [8, 8],
         "columns": 16,
         "frames": 41
+      },
+      "font": {
+        "chars": "0123456789/!-: ABCDEFGHIJKLMNOPQRSTUVWXYZ"
       }
     },
     {
