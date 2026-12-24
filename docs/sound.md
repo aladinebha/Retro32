@@ -5,7 +5,7 @@ the page plays it. So tests and agents can ask what is heard although they have 
 
 ## Where sounds come from
 
-- **From the engine**: 34 sounds, tunes and ambiences (`sound.presets`; in the editor, Assets, Add asset, Sound). They are recipes of simple waves and notes, not
+- **From the engine**: 34 sounds, tunes and ambiences (`sound.presets`; in the editor: Assets, **Add sound**). They are recipes of simple waves and notes, not
   recordings. A recipe is a part of the project, a few hundred bytes long, belongs to nobody else, and can be changed.
 - **From your files**: WAV, MP3 and OGG, by dropping them on the editor, with **Choose a sound file**, or with `sound.import`. The editor also takes M4A and FLAC and turns
   them into WAV. Use what you are allowed to use: nothing checks licences for you.
