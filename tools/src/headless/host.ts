@@ -19,7 +19,6 @@ import {
   type JsonObject,
   measureBuiltins,
   type Pending,
-  type RObject,
   type RunnerKind,
   RuntimeController,
   type Schema,
@@ -27,7 +26,7 @@ import {
 } from '@retro32/commands';
 import { type RunFiles, type Runner, RunnerError, type RunSession } from '@retro32/commands/runner';
 import { GameCore } from '@retro32/runtime';
-import { validateProject } from '../project-validate.ts';
+import { projectRules } from '../project-validate.ts';
 import { compileScripts } from '../script-compiler.ts';
 import { readWasm, SHIPPED_WASM } from '../script-runner.ts';
 import { closeOnExit } from './cleanup.ts';
@@ -145,7 +144,7 @@ export function createHost(options: HostOptions = {}): Host {
     scripts: { check: async (sources) => (await compileScripts(sources)).diagnostics },
     ...(options.folder ? { store: new DiskStore(options.folder, schema as Schema) } : {}),
   };
-  const doc = new Document({ now, rules: { validate: (project: RObject) => validateProject(project) } });
+  const doc = new Document({ now, rules: projectRules() });
   const confirmations = new Confirmations({
     now,
     ...(options.onConfirmation ? { onRequest: options.onConfirmation as (p: Readonly<Pending>) => void } : {}),

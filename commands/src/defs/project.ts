@@ -224,7 +224,7 @@ export const projectOutline = defineCommand({
       dirty: ctx.doc.dirty,
       undoDepth,
       redoDepth,
-      valid: ctx.doc.validate().length === 0 && pictureProblems(ctx.project, ctx.files).length === 0,
+      valid: ctx.doc.valid && pictureProblems(ctx.project, ctx.files).length === 0,
     };
   },
 });

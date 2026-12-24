@@ -10,7 +10,19 @@
  * example and fixture files.
  */
 import { MAX_PICTURE_PIXELS } from './frame-packet.ts';
-import { isDeeperThan, type Story, StoryChecker } from './story.ts';
+import {
+  type AssetFacts,
+  checkCharacter,
+  checkPlayer,
+  DialogueChecker,
+  indexStory,
+  isDeeperThan,
+  type Lookups,
+  MAX_VARIABLES,
+  passagesOf,
+  type Story,
+  type StoryDialogue,
+} from './story.ts';
 
 /** Checks a value against the project JSON Schema. Returns the problems as `<pointer> <message>` lines, or nothing when the schema accepts it. */
 export type SchemaCheck = (data: unknown) => string[] | undefined;
@@ -91,16 +103,47 @@ function checkNumbers(v: unknown, path: string, errors: string[]): void {
 /** How many frames a sheet is cut into, by a grid or by hand. */
 const framesOf = (a: Asset | undefined): number => a?.grid?.frames ?? a?.rects?.length ?? 0;
 
-/** The clips of a sheet or of one entity. `sheet` holds the clips that are there besides them. */
-function checkSpriteClips(clips: Record<string, SpriteClip>, sheet: Record<string, SpriteClip>, frames: number, path: string, errors: string[]): void {
+/** An asset, as the others ask about it. */
+class Facts implements AssetFacts {
+  private readonly asset: Asset;
+
+  constructor(asset: Asset) {
+    this.asset = asset;
+  }
+
+  get kind(): string {
+    return this.asset.kind;
+  }
+
+  get frames(): number {
+    return framesOf(this.asset);
+  }
+
+  hasFrame(n: number): boolean {
+    return n < framesOf(this.asset);
+  }
+
+  hasClip(name: string): boolean {
+    return Object.hasOwn(this.asset.clips ?? {}, name);
+  }
+
+  hasFont(): boolean {
+    return this.asset.font !== undefined;
+  }
+}
+
+/** The clips of a sheet or of one entity. `sheet` is what they are cut from. Without it, the missing sheet is the problem that is reported. */
+function checkSpriteClips(clips: Record<string, SpriteClip>, sheet: AssetFacts | undefined, path: string, errors: string[]): void {
   for (const [name, clip] of Object.entries(clips)) {
-    clip.frames.forEach((f, i) => {
-      if (frames > 0 && f >= frames) errors.push(`${path}/${name}/frames/${i} must be between 0 and ${frames - 1}`);
-    });
+    // The highest number is asked about first: it stands for all of them.
+    if (sheet && clip.frames.length > 0 && !sheet.hasFrame(Math.max(...clip.frames)))
+      clip.frames.forEach((f, i) => {
+        if (sheet.frames > 0 && f >= sheet.frames) errors.push(`${path}/${name}/frames/${i} must be between 0 and ${sheet.frames - 1}`);
+      });
     for (const [i, ev] of (clip.events ?? []).entries()) {
       if (ev.frame >= clip.frames.length) errors.push(`${path}/${name}/events/${i}/frame event frame must index the clip's frames`);
     }
-    checkNext(clip, (next) => Object.hasOwn(clips, next) || Object.hasOwn(sheet, next), `${path}/${name}`, errors);
+    checkNext(clip, (next) => Object.hasOwn(clips, next) || sheet?.hasClip(next) === true, `${path}/${name}`, errors);
   }
 }
 
@@ -127,7 +170,7 @@ function checkSheet(a: Asset, path: string, errors: string[]): void {
     if (i > 0 && a.frameData![i - 1]!.frame >= f.frame) errors.push(`${at}/frame frames must increase`);
     checkBounds(f.bounds, at);
   });
-  if (a.clips) checkSpriteClips(a.clips, {}, frames, `${path}/clips`, errors);
+  if (a.clips) checkSpriteClips(a.clips, new Facts(a), `${path}/clips`, errors);
   if (a.font) checkFont(a.font, frames, `${path}/font`, errors);
 }
 
@@ -151,81 +194,74 @@ function checkPictures(settings: Project['settings'], errors: string[]): void {
   if (typeof render3d === 'object') check(render3d.internalWidth ?? 0, render3d.internalHeight ?? 0, '/settings/render3d');
 }
 
-function checkAssets(p: Project, errors: string[]): Map<string, Asset> {
+/** The assets by their ids; `errors` gets the ids that are there twice. */
+function indexAssets(p: Project, errors: string[]): Map<string, Asset> {
   const assets = new Map<string, Asset>();
   (p.assets ?? []).forEach((a, i) => {
     if (assets.has(a.id)) errors.push(`/assets/${i}/id asset id "${a.id}" is duplicated`);
     assets.set(a.id, a);
-    const g = a.grid;
-    if (g) {
-      const [ox, oy] = g.origin ?? [0, 0];
-      const right = ox + Math.min(g.columns, g.frames) * g.cell[0];
-      const bottom = oy + Math.ceil(g.frames / g.columns) * g.cell[1];
-      if (right > MAX_GRID_EXTENT || bottom > MAX_GRID_EXTENT) errors.push(`/assets/${i}/grid grid extends beyond 4096x4096 pixels`);
-    }
-    if (a.kind === 'atlas') checkSheet(a, `/assets/${i}`, errors);
   });
   return assets;
 }
 
+/** One asset, which depends on nothing but itself. */
+function checkAsset(a: Asset, path: string, errors: string[]): void {
+  const g = a.grid;
+  if (g) {
+    const [ox, oy] = g.origin ?? [0, 0];
+    const right = ox + Math.min(g.columns, g.frames) * g.cell[0];
+    const bottom = oy + Math.ceil(g.frames / g.columns) * g.cell[1];
+    if (right > MAX_GRID_EXTENT || bottom > MAX_GRID_EXTENT) errors.push(`${path}/grid grid extends beyond 4096x4096 pixels`);
+  }
+  if (a.kind === 'atlas') checkSheet(a, path, errors);
+}
+
 /** `label` names what is checked in messages, such as `scene "level-1"` or `prefab "sparkle"`. */
-function checkComponents(
-  label: string,
-  e: Entity,
-  path: string,
-  assets: Map<string, Asset>,
-  story: StoryChecker,
-  byId: Map<number, Entity>,
-  errors: string[],
-): void {
+function checkComponents(label: string, e: Entity, path: string, look: Lookups, byId: ReadonlyMap<number, Entity>, errors: string[]): void {
   const c = e.components as Record<string, Obj | undefined>;
   const here = `${label}: entity ${e.id}`;
   const needs = (ok: boolean, what: string, dep: string) => {
     if (!ok) errors.push(`${here}: ${what} needs ${dep}`);
   };
-  const ref = (o: Obj, comp: string, key: string, kind: Asset['kind'], article: string): Asset | undefined => {
+  const ref = (o: Obj, comp: string, key: string, kind: Asset['kind'], article: string): AssetFacts | undefined => {
     const id = o[key] as string;
-    const a = assets.get(id);
+    const a = look.asset(id);
     if (!a) errors.push(`${path}/${comp}/${key} asset "${id}" does not exist`);
     else if (a.kind !== kind) errors.push(`${path}/${comp}/${key} asset "${id}" is not ${article} ${kind}`);
     return a?.kind === kind ? a : undefined;
   };
   const sprite = c.SpriteRenderer;
   const atlas = sprite && ref(sprite, 'SpriteRenderer', 'atlas', 'atlas', 'an');
-  const frames = framesOf(atlas);
-  if (sprite) {
-    const frame = (sprite.frame as number | undefined) ?? 0;
-    if (atlas && frame >= frames) errors.push(`${path}/SpriteRenderer/frame must be between 0 and ${frames - 1}`);
-  }
+  if (sprite && atlas && !atlas.hasFrame((sprite.frame as number | undefined) ?? 0))
+    errors.push(`${path}/SpriteRenderer/frame must be between 0 and ${atlas.frames - 1}`);
   const animator = c.SpriteAnimator;
   if (animator) {
     const clips = (animator.clips ?? {}) as Record<string, SpriteClip>;
-    const sheet = atlas?.clips ?? {};
     const start = String(animator.clip);
     // Without a sheet the missing sheet is the problem that is reported.
-    if (atlas && !Object.hasOwn(clips, start) && !Object.hasOwn(sheet, start)) errors.push(`${path}/SpriteAnimator/clip clip "${start}" does not exist`);
-    checkSpriteClips(clips, sheet, frames, `${path}/SpriteAnimator/clips`, errors);
+    if (atlas && !Object.hasOwn(clips, start) && !atlas.hasClip(start)) errors.push(`${path}/SpriteAnimator/clip clip "${start}" does not exist`);
+    checkSpriteClips(clips, atlas, `${path}/SpriteAnimator/clips`, errors);
   }
   const map = c.Tilemap2D;
   if (map) {
-    const frames = framesOf(ref(map, 'Tilemap2D', 'atlas', 'atlas', 'an'));
+    const sheet = ref(map, 'Tilemap2D', 'atlas', 'atlas', 'an');
     const seen = new Set<string>();
     ((map.chunks ?? []) as { at: number[]; tiles: number[] }[]).forEach((chunk, i) => {
       const at = `[${chunk.at.join(', ')}]`;
       if (seen.has(at)) errors.push(`${path}/Tilemap2D/chunks/${i}/at there are two chunks at ${at}`);
       seen.add(at);
       // One message for a chunk is enough: a sheet that lost frames makes hundreds of tiles wrong at once.
-      const wrong = frames > 0 ? chunk.tiles.findIndex((t) => t >= frames) : -1;
-      if (wrong >= 0) errors.push(`${path}/Tilemap2D/chunks/${i}/tiles/${wrong} must be between -1 and ${frames - 1}`);
+      if (sheet && chunk.tiles.length > 0 && !sheet.hasFrame(Math.max(...chunk.tiles)) && sheet.frames > 0)
+        errors.push(`${path}/Tilemap2D/chunks/${i}/tiles/${chunk.tiles.findIndex((t) => t >= sheet.frames)} must be between -1 and ${sheet.frames - 1}`);
     });
   }
   const text = c.Text2D;
   if (text) {
     const letters = ref(text, 'Text2D', 'atlas', 'atlas', 'an');
-    if (letters && !letters.font) errors.push(`${path}/Text2D/atlas is a sheet without a font: it does not say which characters its frames show`);
+    if (letters && !letters.hasFont()) errors.push(`${path}/Text2D/atlas is a sheet without a font: it does not say which characters its frames show`);
   }
   const player = c.DialoguePlayer;
-  if (player) story.checkPlayer(player, `${path}/DialoguePlayer`);
+  if (player) checkPlayer(player, `${path}/DialoguePlayer`, look, errors);
   const script = c.Script;
   if (script) {
     ref(script, 'Script', 'script', 'script', 'a');
@@ -393,6 +429,97 @@ function inParentCycle(byId: ReadonlyMap<number, Entity>): Set<number> {
   return cyclic;
 }
 
+/** The rules about the settings, which depend on nothing else. */
+function checkSettings(p: Project, errors: string[]): void {
+  checkPictures(p.settings, errors);
+  const actions = Object.keys(p.settings.input?.actions ?? {});
+  if (actions.filter((a) => a !== 'move' && a !== 'look').length > MAX_BUTTON_ACTIONS)
+    errors.push(`/settings/input/actions at most ${MAX_BUTTON_ACTIONS} button actions`);
+}
+
+/** A project by its names, for the checks that look something up. */
+class Index implements Lookups {
+  readonly assets: Map<string, Asset>;
+  readonly characters: Set<string>;
+  readonly dialogues: Map<string, StoryDialogue>;
+  readonly scenes: Set<string>;
+  private readonly passages: (d: StoryDialogue) => ReadonlySet<string>;
+
+  constructor(p: Project, errors: string[], passages: (d: StoryDialogue) => ReadonlySet<string> = passagesOf) {
+    this.assets = indexAssets(p, errors);
+    const { characters, dialogues } = indexStory(p.story ?? {}, errors);
+    this.characters = characters;
+    this.dialogues = dialogues;
+    this.scenes = new Set(p.scenes.map((s) => s.id));
+    this.passages = passages;
+  }
+
+  asset(id: string): AssetFacts | undefined {
+    const a = this.assets.get(id);
+    return a && new Facts(a);
+  }
+
+  character(id: string): boolean {
+    return this.characters.has(id);
+  }
+
+  scene(id: string): boolean {
+    return this.scenes.has(id);
+  }
+
+  passage(dialogue: string, passage?: string): 'there' | 'no dialogue' | 'no passage' {
+    const d = this.dialogues.get(dialogue);
+    if (!d) return 'no dialogue';
+    return passage === undefined || this.passages(d).has(passage) ? 'there' : 'no passage';
+  }
+}
+
+function checkPrefab(prefab: Prefab, path: string, look: Lookups, errors: string[]): void {
+  const c = prefab.components as Record<string, Obj | undefined>;
+  if (c.Camera2D?.follow !== undefined || c.Camera3D?.follow !== undefined)
+    errors.push(`${path}/components a prefab's camera cannot follow an entity (entity ids belong to scenes)`);
+  // A prefab is checked as a one-entity scene.
+  const entity: Entity = { id: 1, components: prefab.components };
+  checkComponents(`prefab "${prefab.id}"`, entity, `${path}/components`, look, new Map([[1, entity]]), errors);
+}
+
+/** One scene. `components` checks what a thing is made of: whoever remembers what was fine before leaves some out. */
+function checkScene(scene: Scene, path: string, components: (e: Entity, path: string, byId: ReadonlyMap<number, Entity>) => void, errors: string[]): void {
+  const env = scene.environment;
+  if (env && (env.fogFar ?? 40) <= (env.fogNear ?? 10)) errors.push(`${path}/environment fogFar must be greater than fogNear`);
+  const byId = new Map<number, Entity>();
+  let parents = false;
+  for (const e of scene.entities) {
+    if (byId.has(e.id)) errors.push(`scene "${scene.id}": entity id ${e.id} is duplicated`);
+    byId.set(e.id, e);
+    parents ||= e.parent !== undefined;
+  }
+  const cyclic = parents ? inParentCycle(byId) : new Set<number>();
+  scene.entities.forEach((e, ei) => {
+    components(e, `${path}/entities/${ei}/components`, byId);
+    if (e.parent === undefined) return;
+    const parent = byId.get(e.parent);
+    if (!parent) {
+      errors.push(`scene "${scene.id}": entity ${e.id} has missing parent ${e.parent}`);
+      return;
+    }
+    const c = e.components;
+    const pc = parent.components;
+    if ((c.Transform2D !== undefined && pc.Transform2D === undefined) || (c.Transform3D !== undefined && pc.Transform3D === undefined))
+      errors.push(`scene "${scene.id}": entity ${e.id} and its parent ${e.parent} must use the same transform kind`);
+    if (cyclic.has(e.id)) errors.push(`scene "${scene.id}": entity ${e.id} is part of a parent cycle`);
+  });
+}
+
+/** The checks between the parts of a list: every id once. */
+function twice(ids: readonly string[], say: (id: string, i: number) => string, errors: string[]): void {
+  const seen = new Set<string>();
+  ids.forEach((id, i) => {
+    if (seen.has(id)) errors.push(say(id, i));
+    seen.add(id);
+  });
+}
+
 export function validateProjectWith(schema: SchemaCheck, data: unknown): string[] {
   if (isDeeperThan((data as { story?: unknown } | null)?.story, MAX_STORY_DEPTH)) return ['/story is nested too deeply'];
   const schemaErrors = schema(data);
@@ -400,51 +527,233 @@ export function validateProjectWith(schema: SchemaCheck, data: unknown): string[
   const p = data as Project;
   const errors: string[] = [];
   checkNumbers(data, '', errors);
-  checkPictures(p.settings, errors);
-  const actions = Object.keys(p.settings.input?.actions ?? {});
-  if (actions.filter((a) => a !== 'move' && a !== 'look').length > MAX_BUTTON_ACTIONS)
-    errors.push(`/settings/input/actions at most ${MAX_BUTTON_ACTIONS} button actions`);
-  const assets = checkAssets(p, errors);
-  const story = new StoryChecker(assets, new Set(p.scenes.map((s) => s.id)), errors);
-  story.check(p.story ?? {});
-  const prefabIds = new Set<string>();
-  (p.prefabs ?? []).forEach((prefab, pi) => {
-    if (prefabIds.has(prefab.id)) errors.push(`/prefabs/${pi}/id prefab id "${prefab.id}" is duplicated`);
-    prefabIds.add(prefab.id);
-    const c = prefab.components as Record<string, Obj | undefined>;
-    if (c.Camera2D?.follow !== undefined || c.Camera3D?.follow !== undefined)
-      errors.push(`/prefabs/${pi}/components a prefab's camera cannot follow an entity (entity ids belong to scenes)`);
-    // A prefab is checked as a one-entity scene.
-    const entity: Entity = { id: 1, components: prefab.components };
-    checkComponents(`prefab "${prefab.id}"`, entity, `/prefabs/${pi}/components`, assets, story, new Map([[1, entity]]), errors);
+  checkSettings(p, errors);
+  const look = new Index(p, errors);
+  p.assets?.forEach((a, i) => {
+    checkAsset(a, `/assets/${i}`, errors);
   });
-  const sceneIds = new Set<string>();
+  p.story?.characters?.forEach((c, i) => {
+    checkCharacter(c, `/story/characters/${i}`, look, errors);
+  });
+  const story = new DialogueChecker(look, errors);
+  p.story?.dialogues?.forEach((d, i) => {
+    story.check(d, `/story/dialogues/${i}`);
+  });
+  if (story.sets.size > MAX_VARIABLES) errors.push(tooManyVariables(story.sets.size));
+  const prefabs = p.prefabs ?? [];
+  twice(
+    prefabs.map((f) => f.id),
+    (id, i) => `/prefabs/${i}/id prefab id "${id}" is duplicated`,
+    errors,
+  );
+  prefabs.forEach((prefab, i) => {
+    checkPrefab(prefab, `/prefabs/${i}`, look, errors);
+  });
+  twice(
+    p.scenes.map((s) => s.id),
+    (id) => `scene id "${id}" is duplicated`,
+    errors,
+  );
   p.scenes.forEach((scene, si) => {
-    if (sceneIds.has(scene.id)) errors.push(`scene id "${scene.id}" is duplicated`);
-    sceneIds.add(scene.id);
-    const env = scene.environment;
-    if (env && (env.fogFar ?? 40) <= (env.fogNear ?? 10)) errors.push(`/scenes/${si}/environment fogFar must be greater than fogNear`);
-    const byId = new Map<number, Entity>();
-    for (const e of scene.entities) {
-      if (byId.has(e.id)) errors.push(`scene "${scene.id}": entity id ${e.id} is duplicated`);
-      byId.set(e.id, e);
-    }
-    const cyclic = inParentCycle(byId);
-    scene.entities.forEach((e, ei) => {
-      checkComponents(`scene "${scene.id}"`, e, `/scenes/${si}/entities/${ei}/components`, assets, story, byId, errors);
-      if (e.parent === undefined) return;
-      const parent = byId.get(e.parent);
-      if (!parent) {
-        errors.push(`scene "${scene.id}": entity ${e.id} has missing parent ${e.parent}`);
-        return;
-      }
-      const c = e.components;
-      const pc = parent.components;
-      if ((c.Transform2D !== undefined && pc.Transform2D === undefined) || (c.Transform3D !== undefined && pc.Transform3D === undefined))
-        errors.push(`scene "${scene.id}": entity ${e.id} and its parent ${e.parent} must use the same transform kind`);
-      if (cyclic.has(e.id)) errors.push(`scene "${scene.id}": entity ${e.id} is part of a parent cycle`);
-    });
+    checkScene(scene, `/scenes/${si}`, (e, path, byId) => checkComponents(`scene "${scene.id}"`, e, path, look, byId, errors), errors);
   });
-  if (!sceneIds.has(p.entryScene)) errors.push(`entryScene "${p.entryScene}" does not exist`);
+  if (!look.scenes.has(p.entryScene)) errors.push(`entryScene "${p.entryScene}" does not exist`);
   return errors;
+}
+
+const tooManyVariables = (n: number): string => `/story sets ${n} variables, but a game has at most ${MAX_VARIABLES}`;
+
+/** The most items that the schema allows in the lists that a project grows in. A test holds them against the schema. */
+export const LIST_LIMITS = { scenes: 256, entities: 10_000, assets: 1024, prefabs: 64, characters: 64, dialogues: 256 } as const;
+
+/** What a part asked about the rest of the project, and what the answer was. The part is still fine when every answer is the same. */
+type Answers = Map<string, { ask: (look: Lookups) => unknown; answer: unknown }>;
+
+/** Lets a check look things up, and remembers what it asked. */
+class Noting implements Lookups {
+  readonly answers: Answers = new Map();
+  private readonly look: Lookups;
+
+  constructor(look: Lookups) {
+    this.look = look;
+  }
+
+  private note<T>(key: string, ask: (look: Lookups) => T): T {
+    const answer = ask(this.look);
+    this.answers.set(key, { ask, answer });
+    return answer;
+  }
+
+  asset(id: string): AssetFacts | undefined {
+    const kind = this.note(`asset ${id}`, (l) => l.asset(id)?.kind);
+    if (kind === undefined) return undefined;
+    return {
+      kind,
+      // For messages only, and with a message there is nothing to remember.
+      frames: this.look.asset(id)?.frames ?? 0,
+      hasFrame: (n) => this.note(`frame ${id}/${n}`, (l) => l.asset(id)?.hasFrame(n) === true),
+      hasClip: (name) => this.note(`clip ${id}/${name}`, (l) => l.asset(id)?.hasClip(name) === true),
+      hasFont: () => this.note(`font ${id}`, (l) => l.asset(id)?.hasFont() === true),
+    };
+  }
+
+  character(id: string): boolean {
+    return this.note(`character ${id}`, (l) => l.character(id));
+  }
+
+  scene(id: string): boolean {
+    return this.note(`scene ${id}`, (l) => l.scene(id));
+  }
+
+  passage(dialogue: string, passage?: string): 'there' | 'no dialogue' | 'no passage' {
+    return this.note(`passage ${dialogue}/${passage ?? ''}`, (l) => l.passage(dialogue, passage));
+  }
+}
+
+/** Whether everything that was asked would be answered the same way now. */
+function sameAnswers(answers: Answers, look: Lookups): boolean {
+  for (const { ask, answer } of answers.values()) if (ask(look) !== answer) return false;
+  return true;
+}
+
+/**
+ * The rules, for somebody who checks the same project again and again while it is worked on.
+ *
+ * `validate` checks everything. `recheck` gives the same answer, but looks only at what is new: a part (an entity, an asset, a dialogue, a
+ * prefab, a scene) that is the very object that was fine before, and is frozen, so that it cannot have changed, is not read again; only what
+ * it asked about the rest of the project is asked again. The schema is not taken apart for this: the project is, by leaving the known parts
+ * out of its lists, which gives a small project that is valid exactly when the large one is. When anything is wrong, everything is checked,
+ * so that the messages are those of `validate`.
+ */
+export class ProjectRules {
+  private readonly schema: SchemaCheck;
+  /** Parts that the schema accepts and whose numbers fit. */
+  private readonly formed = new WeakSet<object>();
+  /** Parts that were fine, with what they depend on. */
+  private readonly fine = new WeakMap<object, Answers>();
+  private readonly passages = new WeakMap<object, ReadonlySet<string>>();
+  private readonly sets = new WeakMap<object, ReadonlySet<string>>();
+
+  constructor(schema: SchemaCheck) {
+    this.schema = schema;
+  }
+
+  readonly validate = (data: unknown): string[] => validateProjectWith(this.schema, data);
+
+  readonly recheck = (data: unknown): string[] => (this.isFine(data) ? [] : this.validate(data));
+
+  private isFine(data: unknown): boolean {
+    const parts = this.newParts(data);
+    if (!parts) return false;
+    const errors: string[] = [];
+    if (isDeeperThan((parts.reduced as { story?: unknown }).story, MAX_STORY_DEPTH) || this.schema(parts.reduced)) return false;
+    checkNumbers(parts.reduced, '', errors);
+    if (errors.length > 0 || !this.rulesHold(data as Project)) return false;
+    for (const part of parts.fresh) if (Object.isFrozen(part)) this.formed.add(part);
+    return true;
+  }
+
+  /** The project without the parts that are known to be well formed, and the parts that are not known. Nothing when it is no project at all or a list is too long. */
+  private newParts(data: unknown): { reduced: Obj; fresh: object[] } | undefined {
+    const isObj = (v: unknown): v is Obj => v !== null && typeof v === 'object' && !Array.isArray(v);
+    if (!isObj(data)) return undefined;
+    const fresh: object[] = [];
+    let fits = true;
+    const unknown = (list: unknown, name: keyof typeof LIST_LIMITS): unknown => {
+      if (!Array.isArray(list)) return list;
+      if (list.length > LIST_LIMITS[name]) fits = false;
+      const left = list.filter((x) => !(isObj(x) && this.formed.has(x)));
+      for (const x of left) if (isObj(x)) fresh.push(x);
+      return left;
+    };
+    const { scenes, assets, prefabs, story } = data;
+    const reduced: Obj = { ...data };
+    if (Array.isArray(scenes)) {
+      const left = (unknown(scenes, 'scenes') as unknown[]).map((s) => (isObj(s) && 'entities' in s ? { ...s, entities: unknown(s.entities, 'entities') } : s));
+      // A project has at least one scene, also one that is known.
+      reduced.scenes = left.length > 0 || scenes.length === 0 ? left : [{ ...(scenes[0] as Obj), entities: [] }];
+    }
+    if (assets !== undefined) reduced.assets = unknown(assets, 'assets');
+    if (prefabs !== undefined) reduced.prefabs = unknown(prefabs, 'prefabs');
+    if (isObj(story))
+      reduced.story = {
+        ...story,
+        ...('characters' in story ? { characters: unknown(story.characters, 'characters') } : {}),
+        ...('dialogues' in story ? { dialogues: unknown(story.dialogues, 'dialogues') } : {}),
+      };
+    return fits ? { reduced, fresh } : undefined;
+  }
+
+  /** Whether the rules between the parts hold. */
+  private rulesHold(p: Project): boolean {
+    const errors: string[] = [];
+    checkSettings(p, errors);
+    const look = new Index(p, errors, (d) => this.remember(this.passages, d, () => passagesOf(d)));
+    if (errors.length > 0) return false;
+    const holds = (part: object, check: (look: Noting) => void): boolean => {
+      const before = this.fine.get(part);
+      if (before && sameAnswers(before, look)) return true;
+      const noting = new Noting(look);
+      check(noting);
+      if (errors.length > 0) return false;
+      if (Object.isFrozen(part)) this.fine.set(part, noting.answers);
+      return true;
+    };
+    for (const a of p.assets ?? []) if (!holds(a, () => checkAsset(a, '', errors))) return false;
+    for (const c of p.story?.characters ?? []) if (!holds(c, (l) => checkCharacter(c, '', l, errors))) return false;
+    const sets = new Set<string>();
+    for (const d of p.story?.dialogues ?? []) {
+      const fine = holds(d, (l) => {
+        const checker = new DialogueChecker(l, errors);
+        checker.check(d, '');
+        this.sets.set(d, checker.sets);
+      });
+      if (!fine) return false;
+      for (const name of this.sets.get(d) ?? []) sets.add(name);
+    }
+    if (sets.size > MAX_VARIABLES) return false;
+    twice(
+      (p.prefabs ?? []).map((f) => f.id),
+      (id) => id,
+      errors,
+    );
+    twice(
+      p.scenes.map((s) => s.id),
+      (id) => id,
+      errors,
+    );
+    if (errors.length > 0) return false;
+    for (const f of p.prefabs ?? []) if (!holds(f, (l) => checkPrefab(f, '', l, errors))) return false;
+    for (const scene of p.scenes) {
+      const fine = holds(scene, (l) => {
+        checkScene(
+          scene,
+          '',
+          (e, _, byId) => {
+            const c = e.components as Record<string, Obj | undefined>;
+            // Whom a camera follows is a matter of the scene, which the things in it do not answer for.
+            const follows = c.Camera2D?.follow !== undefined || c.Camera3D?.follow !== undefined;
+            const before = follows ? undefined : this.fine.get(e);
+            if (!before || !sameAnswers(before, look)) {
+              const own = new Noting(look);
+              checkComponents('', e, '', own, byId, errors);
+              if (errors.length === 0 && !follows && Object.isFrozen(e)) this.fine.set(e, own.answers);
+              for (const [key, x] of own.answers) l.answers.set(key, x);
+            } else for (const [key, x] of before) l.answers.set(key, x);
+          },
+          errors,
+        );
+      });
+      if (!fine) return false;
+    }
+    return look.scenes.has(p.entryScene);
+  }
+
+  private remember<T>(where: WeakMap<object, T>, key: object, make: () => T): T {
+    const known = where.get(key);
+    if (known !== undefined) return known;
+    const made = make();
+    if (Object.isFrozen(key)) where.set(key, made);
+    return made;
+  }
 }

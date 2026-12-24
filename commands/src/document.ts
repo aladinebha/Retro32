@@ -402,7 +402,7 @@ function highestId(entities: readonly RJson[]): number {
 const NOBODY = 'somebody';
 
 export class Document {
-  private state: { project: RObject; files: ReadonlyMap<string, string> } | undefined;
+  private state: { project: RObject; files: ReadonlyMap<string, string>; valid: boolean } | undefined;
   private counter = 0;
   private current = 0;
   private readonly past: History;
@@ -479,12 +479,17 @@ export class Document {
     return this.nextRedoOf(NOBODY)?.summary;
   }
 
-  private need(): { project: RObject; files: ReadonlyMap<string, string> } {
+  private need(): { project: RObject; files: ReadonlyMap<string, string>; valid: boolean } {
     if (!this.state) throw new CommandError('INVALID_STATE', 'no project is open: call project.create or project.open first');
     return this.state;
   }
 
-  /** Problems in the project and files as they are now. */
+  /** Whether the project is without problems, known without a look: it was checked when it was opened, and only a change that leaves it valid is taken. */
+  get valid(): boolean {
+    return this.need().valid;
+  }
+
+  /** Problems in the project and files as they are now. Everything is looked at. */
   validate(): string[] {
     const s = this.need();
     return this.check(s.project, s.files);
@@ -540,7 +545,6 @@ export class Document {
     if (this.open) throw new CommandError('INTERNAL', 'a transaction is open');
     const frozen = deepFreeze(clone(project)) as RObject;
     const fileCopy = new Map(files);
-    this.state = { project: frozen, files: fileCopy };
     this.past.clear();
     this.disk = undefined;
     this.marks.clear();
@@ -548,7 +552,11 @@ export class Document {
     this.entries = [];
     this.current = ++this.counter;
     this.log({ revision: this.current, kind: 'load', info, steps: [] });
-    return { revision: this.current, issues: this.check(frozen, fileCopy) };
+    const issues = this.check(frozen, fileCopy);
+    this.state = { project: frozen, files: fileCopy, valid: issues.length === 0 };
+    // The parts are looked at once for `recheck` to know them, so that the first change is as quick as the ones after it.
+    if (issues.length === 0) this.check(frozen, fileCopy, true);
+    return { revision: this.current, issues };
   }
 
   /** Marks the current state as saved (what `dirty` compares with). */
@@ -642,7 +650,7 @@ export class Document {
   }
 
   private install(tx: Transaction, kind: ChangeInfo['kind'], info: CommitInfo, steps: readonly Step[]): void {
-    this.state = tx.settle();
+    this.state = { ...tx.settle(), valid: true };
     this.current = ++this.counter;
     this.log({ revision: this.current, kind, info, steps });
   }

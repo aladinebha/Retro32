@@ -24,7 +24,7 @@ import {
   type Services,
   type Session,
 } from '@retro32/commands';
-import { type SchemaCheck, validateProjectWith } from '@retro32/protocol/project-validate';
+import { ProjectRules, type SchemaCheck } from '@retro32/protocol/project-validate';
 import type { GameCore } from '@retro32/runtime';
 import { Store } from './store.ts';
 
@@ -128,7 +128,7 @@ export class EditorHost {
       ...(options.scripts ? { scripts: options.scripts } : {}),
       ...(options.core ? { core: options.core } : {}),
     };
-    this.doc = new Document({ now: this.now, rules: { validate: (project: RObject) => validateProjectWith(options.schemaCheck, project) } });
+    this.doc = new Document({ now: this.now, rules: new ProjectRules(options.schemaCheck) });
     this.confirmations = new Confirmations({ now: this.now, ttlSeconds: options.approvalSeconds ?? 900 });
     this.dispatcher = new Dispatcher({
       doc: this.doc,

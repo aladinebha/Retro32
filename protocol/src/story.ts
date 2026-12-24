@@ -74,10 +74,15 @@ export const MAX_VARIABLES = 64;
 
 const COMPARES = COMPARISONS.map((c) => `"${c}"`).join(', ');
 
-/** The atlases, as far as the story needs them. */
-export interface StorySheet {
-  kind: string;
-  clips?: Record<string, unknown>;
+/** What other parts of a project want to know about an asset. They ask no more than they need, so that an asset can change without everybody who shows it being looked at again. */
+export interface AssetFacts {
+  readonly kind: string;
+  /** Whether a sheet has a frame of this number. */
+  hasFrame(n: number): boolean;
+  hasClip(name: string): boolean;
+  hasFont(): boolean;
+  /** How many frames there are, for messages. */
+  readonly frames: number;
 }
 
 /** Whether something is nested deeper than `levels`. It walks, because something that deep is more than a function that calls itself can take. */
@@ -114,59 +119,75 @@ export function conditionProblem(when: StoryCondition, path: string): string | u
   return check(when, path, 0);
 }
 
-export class StoryChecker {
-  readonly #characters = new Map<string, StoryCharacter>();
-  readonly #passages = new Map<string, Set<string>>();
-  readonly #sets = new Set<string>();
-  readonly #assets: ReadonlyMap<string, StorySheet>;
-  readonly #scenes: ReadonlySet<string>;
+/** What the parts of a project ask about other parts: everything that a check of one dialogue or one entity depends on besides itself. */
+export interface Lookups {
+  asset(id: string): AssetFacts | undefined;
+  character(id: string): boolean;
+  scene(id: string): boolean;
+  /** Whether a dialogue has a passage; without the name of a passage, whether there is such a dialogue. */
+  passage(dialogue: string, passage?: string): 'there' | 'no dialogue' | 'no passage';
+}
+
+/** The names of the passages of a dialogue. */
+export const passagesOf = (d: StoryDialogue): Set<string> => new Set(d.passages.map((p) => p.id));
+
+/** The characters and dialogues of a story by their names; `errors` gets the names that are there twice. */
+export function indexStory(story: Story, errors: string[]): { characters: Set<string>; dialogues: Map<string, StoryDialogue> } {
+  const characters = new Set<string>();
+  for (const [i, c] of (story.characters ?? []).entries()) {
+    if (characters.has(c.id)) errors.push(`/story/characters/${i}/id character id "${c.id}" is duplicated`);
+    characters.add(c.id);
+  }
+  const dialogues = new Map<string, StoryDialogue>();
+  for (const [i, d] of (story.dialogues ?? []).entries()) {
+    if (dialogues.has(d.id)) errors.push(`/story/dialogues/${i}/id dialogue id "${d.id}" is duplicated`);
+    dialogues.set(d.id, d);
+  }
+  return { characters, dialogues };
+}
+
+/** The sheet that something is drawn with: it has to be there, and an atlas. */
+function sheetOf(id: string, path: string, look: Lookups, errors: string[]): AssetFacts | undefined {
+  const a = look.asset(id);
+  if (!a) errors.push(`${path} asset "${id}" does not exist`);
+  else if (a.kind !== 'atlas') errors.push(`${path} asset "${id}" is not an atlas`);
+  return a?.kind === 'atlas' ? a : undefined;
+}
+
+export function checkCharacter(c: StoryCharacter, path: string, look: Lookups, errors: string[]): void {
+  if (c.atlas !== undefined) sheetOf(c.atlas, `${path}/atlas`, look, errors);
+}
+
+/** The dialogue and the passage that an entity's player names. */
+export function checkPlayer(player: { dialogue?: string; passage?: string }, path: string, look: Lookups, errors: string[]): void {
+  if (player.dialogue === undefined) {
+    if (player.passage !== undefined) errors.push(`${path}/passage needs a dialogue: give "dialogue"`);
+    return;
+  }
+  const found = look.passage(player.dialogue, player.passage);
+  if (found === 'no dialogue') errors.push(`${path}/dialogue dialogue "${player.dialogue}" does not exist`);
+  else if (found === 'no passage') errors.push(`${path}/passage passage "${player.passage}" does not exist`);
+}
+
+/** Checks one dialogue. What it needs from the rest of the project it asks for. */
+export class DialogueChecker {
+  /** The variables that the dialogue sets. */
+  readonly sets = new Set<string>();
+  readonly #look: Lookups;
   readonly #errors: string[];
 
-  constructor(assets: ReadonlyMap<string, StorySheet>, scenes: ReadonlySet<string>, errors: string[]) {
-    this.#assets = assets;
-    this.#scenes = scenes;
+  constructor(look: Lookups, errors: string[]) {
+    this.#look = look;
     this.#errors = errors;
   }
 
-  check(story: Story): void {
-    for (const [i, c] of (story.characters ?? []).entries()) {
-      const at = `/story/characters/${i}`;
-      if (this.#characters.has(c.id)) this.#errors.push(`${at}/id character id "${c.id}" is duplicated`);
-      this.#characters.set(c.id, c);
-      if (c.atlas !== undefined) this.#sheet(c.atlas, `${at}/atlas`);
+  check(d: StoryDialogue, path: string): void {
+    const names = new Set<string>();
+    for (const [j, p] of d.passages.entries()) {
+      if (names.has(p.id)) this.#errors.push(`${path}/passages/${j}/id passage id "${p.id}" is duplicated`);
+      names.add(p.id);
     }
-    const dialogues = story.dialogues ?? [];
-    for (const [i, d] of dialogues.entries()) {
-      const at = `/story/dialogues/${i}`;
-      if (this.#passages.has(d.id)) this.#errors.push(`${at}/id dialogue id "${d.id}" is duplicated`);
-      const names = new Set<string>();
-      for (const [j, p] of d.passages.entries()) {
-        if (names.has(p.id)) this.#errors.push(`${at}/passages/${j}/id passage id "${p.id}" is duplicated`);
-        names.add(p.id);
-      }
-      this.#passages.set(d.id, names);
-    }
-    for (const [i, d] of dialogues.entries())
-      for (const [j, p] of d.passages.entries()) this.#steps(p.steps, `/story/dialogues/${i}/passages/${j}/steps`, d.id, 0);
-    if (this.#sets.size > MAX_VARIABLES) this.#errors.push(`/story sets ${this.#sets.size} variables, but a game has at most ${MAX_VARIABLES}`);
-  }
-
-  /** The dialogue and the passage that an entity's player names. */
-  checkPlayer(player: { dialogue?: string; passage?: string }, path: string): void {
-    if (player.dialogue === undefined) {
-      if (player.passage !== undefined) this.#errors.push(`${path}/passage needs a dialogue: give "dialogue"`);
-      return;
-    }
-    const passages = this.#passages.get(player.dialogue);
-    if (!passages) this.#errors.push(`${path}/dialogue dialogue "${player.dialogue}" does not exist`);
-    else if (player.passage !== undefined && !passages.has(player.passage)) this.#errors.push(`${path}/passage passage "${player.passage}" does not exist`);
-  }
-
-  #sheet(id: string, path: string): StorySheet | undefined {
-    const a = this.#assets.get(id);
-    if (!a) this.#errors.push(`${path} asset "${id}" does not exist`);
-    else if (a.kind !== 'atlas') this.#errors.push(`${path} asset "${id}" is not an atlas`);
-    return a?.kind === 'atlas' ? a : undefined;
+    for (const [j, p] of d.passages.entries()) this.#steps(p.steps, `${path}/passages/${j}/steps`, d.id, 0);
   }
 
   #steps(steps: StoryStep[], path: string, dialogue: string, nested: number): void {
@@ -196,7 +217,7 @@ export class StoryChecker {
         break;
       case 'set':
       case 'add':
-        this.#sets.add(step.var);
+        this.sets.add(step.var);
         break;
       case 'if':
         this.#condition(step.when, `${path}/when`);
@@ -207,13 +228,13 @@ export class StoryChecker {
         this.#target(step.to, `${path}/to`, dialogue);
         break;
       case 'background': {
-        const sheet = step.atlas === undefined ? undefined : this.#sheet(step.atlas, `${path}/atlas`);
-        if (step.clip !== undefined && (step.atlas === undefined || sheet) && !Object.hasOwn(sheet?.clips ?? {}, step.clip))
+        const sheet = step.atlas === undefined ? undefined : sheetOf(step.atlas, `${path}/atlas`, this.#look, this.#errors);
+        if (step.clip !== undefined && (step.atlas === undefined || sheet) && !sheet?.hasClip(step.clip))
           this.#errors.push(`${path}/clip clip "${step.clip}" does not exist`);
         break;
       }
       case 'scene':
-        if (!this.#scenes.has(step.to)) this.#errors.push(`${path}/to scene "${step.to}" does not exist`);
+        if (!this.#look.scene(step.to)) this.#errors.push(`${path}/to scene "${step.to}" does not exist`);
         break;
     }
   }
@@ -225,15 +246,14 @@ export class StoryChecker {
 
   #target(target: string, path: string, dialogue: string): void {
     const [first = '', second] = target.split('/');
-    const passages = this.#passages.get(second === undefined ? dialogue : first);
-    if (!passages) this.#errors.push(`${path} dialogue "${first}" does not exist`);
-    else if (!passages.has(second ?? first)) this.#errors.push(`${path} passage "${target}" does not exist`);
+    const found = this.#look.passage(second === undefined ? dialogue : first, second ?? first);
+    if (found === 'no dialogue') this.#errors.push(`${path} dialogue "${first}" does not exist`);
+    else if (found === 'no passage') this.#errors.push(`${path} passage "${target}" does not exist`);
   }
 
   /** A face that the character's sheet does not have is no mistake: a story can be written before its pictures are drawn. */
   #face(who: string | undefined, face: string | undefined, path: string): void {
-    const c = who === undefined ? undefined : this.#characters.get(who);
-    if (who !== undefined && !c) this.#errors.push(`${path}/who character "${who}" does not exist`);
+    if (who !== undefined && !this.#look.character(who)) this.#errors.push(`${path}/who character "${who}" does not exist`);
     if (who === undefined && face !== undefined) this.#errors.push(`${path}/face needs a character: give "who"`);
   }
 }
