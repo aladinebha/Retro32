@@ -1,9 +1,9 @@
 # Design: story, dialogue, storyboard and cutscene data
 
-- **Status:** design only (Phase 2 deliverable). Nothing in this document is
-  implemented. The person approved story authoring tools for the roadmap on
-  2026-12-19 (`docs/roadmap.md`); building them needs the usual per-phase
-  approval.
+- **Status:** a design of Phase 2. Dialogues were built in Phase 6 in another
+  form ([ADR 0027](../adr/0027-dialogues.md)); chapters, the storyboard and cutscenes
+  are not implemented. The proposal of 2026-12-24 for the direction of the
+  product replaces this document if the person approves it.
 - **Date:** 2026-12-19
 
 ## Goals

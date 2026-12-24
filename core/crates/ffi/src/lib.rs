@@ -1,4 +1,4 @@
-//! retro32 WebAssembly exports (ABI version 4).
+//! retro32 WebAssembly exports (ABI version 5).
 //!
 //! The surface is intentionally narrow: plain C-ABI functions taking and
 //! returning integers and floats. Byte data crosses the boundary through

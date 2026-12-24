@@ -1,0 +1,31 @@
+pass  templates | Fox Dash, with the mouse: a tap begins the run, another one makes the fox jump, and a fox that is not helped has no hearts left in the end | run at 8 m; over with 0 hearts
+pass  templates | Fox Dash: no errors on the page (desktop) | no console errors, warnings, failed requests or error responses
+pass  templates | Fox Dash, with a finger on a phone-sized screen: a tap begins the run, another one makes the fox jump, and a fox that is not helped has no hearts left in the end | run at 8 m; over with 0 hearts
+pass  templates | Fox Dash: no errors on the page (phone) | no console errors, warnings, failed requests or error responses
+pass  templates | Tin Garden, with the mouse: walking opens the first flower and takes the title away, and a jump gets the robot onto the step where the next one is | flowers 1, 1, 2 of 13; started true, hearts 3
+pass  templates | Tin Garden: no errors on the page (desktop) | no console errors, warnings, failed requests or error responses
+pass  templates | Tin Garden, with a finger on a phone-sized screen: walking opens the first flower and takes the title away, and a jump gets the robot onto the step where the next one is | flowers 1, 1, 2 of 13; started true, hearts 3
+pass  templates | Tin Garden: no errors on the page (phone) | no console errors, warnings, failed requests or error responses
+pass  templates | Moon Under the Hill, with the mouse: holding "up" leads the mouse along the path to the door in the hill, the button says that it is locked, and the mouse walks away only when that has been read | came to the door, stood there to read, walked away; key false
+pass  templates | Moon Under the Hill: no errors on the page (desktop) | no console errors, warnings, failed requests or error responses
+pass  templates | Moon Under the Hill, with a finger on a phone-sized screen: holding "up" leads the mouse along the path to the door in the hill, the button says that it is locked, and the mouse walks away only when that has been read | came to the door, stood there to read, walked away; key false
+pass  templates | Moon Under the Hill: no errors on the page (phone) | no console errors, warnings, failed requests or error responses
+pass  templates | Where the Wind Sleeps, with the mouse: the button begins, "up" and "left" at the same time lead over the beach to the first breeze, and the hero can stop there | play: found 1, 7 are missing
+pass  templates | Where the Wind Sleeps: no errors on the page (desktop) | no console errors, warnings, failed requests or error responses
+pass  templates | Where the Wind Sleeps, with a finger on a phone-sized screen: the button begins, "up" and "left" at the same time lead over the beach to the first breeze, and the hero can stop there | play: found 1, 7 are missing
+pass  templates | Where the Wind Sleeps: no errors on the page (phone) | no console errors, warnings, failed requests or error responses
+pass  templates | Treasure Trail, with the mouse: a tap on "1 player" begins, taps roll the die and answer the cards, and the computer plays the two others in between | play: Cat, Rabbit, Frog, Cat; 3 have moved
+pass  templates | Treasure Trail: no errors on the page (desktop) | no console errors, warnings, failed requests or error responses
+pass  templates | Treasure Trail, with a finger on a phone-sized screen: a tap on "1 player" begins, taps roll the die and answer the cards, and the computer plays the two others in between | play: Cat, Rabbit, Frog, Cat; 3 have moved
+pass  templates | Treasure Trail: no errors on the page (phone) | no console errors, warnings, failed requests or error responses
+pass  templates | Lantern Night, with the mouse: taps begin the story, turn its pages and pick answers up to an ending, and the title knows which one was found | story, ending, main; "A light on the river", 1 of 3
+pass  templates | Lantern Night: no errors on the page (desktop) | no console errors, warnings, failed requests or error responses
+pass  templates | Lantern Night, with a finger on a phone-sized screen: taps begin the story, turn its pages and pick answers up to an ending, and the title knows which one was found | story, ending, main; "A light on the river", 1 of 3
+pass  templates | Lantern Night: no errors on the page (phone) | no console errors, warnings, failed requests or error responses
+n/v   scope | real phones and tablets, touch screens, other browsers (Firefox, Safari), installing the app on a device, a human using it | only headless Chrome with emulated phone sizes was used
+
+24 passed, 0 failed
+
+real	2m36.564s
+user	0m21.936s
+sys	0m7.468s

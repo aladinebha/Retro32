@@ -1,6 +1,6 @@
 /**
  * Wrapper for the core's `r32_game_*` and `r32_s_*` WebAssembly exports (ABI
- * version 4). The core owns all game state; the host writes the project JSON
+ * version 5). The core owns all game state; the host writes the project JSON
  * once, then calls `step` once per fixed step and `packet` once per displayed
  * frame. Scripted games step in two halves (`stepBegin`, `stepEnd`) with the
  * script calls (`scriptCall`, `scriptGet`, `scriptSet`, `scriptMath`) between.

@@ -31,7 +31,7 @@ authoring tools) are tracked in `docs/roadmap.md` instead.
 - A replay recorder on the games page, so replays can be captured from real play instead of written as input segments.
 - `pnpm validate:projects` does not know the built-in asset source names; an unknown `builtin:*` source is only reported when
   the runtime binds assets.
-- Atlas frame metadata (named frames, per-frame pivots and durations) beyond grid slicing.
+- Names and durations for single frames of a sheet (pivots and solid parts are built, ADR 0022).
 - Resource reference counting if shared ownership is introduced.
 
 ## Core
@@ -59,8 +59,8 @@ authoring tools) are tracked in `docs/roadmap.md` instead.
 - Capsule, polygon and triangle-mesh colliders and queries (master prompt section 15); slopes; one-way platforms; moving platforms
   that carry characters; continuous collision for fast movers (a controller moving more than its own size in one step can tunnel).
 - Rigid bodies and joints (only kinematic character controllers exist).
-- Animation: keyframe tracks drive position, 2D rotation, 3D yaw and uniform scale only. No skeletal or vertex animation
-  for meshes, no per-axis scale, colour or visibility tracks, and no blending between clips.
+- Animation: keyframe tracks drive position, rotation about each axis and scale on each axis, and one clip can flow into the
+  next. No skinning or vertex animation, no colour or visibility tracks, no layers (one clip per player at a time).
 - Third-person camera collision and smoothing: the Gem Garden camera can pass into crates and pillars (visible in the golden frame
   `game-gem-garden-s450`).
 - Audio (master prompt section 16): not started.
@@ -91,7 +91,7 @@ authoring tools) are tracked in `docs/roadmap.md` instead.
   (ADR 0004); the GitHub Actions workflow from Phase 0 can be restored from commit `0eeb2e2`
   if that changes.
 - Golden-image runs on real GPUs and on Firefox/Safari.
-- Bundle-size budgets that fail CI when exceeded.
+- Size budgets for the core and the runtime that fail `pnpm verify` when exceeded (the editor's first JavaScript has one).
 
 ## Scripting and isolation
 
@@ -131,7 +131,7 @@ Commands that the plan or the master prompt mention and that were not built:
 
 - A command that moves an entity to another scene (`entity.duplicate` was added in Phase 5, for the editor), and a report of what uses an asset (`asset.usage`) before it is removed (the editor works the users out itself, from the project it holds; another client would need the command).
 - `scene.snapshot` and `scene.diff` for authored scenes (today `runtime.snapshot` and `runtime.diff` compare the state of a running game; an authored scene is compared with `scene.get`).
-- Importing files as assets (PNG, glTF, audio): needs the asset pipeline; until then `asset.add` takes built-in sources only.
+- Importing 3D models (glTF) and sounds. Pictures are built (`sprite.import`, ADR 0023).
 - `project.export` (Phase 7) and the `export` scope has no commands yet.
 - `render.*` commands (render settings preview, picture comparison against a stored image). `runtime.screenshot` returns a picture, but no command compares pictures; it also takes no size parameter and does not say the tick and the state hash the picture belongs to.
 - Assertions on frame time and memory (a test cannot say "the step takes under 2 ms" or "the game holds under 64 MB"; `runtime.status` reports both for a person or an agent to read), and hot reload of a changed script into a running game (a script change today means `runtime.run` again).
@@ -164,7 +164,7 @@ The relay, the host and the MCP server:
 Planned for Phase 5 and not built (the Phase 5 report, section 8, and STATUS, "Not implemented", say the same):
 
 - The storyboard, chapters and cutscene views of the roadmap (dialogues came in Phase 6).
-- Importing the person's own pictures, models and sounds (needs the asset pipeline, see the Command API section), and dragging an asset from the
+- Importing the person's own models and sounds (pictures are built), and dragging an asset from the
   asset list into the viewport (an opened asset is put in the scene with **Add to scene** today).
 - A history-list panel (undo and redo work, the list of steps is not shown), hot reload of a changed script into a running game,
   and an AI connection panel (the editor has no relay connection).
@@ -177,7 +177,7 @@ Found by the review and the checks, and left open:
   183 KiB script on the author's machine, and every command waits).
 - A retry timer for a save that failed (review L5 was half fixed: the bar says *Not saved* and the next change or Ctrl+S tries again, nothing
   tries again on its own, and the one-line fix to the message has no test of its own).
-- A virtualised scene tree and asset list; the editor refuses more than 4,096 entities (`EDITOR_LIMITS`) and was timed to 83 entities by the
+- A virtualised scene tree and asset list; a scene holds at most 10,000 entities, and the editor was timed to 83 entities by the
   author and 20,000 flat entities by the reviewer before that limit existed.
 - Pick a 2D sprite by its pixels, not its rectangle; draw animations and HUD in the 2D view (the view copy leaves them out); let the 3D
   viewport use WebGPU where there is one (it forces WebGL2 today).

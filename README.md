@@ -26,9 +26,9 @@ additions (such as story authoring tools) are in [`docs/roadmap.md`](docs/roadma
 | `scripting/` | Script host, global lockdown, message validators, the Worker and its port (what runs and guards the gameplay scripts) |
 | `demo/` | Renderer demo (`index.html`), the shell page (`play.html`) and the runtime page it frames (`run.html`) |
 | `editor/` | The visual editor (Phases 5 and 6): a Preact app that edits a project only through the command layer running in the page, with the project in the browser's private storage; scene tree, inspector, 2D and 3D viewports, asset browser, sprite editor, character editor with a timeline, tile painting, stories as text, script editor (CodeMirror, loaded when the first script opens), a gallery of six templates, Play in the isolated runtime page, ZIP export and import, installable as an app |
-| `commands/` | The command layer: 105 typed commands over a project document with revisions, undo/redo, approvals, scopes, audit records and a JSON-RPC 2.0 dispatcher; the sandbox runner that plays a game in headless Chrome |
+| `commands/` | The command layer: 105 typed commands over a project document with revisions, undo/redo, approvals, scopes, audit records and a JSON-RPC 2.0 dispatcher |
 | `relay/` | The relay (pairing codes, scoped sessions, limits, audit logs) and the MCP server that an AI client talks to over standard input and output |
-| `tools/` | Build, script compiler, the two-origin servers, the `retro32` command line and host (`tools/src/headless/`), the exit scenario (`tools/src/scenario/`), size report, benchmark, golden-image, interaction, adversarial and runner tests, WASM replay check, project validation, packet dump |
+| `tools/` | Build, script compiler, the two-origin servers, the `retro32` command line, the host and the sandbox runner that plays a game in headless Chrome (`tools/src/headless/`), the exit scenario (`tools/src/scenario/`), size report, benchmark, golden-image, interaction, adversarial and runner tests, WASM replay check, project validation, packet dump |
 | `examples/` | Coin Run (2D) and Gem Garden (3D) projects with their TypeScript scripts, Star Catcher (2D) and Crystal Rush (3D), which the exit scenario's scripted agent built, the six templates (Fox Dash, Treasure Trail, Lantern Night, Tin Garden, Moon Under the Hill, Where the Wind Sleeps; see [`docs/templates.md`](docs/templates.md)), plus empty 2D, 3D and hybrid projects |
 | `tests/` | Golden images, replays, invalid-project fixtures and the device test plan (`tests/devices.md`) |
 | `docs/` | Status, roadmap, architecture, security model, scripting guide, command reference (`commands.md`), headless guide (`headless.md`), ADRs, backlog, dependencies, credits, plans and reports |
@@ -55,9 +55,8 @@ pnpm serve            # two origins: http://127.0.0.1:8032/ (renderer demo, /pla
 node tools/src/serve.ts   # the same servers without pnpm install, if the build output exists
 pnpm verify           # the full local check (this project's CI): Rust fmt/clippy/tests, lint, typecheck, build,
                       # unit tests, project validation, WASM replays, size, golden images, adversarial tests,
-                      # runner checks, example tests, the exit scenario and the editor check (11 min 46 s in a fresh
-                      # clone on the development container: about 5 min 40 s for the steps before the editor
-                      # check and about 6 min for the editor check)
+                      # runner checks, example tests, the exit scenario and the editor check (24 min 27 s in a fresh
+                      # clone on the development container, 16 min 35 s of it for the editor check)
 ```
 
 The editor is at `http://127.0.0.1:8032/editor/` while `pnpm serve` runs (the game it plays comes from the
@@ -70,10 +69,10 @@ Individual steps: `pnpm rust:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test`,
 minutes; `ADV_ONLY=crash,reload` runs parts), `pnpm runner:check` (the headless runners against real
 Chrome), `pnpm examples:test` (the tests that ship with each example), `pnpm exit-scenario` (a scripted
 agent builds and tests a 2D and a 3D game through the relay and MCP; about 80 seconds),
-`pnpm editor:check` (a scripted person drives the editor in headless Chrome: groups `shell storage flow edit
-viewport viewport3d assets zip pwa sweep scenario crash phone play script`, about 6 minutes; `--only <group>` runs one
+`pnpm editor:check` (a scripted person drives the editor in headless Chrome: 24 groups, about
+17 minutes; `--only <group>` runs one
 and overwrites `dist/editor-report.md` with just that group; `--dist <copy of demo/dist>` runs against a copy and writes no report), `pnpm editor:mutants` (runs the check against
-copies of the built editor that are broken on purpose, to show it can fail; about 6 minutes, not part of
+copies of the built editor that are broken on purpose, to show it can fail; about 12 minutes, not part of
 `pnpm verify`), `pnpm build:editor` (only the editor; run it again after every change to `editor/`),
 `pnpm gen:commands` (regenerate the command reference after changing a command),
 `pnpm build:scripts` (recompile game scripts, then choose Reload scripts on the page), `pnpm bench`,

@@ -30,7 +30,7 @@ retro32 test  examples/crystal-rush      # runs tests/*.test.json and replays/*.
 line each (`pass`/`FAIL`, time, ticks, and for a failure the step, the tick and
 what was found). A project with no tests or replays is an error unless you
 pass `--allow-empty`. `--json` prints the same as JSON. This is how
-`pnpm examples:test` runs the four examples; no relay, no editor, no network.
+`pnpm examples:test` runs the examples that have tests (ten projects); no relay, no editor, no network.
 
 Games run in the **sandbox runner** by default: headless Chrome, the same
 script Worker, lockdown and Content Security Policies as the play page,
@@ -68,7 +68,7 @@ A few commands need a **person** to approve them: saving when the folder holds
 something this session has not read or that changed on disk since, saving when that
 deletes files from the project folder, saving when it would lose content (entities,
 scenes, assets or prefabs that the folder has and the project does not, or a file that
-becomes less than half its size; one request says all of it), opening or creating
+becomes less than half its size; one request says all of it, up to 800 characters), opening or creating
 a project while the open one has unsaved changes, and deleting a scene. A save that only
 adds or changes things never asks. The command answers `CONFIRMATION_REQUIRED`
 with a request id and changes nothing. Where the CLI runs, it asks the person
@@ -129,7 +129,7 @@ console that shows every approval, use three programs:
 
 A pairing code is 8 characters of an alphabet without look-alikes (40 bits),
 valid 5 minutes, single use, and only one is valid per host at a time. The
-relay refuses a fifth wrong code a minute from one address. A session lasts at
+relay answers five wrong codes a minute from one address and refuses the sixth. A session lasts at
 most 120 minutes, ends after 30 idle minutes, and ends when you type
 `revoke <id>` or leave the host: the requests it has waiting for approval are
 cancelled, calls it has queued are refused when their turn comes, and a
@@ -165,7 +165,7 @@ and runs them with `test.run`. Formats: [`protocol/commands/formats.md`](../prot
 
 ## The exit scenario
 
-`pnpm exit-scenario` (the last step of `pnpm verify`) is the proof that this
+`pnpm exit-scenario` (the last step but one of `pnpm verify`) is the proof that this
 works end to end. It starts a relay, a host and an MCP server as three
 processes and plays the agent through the MCP tools only: builds a 2D game
 (Star Catcher) and a 3D game (Crystal Rush), plays each to a win, records a

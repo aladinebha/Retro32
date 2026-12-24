@@ -1,4 +1,4 @@
-# Implemented architecture (Phase 4)
+# Implemented architecture (Phase 6)
 
 This describes what exists today. The target architecture is in
 `docs/MASTER_PROMPT.md`; differences are listed at the end.
@@ -25,7 +25,7 @@ renderer demo page (`index.html`) is unchanged and runs on one origin.
 ## Commands, hosts and agents (Phase 4)
 
 Everything that changes or inspects a project is a command ([`commands.md`](commands.md)).
-The same command layer serves the future editor, the command line, tests and agents.
+The same command layer serves the editor, the command line, tests and agents.
 
 ```
 agent (MCP client)
@@ -45,7 +45,7 @@ retro32 mcp ──── WebSocket, opened by this side with a pairing code ─�
 
 | Part | Where | What it is |
 |---|---|---|
-| Command definitions | `commands/src/defs/`, generated to `protocol/commands/*.json` and `docs/commands.md` | 79 commands, each with scope, schemas, description for an agent and examples; no Node or browser API in the package |
+| Command definitions | `commands/src/defs/`, generated to `protocol/commands/*.json` and `docs/commands.md` | 105 commands, each with scope, schemas, description for an agent and examples; no Node or browser API in the package |
 | Document and history | `commands/src/document.ts` | The project as JSON with a revision; changes are operations that carry their inverse; whole-project validation before a commit; undo, redo, a log |
 | Dispatcher | `commands/src/dispatcher.ts`, `confirmations.ts` | JSON-RPC 2.0, scopes, `ifRevision`, `dryRun`, batches, approvals, audit, rate limit |
 | Runtime layer | `commands/src/runtime.ts`, `runner.ts`, `conditions.ts`, `formats.ts` | One running game per host, stepped by commands; state views, snapshots, diffs, conditions, replay and test files |
@@ -111,8 +111,9 @@ tick, timings and log lines.
 Resources take a separate path. `bindAssets` (runtime) creates one renderer
 resource per entry of the project's `assets` list with resource ID = asset
 index + 1, which is the handle the core writes into packets. Sources are
-built-in procedural images and meshes (`builtin:*`); file import belongs to
-the asset pipeline phases. The renderer validates the data, registers the ID
+built-in procedural images and meshes (`builtin:*`), the project's own PNG files
+(ADR 0023) and meshes made from numbers (ADR 0029); models and sounds cannot be
+imported yet. The renderer validates the data, registers the ID
 (never reused within a session) and uploads through the backend.
 
 The Phase 1 demo scenes (`r32_demo_frame`) remain in the same WASM module
@@ -128,9 +129,12 @@ for the renderer demo page and its golden images.
 | `core/crates/samples` | The Phase 2 Rust rules of the two sample games. Since Phase 3 they are built only with the `reference-rules` feature (`retro32_ffi_reference.wasm`, tests only) so the scripts can be compared with them step by step; the shipped core has no game-specific code. |
 | `core/crates/ffi` | C-ABI exports, ABI version 5: `r32_game_*` (engine, including `step_begin` / `step_end` and the script calls) and `r32_demo_*` (Phase 1 scenes). Single-threaded state in `thread_local` `RefCell`s; every export returns an error code instead of panicking. |
 | `protocol/` | Packet validation, accessors, dump and reference encoder; the project JSON Schema; the script API (`scripting/retro32.d.ts`); the runtime messages (`runtime-messages.md`). |
-| `renderer/` | Backend detection and fallback, resource API, pass dispatch, budgets, diagnostics. Unchanged in Phase 3. |
+| `renderer/` | Backend detection and fallback, resource API, pass dispatch, budgets, diagnostics. |
 | `runtime/` | Browser host: `FixedStepClock`, `InputMapper` (keyboard, gamepad, touch), `GameCore` (WASM wrapper), built-in asset sources and `bindAssets`, `GameHost` (rAF loop over a `SimulationPort`), touch overlay, replay runner. |
 | `scripting/` | Everything about scripts at run time: the script host (`host.ts`, the `retro32` module and the behavior lifecycle), `Simulation` (core plus host, shared by the Worker and the Node tests), the global `lockdown`, the message validators and rate limiter (`messages.ts`), `WorkerPort` (the page's side of the Worker, with watchdog and limits), source maps, limits (`limits.ts`), the Worker entry (`worker.ts`). |
+| `commands/` | The project as a document with revisions; every change is a command with a schema, a scope and an inverse. No Node or browser API. |
+| `editor/` | The visual editor: a page that changes a project only through `commands/`, keeps projects in the browser's private storage and plays them in the runtime frame. |
+| `relay/` | Relay server, the clients of the host and the agent, and the MCP server. |
 | `demo/` | `index.html`: Phase 1 renderer demo. `play.html` (`src/play.ts`): the shell page. `run.html` (`src/run.ts`): the runtime page inside the frame, with test hooks (`?hooks=1`, `?test=1`). |
 | `tools/` | Build (core, shell, runtime, compiled scripts), the script compiler, the two-origin servers (`site.ts`, `static-server.ts`, and `serve.ts`, the command that starts them), size report, benchmark, golden and adversarial browser tests, WASM replay check, schema validation, packet dump. |
 
@@ -265,7 +269,7 @@ Rules (and, in the same order, the script host) receive one list of events per s
 - The project loader rejects bad input with a JSON-pointer path and a
   reason; `r32_game_load` returns -1 and the message is read through
   `r32_error_ptr/len`. The TypeScript validator (`pnpm validate:projects`)
-  applies the same rules; 28 invalid fixtures must be rejected by both for
+  applies the same rules; 95 invalid fixtures must be rejected by both for
   their own reason. A file with several errors reports one of them (the
   two validators may pick different ones).
 - The core does not trust its input: project files are limited to 4 MiB,
@@ -306,9 +310,9 @@ Rules (and, in the same order, the script host) receive one list of events per s
 | Isolated runtime origin, sandboxed iframe, script Workers | Built (Phase 3): two origins, a sandboxed frame, one Worker per loaded game with the core and the scripts. The Worker's JavaScript heap cannot be capped (see `security-model.md`); only Chrome has been tested. |
 | Gameplay scripting | Built (Phase 3): TypeScript behaviors against `retro32.d.ts`, compiled ahead of time; both sample games run on scripts. Scripts cannot import each other yet (backlog). |
 | Resource-update channel/queue | In-process API with stable, non-reused IDs; no serialised message format yet. |
-| Asset pipeline (PNG, glTF import) | The project's own pictures are PNG files (Phase 6, [ADR 0023](adr/0023-own-pictures.md)); meshes are the built-in procedural ones. |
+| Asset pipeline (PNG, glTF import) | The project's own pictures are PNG files (Phase 6, [ADR 0023](adr/0023-own-pictures.md)); meshes are the built-in ones and shapes made from numbers ([ADR 0029](adr/0029-characters-of-shapes-and-bones.md)). No glTF. |
 | `renderer/renderer-2d/{passes,sprites,tilemaps,effects}` folders | Flat modules. The core writes the tiles in view as sprites ([ADR 0024](adr/0024-tile-maps-and-parallax.md)), so the renderer has no tile map code; effects are not implemented. |
 | `relay/` | Built (Phase 4): relay server, host and agent clients, MCP server. No end-to-end encryption between host and agent (backlog). |
-| `editor/` | Not created; no placeholder (Phase 5). |
-| Command API, headless mode, MCP | Built (Phase 4, and `entity.duplicate` in Phase 5): a headless host with a sandboxed runner, replays and test files, an MCP server through a relay or straight on a folder. Phase 6 adds sprite sheets, clips, pictures of one's own, tile maps, parallax layers and dialogues (stories as plain text), 88 commands in all ([commands.md](commands.md) lists what there is). Not built: import of 3D models, `project.export`, `runtime.reset`, `render.*` commands (see `backlog.md`). |
+| `editor/` | Built (Phases 5 and 6). |
+| Command API, headless mode, MCP | Built (Phase 4, and `entity.duplicate` in Phase 5): a headless host with a sandboxed runner, replays and test files, an MCP server through a relay or straight on a folder. Phase 6 adds sprite sheets, clips, pictures of one's own, tile maps, parallax layers and dialogues (stories as plain text), 3D characters and templates, 105 commands in all ([commands.md](commands.md) lists what there is). Not built: import of 3D models, `project.export`, `runtime.reset`, `render.*` commands (see `backlog.md`). |
 | Golden tests on real GPUs | SwiftShader only (ADR 0003). |
