@@ -270,6 +270,9 @@ export function checkDialogue(dialogue: string, text: ParsedDialogue, world: Sto
       if (after) warn(after, 'this line is never reached: the one above it goes somewhere else', `after ${line(after)}`);
     }
 
+  for (const p of endless(text.passages, dialogue))
+    warn(p, `from "${p.id}" the story goes round in a circle for ever: nothing is said, chosen or waited for on the way, so the game stands still`);
+
   // From the first passage and from those that something outside enters, along all arrows.
   const reached = new Set([text.passages[0]?.id ?? '', ...world.entered.keys(), ...[...here.keys()].filter(inScripts)]);
   for (const id of reached)
@@ -301,6 +304,36 @@ export function checkDialogue(dialogue: string, text: ParsedDialogue, world: Sto
   }
   const inOrder = (list: TextProblem[]): TextProblem[] => list.sort((a, b) => a.line - b.line);
   return { errors: inOrder(errors), warnings: inOrder(warnings) };
+}
+
+/**
+ * The passages from which every way leads round in a circle without anything to see, to choose or to wait for. A circle with a way out is not one of
+ * them, because a story may count to three or wait for a script like that. Ways through other dialogues are not followed.
+ */
+function endless(passages: readonly StoryPassage[], dialogue: string): StoryPassage[] {
+  let found = [...passages];
+  const lost = (steps: readonly StoryStep[], among: ReadonlySet<string>): 'lost' | 'fine' | 'goes on' => {
+    for (const step of steps) {
+      if (['say', 'choose', 'wait', 'end', 'scene'].includes(step.type)) return 'fine';
+      if (step.type === 'go') {
+        const to = placeOf(step.to, dialogue);
+        return to.dialogue === dialogue && among.has(to.passage) ? 'lost' : 'fine';
+      }
+      if (step.type === 'if') {
+        const ways = [lost(step.then, among), lost(step.else ?? [], among)];
+        if (ways.includes('fine')) return 'fine';
+        if (!ways.includes('goes on')) return 'lost';
+      }
+    }
+    return 'goes on';
+  };
+  // Whoever has a way out is taken off the list, and then those that lead to them, until nobody else has one.
+  for (;;) {
+    const among = new Set(found.map((p) => p.id));
+    const left = found.filter((p) => lost(p.steps, among) === 'lost');
+    if (left.length === found.length) return found;
+    found = left;
+  }
 }
 
 /** The list itself and every list of steps inside it. */

@@ -236,6 +236,22 @@ A script comes here.`;
   ]);
 });
 
+test('a circle in which nothing is ever said is told, and one with a way out is not', async (t) => {
+  const r = rig(t);
+  await r.call('project.create', { id: 'rounds', name: 'Rounds', kind: '2d' });
+  const circles = async (text: string): Promise<string[]> => {
+    const res = await r.call('dialogue.write', { id: 'round', text });
+    return (res.warnings as unknown as { message: string }[]).filter((w) => w.message.includes('circle')).map((w) => w.message.split('"')[1] ?? '');
+  };
+  assert.deepEqual(await circles('Hello.\n-> a\n\n== a\n-> b\n\n== b\n[event bell]\n-> a'), ['a', 'b']);
+  assert.deepEqual(await circles('-> start'), ['start']);
+  assert.deepEqual(await circles('[if lamp]\n  -> a\n[else]\n  -> start\n\n== a\n-> start'), ['start', 'a'], 'both ways lead round');
+  assert.deepEqual(await circles('Hello.\n-> start'), [], 'something is said each time');
+  assert.deepEqual(await circles('[wait 1]\n-> start'), []);
+  assert.deepEqual(await circles('[if lamp]\n  -> a\n-> start\n\n== a\nThere is light.'), [], 'it waits for the lamp');
+  assert.deepEqual(await circles('* Again\n  -> start\n* Enough\n  [end]'), []);
+});
+
 test('a dialogue is renamed with everything that goes there, and stays while something does', async (t) => {
   const r = await tale(t);
   await r.call('dialogue.write', { id: 'second', text: 'Mia: Back again.\n- Yes -> intro/tea\n- No\n-> intro/start' });

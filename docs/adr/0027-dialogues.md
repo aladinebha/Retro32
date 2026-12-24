@@ -14,7 +14,9 @@ reads like a script for a play. And a story is seldom the whole game: somebody t
 
 1. **The story is data in the project** (`story`): characters, and dialogues made of passages made of steps (`say`, `choose`, `set`, `add`, `if`, `go`,
    `event`, `wait`, `show`, `hide`, `background`, `scene`, `note`, `end`). There is no code in it and no expression language: conditions compare a variable
-   with a value. The schema, the validator and the core refuse a story that leads nowhere, so a story that loads can be played to its end.
+   with a value. The schema, the validator and the core refuse a story that leads nowhere, so nothing in a story that loads points at something that is not there.
+   They cannot say whether a story comes to an end: reading a text warns of a circle of passages in which nothing is said, chosen or waited for. The core spreads
+   such a circle over many steps, so the page goes on answering, and the game stands still in it.
 2. **The core plays it.** `DialoguePlayer` is a component; where it is, how much of a line has appeared and what is selected are state of the game, in the
    state hash and in replays. Scripts can start, read, answer and stop it (`entity.dialogue`) and hear its events, but no story needs a script.
 3. **What it looks like belongs to the game.** The player writes into the children of its entity, which are ordinary sprites and texts: their names say what
