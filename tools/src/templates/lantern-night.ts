@@ -188,5 +188,10 @@ export const lanternNight: Template = {
     await kit.text('Go on', [WIDTH / 2, 212], 'Tap to go back to the title', { ...middle, visible: false });
     await kit.entity('Ending script', { Transform2D: {}, Script: { script: 'ending-script', props: { wait: 1.5, opens: 'main' } } });
     await curtain();
+
+    const evening = { music: 'calm', ambience: 'night' };
+    await kit.sounds(['confirm', 'magic', 'talk-high', 'talk-low', 'calm', 'night'], { main: evening, story: evening, ending: evening });
+    await kit.call('dialogue.setCharacter', { id: 'juna', voice: 'talk-high' });
+    await kit.call('dialogue.setCharacter', { id: 'bram', voice: 'talk-low' });
   },
 };

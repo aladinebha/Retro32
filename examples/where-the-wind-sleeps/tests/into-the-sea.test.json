@@ -130,6 +130,12 @@
           "component": "Transform3D",
           "path": "/position/2",
           "lte": 1.4
+        },
+        {
+          "event": {
+            "kind": "sound",
+            "b": "splash"
+          }
         }
       ]
     }

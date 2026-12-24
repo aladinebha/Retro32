@@ -37,6 +37,12 @@
             "tag": "crystal"
           },
           "equals": 5
+        },
+        {
+          "event": {
+            "kind": "sound",
+            "b": "defeat"
+          }
         }
       ]
     }

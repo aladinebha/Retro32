@@ -264,6 +264,18 @@
             "tag": "slime"
           },
           "equals": 5
+        },
+        {
+          "event": {
+            "kind": "sound",
+            "b": "hurt"
+          }
+        },
+        {
+          "event": {
+            "kind": "sound",
+            "b": "defeat"
+          }
         }
       ]
     }

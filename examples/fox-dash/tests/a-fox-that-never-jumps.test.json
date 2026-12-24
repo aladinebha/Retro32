@@ -121,6 +121,18 @@
         {
           "var": "best",
           "gte": 20
+        },
+        {
+          "event": {
+            "kind": "sound",
+            "b": "hurt"
+          }
+        },
+        {
+          "event": {
+            "kind": "sound",
+            "b": "defeat"
+          }
         }
       ]
     }

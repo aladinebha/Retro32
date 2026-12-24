@@ -355,5 +355,9 @@ export const treasureTrail: Template = {
       { edge: '#2c2240', box: paper, button: gold, mark: '#e0505a' },
       '#2c2240',
     );
+
+    await kit.sounds(['step', 'click', 'confirm', 'power-up', 'lose', 'bell', 'magic', 'desert', 'sea', 'victory'], {
+      main: { music: 'desert', ambience: 'sea' },
+    });
   },
 };

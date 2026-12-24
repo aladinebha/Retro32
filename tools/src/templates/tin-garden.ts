@@ -510,6 +510,12 @@ export const tinGarden: Template = {
     await kit.call('scene.create', { id: 'end', name: 'The end' });
     kit.scene = 'end';
     await ending(kit);
+
+    await kit.sounds(['jump', 'land', 'hit', 'hurt', 'lose', 'magic', 'splash', 'door', 'adventure', 'calm', 'power-up', 'mystery'], {
+      main: { music: 'adventure' },
+      glasshouse: { music: 'mystery', echo: { seconds: 1.6, amount: 0.3 } },
+      end: { music: 'calm' },
+    });
   },
 };
 

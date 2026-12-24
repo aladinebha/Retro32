@@ -26,6 +26,18 @@
         {
           "var": "caught",
           "equals": 0
+        },
+        {
+          "event": {
+            "kind": "sound",
+            "b": "lose"
+          }
+        },
+        {
+          "event": {
+            "kind": "sound",
+            "b": "defeat"
+          }
         }
       ]
     }

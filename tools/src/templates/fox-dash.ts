@@ -228,5 +228,7 @@ export const foxDash: Template = {
     await kit.text('Distance', [WIDTH / 2, 44], '{metres} m', { align: 'center', valign: 'middle', tint: '#ffe9cf', visible: false }, 4, ['when-over']);
     await kit.text('Record', [WIDTH / 2, 70], '{record}', { align: 'center', visible: false }, 1, ['when-over']);
     await kit.text('Again', [WIDTH / 2, 86], 'Tap to run again', { align: 'center', visible: false }, 1, ['when-over']);
+
+    await kit.sounds(['coin', 'jump', 'land', 'hurt', 'power-up', 'adventure', 'defeat'], { main: { music: 'adventure' } });
   },
 };

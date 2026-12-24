@@ -3,7 +3,7 @@
 import { chance } from './art.ts';
 import type { Json, Kit, Run, Template } from './kit.ts';
 import * as art from './where-the-wind-sleeps-art.ts';
-import { round, type Triple, theBreezes, theHero, theMiller, theWind, turned } from './where-the-wind-sleeps-people.ts';
+import { footsteps, round, type Triple, theBreezes, theHero, theMiller, theWind, turned } from './where-the-wind-sleeps-people.ts';
 
 const [WIDE, HIGH] = [320, 240];
 
@@ -430,7 +430,7 @@ export const whereTheWindSleeps: Template = {
     await kit.call('component.set', { scene, entity: sails, name: 'AnimationPlayer', value: { ...still, speed: 0 } });
     await script(sails, 'mill', { push: 0.12 });
     await script(await kit.entity('Game', { Transform3D: {} }), 'game', { deep: -1.2 });
-    await theHero(kit);
+    const hero = await theHero(kit);
     await thing(
       kit,
       'Shadow',
@@ -453,6 +453,10 @@ export const whereTheWindSleeps: Template = {
     );
     await whisper(kit, 'Whisper at the tail', [-5, TOP + 0.9, -67.6], [6, 2, 2.4], 'It is soft. And warm.');
     await theScreen(kit);
+
+    await kit.sounds(['step', 'jump', 'land', 'magic', 'splash', 'talk-high', 'calm', 'wind', 'victory'], { main: { music: 'calm', ambience: 'wind' } });
+    await kit.call('dialogue.setCharacter', { id: 'ama', voice: 'talk-high' });
+    await footsteps(kit, hero);
   },
 };
 

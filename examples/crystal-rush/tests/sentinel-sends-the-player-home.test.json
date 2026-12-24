@@ -50,6 +50,12 @@
         {
           "var": "stepsLeft",
           "lt": 1380
+        },
+        {
+          "event": {
+            "kind": "sound",
+            "b": "hit"
+          }
         }
       ]
     }

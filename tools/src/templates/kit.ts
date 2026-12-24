@@ -114,6 +114,18 @@ export class Kit {
       });
   }
 
+  /**
+   * Adds sounds that come with the engine, and says what each scene sounds like. A sound whose name a picture has already is written as
+   * `[id, the engine's name for it]`.
+   */
+  async sounds(sounds: readonly (string | [string, string])[], scenes: Record<string, Json>): Promise<void> {
+    for (const sound of sounds) {
+      const [id, preset] = typeof sound === 'string' ? [sound, sound] : sound;
+      await this.call('sound.make', { id, preset });
+    }
+    for (const [id, sound] of Object.entries(scenes)) await this.call('scene.update', { id, sound });
+  }
+
   /** An entity in the scene that is being built; its number. */
   async entity(name: string, components: Json, parent?: number): Promise<number> {
     const made = await this.call('entity.create', { scene: this.scene, name, components, ...(parent === undefined ? {} : { parent }) });

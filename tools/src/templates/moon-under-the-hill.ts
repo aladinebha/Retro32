@@ -595,6 +595,37 @@ export const moonUnderTheHill: Template = {
     await kit.call('scene.create', { id: 'end', name: 'The end' });
     kit.scene = 'end';
     await theEnd(kit);
+
+    await kit.sounds(
+      [
+        'slash',
+        'hit',
+        'hurt',
+        'break',
+        'coin',
+        'power-up',
+        ['door-sound', 'door'],
+        'magic',
+        'land',
+        'splash',
+        'confirm',
+        'talk-high',
+        'talk-low',
+        'calm',
+        ['sea-sound', 'sea'],
+        'mystery',
+        'battle',
+        'victory',
+        'defeat',
+      ],
+      {
+        main: { music: 'calm', ambience: 'sea-sound' },
+        cave: { music: 'mystery', echo: { seconds: 2.4, amount: 0.35 } },
+        end: { music: 'victory', ambience: 'sea-sound' },
+      },
+    );
+    for (const [id, voice] of Object.entries({ toad: 'talk-low', 'king-blub': 'talk-low', moon: 'talk-high' }))
+      await kit.call('dialogue.setCharacter', { id, voice });
   },
 };
 

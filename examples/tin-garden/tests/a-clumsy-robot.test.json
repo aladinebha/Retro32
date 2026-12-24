@@ -331,6 +331,18 @@
         {
           "var": "hearts",
           "equals": 3
+        },
+        {
+          "event": {
+            "kind": "sound",
+            "b": "hurt"
+          }
+        },
+        {
+          "event": {
+            "kind": "sound",
+            "b": "lose"
+          }
         }
       ]
     }

@@ -406,6 +406,7 @@
       "id": "confirm",
       "kind": "sound",
       "source": "builtin:tone",
+      "group": "interface",
       "tone": {
         "layers": [
           {
@@ -426,8 +427,7 @@
             "volume": 0.45
           }
         ]
-      },
-      "group": "interface"
+      }
     },
     {
       "id": "magic",
@@ -475,8 +475,8 @@
             "from": 16000,
             "attack": 0.1,
             "fall": 0.5,
-            "high": 6000,
-            "volume": 0.07
+            "volume": 0.07,
+            "high": 6000
           }
         ]
       }
@@ -485,6 +485,9 @@
       "id": "talk-high",
       "kind": "sound",
       "source": "builtin:tone",
+      "group": "voice",
+      "volume": 0.6,
+      "vary": 0.09,
       "tone": {
         "layers": [
           {
@@ -493,19 +496,19 @@
             "attack": 0.003,
             "hold": 0.015,
             "fall": 0.035,
-            "low": 2400,
-            "volume": 0.3
+            "volume": 0.3,
+            "low": 2400
           }
         ]
-      },
-      "group": "voice",
-      "vary": 0.09,
-      "volume": 0.6
+      }
     },
     {
       "id": "talk-low",
       "kind": "sound",
       "source": "builtin:tone",
+      "group": "voice",
+      "volume": 0.6,
+      "vary": 0.09,
       "tone": {
         "layers": [
           {
@@ -514,27 +517,80 @@
             "attack": 0.003,
             "hold": 0.02,
             "fall": 0.045,
-            "low": 1500,
-            "volume": 0.4
+            "volume": 0.4,
+            "low": 1500
           }
         ]
-      },
-      "group": "voice",
-      "vary": 0.09,
-      "volume": 0.6
+      }
     },
     {
       "id": "calm",
       "kind": "sound",
       "source": "builtin:tune",
+      "group": "music",
+      "volume": 0.7,
       "tune": {
         "tempo": 78,
         "steps": 2,
+        "instruments": {
+          "pluck": {
+            "layers": [
+              {
+                "wave": "string",
+                "from": 261.63,
+                "fall": 1.6,
+                "volume": 0.62
+              }
+            ]
+          },
+          "flute": {
+            "layers": [
+              {
+                "wave": "triangle",
+                "from": 261.63,
+                "attack": 0.06,
+                "fall": 0.16,
+                "volume": 0.3,
+                "vibrato": [5, 0.16]
+              },
+              {
+                "wave": "noise",
+                "from": 9000,
+                "attack": 0.03,
+                "fall": 0.08,
+                "volume": 0.025,
+                "low": 6000,
+                "high": 2500
+              }
+            ],
+            "sustain": true
+          },
+          "pad": {
+            "layers": [
+              {
+                "wave": "triangle",
+                "from": 261.63,
+                "attack": 0.5,
+                "fall": 0.9,
+                "volume": 0.17
+              },
+              {
+                "wave": "saw",
+                "from": 262.67652,
+                "attack": 0.7,
+                "fall": 0.8,
+                "volume": 0.09,
+                "low": 700
+              }
+            ],
+            "sustain": true
+          }
+        },
         "tracks": [
           {
             "instrument": "pluck",
-            "pan": -0.2,
             "volume": 0.8,
+            "pan": -0.2,
             "notes": [
               "F3 C4 F4 A4 C5 A4 F4 C4 | C3 G3 C4 E4 G4 E4 C4 G3 | D3 A3 D4 F4 A4 F4 D4 A3 | Bb2 F3 Bb3 D4 F4 D4 Bb3 F3",
               "F3 C4 F4 A4 C5 A4 F4 C4 | C3 G3 C4 E4 G4 E4 C4 G3 | Bb2 F3 Bb3 D4 F4 D4 Bb3 F3 | C3 G3 C4 F4 G4 E4 C4 G3"
@@ -552,69 +608,15 @@
             "instrument": "pad",
             "notes": ["F3,A3,C4 - - - - - - - | E3,G3,C4 - - - - - - - | D3,F3,A3 - - - - - - - | D3,F3,Bb3 - - - - - - -"]
           }
-        ],
-        "instruments": {
-          "pluck": {
-            "layers": [
-              {
-                "wave": "string",
-                "from": 261.63,
-                "fall": 1.6,
-                "volume": 0.62
-              }
-            ]
-          },
-          "flute": {
-            "sustain": true,
-            "layers": [
-              {
-                "wave": "triangle",
-                "from": 261.63,
-                "attack": 0.06,
-                "fall": 0.16,
-                "volume": 0.3,
-                "vibrato": [5, 0.16]
-              },
-              {
-                "wave": "noise",
-                "from": 9000,
-                "attack": 0.03,
-                "fall": 0.08,
-                "high": 2500,
-                "low": 6000,
-                "volume": 0.025
-              }
-            ]
-          },
-          "pad": {
-            "sustain": true,
-            "layers": [
-              {
-                "wave": "triangle",
-                "from": 261.63,
-                "attack": 0.5,
-                "fall": 0.9,
-                "volume": 0.17
-              },
-              {
-                "wave": "saw",
-                "from": 262.67652,
-                "attack": 0.7,
-                "fall": 0.8,
-                "low": 700,
-                "volume": 0.09
-              }
-            ]
-          }
-        }
-      },
-      "group": "music",
-      "volume": 0.7
+        ]
+      }
     },
     {
       "id": "night",
       "kind": "sound",
       "source": "builtin:tune",
+      "group": "ambience",
+      "volume": 0.8,
       "tune": {
         "tempo": 100,
         "steps": 8,
@@ -648,11 +650,11 @@
               {
                 "wave": "noise",
                 "from": 6000,
-                "low": 300,
-                "lowTo": 420,
                 "attack": 1.6,
                 "fall": 2,
-                "volume": 0.28
+                "volume": 0.28,
+                "low": 300,
+                "lowTo": 420
               }
             ]
           }
@@ -673,9 +675,7 @@
             "notes": ["x . . . . . . . . . . . . . . ."]
           }
         ]
-      },
-      "group": "ambience",
-      "volume": 0.8
+      }
     }
   ],
   "story": {

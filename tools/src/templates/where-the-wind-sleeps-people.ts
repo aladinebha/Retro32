@@ -69,7 +69,7 @@ class Maker {
 const both = (name: string, [x, y, z]: Triple): Json => ({ [`left ${name}`]: { degrees: [x, y, z] }, [`right ${name}`]: { degrees: [x, -y, -z] } });
 
 /** Whoever came in the boat: a person as the editor makes one, with a pointed cap and a scarf of their own, and a movement for being glad. */
-export async function theHero(kit: Kit): Promise<void> {
+export async function theHero(kit: Kit): Promise<number> {
   const { id } = await kit.call('character.create', {
     scene: kit.scene,
     kind: 'person',
@@ -122,6 +122,18 @@ export async function theHero(kit: Kit): Promise<void> {
   });
   await hero.set('Script', { script: 'hero-script', props: { jump: 1, higher: 0.15, walkSpeed: 1.1, runSpeed: 3.2 } });
   await hero.set('Tags', ['player']);
+  return id as number;
+}
+
+/** Each foot of the hero is heard when it touches the ground. */
+export async function footsteps(kit: Kit, hero: number): Promise<void> {
+  const { clips } = (await kit.component(hero, 'AnimationPlayer')) as { clips: Record<string, { duration: number }> };
+  for (const name of ['walk', 'run']) {
+    const long = clips[name]?.duration ?? 1;
+    const events = [0.25, 0.75].map((part) => ({ time: Math.round(long * part * 1000) / 1000, name: 'step' }));
+    await kit.call('animation3D.setKeyframes', { scene: kit.scene, entity: hero, name, events });
+  }
+  await kit.call('component.set', { scene: kit.scene, entity: hero, name: 'SoundSource', value: { on: { step: 'step' } } });
 }
 
 /** Ama, who has the mill. */
