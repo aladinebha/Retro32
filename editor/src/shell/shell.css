@@ -306,6 +306,8 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
+  /* Rows come and go while it is scrolled; the browser is not to correct the place for that. */
+  overflow-anchor: none;
   padding: 0 var(--s2);
 }
 .tree-room {

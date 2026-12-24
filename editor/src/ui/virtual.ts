@@ -28,18 +28,20 @@ export interface Virtual {
   reveal(index: number): void;
 }
 
+const rowOf = (el: HTMLElement): number => Number.parseFloat(getComputedStyle(el).getPropertyValue('--row')) || 30;
+
 /** Follows an element that scrolls and holds nothing but `count` rows as high as `--row`. */
 export function useVirtual(ref: RefObject<HTMLElement | null>, count: number): Virtual {
   const [view, setView] = useState({ top: 0, height: 0, row: 30 });
+  const look = (): void => {
+    const el = ref.current;
+    if (!el) return;
+    const [top, height, row] = [el.scrollTop, el.clientHeight, rowOf(el)];
+    setView((was) => (was.top === top && was.height === height && was.row === row ? was : { top, height, row }));
+  };
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const look = (): void => {
-      const row = Number.parseFloat(getComputedStyle(el).getPropertyValue('--row')) || 30;
-      setView((was) =>
-        was.top === el.scrollTop && was.height === el.clientHeight && was.row === row ? was : { top: el.scrollTop, height: el.clientHeight, row },
-      );
-    };
     look();
     el.addEventListener('scroll', look, { passive: true });
     const size = new ResizeObserver(look);
@@ -54,7 +56,10 @@ export function useVirtual(ref: RefObject<HTMLElement | null>, count: number): V
     row: view.row,
     reveal(index) {
       const el = ref.current;
-      if (el) el.scrollTop = scrollFor(el.scrollTop, el.clientHeight, view.row, index);
+      if (!el) return;
+      el.scrollTop = scrollFor(el.scrollTop, el.clientHeight, rowOf(el), index);
+      // The rows there are drawn now, and not only when the browser tells that the list was scrolled.
+      look();
     },
   };
 }

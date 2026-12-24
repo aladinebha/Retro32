@@ -1,5 +1,5 @@
 /**
- * Everything a person can do in the editor, as one list (ADR 0042): a name, when it can be done, its keys and what it does. The menus, the keyboard and the
+ * Everything a person can do in the editor, as one list (ADR 0041): a name, when it can be done, its keys and what it does. The menus, the keyboard and the
  * search ("Find or do") read this list, so that nothing has two names or two shortcuts.
  */
 import type { Icon } from './icons.tsx';

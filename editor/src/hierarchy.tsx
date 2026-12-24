@@ -1,6 +1,6 @@
 /** The things of a scene as a tree: which scene, what is in it, and what is selected. Only the rows that can be seen are drawn (`ui/virtual.ts`). */
 import type { TargetedMouseEvent } from 'preact';
-import { useEffect, useMemo, useRef } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import type { Action } from './actions.ts';
 import type { Edits } from './edit.ts';
 import { iconOfThing } from './found-icon.ts';
@@ -68,11 +68,16 @@ export function Hierarchy({ host, ui, edits, actions }: Props) {
   const wanted = useRef<number | undefined>(undefined);
 
   // What is selected somewhere else comes into sight here.
-  useEffect(() => {
-    if (sel.entity === undefined) return;
+  const shown = useRef<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    const now = sel.entity === undefined ? undefined : `${sel.entity} ${sel.scene}`;
+    if (now === shown.current) return;
     const at = rows.findIndex((r) => r.entity.id === sel.entity);
+    // A thing can be selected before it has a row, when it is new or was folded away: then it is shown as soon as it has one.
+    if (now !== undefined && (at < 0 || !box.current)) return;
+    shown.current = now;
     if (at >= 0) view.reveal(at);
-  }, [sel.entity, sel.scene]);
+  });
   useEffect(() => {
     if (wanted.current === undefined) return;
     const row = document.getElementById(`row-${wanted.current}`);
