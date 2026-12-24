@@ -1,0 +1,64 @@
+{
+  "name": "sound.presets",
+  "title": "List the sounds that come with the engine",
+  "description": "Effects, music and ambiences that come with the engine as recipes, made for it and free to use and change. sound.make puts one into the project. With `group` only those of one kind.",
+  "scope": "read",
+  "mutates": false,
+  "transactional": false,
+  "needsApproval": false,
+  "worksWithoutProject": true,
+  "params": {
+    "type": "object",
+    "properties": {
+      "group": {
+        "type": "string",
+        "enum": ["effects", "music", "ambience", "voice", "interface"],
+        "description": "What it belongs to, so that a player can make all of its kind softer. Default effects. Music and ambience start again at their end unless `loop` is false."
+      }
+    },
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "presets": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "group": {
+              "type": "string"
+            },
+            "seconds": {
+              "type": "number",
+              "minimum": 0
+            },
+            "loops": {
+              "type": "boolean"
+            }
+          },
+          "required": ["id", "title", "description", "group", "seconds", "loops"],
+          "additionalProperties": false
+        }
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      }
+    },
+    "required": ["presets", "revision"],
+    "additionalProperties": false
+  },
+  "examples": []
+}

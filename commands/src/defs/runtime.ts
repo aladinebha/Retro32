@@ -311,11 +311,12 @@ export const runtimeState = defineCommand<{
   status?: boolean;
   vars?: boolean;
   events?: { since: number; limit?: number };
+  sounds?: boolean;
 }>({
   name: 'runtime.state',
   title: 'Read the game state',
   description:
-    'Reads the running game: its entities with their components, the game status and variables, and the events (trigger overlaps, animation markers, events and ends of dialogues) since a tick. ' +
+    'Reads the running game: its entities with their components, the game status and variables, and the events (trigger overlaps, animation markers, events and ends of dialogues, sounds that began) since a tick. With `sounds` it tells what is heard now. ' +
     'Pick entities by `ids`, `name`, `tag` or `has` (a component), choose components with `fields`, and page with `limit` and `after` (the `next` of the previous page). ' +
     'This reads without changing the game. The answer is at most 60,000 characters; parts that do not fit are named in `omitted`.',
   scope: 'read',
@@ -332,6 +333,7 @@ export const runtimeState = defineCommand<{
       status: S.bool('Include the game status (default true).'),
       vars: S.bool('Include the game variables (default true).'),
       events: S.obj({ since: S.int(0) }, { limit: S.int(1, 200) }, { description: 'Include the events that happened at or after tick `since`.' }),
+      sounds: S.bool('Include what is heard now: music, ambience, and every sound with how loud it is and from which side it comes (default false).'),
     },
   ),
   result: S.obj(
@@ -345,6 +347,7 @@ export const runtimeState = defineCommand<{
       status: S.free(),
       vars: S.free(),
       events: S.arr(S.free()),
+      sounds: S.free(),
       omitted: S.arr(S.str()),
     },
   ),
@@ -367,13 +370,14 @@ export const runtimeState = defineCommand<{
       ...(p.fields ? { fields: p.fields } : {}),
       ...(p.after !== undefined ? { after: p.after } : {}),
       ...(p.events ? { events: p.events } : {}),
+      ...(p.sounds ? { sounds: true } : {}),
     };
     const text = await rt.guard(run, () => run.session.inspect(q as never));
     const r = JSON.parse(text) as JsonObject;
     const out: JsonObject = {};
     const scene = sceneOf(r);
     if (scene) out.scene = scene;
-    for (const k of ['tick', 'hash', 'worldHash', 'memoryBytes', 'total', 'entities', 'next', 'status', 'vars', 'events', 'omitted']) {
+    for (const k of ['tick', 'hash', 'worldHash', 'memoryBytes', 'total', 'entities', 'next', 'status', 'vars', 'events', 'sounds', 'omitted']) {
       if (r[k] !== undefined) out[k] = r[k] as Json;
     }
     return out;

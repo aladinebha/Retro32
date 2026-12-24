@@ -1,12 +1,13 @@
 /**
- * The files of a project besides `project.json`: gameplay scripts, recorded games and test files, which are text, and pictures, which are the
- * bytes of the file as they are (ADR 0033). Which paths a project may hold is decided here, in one place, for the document and for every store.
+ * The files of a project besides `project.json`: gameplay scripts, recorded games and test files, which are text, and pictures and sounds, which are
+ * the bytes of the file as they are (ADR 0033). Which paths a project may hold is decided here, in one place, for the document and for every store.
  */
+import { MAX_SOUND_FILE_BYTES } from '@retro32/protocol/limits';
 import { PICTURE_LIMITS } from '@retro32/runtime';
-import { PICTURE_SOURCE_PATTERN } from '@retro32/scripting/messages';
+import { PICTURE_SOURCE_PATTERN, SOUND_SOURCE_PATTERN } from '@retro32/scripting/messages';
 import { CommandError } from './errors.ts';
 
-/** What a file holds: text, or bytes that nobody changes once they are here. A picture that is changed is a new piece of bytes. */
+/** What a file holds: text, or bytes that nobody changes once they are here. A picture or a sound that is changed is a new piece of bytes. */
 export type FileContent = string | Uint8Array;
 
 /** The files of a project, by path. */
@@ -20,8 +21,10 @@ export const FILE_LIMITS = {
   /** Characters in all text files together. */
   totalFileChars: 8_388_608,
   /** Bytes of one picture. */
-  assetBytes: PICTURE_LIMITS.bytes,
-  /** Bytes of all pictures together. */
+  pictureBytes: PICTURE_LIMITS.bytes,
+  /** Bytes of one sound. */
+  soundBytes: MAX_SOUND_FILE_BYTES,
+  /** Bytes of all pictures and sounds together. */
   totalAssetBytes: 268_435_456,
 } as const;
 
@@ -29,7 +32,7 @@ const SCRIPT_FILE = /^scripts\/[a-z0-9][a-z0-9_-]*(\/[a-z0-9][a-z0-9_-]*){0,5}\.
 const REPLAY_FILE = /^replays\/[a-z0-9][a-z0-9_-]{0,63}\.json$/;
 const TEST_FILE = /^tests\/[a-z0-9][a-z0-9_-]{0,63}\.test\.json$/;
 
-export type FileKind = 'script' | 'replay' | 'test' | 'picture';
+export type FileKind = 'script' | 'replay' | 'test' | 'picture' | 'sound';
 
 /** Names Windows treats as devices, with or without an extension (`con.ts` is the console): a project that holds one cannot be saved there. */
 const WINDOWS_DEVICE = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/;
@@ -45,9 +48,13 @@ export function fileKind(path: string): FileKind | undefined {
       ? 'replay'
       : TEST_FILE.test(path)
         ? 'test'
-        : path.length <= 128 && PICTURE_SOURCE_PATTERN.test(path)
-          ? 'picture'
-          : undefined;
+        : path.length > 128
+          ? undefined
+          : PICTURE_SOURCE_PATTERN.test(path)
+            ? 'picture'
+            : SOUND_SOURCE_PATTERN.test(path)
+              ? 'sound'
+              : undefined;
   return kind !== undefined && path.split('/').every(isPlainName) ? kind : undefined;
 }
 
@@ -56,10 +63,19 @@ export const PROJECT_FOLDERS = ['scripts', 'assets', 'replays', 'tests'] as cons
 
 /** What a project file path may look like, for messages. */
 export const FILE_PATH_HELP =
-  'scripts/<name>.ts, assets/<name>.png, replays/<name>.json or tests/<name>.test.json (lower-case letters, digits, "-" and "_"; not con, prn, aux, nul, com0-com9 or lpt0-lpt9, which Windows reserves)';
+  'scripts/<name>.ts, assets/<name>.png, assets/<name>.wav (or .mp3, .ogg), replays/<name>.json or tests/<name>.test.json (lower-case letters, digits, "-" and "_"; not con, prn, aux, nul, com0-com9 or lpt0-lpt9, which Windows reserves)';
 
 /** Whether files of this kind are bytes, and not text. */
-export const holdsBytes = (kind: FileKind | undefined): boolean => kind === 'picture';
+export const holdsBytes = (kind: FileKind | undefined): boolean => kind === 'picture' || kind === 'sound';
+
+/** What files of these kinds are called, and what they hold. */
+const MEDIA = {
+  picture: { called: 'a picture', holds: 'a PNG file', bytes: FILE_LIMITS.pictureBytes },
+  sound: { called: 'a sound', holds: 'a WAV, MP3 or OGG file', bytes: FILE_LIMITS.soundBytes },
+} as const;
+
+/** The most bytes that a file of this path may have, and what to call it. Only for files that hold bytes. */
+export const mediaOf = (path: string): (typeof MEDIA)['picture' | 'sound'] => MEDIA[fileKind(path) === 'sound' ? 'sound' : 'picture'];
 
 /** The text of a file, or `undefined` when it is not there or is not text. */
 export function textOf(files: Files, path: string): string | undefined {
@@ -82,7 +98,7 @@ export function sameContent(a: FileContent | null | undefined, b: FileContent | 
 /** What is wrong with the content of a file, or `undefined`. */
 export function contentProblem(path: string, content: FileContent): string | undefined {
   const bytes = holdsBytes(fileKind(path));
-  if (bytes && typeof content === 'string') return `"${path}" is a picture, so it holds the bytes of a PNG file and not text`;
+  if (bytes && typeof content === 'string') return `"${path}" is ${mediaOf(path).called}, so it holds the bytes of ${mediaOf(path).holds} and not text`;
   if (!bytes && typeof content !== 'string') return `"${path}" holds text, not bytes`;
   return undefined;
 }
@@ -99,11 +115,11 @@ export function filesOverLimit(files: Files): string[] {
       if (content.length > FILE_LIMITS.fileChars) out.push(`${path}: ${content.length} characters; the limit is ${FILE_LIMITS.fileChars}`);
     } else {
       bytes += content.length;
-      if (content.length > FILE_LIMITS.assetBytes) out.push(`${path}: ${content.length} bytes; the limit is ${FILE_LIMITS.assetBytes}`);
+      if (content.length > mediaOf(path).bytes) out.push(`${path}: ${content.length} bytes; the limit is ${mediaOf(path).bytes}`);
     }
   }
   if (chars > FILE_LIMITS.totalFileChars) out.push(`the text files hold ${chars} characters; the limit is ${FILE_LIMITS.totalFileChars}`);
-  if (bytes > FILE_LIMITS.totalAssetBytes) out.push(`the pictures hold ${bytes} bytes; the limit is ${FILE_LIMITS.totalAssetBytes}`);
+  if (bytes > FILE_LIMITS.totalAssetBytes) out.push(`the pictures and sounds hold ${bytes} bytes; the limit is ${FILE_LIMITS.totalAssetBytes}`);
   return out;
 }
 

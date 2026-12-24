@@ -1,7 +1,7 @@
 {
   "name": "scene.update",
   "title": "Change a scene",
-  "description": "Renames a scene or changes its environment. `environment` is a merge patch: the keys you give replace the old values, `null` removes a key.",
+  "description": "Renames a scene, or changes its environment or what it sounds like (its music and ambience, and the echo of the room). `environment` and `sound` are merge patches: the keys you give replace the old values, `null` removes a key.",
   "scope": "edit",
   "mutates": true,
   "transactional": true,
@@ -24,6 +24,10 @@
       "environment": {
         "type": "object",
         "description": "Scene environment: clearColor, fogColor, fogNear, fogFar (project.schema with part \"environment\" describes it)."
+      },
+      "sound": {
+        "type": "object",
+        "description": "What the scene sounds like: music, ambience (ids of sounds) and echo (project.schema with part \"scene\" describes it)."
       },
       "ifRevision": {
         "type": "integer",
@@ -106,5 +110,18 @@
     "additionalProperties": false,
     "required": ["revision", "changed"]
   },
-  "examples": []
+  "examples": [
+    {
+      "title": "A cave with its own music",
+      "params": {
+        "id": "main",
+        "sound": {
+          "music": "cave-song",
+          "echo": {
+            "seconds": 3
+          }
+        }
+      }
+    }
+  ]
 }

@@ -13,6 +13,7 @@
  *   {"hash": "3eaff93b034b61c2"}                             the state hash
  *   {"failed": false}                                        the game has (not) failed
  *   {"event": {"kind": "enter", "a": 2}, "since": 0}         an event happened (at least `atLeast` times, default 1)
+ *   {"event": {"kind": "sound", "b": "slash"}}               a sound began
  *
  * Any condition may carry a `message` that is shown when it fails.
  * Comparisons: equals, notEquals, gt, gte, lt, lte, approx (with `tolerance`, default 0.001).
@@ -51,7 +52,7 @@ export interface Condition {
 
 const COMPARES = ['equals', 'notEquals', 'gt', 'gte', 'lt', 'lte', 'approx'] as const;
 const SUBJECTS = ['status', 'var', 'entity', 'count', 'tick', 'hash', 'worldHash', 'failed', 'event'] as const;
-const EVENT_KINDS = ['enter', 'exit', 'marker', 'sprite', 'animation', 'dialogue', 'dialogueEnd'];
+const EVENT_KINDS = ['enter', 'exit', 'marker', 'sprite', 'animation', 'dialogue', 'dialogueEnd', 'sound'];
 const COMPONENTS = [
   'Transform2D',
   'Transform3D',
@@ -71,6 +72,7 @@ const COMPONENTS = [
   'CharacterController3D',
   'AnimationPlayer',
   'Bone',
+  'SoundSource',
   'Script',
 ];
 
@@ -210,7 +212,7 @@ export function parseCondition(raw: unknown, where = 'condition'): Condition {
           if (!Number.isInteger(v)) throw bad(where, 'event "a" is an entity id');
           match.a = v as number;
         } else if (k === 'b') {
-          if (!Number.isInteger(v) && typeof v !== 'string') throw bad(where, 'event "b" is an entity id or an event name');
+          if (!Number.isInteger(v) && typeof v !== 'string') throw bad(where, 'event "b" is an entity id, the name of an event or a sound');
           match.b = v as number | string;
         } else throw bad(where, `an event has "kind", "a" and "b", not "${k}"`);
       }

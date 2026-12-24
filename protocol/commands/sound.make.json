@@ -1,0 +1,255 @@
+{
+  "name": "sound.make",
+  "title": "Make a sound without a file",
+  "description": "Makes a sound from a recipe that the engine plays itself, so that no file and no licence is needed. Give one of three things. `preset`: one that comes with the engine (coin, jump, land, step, hit, slash, clash, hurt, break, explosion, shot, magic, power-up, lose, door, splash, bell, click, confirm, cancel, talk-high, talk-low, adventure, battle, calm, mystery, desert, victory, defeat, wind, rain, sea, fire, night; sound.presets describes them), for effects also higher or lower with `pitch` and longer or shorter with `length`. `tone`: up to eight layers of simple waves with a beginning and an end, for effects: {\"layers\":[{\"wave\":\"square\",\"from\":900,\"to\":300,\"fall\":0.2}]}. `tune`: music in notes, with instruments (tones that are made for the note C4) and tracks of lines such as \"C4 - E4 . | G4,C5 - - x!\": a word is one step, \"-\" holds the note, \".\" is silence, \",\" sounds together, \"|\" is only for the eye, \"x\" plays a drum as it was made, \"!\" is louder and \"?\" softer; t and d are a quarter tone up and down. Shorter tracks start again until the longest is over. project.schema with part \"asset\" describes every field. Listen to it in numbers with sound.measure.",
+  "scope": "edit",
+  "mutates": true,
+  "transactional": true,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "description": "An asset id: lower-case letters, digits, \"-\" and \"_\", at most 64 characters, starting with a letter or digit."
+      },
+      "preset": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "The id of a sound that comes with the engine (sound.presets)."
+      },
+      "pitch": {
+        "type": "number",
+        "minimum": 0.25,
+        "maximum": 4,
+        "description": "With an effect from `preset`: how high it is, 2 is an octave higher. To change only how it is played, use `pitch` of audio.play or SoundSource."
+      },
+      "length": {
+        "type": "number",
+        "minimum": 0.1,
+        "maximum": 8,
+        "description": "With an effect from `preset`: how long it is, 2 is twice as long."
+      },
+      "tone": {
+        "type": "object",
+        "description": "The recipe of an effect."
+      },
+      "tune": {
+        "type": "object",
+        "description": "A piece of music in notes."
+      },
+      "group": {
+        "type": "string",
+        "enum": ["effects", "music", "ambience", "voice", "interface"],
+        "description": "What it belongs to, so that a player can make all of its kind softer. Default effects. Music and ambience start again at their end unless `loop` is false."
+      },
+      "volume": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 2,
+        "description": "How loud it is; default 1."
+      },
+      "loop": {
+        "type": "boolean",
+        "description": "Whether it starts again at its end."
+      },
+      "loopFrom": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 600,
+        "description": "Seconds at which it goes on when it starts again: what is before is heard only once."
+      },
+      "vary": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 0.5,
+        "description": "By how much of its pitch it is different each time, so that steps and blows do not sound alike: 0.1 is 10 percent up or down."
+      },
+      "replace": {
+        "type": "boolean",
+        "description": "Put the sound in the place of the one that the asset has. Its group, volume and the like stay unless they are given."
+      },
+      "ifRevision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing."
+      },
+      "dryRun": {
+        "type": "boolean",
+        "description": "Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything."
+      }
+    },
+    "required": ["id"],
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "description": "An asset id: lower-case letters, digits, \"-\" and \"_\", at most 64 characters, starting with a letter or digit."
+      },
+      "source": {
+        "type": "string",
+        "description": "The file in the project, or the kind of recipe."
+      },
+      "seconds": {
+        "type": "number",
+        "minimum": 0
+      },
+      "replaced": {
+        "type": "boolean"
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      },
+      "changed": {
+        "type": "boolean",
+        "description": "True if the command made a new revision; false if it changed nothing."
+      },
+      "dryRun": {
+        "type": "boolean",
+        "description": "Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen."
+      },
+      "wouldChange": {
+        "type": "boolean",
+        "description": "Dry run only: true if a real call would make a new revision."
+      },
+      "changes": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "place": {
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            },
+            "before": {
+              "type": "string"
+            },
+            "after": {
+              "type": "string"
+            }
+          },
+          "required": ["place", "path"],
+          "additionalProperties": false
+        },
+        "description": "Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much."
+      },
+      "moreChanges": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "Dry run only: how many more places would be different than the ones listed."
+      },
+      "issues": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED."
+      },
+      "needsConfirmation": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Dry run only: what a person would have to approve before a real call."
+      }
+    },
+    "required": ["id", "source", "seconds", "replaced", "revision", "changed"],
+    "additionalProperties": false
+  },
+  "examples": [
+    {
+      "title": "A sword through the air",
+      "params": {
+        "id": "slash",
+        "preset": "slash"
+      }
+    },
+    {
+      "title": "A deep, slow explosion",
+      "params": {
+        "id": "big-bang",
+        "preset": "explosion",
+        "pitch": 0.6,
+        "length": 1.8
+      }
+    },
+    {
+      "title": "A door bell of two notes",
+      "params": {
+        "id": "doorbell",
+        "tone": {
+          "layers": [
+            {
+              "wave": "sine",
+              "from": 660,
+              "fall": 0.6
+            },
+            {
+              "wave": "sine",
+              "from": 520,
+              "at": 0.4,
+              "fall": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "title": "Four bars of music",
+      "params": {
+        "id": "song",
+        "group": "music",
+        "tune": {
+          "tempo": 120,
+          "steps": 2,
+          "instruments": {
+            "bass": {
+              "sustain": true,
+              "layers": [
+                {
+                  "wave": "triangle",
+                  "from": 261.63,
+                  "fall": 0.08
+                }
+              ]
+            },
+            "drum": {
+              "layers": [
+                {
+                  "wave": "noise",
+                  "from": 9000,
+                  "fall": 0.06,
+                  "low": 3000
+                }
+              ]
+            }
+          },
+          "tracks": [
+            {
+              "instrument": "bass",
+              "notes": ["A2 - E3 - A2 - G2 - | F2 - C3 - G2 - E2 -"]
+            },
+            {
+              "instrument": "drum",
+              "volume": 0.5,
+              "notes": ["x . x? x"]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

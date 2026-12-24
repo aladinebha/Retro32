@@ -16,7 +16,7 @@ export const CONVENTIONS: readonly string[] = [
   'Some commands need a person to approve them (CONFIRMATION_REQUIRED). Nothing has happened yet. Tell the person, wait for them to approve in the retro32 host, then repeat the exact call with the "confirmation" id from the error.',
   'Errors name what went wrong and what to do next. The symbolic code is in error.data.code.',
   'Reads are cheap. The project is small enough to read part by part (project.outline, scene.get, entity.get, component.get).',
-  'A command that is not in the list does not exist in this version: there is no asset.import (pictures come in with sprite.import), project.export, scene.snapshot or render.* yet. Build the same result with the listed commands (for example entity.get, then entity.create with the same components).',
+  'A command that is not in the list does not exist in this version: there is no asset.import (pictures come in with sprite.import, sounds with sound.import), project.export, scene.snapshot or render.* yet. Build the same result with the listed commands (for example entity.get, then entity.create with the same components).',
 ];
 
 const SUMMARY = S.obj({ name: S.str(), title: S.str(), scope: S.enums(SCOPES), mutates: S.bool(), summary: S.str() });

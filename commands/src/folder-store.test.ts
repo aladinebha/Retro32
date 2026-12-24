@@ -401,8 +401,8 @@ test('what is wrong with the files is said with the name of the file', async () 
   await broken('scenes/one.json', '[1]', /scenes\/one\.json must hold a JSON object/);
   await broken('scenes/one.json', '{', /scenes\/one\.json is not valid JSON/);
   await broken('dialogues/intro.json', '{"id":"intro","id":"intro"}', /dialogues\/intro\.json has the key "id" twice/);
-  await broken('project.json', '{"files":{"assets/hero.png":"../../etc/passwd"}}', /does not say which stored picture assets\/hero\.png is/);
-  await broken('project.json', '{"files":{"../hero.png":"x"}}', /which is not a picture a project may have/);
+  await broken('project.json', '{"files":{"assets/hero.png":"../../etc/passwd"}}', /does not say which stored file assets\/hero\.png is/);
+  await broken('project.json', '{"files":{"../hero.png":"x"}}', /which is not a picture or a sound that a project may have/);
   await broken('project.json', '{"scenes":["../secret"]}', /names the scene "\.\.\/secret", which cannot be the name of a file/);
   await broken('project.json', '{"scenes":["con"]}', /names the scene "con", which cannot be the name of a file/);
 });

@@ -1,7 +1,7 @@
 {
   "name": "dialogue.setCharacter",
   "title": "Create or change a character",
-  "description": "Sets the name, the colour of the name and the sheet of a character of the story; what is left out stays, and null takes a colour or a sheet away. A character that is not there yet is created. The clips of the sheet are the character's faces: `normal` (or else the first clip) is the usual one, and a clip `happy-talk` plays while the words of a happy line are written.",
+  "description": "Sets the name, the colour of the name, the sheet and the voice of a character of the story; what is left out stays, and null takes one of them away. A character that is not there yet is created. The clips of the sheet are the character's faces: `normal` (or else the first clip) is the usual one, and a clip `happy-talk` plays while the words of a happy line are written.",
   "scope": "edit",
   "mutates": true,
   "transactional": true,
@@ -39,6 +39,18 @@
             "type": "string",
             "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
             "description": "An asset id: lower-case letters, digits, \"-\" and \"_\", at most 64 characters, starting with a letter or digit."
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "voice": {
+        "oneOf": [
+          {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+            "description": "A short sound that is heard again and again while their words are written (the presets talk-high and talk-low of sound.make are made for it)."
           },
           {
             "type": "null"

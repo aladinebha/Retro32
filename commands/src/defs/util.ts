@@ -30,6 +30,7 @@ export const COMPONENT_NAMES = [
   'CharacterController3D',
   'AnimationPlayer',
   'Bone',
+  'SoundSource',
   'Script',
 ] as const;
 
@@ -41,6 +42,7 @@ export const ASSET_FIELDS = [
   { component: 'MeshRenderer', field: 'mesh', kind: 'mesh' },
   { component: 'MeshRenderer', field: 'texture', kind: 'texture' },
   { component: 'Script', field: 'script', kind: 'script' },
+  { component: 'SoundSource', field: 'sound', kind: 'sound' },
 ] as const;
 
 export const ID_PATTERN = '^[a-z0-9][a-z0-9_-]{0,63}$';

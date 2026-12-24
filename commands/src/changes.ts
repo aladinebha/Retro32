@@ -5,7 +5,7 @@
  *
  * Unchanged parts of a project are the same objects in both states, so they cost nothing to compare.
  */
-import { type FileContent, type Files, sameContent } from './files.ts';
+import { type FileContent, type Files, mediaOf, sameContent } from './files.ts';
 import { deepEqual, isRObject, type Json, type JsonObject, type RJson, type RObject } from './json.ts';
 
 export interface Change {
@@ -145,7 +145,7 @@ class Walk {
       if (sameContent(a, b)) continue;
       const place = `file ${path}`;
       if (typeof (a ?? b) !== 'string') {
-        const size = (content: FileContent): string => `a picture of ${content.length} bytes`;
+        const size = (content: FileContent): string => `${mediaOf(path).called} of ${content.length} bytes`;
         this.add({ place, path, ...(a === undefined ? {} : { before: size(a) }), ...(b === undefined ? {} : { after: size(b) }) });
       } else if (typeof a === 'string' && typeof b === 'string') this.add(lines(a, b, place, path));
       else this.add({ place, path, ...(typeof a === 'string' ? { before: cut(a) } : {}), ...(typeof b === 'string' ? { after: cut(b) } : {}) });

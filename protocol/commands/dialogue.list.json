@@ -80,6 +80,10 @@
             "atlas": {
               "type": "string",
               "description": "The sheet with the character."
+            },
+            "voice": {
+              "type": "string",
+              "description": "The sound of their voice."
             }
           },
           "required": ["id", "name", "lines", "faces"],

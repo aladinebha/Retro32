@@ -1,7 +1,7 @@
 {
   "name": "runtime.state",
   "title": "Read the game state",
-  "description": "Reads the running game: its entities with their components, the game status and variables, and the events (trigger overlaps, animation markers, events and ends of dialogues) since a tick. Pick entities by `ids`, `name`, `tag` or `has` (a component), choose components with `fields`, and page with `limit` and `after` (the `next` of the previous page). This reads without changing the game. The answer is at most 60,000 characters; parts that do not fit are named in `omitted`.",
+  "description": "Reads the running game: its entities with their components, the game status and variables, and the events (trigger overlaps, animation markers, events and ends of dialogues, sounds that began) since a tick. With `sounds` it tells what is heard now. Pick entities by `ids`, `name`, `tag` or `has` (a component), choose components with `fields`, and page with `limit` and `after` (the `next` of the previous page). This reads without changing the game. The answer is at most 60,000 characters; parts that do not fit are named in `omitted`.",
   "scope": "read",
   "mutates": false,
   "transactional": false,
@@ -55,6 +55,7 @@
           "CharacterController3D",
           "AnimationPlayer",
           "Bone",
+          "SoundSource",
           "Script"
         ],
         "description": "A component name."
@@ -83,6 +84,7 @@
             "CharacterController3D",
             "AnimationPlayer",
             "Bone",
+            "SoundSource",
             "Script"
           ],
           "description": "A component name."
@@ -131,6 +133,10 @@
         "required": ["since"],
         "additionalProperties": false,
         "description": "Include the events that happened at or after tick `since`."
+      },
+      "sounds": {
+        "type": "boolean",
+        "description": "Include what is heard now: music, ambience, and every sound with how loud it is and from which side it comes (default false)."
       }
     },
     "additionalProperties": false
@@ -182,6 +188,9 @@
         "items": {
           "type": "object"
         }
+      },
+      "sounds": {
+        "type": "object"
       },
       "omitted": {
         "type": "array",

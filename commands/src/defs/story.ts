@@ -10,6 +10,7 @@ import { drawDialogueLook, LOOK_FRAMES, layOutDialogue } from '../dialogue-look.
 import { S } from '../dsl.ts';
 import { CommandError } from '../errors.ts';
 import { deepEqual, type Json, type JsonObject, type RJson, type RObject } from '../json.ts';
+import { presetAsset, presetFor } from '../sound-presets.ts';
 import { everyStep, everyStoryStep, playersOf, type ReadDialogue, readDialogue, storyOf, targetsOf } from '../story-check.ts';
 import { drawMissing, missingPictures } from '../story-pictures.ts';
 import { printDialogue, type TextProblem } from '../story-text.ts';
@@ -31,7 +32,7 @@ const TEXT_FORM =
   '`- Yes, please! -> tea` is a choice that goes to a passage; without an arrow the indented lines below it are done, and then it goes on. `- [if coins >= 3] Buy it` is only offered then. ' +
   '`== tea` starts a passage, `-> tea` goes there, `-> other-dialogue/tea` too. ' +
   '`[background garden]`, `[show mia happy left]`, `[hide mia]`, `[hide all]`, `[set has_key]`, `[set coins 5]`, `[set name "Zoe"]`, `[add coins -1]`, `[if has_key and coins < 3] -> gate` (or with indented lines below, and `[else]`), ' +
-  '`[event open-door]` (scripts get onDialogueEvent), `[wait 0.5]`, `[scene level-2]`, `[end]`. `# ...` is a note. `{coins}` in words shows a game variable; scripts read and set the same ones with `vars`, and every one has to be declared (variable.set, or `fillIn` of dialogue.write). ' +
+  '`[sound bell]` plays a sound of the project once, `[music calm]` changes the music (`[music calm 3]` within 3 seconds, `[music none]` ends it), `[event open-door]` (scripts get onDialogueEvent), `[wait 0.5]`, `[scene level-2]`, `[end]`. `# ...` is a note. `{coins}` in words shows a game variable; scripts read and set the same ones with `vars`, and every one has to be declared (variable.set, or `fillIn` of dialogue.write). ' +
   'A backslash in front of a character takes its meaning away, for example `Warning\\: a storm`.';
 
 const PROBLEMS = S.arr(
@@ -39,8 +40,9 @@ const PROBLEMS = S.arr(
     { line: S.int(0), message: S.str() },
     {
       about: {
-        ...S.enums(['picture']),
-        description: 'A picture is missing: `fillIn` of dialogue.write draws a plain one, unless there is a painted sheet that lacks a clip.',
+        ...S.enums(['picture', 'sound']),
+        description:
+          'A picture is missing: `fillIn` of dialogue.write draws a plain one, unless there is a painted sheet that lacks a clip. Or a sound is missing that the engine has (sound.presets): `fillIn` brings it in.',
       },
       variable: S.obj(
         { id: S.str(), type: S.enums(VARIABLE_KINDS) },
@@ -116,7 +118,7 @@ export const dialogueList = defineCommand({
     characters: S.arr(
       S.obj(
         { id: S.str(), name: S.str(), lines: S.int(0), faces: S.arr(S.str(), { description: 'The clips of the sheet.' }) },
-        { color: S.str(), atlas: S.str({ description: 'The sheet with the character.' }) },
+        { color: S.str(), atlas: S.str({ description: 'The sheet with the character.' }), voice: S.str({ description: 'The sound of their voice.' }) },
       ),
     ),
   }),
@@ -171,7 +173,7 @@ export const dialogueRead = defineCommand<{ id: string; passage?: string }>({
 
 const told = (problems: readonly TextProblem[]): string => problems.map((p) => (p.line > 0 ? `line ${p.line}: ${p.message}` : p.message)).join('\n');
 
-export const dialogueWrite = defineCommand<{ id: string; text: string; keepOthers?: boolean; fillIn?: ('passages' | 'pictures' | 'variables')[] }>({
+export const dialogueWrite = defineCommand<{ id: string; text: string; keepOthers?: boolean; fillIn?: ('passages' | 'pictures' | 'sounds' | 'variables')[] }>({
   name: 'dialogue.write',
   title: 'Write a dialogue as text',
   description:
@@ -186,14 +188,15 @@ export const dialogueWrite = defineCommand<{ id: string; text: string; keepOther
       keepOthers: S.bool(
         'The passages in the text take the place of those with the same names, or are added at the end; all others stay. Default false: the text is the whole dialogue.',
       ),
-      fillIn: S.arr(S.enums(['passages', 'pictures', 'variables']), {
-        max: 3,
+      fillIn: S.arr(S.enums(['passages', 'pictures', 'sounds', 'variables']), {
+        max: 4,
         description:
           'What the text names and is not there yet is made instead of being a mistake. "passages": empty ones, to be written later. ' +
           '"variables": the game variables that the text sets are declared, with the type that it uses them as. ' +
           '"pictures": plain drawings of the people who are shown, with every face that they make, and of the backgrounds. They are drawn from the names, so that a story can be played before it has any art: ' +
           'a place looks like a room, a town, a beach, a forest, mountains or a garden, and its clips like night, evening, rain or snow. ' +
-          'Bring in a better one with sprite.import and `replace`. A plain picture that nobody changed gets the clips that it lacks.',
+          'Bring in a better one with sprite.import and `replace`. A plain picture that nobody changed gets the clips that it lacks. ' +
+          '"sounds": those that the engine has under these names (sound.presets lists them, for example calm, mystery, bell and door).',
       }),
     },
   ),
@@ -203,6 +206,7 @@ export const dialogueWrite = defineCommand<{ id: string; text: string; keepOther
     newCharacters: S.arr(S.obj({ id: S.str(), name: S.str() }, { atlas: S.str() })),
     newVariables: S.arr(S.obj({ id: S.str(), type: S.str() }), { description: 'The variables that `fillIn` declared.' }),
     drawn: S.arr(S.str(), { description: 'The sheets that `fillIn` drew.' }),
+    newSounds: S.arr(S.str(), { description: 'The sounds of the engine that `fillIn` brought in.' }),
     warnings: { ...PROBLEMS, description: 'What can be played but is hardly meant. Line 0 is about the whole dialogue.' },
     players: S.arr(S.str(), { description: 'The entities that play it. Empty: dialogue.createPlayer makes one, or a script plays it.' }),
   }),
@@ -232,6 +236,7 @@ export const dialogueWrite = defineCommand<{ id: string; text: string; keepOther
       addVariables: p.fillIn?.includes('variables') ?? false,
     };
     const drawn = p.fillIn?.includes('pictures') ? drawPictures(ctx, readDialogue(ctx.project, ctx.files, p.id, p.text, options)) : [];
+    const newSounds = p.fillIn?.includes('sounds') ? bringSounds(ctx, readDialogue(ctx.project, ctx.files, p.id, p.text, options).passages) : [];
     const { errors, warnings, newCharacters, newVariables, ...read } = readDialogue(ctx.project, ctx.files, p.id, p.text, options);
     if (errors.length > 0)
       throw new CommandError(
@@ -257,6 +262,7 @@ export const dialogueWrite = defineCommand<{ id: string; text: string; keepOther
       newCharacters: newCharacters.map((c) => ({ id: c.id, name: c.name, ...(c.atlas === undefined ? {} : { atlas: c.atlas }) })),
       newVariables: newVariables as unknown as Json,
       drawn,
+      newSounds,
       warnings: warnings as unknown as Json,
       players: [...playersOf(ctx.project, p.id)].slice(0, 20).map((u) => u.who),
     };
@@ -280,6 +286,18 @@ function drawPictures(ctx: Context, read: Pick<ReadDialogue, 'passages' | 'newCh
   for (const [i, c] of (storyOf(ctx.project).characters ?? []).entries())
     if (c.atlas === undefined && sheets.has(c.id)) tx.set(`/story/characters/${i}/atlas`, c.id);
   return missing.map((m) => m.id);
+}
+
+/** Brings in the sounds of the engine that a dialogue names and the project lacks. Returns their ids. */
+function bringSounds(ctx: Context, passages: readonly StoryPassage[]): string[] {
+  const there = new Set(list(ctx.project.assets).map((a) => str(obj(a)?.id)));
+  const named = passages.flatMap((p) => [...everyStep(p.steps)]).flatMap(({ step }) => (step.type === 'sound' || step.type === 'music' ? [step.sound] : []));
+  return [...new Set(named)].flatMap((id) => {
+    const preset = id === undefined || there.has(id) ? undefined : presetFor(id);
+    if (!preset) return [];
+    appendTo(needTx(ctx), 'assets', presetAsset(preset) as unknown as Json);
+    return [preset.id];
+  });
 }
 
 export const dialogueRename = defineCommand<{ id: string; to: string }>({
@@ -331,11 +349,11 @@ export const dialogueDelete = defineCommand<{ id: string }>({
   },
 });
 
-export const dialogueSetCharacter = defineCommand<{ id: string; name?: string; color?: string | null; atlas?: string | null }>({
+export const dialogueSetCharacter = defineCommand<{ id: string; name?: string; color?: string | null; atlas?: string | null; voice?: string | null }>({
   name: 'dialogue.setCharacter',
   title: 'Create or change a character',
   description:
-    'Sets the name, the colour of the name and the sheet of a character of the story; what is left out stays, and null takes a colour or a sheet away. A character that is not there yet is created. ' +
+    'Sets the name, the colour of the name, the sheet and the voice of a character of the story; what is left out stays, and null takes one of them away. A character that is not there yet is created. ' +
     "The clips of the sheet are the character's faces: `normal` (or else the first clip) is the usual one, and a clip `happy-talk` plays while the words of a happy line are written.",
   scope: 'edit',
   transactional: true,
@@ -349,6 +367,14 @@ export const dialogueSetCharacter = defineCommand<{ id: string; name?: string; c
       }),
       color: S.oneOf(S.str({ ...COLOR, description: '"#rrggbb"' }), { type: 'null' }),
       atlas: S.oneOf(ASSET_ID, { type: 'null' }),
+      voice: S.oneOf(
+        {
+          ...ASSET_ID,
+          description:
+            'A short sound that is heard again and again while their words are written (the presets talk-high and talk-low of sound.make are made for it).',
+        },
+        { type: 'null' },
+      ),
     },
   ),
   result: S.obj({ created: S.bool(), name: S.str(), faces: S.arr(S.str(), { description: 'The clips of the sheet.' }) }),
@@ -357,12 +383,14 @@ export const dialogueSetCharacter = defineCommand<{ id: string; name?: string; c
     const tx = needTx(ctx);
     if (typeof p.atlas === 'string' && findAsset(ctx.project, p.atlas).asset.kind !== 'atlas')
       throw new CommandError('INVALID_PARAMS', `asset "${p.atlas}" is not a sprite sheet (kind "atlas")`);
+    if (typeof p.voice === 'string' && findAsset(ctx.project, p.voice).asset.kind !== 'sound')
+      throw new CommandError('INVALID_PARAMS', `asset "${p.voice}" is not a sound`);
     const all = storyOf(ctx.project).characters ?? [];
     const index = all.findIndex((c) => c.id === p.id);
     const old = all[index];
     const c: StoryCharacter = { ...(old ?? { id: p.id, name: p.id.replace(/[-_]+/g, ' ').replace(/^./, (x) => x.toUpperCase()) }) };
     if (p.name !== undefined) c.name = p.name;
-    for (const key of ['color', 'atlas'] as const) {
+    for (const key of ['color', 'atlas', 'voice'] as const) {
       const value = p[key];
       if (value === null) delete c[key];
       else if (value !== undefined) c[key] = value;

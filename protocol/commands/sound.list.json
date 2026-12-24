@@ -1,0 +1,102 @@
+{
+  "name": "sound.list",
+  "title": "List the sounds",
+  "description": "Lists the sounds of the project: how long they are, what they belong to, where they are used, and what kind of file they are. `unused` names sound files that no asset plays (sound.delete removes one).",
+  "scope": "read",
+  "mutates": false,
+  "transactional": false,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "sounds": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "source": {
+              "type": "string"
+            },
+            "seconds": {
+              "type": "number",
+              "minimum": 0
+            },
+            "group": {
+              "type": "string"
+            },
+            "loops": {
+              "type": "boolean"
+            },
+            "usedBy": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "At most 20. Scripts are named when they have the id in quotes."
+            },
+            "volume": {
+              "type": "number",
+              "minimum": 0
+            },
+            "vary": {
+              "type": "number",
+              "minimum": 0
+            },
+            "loopFrom": {
+              "type": "number",
+              "minimum": 0
+            },
+            "bytes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "format": {
+              "type": "string",
+              "enum": ["wav", "mp3", "ogg"]
+            },
+            "channels": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2
+            },
+            "rate": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Samples a second."
+            },
+            "codec": {
+              "type": "string",
+              "enum": ["vorbis", "opus"]
+            }
+          },
+          "required": ["id", "source", "seconds", "group", "loops", "usedBy"],
+          "additionalProperties": false
+        }
+      },
+      "unused": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      }
+    },
+    "required": ["sounds", "unused", "revision"],
+    "additionalProperties": false
+  },
+  "examples": []
+}

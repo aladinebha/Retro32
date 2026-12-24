@@ -15,6 +15,7 @@ import { type Files, fileKind } from './files.ts';
 
 import { isRObject, type RJson, type RObject } from './json.ts';
 import { pictureSizeOf } from './pictures.ts';
+import { soundInfoIn } from './sounds.ts';
 import { everyStep } from './story-check.ts';
 import { countTiles, type TileChunk } from './tiles.ts';
 
@@ -185,6 +186,11 @@ export function lossesOf(before: SavedState, after: SavedState): string[] {
       const [a, b] = [pictureSizeOf(before.files, path), pictureSizeOf(after.files, path)];
       if (a && b && b.width * b.height * 2 < a.width * a.height)
         out.push(`makes ${clean(path, 60)} much smaller (${a.width}x${a.height} → ${b.width}x${b.height} pixels)`);
+      continue;
+    }
+    if (fileKind(path) === 'sound') {
+      const [a, b] = [soundInfoIn(before.files, path), soundInfoIn(after.files, path)];
+      if (a && b && b.seconds * 2 < a.seconds) out.push(`makes ${clean(path, 60)} much shorter (${a.seconds.toFixed(1)} → ${b.seconds.toFixed(1)} seconds)`);
       continue;
     }
     if (next.length * 2 < was.length && was.length - next.length >= SHRINK_MIN_CHARS) {

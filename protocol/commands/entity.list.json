@@ -46,6 +46,7 @@
           "CharacterController3D",
           "AnimationPlayer",
           "Bone",
+          "SoundSource",
           "Script"
         ],
         "description": "A component name."

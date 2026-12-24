@@ -124,6 +124,21 @@ test('a dialogue is read from text, one step for each line, and written back the
   assert.equal(printDialogue(passages, CAST), TEA);
 });
 
+test('sound and music are steps of their own', () => {
+  const text = '== start\n[sound bell]\n[music calm]\n[music battle 2.5]\n[music none]\n[music none 0]\n[music "none"]\n';
+  const passages = read(text);
+  assert.deepEqual(passages[0]?.steps, [
+    { type: 'sound', sound: 'bell' },
+    { type: 'music', sound: 'calm' },
+    { type: 'music', sound: 'battle', fade: 2.5 },
+    { type: 'music' },
+    { type: 'music', fade: 0 },
+    { type: 'music', sound: 'none' },
+  ]);
+  assert.equal(printDialogue(passages, CAST), text);
+  assert.deepEqual(steps('[music calm 3s]'), [{ type: 'music', sound: 'calm', fade: 3 }]);
+});
+
 test('what people write in other ways is understood too', () => {
   const same = (a: string, b: string): void => assert.deepEqual(read(a), read(b), a);
   same('Mia: Hi', '== start\nMia: Hi\n');
@@ -287,6 +302,11 @@ test('every mistake is told with its line and with what to write instead', () =>
     ['[add coins many]', '1: "many" is not a number: write it like [add coins 1]'],
     ['[wait]', '1: a pause is 0 to 60 seconds: write it like [wait 1]'],
     ['[wait 61]', '1: a pause is 0 to 60 seconds: write it like [wait 1]'],
+    ['[sound]', '1: something is missing: write it like [sound bell]'],
+    ['[sound Big Bell]', '1: "Bell" is too much here: write it like [sound bell]'],
+    ['[music calm slowly]', '1: the music comes and goes in 0 to 60 seconds: write it like [music calm 3]'],
+    ['[play bell]', '1: there is no [play]: write [sound bell] or [music calm]'],
+    ['[stop]', '1: there is no [stop]: to end the music, write [music none]'],
     ['[event Open the door]', '1: "the door" is too much here: write it like [event open-door]'],
     ['[event Open]', '1: the name of an event has small letters, digits, "-" and "_": write "open" instead of "Open"'],
   ];
@@ -420,7 +440,13 @@ function anyStory(seed: number): StoryPassage[] {
       case 9:
         return { type: 'note', text: pick(['', ' [x', 'a: b', '# x', '\\n', '- x']) };
       case 10:
-        return pick<StoryStep>([{ type: 'end' }, { type: 'scene', to: 'two' }, { type: 'event', name: 'if' }]);
+        return pick<StoryStep>([
+          { type: 'end' },
+          { type: 'scene', to: 'two' },
+          { type: 'event', name: 'if' },
+          { type: 'sound', sound: id() },
+          { type: 'music', ...(d(3) ? { sound: id() } : {}), ...(d(2) ? { fade: pick([0, 0.5, 60]) } : {}) },
+        ]);
       case 11:
         return { type: 'wait', seconds: pick([0, 0.5, 60]) };
       case 12:

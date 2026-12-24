@@ -25,6 +25,10 @@
         "type": "object",
         "description": "Scene environment: clearColor, fogColor, fogNear, fogFar (project.schema with part \"environment\" describes it)."
       },
+      "sound": {
+        "type": "object",
+        "description": "What the scene sounds like: music, ambience (ids of sounds) and echo (project.schema with part \"scene\" describes it)."
+      },
       "setEntry": {
         "type": "boolean"
       },

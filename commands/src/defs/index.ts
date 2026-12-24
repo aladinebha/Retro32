@@ -7,6 +7,7 @@ import { movementCommands } from './movements.ts';
 import { projectCommands } from './project.ts';
 import { runtimeCommands } from './runtime.ts';
 import { skeletonCommands } from './skeletons.ts';
+import { soundCommands } from './sounds.ts';
 import { spriteCommands } from './sprites.ts';
 import { storyCommands } from './story.ts';
 import { testingCommands } from './testing.ts';
@@ -30,6 +31,7 @@ export const documentCommands = [
   ...spriteCommands,
   ...heroCommands,
   ...tileCommands,
+  ...soundCommands,
   ...storyCommands,
   ...variableCommands,
   ...runtimeCommands,

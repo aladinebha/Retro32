@@ -1,7 +1,7 @@
 {
   "name": "dialogue.write",
   "title": "Write a dialogue as text",
-  "description": "Creates a dialogue, or replaces it, from plain text. One line is one step. `Mia: Hello!` says it, `Mia (happy): Hello!` with a face (a clip of the sheet), and a line without a name is told by nobody. `- Yes, please! -> tea` is a choice that goes to a passage; without an arrow the indented lines below it are done, and then it goes on. `- [if coins >= 3] Buy it` is only offered then. `== tea` starts a passage, `-> tea` goes there, `-> other-dialogue/tea` too. `[background garden]`, `[show mia happy left]`, `[hide mia]`, `[hide all]`, `[set has_key]`, `[set coins 5]`, `[set name \"Zoe\"]`, `[add coins -1]`, `[if has_key and coins < 3] -> gate` (or with indented lines below, and `[else]`), `[event open-door]` (scripts get onDialogueEvent), `[wait 0.5]`, `[scene level-2]`, `[end]`. `# ...` is a note. `{coins}` in words shows a game variable; scripts read and set the same ones with `vars`, and every one has to be declared (variable.set, or `fillIn` of dialogue.write). A backslash in front of a character takes its meaning away, for example `Warning\\: a storm`. A name that speaks for the first time becomes a character (`newCharacters`); it gets the sheet with the same id if there is one, otherwise dialogue.setCharacter gives it one. If a line is wrong nothing is changed and the message says which lines and what to write instead. dialogue.createPlayer makes the entity that shows the dialogue in a scene.",
+  "description": "Creates a dialogue, or replaces it, from plain text. One line is one step. `Mia: Hello!` says it, `Mia (happy): Hello!` with a face (a clip of the sheet), and a line without a name is told by nobody. `- Yes, please! -> tea` is a choice that goes to a passage; without an arrow the indented lines below it are done, and then it goes on. `- [if coins >= 3] Buy it` is only offered then. `== tea` starts a passage, `-> tea` goes there, `-> other-dialogue/tea` too. `[background garden]`, `[show mia happy left]`, `[hide mia]`, `[hide all]`, `[set has_key]`, `[set coins 5]`, `[set name \"Zoe\"]`, `[add coins -1]`, `[if has_key and coins < 3] -> gate` (or with indented lines below, and `[else]`), `[sound bell]` plays a sound of the project once, `[music calm]` changes the music (`[music calm 3]` within 3 seconds, `[music none]` ends it), `[event open-door]` (scripts get onDialogueEvent), `[wait 0.5]`, `[scene level-2]`, `[end]`. `# ...` is a note. `{coins}` in words shows a game variable; scripts read and set the same ones with `vars`, and every one has to be declared (variable.set, or `fillIn` of dialogue.write). A backslash in front of a character takes its meaning away, for example `Warning\\: a storm`. A name that speaks for the first time becomes a character (`newCharacters`); it gets the sheet with the same id if there is one, otherwise dialogue.setCharacter gives it one. If a line is wrong nothing is changed and the message says which lines and what to write instead. dialogue.createPlayer makes the entity that shows the dialogue in a scene.",
   "scope": "edit",
   "mutates": true,
   "transactional": true,
@@ -28,10 +28,10 @@
         "type": "array",
         "items": {
           "type": "string",
-          "enum": ["passages", "pictures", "variables"]
+          "enum": ["passages", "pictures", "sounds", "variables"]
         },
-        "maxItems": 3,
-        "description": "What the text names and is not there yet is made instead of being a mistake. \"passages\": empty ones, to be written later. \"variables\": the game variables that the text sets are declared, with the type that it uses them as. \"pictures\": plain drawings of the people who are shown, with every face that they make, and of the backgrounds. They are drawn from the names, so that a story can be played before it has any art: a place looks like a room, a town, a beach, a forest, mountains or a garden, and its clips like night, evening, rain or snow. Bring in a better one with sprite.import and `replace`. A plain picture that nobody changed gets the clips that it lacks."
+        "maxItems": 4,
+        "description": "What the text names and is not there yet is made instead of being a mistake. \"passages\": empty ones, to be written later. \"variables\": the game variables that the text sets are declared, with the type that it uses them as. \"pictures\": plain drawings of the people who are shown, with every face that they make, and of the backgrounds. They are drawn from the names, so that a story can be played before it has any art: a place looks like a room, a town, a beach, a forest, mountains or a garden, and its clips like night, evening, rain or snow. Bring in a better one with sprite.import and `replace`. A plain picture that nobody changed gets the clips that it lacks. \"sounds\": those that the engine has under these names (sound.presets lists them, for example calm, mystery, bell and door)."
       },
       "ifRevision": {
         "type": "integer",
@@ -100,6 +100,13 @@
         },
         "description": "The sheets that `fillIn` drew."
       },
+      "newSounds": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The sounds of the engine that `fillIn` brought in."
+      },
       "warnings": {
         "type": "array",
         "items": {
@@ -114,8 +121,8 @@
             },
             "about": {
               "type": "string",
-              "enum": ["picture"],
-              "description": "A picture is missing: `fillIn` of dialogue.write draws a plain one, unless there is a painted sheet that lacks a clip."
+              "enum": ["picture", "sound"],
+              "description": "A picture is missing: `fillIn` of dialogue.write draws a plain one, unless there is a painted sheet that lacks a clip. Or a sound is missing that the engine has (sound.presets): `fillIn` brings it in."
             },
             "variable": {
               "type": "object",
@@ -206,7 +213,7 @@
         "description": "Dry run only: what a person would have to approve before a real call."
       }
     },
-    "required": ["created", "passages", "newCharacters", "newVariables", "drawn", "warnings", "players", "revision", "changed"],
+    "required": ["created", "passages", "newCharacters", "newVariables", "drawn", "newSounds", "warnings", "players", "revision", "changed"],
     "additionalProperties": false
   },
   "examples": [

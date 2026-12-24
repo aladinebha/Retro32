@@ -40,8 +40,8 @@ export interface TextProblem {
   /** Counted from 1. */
   line: number;
   message: string;
-  /** A picture that is missing: a plain one can be drawn (`fillIn` of dialogue.write). */
-  about?: 'picture';
+  /** A picture that is missing: a plain one can be drawn (`fillIn` of dialogue.write). A sound that is missing: the engine has one of that name. */
+  about?: 'picture' | 'sound';
   /** A game variable that is not declared, with the type that its use asks for (`fillIn` of dialogue.write declares those that the text sets). */
   variable?: { id: string; type: VariableKind };
 }
@@ -385,6 +385,8 @@ const DIRECTIVES = {
   add: '[add coins 1]',
   if: '[if has_key]',
   else: '[else]',
+  sound: '[sound bell]',
+  music: '[music calm]',
   event: '[event open-door]',
   wait: '[wait 1]',
   scene: '[scene level-2]',
@@ -404,7 +406,11 @@ const OTHER_WORDS: Readonly<Record<string, string>> = {
   endif: 'the lines that belong to [if ...] are indented, so it needs no end',
   pause: 'write [wait 1]',
   bg: 'write [background garden]',
-  play: 'there is no sound yet',
+  play: 'write [sound bell] or [music calm]',
+  sfx: 'write [sound bell]',
+  song: 'write [music calm]',
+  stop: 'to end the music, write [music none]',
+  silence: 'to end the music, write [music none]',
 };
 
 /** Reads one dialogue. It goes on after a mistake, so that all of them can be shown at once. */
@@ -762,6 +768,17 @@ class Reader {
         if (!Number.isFinite(by)) throw new LineError(`"${args[1]}" is not a number: write it like ${example}`);
         return { type: 'add', var: name, value: by };
       }
+      case 'sound':
+        only(1);
+        return { type: 'sound', sound: checkId(first(), 'a sound') };
+      case 'music': {
+        only(2);
+        const quoted = /^"(.*)"$/.exec(first());
+        const fade = args[1] === undefined ? undefined : Number(/^([\d.]{1,20})s?$/i.exec(args[1])?.[1] ?? Number.NaN);
+        if (fade !== undefined && !(fade >= 0 && fade <= 60)) throw new LineError('the music comes and goes in 0 to 60 seconds: write it like [music calm 3]');
+        const sound = !quoted && /^none$/i.test(first()) ? undefined : checkId(quoted?.[1] ?? first(), 'a sound');
+        return { type: 'music', ...(sound === undefined ? {} : { sound }), ...(fade === undefined ? {} : { fade }) };
+      }
       case 'event':
         only(1);
         return { type: 'event', name: checkId(first(), 'an event') };
@@ -921,6 +938,13 @@ function printStep(step: StoryStep, indent: string, cast: Cast, out: string[]): 
       break;
     case 'go':
       put(`-> ${step.to}`);
+      break;
+    case 'sound':
+      put(`[sound ${step.sound}]`);
+      break;
+    case 'music':
+      // Music that is called "none" stands in quotes.
+      put(`[music ${step.sound === 'none' ? '"none"' : (step.sound ?? 'none')}${step.fade === undefined ? '' : ` ${step.fade}`}]`);
       break;
     case 'event':
       put(`[event ${step.name}]`);

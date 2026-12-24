@@ -632,6 +632,55 @@
       "file": "skeleton.query.json"
     },
     {
+      "name": "sound.delete",
+      "title": "Delete a sound file",
+      "scope": "edit",
+      "mutates": true,
+      "file": "sound.delete.json"
+    },
+    {
+      "name": "sound.import",
+      "title": "Bring in a sound file",
+      "scope": "edit",
+      "mutates": true,
+      "file": "sound.import.json"
+    },
+    {
+      "name": "sound.list",
+      "title": "List the sounds",
+      "scope": "read",
+      "mutates": false,
+      "file": "sound.list.json"
+    },
+    {
+      "name": "sound.make",
+      "title": "Make a sound without a file",
+      "scope": "edit",
+      "mutates": true,
+      "file": "sound.make.json"
+    },
+    {
+      "name": "sound.measure",
+      "title": "Listen to a sound in numbers",
+      "scope": "read",
+      "mutates": false,
+      "file": "sound.measure.json"
+    },
+    {
+      "name": "sound.presets",
+      "title": "List the sounds that come with the engine",
+      "scope": "read",
+      "mutates": false,
+      "file": "sound.presets.json"
+    },
+    {
+      "name": "sound.set",
+      "title": "Change how a sound is played",
+      "scope": "edit",
+      "mutates": true,
+      "file": "sound.set.json"
+    },
+    {
       "name": "sprite.createHero",
       "title": "Add a 2D character that the player moves",
       "scope": "edit",

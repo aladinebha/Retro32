@@ -26,6 +26,8 @@ import {
 
 const ENVIRONMENT = S.free('Scene environment: clearColor, fogColor, fogNear, fogFar (project.schema with part "environment" describes it).');
 
+const SOUND = S.free('What the scene sounds like: music, ambience (ids of sounds) and echo (project.schema with part "scene" describes it).');
+
 const COMPONENTS = S.free(
   `Components by name. Names: ${COMPONENT_NAMES.join(', ')}. Each value follows the schema that project.schema shows for that name; the whole project is validated when the change is committed.`,
 );
@@ -63,6 +65,7 @@ export const sceneGet = defineCommand<{ id: string; entities?: 'none' | 'summary
     const mode = p.entities ?? 'summary';
     const out: JsonObject = { id: scene.id as string, name: scene.name as string };
     if (scene.environment !== undefined) out.environment = scene.environment as Json;
+    if (scene.sound !== undefined) out.sound = scene.sound as Json;
     const entities = list(scene.entities).filter(isRObject);
     if (mode === 'full') out.entities = entities as unknown as Json[];
     else if (mode === 'summary') out.entities = entities.map(entitySummary);
@@ -71,40 +74,51 @@ export const sceneGet = defineCommand<{ id: string; entities?: 'none' | 'summary
   },
 });
 
-export const sceneCreate = defineCommand<{ id: string; name: string; environment?: JsonObject; setEntry?: boolean }>({
+export const sceneCreate = defineCommand<{ id: string; name: string; environment?: JsonObject; sound?: JsonObject; setEntry?: boolean }>({
   name: 'scene.create',
   title: 'Create a scene',
   description: 'Adds an empty scene. `setEntry` makes it the scene the game starts in. Add entities with entity.create.',
   scope: 'edit',
   transactional: true,
-  params: S.obj({ id: SCENE_ID, name: NAME }, { environment: ENVIRONMENT, setEntry: S.bool() }),
+  params: S.obj({ id: SCENE_ID, name: NAME }, { environment: ENVIRONMENT, sound: SOUND, setEntry: S.bool() }),
   result: S.obj({ id: SCENE_ID, index: S.int(0) }),
   examples: [{ title: 'A second level', params: { id: 'level-2', name: 'Level 2' } }],
   handler: (ctx, p) => {
     const tx = needTx(ctx);
     if (list(ctx.project.scenes).some((s) => obj(s)?.id === p.id)) throw new CommandError('INVALID_STATE', `scene "${p.id}" already exists`);
-    const index = tx.insert('/scenes/-', { id: p.id, name: p.name, ...(p.environment ? { environment: p.environment } : {}), entities: [] });
+    const index = tx.insert('/scenes/-', {
+      id: p.id,
+      name: p.name,
+      ...(p.environment ? { environment: p.environment } : {}),
+      ...(p.sound ? { sound: p.sound } : {}),
+      entities: [],
+    });
     if (p.setEntry) tx.set('/entryScene', p.id);
     ctx.describe(`create scene "${p.id}"`);
     return { id: p.id, index };
   },
 });
 
-export const sceneUpdate = defineCommand<{ id: string; name?: string; environment?: JsonObject }>({
+export const sceneUpdate = defineCommand<{ id: string; name?: string; environment?: JsonObject; sound?: JsonObject }>({
   name: 'scene.update',
   title: 'Change a scene',
-  description: 'Renames a scene or changes its environment. `environment` is a merge patch: the keys you give replace the old values, `null` removes a key.',
+  description:
+    'Renames a scene, or changes its environment or what it sounds like (its music and ambience, and the echo of the room). `environment` and `sound` are merge patches: the keys you give replace the old values, `null` removes a key.',
   scope: 'edit',
   transactional: true,
-  params: S.obj({ id: SCENE_ID }, { name: NAME, environment: ENVIRONMENT }),
+  params: S.obj({ id: SCENE_ID }, { name: NAME, environment: ENVIRONMENT, sound: SOUND }),
   result: S.obj({}),
+  examples: [{ title: 'A cave with its own music', params: { id: 'main', sound: { music: 'cave-song', echo: { seconds: 3 } } } }],
   handler: (ctx, p) => {
     const tx = needTx(ctx);
     const { index, scene } = findScene(ctx.project, p.id);
     if (p.name !== undefined) tx.set(`/scenes/${index}/name`, p.name);
-    if (p.environment) {
-      if (scene.environment === undefined) tx.set(`/scenes/${index}/environment`, {});
-      mergePatch(tx, `/scenes/${index}/environment`, obj(tx.get(`/scenes/${index}/environment`)), p.environment);
+    for (const key of ['environment', 'sound'] as const) {
+      const patch = p[key];
+      if (!patch) continue;
+      const at = `/scenes/${index}/${key}`;
+      if (scene[key] === undefined) tx.set(at, {});
+      mergePatch(tx, at, obj(tx.get(at)), patch);
     }
     ctx.describe(`change scene "${p.id}"`);
     return {};

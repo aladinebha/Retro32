@@ -1,11 +1,11 @@
 /**
  * The project in a folder (ADR 0032, ADR 0033): what `project.open` reads and `project.save` writes, on a disk and in a browser alike.
  *
- * Every scene, dialogue and prefab has a file of its own (`@retro32/project`, layout.ts), and a picture is stored once under a name made from
- * what it holds: `project.json` says which picture of the project it is. A save writes only what is not there yet:
+ * Every scene, dialogue and prefab has a file of its own (`@retro32/project`, layout.ts), and a picture or a sound is stored once under a name made
+ * from what it holds: `project.json` says which file of the project it is. A save writes only what is not there yet:
  *
  *   - a part of the project that is the same object as at the last save costs nothing, one that is new is written out and compared by its hash;
- *   - a picture that is there already is never written again and never written over.
+ *   - a picture or a sound that is there already is never written again and never written over.
  *
  * New files come first and `project.json` last, so a save that adds things is there as a whole or not at all. A save that replaces or removes
  * several files writes down first what it is going to do (`saving.json`), and whoever opens the project next finishes it if it was cut off.
@@ -16,12 +16,13 @@ import { findDuplicateKey, SCHEMA_VERSION } from '@retro32/protocol/project-vali
 import { bytesOfBase64 } from '@retro32/runtime';
 import { DOCUMENT_LIMITS } from './document.ts';
 import { CommandError } from './errors.ts';
-import { decodeUtf8, FILE_LIMITS, type FileContent, type Files, fileBytes, fileKind, filesOverLimit } from './files.ts';
+import { decodeUtf8, FILE_LIMITS, type FileContent, type Files, fileBytes, fileKind, filesOverLimit, holdsBytes, mediaOf } from './files.ts';
 import { type Folder, type FolderEntry, isStoredPath, JOURNAL_FILE, keptFolder } from './folder.ts';
 import { formatProject } from './format.ts';
 import { deepFreeze, isRObject, type JsonObject, type RObject, scanJson } from './json.ts';
 import { pictureFilesOf } from './pictures.ts';
 import type { Schema } from './schema.ts';
+import { measuredSounds, soundFilesOf } from './sounds.ts';
 import type { ProjectStore, StoredProject, Written } from './types.ts';
 
 /** What is known about a file in the folder. */
@@ -65,20 +66,24 @@ async function hashOf(bytes: Uint8Array): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/** The hashes of pictures, which do not change while they are in a project. */
-const pictureHashes = new WeakMap<Uint8Array, string>();
+/** The hashes of pictures and sounds, which do not change while they are in a project. */
+const mediaHashes = new WeakMap<Uint8Array, string>();
 
-async function pictureHash(bytes: Uint8Array): Promise<string> {
-  const hash = pictureHashes.get(bytes) ?? (await hashOf(bytes));
-  pictureHashes.set(bytes, hash);
+async function mediaHash(bytes: Uint8Array): Promise<string> {
+  const hash = mediaHashes.get(bytes) ?? (await hashOf(bytes));
+  mediaHashes.set(bytes, hash);
   return hash;
 }
 
-/** The name under which a picture is stored: made from its content, so the same picture is there once and another one never takes its place. */
-const storedName = (hash: string): string => `assets/${hash.slice(0, 32)}.png`;
-const STORED_NAME = /^assets\/[0-9a-f]{32}\.png$/;
+/**
+ * The name under which a picture or a sound is stored: made from its content, so the same one is there once and another one never takes its place.
+ * `name` is what `project.json` says about it, and the ending is the one that the file has in the project.
+ */
+const storedName = (path: string, name: string): string => `assets/${name}${path.slice(path.lastIndexOf('.'))}`;
+const NAME_LENGTH = 32;
+const STORED_NAME = /^assets\/[0-9a-f]{32}\.(?:png|wav|mp3|ogg)$/;
 
-const isPicture = (path: string): boolean => fileKind(path) === 'picture';
+const isMedia = (path: string): boolean => holdsBytes(fileKind(path));
 /** What a store makes itself, and nobody else edits. */
 const isObject = (path: string): boolean => path.endsWith('.json') && fileKind(path) === undefined;
 
@@ -173,9 +178,9 @@ export class FolderStore implements ProjectStore {
     for (const [path, content] of [...files].sort(byPath)) {
       if (typeof content === 'string') wanted.set(path, { value: content });
       else {
-        const name = storedName(await pictureHash(content));
-        names[path] = name.slice('assets/'.length, -'.png'.length);
-        wanted.set(name, { value: content });
+        const name = (await mediaHash(content)).slice(0, NAME_LENGTH);
+        names[path] = name;
+        wanted.set(storedName(path, name), { value: content });
       }
     }
     for (const p of parts) wanted.set(p.path, p as { path: string; schema: string; value: RObject });
@@ -188,7 +193,7 @@ export class FolderStore implements ProjectStore {
 
     // What of it is not there yet.
     const known = new Map<string, Known>();
-    const pictures = new Map<string, Uint8Array>();
+    const media = new Map<string, Uint8Array>();
     const added = new Map<string, Uint8Array>();
     const replaced = new Map<string, Uint8Array>();
     const put = async (path: string, value: RObject | FileContent, make: () => Uint8Array): Promise<void> => {
@@ -198,9 +203,9 @@ export class FolderStore implements ProjectStore {
         return;
       }
       const bytes = make();
-      const hash = value instanceof Uint8Array ? await pictureHash(value) : await hashOf(bytes);
+      const hash = value instanceof Uint8Array ? await mediaHash(value) : await hashOf(bytes);
       known.set(path, { stamp: '', size: bytes.length, ...(there?.hash === hash ? there : {}), hash, value });
-      if (there?.hash !== hash) (value instanceof Uint8Array ? pictures : there ? replaced : added).set(path, bytes);
+      if (there?.hash !== hash) (value instanceof Uint8Array ? media : there ? replaced : added).set(path, bytes);
     };
     for (const [path, { value, schema }] of [...wanted].sort(byPath))
       await put(path, value, () =>
@@ -210,10 +215,10 @@ export class FolderStore implements ProjectStore {
     // Only what this store has read or written is its to remove.
     const remove = [...(this.last?.known.keys() ?? [])].filter((path) => !known.has(path) && old.all.has(path)).sort();
 
-    const changed = pictures.size + added.size + replaced.size;
+    const changed = media.size + added.size + replaced.size;
     const kept = old.version < SCHEMA_VERSION && changed > 0 ? (this.keptIn ?? (await this.keepOld(old))) : undefined;
     this.keptIn = kept;
-    if (changed + remove.length > 0) await this.commit(pictures, added, replaced, remove, old);
+    if (changed + remove.length > 0) await this.commit(media, added, replaced, remove, old);
     // What an earlier save has left that did not come to its end is of no use any more.
     if (old.journal) await this.forgetJournal();
 
@@ -263,7 +268,7 @@ export class FolderStore implements ProjectStore {
 
   /** Writes a save in an order in which nothing is lost when it is cut off anywhere. */
   private async commit(
-    pictures: ReadonlyMap<string, Uint8Array>,
+    media: ReadonlyMap<string, Uint8Array>,
     added: ReadonlyMap<string, Uint8Array>,
     replaced: ReadonlyMap<string, Uint8Array>,
     remove: readonly string[],
@@ -271,13 +276,13 @@ export class FolderStore implements ProjectStore {
   ): Promise<void> {
     const { folder } = this;
     if (folder.atomic) {
-      await folder.write(new Map([...pictures, ...added, ...replaced]), remove);
+      await folder.write(new Map([...media, ...added, ...replaced]), remove);
       return;
     }
-    // Nothing names a new picture or a new part before `project.json` does, and without `project.json` there is no project: these come first.
+    // Nothing names a new picture, sound or part before `project.json` does, and without `project.json` there is no project: these come first.
     // A new script, recorded game or test is part of the project as soon as it is there, so it counts with what is changed.
     const top = added.get(PROJECT_FILE);
-    const quiet = new Map([...pictures, ...[...added].filter(([path]) => path !== PROJECT_FILE && (top || fileKind(path) === undefined))]);
+    const quiet = new Map([...media, ...[...added].filter(([path]) => path !== PROJECT_FILE && (top || fileKind(path) === undefined))]);
     if (top) quiet.set(PROJECT_FILE, top);
     const seen = new Map([...[...added].filter(([path]) => !quiet.has(path)), ...replaced]);
     if (quiet.size > 0) await folder.write(quiet, []);
@@ -308,7 +313,7 @@ export class FolderStore implements ProjectStore {
       const files = new Map<string, Uint8Array>();
       await each(old.all.keys(), async (path) => {
         const raw = await this.folder.read(path);
-        files.set(`${name}/${path}`, isPicture(path) ? pictureBytes(raw) : raw);
+        files.set(`${name}/${path}`, isMedia(path) ? pictureBytes(raw) : raw);
       });
       await this.folder.write(files, []);
       return name;
@@ -324,7 +329,7 @@ export class FolderStore implements ProjectStore {
     const entries = await this.folder.list();
     const look = async (path: string, was: string | null, now?: string): Promise<'old' | 'begun' | 'other'> => {
       const raw = entries.has(path) ? await this.folder.read(path) : undefined;
-      const there = raw ? await hashOf(isPicture(path) ? pictureBytes(raw) : raw) : null;
+      const there = raw ? await hashOf(isMedia(path) ? pictureBytes(raw) : raw) : null;
       if (there === was) return 'old';
       return there === (now === undefined ? null : await hashOf(encoder.encode(now))) ? 'begun' : 'other';
     };
@@ -370,17 +375,17 @@ export class FolderStore implements ProjectStore {
     const names = namesOf(top);
     const files = new Map<string, FileContent>();
     for (const [path, name] of Object.entries(names)) {
-      const content = known.get(`assets/${name}.png`)?.value;
-      // A picture that is missing does not keep the rest of the project out: the check of the pictures names it.
+      const content = known.get(storedName(path, name))?.value;
+      // A file that is missing does not keep the rest of the project out: the check of the pictures and sounds names it.
       if (content instanceof Uint8Array) files.set(path, content);
     }
-    const shown = new Set(pictureFilesOf(top));
-    const stored = new Set(Object.values(names).map((name) => `assets/${name}.png`));
+    const used = new Set([...pictureFilesOf(top), ...soundFilesOf(top)]);
+    const stored = new Set(Object.entries(names).map(([path, name]) => storedName(path, name)));
     for (const [path, k] of known) {
       if (fileKind(path) === undefined || stored.has(path)) continue;
-      // A stored picture that the project does not know is what a save that was cut off has left. Any other one was put into the folder by
+      // A stored file that the project does not know is what a save that was cut off has left. Any other one was put into the folder by
       // somebody: it is part of the project under its own name, and takes the place of the one that the project had there.
-      if (STORED_NAME.test(path) && !shown.has(path)) {
+      if (STORED_NAME.test(path) && !used.has(path)) {
         known.delete(path);
         continue;
       }
@@ -391,14 +396,15 @@ export class FolderStore implements ProjectStore {
     const { files: _, ...main } = top;
     let project: RObject;
     try {
-      project = deepFreeze(joinProject(main as RObject, (path) => known.get(path)?.value as RObject | undefined) as JsonObject);
+      const joined = joinProject(main as RObject, (path) => known.get(path)?.value as RObject | undefined);
+      project = deepFreeze(measuredSounds(joined as RObject, files) as JsonObject);
     } catch (e) {
       if (e instanceof LayoutError) throw new CommandError('VALIDATION_FAILED', e.message);
       throw e;
     }
-    const used = new Set(splitProject(project).parts.map((p) => p.path));
+    const named = new Set(splitProject(project).parts.map((p) => p.path));
     // Parts that nothing names are not part of the project, so a save must not remove them.
-    for (const path of [...known.keys()]) if (isObject(path) && path !== PROJECT_FILE && !used.has(path)) known.delete(path);
+    for (const path of [...known.keys()]) if (isObject(path) && path !== PROJECT_FILE && !named.has(path)) known.delete(path);
     const mark = await this.folder.mark?.();
     return {
       project,
@@ -423,8 +429,8 @@ export class FolderStore implements ProjectStore {
         return;
       }
       const raw = await this.folder.read(path);
-      const bytes = isPicture(path) ? pictureBytes(raw) : raw;
-      const hash = isPicture(path) ? await pictureHash(bytes) : await hashOf(bytes);
+      const bytes = isMedia(path) ? pictureBytes(raw) : raw;
+      const hash = isMedia(path) ? await mediaHash(bytes) : await hashOf(bytes);
       known.set(path, {
         stamp,
         size,
@@ -461,16 +467,16 @@ function readJournal(bytes: Uint8Array): Journal | undefined {
   }
 }
 
-/** The pictures of a project by their names: which stored file each one is. */
+/** The pictures and sounds of a project by their names: which stored file each one is. */
 function namesOf(top: RObject): Record<string, string> {
   const { files } = top;
   if (files === undefined) return {};
   const bad = (what: string): CommandError => new CommandError('VALIDATION_FAILED', `"files" in ${PROJECT_FILE} ${what}`);
-  if (!isRObject(files)) throw bad('has to say which stored picture each picture of the project is');
+  if (!isRObject(files)) throw bad('has to say which stored file each picture and sound of the project is');
   const out: Record<string, string> = {};
   for (const [path, name] of Object.entries(files)) {
-    if (!isPicture(path)) throw bad(`names ${JSON.stringify(path.slice(0, 140))}, which is not a picture a project may have`);
-    if (typeof name !== 'string' || !/^[0-9a-f]{32}$/.test(name)) throw bad(`does not say which stored picture ${path} is`);
+    if (!isMedia(path)) throw bad(`names ${JSON.stringify(path.slice(0, 140))}, which is not a picture or a sound that a project may have`);
+    if (typeof name !== 'string' || !/^[0-9a-f]{32}$/.test(name)) throw bad(`does not say which stored file ${path} is`);
     out[path] = name;
   }
   return out;
@@ -478,30 +484,30 @@ function namesOf(top: RObject): Record<string, string> {
 
 /** Refuses what is too large before it is read into memory. */
 function checkSizes(entries: ReadonlyMap<string, FolderEntry>): void {
-  let pictures = 0;
+  let media = 0;
   let parts = 0;
   let texts = 0;
   const tooLarge = (what: string, size: number, limit: number): CommandError =>
     new CommandError('LIMIT_EXCEEDED', `${what} ${size} bytes; the limit is ${limit}`);
   for (const [path, { size }] of entries) {
     const kind = fileKind(path);
-    if (kind === 'picture') {
-      pictures += size;
+    if (holdsBytes(kind)) {
+      media += size;
       // An older browser storage has pictures as base64 text, which is a third longer.
-      if (size > FILE_LIMITS.assetBytes * 1.4) throw tooLarge(`${path} is`, size, FILE_LIMITS.assetBytes);
+      if (size > mediaOf(path).bytes * 1.4) throw tooLarge(`${path} is`, size, mediaOf(path).bytes);
     } else if (kind !== undefined) {
       texts += size;
       if (size > FILE_LIMITS.fileChars * 4) throw tooLarge(`${path} is`, size, FILE_LIMITS.fileChars);
     } else parts += size;
   }
-  if (pictures > FILE_LIMITS.totalAssetBytes * 1.4) throw tooLarge('the pictures of the project are', pictures, FILE_LIMITS.totalAssetBytes);
+  if (media > FILE_LIMITS.totalAssetBytes * 1.4) throw tooLarge('the pictures and sounds of the project are', media, FILE_LIMITS.totalAssetBytes);
   if (texts > FILE_LIMITS.totalFileChars * 4) throw tooLarge('the scripts, replays and tests of the project are', texts, FILE_LIMITS.totalFileChars);
   if (parts > DOCUMENT_LIMITS.projectBytes * 8) throw tooLarge('the scenes, dialogues and settings of the project are', parts, DOCUMENT_LIMITS.projectBytes);
 }
 
 /** What the bytes of a file are for a project: an object, a text, or the bytes themselves. */
 function contentOf(path: string, bytes: Uint8Array): RObject | FileContent {
-  if (isPicture(path)) return bytes;
+  if (isMedia(path)) return bytes;
   const text = decodeUtf8(bytes, path);
   if (!isObject(path)) return text;
   const dup = findDuplicateKey(text);

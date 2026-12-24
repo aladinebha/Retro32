@@ -5,11 +5,13 @@
 
 import { kindFor, usesInSteps, type VariableUse } from '@retro32/project';
 import { closest } from '@retro32/protocol/alike';
+import { loops, type SoundAsset } from '@retro32/protocol/sound';
 import { comparisonsIn, everyStep, type Story, type StoryCharacter, type StoryCondition, type StoryPassage, type StoryStep } from '@retro32/protocol/story';
 import { canEqual, kindHolds, namesInText, type Variable, type VariableKind } from '@retro32/protocol/variables';
 import { everyComponents, isInQuotes, list, obj } from './defs/util.ts';
 import { type Files, textFiles } from './files.ts';
 import type { RObject } from './json.ts';
+import { presetFor } from './sound-presets.ts';
 import { type ParsedDialogue, parseDialogue, type TextProblem } from './story-text.ts';
 
 export { everyStep };
@@ -71,6 +73,8 @@ export interface StoryWorld {
   dialogues: ReadonlyMap<string, ReadonlySet<string>>;
   /** The sheets with their clips. */
   sheets: ReadonlyMap<string, readonly string[]>;
+  /** The sounds, and whether each starts again at its end. */
+  sounds: ReadonlyMap<string, boolean>;
   scenes: ReadonlySet<string>;
   /** Passages that are entered from outside, and from where. */
   entered: ReadonlyMap<string, string>;
@@ -99,6 +103,7 @@ export function storyWorld(project: RObject, files: Files, dialogue: string): St
     characters: story.characters ?? [],
     dialogues: new Map((story.dialogues ?? []).filter((d) => d.id !== dialogue).map((d) => [d.id, new Set(d.passages.map((p) => p.id))])),
     sheets: new Map(list(project.assets).flatMap((a) => (obj(a)?.kind === 'atlas' ? [[String(obj(a)?.id), Object.keys(obj(obj(a)?.clips) ?? {})]] : []))),
+    sounds: new Map(list(project.assets).flatMap((a) => (obj(a)?.kind === 'sound' ? [[String(obj(a)?.id), loops(a as unknown as SoundAsset)] as const] : []))),
     scenes: new Set(list(project.scenes).map((s) => String(obj(s)?.id))),
     entered,
     sets,
@@ -307,6 +312,17 @@ export function checkDialogue(dialogue: string, text: ParsedDialogue, world: Sto
           });
         else if (step.clip !== undefined && !clips.includes(step.clip))
           errors.push({ line: line(step), message: `the picture "${step.atlas}" has no clip "${step.clip}"${did(step.clip, clips)}`, about: 'picture' });
+        break;
+      }
+      case 'sound':
+      case 'music': {
+        if (step.sound === undefined) break;
+        const again = world.sounds.get(step.sound);
+        if (again === undefined) {
+          const ready = presetFor(step.sound) !== undefined;
+          const help = ready ? ', but the engine has one of that name' : did(step.sound, world.sounds.keys()) || ': bring it in or make it first';
+          errors.push({ line: line(step), message: `there is no sound "${step.sound}"${help}`, ...(ready ? { about: 'sound' } : {}) });
+        } else if (step.type === 'sound' && again) warn(step, `"${step.sound}" starts again at its end, so it never stops: write [music ${step.sound}]`);
         break;
       }
       case 'scene':

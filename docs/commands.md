@@ -12,7 +12,7 @@ Protocol `retro32-commands/1`. This file is generated from the command definitio
 - Some commands need a person to approve them (CONFIRMATION_REQUIRED). Nothing has happened yet. Tell the person, wait for them to approve in the retro32 host, then repeat the exact call with the "confirmation" id from the error.
 - Errors name what went wrong and what to do next. The symbolic code is in error.data.code.
 - Reads are cheap. The project is small enough to read part by part (project.outline, scene.get, entity.get, component.get).
-- A command that is not in the list does not exist in this version: there is no asset.import (pictures come in with sprite.import), project.export, scene.snapshot or render.* yet. Build the same result with the listed commands (for example entity.get, then entity.create with the same components).
+- A command that is not in the list does not exist in this version: there is no asset.import (pictures come in with sprite.import, sounds with sound.import), project.export, scene.snapshot or render.* yet. Build the same result with the listed commands (for example entity.get, then entity.create with the same components).
 
 ### Errors
 
@@ -55,6 +55,7 @@ Protocol `retro32-commands/1`. This file is generated from the command definitio
 - **scene**: [`scene.create`](#scenecreate), [`scene.delete`](#scenedelete), [`scene.get`](#sceneget), [`scene.list`](#scenelist), [`scene.update`](#sceneupdate)
 - **script**: [`script.delete`](#scriptdelete), [`script.getApi`](#scriptgetapi), [`script.list`](#scriptlist), [`script.read`](#scriptread), [`script.validate`](#scriptvalidate), [`script.write`](#scriptwrite)
 - **skeleton**: [`skeleton.addBone`](#skeletonaddbone), [`skeleton.attach`](#skeletonattach), [`skeleton.create`](#skeletoncreate), [`skeleton.mirror`](#skeletonmirror), [`skeleton.query`](#skeletonquery)
+- **sound**: [`sound.delete`](#sounddelete), [`sound.import`](#soundimport), [`sound.list`](#soundlist), [`sound.make`](#soundmake), [`sound.measure`](#soundmeasure), [`sound.presets`](#soundpresets), [`sound.set`](#soundset)
 - **sprite**: [`sprite.createHero`](#spritecreatehero), [`sprite.draw`](#spritedraw), [`sprite.get`](#spriteget), [`sprite.import`](#spriteimport), [`sprite.setFont`](#spritesetfont), [`sprite.setFrameMetadata`](#spritesetframemetadata), [`sprite.slice`](#spriteslice)
 - **test**: [`test.delete`](#testdelete), [`test.get`](#testget), [`test.list`](#testlist), [`test.run`](#testrun), [`test.write`](#testwrite)
 - **tilemap**: [`tilemap.create`](#tilemapcreate), [`tilemap.query`](#tilemapquery), [`tilemap.setCells`](#tilemapsetcells)
@@ -730,7 +731,7 @@ Result:
 
 ### asset.add
 
-**Add an asset.** Adds an asset to the project. A picture comes from a built-in source (see asset.builtins) or from a PNG file that the project has (picture.list; sprite.import brings one in), a mesh from a built-in source. An atlas without a `grid` (or `rects`, frames cut by hand) gets the built-in's suggested grid (and, for letters, the characters that its frames show), or the whole picture as one frame, and the frames have to fit the picture. A script asset names a script file that exists (write it with script.write first, or use script.write with `asset`). Components refer to assets by id.
+**Add an asset.** Adds an asset to the project. A picture comes from a built-in source (see asset.builtins) or from a PNG file that the project has (picture.list; sprite.import brings one in), a mesh from a built-in source. An atlas without a `grid` (or `rects`, frames cut by hand) gets the built-in's suggested grid (and, for letters, the characters that its frames show), or the whole picture as one frame, and the frames have to fit the picture. A sound names a sound file that the project has (sound.import brings one in, sound.make needs none). A script asset names a script file that exists (write it with script.write first, or use script.write with `asset`). Components refer to assets by id.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -739,7 +740,7 @@ Parameters:
 | name | type | | description |
 |---|---|---|---|
 | `id` | string (pattern) | required | An asset id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
-| `kind` | "atlas" \| "texture" \| "mesh" \| "script" | required | atlas: an image cut into frames (sprites); texture: an image for meshes; mesh: 3D geometry; script: a gameplay script. |
+| `kind` | "atlas" \| "texture" \| "mesh" \| "sound" \| "script" | required | atlas: an image cut into frames (sprites); texture: an image for meshes; mesh: 3D geometry; sound: an effect, music or ambience; script: a gameplay script. |
 | `source` | string (at most 128 characters) | required |  |
 | `grid` | object |  | How an atlas image is cut into frames: frame i is at column i mod columns and row i div columns. |
 | `rects` | list of list of exactly 4 of integer 0–4095 |  | Frames cut by hand, instead of a grid: frame i is the i-th rectangle [x, y, width, height] in the pixels of the picture. |
@@ -779,7 +780,7 @@ Example, the built-in hero art as an atlas:
 
 ### asset.builtins
 
-**List the built-in art and meshes.** The art and meshes that come with the engine, which asset kinds each can back, its size, and (for images) the grid that cuts it into frames. Use asset.add with one of these sources; sprite.import brings in a PNG file of your own.
+**List the built-in art and meshes.** The art and meshes that come with the engine, which asset kinds each can back, its size, and (for images) the grid that cuts it into frames. Use asset.add with one of these sources; sprite.import brings in a PNG file of your own. The sounds that come with it are in sound.presets.
 
 _scope `read`; works without an open project._
 
@@ -796,7 +797,7 @@ Result:
 
 ### asset.list
 
-**List assets.** Lists the assets of the project. `handle` is the number the engine uses for the asset (its position in the list plus one). For sprite sheets it gives the number of frames and the names of the clips; sprite.get has the rest.
+**List assets.** Lists the assets of the project. `handle` is the number the engine uses for the asset (its position in the list plus one). For sprite sheets it gives the number of frames and the names of the clips; sprite.get has the rest. For sounds it gives their length; sound.list has the rest.
 
 _scope `read`._
 
@@ -804,7 +805,7 @@ Parameters:
 
 | name | type | | description |
 |---|---|---|---|
-| `kind` | "atlas" \| "texture" \| "mesh" \| "script" |  | atlas: an image cut into frames (sprites); texture: an image for meshes; mesh: 3D geometry; script: a gameplay script. |
+| `kind` | "atlas" \| "texture" \| "mesh" \| "sound" \| "script" |  | atlas: an image cut into frames (sprites); texture: an image for meshes; mesh: 3D geometry; sound: an effect, music or ambience; script: a gameplay script. |
 
 Result:
 
@@ -815,7 +816,7 @@ Result:
 
 ### asset.remove
 
-**Remove an asset.** Removes an asset. Refused (and nothing changes) if a component still uses it: the message names where. Handles of the assets after it move up by one. A picture file that no other asset uses goes with it. For a script asset the file stays unless `deleteFile` is true.
+**Remove an asset.** Removes an asset. Refused (and nothing changes) if a component still uses it: the message names where. Handles of the assets after it move up by one. A picture or a sound file that no other asset uses goes with it. For a script asset the file stays unless `deleteFile` is true. For a sound, `scripts` names the scripts that have its id in quotes and may play it: they need a change.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -832,6 +833,7 @@ Result:
 
 | name | type | | description |
 |---|---|---|---|
+| `scripts` | list of string |  | For sounds: scripts that have the id in quotes. They are not changed. |
 | `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
@@ -843,7 +845,7 @@ Result:
 
 ### asset.rename
 
-**Rename an asset.** Gives an asset another id and changes every component (of entities and prefabs), character and dialogue that names it. The asset keeps its place in the list and its handle. A script file keeps its path.
+**Rename an asset.** Gives an asset another id and changes every component (of entities and prefabs), scene, character and dialogue that names it. The asset keeps its place in the list and its handle. A script file keeps its path. Scripts play sounds by their ids and are not changed: `scripts` names those that have the old one in quotes.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -860,7 +862,8 @@ Result:
 
 | name | type | | description |
 |---|---|---|---|
-| `updated` | integer ≥ 0 | required | How many components, characters and lines of dialogues were changed with it. |
+| `updated` | integer ≥ 0 | required | How many components, scenes, characters and lines of dialogues were changed with it. |
+| `scripts` | list of string |  | For sounds: scripts that have the id in quotes. They are not changed. |
 | `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
@@ -886,7 +889,7 @@ Example, a better name for the player art:
 
 ### asset.update
 
-**Change an asset.** Changes the source, the cut (atlases: `grid`, or `rects` for frames cut by hand) or `repeat` (textures) of an asset. A new cut replaces the old one; sprite.slice works one out from the size of the picture. Frames that components use must still exist, the source must be a picture (a file of the project or a built-in) or a mesh as the kind asks, and the frames must lie inside the picture: the change is refused otherwise. A picture file that is no longer used stays in the project (picture.delete).
+**Change an asset.** Changes the source, the cut (atlases: `grid`, or `rects` for frames cut by hand) or `repeat` (textures) of an asset. A new cut replaces the old one; sprite.slice works one out from the size of the picture. Frames that components use must still exist, the source must be a picture (a file of the project or a built-in) or a mesh as the kind asks, and the frames must lie inside the picture: the change is refused otherwise. The length of a sound file is measured anew. A picture or a sound file that is no longer used stays in the project (picture.delete, sound.delete).
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -1080,7 +1083,7 @@ Parameters:
 |---|---|---|---|
 | `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
 | `entity` | integer 1–4294967295 | required | An entity id (unique within its scene; not given out again while the project stays loaded). |
-| `name` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Text2D" \| "DialoguePlayer" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Bone" \| "Script" |  | A component name. |
+| `name` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Text2D" \| "DialoguePlayer" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Bone" \| "SoundSource" \| "Script" |  | A component name. |
 
 Result:
 
@@ -1101,7 +1104,7 @@ Parameters:
 |---|---|---|---|
 | `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
 | `entity` | integer 1–4294967295 | required | An entity id (unique within its scene; not given out again while the project stays loaded). |
-| `name` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Text2D" \| "DialoguePlayer" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Bone" \| "Script" | required | A component name. |
+| `name` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Text2D" \| "DialoguePlayer" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Bone" \| "SoundSource" \| "Script" | required | A component name. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
 | `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
@@ -1130,7 +1133,7 @@ Parameters:
 |---|---|---|---|
 | `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
 | `entity` | integer 1–4294967295 | required | An entity id (unique within its scene; not given out again while the project stays loaded). |
-| `name` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Text2D" \| "DialoguePlayer" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Bone" \| "Script" | required | A component name. |
+| `name` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Text2D" \| "DialoguePlayer" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Bone" \| "SoundSource" \| "Script" | required | A component name. |
 | `value` | object (any content) or list of any value | required |  |
 | `replace` | boolean |  |  |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
@@ -1331,7 +1334,7 @@ Result:
 
 ### dialogue.read
 
-**Read a dialogue as text.** Returns a dialogue as plain text, or with `passage` only that part, in the form that dialogue.write takes. One line is one step. `Mia: Hello!` says it, `Mia (happy): Hello!` with a face (a clip of the sheet), and a line without a name is told by nobody. `- Yes, please! -> tea` is a choice that goes to a passage; without an arrow the indented lines below it are done, and then it goes on. `- [if coins >= 3] Buy it` is only offered then. `== tea` starts a passage, `-> tea` goes there, `-> other-dialogue/tea` too. `[background garden]`, `[show mia happy left]`, `[hide mia]`, `[hide all]`, `[set has_key]`, `[set coins 5]`, `[set name "Zoe"]`, `[add coins -1]`, `[if has_key and coins < 3] -> gate` (or with indented lines below, and `[else]`), `[event open-door]` (scripts get onDialogueEvent), `[wait 0.5]`, `[scene level-2]`, `[end]`. `# ...` is a note. `{coins}` in words shows a game variable; scripts read and set the same ones with `vars`, and every one has to be declared (variable.set, or `fillIn` of dialogue.write). A backslash in front of a character takes its meaning away, for example `Warning\: a storm`.
+**Read a dialogue as text.** Returns a dialogue as plain text, or with `passage` only that part, in the form that dialogue.write takes. One line is one step. `Mia: Hello!` says it, `Mia (happy): Hello!` with a face (a clip of the sheet), and a line without a name is told by nobody. `- Yes, please! -> tea` is a choice that goes to a passage; without an arrow the indented lines below it are done, and then it goes on. `- [if coins >= 3] Buy it` is only offered then. `== tea` starts a passage, `-> tea` goes there, `-> other-dialogue/tea` too. `[background garden]`, `[show mia happy left]`, `[hide mia]`, `[hide all]`, `[set has_key]`, `[set coins 5]`, `[set name "Zoe"]`, `[add coins -1]`, `[if has_key and coins < 3] -> gate` (or with indented lines below, and `[else]`), `[sound bell]` plays a sound of the project once, `[music calm]` changes the music (`[music calm 3]` within 3 seconds, `[music none]` ends it), `[event open-door]` (scripts get onDialogueEvent), `[wait 0.5]`, `[scene level-2]`, `[end]`. `# ...` is a note. `{coins}` in words shows a game variable; scripts read and set the same ones with `vars`, and every one has to be declared (variable.set, or `fillIn` of dialogue.write). A backslash in front of a character takes its meaning away, for example `Warning\: a storm`.
 
 _scope `read`._
 
@@ -1384,7 +1387,7 @@ Result:
 
 ### dialogue.setCharacter
 
-**Create or change a character.** Sets the name, the colour of the name and the sheet of a character of the story; what is left out stays, and null takes a colour or a sheet away. A character that is not there yet is created. The clips of the sheet are the character's faces: `normal` (or else the first clip) is the usual one, and a clip `happy-talk` plays while the words of a happy line are written.
+**Create or change a character.** Sets the name, the colour of the name, the sheet and the voice of a character of the story; what is left out stays, and null takes one of them away. A character that is not there yet is created. The clips of the sheet are the character's faces: `normal` (or else the first clip) is the usual one, and a clip `happy-talk` plays while the words of a happy line are written.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -1396,6 +1399,7 @@ Parameters:
 | `name` | string (at most 64 characters) |  | What stands above the words. {name} in it shows a game variable. Default for a new character: the id with a capital letter. |
 | `color` | string (pattern) or null |  |  |
 | `atlas` | string (pattern) or null |  |  |
+| `voice` | string (pattern) or null |  |  |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
 | `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
@@ -1432,7 +1436,7 @@ Example, gives Mia a sheet and a colour:
 
 ### dialogue.write
 
-**Write a dialogue as text.** Creates a dialogue, or replaces it, from plain text. One line is one step. `Mia: Hello!` says it, `Mia (happy): Hello!` with a face (a clip of the sheet), and a line without a name is told by nobody. `- Yes, please! -> tea` is a choice that goes to a passage; without an arrow the indented lines below it are done, and then it goes on. `- [if coins >= 3] Buy it` is only offered then. `== tea` starts a passage, `-> tea` goes there, `-> other-dialogue/tea` too. `[background garden]`, `[show mia happy left]`, `[hide mia]`, `[hide all]`, `[set has_key]`, `[set coins 5]`, `[set name "Zoe"]`, `[add coins -1]`, `[if has_key and coins < 3] -> gate` (or with indented lines below, and `[else]`), `[event open-door]` (scripts get onDialogueEvent), `[wait 0.5]`, `[scene level-2]`, `[end]`. `# ...` is a note. `{coins}` in words shows a game variable; scripts read and set the same ones with `vars`, and every one has to be declared (variable.set, or `fillIn` of dialogue.write). A backslash in front of a character takes its meaning away, for example `Warning\: a storm`. A name that speaks for the first time becomes a character (`newCharacters`); it gets the sheet with the same id if there is one, otherwise dialogue.setCharacter gives it one. If a line is wrong nothing is changed and the message says which lines and what to write instead. dialogue.createPlayer makes the entity that shows the dialogue in a scene.
+**Write a dialogue as text.** Creates a dialogue, or replaces it, from plain text. One line is one step. `Mia: Hello!` says it, `Mia (happy): Hello!` with a face (a clip of the sheet), and a line without a name is told by nobody. `- Yes, please! -> tea` is a choice that goes to a passage; without an arrow the indented lines below it are done, and then it goes on. `- [if coins >= 3] Buy it` is only offered then. `== tea` starts a passage, `-> tea` goes there, `-> other-dialogue/tea` too. `[background garden]`, `[show mia happy left]`, `[hide mia]`, `[hide all]`, `[set has_key]`, `[set coins 5]`, `[set name "Zoe"]`, `[add coins -1]`, `[if has_key and coins < 3] -> gate` (or with indented lines below, and `[else]`), `[sound bell]` plays a sound of the project once, `[music calm]` changes the music (`[music calm 3]` within 3 seconds, `[music none]` ends it), `[event open-door]` (scripts get onDialogueEvent), `[wait 0.5]`, `[scene level-2]`, `[end]`. `# ...` is a note. `{coins}` in words shows a game variable; scripts read and set the same ones with `vars`, and every one has to be declared (variable.set, or `fillIn` of dialogue.write). A backslash in front of a character takes its meaning away, for example `Warning\: a storm`. A name that speaks for the first time becomes a character (`newCharacters`); it gets the sheet with the same id if there is one, otherwise dialogue.setCharacter gives it one. If a line is wrong nothing is changed and the message says which lines and what to write instead. dialogue.createPlayer makes the entity that shows the dialogue in a scene.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -1443,7 +1447,7 @@ Parameters:
 | `id` | string (pattern) | required | A dialogue id: lower-case letters, digits, "-" and "_". |
 | `text` | string (at most 400000 characters) | required | The dialogue, with line breaks. |
 | `keepOthers` | boolean |  | The passages in the text take the place of those with the same names, or are added at the end; all others stay. Default false: the text is the whole dialogue. |
-| `fillIn` | list of "passages" \| "pictures" \| "variables" |  | What the text names and is not there yet is made instead of being a mistake. "passages": empty ones, to be written later. "variables": the game variables that the text sets are declared, with the type that it uses them as. "pictures": plain drawings of the people who are shown, with every face that they make, and of the backgrounds. They are drawn from the names, so that a story can be played before it has any art: a place looks like a room, a town, a beach, a forest, mountains or a garden, and its clips like night, evening, rain or snow. Bring in a better one with sprite.import and `replace`. A plain picture that nobody changed gets the clips that it lacks. |
+| `fillIn` | list of "passages" \| "pictures" \| "sounds" \| "variables" |  | What the text names and is not there yet is made instead of being a mistake. "passages": empty ones, to be written later. "variables": the game variables that the text sets are declared, with the type that it uses them as. "pictures": plain drawings of the people who are shown, with every face that they make, and of the backgrounds. They are drawn from the names, so that a story can be played before it has any art: a place looks like a room, a town, a beach, a forest, mountains or a garden, and its clips like night, evening, rain or snow. Bring in a better one with sprite.import and `replace`. A plain picture that nobody changed gets the clips that it lacks. "sounds": those that the engine has under these names (sound.presets lists them, for example calm, mystery, bell and door). |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
 | `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
@@ -1456,6 +1460,7 @@ Result:
 | `newCharacters` | list of object | required |  |
 | `newVariables` | list of object | required | The variables that `fillIn` declared. |
 | `drawn` | list of string | required | The sheets that `fillIn` drew. |
+| `newSounds` | list of string | required | The sounds of the engine that `fillIn` brought in. |
 | `warnings` | list of object | required | What can be played but is hardly meant. Line 0 is about the whole dialogue. |
 | `players` | list of string | required | The entities that play it. Empty: dialogue.createPlayer makes one, or a script plays it. |
 | `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
@@ -1531,7 +1536,7 @@ Parameters:
 | `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
 | `name` | string (at most 128 characters) | required | A name of 1 to 128 characters. |
 | `parent` | integer 1–4294967295 |  | An entity id (unique within its scene; not given out again while the project stays loaded). |
-| `components` | object (any content) |  | Components by name. Names: Transform2D, Transform3D, Tags, SpriteRenderer, SpriteAnimator, Tilemap2D, Parallax2D, Text2D, DialoguePlayer, Camera2D, Collider2D, CharacterController2D, MeshRenderer, Camera3D, Light, Collider3D, CharacterController3D, AnimationPlayer, Bone, Script. Each value follows the schema that project.schema shows for that name; the whole project is validated when the change is committed. |
+| `components` | object (any content) |  | Components by name. Names: Transform2D, Transform3D, Tags, SpriteRenderer, SpriteAnimator, Tilemap2D, Parallax2D, Text2D, DialoguePlayer, Camera2D, Collider2D, CharacterController2D, MeshRenderer, Camera3D, Light, Collider3D, CharacterController3D, AnimationPlayer, Bone, SoundSource, Script. Each value follows the schema that project.schema shows for that name; the whole project is validated when the change is committed. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
 | `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
@@ -1708,7 +1713,7 @@ Parameters:
 | `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
 | `name` | string (at most 128 characters) |  | Part of the name (case-insensitive). |
 | `tag` | string (at most 64 characters) |  |  |
-| `has` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Text2D" \| "DialoguePlayer" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Bone" \| "Script" |  | A component name. |
+| `has` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Text2D" \| "DialoguePlayer" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Bone" \| "SoundSource" \| "Script" |  | A component name. |
 | `parent` | integer 1–4294967295 |  | An entity id (unique within its scene; not given out again while the project stays loaded). |
 | `limit` | integer 1–500 |  |  |
 | `after` | integer 1–4294967295 |  | An entity id (unique within its scene; not given out again while the project stays loaded). |
@@ -2192,7 +2197,7 @@ Parameters:
 |---|---|---|---|
 | `id` | string (pattern) | required | A prefab id (lower-case letters, digits, "-", "_"). |
 | `name` | string (at most 128 characters) | required | A name of 1 to 128 characters. |
-| `components` | object (any content) |  | Components by name. Names: Transform2D, Transform3D, Tags, SpriteRenderer, SpriteAnimator, Tilemap2D, Parallax2D, Text2D, DialoguePlayer, Camera2D, Collider2D, CharacterController2D, MeshRenderer, Camera3D, Light, Collider3D, CharacterController3D, AnimationPlayer, Bone, Script. Each value follows the schema that project.schema shows for that name; the whole project is validated when the change is committed. |
+| `components` | object (any content) |  | Components by name. Names: Transform2D, Transform3D, Tags, SpriteRenderer, SpriteAnimator, Tilemap2D, Parallax2D, Text2D, DialoguePlayer, Camera2D, Collider2D, CharacterController2D, MeshRenderer, Camera3D, Light, Collider3D, CharacterController3D, AnimationPlayer, Bone, SoundSource, Script. Each value follows the schema that project.schema shows for that name; the whole project is validated when the change is committed. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
 | `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
@@ -2414,7 +2419,7 @@ Result:
 
 ### project.validate
 
-**Check the project.** Checks the whole project (schema, references between components, assets, scripts and pictures) and lists the problems. A project that changes only through commands is always valid; this is for a project opened from disk.
+**Check the project.** Checks the whole project (schema, references between components, assets, scripts, pictures and sounds) and lists the problems. A project that changes only through commands is always valid; this is for a project opened from disk.
 
 _scope `read`._
 
@@ -2580,7 +2585,7 @@ Example, save the run that cleared the level:
 
 ### runtime.assert
 
-**Check the game state.** Checks conditions about the running game and reports each one with what was found. A condition that does not hold is a result, not an error (`passed` is false). A condition is an object with one subject and, for most subjects, one comparison (equals, notEquals, gt, gte, lt, lte, or approx with tolerance). Subjects: {"var": "score", "gte": 3} (a game variable; "path": "/x" looks inside it); {"status": "won", "equals": true} (a field of the game status); {"entity": {"name": "Hero"}, "component": "Transform2D", "path": "/position/0", "approx": 48, "tolerance": 0.5} (a value of one entity picked by id, name or tag); {"entity": {"tag": "boss"}, "exists": false}; {"count": {"tag": "coin"}, "equals": 0} (entities matching name, tag or has); {"tick": {"gte": 600}}; {"event": {"kind": "enter", "a": 2}, "since": 0, "atLeast": 1}; {"hash": "<16 hex digits>"} and {"worldHash": "…"}; {"failed": false}. A "message" is shown when the condition fails.
+**Check the game state.** Checks conditions about the running game and reports each one with what was found. A condition that does not hold is a result, not an error (`passed` is false). A condition is an object with one subject and, for most subjects, one comparison (equals, notEquals, gt, gte, lt, lte, or approx with tolerance). Subjects: {"var": "score", "gte": 3} (a game variable; "path": "/x" looks inside it); {"status": "won", "equals": true} (a field of the game status); {"entity": {"name": "Hero"}, "component": "Transform2D", "path": "/position/0", "approx": 48, "tolerance": 0.5} (a value of one entity picked by id, name or tag); {"entity": {"tag": "boss"}, "exists": false}; {"count": {"tag": "coin"}, "equals": 0} (entities matching name, tag or has); {"tick": {"gte": 600}}; {"event": {"kind": "enter", "a": 2}, "since": 0, "atLeast": 1}; {"event": {"kind": "sound", "b": "slash"}} (a sound began); {"hash": "<16 hex digits>"} and {"worldHash": "…"}; {"failed": false}. A "message" is shown when the condition fails.
 
 _scope `read`._
 
@@ -2752,7 +2757,7 @@ Parameters:
 |---|---|---|---|
 | `name` | string (pattern) | required | A name of 1 to 40 letters, digits, "-" and "_". |
 | `tag` | string (at most 64 characters) |  | Only entities with this tag. |
-| `has` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Text2D" \| "DialoguePlayer" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Bone" \| "Script" |  | A component name. |
+| `has` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Text2D" \| "DialoguePlayer" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Bone" \| "SoundSource" \| "Script" |  | A component name. |
 | `entityName` | string (at most 128 characters) |  | Only entities with exactly this name. |
 
 Result:
@@ -2769,7 +2774,7 @@ Result:
 
 ### runtime.state
 
-**Read the game state.** Reads the running game: its entities with their components, the game status and variables, and the events (trigger overlaps, animation markers, events and ends of dialogues) since a tick. Pick entities by `ids`, `name`, `tag` or `has` (a component), choose components with `fields`, and page with `limit` and `after` (the `next` of the previous page). This reads without changing the game. The answer is at most 60,000 characters; parts that do not fit are named in `omitted`.
+**Read the game state.** Reads the running game: its entities with their components, the game status and variables, and the events (trigger overlaps, animation markers, events and ends of dialogues, sounds that began) since a tick. With `sounds` it tells what is heard now. Pick entities by `ids`, `name`, `tag` or `has` (a component), choose components with `fields`, and page with `limit` and `after` (the `next` of the previous page). This reads without changing the game. The answer is at most 60,000 characters; parts that do not fit are named in `omitted`.
 
 _scope `read`._
 
@@ -2780,14 +2785,15 @@ Parameters:
 | `ids` | list of integer 1–4294967295 |  | Only these entities. |
 | `name` | string (at most 128 characters) |  | Only entities with exactly this name. |
 | `tag` | string (at most 64 characters) |  | Only entities with this tag. |
-| `has` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Text2D" \| "DialoguePlayer" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Bone" \| "Script" |  | A component name. |
-| `fields` | list of "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Text2D" \| "DialoguePlayer" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Bone" \| "Script" |  | Only these components (default: all; an empty list gives none). |
+| `has` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Text2D" \| "DialoguePlayer" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Bone" \| "SoundSource" \| "Script" |  | A component name. |
+| `fields` | list of "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Text2D" \| "DialoguePlayer" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Bone" \| "SoundSource" \| "Script" |  | Only these components (default: all; an empty list gives none). |
 | `limit` | integer 1–500 |  | Entities per page (default 25). |
 | `after` | integer 0–4294967295 |  | Continue after this entity id. |
 | `entities` | boolean |  | Include entities (default true). |
 | `status` | boolean |  | Include the game status (default true). |
 | `vars` | boolean |  | Include the game variables (default true). |
 | `events` | object |  | Include the events that happened at or after tick `since`. |
+| `sounds` | boolean |  | Include what is heard now: music, ambience, and every sound with how loud it is and from which side it comes (default false). |
 
 Result:
 
@@ -2804,6 +2810,7 @@ Result:
 | `status` | object (any content) |  |  |
 | `vars` | object (any content) |  |  |
 | `events` | list of object (any content) |  |  |
+| `sounds` | object (any content) |  |  |
 | `omitted` | list of string |  |  |
 | `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
 
@@ -3015,6 +3022,7 @@ Parameters:
 | `id` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
 | `name` | string (at most 128 characters) | required | A name of 1 to 128 characters. |
 | `environment` | object (any content) |  | Scene environment: clearColor, fogColor, fogNear, fogFar (project.schema with part "environment" describes it). |
+| `sound` | object (any content) |  | What the scene sounds like: music, ambience (ids of sounds) and echo (project.schema with part "scene" describes it). |
 | `setEntry` | boolean |  |  |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
 | `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
@@ -3117,7 +3125,7 @@ Result:
 
 ### scene.update
 
-**Change a scene.** Renames a scene or changes its environment. `environment` is a merge patch: the keys you give replace the old values, `null` removes a key.
+**Change a scene.** Renames a scene, or changes its environment or what it sounds like (its music and ambience, and the echo of the room). `environment` and `sound` are merge patches: the keys you give replace the old values, `null` removes a key.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -3128,6 +3136,7 @@ Parameters:
 | `id` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
 | `name` | string (at most 128 characters) |  | A name of 1 to 128 characters. |
 | `environment` | object (any content) |  | Scene environment: clearColor, fogColor, fogNear, fogFar (project.schema with part "environment" describes it). |
+| `sound` | object (any content) |  | What the scene sounds like: music, ambience (ids of sounds) and echo (project.schema with part "scene" describes it). |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
 | `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
@@ -3143,6 +3152,25 @@ Result:
 | `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, a cave with its own music:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "scene.update",
+  "params": {
+    "id": "main",
+    "sound": {
+      "music": "cave-song",
+      "echo": {
+        "seconds": 3
+      }
+    }
+  }
+}
+```
 
 ## script
 
@@ -3578,6 +3606,340 @@ Result:
 | `clips` | list of object | required |  |
 | `bounds` | object |  | The box around everything that is seen of it, in metres from where the character stands. |
 | `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+
+## sound
+
+### sound.delete
+
+**Delete a sound file.** Deletes a sound file of the project that no asset plays (`unused` in sound.list). asset.remove removes a sound together with its file.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `path` | string (pattern) (at most 128 characters) | required | A sound file, for example assets/door.wav. |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+### sound.import
+
+**Bring in a sound file.** Puts a WAV, MP3 or OGG file into the project (`assets/<id>.wav` and so on) and makes a sound of it. `data` is the file as base64 text. A sound has at most 8 MB and 10 minutes; a WAV file is made smaller first (16 bits, 32,000 samples a second, one channel if both are the same), and the title and cover picture of an MP3 file are left out. WAV is best for short effects, MP3 for long music and speech, OGG for music that has to loop without a gap. Only bring in what you made or may use; sound.make makes sounds without a file. It is heard when something plays it: the music of a scene (scene.update with `sound`), a SoundSource component, a step of a dialogue, or a script (`audio.play`).
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | An asset id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `data` | string (at most 44739248 characters) | required | The sound file as base64 text. |
+| `group` | "effects" \| "music" \| "ambience" \| "voice" \| "interface" |  | What it belongs to, so that a player can make all of its kind softer. Default effects. Music and ambience start again at their end unless `loop` is false. |
+| `volume` | number 0–2 |  | How loud it is; default 1. |
+| `loop` | boolean |  | Whether it starts again at its end. |
+| `loopFrom` | number 0–600 |  | Seconds at which it goes on when it starts again: what is before is heard only once. |
+| `vary` | number 0–0.5 |  | By how much of its pitch it is different each time, so that steps and blows do not sound alike: 0.1 is 10 percent up or down. |
+| `replace` | boolean |  | Put the sound in the place of the one that the asset has. Its group, volume and the like stay unless they are given. |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | An asset id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `source` | string | required | The file in the project, or the kind of recipe. |
+| `seconds` | number ≥ 0 | required |  |
+| `replaced` | boolean | required |  |
+| `bytes` | integer ≥ 0 | required |  |
+| `format` | "wav" \| "mp3" \| "ogg" |  |  |
+| `channels` | integer 1–2 |  |  |
+| `rate` | integer ≥ 1 |  | Samples a second. |
+| `codec` | "vorbis" \| "opus" |  |  |
+| `note` | string |  |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+### sound.list
+
+**List the sounds.** Lists the sounds of the project: how long they are, what they belong to, where they are used, and what kind of file they are. `unused` names sound files that no asset plays (sound.delete removes one).
+
+_scope `read`._
+
+Parameters:
+
+_none_
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `sounds` | list of object | required |  |
+| `unused` | list of string | required |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+
+### sound.make
+
+**Make a sound without a file.** Makes a sound from a recipe that the engine plays itself, so that no file and no licence is needed. Give one of three things. `preset`: one that comes with the engine (coin, jump, land, step, hit, slash, clash, hurt, break, explosion, shot, magic, power-up, lose, door, splash, bell, click, confirm, cancel, talk-high, talk-low, adventure, battle, calm, mystery, desert, victory, defeat, wind, rain, sea, fire, night; sound.presets describes them), for effects also higher or lower with `pitch` and longer or shorter with `length`. `tone`: up to eight layers of simple waves with a beginning and an end, for effects: {"layers":[{"wave":"square","from":900,"to":300,"fall":0.2}]}. `tune`: music in notes, with instruments (tones that are made for the note C4) and tracks of lines such as "C4 - E4 . | G4,C5 - - x!": a word is one step, "-" holds the note, "." is silence, "," sounds together, "|" is only for the eye, "x" plays a drum as it was made, "!" is louder and "?" softer; t and d are a quarter tone up and down. Shorter tracks start again until the longest is over. project.schema with part "asset" describes every field. Listen to it in numbers with sound.measure.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | An asset id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `preset` | string (at most 64 characters) |  | The id of a sound that comes with the engine (sound.presets). |
+| `pitch` | number 0.25–4 |  | With an effect from `preset`: how high it is, 2 is an octave higher. To change only how it is played, use `pitch` of audio.play or SoundSource. |
+| `length` | number 0.1–8 |  | With an effect from `preset`: how long it is, 2 is twice as long. |
+| `tone` | object (any content) |  | The recipe of an effect. |
+| `tune` | object (any content) |  | A piece of music in notes. |
+| `group` | "effects" \| "music" \| "ambience" \| "voice" \| "interface" |  | What it belongs to, so that a player can make all of its kind softer. Default effects. Music and ambience start again at their end unless `loop` is false. |
+| `volume` | number 0–2 |  | How loud it is; default 1. |
+| `loop` | boolean |  | Whether it starts again at its end. |
+| `loopFrom` | number 0–600 |  | Seconds at which it goes on when it starts again: what is before is heard only once. |
+| `vary` | number 0–0.5 |  | By how much of its pitch it is different each time, so that steps and blows do not sound alike: 0.1 is 10 percent up or down. |
+| `replace` | boolean |  | Put the sound in the place of the one that the asset has. Its group, volume and the like stay unless they are given. |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | An asset id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `source` | string | required | The file in the project, or the kind of recipe. |
+| `seconds` | number ≥ 0 | required |  |
+| `replaced` | boolean | required |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, a sword through the air:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "sound.make",
+  "params": {
+    "id": "slash",
+    "preset": "slash"
+  }
+}
+```
+
+Example, a deep, slow explosion:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "sound.make",
+  "params": {
+    "id": "big-bang",
+    "preset": "explosion",
+    "pitch": 0.6,
+    "length": 1.8
+  }
+}
+```
+
+Example, a door bell of two notes:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "sound.make",
+  "params": {
+    "id": "doorbell",
+    "tone": {
+      "layers": [
+        {
+          "wave": "sine",
+          "from": 660,
+          "fall": 0.6
+        },
+        {
+          "wave": "sine",
+          "from": 520,
+          "at": 0.4,
+          "fall": 1
+        }
+      ]
+    }
+  }
+}
+```
+
+Example, four bars of music:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "sound.make",
+  "params": {
+    "id": "song",
+    "group": "music",
+    "tune": {
+      "tempo": 120,
+      "steps": 2,
+      "instruments": {
+        "bass": {
+          "sustain": true,
+          "layers": [
+            {
+              "wave": "triangle",
+              "from": 261.63,
+              "fall": 0.08
+            }
+          ]
+        },
+        "drum": {
+          "layers": [
+            {
+              "wave": "noise",
+              "from": 9000,
+              "fall": 0.06,
+              "low": 3000
+            }
+          ]
+        }
+      },
+      "tracks": [
+        {
+          "instrument": "bass",
+          "notes": [
+            "A2 - E3 - A2 - G2 - | F2 - C3 - G2 - E2 -"
+          ]
+        },
+        {
+          "instrument": "drum",
+          "volume": 0.5,
+          "notes": [
+            "x . x? x"
+          ]
+        }
+      ]
+    }
+  }
+}
+```
+
+### sound.measure
+
+**Listen to a sound in numbers.** Tells what a sound is like for somebody who cannot hear it: how loud it is (in decibels: 0 is as loud as it gets, -20 is soft, -60 is next to nothing), and for each of `parts` pieces of the same length its loudness, its strongest pitch in Hertz (left out for noise) and how bright it is. It measures recipes and WAV files as they are, before `volume`. MP3 and OGG files can only be opened by a browser, so for them the answer has only the length.
+
+_scope `read`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | An asset id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `parts` | integer 1–64 |  | Pieces to measure; default 8. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `seconds` | number ≥ 0 | required |  |
+| `peak` | number ≥ 0 |  | The loudest sample, 1 is the most that can be played. |
+| `loudness` | number |  | The loudness of the loudest half second in decibels. |
+| `parts` | list of object |  |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+
+### sound.presets
+
+**List the sounds that come with the engine.** Effects, music and ambiences that come with the engine as recipes, made for it and free to use and change. sound.make puts one into the project. With `group` only those of one kind.
+
+_scope `read`; works without an open project._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `group` | "effects" \| "music" \| "ambience" \| "voice" \| "interface" |  | What it belongs to, so that a player can make all of its kind softer. Default effects. Music and ambience start again at their end unless `loop` is false. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `presets` | list of object | required |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+
+### sound.set
+
+**Change how a sound is played.** Changes the group, the volume, the loop or the variation of a sound, wherever it is played. null takes a value away, so that the default counts. sound.make and sound.import with `replace` change the sound itself.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | An asset id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `group` | "effects" \| "music" \| "ambience" \| "voice" \| "interface" or null |  |  |
+| `volume` | number 0–2 or null |  |  |
+| `loop` | boolean or null |  |  |
+| `loopFrom` | number 0–600 or null |  |  |
+| `vary` | number 0–0.5 or null |  |  |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, steps that do not sound alike:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "sound.set",
+  "params": {
+    "id": "footstep",
+    "vary": 0.15
+  }
+}
+```
 
 ## sprite
 

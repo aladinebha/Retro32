@@ -1,7 +1,7 @@
 {
   "name": "asset.remove",
   "title": "Remove an asset",
-  "description": "Removes an asset. Refused (and nothing changes) if a component still uses it: the message names where. Handles of the assets after it move up by one. A picture file that no other asset uses goes with it. For a script asset the file stays unless `deleteFile` is true.",
+  "description": "Removes an asset. Refused (and nothing changes) if a component still uses it: the message names where. Handles of the assets after it move up by one. A picture or a sound file that no other asset uses goes with it. For a script asset the file stays unless `deleteFile` is true. For a sound, `scripts` names the scripts that have its id in quotes and may play it: they need a change.",
   "scope": "edit",
   "mutates": true,
   "transactional": true,
@@ -35,6 +35,13 @@
   "result": {
     "type": "object",
     "properties": {
+      "scripts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "For sounds: scripts that have the id in quotes. They are not changed."
+      },
       "revision": {
         "type": "integer",
         "minimum": 0,

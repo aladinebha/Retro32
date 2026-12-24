@@ -1,7 +1,7 @@
 {
   "name": "asset.list",
   "title": "List assets",
-  "description": "Lists the assets of the project. `handle` is the number the engine uses for the asset (its position in the list plus one). For sprite sheets it gives the number of frames and the names of the clips; sprite.get has the rest.",
+  "description": "Lists the assets of the project. `handle` is the number the engine uses for the asset (its position in the list plus one). For sprite sheets it gives the number of frames and the names of the clips; sprite.get has the rest. For sounds it gives their length; sound.list has the rest.",
   "scope": "read",
   "mutates": false,
   "transactional": false,
@@ -12,8 +12,8 @@
     "properties": {
       "kind": {
         "type": "string",
-        "enum": ["atlas", "texture", "mesh", "script"],
-        "description": "atlas: an image cut into frames (sprites); texture: an image for meshes; mesh: 3D geometry; script: a gameplay script."
+        "enum": ["atlas", "texture", "mesh", "sound", "script"],
+        "description": "atlas: an image cut into frames (sprites); texture: an image for meshes; mesh: 3D geometry; sound: an effect, music or ambience; script: a gameplay script."
       }
     },
     "additionalProperties": false
@@ -91,6 +91,10 @@
             },
             "repeat": {
               "type": "boolean"
+            },
+            "seconds": {
+              "type": "number",
+              "minimum": 0
             }
           },
           "required": ["id", "kind", "source", "handle"],

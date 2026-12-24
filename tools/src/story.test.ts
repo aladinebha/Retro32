@@ -156,6 +156,40 @@ test('a story without art gets plain pictures of its people and places, and they
   assert.equal(r.doc.files.get('assets/mia.png'), own);
 });
 
+test('sounds that the engine has come into a story by their names, and a character gets a voice', async (t) => {
+  const r = await tale(t);
+  const text = '== start\n[music mystery]\n[sound bell]\nMia: Who is there?\n[music none 2]\n';
+  const e = await r.fail('dialogue.write', { id: 'second', text });
+  assert.deepEqual(told((e.data as { problems: unknown }).problems), [
+    '2: there is no sound "mystery", but the engine has one of that name',
+    '3: there is no sound "bell", but the engine has one of that name',
+  ]);
+  assert.ok((e.data as { problems: { about?: string }[] }).problems.every((p) => p.about === 'sound'));
+  const done = await r.call('dialogue.write', { id: 'second', text, fillIn: ['sounds'] });
+  assert.deepEqual([done.newSounds, told(done.warnings)], [['mystery', 'bell'], []]);
+  assert.equal((await r.call('dialogue.read', { id: 'second' })).text, text);
+
+  // A sound that is not there and that nobody has is a mistake, whatever is filled in.
+  const other = await r.fail('dialogue.write', { id: 'third', text: '[sound bel]\n[music trumpets]\n[sound mystery]', fillIn: ['sounds'] });
+  assert.deepEqual(told((other.data as { problems: unknown }).problems), [
+    '1: there is no sound "bel": did you mean "bell"?',
+    '2: there is no sound "trumpets": bring it in or make it first',
+  ]);
+  const endless = await r.call('dialogue.write', { id: 'third', text: '[sound mystery]\nMia: Hi' });
+  assert.deepEqual(told(endless.warnings), ['1: "mystery" starts again at its end, so it never stops: write [music mystery]']);
+
+  await r.call('sound.make', { id: 'blip', preset: 'talk-high' });
+  await r.call('dialogue.setCharacter', { id: 'mia', voice: 'blip' });
+  const mia = ((await r.call('dialogue.list')).characters as { id: string; voice?: string }[]).find((c) => c.id === 'mia');
+  assert.equal(mia?.voice, 'blip');
+  assert.match((await r.fail('dialogue.setCharacter', { id: 'mia', voice: 'mia' })).message, /asset "mia" is not a sound/);
+  await r.call('asset.rename', { id: 'blip', to: 'mia-voice' });
+  await r.call('asset.rename', { id: 'bell', to: 'gong' });
+  assert.match(String((await r.call('dialogue.read', { id: 'second' })).text), /\[sound gong\]/);
+  await r.call('dialogue.setCharacter', { id: 'mia', voice: null });
+  await r.call('asset.remove', { id: 'mia-voice' });
+});
+
 test('one passage of a long dialogue is changed without sending the others', async (t) => {
   const r = await tale(t);
   const done = await r.call('dialogue.write', { id: 'intro', keepOthers: true, text: '== tea\nMia: It is hot.\n-> after\n\n== after\nThe end.' });

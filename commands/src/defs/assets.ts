@@ -1,21 +1,23 @@
 /** Assets (art, meshes, scripts as the project lists them) and the script files. */
 
+import { type SoundAsset, soundSeconds, TONE_SOURCE, TUNE_SOURCE } from '@retro32/protocol/sound';
 import { declaredNames } from '@retro32/protocol/variables';
-import { cutProblem, frameCount, type Sheet, type SheetFont, shapeKind } from '@retro32/runtime';
+import { cutProblem, frameCount, type Sheet, type SheetFont, SoundFileError, shapeKind } from '@retro32/runtime';
 import { BUILTIN_NOTES } from '../builtins.ts';
 import { defineCommand } from '../define.ts';
 import { S } from '../dsl.ts';
 import { CommandError } from '../errors.ts';
 import { fileKind, textFiles, textOf } from '../files.ts';
-import { isRObject, type Json, type JsonObject } from '../json.ts';
+import { isRObject, type Json, type JsonObject, type RObject } from '../json.ts';
 import { isPictureFile, pictureSizeOf } from '../pictures.ts';
+import { isSoundFile, secondsOf, soundInfoOf, soundScripts, soundUses } from '../sounds.ts';
 import { sheetUses } from '../story-check.ts';
 import type { Context, ScriptDiagnostic } from '../types.ts';
 import { ASSET_FIELDS, ASSET_ID, appendTo, everyComponents, findAsset, list, needTx, obj, pictureSize, pixelsOf, str } from './util.ts';
 
 const KIND = S.enums(
-  ['atlas', 'texture', 'mesh', 'script'],
-  'atlas: an image cut into frames (sprites); texture: an image for meshes; mesh: 3D geometry; script: a gameplay script.',
+  ['atlas', 'texture', 'mesh', 'sound', 'script'],
+  'atlas: an image cut into frames (sprites); texture: an image for meshes; mesh: 3D geometry; sound: an effect, music or ambience; script: a gameplay script.',
 );
 const GRID = S.obj(
   { cell: S.tuple(2, S.int(1, 1024), 'Frame size [width, height] in pixels.'), columns: S.int(1, 256), frames: S.int(1, 4096) },
@@ -49,9 +51,18 @@ const bytes = (text: string): number => new TextEncoder().encode(text).length;
  */
 function checkSource(ctx: Context, id: string, kind: string, source: string, shape?: unknown): void {
   if (kind === 'script') return;
+  if (kind === 'sound') {
+    secondsIn(ctx, id, source);
+    return;
+  }
   if (shape !== undefined && !shapeKind(source))
     throw new CommandError('INVALID_PARAMS', `asset "${id}" is made from a shape, which ${source} cannot have: change it with mesh.setGeometry`);
   if (isPictureFile(source)) {
+    if (isSoundFile(source))
+      throw new CommandError(
+        'INVALID_PARAMS',
+        `asset "${id}": ${source} is a sound, and ${kind === 'mesh' ? 'a mesh asset needs a mesh' : 'a picture is needed here'}`,
+      );
     if (kind === 'mesh') throw new CommandError('INVALID_PARAMS', `asset "${id}": ${source} is a picture, and a mesh asset needs a mesh`);
     pixelsOf(ctx, source);
     return;
@@ -70,6 +81,20 @@ function checkSource(ctx: Context, id: string, kind: string, source: string, sha
       'INVALID_PARAMS',
       `asset "${id}": ${source} is a ${info.type}, and ${kind === 'mesh' ? 'a mesh asset needs a mesh' : `${kind === 'atlas' ? 'an atlas' : 'a texture'} needs a picture`}`,
     );
+}
+
+/** How long the sound file is that an asset names. A recipe is no file: it comes with sound.make. */
+function secondsIn(ctx: Context, id: string, source: string): number {
+  if (source === TONE_SOURCE || source === TUNE_SOURCE)
+    throw new CommandError('INVALID_PARAMS', `asset "${id}": a sound that the engine makes itself comes with its recipe: use sound.make`);
+  if (!isSoundFile(source))
+    throw new CommandError('INVALID_PARAMS', `asset "${id}": "${source}" is not a sound file of the project (assets/<name>.wav, .mp3 or .ogg)`);
+  try {
+    return secondsOf(soundInfoOf(ctx.files, source));
+  } catch (e) {
+    if (e instanceof SoundFileError) throw new CommandError(ctx.files.has(source) ? 'INVALID_PARAMS' : 'NOT_FOUND', `${source}: ${e.message}`);
+    throw e;
+  }
 }
 
 /**
@@ -91,12 +116,15 @@ export const assetList = defineCommand<{ kind?: string }>({
   name: 'asset.list',
   title: 'List assets',
   description:
-    'Lists the assets of the project. `handle` is the number the engine uses for the asset (its position in the list plus one). For sprite sheets it gives the number of frames and the names of the clips; sprite.get has the rest.',
+    'Lists the assets of the project. `handle` is the number the engine uses for the asset (its position in the list plus one). For sprite sheets it gives the number of frames and the names of the clips; sprite.get has the rest. For sounds it gives their length; sound.list has the rest.',
   scope: 'read',
   params: S.obj({}, { kind: KIND }),
   result: S.obj({
     assets: S.arr(
-      S.obj({ id: S.str(), kind: S.str(), source: S.str(), handle: S.int(1) }, { frames: S.int(1), grid: GRID, clips: S.arr(S.str()), repeat: S.bool() }),
+      S.obj(
+        { id: S.str(), kind: S.str(), source: S.str(), handle: S.int(1) },
+        { frames: S.int(1), grid: GRID, clips: S.arr(S.str()), repeat: S.bool(), seconds: S.num(0) },
+      ),
     ),
   }),
   handler: (ctx, p) => ({
@@ -114,6 +142,7 @@ export const assetList = defineCommand<{ kind?: string }>({
           ...(a.grid !== undefined ? { grid: a.grid as Json } : {}),
           ...(clips.length > 0 ? { clips } : {}),
           ...(typeof a.repeat === 'boolean' ? { repeat: a.repeat } : {}),
+          ...(a.kind === 'sound' ? { seconds: Math.round(soundSeconds(a as unknown as SoundAsset) * 1000) / 1000 } : {}),
         };
       }),
   }),
@@ -124,7 +153,7 @@ export const assetBuiltins = defineCommand({
   title: 'List the built-in art and meshes',
   description:
     'The art and meshes that come with the engine, which asset kinds each can back, its size, and (for images) the grid that cuts it into frames. ' +
-    'Use asset.add with one of these sources; sprite.import brings in a PNG file of your own.',
+    'Use asset.add with one of these sources; sprite.import brings in a PNG file of your own. The sounds that come with it are in sound.presets.',
   scope: 'read',
   noProject: true,
   params: S.obj({}),
@@ -168,11 +197,12 @@ interface CutParams {
   rects?: number[][];
 }
 
-export const assetAdd = defineCommand<{ id: string; kind: 'atlas' | 'texture' | 'mesh' | 'script'; source: string; repeat?: boolean } & CutParams>({
+export const assetAdd = defineCommand<{ id: string; kind: 'atlas' | 'texture' | 'mesh' | 'sound' | 'script'; source: string; repeat?: boolean } & CutParams>({
   name: 'asset.add',
   title: 'Add an asset',
   description:
     "Adds an asset to the project. A picture comes from a built-in source (see asset.builtins) or from a PNG file that the project has (picture.list; sprite.import brings one in), a mesh from a built-in source. An atlas without a `grid` (or `rects`, frames cut by hand) gets the built-in's suggested grid (and, for letters, the characters that its frames show), or the whole picture as one frame, and the frames have to fit the picture. " +
+    'A sound names a sound file that the project has (sound.import brings one in, sound.make needs none). ' +
     'A script asset names a script file that exists (write it with script.write first, or use script.write with `asset`). Components refer to assets by id.',
   scope: 'edit',
   transactional: true,
@@ -221,6 +251,7 @@ export const assetAdd = defineCommand<{ id: string; kind: 'atlas' | 'texture' | 
       ...(p.rects ? { rects: p.rects } : {}),
       ...(font ? { font } : {}),
       ...(p.repeat !== undefined ? { repeat: p.repeat } : {}),
+      ...(p.kind === 'sound' ? { seconds: secondsIn(ctx, p.id, p.source) } : {}),
     } as unknown as Json);
     ctx.describe(`add ${p.kind} asset "${p.id}"`);
     return { id: p.id, handle: index + 1 };
@@ -231,7 +262,7 @@ export const assetUpdate = defineCommand<{ id: string; source?: string; repeat?:
   name: 'asset.update',
   title: 'Change an asset',
   description:
-    'Changes the source, the cut (atlases: `grid`, or `rects` for frames cut by hand) or `repeat` (textures) of an asset. A new cut replaces the old one; sprite.slice works one out from the size of the picture. Frames that components use must still exist, the source must be a picture (a file of the project or a built-in) or a mesh as the kind asks, and the frames must lie inside the picture: the change is refused otherwise. A picture file that is no longer used stays in the project (picture.delete).',
+    'Changes the source, the cut (atlases: `grid`, or `rects` for frames cut by hand) or `repeat` (textures) of an asset. A new cut replaces the old one; sprite.slice works one out from the size of the picture. Frames that components use must still exist, the source must be a picture (a file of the project or a built-in) or a mesh as the kind asks, and the frames must lie inside the picture: the change is refused otherwise. The length of a sound file is measured anew. A picture or a sound file that is no longer used stays in the project (picture.delete, sound.delete).',
   scope: 'edit',
   transactional: true,
   params: S.obj({ id: ASSET_ID }, { source: S.str({ min: 1, max: 128 }), grid: GRID, rects: RECTS, repeat: S.bool() }),
@@ -243,7 +274,12 @@ export const assetUpdate = defineCommand<{ id: string; source?: string; repeat?:
     if (p.grid && p.rects) throw new CommandError('INVALID_PARAMS', 'give either `grid` or `rects`, not both');
     const cut: { grid?: unknown; rects?: unknown } = p.grid ? { grid: p.grid } : p.rects ? { rects: p.rects } : { grid: asset.grid, rects: asset.rects };
     if (asset.kind === 'atlas') checkCutFits(ctx, p.id, p.source ?? str(asset.source) ?? '', cut);
-    if (p.source !== undefined) tx.set(`/assets/${index}/source`, p.source);
+    if (p.source !== undefined && asset.kind === 'sound') {
+      const { tone: _, tune: __, loopFrom, ...rest } = asset;
+      const seconds = secondsIn(ctx, p.id, p.source);
+      const again = typeof loopFrom === 'number' && loopFrom < seconds ? { loopFrom } : {};
+      tx.set(`/assets/${index}`, { ...rest, source: p.source, seconds, ...again } as unknown as Json);
+    } else if (p.source !== undefined) tx.set(`/assets/${index}/source`, p.source);
     if (p.grid !== undefined) tx.set(`/assets/${index}/grid`, p.grid as Json);
     if (p.rects !== undefined) tx.set(`/assets/${index}/rects`, p.rects);
     if (p.grid !== undefined && asset.rects !== undefined) tx.remove(`/assets/${index}/rects`);
@@ -254,19 +290,30 @@ export const assetUpdate = defineCommand<{ id: string; source?: string; repeat?:
   },
 });
 
+const SOUND_SCRIPTS = S.arr(S.str(), { description: 'For sounds: scripts that have the id in quotes. They are not changed.' });
+
+/** The scripts that may play a sound, for the answer to somebody who takes its name away. */
+function namedInScripts(ctx: Context, asset: RObject, id: string): { scripts?: string[] } {
+  const scripts = asset.kind === 'sound' ? soundScripts(ctx.files, id) : [];
+  return scripts.length > 0 ? { scripts } : {};
+}
+
 export const assetRename = defineCommand<{ id: string; to: string }>({
   name: 'asset.rename',
   title: 'Rename an asset',
   description:
-    'Gives an asset another id and changes every component (of entities and prefabs), character and dialogue that names it. The asset keeps its place in the list and its handle. A script file keeps its path.',
+    'Gives an asset another id and changes every component (of entities and prefabs), scene, character and dialogue that names it. The asset keeps its place in the list and its handle. A script file keeps its path. Scripts play sounds by their ids and are not changed: `scripts` names those that have the old one in quotes.',
   scope: 'edit',
   transactional: true,
   params: S.obj({ id: ASSET_ID, to: ASSET_ID }),
-  result: S.obj({ updated: S.int(0, undefined, 'How many components, characters and lines of dialogues were changed with it.') }),
+  result: S.obj(
+    { updated: S.int(0, undefined, 'How many components, scenes, characters and lines of dialogues were changed with it.') },
+    { scripts: SOUND_SCRIPTS },
+  ),
   examples: [{ title: 'A better name for the player art', params: { id: 'hero', to: 'player' } }],
   handler: (ctx, p) => {
     const tx = needTx(ctx);
-    const { index } = findAsset(ctx.project, p.id);
+    const { index, asset } = findAsset(ctx.project, p.id);
     if (p.to === p.id) return { updated: 0 };
     if (list(ctx.project.assets).some((a) => obj(a)?.id === p.to)) throw new CommandError('INVALID_STATE', `asset "${p.to}" already exists`);
     // What to change is collected first: the transaction changes the very lists that are read here.
@@ -275,10 +322,11 @@ export const assetRename = defineCommand<{ id: string; to: string }>({
       for (const { component, field } of ASSET_FIELDS) if (obj(components[component])?.[field] === p.id) places.push(`${pointer}/${component}/${field}`);
     }
     for (const { pointer } of sheetUses(ctx.project, p.id)) places.push(pointer);
+    for (const { pointer } of soundUses(ctx.project, p.id)) if (!places.includes(pointer)) places.push(pointer);
     tx.set(`/assets/${index}/id`, p.to);
     for (const at of places) tx.set(at, p.to);
     ctx.describe(`rename asset "${p.id}" to "${p.to}"`);
-    return { updated: places.length };
+    return { updated: places.length, ...namedInScripts(ctx, asset, p.id) };
   },
 });
 
@@ -287,11 +335,11 @@ export const assetRemove = defineCommand<{ id: string; deleteFile?: boolean }>({
   title: 'Remove an asset',
   description:
     'Removes an asset. Refused (and nothing changes) if a component still uses it: the message names where. Handles of the assets after it move up by one. ' +
-    'A picture file that no other asset uses goes with it. For a script asset the file stays unless `deleteFile` is true.',
+    'A picture or a sound file that no other asset uses goes with it. For a script asset the file stays unless `deleteFile` is true. For a sound, `scripts` names the scripts that have its id in quotes and may play it: they need a change.',
   scope: 'edit',
   transactional: true,
   params: S.obj({ id: ASSET_ID }, { deleteFile: S.bool() }),
-  result: S.obj({}),
+  result: S.obj({}, { scripts: SOUND_SCRIPTS }),
   handler: (ctx, p) => {
     const tx = needTx(ctx);
     const { index, asset } = findAsset(ctx.project, p.id);
@@ -300,7 +348,7 @@ export const assetRemove = defineCommand<{ id: string; deleteFile?: boolean }>({
     if (p.deleteFile && asset.kind === 'script' && source && tx.files.has(source)) tx.deleteFile(source);
     if (source && isPictureFile(source) && tx.files.has(source) && !list(ctx.project.assets).some((a) => obj(a)?.source === source)) tx.deleteFile(source);
     ctx.describe(`remove asset "${p.id}"`);
-    return {};
+    return namedInScripts(ctx, asset, p.id);
   },
 });
 
