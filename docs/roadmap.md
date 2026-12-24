@@ -29,7 +29,7 @@ decision about them.
 Then the person asked for a first large game, the first large game, and approved the order of its plan with "we need sound before, and then A":
 
 On the evening of the same day they decided to go on with the milestones first ("better to continue with the milestones and not the game for now"). So after sound comes milestone 2,
-*the instrument*. The game's plan stands; what was begun of step A is on the local branch `parked/fight-pack`, untested.
+*the instrument*, which is built and waits for the person's half hour of use ([report](reports/milestone-2-report.md)). Then comes milestone 3, *a game for others*. The game's plan stands; what was begun of step A is on the local branch `parked/fight-pack`, untested.
 
 | Step | State |
 |---|---|

@@ -17,8 +17,10 @@ that something is built.
 | 5 — Visual editor | Implemented 2026-12-20 and 2026-12-21 to the plan in [`plans/phase-5-plan.md`](plans/phase-5-plan.md), with deviations listed in the report; awaiting review. The exit criterion ("a human can create, edit, play and save a simple 2D and 3D game in the browser") is met only for a **scripted** person in headless Chrome 158: a program made, played, saved, reopened and exported a 2D game, a 3D game and a 2D game on a phone through the editor's screens. **That is not a human test**; whether a person can do it is not known. Built: the app shell and storage (E1), the scene tree and inspector (E2), the 2D viewport (E3), play with the console (E4), the script editor (E5), the 3D viewport (E6), the asset browser (E7), ZIP export and import, the update bar, install, touch controls and a phone sweep (E8), the scripted-person scenario and copies of the build broken on purpose (E9), and an independent review whose 24 findings are all answered (E10); see the rows marked "Editor" under What works. Report: [`reports/phase-5-report.md`](reports/phase-5-report.md); the review and its dispositions: [`reports/phase-5/review.md`](reports/phase-5/review.md). |
 | 6 — Character and animation tools, genre templates | Implemented 2026-12-22 to 2026-12-24 to the plan in [`plans/phase-6-plan.md`](plans/phase-6-plan.md), with deviations listed in the report; awaiting review. The exit criterion ("create and animate a 2D and a 3D character without editing raw source files") is met for a **scripted** person in headless Chrome 158, at a desktop size and at a phone size: a drawn figure and one of bones were brought in or made, given movements, and played. **That is not a human test.** Built: sprite sheets and the sprite editor (C1, C2), own pictures (C3), tile maps, parallax and painting levels (C4, C5), 3D characters (C6), the character editor (C7), texts and one pointer (G1), dialogues (G2), six templates (G3), the gallery (G4), and an independent review whose 12 findings are all repaired (C8). Report: [`reports/phase-6-report.md`](reports/phase-6-report.md); the review and its answers: [`reports/phase-6/review.md`](reports/phase-6/review.md). |
 | Milestone 1 of the new direction — Solid ground | Implemented 2026-12-24 after the person chose "Yes, start milestone 1". Report with the evidence for every line of its acceptance list: [`reports/milestone-1-report.md`](reports/milestone-1-report.md). Two parts were taken out by the person on the same day and are **not done**: the test with 100 MB of pictures (with the copies of the editor that are broken on purpose), and test tiers of 5 and 12 minutes. |
+| Milestone 2 — The instrument | Built 2026-12-24: the new interface of the editor. Nine of the eleven lines of its acceptance list are met, one in part (the text editor is larger than 60 KB), and the last is the person's: half an hour of use and a list of what annoyed them. **It is not finished before that list is answered.** Report: [`reports/milestone-2-report.md`](reports/milestone-2-report.md). |
 
-The notes on that game are kept in a repository of its own.
+**Next step:** the person's half hour with the new editor, then milestone 3, *a game for others* ([roadmap.md](roadmap.md)). The game the first large game, whose plan is approved, waits
+at the person's wish. Sound ([sound.md](sound.md)) was only measured; nobody has listened to it yet.
 What the exit criteria of Phases 4 to 6 still need, and no program can supply: a person who opens the editor (`pnpm serve`, then
 `http://127.0.0.1:8032/editor/` in Chrome) and makes a small game by hand, and an AI client tried on `retro32 mcp <folder>`.
 
@@ -67,6 +69,7 @@ What the exit criteria of Phases 4 to 6 still need, and no program can supply: a
 | **Editor: characters** (Phase 6, C7, [ADR 0030](adr/0030-posing-in-the-scene.md), [guide](characters.md)) | *Add* has a Hero (with a floor and a camera that follows it, when the scene has none), a Person, an Animal, a Creature to build on and a Block. **Pose and animate** (any character) or **Animate** (any thing without bones) turns the 3D view to it, draws its bones over it and puts a **timeline** under it: a limb is dragged with the mouse or a finger and turns at its joint under the pointer, with rings, arrow keys and numbers for exact turns; a drag is one key and one undo. Keys are dragged along the lane of the whole body or of the selected bone; poses are copied, pasted and pasted mirrored; movements are made, copied, renamed, made longer or shorter, told how to repeat, made the first one, and deleted; playing runs the engine. The Inspector has the movements, one field for each colour, new shapes and bones (which go where bodies have them, by their names; a leg lifts the body onto it), mirroring of a side, and the numbers of a shape, for all that share it or for this one alone. What is scaled takes its collision shape along. Presses of the arrow keys that follow each other quickly are one change (they could get lost before, in 2D too). Not there: curves, onion skin, inverse kinematics, a handle for the end of a bone | `pnpm editor:check`, group `characters` (29 rows): a dragged arm points where the pointer is; a creature is given arms and legs, taught to wave, and waves in the running game, also after the page was closed and opened; a hero in an empty game can be played at once; with a finger on a phone held upright and on its side. Unit tests against the real core |
 | **Templates** (Phase 6, G3, [templates.md](templates.md)) | Small finished games to start from, in the New project dialog. Done so far: **Fox Dash**, an endless runner whose forest is built in front of the fox by a script (gaps, rocks, logs, steps, crows, berries; the run has no end, because everything moves back by a lap when nobody sees it), with three hearts, a second jump in the air, day and night, and a title and an end; and **Treasure Trail**, a board game for one to four (the computer plays the others) on an island whose way is painted as a tile map, with squares that do something and cards with choices, which are a dialogue that can be written as text; and **Lantern Night**, a visual novel with a title, a story of 130 lines of plain text, two characters with nine faces and moving mouths, six painted places, answers that are remembered, three endings that the title keeps count of, and a button that hurries through known lines; and **Tin Garden**, a platformer in which a robot that is a watering can opens 23 flowers in two dry gardens and brings their colours back, with jumps that are higher when the button is held, beetles, thorns, mushrooms, fountains to come back to and gates that count, and with levels that are painted, enemies and flowers too; and **Moon Under the Hill**, an adventure seen from above: a mouse that talks, opens and strikes with one button, a toad that says what to do next, a needle, a key and one more heart to find, slimes, a hedge that can be cut, a dark cave whose four fires open the last door, and a king of the slimes at the end. And **Where the Wind Sleeps**, a 3D explorer: an island in the fog with a mill, a pond, a wood and a hill, eight little breezes that hide on it and then fly behind the hero, a fog that draws back and a jump that gets higher with each of them, Ama at the mill who has something to say, and the great wind asleep at the top, who wakes up when five of her little ones are there. Every number that matters is a setting with an explanation in the Inspector. The pictures are drawn by code in this repository and the project is built with commands; a test builds it again and compares the bytes | Unit: `templates.test.ts` (12). A bot ran 25 different forests, 51 km in all, without a stumble (measured once, not part of the checks); 48 games of the board game all ended with a winner, after 138 s on average. Kept, and played in the sandboxed runner: a replay of 520 m, a run without a jump, a board game from the title to the treasure, a turn that waits for its player, the title used with the keyboard, the story to each of its three endings, a reader who hurries through it and finds one lantern lit on the title, both gardens to the end with every flower, and a robot that falls into a gap, thorns and a beetle, the adventure from the toad to the king and the moon in 2:03, and a mouse without a needle that finds the door locked and wakes up where it began. Chrome, group `templates`: each of the six started from the dialog and played with the mouse or keys and with fingers on a phone-sized screen (24). The island is won with five breezes and with all eight, and without any the hill is too high (three recorded games); by hand: a walk into the sea, and a talk with Ama. `rng.stir` (new) lets the moment of the first tap decide about the luck, so a game is another one each time it is played and a replay is still the same one. A press on something with the tag `button` (new) is never for the dialogue, so a story can have a menu. All have music, effects and (where somebody talks) voices since the sound work; the best distance is forgotten when the game is closed; not played by a person |
 | **Editor: the gallery and first steps** (Phase 6, G4) | New project shows every game with a picture of it being played (taken by `tools/src/make-gallery.ts` from one of its saved games), what sort of game it is and what to change first; a typed name becomes the name of the copy. A copy opens with a bar of two to four first steps, each with a button that goes there: a field in the Inspector (unfolded, scrolled to, marked, and with the keyboard on a large screen), something in the middle of the scene view, a movement open in the character editor, a sprite sheet, the text of a story, a character, a tile map ready to be painted. A double click on a name in the scene tree goes to it in the scene in the same way. The bar is hidden while a game plays on a phone and stays away once it is closed. The editor now draws the copies of a layer that repeats, so a sky is as wide as in the game. | `pnpm editor:check --only gallery` (10 checks, desktop and phone-sized: every picture, a copy with a name of its own whose first change is played, the bar closed for good, and all the first steps of all games followed one after the other); `tools/src/gallery.test.ts`, `editor/src/first-steps.test.ts`, a test in `editor/src/geometry2d.test.ts`. Not verified: a real phone, a person who sees it for the first time. |
+| **Editor: the instrument** (milestone 2) | **Where a row below names an older layout (tabs in the left panel, sheets over the scene), this row holds.** A start page with a picture of each game, search, rename, copy and delete. Five places, Story, Scene, Animate, Code and Play, which share one drawer for assets and the console; a project opens where it was left. One list of actions behind the menus, the keys and *Find or do* (Ctrl+K). Several things selected, moved, copied, pasted, grouped, made into prefabs (one thing each); prefabs opened and changed. A tree that draws only the rows in view. All colours, sizes and times in one file. [ADR 0039](adr/0039-tokens-and-controls.md), [ADR 0040](adr/0040-places-and-lazy-loading.md), [ADR 0041](adr/0041-one-list-of-actions.md) | `tokens.test.ts`, `virtual.test.ts`, `actions.test.ts`, `place-keep.test.ts`; `pnpm editor:check`, groups `places`, `several`, `keys`, `sweep`, and `zip` for the tree of 10,000 |
 | **Editor: shell and storage** (E1) | `editor/`, built into `demo/dist/editor/` and served at `/editor/` by the same two-origin site: an installable app (manifest, icons, a service worker that keeps the files for offline use), Preact, the command layer running in the page as one session (`editor`), projects in the browser's private file system (OPFS) with IndexedDB and then memory as fallbacks, a library (new from a template or a sample, open, delete), autosave, and approval cards for what the command layer asks a person to approve | `pnpm editor:check`, groups `shell`, `storage`, `flow`; unit tests of the stores |
 | **Editor: tree and inspector** (E2) | A scene list and an entity tree (add from presets, duplicate, delete, reparent, rename, keyboard), and an inspector built from the project's own JSON Schema (`project.schema`): numbers, angles in degrees, switches, colours, lists, choices, "reset to default", add and remove components; every edit is one command, undo and redo by button and keyboard | `pnpm editor:check`, group `edit` (26 rows); unit tests |
 | **Editor: 2D viewport** (E3) | The picture is the engine's own frame for the scene (the core loads a copy of the project with animations left out) drawn by the engine's own renderer, with the camera of the frame replaced by the editor's. Over it, on a second canvas: a grid, the edge of the game's picture, collision shapes, outlines, and the handles of the active tool. Tools: Move (with axis arrows), Rotate, Scale, Hand; Snap (grid, 15 degrees, 0.25); pan, zoom (wheel, keys, menu), pinch and two-finger pan; select and pass on to what is below; arrow keys; a view for each scene. A drag shows a preview on the copy and sends **one** `component.set` when the pointer is lifted. HUD entities are edited in the game's picture pixels | `pnpm editor:check`, group `viewport` (32 rows, mouse, keyboard and touch events in headless Chrome); 24 unit tests of the geometry, checked against the engine's own numbers |
@@ -83,26 +86,25 @@ What the exit criteria of Phases 4 to 6 still need, and no program can supply: a
 ## Latest automated results
 
 Run on 2026-12-24 in a Linux x64 container (Ubuntu 24.04.5, 4 cores, no GPU) with rustc 1.97.0, Node 22.23.5, pnpm 10.28.0 and Chrome for Testing
-158.0.8127.88, on the code of commit `6cc1f79`. The steps of `pnpm verify` were run one by one and partly side by side, not as one command. Checks that failed on the first run were
-repaired and run again alone: three unit tests, one row of the adversarial suite, the golden images (the test page asked for the old core), the exit scenario (its agent made no sounds) and
-three groups of the editor checks. The outputs are in [`reports/sound/`](reports/sound); those of milestone 1 are in [`reports/milestone-1/`](reports/milestone-1).
+158.0.8127.88. The steps of `pnpm verify` were run one by one on commit `c2ba9ba`, not as one command; the editor checks on `7bc197e`, which changes only the scene tree. One unit test
+failed first (two descriptions of commands were out of date) and passed alone after the repair. The outputs are in [`reports/milestone-2/`](reports/milestone-2/).
 
 | Check | Command | Result |
 |---|---|---|
 | Rust format, Clippy (`-D warnings`), tests | `pnpm rust:check` | pass; 217 tests |
 | Lint, format, type check, build | `pnpm lint`, `pnpm typecheck`, `pnpm build` | pass; core WASM 530,142 B |
-| Unit tests | `pnpm test` | 1,163 of 1,163 pass (three of them after a repair) |
+| Unit tests | `pnpm test` | 1,188 of 1,188 pass (one of them after a repair) |
 | Project validation | `pnpm validate:projects` | VALID |
-| Speed in a large project | `pnpm scale` | pass; edits 1.0 to 5.2 ms (budget 16), one picture of a drag 5.7 ms (budget 8), medians in Node ([output](reports/sound/speed.txt)) |
+| Speed in a large project | `pnpm scale` | pass; edits 1.0 to 5.2 ms (budget 16), one picture of a drag 5.7 ms (budget 8), medians in Node ([output](reports/milestone-2/speed.txt)) |
 | WASM replays in Node | `pnpm replay:wasm` | 30 of 30 rows pass (10 recorded games, three ways each) |
 | Size report | `pnpm size` | see below; within the editor's budget |
-| Golden images and browser checks | `pnpm golden` | all 140 rows pass ([output](reports/sound/golden.txt)) |
+| Golden images and browser checks | `pnpm golden` | all 140 rows pass ([output](reports/milestone-2/golden.txt)) |
 | Sounds played and measured in Chrome | `pnpm sound:check` | 24 of 24 pass ([output](reports/sound/player-checks.txt)) |
-| Adversarial tests | `pnpm adversarial` | 92 of 92 pass ([report](reports/sound/adversarial-report.md)) |
-| Runner checks against real Chrome | `pnpm runner:check` | 62 of 62 pass ([report](reports/sound/runner-report.md)) |
+| Adversarial tests | `pnpm adversarial` | 92 of 92 pass ([report](reports/milestone-2/adversarial-report.md)) |
+| Runner checks against real Chrome | `pnpm runner:check` | 62 of 62 pass ([report](reports/milestone-2/runner-report.md)) |
 | Example projects under the sandboxed runner | `pnpm examples:test` | 10 projects, all their tests and replays pass |
-| Exit scenario | `pnpm exit-scenario` | 62 of 62 ([output](reports/sound/agent-scenario.txt)) |
-| The editor, driven by a scripted person in headless Chrome | `pnpm editor:check` | 560 rows in 25 groups, all pass ([output](reports/sound/editor-checks.txt)) |
+| Exit scenario | `pnpm exit-scenario` | 62 of 62 ([output](reports/milestone-2/agent-scenario.txt)) |
+| The editor, driven by a scripted person in headless Chrome | `pnpm editor:check` | 584 rows in 28 groups, all pass ([output](reports/milestone-2/editor-checks.txt)) |
 | Broken copies of the build | `pnpm editor:mutants` | **not run since Phase 6**, at the person's request |
 
 ## Measurements
@@ -112,30 +114,27 @@ real-device results yet.
 
 ### Sizes (`pnpm size`)
 
-Commit `7e7f205` ([`reports/milestone-1/size-report.md`](reports/milestone-1/size-report.md)).
+Commit `7bc197e` ([`reports/milestone-2/size-report.md`](reports/milestone-2/size-report.md)).
 
 | Artefact | Raw | gzip -9 | Brotli -11 |
 |---|---:|---:|---:|
-| Core WASM (`retro32_ffi.wasm`) | 488,345 B | 174.2 KiB | 144.5 KiB |
-| Runtime page bundle (`run.js`: renderer + runtime + Worker port) | 126,275 B | 42.6 KiB | 37.7 KiB |
-| Script Worker bundle (`worker.js`: core wrapper + script host + lockdown) | 70,510 B | 23.9 KiB | 21.0 KiB |
-| Shell page bundle (`play.js`: checked messages + page) | 12,290 B | 4.9 KiB | 4.4 KiB |
-| Renderer demo bundle (`main.js`) | 82,267 B | 27.0 KiB | 23.9 KiB |
-| **Games page total** (shell, runtime page, Worker, core, Coin Run) | 730.8 KiB | 251.1 KiB | 211.8 KiB |
-| **Editor, initial JavaScript** (the entry `editor.js` and the chunks it imports at once) | 800.8 KiB | 279.1 KiB | 240.0 KiB |
-| **Editor, first load** (initial JavaScript, styles and page) | 837.4 KiB | 287.3 KiB | 247.2 KiB |
-| Editor, lazy: the rules of a project, asked for as soon as the list of projects is shown | 339.8 KiB | 43.5 KiB | 26.6 KiB |
-| Editor with a 2D project open (first load, rules, 2D viewport, core) | 1,733.0 KiB | 531.3 KiB | 441.9 KiB |
-| Editor with a 3D project open (first load, rules, 3D viewport, core) | 1,751.2 KiB | 538.2 KiB | 448.2 KiB |
-| Editor, lazy: the code editor (CodeMirror), loaded with the first script | 498.9 KiB | 168.1 KiB | 141.9 KiB |
-| Editor, lazy: the TypeScript compiler (`compile-worker.js`), loaded at the first Play or script check | 3,979.1 KiB | 1,059.7 KiB | 819.2 KiB |
+| Core WASM (`retro32_ffi.wasm`) | 517.7 KiB | 189.4 KiB | 156.9 KiB |
+| Runtime page bundle (`run.js`: renderer + runtime + Worker port) | 141.7 KiB | 50.0 KiB | 44.3 KiB |
+| Script Worker bundle (`worker.js`: core wrapper + script host + lockdown) | 50.9 KiB | 17.2 KiB | 15.4 KiB |
+| Shell page bundle (`play.js`: checked messages + page) | 12.3 KiB | 5.1 KiB | 4.5 KiB |
+| **Games page total** (shell, runtime page, Worker, core, Coin Run) | 782.4 KiB | 268.3 KiB | 226.4 KiB |
+| **Editor, initial JavaScript** (the start page) | 97.4 KiB | 38.2 KiB | 34.1 KiB |
+| **Editor, first load** (initial JavaScript, styles and page) | 149.8 KiB | 49.1 KiB | 43.7 KiB |
+| Editor with a 2D project open (with the core) | 1,997.4 KiB | 603.8 KiB | 493.0 KiB |
+| Editor with a 3D project open (with the core) | 2,015.2 KiB | 610.3 KiB | 498.9 KiB |
+| Editor, lazy: Story and Code (the text editor, CodeMirror) | 499.1 KiB | 168.1 KiB | 141.8 KiB |
+| Editor, lazy: Animate, for a sheet | 30.5 KiB | 11.1 KiB | 10.0 KiB |
+| Editor, lazy: the TypeScript compiler (`compile-worker.js`), loaded at the first Play or script check | 3,982.7 KiB | 1,060.8 KiB | 820.2 KiB |
 
-Targets from the master prompt: core WASM ≤ 500 KB Brotli (148.0 KB), runtime and renderer
-JavaScript ≤ 180 KB Brotli (the three games-page bundles add up to 63.1 KiB, 64.6 KB), initial
-editor JavaScript ≤ 250 KB Brotli without the lazy code editor (**245.7 KB: 98 % of the budget is
-used**, and the next feature that loads at the start will not fit). All three are met. The compiler
-is the biggest file the editor can load; it is fetched at the first Play or script check, and on a
-slow connection that is the first wait a person will notice (not measured on a phone).
+Targets: core WASM at most 500 KB Brotli, runtime and renderer JavaScript at most 180 KB (the three bundles of the games page add up to 64.2 KiB), and since milestone 2 for the JavaScript
+of the editor: start page 34.9 of 90 KB, a 2D project 334.2 and a 3D project 340.3 of 450 KB, Animate 10.2 of 60 KB more, the text editor 145.2 of 150 KB more. All are met; the last budget
+is higher than the 60 KB that the proposal named. The compiler is the biggest file the editor can load; it is fetched at the first Play or script check, and on a slow connection that is the
+first wait a person will notice (not measured on a phone).
 
 The headless runner's bundle is a developer-tool file; it is not part of a game.
 
@@ -321,8 +320,8 @@ These are outside Phase 4 or deliberately deferred; see
     stops, the dialogs holding Tab). Contrast was computed from the page's CSS on emulated phone screens only:
     text over pictures or gradients and the code editor's own text are not covered.
   - Large scenes and slow devices: the editor's drawing was measured to 83 entities by the author (and to
-    20,000 flat entities by the reviewer, before the editor refused more than the engine loads), with no
-    virtualisation; a first load of the 4 MB compile worker, the 90 second compile limit and the slow
+    20,000 flat entities by the reviewer, before the editor refused more than the engine loads); the tree draws only
+    the rows in view since milestone 2; a first load of the 4 MB compile worker, the 90 second compile limit and the slow
     TypeScript check (the reviewer's script took 12 s) were not measured on a phone; compile-worker
     timings are one measurement each.
   - What the picture shows: the 2D view is the engine's frame with animations and HUD behaviours

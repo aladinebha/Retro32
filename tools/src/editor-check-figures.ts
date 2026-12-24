@@ -109,6 +109,8 @@ async function watch(ed: Ed, ms: number, enough: (seen: Look[]) => boolean): Pro
   }
   return seen;
 }
+/** At half the speed: a picture of the screen takes a quarter of a second here, and a step of the figure only an eighth. */
+const slowly = async (ed: Ed): Promise<void> => void (await ed.page.select('select[aria-label=Speed]', '0.5'));
 const kinds = <T>(all: readonly T[]): number => new Set(all).size;
 const short = (all: readonly Look[]): string =>
   all
@@ -235,18 +237,19 @@ export async function figures(browser: Browser, base: string, report: Report, cl
     await touch('touchStart', [from]);
     for (let i = 1; i <= 4; i++) await touch('touchMove', [{ x: from.x + way * i * 14, y: from.y }]);
   };
-  const jump = async (): Promise<void> => {
-    if (!phone) return void (await ed.page.keyboard.press('Space', { delay: 260 }));
+  /** Presses the button for jumping, or lets it go. Never while a picture is taken: on a phone's screen the browser then sends the finger somewhere else. */
+  const jump = async (down: boolean): Promise<void> => {
+    if (!phone) return void (await (down ? ed.page.keyboard.down('Space') : ed.page.keyboard.up('Space')));
+    if (!down) return void (await touch('touchEnd', []));
     const box = await frameRect(ed);
     // The first button is in the corner at the lower right.
     await touch('touchStart', [{ x: box.x + box.width - 48, y: box.y + box.height - 48 }]);
-    await sleep(260);
-    await touch('touchEnd', []);
   };
   const bar = phone ? '.tabs button' : '.topbar button';
   await press(bar, 'Play');
   await running(ed);
-  const stands = await watch(ed, 4000, (s) => kinds(s.map((l) => l.tall)) > 1 && s.length > 4);
+  await slowly(ed);
+  const stands = await watch(ed, 8000, (s) => kinds(s.map((l) => l.tall)) > 1 && s.length > 4);
   const first = stands.at(-1);
   report.check(
     A,
@@ -260,11 +263,11 @@ export async function figures(browser: Browser, base: string, report: Report, cl
   await go(1);
   // Where the coin was seen first and last: it is out of sight while the hero stands in front of it or is far away from it.
   const coins = (s: readonly Look[]): number[] => s.flatMap((l) => (l.coin === undefined ? [] : [l.coin]));
-  const right = await watch(ed, 6000, (s) => kinds(s.map((l) => l.legs)) >= 4 && (coins(s).at(-1) ?? 1) < (first?.coin ?? 0) - 0.12);
+  const right = await watch(ed, 12_000, (s) => kinds(s.map((l) => l.legs)) >= 4 && (coins(s).at(-1) ?? 1) < (first?.coin ?? 0) - 0.12);
   if (!phone) await ed.page.screenshot({ path: shotPath('figures-desktop-walk.png') });
   await go(-1);
   await sleep(150);
-  const left = await watch(ed, 8000, (s) => kinds(s.map((l) => l.legs)) >= 4 && (coins(s).at(-1) ?? 0) > (coins(s)[0] ?? 1) + 0.12);
+  const left = await watch(ed, 16_000, (s) => kinds(s.map((l) => l.legs)) >= 4 && (coins(s).at(-1) ?? 0) > (coins(s)[0] ?? 1) + 0.12);
   await go(0);
   const [away, back] = [(first?.coin ?? 0) - (coins(right).at(-1) ?? 1), (coins(left).at(-1) ?? 0) - (coins(left)[0] ?? 1)];
   report.check(
@@ -280,9 +283,10 @@ export async function figures(browser: Browser, base: string, report: Report, cl
   );
   await sleep(500);
   const ground = await look(ed);
-  const flight = watch(ed, 2500, (s) => s.some((l) => l.armsUp) && s.slice(-3).every((l) => !l.armsUp));
-  await jump();
-  const air = await flight;
+  await jump(true);
+  const up = await watch(ed, 3000, (s) => s.some((l) => l.armsUp));
+  await jump(false);
+  const air = [...up, ...(await watch(ed, 5000, (s) => s.length >= 3 && s.slice(-3).every((l) => !l.armsUp)))];
   if (phone) await ed.page.screenshot({ path: shotPath('figures-phone-game.png') });
   report.check(
     A,
@@ -302,8 +306,9 @@ export async function figures(browser: Browser, base: string, report: Report, cl
   await ed.page.waitForSelector('.vp-area[data-drawn]', { timeout: 40_000 });
   await press(bar, 'Play');
   await running(ed, 'the game of the page that was opened again');
+  await slowly(ed);
   await go(1);
-  const again = await watch(ed, 6000, (s) => kinds(s.map((l) => l.legs)) >= 4);
+  const again = await watch(ed, 12_000, (s) => kinds(s.map((l) => l.legs)) >= 4);
   await go(0);
   await press(bar, 'Stop');
   report.check(A, 'after the page was closed and opened again it is still there and walks', kinds(again.map((l) => l.legs)) >= 4, short(again));

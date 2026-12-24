@@ -1,0 +1,11 @@
+
+> retro32@0.1.0 scale /root/retro32
+> node tools/src/scale/check.ts
+
+project: 6.6 MB as one file (a project may have 16.8 MB), opened in 875 ms
+ok   move a thing: median 3.2 ms, longest 36.1 ms (budget 16 ms)
+ok   put a new thing in: median 5.8 ms, longest 10.4 ms (budget 16 ms)
+ok   write a dialogue: median 6.5 ms, longest 43.0 ms (budget 16 ms)
+ok   change a sheet that everybody shows: median 1.1 ms, longest 6.6 ms (budget 16 ms)
+ok   undo: median 0.9 ms, longest 6.5 ms (budget 16 ms)
+ok   one picture of a drag: median 5.9 ms, longest 21.0 ms (budget 8 ms)

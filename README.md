@@ -69,7 +69,7 @@ Individual steps: `pnpm rust:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test`,
 minutes; `ADV_ONLY=crash,reload` runs parts), `pnpm runner:check` (the headless runners against real
 Chrome), `pnpm examples:test` (the tests that ship with each example), `pnpm exit-scenario` (a scripted
 agent builds and tests a 2D and a 3D game through the relay and MCP; about 80 seconds),
-`pnpm editor:check` (a scripted person drives the editor in headless Chrome: 24 groups, about
+`pnpm editor:check` (a scripted person drives the editor in headless Chrome: 28 groups, about
 17 minutes; `--only <group>` runs one
 and overwrites `dist/editor-report.md` with just that group; `--dist <copy of demo/dist>` runs against a copy and writes no report), `pnpm editor:mutants` (runs the check against
 copies of the built editor that are broken on purpose, to show it can fail; about 12 minutes, not part of

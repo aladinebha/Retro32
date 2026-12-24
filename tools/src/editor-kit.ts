@@ -653,7 +653,7 @@ export class Ed {
   async pixels(clip?: { x: number; y: number; width: number; height: number }): Promise<Pixels> {
     // The whole screen, cut here. Asked for a part, the browser moves the page for a moment so that the part lies in its corner, and now and then keeps
     // sending the mouse to where the game's frame was in that moment: every later press on the page is lost.
-    const png = PNG.sync.read(Buffer.from(await this.page.screenshot({ type: 'png' })));
+    const png = PNG.sync.read(Buffer.from(await this.page.screenshot({ type: 'png', optimizeForSpeed: true })));
     if (!clip) return new Pixels(png.data, png.width, png.height);
     const scale = png.width / (await this.page.evaluate(() => innerWidth));
     const [left, top] = [Math.round(clip.x), Math.round(clip.y)];
