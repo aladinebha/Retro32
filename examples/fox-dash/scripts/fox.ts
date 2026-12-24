@@ -1,4 +1,4 @@
-import { Behavior, type Controller2DAccess, type Entity, input, physics, time, vars, world } from 'retro32';
+import { audio, Behavior, type Controller2DAccess, type Entity, input, physics, time, vars, world } from 'retro32';
 
 /** Seconds in which a tap that came a little too early still counts when the fox lands. */
 const EARLY = 0.12;
@@ -69,16 +69,22 @@ export default class Fox extends Behavior<{
   jump(body: Controller2DAccess, dt: number): void {
     this.early -= dt;
     if (input.pressed('jump')) {
-      if (this.stood) this.puff('dust');
-      else if (this.jumpsLeft > 0) {
+      if (this.stood) {
+        this.puff('dust');
+        audio.play('jump');
+      } else if (this.jumpsLeft > 0) {
         this.jumpsLeft--;
         this.spinning = true;
         this.leap(body, 0.9);
+        audio.play('jump', { pitch: 1.3 });
         this.puff('dust');
       } else this.early = EARLY;
     }
     if (body.grounded) {
-      if (!this.stood) this.puff('dust');
+      if (!this.stood) {
+        this.puff('dust');
+        audio.play('land');
+      }
       this.spinning = false;
       this.jumpsLeft = this.props.airJumps ?? 1;
       if (this.early > 0) this.leap(body, input.down('jump') ? 1 : 0.7);
@@ -123,6 +129,7 @@ export default class Fox extends Behavior<{
     const hearts = Number(vars.get('hearts')) - 1;
     vars.set('hearts', hearts);
     vars.set('shake', 1);
+    audio.play('hurt');
     this.hurt = 0.5;
     this.safe = 1.8;
     this.speed = Math.max(this.speed * 0.7, this.props.startSpeed ?? 110);
@@ -137,7 +144,12 @@ export default class Fox extends Behavior<{
     vars.set('berries', berries);
     const every = this.props.berriesForHeart ?? 25;
     const hearts = Number(vars.get('hearts'));
-    if (every > 0 && berries % every === 0 && hearts < (this.props.hearts ?? 3)) vars.set('hearts', hearts + 1);
+    if (every > 0 && berries % every === 0 && hearts < (this.props.hearts ?? 3)) {
+      vars.set('hearts', hearts + 1);
+      audio.play('power-up');
+    }
+    // Berries that are eaten one after the other are a little tune.
+    audio.play('coin', { volume: 0.7, pitch: 1 + (berries % 5) * 0.12 });
     world.spawn('sparkle', { x: other.transform2D?.x ?? 0, y: (other.transform2D?.y ?? 0) - 7 });
     other.destroy();
   }

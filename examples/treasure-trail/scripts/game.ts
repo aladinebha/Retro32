@@ -1,4 +1,19 @@
-import { Behavior, type Cell, type DialogueAccess, type Entity, input, log, math, rng, type Tilemap2DAccess, time, type Vec2, vars, world } from 'retro32';
+import {
+  audio,
+  Behavior,
+  type Cell,
+  type DialogueAccess,
+  type Entity,
+  input,
+  log,
+  math,
+  rng,
+  type Tilemap2DAccess,
+  time,
+  type Vec2,
+  vars,
+  world,
+} from 'retro32';
 
 /** What the squares do. These are the numbers of their pictures in the sheet "squares": paint the board with them. */
 const START = 0;
@@ -100,6 +115,7 @@ export default class Game extends Behavior<{
       if (input.pressed('confirm') || tapped) {
         // The moment of the tap decides about the dice. Without this, every game would be the same one.
         rng.stir(time.tick);
+        audio.play('confirm');
         return chosen + 1;
       }
       yield;
@@ -138,16 +154,19 @@ export default class Game extends Behavior<{
     // What a square does is done once: a pawn that is sent to another square stays there.
     switch (this.way[who.square]?.does) {
       case FORWARD:
+        audio.play('power-up');
         this.say(`The wind is with ${name}: ${this.props.forward ?? 3} squares on!`);
         yield* this.wait(0.5);
         yield* this.go(who, this.props.forward ?? 3);
         break;
       case BACK:
+        audio.play('lose');
         this.say(`Oh no! ${name} goes back ${this.props.back ?? 3} squares.`);
         yield* this.wait(0.5);
         yield* this.go(who, -(this.props.back ?? 3));
         break;
       case AGAIN:
+        audio.play('magic');
         this.say(`${name} rolls again!`);
         yield* this.wait(0.8);
         return yield* this.turn(who);
@@ -176,6 +195,7 @@ export default class Game extends Behavior<{
     // For the cards that can go either way.
     vars.set('lucky', rng.chance(0.5));
     this.say('');
+    audio.play('bell');
     talk.play('cards', rng.pick(cards));
     yield;
     while (talk.playing) {
@@ -201,6 +221,7 @@ export default class Game extends Behavior<{
 
   *won(who: Player): Scene {
     vars.set('winner', who.pawn.name);
+    audio.music('victory');
     this.say('');
     this.show('won');
     this.tell();
@@ -228,7 +249,11 @@ export default class Game extends Behavior<{
       yield* this.tap();
     }
     die?.playSprite('roll');
-    yield* this.wait(0.6);
+    // The die knocks on the table, six times.
+    for (let i = 0; i < 6; i++) {
+      audio.play('click', { pitch: 0.7 + i * 0.05 });
+      yield* this.wait(0.1);
+    }
     const number = 1 + rng.int(this.props.sides ?? 6);
     die?.playSprite(`${number}`);
     vars.set('rolled', number);
@@ -265,6 +290,7 @@ export default class Game extends Behavior<{
     // Whoever is further down stands in front.
     if (pawn.sprite) pawn.sprite.order = Math.round(to.y);
     pawn.playSprite('land');
+    audio.play('step');
     yield* this.wait(0.05);
   }
 

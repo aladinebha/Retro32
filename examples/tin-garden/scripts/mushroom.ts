@@ -1,4 +1,4 @@
-import { Behavior, type Entity, vars } from 'retro32';
+import { audio, Behavior, type Entity, vars } from 'retro32';
 
 /** Whoever lands on it is thrown up high. */
 export default class Mushroom extends Behavior<{
@@ -14,5 +14,6 @@ export default class Mushroom extends Behavior<{
     // The robot asks for this: letting go of the jump button does not end a flight from a mushroom.
     vars.set('thrown', true);
     this.entity.playSprite('throws');
+    audio.play('jump', { pitch: 0.7 });
   }
 }

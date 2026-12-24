@@ -2,7 +2,7 @@
  * The rules of Crystal Rush: collect every crystal before the time runs out (25 seconds, shown at the top).
  * When the game is won or lost the player stops; Enter starts again.
  */
-import { Behavior, type Entity, input, vars, world } from 'retro32';
+import { audio, Behavior, type Entity, input, vars, world } from 'retro32';
 
 const STEPS_PER_SECOND = 60;
 
@@ -60,6 +60,7 @@ export default class Director extends Behavior<{
       if (vars.get('won') === true || vars.get('lost') === true) {
         const controller = world.find('Player')?.controller3D;
         if (controller) controller.enabled = false;
+        audio.music(vars.get('won') === true ? 'victory' : 'defeat');
       }
     }
     const seconds = Math.min(99, Math.ceil(count('stepsLeft') / STEPS_PER_SECOND));

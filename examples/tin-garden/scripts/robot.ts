@@ -1,4 +1,4 @@
-import { Behavior, type Controller2DAccess, type Entity, input, math, time, vars, world } from 'retro32';
+import { audio, Behavior, type Controller2DAccess, type Entity, input, math, time, vars, world } from 'retro32';
 
 /** Seconds in which a press that came a little too early still counts when the robot lands. */
 const EARLY = 0.12;
@@ -52,6 +52,7 @@ export default class Robot extends Behavior<{
     }
     if (body.grounded && !this.stood) {
       this.landing = 0.1;
+      audio.play('land');
       this.puff();
     }
     this.stood = body.grounded;
@@ -61,8 +62,10 @@ export default class Robot extends Behavior<{
   /** The engine makes it jump from the ground. This does the rest: a press that came a moment too early, and jumps from a mushroom. */
   jump(body: Controller2DAccess): void {
     if (input.pressed('jump')) {
-      if (this.stood) this.puff();
-      else this.early = EARLY;
+      if (this.stood) {
+        this.puff();
+        audio.play('jump');
+      } else this.early = EARLY;
     }
     if (body.grounded && this.early > 0) this.leap(body, input.down('jump') ? 1 : 0.7);
     // The engine takes half of the speed away when the button is let go. After a mushroom it gets it back.
@@ -87,6 +90,7 @@ export default class Robot extends Behavior<{
       // It came from above: the beetle is flat, and the robot bounces off it.
       world.spawn('flat-beetle', { x: its.x, y: its.y });
       other.destroy();
+      audio.play('hit');
       this.leap(body, input.down('jump') ? 1 : 0.65);
     } else this.hurt(its.x);
   }
@@ -106,6 +110,7 @@ export default class Robot extends Behavior<{
     if (!body || !at || this.safe > 0) return;
     this.safe = this.props.safe ?? 1.5;
     this.ouch = 0.4;
+    audio.play('hurt');
     this.leap(body, 0.6);
     body.velocityX = at.x < from ? -170 : 170;
     vars.set('shake', 1);
@@ -115,6 +120,7 @@ export default class Robot extends Behavior<{
 
   /** It fell into a gap. That costs a heart, and it goes back to the last fountain. */
   fall(): void {
+    audio.play('lose');
     vars.set('hearts', Number(vars.get('hearts')) - 1);
     vars.set('state', 'back');
   }

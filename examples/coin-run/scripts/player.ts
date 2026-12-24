@@ -10,7 +10,7 @@
  * hot reload of this file); the HUD entities are found by name when the
  * scene starts.
  */
-import { Behavior, type Entity, input, vars, world } from 'retro32';
+import { audio, Behavior, type Entity, input, vars, world } from 'retro32';
 
 /** Horizontal speed (px/s) above which the run cycle plays. */
 const RUN_THRESHOLD = 5;
@@ -36,6 +36,7 @@ export default class Player extends Behavior {
   private hudTotal: Entity | undefined;
   private hudClear: Entity | undefined;
   private hudPress: Entity | undefined;
+  private stood = false;
 
   onStart(): void {
     this.hudCollected = world.find('HUD collected');
@@ -56,6 +57,7 @@ export default class Player extends Behavior {
     if (!other.alive) return;
     if (other.hasTag('coin')) {
       vars.set('collected', count('collected') + 1);
+      audio.play('coin-sound');
       const at = other.transform2D;
       if (at) world.spawn('sparkle', { x: at.worldX, y: at.worldY });
       other.destroy();
@@ -63,6 +65,7 @@ export default class Player extends Behavior {
       this.respawn();
     } else if (other.hasTag('goal') && count('collected') === count('total') && vars.get('won') !== true) {
       vars.set('won', true);
+      audio.music('victory');
       const controller = this.entity.controller2D;
       if (controller) controller.enabled = false;
     }
@@ -71,6 +74,8 @@ export default class Player extends Behavior {
   onUpdate(): void {
     const c = this.entity.controller2D;
     if (c) {
+      if (c.velocityY < 0 && this.stood) audio.play('jump');
+      this.stood = c.grounded;
       this.entity.playSprite(!c.grounded ? 'jump' : Math.abs(c.velocityX) > RUN_THRESHOLD ? 'run' : 'idle');
       const sprite = this.entity.sprite;
       if (sprite) sprite.flipX = c.facingLeft;
@@ -85,6 +90,7 @@ export default class Player extends Behavior {
 
   private respawn(): void {
     vars.set('falls', count('falls') + 1);
+    audio.play('lose');
     const spawn = vars.get('spawn');
     const [x = 0, y = 0] = Array.isArray(spawn) ? spawn : [];
     this.entity.teleport(x, y);

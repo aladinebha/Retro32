@@ -1,4 +1,4 @@
-import { Behavior, input, math, vars, world } from 'retro32';
+import { audio, Behavior, input, math, vars, world } from 'retro32';
 
 /**
  * What is around the hero: the title, the clock, the curtain that closes when the hero falls into the water, and the words at the end.
@@ -57,6 +57,7 @@ export default class Game extends Behavior<{
     if (!at || !body) return;
     if (at.y < (this.props.deep ?? -1.2)) {
       vars.set('state', 'wet');
+      audio.play('splash');
       return;
     }
     // Twice a second it is noted where the hero stands. The last place but one is not at the very edge.
@@ -81,6 +82,7 @@ export default class Game extends Behavior<{
 
   home(): void {
     if (this.since === 0) {
+      audio.music('victory');
       const all = Math.floor(Number(vars.get('seconds')));
       vars.set('clock', `${Math.floor(all / 60)}:${String(all % 60).padStart(2, '0')}`);
     }

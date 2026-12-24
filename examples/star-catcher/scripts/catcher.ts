@@ -1,5 +1,5 @@
 /** The player: walks left and right along the ground and catches the stars that fall on it. */
-import { Behavior, type Entity, input, math, vars } from 'retro32';
+import { audio, Behavior, type Entity, input, math, vars } from 'retro32';
 
 const LEFT = 16;
 const RIGHT = 304;
@@ -26,5 +26,6 @@ export default class Catcher extends Behavior<{
     const caught = vars.get('caught');
     vars.set('caught', (typeof caught === 'number' ? caught : 0) + 1);
     other.destroy();
+    audio.play('coin-sound');
   }
 }

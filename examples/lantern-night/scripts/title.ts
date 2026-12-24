@@ -1,4 +1,4 @@
-import { Behavior, type Entity, input, vars, world } from 'retro32';
+import { audio, Behavior, type Entity, input, vars, world } from 'retro32';
 
 /** The title: its button begins the story, and a small lantern is lit for every ending that was found. */
 export default class Title extends Behavior<{
@@ -23,6 +23,9 @@ export default class Title extends Behavior<{
   onUpdate(): void {
     const over = this.button !== undefined && input.pointer.over(this.button);
     if (this.button?.sprite) this.button.sprite.frame = over ? 1 : 0;
-    if (input.pressed('confirm') || (input.pointer.pressed && over)) vars.set('next', this.props.opens ?? 'story');
+    if (input.pressed('confirm') || (input.pointer.pressed && over)) {
+      if (vars.get('next') !== (this.props.opens ?? 'story')) audio.play('confirm');
+      vars.set('next', this.props.opens ?? 'story');
+    }
   }
 }

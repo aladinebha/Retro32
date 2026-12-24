@@ -2,7 +2,7 @@
  * The player of Crystal Rush. Touching a crystal collects it; touching the sentinel sends the player back to the
  * start and costs two seconds of the time.
  */
-import { Behavior, type Entity, vars } from 'retro32';
+import { audio, Behavior, type Entity, vars } from 'retro32';
 
 const PENALTY_STEPS = 120;
 
@@ -22,9 +22,11 @@ export default class Runner extends Behavior {
     if (other.hasTag('crystal')) {
       vars.set('collected', count('collected') + 1);
       other.destroy();
+      audio.play('coin');
     } else if (other.hasTag('sentinel')) {
       vars.set('hits', count('hits') + 1);
       vars.set('stepsLeft', Math.max(0, count('stepsLeft') - PENALTY_STEPS));
+      audio.play('hit');
       this.sendHome();
     }
   }

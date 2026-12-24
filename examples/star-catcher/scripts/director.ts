@@ -2,7 +2,7 @@
  * The rules of Star Catcher: a star falls every `interval` steps from a random place at the top;
  * catch 5 to win, miss 3 and the game is lost. After the end, Jump starts again.
  */
-import { Behavior, type Entity, input, rng, time, vars, world } from 'retro32';
+import { audio, Behavior, type Entity, input, rng, time, vars, world } from 'retro32';
 
 const WIN_AT = 5;
 const LOSE_AT = 3;
@@ -40,9 +40,13 @@ export default class Director extends Behavior<{
     const caught = count('caught');
     const misses = count('misses');
     if (vars.get('won') !== true && vars.get('lost') !== true) {
-      if (caught >= WIN_AT) vars.set('won', true);
-      else if (misses >= LOSE_AT) vars.set('lost', true);
-      else if (time.tick % (this.props.interval ?? 45) === 0) {
+      if (caught >= WIN_AT) {
+        vars.set('won', true);
+        audio.music('victory');
+      } else if (misses >= LOSE_AT) {
+        vars.set('lost', true);
+        audio.music('defeat');
+      } else if (time.tick % (this.props.interval ?? 45) === 0) {
         world.spawn('star', { x: Math.floor(rng.range(24, 296)), y: -8 });
         this.spawned += 1;
       }

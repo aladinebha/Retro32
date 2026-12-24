@@ -1,4 +1,4 @@
-import { Behavior, type Controller2DAccess, type Entity, input, math, rng, time, vars, world } from 'retro32';
+import { audio, Behavior, type Controller2DAccess, type Entity, input, math, rng, time, vars, world } from 'retro32';
 
 /** The numbers of two tiles of the island: a bush, and what is left of it. */
 const BUSH = 61;
@@ -109,6 +109,7 @@ export default class Mouse extends Behavior<{
     const at = this.entity.transform2D;
     if (!at) return;
     this.swinging = SWING;
+    audio.play('slash');
     this.wait = this.props.again ?? 0.35;
     const [x, y] = [at.x + this.lookX * 14, at.y - 8 + this.lookY * 14];
     const needle = world.spawn('swing', { x, y });
@@ -130,6 +131,7 @@ export default class Mouse extends Behavior<{
       const { column, row } = map.cellAt(x + dx, y + dy);
       if (map.get(column, row) !== BUSH) continue;
       map.set(column, row, CUT);
+      audio.play('break', { volume: 0.5 });
       const middle = map.centerOf(column, row);
       world.spawn('leaves', middle);
       if (rng.chance(this.props.luck ?? 0.2)) world.spawn('heart', { x: middle.x, y: middle.y + 4 });
@@ -146,8 +148,12 @@ export default class Mouse extends Behavior<{
     body.velocityX = (dx / far) * 220;
     body.velocityY = (dy / far) * 220;
     vars.set('shake', 1);
+    audio.play('hurt');
     vars.set('hearts', Number(vars.get('hearts')) - 1);
-    if (Number(vars.get('hearts')) <= 0) vars.set('state', 'back');
+    if (Number(vars.get('hearts')) <= 0) {
+      vars.set('state', 'back');
+      audio.music('defeat');
+    }
   }
 
   side(): string {

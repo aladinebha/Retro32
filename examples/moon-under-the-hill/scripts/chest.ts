@@ -1,4 +1,4 @@
-import { Behavior, vars, world } from 'retro32';
+import { audio, Behavior, vars, world } from 'retro32';
 
 /** A chest. It is opened once, and is still open when the mouse comes back. */
 export default class Chest extends Behavior<{
@@ -14,6 +14,7 @@ export default class Chest extends Behavior<{
   onUpdate(): void {
     if (vars.get('used') !== this.entity.id) return;
     vars.set('used', 0);
+    audio.play('confirm');
     vars.set(this.props.keeps ?? 'chest', true);
     // What is in it comes out where the mouse is, so that the mouse has it.
     const mouse = world.find('Mouse')?.transform2D;

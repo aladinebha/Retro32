@@ -1,4 +1,4 @@
-import { Behavior, type Entity, math, rng, vars, world } from 'retro32';
+import { audio, Behavior, type Entity, math, rng, vars, world } from 'retro32';
 
 /** Seconds of a hop: it makes itself flat, and then it is in the air. */
 const FLAT = 0.3;
@@ -74,6 +74,7 @@ export default class Slime extends Behavior<{
     const [body, at, its] = [this.entity.controller2D, this.entity.transform2D, world.find('Mouse')?.transform2D];
     if (!other.hasTag('needle') || !body || !at || !its || this.doing === 'hurt') return;
     this.hearts -= 1;
+    audio.play('hit', { at: this.entity });
     world.spawn('flash', { x: at.x, y: at.y - 8 });
     if (this.hearts <= 0) {
       this.burst(at.x, at.y);
@@ -88,6 +89,7 @@ export default class Slime extends Behavior<{
   }
 
   burst(x: number, y: number): void {
+    audio.play('splash', { at: { x, y } });
     vars.set('slimes', Number(vars.get('slimes') ?? 0) + 1);
     world.spawn(this.entity.hasTag('golden') ? 'golden-puddle' : 'puddle', { x, y });
     world.spawn('drops', { x, y: y - 6 });

@@ -1,4 +1,4 @@
-import { Behavior, math, vars, world } from 'retro32';
+import { audio, Behavior, math, vars, world } from 'retro32';
 
 /**
  * The hero. The stick or the arrow keys make it walk, and a button makes it jump. This script chooses the movement that fits, and lets the hero jump higher with
@@ -18,6 +18,7 @@ export default class Hero extends Behavior<{
 }> {
   /** Seconds that are left of being glad. */
   glad = 0;
+  stood = true;
 
   onUpdate(dt: number): void {
     const [body, animation] = [this.entity.controller3D, this.entity.animation];
@@ -43,6 +44,9 @@ export default class Hero extends Behavior<{
       this.glad = 1.1;
     }
 
+    if (body.velocityY > 0 && this.stood) audio.play('jump', { volume: 0.6 });
+    if (body.grounded && !this.stood) audio.play('land');
+    this.stood = body.grounded;
     if (!body.grounded) {
       animation.play(body.velocityY > 0 ? 'jump' : 'fall');
       return;

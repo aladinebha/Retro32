@@ -379,6 +379,387 @@
       "id": "sky-script",
       "kind": "script",
       "source": "scripts/sky.ts"
+    },
+    {
+      "id": "coin",
+      "kind": "sound",
+      "source": "builtin:tone",
+      "tone": {
+        "layers": [
+          {
+            "wave": "square",
+            "from": 988,
+            "hold": 0.06,
+            "fall": 0.03,
+            "volume": 0.28
+          },
+          {
+            "wave": "square",
+            "from": 1319,
+            "at": 0.075,
+            "hold": 0.06,
+            "fall": 0.32,
+            "volume": 0.28
+          }
+        ]
+      }
+    },
+    {
+      "id": "jump",
+      "kind": "sound",
+      "source": "builtin:tone",
+      "tone": {
+        "layers": [
+          {
+            "wave": "square",
+            "from": 210,
+            "to": 560,
+            "hold": 0.04,
+            "fall": 0.14,
+            "volume": 0.32,
+            "duty": 0.25,
+            "low": 5000
+          }
+        ]
+      },
+      "vary": 0.03
+    },
+    {
+      "id": "land",
+      "kind": "sound",
+      "source": "builtin:tone",
+      "tone": {
+        "layers": [
+          {
+            "wave": "sine",
+            "from": 130,
+            "to": 48,
+            "attack": 0.002,
+            "fall": 0.14,
+            "volume": 0.8
+          },
+          {
+            "wave": "noise",
+            "from": 5000,
+            "attack": 0.001,
+            "fall": 0.07,
+            "low": 900,
+            "volume": 0.45
+          }
+        ]
+      },
+      "vary": 0.08
+    },
+    {
+      "id": "hurt",
+      "kind": "sound",
+      "source": "builtin:tone",
+      "tone": {
+        "layers": [
+          {
+            "wave": "saw",
+            "from": 380,
+            "to": 130,
+            "attack": 0.002,
+            "hold": 0.03,
+            "fall": 0.2,
+            "low": 2600,
+            "volume": 0.45
+          },
+          {
+            "wave": "noise",
+            "from": 6000,
+            "attack": 0.001,
+            "fall": 0.08,
+            "low": 2500,
+            "volume": 0.35
+          }
+        ]
+      }
+    },
+    {
+      "id": "power-up",
+      "kind": "sound",
+      "source": "builtin:tone",
+      "tone": {
+        "layers": [
+          {
+            "wave": "square",
+            "from": 523,
+            "hold": 0.05,
+            "fall": 0.03,
+            "volume": 0.27,
+            "duty": 0.25
+          },
+          {
+            "wave": "square",
+            "from": 659,
+            "at": 0.075,
+            "hold": 0.05,
+            "fall": 0.03,
+            "volume": 0.27,
+            "duty": 0.25
+          },
+          {
+            "wave": "square",
+            "from": 784,
+            "at": 0.15,
+            "hold": 0.05,
+            "fall": 0.03,
+            "volume": 0.27,
+            "duty": 0.25
+          },
+          {
+            "wave": "square",
+            "from": 1047,
+            "at": 0.225,
+            "hold": 0.1,
+            "fall": 0.3,
+            "volume": 0.3,
+            "duty": 0.25,
+            "vibrato": [8, 0.2]
+          }
+        ]
+      }
+    },
+    {
+      "id": "adventure",
+      "kind": "sound",
+      "source": "builtin:tune",
+      "tune": {
+        "tempo": 132,
+        "steps": 2,
+        "tracks": [
+          {
+            "instrument": "lead",
+            "notes": [
+              "E5 - G5 - C5 - D5 E5 | D5 - - B4 G4 - - - | C5 - E5 - A4 - B4 C5 | A4 - - C5 F4 - - .",
+              "E5 - G5 - C6 - B5 G5 | D5 - G5 - B5 - - - | A5 - G5 F5 E5 - F5 - | D5 - - - . . G4 B4",
+              "C5 - - B4 A4 - E5 - | F5 - E5 F5 A5 - - - | G5 - E5 - C5 - E5 - | D5 - - E5 D5 - B4 -",
+              "C5 - D5 - E5 - A5 - | F5 - A5 - C6 - A5 - | B5 - A5 - G5 - F5 - | D5 - G5 - D5 - . ."
+            ]
+          },
+          {
+            "instrument": "soft",
+            "pan": 0.35,
+            "volume": 0.75,
+            "notes": [
+              "C4 E4 G4 E4 C4 E4 G4 E4 | B3 D4 G4 D4 B3 D4 G4 D4 | A3 C4 E4 C4 A3 C4 E4 C4 | A3 C4 F4 C4 A3 C4 F4 C4",
+              "C4 E4 G4 E4 C4 E4 G4 E4 | B3 D4 G4 D4 B3 D4 G4 D4 | A3 C4 F4 C4 A3 C4 F4 C4 | B3 D4 G4 D4 B3 D4 G4 D4",
+              "A3 C4 E4 C4 A3 C4 E4 C4 | A3 C4 F4 C4 A3 C4 F4 C4 | C4 E4 G4 E4 C4 E4 G4 E4 | B3 D4 G4 D4 B3 D4 G4 D4",
+              "A3 C4 E4 C4 A3 C4 E4 C4 | A3 C4 F4 C4 A3 C4 F4 C4 | B3 D4 G4 D4 B3 D4 G4 D4 | B3 D4 G4 D4 B3 D4 F4 D4"
+            ]
+          },
+          {
+            "instrument": "bass",
+            "notes": [
+              "C3 . C3 C3 G2 . C3 . | G2 . G2 G2 D3 . G2 . | A2 . A2 A2 E3 . A2 . | F2 . F2 F2 C3 . F2 .",
+              "C3 . C3 C3 G2 . C3 . | G2 . G2 G2 D3 . G2 . | F2 . F2 F2 C3 . F2 . | G2 . G2 G2 D3 . G2 B2",
+              "A2 . A2 A2 E3 . A2 . | F2 . F2 F2 C3 . F2 . | C3 . C3 C3 G2 . C3 . | G2 . G2 G2 D3 . G2 .",
+              "A2 . A2 A2 E3 . A2 . | F2 . F2 F2 C3 . F2 . | G2 . G2 G2 D3 . G2 . | G2 . G2 G2 D3 . G2 B2"
+            ]
+          },
+          {
+            "instrument": "kick",
+            "notes": ["x . . . x . . x?"]
+          },
+          {
+            "instrument": "snare",
+            "volume": 0.8,
+            "notes": [". . x . . . x . | . . x . . . x . | . . x . . . x . | . . x . . . x x?"]
+          },
+          {
+            "instrument": "hat",
+            "pan": -0.25,
+            "notes": ["x x? x x? x x? x x?"]
+          }
+        ],
+        "instruments": {
+          "lead": {
+            "sustain": true,
+            "layers": [
+              {
+                "wave": "square",
+                "from": 261.63,
+                "attack": 0.004,
+                "fall": 0.09,
+                "duty": 0.25,
+                "volume": 0.24,
+                "vibrato": [5.5, 0.12]
+              }
+            ]
+          },
+          "soft": {
+            "sustain": true,
+            "layers": [
+              {
+                "wave": "square",
+                "from": 261.63,
+                "attack": 0.004,
+                "fall": 0.06,
+                "duty": 0.5,
+                "low": 1400,
+                "volume": 0.22
+              }
+            ]
+          },
+          "bass": {
+            "sustain": true,
+            "layers": [
+              {
+                "wave": "triangle",
+                "from": 261.63,
+                "attack": 0.004,
+                "fall": 0.06,
+                "volume": 0.5
+              },
+              {
+                "wave": "square",
+                "from": 261.63,
+                "attack": 0.004,
+                "fall": 0.05,
+                "low": 700,
+                "volume": 0.14
+              }
+            ]
+          },
+          "kick": {
+            "layers": [
+              {
+                "wave": "sine",
+                "from": 150,
+                "to": 44,
+                "attack": 0.001,
+                "fall": 0.2,
+                "volume": 0.72
+              },
+              {
+                "wave": "noise",
+                "from": 8000,
+                "attack": 0.001,
+                "fall": 0.015,
+                "low": 3000,
+                "volume": 0.25
+              }
+            ]
+          },
+          "snare": {
+            "layers": [
+              {
+                "wave": "noise",
+                "from": 15000,
+                "attack": 0.001,
+                "fall": 0.15,
+                "high": 1100,
+                "low": 8000,
+                "volume": 0.42
+              },
+              {
+                "wave": "triangle",
+                "from": 210,
+                "to": 150,
+                "attack": 0.001,
+                "fall": 0.08,
+                "volume": 0.38
+              }
+            ]
+          },
+          "hat": {
+            "layers": [
+              {
+                "wave": "noise",
+                "from": 16000,
+                "attack": 0.001,
+                "fall": 0.04,
+                "high": 6500,
+                "volume": 0.24
+              }
+            ]
+          }
+        }
+      },
+      "group": "music",
+      "volume": 0.7
+    },
+    {
+      "id": "defeat",
+      "kind": "sound",
+      "source": "builtin:tune",
+      "tune": {
+        "tempo": 84,
+        "steps": 2,
+        "tracks": [
+          {
+            "instrument": "flute",
+            "notes": ["A4 - G4 - F4 - E4 - | D4 - - - - - . ."]
+          },
+          {
+            "instrument": "pluck",
+            "notes": ["D3 A3 D4 . Bb2 F3 A2 E3 | D3 A3 D4 F4 . . . ."]
+          },
+          {
+            "instrument": "pad",
+            "notes": ["D3,F3,A3 - - - Bb2,D3,F3 - A2,C#3,E3 - | D3,F3,A3 - - - - - . ."]
+          }
+        ],
+        "instruments": {
+          "flute": {
+            "sustain": true,
+            "layers": [
+              {
+                "wave": "triangle",
+                "from": 261.63,
+                "attack": 0.06,
+                "fall": 0.16,
+                "volume": 0.3,
+                "vibrato": [5, 0.16]
+              },
+              {
+                "wave": "noise",
+                "from": 9000,
+                "attack": 0.03,
+                "fall": 0.08,
+                "high": 2500,
+                "low": 6000,
+                "volume": 0.025
+              }
+            ]
+          },
+          "pluck": {
+            "layers": [
+              {
+                "wave": "string",
+                "from": 261.63,
+                "fall": 1.6,
+                "volume": 0.62
+              }
+            ]
+          },
+          "pad": {
+            "sustain": true,
+            "layers": [
+              {
+                "wave": "triangle",
+                "from": 261.63,
+                "attack": 0.5,
+                "fall": 0.9,
+                "volume": 0.17
+              },
+              {
+                "wave": "saw",
+                "from": 262.67652,
+                "attack": 0.7,
+                "fall": 0.8,
+                "low": 700,
+                "volume": 0.09
+              }
+            ]
+          }
+        }
+      },
+      "group": "music",
+      "volume": 0.7,
+      "loop": false
     }
   ],
   "prefabs": [
@@ -471,6 +852,9 @@
     {
       "id": "main",
       "name": "Main",
+      "sound": {
+        "music": "adventure"
+      },
       "entities": [
         {
           "id": 1,

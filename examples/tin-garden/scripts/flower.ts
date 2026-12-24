@@ -1,4 +1,4 @@
-import { Behavior, type Entity, vars, world } from 'retro32';
+import { audio, Behavior, type Entity, vars, world } from 'retro32';
 
 const COLOURS = ['rose', 'sun', 'sky'] as const;
 
@@ -10,6 +10,7 @@ export default class Flower extends Behavior {
     const at = this.entity.transform2D;
     if (!at || this.open || !other.hasTag('robot')) return;
     this.open = true;
+    audio.play('magic', { at: this.entity, pitch: 1 + (Number(vars.get('flowers')) % 6) * 0.08 });
     vars.set('flowers', Number(vars.get('flowers')) + 1);
     // Its place says which colour it has, so flowers next to each other are different ones.
     this.entity.playSprite(`opens-${COLOURS[Math.floor(at.x / 16) % COLOURS.length]}`);

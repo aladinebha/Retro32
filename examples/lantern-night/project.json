@@ -401,6 +401,281 @@
       "kind": "atlas",
       "source": "assets/dialogue-look.png",
       "rects": [[0, 0, 244, 62], [0, 63, 232, 18], [233, 63, 9, 5]]
+    },
+    {
+      "id": "confirm",
+      "kind": "sound",
+      "source": "builtin:tone",
+      "tone": {
+        "layers": [
+          {
+            "wave": "triangle",
+            "from": 660,
+            "attack": 0.002,
+            "hold": 0.03,
+            "fall": 0.05,
+            "volume": 0.45
+          },
+          {
+            "wave": "triangle",
+            "from": 990,
+            "at": 0.06,
+            "attack": 0.002,
+            "hold": 0.04,
+            "fall": 0.14,
+            "volume": 0.45
+          }
+        ]
+      },
+      "group": "interface"
+    },
+    {
+      "id": "magic",
+      "kind": "sound",
+      "source": "builtin:tone",
+      "tone": {
+        "layers": [
+          {
+            "wave": "triangle",
+            "from": 1175,
+            "attack": 0.004,
+            "fall": 0.3,
+            "volume": 0.25,
+            "vibrato": [7, 0.2]
+          },
+          {
+            "wave": "triangle",
+            "from": 1480,
+            "at": 0.06,
+            "attack": 0.004,
+            "fall": 0.3,
+            "volume": 0.25,
+            "vibrato": [7, 0.2]
+          },
+          {
+            "wave": "triangle",
+            "from": 1760,
+            "at": 0.12,
+            "attack": 0.004,
+            "fall": 0.35,
+            "volume": 0.25,
+            "vibrato": [7, 0.2]
+          },
+          {
+            "wave": "triangle",
+            "from": 2349,
+            "at": 0.18,
+            "attack": 0.004,
+            "fall": 0.7,
+            "volume": 0.28,
+            "vibrato": [7, 0.25]
+          },
+          {
+            "wave": "noise",
+            "from": 16000,
+            "attack": 0.1,
+            "fall": 0.5,
+            "high": 6000,
+            "volume": 0.07
+          }
+        ]
+      }
+    },
+    {
+      "id": "talk-high",
+      "kind": "sound",
+      "source": "builtin:tone",
+      "tone": {
+        "layers": [
+          {
+            "wave": "square",
+            "from": 520,
+            "attack": 0.003,
+            "hold": 0.015,
+            "fall": 0.035,
+            "low": 2400,
+            "volume": 0.3
+          }
+        ]
+      },
+      "group": "voice",
+      "vary": 0.09,
+      "volume": 0.6
+    },
+    {
+      "id": "talk-low",
+      "kind": "sound",
+      "source": "builtin:tone",
+      "tone": {
+        "layers": [
+          {
+            "wave": "square",
+            "from": 185,
+            "attack": 0.003,
+            "hold": 0.02,
+            "fall": 0.045,
+            "low": 1500,
+            "volume": 0.4
+          }
+        ]
+      },
+      "group": "voice",
+      "vary": 0.09,
+      "volume": 0.6
+    },
+    {
+      "id": "calm",
+      "kind": "sound",
+      "source": "builtin:tune",
+      "tune": {
+        "tempo": 78,
+        "steps": 2,
+        "tracks": [
+          {
+            "instrument": "pluck",
+            "pan": -0.2,
+            "volume": 0.8,
+            "notes": [
+              "F3 C4 F4 A4 C5 A4 F4 C4 | C3 G3 C4 E4 G4 E4 C4 G3 | D3 A3 D4 F4 A4 F4 D4 A3 | Bb2 F3 Bb3 D4 F4 D4 Bb3 F3",
+              "F3 C4 F4 A4 C5 A4 F4 C4 | C3 G3 C4 E4 G4 E4 C4 G3 | Bb2 F3 Bb3 D4 F4 D4 Bb3 F3 | C3 G3 C4 F4 G4 E4 C4 G3"
+            ]
+          },
+          {
+            "instrument": "flute",
+            "pan": 0.2,
+            "notes": [
+              "A5 - - - G5 - F5 - | G5 - - - E5 - C5 - | F5 - - - E5 - D5 - | D5 - - - . . F5 G5",
+              "A5 - - - C6 - A5 - | G5 - - - - - E5 - | F5 - - D5 F5 - G5 - | G5 - - - - - . ."
+            ]
+          },
+          {
+            "instrument": "pad",
+            "notes": ["F3,A3,C4 - - - - - - - | E3,G3,C4 - - - - - - - | D3,F3,A3 - - - - - - - | D3,F3,Bb3 - - - - - - -"]
+          }
+        ],
+        "instruments": {
+          "pluck": {
+            "layers": [
+              {
+                "wave": "string",
+                "from": 261.63,
+                "fall": 1.6,
+                "volume": 0.62
+              }
+            ]
+          },
+          "flute": {
+            "sustain": true,
+            "layers": [
+              {
+                "wave": "triangle",
+                "from": 261.63,
+                "attack": 0.06,
+                "fall": 0.16,
+                "volume": 0.3,
+                "vibrato": [5, 0.16]
+              },
+              {
+                "wave": "noise",
+                "from": 9000,
+                "attack": 0.03,
+                "fall": 0.08,
+                "high": 2500,
+                "low": 6000,
+                "volume": 0.025
+              }
+            ]
+          },
+          "pad": {
+            "sustain": true,
+            "layers": [
+              {
+                "wave": "triangle",
+                "from": 261.63,
+                "attack": 0.5,
+                "fall": 0.9,
+                "volume": 0.17
+              },
+              {
+                "wave": "saw",
+                "from": 262.67652,
+                "attack": 0.7,
+                "fall": 0.8,
+                "low": 700,
+                "volume": 0.09
+              }
+            ]
+          }
+        }
+      },
+      "group": "music",
+      "volume": 0.7
+    },
+    {
+      "id": "night",
+      "kind": "sound",
+      "source": "builtin:tune",
+      "tune": {
+        "tempo": 100,
+        "steps": 8,
+        "instruments": {
+          "cricket": {
+            "layers": [
+              {
+                "wave": "sine",
+                "from": 4300,
+                "attack": 0.008,
+                "hold": 0.012,
+                "fall": 0.03,
+                "volume": 0.13
+              }
+            ]
+          },
+          "far": {
+            "layers": [
+              {
+                "wave": "sine",
+                "from": 3650,
+                "attack": 0.01,
+                "hold": 0.01,
+                "fall": 0.035,
+                "volume": 0.06
+              }
+            ]
+          },
+          "air": {
+            "layers": [
+              {
+                "wave": "noise",
+                "from": 6000,
+                "low": 300,
+                "lowTo": 420,
+                "attack": 1.6,
+                "fall": 2,
+                "volume": 0.28
+              }
+            ]
+          }
+        },
+        "tracks": [
+          {
+            "instrument": "cricket",
+            "pan": -0.5,
+            "notes": ["x x x . . . . . . . . . x x x x . . . . . . . . . . . . . ."]
+          },
+          {
+            "instrument": "far",
+            "pan": 0.6,
+            "notes": [". . . . . x x x x . . . . . . . . . . . . x x x . . . . . . . . . . . . . . . x x x x . . . . ."]
+          },
+          {
+            "instrument": "air",
+            "notes": ["x . . . . . . . . . . . . . . ."]
+          }
+        ]
+      },
+      "group": "ambience",
+      "volume": 0.8
     }
   ],
   "story": {
@@ -409,13 +684,15 @@
         "id": "juna",
         "name": "Juna",
         "color": "#ffd0a0",
-        "atlas": "juna"
+        "atlas": "juna",
+        "voice": "talk-high"
       },
       {
         "id": "bram",
         "name": "Bram",
         "color": "#a9c8ff",
-        "atlas": "bram"
+        "atlas": "bram",
+        "voice": "talk-low"
       }
     ],
     "dialogues": [
@@ -1157,6 +1434,10 @@
     {
       "id": "main",
       "name": "Main",
+      "sound": {
+        "music": "calm",
+        "ambience": "night"
+      },
       "entities": [
         {
           "id": 1,
@@ -1381,6 +1662,10 @@
     {
       "id": "story",
       "name": "Story",
+      "sound": {
+        "music": "calm",
+        "ambience": "night"
+      },
       "entities": [
         {
           "id": 1,
@@ -1723,6 +2008,10 @@
     {
       "id": "ending",
       "name": "Ending",
+      "sound": {
+        "music": "calm",
+        "ambience": "night"
+      },
       "entities": [
         {
           "id": 1,

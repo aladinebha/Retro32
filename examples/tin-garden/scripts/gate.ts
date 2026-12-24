@@ -1,4 +1,4 @@
-import { Behavior, type Entity, vars, world } from 'retro32';
+import { audio, Behavior, type Entity, vars, world } from 'retro32';
 
 /** The way out of a garden. It opens as soon as enough flowers are open. */
 export default class Gate extends Behavior<{
@@ -14,6 +14,7 @@ export default class Gate extends Behavior<{
     const missing = (this.props.needs ?? 0) - Number(vars.get('flowers'));
     if (missing <= 0 && !this.open) {
       this.open = true;
+      audio.play('door', { at: this.entity });
       this.entity.playSprite('opens');
     }
     // What is written above it, for whoever stands in front of it too early.
@@ -21,6 +22,7 @@ export default class Gate extends Behavior<{
     if (this.open && this.robot?.controller2D?.grounded && vars.get('state') === 'play') {
       vars.set('next', this.props.next ?? world.scene);
       vars.set('state', 'leave');
+      audio.play('power-up');
     }
   }
 

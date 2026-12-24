@@ -1,4 +1,4 @@
-import { Behavior, math, type Transform3DAccess, time, vars, world } from 'retro32';
+import { audio, Behavior, math, type Transform3DAccess, time, vars, world } from 'retro32';
 
 /**
  * A little breeze. It hides until the hero comes near, then flies along behind the hero, and in the end around its mother.
@@ -34,6 +34,7 @@ export default class Breeze extends Behavior<{
     vars.set('glad', true);
     vars.set('row', [...((vars.get('row') as number[]) ?? []), this.entity.id]);
     this.mood = 'glad';
+    audio.play('magic', { at: this.entity });
     this.since = 0;
     this.entity.animation?.play('hop');
   }

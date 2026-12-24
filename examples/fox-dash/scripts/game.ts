@@ -1,4 +1,4 @@
-import { Behavior, input, rng, time, vars, world } from 'retro32';
+import { audio, Behavior, input, rng, time, vars, world } from 'retro32';
 
 type State = 'ready' | 'run' | 'over';
 
@@ -43,6 +43,7 @@ export default class Game extends Behavior {
       this.shown = state;
       this.since = 0;
       if (state === 'over') {
+        audio.music('defeat');
         const metres = Number(vars.get('metres'));
         vars.set('record', metres > Number(vars.get('best')) ? 'A new record!' : `Best: ${vars.get('best')} m`);
         vars.set('best', Math.max(metres, Number(vars.get('best'))));

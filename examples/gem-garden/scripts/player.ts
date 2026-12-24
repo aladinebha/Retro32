@@ -11,7 +11,7 @@
  * where the engine would round it, which is what keeps the two identical to
  * the last bit.
  */
-import { Behavior, type Entity, input, math, physics, vars, world } from 'retro32';
+import { audio, Behavior, type Entity, input, math, physics, vars, world } from 'retro32';
 
 const f32 = Math.fround;
 const SHADOW_LIFT = f32(0.02);
@@ -42,6 +42,7 @@ export default class Player extends Behavior<{
   private hudTotal: Entity | undefined;
   private hudClear: Entity | undefined;
   private hudPress: Entity | undefined;
+  private stood = false;
 
   onStart(): void {
     this.shadow = world.find('Player shadow');
@@ -63,9 +64,11 @@ export default class Player extends Behavior<{
     if (!other.alive) return;
     if (other.hasTag('gem')) {
       vars.set('collected', count('collected') + 1);
+      audio.play('coin');
       other.destroy();
       if (count('collected') === count('total') && vars.get('won') !== true) {
         vars.set('won', true);
+        audio.music('victory');
         const controller = this.entity.controller3D;
         if (controller) controller.enabled = false;
       }
@@ -75,6 +78,9 @@ export default class Player extends Behavior<{
   }
 
   onUpdate(): void {
+    const c = this.entity.controller3D;
+    if (c && c.velocityY > 0 && this.stood) audio.play('jump');
+    this.stood = c?.grounded === true;
     this.placeShadow();
     this.refresh();
     if (vars.get('won') === true && input.pressed('confirm')) {
@@ -86,6 +92,7 @@ export default class Player extends Behavior<{
 
   private respawn(): void {
     vars.set('falls', count('falls') + 1);
+    audio.play('lose');
     const spawn = vars.get('spawn');
     const [x = 0, y = 0, z = 0] = Array.isArray(spawn) ? spawn : [];
     this.entity.teleport(x, y, z);

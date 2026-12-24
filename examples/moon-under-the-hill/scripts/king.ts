@@ -1,4 +1,4 @@
-import { Behavior, type Controller2DAccess, type Entity, math, vars, world } from 'retro32';
+import { audio, Behavior, type Controller2DAccess, type Entity, math, vars, world } from 'retro32';
 
 type Doing = 'sleeps' | 'sits' | 'flat' | 'hops' | 'lands' | 'spits' | 'hurt' | 'melts';
 
@@ -47,6 +47,7 @@ export default class King extends Behavior<{
       // It says that only once, even if the mouse has to come back.
       if (vars.get('met') !== true) talk?.play('island', 'king');
       vars.set('met', true);
+      audio.music('battle');
       return;
     }
     // It is wider than it is deep.
@@ -72,6 +73,7 @@ export default class King extends Behavior<{
       this.begin('lands', 0.25, 'lands');
       this.stop(body);
       vars.set('shake', 0.7);
+      audio.play('land', { pitch: 0.6, volume: 1.4 });
       if (at) for (const side of [-24, 24]) world.spawn('dust', { x: at.x + side, y: at.y });
     } else if (this.doing === 'spits') {
       this.hopped = 0;
@@ -102,6 +104,7 @@ export default class King extends Behavior<{
     const [body, at, its] = [this.entity.controller2D, this.entity.transform2D, world.find('Mouse')?.transform2D];
     if (!other.hasTag('needle') || !body || !at || !its || ['sleeps', 'hurt', 'melts'].includes(this.doing)) return;
     this.hearts -= 1;
+    audio.play('hit', { pitch: 0.8 });
     world.spawn('flash', { x: (at.x + its.x) / 2, y: (at.y + its.y) / 2 - 12 });
     vars.set('shake', 0.5);
     this.stop(body);
@@ -124,6 +127,8 @@ export default class King extends Behavior<{
     const at = this.entity.transform2D;
     if (at) world.spawn('moon', { x: at.x, y: at.y - 16 });
     vars.set('free', true);
+    audio.play('splash', { pitch: 0.6 });
+    audio.music('victory');
     this.left = 1e9;
   }
 
