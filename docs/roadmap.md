@@ -28,10 +28,13 @@ decision about them.
 
 Then the person asked for a first large game, the first large game, and approved the order of its plan with "we need sound before, and then A":
 
+On the evening of the same day they decided to go on with the milestones first ("better to continue with the milestones and not the game for now"). So after sound comes milestone 2,
+*the instrument*. The game's plan stands; what was begun of step A is on the local branch `parked/fight-pack`, untested.
+
 | Step | State |
 |---|---|
 | Sound in the engine, the editor, the commands and the ten example games ([sound.md](sound.md)) | implemented 2026-12-24; nobody has listened to it yet |
-| A. The fight pack: what the engine lacks for fights in 3D (scripts that share code, prefabs with children, messages between entities, overlap questions, turning, saved games, mouse look, leaving out what the camera cannot see) | next |
+| A. The fight pack: what the engine lacks for fights in 3D (scripts that share code, prefabs with children, messages between entities, overlap questions, turning, saved games, mouse look, leaving out what the camera cannot see) | put aside |
 | B. A grey room with three plain figures, for the person to play. Nothing goes on before they say that it feels right | |
 | Later steps of that game | |
 
