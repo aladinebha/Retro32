@@ -141,7 +141,9 @@ export function Hierarchy({ host, ui, edits }: Props) {
                   id={`row-${entity.id}`}
                   class="row-name"
                   tabIndex={entity.id === sel.entity || (sel.entity === undefined && entity.id === rows[0]?.entity.id) ? 0 : -1}
+                  title="Double-click to see it in the scene"
                   onClick={() => ui.select(entity.id)}
+                  onDblClick={() => ui.show(entity.id)}
                 >
                   <span class="name">{entity.name}</span>
                   {note ? <span class="note">{note}</span> : null}

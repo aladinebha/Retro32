@@ -615,6 +615,37 @@ export async function viewport3d(browser: Browser, base: string, report: Report,
     await hc.close();
   }
 
+  // -- something small in a large world is found by its name -----------------------------------------------------------
+  {
+    const { context: wc, ed: we } = await openGemGarden(browser, base, 'Where the Wind Sleeps');
+    await we.page.waitForSelector('.vp-area[data-drawn]', { timeout: 30_000 });
+    const all = (await we.saved())?.scenes[0]?.entities ?? [];
+    /** Double-clicks a name in the scene tree; the numbers of the view then, which are three in the 2D part and eight in the 3D part. */
+    const goTo = async (name: string, numbers: number): Promise<number[]> => {
+      await we.findInTree(all.find((e) => e.name === name)?.id);
+      const there = (n: number): boolean => document.querySelector<HTMLElement>('.vp-area[data-drawn] .vp-overlay')?.dataset.view?.split(',').length === n;
+      await we.page.waitForFunction(there, { timeout: 8000 }, numbers).catch(() => undefined);
+      await settle(we);
+      return we.page.$eval('.vp-overlay', (o) => (o as HTMLElement).dataset.view?.split(',').map(Number) ?? []);
+    };
+    const [x = 0, y = 0, z = 0] = (all.find((e) => e.name === 'Breeze 8')?.components.Transform3D as { position: number[] }).position;
+    const breeze = await goTo('Breeze 8', 8);
+    const name1 = await selectedName(we);
+    await we.page.screenshot({ path: shotPath('viewport3d-found.png') });
+    const words = await goTo('Title 2', 3);
+    const name2 = await selectedName(we);
+    const again = await goTo('Breeze 8', 8);
+    const close = (v: number[]): boolean => v.length === 8 && Math.hypot((v[0] ?? 0) - x, (v[1] ?? 0) - y, (v[2] ?? 0) - z) < 0.6 && (v[5] ?? 99) < 12;
+    report.check(
+      A,
+      'a double click on a name in the scene tree brings even something small into the middle of the view; words on the screen are shown in the 2D part, and a breeze in the 3D part again',
+      close(breeze) && name1 === 'Breeze 8' && words.length === 3 && name2 === 'Title 2' && close(again),
+      `Breeze 8 at ${x}, ${y}, ${z}: looks at ${breeze.slice(0, 3)} from ${breeze[5]} m; Title 2: ${words.length} numbers; then ${again.slice(0, 3)}`,
+    );
+    report.check(A, 'the run in the large world was clean', we.problems.length === 0 && (await we.violations()).length === 0, clean(we));
+    await wc.close();
+  }
+
   // -- a browser without WebGL2 --------------------------------------------------------------------------------------
   {
     const { context: nc, ed: ne } = await openGemGarden(

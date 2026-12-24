@@ -1,0 +1,417 @@
+{
+  "description": "Without a single breeze, the hero gets over the pond, but not up the first edge of the hill.",
+  "steps": [
+    {
+      "name": "play the recorded game",
+      "sequence": [
+        {
+          "ticks": 60
+        },
+        {
+          "ticks": 4,
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 21,
+          "move": [-25, 125]
+        },
+        {
+          "ticks": 12,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 12,
+          "move": [-25, 125]
+        },
+        {
+          "ticks": 12,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 12,
+          "move": [-25, 125]
+        },
+        {
+          "ticks": 12,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 12,
+          "move": [-25, 125]
+        },
+        {
+          "ticks": 12,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 12,
+          "move": [-25, 125]
+        },
+        {
+          "ticks": 12,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 4,
+          "move": [-25, 125]
+        },
+        {
+          "ticks": 6,
+          "move": [0, 64]
+        },
+        {
+          "ticks": 36,
+          "move": [25, 125]
+        },
+        {
+          "ticks": 12,
+          "move": [49, 117]
+        },
+        {
+          "ticks": 4,
+          "move": [25, 125]
+        },
+        {
+          "ticks": 3,
+          "move": [24, 59]
+        },
+        {
+          "ticks": 196,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 4,
+          "move": [12, 62]
+        },
+        {
+          "ticks": 29,
+          "move": [0, 127],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 3,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 8,
+          "move": [12, 62]
+        },
+        {
+          "ticks": 4,
+          "move": [0, 64]
+        },
+        {
+          "ticks": 8,
+          "move": [53, 35]
+        },
+        {
+          "ticks": 12,
+          "move": [71, 106],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 12,
+          "move": [49, 117],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 5,
+          "move": [71, 106],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 3,
+          "move": [71, 106]
+        },
+        {
+          "ticks": 11,
+          "move": [24, 59]
+        },
+        {
+          "ticks": 4,
+          "move": [-71, 106]
+        },
+        {
+          "ticks": 7,
+          "move": [-45, 45]
+        },
+        {
+          "ticks": 24,
+          "move": [-71, 106],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 5,
+          "move": [-90, 90],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 3,
+          "move": [-90, 90]
+        },
+        {
+          "ticks": 8,
+          "move": [-35, 53]
+        },
+        {
+          "ticks": 4,
+          "move": [-45, 45]
+        },
+        {
+          "ticks": 4,
+          "move": [49, 117]
+        },
+        {
+          "ticks": 4,
+          "move": [71, 106]
+        },
+        {
+          "ticks": 3,
+          "move": [35, 53]
+        },
+        {
+          "ticks": 12,
+          "move": [71, 106],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 12,
+          "move": [49, 117],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 4,
+          "move": [71, 106],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 1,
+          "move": [35, 53],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 7,
+          "move": [35, 53]
+        },
+        {
+          "ticks": 4,
+          "move": [24, 59]
+        },
+        {
+          "ticks": 2,
+          "move": [62, -12]
+        },
+        {
+          "ticks": 4,
+          "move": [0, 64]
+        },
+        {
+          "ticks": 3,
+          "move": [-12, 62]
+        },
+        {
+          "ticks": 28,
+          "move": [0, 127],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 1,
+          "move": [0, 64],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 3,
+          "move": [0, 64]
+        },
+        {
+          "ticks": 4,
+          "move": [-12, 62]
+        },
+        {
+          "ticks": 4,
+          "move": [0, 64]
+        },
+        {
+          "ticks": 2,
+          "move": [-12, -62]
+        },
+        {
+          "ticks": 84,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 12,
+          "move": [-25, 125]
+        },
+        {
+          "ticks": 12,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 12,
+          "move": [-25, 125]
+        },
+        {
+          "ticks": 12,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 12,
+          "move": [-25, 125]
+        },
+        {
+          "ticks": 12,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 12,
+          "move": [-25, 125]
+        },
+        {
+          "ticks": 12,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 12,
+          "move": [-25, 125]
+        },
+        {
+          "ticks": 12,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 12,
+          "move": [-25, 125]
+        },
+        {
+          "ticks": 4,
+          "move": [0, 64]
+        },
+        {
+          "ticks": 29,
+          "move": [0, 127],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 30,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 30,
+          "move": [0, 127],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 30,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 30,
+          "move": [0, 127],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 30,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 30,
+          "move": [0, 127],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 30,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 30,
+          "move": [0, 127],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 30,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 30,
+          "move": [0, 127],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 30,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 30,
+          "move": [0, 127],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 30,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 30,
+          "move": [0, 127],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 30,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 30,
+          "move": [0, 127],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 30,
+          "move": [0, 127]
+        },
+        {
+          "ticks": 30,
+          "move": [0, 127],
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 1,
+          "move": [0, 127]
+        }
+      ],
+      "assert": [
+        {
+          "var": "found",
+          "equals": 0
+        },
+        {
+          "var": "state",
+          "equals": "play"
+        },
+        {
+          "entity": {
+            "name": "Hero"
+          },
+          "component": "Transform3D",
+          "path": "/position/1",
+          "lte": 2.3
+        },
+        {
+          "entity": {
+            "name": "Hero"
+          },
+          "component": "Transform3D",
+          "path": "/position/2",
+          "gte": -54
+        },
+        {
+          "entity": {
+            "name": "Hero"
+          },
+          "component": "Transform3D",
+          "path": "/position/2",
+          "lte": -53
+        }
+      ]
+    }
+  ]
+}

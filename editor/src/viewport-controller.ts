@@ -221,6 +221,7 @@ export class ViewportController {
       host.state.subscribe(() => this.onHostChange()),
       ui.selection.subscribe(() => this.onSelection()),
       ui.painting.subscribe(() => this.onPainting()),
+      ui.sought.subscribe(() => this.requestFrame()),
     );
     const observer = new ResizeObserver(() => this.requestFrame());
     observer.observe(area);
@@ -423,8 +424,24 @@ export class ViewportController {
       this.pictureDirty = true;
       this.overlayDirty = true;
     }
+    this.seek();
     if (this.pictureDirty) this.drawPicture();
     if (this.overlayDirty) this.paintOverlay();
+  }
+
+  /** Moves the view to an entity that somebody asked for, and shows as much around it as the game shows at once. */
+  private seek(): void {
+    const { sought } = this.parts.ui;
+    const v = this.visuals.find((o) => o.id === sought.get());
+    if (!v || !this.frame) return;
+    // Things on the screen itself are where the game's picture is.
+    const at = contentBounds([v]);
+    const view = fitCrisp(frameRect(this.frame), this.size);
+    this.view = at ? { ...view, cx: (at.minX + at.maxX) / 2, cy: (at.minY + at.maxY) / 2 } : view;
+    this.fitPending = false;
+    this.pictureDirty = true;
+    this.overlayDirty = true;
+    sought.set(undefined);
   }
 
   /** Works out the scene again: the view copy of the project goes to the core, and the shapes and handles are worked out from the project. */

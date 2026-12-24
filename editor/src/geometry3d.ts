@@ -600,6 +600,23 @@ export function contentBounds3(visuals: readonly Visual3[]): Bounds3 | undefined
   return pts.length === 0 ? undefined : ballOf(pts);
 }
 
+/** From this many things on, one that is more than so many times as large as all the others together is a sea or a sky. */
+const [CROWD, VAST] = [20, 2.5];
+
+/** What the whole scene is looked at by: what it shows, but without a sea or a sky around it, in which the rest would be a dot. */
+export function overviewBounds3(visuals: readonly Visual3[]): Bounds3 | undefined {
+  const all = contentBounds3(visuals);
+  if (!all || visuals.length < CROWD) return all;
+  let largest: Visual3 | undefined;
+  let size = 0;
+  for (const v of visuals) {
+    const { radius } = boundsOf3({ ...v, collider: undefined });
+    if (v.mesh && radius > size) [largest, size] = [v, radius];
+  }
+  const rest = contentBounds3(visuals.filter((v) => v !== largest));
+  return rest && size > rest.radius * VAST ? rest : all;
+}
+
 /** Where a world point is on the screen. */
 export const screenOf = (cam: Cam, p: Vec3): [number, number] => {
   const q = projectPoint(cam, p);

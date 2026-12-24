@@ -29,6 +29,19 @@ const wrongWith = (ed: Ed, go: Place, phone: boolean): Promise<string | undefine
         const row = document.querySelector('.tree [aria-selected="true"]') as HTMLElement | null;
         return narrow || 'character' in place || row?.innerText.includes(String(place.entity)) ? undefined : `selected is ${row?.innerText}`;
       }
+      if ('pose' in place) {
+        const open = document.querySelector('.timeline select[aria-label="Movement"]') as HTMLSelectElement | null;
+        return shows(open) && open.value === place.clip ? undefined : `the movement is ${open?.value ?? 'closed'}`;
+      }
+      if ('show' in place) {
+        // The view is close to something as small as a breeze, and what is in its middle is not covered.
+        const view = document.querySelector('.vp-overlay') as HTMLElement | null;
+        const numbers = (view?.dataset.view ?? '').split(',').map(Number);
+        const near = numbers.length === 8 && Number(numbers[5]) < 12;
+        const row = document.querySelector('.tree [aria-selected="true"]') as HTMLElement | null;
+        if (!narrow && !row?.innerText.includes(String(place.show))) return `selected is ${row?.innerText}`;
+        return shows(view) && near ? undefined : `the view is ${view ? `${numbers[5]} m away` : 'not there'}`;
+      }
       if ('sheet' in place) {
         const name = document.querySelector('.sheet-editor .code-name') as HTMLElement | null;
         return shows(name) && name.title === place.sheet ? undefined : `the sheet is ${name?.title ?? 'closed'}`;

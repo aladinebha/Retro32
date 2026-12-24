@@ -34,8 +34,8 @@ export class Player {
     this.#buttons = buttonActions(project.settings.input);
   }
 
-  /** Starts a game of `examples/`; with its bot, when there is one and it is wanted, and with something changed in it. */
-  static async open(id: string, withBot = false, change?: (project: ProjectFile) => void): Promise<Player> {
+  /** Starts a game of `examples/`; with its bot, when there is one and it is wanted (maybe with settings), and with something changed in it. */
+  static async open(id: string, withBot: boolean | Record<string, unknown> = false, change?: (project: ProjectFile) => void): Promise<Player> {
     const path = `examples/${id}/project.json`;
     const project = JSON.parse(readFileSync(root + path, 'utf8')) as ProjectFile;
     change?.(project);
@@ -46,7 +46,11 @@ export class Player {
       project.assets?.push({ id: 'bot', kind: 'script', source: 'scripts/bot.ts' });
       for (const scene of project.scenes as { entities: { id: number; name: string; components: object }[] }[]) {
         const id = Math.max(...scene.entities.map((e) => e.id)) + 1;
-        scene.entities.push({ id, name: 'Bot', components: { Transform2D: {}, Script: { script: 'bot' } } });
+        scene.entities.push({
+          id,
+          name: 'Bot',
+          components: { Transform2D: {}, Script: { script: 'bot', ...(typeof withBot === 'object' ? { props: withBot } : {}) } },
+        });
       }
     }
     return new Player(await startScriptedGame({ project: JSON.stringify(project), scripts }), project, path);

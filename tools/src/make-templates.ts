@@ -13,7 +13,7 @@ import { Player } from './templates/player.ts';
 const write = (path: string, value: unknown): void => writeFileSync(root + path, `${JSON.stringify(value, null, 2)}\n`);
 
 async function record(id: string, run: Run): Promise<string> {
-  const rehearsal = await Player.open(id, true);
+  const rehearsal = await Player.open(id, run.bot ?? true);
   run.play(rehearsal);
   rehearsal.close();
   // The bot was only there to find out what to do. This is the game itself.

@@ -20,6 +20,7 @@ import {
   localOf3,
   nearestTo3,
   type OutlineOptions,
+  overviewBounds3,
   type PickOptions,
   pickAll3,
   type T3,
@@ -309,6 +310,7 @@ export class Viewport3Controller {
       host.state.subscribe(() => this.onHostChange()),
       ui.selection.subscribe(() => this.onSelection()),
       ui.posing.subscribe(() => this.onPosing()),
+      ui.sought.subscribe(() => this.requestFrame()),
     );
     // A hybrid project shows its 3D part because somebody began to animate a character there.
     this.onPosing();
@@ -384,10 +386,10 @@ export class Viewport3Controller {
     this.setView({ ...this.view, ...PRESET_VIEWS[name] });
   }
 
-  /** Shows everything the scene has. */
+  /** Shows everything the scene has, but not all of a sea or a sky around it. */
   fitAll(): void {
     if (!this.hasSize()) return;
-    const content = contentBounds3(this.visuals);
+    const content = overviewBounds3(this.visuals);
     this.setView(content ? fitSphere(this.view, content.centre, content.radius, this.shape.aspect) : { ...this.view, target: [0, 0, 0] });
   }
 
@@ -411,7 +413,7 @@ export class Viewport3Controller {
   }
 
   private overview(): View3 {
-    const content = contentBounds3(this.visuals);
+    const content = overviewBounds3(this.visuals);
     return content ? fitSphere(DEFAULT_VIEW, content.centre, content.radius, this.shape.aspect) : DEFAULT_VIEW;
   }
 
@@ -520,6 +522,7 @@ export class Viewport3Controller {
     }
     if (this.playing) this.goOn(this.playing);
     this.layoutPicture();
+    this.seek();
     if (this.framePending) {
       this.framePending = false;
       const v = this.animated === undefined ? undefined : this.visuals.find((o) => o.id === this.animated);
@@ -542,6 +545,21 @@ export class Viewport3Controller {
     }
     if (this.pictureDirty) this.drawPicture();
     if (this.overlayDirty) this.paintOverlay();
+  }
+
+  /** Turns the view to an entity that somebody asked for, with enough around it to see where it is. */
+  private seek(): void {
+    const { sought } = this.parts.ui;
+    const v = this.visuals.find((o) => o.id === sought.get());
+    if (!v) return;
+    const b = this.ballOf(v);
+    // A little from above: from the height of the ground, whatever stands in front would hide it.
+    const view = { ...this.view, pitch: Math.max(this.view.pitch, 0.5) };
+    this.view = fitSphere(view, b.centre, Math.max(b.radius * 5, 2), this.shape.aspect);
+    this.fitPending = false;
+    this.pictureDirty = true;
+    this.overlayDirty = true;
+    sought.set(undefined);
   }
 
   /** The movement that is played goes on for as long as has passed since the last frame. */

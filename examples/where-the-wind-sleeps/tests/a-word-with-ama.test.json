@@ -1,0 +1,213 @@
+{
+  "description": "Ama tells what happened to somebody she has not met, and the hero stands still and listens. Later she only says where to look.",
+  "steps": [
+    {
+      "name": "the title is shown",
+      "ticks": 40
+    },
+    {
+      "name": "the button begins the game",
+      "ticks": 20,
+      "buttons": ["jump"],
+      "until": [
+        {
+          "var": "state",
+          "equals": "play"
+        }
+      ]
+    },
+    {
+      "name": "somebody comes near, and Ama begins to talk",
+      "ticks": 200,
+      "every": 1,
+      "move": [56, 114],
+      "until": [
+        {
+          "entity": {
+            "name": "Talk"
+          },
+          "component": "DialoguePlayer",
+          "path": "/playing",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "name": "the hero does not walk on while she talks",
+      "ticks": 150,
+      "move": [0, 127],
+      "assert": [
+        {
+          "entity": {
+            "name": "Talk"
+          },
+          "component": "DialoguePlayer",
+          "path": "/passage",
+          "equals": "ama"
+        },
+        {
+          "entity": {
+            "name": "Hero"
+          },
+          "component": "Transform3D",
+          "path": "/position/2",
+          "gte": -3.3
+        },
+        {
+          "entity": {
+            "name": "Hero"
+          },
+          "component": "AnimationPlayer",
+          "path": "/clip",
+          "equals": "idle"
+        }
+      ]
+    },
+    {
+      "name": "she says three things, and then there are two answers",
+      "sequence": [
+        {
+          "ticks": 3,
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 200
+        },
+        {
+          "ticks": 3,
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 200
+        }
+      ],
+      "assert": [
+        {
+          "entity": {
+            "name": "Talk"
+          },
+          "component": "DialoguePlayer",
+          "path": "/moment",
+          "equals": "choice"
+        },
+        {
+          "entity": {
+            "name": "Talk"
+          },
+          "component": "DialoguePlayer",
+          "path": "/selected",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "name": "the second one is taken",
+      "sequence": [
+        {
+          "ticks": 3,
+          "move": [0, -127]
+        },
+        {
+          "ticks": 10
+        },
+        {
+          "ticks": 3,
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 10
+        }
+      ],
+      "assert": [
+        {
+          "entity": {
+            "name": "Talk"
+          },
+          "component": "DialoguePlayer",
+          "path": "/passage",
+          "equals": "look"
+        }
+      ]
+    },
+    {
+      "name": "the button that ends the talk does not make the hero jump",
+      "sequence": [
+        {
+          "ticks": 150
+        },
+        {
+          "ticks": 3,
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 20
+        }
+      ],
+      "assert": [
+        {
+          "entity": {
+            "name": "Talk"
+          },
+          "component": "DialoguePlayer",
+          "path": "/playing",
+          "equals": false
+        },
+        {
+          "entity": {
+            "name": "Hero"
+          },
+          "component": "CharacterController3D",
+          "path": "/grounded",
+          "equals": true
+        },
+        {
+          "entity": {
+            "name": "Hero"
+          },
+          "component": "Transform3D",
+          "path": "/position/1",
+          "lte": 0.01
+        },
+        {
+          "var": "met",
+          "equals": true
+        },
+        {
+          "var": "found",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "name": "now the hero can walk again",
+      "ticks": 90,
+      "move": [-127, 0],
+      "assert": [
+        {
+          "entity": {
+            "name": "Hero"
+          },
+          "component": "Transform3D",
+          "path": "/position/0",
+          "lte": -2
+        }
+      ]
+    },
+    {
+      "name": "whoever comes back is told where to look",
+      "ticks": 200,
+      "every": 1,
+      "move": [127, 0],
+      "until": [
+        {
+          "entity": {
+            "name": "Talk"
+          },
+          "component": "DialoguePlayer",
+          "path": "/passage",
+          "equals": "look"
+        }
+      ]
+    }
+  ]
+}

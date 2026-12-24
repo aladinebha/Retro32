@@ -118,6 +118,35 @@ export const EXAMPLE_INFO: readonly ExampleInfo[] = [
     ],
   },
   {
+    id: 'where-the-wind-sleeps',
+    title: 'Where the Wind Sleeps',
+    kind: 'hybrid',
+    genre: '3D explorer',
+    blurb: 'An island in the fog. Little breezes hide on it, and carry you up the hill to somebody very large who is asleep.',
+    steps: [
+      {
+        title: 'Higher jumps',
+        text: 'How many metres the hero jumps before a breeze is found. With 3 the whole island is open from the start.',
+        go: { entity: 'Hero', field: 'Script.props.jump' },
+      },
+      {
+        title: 'Less fog',
+        text: 'How many metres one can see at the beginning. How many more each breeze gives is below it.',
+        go: { entity: 'Sun', field: 'Script.props.see' },
+      },
+      {
+        title: 'Another hiding place',
+        text: 'A breeze hides here. Drag it to another place, or press Duplicate and drag the copy: the game counts them by itself.',
+        go: { show: 'Breeze 1' },
+      },
+      {
+        title: 'Your own dance',
+        text: 'This is what the hero does when a breeze is found. Drag an arm in the scene: that is its pose at this moment.',
+        go: { pose: 'Hero', clip: 'cheer' },
+      },
+    ],
+  },
+  {
     id: 'treasure-trail',
     title: 'Treasure Trail',
     kind: '2d',

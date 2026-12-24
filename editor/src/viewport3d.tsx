@@ -11,7 +11,7 @@ import { IconDown, IconGrid, IconHand, IconMagnet, IconMove, IconRotate, IconSca
 import { Store } from './store.ts';
 import type { Timeline } from './timeline.tsx';
 import { messageOf, toast } from './toasts.ts';
-import type { EditorUi, Posing } from './ui-state.ts';
+import type { EditorUi, Posing, Selection } from './ui-state.ts';
 import { useSelected, useStore } from './use-store.ts';
 import { useDismiss } from './viewport.tsx';
 import type { Viewport3Controller, Viewport3State } from './viewport3d-controller.ts';
@@ -26,6 +26,7 @@ const TOOLS: { id: Tool3; label: string; key: string; Icon: () => JSX.Element }[
 ];
 
 const isPosing = (p: Posing | undefined): boolean => p !== undefined;
+const isNothing = (s: Selection): boolean => s.entity === undefined;
 
 export interface Viewport3Props {
   host: EditorHost;
@@ -78,6 +79,7 @@ export function Viewport3D({ host, ui, edits, lead }: Viewport3Props) {
   const animates = posing && Panel !== undefined;
   const refocus = (): void => area.current?.focus({ preventScroll: true });
   const note = failure ?? state.note;
+  const idle = useSelected(ui.selection, isNothing);
   return (
     <div class={`vp vp3${animates ? ' posing' : ''}`}>
       <Tools controller={controller} state={state} lead={posing ? undefined : lead} refocus={refocus} onDone={posing ? () => ui.pose(undefined) : undefined} />
@@ -88,7 +90,7 @@ export function Viewport3D({ host, ui, edits, lead }: Viewport3Props) {
         {!state.ready && !failure ? <p class="vp-loading muted">Loading the scene view…</p> : null}
         {note ? (
           <output class="vp-note warn">{note}</output>
-        ) : hybrid && !posing ? (
+        ) : hybrid && idle && !posing ? (
           <output class="vp-note muted">This is the 3D part of the scene. Switch to 2D to see and change its sprites.</output>
         ) : null}
       </div>
@@ -146,6 +148,8 @@ function Tools({
   const box = useRef<HTMLDivElement>(null);
   useDismiss(menu, () => setMenu(false), box);
   const off = controller === undefined;
+  /** There is something else in the strip, so on a phone the grid and the snapping are in the menu. */
+  const more = onDone !== undefined || (lead !== undefined && lead !== null);
   /** What a button does; after a press with a pointer the keys go to the viewport (a press with the keyboard leaves the focus where the person put it). */
   const act =
     (action: (c: Viewport3Controller) => void, keepMenu = false) =>
@@ -172,10 +176,10 @@ function Tools({
           <Icon />
         </button>
       ))}
-      <span class={onDone ? 'vp-sep roomy' : 'vp-sep'} aria-hidden="true" />
+      <span class={more ? 'vp-sep roomy' : 'vp-sep'} aria-hidden="true" />
       <button
         type="button"
-        class={onDone ? 'icon roomy' : 'icon'}
+        class={more ? 'icon roomy' : 'icon'}
         aria-pressed={state.grid}
         aria-label="Grid"
         title="Show the floor grid"
@@ -186,7 +190,7 @@ function Tools({
       </button>
       <button
         type="button"
-        class={onDone ? 'icon roomy' : 'icon'}
+        class={more ? 'icon roomy' : 'icon'}
         aria-pressed={state.snap}
         aria-label="Snap to the grid"
         title={`Snap to the grid: steps of ${state.step}, turns of 15°, scales of 0.25`}
@@ -218,13 +222,13 @@ function Tools({
             <MenuItem pressed={state.look} onClick={act((c) => c.toggleLook(), true)}>
               Game look
             </MenuItem>
-            {onDone ? (
+            {more ? (
               <>
                 <MenuItem pressed={state.grid} onClick={act((c) => c.toggleGrid(), true)}>
                   Floor grid
                 </MenuItem>
                 <MenuItem pressed={state.snap} onClick={act((c) => c.toggleSnap(), true)}>
-                  Turns of 15°
+                  {onDone ? 'Turns of 15°' : 'Snap to the grid'}
                 </MenuItem>
               </>
             ) : null}

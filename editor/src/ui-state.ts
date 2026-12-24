@@ -34,6 +34,8 @@ export interface Posed {
 export class EditorUi {
   readonly selection: Store<Selection>;
   readonly folded = new Store<ReadonlySet<number>>(new Set());
+  /** An entity that the scene view is to bring into sight. The view takes it away when it has. */
+  readonly sought = new Store<number | undefined>(undefined);
   /** The asset open in the asset browser. */
   readonly asset = new Store<string | undefined>(undefined);
   /** The sprite sheet open in the sprite editor, which takes the place of the viewport. */
@@ -70,8 +72,15 @@ export class EditorUi {
     return this.selection.get().entity;
   }
 
+  /** Selects an entity and brings it into sight. */
+  show(entity: number): void {
+    this.select(entity);
+    this.sought.set(entity);
+  }
+
   select(entity: number | undefined): void {
     const cur = this.selection.get();
+    if (this.sought.get() !== entity) this.sought.set(undefined);
     if (cur.entity !== entity) this.selection.set({ scene: cur.scene, entity });
     // Picking another tile map goes on painting there; picking anything else ends the painting.
     if (this.painting.get() && this.painting.get()?.entity !== entity) this.paint(entity);

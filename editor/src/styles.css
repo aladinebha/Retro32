@@ -636,7 +636,7 @@ textarea {
   margin: 0 2px 0 0;
   padding: 0;
   border: 0;
-  min-inline-size: 0;
+  flex: none;
 }
 .vp-dim button {
   padding: 0 10px;
@@ -1137,6 +1137,9 @@ textarea {
 @media (max-width: 430px) {
   .vp-bar .roomy {
     display: none;
+  }
+  .vp-dim button {
+    padding: 0 7px;
   }
   .narrow-only {
     display: list-item;

@@ -345,7 +345,9 @@ export async function characters(browser: Browser, base: string, report: Report,
   const seen: { at: number; time: number }[] = [];
   await keyboard.press('Space');
   const pictures = new Set<string>();
-  for (let i = 0; i < 12; i++) {
+  // On a slow machine there are few pictures in a second: this looks on until there were enough of them, for three seconds at most.
+  const started = performance.now();
+  while (performance.now() - started < 700 || (pictures.size < 9 && performance.now() - started < 3000)) {
     const s = await shown(ed);
     seen.push({ at: performance.now(), time: s.posing.endsWith('playing') ? s.time : Number.NaN });
     pictures.add(await ed.page.evaluate(() => (document.querySelector<HTMLElement>('.tl-now')?.getBoundingClientRect().left ?? 0).toFixed(0)));
@@ -354,10 +356,12 @@ export async function characters(browser: Browser, base: string, report: Report,
   await keyboard.press('Space');
   await settle(ed);
   const stopped = await shown(ed);
-  // The clock of the movement against the clock on the wall, over all the steps between two looks (it starts again at its end).
+  // The clock of the movement against the clock on the wall, over all the steps between two looks (it starts again at its end). Only the looks that
+  // saw a new picture count: the first one comes after the scene was made ready, and between two of them nothing is late or early.
+  const fresh = seen.filter((s, i) => i > 0 && s.time !== seen[i - 1]?.time);
   let went = 0;
-  for (const [i, s] of seen.entries()) if (i > 0) went += (s.time - (seen[i - 1]?.time ?? 0) + walk.duration) % walk.duration;
-  const wall = ((seen.at(-1)?.at ?? 0) - (seen[0]?.at ?? 0)) / 1000;
+  for (const [i, s] of fresh.entries()) if (i > 0) went += (s.time - (fresh[i - 1]?.time ?? 0) + walk.duration) % walk.duration;
+  const wall = ((fresh.at(-1)?.at ?? 0) - (fresh[0]?.at ?? 0)) / 1000;
   report.check(
     A,
     'the space bar plays the movement as fast as the clock and stops it: the playhead moves along, the movement starts again at its end, and nothing in the project changes',
@@ -390,7 +394,7 @@ export async function characters(browser: Browser, base: string, report: Report,
     opened.posing === 'sneak-in@0' &&
       pairs.every(([a, b]) => a !== undefined && b !== undefined && near(a, b, 2e-3)) &&
       pairs.some(([a]) => Math.abs(a ?? 0) > 0.05),
-    `${opened.posing}; left leg, left shin, right arm: ${pairs.map(([a, b]) => `${fix(a ?? Number.NaN, 3)} (${fix(b ?? Number.NaN, 3)} on the other side)`).join(', ')}`,
+    `${opened.posing}; left leg, left shin, right arm: ${pairs.map(([a, b]) => `${fix(a ?? Number.NaN, 3)} (${fix(b ?? Number.NaN, 3)} on the other side)`).join(', ')}; ${sneak?.tracks.length} tracks were saved`,
   );
   await ed.type('.timeline input[aria-label="Length in seconds"]', '1.6');
   await ed.page.select('.timeline select[aria-label="How it repeats"]', 'next:idle');

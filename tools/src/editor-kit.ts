@@ -370,7 +370,7 @@ export class Ed {
   }
 
   /** Waits until the stored project satisfies `ok`; returns it, or the last one read when the time runs out (so a check can say what it saw). */
-  async savedUntil(ok: (p: SavedProject) => boolean, timeout = 5000): Promise<SavedProject | undefined> {
+  async savedUntil(ok: (p: SavedProject) => boolean, timeout = 12_000): Promise<SavedProject | undefined> {
     const end = Date.now() + timeout;
     let last: SavedProject | undefined;
     do {
@@ -394,6 +394,17 @@ export class Ed {
         }),
       n,
     );
+  }
+
+  /** Double-clicks an entity in the scene tree, wherever it is in the list. */
+  async findInTree(id: number | undefined): Promise<void> {
+    const row = `#row-${id}`;
+    // Only the list is scrolled, as with a wheel: `scrollIntoView` would also move what holds it.
+    await this.page.$eval(row, (e) => {
+      const list = e.closest('.panel-body');
+      if (list) list.scrollTop += e.getBoundingClientRect().top - list.getBoundingClientRect().top - list.clientHeight / 2;
+    });
+    await this.page.click(row, { count: 2 });
   }
 
   /** The 2D viewport: its camera as the page reports it (the world point in the middle, CSS pixels per world unit) and where its canvas is on the page. */

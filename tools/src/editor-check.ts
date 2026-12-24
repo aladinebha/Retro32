@@ -1583,6 +1583,29 @@ async function viewport(browser: Browser, base: string): Promise<void> {
   await keyboard.press('Home');
   await ed.frames(2);
 
+  // Something far away is found by its name.
+  const farthest = await ed.saved().then((p) => {
+    const placed = (p?.scenes[0]?.entities ?? []).flatMap((e) =>
+      e.components.Transform2D && e.components.SpriteRenderer
+        ? [{ id: e.id, name: e.name, at: (e.components.Transform2D as { position: [number, number] }).position }]
+        : [],
+    );
+    return placed.sort((a, b) => b.at[0] - a.at[0])[0];
+  });
+  if (!farthest) throw new Error('the level has no sprites');
+  await ed.findInTree(farthest.id);
+  await ed.frames(3);
+  const found = await ed.vp();
+  report.check(
+    A,
+    'a double click on a name in the scene tree selects the entity and brings it into the middle of the view, with as much around it as the game shows at once',
+    (await selected()) === farthest.name && near(found.cx, farthest.at[0], 40) && near(found.cy, farthest.at[1], 40) && near(found.zoom, home.zoom),
+    `"${farthest.name}" at ${farthest.at}: view ${found.cx},${found.cy} at ${found.zoom}x`,
+  );
+  await focusView();
+  await keyboard.press('Home');
+  await ed.frames(2);
+
   // Collision shapes.
   g = await ed.vp();
   await ed.page.click('.vp-zoom');

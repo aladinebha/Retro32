@@ -49,6 +49,9 @@ for (const { id, title, steps } of EXAMPLE_INFO) {
           `${step}: the character ${go.character}`,
         );
       else if ('paint' in go) assert.ok(entity(go.paint).Tilemap2D, `${step}: a tile map`);
+      else if ('show' in go) assert.ok(entity(go.show, go.scene), `${step}: the entity ${go.show}`);
+      else if ('pose' in go)
+        assert.ok(go.clip in ((entity(go.pose, go.scene).AnimationPlayer?.clips as object | undefined) ?? {}), `${step}: the movement ${go.clip}`);
       else {
         const [component = '', ...path] = go.field.split('.');
         const has = entity(go.entity, go.scene)[component];

@@ -11,8 +11,8 @@ import { IconDown, IconGrid, IconHand, IconMagnet, IconMove, IconRotate, IconSca
 import { Store } from './store.ts';
 import type * as TilePanels from './tile-panel.tsx';
 import { messageOf, toast } from './toasts.ts';
-import type { EditorUi } from './ui-state.ts';
-import { useStore } from './use-store.ts';
+import type { EditorUi, Selection } from './ui-state.ts';
+import { useSelected, useStore } from './use-store.ts';
 import { percent } from './view2d.ts';
 import type { ViewportController } from './viewport-controller.ts';
 import { VIEWPORT_START, type ViewportState } from './viewport-state.ts';
@@ -76,6 +76,7 @@ export function Viewport({ host, ui, edits, lead }: ViewportProps) {
   const panels = useTilePanels(painting !== undefined, ui);
   const paints = painting !== undefined && panels !== undefined;
   const refocus = (): void => area.current?.focus({ preventScroll: true });
+  const idle = useSelected(ui.selection, isNothing);
   const zoom = <ViewMenu controller={controller} state={state} refocus={refocus} />;
   const note = failure ?? state.note ?? (state.crowded ? 'More tiles are in view than one picture can hold. Zoom in to see all of them.' : undefined);
   return (
@@ -96,7 +97,7 @@ export function Viewport({ host, ui, edits, lead }: ViewportProps) {
         {!state.ready && !failure ? <p class="vp-loading muted">Loading the scene view…</p> : null}
         {note ? (
           <output class="vp-note warn">{note}</output>
-        ) : hybrid ? (
+        ) : hybrid && idle ? (
           <output class="vp-note muted">This is the 2D part of the scene: its sprites. Switch to 3D to see and change the rest.</output>
         ) : null}
         <output class="sr-only">{painting ? state.said : ''}</output>
@@ -152,6 +153,8 @@ export function useDismiss(open: boolean, close: () => void, within: { current: 
     };
   }, [open, close, within]);
 }
+
+const isNothing = (s: Selection): boolean => s.entity === undefined;
 
 function Tools({
   controller,

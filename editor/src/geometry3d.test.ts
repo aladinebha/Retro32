@@ -26,6 +26,7 @@ import {
   nearestTo3,
   type OutlineOptions,
   outlineOf3,
+  overviewBounds3,
   type PickOptions,
   pickAll3,
   rayMesh,
@@ -452,6 +453,19 @@ test('the lines that stand for things: a box has twelve edges, a ball three ring
   assert.equal(shapesOf3(withCollider, o).length, 0);
   assert.equal(shapesOf3(withCollider, { ...o, collider: true }).length, 72);
   assert.equal(outlineOf3(withCollider, { ...o, collider: true }).length, 12 + 72);
+});
+
+test('the overview of a world is not made small by the sea around it, but a floor counts', async () => {
+  const look = async (id: string) => {
+    const { project, scene } = await engineFrame(id);
+    const visuals = visualsOf3(scene, worldTransforms3(scene), meshLookup(project));
+    return { all: contentBounds3(visuals)?.radius ?? 0, seen: overviewBounds3(visuals) };
+  };
+  const island = await look('where-the-wind-sleeps');
+  assert.ok(island.all > 160, `with the sea ${island.all}`);
+  assert.ok((island.seen?.radius ?? 0) > 40 && (island.seen?.radius ?? 0) < 55, `without it ${island.seen?.radius}`);
+  const garden = await look('gem-garden');
+  assert.equal(garden.seen?.radius, garden.all);
 });
 
 test('the box of what a scene shows leaves out the sun, the camera and a collision zone far larger than the scene', async () => {

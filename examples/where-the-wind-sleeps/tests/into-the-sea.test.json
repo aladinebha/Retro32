@@ -1,0 +1,137 @@
+{
+  "description": "Whoever walks into the sea is brought back to the place where the hero stood a moment before, and can go on.",
+  "steps": [
+    {
+      "name": "the title is shown, and the hero waits",
+      "ticks": 40,
+      "move": [0, -127],
+      "assert": [
+        {
+          "var": "state",
+          "equals": "title"
+        },
+        {
+          "entity": {
+            "name": "Begin"
+          },
+          "component": "Text2D",
+          "path": "/visible",
+          "equals": true
+        },
+        {
+          "entity": {
+            "name": "Hero"
+          },
+          "component": "Transform3D",
+          "path": "/position/2",
+          "lte": 1.6
+        }
+      ]
+    },
+    {
+      "name": "the button begins the game",
+      "ticks": 20,
+      "buttons": ["jump"],
+      "until": [
+        {
+          "var": "state",
+          "equals": "play"
+        }
+      ]
+    },
+    {
+      "name": "over the beach, through the shallow water, and too far",
+      "ticks": 240,
+      "every": 1,
+      "move": [0, -127],
+      "until": [
+        {
+          "var": "state",
+          "equals": "wet"
+        }
+      ]
+    },
+    {
+      "name": "the hero is far below the beach",
+      "ticks": 1,
+      "assert": [
+        {
+          "entity": {
+            "name": "Hero"
+          },
+          "component": "Transform3D",
+          "path": "/position/1",
+          "lte": -1.2
+        }
+      ]
+    },
+    {
+      "name": "a moment later the game goes on",
+      "ticks": 60,
+      "every": 1,
+      "until": [
+        {
+          "var": "state",
+          "equals": "play"
+        }
+      ]
+    },
+    {
+      "name": "on dry land, close to the water",
+      "ticks": 30,
+      "assert": [
+        {
+          "var": "state",
+          "equals": "play"
+        },
+        {
+          "entity": {
+            "name": "Hero"
+          },
+          "component": "Transform3D",
+          "path": "/position/1",
+          "gte": -0.01
+        },
+        {
+          "entity": {
+            "name": "Hero"
+          },
+          "component": "Transform3D",
+          "path": "/position/1",
+          "lte": 0.01
+        },
+        {
+          "entity": {
+            "name": "Hero"
+          },
+          "component": "Transform3D",
+          "path": "/position/2",
+          "gte": 2
+        },
+        {
+          "entity": {
+            "name": "Hero"
+          },
+          "component": "Transform3D",
+          "path": "/position/2",
+          "lte": 5.3
+        }
+      ]
+    },
+    {
+      "name": "and away from it",
+      "ticks": 60,
+      "move": [0, 127],
+      "assert": [
+        {
+          "entity": {
+            "name": "Hero"
+          },
+          "component": "Transform3D",
+          "path": "/position/2",
+          "lte": 1.4
+        }
+      ]
+    }
+  ]
+}

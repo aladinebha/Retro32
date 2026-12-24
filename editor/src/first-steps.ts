@@ -8,6 +8,10 @@ import { browserKeep, type Keep } from './drafts.ts';
 export type Place =
   /** An entity of a scene (the entry scene if none is named) and a field of the inspector: `Component.name`, or `Script.props.name` for a setting. */
   | { entity: string; field: string; scene?: string }
+  /** This entity in the middle of the scene view, to be moved or copied there. */
+  | { show: string; scene?: string }
+  /** This movement of a character in 3D, ready to be changed in the scene. */
+  | { pose: string; clip: string; scene?: string }
   /** The sprite editor, with this sheet. */
   | { sheet: string }
   /** The text of a dialogue. */

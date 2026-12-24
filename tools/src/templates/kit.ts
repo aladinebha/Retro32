@@ -26,6 +26,8 @@ export interface Run {
   name: string;
   /** What happens in it, in a sentence. */
   says: string;
+  /** The settings of the template's bot in this game. */
+  bot?: Json;
   /** Plays it, with the bot of the template if it has one. */
   play(player: Player): void;
   /** What is so at the end, as conditions of a test. */
@@ -81,6 +83,11 @@ export class Kit {
     for (const [name, clip] of Object.entries(clips)) await this.call('animation2D.create', { id, name, ...clip });
   }
 
+  /** Adds a picture that lies on 3D shapes. */
+  async texture(id: string, image: ImageData8, repeat = true): Promise<void> {
+    await this.call('sprite.import', { id, kind: 'texture', data: Buffer.from(encodePng(image)).toString('base64'), ...(repeat ? {} : { repeat }) });
+  }
+
   /** Adds every script that is in the folder. */
   async scripts(): Promise<void> {
     for (const file of readdirSync(join(this.folder, 'scripts')).sort())
@@ -103,6 +110,12 @@ export class Kit {
     const found = entities.find((e) => e.name === name);
     if (!found) throw new Error(`there is no entity called ${name}`);
     return found.id;
+  }
+
+  /** What an entity has of a component. */
+  async component(entity: number, name: string): Promise<Json> {
+    const { components } = (await this.call('component.get', { scene: this.scene, entity, name })) as { components: Record<string, Json> };
+    return components[name] ?? {};
   }
 
   async prefab(id: string, name: string, components: Json): Promise<void> {

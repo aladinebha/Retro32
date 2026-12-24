@@ -206,15 +206,21 @@ export function EditorScreen({ app, session, onLeave, updates }: EditorScreenPro
       if (!wide) setSheet('scene');
       there = await pointAt(`name-of-${name}`, wide);
     } else {
-      name = 'paint' in place ? place.paint : place.entity;
+      name = 'paint' in place ? place.paint : 'show' in place ? place.show : 'pose' in place ? place.pose : place.entity;
       setLeft('scene');
       const { project } = host;
       ui.showScene(('scene' in place ? place.scene : undefined) ?? (typeof project.entryScene === 'string' ? project.entryScene : ui.scene));
       const entity = sceneOf(project, ui.scene)?.entities.find((e) => e.name === name);
       if (entity && 'paint' in place) return void edits.startPainting(entity.id);
       ui.paint(undefined);
+      ui.pose(undefined);
       ui.select(entity?.id);
-      if (entity && !wide) setSheet('inspector');
+      if (entity && 'show' in place) return ui.show(entity.id);
+      if (entity && 'pose' in place) {
+        ui.pose(entity.id, place.clip);
+        if (ui.posing.get()?.clip === place.clip) return;
+      }
+      if (entity && 'field' in place && !wide) setSheet('inspector');
       there = entity !== undefined && 'field' in place && (await pointAt(`f-${place.field}`, wide, `c-${place.field.split('.')[0]}-title`));
     }
     if (!there) toast('info', `"${name}" is not there any more, or does not have this setting now.`);
@@ -327,6 +333,11 @@ function SceneViewport({ host, ui, edits }: { host: EditorHost; ui: EditorUi; ed
   useEffect(() => {
     if (posing) setPart('3d');
   }, [posing]);
+  const sought = useStore(ui.sought);
+  useEffect(() => {
+    const parts = sought === undefined ? undefined : sceneOf(host.project, ui.scene)?.entities.find((e) => e.id === sought)?.components;
+    if (parts) setPart(parts.Transform2D ? '2d' : '3d');
+  }, [sought, host, ui]);
   const kind = host.project.kind;
   const lead =
     kind === 'hybrid' ? (

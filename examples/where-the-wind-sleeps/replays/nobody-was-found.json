@@ -1,0 +1,484 @@
+{
+  "description": "Without a single breeze, the hero gets over the pond, but not up the first edge of the hill.",
+  "simulation": {
+    "fixedStepHz": 60,
+    "seed": 8
+  },
+  "inputs": [
+    {
+      "steps": 60
+    },
+    {
+      "steps": 4,
+      "buttons": ["jump"]
+    },
+    {
+      "steps": 21,
+      "move": [-25, 125]
+    },
+    {
+      "steps": 12,
+      "move": [0, 127]
+    },
+    {
+      "steps": 12,
+      "move": [-25, 125]
+    },
+    {
+      "steps": 12,
+      "move": [0, 127]
+    },
+    {
+      "steps": 12,
+      "move": [-25, 125]
+    },
+    {
+      "steps": 12,
+      "move": [0, 127]
+    },
+    {
+      "steps": 12,
+      "move": [-25, 125]
+    },
+    {
+      "steps": 12,
+      "move": [0, 127]
+    },
+    {
+      "steps": 12,
+      "move": [-25, 125]
+    },
+    {
+      "steps": 12,
+      "move": [0, 127]
+    },
+    {
+      "steps": 4,
+      "move": [-25, 125]
+    },
+    {
+      "steps": 6,
+      "move": [0, 64]
+    },
+    {
+      "steps": 36,
+      "move": [25, 125]
+    },
+    {
+      "steps": 12,
+      "move": [49, 117]
+    },
+    {
+      "steps": 4,
+      "move": [25, 125]
+    },
+    {
+      "steps": 3,
+      "move": [24, 59]
+    },
+    {
+      "steps": 196,
+      "move": [0, 127]
+    },
+    {
+      "steps": 4,
+      "move": [12, 62]
+    },
+    {
+      "steps": 29,
+      "move": [0, 127],
+      "buttons": ["jump"]
+    },
+    {
+      "steps": 3,
+      "move": [0, 127]
+    },
+    {
+      "steps": 8,
+      "move": [12, 62]
+    },
+    {
+      "steps": 4,
+      "move": [0, 64]
+    },
+    {
+      "steps": 8,
+      "move": [53, 35]
+    },
+    {
+      "steps": 12,
+      "move": [71, 106],
+      "buttons": ["jump"]
+    },
+    {
+      "steps": 12,
+      "move": [49, 117],
+      "buttons": ["jump"]
+    },
+    {
+      "steps": 5,
+      "move": [71, 106],
+      "buttons": ["jump"]
+    },
+    {
+      "steps": 3,
+      "move": [71, 106]
+    },
+    {
+      "steps": 11,
+      "move": [24, 59]
+    },
+    {
+      "steps": 4,
+      "move": [-71, 106]
+    },
+    {
+      "steps": 7,
+      "move": [-45, 45]
+    },
+    {
+      "steps": 24,
+      "move": [-71, 106],
+      "buttons": ["jump"]
+    },
+    {
+      "steps": 5,
+      "move": [-90, 90],
+      "buttons": ["jump"]
+    },
+    {
+      "steps": 3,
+      "move": [-90, 90]
+    },
+    {
+      "steps": 8,
+      "move": [-35, 53]
+    },
+    {
+      "steps": 4,
+      "move": [-45, 45]
+    },
+    {
+      "steps": 4,
+      "move": [49, 117]
+    },
+    {
+      "steps": 4,
+      "move": [71, 106]
+    },
+    {
+      "steps": 3,
+      "move": [35, 53]
+    },
+    {
+      "steps": 12,
+      "move": [71, 106],
+      "buttons": ["jump"]
+    },
+    {
+      "steps": 12,
+      "move": [49, 117],
+      "buttons": ["jump"]
+    },
+    {
+      "steps": 4,
+      "move": [71, 106],
+      "buttons": ["jump"]
+    },
+    {
+      "steps": 1,
+      "move": [35, 53],
+      "buttons": ["jump"]
+    },
+    {
+      "steps": 7,
+      "move": [35, 53]
+    },
+    {
+      "steps": 4,
+      "move": [24, 59]
+    },
+    {
+      "steps": 2,
+      "move": [62, -12]
+    },
+    {
+      "steps": 4,
+      "move": [0, 64]
+    },
+    {
+      "steps": 3,
+      "move": [-12, 62]
+    },
+    {
+      "steps": 28,
+      "move": [0, 127],
+      "buttons": ["jump"]
+    },
+    {
+      "steps": 1,
+      "move": [0, 64],
+      "buttons": ["jump"]
+    },
+    {
+      "steps": 3,
+      "move": [0, 64]
+    },
+    {
+      "steps": 4,
+      "move": [-12, 62]
+    },
+    {
+      "steps": 4,
+      "move": [0, 64]
+    },
+    {
+      "steps": 2,
+      "move": [-12, -62]
+    },
+    {
+      "steps": 84,
+      "move": [0, 127]
+    },
+    {
+      "steps": 12,
+      "move": [-25, 125]
+    },
+    {
+      "steps": 12,
+      "move": [0, 127]
+    },
+    {
+      "steps": 12,
+      "move": [-25, 125]
+    },
+    {
+      "steps": 12,
+      "move": [0, 127]
+    },
+    {
+      "steps": 12,
+      "move": [-25, 125]
+    },
+    {
+      "steps": 12,
+      "move": [0, 127]
+    },
+    {
+      "steps": 12,
+      "move": [-25, 125]
+    },
+    {
+      "steps": 12,
+      "move": [0, 127]
+    },
+    {
+      "steps": 12,
+      "move": [-25, 125]
+    },
+    {
+      "steps": 12,
+      "move": [0, 127]
+    },
+    {
+      "steps": 12,
+      "move": [-25, 125]
+    },
+    {
+      "steps": 4,
+      "move": [0, 64]
+    },
+    {
+      "steps": 29,
+      "move": [0, 127],
+      "buttons": ["jump"]
+    },
+    {
+      "steps": 30,
+      "move": [0, 127]
+    },
+    {
+      "steps": 30,
+      "move": [0, 127],
+      "buttons": ["jump"]
+    },
+    {
+      "steps": 30,
+      "move": [0, 127]
+    },
+    {
+      "steps": 30,
+      "move": [0, 127],
+      "buttons": ["jump"]
+    },
+    {
+      "steps": 30,
+      "move": [0, 127]
+    },
+    {
+      "steps": 30,
+      "move": [0, 127],
+      "buttons": ["jump"]
+    },
+    {
+      "steps": 30,
+      "move": [0, 127]
+    },
+    {
+      "steps": 30,
+      "move": [0, 127],
+      "buttons": ["jump"]
+    },
+    {
+      "steps": 30,
+      "move": [0, 127]
+    },
+    {
+      "steps": 30,
+      "move": [0, 127],
+      "buttons": ["jump"]
+    },
+    {
+      "steps": 30,
+      "move": [0, 127]
+    },
+    {
+      "steps": 30,
+      "move": [0, 127],
+      "buttons": ["jump"]
+    },
+    {
+      "steps": 30,
+      "move": [0, 127]
+    },
+    {
+      "steps": 30,
+      "move": [0, 127],
+      "buttons": ["jump"]
+    },
+    {
+      "steps": 30,
+      "move": [0, 127]
+    },
+    {
+      "steps": 30,
+      "move": [0, 127],
+      "buttons": ["jump"]
+    },
+    {
+      "steps": 30,
+      "move": [0, 127]
+    },
+    {
+      "steps": 30,
+      "move": [0, 127],
+      "buttons": ["jump"]
+    },
+    {
+      "steps": 1,
+      "move": [0, 127]
+    }
+  ],
+  "hashes": [
+    {
+      "step": 60,
+      "hash": "b321a95752236263"
+    },
+    {
+      "step": 120,
+      "hash": "0cb68abbdf8286f6"
+    },
+    {
+      "step": 180,
+      "hash": "647f06886696f27d"
+    },
+    {
+      "step": 240,
+      "hash": "85413c26b26da0dd"
+    },
+    {
+      "step": 300,
+      "hash": "49fbad2ab947c140"
+    },
+    {
+      "step": 360,
+      "hash": "9b6193dacf34cf6e"
+    },
+    {
+      "step": 420,
+      "hash": "c13c377930bc797c"
+    },
+    {
+      "step": 480,
+      "hash": "c25eccb0f29c8530"
+    },
+    {
+      "step": 540,
+      "hash": "1348cbfef1d8a393"
+    },
+    {
+      "step": 600,
+      "hash": "470413870cd8bf24"
+    },
+    {
+      "step": 660,
+      "hash": "52343185de12c527"
+    },
+    {
+      "step": 720,
+      "hash": "d606018cf809fda5"
+    },
+    {
+      "step": 780,
+      "hash": "5ab798b483d4ef65"
+    },
+    {
+      "step": 840,
+      "hash": "646cd58bd8b309df"
+    },
+    {
+      "step": 900,
+      "hash": "ddd260629d3f5567"
+    },
+    {
+      "step": 960,
+      "hash": "8f50ee3e05d4579c"
+    },
+    {
+      "step": 1020,
+      "hash": "410fe5a7836e7474"
+    },
+    {
+      "step": 1080,
+      "hash": "6c6f5bc76ca89e5d"
+    },
+    {
+      "step": 1140,
+      "hash": "43a61c3874ced697"
+    },
+    {
+      "step": 1200,
+      "hash": "449d76c7f1a726ce"
+    },
+    {
+      "step": 1260,
+      "hash": "2156b4413acd5a5c"
+    },
+    {
+      "step": 1320,
+      "hash": "a4be3c819cfe10da"
+    },
+    {
+      "step": 1380,
+      "hash": "5e4ad9a47d3acbb8"
+    },
+    {
+      "step": 1440,
+      "hash": "0203d20fe6191ea4"
+    },
+    {
+      "step": 1500,
+      "hash": "0a7b89d0c7de7536"
+    }
+  ]
+}

@@ -51,23 +51,24 @@ type Side = 'left' | 'right' | 'up' | 'down';
 
 /** What walks and presses the button in a game: the arrow keys and the space bar, or two fingers on the controls on the screen. */
 interface Steer {
-  walk(side: Side): Promise<void>;
+  /** One way, or two at the same time for one in between. */
+  walk(...sides: Side[]): Promise<void>;
   button(down: boolean): Promise<void>;
   stop(): Promise<void>;
 }
 
 function keys(ed: Ed): Steer {
   const arrow = { left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown' } as const;
-  let held: (typeof arrow)[Side] | undefined;
+  let held: (typeof arrow)[Side][] = [];
   const stop = async () => {
-    if (held) await ed.page.keyboard.up(held);
-    held = undefined;
+    for (const key of held) await ed.page.keyboard.up(key);
+    held = [];
   };
   return {
-    async walk(side) {
+    async walk(...sides) {
       await stop();
-      held = arrow[side];
-      await ed.page.keyboard.down(held);
+      held = sides.map((side) => arrow[side]);
+      for (const key of held) await ed.page.keyboard.down(key);
     },
     button: (down) => (down ? ed.page.keyboard.down('Space') : ed.page.keyboard.up('Space')),
     stop,
@@ -90,9 +91,10 @@ async function fingers(ed: Ed): Promise<Steer> {
   const corner = { x: box.x + box.w - 48, y: box.y + box.h - 48 };
   let stick: { x: number; y: number } | undefined;
   return {
-    async walk(side) {
+    async walk(...sides) {
       if (!stick) await send('touchStart', STICK, from);
-      stick = { x: from.x + way[side][0], y: from.y + way[side][1] };
+      stick = { x: from.x, y: from.y };
+      for (const side of sides) stick = { x: stick.x + way[side][0], y: stick.y + way[side][1] };
       await send('touchMove', STICK, stick);
     },
     async button(down) {
@@ -176,6 +178,24 @@ const GAMES: readonly { title: string; play(ed: Ed, phone: boolean): Promise<str
       return `${came ? 'came to' : 'did not find'} the door, ${stayed ? 'stood' : 'did not stand'} there to read, ${left ? 'walked' : 'did not walk'} away; key ${gone.vars.key}`;
     },
     ok: (seen) => seen === 'came to the door, stood there to read, walked away; key false',
+  },
+  {
+    title: 'Where the Wind Sleeps',
+    what: 'the button begins, "up" and "left" at the same time lead over the beach to the first breeze, and the hero can stop there',
+    async play(ed, phone) {
+      const steer = phone ? await fingers(ed) : keys(ed);
+      await steer.button(true);
+      const begun = await playedUntil(ed, (s) => s.vars.state === 'play');
+      await steer.button(false);
+      await steer.walk('up', 'left');
+      const met = await playedUntil(ed, (s) => s.vars.found === 1, 20_000);
+      await steer.stop();
+      await sleep(900);
+      await ed.page.screenshot({ path: shotPath(`templates-where-the-wind-sleeps-${phone ? 'phone' : 'desktop'}.png`) });
+      const after = await playedUntil(ed, (s) => s.vars.missing === 7, 3000);
+      return `${begun.vars.state}: found ${met.vars.found}, ${after.vars.missing} are missing`;
+    },
+    ok: (seen) => seen === 'play: found 1, 7 are missing',
   },
   {
     title: 'Treasure Trail',
