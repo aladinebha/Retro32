@@ -284,6 +284,7 @@ test('dryRun says what would happen and changes nothing', async () => {
   assert.equal(ok.wouldChange, true);
   assert.equal(ok.changed, false);
   assert.equal(ok.index, 0);
+  assert.deepEqual(ok.changes, [{ place: 'items', path: '/items', before: '[]', after: '["a"]' }], 'what is there, and what would be there');
   assert.equal(r.doc.revision, rev);
   const bad = await r.call('test.break', { dryRun: true });
   assert.deepEqual(bad.issues, ['/name: must be a non-empty string']);

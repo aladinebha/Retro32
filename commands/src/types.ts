@@ -13,6 +13,11 @@ export interface Session {
   readonly label?: string;
   /** May run a game in the trusted in-process runner (the host has to allow it too). */
   readonly allowTrusted?: boolean;
+  /**
+   * The person whose project it is, at the screen of the host. They may undo what others did; everybody else can take back only their own
+   * changes. A host gives this to its own session and never to one that came over a connection.
+   */
+  readonly owner?: boolean;
   /** Aborted when the session ends (revoked, expired, closed): calls that have not started are refused, and a batch that is running stops. */
   readonly signal?: AbortSignal;
 }

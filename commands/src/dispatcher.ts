@@ -13,6 +13,7 @@
  *   they have;
  * - every call leaves an audit record (hashes of the parameters, never their content).
  */
+import { changesBetween, changesJson } from './changes.ts';
 import type { Confirmations } from './confirmations.ts';
 import { defineCommand } from './define.ts';
 import type { Document, Transaction } from './document.ts';
@@ -69,7 +70,11 @@ export interface DispatcherOptions {
 
 export const BATCH_MAX = 200;
 
-export function makeSession(id: string, scopes: Iterable<Scope>, extra: { label?: string; allowTrusted?: boolean; signal?: AbortSignal } = {}): Session {
+export function makeSession(
+  id: string,
+  scopes: Iterable<Scope>,
+  extra: { label?: string; allowTrusted?: boolean; owner?: boolean; signal?: AbortSignal } = {},
+): Session {
   const set = new Set<Scope>(scopes);
   if (set.size > 0) set.add('read');
   return { id, scopes: set, ...extra };
@@ -428,6 +433,7 @@ export class Dispatcher {
       if (dryRun) {
         const issues = tx.check();
         const wouldChange = tx.size > 0;
+        const changes = wouldChange ? changesJson(changesBetween(doc, tx)) : {};
         doc.abort(tx);
         finished = true;
         return {
@@ -435,6 +441,7 @@ export class Dispatcher {
             ...result,
             dryRun: true,
             wouldChange,
+            ...changes,
             ...(issues.length > 0 ? { issues: issues.slice(0, 20) } : {}),
             ...(call.summaries.length > 0 ? { needsConfirmation: call.summaries } : {}),
           },
@@ -444,7 +451,7 @@ export class Dispatcher {
       if (call.summaries.length > 0) throw ask();
       const summary = call.notes.length > 0 ? call.notes.join('; ').slice(0, 300) : def.title;
       finished = true;
-      const committed = doc.commit(tx, { method: def.name, summary });
+      const committed = doc.commit(tx, { method: def.name, summary, by: session.id, ...(session.label ? { name: session.label } : {}) });
       return { result, changed: committed.changed };
     } finally {
       if (!finished) doc.abort(tx);

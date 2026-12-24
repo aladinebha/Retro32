@@ -1,7 +1,7 @@
 {
   "name": "history.undo",
   "title": "Undo",
-  "description": "Reverts the last change (or the last `steps` changes) in one new revision. A batch counts as one change. Refused if the result would be an invalid project.",
+  "description": "Reverts your last change (or your last `steps` changes) in one new revision, also when others have changed the project since: what they did stays. A batch counts as one change. Refused if somebody else has worked on the same place afterwards, or if the result would be an invalid project. You cannot undo the changes of others; only the person whose project it is can, and for them undo goes back through all changes in the order they were made.",
   "scope": "edit",
   "mutates": true,
   "transactional": false,

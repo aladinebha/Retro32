@@ -1,7 +1,7 @@
 {
   "name": "project.create",
   "title": "Create a project",
-  "description": "Starts a new project in memory from a template (one scene \"main\" with a camera; a 3D project also has a light). Nothing is written to disk until project.save. If the open project has unsaved changes, a person has to approve throwing them away (CONFIRMATION_REQUIRED).",
+  "description": "Starts a new project in memory from a template (one scene \"main\" with a camera; a 3D project also has a light). Nothing is written to disk until project.save. If the open project has unsaved changes, or changes of others that they could still undo, a person has to approve throwing them away (CONFIRMATION_REQUIRED).",
   "scope": "edit",
   "mutates": true,
   "transactional": false,

@@ -142,7 +142,7 @@
       },
       "dryRun": {
         "type": "boolean",
-        "description": "Check the change (including validation of the whole project) and report what would happen without changing anything."
+        "description": "Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything."
       }
     },
     "required": ["scene", "entity", "name", "time"],
@@ -175,6 +175,34 @@
       "wouldChange": {
         "type": "boolean",
         "description": "Dry run only: true if a real call would make a new revision."
+      },
+      "changes": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "place": {
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            },
+            "before": {
+              "type": "string"
+            },
+            "after": {
+              "type": "string"
+            }
+          },
+          "required": ["place", "path"],
+          "additionalProperties": false
+        },
+        "description": "Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much."
+      },
+      "moreChanges": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "Dry run only: how many more places would be different than the ones listed."
       },
       "issues": {
         "type": "array",

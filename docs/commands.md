@@ -79,7 +79,7 @@ Parameters:
 | `next` | string (pattern) |  | With `loop` false: the clip that plays after this one. |
 | `events` | list of object |  | Names sent to scripts (`onAnimationEvent`) when the clip reaches a frame. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -90,6 +90,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -154,7 +156,7 @@ Parameters:
 | `id` | string (pattern) | required | An asset id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
 | `name` | string (pattern) | required | A clip name: lower-case letters, digits, "-" and "_". |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -166,6 +168,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -207,7 +211,7 @@ Parameters:
 | `name` | string (pattern) | required | A clip name: lower-case letters, digits, "-" and "_". |
 | `to` | string (pattern) | required | A clip name: lower-case letters, digits, "-" and "_". |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -220,6 +224,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -241,7 +247,7 @@ Parameters:
 | `next` | string (pattern) or null |  |  |
 | `events` | list of object |  | Names sent to scripts (`onAnimationEvent`) when the clip reaches a frame. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -252,6 +258,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -293,7 +301,7 @@ Parameters:
 | `bones` | list of string (at most 128 characters) |  | Only the keys of these; default all, also those of the character itself. |
 | `sides` | list of exactly 2 of string (at most 32 characters) |  | With `mirror`: the words for the two sides in the names; default ["left", "right"]. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -305,6 +313,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -348,7 +358,7 @@ Parameters:
 | `tracks` | list of object |  |  |
 | `start` | boolean |  | The character starts with this clip. The first one it gets is that anyway. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -360,6 +370,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -444,7 +456,7 @@ Parameters:
 | `entity` | integer 1–4294967295 | required | The character: the id of the entity that its bones hang from. |
 | `name` | string (pattern) | required | A clip name: lower-case letters, digits, "-" and "_". |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -456,6 +468,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -507,7 +521,7 @@ Parameters:
 | `name` | string (pattern) | required | A clip name: lower-case letters, digits, "-" and "_". |
 | `to` | string (pattern) | required | A clip name: lower-case letters, digits, "-" and "_". |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -519,6 +533,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -543,7 +559,7 @@ Parameters:
 | `events` | list of object |  | Names sent to scripts (`onAnimationEvent`) at a time of the clip. |
 | `tracks` | list of object |  |  |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -555,6 +571,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -628,7 +646,7 @@ Parameters:
 | `self` | object or null |  |  |
 | `clear` | boolean |  | First takes away every key that the clip has at this time. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -639,6 +657,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -724,7 +744,7 @@ Parameters:
 | `rects` | list of list of exactly 4 of integer 0–4095 |  | Frames cut by hand, instead of a grid: frame i is the i-th rectangle [x, y, width, height] in the pixels of the picture. |
 | `repeat` | boolean |  | Textures only: repeat (wrap) the image when UVs go past 1; default true. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -736,6 +756,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -803,7 +825,7 @@ Parameters:
 | `id` | string (pattern) | required | An asset id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
 | `deleteFile` | boolean |  |  |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -813,6 +835,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -829,7 +853,7 @@ Parameters:
 | `id` | string (pattern) | required | An asset id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
 | `to` | string (pattern) | required | An asset id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -840,6 +864,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -873,7 +899,7 @@ Parameters:
 | `rects` | list of list of exactly 4 of integer 0–4095 |  | Frames cut by hand, instead of a grid: frame i is the i-th rectangle [x, y, width, height] in the pixels of the picture. |
 | `repeat` | boolean |  |  |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -883,6 +909,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -908,7 +936,7 @@ Parameters:
 | `player` | boolean |  | Whether the player moves it; default false. |
 | `camera` | boolean |  | Whether the camera of the scene follows it, from behind and above (Camera3D `follow`, `offset` and `lookOffset`); default false. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -924,6 +952,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -981,7 +1011,7 @@ Parameters:
 |---|---|---|---|
 | `commands` | list of object | required |  |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 | `confirmation` | string (at most 64 characters) |  | The id of a confirmation a person approved for this exact call (see CONFIRMATION_REQUIRED). |
 
 Result:
@@ -994,6 +1024,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -1070,7 +1102,7 @@ Parameters:
 | `entity` | integer 1–4294967295 | required | An entity id (unique within its scene; not given out again while the project stays loaded). |
 | `name` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Text2D" \| "DialoguePlayer" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Bone" \| "Script" | required | A component name. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -1080,6 +1112,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -1099,7 +1133,7 @@ Parameters:
 | `value` | object (any content) or list of any value | required |  |
 | `replace` | boolean |  |  |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -1111,6 +1145,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -1171,7 +1207,7 @@ Parameters:
 | `layout` | "stage" \| "box" |  | stage: backgrounds and characters fill the screen. box: a text box over the game. |
 | `autoplay` | boolean |  | Whether it starts with the scene; default true. With false a script starts it. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -1185,6 +1221,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -1229,7 +1267,7 @@ Parameters:
 |---|---|---|---|
 | `id` | string (pattern) | required | A dialogue id: lower-case letters, digits, "-" and "_". |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -1240,6 +1278,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -1255,7 +1295,7 @@ Parameters:
 |---|---|---|---|
 | `id` | string (pattern) | required | A character id: lower-case letters, digits, "-" and "_". |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -1265,6 +1305,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -1322,7 +1364,7 @@ Parameters:
 | `id` | string (pattern) | required | A dialogue id: lower-case letters, digits, "-" and "_". |
 | `to` | string (pattern) | required | A dialogue id: lower-case letters, digits, "-" and "_". |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -1334,6 +1376,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -1352,7 +1396,7 @@ Parameters:
 | `color` | string (pattern) or null |  |  |
 | `atlas` | string (pattern) or null |  |  |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -1365,6 +1409,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -1398,7 +1444,7 @@ Parameters:
 | `keepOthers` | boolean |  | The passages in the text take the place of those with the same names, or are added at the end; all others stay. Default false: the text is the whole dialogue. |
 | `fillIn` | list of "passages" \| "pictures" |  | What the text names and is not there yet is made instead of being a mistake. "passages": empty ones, to be written later. "pictures": plain drawings of the people who are shown, with every face that they make, and of the backgrounds. They are drawn from the names, so that a story can be played before it has any art: a place looks like a room, a town, a beach, a forest, mountains or a garden, and its clips like night, evening, rain or snow. Bring in a better one with sprite.import and `replace`. A plain picture that nobody changed gets the clips that it lacks. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -1414,6 +1460,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -1480,7 +1528,7 @@ Parameters:
 | `parent` | integer 1–4294967295 |  | An entity id (unique within its scene; not given out again while the project stays loaded). |
 | `components` | object (any content) |  | Components by name. Names: Transform2D, Transform3D, Tags, SpriteRenderer, SpriteAnimator, Tilemap2D, Parallax2D, Text2D, DialoguePlayer, Camera2D, Collider2D, CharacterController2D, MeshRenderer, Camera3D, Light, Collider3D, CharacterController3D, AnimationPlayer, Bone, Script. Each value follows the schema that project.schema shows for that name; the whole project is validated when the change is committed. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -1492,6 +1540,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -1560,7 +1610,7 @@ Parameters:
 | `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
 | `id` | integer 1–4294967295 | required | An entity id (unique within its scene; not given out again while the project stays loaded). |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -1571,6 +1621,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -1587,7 +1639,7 @@ Parameters:
 | `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
 | `id` | integer 1–4294967295 | required | An entity id (unique within its scene; not given out again while the project stays loaded). |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -1599,6 +1651,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -1679,7 +1733,7 @@ Parameters:
 | `name` | string (at most 128 characters) |  | A name of 1 to 128 characters. |
 | `parent` | integer 1–4294967295 or null |  |  |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -1689,6 +1743,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -1696,7 +1752,7 @@ Result:
 
 ### history.list
 
-**List the changes made.** The changes made to the open project, oldest first, with the revision each made. `undoDepth` is how many changes history.undo can revert.
+**List the changes made.** The changes made to the open project, oldest first, with the revision each made and who made it. `undoDepth` is how many of them history.undo can revert for you: your own, or everything for the person whose project it is.
 
 _scope `read`._
 
@@ -1720,7 +1776,7 @@ Result:
 
 ### history.redo
 
-**Redo.** Repeats the last undone change (or `steps` of them). A new change after an undo ends the redo line.
+**Redo.** Repeats the last change that you have undone (or `steps` of them). A new change of yours after an undo ends your redo line; changes of others do not, unless they worked on the same place.
 
 _scope `edit`; changes the project (or its files)._
 
@@ -1741,7 +1797,7 @@ Result:
 
 ### history.undo
 
-**Undo.** Reverts the last change (or the last `steps` changes) in one new revision. A batch counts as one change. Refused if the result would be an invalid project.
+**Undo.** Reverts your last change (or your last `steps` changes) in one new revision, also when others have changed the project since: what they did stays. A batch counts as one change. Refused if somebody else has worked on the same place afterwards, or if the result would be an invalid project. You cannot undo the changes of others; only the person whose project it is can, and for them undo goes back through all changes in the order they were made.
 
 _scope `edit`; changes the project (or its files)._
 
@@ -1780,7 +1836,7 @@ Parameters:
 | `smooth` | boolean |  | Shades a round shape as if it had no corners; default false. |
 | `colors` | list of string (pattern) |  | The colour of the top and that of the bottom, or one for all; default white. The tint of what shows the mesh is multiplied with it. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -1794,6 +1850,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -1887,7 +1945,7 @@ Parameters:
 | `smooth` | boolean or null |  |  |
 | `colors` | list of string (pattern) or null |  |  |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -1900,6 +1958,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -1940,7 +2000,7 @@ Parameters:
 | `repeat` | list of exactly 2 of number 0–65536 |  | [across, down]: the distance between copies in world units; 0 is no copies. |
 | `scroll` | list of exactly 2 of number -8192–8192 |  | [across, down]: world units per second it moves by itself. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -1951,6 +2011,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -2016,7 +2078,7 @@ Parameters:
 |---|---|---|---|
 | `path` | string (pattern) (at most 128 characters) | required | A picture file, for example assets/hero.png. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -2026,6 +2088,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -2060,7 +2124,7 @@ Parameters:
 |---|---|---|---|
 | `id` | string (pattern) | required | A prefab id (lower-case letters, digits, "-", "_"). |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -2070,6 +2134,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -2123,7 +2189,7 @@ Parameters:
 | `name` | string (at most 128 characters) | required | A name of 1 to 128 characters. |
 | `components` | object (any content) |  | Components by name. Names: Transform2D, Transform3D, Tags, SpriteRenderer, SpriteAnimator, Tilemap2D, Parallax2D, Text2D, DialoguePlayer, Camera2D, Collider2D, CharacterController2D, MeshRenderer, Camera3D, Light, Collider3D, CharacterController3D, AnimationPlayer, Bone, Script. Each value follows the schema that project.schema shows for that name; the whole project is validated when the change is committed. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -2134,6 +2200,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -2141,7 +2209,7 @@ Result:
 
 ### project.create
 
-**Create a project.** Starts a new project in memory from a template (one scene "main" with a camera; a 3D project also has a light). Nothing is written to disk until project.save. If the open project has unsaved changes, a person has to approve throwing them away (CONFIRMATION_REQUIRED).
+**Create a project.** Starts a new project in memory from a template (one scene "main" with a camera; a 3D project also has a light). Nothing is written to disk until project.save. If the open project has unsaved changes, or changes of others that they could still undo, a person has to approve throwing them away (CONFIRMATION_REQUIRED).
 
 _scope `edit`; changes the project (or its files); may need a person to approve; works without an open project._
 
@@ -2205,7 +2273,7 @@ Result:
 
 ### project.open
 
-**Open the project from disk.** Loads the project in the host's project folder (the host decides which folder; commands never name paths). A project with problems opens anyway, and the problems are listed: the first change has to fix all of them. If the open project has unsaved changes, a person has to approve throwing them away.
+**Open the project from disk.** Loads the project in the host's project folder (the host decides which folder; commands never name paths). A project with problems opens anyway, and the problems are listed: the first change has to fix all of them. If the open project has unsaved changes, or changes of others that they could still undo, a person has to approve throwing them away.
 
 _scope `edit`; changes the project (or its files); may need a person to approve; works without an open project._
 
@@ -2321,7 +2389,7 @@ Parameters:
 | `entryScene` | string (pattern) |  | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
 | `settings` | object (any content) |  | A merge patch for /settings (project.schema with part "settings" describes it). |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -2331,6 +2399,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -2367,7 +2437,7 @@ Parameters:
 |---|---|---|---|
 | `name` | string (pattern) | required | A name: lower-case letters, digits, "-" and "_" (at most 64), starting with a letter or digit. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -2378,6 +2448,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -2462,7 +2534,7 @@ Parameters:
 | `name` | string (pattern) | required | A name: lower-case letters, digits, "-" and "_" (at most 64), starting with a letter or digit. |
 | `description` | string (at most 500 characters) |  | What the replay shows. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -2477,6 +2549,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -2935,7 +3009,7 @@ Parameters:
 | `environment` | object (any content) |  | Scene environment: clearColor, fogColor, fogNear, fogFar (project.schema with part "environment" describes it). |
 | `setEntry` | boolean |  |  |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -2947,6 +3021,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -2976,7 +3052,7 @@ Parameters:
 |---|---|---|---|
 | `id` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 | `confirmation` | string (at most 64 characters) |  | The id of a confirmation a person approved for this exact call (see CONFIRMATION_REQUIRED). |
 
 Result:
@@ -2988,6 +3064,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -3043,7 +3121,7 @@ Parameters:
 | `name` | string (at most 128 characters) |  | A name of 1 to 128 characters. |
 | `environment` | object (any content) |  | Scene environment: clearColor, fogColor, fogNear, fogFar (project.schema with part "environment" describes it). |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -3053,6 +3131,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -3071,7 +3151,7 @@ Parameters:
 | `path` | string (pattern) (at most 128 characters) | required | A script file, for example scripts/player.ts. |
 | `removeAsset` | boolean |  |  |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -3081,6 +3161,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -3175,7 +3257,7 @@ Parameters:
 | `source` | string (at most 262144 characters) | required |  |
 | `asset` | string (pattern) |  | An asset id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -3190,6 +3272,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -3229,7 +3313,7 @@ Parameters:
 | `tip` | list of exactly 3 of number -10000–10000 |  | Where the bone ends, seen from its joint: [0, -0.3, 0] hangs down. For the tools and for the place of its parts. |
 | `parts` | list of object |  | Meshes that hang from the bone. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -3241,6 +3325,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -3292,7 +3378,7 @@ Parameters:
 | `texture` | string (pattern) |  | An asset id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
 | `unlit` | boolean |  | Shows the colours as they are, without light: for eyes and lamps. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -3304,6 +3390,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -3344,7 +3432,7 @@ Parameters:
 | `entity` | integer 1–4294967295 | required | The character: the id of the entity that its bones hang from. |
 | `bones` | list of object | required |  |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -3356,6 +3444,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -3424,7 +3514,7 @@ Parameters:
 | `from` | string (at most 32 characters) |  | The word in the names of the side that is there; default "left". |
 | `to` | string (at most 32 characters) |  | The word in the names of the side that is made; default "right". |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -3436,6 +3526,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -3499,7 +3591,7 @@ Parameters:
 | `clips` | object |  | Which clip of the sheet shows which movement, where the names do not say it. |
 | `camera` | boolean |  | Whether the camera of the scene follows it; default false. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -3515,6 +3607,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -3573,7 +3667,7 @@ Parameters:
 | `repeat` | boolean |  | Textures only: repeat (wrap) the image when UVs go past 1; default true. |
 | `replace` | boolean |  | Put the picture in the place of the one that the asset has. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -3592,6 +3686,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -3694,7 +3790,7 @@ Parameters:
 | `rects` | list of list of exactly 4 of integer 0–4095 |  | Frames cut by hand: frame i is the i-th rectangle. |
 | `find` | object |  | Finds the pictures by themselves: whatever has transparent pixels all around it becomes a frame, row by row and from left to right. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -3713,6 +3809,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -3746,7 +3844,7 @@ Parameters:
 | `spacing` | integer -64–64 |  | Pixels between two characters; default 1. |
 | `lineHeight` | integer 1–1024 |  | Pixels from the top of one line to the top of the next; default: the height of the tallest frame. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -3758,6 +3856,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -3790,7 +3890,7 @@ Parameters:
 | `pivot` | list of exactly 2 of number -4096–4096 or null |  |  |
 | `bounds` | list of exactly 4 of number -4096–4096 or null |  |  |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -3800,6 +3900,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -3859,7 +3961,7 @@ Parameters:
 | `find` | object |  | Finds the pictures by themselves: whatever has transparent pixels all around it becomes a frame, row by row and from left to right. |
 | `was` | list of integer 0–4095 or null |  | With `rects`, when frames are deleted, added in between or put in another order: the number each frame had before, or null for a new one. The clips, the frame data, the entities and the tile maps of the sheet are changed to go on showing the same pictures. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -3874,6 +3976,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -3935,7 +4039,7 @@ Parameters:
 |---|---|---|---|
 | `name` | string (pattern) | required | A name: lower-case letters, digits, "-" and "_" (at most 64), starting with a letter or digit. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -3946,6 +4050,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -4039,7 +4145,7 @@ Parameters:
 | `name` | string (pattern) | required | A name: lower-case letters, digits, "-" and "_" (at most 64), starting with a letter or digit. |
 | `test` | object | required | A test: a game started fresh from the project, then steps in order. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -4054,6 +4160,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -4132,7 +4240,7 @@ Parameters:
 | `rows` | list of string (at most 4096 characters) |  | A piece of the map as text, one line for each row: a character is a cell, a dot empties it, a space leaves it as it is, and `legend` gives the tile of every other character. |
 | `legend` | object (any content) |  | The tile of each character of `rows`, for example {"#": 1, "=": 0}. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -4147,6 +4255,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
@@ -4266,7 +4376,7 @@ Parameters:
 | `legend` | object (any content) |  | The tile of each character of `rows`, for example {"#": 1, "=": 0}. |
 | `cells` | list of list of exactly 3 of integer -16384–16383 |  | Single cells, each [column, row, tile]; tile -1 empties the cell. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
-| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen without changing anything. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
 Result:
 
@@ -4280,6 +4390,8 @@ Result:
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
 | `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
 | `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 

@@ -1,7 +1,7 @@
 {
   "name": "history.redo",
   "title": "Redo",
-  "description": "Repeats the last undone change (or `steps` of them). A new change after an undo ends the redo line.",
+  "description": "Repeats the last change that you have undone (or `steps` of them). A new change of yours after an undo ends your redo line; changes of others do not, unless they worked on the same place.",
   "scope": "edit",
   "mutates": true,
   "transactional": false,

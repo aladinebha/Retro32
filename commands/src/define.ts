@@ -46,6 +46,12 @@ export function defineCommand<P = JsonObject>(spec: CommandSpec<P>): CommandDef 
   if (transactional) {
     added.dryRun = S.bool('Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen.');
     added.wouldChange = S.bool('Dry run only: true if a real call would make a new revision.');
+    added.changes = S.arr(S.obj({ place: S.str(), path: S.str() }, { before: S.str(), after: S.str() }), {
+      description:
+        'Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). ' +
+        '`place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much.',
+    });
+    added.moreChanges = S.int(1, undefined, 'Dry run only: how many more places would be different than the ones listed.');
     added.issues = S.arr(S.str(), {
       description: 'Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED.',
     });

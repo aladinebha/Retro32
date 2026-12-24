@@ -1,7 +1,7 @@
 {
   "name": "history.list",
   "title": "List the changes made",
-  "description": "The changes made to the open project, oldest first, with the revision each made. `undoDepth` is how many changes history.undo can revert.",
+  "description": "The changes made to the open project, oldest first, with the revision each made and who made it. `undoDepth` is how many of them history.undo can revert for you: your own, or everything for the person whose project it is.",
   "scope": "read",
   "mutates": false,
   "transactional": false,
@@ -39,6 +39,10 @@
               "type": "string",
               "enum": ["load", "edit", "undo", "redo"]
             },
+            "by": {
+              "type": "string",
+              "description": "Who made it: \"you\", or the name of the other session."
+            },
             "method": {
               "type": "string"
             },
@@ -56,7 +60,7 @@
               }
             }
           },
-          "required": ["revision", "at", "kind", "method", "summary", "ops", "touched"],
+          "required": ["revision", "at", "kind", "by", "method", "summary", "ops", "touched"],
           "additionalProperties": false
         }
       },

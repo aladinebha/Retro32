@@ -143,7 +143,8 @@ export class EditorHost {
         if (r.session !== this.session.id && r.revisionAfter !== r.revisionBefore) this.foreign = true;
       },
     });
-    this.session = makeSession('editor', ['read', 'edit', 'run'], { label: 'editor' });
+    // The person at the screen: it is their project, so Undo takes back whatever was done last, also by somebody else.
+    this.session = makeSession('editor', ['read', 'edit', 'run'], { label: 'editor', owner: true });
     this.state = new Store<HostState>(this.snapshot());
   }
 
@@ -155,10 +156,16 @@ export class EditorHost {
       saving: this.saving !== undefined,
       savedAt: this.savedAt,
       saveError: this.saveError,
-      undoLabel: this.doc.nextUndo,
-      redoLabel: this.doc.nextRedo,
+      undoLabel: this.labelOf(this.doc.nextUndoOf()),
+      redoLabel: this.labelOf(this.doc.nextRedoOf(this.session?.id ?? '')),
       approvals: this.waiting.map(({ id, method, summary, origin }) => ({ id, method, summary, origin })),
     };
+  }
+
+  /** What Undo and Redo say they do. A change of somebody else is named as theirs, so that nobody takes it back without knowing. */
+  private labelOf(change: { summary: string; by: string; name?: string } | undefined): string | undefined {
+    if (!change) return undefined;
+    return change.by === this.session.id ? change.summary : `${change.summary} (made by ${change.name ?? change.by})`;
   }
 
   private publish(): void {

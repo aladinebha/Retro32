@@ -66,7 +66,9 @@ export const MUTATION_PARAMS: Record<string, Schema> = {
     Number.MAX_SAFE_INTEGER,
     'Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing.',
   ),
-  dryRun: S.bool('Check the change (including validation of the whole project) and report what would happen without changing anything.'),
+  dryRun: S.bool(
+    'Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything.',
+  ),
 };
 
 /** The parameter of commands that may need a person's approval. */

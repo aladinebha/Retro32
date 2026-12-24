@@ -1,8 +1,9 @@
 /** The project as a whole: creating, opening, saving, reading and its history. */
 import { defineCommand } from '../define.ts';
-import { fileKind } from '../document.ts';
+import { type ChangeInfo, fileKind } from '../document.ts';
 import { S } from '../dsl.ts';
 import { CommandError } from '../errors.ts';
+import { nameOf } from '../history.ts';
 import { getAt, isRObject, type Json, type JsonObject, PointerError, parsePointer } from '../json.ts';
 import { lossesOf } from '../losses.ts';
 import { pictureProblems } from '../pictures.ts';
@@ -24,6 +25,9 @@ function needStore(ctx: Context, what: string): ProjectStore {
   return store;
 }
 
+/** Who makes a change, for the history. */
+const signed = (ctx: Context): { by: string; name?: string } => ({ by: ctx.session.id, ...(ctx.session.label ? { name: ctx.session.label } : {}) });
+
 const countOf = (v: unknown): number => (Array.isArray(v) ? v.length : 0);
 
 function loaded(ctx: Context): JsonObject {
@@ -37,12 +41,22 @@ function loaded(ctx: Context): JsonObject {
   };
 }
 
+/** Another project in the place of this one takes away what is not saved, and the undo of everybody. The person whose project it is may do that; others ask. */
+function mayReplace(ctx: Context, then: string): void {
+  if (!ctx.doc.isOpen) return;
+  const reasons: string[] = [];
+  if (ctx.doc.dirty) reasons.push(`discard the unsaved changes of project "${str(ctx.project.id)}" and ${then}`);
+  const others = ctx.session.owner ? 0 : ctx.doc.undoDepth - ctx.doc.undoDepthOf(ctx.session.id);
+  if (others > 0) reasons.push(`${then}, after which ${others} change${others === 1 ? '' : 's'} made by others can no longer be undone`);
+  if (reasons.length > 0) ctx.requireConfirmation(...reasons);
+}
+
 export const projectCreate = defineCommand<{ id: string; name: string; kind: ProjectKind }>({
   name: 'project.create',
   title: 'Create a project',
   description:
     'Starts a new project in memory from a template (one scene "main" with a camera; a 3D project also has a light). Nothing is written to disk until project.save. ' +
-    'If the open project has unsaved changes, a person has to approve throwing them away (CONFIRMATION_REQUIRED).',
+    'If the open project has unsaved changes, or changes of others that they could still undo, a person has to approve throwing them away (CONFIRMATION_REQUIRED).',
   scope: 'edit',
   mutates: true,
   confirms: true,
@@ -51,8 +65,12 @@ export const projectCreate = defineCommand<{ id: string; name: string; kind: Pro
   result: S.obj({ id: S.str(), name: S.str(), kind: S.str(), scenes: S.int(0), files: S.int(0), entryScene: S.str() }),
   examples: [{ title: 'A 2D game', params: { id: 'coin-dash', name: 'Coin Dash', kind: '2d' } }],
   handler: async (ctx, p) => {
-    if (ctx.doc.isOpen && ctx.doc.dirty) ctx.requireConfirmation(`discard the unsaved changes of project "${str(ctx.project.id)}" and start a new project`);
-    ctx.doc.load(newProject(p.kind, p.id, p.name, ctx.services.engineVersion), new Map(), { method: 'project.create', summary: `create project "${p.id}"` });
+    mayReplace(ctx, 'start a new project');
+    ctx.doc.load(newProject(p.kind, p.id, p.name, ctx.services.engineVersion), new Map(), {
+      ...signed(ctx),
+      method: 'project.create',
+      summary: `create project "${p.id}"`,
+    });
     await ctx.services.runtime?.stop();
     return { ...loaded(ctx), entryScene: str(ctx.project.entryScene) ?? '' };
   },
@@ -63,7 +81,7 @@ export const projectOpen = defineCommand({
   title: 'Open the project from disk',
   description:
     "Loads the project in the host's project folder (the host decides which folder; commands never name paths). A project with problems opens anyway, and the problems are listed: " +
-    'the first change has to fix all of them. If the open project has unsaved changes, a person has to approve throwing them away.',
+    'the first change has to fix all of them. If the open project has unsaved changes, or changes of others that they could still undo, a person has to approve throwing them away.',
   scope: 'edit',
   mutates: true,
   confirms: true,
@@ -72,11 +90,14 @@ export const projectOpen = defineCommand({
   result: S.obj({ id: S.str(), name: S.str(), kind: S.str(), scenes: S.int(0), files: S.int(0), valid: S.bool(), issues: ISSUES }),
   handler: async (ctx) => {
     const store = needStore(ctx, 'project.open');
-    if (ctx.doc.isOpen && ctx.doc.dirty)
-      ctx.requireConfirmation(`discard the unsaved changes of project "${str(ctx.project.id)}" and load the project from disk`);
+    mayReplace(ctx, 'load the project from disk');
     const stored = await store.read();
     if (!stored) throw new CommandError('NOT_FOUND', `there is no project in ${store.label} yet; create one with project.create and save it`);
-    const r = ctx.doc.load(stored.project, stored.files, { method: 'project.open', summary: `open project "${str(stored.project.id) ?? '?'}" from disk` });
+    const r = ctx.doc.load(stored.project, stored.files, {
+      ...signed(ctx),
+      method: 'project.open',
+      summary: `open project "${str(stored.project.id) ?? '?'}" from disk`,
+    });
     ctx.doc.disk = { fingerprint: stored.fingerprint };
     await ctx.services.runtime?.stop();
     return { ...loaded(ctx), valid: r.issues.length === 0, issues: r.issues.slice(0, 20) };
@@ -182,6 +203,7 @@ export const projectOutline = defineCommand({
   handler: (ctx) => {
     const p = ctx.project;
     const files = [...ctx.files.keys()];
+    const { undoDepth, redoDepth } = historyDepths(ctx);
     return {
       id: str(p.id) ?? '',
       name: str(p.name) ?? '',
@@ -200,8 +222,8 @@ export const projectOutline = defineCommand({
       replays: files.filter((f) => fileKind(f) === 'replay'),
       tests: files.filter((f) => fileKind(f) === 'test'),
       dirty: ctx.doc.dirty,
-      undoDepth: ctx.doc.undoDepth,
-      redoDepth: ctx.doc.redoDepth,
+      undoDepth,
+      redoDepth,
       valid: ctx.doc.validate().length === 0 && pictureProblems(ctx.project, ctx.files).length === 0,
     };
   },
@@ -267,26 +289,46 @@ const CHANGE = S.obj({
   revision: S.int(0),
   at: S.int(0),
   kind: S.enums(['load', 'edit', 'undo', 'redo']),
+  by: S.str({ description: 'Who made it: "you", or the name of the other session.' }),
   method: S.str(),
   summary: S.str(),
   ops: S.int(0),
   touched: S.arr(S.str()),
 });
 
+/** Whose changes this session may take back: everybody's for the person whose project it is, and only its own for the others. */
+const undoes = (ctx: Context): string | undefined => (ctx.session.owner ? undefined : ctx.session.id);
+
+/** What the history says about the next undo and redo of this session. */
+export function historyDepths(ctx: Context): { undoDepth: number; redoDepth: number; nextUndo?: string; nextRedo?: string } {
+  const { doc, session } = ctx;
+  const own = undoes(ctx);
+  const undo = doc.nextUndoOf(own);
+  const redo = doc.nextRedoOf(session.id);
+  return {
+    undoDepth: own === undefined ? doc.undoDepth : doc.undoDepthOf(own),
+    redoDepth: doc.redoDepthOf(session.id),
+    ...(undo ? { nextUndo: undo.summary } : {}),
+    ...(redo ? { nextRedo: redo.summary } : {}),
+  };
+}
+
 export const historyList = defineCommand<{ limit?: number }>({
   name: 'history.list',
   title: 'List the changes made',
-  description: 'The changes made to the open project, oldest first, with the revision each made. `undoDepth` is how many changes history.undo can revert.',
+  description:
+    'The changes made to the open project, oldest first, with the revision each made and who made it. `undoDepth` is how many of them history.undo can revert for you: your own, ' +
+    'or everything for the person whose project it is.',
   scope: 'read',
   params: S.obj({}, { limit: S.int(1, 200, 'How many of the newest changes (default 50).') }),
   result: S.obj({ entries: S.arr(CHANGE), undoDepth: S.int(0), redoDepth: S.int(0), dirty: S.bool() }, { nextUndo: S.str(), nextRedo: S.str() }),
   handler: (ctx, p) => ({
-    entries: ctx.doc.history().slice(-(p.limit ?? 50)) as unknown as Json[],
-    undoDepth: ctx.doc.undoDepth,
-    redoDepth: ctx.doc.redoDepth,
+    entries: ctx.doc
+      .history()
+      .slice(-(p.limit ?? 50))
+      .map(({ name: _, ...e }, i, all) => ({ ...e, by: e.by === ctx.session.id ? 'you' : nameOf(all[i] as ChangeInfo) })) as unknown as Json[],
+    ...historyDepths(ctx),
     dirty: ctx.doc.dirty,
-    ...(ctx.doc.nextUndo ? { nextUndo: ctx.doc.nextUndo } : {}),
-    ...(ctx.doc.nextRedo ? { nextRedo: ctx.doc.nextRedo } : {}),
   }),
 });
 
@@ -294,13 +336,15 @@ export const historyUndo = defineCommand<{ steps?: number }>({
   name: 'history.undo',
   title: 'Undo',
   description:
-    'Reverts the last change (or the last `steps` changes) in one new revision. A batch counts as one change. Refused if the result would be an invalid project.',
+    'Reverts your last change (or your last `steps` changes) in one new revision, also when others have changed the project since: what they did stays. A batch counts as one change. ' +
+    'Refused if somebody else has worked on the same place afterwards, or if the result would be an invalid project. You cannot undo the changes of others; only the person whose ' +
+    'project it is can, and for them undo goes back through all changes in the order they were made.',
   scope: 'edit',
   mutates: true,
   params: S.obj({}, { steps: S.int(1, 100) }),
   result: S.obj({ undone: S.arr(S.str()) }),
   handler: (ctx, p) => {
-    const r = ctx.doc.undo(p.steps ?? 1, { method: 'history.undo', summary: 'undo' });
+    const r = ctx.doc.undo(p.steps ?? 1, { ...signed(ctx), method: 'history.undo', summary: 'undo' }, { own: undoes(ctx) !== undefined });
     return { undone: r.undone };
   },
 });
@@ -308,13 +352,14 @@ export const historyUndo = defineCommand<{ steps?: number }>({
 export const historyRedo = defineCommand<{ steps?: number }>({
   name: 'history.redo',
   title: 'Redo',
-  description: 'Repeats the last undone change (or `steps` of them). A new change after an undo ends the redo line.',
+  description:
+    'Repeats the last change that you have undone (or `steps` of them). A new change of yours after an undo ends your redo line; changes of others do not, unless they worked on the same place.',
   scope: 'edit',
   mutates: true,
   params: S.obj({}, { steps: S.int(1, 100) }),
   result: S.obj({ redone: S.arr(S.str()) }),
   handler: (ctx, p) => {
-    const r = ctx.doc.redo(p.steps ?? 1, { method: 'history.redo', summary: 'redo' });
+    const r = ctx.doc.redo(p.steps ?? 1, { ...signed(ctx), method: 'history.redo', summary: 'redo' });
     return { redone: r.redone };
   },
 });
