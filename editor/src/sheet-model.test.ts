@@ -4,7 +4,9 @@ import type { ImageData8 } from '@retro32/renderer/resources';
 import { type Rect4, type Sheet, type SheetClip, seenPart } from '@retro32/runtime';
 import {
   clipBox,
+  clipFrames,
   colliderOf,
+  eventsMoved,
   eventsSet,
   eventText,
   frameAt,
@@ -17,7 +19,11 @@ import {
   pivotSteps,
   previewAt,
   rectBetween,
+  type Stay,
   seenTogether,
+  stayMoved,
+  stayOf,
+  staysOf,
   withFrame,
   withFrameMoved,
   withFrameRect,
@@ -220,4 +226,62 @@ test('one step of the preview always shows another frame, also in the clip that 
       assert.ok(half && [a, b].some((x) => x.clip === half.clip && x.index === half.index));
     }
   }
+});
+
+test('a clip on the timeline: a frame is seen for as long as its places, and is made longer, shorter and moved as one', () => {
+  const clip: SheetClip = {
+    fps: 10,
+    frames: [4, 4, 4, 7, 4, 9],
+    events: [
+      { frame: 1, name: 'step' },
+      { frame: 3, name: 'dust' },
+    ],
+  };
+  const stays = staysOf(clip);
+  assert.deepEqual(stays, [
+    { at: 0, places: 3, frame: 4 },
+    { at: 3, places: 1, frame: 7 },
+    { at: 4, places: 1, frame: 4 },
+    { at: 5, places: 1, frame: 9 },
+  ]);
+  const [first, second] = stays as [Stay, Stay];
+  assert.deepEqual(stayOf(clip, second, 3), {
+    frames: [4, 4, 4, 7, 7, 7, 4, 9],
+    events: [
+      { frame: 1, name: 'step' },
+      { frame: 3, name: 'dust' },
+    ],
+  });
+  // What was sent at a place that is gone is gone too, and one place always stays.
+  assert.deepEqual(stayOf(clip, first, 0), { frames: [4, 7, 4, 9], events: [{ frame: 1, name: 'dust' }] });
+  assert.equal(stayOf(clip, first, 300), undefined);
+  // It never comes to stand inside another one: the nearest border counts.
+  assert.deepEqual(stayMoved(clip, second, 1), {
+    at: 0,
+    clip: {
+      frames: [7, 4, 4, 4, 4, 9],
+      events: [
+        { frame: 0, name: 'dust' },
+        { frame: 2, name: 'step' },
+      ],
+    },
+  });
+  assert.deepEqual(stayMoved(clip, first, 3), {
+    at: 3,
+    clip: {
+      frames: [7, 4, 9, 4, 4, 4],
+      events: [
+        { frame: 0, name: 'dust' },
+        { frame: 4, name: 'step' },
+      ],
+    },
+  });
+  assert.deepEqual(stayMoved(clip, second, 3).clip, clipFrames(clip), 'let go where it was');
+  assert.deepEqual(eventsMoved(clip, 3, 1), {
+    frames: clip.frames,
+    events: [
+      { frame: 1, name: 'step' },
+      { frame: 1, name: 'dust' },
+    ],
+  });
 });

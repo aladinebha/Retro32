@@ -176,6 +176,9 @@ const clipOf = (parts: readonly { frame: number; names: string[] }[]): ClipFrame
   events: parts.flatMap((p, i) => p.names.map((name) => ({ frame: i, name }))),
 });
 
+/** The frames and events of a clip, in the form that a change has. */
+export const clipFrames = (c: SheetClip): ClipFrames => clipOf(partsOf(c));
+
 /** The most frames a clip has. */
 export const MAX_CLIP_FRAMES = 256;
 
@@ -210,6 +213,49 @@ export function eventsSet(c: SheetClip, at: number, text: string): ClipFrames {
     .map((t) => t.trim())
     .filter((t) => t !== '');
   return clipOf(partsOf(c).map((p, i) => (i === at ? { ...p, names: [...new Set(names)] } : p)));
+}
+
+/** A frame of a clip as it is seen: how many places one after the other show it. */
+export interface Stay {
+  at: number;
+  places: number;
+  frame: number;
+}
+export function staysOf(c: SheetClip): Stay[] {
+  const out: Stay[] = [];
+  c.frames.forEach((frame, at) => {
+    const last = out.at(-1);
+    if (last?.frame === frame) last.places++;
+    else out.push({ at, places: 1, frame });
+  });
+  return out;
+}
+
+/** A frame that is seen for so many places. Events go with the places that are taken away. Undefined when the clip would be too long. */
+export function stayOf(c: SheetClip, stay: Stay, places: number): ClipFrames | undefined {
+  const n = Math.max(1, Math.round(places));
+  if (c.frames.length + n - stay.places > MAX_CLIP_FRAMES) return undefined;
+  const parts = partsOf(c);
+  const kept = Array.from({ length: n }, (_, i) => (i < stay.places ? parts[stay.at + i] : undefined) ?? { frame: stay.frame, names: [] });
+  parts.splice(stay.at, stay.places, ...kept);
+  return clipOf(parts);
+}
+
+/** A frame, for as long as it is seen, at another place: between two others, as near as possible to the wished one. And where it is then. */
+export function stayMoved(c: SheetClip, stay: Stay, wish: number): { clip: ClipFrames; at: number } {
+  const parts = partsOf(c);
+  const moving = parts.splice(stay.at, stay.places);
+  const borders = [...staysOf(c).filter((s) => s.at !== stay.at), { at: c.frames.length }].map((s) => (s.at > stay.at ? s.at - stay.places : s.at));
+  const at = borders.reduce((best, b) => (Math.abs(b - wish) < Math.abs(best - wish) ? b : best), borders[0] ?? 0);
+  parts.splice(at, 0, ...moving);
+  return { clip: clipOf(parts), at };
+}
+
+/** What is sent at one place, at another one. */
+export function eventsMoved(c: SheetClip, from: number, to: number): ClipFrames {
+  const parts = partsOf(c);
+  const names = [...(parts[to]?.names ?? []), ...(parts[from]?.names ?? [])];
+  return clipOf(parts.map((p, i) => (i === from && from !== to ? { ...p, names: [] } : i === to ? { ...p, names: [...new Set(names)] } : p)));
 }
 
 export const EVENT_NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/;

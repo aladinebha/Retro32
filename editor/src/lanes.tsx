@@ -109,6 +109,8 @@ interface Drag {
 export function Lanes(p: LanesProps) {
   const { seconds: d, lanes, zoom = 1, finds = [], sticks = [], write = String, onName } = p;
   const step = p.step ?? stepOf(d);
+  // The steps themselves are drawn as long as they can be told apart.
+  const lines = d / step <= 25 * zoom ? step : stepOf(d, 25 * zoom);
   const box = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const hand = useRef<Hand | undefined>(undefined);
@@ -283,7 +285,7 @@ export function Lanes(p: LanesProps) {
       <div
         class="tl-times"
         ref={box}
-        style={{ '--step': `calc((100% - ${2 * PAD}px) * ${stepOf(d, 25 * zoom) / d})`, ...(zoom > 1 ? { width: `${zoom * 100}%` } : {}) }}
+        style={{ '--step': `calc((100% - ${2 * PAD}px) * ${lines / d})`, ...(zoom > 1 ? { width: `${zoom * 100}%` } : {}) }}
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={up}

@@ -1302,6 +1302,10 @@ textarea {
     top: 16px;
     line-height: 22px;
   }
+  .film .tl-says {
+    top: 16px;
+    line-height: 22px;
+  }
   /* A finger finds it in the inspector: with it, the buttons for a camera would not fit side by side. */
   .film .tl-bar .film-delete {
     display: none;
@@ -2913,6 +2917,21 @@ textarea.json {
 .clip-controls .seg button {
   min-width: var(--target);
   padding: 0 var(--s1);
+}
+.clip-tl {
+  container-type: inline-size;
+  margin: var(--s1) 0;
+  border: 1px solid var(--hair);
+}
+@container (max-width: 670px) {
+  .clip-tl .tl-span {
+    top: 16px;
+    line-height: 16px;
+  }
+  .clip-tl .tl-says {
+    top: 16px;
+    line-height: 16px;
+  }
 }
 .clip-label {
   min-height: 1.3em;

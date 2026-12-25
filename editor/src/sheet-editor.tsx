@@ -24,6 +24,7 @@ import { Prompt } from './dialogs.tsx';
 import type { Edits } from './edit.ts';
 import type { EditorHost } from './host.ts';
 import { IconHand, IconPause, IconPlay, IconPlus, IconStep } from './icons.tsx';
+import { type Lane, Lanes } from './lanes.tsx';
 import { imageOfSource } from './pictures.ts';
 import { AS_HERO } from './presets.ts';
 import { type AssetView, assetsOf, entityOf, nameList, sceneOf } from './project-view.ts';
@@ -32,31 +33,39 @@ import { SheetCanvas, type SheetTool } from './sheet-canvas.ts';
 import {
   type ClipFrames,
   clipBox,
+  clipFrames,
   colliderOf,
   defaultPivotOf,
   EVENT_NAME,
+  eventsMoved,
   eventsSet,
   eventText,
   frameMoved,
   framesAdded,
   frameTaken,
   type HandCut,
+  MAX_CLIP_FRAMES,
   nextFrameTime,
   type PivotPlace,
   pick,
   pivotSteps,
   previewAt,
+  type Stay,
   seenTogether,
+  stayMoved,
+  stayOf,
+  staysOf,
   withFrame,
   withFrameMoved,
   withFrameRect,
   withoutFrames,
 } from './sheet-model.ts';
+import { Store } from './store.ts';
 import { mapsShowing } from './tile-model.ts';
 import { toast } from './toasts.ts';
 import { INK, sheer } from './ui/ink.ts';
 import type { EditorUi } from './ui-state.ts';
-import { useStore } from './use-store.ts';
+import { useSelected, useStore } from './use-store.ts';
 import { percent } from './view2d.ts';
 
 interface SheetProps {
@@ -781,6 +790,7 @@ function ClipsPanel(p: ClipsProps) {
   const clips = asset.clips ?? {};
   const clip = name !== undefined ? clips[name] : undefined;
   const [asking, setAsking] = useState<'new' | 'rename' | undefined>(undefined);
+  const [film] = useState(() => new Store<Film>({ place: 0, playing: !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches, goTo: undefined }));
   const count = frameCount(asset);
   // One picked frame is what is left of looking at it, more are a choice for the clip.
   const first = p.picked.size > 1 ? [...p.picked].sort((a, b) => a - b) : count <= 16 ? allFrames(asset) : [[...p.picked][0] ?? 0];
@@ -800,7 +810,8 @@ function ClipsPanel(p: ClipsProps) {
       </fieldset>
       {clip && name !== undefined ? (
         <>
-          <Preview asset={asset} image={image} name={name} fallbackKey={defaultPivotOf(p.host.project)} />
+          <Preview asset={asset} image={image} name={name} fallbackKey={defaultPivotOf(p.host.project)} film={film} />
+          <ClipLanes {...p} clip={clip} name={name} film={film} />
           <Strip {...p} clip={clip} name={name} />
           <ClipFields {...p} clip={clip} name={name} />
           <ClipActions {...p} name={name} onRename={() => setAsking('rename')} />
@@ -850,20 +861,35 @@ const SPEEDS: [number, string][] = [
   [2, '2×'],
 ];
 
+/** What the preview and the timeline under it show together. */
+interface Film {
+  /** The place in the clip that is seen; the length of the clip when the one that follows it is. */
+  place: number;
+  playing: boolean;
+  /** A moment that a hand on the timeline asks for. */
+  goTo: number | undefined;
+}
+const isPlaying = (f: Film): boolean => f.playing;
+const wished = (f: Film): number | undefined => f.goTo;
+
 /** The clip playing: the same frames at the same times as in the game, standing on its pivot, so that a frame that slides is seen here. */
 function Preview({
   asset,
   image,
   name,
   fallbackKey,
+  film,
 }: {
   asset: AssetView;
   image: ImageData8 | undefined;
   name: string;
   fallbackKey: ReturnType<typeof defaultPivotOf>;
+  film: Store<Film>;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [playing, setPlaying] = useState(() => !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  const playing = useSelected(film, isPlaying);
+  const goTo = useSelected(film, wished);
+  const setPlaying = (on: boolean): void => film.update((f) => ({ ...f, playing: on, goTo: undefined }));
   const [speed, setSpeed] = useState(1);
   const time = useRef(0);
   const [label, setLabel] = useState('');
@@ -872,6 +898,11 @@ function Preview({
   useEffect(() => {
     time.current = 0;
   }, [name]);
+  useEffect(() => {
+    if (goTo === undefined) return;
+    time.current = goTo;
+    setLabel('');
+  }, [goTo]);
   useEffect(() => {
     const el = canvas.current;
     const box = clipBox(asset, name, fallbackKey);
@@ -906,6 +937,9 @@ function Preview({
       el.dataset.clip = s.clip;
       el.dataset.index = String(s.index);
       el.dataset.frame = String(s.frame);
+      const long = clip?.frames.length ?? 0;
+      // On the way back a clip shows the places that it has shown on the way there.
+      film.update((f) => ({ ...f, place: s.clip !== name ? long : s.index < long ? s.index : 2 * long - 2 - s.index }));
       setLabel(`${s.clip === name ? '' : `then ${s.clip}, `}frame ${s.frame}${s.events.length > 0 ? ` · ${s.events.join(', ')}` : ''}`);
     };
     show();
@@ -933,8 +967,7 @@ function Preview({
           aria-label="Next frame"
           disabled={playing}
           onClick={() => {
-            time.current = nextFrameTime(asset, name, time.current);
-            setLabel('');
+            film.update((f) => ({ ...f, goTo: nextFrameTime(asset, name, time.current) }));
           }}
         >
           <IconStep />
@@ -952,6 +985,94 @@ function Preview({
         {label}
       </span>
     </div>
+  );
+}
+
+/** The clip on a timeline: how long each frame is seen, and what is sent when. A bar is made longer by its end and dragged to another place. */
+function ClipLanes({ asset, edits, clip, name, at, onAt, film }: ClipsProps & { clip: SheetClip; name: string; film: Store<Film> }) {
+  const { place, playing } = useStore(film);
+  const row = useRef('frames');
+  const { fps, frames } = clip;
+  const step = 1 / fps;
+  const seconds = frames.length * step;
+  const stays = useMemo(() => staysOf(clip), [clip]);
+  const lanes = useMemo((): Lane[] => {
+    const chosen = at === undefined ? undefined : stays.findIndex((s) => at >= s.at && at < s.at + s.places);
+    return [
+      {
+        id: 'frames',
+        label: 'Frames',
+        sizes: true,
+        marks: stays.map((s, i) => ({ id: String(i), time: s.at * step, seconds: s.places * step, label: String(s.frame), on: i === chosen })),
+      },
+      {
+        id: 'sends',
+        label: 'Sends',
+        marks: frames.flatMap((_, i) => {
+          const text = eventText(clip, i);
+          return text === '' ? [] : [{ id: String(i), time: i * step, label: text, on: i === at }];
+        }),
+      },
+    ];
+  }, [clip, stays, at]);
+  // The middle of a place: at its edge, rounding would decide which frame is seen.
+  const placeAt = (t: number): number => Math.min(frames.length - 1, Math.floor(t / step + 0.01));
+  const show = (to: number): void => film.update((f) => ({ ...f, playing: false, goTo: (to + 0.5) * step }));
+  const change = async (next: ClipFrames | undefined, to: number | undefined): Promise<void> => {
+    if (!next) toast('error', `A clip has at most ${MAX_CLIP_FRAMES} frames.`);
+    else if (JSON.stringify(next) !== JSON.stringify(clipFrames(clip)) && !(await edits.changeClip(asset.id, name, next))) return;
+    onAt(to);
+    if (to !== undefined) show(to);
+  };
+  const moveStay = (stay: Stay, wish: number): Promise<void> => {
+    const to = stayMoved(clip, stay, wish);
+    return change(to.clip, to.at);
+  };
+  const chosen = stays.find((s) => at !== undefined && at >= s.at && at < s.at + s.places);
+  return (
+    <section class="timeline clip-tl" aria-label={`Timeline of ${name}`}>
+      <Lanes
+        seconds={seconds}
+        time={Math.min(place * step, seconds)}
+        lanes={lanes}
+        step={step}
+        says={place < frames.length ? `frame ${frames[place]}` : 'the clip that follows'}
+        onTime={(t) => show(placeAt(t))}
+        onPress={(lane, mark) => {
+          row.current = lane.id;
+          const stay = lane.id === 'frames' && mark ? stays[Number(mark.id)] : undefined;
+          onAt(stay ? stay.at : mark ? Number(mark.id) : undefined);
+        }}
+        onMove={(lane, mark, to) => {
+          if (lane.id === 'sends') return change(eventsMoved(clip, Number(mark.id), placeAt(to.time)), placeAt(to.time));
+          const stay = stays[Number(mark.id)];
+          if (!stay) return Promise.resolve();
+          const places = Math.round((to.seconds ?? 0) / step);
+          return places === stay.places ? moveStay(stay, Math.round(to.time / step)) : change(stayOf(clip, stay, places), stay.at);
+        }}
+        onNudge={(to) => {
+          const way = to > place * step ? 1 : -1;
+          if (at !== undefined && row.current === 'sends') void change(eventsMoved(clip, at, placeAt(to)), placeAt(to));
+          else if (chosen) {
+            const beside = stays[stays.indexOf(chosen) + way];
+            if (beside) void moveStay(chosen, chosen.at + way * beside.places);
+          }
+        }}
+        onWish={(wish) => {
+          if (wish === 'before' || wish === 'after') {
+            const next = stays[(chosen ? stays.indexOf(chosen) : stays.findIndex((s) => place < s.at + s.places)) + (wish === 'after' ? 1 : -1)];
+            if (!next) return;
+            row.current = 'frames';
+            onAt(next.at);
+            show(next.at);
+          } else if (wish === 'play') film.update((f) => ({ ...f, playing: !playing, goTo: undefined }));
+          else if (wish === 'delete' && at !== undefined) {
+            if (row.current === 'sends') void change(eventsSet(clip, at, ''), at);
+            else if (frames.length > 1) void change(frameTaken(clip, at), undefined);
+          }
+        }}
+      />
+    </section>
   );
 }
 

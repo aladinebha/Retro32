@@ -293,6 +293,47 @@ export async function sprites(browser: Browser, base: string, report: Report, cl
       both.join().includes('walk:2,walk:3,walk:2,walk:1,walk:0,walk:1'),
     `stored ${JSON.stringify(sway?.clips?.walk)}; seen ${both.join(' ')}`,
   );
+  // -- the same clip on the timeline --
+  const lane = await (await ed.wait('.clip-tl .tl-lane[data-id="frames"]')).boundingBox();
+  if (!lane) throw new Error('the clip has no timeline');
+  const wide = (lane.width - 32) / 4;
+  const row = lane.y + lane.height / 2;
+  const { mouse } = ed.page;
+  const pull = async (from: number, to: number, y: number): Promise<void> => {
+    await mouse.move(lane.x + 16 + from, y);
+    await mouse.down();
+    await mouse.move(lane.x + 16 + to, y, { steps: 5 });
+    await ed.frames(2);
+    await mouse.up();
+  };
+  await pull(2 * wide - 2, 3 * wide - 2, row);
+  const held = await until(ed, (s) => s.clips?.walk?.frames.length === 5);
+  await ed.until(() => document.querySelectorAll('.clip-tl .tl-lane[data-id="frames"] .tl-span').length === 4, 5000, 'the longer bar');
+  const event = await (await ed.wait('.clip-tl .tl-key')).boundingBox();
+  const fifth = (lane.width - 32) / 5;
+  const sends = (event?.y ?? 0) + (event?.height ?? 0) / 2;
+  await pull(fifth, 4 * fifth, sends);
+  const sent = await until(ed, (s) => s.clips?.walk?.events?.[0]?.frame === 4);
+  await pull(3.5 * fifth, 0.5, row);
+  const first = await until(ed, (s) => s.clips?.walk?.frames[0] === 2);
+  await ed.page.focus('.clip-tl .tl-ruler');
+  await ed.page.keyboard.press('End');
+  await ed.frames(2);
+  const last = await watch(ed, 100);
+  await ed.page.screenshot({ path: shotPath('sprites-timeline.png') });
+  for (let i = 0; i < 3; i++) await ed.ctrl('z');
+  const again = await until(ed, (s) => JSON.stringify(s.clips?.walk) === JSON.stringify(sway?.clips?.walk));
+  report.check(
+    A,
+    'on the timeline a frame is seen longer when its end is dragged, a message is sent later, a frame goes to the beginning, the playhead shows the frame under it, and three "Undo" take it all back',
+    held?.clips?.walk?.frames.join() === '0,1,1,2,3' &&
+      sent?.clips?.walk?.frames.join() === '0,1,1,2,3' &&
+      first?.clips?.walk?.frames.join() === '2,0,1,1,3' &&
+      last.join() === 'walk:3' &&
+      JSON.stringify(again?.clips?.walk) === JSON.stringify(sway?.clips?.walk),
+    `${held?.clips?.walk?.frames} / sent at ${sent?.clips?.walk?.events?.[0]?.frame} / ${first?.clips?.walk?.frames} / at the end ${last.join(' ')} / ${again?.clips?.walk?.frames}`,
+  );
+  await ed.click('.clip-controls button[aria-label="Play the clip"]');
   await newClip(ed, 'jump');
   for (let i = 0; i < 3; i++) {
     await ed.click('.clip-strip li:last-child button');
