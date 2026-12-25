@@ -89,7 +89,7 @@ re-created by a hot reload and by a restart.
 
 | Name | What it is |
 |---|---|
-| `world` | `find(name)`, `withTag(tag)`, `get(id)`, `spawn(prefab, { x, y, z, name, parent })`, `loadScene(id)`, `reloadScene()`, `scene` |
+| `world` | `find(name)`, `withTag(tag)`, `get(id)`, `spawn(prefab, { x, y, z, name, parent })`, `loadScene(id, at?)` (`at` is the name of a thing at which the player comes in, like the door of a cave), `reloadScene()`, `scene`, `entered` (the name of that thing, or an empty text) |
 | `world.environment` | The sky and the fog, for weather and evenings: `clearColor`, `fogColor` (0xRRGGBBAA), `fogNear`, `fogFar` (metres from the camera). A scene begins with what the project says |
 | `Entity` | `transform2D`, `transform3D`, `sprite`, `tilemap2D`, `parallax2D`, `text2D`, `dialogue`, `mesh`, `animation`, `controller2D`, `controller3D`, `camera2D`, `camera3D`, `light` (each `undefined` if the entity lacks it), `find(name)` (the nearest one below it: a bone, a part), `playSprite`, `playAnimation`, `teleport`, `destroy`, `hasTag`, `parent`, `tags`, `name`, `alive` |
 | `tilemap2D` of an entity | `get(column, row)`, `set(column, row, tile)` (-1 is empty), `cellAt(x, y)`, `centerOf(column, row)`, `cellWidth`, `cellHeight`, `solid`, `visible`, `tint`. A board game can keep its board here; a digger can remove the floor |
@@ -106,6 +106,7 @@ re-created by a hot reload and by a restart.
 | `sound` of an entity | What its `SoundSource` plays: `playing`, `volume`, `pitch` |
 | `physics` | `raycast2D(origin, direction, options)`, `raycast3D(...)` |
 | `vars` | `get`, `set`, `delete`: the variables that the project declares (numbers, yes or no, text of up to 128 characters, lists of up to 16 numbers); part of the state hash and of the game status. See [Variables](#variables) |
+| `saves` | `save(point?)`, `load()`, `exists`, `forget()`: the saved game holds the scene, a thing at which the player comes in, and the variables. More in [saving.md](saving.md) |
 | `log` | `info`, `warn`, `error`: lines in the runtime log |
 
 ### Variables
@@ -123,7 +124,10 @@ if wanted, a value at the start and a sentence that says what it is for:
 
 Types are `int`, `number`, `bool`, `text`, `list` and `any`. A number stays
 between `min` and `max`. `begins` declares a family: every name that begins
-like this, for scripts that put names together. The Variables list in the
+like this, for scripts that put names together. `keep` says what becomes of it
+when the game ends: `saved` is a part of the saved game (so it is when nothing
+is said), `always` stays in a new game too, like a best score, and `never` is
+kept by nothing. The Variables list in the
 editor writes the declarations, and so do the commands `variable.set`,
 `variable.rename` and `variable.delete`; renaming one changes the dialogues and
 the scripts that use it. A project may declare up to 4,096.

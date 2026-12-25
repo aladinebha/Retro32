@@ -42,6 +42,13 @@ out is played with the real game, which knows nothing of the bot. Record again w
 A game can also be checked on its way: `player.check('the gate is open', […])` in `runs` makes the test stop at that moment and look. What goes wrong for a player
 (gaps, thorns, the last heart) is better written by hand, with `until`, so that it can be read: see `examples/tin-garden/tests/a-clumsy-robot.test.json`.
 
+## Saving
+
+Five of them keep something. Moon Under the Hill saves when the mouse comes through a way and with everything that is found, Tin Garden at the second garden, Where the Wind Sleeps with
+every breeze, and Lantern Night with `[save]` at the turns of its story; it also keeps for ever which endings were found. Fox Dash keeps only the best score. In each, the things of a
+scene look at the variables when the scene begins: a chest that was opened stands open, and breezes that were found wait in the row. `tools/src/templates/saves.test.ts` lets bots play
+from such a saved game to the end. More in [saving.md](saving.md).
+
 ## Painting what is in a level
 
 Tin Garden has two tile maps: "Garden" is the ground, and "Things" holds signs of one tile for flowers, beetles, mushrooms and fountains. When the game

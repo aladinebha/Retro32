@@ -167,7 +167,9 @@ change, one undo step, `ifRevision` to refuse a stale change), looks with
 `runtime.state` and `runtime.screenshot`, plays with `runtime.step` (inputs are
 ticks, never wall-clock time, so a run is repeatable), asserts with
 `runtime.assert`, records with `replay.save`, writes tests with `test.write`
-and runs them with `test.run`. Formats: [`protocol/commands/formats.md`](../protocol/commands/formats.md).
+and runs them with `test.run`. When a game has saved, `runtime.run` with `goOn`
+goes on there, and `runtime.saved` gives what a test or a replay begins from
+(see [saving.md](saving.md)). Formats: [`protocol/commands/formats.md`](../protocol/commands/formats.md).
 
 ## The exit scenario
 
