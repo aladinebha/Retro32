@@ -23,10 +23,11 @@ interface Listened {
   began: Map<string, number>;
   mostAtOnce: number;
   seconds: number;
+  /** The state at the end. */
+  hash: string;
 }
 
-async function listenTo(id: string, file: string): Promise<Listened> {
-  const text = readFileSync(`${examples}${id}/project.json`, 'utf8');
+async function listenTo(id: string, file: string, text = readFileSync(`${examples}${id}/project.json`, 'utf8')): Promise<Listened> {
   const project = parseProject(text);
   const replay = JSON.parse(readFileSync(`${examples}${id}/replays/${file}`, 'utf8')) as ReplayFile;
   const inputs = expandInputs(replay, buttonActions(project.settings.input));
@@ -47,7 +48,7 @@ async function listenTo(id: string, file: string): Promise<Listened> {
       if (i % 20 === 19) collect();
     }
     collect();
-    return { began, mostAtOnce, seconds: inputs.length / game.sim.core.stepHz };
+    return { began, mostAtOnce, seconds: inputs.length / game.sim.core.stepHz, hash: game.sim.hash() };
   } finally {
     game.cleanup();
   }
@@ -66,3 +67,24 @@ for (const id of readdirSync(examples).filter((name) => existsSync(`${examples}$
     const silent = project.assets.filter((a) => a.kind === 'sound' && !heard.has(a.id)).map((a) => a.id);
     assert.deepEqual(silent.sort(), (NOT_RECORDED[id] ?? []).sort());
   });
+
+/** The game without music, ambience and things that sound. Its scripts still ask for their sounds. */
+function silent(text: string): string {
+  const project = JSON.parse(text) as {
+    scenes: { sound?: unknown; entities: { components: Record<string, unknown> }[] }[];
+    prefabs?: { components: Record<string, unknown> }[];
+  };
+  for (const scene of project.scenes) delete scene.sound;
+  for (const { components } of [...project.scenes.flatMap((s) => s.entities), ...(project.prefabs ?? [])]) delete components.SoundSource;
+  return JSON.stringify(project);
+}
+
+test('every recorded game ends in the same state whether it is listened to or not, and also without its music', async () => {
+  for (const id of readdirSync(examples).filter((name) => existsSync(`${examples}${name}/replays`)))
+    for (const file of readdirSync(`${examples}${id}/replays`)) {
+      const { hashes, scripted } = JSON.parse(readFileSync(`${examples}${id}/replays/${file}`, 'utf8')) as ReplayFile;
+      const recorded = (scripted?.hashes ?? hashes)?.at(-1)?.hash;
+      const text = readFileSync(`${examples}${id}/project.json`, 'utf8');
+      assert.deepEqual([(await listenTo(id, file)).hash, (await listenTo(id, file, silent(text))).hash], [recorded, recorded], `${id}: ${file}`);
+    }
+});
