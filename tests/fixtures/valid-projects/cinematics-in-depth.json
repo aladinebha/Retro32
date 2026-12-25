@@ -1,0 +1,666 @@
+{
+  "schemaVersion": 2,
+  "engineVersion": "0.1.0",
+  "id": "fixture",
+  "name": "x",
+  "kind": "hybrid",
+  "settings": {
+    "simulation": {
+      "fixedStepHz": 60,
+      "seed": 3
+    },
+    "render2d": {
+      "virtualWidth": 320,
+      "virtualHeight": 240
+    },
+    "render3d": "authentic-3d-retro"
+  },
+  "variables": [
+    {
+      "id": "met",
+      "type": "bool"
+    },
+    {
+      "id": "seen",
+      "type": "bool"
+    },
+    {
+      "id": "coins",
+      "type": "number"
+    }
+  ],
+  "assets": [
+    {
+      "id": "letters",
+      "kind": "atlas",
+      "source": "builtin:letters",
+      "grid": {
+        "cell": [8, 10],
+        "columns": 8,
+        "frames": 28
+      },
+      "font": {
+        "chars": "abcdefghijklmnopqrstuvwxyz :",
+        "spacing": 0,
+        "lineHeight": 12
+      }
+    },
+    {
+      "id": "mia",
+      "kind": "atlas",
+      "source": "builtin:hero",
+      "grid": {
+        "cell": [32, 32],
+        "columns": 4,
+        "frames": 4
+      },
+      "clips": {
+        "idle": {
+          "frames": [0, 1],
+          "fps": 4
+        },
+        "wave": {
+          "frames": [2, 3, 2],
+          "fps": 8,
+          "loop": false,
+          "next": "idle",
+          "events": [
+            {
+              "frame": 1,
+              "name": "hand-up"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "door",
+      "kind": "sound",
+      "source": "assets/door.wav",
+      "seconds": 0.4
+    },
+    {
+      "id": "song",
+      "kind": "sound",
+      "source": "assets/song.mp3",
+      "seconds": 60,
+      "group": "music"
+    },
+    {
+      "id": "cube",
+      "kind": "mesh",
+      "source": "builtin:cube"
+    }
+  ],
+  "story": {
+    "characters": [
+      {
+        "id": "mia",
+        "name": "Mia"
+      }
+    ],
+    "dialogues": [
+      {
+        "id": "d",
+        "passages": [
+          {
+            "id": "start",
+            "steps": [
+              {
+                "type": "cinematic",
+                "cinematic": "film"
+              },
+              {
+                "type": "event",
+                "name": "after"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "scenes": [
+    {
+      "id": "main",
+      "name": "Main",
+      "entities": [
+        {
+          "id": 1,
+          "name": "Camera",
+          "components": {
+            "Transform2D": {},
+            "Camera2D": {
+              "follow": 2
+            }
+          }
+        },
+        {
+          "id": 2,
+          "name": "Mia",
+          "components": {
+            "Transform2D": {
+              "position": [100, 100]
+            },
+            "SpriteRenderer": {
+              "atlas": "mia"
+            },
+            "SpriteAnimator": {
+              "clip": "idle"
+            },
+            "Collider2D": {
+              "shape": "rect",
+              "size": [8, 8]
+            },
+            "CharacterController2D": {
+              "gravity": 0,
+              "speed": 60
+            },
+            "Tags": ["player"]
+          }
+        },
+        {
+          "id": 3,
+          "name": "Gate",
+          "components": {
+            "Transform2D": {
+              "position": [200, 100]
+            },
+            "SpriteRenderer": {
+              "atlas": "mia"
+            }
+          }
+        },
+        {
+          "id": 4,
+          "name": "Lamp",
+          "parent": 3,
+          "components": {
+            "Transform2D": {},
+            "SpriteRenderer": {
+              "atlas": "mia"
+            }
+          }
+        },
+        {
+          "id": 5,
+          "name": "Line",
+          "components": {
+            "Transform2D": {},
+            "Text2D": {
+              "atlas": "letters",
+              "space": "screen",
+              "speed": 20
+            }
+          }
+        },
+        {
+          "id": 6,
+          "name": "Name",
+          "components": {
+            "Transform2D": {},
+            "Text2D": {
+              "atlas": "letters",
+              "space": "screen"
+            }
+          }
+        },
+        {
+          "id": 7,
+          "name": "Skip",
+          "components": {
+            "Transform2D": {},
+            "Text2D": {
+              "atlas": "letters",
+              "space": "screen",
+              "text": "again"
+            }
+          }
+        },
+        {
+          "id": 8,
+          "name": "Hearts",
+          "components": {
+            "Transform2D": {},
+            "SpriteRenderer": {
+              "atlas": "mia",
+              "space": "screen"
+            }
+          }
+        },
+        {
+          "id": 9,
+          "name": "Swing",
+          "components": {
+            "Transform2D": {},
+            "AnimationPlayer": {
+              "clip": "still",
+              "blend": 0.5,
+              "clips": {
+                "still": {
+                  "duration": 1,
+                  "loop": true,
+                  "tracks": [
+                    {
+                      "property": "position.x",
+                      "keys": [[0, 0], [1, 8]]
+                    }
+                  ]
+                },
+                "open": {
+                  "duration": 0.7,
+                  "loop": false,
+                  "next": "still",
+                  "tracks": [
+                    {
+                      "property": "position.x",
+                      "keys": [[0, 0], [0.7, 30]]
+                    }
+                  ],
+                  "events": [
+                    {
+                      "time": 0.5,
+                      "name": "creak"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "next",
+      "name": "Next",
+      "entities": [
+        {
+          "id": 1,
+          "name": "Door",
+          "components": {
+            "Transform2D": {}
+          }
+        }
+      ]
+    },
+    {
+      "id": "hall",
+      "name": "Hall",
+      "entities": [
+        {
+          "id": 1,
+          "name": "Camera",
+          "components": {
+            "Transform3D": {
+              "position": [0, 2, 6]
+            },
+            "Camera3D": {}
+          }
+        },
+        {
+          "id": 2,
+          "name": "Statue",
+          "components": {
+            "Transform3D": {},
+            "MeshRenderer": {
+              "mesh": "cube"
+            }
+          }
+        },
+        {
+          "id": 3,
+          "name": "Eye",
+          "components": {
+            "Transform2D": {},
+            "Camera2D": {}
+          }
+        },
+        {
+          "id": 4,
+          "name": "Sun",
+          "components": {
+            "Light": {
+              "direction": [0, -1, 0]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "cinematics": [
+    {
+      "id": "film",
+      "name": "The film",
+      "scene": "main",
+      "seconds": 3,
+      "opens": true,
+      "once": "seen",
+      "skippable": true,
+      "skipHint": 7,
+      "hud": false,
+      "bars": 0.2,
+      "next": {
+        "scene": "next",
+        "at": "Door"
+      },
+      "markers": [
+        {
+          "time": 1.5,
+          "name": "Her turn"
+        }
+      ],
+      "tracks": [
+        {
+          "id": "camera",
+          "type": "camera",
+          "back": 0.5,
+          "shots": [
+            {
+              "time": 0,
+              "keys": [
+                {
+                  "time": 0,
+                  "centre": [0, 0],
+                  "zoom": 1
+                },
+                {
+                  "time": 1,
+                  "centre": [100, 0],
+                  "zoom": 2,
+                  "rotation": 0.5
+                }
+              ]
+            },
+            {
+              "time": 1.5,
+              "blend": 0.5,
+              "follow": 3,
+              "shake": {
+                "strength": 2
+              },
+              "keys": [
+                {
+                  "time": 0,
+                  "centre": [0, -10]
+                }
+              ]
+            },
+            {
+              "time": 2.5,
+              "keys": [
+                {
+                  "time": 0,
+                  "centre": [500, 500]
+                }
+              ]
+            }
+          ],
+          "view": "2d"
+        },
+        {
+          "id": "walk",
+          "type": "move",
+          "entity": 2,
+          "keys": [
+            {
+              "time": 0,
+              "position": [50, 100]
+            },
+            {
+              "time": 1,
+              "position": [90, 100]
+            },
+            {
+              "time": 2,
+              "position": [90, 160],
+              "rotation": 1
+            },
+            {
+              "time": 3,
+              "rotation": 0
+            }
+          ]
+        },
+        {
+          "id": "wave",
+          "type": "clip",
+          "entity": 2,
+          "items": [
+            {
+              "time": 0.5,
+              "clip": "wave"
+            },
+            {
+              "time": 2,
+              "clip": "wave"
+            }
+          ]
+        },
+        {
+          "id": "swing",
+          "type": "clip",
+          "entity": 9,
+          "items": [
+            {
+              "time": 0.2,
+              "clip": "open",
+              "blend": 0.3
+            },
+            {
+              "time": 1.9,
+              "clip": "open",
+              "speed": 2
+            }
+          ]
+        },
+        {
+          "id": "words",
+          "type": "text",
+          "entity": 5,
+          "speaker": 6,
+          "items": [
+            {
+              "id": "a",
+              "time": 0,
+              "seconds": 1,
+              "who": "mia",
+              "text": "hello"
+            },
+            {
+              "id": "b",
+              "time": 1,
+              "seconds": 0.5,
+              "text": "nobody says this"
+            },
+            {
+              "id": "c",
+              "time": 2,
+              "seconds": 0.5,
+              "who": "mia",
+              "text": "bye"
+            }
+          ]
+        },
+        {
+          "id": "sounds",
+          "type": "sound",
+          "items": [
+            {
+              "time": 0.1,
+              "sound": "door",
+              "entity": 3
+            },
+            {
+              "time": 0.3,
+              "sound": "song",
+              "as": "music",
+              "fade": 1
+            },
+            {
+              "time": 2.9,
+              "as": "music"
+            }
+          ]
+        },
+        {
+          "id": "gate",
+          "type": "show",
+          "entity": 3,
+          "items": [
+            {
+              "time": 0.4,
+              "visible": false
+            }
+          ]
+        },
+        {
+          "id": "look",
+          "type": "look",
+          "keys": [
+            {
+              "time": 0,
+              "fade": 1
+            },
+            {
+              "time": 0.5,
+              "fade": 0,
+              "light": "#808080"
+            },
+            {
+              "time": 3,
+              "fade": 1,
+              "light": "#404040",
+              "clearColor": "#102030"
+            }
+          ]
+        },
+        {
+          "id": "story",
+          "type": "event",
+          "items": [
+            {
+              "time": 0,
+              "type": "event",
+              "name": "begin"
+            },
+            {
+              "time": 1,
+              "type": "set",
+              "var": "met",
+              "value": true
+            },
+            {
+              "time": 1,
+              "type": "add",
+              "var": "coins",
+              "value": 3
+            },
+            {
+              "time": 3,
+              "type": "event",
+              "name": "done"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hall",
+      "scene": "hall",
+      "seconds": 2,
+      "tracks": [
+        {
+          "id": "near",
+          "type": "camera",
+          "shots": [
+            {
+              "time": 0,
+              "interpolation": "linear",
+              "keys": [
+                {
+                  "time": 0,
+                  "eye": [0, 1, 5],
+                  "target": [0, 1, 0],
+                  "fovY": 50
+                },
+                {
+                  "time": 1,
+                  "eye": [3, 1, 5],
+                  "roll": 0.1
+                }
+              ]
+            },
+            {
+              "time": 1.5,
+              "follow": 2,
+              "shake": {
+                "strength": 0.1,
+                "speed": 12
+              },
+              "keys": [
+                {
+                  "time": 0,
+                  "eye": [0, 1, 3],
+                  "target": [0, 0, 0]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "over",
+          "type": "camera",
+          "view": "2d",
+          "shots": [
+            {
+              "time": 0,
+              "keys": [
+                {
+                  "time": 0,
+                  "centre": [1, 2]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "turn",
+          "type": "move",
+          "entity": 2,
+          "interpolation": "step",
+          "keys": [
+            {
+              "time": 0,
+              "position": [0, 0, 0],
+              "rotation": [0, 0, 0]
+            },
+            {
+              "time": 1,
+              "rotation": [0, 1.5, 0],
+              "scale": [1, 2, 1]
+            }
+          ]
+        },
+        {
+          "id": "dusk",
+          "type": "look",
+          "keys": [
+            {
+              "time": 0,
+              "sun": "#ffffff"
+            },
+            {
+              "time": 2,
+              "sun": "#ff8040",
+              "ambient": "#101020",
+              "fogNear": 2,
+              "fogFar": 20,
+              "glow": 0.5
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "entryScene": "main"
+}

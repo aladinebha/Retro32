@@ -88,6 +88,9 @@ fn one(p: &Project, markers: &mut MarkerTable, v: &Value, path: &str) -> R<Cinem
         Some(v) => {
             let path = o.at("once");
             let name = string(v, &path, 32)?;
+            if !crate::vars::key_ok(name) {
+                return fail(&path, "is not the name of a variable");
+            }
             let kind = match &p.variables {
                 None => Some(VarKind::Any),
                 Some(declared) => declared.exact(name).map(|d| d.kind),
@@ -595,10 +598,11 @@ impl Reader<'_> {
                     }
                 },
             };
-            let sound = match k.req("sound")? {
-                // Silence, which only music and ambience can turn into.
-                Value::Null if kind > 0 => 0,
-                _ => asset_ref(self.p, &k, "sound", AssetKind::Sound)?,
+            // Without a sound there is silence, into which only music and ambience can go over.
+            let sound = if kind > 0 && k.get("sound").is_none() {
+                0
+            } else {
+                asset_ref(self.p, &k, "sound", AssetKind::Sound)?
             };
             let volume = opt_float(&k, "volume", 1.0, 0.0, 4.0)?;
             let fade = match k.get("fade") {

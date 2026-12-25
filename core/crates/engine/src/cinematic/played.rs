@@ -43,7 +43,7 @@ const TRACKS: &str = r##"
   { "id": "swing", "type": "clip", "entity": 9, "items": [{ "time": 0.2, "clip": "open", "blend": 0.3 }, { "time": 1.9, "clip": "open", "speed": 2 }] },
   { "id": "words", "type": "text", "entity": 5, "speaker": 6, "items": [
     { "id": "a", "time": 0, "seconds": 1, "who": "mia", "text": "hello" }, { "id": "b", "time": 1, "seconds": 0.5, "text": "nobody says this" }, { "id": "c", "time": 2, "seconds": 0.5, "who": "mia", "text": "bye" }] },
-  { "id": "sounds", "type": "sound", "items": [{ "time": 0.1, "sound": "door", "entity": 3 }, { "time": 0.3, "sound": "song", "as": "music", "fade": 1 }, { "time": 2.9, "sound": null, "as": "music" }] },
+  { "id": "sounds", "type": "sound", "items": [{ "time": 0.1, "sound": "door", "entity": 3 }, { "time": 0.3, "sound": "song", "as": "music", "fade": 1 }, { "time": 2.9, "as": "music" }] },
   { "id": "gate", "type": "show", "entity": 3, "items": [{ "time": 0.4, "visible": false }] },
   { "id": "look", "type": "look", "keys": [{ "time": 0, "fade": 1 }, { "time": 0.5, "fade": 0, "light": "#808080" }, { "time": 3, "fade": 1, "light": "#404040", "clearColor": "#102030" }] },
   { "id": "story", "type": "event", "items": [{ "time": 0, "type": "event", "name": "begin" }, { "time": 1, "type": "set", "var": "met", "value": true }, { "time": 1, "type": "add", "var": "coins", "value": 3 }, { "time": 3, "type": "event", "name": "done" }] }"##;
@@ -400,8 +400,8 @@ fn what_is_wrong_in_a_cinematic_is_said_where_it_is() {
             "character \"ben\" does not exist",
         ),
         (
-            r#""type": "sound", "items": [{ "time": 0, "sound": null }]"#,
-            "/items/0/sound",
+            r#""type": "sound", "items": [{ "time": 0 }]"#,
+            "must have required property 'sound'",
         ),
         (
             r#""type": "event", "items": [{ "time": 0, "type": "set", "var": "met", "value": 3 }]"#,

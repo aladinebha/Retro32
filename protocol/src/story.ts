@@ -47,6 +47,7 @@ export type StoryStep =
   | { type: 'if'; when: StoryCondition; then: StoryStep[]; else?: StoryStep[] }
   | { type: 'go'; to: string }
   | { type: 'event'; name: string }
+  | { type: 'cinematic'; cinematic: string }
   | { type: 'wait'; seconds: number }
   | { type: 'show'; who: string; face?: string; at?: StoryPlace }
   | { type: 'hide'; who?: string }
@@ -141,6 +142,7 @@ export interface Lookups {
   asset(id: string): AssetFacts | undefined;
   character(id: string): boolean;
   scene(id: string): boolean;
+  cinematic(id: string): boolean;
   /** Whether there is a chapter, a quest or an ending of this name. */
   node(id: string): boolean;
   /** Whether a dialogue has a passage; without the name of a passage, whether there is such a dialogue. */
@@ -318,6 +320,9 @@ export class DialogueChecker {
       case 'sound':
       case 'music':
         checkSoundRef(step.sound, `${path}/sound`, this.#look, this.#errors);
+        break;
+      case 'cinematic':
+        if (!this.#look.cinematic(step.cinematic)) this.#errors.push(`${path}/cinematic cinematic "${step.cinematic}" does not exist`);
         break;
       case 'scene':
         if (!this.#look.scene(step.to)) this.#errors.push(`${path}/to scene "${step.to}" does not exist`);

@@ -13,6 +13,7 @@
     "./project-validate": "./src/project-validate.ts",
     "./variables": "./src/variables.ts",
     "./story": "./src/story.ts",
+    "./cinematic": "./src/cinematic.ts",
     "./progress": "./src/progress.ts"
   }
 }

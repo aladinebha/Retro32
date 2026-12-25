@@ -10,6 +10,7 @@
  * example and fixture files.
  */
 import { closest } from './alike.ts';
+import { type Cinematic, checkCinematic } from './cinematic.ts';
 import { MAX_PICTURE_PIXELS } from './frame-packet.ts';
 import { checkProgress, type ProgressNode } from './progress.ts';
 import { checkSound, type SoundAsset } from './sound.ts';
@@ -82,6 +83,7 @@ interface Scene {
 }
 interface Project {
   schemaVersion: number;
+  kind: string;
   variables?: Variable[];
   settings: {
     input?: { actions?: Obj };
@@ -93,6 +95,7 @@ interface Project {
   story?: Story;
   prefabs?: Prefab[];
   scenes: Scene[];
+  cinematics?: Cinematic[];
   entryScene: string;
 }
 
@@ -499,6 +502,19 @@ function checkDeclarations(p: Project, errors: string[]): void {
   checkVariables(p.variables, errors);
 }
 
+function checkCinematics(p: Project, look: Lookups, errors: string[]): void {
+  if (p.cinematics === undefined) return;
+  const scenes = new Map(p.scenes.map((s) => [s.id, s]));
+  twice(
+    p.cinematics.map((c) => c.id),
+    (id, i) => `/cinematics/${i}/id cinematic id "${id}" is duplicated`,
+    errors,
+  );
+  p.cinematics.forEach((c, i) => {
+    checkCinematic(c, `/cinematics/${i}`, scenes.get(c.scene), p.kind, look, errors);
+  });
+}
+
 function checkNodes(p: Project, look: Lookups, errors: string[]): void {
   if (p.progress === undefined) return;
   if (p.schemaVersion === 1) errors.push('/progress needs schemaVersion 2');
@@ -516,6 +532,7 @@ class Index implements Lookups {
   readonly characters: Set<string>;
   readonly dialogues: Map<string, StoryDialogue>;
   readonly scenes: Set<string>;
+  readonly cinematics: Set<string>;
   readonly nodes: Set<string>;
   /** Nothing in a project of version 1, which declares nothing. */
   readonly variables: Map<string, VariableKind> | undefined;
@@ -527,6 +544,7 @@ class Index implements Lookups {
     this.characters = characters;
     this.dialogues = dialogues;
     this.scenes = new Set(p.scenes.map((s) => s.id));
+    this.cinematics = new Set((p.cinematics ?? []).map((c) => c.id));
     this.nodes = new Set((p.progress ?? []).map((n) => n.id));
     if (p.schemaVersion > 1) this.variables = new Map((p.variables ?? []).flatMap((v) => (v.id === undefined ? [] : [[v.id, v.type]])));
     this.passages = passages;
@@ -543,6 +561,10 @@ class Index implements Lookups {
 
   scene(id: string): boolean {
     return this.scenes.has(id);
+  }
+
+  cinematic(id: string): boolean {
+    return this.cinematics.has(id);
   }
 
   node(id: string): boolean {
@@ -665,6 +687,7 @@ export function validateProjectWith(schema: SchemaCheck, data: unknown): string[
   p.scenes.forEach((scene, si) => {
     checkScene(scene, `/scenes/${si}`, look, (e, path, byId) => checkComponents(`scene "${scene.id}"`, e, path, look, byId, errors), errors);
   });
+  checkCinematics(p, look, errors);
   checkNodes(p, look, errors);
   if (!look.scenes.has(p.entryScene)) errors.push(`entryScene "${p.entryScene}" does not exist`);
   return errors;
@@ -712,6 +735,10 @@ class Noting implements Lookups {
 
   scene(id: string): boolean {
     return this.note(`scene ${id}`, (l) => l.scene(id));
+  }
+
+  cinematic(id: string): boolean {
+    return this.note(`cinematic ${id}`, (l) => l.cinematic(id));
   }
 
   node(id: string): boolean {
@@ -875,6 +902,8 @@ export class ProjectRules {
       });
       if (!fine) return false;
     }
+    // There are few of them, and what they ask of their scenes is most of the work.
+    checkCinematics(p, look, errors);
     checkNodes(p, look, errors);
     return errors.length === 0 && look.scenes.has(p.entryScene);
   }

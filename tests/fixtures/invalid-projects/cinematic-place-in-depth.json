@@ -1,0 +1,319 @@
+{
+  "schemaVersion": 2,
+  "engineVersion": "0.1.0",
+  "id": "fixture",
+  "name": "x",
+  "kind": "2d",
+  "settings": {
+    "simulation": {
+      "fixedStepHz": 60,
+      "seed": 3
+    },
+    "render2d": {
+      "virtualWidth": 320,
+      "virtualHeight": 240
+    }
+  },
+  "variables": [
+    {
+      "id": "met",
+      "type": "bool"
+    },
+    {
+      "id": "seen",
+      "type": "bool"
+    },
+    {
+      "id": "coins",
+      "type": "number"
+    }
+  ],
+  "assets": [
+    {
+      "id": "letters",
+      "kind": "atlas",
+      "source": "builtin:letters",
+      "grid": {
+        "cell": [8, 10],
+        "columns": 8,
+        "frames": 28
+      },
+      "font": {
+        "chars": "abcdefghijklmnopqrstuvwxyz :",
+        "spacing": 0,
+        "lineHeight": 12
+      }
+    },
+    {
+      "id": "mia",
+      "kind": "atlas",
+      "source": "builtin:hero",
+      "grid": {
+        "cell": [32, 32],
+        "columns": 4,
+        "frames": 4
+      },
+      "clips": {
+        "idle": {
+          "frames": [0, 1],
+          "fps": 4
+        },
+        "wave": {
+          "frames": [2, 3, 2],
+          "fps": 8,
+          "loop": false,
+          "next": "idle",
+          "events": [
+            {
+              "frame": 1,
+              "name": "hand-up"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "door",
+      "kind": "sound",
+      "source": "assets/door.wav",
+      "seconds": 0.4
+    },
+    {
+      "id": "song",
+      "kind": "sound",
+      "source": "assets/song.mp3",
+      "seconds": 60,
+      "group": "music"
+    }
+  ],
+  "story": {
+    "characters": [
+      {
+        "id": "mia",
+        "name": "Mia"
+      }
+    ],
+    "dialogues": [
+      {
+        "id": "d",
+        "passages": [
+          {
+            "id": "start",
+            "steps": [
+              {
+                "type": "cinematic",
+                "cinematic": "film"
+              },
+              {
+                "type": "event",
+                "name": "after"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "scenes": [
+    {
+      "id": "main",
+      "name": "Main",
+      "entities": [
+        {
+          "id": 1,
+          "name": "Camera",
+          "components": {
+            "Transform2D": {},
+            "Camera2D": {
+              "follow": 2
+            }
+          }
+        },
+        {
+          "id": 2,
+          "name": "Mia",
+          "components": {
+            "Transform2D": {
+              "position": [100, 100]
+            },
+            "SpriteRenderer": {
+              "atlas": "mia"
+            },
+            "SpriteAnimator": {
+              "clip": "idle"
+            },
+            "Collider2D": {
+              "shape": "rect",
+              "size": [8, 8]
+            },
+            "CharacterController2D": {
+              "gravity": 0,
+              "speed": 60
+            },
+            "Tags": ["player"]
+          }
+        },
+        {
+          "id": 3,
+          "name": "Gate",
+          "components": {
+            "Transform2D": {
+              "position": [200, 100]
+            },
+            "SpriteRenderer": {
+              "atlas": "mia"
+            }
+          }
+        },
+        {
+          "id": 4,
+          "name": "Lamp",
+          "parent": 3,
+          "components": {
+            "Transform2D": {},
+            "SpriteRenderer": {
+              "atlas": "mia"
+            }
+          }
+        },
+        {
+          "id": 5,
+          "name": "Line",
+          "components": {
+            "Transform2D": {},
+            "Text2D": {
+              "atlas": "letters",
+              "space": "screen",
+              "speed": 20
+            }
+          }
+        },
+        {
+          "id": 6,
+          "name": "Name",
+          "components": {
+            "Transform2D": {},
+            "Text2D": {
+              "atlas": "letters",
+              "space": "screen"
+            }
+          }
+        },
+        {
+          "id": 7,
+          "name": "Skip",
+          "components": {
+            "Transform2D": {},
+            "Text2D": {
+              "atlas": "letters",
+              "space": "screen",
+              "text": "again"
+            }
+          }
+        },
+        {
+          "id": 8,
+          "name": "Hearts",
+          "components": {
+            "Transform2D": {},
+            "SpriteRenderer": {
+              "atlas": "mia",
+              "space": "screen"
+            }
+          }
+        },
+        {
+          "id": 9,
+          "name": "Swing",
+          "components": {
+            "Transform2D": {},
+            "AnimationPlayer": {
+              "clip": "still",
+              "blend": 0.5,
+              "clips": {
+                "still": {
+                  "duration": 1,
+                  "loop": true,
+                  "tracks": [
+                    {
+                      "property": "position.x",
+                      "keys": [[0, 0], [1, 8]]
+                    }
+                  ]
+                },
+                "open": {
+                  "duration": 0.7,
+                  "loop": false,
+                  "next": "still",
+                  "tracks": [
+                    {
+                      "property": "position.x",
+                      "keys": [[0, 0], [0.7, 30]]
+                    }
+                  ],
+                  "events": [
+                    {
+                      "time": 0.5,
+                      "name": "creak"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "next",
+      "name": "Next",
+      "entities": [
+        {
+          "id": 1,
+          "name": "Door",
+          "components": {
+            "Transform2D": {}
+          }
+        }
+      ]
+    }
+  ],
+  "cinematics": [
+    {
+      "id": "film",
+      "name": "The film",
+      "scene": "main",
+      "seconds": 3,
+      "opens": true,
+      "once": "seen",
+      "skippable": true,
+      "skipHint": 7,
+      "hud": false,
+      "bars": 0.2,
+      "next": {
+        "scene": "next",
+        "at": "Door"
+      },
+      "markers": [
+        {
+          "time": 1.5,
+          "name": "Her turn"
+        }
+      ],
+      "tracks": [
+        {
+          "id": "t",
+          "type": "move",
+          "entity": 2,
+          "keys": [
+            {
+              "time": 0,
+              "position": [0, 0, 0]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "entryScene": "main"
+}

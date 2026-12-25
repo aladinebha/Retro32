@@ -138,6 +138,7 @@ const finish: Finish = {
   seed: 42,
   paletteDither: 1,
   paletteMode: 1,
+  bars: 0.25,
   palette: [rgba(15, 56, 15, 255), rgba(48, 98, 48, 255), rgba(139, 172, 15, 255), rgba(155, 188, 15, 255)],
 };
 const atmosphere: PassInput[] = [
