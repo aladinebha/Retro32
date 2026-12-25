@@ -8,6 +8,7 @@ import { textFiles, textOf } from '../files.ts';
 import { formatJson } from '../format.ts';
 import { formatReplay, parseReplay, parseTest, REPLAY_SCHEMA, type ReplayFile, type ReplayInput, TEST_SCHEMA, type TestFile } from '../formats.ts';
 import type { Json, JsonObject } from '../json.ts';
+import type { Failure } from '../runner.ts';
 import { HASH_EVERY, heldOf, type Run, type RunnerKind, type RuntimeController, type StepItem } from '../runtime.ts';
 import type { Context } from '../types.ts';
 import { CONDITION_RESULT, FAILURE, failureJson, runtimeOf } from './runtime.ts';
@@ -85,6 +86,7 @@ export const replaySave = defineCommand<{ name: string; description?: string }>(
   title: 'Save the run as a replay',
   description:
     'Saves what the running game has been given so far as the replay replays/<name>.json: the inputs of every runtime.step since runtime.run, and the state hash every 60 ticks and at the end. ' +
+    'A run that began from a saved game takes that save with it, so a mistake far into a game is played again without everything before it. ' +
     'replay.play runs it again and says whether the game still reaches the same states, so a replay is a check that nothing changed how the game behaves. ' +
     'Refused when no game is running, when it has not run yet, when a script failed, and when the project or its scripts changed since the game started (start it again first).',
   scope: 'edit',
@@ -112,6 +114,7 @@ export const replaySave = defineCommand<{ name: string; description?: string }>(
     const file: ReplayFile = {
       ...(p.description ? { description: p.description } : {}),
       simulation: { fixedStepHz: run.stepHz, seed: run.seed },
+      ...(run.save ? { save: run.save } : {}),
       inputs,
       hashes,
     };
@@ -161,7 +164,8 @@ export const replayList = defineCommand({
 export const replayGet = defineCommand<{ name: string }>({
   name: 'replay.get',
   title: 'Get a replay',
-  description: 'Returns the content of a replay file: the simulation settings, the inputs in runs of equal steps, and the state hashes.',
+  description:
+    'Returns the content of a replay file: the simulation settings, the save it begins from (if it does not begin from the start), the inputs in runs of equal steps, and the state hashes.',
   scope: 'read',
   params: S.obj({ name: NAME }),
   result: S.obj({ name: S.str(), path: S.str(), replay: REPLAY_SCHEMA }),
@@ -194,7 +198,7 @@ export const replayPlay = defineCommand<{ name: string; runner?: RunnerKind; max
   name: 'replay.play',
   title: 'Play a replay',
   description:
-    'Starts the game fresh (ending the running one) with the seed of the replay, gives it the recorded inputs, and compares the state hash at every recorded step. ' +
+    'Starts the game fresh (ending the running one) with the seed and the save of the replay, gives it the recorded inputs, and compares the state hash at every recorded step. ' +
     'A game that still behaves the same passes. The hashes were taken every 60 steps and after the last step, so the first hash that differs shows that behaviour changed somewhere before that step (and after the one before it), and a deviation that is gone again before the next hash is not seen. The game stays running at the end, so you can read its state. ' +
     '`maxMs` limits the wall-clock time (default 60000); a replay that does not finish in time is not passed.',
   scope: 'run',
@@ -224,7 +228,7 @@ export const replayPlay = defineCommand<{ name: string; runner?: RunnerKind; max
         `${f.path} was recorded at ${file.simulation.fixedStepHz} steps per second but the project runs at ${hz}; the replay cannot reproduce the game, record it again`,
       );
     checkRunnable(ctx, 'a replay');
-    const run = await rt.start(ctx.project, ctx.files, ctx.doc.revision, { runner: kind, seed: file.simulation.seed });
+    const run = await rt.start(ctx.project, ctx.files, ctx.doc.revision, { runner: kind, seed: file.simulation.seed, save: file.save });
     const items: StepItem[] = file.inputs.map((i) => ({ ticks: i.steps, ...heldOf(i) }));
     const expectedSteps = items.reduce((n, i) => n + i.ticks, 0);
     const r = await rt.step(run, items, { maxWallMs: p.maxMs ?? DEFAULT_TEST_MS });
@@ -263,7 +267,7 @@ export const testWrite = defineCommand<{ name: string; test: JsonObject }>({
   name: 'test.write',
   title: 'Write a test',
   description:
-    'Creates or replaces the test tests/<name>.test.json. A test starts the game fresh and runs its `steps` in order; a step holds inputs for some ticks (`ticks` with `move`, `look`, `buttons`, `press` or `pointer`, or a `sequence`), may wait `until` conditions hold within those ticks, and then checks its `assert` conditions. ' +
+    'Creates or replaces the test tests/<name>.test.json. A test starts the game fresh, or from a `save` (see runtime.saved), and runs its `steps` in order; a step holds inputs for some ticks (`ticks` with `move`, `look`, `buttons`, `press` or `pointer`, or a `sequence`), may wait `until` conditions hold within those ticks, and then checks its `assert` conditions. ' +
     'The first condition that does not hold fails the test, with what was found. The test is checked when written: the shape, the conditions, and the button names against the project. test.run runs it.',
   scope: 'edit',
   transactional: true,
@@ -333,7 +337,7 @@ export const testList = defineCommand({
 export const testGet = defineCommand<{ name: string }>({
   name: 'test.get',
   title: 'Get a test',
-  description: 'Returns the content of a test file: its description, seed and steps, exactly as test.write took them.',
+  description: 'Returns the content of a test file: its description, seed, save and steps, exactly as test.write took them.',
   scope: 'read',
   params: S.obj({ name: NAME }),
   result: S.obj({ name: S.str(), path: S.str(), test: TEST_SCHEMA }),
@@ -525,17 +529,25 @@ export const testRun = defineCommand<{ name?: string; runner?: RunnerKind; maxMs
       let outcome: TestOutcome;
       let run: Run | undefined;
       try {
-        run = await rt.launch(prepared, ctx.doc.revision, { runner: kind, ...(test.seed !== undefined ? { seed: test.seed } : {}) });
+        run = await rt.launch(prepared, ctx.doc.revision, { runner: kind, save: test.save, ...(test.seed !== undefined ? { seed: test.seed } : {}) });
       } catch (e) {
-        if (e instanceof CommandError && e.code === 'RUNNER_FAILED' && /could not start/.test(e.message)) {
+        // Its game does not start, or not from the save that it holds: this test has failed, and the others go on.
+        if (e instanceof CommandError && ((e.code === 'RUNNER_FAILED' && /could not start/.test(e.message)) || (e.code === 'VALIDATION_FAILED' && test.save))) {
           failed++;
+          const diagnostic = e.data?.diagnostic as Failure['diagnostic'] | undefined;
           tests.push({
             name: f.name,
             passed: false,
             ticks: 0,
             steps: 0,
             ms: Math.round(performance.now() - t0),
-            failure: { step: 0, tick: 0, kind: 'start', message: e.message, ...(e.data ? { data: e.data } : {}) },
+            failure: {
+              step: 0,
+              tick: 0,
+              kind: 'start',
+              message: e.message,
+              ...(diagnostic ? { failure: failureJson({ diagnostic, terminated: true }) } : {}),
+            },
           });
           continue;
         }

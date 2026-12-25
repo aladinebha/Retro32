@@ -5,12 +5,13 @@
  * sandbox promises use headless Chrome.
  */
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { CommandError, type JsonObject, makeSession, type Session } from '@retro32/commands';
 import { createHost, type Host } from './headless/host.ts';
+import { miniProject, scripted } from './script-test-kit.ts';
 
 const root = new URL('../../', import.meta.url).pathname;
 
@@ -235,6 +236,131 @@ test('a replay recorded from a run plays again to the same hashes, and notices w
   assert.equal((await r.fail('replay.get', { name: 'one' })).code, 'NOT_FOUND');
   await r.call('history.undo');
   assert.equal(((await r.call('replay.list')).replays as unknown[]).length, 1);
+});
+
+/** A yard and a cave. Every jump is a coin; the third one leads into the cave, where the hero saves when they come in and with every coin. */
+function twoScenes(dir: string): void {
+  const at = (x: number, y: number) => ({ Transform2D: { position: [x, y] } });
+  const heroAt = (x: number, y: number) => scripted(1, 'Hero', 'hero', { ...at(x, y), Tags: ['player'] });
+  mkdirSync(join(dir, 'scripts'), { recursive: true });
+  writeFileSync(
+    join(dir, 'scripts/hero.ts'),
+    `import { Behavior, input, saves, vars, world } from 'retro32';
+export default class Hero extends Behavior {
+  onStart(): void {
+    if (world.entered !== '') saves.save();
+  }
+  onUpdate(): void {
+    if (!input.pressed('jump')) return;
+    const coins = (vars.get('coins') as number) + 1;
+    vars.set('coins', coins);
+    vars.set('best', Math.max(coins, vars.get('best') as number));
+    if (coins === 3) world.loadScene('cave', 'Way in');
+    else if (world.scene === 'cave') saves.save();
+  }
+}
+`,
+  );
+  const text = miniProject({
+    scripts: ['hero'],
+    variables: [
+      { id: 'coins', type: 'int', start: 0 },
+      { id: 'best', type: 'int', start: 0, keep: 'always' },
+    ],
+    scenes: [
+      { id: 'yard', name: 'Yard', entities: [heroAt(10, 20)] },
+      { id: 'cave', name: 'Cave', entities: [heroAt(5, 5), { id: 2, name: 'Way in', components: at(300, 80) }] },
+    ],
+  });
+  writeFileSync(join(dir, 'project.json'), text);
+}
+const JUMP = [{ ticks: 2, buttons: ['jump'] }, { ticks: 3 }];
+
+test('a game goes on where the last one was saved, and a replay and a test begin there', async (t) => {
+  const r = rig(t, { example: 'none' });
+  twoScenes(r.dir);
+  await r.call('project.open');
+  assert.equal((await r.fail('runtime.run', { runner: 'trusted', goOn: true })).code, 'INVALID_STATE', 'nothing was saved yet');
+  await r.call('runtime.run', { runner: 'trusted' });
+  const { revision: _none, ...nothing } = await r.call('runtime.saved');
+  assert.deepEqual(nothing, {});
+  const first = await r.call('runtime.step', { sequence: [...JUMP, ...JUMP] });
+  assert.equal(first.saved, undefined);
+  assert.equal((await r.call('runtime.saved')).place, undefined, 'the best score is kept, and nothing is saved');
+  const saved = await r.call('runtime.step', { sequence: JUMP });
+  assert.deepEqual(saved.saved, { scene: 'cave', point: 'Way in', steps: 12 });
+  await r.call('runtime.stop');
+  const { place, record } = await r.call('runtime.saved');
+  assert.deepEqual(place, saved.saved, 'it outlives the game');
+  const { checksum, ...rest } = record as JsonObject;
+  assert.match(String(checksum), /^[0-9a-f]{16}$/);
+  assert.deepEqual(rest, {
+    format: 1,
+    game: 'mini',
+    kept: { best: 3 },
+    saved: { scene: 'cave', point: 'Way in', variables: { coins: 3 }, steps: 12 },
+  });
+
+  const went = await r.call('runtime.run', { runner: 'trusted', goOn: true });
+  assert.deepEqual([went.tick, went.scene, went.from, went.warnings], [0, 'cave', place, []]);
+  const { entities, vars } = await r.call('runtime.state', { name: 'Hero', fields: ['Transform2D'] });
+  assert.deepEqual((entities as { components: { Transform2D: { position: number[] } } }[])[0]?.components.Transform2D.position, [300, 80]);
+  assert.deepEqual(vars, { best: 3, coins: 3 });
+  await r.call('runtime.step', { sequence: [...JUMP, ...JUMP, { ticks: 60 }] });
+  await r.call('replay.save', { name: 'from-the-cave' });
+  const file = (await r.call('replay.get', { name: 'from-the-cave' })).replay as JsonObject;
+  assert.deepEqual(file.save, record);
+  assert.deepEqual(((await r.call('runtime.saved')).record as { saved: JsonObject }).saved.variables, { coins: 5 }, 'it has saved again since');
+  for (const runner of ['trusted', 'sandbox'] as const) {
+    const played = await r.call('replay.play', { name: 'from-the-cave', runner });
+    assert.deepEqual([played.passed, played.tick, played.checked], [true, 70, 2], `${runner}: ${JSON.stringify(played)}`);
+  }
+  // Both ways to begin there, in the sandbox.
+  const again = await r.call('runtime.run', { save: record });
+  assert.deepEqual([again.runner, again.scene, again.from], ['sandbox', 'cave', place]);
+  assert.deepEqual((await r.call('runtime.step', { sequence: JUMP })).saved, { scene: 'cave', point: 'Way in', steps: 13 });
+  assert.deepEqual((await r.call('runtime.run', { goOn: true })).from, { scene: 'cave', point: 'Way in', steps: 13 });
+
+  const inCave = { steps: [{ assert: [{ var: 'coins', equals: 3 }] }, { sequence: JUMP, assert: [{ var: 'coins', equals: 4 }] }] };
+  await r.call('test.write', { name: 'in-the-cave', test: { ...inCave, save: record } });
+  await r.call('test.write', { name: 'from-elsewhere', test: { ...inCave, save: { ...rest, game: 'another' } } });
+  await r.call('test.write', {
+    name: 'only-the-best-score',
+    test: {
+      save: { format: 1, game: 'mini', kept: { best: 7 } },
+      steps: [
+        {
+          assert: [
+            { var: 'best', equals: 7 },
+            { status: 'scene', equals: 'yard' },
+          ],
+        },
+      ],
+    },
+  });
+  const ran = await r.call('test.run', { runner: 'trusted' });
+  const byName = Object.fromEntries((ran.tests as JsonObject[]).map((x) => [x.name, x]));
+  assert.deepEqual([byName['in-the-cave']?.passed, byName['only-the-best-score']?.passed, byName['from-elsewhere']?.passed], [true, true, false]);
+  const { kind, message } = byName['from-elsewhere']?.failure as { kind: string; message: string };
+  assert.equal(kind, 'start');
+  assert.match(message, /the game cannot begin from this save: this saved game belongs to another game \("another"\)/);
+  await r.call('script.write', {
+    path: 'scripts/hero.ts',
+    source: "import { Behavior } from 'retro32';\nexport default class Hero extends Behavior { onStart(): void { throw new Error('no start'); } }\n",
+  });
+  const stuck = ((await r.call('test.run', { name: 'in-the-cave', runner: 'trusted' })).tests as JsonObject[])[0]?.failure as JsonObject;
+  assert.deepEqual([stuck.kind, (stuck.failure as JsonObject).kind, (stuck.failure as JsonObject).file], ['start', 'script', 'scripts/hero.ts']);
+  await r.call('history.undo');
+
+  assert.equal((await r.fail('runtime.run', { runner: 'trusted', goOn: true, save: record })).code, 'INVALID_PARAMS');
+  const damaged = await r.fail('runtime.run', { runner: 'trusted', save: { ...(record as JsonObject), kept: { best: 1000 } } });
+  assert.deepEqual([damaged.code, damaged.data], ['VALIDATION_FAILED', { problem: 'damaged' }]);
+  const older = await r.call('runtime.run', {
+    runner: 'trusted',
+    save: { ...rest, saved: { ...(rest.saved as JsonObject), variables: { coins: 3, keys: 2 } } },
+  });
+  assert.equal((older.warnings as string[]).length, 1);
+  assert.match(String((older.warnings as string[])[0]), /^in the save: .*keys/);
 });
 
 test('replays and tests are files of the project and are saved with it', async (t) => {

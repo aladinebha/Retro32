@@ -3,7 +3,7 @@ import { evaluate } from '../conditions.ts';
 import { defineCommand } from '../define.ts';
 import { S } from '../dsl.ts';
 import { CommandError } from '../errors.ts';
-import { CONDITION, CONDITION_HELP, conditionsOf, INPUT_PROPERTIES, type ItemParams, itemsOf, MAX_TICKS, SEQUENCE } from '../formats.ts';
+import { CONDITION, CONDITION_HELP, conditionsOf, INPUT_PROPERTIES, type ItemParams, itemsOf, MAX_TICKS, SAVE, SEQUENCE } from '../formats.ts';
 import type { Json, JsonObject } from '../json.ts';
 import type { Failure } from '../runner.ts';
 import { diffSnapshots, type Run, type RunnerKind, type RuntimeController } from '../runtime.ts';
@@ -67,21 +67,40 @@ const RUNNER = S.enums(
 
 const SEED = S.int(0, 4294967295, 'Seed of the random numbers of the game; default: the seed in the project settings.');
 
+const PLACE = S.obj(
+  {
+    scene: S.str({ description: 'The scene that begins.' }),
+    point: S.str({ description: 'The name of the thing at which the player comes in; empty when they stand where the scene has them.' }),
+    steps: S.int(0, undefined, 'How long the game had been played, in steps.'),
+  },
+  {},
+  { description: 'Where a saved game goes on.' },
+);
+
 function toBase64(bytes: Uint8Array): string {
   let text = '';
   for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(text);
 }
 
-export const runtimeRun = defineCommand<{ seed?: number; runner?: RunnerKind }>({
+export const runtimeRun = defineCommand<{ seed?: number; runner?: RunnerKind; goOn?: boolean; save?: JsonObject }>({
   name: 'runtime.run',
   title: 'Start the game',
   description:
     'Starts the project as a game, from tick 0, ending the game that was running. The scripts are compiled first (VALIDATION_FAILED with diagnostics if they do not compile). ' +
     'The game runs in headless Chrome with no way to reach the network and does not move by itself: advance it with runtime.step. ' +
-    'It runs the project as it is now; after changing the project, start it again (runtime.status says when the game is out of date).',
+    'It runs the project as it is now; after changing the project, start it again (runtime.status says when the game is out of date). ' +
+    'A game begins from the start and knows nothing of earlier ones, unless it is told to go on: with `goOn` where the last game was saved, or with a `save` where that one was.',
   scope: 'run',
-  params: S.obj({}, { seed: SEED, runner: RUNNER }),
+  params: S.obj(
+    {},
+    {
+      seed: SEED,
+      runner: RUNNER,
+      goOn: S.bool('Go on where the last game was saved, like somebody who comes back later (runtime.saved says where that is).'),
+      save: SAVE,
+    },
+  ),
   result: S.obj(
     {
       runId: S.int(1),
@@ -96,9 +115,12 @@ export const runtimeRun = defineCommand<{ seed?: number; runner?: RunnerKind }>(
       warnings: S.arr(S.str()),
       ms: S.num(0),
     },
-    {},
+    { from: PLACE },
   ),
-  examples: [{ title: 'Start with another seed', params: { seed: 7 } }],
+  examples: [
+    { title: 'Start with another seed', params: { seed: 7 } },
+    { title: 'Go on where the last game was saved', params: { goOn: true } },
+  ],
   handler: async (ctx, p) => {
     const rt = runtimeOf(ctx);
     const kind = p.runner ?? 'sandbox';
@@ -116,9 +138,14 @@ export const runtimeRun = defineCommand<{ seed?: number; runner?: RunnerKind }>(
         { issues: issues.slice(0, 20) },
       );
     }
+    if (p.goOn && p.save) throw new CommandError('INVALID_PARAMS', 'give "goOn" (the last game) or "save" (this one), not both');
+    if (p.goOn && !rt.kept?.place)
+      throw new CommandError('INVALID_STATE', 'there is no saved game to go on with: no game has saved anything yet, or the last one has forgotten it');
     const started = performance.now();
-    const run = await rt.start(ctx.project, ctx.files, ctx.doc.revision, { runner: kind, ...(p.seed !== undefined ? { seed: p.seed } : {}) });
+    const save = p.goOn ? rt.kept?.record : p.save;
+    const run = await rt.start(ctx.project, ctx.files, ctx.doc.revision, { runner: kind, save, ...(p.seed !== undefined ? { seed: p.seed } : {}) });
     const head = await rt.glance(run);
+    const { warnings, save: news } = run.session.info;
     return {
       runId: run.id,
       runner: run.kind,
@@ -129,16 +156,33 @@ export const runtimeRun = defineCommand<{ seed?: number; runner?: RunnerKind }>(
       hash: String(head.hash ?? ''),
       scripts: run.scripts,
       buttons: [...run.buttons],
-      warnings: [...run.session.info.warnings],
+      warnings: [...warnings, ...(news?.notes ?? []).map((note) => `in the save: ${note}`)],
       ms: Math.round((performance.now() - started) * 10) / 10,
+      ...(news?.saved ? { from: news.saved } : {}),
     };
+  },
+});
+
+export const runtimeSaved = defineCommand({
+  name: 'runtime.saved',
+  title: 'What the game has kept',
+  description:
+    'What the running game, or the one that ended last, has kept: `place` says where its saved game goes on, and `record` is all of it, with the variables that always stay. Both are missing when nothing was kept. ' +
+    'A game saves with `saves.save()` in a script, with [save] in a dialogue, or at a Save point; variables with "keep": "always" are kept by themselves. ' +
+    'Give the `record` to runtime.run as `save`, or put it into a test as its `save`, to begin there again. runtime.run with `goOn` does it in one step.',
+  scope: 'read',
+  params: S.obj({}),
+  result: S.obj({}, { place: PLACE, record: S.free('What to give to runtime.run or to a test as `save`.') }),
+  handler: (ctx): JsonObject => {
+    const kept = runtimeOf(ctx).kept;
+    return kept ? { ...(kept.place ? { place: { ...kept.place } } : {}), record: kept.record } : {};
   },
 });
 
 export const runtimeStop = defineCommand({
   name: 'runtime.stop',
   title: 'End the game',
-  description: 'Ends the running game and frees what it used. Snapshots taken before stay available.',
+  description: 'Ends the running game and frees what it used. Snapshots taken before stay available, and so does what the game has kept (runtime.saved).',
   scope: 'run',
   params: S.obj({}),
   result: S.obj({ stopped: S.bool() }, { tick: S.int(0, undefined, 'The tick the game had reached.') }),
@@ -180,6 +224,7 @@ export const runtimeStep = defineCommand<ItemParams & { until?: unknown[]; every
     },
     {
       until: S.arr(CONDITION_RESULT, { description: 'The conditions as last checked.' }),
+      saved: { ...PLACE, description: 'Where the game was saved last, if it was saved during this call (runtime.saved has the rest).' },
       failure: FAILURE,
       hash: S.str(),
       status: S.free('The game status (score, state, ...). Read more with runtime.state.'),
@@ -220,6 +265,7 @@ export const runtimeStep = defineCommand<ItemParams & { until?: unknown[]; every
       stepMs: r.stepMs,
       wallMs: r.wallMs,
       ...(r.until ? { until: r.until as unknown as Json[] } : {}),
+      ...(r.saved ? { saved: { ...r.saved } } : {}),
       ...(r.failure ? { failure: failureJson(r.failure) } : {}),
       ...(head ? { hash: String(head.hash ?? ''), status: small((head.status ?? {}) as JsonObject) } : {}),
     };
@@ -544,6 +590,7 @@ export const runtimeCommands = [
   runtimeStep,
   runtimeStatus,
   runtimeState,
+  runtimeSaved,
   runtimeLogs,
   runtimeScreenshot,
   runtimeSnapshot,

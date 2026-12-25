@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { parseProject, type ReplayFile, runReplay } from '@retro32/runtime';
+import { parseProject, type ReplayFile, replayStart, runReplay } from '@retro32/runtime';
 import ts from 'typescript';
 import { checkScripts, compileInPage, isTypeScript } from '../../scripting/src/script-transpile.ts';
 import { SourceMap } from '../../scripting/src/sourcemap.ts';
@@ -108,7 +108,7 @@ test('both compilers check several scripts together, and refuse the same paths, 
 
 // -- What an import from "retro32" becomes ------------------------------------------------------------------------------
 
-const API_NAMES = ['Behavior', 'audio', 'input', 'log', 'math', 'physics', 'rng', 'time', 'vars', 'world'];
+const API_NAMES = ['Behavior', 'audio', 'input', 'log', 'math', 'physics', 'rng', 'saves', 'time', 'vars', 'world'];
 
 /** Runs a compiled module with a stand-in for the host's API on `globalThis.__r32`, and returns its exports. */
 async function evaluate(code: string, api: Record<string, unknown>): Promise<Record<string, unknown>> {
@@ -246,7 +246,7 @@ test('the example games play every replay to the same state hashes with either c
     assert.ok(byNode.length > 0, `${file} has scripts`);
     const results = [];
     for (const scripts of [byNode, page.scripts]) {
-      const game = await startScriptedGame({ project: projectText, scripts });
+      const game = await startScriptedGame({ project: projectText, scripts, ...replayStart(replay) });
       try {
         const target = replayTarget(game);
         // No recorded hashes to compare with: the two runs are compared with each other below.

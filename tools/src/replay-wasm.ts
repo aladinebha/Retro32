@@ -20,7 +20,7 @@
  */
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { buttonActions, expandInputs, GameCore, parseProject, type ReplayFile, runReplay, statusMismatches } from '@retro32/runtime';
+import { buttonActions, expandInputs, GameCore, parseProject, type ReplayFile, replayStart, runReplay, statusMismatches } from '@retro32/runtime';
 import { compileProject, REFERENCE_WASM, readWasm, replayTarget, SHIPPED_WASM, startScriptedGame } from './script-runner.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -58,11 +58,21 @@ function loadReplays(): Loaded[] {
     });
 }
 
+/** Loads the game of a replay into the core with the Rust rules, and begins it as the replay does. */
+function begin(core: GameCore, text: string, replay: ReplayFile): void {
+  core.load(text);
+  const { record } = replayStart(replay);
+  if (record === undefined) return;
+  const { problem } = core.readRecord(record);
+  if (problem) throw new Error(`${replay.project}: ${problem.message}`);
+  core.begin(true);
+}
+
 export async function runRules(): Promise<ReplayRow[]> {
   const core = await GameCore.fromBytes(readWasm(REFERENCE_WASM));
   const rows: ReplayRow[] = [];
   for (const { name, replay, text } of loadReplays()) {
-    core.load(text);
+    begin(core, text, replay);
     const r = await runReplay(core, replay, parseProject(text));
     rows.push({ name, mode: 'Rust rules', steps: r.steps, hashes: r.hashes.length, finalHash: r.hashes.at(-1)?.hash ?? '', failures: r.failures });
   }
@@ -72,7 +82,7 @@ export async function runRules(): Promise<ReplayRow[]> {
 export async function runScripts(): Promise<ReplayRow[]> {
   const rows: ReplayRow[] = [];
   for (const { name, replay, text } of loadReplays()) {
-    const game = await startScriptedGame({ project: text, scripts: await compileProject(root + replay.project) });
+    const game = await startScriptedGame({ project: text, scripts: await compileProject(root + replay.project), ...replayStart(replay) });
     try {
       const expected = replay.scripted?.hashes;
       const r = await runReplay(replayTarget(game), replay, parseProject(text), undefined, expected ?? []);
@@ -92,8 +102,9 @@ export async function checkEquivalence(): Promise<EquivalenceRow[]> {
     const project = parseProject(text);
     const inputs = expandInputs(replay, buttonActions(project.settings.input));
     const rules = await GameCore.fromBytes(readWasm(REFERENCE_WASM));
-    rules.load(text);
-    const game = await startScriptedGame({ project: text, scripts: await compileProject(root + replay.project), wasm: readWasm(SHIPPED_WASM) });
+    begin(rules, text, replay);
+    const scripts = await compileProject(root + replay.project);
+    const game = await startScriptedGame({ project: text, scripts, wasm: readWasm(SHIPPED_WASM), ...replayStart(replay) });
     const failures: string[] = [];
     try {
       for (let i = 0; i < inputs.length && failures.length < 3; i++) {
@@ -138,7 +149,7 @@ export function layoutJson(v: unknown, indent = '', width = 150): string {
 export async function recordScripted(): Promise<string[]> {
   const written: string[] = [];
   for (const { name, file, replay, text } of loadReplays()) {
-    const game = await startScriptedGame({ project: text, scripts: await compileProject(root + replay.project) });
+    const game = await startScriptedGame({ project: text, scripts: await compileProject(root + replay.project), ...replayStart(replay) });
     try {
       const r = await runReplay(replayTarget(game), replay, parseProject(text), undefined, []);
       // Status checks must hold; only the hash list is being (re)recorded.

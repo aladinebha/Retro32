@@ -40,6 +40,7 @@ export {
   type ReplayFile,
   type ReplayResult,
   type ReplayTarget,
+  replayStart,
   runReplay,
   simulationMismatches,
   statusMismatches,

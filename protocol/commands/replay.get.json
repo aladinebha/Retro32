@@ -1,7 +1,7 @@
 {
   "name": "replay.get",
   "title": "Get a replay",
-  "description": "Returns the content of a replay file: the simulation settings, the inputs in runs of equal steps, and the state hashes.",
+  "description": "Returns the content of a replay file: the simulation settings, the save it begins from (if it does not begin from the start), the inputs in runs of equal steps, and the state hashes.",
   "scope": "read",
   "mutates": false,
   "transactional": false,
@@ -145,6 +145,10 @@
           "description": {
             "type": "string",
             "maxLength": 500
+          },
+          "save": {
+            "type": "object",
+            "description": "What a game has kept (the `record` of runtime.saved). The game begins where that one was saved, with its variables; if it was not saved, it begins from the start, with the variables that always stay."
           }
         },
         "required": ["simulation", "inputs", "hashes"],

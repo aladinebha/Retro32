@@ -4,12 +4,15 @@
  * the runner's inspection. This file holds what is not about one command:
  * starting and ending a run, stepping in chunks that record a state hash every
  * 60 ticks (so a run can be saved as a replay without running it twice),
- * evaluating conditions against the game, and taking and comparing snapshots.
+ * keeping what a game saves, evaluating conditions against the game, and
+ * taking and comparing snapshots.
  */
 
 import { declaredNames } from '@retro32/protocol/variables';
 import { buttonActions, POINTER, pointerUse } from '@retro32/runtime';
+import { type SavedPlace, savedPlace } from '@retro32/runtime/saves';
 import type { InspectQuery } from '@retro32/scripting';
+import { LIMITS } from '@retro32/scripting/limits';
 import type { LogEntry } from '@retro32/scripting/messages';
 import { type Condition, type ConditionResult, evaluate, type StateView } from './conditions.ts';
 import { CommandError } from './errors.ts';
@@ -81,6 +84,14 @@ export interface Prepared {
   readonly pictures: readonly { source: string; bytes: Uint8Array }[];
 }
 
+/** How a game starts. */
+export interface StartOptions {
+  runner: RunnerKind;
+  seed?: number;
+  /** What a game has kept (`Run.record`): this one goes on where that one was saved. Without it, a game begins from the start. */
+  save?: JsonObject | undefined;
+}
+
 export interface Run {
   readonly id: number;
   readonly session: RunSession;
@@ -97,6 +108,10 @@ export interface Run {
   readonly seedOverridden: boolean;
   readonly scripts: number;
   readonly startedAt: number;
+  /** What it began from, when it did not begin from the start. */
+  readonly save: JsonObject | undefined;
+  /** What it keeps when it ends, as the text that the core wrote; what it began from, as long as it has kept nothing itself. */
+  record: string | undefined;
   tick: number;
   inputs: LoggedInput[];
   /** The segment that the last of `inputs` stands for. */
@@ -116,6 +131,8 @@ export interface StepResult {
   stoppedBecause: 'ticks' | 'condition' | 'failure' | 'time';
   /** With `until`: the results of the last evaluation. */
   until?: ConditionResult[];
+  /** Where the game was saved last, if it was saved during this call. */
+  saved?: SavedPlace;
   failure?: Failure;
   stepMs: number;
   wallMs: number;
@@ -139,6 +156,8 @@ export class RuntimeController {
   private readonly opts: RuntimeOptions;
   private nextId = 1;
   private run: Run | undefined;
+  /** What the game that was the current one last has kept. It outlives the game, as it does for somebody who plays. */
+  private record: string | undefined;
   readonly snapshots = new Map<string, Snapshot>();
 
   constructor(opts: RuntimeOptions) {
@@ -151,6 +170,12 @@ export class RuntimeController {
 
   get current(): Run | undefined {
     return this.run;
+  }
+
+  /** What the current game, or the one that ended last, has kept: its saved game and the variables that always stay. */
+  get kept(): { place: SavedPlace | undefined; record: JsonObject } | undefined {
+    if (this.record === undefined) return undefined;
+    return { place: savedPlace(this.record), record: parseReply(this.record) };
   }
 
   /** The running game, or a CommandError that says how to start one. */
@@ -202,7 +227,7 @@ export class RuntimeController {
   }
 
   /** Starts a game from a prepared project and returns it without making it the current one (the caller ends it with `release`). */
-  async launch(prepared: Prepared, revision: number, o: { runner: RunnerKind; seed?: number }): Promise<Run> {
+  async launch(prepared: Prepared, revision: number, o: StartOptions): Promise<Run> {
     const project = prepared.project;
     const settings = (project.settings ?? {}) as { simulation?: { fixedStepHz?: number; seed?: number }; input?: Parameters<typeof buttonActions>[0] };
     const seed = o.seed ?? settings.simulation?.seed ?? 0;
@@ -211,12 +236,25 @@ export class RuntimeController {
         ? project
         : { ...project, settings: { ...(project.settings as RObject), simulation: { ...(settings.simulation as RObject), seed: o.seed } } },
     );
+    const record = o.save && JSON.stringify(o.save);
+    if (record !== undefined && record.length > LIMITS.recordChars) throw unusable('it is longer than a saved game can be');
     const runner = this.opts.runner(o.runner);
     let session: RunSession;
     try {
-      session = await runner.open({ project: text, scripts: prepared.scripts, pictures: prepared.pictures } satisfies RunFiles);
+      session = await runner.open({
+        project: text,
+        scripts: prepared.scripts,
+        pictures: prepared.pictures,
+        ...(record === undefined ? {} : { save: record }),
+      } satisfies RunFiles);
     } catch (e) {
       throw fromRunnerError(e);
+    }
+    // A player whose saved game cannot be used gets a new game. Whoever asks for this one wants to know.
+    const problem = session.info.save?.problem;
+    if (problem) {
+      await session.close().catch(() => undefined);
+      throw unusable(problem.message, problem.id);
     }
     return {
       id: this.nextId++,
@@ -232,6 +270,8 @@ export class RuntimeController {
       seedOverridden: o.seed !== undefined,
       scripts: session.info.scripts,
       startedAt: Date.now(),
+      save: o.save,
+      record,
       tick: 0,
       inputs: [],
       lastInput: undefined,
@@ -245,10 +285,11 @@ export class RuntimeController {
   }
 
   /** Ends the current game, compiles the project and starts a new game that becomes the current one. */
-  async start(project: RObject, files: Files, revision: number, o: { runner: RunnerKind; seed?: number }): Promise<Run> {
+  async start(project: RObject, files: Files, revision: number, o: StartOptions): Promise<Run> {
     await this.stop();
     const run = await this.launch(await this.prepare(project, files), revision, o);
     this.run = run;
+    this.record = run.record;
     return run;
   }
 
@@ -264,7 +305,7 @@ export class RuntimeController {
     return run.source.sources.some((s) => files.get(s.file) !== s.text);
   }
 
-  /** Ends the running game, if there is one. Snapshots are kept: they belong to what was seen, not to the process. */
+  /** Ends the running game, if there is one. Snapshots stay (they belong to what was seen, not to the process), and so does what the game has kept. */
   async stop(): Promise<Run | undefined> {
     const run = this.run;
     this.run = undefined;
@@ -310,6 +351,7 @@ export class RuntimeController {
     const started = performance.now();
     const view = this.view(run);
     const every = Math.max(1, o.every ?? 5);
+    const before = JSON.stringify(savedPlace(run.record ?? ''));
     let steps = 0;
     let stepMs = 0;
     let stopped: StepResult['stoppedBecause'] = 'ticks';
@@ -335,6 +377,10 @@ export class RuntimeController {
         stepMs += out.stepMs;
         steps += out.steps;
         left -= out.steps;
+        if (out.record !== undefined) {
+          run.record = out.record;
+          if (this.run === run) this.record = out.record;
+        }
         logInput(run, item, out.steps, this.toSegment(run, item, 1));
         if (out.steps > 0 && run.tick % HASH_EVERY === 0 && !run.hashes.some((h) => h.step === run.tick)) {
           run.hashes.push({ step: run.tick, hash: await this.guard(run, () => run.session.hash()) });
@@ -357,12 +403,14 @@ export class RuntimeController {
         }
       }
     }
+    const place = savedPlace(run.record ?? '');
     return {
       tick: run.tick,
       steps,
       complete: stopped === 'ticks' || stopped === 'condition',
       stoppedBecause: stopped,
       ...(until ? { until } : {}),
+      ...(place && JSON.stringify(place) !== before ? { saved: place } : {}),
       ...(run.failure ? { failure: run.failure } : {}),
       stepMs: Math.round(stepMs * 100) / 100,
       wallMs: Math.round((performance.now() - started) * 100) / 100,
@@ -504,6 +552,9 @@ export class RuntimeController {
     this.snapshots.set(snapshot.name, snapshot);
   }
 }
+
+const unusable = (why: string, problem = 'damaged'): CommandError =>
+  new CommandError('VALIDATION_FAILED', `the game cannot begin from this save: ${why}`, { problem });
 
 function parseReply(text: string): JsonObject {
   const v = JSON.parse(text) as unknown;

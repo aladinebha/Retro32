@@ -220,6 +220,27 @@
         },
         "description": "The conditions as last checked."
       },
+      "saved": {
+        "type": "object",
+        "properties": {
+          "scene": {
+            "type": "string",
+            "description": "The scene that begins."
+          },
+          "point": {
+            "type": "string",
+            "description": "The name of the thing at which the player comes in; empty when they stand where the scene has them."
+          },
+          "steps": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How long the game had been played, in steps."
+          }
+        },
+        "required": ["scene", "point", "steps"],
+        "additionalProperties": false,
+        "description": "Where the game was saved last, if it was saved during this call (runtime.saved has the rest)."
+      },
       "failure": {
         "type": "object",
         "properties": {

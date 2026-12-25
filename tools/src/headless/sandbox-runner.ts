@@ -46,7 +46,7 @@ import {
   tooLargeToRun,
 } from '@retro32/commands/runner';
 import { type InspectQuery, LIMITS } from '@retro32/scripting';
-import { bool, diagnostic, float, int, list, logEntry, optional, shape, text, tryParse } from '@retro32/scripting/messages';
+import { bool, diagnostic, float, int, list, logEntry, optional, recordInfo, shape, text, tryParse } from '@retro32/scripting/messages';
 import puppeteer, { type Browser, type BrowserContext, type Page } from 'puppeteer-core';
 import { chromePath, SOFTWARE_GPU_ARGS } from '../chrome.ts';
 import { type RunnerServer, startRunnerServer } from './runner-server.ts';
@@ -109,7 +109,14 @@ const fail = shape({
 });
 const openOk = shape({
   ok: bool,
-  info: shape({ stepHz: int(1, 1000), abi: int(0, 1000), packetVersion: text(16), scripts: int(0, LIMITS.scripts), warnings: list(text(1000), 100) }),
+  info: shape({
+    stepHz: int(1, 1000),
+    abi: int(0, 1000),
+    packetVersion: text(16),
+    scripts: int(0, LIMITS.scripts),
+    warnings: list(text(1000), 100),
+    save: optional(recordInfo),
+  }),
 });
 const stepOk = shape({
   ok: bool,
@@ -118,6 +125,7 @@ const stepOk = shape({
   complete: bool,
   stepMs: float(0, 1e12),
   wallMs: float(0, 1e12),
+  record: optional(text(LIMITS.recordChars)),
   failure: optional(failureShape),
 });
 const textOk = shape({ ok: bool, value: text(), tick: optional(int(0, 0xffff_ffff)) });
@@ -244,7 +252,7 @@ export class SandboxRunner implements Runner {
       const session = new SandboxSession(this, page, context, id);
       this.sessions.add(session);
       try {
-        await session.start(this.server.origin);
+        await session.start(this.server.origin, files.save);
       } catch (e) {
         await session.close();
         throw e;
@@ -353,10 +361,10 @@ class SandboxSession implements RunSession {
     this.waiting.clear();
   }
 
-  async start(origin: string): Promise<void> {
+  async start(origin: string, save: string | undefined): Promise<void> {
     await this.page.goto(`${origin}/runner.html`, { waitUntil: 'load', timeout: 30_000 });
     await this.page.waitForFunction('window.retro32RunnerReady === true', { timeout: 30_000 });
-    const raw = await this.call('open', 60_000, this.id);
+    const raw = await this.call('open', 60_000, this.id, ...(save === undefined ? [] : [save]));
     if (!(raw as Reply).ok) {
       const f = check('to open', fail, raw);
       throw new RunnerError('START_FAILED', f.message, f.diagnostic ?? { kind: 'load', message: f.message });
@@ -450,7 +458,8 @@ class SandboxSession implements RunSession {
     const raw = await this.call('advance', maxWallMs + 20_000, segments, maxWallMs);
     if (!(raw as Reply).ok) throw new RunnerError('INVALID', check('to a step', fail, raw).message);
     const r = check('to a step', stepOk, raw);
-    return { tick: r.tick, steps: r.steps, complete: r.complete, stepMs: r.stepMs, wallMs: r.wallMs, ...(r.failure ? { failure: r.failure } : {}) };
+    const { ok: _, failure, ...outcome } = r;
+    return failure ? { ...outcome, failure } : outcome;
   }
 
   private async read(fn: 'hash' | 'worldHash' | 'status'): Promise<string> {

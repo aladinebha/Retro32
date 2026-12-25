@@ -36,6 +36,7 @@ import {
   pointerUse,
   type ReplayFile,
   type ReplayTarget,
+  replayStart,
   runReplay,
   SOUND_RATE,
   SoundBank,
@@ -140,6 +141,26 @@ const onLog = (logs: LogEntry[], dropped: number): void => {
   pendingDropped += dropped;
   if (logTimer === undefined && (pendingLogs.length > 0 || pendingDropped > 0)) logTimer = setTimeout(flushLogs, 100);
 };
+
+/** What the game keeps goes to the shell at once, and after that at most four times a second: a script may save in every step. */
+const RECORD_MS = 250;
+let heldRecord: { game: string; record: string } | undefined;
+let recordTimer: ReturnType<typeof setTimeout> | undefined;
+
+function flushRecord(): void {
+  if (heldRecord) send({ type: 'record', ...heldRecord });
+  heldRecord = undefined;
+}
+
+function sendRecord(game: string, record: string): void {
+  heldRecord = { game, record };
+  if (recordTimer !== undefined) return;
+  flushRecord();
+  recordTimer = setTimeout(() => {
+    recordTimer = undefined;
+    if (heldRecord) sendRecord(heldRecord.game, heldRecord.record);
+  }, RECORD_MS);
+}
 
 // -- Frame statistics ---------------------------------------------------------------------------
 
@@ -261,6 +282,7 @@ function closeSession(): void {
   session = undefined;
   if (!s) return;
   s.host.stop();
+  flushRecord();
   s.detachTouch?.();
   s.sound?.close();
   s.bank?.close();
@@ -305,7 +327,7 @@ async function openSession(id: string, { record, goOn }: Start = {}): Promise<Se
     },
     onRecord: (text) => {
       if (wanted?.game === id) wanted.record = text;
-      send({ type: 'record', game: id, record: text });
+      sendRecord(id, text);
     },
     onError: (e) => reportFailure(created, diagnosticOf(e), port.terminated !== undefined),
   });
@@ -480,6 +502,11 @@ async function capture(s: Session) {
   return { width: res.pixels.width, height: res.pixels.height, rgba: toBase64(res.pixels.data), stats: res.stats, packetBytes: f.packet.byteLength };
 }
 
+function startOf(replay: ReplayFile): Start {
+  const { record, begin } = replayStart(replay);
+  return { record, goOn: begin === 'saved' };
+}
+
 let meter: AnalyserNode | undefined;
 let metered: SoundPlayer | undefined;
 
@@ -508,7 +535,7 @@ function installHooks(): void {
     },
     /** Loads a game in a fresh Worker, runs the replay on it and captures frames after the listed steps. */
     async replay(gameId: string, replay: ReplayFile, captureSteps: number[] = []) {
-      const s = await openSession(gameId);
+      const s = await openSession(gameId, startOf(replay));
       const target: ReplayTarget = {
         stepHz: s.port.stepHz,
         step: async (input) => {
@@ -536,7 +563,7 @@ function installHooks(): void {
      * GPU execution is not included, so these are not FPS figures.
      */
     async bench(gameId: string, replay: ReplayFile) {
-      const s = await openSession(gameId);
+      const s = await openSession(gameId, startOf(replay));
       const stepMs: number[] = [];
       const packetMs: number[] = [];
       const renderMs: number[] = [];

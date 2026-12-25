@@ -20,7 +20,7 @@ import { Renderer } from '@retro32/renderer';
 import { bindAssets, type PointerSample, type ProjectFile, parseProject, type StepInput } from '@retro32/runtime';
 import type { Diagnostic, InspectQuery } from '@retro32/scripting';
 import { LIMITS } from '@retro32/scripting/limits';
-import type { LogEntry } from '@retro32/scripting/messages';
+import type { LogEntry, RecordNews } from '@retro32/scripting/messages';
 import { WorkerFailure, WorkerPort } from '@retro32/scripting/worker-port';
 import { fetchBytes, fetchPictures, fetchScripts, fetchText, GAME_ID } from './game-files.ts';
 
@@ -44,6 +44,8 @@ export interface OpenInfo {
   packetVersion: string;
   scripts: number;
   warnings: string[];
+  /** What could be done with the saved game that was handed in. */
+  save?: RecordNews;
 }
 
 export interface Failure {
@@ -121,7 +123,8 @@ function closeSession(): void {
   s?.port.dispose();
 }
 
-async function open(id: string): Promise<Outcome<{ info: OpenInfo }>> {
+/** Starts a game: from the start, or where it was saved in the record `save`. */
+async function open(id: string, save?: string): Promise<Outcome<{ info: OpenInfo }>> {
   if (!GAME_ID.test(id)) return { ok: false, message: `"${id}" is not a game id`, tick: 0 };
   closeSession();
   kept = [];
@@ -137,6 +140,7 @@ async function open(id: string): Promise<Outcome<{ info: OpenInfo }>> {
       wasm: wasmBytes.slice(0),
       project: projectText,
       scripts,
+      ...(save === undefined ? {} : { record: save, begin: 'saved' }),
       spawn: () => new Worker(new URL('./worker.js', import.meta.url), { type: 'module', name: `retro32:runner:${id}` }),
       onLog,
       onFailure: (diagnostic, terminated) => {
@@ -154,6 +158,7 @@ async function open(id: string): Promise<Outcome<{ info: OpenInfo }>> {
         packetVersion: info?.packetVersion ?? '',
         scripts: info?.scripts ?? 0,
         warnings: info?.warnings ?? [],
+        ...(info?.record ? { save: info.record } : {}),
       },
     };
   } catch (e) {
@@ -204,7 +209,7 @@ function checkSegments(segments: unknown): Segment[] {
 async function advance(
   segments: unknown,
   maxWallMs: number,
-): Promise<Outcome<{ tick: number; steps: number; complete: boolean; stepMs: number; wallMs: number; failure?: Failure }>> {
+): Promise<Outcome<{ tick: number; steps: number; complete: boolean; stepMs: number; wallMs: number; record?: string; failure?: Failure }>> {
   let list: Segment[];
   try {
     list = checkSegments(segments);
@@ -218,6 +223,8 @@ async function advance(
   let steps = 0;
   let stepMs = 0;
   let complete = true;
+  /** What the game keeps when it ends, as it was told last. */
+  let record: string | undefined;
   let failure = failureOf(s);
   if (failure) return { ok: true, tick: startTick, steps, complete: false, stepMs, wallMs: 0, failure };
   try {
@@ -231,6 +238,7 @@ async function advance(
         const n = Math.min(left, LIMITS.stepsPerFrame);
         const f = await s.port.advance(new Array<StepInput>(n).fill(input), undefined);
         stepMs += f.stepMs;
+        record = f.record ?? record;
         steps += n;
         left -= n;
       }
@@ -249,7 +257,16 @@ async function advance(
       }
     }
   }
-  return { ok: true, tick: startTick + steps, steps, complete, stepMs, wallMs: performance.now() - started, ...(failure ? { failure } : {}) };
+  return {
+    ok: true,
+    tick: startTick + steps,
+    steps,
+    complete,
+    stepMs,
+    wallMs: performance.now() - started,
+    ...(record === undefined ? {} : { record }),
+    ...(failure ? { failure } : {}),
+  };
 }
 
 function toBase64(bytes: Uint8Array): string {

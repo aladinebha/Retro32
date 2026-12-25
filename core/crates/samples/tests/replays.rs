@@ -6,6 +6,8 @@
 //! - `project`: repository-relative path of the project file;
 //! - `simulation`: `{ fixedStepHz, seed }` the replay was recorded with; the
 //!   project's `settings.simulation` must match, or the replay is refused;
+//! - `save` (if any): the record of a saved game, from which the replay
+//!   begins; without it, it begins a new game;
 //! - `inputs`: run-length segments `{ steps, move?, look?, buttons? }`, where
 //!   `move`/`look` are axis values in [-127, 127] and `buttons` lists action
 //!   names held during the segment;
@@ -18,7 +20,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use retro32_engine::json::{self, Value};
-use retro32_engine::{Engine, RawInput, RawPointer, project};
+use retro32_engine::{Engine, RawInput, RawPointer, project, save};
 use std::path::{Path, PathBuf};
 
 const HASH_EVERY: u64 = 60;
@@ -31,6 +33,8 @@ struct Replay {
     path: PathBuf,
     text: String,
     project: String,
+    /// The text of the record that it begins from.
+    save: Option<String>,
     inputs: Vec<(u64, RawInput)>,
     checks: Vec<(u64, Vec<(String, Value)>)>,
     hashes: Vec<(u64, String)>,
@@ -80,6 +84,11 @@ fn load(path: &Path) -> Replay {
         "{}: recorded with (fixedStepHz, seed) {recorded:?}, but {project} has {actual:?}",
         path.display()
     );
+    let save = v.get("save").map(|record| {
+        let mut text = String::new();
+        json::write_value(&mut text, record);
+        text
+    });
     let mut inputs = Vec::new();
     let Some(Value::Array(segs)) = v.get("inputs") else {
         panic!("missing inputs")
@@ -131,6 +140,7 @@ fn load(path: &Path) -> Replay {
         path: path.to_path_buf(),
         text,
         project,
+        save,
         inputs,
         checks,
         hashes,
@@ -152,7 +162,16 @@ fn run(r: &Replay) -> Vec<(u64, String)> {
     let bytes = std::fs::read(root().join(&r.project)).unwrap();
     let p = project::load(&bytes).unwrap();
     let rules = retro32_samples::rules_for(&p.id);
+    let record = r.save.as_ref().map(|text| {
+        let read = save::read(&p, text.as_bytes());
+        assert_eq!(read.refusal, None, "{}", r.path.display());
+        assert!(read.notes.is_empty(), "{:?}", read.notes);
+        read.record
+    });
     let mut engine = Engine::new(p, rules);
+    if let Some(record) = record {
+        assert!(engine.begin(record, true), "{}", r.path.display());
+    }
     let total: u64 = r.inputs.iter().map(|(n, _)| n).sum();
     let mut out = Vec::new();
     let mut step = 0u64;

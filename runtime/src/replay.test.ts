@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { buttonActions } from './input.ts';
 import type { ProjectFile } from './project.ts';
-import { expandInputs, HASH_EVERY, type ReplayFile, simulationMismatches, statusMismatches } from './replay.ts';
+import { expandInputs, HASH_EVERY, type ReplayFile, replayStart, simulationMismatches, statusMismatches } from './replay.ts';
 
 const root = new URL('../../', import.meta.url);
 
@@ -66,6 +66,13 @@ test('every replay file is well formed and hashes every 60 steps and at the end'
     for (const h of replay.hashes ?? []) assert.match(h.hash, /^[0-9a-f]{16}$/, f);
     assert.deepEqual(simulationMismatches(replay, project), [], f);
   }
+});
+
+test('a replay with a save says how its game begins, and one of the files does', () => {
+  assert.deepEqual(replayStart({}), { begin: 'new' });
+  assert.deepEqual(replayStart({ save: { format: 1, game: 'x' } }), { record: '{"format":1,"game":"x"}', begin: 'saved' });
+  const file = JSON.parse(readFileSync(new URL('tests/replays/back-on-the-road.json', root), 'utf8')) as ReplayFile;
+  assert.equal(replayStart(file).begin, 'saved');
 });
 
 test('replays name the simulation settings they were recorded with', () => {

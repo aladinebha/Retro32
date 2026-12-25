@@ -591,6 +591,7 @@ test('a read-only session can look at everything and change nothing; every chang
     ['script.getApi', {}],
     ['runtime.status', {}],
     ['runtime.state', {}],
+    ['runtime.saved', {}],
     ['runtime.logs', {}],
     ['runtime.screenshot', {}],
     ['runtime.diff', { from: 'a' }],

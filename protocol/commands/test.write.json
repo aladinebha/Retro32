@@ -1,7 +1,7 @@
 {
   "name": "test.write",
   "title": "Write a test",
-  "description": "Creates or replaces the test tests/<name>.test.json. A test starts the game fresh and runs its `steps` in order; a step holds inputs for some ticks (`ticks` with `move`, `look`, `buttons`, `press` or `pointer`, or a `sequence`), may wait `until` conditions hold within those ticks, and then checks its `assert` conditions. The first condition that does not hold fails the test, with what was found. The test is checked when written: the shape, the conditions, and the button names against the project. test.run runs it.",
+  "description": "Creates or replaces the test tests/<name>.test.json. A test starts the game fresh, or from a `save` (see runtime.saved), and runs its `steps` in order; a step holds inputs for some ticks (`ticks` with `move`, `look`, `buttons`, `press` or `pointer`, or a `sequence`), may wait `until` conditions hold within those ticks, and then checks its `assert` conditions. The first condition that does not hold fails the test, with what was found. The test is checked when written: the shape, the conditions, and the button names against the project. test.run runs it.",
   "scope": "edit",
   "mutates": true,
   "transactional": true,
@@ -207,6 +207,10 @@
             "minimum": 0,
             "maximum": 4294967295,
             "description": "Run the game with this seed instead of the project’s."
+          },
+          "save": {
+            "type": "object",
+            "description": "What a game has kept (the `record` of runtime.saved). The game begins where that one was saved, with its variables; if it was not saved, it begins from the start, with the variables that always stay."
           }
         },
         "required": ["steps"],

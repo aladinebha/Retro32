@@ -51,7 +51,7 @@ Protocol `retro32-commands/1`. This file is generated from the command definitio
 - **prefab**: [`prefab.delete`](#prefabdelete), [`prefab.get`](#prefabget), [`prefab.list`](#prefablist), [`prefab.set`](#prefabset)
 - **project**: [`project.create`](#projectcreate), [`project.get`](#projectget), [`project.open`](#projectopen), [`project.outline`](#projectoutline), [`project.save`](#projectsave), [`project.schema`](#projectschema), [`project.update`](#projectupdate), [`project.validate`](#projectvalidate)
 - **replay**: [`replay.delete`](#replaydelete), [`replay.get`](#replayget), [`replay.list`](#replaylist), [`replay.play`](#replayplay), [`replay.save`](#replaysave)
-- **runtime**: [`runtime.assert`](#runtimeassert), [`runtime.diff`](#runtimediff), [`runtime.logs`](#runtimelogs), [`runtime.run`](#runtimerun), [`runtime.screenshot`](#runtimescreenshot), [`runtime.snapshot`](#runtimesnapshot), [`runtime.state`](#runtimestate), [`runtime.status`](#runtimestatus), [`runtime.step`](#runtimestep), [`runtime.stop`](#runtimestop)
+- **runtime**: [`runtime.assert`](#runtimeassert), [`runtime.diff`](#runtimediff), [`runtime.logs`](#runtimelogs), [`runtime.run`](#runtimerun), [`runtime.saved`](#runtimesaved), [`runtime.screenshot`](#runtimescreenshot), [`runtime.snapshot`](#runtimesnapshot), [`runtime.state`](#runtimestate), [`runtime.status`](#runtimestatus), [`runtime.step`](#runtimestep), [`runtime.stop`](#runtimestop)
 - **scene**: [`scene.create`](#scenecreate), [`scene.delete`](#scenedelete), [`scene.get`](#sceneget), [`scene.list`](#scenelist), [`scene.update`](#sceneupdate)
 - **script**: [`script.delete`](#scriptdelete), [`script.getApi`](#scriptgetapi), [`script.list`](#scriptlist), [`script.read`](#scriptread), [`script.validate`](#scriptvalidate), [`script.write`](#scriptwrite)
 - **skeleton**: [`skeleton.addBone`](#skeletonaddbone), [`skeleton.attach`](#skeletonattach), [`skeleton.create`](#skeletoncreate), [`skeleton.mirror`](#skeletonmirror), [`skeleton.query`](#skeletonquery)
@@ -2587,7 +2587,7 @@ Result:
 
 ### replay.get
 
-**Get a replay.** Returns the content of a replay file: the simulation settings, the inputs in runs of equal steps, and the state hashes.
+**Get a replay.** Returns the content of a replay file: the simulation settings, the save it begins from (if it does not begin from the start), the inputs in runs of equal steps, and the state hashes.
 
 _scope `read`._
 
@@ -2625,7 +2625,7 @@ Result:
 
 ### replay.play
 
-**Play a replay.** Starts the game fresh (ending the running one) with the seed of the replay, gives it the recorded inputs, and compares the state hash at every recorded step. A game that still behaves the same passes. The hashes were taken every 60 steps and after the last step, so the first hash that differs shows that behaviour changed somewhere before that step (and after the one before it), and a deviation that is gone again before the next hash is not seen. The game stays running at the end, so you can read its state. `maxMs` limits the wall-clock time (default 60000); a replay that does not finish in time is not passed.
+**Play a replay.** Starts the game fresh (ending the running one) with the seed and the save of the replay, gives it the recorded inputs, and compares the state hash at every recorded step. A game that still behaves the same passes. The hashes were taken every 60 steps and after the last step, so the first hash that differs shows that behaviour changed somewhere before that step (and after the one before it), and a deviation that is gone again before the next hash is not seen. The game stays running at the end, so you can read its state. `maxMs` limits the wall-clock time (default 60000); a replay that does not finish in time is not passed.
 
 _scope `run`._
 
@@ -2655,7 +2655,7 @@ Result:
 
 ### replay.save
 
-**Save the run as a replay.** Saves what the running game has been given so far as the replay replays/<name>.json: the inputs of every runtime.step since runtime.run, and the state hash every 60 ticks and at the end. replay.play runs it again and says whether the game still reaches the same states, so a replay is a check that nothing changed how the game behaves. Refused when no game is running, when it has not run yet, when a script failed, and when the project or its scripts changed since the game started (start it again first).
+**Save the run as a replay.** Saves what the running game has been given so far as the replay replays/<name>.json: the inputs of every runtime.step since runtime.run, and the state hash every 60 ticks and at the end. A run that began from a saved game takes that save with it, so a mistake far into a game is played again without everything before it. replay.play runs it again and says whether the game still reaches the same states, so a replay is a check that nothing changed how the game behaves. Refused when no game is running, when it has not run yet, when a script failed, and when the project or its scripts changed since the game started (start it again first).
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -2802,7 +2802,7 @@ Result:
 
 ### runtime.run
 
-**Start the game.** Starts the project as a game, from tick 0, ending the game that was running. The scripts are compiled first (VALIDATION_FAILED with diagnostics if they do not compile). The game runs in headless Chrome with no way to reach the network and does not move by itself: advance it with runtime.step. It runs the project as it is now; after changing the project, start it again (runtime.status says when the game is out of date).
+**Start the game.** Starts the project as a game, from tick 0, ending the game that was running. The scripts are compiled first (VALIDATION_FAILED with diagnostics if they do not compile). The game runs in headless Chrome with no way to reach the network and does not move by itself: advance it with runtime.step. It runs the project as it is now; after changing the project, start it again (runtime.status says when the game is out of date). A game begins from the start and knows nothing of earlier ones, unless it is told to go on: with `goOn` where the last game was saved, or with a `save` where that one was.
 
 _scope `run`._
 
@@ -2812,6 +2812,8 @@ Parameters:
 |---|---|---|---|
 | `seed` | integer 0–4294967295 |  | Seed of the random numbers of the game; default: the seed in the project settings. |
 | `runner` | "sandbox" \| "trusted" |  | "sandbox" (default): headless Chrome with the network blocked. "trusted": in this process with no protection, only if the person who started the host allowed it. |
+| `goOn` | boolean |  | Go on where the last game was saved, like somebody who comes back later (runtime.saved says where that is). |
+| `save` | object (any content) |  | What a game has kept (the `record` of runtime.saved). The game begins where that one was saved, with its variables; if it was not saved, it begins from the start, with the variables that always stay. |
 
 Result:
 
@@ -2828,6 +2830,7 @@ Result:
 | `buttons` | list of string | required | The button actions that `buttons` can name, in the order of the project settings. |
 | `warnings` | list of string | required |  |
 | `ms` | number ≥ 0 | required |  |
+| `from` | object |  | Where a saved game goes on. |
 | `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
 
 Example, start with another seed:
@@ -2842,6 +2845,37 @@ Example, start with another seed:
   }
 }
 ```
+
+Example, go on where the last game was saved:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "runtime.run",
+  "params": {
+    "goOn": true
+  }
+}
+```
+
+### runtime.saved
+
+**What the game has kept.** What the running game, or the one that ended last, has kept: `place` says where its saved game goes on, and `record` is all of it, with the variables that always stay. Both are missing when nothing was kept. A game saves with `saves.save()` in a script, with [save] in a dialogue, or at a Save point; variables with "keep": "always" are kept by themselves. Give the `record` to runtime.run as `save`, or put it into a test as its `save`, to begin there again. runtime.run with `goOn` does it in one step.
+
+_scope `read`._
+
+Parameters:
+
+_none_
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `place` | object |  | Where a saved game goes on. |
+| `record` | object (any content) |  | What to give to runtime.run or to a test as `save`. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
 
 ### runtime.screenshot
 
@@ -3029,6 +3063,7 @@ Result:
 | `stepMs` | number ≥ 0 | required | CPU time of the simulation inside the game, in milliseconds. |
 | `wallMs` | number ≥ 0 | required |  |
 | `until` | list of object |  | The conditions as last checked. |
+| `saved` | object |  | Where the game was saved last, if it was saved during this call (runtime.saved has the rest). |
 | `failure` | object |  | Why the game stopped: kind "script" (a script threw), "api" (a script used the API wrongly), "limit" (a script went over a limit), "load" or "timeout". `terminated` means the game was ended and cannot be read any more. |
 | `hash` | string |  |  |
 | `status` | object (any content) |  | The game status (score, state, ...). Read more with runtime.state. |
@@ -3110,7 +3145,7 @@ Example, tap the middle of a picture of 320 by 224 pixels:
 
 ### runtime.stop
 
-**End the game.** Ends the running game and frees what it used. Snapshots taken before stay available.
+**End the game.** Ends the running game and frees what it used. Snapshots taken before stay available, and so does what the game has kept (runtime.saved).
 
 _scope `run`._
 
@@ -4546,7 +4581,7 @@ Result:
 
 ### test.get
 
-**Get a test.** Returns the content of a test file: its description, seed and steps, exactly as test.write took them.
+**Get a test.** Returns the content of a test file: its description, seed, save and steps, exactly as test.write took them.
 
 _scope `read`._
 
@@ -4623,7 +4658,7 @@ Example, run all tests:
 
 ### test.write
 
-**Write a test.** Creates or replaces the test tests/<name>.test.json. A test starts the game fresh and runs its `steps` in order; a step holds inputs for some ticks (`ticks` with `move`, `look`, `buttons`, `press` or `pointer`, or a `sequence`), may wait `until` conditions hold within those ticks, and then checks its `assert` conditions. The first condition that does not hold fails the test, with what was found. The test is checked when written: the shape, the conditions, and the button names against the project. test.run runs it.
+**Write a test.** Creates or replaces the test tests/<name>.test.json. A test starts the game fresh, or from a `save` (see runtime.saved), and runs its `steps` in order; a step holds inputs for some ticks (`ticks` with `move`, `look`, `buttons`, `press` or `pointer`, or a `sequence`), may wait `until` conditions hold within those ticks, and then checks its `assert` conditions. The first condition that does not hold fails the test, with what was found. The test is checked when written: the shape, the conditions, and the button names against the project. test.run runs it.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 

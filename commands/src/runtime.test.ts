@@ -4,12 +4,25 @@ import { compareValue, describeCondition, evaluate, parseCondition } from './con
 import { CommandError } from './errors.ts';
 import { parseReplay, parseTest } from './formats.ts';
 import type { JsonObject, RObject } from './json.ts';
-import { type Failure, type InputSegment, type RunFiles, type Runner, RunnerError, type RunSession, type Screenshot, type StepOutcome } from './runner.ts';
+import {
+  type Failure,
+  type InputSegment,
+  type RunFiles,
+  type RunInfo,
+  type Runner,
+  RunnerError,
+  type RunSession,
+  type Screenshot,
+  type StepOutcome,
+} from './runner.ts';
 import { diffSnapshots, HASH_EVERY, type Run, RuntimeController } from './runtime.ts';
 
-/** A tiny game: `x` moves with the first axis, button 0 collects a coin, a script "fails" at a chosen tick. */
+/** What a game has kept that was saved in a scene, so many steps into it. */
+const kept = (scene: string, steps: number): string => JSON.stringify({ format: 1, game: 'fake', saved: { scene, point: 'Lantern', variables: {}, steps } });
+
+/** A tiny game: `x` moves with the first axis, button 0 collects a coin and saves, a script "fails" at a chosen tick. */
 class FakeSession implements RunSession {
-  readonly info = { runner: 'trusted' as const, stepHz: 60, abi: 3, packetVersion: 'fake', scripts: 0, warnings: [] as string[] };
+  readonly info: RunInfo = { runner: 'trusted', stepHz: 60, abi: 3, packetVersion: 'fake', scripts: 0, warnings: [] };
   tick = 0;
   x = 0;
   coins = 0;
@@ -25,6 +38,7 @@ class FakeSession implements RunSession {
     if (this.throwOnStep) throw this.throwOnStep;
     if (this.delayMs > 0) await new Promise((r) => setTimeout(r, this.delayMs));
     let steps = 0;
+    let record: string | undefined;
     const started = performance.now();
     for (const seg of segments) {
       this.chunks.push(seg.steps);
@@ -36,6 +50,7 @@ class FakeSession implements RunSession {
         if ((seg.buttons & 1) !== 0) {
           this.coins++;
           this.events.push({ tick: this.tick, kind: 'enter', a: 1, b: 2 });
+          record = kept('main', this.tick);
         }
         if (this.tick >= this.failAt)
           this.failed = { diagnostic: { kind: 'script', message: 'boom', script: 'hero', file: 'scripts/hero.ts', line: 3 }, terminated: false };
@@ -43,7 +58,15 @@ class FakeSession implements RunSession {
     }
     const wall = performance.now() - started;
     void opts;
-    return { tick: this.tick, steps, complete: !this.failed, stepMs: wall, wallMs: wall, ...(this.failed ? { failure: this.failed } : {}) };
+    return {
+      tick: this.tick,
+      steps,
+      complete: !this.failed,
+      stepMs: wall,
+      wallMs: wall,
+      ...(record ? { record } : {}),
+      ...(this.failed ? { failure: this.failed } : {}),
+    };
   }
   async hash(): Promise<string> {
     return this.worldHash().then((w) => w.slice(0, 8) + this.coins.toString(16).padStart(8, '0'));
@@ -104,9 +127,12 @@ class FakeRunner implements Runner {
   readonly kind = 'trusted' as const;
   readonly sessions: FakeSession[] = [];
   opened: RunFiles[] = [];
+  /** What the next games say to the save that they are given. */
+  news: RunInfo['save'];
   async open(files: RunFiles): Promise<RunSession> {
     this.opened.push(files);
     const s = new FakeSession();
+    if (this.news) s.info.save = this.news;
     this.sessions.push(s);
     return s;
   }
@@ -288,6 +314,48 @@ test('stop ends the game, keeps the snapshots, and release ends a launched game 
   assert.equal(rt.current, undefined);
   assert.deepEqual([...rt.snapshots.keys()], ['a']);
   assert.equal(await rt.stop(), undefined);
+});
+
+test('what a game keeps is there when it has ended, and a step says where the game was saved', async () => {
+  const { rt, run } = await started();
+  assert.equal(rt.kept?.record, undefined);
+  assert.equal((await rt.step(run, [{ ticks: 5 }], { maxWallMs: 1000 })).saved, undefined);
+  const saved = await rt.step(run, [{ ticks: 1, buttons: ['jump'] }, { ticks: 3 }], { maxWallMs: 1000 });
+  assert.deepEqual(saved.saved, { scene: 'main', point: 'Lantern', steps: 6 });
+  assert.equal((await rt.step(run, [{ ticks: 5 }], { maxWallMs: 1000 })).saved, undefined, 'nothing was saved during this one');
+  await rt.stop();
+  assert.deepEqual(rt.kept, { place: { scene: 'main', point: 'Lantern', steps: 6 }, record: JSON.parse(kept('main', 6)) });
+  // A game of a test, beside the current one, has a record of its own.
+  const beside = await rt.launch(await rt.prepare(project, files), 1, { runner: 'trusted' });
+  await rt.step(beside, [{ ticks: 9, buttons: ['jump'] }], { maxWallMs: 1000 });
+  assert.equal(beside.record, kept('main', 9));
+  assert.equal(rt.kept?.place?.steps, 6);
+  // A game that begins from the start knows nothing of it.
+  const fresh = await rt.start(project, files, 1, { runner: 'trusted' });
+  assert.deepEqual([fresh.save, fresh.record, rt.kept], [undefined, undefined, undefined]);
+});
+
+test('a game that begins from a save hands it to the runner, and one that cannot does not begin', async () => {
+  const { rt, runner } = controller();
+  const save = JSON.parse(kept('cave', 77)) as JsonObject;
+  runner.news = { saved: { scene: 'cave', point: 'Lantern', steps: 77 }, problem: null, notes: ['there is no variable "old"'] };
+  const run = await rt.start(project, files, 1, { runner: 'trusted', save });
+  assert.equal(runner.opened[0]?.save, kept('cave', 77));
+  assert.equal(run.save, save);
+  assert.equal(rt.kept?.place?.scene, 'cave', 'as long as it has saved nothing itself, it has what it began from');
+
+  runner.news = { saved: null, problem: { id: 'foreign', message: 'this saved game belongs to another game ("b")' }, notes: [] };
+  await assert.rejects(rt.start(project, files, 1, { runner: 'trusted', save }), (e: unknown) => {
+    assert.ok(e instanceof CommandError);
+    assert.deepEqual([e.code, e.data], ['VALIDATION_FAILED', { problem: 'foreign' }]);
+    assert.match(e.message, /the game cannot begin from this save: this saved game belongs to another game/);
+    return true;
+  });
+  assert.equal(runner.sessions[1]?.closed, true, 'the game that began in its place is ended');
+  assert.equal(rt.current, undefined);
+  const long = { ...save, note: 'x'.repeat(300_000) };
+  await assert.rejects(rt.start(project, files, 1, { runner: 'trusted', save: long }), /it is longer than a saved game can be/);
+  assert.equal(runner.opened.length, 2, 'one that is too long never reaches the runner');
 });
 
 test('stale says whether the project or the scripts it runs changed', async () => {

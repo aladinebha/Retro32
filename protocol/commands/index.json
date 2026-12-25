@@ -492,6 +492,13 @@
       "file": "runtime.run.json"
     },
     {
+      "name": "runtime.saved",
+      "title": "What the game has kept",
+      "scope": "read",
+      "mutates": false,
+      "file": "runtime.saved.json"
+    },
+    {
       "name": "runtime.screenshot",
       "title": "Take a screenshot",
       "scope": "read",

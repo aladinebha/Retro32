@@ -1,7 +1,7 @@
 {
   "name": "runtime.stop",
   "title": "End the game",
-  "description": "Ends the running game and frees what it used. Snapshots taken before stay available.",
+  "description": "Ends the running game and frees what it used. Snapshots taken before stay available, and so does what the game has kept (runtime.saved).",
   "scope": "run",
   "mutates": false,
   "transactional": false,

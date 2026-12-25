@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 2,
+  "engineVersion": "0.1.0",
+  "id": "back-on-the-road",
+  "name": "Back on the road",
+  "kind": "2d",
+  "settings": {
+    "simulation": { "fixedStepHz": 60, "seed": 7 },
+    "render2d": { "virtualWidth": 320, "virtualHeight": 224, "displayAspect": [4, 3], "pixelSnap": true, "scaling": "integer" },
+    "input": {
+      "actions": {
+        "move": { "keys": ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"], "gamepad": ["LeftStick", "DPad"] },
+        "jump": { "keys": ["Space"], "gamepad": ["A"] }
+      }
+    }
+  },
+  "variables": [
+    { "id": "hearts", "type": "int", "start": 3 },
+    { "id": "lamp", "type": "bool", "start": false },
+    { "id": "name", "type": "text" },
+    { "id": "best", "type": "int", "keep": "always" },
+    { "id": "dust", "type": "number", "start": 1, "keep": "never" }
+  ],
+  "assets": [{ "id": "hero", "kind": "atlas", "source": "builtin:hero", "grid": { "cell": [32, 32], "columns": 4, "frames": 4 } }],
+  "story": {
+    "characters": [{ "id": "keeper", "name": "The keeper" }],
+    "dialogues": [
+      {
+        "id": "inn",
+        "passages": [
+          {
+            "id": "start",
+            "steps": [
+              { "type": "say", "id": "inn.k3w9a", "who": "keeper", "text": "You are far from home." },
+              { "type": "save" },
+              { "type": "say", "id": "inn.q7d2m", "who": "keeper", "text": "Rest here, {name}. You have {hearts} hearts left." },
+              { "type": "save", "at": "Old lantern" },
+              { "type": "say", "id": "inn.b5t8r", "who": "keeper", "text": "It is light now. The road goes on behind the door." },
+              { "type": "set", "var": "lamp", "value": true },
+              { "type": "wait", "seconds": 0.5 },
+              { "type": "scene", "to": "village", "at": "Gate" }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "scenes": [
+    {
+      "id": "village",
+      "name": "Village",
+      "entities": [
+        { "id": 1, "name": "Camera", "components": { "Transform2D": { "position": [160, 112] }, "Camera2D": {} } },
+        {
+          "id": 2,
+          "name": "Traveller",
+          "components": {
+            "Transform2D": { "position": [40, 60] },
+            "SpriteRenderer": { "atlas": "hero", "frame": 1, "layer": 1 },
+            "Collider2D": { "shape": "rect", "size": [12, 10] },
+            "CharacterController2D": { "view": "top", "speed": 70 },
+            "Tags": ["player"]
+          }
+        },
+        { "id": 3, "name": "Gate", "components": { "Transform2D": { "position": [160, 150] } } }
+      ]
+    },
+    {
+      "id": "road",
+      "name": "Road",
+      "entities": [
+        { "id": 1, "name": "Camera", "components": { "Transform2D": { "position": [160, 112] }, "Camera2D": {} } },
+        {
+          "id": 2,
+          "name": "Traveller",
+          "components": {
+            "Transform2D": { "position": [20, 112] },
+            "SpriteRenderer": { "atlas": "hero", "frame": 1, "layer": 1 },
+            "Collider2D": { "shape": "rect", "size": [12, 10] },
+            "CharacterController2D": { "view": "top", "speed": 70 },
+            "Tags": ["player"]
+          }
+        },
+        { "id": 3, "name": "Old lantern", "components": { "Transform2D": { "position": [220, 90] } } },
+        { "id": 4, "name": "Inn", "components": { "Transform2D": {}, "DialoguePlayer": { "dialogue": "inn" } } }
+      ]
+    }
+  ],
+  "entryScene": "village"
+}

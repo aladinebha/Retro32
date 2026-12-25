@@ -96,6 +96,11 @@ export function conditionsOf(raw: readonly unknown[] | undefined, where: string)
 /** The total ticks of some items. */
 export const ticksOf = (items: readonly StepItem[]): number => items.reduce((n, i) => n + i.ticks, 0);
 
+/** What a game has kept, in a file or as the parameter of a command. The core checks what is in it when a game begins from it. */
+export const SAVE: Schema = S.free(
+  'What a game has kept (the `record` of runtime.saved). The game begins where that one was saved, with its variables; if it was not saved, it begins from the start, with the variables that always stay.',
+);
+
 // ---------------------------------------------------------------------------------------------------------------------------------------
 // Replays
 
@@ -106,6 +111,8 @@ export interface ReplayInput extends Held {
 export interface ReplayFile {
   description?: string;
   simulation: { fixedStepHz: number; seed: number };
+  /** What the game began from; without it, it began from the start. */
+  save?: JsonObject;
   inputs: ReplayInput[];
   /** The state hash every 60 steps and after the last step. */
   hashes: { step: number; hash: string }[];
@@ -123,7 +130,7 @@ export const REPLAY_SCHEMA: Schema = S.obj(
     inputs: S.arr(S.obj({ steps: S.int(1, MAX_TICKS) }, INPUT_PROPERTIES), { max: 200_000, description: 'The inputs, in runs of equal steps.' }),
     hashes: S.arr(S.obj({ step: S.int(1, MAX_TICKS * 100), hash: HASH }), { max: 200_000 }),
   },
-  { description: S.str({ max: 500 }) },
+  { description: S.str({ max: 500 }), save: SAVE },
 );
 
 const REPLAY_MAX_STEPS = 50_000_000;
@@ -167,6 +174,7 @@ export interface TestStep {
 export interface TestFile {
   description?: string;
   seed?: number;
+  save?: JsonObject;
   steps: TestStep[];
 }
 
@@ -196,6 +204,7 @@ export const TEST_SCHEMA: Schema = S.obj(
   {
     description: S.str({ max: 500 }),
     seed: S.int(0, 4294967295, 'Run the game with this seed instead of the project’s.'),
+    save: SAVE,
   },
   { description: 'A test: a game started fresh from the project, then steps in order.' },
 );
@@ -208,6 +217,7 @@ export function parseTest(path: string, text: string, game?: PlayedWith): TestFi
   const raw = v as unknown as {
     description?: string;
     seed?: number;
+    save?: JsonObject;
     steps: (ItemParams & { name?: string; until?: unknown[]; every?: number; assert?: unknown[] })[];
   };
   const steps = raw.steps.map((s, i): TestStep => {
@@ -231,7 +241,12 @@ export function parseTest(path: string, text: string, game?: PlayedWith): TestFi
       assert: conditionsOf(s.assert, `${where} assert`),
     };
   });
-  return { ...(raw.description ? { description: raw.description } : {}), ...(raw.seed !== undefined ? { seed: raw.seed } : {}), steps };
+  return {
+    ...(raw.description ? { description: raw.description } : {}),
+    ...(raw.seed !== undefined ? { seed: raw.seed } : {}),
+    ...(raw.save ? { save: raw.save } : {}),
+    steps,
+  };
 }
 
 export const formatTest = (test: JsonObject): string => formatJson(test);

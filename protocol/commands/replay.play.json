@@ -1,7 +1,7 @@
 {
   "name": "replay.play",
   "title": "Play a replay",
-  "description": "Starts the game fresh (ending the running one) with the seed of the replay, gives it the recorded inputs, and compares the state hash at every recorded step. A game that still behaves the same passes. The hashes were taken every 60 steps and after the last step, so the first hash that differs shows that behaviour changed somewhere before that step (and after the one before it), and a deviation that is gone again before the next hash is not seen. The game stays running at the end, so you can read its state. `maxMs` limits the wall-clock time (default 60000); a replay that does not finish in time is not passed.",
+  "description": "Starts the game fresh (ending the running one) with the seed and the save of the replay, gives it the recorded inputs, and compares the state hash at every recorded step. A game that still behaves the same passes. The hashes were taken every 60 steps and after the last step, so the first hash that differs shows that behaviour changed somewhere before that step (and after the one before it), and a deviation that is gone again before the next hash is not seen. The game stays running at the end, so you can read its state. `maxMs` limits the wall-clock time (default 60000); a replay that does not finish in time is not passed.",
   "scope": "run",
   "mutates": false,
   "transactional": false,

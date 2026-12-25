@@ -40,7 +40,11 @@ export class TrustedRunner implements Runner {
     if (this.current) throw new RunnerError('INVALID', 'a game is already running; the trusted runner runs one at a time');
     let game: ScriptedGame;
     try {
-      game = await startScriptedGame({ project: files.project, scripts: files.scripts.map((s) => ({ ...s, file: `scripts/${s.id}.ts` })) });
+      game = await startScriptedGame({
+        project: files.project,
+        scripts: files.scripts.map((s) => ({ ...s, file: `scripts/${s.id}.ts` })),
+        ...(files.save === undefined ? {} : { record: files.save, begin: 'saved' }),
+      });
     } catch (e) {
       if (e instanceof ScriptFailure) throw new RunnerError('START_FAILED', e.diagnostic.message, e.diagnostic);
       const message = e instanceof Error ? e.message : String(e);
@@ -77,6 +81,7 @@ class TrustedSession implements RunSession {
       packetVersion: core.packetVersion,
       scripts: game.sim.scriptCount,
       warnings: [...game.sim.warnings],
+      ...(game.sim.record ? { save: game.sim.record } : {}),
     };
     this.collect();
   }
@@ -113,6 +118,7 @@ class TrustedSession implements RunSession {
     if (total > MAX_STEPS_PER_CALL) throw new RunnerError('INVALID', `a call may run at most ${MAX_STEPS_PER_CALL} steps`);
     let stepMs = 0;
     let complete = true;
+    let record: string | undefined;
     let failure = this.failureNow();
     if (failure) return { tick: startTick, steps: 0, complete: false, stepMs: 0, wallMs: 0, failure };
     outer: for (const seg of segments) {
@@ -126,6 +132,7 @@ class TrustedSession implements RunSession {
         try {
           const f = sim.frame(new Array(n).fill(input), undefined);
           stepMs += f.stepMs;
+          record = f.record ?? record;
           this.collect(f);
         } catch (e) {
           if (!(e instanceof ScriptFailure)) throw e;
@@ -138,7 +145,15 @@ class TrustedSession implements RunSession {
       }
     }
     const tick = sim.core.tick;
-    return { tick, steps: tick - startTick, complete, stepMs, wallMs: performance.now() - started, ...(failure ? { failure } : {}) };
+    return {
+      tick,
+      steps: tick - startTick,
+      complete,
+      stepMs,
+      wallMs: performance.now() - started,
+      ...(record === undefined ? {} : { record }),
+      ...(failure ? { failure } : {}),
+    };
   }
 
   async hash(): Promise<string> {

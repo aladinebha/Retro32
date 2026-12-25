@@ -27,12 +27,19 @@ export interface ReplayFile {
   project: string;
   /** Simulation settings the replay was recorded with; the project's must match. */
   simulation: { fixedStepHz: number; seed: number };
+  /** The record of a saved game (`core/crates/engine/src/save.rs`) that the replay begins from. Without it, it begins a new game. */
+  save?: Record<string, unknown>;
   inputs: ReplaySegment[];
   checks?: { step: number; status: Record<string, unknown> }[];
   /** State hashes of the game run by its Rust rules (the reference build of the core). */
   hashes?: { step: number; hash: string }[];
   /** State hashes of the game run by its scripts, which also cover the game variables. */
   scripted?: { hashes: { step: number; hash: string }[] };
+}
+
+/** How whoever starts the game of a replay has to begin it: with this record, where it was saved. */
+export function replayStart(replay: Pick<ReplayFile, 'save'>): { record?: string; begin: 'new' | 'saved' } {
+  return replay.save ? { record: JSON.stringify(replay.save), begin: 'saved' } : { begin: 'new' };
 }
 
 /** What a replay needs from the simulation. `GameCore` fits, and so do adapters over a Worker. */
@@ -95,7 +102,7 @@ export interface ReplayResult {
 
 /**
  * Runs a replay on a simulation that has just loaded `project`, the replay's
- * project. Refuses to run if the project's simulation settings differ from
+ * project, and begun as `replayStart` says. Refuses to run if the project's simulation settings differ from
  * the recorded ones. `onStep(step)` runs after each step (for captures).
  * `expected` chooses the recorded hashes to compare with (default: the Rust
  * rules' `hashes`; scripted games use `scripted.hashes`).

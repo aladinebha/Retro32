@@ -15,7 +15,7 @@
  * inputs, and for the same project and inputs they give the same hashes.
  */
 import type { Diagnostic, InspectQuery } from '@retro32/scripting';
-import type { LogEntry } from '@retro32/scripting/messages';
+import type { LogEntry, RecordNews } from '@retro32/scripting/messages';
 
 /**
  * The largest file (project file, compiled script, source map) the runner page reads, in bytes. The page has the same number
@@ -46,6 +46,8 @@ export interface RunFiles {
   project: string;
   scripts: readonly { id: string; code: string; map: string }[];
   pictures?: readonly { source: string; bytes: Uint8Array }[];
+  /** What a game has kept (`StepOutcome.record`): the new one goes on where that one was saved. Without it, a game begins from the start. */
+  save?: string;
 }
 
 /**
@@ -78,6 +80,8 @@ export interface RunInfo {
   packetVersion: string;
   scripts: number;
   warnings: string[];
+  /** What could be done with the `save` of the files. */
+  save?: RecordNews;
 }
 
 export interface Failure {
@@ -97,6 +101,8 @@ export interface StepOutcome {
   stepMs: number;
   /** Time the call took (ms), measured where the game runs. */
   wallMs: number;
+  /** What the game keeps when it ends, if that has changed: its saved game and the variables that always stay, as the text that the core wrote. */
+  record?: string;
   /** Set when the game failed (during this call or before it): it runs no more. */
   failure?: Failure;
 }

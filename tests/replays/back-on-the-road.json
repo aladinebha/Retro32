@@ -1,0 +1,34 @@
+{
+  "description": "Begins from a saved game: in the second scene, at the old lantern, in the middle of a talk. Two taps later the talk leads through the gate into the village, where the traveller walks on. No scripts.",
+  "project": "tests/games/back-on-the-road/project.json",
+  "simulation": { "fixedStepHz": 60, "seed": 7 },
+  "save": {
+    "format": 1,
+    "game": "back-on-the-road",
+    "kept": { "best": 12 },
+    "saved": {
+      "scene": "road",
+      "point": "Old lantern",
+      "variables": { "hearts": 2, "name": "Ada" },
+      "talk": { "player": "Inn", "dialogue": "inn", "passage": "start", "after": 2 },
+      "steps": 5400
+    }
+  },
+  "inputs": [
+    { "steps": 20 },
+    { "steps": 4, "press": [160, 190] },
+    { "steps": 20 },
+    { "steps": 4, "press": [160, 190] },
+    { "steps": 60 },
+    { "steps": 40, "move": [127, 0] },
+    { "steps": 32, "move": [0, -127] }
+  ],
+  "checks": [
+    { "step": 1, "status": { "scene": "road", "hearts": 2, "name": "Ada", "best": 12, "lamp": false } },
+    { "step": 180, "status": { "scene": "village", "hearts": 2, "name": "Ada", "best": 12, "lamp": true } }
+  ],
+  "hashes": [{ "step": 60, "hash": "d0b8020d0a145652" }, { "step": 120, "hash": "f3bac593bf1a42df" }, { "step": 180, "hash": "4cb0d9dae2fb4134" }],
+  "scripted": {
+    "hashes": [{ "step": 60, "hash": "d0b8020d0a145652" }, { "step": 120, "hash": "f3bac593bf1a42df" }, { "step": 180, "hash": "4cb0d9dae2fb4134" }]
+  }
+}

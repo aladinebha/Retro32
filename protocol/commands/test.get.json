@@ -1,7 +1,7 @@
 {
   "name": "test.get",
   "title": "Get a test",
-  "description": "Returns the content of a test file: its description, seed and steps, exactly as test.write took them.",
+  "description": "Returns the content of a test file: its description, seed, save and steps, exactly as test.write took them.",
   "scope": "read",
   "mutates": false,
   "transactional": false,
@@ -220,6 +220,10 @@
             "minimum": 0,
             "maximum": 4294967295,
             "description": "Run the game with this seed instead of the project’s."
+          },
+          "save": {
+            "type": "object",
+            "description": "What a game has kept (the `record` of runtime.saved). The game begins where that one was saved, with its variables; if it was not saved, it begins from the start, with the variables that always stay."
           }
         },
         "required": ["steps"],

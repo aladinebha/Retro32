@@ -1,0 +1,54 @@
+{
+  "name": "runtime.saved",
+  "title": "What the game has kept",
+  "description": "What the running game, or the one that ended last, has kept: `place` says where its saved game goes on, and `record` is all of it, with the variables that always stay. Both are missing when nothing was kept. A game saves with `saves.save()` in a script, with [save] in a dialogue, or at a Save point; variables with \"keep\": \"always\" are kept by themselves. Give the `record` to runtime.run as `save`, or put it into a test as its `save`, to begin there again. runtime.run with `goOn` does it in one step.",
+  "scope": "read",
+  "mutates": false,
+  "transactional": false,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "place": {
+        "type": "object",
+        "properties": {
+          "scene": {
+            "type": "string",
+            "description": "The scene that begins."
+          },
+          "point": {
+            "type": "string",
+            "description": "The name of the thing at which the player comes in; empty when they stand where the scene has them."
+          },
+          "steps": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How long the game had been played, in steps."
+          }
+        },
+        "required": ["scene", "point", "steps"],
+        "additionalProperties": false,
+        "description": "Where a saved game goes on."
+      },
+      "record": {
+        "type": "object",
+        "description": "What to give to runtime.run or to a test as `save`."
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      }
+    },
+    "additionalProperties": false,
+    "required": ["revision"]
+  },
+  "examples": []
+}
