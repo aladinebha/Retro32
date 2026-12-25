@@ -10,3432 +10,2109 @@
     },
     {
       "steps": 34,
-      "move": [
-        0,
-        127
-      ]
+      "move": [0, 127]
     },
     {
       "steps": 2,
-      "move": [
-        -127,
-        127
-      ]
+      "move": [-127, 127]
     },
     {
       "steps": 5,
-      "move": [
-        -127,
-        51
-      ]
+      "move": [-127, 51]
     },
     {
       "steps": 27,
-      "move": [
-        -127,
-        0
-      ]
+      "move": [-127, 0]
     },
     {
       "steps": 3,
-      "move": [
-        -51,
-        0
-      ]
+      "move": [-51, 0]
     },
     {
       "steps": 5
     },
     {
       "steps": 2,
-      "move": [
-        -127,
-        0
-      ]
+      "move": [-127, 0]
     },
     {
       "steps": 6
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 45
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 45
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 45
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 45
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 45
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 20
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 45
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 45
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 45
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 45
     },
     {
       "steps": 2,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 25
     },
     {
       "steps": 65,
-      "move": [
-        0,
-        127
-      ]
+      "move": [0, 127]
     },
     {
       "steps": 3,
-      "move": [
-        -127,
-        127
-      ]
+      "move": [-127, 127]
     },
     {
       "steps": 5,
-      "move": [
-        -127,
-        51
-      ]
+      "move": [-127, 51]
     },
     {
       "steps": 1,
-      "move": [
-        -127,
-        0
-      ]
+      "move": [-127, 0]
     },
     {
       "steps": 3,
-      "move": [
-        -127,
-        127
-      ]
+      "move": [-127, 127]
     },
     {
       "steps": 6,
-      "move": [
-        -51,
-        127
-      ]
+      "move": [-51, 127]
     },
     {
       "steps": 22,
-      "move": [
-        0,
-        127
-      ]
+      "move": [0, 127]
     },
     {
       "steps": 2,
-      "move": [
-        -127,
-        127
-      ]
+      "move": [-127, 127]
     },
     {
       "steps": 6,
-      "move": [
-        -127,
-        51
-      ]
+      "move": [-127, 51]
     },
     {
       "steps": 78,
-      "move": [
-        -127,
-        0
-      ]
+      "move": [-127, 0]
     },
     {
       "steps": 3,
-      "move": [
-        127,
-        127
-      ]
+      "move": [127, 127]
     },
     {
       "steps": 50,
-      "move": [
-        -127,
-        127
-      ]
+      "move": [-127, 127]
     },
     {
       "steps": 1
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 45
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 45
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 45
     },
     {
       "steps": 3,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 60,
-      "move": [
-        127,
-        0
-      ]
+      "move": [127, 0]
     },
     {
       "steps": 2,
-      "move": [
-        127,
-        -127
-      ]
+      "move": [127, -127]
     },
     {
       "steps": 5,
-      "move": [
-        51,
-        -127
-      ]
+      "move": [51, -127]
     },
     {
       "steps": 25,
-      "move": [
-        0,
-        -127
-      ]
+      "move": [0, -127]
     },
     {
       "steps": 2,
-      "move": [
-        127,
-        -127
-      ]
+      "move": [127, -127]
     },
     {
       "steps": 4,
-      "move": [
-        127,
-        -51
-      ]
+      "move": [127, -51]
     },
     {
       "steps": 28,
-      "move": [
-        127,
-        0
-      ]
+      "move": [127, 0]
     },
     {
       "steps": 4,
-      "move": [
-        51,
-        0
-      ]
+      "move": [51, 0]
     },
     {
       "steps": 5
     },
     {
       "steps": 2,
-      "move": [
-        0,
-        127
-      ]
+      "move": [0, 127]
     },
     {
       "steps": 6
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 45
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 45
     },
     {
       "steps": 2,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 26
     },
     {
       "steps": 3,
-      "move": [
-        -127,
-        -51
-      ]
+      "move": [-127, -51]
     },
     {
       "steps": 5,
-      "move": [
-        -127,
-        0
-      ]
+      "move": [-127, 0]
     },
     {
       "steps": 3,
-      "move": [
-        -127,
-        127
-      ]
+      "move": [-127, 127]
     },
     {
       "steps": 5,
-      "move": [
-        -51,
-        127
-      ]
+      "move": [-51, 127]
     },
     {
       "steps": 114,
-      "move": [
-        0,
-        127
-      ]
+      "move": [0, 127]
     },
     {
       "steps": 2,
-      "move": [
-        -127,
-        127
-      ]
+      "move": [-127, 127]
     },
     {
       "steps": 5,
-      "move": [
-        -127,
-        51
-      ]
+      "move": [-127, 51]
     },
     {
       "steps": 27,
-      "move": [
-        -127,
-        0
-      ]
+      "move": [-127, 0]
     },
     {
       "steps": 4,
-      "move": [
-        -51,
-        0
-      ]
+      "move": [-51, 0]
     },
     {
       "steps": 5
     },
     {
       "steps": 2,
-      "move": [
-        -127,
-        0
-      ]
+      "move": [-127, 0]
     },
     {
       "steps": 6
     },
     {
       "steps": 2,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 26
     },
     {
       "steps": 89,
-      "move": [
-        -127,
-        0
-      ]
+      "move": [-127, 0]
     },
     {
       "steps": 5,
-      "move": [
-        -51,
-        0
-      ]
+      "move": [-51, 0]
     },
     {
       "steps": 5
     },
     {
       "steps": 2,
-      "move": [
-        -127,
-        0
-      ]
+      "move": [-127, 0]
     },
     {
       "steps": 6
     },
     {
       "steps": 2,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 26
     },
     {
       "steps": 28,
-      "move": [
-        127,
-        0
-      ]
+      "move": [127, 0]
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 45
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 88,
-      "move": [
-        127,
-        0
-      ]
+      "move": [127, 0]
     },
     {
       "steps": 2,
-      "move": [
-        127,
-        -127
-      ]
+      "move": [127, -127]
     },
     {
       "steps": 5,
-      "move": [
-        51,
-        -127
-      ]
+      "move": [51, -127]
     },
     {
       "steps": 36,
-      "move": [
-        0,
-        -127
-      ]
+      "move": [0, -127]
     },
     {
       "steps": 2,
-      "move": [
-        127,
-        -127
-      ]
+      "move": [127, -127]
     },
     {
       "steps": 5,
-      "move": [
-        127,
-        -51
-      ]
+      "move": [127, -51]
     },
     {
       "steps": 2,
-      "move": [
-        127,
-        0
-      ]
+      "move": [127, 0]
     },
     {
       "steps": 3,
-      "move": [
-        127,
-        -127
-      ]
+      "move": [127, -127]
     },
     {
       "steps": 5,
-      "move": [
-        51,
-        -127
-      ]
+      "move": [51, -127]
     },
     {
       "steps": 35,
-      "move": [
-        0,
-        -127
-      ]
+      "move": [0, -127]
     },
     {
       "steps": 2,
-      "move": [
-        127,
-        -127
-      ]
+      "move": [127, -127]
     },
     {
       "steps": 6,
-      "move": [
-        127,
-        -51
-      ]
+      "move": [127, -51]
     },
     {
       "steps": 128,
-      "move": [
-        127,
-        0
-      ]
+      "move": [127, 0]
     },
     {
       "steps": 3,
-      "move": [
-        51,
-        0
-      ]
+      "move": [51, 0]
     },
     {
       "steps": 2
     },
     {
       "steps": 9,
-      "move": [
-        127,
-        -127
-      ]
+      "move": [127, -127]
     },
     {
       "steps": 6,
-      "move": [
-        127,
-        -51
-      ]
+      "move": [127, -51]
     },
     {
       "steps": 2,
-      "move": [
-        51,
-        0
-      ]
+      "move": [51, 0]
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 3,
-      "move": [
-        -127,
-        0
-      ]
+      "move": [-127, 0]
     },
     {
       "steps": 5,
-      "move": [
-        127,
-        0
-      ]
+      "move": [127, 0]
     },
     {
       "steps": 10,
-      "move": [
-        -51,
-        127
-      ]
+      "move": [-51, 127]
     },
     {
       "steps": 3
     },
     {
       "steps": 2,
-      "move": [
-        127,
-        0
-      ]
+      "move": [127, 0]
     },
     {
       "steps": 6
     },
     {
       "steps": 2,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 25
     },
     {
       "steps": 6,
-      "move": [
-        0,
-        -127
-      ]
+      "move": [0, -127]
     },
     {
       "steps": 2,
-      "move": [
-        127,
-        -127
-      ]
+      "move": [127, -127]
     },
     {
       "steps": 5,
-      "move": [
-        127,
-        -51
-      ]
+      "move": [127, -51]
     },
     {
       "steps": 22,
-      "move": [
-        127,
-        0
-      ]
+      "move": [127, 0]
     },
     {
       "steps": 2,
-      "move": [
-        51,
-        0
-      ]
+      "move": [51, 0]
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 1,
-      "move": [
-        -127,
-        51
-      ]
+      "move": [-127, 51]
     },
     {
       "steps": 16,
-      "move": [
-        127,
-        127
-      ]
+      "move": [127, 127]
     },
     {
       "steps": 3,
-      "move": [
-        51,
-        127
-      ]
+      "move": [51, 127]
     },
     {
       "steps": 22,
-      "move": [
-        127,
-        127
-      ]
+      "move": [127, 127]
     },
     {
       "steps": 7,
-      "move": [
-        51,
-        127
-      ]
+      "move": [51, 127]
     },
     {
       "steps": 2,
-      "move": [
-        0,
-        51
-      ]
+      "move": [0, 51]
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 5,
-      "move": [
-        -51,
-        -127
-      ]
+      "move": [-51, -127]
     },
     {
       "steps": 10,
-      "move": [
-        51,
-        127
-      ]
+      "move": [51, 127]
     },
     {
       "steps": 4,
-      "move": [
-        127,
-        127
-      ]
+      "move": [127, 127]
     },
     {
       "steps": 23,
-      "move": [
-        51,
-        127
-      ]
+      "move": [51, 127]
     },
     {
       "steps": 2,
-      "move": [
-        0,
-        51
-      ]
+      "move": [0, 51]
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 1,
-      "move": [
-        -51,
-        -127
-      ]
+      "move": [-51, -127]
     },
     {
       "steps": 16,
-      "move": [
-        127,
-        -127
-      ]
+      "move": [127, -127]
     },
     {
       "steps": 1,
-      "move": [
-        51,
-        -127
-      ]
+      "move": [51, -127]
     },
     {
       "steps": 11,
-      "move": [
-        127,
-        -51
-      ]
+      "move": [127, -51]
     },
     {
       "steps": 2,
-      "move": [
-        51,
-        0
-      ]
+      "move": [51, 0]
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 6,
-      "move": [
-        -127,
-        51
-      ]
+      "move": [-127, 51]
     },
     {
       "steps": 23,
-      "move": [
-        127,
-        -51
-      ]
+      "move": [127, -51]
     },
     {
       "steps": 1,
-      "move": [
-        127,
-        0
-      ]
+      "move": [127, 0]
     },
     {
       "steps": 2,
-      "move": [
-        127,
-        -51
-      ]
+      "move": [127, -51]
     },
     {
       "steps": 1,
-      "move": [
-        127,
-        0
-      ]
+      "move": [127, 0]
     },
     {
       "steps": 1,
-      "move": [
-        127,
-        -51
-      ]
+      "move": [127, -51]
     },
     {
       "steps": 2,
-      "move": [
-        51,
-        0
-      ]
+      "move": [51, 0]
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 1,
-      "move": [
-        -127,
-        0
-      ]
+      "move": [-127, 0]
     },
     {
       "steps": 26,
-      "move": [
-        51,
-        127
-      ]
+      "move": [51, 127]
     },
     {
       "steps": 2,
-      "move": [
-        0,
-        51
-      ]
+      "move": [0, 51]
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 6,
-      "move": [
-        -51,
-        -127
-      ]
+      "move": [-51, -127]
     },
     {
       "steps": 36,
-      "move": [
-        51,
-        127
-      ]
+      "move": [51, 127]
     },
     {
       "steps": 2,
-      "move": [
-        127,
-        127
-      ]
+      "move": [127, 127]
     },
     {
       "steps": 2,
-      "move": [
-        0,
-        51
-      ]
+      "move": [0, 51]
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 5,
-      "move": [
-        -127,
-        -127
-      ]
+      "move": [-127, -127]
     },
     {
       "steps": 10,
-      "move": [
-        -127,
-        -51
-      ]
+      "move": [-127, -51]
     },
     {
       "steps": 8,
-      "move": [
-        127,
-        51
-      ]
+      "move": [127, 51]
     },
     {
       "steps": 2,
-      "move": [
-        51,
-        0
-      ]
+      "move": [51, 0]
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 3,
-      "move": [
-        -127,
-        -51
-      ]
+      "move": [-127, -51]
     },
     {
       "steps": 30,
-      "move": [
-        127,
-        0
-      ]
+      "move": [127, 0]
     },
     {
       "steps": 2,
-      "move": [
-        51,
-        0
-      ]
+      "move": [51, 0]
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 1,
-      "move": [
-        -127,
-        -51
-      ]
+      "move": [-127, -51]
     },
     {
       "steps": 15,
-      "move": [
-        -127,
-        -127
-      ]
+      "move": [-127, -127]
     },
     {
       "steps": 7,
-      "move": [
-        -51,
-        -127
-      ]
+      "move": [-51, -127]
     },
     {
       "steps": 39,
-      "move": [
-        0,
-        -127
-      ]
+      "move": [0, -127]
     },
     {
       "steps": 2,
-      "move": [
-        -127,
-        -127
-      ]
+      "move": [-127, -127]
     },
     {
       "steps": 5,
-      "move": [
-        -127,
-        -51
-      ]
+      "move": [-127, -51]
     },
     {
       "steps": 126,
-      "move": [
-        -127,
-        0
-      ]
+      "move": [-127, 0]
     },
     {
       "steps": 3,
-      "move": [
-        -127,
-        127
-      ]
+      "move": [-127, 127]
     },
     {
       "steps": 5,
-      "move": [
-        -51,
-        127
-      ]
+      "move": [-51, 127]
     },
     {
       "steps": 96,
-      "move": [
-        0,
-        127
-      ]
+      "move": [0, 127]
     },
     {
       "steps": 2,
-      "move": [
-        -127,
-        0
-      ]
+      "move": [-127, 0]
     },
     {
       "steps": 11,
-      "move": [
-        -127,
-        -51
-      ]
+      "move": [-127, -51]
     },
     {
       "steps": 20,
-      "move": [
-        -127,
-        0
-      ]
+      "move": [-127, 0]
     },
     {
       "steps": 2,
-      "move": [
-        -51,
-        0
-      ]
+      "move": [-51, 0]
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 4,
-      "move": [
-        127,
-        0
-      ]
+      "move": [127, 0]
     },
     {
       "steps": 11,
-      "move": [
-        -127,
-        0
-      ]
+      "move": [-127, 0]
     },
     {
       "steps": 4,
-      "move": [
-        -51,
-        -127
-      ]
+      "move": [-51, -127]
     },
     {
       "steps": 1,
-      "move": [
-        0,
-        -127
-      ]
+      "move": [0, -127]
     },
     {
       "steps": 23,
-      "move": [
-        -127,
-        0
-      ]
+      "move": [-127, 0]
     },
     {
       "steps": 2,
-      "move": [
-        -51,
-        0
-      ]
+      "move": [-51, 0]
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 2,
-      "move": [
-        127,
-        0
-      ]
+      "move": [127, 0]
     },
     {
       "steps": 105,
-      "move": [
-        0,
-        -127
-      ]
+      "move": [0, -127]
     },
     {
       "steps": 2,
-      "move": [
-        127,
-        -127
-      ]
+      "move": [127, -127]
     },
     {
       "steps": 4,
-      "move": [
-        127,
-        -51
-      ]
+      "move": [127, -51]
     },
     {
       "steps": 71,
-      "move": [
-        127,
-        0
-      ]
+      "move": [127, 0]
     },
     {
       "steps": 3,
-      "move": [
-        127,
-        127
-      ]
+      "move": [127, 127]
     },
     {
       "steps": 5,
-      "move": [
-        51,
-        127
-      ]
+      "move": [51, 127]
     },
     {
       "steps": 46,
-      "move": [
-        0,
-        127
-      ]
+      "move": [0, 127]
     },
     {
       "steps": 2,
-      "move": [
-        127,
-        127
-      ]
+      "move": [127, 127]
     },
     {
       "steps": 5,
-      "move": [
-        127,
-        51
-      ]
+      "move": [127, 51]
     },
     {
       "steps": 125,
-      "move": [
-        127,
-        0
-      ]
+      "move": [127, 0]
     },
     {
       "steps": 3,
-      "move": [
-        -127,
-        127
-      ]
+      "move": [-127, 127]
     },
     {
       "steps": 1,
-      "move": [
-        -127,
-        0
-      ]
+      "move": [-127, 0]
     },
     {
       "steps": 49,
-      "move": [
-        127,
-        127
-      ]
+      "move": [127, 127]
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 45
     },
     {
       "steps": 3,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 5,
-      "move": [
-        127,
-        -127
-      ]
+      "move": [127, -127]
     },
     {
       "steps": 8,
-      "move": [
-        51,
-        -127
-      ]
+      "move": [51, -127]
     },
     {
       "steps": 53,
-      "move": [
-        0,
-        -127
-      ]
+      "move": [0, -127]
     },
     {
       "steps": 3,
-      "move": [
-        -127,
-        -127
-      ]
+      "move": [-127, -127]
     },
     {
       "steps": 5,
-      "move": [
-        -127,
-        -51
-      ]
+      "move": [-127, -51]
     },
     {
       "steps": 148,
-      "move": [
-        -127,
-        0
-      ]
+      "move": [-127, 0]
     },
     {
       "steps": 2,
-      "move": [
-        -127,
-        -127
-      ]
+      "move": [-127, -127]
     },
     {
       "steps": 5,
-      "move": [
-        -51,
-        -127
-      ]
+      "move": [-51, -127]
     },
     {
       "steps": 70,
-      "move": [
-        0,
-        -127
-      ]
+      "move": [0, -127]
     },
     {
       "steps": 2,
-      "move": [
-        -127,
-        -127
-      ]
+      "move": [-127, -127]
     },
     {
       "steps": 5,
-      "move": [
-        -127,
-        -51
-      ]
+      "move": [-127, -51]
     },
     {
       "steps": 36,
-      "move": [
-        -127,
-        0
-      ]
+      "move": [-127, 0]
     },
     {
       "steps": 3,
-      "move": [
-        -127,
-        -127
-      ]
+      "move": [-127, -127]
     },
     {
       "steps": 5,
-      "move": [
-        -51,
-        -127
-      ]
+      "move": [-51, -127]
     },
     {
       "steps": 2,
-      "move": [
-        0,
-        -127
-      ]
+      "move": [0, -127]
     },
     {
       "steps": 2,
-      "move": [
-        -127,
-        -127
-      ]
+      "move": [-127, -127]
     },
     {
       "steps": 4,
-      "move": [
-        -127,
-        -51
-      ]
+      "move": [-127, -51]
     },
     {
       "steps": 50,
-      "move": [
-        -127,
-        0
-      ]
+      "move": [-127, 0]
     },
     {
       "steps": 5,
-      "move": [
-        -51,
-        0
-      ]
+      "move": [-51, 0]
     },
     {
       "steps": 5
     },
     {
       "steps": 2,
-      "move": [
-        -127,
-        0
-      ]
+      "move": [-127, 0]
     },
     {
       "steps": 6
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 45
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 45
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 45
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 45
     },
     {
       "steps": 2,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 26
     },
     {
       "steps": 65,
-      "move": [
-        0,
-        127
-      ]
+      "move": [0, 127]
     },
     {
       "steps": 2,
-      "move": [
-        127,
-        127
-      ]
+      "move": [127, 127]
     },
     {
       "steps": 4,
-      "move": [
-        127,
-        51
-      ]
+      "move": [127, 51]
     },
     {
       "steps": 3,
-      "move": [
-        127,
-        0
-      ]
+      "move": [127, 0]
     },
     {
       "steps": 2,
-      "move": [
-        127,
-        127
-      ]
+      "move": [127, 127]
     },
     {
       "steps": 6,
-      "move": [
-        51,
-        127
-      ]
+      "move": [51, 127]
     },
     {
       "steps": 137,
-      "move": [
-        0,
-        127
-      ]
+      "move": [0, 127]
     },
     {
       "steps": 2,
-      "move": [
-        127,
-        127
-      ]
+      "move": [127, 127]
     },
     {
       "steps": 5,
-      "move": [
-        127,
-        51
-      ]
+      "move": [127, 51]
     },
     {
       "steps": 38,
-      "move": [
-        127,
-        0
-      ]
+      "move": [127, 0]
     },
     {
       "steps": 4,
-      "move": [
-        51,
-        0
-      ]
+      "move": [51, 0]
     },
     {
       "steps": 5
     },
     {
       "steps": 2,
-      "move": [
-        0,
-        127
-      ]
+      "move": [0, 127]
     },
     {
       "steps": 6
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 45
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 45
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 45
     },
     {
       "steps": 2,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 26
     },
     {
       "steps": 8,
-      "move": [
-        -127,
-        0
-      ]
+      "move": [-127, 0]
     },
     {
       "steps": 2,
-      "move": [
-        -127,
-        127
-      ]
+      "move": [-127, 127]
     },
     {
       "steps": 5,
-      "move": [
-        -51,
-        127
-      ]
+      "move": [-51, 127]
     },
     {
       "steps": 36,
-      "move": [
-        0,
-        127
-      ]
+      "move": [0, 127]
     },
     {
       "steps": 2,
-      "move": [
-        -127,
-        127
-      ]
+      "move": [-127, 127]
     },
     {
       "steps": 5,
-      "move": [
-        -127,
-        51
-      ]
+      "move": [-127, 51]
     },
     {
       "steps": 4,
-      "move": [
-        -127,
-        0
-      ]
+      "move": [-127, 0]
     },
     {
       "steps": 5,
-      "move": [
-        -51,
-        0
-      ]
+      "move": [-51, 0]
     },
     {
       "steps": 5
     },
     {
       "steps": 2,
-      "move": [
-        0,
-        127
-      ]
+      "move": [0, 127]
     },
     {
       "steps": 6
     },
     {
       "steps": 2,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 25
     },
     {
       "steps": 15,
-      "move": [
-        0,
-        127
-      ]
+      "move": [0, 127]
     },
     {
       "steps": 25
     },
     {
       "steps": 6,
-      "move": [
-        127,
-        127
-      ]
+      "move": [127, 127]
     },
     {
       "steps": 6,
-      "move": [
-        51,
-        127
-      ]
+      "move": [51, 127]
     },
     {
       "steps": 79,
-      "move": [
-        0,
-        127
-      ]
+      "move": [0, 127]
     },
     {
       "steps": 11,
-      "move": [
-        127,
-        0
-      ]
+      "move": [127, 0]
     },
     {
       "steps": 2,
-      "move": [
-        51,
-        0
-      ]
+      "move": [51, 0]
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 4,
-      "move": [
-        -127,
-        0
-      ]
+      "move": [-127, 0]
     },
     {
       "steps": 5,
-      "move": [
-        127,
-        0
-      ]
+      "move": [127, 0]
     },
     {
       "steps": 9,
-      "move": [
-        51,
-        127
-      ]
+      "move": [51, 127]
     },
     {
       "steps": 28,
-      "move": [
-        0,
-        127
-      ]
+      "move": [0, 127]
     },
     {
       "steps": 2,
-      "move": [
-        -127,
-        127
-      ]
+      "move": [-127, 127]
     },
     {
       "steps": 6,
-      "move": [
-        -127,
-        51
-      ]
+      "move": [-127, 51]
     },
     {
       "steps": 14,
-      "move": [
-        -127,
-        0
-      ]
+      "move": [-127, 0]
     },
     {
       "steps": 3,
-      "move": [
-        -51,
-        0
-      ]
+      "move": [-51, 0]
     },
     {
       "steps": 10,
-      "move": [
-        -51,
-        -127
-      ]
+      "move": [-51, -127]
     },
     {
       "steps": 2,
-      "move": [
-        0,
-        -51
-      ]
+      "move": [0, -51]
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 8,
-      "move": [
-        51,
-        127
-      ]
+      "move": [51, 127]
     },
     {
       "steps": 4,
-      "move": [
-        -51,
-        -127
-      ]
+      "move": [-51, -127]
     },
     {
       "steps": 9,
-      "move": [
-        51,
-        127
-      ]
+      "move": [51, 127]
     },
     {
       "steps": 1,
-      "move": [
-        0,
-        127
-      ]
+      "move": [0, 127]
     },
     {
       "steps": 3,
-      "move": [
-        0,
-        51
-      ]
+      "move": [0, 51]
     },
     {
       "steps": 5
     },
     {
       "steps": 2,
-      "move": [
-        0,
-        127
-      ]
+      "move": [0, 127]
     },
     {
       "steps": 6
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 45
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 45
     },
     {
       "steps": 2,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 26
     },
     {
       "steps": 24,
-      "move": [
-        0,
-        -127
-      ]
+      "move": [0, -127]
     },
     {
       "steps": 11,
-      "move": [
-        -127,
-        -127
-      ]
+      "move": [-127, -127]
     },
     {
       "steps": 2,
-      "move": [
-        -51,
-        0
-      ]
+      "move": [-51, 0]
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 1,
-      "move": [
-        127,
-        51
-      ]
+      "move": [127, 51]
     },
     {
       "steps": 1,
-      "move": [
-        -127,
-        -127
-      ]
+      "move": [-127, -127]
     },
     {
       "steps": 1,
-      "move": [
-        127,
-        -127
-      ]
+      "move": [127, -127]
     },
     {
       "steps": 2,
-      "move": [
-        51,
-        -127
-      ]
+      "move": [51, -127]
     },
     {
       "steps": 1,
-      "move": [
-        0,
-        -127
-      ]
+      "move": [0, -127]
     },
     {
       "steps": 2,
-      "move": [
-        -51,
-        -127
-      ]
+      "move": [-51, -127]
     },
     {
       "steps": 3,
-      "move": [
-        -127,
-        -127
-      ]
+      "move": [-127, -127]
     },
     {
       "steps": 7,
-      "move": [
-        127,
-        -127
-      ]
+      "move": [127, -127]
     },
     {
       "steps": 6,
-      "move": [
-        127,
-        0
-      ]
+      "move": [127, 0]
     },
     {
       "steps": 2,
-      "move": [
-        51,
-        0
-      ]
+      "move": [51, 0]
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 1,
-      "move": [
-        -127,
-        0
-      ]
+      "move": [-127, 0]
     },
     {
       "steps": 15,
-      "move": [
-        -127,
-        -127
-      ]
+      "move": [-127, -127]
     },
     {
       "steps": 7,
-      "move": [
-        -51,
-        -127
-      ]
+      "move": [-51, -127]
     },
     {
       "steps": 89,
-      "move": [
-        0,
-        -127
-      ]
+      "move": [0, -127]
     },
     {
       "steps": 2,
-      "move": [
-        127,
-        -127
-      ]
+      "move": [127, -127]
     },
     {
       "steps": 4,
-      "move": [
-        127,
-        -51
-      ]
+      "move": [127, -51]
     },
     {
       "steps": 107,
-      "move": [
-        127,
-        0
-      ]
+      "move": [127, 0]
     },
     {
       "steps": 3,
-      "move": [
-        51,
-        0
-      ]
+      "move": [51, 0]
     },
     {
       "steps": 5
     },
     {
       "steps": 2,
-      "move": [
-        127,
-        0
-      ]
+      "move": [127, 0]
     },
     {
       "steps": 6
     },
     {
       "steps": 2,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 26
     },
     {
       "steps": 8,
-      "move": [
-        0,
-        127
-      ]
+      "move": [0, 127]
     },
     {
       "steps": 2,
-      "move": [
-        -127,
-        127
-      ]
+      "move": [-127, 127]
     },
     {
       "steps": 6,
-      "move": [
-        -127,
-        51
-      ]
+      "move": [-127, 51]
     },
     {
       "steps": 2,
-      "move": [
-        -127,
-        0
-      ]
+      "move": [-127, 0]
     },
     {
       "steps": 2,
-      "move": [
-        -127,
-        127
-      ]
+      "move": [-127, 127]
     },
     {
       "steps": 4,
-      "move": [
-        -51,
-        127
-      ]
+      "move": [-51, 127]
     },
     {
       "steps": 58,
-      "move": [
-        0,
-        127
-      ]
+      "move": [0, 127]
     },
     {
       "steps": 17,
-      "move": [
-        51,
-        127
-      ]
+      "move": [51, 127]
     },
     {
       "steps": 3,
-      "move": [
-        127,
-        127
-      ]
+      "move": [127, 127]
     },
     {
       "steps": 2,
-      "move": [
-        0,
-        51
-      ]
+      "move": [0, 51]
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 9,
-      "move": [
-        -127,
-        -127
-      ]
+      "move": [-127, -127]
     },
     {
       "steps": 5,
-      "move": [
-        -127,
-        -51
-      ]
+      "move": [-127, -51]
     },
     {
       "steps": 14,
-      "move": [
-        127,
-        51
-      ]
+      "move": [127, 51]
     },
     {
       "steps": 2,
-      "move": [
-        51,
-        0
-      ]
+      "move": [51, 0]
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 1,
-      "move": [
-        -127,
-        -51
-      ]
+      "move": [-127, -51]
     },
     {
       "steps": 16,
-      "move": [
-        -127,
-        127
-      ]
+      "move": [-127, 127]
     },
     {
       "steps": 2,
-      "move": [
-        -127,
-        51
-      ]
+      "move": [-127, 51]
     },
     {
       "steps": 3,
-      "move": [
-        -127,
-        127
-      ]
+      "move": [-127, 127]
     },
     {
       "steps": 7,
-      "move": [
-        -51,
-        127
-      ]
+      "move": [-51, 127]
     },
     {
       "steps": 2,
-      "move": [
-        0,
-        127
-      ]
+      "move": [0, 127]
     },
     {
       "steps": 5,
-      "move": [
-        0,
-        51
-      ]
+      "move": [0, 51]
     },
     {
       "steps": 5
     },
     {
       "steps": 2,
-      "move": [
-        127,
-        0
-      ]
+      "move": [127, 0]
     },
     {
       "steps": 6
     },
     {
       "steps": 2,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 26
     },
     {
       "steps": 196,
-      "move": [
-        -127,
-        0
-      ]
+      "move": [-127, 0]
     },
     {
       "steps": 6,
-      "move": [
-        -127,
-        -51
-      ]
+      "move": [-127, -51]
     },
     {
       "steps": 6,
-      "move": [
-        -127,
-        -127
-      ]
+      "move": [-127, -127]
     },
     {
       "steps": 2,
-      "move": [
-        -51,
-        0
-      ]
+      "move": [-51, 0]
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 5,
-      "move": [
-        127,
-        127
-      ]
+      "move": [127, 127]
     },
     {
       "steps": 3,
-      "move": [
-        -127,
-        -127
-      ]
+      "move": [-127, -127]
     },
     {
       "steps": 5,
-      "move": [
-        -127,
-        -51
-      ]
+      "move": [-127, -51]
     },
     {
       "steps": 6,
-      "move": [
-        -127,
-        -127
-      ]
+      "move": [-127, -127]
     },
     {
       "steps": 7,
-      "move": [
-        -127,
-        -51
-      ]
+      "move": [-127, -51]
     },
     {
       "steps": 27,
-      "move": [
-        -127,
-        0
-      ]
+      "move": [-127, 0]
     },
     {
       "steps": 14,
-      "move": [
-        0,
-        -127
-      ]
+      "move": [0, -127]
     },
     {
       "steps": 2,
-      "move": [
-        0,
-        -51
-      ]
+      "move": [0, -51]
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 19,
-      "move": [
-        0,
-        127
-      ]
+      "move": [0, 127]
     },
     {
       "steps": 13,
-      "move": [
-        0,
-        -127
-      ]
+      "move": [0, -127]
     },
     {
       "steps": 2,
-      "move": [
-        0,
-        -51
-      ]
+      "move": [0, -51]
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 1,
-      "move": [
-        0,
-        127
-      ]
+      "move": [0, 127]
     },
     {
       "steps": 20,
-      "move": [
-        51,
-        127
-      ]
+      "move": [51, 127]
     },
     {
       "steps": 2,
-      "move": [
-        0,
-        127
-      ]
+      "move": [0, 127]
     },
     {
       "steps": 2,
-      "move": [
-        -127,
-        127
-      ]
+      "move": [-127, 127]
     },
     {
       "steps": 4,
-      "move": [
-        -127,
-        51
-      ]
+      "move": [-127, 51]
     },
     {
       "steps": 5,
-      "move": [
-        -127,
-        0
-      ]
+      "move": [-127, 0]
     },
     {
       "steps": 4,
-      "move": [
-        -51,
-        0
-      ]
+      "move": [-51, 0]
     },
     {
       "steps": 5
     },
     {
       "steps": 2,
-      "move": [
-        -127,
-        0
-      ]
+      "move": [-127, 0]
     },
     {
       "steps": 6
     },
     {
       "steps": 2,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 26
     },
     {
       "steps": 31,
-      "move": [
-        0,
-        -127
-      ]
+      "move": [0, -127]
     },
     {
       "steps": 2,
-      "move": [
-        -127,
-        -127
-      ]
+      "move": [-127, -127]
     },
     {
       "steps": 5,
-      "move": [
-        -127,
-        -51
-      ]
+      "move": [-127, -51]
     },
     {
       "steps": 2,
-      "move": [
-        -127,
-        0
-      ]
+      "move": [-127, 0]
     },
     {
       "steps": 2,
-      "move": [
-        -127,
-        -127
-      ]
+      "move": [-127, -127]
     },
     {
       "steps": 5,
-      "move": [
-        -51,
-        -127
-      ]
+      "move": [-51, -127]
     },
     {
       "steps": 59,
-      "move": [
-        0,
-        -127
-      ]
+      "move": [0, -127]
     },
     {
       "steps": 2,
-      "move": [
-        127,
-        -127
-      ]
+      "move": [127, -127]
     },
     {
       "steps": 4,
-      "move": [
-        127,
-        -51
-      ]
+      "move": [127, -51]
     },
     {
       "steps": 3,
-      "move": [
-        127,
-        0
-      ]
+      "move": [127, 0]
     },
     {
       "steps": 2,
-      "move": [
-        127,
-        -127
-      ]
+      "move": [127, -127]
     },
     {
       "steps": 5,
-      "move": [
-        51,
-        -127
-      ]
+      "move": [51, -127]
     },
     {
       "steps": 5,
-      "move": [
-        0,
-        -127
-      ]
+      "move": [0, -127]
     },
     {
       "steps": 3,
-      "move": [
-        0,
-        -51
-      ]
+      "move": [0, -51]
     },
     {
       "steps": 5
     },
     {
       "steps": 2,
-      "move": [
-        -127,
-        0
-      ]
+      "move": [-127, 0]
     },
     {
       "steps": 6
     },
     {
       "steps": 2,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 25
     },
     {
       "steps": 2,
-      "move": [
-        51,
-        127
-      ]
+      "move": [51, 127]
     },
     {
       "steps": 6,
-      "move": [
-        0,
-        127
-      ]
+      "move": [0, 127]
     },
     {
       "steps": 3,
-      "move": [
-        127,
-        127
-      ]
+      "move": [127, 127]
     },
     {
       "steps": 5,
-      "move": [
-        127,
-        51
-      ]
+      "move": [127, 51]
     },
     {
       "steps": 2,
-      "move": [
-        127,
-        0
-      ]
+      "move": [127, 0]
     },
     {
       "steps": 2,
-      "move": [
-        127,
-        127
-      ]
+      "move": [127, 127]
     },
     {
       "steps": 4,
-      "move": [
-        51,
-        127
-      ]
+      "move": [51, 127]
     },
     {
       "steps": 105,
-      "move": [
-        0,
-        127
-      ]
+      "move": [0, 127]
     },
     {
       "steps": 2,
-      "move": [
-        127,
-        127
-      ]
+      "move": [127, 127]
     },
     {
       "steps": 5,
-      "move": [
-        127,
-        51
-      ]
+      "move": [127, 51]
     },
     {
       "steps": 93,
-      "move": [
-        127,
-        0
-      ]
+      "move": [127, 0]
     },
     {
       "steps": 2,
-      "move": [
-        127,
-        127
-      ]
+      "move": [127, 127]
     },
     {
       "steps": 5,
-      "move": [
-        51,
-        127
-      ]
+      "move": [51, 127]
     },
     {
       "steps": 50,
-      "move": [
-        0,
-        127
-      ]
+      "move": [0, 127]
     },
     {
       "steps": 3,
-      "move": [
-        0,
-        51
-      ]
+      "move": [0, 51]
     },
     {
       "steps": 1
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 45
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 45
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 45
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 1
     },
     {
       "steps": 10,
-      "move": [
-        0,
-        127
-      ]
+      "move": [0, 127]
     },
     {
       "steps": 6,
-      "move": [
-        51,
-        127
-      ]
+      "move": [51, 127]
     },
     {
       "steps": 1,
-      "move": [
-        0,
-        127
-      ]
+      "move": [0, 127]
     },
     {
       "steps": 1,
-      "move": [
-        51,
-        127
-      ]
+      "move": [51, 127]
     },
     {
       "steps": 1,
-      "move": [
-        0,
-        127
-      ]
+      "move": [0, 127]
     },
     {
       "steps": 1,
-      "move": [
-        51,
-        127
-      ]
+      "move": [51, 127]
     },
     {
       "steps": 1,
-      "move": [
-        0,
-        127
-      ]
+      "move": [0, 127]
     },
     {
       "steps": 2,
-      "move": [
-        51,
-        127
-      ]
+      "move": [51, 127]
     },
     {
       "steps": 1,
-      "move": [
-        0,
-        127
-      ]
+      "move": [0, 127]
     },
     {
       "steps": 1,
-      "move": [
-        51,
-        127
-      ]
+      "move": [51, 127]
     },
     {
       "steps": 1,
-      "move": [
-        0,
-        127
-      ]
+      "move": [0, 127]
     },
     {
       "steps": 2,
-      "move": [
-        0,
-        51
-      ]
+      "move": [0, 51]
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 1,
-      "move": [
-        0,
-        51
-      ]
+      "move": [0, 51]
     },
     {
       "steps": 77,
-      "move": [
-        -127,
-        -127
-      ]
+      "move": [-127, -127]
     },
     {
       "steps": 14,
-      "move": [
-        0,
-        127
-      ]
+      "move": [0, 127]
     },
     {
       "steps": 2,
-      "move": [
-        51,
-        127
-      ]
+      "move": [51, 127]
     },
     {
       "steps": 2,
-      "move": [
-        51,
-        0
-      ]
+      "move": [51, 0]
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 1,
-      "move": [
-        51,
-        0
-      ]
+      "move": [51, 0]
     },
     {
       "steps": 77,
-      "move": [
-        -127,
-        -127
-      ]
+      "move": [-127, -127]
     },
     {
       "steps": 10,
-      "move": [
-        127,
-        51
-      ]
+      "move": [127, 51]
     },
     {
       "steps": 2,
-      "move": [
-        51,
-        0
-      ]
+      "move": [51, 0]
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 1,
-      "move": [
-        51,
-        0
-      ]
+      "move": [51, 0]
     },
     {
       "steps": 77,
-      "move": [
-        -127,
-        127
-      ]
+      "move": [-127, 127]
     },
     {
       "steps": 14,
-      "move": [
-        0,
-        -127
-      ]
+      "move": [0, -127]
     },
     {
       "steps": 5,
-      "move": [
-        51,
-        -127
-      ]
+      "move": [51, -127]
     },
     {
       "steps": 1,
-      "move": [
-        0,
-        -127
-      ]
+      "move": [0, -127]
     },
     {
       "steps": 2,
-      "move": [
-        51,
-        -127
-      ]
+      "move": [51, -127]
     },
     {
       "steps": 1,
-      "move": [
-        0,
-        -127
-      ]
+      "move": [0, -127]
     },
     {
       "steps": 1,
-      "move": [
-        51,
-        -127
-      ]
+      "move": [51, -127]
     },
     {
       "steps": 1,
-      "move": [
-        0,
-        -127
-      ]
+      "move": [0, -127]
     },
     {
       "steps": 1,
-      "move": [
-        51,
-        -127
-      ]
+      "move": [51, -127]
     },
     {
       "steps": 1,
-      "move": [
-        0,
-        -127
-      ]
+      "move": [0, -127]
     },
     {
       "steps": 1,
-      "move": [
-        51,
-        -127
-      ]
+      "move": [51, -127]
     },
     {
       "steps": 1,
-      "move": [
-        0,
-        -127
-      ]
+      "move": [0, -127]
     },
     {
       "steps": 2,
-      "move": [
-        51,
-        -127
-      ]
+      "move": [51, -127]
     },
     {
       "steps": 2,
-      "move": [
-        51,
-        0
-      ]
+      "move": [51, 0]
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 1,
-      "move": [
-        51,
-        0
-      ]
+      "move": [51, 0]
     },
     {
       "steps": 35,
-      "move": [
-        -127,
-        127
-      ]
+      "move": [-127, 127]
     },
     {
       "steps": 22,
-      "move": [
-        127,
-        -127
-      ]
+      "move": [127, -127]
     },
     {
       "steps": 13,
-      "move": [
-        51,
-        -127
-      ]
+      "move": [51, -127]
     },
     {
       "steps": 4,
-      "move": [
-        0,
-        -127
-      ]
+      "move": [0, -127]
     },
     {
       "steps": 6,
-      "move": [
-        127,
-        -127
-      ]
+      "move": [127, -127]
     },
     {
       "steps": 2,
-      "move": [
-        0,
-        -51
-      ]
+      "move": [0, -51]
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 1,
-      "move": [
-        -51,
-        127
-      ]
+      "move": [-51, 127]
     },
     {
       "steps": 21,
-      "move": [
-        0,
-        -127
-      ]
+      "move": [0, -127]
     },
     {
       "steps": 2,
-      "move": [
-        51,
-        0
-      ]
+      "move": [51, 0]
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 1,
-      "move": [
-        51,
-        0
-      ]
+      "move": [51, 0]
     },
     {
       "steps": 77,
-      "move": [
-        -127,
-        127
-      ]
+      "move": [-127, 127]
     },
     {
       "steps": 6,
-      "move": [
-        127,
-        0
-      ]
+      "move": [127, 0]
     },
     {
       "steps": 7,
-      "move": [
-        127,
-        -51
-      ]
+      "move": [127, -51]
     },
     {
       "steps": 2,
-      "move": [
-        0,
-        -51
-      ]
+      "move": [0, -51]
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 2,
-      "move": [
-        0,
-        -51
-      ]
+      "move": [0, -51]
     },
     {
       "steps": 20
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 1,
-      "move": [
-        0,
-        -51
-      ]
+      "move": [0, -51]
     },
     {
       "steps": 77,
-      "move": [
-        0,
-        127
-      ]
+      "move": [0, 127]
     },
     {
       "steps": 6,
-      "move": [
-        51,
-        -127
-      ]
+      "move": [51, -127]
     },
     {
       "steps": 1,
-      "move": [
-        0,
-        -127
-      ]
+      "move": [0, -127]
     },
     {
       "steps": 2,
-      "move": [
-        51,
-        -127
-      ]
+      "move": [51, -127]
     },
     {
       "steps": 1,
-      "move": [
-        0,
-        -127
-      ]
+      "move": [0, -127]
     },
     {
       "steps": 1,
-      "move": [
-        51,
-        -127
-      ]
+      "move": [51, -127]
     },
     {
       "steps": 1,
-      "move": [
-        0,
-        -127
-      ]
+      "move": [0, -127]
     },
     {
       "steps": 2,
-      "move": [
-        0,
-        -51
-      ]
+      "move": [0, -51]
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 1,
-      "move": [
-        0,
-        -51
-      ]
+      "move": [0, -51]
     },
     {
       "steps": 77,
-      "move": [
-        127,
-        0
-      ]
+      "move": [127, 0]
     },
     {
       "steps": 1,
-      "move": [
-        127,
-        -51
-      ]
+      "move": [127, -51]
     },
     {
       "steps": 2,
-      "move": [
-        -51,
-        0
-      ]
+      "move": [-51, 0]
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 1,
-      "move": [
-        -51,
-        0
-      ]
+      "move": [-51, 0]
     },
     {
       "steps": 84,
-      "move": [
-        127,
-        0
-      ]
+      "move": [127, 0]
     },
     {
       "steps": 1,
-      "move": [
-        -127,
-        -127
-      ]
+      "move": [-127, -127]
     },
     {
       "steps": 3,
-      "move": [
-        127,
-        -127
-      ]
+      "move": [127, -127]
     },
     {
       "steps": 6,
-      "move": [
-        51,
-        -127
-      ]
+      "move": [51, -127]
     },
     {
       "steps": 6,
-      "move": [
-        0,
-        -127
-      ]
+      "move": [0, -127]
     },
     {
       "steps": 2,
-      "move": [
-        -127,
-        -127
-      ]
+      "move": [-127, -127]
     },
     {
       "steps": 5,
-      "move": [
-        -127,
-        -51
-      ]
+      "move": [-127, -51]
     },
     {
       "steps": 4,
-      "move": [
-        -127,
-        0
-      ]
+      "move": [-127, 0]
     },
     {
       "steps": 3,
-      "move": [
-        -51,
-        127
-      ]
+      "move": [-51, 127]
     },
     {
       "steps": 3,
-      "move": [
-        0,
-        127
-      ]
+      "move": [0, 127]
     },
     {
       "steps": 3,
-      "move": [
-        51,
-        127
-      ]
+      "move": [51, 127]
     },
     {
       "steps": 3,
-      "move": [
-        -127,
-        127
-      ]
+      "move": [-127, 127]
     },
     {
       "steps": 5,
-      "move": [
-        -127,
-        51
-      ]
+      "move": [-127, 51]
     },
     {
       "steps": 36,
-      "move": [
-        -127,
-        0
-      ]
+      "move": [-127, 0]
     },
     {
       "steps": 2,
-      "move": [
-        -127,
-        127
-      ]
+      "move": [-127, 127]
     },
     {
       "steps": 4,
-      "move": [
-        -51,
-        127
-      ]
+      "move": [-51, 127]
     },
     {
       "steps": 3,
-      "move": [
-        0,
-        127
-      ]
+      "move": [0, 127]
     },
     {
       "steps": 3,
-      "move": [
-        -127,
-        127
-      ]
+      "move": [-127, 127]
     },
     {
       "steps": 5,
-      "move": [
-        -127,
-        51
-      ]
+      "move": [-127, 51]
     },
     {
       "steps": 35,
-      "move": [
-        -127,
-        0
-      ]
+      "move": [-127, 0]
     },
     {
       "steps": 2,
-      "move": [
-        -127,
-        -51
-      ]
+      "move": [-127, -51]
     },
     {
       "steps": 1,
-      "move": [
-        -127,
-        0
-      ]
+      "move": [-127, 0]
     },
     {
       "steps": 4,
-      "move": [
-        -51,
-        0
-      ]
+      "move": [-51, 0]
     },
     {
       "steps": 5
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 45
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 45
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 45
     },
     {
       "steps": 1,
-      "buttons": [
-        "interact"
-      ]
+      "buttons": ["interact"]
     },
     {
       "steps": 563

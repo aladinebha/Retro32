@@ -4,6 +4,7 @@
  * With `--record`, plays the games that a template wants to be kept, and writes each as a replay and as a test. To be done again when a change of the
  * rules (or of the engine) makes the old recordings go another way.
  */
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { root } from './runtime-build.ts';
 import { TEMPLATES } from './templates/index.ts';
@@ -55,3 +56,5 @@ for (const template of TEMPLATES.filter((t) => wanted.length === 0 || wanted.inc
   console.log(`${template.id}: ${files.join(', ')}`);
   if (process.argv.includes('--record')) for (const run of template.runs) console.log(await record(template.id, run));
 }
+// As everything here is written: a list of two numbers takes one line and not four.
+execFileSync(process.execPath, [`${root}node_modules/@biomejs/biome/bin/biome`, 'format', '--write', 'examples'], { cwd: root, stdio: 'ignore' });

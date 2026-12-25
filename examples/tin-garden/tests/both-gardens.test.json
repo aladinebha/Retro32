@@ -9,10 +9,7 @@
         },
         {
           "ticks": 75,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         }
       ],
       "assert": [
@@ -35,156 +32,93 @@
       "sequence": [
         {
           "ticks": 18,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 22,
-          "move": [
-            127,
-            0
-          ],
-          "buttons": [
-            "jump"
-          ]
+          "move": [127, 0],
+          "buttons": ["jump"]
         },
         {
           "ticks": 11,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 4
         },
         {
           "ticks": 75,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 22,
-          "move": [
-            127,
-            0
-          ],
-          "buttons": [
-            "jump"
-          ]
+          "move": [127, 0],
+          "buttons": ["jump"]
         },
         {
           "ticks": 18,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 4
         },
         {
           "ticks": 22,
-          "move": [
-            127,
-            0
-          ],
-          "buttons": [
-            "jump"
-          ]
+          "move": [127, 0],
+          "buttons": ["jump"]
         },
         {
           "ticks": 41,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 5
         },
         {
           "ticks": 5,
-          "move": [
-            -127,
-            0
-          ]
+          "move": [-127, 0]
         },
         {
           "ticks": 10
         },
         {
           "ticks": 22,
-          "move": [
-            127,
-            0
-          ],
-          "buttons": [
-            "jump"
-          ]
+          "move": [127, 0],
+          "buttons": ["jump"]
         },
         {
           "ticks": 37,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 9,
-          "move": [
-            127,
-            0
-          ],
-          "buttons": [
-            "jump"
-          ]
+          "move": [127, 0],
+          "buttons": ["jump"]
         },
         {
           "ticks": 4,
-          "buttons": [
-            "jump"
-          ]
+          "buttons": ["jump"]
         },
         {
           "ticks": 7,
-          "move": [
-            -127,
-            0
-          ],
-          "buttons": [
-            "jump"
-          ]
+          "move": [-127, 0],
+          "buttons": ["jump"]
         },
         {
           "ticks": 2,
-          "buttons": [
-            "jump"
-          ]
+          "buttons": ["jump"]
         },
         {
           "ticks": 49
         },
         {
           "ticks": 25,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 11,
-          "move": [
-            127,
-            0
-          ],
-          "buttons": [
-            "jump"
-          ]
+          "move": [127, 0],
+          "buttons": ["jump"]
         }
       ],
       "assert": [
@@ -205,94 +139,56 @@
       "sequence": [
         {
           "ticks": 3,
-          "move": [
-            127,
-            0
-          ],
-          "buttons": [
-            "jump"
-          ]
+          "move": [127, 0],
+          "buttons": ["jump"]
         },
         {
           "ticks": 3,
-          "buttons": [
-            "jump"
-          ]
+          "buttons": ["jump"]
         },
         {
           "ticks": 5,
-          "move": [
-            -127,
-            0
-          ],
-          "buttons": [
-            "jump"
-          ]
+          "move": [-127, 0],
+          "buttons": ["jump"]
         },
         {
           "ticks": 4,
-          "move": [
-            -127,
-            0
-          ]
+          "move": [-127, 0]
         },
         {
           "ticks": 15
         },
         {
           "ticks": 5,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 22,
-          "move": [
-            127,
-            0
-          ],
-          "buttons": [
-            "jump"
-          ]
+          "move": [127, 0],
+          "buttons": ["jump"]
         },
         {
           "ticks": 36,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 48,
-          "move": [
-            -127,
-            0
-          ]
+          "move": [-127, 0]
         },
         {
           "ticks": 54,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 4
         },
         {
           "ticks": 7,
-          "move": [
-            -127,
-            0
-          ]
+          "move": [-127, 0]
         },
         {
           "ticks": 44,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         }
       ],
       "assert": [
@@ -315,72 +211,46 @@
       "sequence": [
         {
           "ticks": 52,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 6
         },
         {
           "ticks": 4,
-          "move": [
-            -127,
-            0
-          ]
+          "move": [-127, 0]
         },
         {
           "ticks": 8
         },
         {
           "ticks": 33,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 10,
-          "move": [
-            127,
-            0
-          ],
-          "buttons": [
-            "jump"
-          ]
+          "move": [127, 0],
+          "buttons": ["jump"]
         },
         {
           "ticks": 4,
-          "buttons": [
-            "jump"
-          ]
+          "buttons": ["jump"]
         },
         {
           "ticks": 7,
-          "move": [
-            -127,
-            0
-          ],
-          "buttons": [
-            "jump"
-          ]
+          "move": [-127, 0],
+          "buttons": ["jump"]
         },
         {
           "ticks": 1,
-          "buttons": [
-            "jump"
-          ]
+          "buttons": ["jump"]
         },
         {
           "ticks": 22
         },
         {
           "ticks": 16,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         }
       ],
       "assert": [
@@ -395,297 +265,176 @@
       "sequence": [
         {
           "ticks": 45,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 22,
-          "move": [
-            127,
-            0
-          ],
-          "buttons": [
-            "jump"
-          ]
+          "move": [127, 0],
+          "buttons": ["jump"]
         },
         {
           "ticks": 2,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 4
         },
         {
           "ticks": 7,
-          "move": [
-            -127,
-            0
-          ]
+          "move": [-127, 0]
         },
         {
           "ticks": 2
         },
         {
           "ticks": 10,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 22,
-          "move": [
-            127,
-            0
-          ],
-          "buttons": [
-            "jump"
-          ]
+          "move": [127, 0],
+          "buttons": ["jump"]
         },
         {
           "ticks": 12,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 3
         },
         {
           "ticks": 32,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 4
         },
         {
           "ticks": 7,
-          "move": [
-            -127,
-            0
-          ]
+          "move": [-127, 0]
         },
         {
           "ticks": 3
         },
         {
           "ticks": 12,
-          "move": [
-            -127,
-            0
-          ]
+          "move": [-127, 0]
         },
         {
           "ticks": 8,
-          "move": [
-            -127,
-            0
-          ],
-          "buttons": [
-            "jump"
-          ]
+          "move": [-127, 0],
+          "buttons": ["jump"]
         },
         {
           "ticks": 24,
-          "move": [
-            -127,
-            0
-          ]
+          "move": [-127, 0]
         },
         {
           "ticks": 20,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 8,
-          "move": [
-            127,
-            0
-          ],
-          "buttons": [
-            "jump"
-          ]
+          "move": [127, 0],
+          "buttons": ["jump"]
         },
         {
           "ticks": 45,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 22,
-          "move": [
-            127,
-            0
-          ],
-          "buttons": [
-            "jump"
-          ]
+          "move": [127, 0],
+          "buttons": ["jump"]
         },
         {
           "ticks": 41,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 22,
-          "move": [
-            127,
-            0
-          ],
-          "buttons": [
-            "jump"
-          ]
+          "move": [127, 0],
+          "buttons": ["jump"]
         },
         {
           "ticks": 4
         },
         {
           "ticks": 6,
-          "move": [
-            -127,
-            0
-          ]
+          "move": [-127, 0]
         },
         {
           "ticks": 10,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 22,
-          "move": [
-            127,
-            0
-          ],
-          "buttons": [
-            "jump"
-          ]
+          "move": [127, 0],
+          "buttons": ["jump"]
         },
         {
           "ticks": 12,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 5
         },
         {
           "ticks": 2,
-          "move": [
-            -127,
-            0
-          ]
+          "move": [-127, 0]
         },
         {
           "ticks": 7,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 22,
-          "move": [
-            127,
-            0
-          ],
-          "buttons": [
-            "jump"
-          ]
+          "move": [127, 0],
+          "buttons": ["jump"]
         },
         {
           "ticks": 13,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 3
         },
         {
           "ticks": 9,
-          "move": [
-            -127,
-            0
-          ]
+          "move": [-127, 0]
         },
         {
           "ticks": 65,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 16,
-          "move": [
-            127,
-            0
-          ],
-          "buttons": [
-            "jump"
-          ]
+          "move": [127, 0],
+          "buttons": ["jump"]
         },
         {
           "ticks": 6,
-          "buttons": [
-            "jump"
-          ]
+          "buttons": ["jump"]
         },
         {
           "ticks": 4,
-          "move": [
-            -127,
-            0
-          ]
+          "move": [-127, 0]
         },
         {
           "ticks": 45
         },
         {
           "ticks": 11,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 22,
-          "move": [
-            127,
-            0
-          ],
-          "buttons": [
-            "jump"
-          ]
+          "move": [127, 0],
+          "buttons": ["jump"]
         },
         {
           "ticks": 91,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         }
       ],
       "assert": [
@@ -700,20 +449,14 @@
       "sequence": [
         {
           "ticks": 11,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 85
         },
         {
           "ticks": 41,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         }
       ],
       "assert": [
@@ -736,270 +479,160 @@
       "sequence": [
         {
           "ticks": 11,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 22,
-          "move": [
-            127,
-            0
-          ],
-          "buttons": [
-            "jump"
-          ]
+          "move": [127, 0],
+          "buttons": ["jump"]
         },
         {
           "ticks": 136,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 22,
-          "move": [
-            127,
-            0
-          ],
-          "buttons": [
-            "jump"
-          ]
+          "move": [127, 0],
+          "buttons": ["jump"]
         },
         {
           "ticks": 27,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 22,
-          "move": [
-            127,
-            0
-          ],
-          "buttons": [
-            "jump"
-          ]
+          "move": [127, 0],
+          "buttons": ["jump"]
         },
         {
           "ticks": 42,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 22,
-          "move": [
-            127,
-            0
-          ],
-          "buttons": [
-            "jump"
-          ]
+          "move": [127, 0],
+          "buttons": ["jump"]
         },
         {
           "ticks": 63,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 22,
-          "move": [
-            127,
-            0
-          ],
-          "buttons": [
-            "jump"
-          ]
+          "move": [127, 0],
+          "buttons": ["jump"]
         },
         {
           "ticks": 1,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 3
         },
         {
           "ticks": 9,
-          "move": [
-            -127,
-            0
-          ]
+          "move": [-127, 0]
         },
         {
           "ticks": 3
         },
         {
           "ticks": 63,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 22,
-          "move": [
-            127,
-            0
-          ],
-          "buttons": [
-            "jump"
-          ]
+          "move": [127, 0],
+          "buttons": ["jump"]
         },
         {
           "ticks": 27,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 4
         },
         {
           "ticks": 7,
-          "move": [
-            -127,
-            0
-          ]
+          "move": [-127, 0]
         },
         {
           "ticks": 2
         },
         {
           "ticks": 28,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 4
         },
         {
           "ticks": 8,
-          "move": [
-            -127,
-            0
-          ]
+          "move": [-127, 0]
         },
         {
           "ticks": 8
         },
         {
           "ticks": 44,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 4
         },
         {
           "ticks": 5,
-          "move": [
-            -127,
-            0
-          ]
+          "move": [-127, 0]
         },
         {
           "ticks": 22,
-          "move": [
-            127,
-            0
-          ],
-          "buttons": [
-            "jump"
-          ]
+          "move": [127, 0],
+          "buttons": ["jump"]
         },
         {
           "ticks": 39,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 22,
-          "move": [
-            127,
-            0
-          ],
-          "buttons": [
-            "jump"
-          ]
+          "move": [127, 0],
+          "buttons": ["jump"]
         },
         {
           "ticks": 19,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 22,
-          "move": [
-            127,
-            0
-          ],
-          "buttons": [
-            "jump"
-          ]
+          "move": [127, 0],
+          "buttons": ["jump"]
         },
         {
           "ticks": 44,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 22,
-          "move": [
-            127,
-            0
-          ],
-          "buttons": [
-            "jump"
-          ]
+          "move": [127, 0],
+          "buttons": ["jump"]
         },
         {
           "ticks": 12,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 4
         },
         {
           "ticks": 7,
-          "move": [
-            -127,
-            0
-          ]
+          "move": [-127, 0]
         },
         {
           "ticks": 9
         },
         {
           "ticks": 15,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         }
       ],
       "assert": [
@@ -1014,116 +647,71 @@
       "sequence": [
         {
           "ticks": 38,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 22,
-          "move": [
-            127,
-            0
-          ],
-          "buttons": [
-            "jump"
-          ]
+          "move": [127, 0],
+          "buttons": ["jump"]
         },
         {
           "ticks": 10,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 4
         },
         {
           "ticks": 5,
-          "move": [
-            -127,
-            0
-          ]
+          "move": [-127, 0]
         },
         {
           "ticks": 49,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 2,
-          "move": [
-            127,
-            0
-          ],
-          "buttons": [
-            "jump"
-          ]
+          "move": [127, 0],
+          "buttons": ["jump"]
         },
         {
           "ticks": 6,
-          "buttons": [
-            "jump"
-          ]
+          "buttons": ["jump"]
         },
         {
           "ticks": 4,
-          "move": [
-            -127,
-            0
-          ],
-          "buttons": [
-            "jump"
-          ]
+          "move": [-127, 0],
+          "buttons": ["jump"]
         },
         {
           "ticks": 10,
-          "buttons": [
-            "jump"
-          ]
+          "buttons": ["jump"]
         },
         {
           "ticks": 22
         },
         {
           "ticks": 22,
-          "move": [
-            127,
-            0
-          ],
-          "buttons": [
-            "jump"
-          ]
+          "move": [127, 0],
+          "buttons": ["jump"]
         },
         {
           "ticks": 21,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 4
         },
         {
           "ticks": 7,
-          "move": [
-            -127,
-            0
-          ]
+          "move": [-127, 0]
         },
         {
           "ticks": 8
         },
         {
           "ticks": 27,
-          "move": [
-            127,
-            0
-          ]
+          "move": [127, 0]
         },
         {
           "ticks": 324
