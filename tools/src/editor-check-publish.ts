@@ -61,7 +61,7 @@ export async function publishing(browser: Browser, base: string, report: Report,
   const playing =
     inside &&
     (await ed.page
-      .waitForFunction(() => document.querySelector('.publish-stage + output')?.textContent?.includes('2 of 3'), { timeout: 60_000 })
+      .waitForFunction(() => document.querySelector('.publish-stage + output')?.textContent?.includes('2 of 4'), { timeout: 60_000 })
       .then(
         () => true,
         () => false,

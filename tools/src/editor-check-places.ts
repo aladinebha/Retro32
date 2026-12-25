@@ -110,6 +110,7 @@ export async function places(browser: Browser, base: string, report: Report, cle
 
   // -- what a project remembers --
   await ed.place('story');
+  await ed.press('.panel.list button', 'island');
   await ed.wait('.story .cm-content', 30_000);
   await ed.page.click('button[aria-label="Back to your projects"]');
   await ed.wait('.library');

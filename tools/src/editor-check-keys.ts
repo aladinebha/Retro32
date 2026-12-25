@@ -113,6 +113,9 @@ export async function keys(browser: Browser, base: string, report: Report, clean
   await ed.wait('.editor .workspace');
   await sleep(1500);
   await ed.place('story');
+  await ed.wait('.map-part');
+  await look('Story, the map');
+  await ed.press('.panel.list button', 'island');
   await ed.wait('.story .cm-content', 30_000);
   await look('Story');
   await ed.place('scene');
