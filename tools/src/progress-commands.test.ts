@@ -112,7 +112,7 @@ test('the gaps say what nobody can reach, and why', async (t) => {
   assert.deepEqual(await gaps(), [
     'the quest "find-key" can never be done: nothing sets "has_key"',
     'the chapter "bridge" can never begin: the chapter "The gate" can never be done',
-    'the ending "good" can never begin: the chapter "bridge" can never be done',
+    'the ending "good" can never be reached: the chapter "bridge" can never be done',
     'nothing leads to the scene "The garden"',
   ]);
   await r.call('dialogue.write', {

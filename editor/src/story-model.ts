@@ -2,7 +2,8 @@
  * The story editor's plain logic, apart from the screen: which dialogues and characters there are, what a new dialogue starts as, which
  * parts of a line mean what, what can be written next, and the project from which a game starts in the middle of a story.
  */
-import { Cast, everyStoryStep, idOf, placeOf, type RObject, soundsOf, speakerOf, storyOf, targetsOf, thingText } from '@retro32/commands';
+import { Cast, everyStoryStep, idOf, placeOf, progressOf, type RObject, soundsOf, speakerOf, storyOf, targetsOf, thingText } from '@retro32/commands';
+import { PROGRESS_STATES } from '@retro32/protocol/progress';
 import { loops } from '@retro32/protocol/sound';
 import type { StoryCharacter } from '@retro32/protocol/story';
 import type { Variable } from '@retro32/protocol/variables';
@@ -225,6 +226,8 @@ export interface StoryWords {
   /** The sounds, and whether each goes on by itself, as music does. */
   sounds: readonly { id: string; music: boolean }[];
   variables: readonly string[];
+  /** The chapters, quests and endings, which a condition can ask for. */
+  parts: readonly { id: string; label: string }[];
 }
 
 export function storyWords(project: RObject, dialogue?: string): StoryWords {
@@ -246,6 +249,7 @@ export function storyWords(project: RObject, dialogue?: string): StoryWords {
     scenes: scenesOf(project).map((s) => ({ id: s.id, things: [...new Set(s.entities.map((e) => e.name))] })),
     sounds: soundsOf(project).map((a) => ({ id: a.id, music: loops(a) })),
     variables: [...variables].sort(),
+    parts: progressOf(project).map((n) => ({ id: n.id, label: `${n.kind}${n.label === undefined ? '' : ` ${n.label}`}` })),
   };
 }
 
@@ -327,8 +331,13 @@ export function suggestionsFor(before: string, text: string, words: StoryWords):
         : say(word, [...plain(who?.faces ?? [], 'face'), ...plain(['left', 'middle', 'right'], 'place')]);
     }
     if (name === 'hide') return say(word, [...words.characters.map((c) => ({ label: c.id, detail: c.label })), { label: 'all', detail: 'everybody' }]);
-    if (name === 'set' || name === 'add' || name === 'if' || name === 'else')
-      return /^\w*$/.test(word) ? say(word, plain(words.variables, 'variable')) : undefined;
+    if (name === 'if' || name === 'else') {
+      const asked = words.parts.some((p) => p.id === parts.at(-3) || (p.id === parts.at(-4) && parts.at(-2) === 'not'));
+      if (asked && (parts.at(-2) === 'is' || parts.at(-2) === 'not')) return say(word, plain(PROGRESS_STATES, 'state'));
+      if (!/^[\w-]*$/.test(word)) return undefined;
+      return say(word, [...plain(words.variables, 'variable'), ...words.parts.map((p) => ({ label: p.id, insert: `${p.id} is done`, detail: p.label }))]);
+    }
+    if (name === 'set' || name === 'add') return /^\w*$/.test(word) ? say(word, plain(words.variables, 'variable')) : undefined;
     if (name === 'sound' || name === 'music') {
       if (parts.length > 2) return undefined;
       const fits = words.sounds.filter((s) => s.music === (name === 'music')).map((s) => s.id);

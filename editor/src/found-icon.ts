@@ -45,6 +45,7 @@ export function iconOfThing(c: Components, hasChildren = false): Icon {
 const OF_KIND: Record<Exclude<Found['kind'], 'thing' | 'asset' | 'action'>, Icon> = {
   scene: IconScene,
   dialogue: IconStory,
+  part: IconStory,
   character: IconPerson,
   script: IconCode,
   prefab: IconPrefab,

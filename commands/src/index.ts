@@ -65,7 +65,7 @@ export {
 export * from './json.ts';
 export { lossesOf, type SavedState } from './losses.ts';
 export { isPictureFile, PROJECT_PIXELS, pictureFilesOf, pictureOf, pictureProblems, pictureSizeOf, pixelCount, tooManyPixels } from './pictures.ts';
-export { beginningAt, conditionText, family, type Gap, gapsIn, nameOf, placeToBegin, progressOf, settersIn } from './progress.ts';
+export { beginningAt, conditionText, family, type Gap, gapsIn, nameOf, placeToBegin, progressOf, settersIn, usersOf } from './progress.ts';
 export {
   type CompileOutput,
   fromRunnerError,
@@ -84,7 +84,7 @@ export { measureSound, type SoundMeasure, type SoundPart } from './sound-measure
 export { presetAsset, SOUND_PRESETS, type SoundPreset, shapedTone } from './sound-presets.ts';
 export { isSoundFile, soundFilesOf, soundInfoIn, soundInfoOf, soundProblems, soundScripts, soundsOf, soundUses } from './sounds.ts';
 export { everyStoryStep, placeOf, playersOf, storyOf, targetsOf } from './story-check.ts';
-export { Cast, idOf, printDialogue, speakerOf, thingText } from './story-text.ts';
+export { Cast, conditionFrom, idOf, printDialogue, speakerOf, thingText } from './story-text.ts';
 export { newProject, PROJECT_KINDS, type ProjectKind } from './templates.ts';
 export {
   type CellEdit,

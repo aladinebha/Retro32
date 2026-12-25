@@ -112,6 +112,8 @@ export interface ActionContext {
   newScene(): void;
   newDialogue(): void;
   newCharacter(): void;
+  newPart(kind: 'act' | 'chapter' | 'quest' | 'ending'): void;
+  map(): void;
   newScript(): void;
   duplicate(): void;
   remove(): void;
@@ -141,6 +143,7 @@ export function projectActions(c: ActionContext): Action[] {
     { id: 'game.goOn', title: 'Play from the saved game', where: 'Play', words: 'go on continue load checkpoint', when: can.goOn, run: c.goOn },
     { id: 'game.stop', title: 'Stop the game', where: 'Play', keys: 'Mod+Enter', words: 'end quit', when: can.playing, run: c.stop },
     { id: 'go.story', title: 'Go to Story', where: 'Places', keys: 'Alt+1', words: 'dialogue text write characters variables', run: () => c.go('story') },
+    { id: 'go.map', title: 'Map of the story', where: 'Places', keys: 'Alt+M', words: 'chapters quests endings acts gaps overview progress', run: c.map },
     { id: 'go.scene', title: 'Go to Scene', where: 'Places', keys: 'Alt+2', words: 'level map things', run: () => c.go('scene') },
     { id: 'go.animate', title: 'Go to Animate', where: 'Places', keys: 'Alt+3', words: 'sprites sheets clips timeline', run: () => c.go('animate') },
     { id: 'go.code', title: 'Go to Code', where: 'Places', keys: 'Alt+4', words: 'scripts', run: () => c.go('code') },
@@ -157,7 +160,11 @@ export function projectActions(c: ActionContext): Action[] {
     { id: 'add.asset', title: 'Add a picture, sheet or shape', where: 'Assets', words: 'asset new import texture mesh', run: c.addAsset },
     { id: 'add.sound', title: 'Add a sound', where: 'Assets', words: 'music audio import new', run: c.addSound },
     { id: 'add.scene', title: 'New scene', where: 'Scene', words: 'level add create', run: c.newScene },
-    { id: 'add.dialogue', title: 'New dialogue', where: 'Story', words: 'chapter text add create', run: c.newDialogue },
+    { id: 'add.dialogue', title: 'New dialogue', where: 'Story', words: 'text add create', run: c.newDialogue },
+    { id: 'add.chapter', title: 'New chapter', where: 'Story', words: 'add create progress', run: () => c.newPart('chapter') },
+    { id: 'add.quest', title: 'New quest', where: 'Story', words: 'task mission goal add create progress', run: () => c.newPart('quest') },
+    { id: 'add.ending', title: 'New ending', where: 'Story', words: 'end finish add create progress', run: () => c.newPart('ending') },
+    { id: 'add.act', title: 'New act', where: 'Story', words: 'part add create progress', run: () => c.newPart('act') },
     { id: 'add.character', title: 'New character', where: 'Story', words: 'person add create', run: c.newCharacter },
     { id: 'add.script', title: 'New script', where: 'Code', words: 'behaviour add create', run: c.newScript },
     { id: 'thing.duplicate', title: 'Duplicate', where: 'Scene', keys: 'Mod+D', words: 'copy again', when: some, run: c.duplicate },

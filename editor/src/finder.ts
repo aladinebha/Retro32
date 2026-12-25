@@ -1,11 +1,11 @@
 /** What "Find or do" finds: the things, scenes, assets, dialogues, characters, scripts and lines of a project, and what can be done (`actions.ts`). */
-import { type RObject, storyOf } from '@retro32/commands';
+import { progressOf, type RObject, storyOf } from '@retro32/commands';
 import type { Action } from './actions.ts';
 import type { Icon } from './icons.tsx';
 import { assetsOf, scenesOf } from './project-view.ts';
 import { scriptName } from './script-model.ts';
 
-export type FoundKind = 'thing' | 'scene' | 'asset' | 'dialogue' | 'character' | 'script' | 'prefab' | 'line' | 'action' | 'game';
+export type FoundKind = 'thing' | 'scene' | 'asset' | 'dialogue' | 'part' | 'character' | 'script' | 'prefab' | 'line' | 'action' | 'game';
 
 export interface Found {
   kind: FoundKind;
@@ -79,6 +79,15 @@ export function namesOf(project: RObject, scriptFiles: readonly string[]): Found
   }
   const story = storyOf(project);
   for (const d of story.dialogues ?? []) out.push({ kind: 'dialogue', key: `dialogue/${d.id}`, name: d.id, where: 'Dialogue', at: { id: d.id } });
+  for (const n of progressOf(project))
+    out.push({
+      kind: 'part',
+      key: `part/${n.id}`,
+      name: n.label ?? n.id,
+      where: `${n.kind.slice(0, 1).toUpperCase()}${n.kind.slice(1)}`,
+      words: n.id,
+      at: { id: n.id },
+    });
   for (const c of story.characters ?? []) {
     const name = (c as { name?: string }).name ?? c.id;
     out.push({ kind: 'character', key: `character/${c.id}`, name, where: 'Character', words: c.id, at: { id: c.id } });

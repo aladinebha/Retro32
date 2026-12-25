@@ -9,7 +9,7 @@ import { CodeSlot, KeyRow, keepFocus, type OpenText, ProblemList, useCodeView } 
 import { Prompt } from './dialogs.tsx';
 import type { Edits } from './edit.ts';
 import type { EditorHost } from './host.ts';
-import { IconHelp, IconPen, IconPlay, IconPlus, IconTrash } from './icons.tsx';
+import { IconHelp, IconMap, IconPen, IconPlay, IconPlus, IconTrash } from './icons.tsx';
 import { assetsOf, nameList, sceneOf } from './project-view.ts';
 import { AssetSelect } from './schema-form.tsx';
 import type { StoryBuffer } from './story-buffer.ts';
@@ -38,6 +38,7 @@ export function StoryList({ host, ui, buffer, edits }: { host: EditorHost; ui: E
   // A text that is refused, or no longer is, changes what is a draft.
   useSelected(buffer.state, refusedOf);
   const { scene: sceneId } = useStore(ui.selection);
+  const onMap = useStore(ui.map);
   const [asking, setAsking] = useState<Asking | undefined>(undefined);
   const dialogues = dialogueEntries(host.project);
   const characters = characterEntries(host.project);
@@ -48,6 +49,9 @@ export function StoryList({ host, ui, buffer, edits }: { host: EditorHost; ui: E
   return (
     <div class="panel-body tree-panel story-list">
       <div class="toolbar">
+        <button type="button" aria-pressed={onMap} title="Chapters, quests and endings, and what is missing" onClick={() => ui.map.set(!onMap)}>
+          <IconMap /> Map
+        </button>
         <button type="button" onClick={() => ui.asking.set('dialogue')}>
           <IconPlus /> New dialogue
         </button>
@@ -59,8 +63,13 @@ export function StoryList({ host, ui, buffer, edits }: { host: EditorHost; ui: E
       ) : (
         <ul class="script-list" aria-label="Dialogues">
           {dialogues.map((d) => (
-            <li key={d.id} class={d.id === open ? 'selected' : ''}>
-              <button type="button" class="script-open" aria-current={d.id === open ? 'true' : undefined} onClick={() => void edits.openDialogue(d.id)}>
+            <li key={d.id} class={d.id === open && !onMap ? 'selected' : ''}>
+              <button
+                type="button"
+                class="script-open"
+                aria-current={d.id === open && !onMap ? 'true' : undefined}
+                onClick={() => void edits.openDialogue(d.id)}
+              >
                 <span class="name">{d.id}</span>
                 {drafts.has(d.id) ? <span class="note warn">has a mistake: the game plays the text before it</span> : <span class="note">{noteOf(d)}</span>}
               </button>
@@ -247,6 +256,7 @@ const HOW: readonly (readonly [string, string])[] = [
   ['[sound bell]', 'something is heard; [music calm] and [music none] change the music'],
   ['[set has_key]', 'remembers something; [add coins 1] counts'],
   ['[if has_key] -> gate', 'only when it is so; or with indented lines below, and [else]'],
+  ['[if the-gate is done]', 'only when the chapter, quest or ending on the map is done'],
   ['You have {coins} coins.', 'shows what was counted'],
   ['[event open-door]', 'tells the scripts of the game'],
   ['[wait 1]  [scene cave]  [end]', 'a pause, another scene, the end'],

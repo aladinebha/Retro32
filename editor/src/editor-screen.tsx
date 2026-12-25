@@ -3,7 +3,7 @@
  * list of what is there, what is selected, and under it the assets and the console; on a phone these are sheets that open from the bottom. What has been
  * opened in a place stays there while the person is in another one.
  */
-import { storyOf } from '@retro32/commands';
+import { beginningAt, nameOf, progressOf, type RObject, storyOf } from '@retro32/commands';
 import type { ComponentChildren } from 'preact';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { type Action, type ActionContext, actionFor, projectActions } from './actions.ts';
@@ -35,6 +35,7 @@ import {
   IconHand,
   IconKeyboard,
   IconMagnet,
+  IconMap,
   IconMore,
   IconMove,
   IconPaste,
@@ -61,6 +62,7 @@ import { AnimateList, openFirstMove } from './places/animate-list.tsx';
 import { CodeSide } from './places/code-side.tsx';
 import { keepWhere, whereWas } from './places/place-keep.ts';
 import { type PlaceId, placeOf } from './places/places.ts';
+import { useStoryMap } from './places/story/load-map.ts';
 import { ConsolePanel, ConsoleToggle, PlayView } from './play.tsx';
 import { DomFramePort } from './play-frame.ts';
 import type { Where } from './play-model.ts';
@@ -157,14 +159,16 @@ export function EditorScreen({ app, session, play: begin, onLeave, updates }: Ed
   // -- the game
   const port = useMemo(() => new DomFramePort(), [host]);
   /** Where the story begins when a part of it is played; else the game begins at its start. */
-  const from = useRef<{ dialogue: string; passage: string | undefined } | undefined>(undefined);
+  const from = useRef<Beginning | undefined>(undefined);
   const play = useMemo(
     () =>
       new PlaySession({
         read: () => {
           const { project } = host;
-          const part = from.current && playFrom(project, from.current.dialogue, from.current.passage);
-          return { project: part ?? project, files: host.files, revision: host.state.get().revision };
+          const at = from.current;
+          const part = at && 'dialogue' in at ? playFrom(project, at.dialogue, at.passage) : undefined;
+          const trial = at && 'part' in at ? trialOf(project, at.part) : undefined;
+          return { project: part ?? project, files: host.files, revision: host.state.get().revision, trial };
         },
         compiler: scriptCompiler(),
         port,
@@ -194,7 +198,7 @@ export function EditorScreen({ app, session, play: begin, onLeave, updates }: Ed
     if (wide) setDrawer('console');
     setSheet(undefined);
   };
-  const start = (part?: { dialogue: string; passage: string | undefined }): void => {
+  const start = (part?: Beginning): void => {
     from.current = part;
     enterPlay();
     void play.start();
@@ -219,6 +223,16 @@ export function EditorScreen({ app, session, play: begin, onLeave, updates }: Ed
     if (refused) toast('info', 'The text has a mistake, so the game plays the text before it.');
     start({ dialogue: path, passage });
   };
+  /** Plays the game from where a chapter, a quest or an ending opens. */
+  const testFrom = async (part: string): Promise<void> => {
+    await flushAll(texts);
+    try {
+      beginningAt(host.project, part);
+      start({ part });
+    } catch (e) {
+      toast('error', messageOf(e));
+    }
+  };
   // A game that did not start, or stopped with an error, is explained in the console: on a phone it is brought up, on a large screen it is already there.
   useEffect(() => {
     if (phase === 'error' && !wide) setSheet('console');
@@ -231,9 +245,11 @@ export function EditorScreen({ app, session, play: begin, onLeave, updates }: Ed
   const sheetId = useStore(ui.sheet);
   const painting = useSelected(ui.painting, isPainting);
   const posing = useSelected(ui.posing, (p) => p?.entity);
+  const onMap = useStore(ui.map);
+  const storyMap = useStoryMap(place === 'story' && onMap);
   useEffect(() => {
     setSheet((cur) => (cur === 'side' ? cur : undefined));
-  }, [script, dialogue, at, sheetId]);
+  }, [script, dialogue, at, sheetId, onMap]);
   useEffect(() => {
     if (painting || posing !== undefined) setSheet(undefined);
   }, [painting, posing]);
@@ -246,9 +262,10 @@ export function EditorScreen({ app, session, play: begin, onLeave, updates }: Ed
     (to: PlaceId): void => {
       ui.go(to);
       const { project } = host;
-      if (to === 'story' && story.path === undefined) {
+      if (to === 'story' && story.path === undefined && !ui.map.get()) {
         const first = storyOf(project).dialogues?.[0];
-        if (first) void edits.openDialogue(first.id);
+        if (progressOf(project).length > 0) ui.map.set(true);
+        else if (first) void edits.openDialogue(first.id);
       } else if (to === 'code' && scripts.path === undefined) {
         const first = scriptEntries(project, host.files)[0];
         if (first) void edits.openScript(first.path);
@@ -300,6 +317,12 @@ export function EditorScreen({ app, session, play: begin, onLeave, updates }: Ed
   const writing = useWriting(`${place} ${script ?? ''} ${dialogue ?? ''}`);
   const toggleAssets = (): void => (wide ? setDrawer(drawer === 'assets' ? undefined : 'assets') : setSheet(sheet === 'assets' ? undefined : 'assets'));
   const toggleConsole = (): void => (wide ? setDrawer(drawer === 'console' ? undefined : 'console') : setSheet(sheet === 'console' ? undefined : 'console'));
+  const openMap = (part?: string): void => {
+    if (part !== undefined) ui.part.set(part);
+    ui.map.set(true);
+    ui.go('story');
+    setSheet(undefined);
+  };
   const openFound = (f: Found): void => {
     const { scene, entity, id, line } = f.at ?? {};
     if (f.action) f.action.run();
@@ -309,6 +332,7 @@ export function EditorScreen({ app, session, play: begin, onLeave, updates }: Ed
       if (entity !== undefined) ui.show(entity);
     } else if (id === undefined) return;
     else if (f.kind === 'dialogue') void edits.openDialogue(id);
+    else if (f.kind === 'part') openMap(id);
     else if (f.kind === 'line') void edits.openDialogue(id, line);
     else if (f.kind === 'script') void edits.openScript(id);
     else if (f.kind === 'prefab') {
@@ -389,6 +413,8 @@ export function EditorScreen({ app, session, play: begin, onLeave, updates }: Ed
       goTo('story');
       ui.asking.set('character');
     },
+    newPart: (kind) => ui.asking.set(kind),
+    map: () => openMap(),
     newScript: () => ui.asking.set('script'),
     duplicate: () => void edits.duplicateEntities(ui.chosen),
     remove: () => void edits.deleteEntities(ui.chosen),
@@ -441,8 +467,12 @@ export function EditorScreen({ app, session, play: begin, onLeave, updates }: Ed
       <AnimateList host={host} ui={ui} />
     ) : null;
   // The sprite editor has its own panel on the right.
-  const hasSide = place === 'scene' || place === 'code' || (place === 'animate' && posing !== undefined);
-  const side: ComponentChildren = !hasSide ? null : place === 'code' ? (
+  const hasMap = place === 'story' && onMap;
+  const hasSide = hasMap || place === 'scene' || place === 'code' || (place === 'animate' && posing !== undefined);
+  const sideName = hasMap ? 'Details' : info.side;
+  const side: ComponentChildren = !hasSide ? null : hasMap ? (
+    storyMap && <storyMap.StoryPart host={host} ui={ui} edits={edits} play={play} onTest={(id) => void testFrom(id)} />
+  ) : place === 'code' ? (
     <CodeSide host={host} ui={ui} edits={edits} scripts={scripts} schemas={schemas} />
   ) : (
     <Inspector host={host} ui={ui} edits={edits} schemas={schemas} actions={actions} onDownload={() => void downloadProject(app, session.entry.id)} />
@@ -494,17 +524,27 @@ export function EditorScreen({ app, session, play: begin, onLeave, updates }: Ed
             ) : null}
             {script !== undefined ? <CodeScreen host={host} buffer={scripts} edits={edits} hidden={place !== 'code'} /> : null}
             {dialogue !== undefined ? (
-              <StoryScreen host={host} buffer={story} edits={edits} hidden={place !== 'story'} onPlay={(line) => void playHere(line)} />
+              <StoryScreen host={host} buffer={story} edits={edits} hidden={place !== 'story' || onMap} onPlay={(line) => void playHere(line)} />
             ) : null}
-            <Nothing place={place} ui={ui} open={place === 'code' ? script : place === 'story' ? dialogue : (sheetId ?? posing)} />
+            {storyMap && onMap ? (
+              <storyMap.StoryMapScreen
+                host={host}
+                ui={ui}
+                edits={edits}
+                play={play}
+                hidden={place !== 'story'}
+                onDetails={() => (wide ? undefined : setSheet('side'))}
+              />
+            ) : null}
+            <Nothing place={place} ui={ui} open={place === 'code' ? script : place === 'story' ? (onMap ? true : dialogue) : (sheetId ?? posing)} />
             {/* The game goes on under the other places: a page that is not drawn would stand still. */}
             {playing ? <PlayView session={play} host={host} port={port} inert={place !== 'play'} /> : null}
           </main>
           {wide && drawer === 'console' ? <ConsolePanel session={play} onClose={() => setDrawer(undefined)} onOpen={openFromConsole} /> : null}
         </div>
         {hasSide && (wide || sheet === 'side') ? (
-          <aside class={`panel side${wide ? '' : ' sheet'}`} aria-label={info.side}>
-            <PanelHead title={info.side ?? ''} onClose={wide ? undefined : () => setSheet(undefined)}>
+          <aside class={`panel side${wide ? '' : ' sheet'}`} aria-label={sideName}>
+            <PanelHead title={sideName ?? ''} onClose={wide ? undefined : () => setSheet(undefined)}>
               {sideMenu}
             </PanelHead>
             {side}
@@ -541,7 +581,7 @@ export function EditorScreen({ app, session, play: begin, onLeave, updates }: Ed
             {list ? (
               <StripButton icon={PLACE_ICON[place]} title={info.list ?? ''} open={sheet === 'list'} onToggle={(o) => setSheet(o ? 'list' : undefined)} />
             ) : null}
-            {hasSide ? <SideButton ui={ui} title={info.side ?? ''} open={sheet === 'side'} onToggle={(o) => setSheet(o ? 'side' : undefined)} /> : null}
+            {hasSide ? <SideButton ui={ui} title={sideName ?? ''} open={sheet === 'side'} onToggle={(o) => setSheet(o ? 'side' : undefined)} /> : null}
             <StripButton icon={IconAssets} title="Assets" open={sheet === 'assets'} onToggle={toggleAssets} />
             <ConsoleToggle session={play} open={sheet === 'console'} onToggle={toggleConsole} />
           </fieldset>
@@ -550,6 +590,16 @@ export function EditorScreen({ app, session, play: begin, onLeave, updates }: Ed
       )}
     </div>
   );
+}
+
+/** Where a game begins that does not begin at its start: at a part of a dialogue, or where a part of the story opens. */
+type Beginning = { dialogue: string; passage: string | undefined } | { part: string };
+
+function trialOf(project: RObject, part: string): { record: string; note: string } | undefined {
+  const node = progressOf(project).find((n) => n.id === part);
+  if (!node) return undefined;
+  const { record, assumed } = beginningAt(project, part);
+  return { record: JSON.stringify(record), note: `Begins at ${nameOf(node)}${assumed.length === 0 ? '' : `, as if ${assumed.join(', ')}`}.` };
 }
 
 const said = (n: number, what: string): void => {
@@ -580,6 +630,11 @@ const ICONS: ActionContext['icons'] = {
   'add.dialogue': IconPlus,
   'add.character': IconPlus,
   'add.script': IconPlus,
+  'add.chapter': IconPlus,
+  'add.quest': IconPlus,
+  'add.ending': IconPlus,
+  'add.act': IconPlus,
+  'go.map': IconMap,
   'thing.copy': IconCopy,
   'thing.cut': IconCut,
   'thing.paste': IconPaste,
@@ -655,7 +710,9 @@ function StripButton({ icon: Icon, title, open, onToggle }: { icon: typeof IconA
 
 /** The button of the inspector, with a dot while something is selected. */
 function SideButton({ ui, title, open, onToggle }: { ui: EditorUi; title: string; open: boolean; onToggle(open: boolean): void }) {
-  const some = useSelected(ui.selection, (s) => s.entity !== undefined);
+  const thing = useSelected(ui.selection, (s) => s.entity !== undefined);
+  const part = useStore(ui.part);
+  const some = useStore(ui.place) === 'story' ? part !== undefined : thing;
   return (
     <button type="button" aria-pressed={open} onClick={() => onToggle(!open)}>
       <IconSliders />
@@ -670,6 +727,7 @@ function SideButton({ ui, title, open, onToggle }: { ui: EditorUi; title: string
 function whereNow(project: EditorHost['project'], place: PlaceId, ui: EditorUi, story: StoryBuffer, scripts: ScriptBuffer): string {
   const scene = sceneOf(project, ui.scene);
   const thing = entityOf(scene, ui.entity)?.name;
+  if (place === 'story' && ui.map.get()) return 'You were looking at the map of the story.';
   if (place === 'story' && story.path !== undefined) return `You were writing the dialogue ${story.path}.`;
   if (place === 'code' && scripts.path !== undefined) return `You were changing the script ${scripts.path.replace(/^scripts\//, '')}.`;
   if (place === 'animate') return thing === undefined ? 'You were animating.' : `You were animating ${thing}.`;
@@ -698,6 +756,7 @@ function useWhereabouts(p: {
       const selected = ui.selection.get();
       // What was open is opened again, as long as it is still there; the place comes last, because opening something goes to its place.
       if (was.dialogue !== undefined && storyOf(project).dialogues?.some((d) => d.id === was.dialogue)) await edits.openDialogue(was.dialogue);
+      if (was.map) ui.map.set(true);
       if (was.script !== undefined && scriptEntries(project, files).some((s) => s.path === was.script)) await edits.openScript(was.script);
       if (was.sheet !== undefined && assetsOf(project, 'atlas').some((a) => a.id === was.sheet)) ui.openSheet(was.sheet);
       if (dead) return;
@@ -720,6 +779,7 @@ function useWhereabouts(p: {
           scene,
           ...(entity === undefined ? {} : { entity }),
           ...(story.path === undefined ? {} : { dialogue: story.path }),
+          ...(ui.map.get() ? { map: true } : {}),
           ...(scripts.path === undefined ? {} : { script: scripts.path }),
           ...(ui.sheet.get() === undefined ? {} : { sheet: ui.sheet.get() as string }),
           note: whereNow(host.project, place, ui, story, scripts),
@@ -729,7 +789,7 @@ function useWhereabouts(p: {
       const soon = (): void => {
         timer ??= setTimeout(keep, 400);
       };
-      const stops = [ui.place, ui.selection, ui.sheet, ui.looked].map((s) => (s as { subscribe(on: () => void): () => void }).subscribe(soon));
+      const stops = [ui.place, ui.selection, ui.sheet, ui.looked, ui.map].map((s) => (s as { subscribe(on: () => void): () => void }).subscribe(soon));
       stops.push(scripts.state.subscribe(soon), story.state.subscribe(soon));
       addEventListener('pagehide', keep);
       stop = () => {

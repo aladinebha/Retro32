@@ -158,11 +158,14 @@ function progressGaps(project: RObject, setters: ReadonlyMap<string, readonly st
     if (!r.open) {
       // What it is a part of says it already.
       if (parent && !reach.get(parent.id)?.open) continue;
-      say(n, `${nameOf(n)} can never begin${because(n.needs ? never(n.needs) : [])}`);
+      say(n, `${nameOf(n)} can never ${n.kind === 'ending' ? 'be reached' : 'begin'}${because(n.needs ? never(n.needs) : [])}`);
     } else if (!r.done) {
       const parts = nodes.filter((x) => x.in === n.id && !x.optional);
-      if (n.done) say(n, `${nameOf(n)} can never be done${because(never(n.done))}`);
-      else if (parts.length === 0) say(n, `${nameOf(n)} is never done: say when it is, or give it a quest that is not optional`);
+      if (n.done) say(n, `${nameOf(n)} can never be ${n.kind === 'ending' ? 'reached' : 'done'}${because(never(n.done))}`);
+      else if (parts.length === 0) {
+        const more = n.kind === 'act' ? ', or give it a chapter' : n.kind === 'chapter' ? ', or give it a quest that is not optional' : '';
+        say(n, `${nameOf(n)} is never ${n.kind === 'ending' ? 'reached' : 'done'}: say when it is${more}`);
+      }
     }
     if (n.kind === 'chapter' && !placeToBegin(nodes, n)) say(n, `${nameOf(n)} does not say where it begins, so it cannot be tried from there`);
   }

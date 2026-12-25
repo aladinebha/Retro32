@@ -5,6 +5,7 @@
  * method says so by returning false or undefined.
  */
 import { type CellEdit, idOf, type Json, type JsonObject, storyOf } from '@retro32/commands';
+import type { ProgressKind } from '@retro32/protocol/progress';
 import type { Keep, VariableKind, VariableValue } from '@retro32/protocol/variables';
 import { base64OfBytes } from '@retro32/runtime';
 import { ASSET_ID, assetIdFor, assetUses, planNewEntity, planUseOn, whoUses } from './asset-model.ts';
@@ -584,6 +585,7 @@ export class Edits {
   async openDialogue(id: string, line?: number): Promise<boolean> {
     if (!this.story) return false;
     if (await this.story.open(id, line === undefined ? undefined : { line, column: 1 })) {
+      this.ui.map.set(false);
       this.ui.go('story');
       return true;
     }
@@ -612,6 +614,12 @@ export class Edits {
     if (!(await this.call('dialogue.write', { id, text, fillIn: ['passages'] }))) return undefined;
     await this.openDialogue(id);
     return id;
+  }
+
+  /** Adds a chapter, a quest or an ending, and shows it on the map. */
+  async newPart(kind: ProgressKind, name: string): Promise<string | undefined> {
+    const { newPart } = await import('./places/story/part-edits.ts');
+    return newPart({ host: this.host, ui: this.ui, edits: this }, kind, name);
   }
 
   /** Gives a dialogue another name; players and other dialogues follow, scripts do not, so it says which ones may name it. */

@@ -112,6 +112,17 @@ function promptFor(asking: Asking, host: EditorHost, ui: EditorUi, edits: Edits)
       };
     case 'character':
       return { title: 'New character', label: 'Name', initial: 'Mia', action: 'Create', max: 64, done: (name) => void edits.newCharacter(name) };
+    case 'act':
+    case 'chapter':
+    case 'quest':
+    case 'ending':
+      return {
+        title: `New ${asking}`,
+        label: 'Name',
+        initial: { act: 'Act', chapter: 'Chapter', quest: 'Find the key', ending: 'A good end' }[asking],
+        action: 'Create',
+        done: (name) => void edits.newPart(asking, name),
+      };
     case 'script':
       return { title: 'New script', label: 'Name', initial: 'Player', action: 'Create', done: (name) => void edits.newScript(name) };
     case 'prefab name':

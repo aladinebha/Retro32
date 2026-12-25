@@ -8,6 +8,8 @@ export interface Whereabouts {
   entity?: number;
   dialogue?: string;
   script?: string;
+  /** Story showed the map. */
+  map?: boolean;
   sheet?: string;
   /** How each scene was looked at: the numbers of its camera, by `2d/<scene>` or `3d/<scene>`. */
   looks?: Record<string, readonly number[]>;
@@ -37,6 +39,7 @@ export function whereWas(project: string, keep: Keep | undefined = browserKeep()
       ...(dialogue !== undefined ? { dialogue } : {}),
       ...(script !== undefined ? { script } : {}),
       ...(sheet !== undefined ? { sheet } : {}),
+      ...(raw.map === true ? { map: true } : {}),
       ...(note !== undefined ? { note } : {}),
     };
   } catch {

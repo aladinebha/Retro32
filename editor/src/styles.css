@@ -1826,6 +1826,12 @@ textarea.json {
 .script-open .note.warn {
   color: var(--look);
 }
+.story-list > .toolbar {
+  flex-wrap: wrap;
+}
+.story-list > .toolbar > button {
+  flex: 1 1 100%;
+}
 .story-list .script-open .note {
   white-space: normal;
 }
@@ -1976,6 +1982,220 @@ textarea.json {
 }
 .problems:not(:has(li:not(.hint))) {
   border-top-color: var(--look);
+}
+/* The map of a story: cards on a ground that scrolls, arrows between them, and the lines of a card. */
+.story-map {
+  position: absolute;
+  inset: 0;
+  z-index: 16;
+  display: flex;
+  flex-direction: column;
+  background: var(--stage);
+}
+.story-map[hidden] {
+  display: none;
+}
+.story-map .code-head h2 {
+  padding: 0 var(--s1);
+  font-size: var(--type-body);
+  white-space: nowrap;
+}
+.map-count {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.map-gaps {
+  color: var(--look);
+  white-space: nowrap;
+}
+.map-view {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.map-ground {
+  overflow: hidden;
+}
+.map-scale {
+  position: relative;
+  transform-origin: 0 0;
+}
+.map-frame,
+.map-part {
+  position: absolute;
+  box-sizing: border-box;
+}
+.map-frame {
+  background: var(--panel);
+  border: 1px solid var(--hair);
+  border-radius: var(--corner-card);
+}
+.map-frame.act {
+  background: var(--ground);
+  border-style: dashed;
+}
+.map-frame.ending {
+  border-color: var(--edge);
+}
+.map-frame.chosen {
+  border-color: var(--light-berry);
+}
+.map-part {
+  justify-content: flex-start;
+  min-height: 0;
+  padding: 0 var(--s3);
+  background: transparent;
+  text-align: left;
+}
+.map-part.card,
+.map-part.act {
+  border-radius: var(--corner-card);
+}
+.map-part.chosen {
+  background: var(--chosen);
+}
+.map-part .map-name {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+}
+.map-part .name,
+.map-part .note {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.map-part:is(.card, .act) .name {
+  font-weight: var(--medium);
+}
+.map-part .note {
+  color: var(--quiet);
+  font-size: var(--type-small);
+}
+.map-part.chosen .note {
+  color: var(--second);
+}
+.map-part .lacks {
+  display: inline-flex;
+  color: var(--look);
+}
+.map-part.is-done > svg {
+  color: var(--good);
+}
+.map-part.is-open .state {
+  color: var(--good);
+}
+.map-part.is-locked .name {
+  color: var(--quiet);
+}
+.map-part.is-failed .state {
+  color: var(--broken);
+}
+.map-arrows {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--edge);
+  stroke-width: 1.5;
+}
+.map-arrows .on {
+  stroke: var(--light-berry);
+}
+.map-arrows marker path {
+  fill: context-stroke;
+  stroke: none;
+}
+/* Beside the map. */
+.part-head {
+  display: flex;
+  align-items: center;
+}
+.part-head h3 {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--type-large);
+}
+.part-test {
+  width: 100%;
+  margin: var(--s2) 0;
+}
+.story-part :is(.field-row, .part-gives) :is(input[type="text"], select, textarea),
+.part-more {
+  width: 100%;
+  min-width: 0;
+}
+.story-part .field-row > select + select,
+.part-more {
+  margin-top: var(--s1);
+}
+/* A condition needs the whole width. */
+.panel .story-part.story-part .field-row:not(.field-head) {
+  display: block;
+}
+.story-part textarea {
+  padding: var(--s2);
+}
+.part-more {
+  background-color: transparent;
+  border-color: transparent;
+  color: var(--quiet);
+}
+.part-more:hover,
+.part-more:focus-visible {
+  border-color: var(--edge);
+  color: inherit;
+}
+.part-gives {
+  margin: var(--s3) 0;
+  padding: 0;
+  border: 0;
+}
+.part-gives legend {
+  padding: 0;
+  color: var(--quiet);
+}
+.part-gives .row {
+  display: grid;
+  grid-template-columns: 5.5em minmax(0, 1fr) 4em var(--target);
+  gap: var(--s1);
+  margin: var(--s1) 0;
+}
+.part-links,
+.part-links ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.part-links ul {
+  padding-left: var(--s3);
+}
+.part-links p {
+  margin: var(--s1) 0;
+}
+.part-links button {
+  width: 100%;
+  justify-content: flex-start;
+  padding: var(--s1) var(--s2);
+  background: transparent;
+  text-align: left;
+}
+.part-links button svg {
+  color: var(--look);
+}
+.part-links button span:first-of-type {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.part-links .note {
+  color: var(--quiet);
+  font-size: var(--type-small);
 }
 @media (max-width: 899px) {
   .story-play span {

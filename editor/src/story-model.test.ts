@@ -215,3 +215,25 @@ test('after [sound only what is over at once is offered, after [music what goes 
   assert.equal(labels('[music calm '), undefined);
   assert.ok(labels('[so')?.includes('sound'));
 });
+
+test('in a condition the chapters, quests and endings are suggested, and then their states', () => {
+  const words = storyWords({
+    kind: '2d',
+    variables: [{ id: 'coins', type: 'int' }],
+    progress: [{ id: 'the-gate', kind: 'chapter', label: 'The gate' }],
+  } as unknown as RObject);
+  const options = (before: string) => suggestionsFor(before, before, words)?.options;
+  assert.deepEqual(options('[if '), [
+    { label: 'coins', detail: 'variable' },
+    { label: 'the-gate', insert: 'the-gate is done', detail: 'chapter The gate' },
+  ]);
+  assert.deepEqual(
+    [suggestionsFor('[if the-g', '', words)?.from, options('[if coins and the-gate is ')?.map((o) => o.label), options('[if the-gate is not ')?.length],
+    [4, ['locked', 'open', 'done', 'failed'], 4],
+  );
+  assert.deepEqual(
+    options('[set ')?.map((o) => o.label),
+    ['coins'],
+    'they cannot be set',
+  );
+});

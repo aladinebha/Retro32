@@ -3,6 +3,7 @@
  * the tree are folded. None of it is part of the project, so none of it is undone with a change; it only has to stay
  * pointing at something that exists.
  */
+import { progressOf } from '@retro32/commands';
 import { bodyOf, characterOf, clampTime, moverOf, type Poses } from './character-model.ts';
 import type { EditorHost } from './host.ts';
 import type { PlaceId } from './places/places.ts';
@@ -29,6 +30,10 @@ export type Asking =
   | 'dialogue'
   | 'character'
   | 'script'
+  | 'act'
+  | 'chapter'
+  | 'quest'
+  | 'ending'
   | 'prefab name'
   | 'group name'
   | 'publish'
@@ -100,6 +105,10 @@ export class EditorUi {
   readonly several = new Store(false);
   /** How each scene was looked at, for the next time the project is open: the numbers of its camera. */
   readonly looks = new Map<string, readonly number[]>();
+  /** Whether Story shows the map of the whole story, and not the open dialogue. */
+  readonly map = new Store(false);
+  /** The chapter, the quest or the ending that is selected on the map. */
+  readonly part = new Store<string | undefined>(undefined);
   /** Counts the changes of `looks`. */
   readonly looked = new Store(0);
   /** Who was animated when the person went to the scene: Animate goes on with it. */
@@ -315,6 +324,8 @@ export class EditorUi {
   repair(): void {
     const cur = this.selection.get();
     const project = this.host.project;
+    const part = this.part.get();
+    if (part !== undefined && !progressOf(project).some((n) => n.id === part)) this.part.set(undefined);
     const asset = this.asset.get();
     if (asset !== undefined && !assetsOf(project).some((a) => a.id === asset)) this.asset.set(undefined);
     const sheet = this.sheet.get();

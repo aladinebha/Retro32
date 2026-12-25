@@ -38,7 +38,7 @@ interface Member {
 }
 
 /** A ZIP file written byte by byte from the specification, with the fields a hostile archive would change. */
-function rawZip(members: readonly Member[], comment: Buffer = Buffer.alloc(0)): Buffer {
+export function rawZip(members: readonly Member[], comment: Buffer = Buffer.alloc(0)): Buffer {
   const parts: Buffer[] = [];
   const list: Buffer[] = [];
   let offset = 0;
@@ -85,7 +85,7 @@ function rawZip(members: readonly Member[], comment: Buffer = Buffer.alloc(0)): 
   return Buffer.concat([...parts, directory, end, comment]);
 }
 
-const EMPTY_2D = JSON.parse(readFileSync(fileURLToPath(new URL('../../examples/empty-2d/project.json', import.meta.url)), 'utf8')) as {
+export const EMPTY_2D = JSON.parse(readFileSync(fileURLToPath(new URL('../../examples/empty-2d/project.json', import.meta.url)), 'utf8')) as {
   scenes: { entities: unknown[] }[];
 };
 

@@ -120,7 +120,8 @@ export const browserTimers: Timers = {
 
 export interface PlayDeps {
   /** The open project as it is now. */
-  read(): { project: RObject; files: Files; revision: number };
+  /** With `trial` the game begins from that record, in the middle: it is not the person's saved game, which stays as it is. */
+  read(): { project: RObject; files: Files; revision: number; trial?: { record: string; note: string } | undefined };
   compiler: { compile(sources: readonly ScriptSource[]): Promise<CompileResult> };
   port: FramePort;
   timers?: Timers;
@@ -173,6 +174,8 @@ export class PlaySession {
   private game = '';
   /** What that game kept, for the next time that it is played. It lasts as long as the project is open. */
   private kept: string | undefined;
+  /** The game was begun in the middle to try something: what it saves is not what the person has reached. */
+  private trying = false;
 
   constructor(deps: PlayDeps) {
     this.deps = deps;
@@ -203,10 +206,13 @@ export class PlaySession {
       await this.deps.before().catch(() => undefined);
       if (gen !== this.generation || this.disposed) return;
     }
-    const { project, files, revision } = this.deps.read();
+    const { project, files, revision, trial } = this.deps.read();
     const reuse = this.up && !this.silent;
     const afterSilence = this.mounted && this.silent;
     this.expectReports = false;
+    this.trying = trial !== undefined;
+    const record = trial?.record ?? this.kept;
+    const goesOn = goOn || trial !== undefined;
     this.patch({ phase: 'compiling', problem: undefined, paused: false, stats: undefined, name: undefined, controls: '', revision });
     try {
       const { sources, problems } = scriptSources(project, files);
@@ -273,13 +279,17 @@ export class PlaySession {
       if (gen !== this.generation) return;
       if (!put.ok || put.game !== game) throw new PlayFailure(`The game page did not take the project: ${put.ok ? 'it named another game' : put.message}`);
       const loaded = this.expect('loaded');
-      this.deps.port.post({ type: 'load', game, ...(this.kept === undefined ? {} : { record: this.kept, goOn }) });
+      this.deps.port.post({ type: 'load', game, ...(record === undefined ? {} : { record, goOn: goesOn }) });
       const l = await loaded;
       if (gen !== this.generation) return;
       this.expectReports = true;
       this.lastHeard = this.timers.now();
       this.patch({ phase: 'running', name: l.name, controls: l.controls, paused: false });
-      this.line({ level: 'system', text: `Started ${l.name}. ${l.controls}` }, ...recordLines(l.record, goOn));
+      this.line(
+        { level: 'system', text: `Started ${l.name}. ${l.controls}` },
+        ...(trial ? [{ level: 'system' as const, text: trial.note }] : []),
+        ...recordLines(l.record, goesOn),
+      );
       const { speed, volume } = this.state.get();
       if (speed !== 1) this.deps.port.post({ type: 'speed', value: speed });
       if (volume !== 1) this.deps.port.post({ type: 'volume', value: volume });
@@ -483,6 +493,7 @@ export class PlaySession {
   }
 
   private keep(record: string): void {
+    if (this.trying) return;
     const saved = savedPlace(record);
     const before = this.state.get().saved;
     this.kept = record;

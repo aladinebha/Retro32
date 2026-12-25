@@ -35,6 +35,7 @@
  *   figures   the exit of Phase 6 in 2D: a drawn sheet becomes a hero that is played, without a script, with keys and with fingers
  *   templates every template of the New project dialog: started, played with the mouse, and played with a finger on a phone-sized screen
  *   saves     a game that saves: a save point from the list of things, going on from it, forgetting it, and a story on a phone
+ *   map       the map of a story: chapters, quests and endings made, what an ending lacks, "Test from here", 300 parts, and a phone
  *   publish   the Publish window: the engine plays the game, the ZIP file runs from a folder of another website on a phone, one file, a cover, an empty game
  *   zip       ZIP export and import: real downloads read by other tools, the file chooser, hostile archives, the round trip
  *   pwa       the update bar (a simulated second build, the browser's own update and takeover) and the install button
@@ -76,6 +77,7 @@ import { crash } from './editor-check-crash.ts';
 import { figures } from './editor-check-figures.ts';
 import { gallery } from './editor-check-gallery.ts';
 import { keys } from './editor-check-keys.ts';
+import { map, mapLarge, mapOnPhone } from './editor-check-map.ts';
 import { pictures, picturesTouch } from './editor-check-pictures.ts';
 import { places } from './editor-check-places.ts';
 import { publishing } from './editor-check-publish.ts';
@@ -3091,6 +3093,11 @@ try {
     },
     gallery: () => gallery(browser, base, report, clean),
     templates: () => templates(browser, base, report, clean),
+    map: async () => {
+      await map(browser, base, report, clean);
+      await mapLarge(browser, base, report, clean);
+      await mapOnPhone(browser, base, report, clean);
+    },
     saves: () => saves(browser, base, report, clean),
     publish: () => publishing(browser, base, report, clean),
     texts: async () => {
