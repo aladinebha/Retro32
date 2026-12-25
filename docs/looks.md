@@ -72,7 +72,7 @@ A scene begins again with what the project says. Numbers from `rng` belong to th
 
 ## How much it costs
 
-It was timed only with programs, on a computer without a graphics card, which says nothing about a phone. Shadows, smooth edges and glow are the dearest parts, because the scene or the picture is
+It was timed only with programs, on a computer without a graphics card: there `modern` took about six times as long as `ps1`. That says little about a phone. Shadows, smooth edges and glow are the dearest parts, because the scene or the picture is
 drawn again for them. A published game with the measuring page (`retro32 publish --measure`) times each look on your own device, also the modern one without these three.
 
 ## What is not there

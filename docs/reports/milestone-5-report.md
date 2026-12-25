@@ -48,7 +48,9 @@ game plays: recorded games go on in the same way with any look. The guide is [lo
 
 ## Limits
 
-- A game with *Modern* can be too slow on an old phone, and it does not help itself.
+- **Modern costs much more.** On this computer, which has no graphics card and draws with its processor, "Where the Wind Sleeps" in a window of 900 by 560 made 5 pictures a second with *Modern*, 13
+  without shadows, glow and smooth edges, 31 with *PS1* and 29 with *Game Boy* (one run each, 20 seconds). A real phone will be faster, but how much is not known. If *Modern* is too slow there, the
+  game does not help itself yet.
 - With *PS1* and *Game Boy* light is worked out at the corners of a thing, so a lamp over one large floor is hardly seen. A floor of many pieces shows it.
 - The Game Boy look goes by brightness: things of different colours and the same brightness become one.
 - A game that painted a shadow under its hero, like the one above, has two shadows in *Modern*.
@@ -57,7 +59,7 @@ game plays: recorded games go on in the same way with any look. The guide is [lo
 
 ## A decision you may want to change
 
-**New projects begin modern and not as on a PS1.** The proposal asked for neutral settings, so that is what an empty project has. The six templates keep the look that they were made with.
+**New projects begin modern and not as on a PS1.** The proposal asked for neutral settings, so that is what an empty project has. If your phone turns out to be too slow for it, a lighter look should take its place. The six templates keep the look that they were made with.
 
 ## Test results
 
