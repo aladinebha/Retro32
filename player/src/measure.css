@@ -1,0 +1,33 @@
+#measuring,
+#measured {
+  position: fixed;
+  z-index: 99;
+  background: #101014;
+  color: #f4f4f6;
+  font:
+    14px / 1.4 system-ui,
+    sans-serif;
+}
+#measuring {
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 4px 12px;
+  pointer-events: none;
+}
+#measured {
+  inset: 0;
+  overflow: auto;
+  padding: 16px;
+}
+#measured pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+#measured button {
+  min-height: 48px;
+  padding: 0 20px;
+  font: inherit;
+}

@@ -19,6 +19,9 @@ retro32 publish my-game --zip my-game.zip --page my-game.html --cover cover.png 
 
 It exits with 1 when the game is broken, and writes nothing then unless you add `--anyway`. `--json` gives the findings for a program.
 
+**To measure how it runs** on a phone or an old laptop, add `--measure measure.html`. That page is the same game with something that watches it. Play it for a minute; then it shows when the
+game was ready, pictures a second, the time from a press to its picture, and whether there was sound, as text to copy. It is a page of its own, and nothing of it is in the other files.
+
 ## What a published game does
 
 - It shows a title page with your picture, and one button. It says how far loading is, and what one can do when something goes wrong.

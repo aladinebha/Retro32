@@ -71,10 +71,18 @@ async function playOne(host: Host, prepared: Prepared, { name, save, holds, mark
   return played;
 }
 
+/** The page with what watches it in front of it. */
+export function measuring(parts: PageParts, dir = PLAYER_DIR): PageParts {
+  const text = (name: string): string => readFileSync(`${dir}/${name}`, 'utf8');
+  return { ...parts, script: `${text('measure.js')}\n${parts.script}`, style: `${parts.style}\n${text('measure.css')}` };
+}
+
 export interface PublishTo {
   zip?: string | undefined;
   page?: string | undefined;
   cover?: string | undefined;
+  /** One page that measures itself while somebody plays. */
+  measure?: string | undefined;
 }
 
 export interface PublishResult {
@@ -106,6 +114,11 @@ export async function publishTo(host: Host, to: PublishTo, anyway = false): Prom
   if (anyway || !findings.some((f) => f.level === 'stop')) {
     if (to.zip) write(to.zip, await writeZip([...made.files].map(([path, bytes]) => ({ path, bytes }))));
     if (to.page) write(to.page, new TextEncoder().encode(made.page));
+    if (to.measure)
+      write(
+        to.measure,
+        new TextEncoder().encode((await publish(draft, { ...about, key: `${about.key.slice(0, 24)}measure` }, cover?.picture, measuring(parts))).page),
+      );
     if (to.cover && cover) write(to.cover, encodePng(cutTo(cover.picture, ...SHOP_COVER)));
   }
   return { findings, written, cover: cover && { play: cover.play, step: cover.step } };

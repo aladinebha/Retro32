@@ -15,6 +15,7 @@ import { type GameParts, packAsOneFile, packForWebsite } from '../../player/src/
 import { ASK, KEEP, PROBLEM, RECORD, WORDS } from '../../player/src/words.ts';
 import { pageParts } from './build-player.ts';
 import { CHROME_ARGS, chromePath } from './chrome.ts';
+import { measuring } from './headless/publish-cli.ts';
 import { compileExample } from './runtime-build.ts';
 import { createCanary } from './site.ts';
 
@@ -473,6 +474,34 @@ async function framed(browser: Browser, good: Map<string, Uint8Array>): Promise<
   await context.close();
 }
 
+/** The copy that measures itself: the clock of its minute is made short, and the rest is as it is. */
+async function measured(browser: Browser, parts: GameParts): Promise<void> {
+  const page = measuring(pageParts());
+  const file = `${shots}/measure.html`;
+  writeFileSync(file, await packAsOneFile(parts, { ...page, script: page.script.replaceAll('6e4', '3e3') }));
+  const v = await visit(browser, `file://${file}`);
+  await ready(v.page);
+  await press(v.page, WORDS.play);
+  await playing(v.page);
+  for (let i = 0; i < 8; i++) {
+    await v.page.keyboard.press(i % 2 ? 'ArrowLeft' : 'Space', { delay: 60 });
+    await sleep(150);
+  }
+  await shows(v.page, 'Measured.', 15_000);
+  const text = await v.page.$eval('#measured pre', (e) => e.textContent ?? '').catch(() => '');
+  await v.page.screenshot({ path: `${shots}/measured.png` });
+  const [, rate] = /Pictures: ([\d.]+) a second/.exec(text) ?? [];
+  const [, delay, count] = /to its picture ([\d.]+) ms.*\((\d+) presses/.exec(text) ?? [];
+  const [, loud] = /loudest ([\d.]+)/.exec(text) ?? [];
+  check(
+    'the measuring copy says how fast it started, drew, answered and sounded',
+    Number(rate) > 5 && Number(delay) > 0 && Number(count) >= 6 && Number(loud) > 0,
+    text.split('\n').slice(3).join(' | '),
+  );
+  check('nothing went wrong on the way (measuring copy)', v.errors.length === 0, v.errors.slice(0, 3));
+  await v.context.close();
+}
+
 /** Nothing that is only for making games may be in what is given to others. */
 function contents(good: Map<string, Uint8Array>): void {
   const texts = [...good].filter(([p]) => /\.(html|js|css|json)$/.test(p)).map(([p, b]) => [p, new TextDecoder().decode(b)] as const);
@@ -499,6 +528,7 @@ try {
     faults: () => faults(browser),
     outside: () => outside(browser),
     'one-file': () => oneFile(browser, parts, good),
+    measured: () => measured(browser, parts),
     framed: () => framed(browser, good),
     phone: () => phone(browser, good),
   };

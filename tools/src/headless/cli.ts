@@ -44,6 +44,7 @@ const OPTIONS = {
   zip: { type: 'string' },
   page: { type: 'string' },
   cover: { type: 'string' },
+  measure: { type: 'string' },
   by: { type: 'string' },
   about: { type: 'string' },
   anyway: { type: 'boolean' },
@@ -79,6 +80,7 @@ options
   --zip <file>               publish: where the ZIP goes (default: <game>.zip in the current folder; "none" for no ZIP)
   --page <file>              publish: where the game as one page goes (default: none)
   --cover <file>             publish: a picture of the game for the page of a shop, 630 x 500 PNG (default: none)
+  --measure <file>           publish: a copy of the game that measures itself: play it for a minute on a phone or a computer (default: none)
   --by <name> --about <text> publish: who made the game, and a sentence or two about it; they are kept in the project
   --anyway                   publish: write the files although something is broken
   --relay <address>          host, mcp: the relay, ws://127.0.0.1:7600 for example (ws:// only on this machine; use wss:// elsewhere)
@@ -370,6 +372,7 @@ interface PublishOptions extends StartOptions {
   zip?: string;
   page?: string;
   cover?: string;
+  measure?: string;
   by?: string;
   about?: string;
 }
@@ -395,7 +398,7 @@ async function cmdPublish(io: CliIo, folder: string | undefined, o: PublishOptio
     const zip = o.zip ?? zipFileName(String(opened.name));
     const { findings, written, cover } = await publishTo(
       run.host,
-      { zip: zip === 'none' ? undefined : at(zip), page: at(o.page), cover: at(o.cover) },
+      { zip: zip === 'none' ? undefined : at(zip), page: at(o.page), cover: at(o.cover), measure: at(o.measure) },
       o.anyway,
     );
     const broken = findings.some((f) => f.level === 'stop');
@@ -488,7 +491,9 @@ export async function main(argv: readonly string[], io: CliIo): Promise<number> 
       case 'publish':
         return await cmdPublish(io, rest[0] ?? values.folder, {
           ...o,
-          ...Object.fromEntries((['zip', 'page', 'cover', 'by', 'about'] as const).flatMap((k) => (values[k] === undefined ? [] : [[k, values[k]]]))),
+          ...Object.fromEntries(
+            (['zip', 'page', 'cover', 'measure', 'by', 'about'] as const).flatMap((k) => (values[k] === undefined ? [] : [[k, values[k]]])),
+          ),
           json: values.json ?? false,
           anyway: values.anyway ?? false,
         });
