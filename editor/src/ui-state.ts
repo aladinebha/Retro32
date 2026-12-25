@@ -3,7 +3,7 @@
  * the tree are folded. None of it is part of the project, so none of it is undone with a change; it only has to stay
  * pointing at something that exists.
  */
-import { progressOf } from '@retro32/commands';
+import { progressOf, type RObject } from '@retro32/commands';
 import { bodyOf, characterOf, moverOf, type Poses } from './character-model.ts';
 import type { EditorHost } from './host.ts';
 import { clampTime } from './lanes-model.ts';
@@ -31,6 +31,7 @@ export type Asking =
   | 'dialogue'
   | 'character'
   | 'script'
+  | 'cinematic'
   | 'note'
   | 'act'
   | 'chapter'
@@ -49,6 +50,18 @@ export interface Posing {
   clip: string | undefined;
   time: number;
   playing: boolean;
+}
+
+/** The cinematic that is open in Animate, the moment of it that is shown, and what of it is worked on. */
+export interface Filming {
+  id: string;
+  time: number;
+  playing: boolean;
+  track?: string | undefined;
+  /** A shot, a key or an item of that track. */
+  item?: number | undefined;
+  /** A key of that shot. */
+  key?: number | undefined;
 }
 
 /** How everything that moves stands at the moment that is shown, as the engine worked it out. */
@@ -71,6 +84,10 @@ export interface SceneTools {
   /** Shows what the player sees first. */
   showGame(): void;
 }
+
+/** The cinematics of a project, as much of them as is asked for here. */
+export const filmsIn = (project: RObject): readonly { id: string; name?: string; scene: string; seconds: number }[] =>
+  (project.cinematics ?? []) as unknown as { id: string; name?: string; scene: string; seconds: number }[];
 
 export class EditorUi {
   /** Takes the picture of the scene for the start page. */
@@ -99,6 +116,8 @@ export class EditorUi {
   readonly posing = new Store<Posing | undefined>(undefined);
   /** The pose at the moment that is shown, for the fields and for copying it. */
   readonly posed = new Store<Posed | undefined>(undefined);
+  /** The cinematic that is open. */
+  readonly film = new Store<Filming | undefined>(undefined);
   /** The window that is open. */
   readonly asking = new Store<Asking | undefined>(undefined);
   /** The prefab that is open in the inspector, in place of a thing of the scene. */
@@ -192,9 +211,10 @@ export class EditorUi {
       this.resting = posing;
     }
     if (place === 'animate') this.paint(undefined);
+    else this.setFilm({ playing: false });
     this.place.set(place);
     const resting = this.resting;
-    if (place === 'animate' && resting && !this.sheet.get()) {
+    if (place === 'animate' && resting && !this.sheet.get() && !this.film.get()) {
       this.resting = undefined;
       this.pose(resting.entity, resting.clip);
       this.setPosing({ time: resting.time });
@@ -275,6 +295,7 @@ export class EditorUi {
     this.paint(undefined);
     this.resting = undefined;
     this.openSheet(undefined);
+    this.film.set(undefined);
     this.go('animate');
     const shown = clip !== undefined && Object.hasOwn(body.clips, clip) ? clip : cur?.entity === body.id && cur.clip !== undefined ? cur.clip : body.first;
     if (cur?.entity !== body.id || cur.clip !== shown) this.posing.set({ entity: body.id, clip: shown, time: 0, playing: false });
@@ -313,9 +334,38 @@ export class EditorUi {
     if (id !== undefined) {
       this.pose(undefined);
       this.resting = undefined;
+      this.film.set(undefined);
     }
     if (this.sheet.get() !== id) this.sheet.set(id);
     if (id !== undefined) this.go('animate');
+  }
+
+  /** Opens a cinematic in Animate, in its scene; undefined closes it. */
+  openFilm(id: string | undefined): void {
+    const film = filmsIn(this.host.project).find((c) => c.id === id);
+    if (!film) {
+      this.film.set(undefined);
+      return;
+    }
+    this.openSheet(undefined);
+    this.pose(undefined);
+    this.resting = undefined;
+    this.showScene(film.scene);
+    this.go('animate');
+    if (this.film.get()?.id !== film.id) this.film.set({ id: film.id, time: 0, playing: false });
+  }
+
+  /** Goes to another moment of the cinematic that is open, plays it, or works on something else in it. */
+  setFilm(change: Partial<Omit<Filming, 'id'>>): void {
+    const cur = this.film.get();
+    const film = cur && filmsIn(this.host.project).find((c) => c.id === cur.id);
+    if (!cur || !film) return;
+    // Another track has other items, and another item has other keys.
+    const track = 'track' in change ? change.track : cur.track;
+    const item = 'item' in change ? change.item : track === cur.track ? cur.item : undefined;
+    const key = 'key' in change ? change.key : track === cur.track && item === cur.item ? cur.key : undefined;
+    const next = { id: cur.id, time: clampTime(change.time ?? cur.time, film.seconds), playing: change.playing ?? cur.playing, track, item, key };
+    if (Object.keys(next).some((k) => next[k as keyof Filming] !== cur[k as keyof Filming])) this.film.set(next);
   }
 
   toggleFolded(id: number): void {
@@ -334,6 +384,11 @@ export class EditorUi {
     if (asset !== undefined && !assetsOf(project).some((a) => a.id === asset)) this.asset.set(undefined);
     const sheet = this.sheet.get();
     if (sheet !== undefined && !assetsOf(project, 'atlas').some((a) => a.id === sheet)) this.sheet.set(undefined);
+    const film = this.film.get();
+    if (film) {
+      if (filmsIn(project).some((c) => c.id === film.id)) this.setFilm({});
+      else this.film.set(undefined);
+    }
     let scene = sceneOf(project, cur.scene);
     const painting = this.painting.get();
     if (painting) {

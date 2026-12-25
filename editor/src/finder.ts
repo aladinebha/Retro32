@@ -4,8 +4,9 @@ import type { Action } from './actions.ts';
 import type { Icon } from './icons.tsx';
 import { assetsOf, scenesOf } from './project-view.ts';
 import { scriptName } from './script-model.ts';
+import { filmsIn } from './ui-state.ts';
 
-export type FoundKind = 'thing' | 'scene' | 'asset' | 'dialogue' | 'part' | 'note' | 'character' | 'script' | 'prefab' | 'line' | 'action' | 'game';
+export type FoundKind = 'thing' | 'scene' | 'asset' | 'dialogue' | 'part' | 'note' | 'character' | 'script' | 'prefab' | 'line' | 'action' | 'game' | 'film';
 
 export interface Found {
   kind: FoundKind;
@@ -77,6 +78,7 @@ export function namesOf(project: RObject, scriptFiles: readonly string[], notes:
         at: { scene: s.id, entity: e.id },
       });
   }
+  for (const c of filmsIn(project)) out.push({ kind: 'film', key: `film/${c.id}`, name: c.name ?? c.id, where: 'Cinematic', words: c.id, at: { id: c.id } });
   const story = storyOf(project);
   for (const d of story.dialogues ?? []) out.push({ kind: 'dialogue', key: `dialogue/${d.id}`, name: d.id, where: 'Dialogue', at: { id: d.id } });
   for (const n of progressOf(project))

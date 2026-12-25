@@ -216,6 +216,8 @@ export interface Game3D {
   aspect: number;
   /** The engine's own camera (from its view and projection matrices). */
   eye: [number, number, number];
+  /** Which way it looks. */
+  forward: [number, number, number];
   fovY: number;
   near: number;
   far: number;
@@ -248,6 +250,7 @@ export function game3DOf(bytes: Uint8Array): Game3D | undefined {
     internalHeight: v.getUint16(o + 130, true),
     aspect: p(5) / p(0),
     eye,
+    forward: f,
     fovY: 2 * Math.atan(1 / p(5)),
     near: p(14) / p(10),
     far: p(14) / (p(10) + 1),

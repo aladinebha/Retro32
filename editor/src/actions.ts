@@ -110,6 +110,7 @@ export interface ActionContext {
   addAsset(): void;
   addSound(): void;
   newScene(): void;
+  newFilm(): void;
   newDialogue(): void;
   newCharacter(): void;
   newNote(): void;
@@ -160,6 +161,7 @@ export function projectActions(c: ActionContext): Action[] {
     { id: 'add.thing', title: 'Add a thing', where: 'Scene', words: 'entity new create sprite text light camera', run: c.addThing },
     { id: 'add.asset', title: 'Add a picture, sheet or shape', where: 'Assets', words: 'asset new import texture mesh', run: c.addAsset },
     { id: 'add.sound', title: 'Add a sound', where: 'Assets', words: 'music audio import new', run: c.addSound },
+    { id: 'add.film', title: 'New cinematic', where: 'Animate', words: 'cutscene film movie intro opening camera scene that plays by itself', run: c.newFilm },
     { id: 'add.scene', title: 'New scene', where: 'Scene', words: 'level add create', run: c.newScene },
     { id: 'add.dialogue', title: 'New dialogue', where: 'Story', words: 'text add create', run: c.newDialogue },
     { id: 'add.chapter', title: 'New chapter', where: 'Story', words: 'add create progress', run: () => c.newPart('chapter') },

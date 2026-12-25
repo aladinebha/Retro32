@@ -24,7 +24,7 @@ import { newDialogue } from './story-model.ts';
 import type { TextBuffer } from './text-buffer.ts';
 import { type LayerPlace, MOST_FILLED, mapEntities, newLayerStep, newMapSteps } from './tile-model.ts';
 import { messageOf, toast } from './toasts.ts';
-import type { EditorUi } from './ui-state.ts';
+import { type EditorUi, filmsIn } from './ui-state.ts';
 
 /** Runs something that calls commands; a failure becomes a message, and a refusal by the person is not a failure. */
 export async function attempt<T>(work: () => Promise<T>): Promise<T | undefined> {
@@ -634,6 +634,17 @@ export class Edits {
     this.ui.noting.set(true);
     this.ui.go('story');
     return true;
+  }
+
+  /** Makes a cinematic in the scene that is shown, and opens it. */
+  async newFilm(name: string): Promise<string | undefined> {
+    const taken = new Set(filmsIn(this.host.project).map((c) => c.id));
+    const base = idOf(name, 'cinematic').slice(0, 58);
+    let id = base;
+    for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
+    if (!(await this.does('cinematic.create', { id, name: name.trim().slice(0, 128), scene: this.scene, seconds: 8 }))) return undefined;
+    this.ui.openFilm(id);
+    return id;
   }
 
   async newNote(name: string): Promise<string | undefined> {

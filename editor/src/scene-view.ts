@@ -89,9 +89,10 @@ export class ScenePicture {
   /**
    * Gives the core the project as the viewport shows it. The art is bound again only when the project's asset list or a picture changed.
    * Returns what the game's own frame holds (where its 2D camera is and the size of its picture, and its 3D pass), or why the core
-   * did not take the project. `need` is what the viewport cannot do without: the 2D viewport a 2D frame, the 3D viewport a 3D pass.
+   * did not take the project. `need` is what the viewport cannot do without: the 2D viewport a 2D frame, the 3D viewport a 3D pass. The studio of
+   * a cinematic shows the picture of the game as it is, at any size (`moment` and `drawGame`), and needs neither.
    */
-  load(project: RObject, files: Files, need: '2d' | '3d' = '2d'): Loaded {
+  load(project: RObject, files: Files, need: '2d' | '3d' | 'film' = '2d'): Loaded {
     const assets = (project.assets ?? []) as unknown as readonly AssetEntry[];
     const key = JSON.stringify(assets);
     // The files are compared as they are held: a picture that nobody changed is the same object, which costs nothing to compare.
@@ -102,6 +103,7 @@ export class ScenePicture {
       this.assetError = undefined;
       // This is done before `show` returns, and once more whenever the browser has lost the graphics and got them back.
       const shown = this.screen.show((renderer) => {
+        renderer.fit = need === 'film';
         try {
           const { pictures, problems } = picturesFor(project, files);
           if (problems.length > 0) this.assetError = `${problems[0]}${problems.length > 1 ? ` (and ${problems.length - 1} more)` : ''}`;
@@ -125,6 +127,7 @@ export class ScenePicture {
     }
     const frame = gameFrameOf(this.base);
     const game3d = game3DOf(this.base);
+    if (need === 'film') return { ok: true, frame, game3d, texts: new Map() };
     if (need === '2d' ? !frame : !game3d) {
       this.base = undefined;
       this.loadError = need === '2d' ? 'the engine made no 2D picture for this scene' : 'the engine made no 3D picture for this scene';
@@ -180,6 +183,40 @@ export class ScenePicture {
     if (!this.base) return;
     for (let i = 0; i < steps; i++) this.core.step({ buttons: 0, move: [0, 0], look: [0, 0] });
     if (steps > 0) this.base = this.core.packet(1).slice();
+  }
+
+  /** Goes to a moment of the first cinematic of the loaded project, in a game that begins anew. `advance` goes on from there. */
+  moment(seconds: number): void {
+    if (!this.base) return;
+    this.core.showCinematic(0, seconds);
+    this.base = this.core.packet(1).slice();
+  }
+
+  /** Draws what the player sees, as the game draws it. */
+  async drawGame(): Promise<{ ok: true } | NotDrawn> {
+    if (!this.base) return { ok: false, error: this.loadError ?? 'there is no picture to draw yet' };
+    const result = await this.screen.render(this.base);
+    return result.ok ? { ok: true } : { ok: false, error: this.assetError ?? result.error, lost: result.lost };
+  }
+
+  /** The cameras of the game as they are in the last picture. */
+  cameras(): { frame: GameFrame | undefined; game3d: Game3D | undefined } {
+    return this.base ? { frame: gameFrameOf(this.base), game3d: game3DOf(this.base) } : { frame: undefined, game3d: undefined };
+  }
+
+  /** What is heard now, for a loudspeaker. */
+  sounds(): Float64Array | undefined {
+    return this.core.sounds();
+  }
+
+  /** Where the last picture is on the canvas, in canvas pixels. */
+  get rect(): GameScreen['picture'] {
+    return this.screen.picture;
+  }
+
+  /** Gives the canvas as many pixels as the page has under it. */
+  fit(): void {
+    this.screen.fit();
   }
 
   /** How many steps the engine makes in a second. */

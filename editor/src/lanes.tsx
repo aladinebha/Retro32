@@ -5,7 +5,7 @@
  * A mark is a moment (a key), or something that lasts (a bar). A press goes to the moment that was pressed, or to the mark within reach; a drag moves the mark,
  * or one end of it. What is dragged is only shown here, and is handed over once, when it is let go: a change is one step to undo.
  */
-import type { ComponentChildren, TargetedKeyboardEvent, TargetedPointerEvent } from 'preact';
+import { type ComponentChildren, Fragment, type TargetedKeyboardEvent, type TargetedPointerEvent } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { clampTime, meantTime, stepOf, tidyTime } from './lanes-model.ts';
 
@@ -25,6 +25,8 @@ export interface Lane {
   marks: readonly Mark[];
   /** It is the one that is worked on. */
   on?: boolean;
+  /** Which of the colours for tracks it has. */
+  tone?: string;
   /** The bars can be made longer and shorter. */
   sizes?: boolean;
   /** Its marks stay where they are. */
@@ -58,6 +60,8 @@ interface LanesProps {
   says?: string;
   write?(time: number): string;
   onTime(time: number): void;
+  /** The name of a lane was pressed. Without it, names are only read. */
+  onName?(lane: Lane): void;
   /** A lane was pressed, on a mark or beside all of them. */
   onPress?(lane: Lane, mark: Mark | undefined): void;
   onMove(lane: Lane, mark: Mark, to: Span): Promise<unknown>;
@@ -103,7 +107,7 @@ interface Drag {
 }
 
 export function Lanes(p: LanesProps) {
-  const { seconds: d, lanes, zoom = 1, finds = [], sticks = [], write = String } = p;
+  const { seconds: d, lanes, zoom = 1, finds = [], sticks = [], write = String, onName } = p;
   const step = p.step ?? stepOf(d);
   const box = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -220,16 +224,22 @@ export function Lanes(p: LanesProps) {
   const rows = useMemo(
     () =>
       lanes.map((l, i) => (
-        <div key={l.id} class={`tl-lane${l.on ? ' on' : ''}`} data-lane={i} data-id={l.id} data-keys={l.marks.map((m) => m.time).join(' ')}>
-          {l.marks.map((m) => {
+        <div key={l.id} class={`tl-lane${l.on ? ' on' : ''}`} data-lane={i} data-id={l.id} data-tone={l.tone} data-keys={l.marks.map((m) => m.time).join(' ')}>
+          {l.marks.map((m, n) => {
             const going = drag?.lane === l.id && drag.mark === m.id;
             const { time, seconds } = going ? drag.to : m;
             const state = `${m.on ? ' on' : ''}${going ? ' going' : ''}`;
             const style = { left: placeOf(time, d) };
+            const room = `calc((100% - ${2 * PAD}px) * ${part((l.marks[n + 1]?.time ?? d) - time, d)}${l.marks[n + 1] ? '' : ` + ${PAD}px`})`;
             return seconds === undefined ? (
-              <span key={m.id} class={`tl-key${state}`} data-mark={m.id} style={style}>
-                {m.label === undefined ? null : <span class="tl-says">{m.label}</span>}
-              </span>
+              <Fragment key={m.id}>
+                <span class={`tl-key${state}`} data-mark={m.id} style={style} />
+                {m.label === undefined ? null : (
+                  <span class="tl-says" style={{ ...style, width: room }}>
+                    {m.label}
+                  </span>
+                )}
+              </Fragment>
             ) : (
               <span
                 key={m.id}
@@ -256,13 +266,19 @@ export function Lanes(p: LanesProps) {
   );
   return (
     <div class="tl-lanes" ref={scroller}>
-      <div class="tl-names" aria-hidden="true">
+      <div class="tl-names" aria-hidden={onName ? undefined : 'true'}>
         <span />
-        {lanes.map((l) => (
-          <span key={l.id} class={l.on ? 'on' : undefined}>
-            {l.label}
-          </span>
-        ))}
+        {lanes.map((l) =>
+          onName && l.label !== '' ? (
+            <button key={l.id} type="button" data-tone={l.tone} aria-pressed={l.on === true} title={l.label} onClick={() => onName(l)}>
+              {l.label}
+            </button>
+          ) : (
+            <span key={l.id} data-tone={l.tone} class={l.on ? 'on' : undefined}>
+              {l.label}
+            </span>
+          ),
+        )}
       </div>
       <div
         class="tl-times"

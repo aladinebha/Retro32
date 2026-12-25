@@ -4,9 +4,9 @@ import type { Limb } from '@retro32/commands';
 import { Thumb } from '../assets.tsx';
 import { bodyOf, boneOf, moverOf } from '../character-model.ts';
 import type { EditorHost } from '../host.ts';
-import { IconPerson, IconPlus } from '../icons.tsx';
+import { IconCamera, IconPerson, IconPlus } from '../icons.tsx';
 import { type AssetView, assetsOf, type SceneView, sceneOf } from '../project-view.ts';
-import type { EditorUi } from '../ui-state.ts';
+import { type EditorUi, filmsIn } from '../ui-state.ts';
 import { useSelected, useStore } from '../use-store.ts';
 
 /** The characters of a scene, and the other things in 3D that have movements. */
@@ -26,7 +26,7 @@ const count = (n: number, one: string): string => (n === 0 ? `no ${one}s yet` : 
 
 /** Opens the first thing that there is, for whoever comes here with nothing open. */
 export function openFirstMove(host: EditorHost, ui: EditorUi): void {
-  if (ui.sheet.get() !== undefined || ui.posing.get()) return;
+  if (ui.sheet.get() !== undefined || ui.posing.get() || ui.film.get()) return;
   const mover = moversOf(sceneOf(host.project, ui.scene))[0];
   const sheet = sheetsOf(host)[0];
   if (mover) ui.pose(mover.id);
@@ -70,6 +70,8 @@ export function AnimateList({ host, ui }: { host: EditorHost; ui: EditorUi }) {
   const scene = sceneOf(host.project, sceneId);
   const movers = moversOf(scene);
   const sheets = sheetsOf(host);
+  const films = filmsIn(host.project);
+  const film = useSelected(ui.film, (f) => f?.id);
   return (
     <div class="panel-body tree-panel">
       {movers.length > 0 ? (
@@ -94,6 +96,24 @@ export function AnimateList({ host, ui }: { host: EditorHost; ui: EditorUi }) {
           {scene && who !== undefined ? <Joints ui={ui} scene={scene} who={who} chosen={entity} /> : null}
         </>
       ) : null}
+      <h3 class="group-title">Cinematics</h3>
+      {films.length === 0 ? <p class="muted">A scene that plays by itself: an opening, a door that opens, the end. The camera is yours in it.</p> : null}
+      <ul class="script-list" aria-label="Cinematics">
+        {films.map((c) => (
+          <li key={c.id} class={c.id === film ? 'selected' : ''}>
+            <button type="button" class="script-open" aria-current={c.id === film ? 'true' : undefined} onClick={() => ui.openFilm(c.id)}>
+              <IconCamera />
+              <span class="name">{c.name ?? c.id}</span>
+              <span class="note">{`${Math.round(c.seconds * 10) / 10} s`}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div class="toolbar">
+        <button type="button" onClick={() => ui.asking.set('cinematic')}>
+          <IconPlus /> New cinematic
+        </button>
+      </div>
       <h3 class="group-title">Sheets</h3>
       {sheets.length === 0 ? (
         <p class="muted">A sheet is a picture with the frames of a movement side by side. Add one to cut it and to make clips of it.</p>

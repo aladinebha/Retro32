@@ -107,10 +107,10 @@ async function fingers(ed: Ed): Promise<Steer> {
   };
 }
 
-/** Starts a project from a template and waits for its scene. */
-export async function openTemplate(browser: Browser, base: string, title: string, phone: boolean): Promise<Ed> {
+/** Starts a project from a template and waits for its scene. `before` runs in the page before anything else. */
+export async function openTemplate(browser: Browser, base: string, title: string, phone: boolean, before?: string): Promise<Ed> {
   const context = await browser.createBrowserContext();
-  const ed = await openEditor(context, base, { viewport: phone ? PHONE : DESKTOP });
+  const ed = await openEditor(context, base, { viewport: phone ? PHONE : DESKTOP, ...(before === undefined ? {} : { before }) });
   await ed.press('button', 'New project');
   await ed.press('.dialog button.choice', title);
   await ed.wait('.editor .workspace');

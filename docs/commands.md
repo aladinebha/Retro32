@@ -3340,7 +3340,7 @@ Result:
 
 ### project.schema
 
-**Describe the parts of a project.** The JSON Schema of the parts of a project, so you can write them correctly the first time. `part` is "components" (the list of component names with what each is for), a component name such as "SpriteRenderer" or "Collider2D" (its fields, their types and limits), or "settings", "scene", "environment", "entity", "prefab" or "asset". References inside the schema are already filled in. The schema is what the project is validated against whenever a change is committed.
+**Describe the parts of a project.** The JSON Schema of the parts of a project, so you can write them correctly the first time. `part` is "components" (the list of component names with what each is for), a component name such as "SpriteRenderer" or "Collider2D" (its fields, their types and limits), or "settings", "scene", "environment", "entity", "prefab", "asset" or "cinematic". References inside the schema are already filled in. The schema is what the project is validated against whenever a change is committed.
 
 _scope `read`; works without an open project._
 
@@ -3348,7 +3348,7 @@ Parameters:
 
 | name | type | | description |
 |---|---|---|---|
-| `part` | string (at most 32 characters) |  | "components", a component name, or one of settings, scene, environment, look, fade, entity, prefab, asset. Without it: the list of parts. |
+| `part` | string (at most 32 characters) |  | "components", a component name, or one of settings, scene, environment, look, fade, entity, prefab, asset, cinematic. Without it: the list of parts. |
 
 Result:
 

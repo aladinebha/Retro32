@@ -11,6 +11,7 @@ export interface Whereabouts {
   /** Story showed the map. */
   map?: boolean;
   sheet?: string;
+  film?: string;
   /** How each scene was looked at: the numbers of its camera, by `2d/<scene>` or `3d/<scene>`. */
   looks?: Record<string, readonly number[]>;
   /** Where that was, in words, for the start page. */
@@ -30,7 +31,7 @@ export function whereWas(project: string, keep: Keep | undefined = browserKeep()
     if (raw.looks !== null && typeof raw.looks === 'object')
       for (const [scene, look] of Object.entries(raw.looks))
         if (Array.isArray(look) && look.length <= 8 && look.every((n) => typeof n === 'number' && Number.isFinite(n))) looks[scene] = look;
-    const [scene, dialogue, script, sheet, note] = [text(raw.scene), text(raw.dialogue), text(raw.script), text(raw.sheet), text(raw.note)];
+    const [scene, dialogue, script, sheet, film, note] = [raw.scene, raw.dialogue, raw.script, raw.sheet, raw.film, raw.note].map(text);
     return {
       place: raw.place,
       looks,
@@ -39,6 +40,7 @@ export function whereWas(project: string, keep: Keep | undefined = browserKeep()
       ...(dialogue !== undefined ? { dialogue } : {}),
       ...(script !== undefined ? { script } : {}),
       ...(sheet !== undefined ? { sheet } : {}),
+      ...(film !== undefined ? { film } : {}),
       ...(raw.map === true ? { map: true } : {}),
       ...(note !== undefined ? { note } : {}),
     };

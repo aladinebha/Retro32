@@ -15,7 +15,7 @@ import { type Ed, entityNamed, openEditor, PHONE, type Report, root, type SavedP
 const A = 'sounds';
 
 /** Puts a meter beside everything that goes to a loudspeaker. `__loud()` is the loudest sample of the last moment. */
-const METER = `
+export const METER = `
   const meters = [];
   const connect = AudioNode.prototype.connect;
   AudioNode.prototype.connect = function (to, ...more) {
@@ -48,10 +48,10 @@ type Sounding = SavedProject & { assets?: StoredSound[]; story?: { characters?: 
 const soundIn = (p: SavedProject | undefined, id: string): StoredSound | undefined => (p as Sounding | undefined)?.assets?.find((a) => a.id === id);
 const sceneSound = (p: SavedProject | undefined): { music?: string } | undefined => (p?.scenes[0] as { sound?: { music?: string } } | undefined)?.sound;
 
-const inPage = (ed: Ed): Promise<number> => ed.page.evaluate(() => (globalThis as unknown as { __loud(): number }).__loud());
+export const inPage = (ed: Ed): Promise<number> => ed.page.evaluate(() => (globalThis as unknown as { __loud(): number }).__loud());
 
 /** The loudest moment within `ms`, or as soon as there was one that satisfies `ok`. */
-async function loudest(read: () => Promise<number>, ok: (n: number) => boolean, ms = 6000): Promise<number> {
+export async function loudest(read: () => Promise<number>, ok: (n: number) => boolean, ms = 6000): Promise<number> {
   let last = 0;
   for (const end = Date.now() + ms; Date.now() < end; await sleep(60)) {
     last = await read();

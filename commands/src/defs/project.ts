@@ -428,7 +428,7 @@ export const historyRedo = defineCommand<{ steps?: number }>({
   },
 });
 
-const SCHEMA_PARTS = ['components', 'settings', 'scene', 'environment', 'look', 'fade', 'entity', 'prefab', 'asset'] as const;
+const SCHEMA_PARTS = ['components', 'settings', 'scene', 'environment', 'look', 'fade', 'entity', 'prefab', 'asset', 'cinematic'] as const;
 
 /** Replaces every `{"$ref": "#/$defs/name"}` by the definition itself, so an agent reads one self-contained piece. */
 function inlineRefs(node: Json, defs: JsonObject, seen: readonly string[] = []): Json {
@@ -455,7 +455,7 @@ export const projectSchema = defineCommand<{ part?: string }>({
   title: 'Describe the parts of a project',
   description:
     'The JSON Schema of the parts of a project, so you can write them correctly the first time. `part` is "components" (the list of component names with what each is for), ' +
-    'a component name such as "SpriteRenderer" or "Collider2D" (its fields, their types and limits), or "settings", "scene", "environment", "entity", "prefab" or "asset". ' +
+    'a component name such as "SpriteRenderer" or "Collider2D" (its fields, their types and limits), or "settings", "scene", "environment", "entity", "prefab", "asset" or "cinematic". ' +
     'References inside the schema are already filled in. The schema is what the project is validated against whenever a change is committed.',
   scope: 'read',
   noProject: true,

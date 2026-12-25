@@ -55,6 +55,7 @@ const OF_KIND: Record<Exclude<Found['kind'], 'thing' | 'asset' | 'action'>, Icon
   prefab: IconPrefab,
   line: IconTalk,
   game: IconPlay,
+  film: IconCamera,
 };
 const OF_ASSET: Record<string, Icon> = { atlas: IconSprite, texture: IconScene, mesh: IconCube, sound: IconSound };
 

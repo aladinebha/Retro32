@@ -923,8 +923,7 @@ textarea {
   top: 50%;
   width: 13px;
   height: 13px;
-  margin: calc(-1 * var(--s2)) 0 0 calc(-1 * var(--s2));
-  transform: rotate(45deg);
+  transform: translate(-50%, -50%) rotate(45deg);
   background: var(--look);
   border: 1.5px solid var(--stage);
   border-radius: var(--s-half);
@@ -1104,6 +1103,213 @@ textarea {
     bottom: auto;
     top: calc(100% + 4px);
     max-height: 60vh;
+  }
+}
+/* -- The Cinematic Studio: the picture as the player sees it, and the tracks under it ------------------------------ */
+
+.vp.film .timeline {
+  max-height: 52%;
+}
+.vp.film .vp-area {
+  min-height: 120px;
+}
+.vp.film .vp-area.holds {
+  cursor: grab;
+}
+.vp.film .vp-area.holds:active {
+  cursor: grabbing;
+}
+.vp.film > .vp-bar > .vp-float.film-title {
+  min-width: 0;
+  gap: var(--s2);
+  min-height: var(--target);
+  padding: 0 var(--s3);
+}
+.film-title > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.film-hint {
+  flex: none;
+  margin: 0;
+  padding: var(--s1) var(--s3);
+  background: var(--panel);
+  border-top: 1px solid var(--hair);
+  font-size: var(--type-small);
+}
+.film .tl-lanes {
+  min-height: 0;
+  overflow: auto;
+  touch-action: pan-y;
+  grid-template-columns: minmax(110px, 15%) minmax(0, 1fr);
+}
+.film .tl-names {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  background: var(--panel);
+}
+.film .tl-names > span:first-child {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  align-self: stretch;
+  background: var(--panel);
+}
+.film .tl-names button {
+  justify-content: flex-start;
+  height: var(--lane);
+  min-height: 0;
+  padding: 0 var(--s1) 0 var(--s2);
+  background: none;
+  border: 0;
+  border-left: 3px solid var(--tone);
+  border-radius: 0;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.film .tl-names button[aria-pressed="true"] {
+  background: var(--chosen);
+}
+.film .tl-names > span[data-tone] {
+  align-self: stretch;
+  border-left: 3px solid var(--tone);
+}
+.film .tl-ruler {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--stage);
+}
+.film .tl-lane.on {
+  background-color: var(--ground);
+}
+[data-tone="camera"] {
+  --tone: var(--track-camera);
+}
+[data-tone="people"] {
+  --tone: var(--track-people);
+}
+[data-tone="words"] {
+  --tone: var(--track-words);
+}
+[data-tone="sound"] {
+  --tone: var(--track-sound);
+}
+[data-tone="world"] {
+  --tone: var(--track-world);
+}
+[data-tone="events"] {
+  --tone: var(--track-events);
+}
+[data-tone] > .tl-span {
+  background: var(--tone);
+}
+/* What happens at a moment is written beside its key, as far as there is room before the next one. */
+.tl-says {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  overflow: hidden;
+  padding-left: var(--s3);
+  font-size: var(--type-small);
+  line-height: var(--lane);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.tl-ruler .tl-marker {
+  top: 0;
+  transform: none;
+  max-width: 120px;
+  overflow: hidden;
+  padding-left: var(--s1);
+  border-left: 2px solid var(--look);
+  color: var(--look);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.film-kinds {
+  display: grid;
+  grid-auto-rows: max-content;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: var(--s1);
+  overflow-y: auto;
+  padding: var(--s2);
+}
+.film .timeline .vp-view {
+  position: static;
+}
+.film-menu {
+  display: block;
+  left: auto;
+  right: var(--s2);
+  width: min(460px, calc(100vw - 16px));
+}
+.film-menu .film-kinds {
+  padding: 0;
+}
+.film-kinds .choice {
+  height: auto;
+  min-height: var(--target);
+  justify-content: flex-start;
+  gap: var(--s2);
+  padding: var(--s1) var(--s2);
+  border-left: 3px solid var(--tone);
+  text-align: left;
+}
+.film-kinds .choice span {
+  display: grid;
+}
+.film-kinds small {
+  color: var(--quiet);
+  font-size: var(--type-small);
+  font-weight: var(--regular);
+  white-space: normal;
+}
+.film-which {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s2);
+}
+@container (max-width: 670px) {
+  .film .tl-lanes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .film .tl-names {
+    position: absolute;
+    background: none;
+  }
+  .film .tl-names > span:first-child {
+    background: none;
+  }
+  .film .tl-names button,
+  .film .tl-names button[aria-pressed="true"] {
+    border-left: 0;
+    background: none;
+    font-size: var(--type-small);
+    padding: 0 var(--s1);
+    align-items: flex-start;
+    color: var(--quiet);
+  }
+  .film-title .muted {
+    display: none;
+  }
+  /* The name of the track is written over what is on it. */
+  .film .tl-span {
+    top: 16px;
+    line-height: 22px;
+  }
+  /* A finger finds it in the inspector: with it, the buttons for a camera would not fit side by side. */
+  .film .tl-bar .film-delete {
+    display: none;
+  }
+  .film-menu {
+    left: 8px;
+    right: 8px;
+    width: auto;
   }
 }
 /* What the inspector shows of a character. */

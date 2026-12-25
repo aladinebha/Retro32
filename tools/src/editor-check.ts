@@ -26,6 +26,7 @@
  *   characters  the character editor: a ready-made person (the view, dragging an arm, a number, the arrow keys, keys on the timeline, playing,
  *             a movement of its own, mirroring, colours, shapes), a character built and animated by hand and then seen in the running
  *             game, and a finger on a phone held upright and on its side
+ *   films     the Cinematic Studio: a cinematic made in 2D and one in 3D, watched and played in the game, one of two minutes, and a phone
  *   assets    the asset browser: what the engine offers with a picture of each, adding, the frames of a sprite sheet (and a grid
  *             that does not fit refused), changing the source, rename (one change, everywhere), remove (refused while used),
  *             Add to scene and Use on the selected entity in a 2D and a 3D game, scripts as assets, and the same on a
@@ -75,6 +76,7 @@ import { assets } from './editor-check-assets.ts';
 import { characterByHand, characters, charactersTouch, heroAtOnce } from './editor-check-characters.ts';
 import { crash } from './editor-check-crash.ts';
 import { figures } from './editor-check-figures.ts';
+import { films } from './editor-check-films.ts';
 import { gallery } from './editor-check-gallery.ts';
 import { keys } from './editor-check-keys.ts';
 import { looks } from './editor-check-looks.ts';
@@ -3072,6 +3074,7 @@ try {
       await heroAtOnce(browser, base, report, clean);
       await charactersTouch(browser, base, report, clean);
     },
+    films: () => films(browser, base, report, clean),
     assets: () => assets(browser, base, report, clean),
     sprites: async () => {
       await sprites(browser, base, report, clean);

@@ -126,6 +126,8 @@ function promptFor(asking: Asking, host: EditorHost, ui: EditorUi, edits: Edits)
         action: 'Create',
         done: (name) => void edits.newPart(asking, name),
       };
+    case 'cinematic':
+      return { title: 'New cinematic', label: 'Name', initial: 'Opening', action: 'Create', done: (name) => void edits.newFilm(name) };
     case 'script':
       return { title: 'New script', label: 'Name', initial: 'Player', action: 'Create', done: (name) => void edits.newScript(name) };
     case 'prefab name':

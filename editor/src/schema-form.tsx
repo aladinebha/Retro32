@@ -55,9 +55,12 @@ export interface FormContext {
   defaults?: Readonly<Record<string, unknown>> | undefined;
   /** Goes before the ids of the fields where the same ones are on the page twice, for a scene and for the game: a label belongs to one id. */
   ids?: string | undefined;
+  /** What fields mean, and what they are called, that only one part of the editor shows: by `scope.field`, as in `HINTS` and `LABELS`. */
+  hints?: Readonly<Record<string, Hint>> | undefined;
+  labels?: Readonly<Record<string, string>> | undefined;
 }
 
-type Hint =
+export type Hint =
   | { kind: 'controls' }
   | { kind: 'angle' }
   | { kind: 'euler' }
@@ -70,6 +73,10 @@ type Hint =
   | { kind: 'story'; pick: 'dialogue' | 'passage' }
   | { kind: 'labels'; labels: string[] }
   | { kind: 'place' }
+  /** Something with an id, by its name. */
+  | { kind: 'pick'; from: readonly { id: string | number; name: string }[]; none: string }
+  /** Turns about x, y and z, stored in radians. */
+  | { kind: 'turns' }
   | { kind: 'palette' };
 
 /** Fields that mean more than their schema says. Keys are `Component.field`. */
@@ -317,6 +324,10 @@ interface FieldProps {
   set(next: Json): void;
 }
 
+/** The schema tells how an angle is stored; whoever reads the field types degrees. */
+const inHand = (description: string, hint: Hint | undefined): string =>
+  hint?.kind === 'angle' || hint?.kind === 'turns' ? description.replace(/,? in radians/i, '') : description;
+
 function Field(props: FieldProps) {
   const { name, schema, value, scope, required, set } = props;
   const dflt = props.ctx.defaults?.[name] ?? (scope in DEFAULTS ? DEFAULTS[scope] : schema.default);
@@ -325,7 +336,7 @@ function Field(props: FieldProps) {
   return (
     <div class={`field-row${isSet ? '' : ' unset'}`}>
       <div class="field-head">
-        <label for={id}>{LABELS[scope] ?? humanize(name)}</label>
+        <label for={id}>{props.ctx.labels?.[scope] ?? LABELS[scope] ?? humanize(name)}</label>
         {isSet && !required ? (
           <button type="button" class="reset" aria-label={`Reset ${humanize(name)} to its default`} title="Back to the default" onClick={() => set(null)}>
             ↺
@@ -333,7 +344,7 @@ function Field(props: FieldProps) {
         ) : null}
       </div>
       <Editor {...props} id={id} dflt={dflt} />
-      {schema.description ? <p class="help">{schema.description}</p> : null}
+      {schema.description ? <p class="help">{inHand(schema.description, props.ctx.hints?.[scope] ?? HINTS[scope])}</p> : null}
     </div>
   );
 }
@@ -350,7 +361,7 @@ export function Whole(p: { schema: JSchema; value: unknown; scope: string; ctx: 
 
 function Editor(p: EditorProps): ComponentChildren {
   const { schema, value, scope, ctx, set, id, dflt } = p;
-  const hint = HINTS[scope.replace(/^([^.]+\.[^.]+).*/, '$1')];
+  const hint = ctx.hints?.[scope] ?? HINTS[scope.replace(/^([^.]+\.[^.]+).*/, '$1')];
   if (hint?.kind === 'controls') return <ControlsInput id={id} value={value} onCommit={set} />;
   if (scope === 'Script.props') return <SettingsInput id={id} value={isObject(value) ? value : undefined} ctx={ctx} onCommit={set} />;
   if (scope === 'settings.render3d') return <Render3dInput value={value} schema={schema} ctx={ctx} onCommit={set} />;
@@ -396,6 +407,19 @@ function Editor(p: EditorProps): ComponentChildren {
   if (hint?.kind === 'lines') return <LinesInput id={id} value={typeof value === 'string' ? value : undefined} max={schema.maxLength} onCommit={set} />;
   if (hint?.kind === 'entity')
     return <EntitySelect id={id} value={typeof value === 'number' ? value : undefined} needs={hint.needs} ctx={ctx} onCommit={set} />;
+
+  if (hint?.kind === 'pick') return <PickSelect id={id} value={value} from={hint.from} none={p.required ? undefined : hint.none} onCommit={set} />;
+  if (hint?.kind === 'turns')
+    return (
+      <VecInput
+        id={id}
+        name={humanize(scope.split('.').pop() ?? '')}
+        value={Array.isArray(value) ? (value as number[]).map(toDegrees) : undefined}
+        fallback={undefined}
+        labels={['x°', 'y°', 'z°']}
+        onCommit={(next) => set(Array.isArray(next) ? next.map((n) => toRadians(Number(n))) : next)}
+      />
+    );
 
   if (hint?.kind === 'palette') return <PaletteInput id={id} value={value} fallback={dflt} onCommit={set} />;
   if (hint?.kind === 'place') {
@@ -743,6 +767,29 @@ function ChoiceSelect(p: { id: string; value: unknown; options: unknown[]; fallb
       {p.options.map((o) => (
         <option key={String(o)} value={String(o)}>
           {String(o)}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/** One of several things that have names. */
+export function PickSelect(p: {
+  id: string;
+  value: unknown;
+  from: readonly { id: string | number; name: string }[];
+  /** What stands there when nothing is picked; without it, something has to be. */
+  none: string | undefined;
+  onCommit(next: Json): void;
+}) {
+  const current = p.value === undefined ? '' : String(p.value);
+  return (
+    <select id={p.id} value={current} onChange={(e) => p.onCommit(p.from.find((x) => String(x.id) === e.currentTarget.value)?.id ?? null)}>
+      {p.none === undefined && current !== '' ? null : <option value="">{p.none ?? '(none)'}</option>}
+      {current === '' || p.from.some((x) => String(x.id) === current) ? null : <option value={current}>{current} (missing)</option>}
+      {p.from.map((x) => (
+        <option key={x.id} value={String(x.id)}>
+          {x.name}
         </option>
       ))}
     </select>

@@ -60,6 +60,7 @@ import { Inspector } from './inspector.tsx';
 import { PictureImports, useFileDrop } from './picture-bring.tsx';
 import { AnimateList, openFirstMove } from './places/animate-list.tsx';
 import { CodeSide } from './places/code-side.tsx';
+import { filmPart, useFilms } from './places/load-films.ts';
 import { keepWhere, whereWas } from './places/place-keep.ts';
 import { type PlaceId, placeOf } from './places/places.ts';
 import { useStoryMap } from './places/story/load-map.ts';
@@ -85,7 +86,7 @@ import type { BufferState, TextBuffer } from './text-buffer.ts';
 import type { Painting } from './tile-model.ts';
 import { dismissActionToasts, messageOf, toast } from './toasts.ts';
 import { itemsOf, MenuButton } from './ui/menu.tsx';
-import { EditorUi, type Posing } from './ui-state.ts';
+import { EditorUi, filmsIn, type Posing } from './ui-state.ts';
 import type { UpdateWatch } from './update.ts';
 import { UpdateBar } from './update-bar.tsx';
 import { useMedia, useSelected, useStore } from './use-store.ts';
@@ -168,7 +169,8 @@ export function EditorScreen({ app, session, play: begin, onLeave, updates }: Ed
         read: () => {
           const { project } = host;
           const at = from.current;
-          const part = at && 'dialogue' in at ? playFrom(project, at.dialogue, at.passage) : undefined;
+          const part =
+            at && 'dialogue' in at ? playFrom(project, at.dialogue, at.passage) : at && 'film' in at ? filmPart()?.playFilm(project, at.film) : undefined;
           const trial = at && 'part' in at ? trialOf(project, at.part) : undefined;
           return { project: part ?? project, files: host.files, revision: host.state.get().revision, trial };
         },
@@ -247,13 +249,14 @@ export function EditorScreen({ app, session, play: begin, onLeave, updates }: Ed
   const sheetId = useStore(ui.sheet);
   const painting = useSelected(ui.painting, isPainting);
   const posing = useSelected(ui.posing, (p) => p?.entity);
+  const film = useSelected(ui.film, (f) => f?.id);
   const onMap = useStore(ui.map);
   const note = useSelected(notes.state, pathOf);
   const noting = useStore(ui.noting) && note !== undefined;
   const storyMap = useStoryMap(place === 'story' && onMap);
   useEffect(() => {
     setSheet((cur) => (cur === 'side' ? cur : undefined));
-  }, [script, dialogue, at, sheetId, onMap, note, noting]);
+  }, [script, dialogue, at, sheetId, film, onMap, note, noting]);
   useEffect(() => {
     if (painting || posing !== undefined) setSheet(undefined);
   }, [painting, posing]);
@@ -337,6 +340,7 @@ export function EditorScreen({ app, session, play: begin, onLeave, updates }: Ed
       if (entity !== undefined) ui.show(entity);
     } else if (id === undefined) return;
     else if (f.kind === 'dialogue') void edits.openDialogue(id);
+    else if (f.kind === 'film') ui.openFilm(id);
     else if (f.kind === 'part') openMap(id);
     else if (f.kind === 'note') void edits.openNote(id);
     else if (f.kind === 'line') void edits.openDialogue(id, line);
@@ -414,6 +418,7 @@ export function EditorScreen({ app, session, play: begin, onLeave, updates }: Ed
     addAsset: () => ui.asking.set('asset'),
     addSound: () => ui.asking.set('sound'),
     newScene: () => ui.asking.set('scene'),
+    newFilm: () => ui.asking.set('cinematic'),
     newDialogue: () => ui.asking.set('dialogue'),
     newCharacter: () => {
       goTo('story');
@@ -475,10 +480,13 @@ export function EditorScreen({ app, session, play: begin, onLeave, updates }: Ed
     ) : null;
   // The sprite editor has its own panel on the right.
   const hasMap = place === 'story' && onMap;
-  const hasSide = hasMap || place === 'scene' || place === 'code' || (place === 'animate' && posing !== undefined);
+  const hasSide = hasMap || place === 'scene' || place === 'code' || (place === 'animate' && (posing !== undefined || film !== undefined));
   const sideName = hasMap ? 'Details' : info.side;
+  const films = useFilms(film !== undefined);
   const side: ComponentChildren = !hasSide ? null : hasMap ? (
     storyMap && <storyMap.StoryPart host={host} ui={ui} edits={edits} play={play} onTest={(id) => void testFrom(id)} />
+  ) : place === 'animate' && film !== undefined ? (
+    films && <films.FilmPanel host={host} ui={ui} edits={edits} />
   ) : place === 'code' ? (
     <CodeSide host={host} ui={ui} edits={edits} scripts={scripts} schemas={schemas} />
   ) : (
@@ -529,6 +537,15 @@ export function EditorScreen({ app, session, play: begin, onLeave, updates }: Ed
                 <SheetScreen key={sheetId} id={sheetId} host={host} ui={ui} edits={edits} />
               </div>
             ) : null}
+            {film !== undefined ? (
+              <div class="sheet-holder" hidden={place !== 'animate'}>
+                {films ? (
+                  <films.FilmScreen key={film} host={host} ui={ui} edits={edits} onPlay={(id) => start({ film: id })} />
+                ) : (
+                  <output class="muted sheet-none">Loading…</output>
+                )}
+              </div>
+            ) : null}
             {script !== undefined ? <CodeScreen host={host} buffer={scripts} edits={edits} hidden={place !== 'code'} /> : null}
             {dialogue !== undefined ? (
               <StoryScreen host={host} buffer={story} edits={edits} hidden={place !== 'story' || onMap || noting} onPlay={(line) => void playHere(line)} />
@@ -544,7 +561,11 @@ export function EditorScreen({ app, session, play: begin, onLeave, updates }: Ed
                 onDetails={() => (wide ? undefined : setSheet('side'))}
               />
             ) : null}
-            <Nothing place={place} ui={ui} open={place === 'code' ? script : place === 'story' ? (onMap || noting ? true : dialogue) : (sheetId ?? posing)} />
+            <Nothing
+              place={place}
+              ui={ui}
+              open={place === 'code' ? script : place === 'story' ? (onMap || noting ? true : dialogue) : (sheetId ?? film ?? posing)}
+            />
             {/* The game goes on under the other places: a page that is not drawn would stand still. */}
             {playing ? <PlayView session={play} host={host} port={port} inert={place !== 'play'} /> : null}
           </main>
@@ -601,7 +622,7 @@ export function EditorScreen({ app, session, play: begin, onLeave, updates }: Ed
 }
 
 /** Where a game begins that does not begin at its start: at a part of a dialogue, or where a part of the story opens. */
-type Beginning = { dialogue: string; passage: string | undefined } | { part: string };
+type Beginning = { dialogue: string; passage: string | undefined } | { part: string } | { film: string };
 
 function trialOf(project: RObject, part: string): { record: string; note: string } | undefined {
   const node = progressOf(project).find((n) => n.id === part);
@@ -635,6 +656,7 @@ const ICONS: ActionContext['icons'] = {
   'add.asset': IconPlus,
   'add.sound': IconPlus,
   'add.scene': IconPlus,
+  'add.film': IconPlus,
   'add.dialogue': IconPlus,
   'add.character': IconPlus,
   'add.script': IconPlus,
@@ -739,6 +761,8 @@ function whereNow(project: EditorHost['project'], place: PlaceId, ui: EditorUi, 
   if (place === 'story' && ui.map.get()) return 'You were looking at the map of the story.';
   if (place === 'story' && story.path !== undefined) return `You were writing the dialogue ${story.path}.`;
   if (place === 'code' && scripts.path !== undefined) return `You were changing the script ${scripts.path.replace(/^scripts\//, '')}.`;
+  const film = filmsIn(project).find((c) => c.id === ui.film.get()?.id);
+  if (place === 'animate' && film) return `You were working on the cinematic ${film.name ?? film.id}.`;
   if (place === 'animate') return thing === undefined ? 'You were animating.' : `You were animating ${thing}.`;
   return `The scene ${scene?.name ?? ui.scene}${thing === undefined ? '' : `. You had ${thing} selected`}.`;
 }
@@ -767,6 +791,7 @@ function useWhereabouts(p: {
       if (was.dialogue !== undefined && storyOf(project).dialogues?.some((d) => d.id === was.dialogue)) await edits.openDialogue(was.dialogue);
       if (was.map) ui.map.set(true);
       if (was.script !== undefined && scriptEntries(project, files).some((s) => s.path === was.script)) await edits.openScript(was.script);
+      if (was.film !== undefined) ui.openFilm(was.film);
       if (was.sheet !== undefined && assetsOf(project, 'atlas').some((a) => a.id === was.sheet)) ui.openSheet(was.sheet);
       if (dead) return;
       ui.go('scene');
@@ -791,6 +816,7 @@ function useWhereabouts(p: {
           ...(ui.map.get() ? { map: true } : {}),
           ...(scripts.path === undefined ? {} : { script: scripts.path }),
           ...(ui.sheet.get() === undefined ? {} : { sheet: ui.sheet.get() as string }),
+          ...(ui.film.get() === undefined ? {} : { film: ui.film.get()?.id as string }),
           note: whereNow(host.project, place, ui, story, scripts),
           looks: Object.fromEntries([...ui.looks].filter(([key]) => known.has(key.slice(key.indexOf('/') + 1)))),
         });

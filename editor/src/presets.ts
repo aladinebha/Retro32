@@ -20,6 +20,9 @@ import {
 import { newScriptPlan, SAVE_POINT_SCRIPT } from './script-model.ts';
 import { floorSteps, newBackgroundSteps, newMapSteps, tilesFor } from './tile-model.ts';
 
+/** What a fade goes to, and the shadow of letters, when nobody has chosen another colour. */
+export const BLACK = '#000000';
+
 export type Group = '2d' | '3d' | 'any';
 export type Kind = '2d' | '3d' | 'hybrid';
 
