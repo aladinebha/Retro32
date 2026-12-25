@@ -139,6 +139,23 @@ test('sound and music are steps of their own', () => {
   assert.deepEqual(steps('[music calm 3s]'), [{ type: 'music', sound: 'calm', fade: 3 }]);
 });
 
+test('the game is saved, and the player comes in at a thing with any name', () => {
+  const text = '== start\n[save]\n[save at Old lantern]\n[scene cave at Door to the yard]\n[save at "Door [\\"north\\"] \\\\"]\n[save at "\\ x"]\n';
+  const passages = read(text);
+  assert.deepEqual(passages[0]?.steps, [
+    { type: 'save' },
+    { type: 'save', at: 'Old lantern' },
+    { type: 'scene', to: 'cave', at: 'Door to the yard' },
+    { type: 'save', at: 'Door ["north"] \\' },
+    { type: 'save', at: ' x' },
+  ]);
+  assert.equal(printDialogue(passages, CAST), text);
+  assert.deepEqual(steps('[save AT  "Lantern"]\n[scene cave  at at]'), [
+    { type: 'save', at: 'Lantern' },
+    { type: 'scene', to: 'cave', at: 'at' },
+  ]);
+});
+
 test('what people write in other ways is understood too', () => {
   const same = (a: string, b: string): void => assert.deepEqual(read(a), read(b), a);
   same('Mia: Hi', '== start\nMia: Hi\n');
@@ -307,6 +324,12 @@ test('every mistake is told with its line and with what to write instead', () =>
     ['[music calm slowly]', '1: the music comes and goes in 0 to 60 seconds: write it like [music calm 3]'],
     ['[play bell]', '1: there is no [play]: write [sound bell] or [music calm]'],
     ['[stop]', '1: there is no [stop]: to end the music, write [music none]'],
+    ['[save Lantern]', '1: "Lantern" is too much here: write it like [save] or [save at Lantern]'],
+    ['[save at]', '1: something is missing: write it like [save] or [save at Lantern]'],
+    [`[save at ${'x'.repeat(129)}]`, '1: the name of a thing has at most 128 characters'],
+    ['[scene cave Door]', '1: "Door" is too much here: write it like [scene level-2] or [scene cave at Door]'],
+    ['[scene]', '1: something is missing: write it like [scene level-2] or [scene cave at Door]'],
+    ['[checkpoint]', '1: there is no [checkpoint]: write [save]'],
     ['[event Open the door]', '1: "the door" is too much here: write it like [event open-door]'],
     ['[event Open]', '1: the name of an event has small letters, digits, "-" and "_": write "open" instead of "Open"'],
   ];
@@ -442,7 +465,8 @@ function anyStory(seed: number): StoryPassage[] {
       case 10:
         return pick<StoryStep>([
           { type: 'end' },
-          { type: 'scene', to: 'two' },
+          { type: 'scene', to: 'two', ...(d(2) ? { at: text() } : {}) },
+          { type: 'save', ...(d(3) ? { at: pick([text(), 'at', 'Old lantern', ' "a" ']) } : {}) },
           { type: 'event', name: 'if' },
           { type: 'sound', sound: id() },
           { type: 'music', ...(d(3) ? { sound: id() } : {}), ...(d(2) ? { fade: pick([0, 0.5, 60]) } : {}) },

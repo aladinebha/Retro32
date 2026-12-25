@@ -77,6 +77,8 @@ export const MAX_CHOICE_TEXT = 200;
 export const MAX_LINE_TEXT = 2000;
 /** How deep steps may stand in other steps, and conditions in other conditions. */
 export const MAX_NESTED = 8;
+/** Characters in the name of a thing in a scene, at which the player can come in. */
+export const MAX_THING_NAME = 128;
 export const MAX_COMPARISONS = 64;
 export const MAX_VARIABLES = 64;
 

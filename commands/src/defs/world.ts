@@ -4,6 +4,7 @@ import { defineCommand } from '../define.ts';
 import { S } from '../dsl.ts';
 import { CommandError } from '../errors.ts';
 import { isRObject, type Json, type JsonObject, type RObject } from '../json.ts';
+import { everyStoryStep } from '../story-check.ts';
 import type { Context } from '../types.ts';
 import {
   appendTo,
@@ -273,12 +274,24 @@ function renameInClips(ctx: Context, sceneIndex: number, scene: RObject, id: num
   }
 }
 
+/** A story that lets the player come in at a thing by its name goes on doing so when that thing is called something else. */
+function renameInStory(ctx: Context, scene: RObject, id: number, to: string): void {
+  const named = (s: RObject, name: unknown): boolean => list(s.entities).some((e) => obj(e)?.name === name && !(s === scene && obj(e)?.id === id));
+  const name = obj(list(scene.entities).find((e) => obj(e)?.id === id))?.name;
+  // Another one of the same name in this scene is the one that is meant from now on.
+  if (typeof name !== 'string' || name === to || named(scene, name)) return;
+  const elsewhere = list(ctx.project.scenes).some((s) => isRObject(s) && s !== scene && named(s, name));
+  for (const { step, pointer } of everyStoryStep(ctx.project))
+    if ((step.type === 'scene' && step.at === name && step.to === scene.id) || (step.type === 'save' && step.at === name && !elsewhere))
+      needTx(ctx).set(`${pointer}/at`, to);
+}
+
 export const entityUpdate = defineCommand<{ scene: string; id: number; name?: string; parent?: number | null }>({
   name: 'entity.update',
   title: 'Rename or move an entity',
   description:
     'Renames an entity or changes its parent (`null` makes it a root entity). An entity cannot be moved under itself or its own descendants. ' +
-    'The clips of a character find its bones and parts by their names: they go on finding one that is renamed.',
+    'The clips of a character find its bones and parts by their names, and a story the thing at which the player comes in: they go on finding one that is renamed.',
   scope: 'edit',
   transactional: true,
   params: S.obj({ scene: SCENE_ID, id: ENTITY_ID }, { name: NAME, parent: S.oneOf(ENTITY_ID, { type: 'null' }) }),
@@ -290,6 +303,7 @@ export const entityUpdate = defineCommand<{ scene: string; id: number; name?: st
     const at = entityPointer(si, index);
     if (p.name !== undefined) {
       renameInClips(ctx, si, scene, p.id, p.name);
+      renameInStory(ctx, scene, p.id, p.name);
       tx.set(`${at}/name`, p.name);
     }
     if (p.parent === null) {

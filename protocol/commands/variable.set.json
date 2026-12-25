@@ -74,6 +74,18 @@
           }
         ]
       },
+      "keep": {
+        "oneOf": [
+          {
+            "type": "string",
+            "enum": ["saved", "always", "never"],
+            "description": "What becomes of it when the game ends: \"saved\" is a part of the saved game (this is so when nothing is said), \"always\" stays also when a new game begins, like a best score, and \"never\" is kept by nothing."
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
       "group": {
         "oneOf": [
           {
@@ -203,6 +215,15 @@
       "params": {
         "begins": "door_",
         "type": "bool"
+      }
+    },
+    {
+      "title": "A best score, which stays when a new game begins",
+      "params": {
+        "id": "best",
+        "type": "int",
+        "start": 0,
+        "keep": "always"
       }
     }
   ]

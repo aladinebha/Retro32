@@ -59,7 +59,16 @@ test('a variable is declared, changed and listed with the places that use it', a
   assert.deepEqual((variables(r) as JsonObject[])[0], { id: 'coins', type: 'int', start: 5, label: 'Coins' });
   const { revision } = r.doc;
   await r.call('variable.set', { id: 'coins', start: 5 });
-  assert.equal(r.doc.revision, revision, 'the same again is no change');
+  await r.call('variable.set', { id: 'coins', keep: 'saved' });
+  assert.equal(r.doc.revision, revision, 'the same again is no change, and neither is what holds without being said');
+  await r.call('variable.set', { id: 'coins', keep: 'always' });
+  await r.call('variable.set', { begins: 'door_', keep: 'never' });
+  assert.deepEqual(
+    ((await r.call('variable.list', {}, reader)).variables as JsonObject[]).map((v) => v.keep),
+    ['always', 'never'],
+  );
+  await r.call('variable.set', { id: 'coins', keep: null });
+  assert.deepEqual((variables(r) as JsonObject[])[0], { id: 'coins', type: 'int', start: 5, label: 'Coins' });
   // The type comes from the start and from what is done with it, when nobody says one.
   for (const [params, type] of [
     [{ id: 'a', start: 1.5 }, 'number'],

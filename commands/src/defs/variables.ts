@@ -2,7 +2,16 @@
 
 import { declarationsFor, usesInProject, usesInScript, type VariableUse } from '@retro32/project';
 import { closest } from '@retro32/protocol/alike';
-import { isVariableName, MAX_DECLARED, VARIABLE_KINDS, type Variable, type VariableKind, type VariableValue } from '@retro32/protocol/variables';
+import {
+  isVariableName,
+  KEEPS,
+  type Keep,
+  MAX_DECLARED,
+  VARIABLE_KINDS,
+  type Variable,
+  type VariableKind,
+  type VariableValue,
+} from '@retro32/protocol/variables';
 import { defineCommand } from '../define.ts';
 import { S } from '../dsl.ts';
 import { CommandError } from '../errors.ts';
@@ -21,8 +30,12 @@ const KIND = S.enums(
   VARIABLE_KINDS,
   '"int" is a whole number, "number" any number, "bool" true or false, "text" words, "list" up to 16 numbers, and "any" takes all of them.',
 );
+const KEEP = S.enums(
+  KEEPS,
+  'What becomes of it when the game ends: "saved" is a part of the saved game (this is so when nothing is said), "always" stays also when a new game begins, like a best score, and "never" is kept by nothing.',
+);
 const VALUE = S.oneOf({ type: 'number' }, { type: 'boolean' }, S.str({ max: 256 }), S.arr(S.num(), { max: 16 }));
-const orNothing = (schema: ReturnType<typeof S.num> | typeof VALUE) => S.oneOf(schema, { type: 'null' });
+const orNothing = (schema: ReturnType<typeof S.num> | typeof VALUE | typeof KEEP) => S.oneOf(schema, { type: 'null' });
 
 const variablesOf = (project: RObject): Variable[] => list(project.variables) as unknown as Variable[];
 const called = (v: { id?: string; begins?: string }): string => (v.id === undefined ? `every name that begins with "${v.begins}"` : `"${v.id}"`);
@@ -69,7 +82,7 @@ export const variableList = defineCommand<{ find?: string; limit?: number; after
       variables: S.arr(
         S.obj(
           { type: KIND, uses: S.int(0), places: S.arr(S.str(), { description: `Where it is used, at most ${PLACES}.` }) },
-          { id: S.str(), begins: S.str(), start: S.any(), min: S.num(), max: S.num(), group: S.str(), label: S.str() },
+          { id: S.str(), begins: S.str(), start: S.any(), min: S.num(), max: S.num(), keep: KEEP, group: S.str(), label: S.str() },
         ),
       ),
       total: S.int(0, undefined, 'How many variables match.'),
@@ -109,6 +122,7 @@ interface SetParams {
   start?: VariableValue | null;
   min?: number | null;
   max?: number | null;
+  keep?: Keep | null;
   group?: string | null;
   label?: string | null;
 }
@@ -130,6 +144,7 @@ export const variableSet = defineCommand<SetParams>({
       start: { ...orNothing(VALUE), description: 'What it holds when the game begins.' },
       min: orNothing(S.num()),
       max: orNothing(S.num()),
+      keep: orNothing(KEEP),
       group: S.oneOf(S.str({ min: 1, max: 64, description: 'A heading for people, such as "Village".' }), { type: 'null' }),
       label: S.oneOf(S.str({ min: 1, max: 128, description: 'What people call it.' }), { type: 'null' }),
     },
@@ -138,6 +153,7 @@ export const variableSet = defineCommand<SetParams>({
   examples: [
     { title: 'Coins that begin at 3 and never go below 0', params: { id: 'coins', type: 'int', start: 3, min: 0 } },
     { title: 'One for each door that a script names', params: { begins: 'door_', type: 'bool' } },
+    { title: 'A best score, which stays when a new game begins', params: { id: 'best', type: 'int', start: 0, keep: 'always' } },
   ],
   handler: (ctx, { id, begins, ...given }) => {
     const tx = needTx(ctx);
@@ -152,9 +168,10 @@ export const variableSet = defineCommand<SetParams>({
       );
     const named = id === undefined ? { begins } : { id };
     const next: JsonObject = { ...named, type: given.type ?? old?.type ?? guess(ctx, id, given.start) } as unknown as JsonObject;
-    for (const key of ['start', 'min', 'max', 'group', 'label'] as const) {
+    for (const key of ['start', 'min', 'max', 'keep', 'group', 'label'] as const) {
       const value = given[key] === undefined ? old?.[key] : given[key];
-      if (value !== undefined && value !== null) next[key] = value as Json;
+      // What holds without being said is not written down.
+      if (value !== undefined && value !== null && !(key === 'keep' && value === 'saved')) next[key] = value as Json;
     }
     if (!old) declare(ctx, [next as unknown as Variable]);
     else if (!deepEqual(old as unknown as RJson, next)) tx.set(`/variables/${index}`, next);

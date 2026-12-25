@@ -273,6 +273,31 @@ A script comes here.`;
   ]);
 });
 
+test('a story saves the game and lets the player come in at a thing, which can be renamed', async (t) => {
+  const r = rig(t);
+  await r.call('project.create', { id: 'doors', name: 'Doors', kind: '2d' });
+  await r.call('scene.create', { id: 'cave', name: 'Cave' });
+  const door = (await r.call('entity.create', { scene: 'cave', name: 'Door', components: { Transform2D: {} } })).id as number;
+  const lantern = (await r.call('entity.create', { scene: 'main', name: 'Lantern', components: { Transform2D: {} } })).id as number;
+  const write = async (text: string): Promise<string[]> => told((await r.call('dialogue.write', { id: 'way', text })).warnings);
+  assert.deepEqual(await write('Shall we?\n[save at Lantern]\n[if x]\n  [scene cave at Dor]\n[scene cave at Door]'.replace('[if x]', '- Yes')), [
+    '2: whoever goes on here sees the answers and not the question: put [save] above the line that asks',
+    '4: the scene "cave" has nothing called "Dor": did you mean "Door"?',
+  ]);
+  assert.deepEqual(await write('[save at Tower]\nShall we?\n- Yes\n[scene cave at Tower]'), [
+    '1: no scene has anything called "Tower", so whoever goes on stands where they came in',
+    '4: the scene "cave" has nothing called "Tower", so the player comes in where the scene has them',
+  ]);
+  await write('[save at Lantern]\n[scene cave at Door]');
+  await r.call('entity.update', { scene: 'cave', id: door, name: 'Old [door]' });
+  await r.call('entity.update', { scene: 'main', id: lantern, name: 'Lamp' });
+  assert.equal((await r.call('dialogue.read', { id: 'way' })).text, '== start\n[save at Lamp]\n[scene cave at "Old [door]"]\n');
+  // Somebody else is called so too: that one is meant from then on.
+  await r.call('entity.create', { scene: 'cave', name: 'Lamp', components: { Transform2D: {} } });
+  await r.call('entity.update', { scene: 'main', id: lantern, name: 'Light' });
+  assert.match(String((await r.call('dialogue.read', { id: 'way' })).text), /\[save at Lamp\]/);
+});
+
 test('a circle in which nothing is ever said is told, and one with a way out is not', async (t) => {
   const r = rig(t);
   await r.call('project.create', { id: 'rounds', name: 'Rounds', kind: '2d' });

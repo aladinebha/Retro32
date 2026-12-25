@@ -1334,7 +1334,7 @@ Result:
 
 ### dialogue.read
 
-**Read a dialogue as text.** Returns a dialogue as plain text, or with `passage` only that part, in the form that dialogue.write takes. One line is one step. `Mia: Hello!` says it, `Mia (happy): Hello!` with a face (a clip of the sheet), and a line without a name is told by nobody. `- Yes, please! -> tea` is a choice that goes to a passage; without an arrow the indented lines below it are done, and then it goes on. `- [if coins >= 3] Buy it` is only offered then. `== tea` starts a passage, `-> tea` goes there, `-> other-dialogue/tea` too. `[background garden]`, `[show mia happy left]`, `[hide mia]`, `[hide all]`, `[set has_key]`, `[set coins 5]`, `[set name "Zoe"]`, `[add coins -1]`, `[if has_key and coins < 3] -> gate` (or with indented lines below, and `[else]`), `[sound bell]` plays a sound of the project once, `[music calm]` changes the music (`[music calm 3]` within 3 seconds, `[music none]` ends it), `[event open-door]` (scripts get onDialogueEvent), `[wait 0.5]`, `[scene level-2]`, `[end]`. `# ...` is a note. `{coins}` in words shows a game variable; scripts read and set the same ones with `vars`, and every one has to be declared (variable.set, or `fillIn` of dialogue.write). A backslash in front of a character takes its meaning away, for example `Warning\: a storm`.
+**Read a dialogue as text.** Returns a dialogue as plain text, or with `passage` only that part, in the form that dialogue.write takes. One line is one step. `Mia: Hello!` says it, `Mia (happy): Hello!` with a face (a clip of the sheet), and a line without a name is told by nobody. `- Yes, please! -> tea` is a choice that goes to a passage; without an arrow the indented lines below it are done, and then it goes on. `- [if coins >= 3] Buy it` is only offered then. `== tea` starts a passage, `-> tea` goes there, `-> other-dialogue/tea` too. `[background garden]`, `[show mia happy left]`, `[hide mia]`, `[hide all]`, `[set has_key]`, `[set coins 5]`, `[set name "Zoe"]`, `[add coins -1]`, `[if has_key and coins < 3] -> gate` (or with indented lines below, and `[else]`), `[sound bell]` plays a sound of the project once, `[music calm]` changes the music (`[music calm 3]` within 3 seconds, `[music none]` ends it), `[event open-door]` (scripts get onDialogueEvent), `[wait 0.5]`, `[scene level-2]` (`[scene cave at Door]`: the player comes in at the thing of that name), `[save]` keeps the game, and whoever goes on with it goes on behind this line (`[save at Lantern]`: and stands there), `[end]`. `# ...` is a note. `{coins}` in words shows a game variable; scripts read and set the same ones with `vars`, and every one has to be declared (variable.set, or `fillIn` of dialogue.write). A backslash in front of a character takes its meaning away, for example `Warning\: a storm`.
 
 _scope `read`._
 
@@ -1436,7 +1436,7 @@ Example, gives Mia a sheet and a colour:
 
 ### dialogue.write
 
-**Write a dialogue as text.** Creates a dialogue, or replaces it, from plain text. One line is one step. `Mia: Hello!` says it, `Mia (happy): Hello!` with a face (a clip of the sheet), and a line without a name is told by nobody. `- Yes, please! -> tea` is a choice that goes to a passage; without an arrow the indented lines below it are done, and then it goes on. `- [if coins >= 3] Buy it` is only offered then. `== tea` starts a passage, `-> tea` goes there, `-> other-dialogue/tea` too. `[background garden]`, `[show mia happy left]`, `[hide mia]`, `[hide all]`, `[set has_key]`, `[set coins 5]`, `[set name "Zoe"]`, `[add coins -1]`, `[if has_key and coins < 3] -> gate` (or with indented lines below, and `[else]`), `[sound bell]` plays a sound of the project once, `[music calm]` changes the music (`[music calm 3]` within 3 seconds, `[music none]` ends it), `[event open-door]` (scripts get onDialogueEvent), `[wait 0.5]`, `[scene level-2]`, `[end]`. `# ...` is a note. `{coins}` in words shows a game variable; scripts read and set the same ones with `vars`, and every one has to be declared (variable.set, or `fillIn` of dialogue.write). A backslash in front of a character takes its meaning away, for example `Warning\: a storm`. A name that speaks for the first time becomes a character (`newCharacters`); it gets the sheet with the same id if there is one, otherwise dialogue.setCharacter gives it one. If a line is wrong nothing is changed and the message says which lines and what to write instead. dialogue.createPlayer makes the entity that shows the dialogue in a scene.
+**Write a dialogue as text.** Creates a dialogue, or replaces it, from plain text. One line is one step. `Mia: Hello!` says it, `Mia (happy): Hello!` with a face (a clip of the sheet), and a line without a name is told by nobody. `- Yes, please! -> tea` is a choice that goes to a passage; without an arrow the indented lines below it are done, and then it goes on. `- [if coins >= 3] Buy it` is only offered then. `== tea` starts a passage, `-> tea` goes there, `-> other-dialogue/tea` too. `[background garden]`, `[show mia happy left]`, `[hide mia]`, `[hide all]`, `[set has_key]`, `[set coins 5]`, `[set name "Zoe"]`, `[add coins -1]`, `[if has_key and coins < 3] -> gate` (or with indented lines below, and `[else]`), `[sound bell]` plays a sound of the project once, `[music calm]` changes the music (`[music calm 3]` within 3 seconds, `[music none]` ends it), `[event open-door]` (scripts get onDialogueEvent), `[wait 0.5]`, `[scene level-2]` (`[scene cave at Door]`: the player comes in at the thing of that name), `[save]` keeps the game, and whoever goes on with it goes on behind this line (`[save at Lantern]`: and stands there), `[end]`. `# ...` is a note. `{coins}` in words shows a game variable; scripts read and set the same ones with `vars`, and every one has to be declared (variable.set, or `fillIn` of dialogue.write). A backslash in front of a character takes its meaning away, for example `Warning\: a storm`. A name that speaks for the first time becomes a character (`newCharacters`); it gets the sheet with the same id if there is one, otherwise dialogue.setCharacter gives it one. If a line is wrong nothing is changed and the message says which lines and what to write instead. dialogue.createPlayer makes the entity that shows the dialogue in a scene.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -1849,7 +1849,7 @@ Result:
 
 ### entity.update
 
-**Rename or move an entity.** Renames an entity or changes its parent (`null` makes it a root entity). An entity cannot be moved under itself or its own descendants. The clips of a character find its bones and parts by their names: they go on finding one that is renamed.
+**Rename or move an entity.** Renames an entity or changes its parent (`null` makes it a root entity). An entity cannot be moved under itself or its own descendants. The clips of a character find its bones and parts by their names, and a story the thing at which the player comes in: they go on finding one that is renamed.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -5056,6 +5056,7 @@ Parameters:
 | `start` | number or boolean or string (at most 256 characters) or list of number or null |  | What it holds when the game begins. |
 | `min` | number or null |  |  |
 | `max` | number or null |  |  |
+| `keep` | "saved" \| "always" \| "never" or null |  |  |
 | `group` | string (at most 64 characters) or null |  |  |
 | `label` | string (at most 128 characters) or null |  |  |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
@@ -5102,6 +5103,22 @@ Example, one for each door that a script names:
   "params": {
     "begins": "door_",
     "type": "bool"
+  }
+}
+```
+
+Example, a best score, which stays when a new game begins:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "variable.set",
+  "params": {
+    "id": "best",
+    "type": "int",
+    "start": 0,
+    "keep": "always"
   }
 }
 ```

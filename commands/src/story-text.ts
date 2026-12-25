@@ -26,6 +26,7 @@ import {
   MAX_CHOICES,
   MAX_LINE_TEXT,
   MAX_NESTED,
+  MAX_THING_NAME,
   type StoryCharacter,
   type StoryChoice,
   type StoryCondition,
@@ -389,7 +390,8 @@ const DIRECTIVES = {
   music: '[music calm]',
   event: '[event open-door]',
   wait: '[wait 1]',
-  scene: '[scene level-2]',
+  scene: '[scene level-2] or [scene cave at Door]',
+  save: '[save] or [save at Lantern]',
   end: '[end]',
   choices: '[choices]',
 } as const;
@@ -411,6 +413,8 @@ const OTHER_WORDS: Readonly<Record<string, string>> = {
   song: 'write [music calm]',
   stop: 'to end the music, write [music none]',
   silence: 'to end the music, write [music none]',
+  checkpoint: 'write [save]',
+  level: 'write [scene level-2]',
 };
 
 /** Reads one dialogue. It goes on after a mistake, so that all of them can be shown at once. */
@@ -788,8 +792,9 @@ class Reader {
         return { type: 'wait', seconds };
       }
       case 'scene':
-        only(1);
-        return { type: 'scene', to: checkId(first(), 'a scene') };
+        return { type: 'scene', to: checkId(first(), 'a scene'), ...entrance(rest.slice(first().length).trim(), example) };
+      case 'save':
+        return { type: 'save', ...entrance(rest, example) };
       default:
         only(0);
         return { type: 'end' };
@@ -851,6 +856,18 @@ function checkId(id: string, what: string): string {
   throw new LineError(`the name of ${what} has small letters, digits, "-" and "_": write "${idOf(id)}" instead of "${id}"`);
 }
 
+/** `at Old lantern`: the name of a thing in a scene. It goes to the end of the brackets, and stands in quotes when there are signs in it that mean something. */
+function entrance(rest: string, example: string): { at?: string } {
+  if (rest === '') return {};
+  const raw = /^at(?:\s+(.*))?$/is.exec(rest);
+  if (!raw) throw new LineError(`"${rest}" is too much here: write it like ${example}`);
+  const name = raw[1] ?? '';
+  const at = decode(/^"(.*)"$/s.exec(name)?.[1] ?? name);
+  if (at === '') throw new LineError(`something is missing: write it like ${example}`);
+  if (at.length > MAX_THING_NAME && [...at].length > MAX_THING_NAME) throw new LineError(`the name of a thing has at most ${MAX_THING_NAME} characters`);
+  return { at };
+}
+
 function target(raw: string): string {
   const to = raw.trim();
   if (to === '') throw new LineError('there is nothing behind the arrow: write the name of a passage, for example -> tea');
@@ -907,6 +924,11 @@ function printSteps(steps: readonly StoryStep[], indent: string, cast: Cast, out
     printStep(step, indent, cast, out);
   }
 }
+
+/** The name of a thing as it is written behind `at`: in quotes when there are signs in it that mean something. */
+export const thingText = (name: string): string => (encode(name) === name && !/["[\]]/.test(name) ? name : quoted(name));
+
+const atText = (at: string | undefined): string => (at === undefined ? '' : ` at ${thingText(at)}`);
 
 function printStep(step: StoryStep, indent: string, cast: Cast, out: string[]): void {
   const put = (text: string): void => {
@@ -969,7 +991,10 @@ function printStep(step: StoryStep, indent: string, cast: Cast, out: string[]): 
       );
       break;
     case 'scene':
-      put(`[scene ${step.to}]`);
+      put(`[scene ${step.to}${atText(step.at)}]`);
+      break;
+    case 'save':
+      put(`[save${atText(step.at)}]`);
       break;
     case 'note':
       for (const line of step.text.split(/\r\n|\r|\n/))

@@ -307,6 +307,8 @@ export async function story(browser: Browser, base: string, report: Report, clea
   await ed.wait('.story-list .variables li');
   await ed.type('.story-list .variables input[aria-label="What place is at the start"]', 'nowhere');
   await ed.savedUntil((p) => JSON.stringify(variablesIn(p)).includes('nowhere'));
+  await ed.page.select('.story-list .variables select.keep', 'always');
+  await ed.savedUntil((p) => JSON.stringify(variablesIn(p)).includes('"keep":"always"'));
   await ed.type('.story-list .variables input[aria-label="Name of the variable place"]', 'the place');
   const called = await ed.savedUntil((p) => JSON.stringify(variablesIn(p)).includes('the_place'));
   await ed.click('.story-list .variables li button');
@@ -317,8 +319,8 @@ export async function story(browser: Browser, base: string, report: Report, clea
   const sets = passagesOf(called, 'tea-time').flatMap((x) => x.steps.filter((s) => s.type === 'set'));
   report.check(
     A,
-    'the story panel lists the variables: one gets a start and another name, which the dialogue follows, and one that is used is not deleted',
-    JSON.stringify(variablesIn(called)) === '[{"id":"the_place","type":"text","start":"nowhere"}]' &&
+    'the story panel lists the variables: one gets a start, stays when a new game begins and gets another name, which the dialogue follows, and one that is used is not deleted',
+    JSON.stringify(variablesIn(called)) === '[{"id":"the_place","type":"text","start":"nowhere","keep":"always"}]' &&
       JSON.stringify(sets).includes('"the_place"') &&
       /the_place" is used by .*tea-time/.test(used),
     `${JSON.stringify(variablesIn(called))}; ${used}`,

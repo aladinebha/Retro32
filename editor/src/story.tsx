@@ -232,6 +232,7 @@ const SNIPPETS: readonly { label: string; title: string; lines(who: Who): Lines 
     lines: (w) => ({ before: '[if ', selected: 'has_key', after: `]\n  ${w.label}: You have the key!\n[else]\n  ${w.label}: The door is locked.` }),
   },
   { label: 'Pause', title: 'Waits for a moment', lines: () => ({ before: '[wait ', selected: '1', after: ']' }) },
+  { label: 'Save', title: 'Keeps the game: whoever comes back goes on here', lines: () => ({ before: '[save]', selected: '', after: '' }) },
 ];
 
 const HOW: readonly (readonly [string, string])[] = [
@@ -249,6 +250,8 @@ const HOW: readonly (readonly [string, string])[] = [
   ['You have {coins} coins.', 'shows what was counted'],
   ['[event open-door]', 'tells the scripts of the game'],
   ['[wait 1]  [scene cave]  [end]', 'a pause, another scene, the end'],
+  ['[scene cave at Door]', 'the player comes in at the thing called Door'],
+  ['[save]', 'keeps the game: whoever comes back goes on here'],
   ['# an idea', 'a note that nobody sees'],
 ];
 

@@ -75,7 +75,8 @@ export interface StoryWorld {
   sheets: ReadonlyMap<string, readonly string[]>;
   /** The sounds, and whether each starts again at its end. */
   sounds: ReadonlyMap<string, boolean>;
-  scenes: ReadonlySet<string>;
+  /** The scenes, and the names of the things that each has when it begins: the player can come in at them. */
+  scenes: ReadonlyMap<string, ReadonlySet<string>>;
   /** Passages that are entered from outside, and from where. */
   entered: ReadonlyMap<string, string>;
   /** Variables that the other dialogues set, and those that hold something from the start. */
@@ -104,7 +105,7 @@ export function storyWorld(project: RObject, files: Files, dialogue: string): St
     dialogues: new Map((story.dialogues ?? []).filter((d) => d.id !== dialogue).map((d) => [d.id, new Set(d.passages.map((p) => p.id))])),
     sheets: new Map(list(project.assets).flatMap((a) => (obj(a)?.kind === 'atlas' ? [[String(obj(a)?.id), Object.keys(obj(obj(a)?.clips) ?? {})]] : []))),
     sounds: new Map(list(project.assets).flatMap((a) => (obj(a)?.kind === 'sound' ? [[String(obj(a)?.id), loops(a as unknown as SoundAsset)] as const] : []))),
-    scenes: new Set(list(project.scenes).map((s) => String(obj(s)?.id))),
+    scenes: new Map(list(project.scenes).map((s) => [String(obj(s)?.id), new Set(list(obj(s)?.entities).map((e) => String(obj(e)?.name)))] as const)),
     entered,
     sets,
     variables: variables && new Map(variables.flatMap((v) => (v.id === undefined ? [] : [[v.id, v.type]]))),
@@ -325,9 +326,22 @@ export function checkDialogue(dialogue: string, text: ParsedDialogue, world: Sto
         } else if (step.type === 'sound' && again) warn(step, `"${step.sound}" starts again at its end, so it never stops: write [music ${step.sound}]`);
         break;
       }
-      case 'scene':
-        if (!world.scenes.has(step.to)) errors.push({ line: line(step), message: `there is no scene "${step.to}"${did(step.to, world.scenes)}` });
+      case 'scene': {
+        const things = world.scenes.get(step.to);
+        if (!things) errors.push({ line: line(step), message: `there is no scene "${step.to}"${did(step.to, world.scenes.keys())}` });
+        else if (step.at !== undefined && !things.has(step.at))
+          warn(step, `the scene "${step.to}" has nothing called "${step.at}"${did(step.at, things) || ', so the player comes in where the scene has them'}`);
         break;
+      }
+      case 'save': {
+        const everything = [...world.scenes.values()];
+        if (step.at !== undefined && !everything.some((things) => things.has(step.at as string)))
+          warn(
+            step,
+            `no scene has anything called "${step.at}"${did(step.at, new Set(everything.flatMap((t) => [...t]))) || ', so whoever goes on stands where they came in'}`,
+          );
+        break;
+      }
     }
   }
 
@@ -336,6 +350,11 @@ export function checkDialogue(dialogue: string, text: ParsedDialogue, world: Sto
       const leaves = block.findIndex((s) => s.type === 'go' || s.type === 'end' || s.type === 'scene');
       const after = leaves < 0 ? undefined : block.slice(leaves + 1).find((s) => s.type !== 'note');
       if (after) warn(after, 'this line is never reached: the one above it goes somewhere else', `after ${line(after)}`);
+      // What was said before a save is not said again to somebody who goes on with it.
+      const seen = block.filter((s) => s.type !== 'note');
+      for (const [i, s] of seen.entries())
+        if (s.type === 'save' && seen[i + 1]?.type === 'choose' && seen[i - 1]?.type === 'say')
+          warn(s, 'whoever goes on here sees the answers and not the question: put [save] above the line that asks', `save ${line(s)}`);
     }
 
   for (const p of endless(text.passages, dialogue))

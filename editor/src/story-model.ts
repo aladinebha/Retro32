@@ -2,7 +2,7 @@
  * The story editor's plain logic, apart from the screen: which dialogues and characters there are, what a new dialogue starts as, which
  * parts of a line mean what, what can be written next, and the project from which a game starts in the middle of a story.
  */
-import { Cast, everyStoryStep, idOf, placeOf, type RObject, soundsOf, speakerOf, storyOf, targetsOf } from '@retro32/commands';
+import { Cast, everyStoryStep, idOf, placeOf, type RObject, soundsOf, speakerOf, storyOf, targetsOf, thingText } from '@retro32/commands';
 import { loops } from '@retro32/protocol/sound';
 import type { StoryCharacter } from '@retro32/protocol/story';
 import type { Variable } from '@retro32/protocol/variables';
@@ -220,7 +220,8 @@ export interface StoryWords {
   /** The sheets that can be a background, with their clips. */
   pictures: readonly { id: string; clips: readonly string[] }[];
   dialogues: readonly { id: string; first: string }[];
-  scenes: readonly string[];
+  /** The scenes with the names of what is in them. */
+  scenes: readonly { id: string; things: readonly string[] }[];
   /** The sounds, and whether each goes on by itself, as music does. */
   sounds: readonly { id: string; music: boolean }[];
   variables: readonly string[];
@@ -242,7 +243,7 @@ export function storyWords(project: RObject, dialogue?: string): StoryWords {
       .filter((a) => a.font === undefined && !people.has(a.id) && !a.id.startsWith('dialogue-look'))
       .map((a) => ({ id: a.id, clips: clips(a.id) })),
     dialogues: dialogues.filter((d) => d.id !== dialogue).map((d) => ({ id: d.id, first: d.passages[0]?.id ?? 'start' })),
-    scenes: scenesOf(project).map((s) => s.id),
+    scenes: scenesOf(project).map((s) => ({ id: s.id, things: [...new Set(s.entities.map((e) => e.name))] })),
     sounds: soundsOf(project).map((a) => ({ id: a.id, music: loops(a) })),
     variables: [...variables].sort(),
   };
@@ -277,7 +278,8 @@ const COMMANDS: readonly Suggestion[] = [
   { label: 'else', insert: 'else]', detail: 'and otherwise' },
   { label: 'wait', insert: 'wait 0.5]', detail: 'a pause, in seconds' },
   { label: 'event', insert: 'event ', detail: 'tells the scripts' },
-  { label: 'scene', insert: 'scene ', detail: 'goes to another scene' },
+  { label: 'scene', insert: 'scene ', detail: 'goes to another scene: [scene cave at Door]' },
+  { label: 'save', insert: 'save]', detail: 'keeps the game: whoever comes back goes on here' },
   { label: 'end', insert: 'end]', detail: 'the dialogue is over' },
 ];
 
@@ -332,7 +334,23 @@ export function suggestionsFor(before: string, text: string, words: StoryWords):
       const fits = words.sounds.filter((s) => s.music === (name === 'music')).map((s) => s.id);
       return say(word, [...plain(fits, name), ...(name === 'music' ? [{ label: 'none', detail: 'silence' }] : [])]);
     }
-    if (name === 'scene') return say(word, plain(words.scenes, 'scene'));
+    if (name === 'scene' && parts.length === 2)
+      return say(
+        word,
+        plain(
+          words.scenes.map((s) => s.id),
+          'scene',
+        ),
+      );
+    // The name of a thing can have several words, so everything behind "at" counts.
+    const at = /^(?:scene\s+(\S+)|save)\s+at\s+(.*)$/.exec(bracket[1] ?? '');
+    if (at) {
+      const things = words.scenes.filter((s) => at[1] === undefined || s.id === at[1]).flatMap((s) => s.things);
+      return say(
+        at[2] ?? '',
+        [...new Set(things)].map((label) => ({ label, insert: thingText(label), detail: 'the player comes in there' })),
+      );
+    }
     return undefined;
   }
   const face = /^\s*([^()[\]:]+?)\s*\((\w*)$/.exec(before);

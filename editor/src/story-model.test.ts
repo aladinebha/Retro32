@@ -159,6 +159,10 @@ test('what can come next is suggested from the project', () => {
   assert.equal(next('[hide '), '[hide | mia,old-tom,all');
   assert.equal(next('- [if has'), '- [if | coins,has_key');
   assert.equal(next('[scene '), '[scene | main,home');
+  assert.equal(next('[scene home at '), '[scene home at | Box,Other');
+  assert.equal(next('[scene home at The oth'), '[scene home at | Box,Other', 'a name can have several words');
+  assert.equal(next('[save at B'), '[save at | Camera,Box,Other');
+  assert.equal(next('[scene home '), '');
   assert.equal(next('[wait 0.'), '');
   assert.equal(next('M'), '| Mia: ,Old Tom: ');
   assert.equal(next('Mia (s'), 'Mia (| normal): ,sad): ');

@@ -5,7 +5,7 @@
  * method says so by returning false or undefined.
  */
 import { type CellEdit, idOf, type Json, type JsonObject, storyOf } from '@retro32/commands';
-import type { VariableKind, VariableValue } from '@retro32/protocol/variables';
+import type { Keep, VariableKind, VariableValue } from '@retro32/protocol/variables';
 import { base64OfBytes } from '@retro32/runtime';
 import { ASSET_ID, assetIdFor, assetUses, planNewEntity, planUseOn, whoUses } from './asset-model.ts';
 import { grownCollider } from './collider-model.ts';
@@ -498,7 +498,9 @@ export class Edits {
   // -- game variables ------------------------------------------------------------------------------
 
   /** Declares a variable, or changes the declaration of one; null takes something away. */
-  async setVariable(v: { id: string; type?: VariableKind; start?: VariableValue | null; min?: null; max?: null }): Promise<boolean> {
+  async setVariable(
+    v: ({ id: string } | { begins: string }) & { type?: VariableKind; start?: VariableValue | null; min?: null; max?: null; keep?: Keep },
+  ): Promise<boolean> {
     return this.does('variable.set', v as JsonObject);
   }
 

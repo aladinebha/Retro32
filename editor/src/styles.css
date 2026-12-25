@@ -1800,6 +1800,18 @@ textarea.json {
   min-width: 0;
   width: 100%;
 }
+/* What becomes of it when the game ends is seldom changed, so it is there without asking for attention. */
+.variables .keep {
+  grid-column: 1 / -1;
+  background-color: transparent;
+  border-color: transparent;
+  color: var(--quiet);
+}
+.variables .keep:hover,
+.variables .keep:focus-visible {
+  border-color: var(--edge);
+  color: inherit;
+}
 .story .code-name {
   flex: 0 1 auto;
 }

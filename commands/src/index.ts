@@ -83,7 +83,7 @@ export { measureSound, type SoundMeasure, type SoundPart } from './sound-measure
 export { presetAsset, SOUND_PRESETS, type SoundPreset, shapedTone } from './sound-presets.ts';
 export { isSoundFile, soundFilesOf, soundInfoIn, soundInfoOf, soundProblems, soundScripts, soundsOf, soundUses } from './sounds.ts';
 export { everyStoryStep, placeOf, playersOf, storyOf, targetsOf } from './story-check.ts';
-export { Cast, idOf, printDialogue, speakerOf } from './story-text.ts';
+export { Cast, idOf, printDialogue, speakerOf, thingText } from './story-text.ts';
 export { newProject, PROJECT_KINDS, type ProjectKind } from './templates.ts';
 export {
   type CellEdit,

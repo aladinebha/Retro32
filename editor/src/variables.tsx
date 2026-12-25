@@ -1,6 +1,6 @@
 /** The game variables of the project: the list in the inspector, and the offer to declare the ones that a dialogue or a script names. */
 import type { RObject } from '@retro32/commands';
-import { isVariableName, VARIABLE_KINDS, type Variable, type VariableKind } from '@retro32/protocol/variables';
+import { isVariableName, KEEPS, type Keep, VARIABLE_KINDS, type Variable, type VariableKind } from '@retro32/protocol/variables';
 import { useState } from 'preact/hooks';
 import type { Edits } from './edit.ts';
 import { IconPlus, IconTrash } from './icons.tsx';
@@ -17,6 +17,12 @@ const KIND_LABEL: Readonly<Record<VariableKind, string>> = {
   bool: 'Yes or no',
   text: 'Words',
   list: 'List of numbers',
+};
+
+const KEEP_LABEL: Readonly<Record<Keep, string>> = {
+  saved: 'Kept in the saved game',
+  always: 'Stays in a new game too',
+  never: 'Not kept',
 };
 
 const variablesOf = (project: RObject): readonly Variable[] => (project.variables ?? []) as unknown as readonly Variable[];
@@ -90,7 +96,32 @@ function Row({ v, edits }: { v: Variable & { id: string }; edits: Edits }) {
         ))}
       </select>
       <Start v={v} edits={edits} />
+      <Keeps v={v} name={v.id} which={{ id: v.id }} edits={edits} />
     </li>
+  );
+}
+
+/** What becomes of a variable when the game ends. */
+function Keeps({ v, name, which, edits }: { v: Variable; name: string; which: { id: string } | { begins: string }; edits: Edits }) {
+  return (
+    <select
+      class="keep"
+      aria-label={`What becomes of ${name} when the game ends`}
+      title="What becomes of it when the game ends"
+      value={v.keep ?? 'saved'}
+      onChange={(e) => {
+        const box = e.currentTarget;
+        void edits.setVariable({ ...which, keep: box.value as Keep }).then((done) => {
+          if (!done) box.value = v.keep ?? 'saved';
+        });
+      }}
+    >
+      {KEEPS.map((k) => (
+        <option key={k} value={k}>
+          {KEEP_LABEL[k]}
+        </option>
+      ))}
+    </select>
   );
 }
 
@@ -143,6 +174,7 @@ function Family({ v, edits }: { v: Variable; edits: Edits }) {
         <IconTrash />
       </button>
       <span class="muted">{KIND_LABEL[v.type]}, for names that scripts make up</span>
+      <Keeps v={v} name={what} which={{ begins: v.begins ?? '' }} edits={edits} />
     </li>
   );
 }
