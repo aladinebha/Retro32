@@ -76,6 +76,12 @@ export const changePart = ({ edits }: Tools, id: string, change: JsonObject): Pr
 export async function goToSpot({ host, ui, edits }: Tools, spot: Exclude<Spot, undefined>): Promise<void> {
   if ('node' in spot) return showPart(ui, spot.node);
   if ('script' in spot) return void (await edits.openScript(spot.script));
+  if ('prefab' in spot) return ui.openPrefab(spot.prefab);
+  if ('entity' in spot) {
+    ui.go('scene');
+    ui.showScene(spot.scene);
+    return ui.show(spot.entity);
+  }
   const { dialogues = [], characters = [] } = storyOf(host.project);
   const passages = dialogues.find((d) => d.id === spot.dialogue)?.passages ?? [];
   const line = spot.passage === undefined ? undefined : passagesIn(printDialogue(passages, characters)).find((p) => p.id === spot.passage)?.line;

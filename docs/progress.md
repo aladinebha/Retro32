@@ -33,6 +33,7 @@ What follows from a change is there one step later; a chapter whose last quest i
 
 - **In a dialogue:** `[if gate is done]`, `[if flowers is not open]`, together with everything else: `[if gate is done and coins >= 5]`. Also in front of a choice.
 - **In a script:** `progress.state('gate')` gives the state, and `progress.isDone('gate')` is true or false.
+- **To begin anew:** nothing that is done is taken back within a game. When a game is over and the player wants another one, the script calls `world.newGame()`.
 - **In a test:** `{ "node": "gate", "is": "done" }`.
 
 ## What the checks find
@@ -43,7 +44,8 @@ What follows from a change is there one step later; a chapter whose last quest i
 - a chapter that does not say where it begins
 - a dialogue that nothing plays, a passage that is still empty, a scene that nothing leads to
 
-A script that names a variable counts as one that may set it.
+A thing whose script is told in its settings which variable to set, such as a chest with `gives: "has_key"`, counts as one that sets it. When nothing else is known, a script that has the name
+in quotes counts as one that may set it.
 
 ## The map
 

@@ -128,6 +128,36 @@ test('the gaps say what nobody can reach, and why', async (t) => {
   ]);
 });
 
+test('a thing whose script is told which variable to set counts as one that sets it, and a tag of the same name does not', async (t) => {
+  const r = await game(t);
+  await r.call('progress.set', { id: 'find-key', kind: 'quest', done: 'has_key and coins > 0' });
+  const script = (path: string, body: string) =>
+    r.call('script.write', {
+      path,
+      asset: `${path.slice(8, -3)}-script`,
+      source: `import { Behavior, vars, world } from 'retro32';\nexport default class One extends Behavior<{ gives?: string; needs?: string }> {\n  onStart() {\n    ${body}\n  }\n}\n`,
+    });
+  await script('scripts/item.ts', "const gives = this.props.gives ?? ''; if (vars.get(this.props.needs ?? '') === true) vars.set(gives, true);");
+  await script('scripts/look.ts', "world.withTag('has_key');");
+  const setBy = async () => (await r.call('progress.list', {}, reader)).setBy as JsonObject;
+  // Nothing better is known yet.
+  assert.deepEqual(await setBy(), { has_key: ['scripts/look.ts'], coins: [] });
+  await r.call('component.set', {
+    scene: 'garden',
+    entity: 1,
+    name: 'Script',
+    value: { script: 'item-script', props: { gives: 'has_key', needs: 'coins' } },
+  });
+  assert.deepEqual(await setBy(), { has_key: ['entity 1 "Well" of scene "garden"'], coins: [] });
+  await r.call('prefab.set', { id: 'coin', name: 'Coin', components: { Transform2D: {}, Script: { script: 'item-script', props: { gives: 'coins' } } } });
+  assert.deepEqual((await setBy()).coins, ['prefab "coin"']);
+  const { gaps } = (await r.call('progress.list', {}, reader)) as { gaps: { node?: string }[] };
+  assert.deepEqual(
+    gaps.filter((g) => g.node),
+    [],
+  );
+});
+
 test('a game begins at a chapter as if everything before it were done', async (t) => {
   const r = await game(t);
   await chapters(r);

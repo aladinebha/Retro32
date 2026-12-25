@@ -188,7 +188,13 @@ export const stateWord = (n: ProgressNode, state: ProgressState): string => (n.k
 export const titleOf = (n: ProgressNode): string => n.label ?? n.id;
 
 /** Where the place is that changes a variable, as `settersIn` and `usersOf` name it, so that a press can go there. */
-export type Spot = { dialogue: string; passage: string | undefined } | { script: string } | { node: string } | undefined;
+export type Spot =
+  | { dialogue: string; passage: string | undefined }
+  | { script: string }
+  | { node: string }
+  | { scene: string; entity: number; name: string }
+  | { prefab: string }
+  | undefined;
 
 export function spotOf(where: string, nodes: readonly ProgressNode[]): Spot {
   if (where.startsWith('scripts/')) return { script: where };
@@ -196,6 +202,10 @@ export function spotOf(where: string, nodes: readonly ProgressNode[]): Spot {
   if (said) return { dialogue: said[1] as string, passage: said[2] };
   const asked = /^"([^"]*)" of dialogue "([^"]+)"$/.exec(where);
   if (asked) return { dialogue: asked[2] as string, passage: asked[1] };
+  const thing = /^entity (\d+) "(.*)" of scene "([^"]+)"$/.exec(where);
+  if (thing) return { scene: thing[3] as string, entity: Number(thing[1]), name: thing[2] as string };
+  const prefab = /^prefab "([^"]+)"$/.exec(where)?.[1];
+  if (prefab !== undefined) return { prefab };
   const node = /^the (?:act|chapter|quest|ending) "(.*)"$/.exec(where)?.[1];
   const known = node === undefined ? undefined : (nodes.find((n) => n.id === node) ?? nodes.find((n) => n.label === node));
   return known && { node: known.id };
@@ -207,6 +217,8 @@ export function spotText(where: string, nodes: readonly ProgressNode[]): string 
   if (spot === undefined) return where;
   if ('script' in spot) return `Script ${spot.script.replace(/^scripts\//, '')}`;
   if ('dialogue' in spot) return `Dialogue ${spot.dialogue}${spot.passage === undefined ? '' : `, ${spot.passage}`}`;
+  if ('entity' in spot) return `${spot.name}, in the scene ${spot.scene}`;
+  if ('prefab' in spot) return `Prefab ${spot.prefab}`;
   const n = nodes.find((x) => x.id === spot.node) as ProgressNode;
   return `${KIND_WORD[n.kind]} ${titleOf(n)}`;
 }

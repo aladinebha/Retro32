@@ -34,6 +34,36 @@ const variablesOf = (project: RObject): Variable[] => list(project.variables) as
 
 // -- who sets what ------------------------------------------------------------------------------------------------
 
+/** `vars.set(this.props.gives, true)`: a script that does not know the name itself. */
+const SET_BY_NAME = /\bvars\s*(?:\?\.|\.)\s*set\s*\(\s*([^\s'"`,][^,\n]{0,120}),/g;
+
+/**
+ * The words of the code that works out which variable a script sets; undefined when it names all of them itself. A setting of the script that is
+ * called like one of the words is where the name comes from.
+ */
+function wordsForNames(text: string): Set<string> | undefined {
+  const words = [...text.matchAll(SET_BY_NAME)].flatMap((m) => m[1]?.match(/[A-Za-z_]\w*/g) ?? []);
+  return words.length === 0 ? undefined : new Set(words);
+}
+
+/** The things whose script is told in its settings which variable to set. */
+function* settersByName(project: RObject, files: Files): Generator<[name: string, who: string]> {
+  const names = new Set(variablesOf(project).flatMap((v) => v.id ?? []));
+  const sources = new Map(list(project.assets).map((a) => [str(obj(a)?.id), str(obj(a)?.source)]));
+  const texts = new Map(textFiles(files));
+  const read = new Map<string, Set<string> | undefined>();
+  for (const { components, who } of everyComponents(project, 'Script')) {
+    const script = obj(components.Script);
+    const id = str(script?.script) ?? '';
+    if (!read.has(id)) read.set(id, wordsForNames(texts.get(sources.get(id) ?? '') ?? ''));
+    const words = read.get(id);
+    if (!words) continue;
+    const settings = Object.entries(obj(script?.props) ?? {}).filter((s): s is [string, string] => typeof s[1] === 'string');
+    const meant = settings.filter(([setting]) => words.has(setting));
+    for (const [, name] of meant.length > 0 ? meant : settings) if (names.has(name)) yield [name, who];
+  }
+}
+
 /** Every place that puts something into a variable, by the name of the variable. */
 export function settersIn(project: RObject, files: Files): Map<string, string[]> {
   const out = new Map<string, Set<string>>();
@@ -41,16 +71,21 @@ export function settersIn(project: RObject, files: Files): Map<string, string[]>
     out.set(name, (out.get(name) ?? new Set()).add(where));
   };
   for (const u of usesInProject(project)) if (u.puts !== undefined) put(u.name, u.where);
+  for (const [name, who] of settersByName(project, files)) put(name, who);
   const names = variablesOf(project).flatMap((v) => v.id ?? []);
+  /** Scripts that only have the name in quotes. That can be anything, a tag for example, so it counts when nothing better is known. */
+  const maybe: [name: string, path: string][] = [];
   for (const [path, text] of textFiles(files)) {
     if (!path.startsWith('scripts/')) continue;
     const { uses, madeUp } = usesInScript(text, path);
     for (const u of uses) if (u.puts !== undefined) put(u.name, path);
     // A name that is handed around, or put together from a beginning.
     const read = new Set(uses.map((u) => u.name));
-    for (const name of names) if (!read.has(name) && isInQuotes(text, name)) put(name, path);
+    for (const name of names) if (!read.has(name) && isInQuotes(text, name)) maybe.push([name, path]);
     for (const begins of madeUp) if (begins !== '') for (const name of names) if (name.startsWith(begins)) put(name, path);
   }
+  const known = new Set(out.keys());
+  for (const [name, path] of maybe) if (!known.has(name)) put(name, path);
   return new Map([...out].map(([name, places]) => [name, [...places]]));
 }
 

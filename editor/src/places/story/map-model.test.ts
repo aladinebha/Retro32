@@ -95,10 +95,14 @@ test('the places that commands name can be gone to, and are named as the editor 
   assert.deepEqual(spotOf('"start" of dialogue "intro"', nodes), { dialogue: 'intro', passage: 'start' });
   assert.deepEqual(spotOf('scripts/hero.ts', nodes), { script: 'scripts/hero.ts' });
   assert.deepEqual([spotOf('the chapter "gate"', nodes), spotOf('the chapter "The gate"', nodes)], [{ node: 'gate' }, { node: 'gate' }]);
+  assert.deepEqual(spotOf('entity 7 "The "old" door" of scene "cave"', nodes), { scene: 'cave', entity: 7, name: 'The "old" door' });
+  assert.deepEqual(spotOf('prefab "key"', nodes), { prefab: 'key' });
   assert.equal(spotOf('somewhere else', nodes), undefined);
   assert.deepEqual(
-    ['dialogue "intro", passage "start"', 'scripts/hero.ts', 'the chapter "gate"', 'somewhere else'].map((w) => spotText(w, nodes)),
-    ['Dialogue intro, start', 'Script hero.ts', 'Chapter The gate', 'somewhere else'],
+    ['dialogue "intro", passage "start"', 'scripts/hero.ts', 'the chapter "gate"', 'entity 7 "Door" of scene "cave"', 'prefab "key"', 'somewhere else'].map(
+      (w) => spotText(w, nodes),
+    ),
+    ['Dialogue intro, start', 'Script hero.ts', 'Chapter The gate', 'Door, in the scene cave', 'Prefab key', 'somewhere else'],
   );
 });
 

@@ -17,6 +17,7 @@ const IconTask = make('M2.5 2.5h11v11h-11zM5 8l2 2 4-4');
 const IconFlag = make('M4 14V2.5h8.5l-2.2 3 2.2 3H4');
 const ICON: Readonly<Record<ProgressKind, Icon>> = { act: IconFolder, chapter: IconStory, quest: IconTask, ending: IconFlag };
 const ZOOMS = [0.5, 0.7, 0.85, 1] as const;
+const FITTING = 0.85;
 /** Drawn beyond what is seen, so that a scroll shows no holes, and how far a scroll goes before the map is looked at again. */
 const BEYOND = 300;
 const STEP = 100;
@@ -35,9 +36,11 @@ export function StoryMapScreen(p: Tools & { play: PlaySession; hidden: boolean; 
   const gaps = useGaps(p);
   const selected = useStore(ui.part);
   const wide = useMedia('(min-width: 900px)');
-  const [chosenZoom, setZoom] = useState<number>(1);
-  const zoom = wide ? chosenZoom : 1;
-  const step = (by: 1 | -1): void => setZoom((z) => ZOOMS[Math.min(Math.max(ZOOMS.indexOf(z as (typeof ZOOMS)[number]) + by, 0), ZOOMS.length - 1)] ?? 1);
+  /** Nobody has chosen one yet: then a map that is only a little too wide is shown whole. Smaller than this it is hard to read. */
+  const [chosenZoom, setZoom] = useState<number>();
+  const [fits, setFits] = useState(false);
+  const zoom = wide ? (chosenZoom ?? (fits ? FITTING : 1)) : 1;
+  const step = (by: 1 | -1): void => setZoom(ZOOMS[Math.min(Math.max(ZOOMS.indexOf(zoom as (typeof ZOOMS)[number]) + by, 0), ZOOMS.length - 1)] ?? 1);
   return (
     <section class="story-map" aria-label="Map of the story" hidden={hidden}>
       <header class="code-head">
@@ -88,7 +91,7 @@ export function StoryMapScreen(p: Tools & { play: PlaySession; hidden: boolean; 
           </button>
         </div>
       ) : (
-        <Canvas {...p} nodes={nodes} gaps={gaps} zoom={zoom} selected={selected} />
+        <Canvas {...p} nodes={nodes} gaps={gaps} zoom={zoom} onFits={setFits} selected={selected} />
       )}
     </section>
   );
@@ -99,12 +102,14 @@ interface CanvasProps extends Tools {
   nodes: readonly ProgressNode[];
   gaps: readonly Gap[];
   zoom: number;
+  /** Whether it can be seen whole when it is made a little smaller, and only then. */
+  onFits(yes: boolean): void;
   selected: string | undefined;
   hidden: boolean;
   onDetails(): void;
 }
 
-function Canvas({ host, ui, edits, play, nodes, gaps, zoom, selected, hidden, onDetails }: CanvasProps) {
+function Canvas({ host, ui, edits, play, nodes, gaps, zoom, onFits, selected, hidden, onDetails }: CanvasProps) {
   const wide = useMedia('(min-width: 900px)');
   const coarse = useMedia('(pointer: coarse), (max-width: 899px)');
   const box = useRef<HTMLDivElement>(null);
@@ -139,13 +144,16 @@ function Canvas({ host, ui, edits, play, nodes, gaps, zoom, selected, hidden, on
       card: wide ? 248 : Math.max(view.w / zoom - 2 * pad - (acts ? 2 * pad : 0), 200),
       head: coarse ? 60 : 52,
       row: coarse ? 44 : 30,
-      gapX: 56,
+      gapX: 48,
       gapY: 16,
       pad,
       across: wide,
     };
     return layout(nodes, sizes);
   }, [nodes, wide, coarse, wide ? 0 : view.w, zoom]);
+  useLayoutEffect(() => {
+    if (wide && view.w > 0) onFits(map.w > view.w && map.w * FITTING <= view.w);
+  }, [wide, map.w, view.w]);
   const status = useSelected(play.state, statusOf);
   const states = useMemo(() => statesIn(status), [status]);
   const lacking = useMemo(() => new Set(gaps.flatMap((g) => g.node ?? [])), [gaps]);
