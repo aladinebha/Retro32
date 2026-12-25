@@ -17,7 +17,10 @@ const A = 'cinematics';
 
 const AREA = '.film .vp-area';
 export const RULER = '.tl-ruler';
-const filmIn = (p: SavedProject | undefined): Cinematic | undefined => (p as { cinematics?: Cinematic[] } | undefined)?.cinematics?.[0];
+/** The cinematic that is made here: the games that it is made in have one already. */
+const OFFERED = ['the-moon-falls', 'where-she-sleeps'];
+const filmIn = (p: SavedProject | undefined): Cinematic | undefined =>
+  (p as { cinematics?: Cinematic[] } | undefined)?.cinematics?.find((c) => !OFFERED.includes(c.id));
 const trackIn = <T extends Track['type']>(p: SavedProject | undefined, type: T): Extract<Track, { type: T }> | undefined =>
   filmIn(p)?.tracks.find((t) => t.type === type) as Extract<Track, { type: T }> | undefined;
 export const field = (name: string): string => `[id="f-film-${name}"]`;
@@ -197,7 +200,7 @@ async function inTwoDimensions(browser: Browser, base: string, report: Report, c
   report.check(
     A,
     'a line is written in the inspector and made longer by its end on the timeline, on a text for subtitles that is made for it',
-    line?.items[0]?.time === 1 && near(line.items[0].seconds, 3, 0.06) && text?.name === 'Subtitles' && differ(quiet, spoken) > 100,
+    line?.items[0]?.time === 1 && near(line.items[0].seconds, 3, 0.06) && /^Subtitles \d$/.test(text?.name ?? '') && differ(quiet, spoken) > 100,
     `${JSON.stringify(line?.items)} on "${text?.name}"; ${differ(quiet, spoken)} pixels are different`,
   );
 
@@ -289,7 +292,7 @@ async function inTwoDimensions(browser: Browser, base: string, report: Report, c
   report.check(
     A,
     '"Undo" takes everything back to the game as it was, and the studio closes with its cinematic',
-    filmIn(p9) === undefined && !left.scenes?.[0]?.entities.some((e) => e.name === 'Subtitles') && !(await ed.shown('.film')),
+    filmIn(p9) === undefined && left.scenes?.[0]?.entities.filter((e) => e.name.startsWith('Subtitles')).length === 1 && !(await ed.shown('.film')),
     `${filmIn(p9) === undefined ? 'no cinematic' : 'a cinematic'} is left, and ${left.scenes?.[0]?.entities.length} things in the scene`,
   );
   await done(ed, report, clean, '2D');
