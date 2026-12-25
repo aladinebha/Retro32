@@ -67,6 +67,16 @@ test('Moon Under the Hill is saved with everything that the mouse finds and at e
   assert.deepEqual({ scene, started, most }, { scene: 'cave', started: true, most: 4 });
   follow(player, 'interact', 6000, (v) => v.scene === 'end');
   assert.equal(player.vars().free, true);
+  // The button of the last page begins a new game: nothing is found, and nothing of the story is done.
+  player.play({}, 300);
+  assert.equal(player.vars()['progress:the-moon-is-back'], 'done');
+  player.play({ buttons: ['interact'] }, 1);
+  player.play({}, 2);
+  const again = player.vars();
+  assert.deepEqual(
+    [again.scene, again.needle, again.slimes, again.most, again['progress:the-dark-island'], again['progress:under-the-hill']],
+    ['main', false, 0, 3, 'open', 'locked'],
+  );
   player.close();
 
   // On the island the needle does not lie there again, and the title does not come back.

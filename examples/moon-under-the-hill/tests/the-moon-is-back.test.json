@@ -2307,8 +2307,12 @@
           "equals": true
         },
         {
-          "var": "slimes",
-          "gte": 5
+          "node": "the-dark-island",
+          "is": "done"
+        },
+        {
+          "node": "under-the-hill",
+          "is": "done"
         },
         {
           "entity": {
@@ -2317,6 +2321,18 @@
           "component": "Text2D",
           "path": "/visible",
           "equals": true
+        },
+        {
+          "node": "the-moon-is-back",
+          "is": "done"
+        },
+        {
+          "node": "quiet-nights",
+          "is": "open"
+        },
+        {
+          "node": "the-toad-sings",
+          "is": "open"
         }
       ]
     }

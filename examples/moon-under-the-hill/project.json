@@ -42,11 +42,8 @@
   "variables": [
     {
       "id": "started",
-      "type": "bool"
-    },
-    {
-      "id": "begun",
-      "type": "bool"
+      "type": "bool",
+      "start": false
     },
     {
       "id": "state",
@@ -58,7 +55,8 @@
     },
     {
       "id": "place",
-      "type": "text"
+      "type": "text",
+      "start": ""
     },
     {
       "id": "hearts",
@@ -70,39 +68,53 @@
     },
     {
       "id": "needle",
-      "type": "bool"
+      "type": "bool",
+      "start": false
     },
     {
       "id": "key",
-      "type": "bool"
+      "type": "bool",
+      "start": false
     },
     {
       "id": "light",
-      "type": "bool"
+      "type": "bool",
+      "start": false
     },
     {
       "id": "free",
-      "type": "bool"
+      "type": "bool",
+      "start": false
     },
     {
       "id": "met",
-      "type": "bool"
+      "type": "bool",
+      "start": false
     },
     {
       "id": "asked",
-      "type": "bool"
+      "type": "bool",
+      "start": false
     },
     {
       "id": "hill_open",
-      "type": "bool"
+      "type": "bool",
+      "start": false
     },
     {
       "id": "stone_open",
-      "type": "bool"
+      "type": "bool",
+      "start": false
     },
     {
       "id": "chest_open",
-      "type": "bool"
+      "type": "bool",
+      "start": false
+    },
+    {
+      "id": "home",
+      "type": "bool",
+      "start": false
     },
     {
       "id": "proud",
@@ -110,7 +122,13 @@
     },
     {
       "id": "slimes",
-      "type": "int"
+      "type": "int",
+      "start": 0
+    },
+    {
+      "id": "slimes_wanted",
+      "type": "int",
+      "start": 12
     },
     {
       "id": "fires",
@@ -122,7 +140,8 @@
     },
     {
       "id": "falls",
-      "type": "int"
+      "type": "int",
+      "start": 0
     },
     {
       "id": "front",
@@ -138,7 +157,8 @@
     },
     {
       "id": "seconds",
-      "type": "number"
+      "type": "number",
+      "start": 0
     },
     {
       "id": "clock",
@@ -147,6 +167,153 @@
     {
       "id": "shake",
       "type": "number"
+    }
+  ],
+  "progress": [
+    {
+      "id": "the-dark-island",
+      "kind": "chapter",
+      "label": "The dark island",
+      "about": "The moon has fallen into the hill. The mouse looks for a way in.",
+      "start": {
+        "scene": "main"
+      }
+    },
+    {
+      "id": "find-the-needle",
+      "in": "the-dark-island",
+      "kind": "quest",
+      "label": "Find the needle",
+      "about": "It is on the small island in the pond.",
+      "done": {
+        "var": "needle",
+        "equals": true
+      }
+    },
+    {
+      "id": "find-the-key",
+      "in": "the-dark-island",
+      "kind": "quest",
+      "label": "Get the key",
+      "about": "The golden slime has swallowed it.",
+      "needs": {
+        "var": "needle",
+        "equals": true
+      },
+      "done": {
+        "var": "key",
+        "equals": true
+      }
+    },
+    {
+      "id": "open-the-hill",
+      "in": "the-dark-island",
+      "kind": "quest",
+      "label": "Open the hill",
+      "needs": {
+        "var": "key",
+        "equals": true
+      },
+      "done": {
+        "var": "hill_open",
+        "equals": true
+      }
+    },
+    {
+      "id": "quiet-nights",
+      "in": "the-dark-island",
+      "kind": "quest",
+      "label": "Quiet nights",
+      "about": "The toad can sing again when 12 slimes are gone. They come back when the mouse has been somewhere else.",
+      "optional": true,
+      "done": {
+        "var": "slimes",
+        "gte": 12
+      }
+    },
+    {
+      "id": "under-the-hill",
+      "kind": "chapter",
+      "label": "Under the hill",
+      "about": "It is dark in there, and the king of the slimes has the moon.",
+      "needs": {
+        "node": "the-dark-island",
+        "is": "done"
+      },
+      "start": {
+        "scene": "cave",
+        "at": "At the steps"
+      }
+    },
+    {
+      "id": "light-the-fires",
+      "in": "under-the-hill",
+      "kind": "quest",
+      "label": "Light the four fires",
+      "done": {
+        "var": "light",
+        "equals": true
+      }
+    },
+    {
+      "id": "free-the-moon",
+      "in": "under-the-hill",
+      "kind": "quest",
+      "label": "Free the moon",
+      "needs": {
+        "var": "light",
+        "equals": true
+      },
+      "done": {
+        "var": "free",
+        "equals": true
+      }
+    },
+    {
+      "id": "the-moon-is-back",
+      "kind": "ending",
+      "label": "The moon is back",
+      "about": "The mouse and the toad look at it. Nobody sings.",
+      "needs": {
+        "node": "under-the-hill",
+        "is": "done"
+      },
+      "done": {
+        "all": [
+          {
+            "var": "home",
+            "equals": true
+          },
+          {
+            "not": {
+              "node": "quiet-nights",
+              "is": "done"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "the-toad-sings",
+      "kind": "ending",
+      "label": "The toad sings",
+      "about": "The moon is back, the nights are quiet, and the toad sings.",
+      "needs": {
+        "node": "under-the-hill",
+        "is": "done"
+      },
+      "done": {
+        "all": [
+          {
+            "var": "home",
+            "equals": true
+          },
+          {
+            "node": "quiet-nights",
+            "is": "done"
+          }
+        ]
+      }
     }
   ],
   "assets": [
@@ -2255,6 +2422,32 @@
               {
                 "type": "if",
                 "when": {
+                  "node": "quiet-nights",
+                  "is": "done"
+                },
+                "then": [
+                  {
+                    "type": "go",
+                    "to": "quiet"
+                  }
+                ]
+              },
+              {
+                "type": "if",
+                "when": {
+                  "var": "hill_open",
+                  "equals": true
+                },
+                "then": [
+                  {
+                    "type": "go",
+                    "to": "under-way"
+                  }
+                ]
+              },
+              {
+                "type": "if",
+                "when": {
                   "var": "key",
                   "equals": true
                 },
@@ -2414,6 +2607,28 @@
                 "id": "island.y86zp",
                 "who": "toad",
                 "text": "I saw it in the meadow, behind the hedge in the east. A needle cuts a hedge, you know."
+              },
+              {
+                "type": "go",
+                "to": "too-loud"
+              }
+            ]
+          },
+          {
+            "id": "too-loud",
+            "steps": [
+              {
+                "type": "say",
+                "id": "island.b4gxi",
+                "who": "toad",
+                "face": "sad",
+                "text": "I used to sing at night. But with all the splashing out there, I cannot hear my own voice."
+              },
+              {
+                "type": "say",
+                "id": "island.lrhc5",
+                "who": "toad",
+                "text": "If only {slimes_wanted} slimes were gone! You have made puddles of {slimes}."
               }
             ]
           },
@@ -2432,6 +2647,70 @@
                 "id": "island.d2bzd",
                 "who": "toad",
                 "text": "And make some light in there. The moon is afraid of the dark."
+              }
+            ]
+          },
+          {
+            "id": "under-way",
+            "steps": [
+              {
+                "type": "say",
+                "id": "island.s4ltk",
+                "who": "toad",
+                "text": "You have been in there? And you came out again!"
+              },
+              {
+                "type": "go",
+                "to": "too-loud"
+              }
+            ]
+          },
+          {
+            "id": "quiet",
+            "steps": [
+              {
+                "type": "say",
+                "id": "island.620lw",
+                "who": "toad",
+                "face": "glad",
+                "text": "Listen! No plop, no splash. It is quiet, at last."
+              },
+              {
+                "type": "say",
+                "id": "island.unas5",
+                "who": "toad",
+                "face": "glad",
+                "text": "When the moon is up there again, I will sing. For you, little mouse."
+              },
+              {
+                "type": "if",
+                "when": {
+                  "not": {
+                    "var": "key",
+                    "equals": true
+                  }
+                },
+                "then": [
+                  {
+                    "type": "go",
+                    "to": "has-needle"
+                  }
+                ]
+              },
+              {
+                "type": "if",
+                "when": {
+                  "not": {
+                    "var": "hill_open",
+                    "equals": true
+                  }
+                },
+                "then": [
+                  {
+                    "type": "go",
+                    "to": "has-key"
+                  }
+                ]
               }
             ]
           },
@@ -5508,7 +5787,7 @@
           "name": "Time",
           "components": {
             "Transform2D": {
-              "position": [128, 92]
+              "position": [128, 90]
             },
             "Text2D": {
               "atlas": "letters",
@@ -5527,7 +5806,7 @@
           "name": "Slimes",
           "components": {
             "Transform2D": {
-              "position": [128, 104]
+              "position": [128, 102]
             },
             "Text2D": {
               "atlas": "letters",
@@ -5543,10 +5822,50 @@
         },
         {
           "id": 12,
+          "name": "Toad sings",
+          "components": {
+            "Transform2D": {
+              "position": [128, 114]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "text": "and the toad sings again",
+              "align": "center",
+              "space": "screen",
+              "layer": 100,
+              "tint": "#c3d27a",
+              "shadow": "#1b1430",
+              "visible": false
+            },
+            "Tags": ["the-toad-sings"]
+          }
+        },
+        {
+          "id": 13,
+          "name": "Toad is quiet",
+          "components": {
+            "Transform2D": {
+              "position": [128, 114]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "text": "It is still too loud for the toad to sing",
+              "align": "center",
+              "space": "screen",
+              "layer": 100,
+              "tint": "#cfdcf5",
+              "shadow": "#1b1430",
+              "visible": false
+            },
+            "Tags": ["the-moon-is-back"]
+          }
+        },
+        {
+          "id": 14,
           "name": "Again",
           "components": {
             "Transform2D": {
-              "position": [128, 124]
+              "position": [128, 132]
             },
             "Text2D": {
               "atlas": "letters",
@@ -5562,7 +5881,7 @@
           }
         },
         {
-          "id": 13,
+          "id": 15,
           "name": "Curtain",
           "components": {
             "Transform2D": {

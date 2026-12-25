@@ -1,4 +1,4 @@
-import { Behavior, type Entity, math, type Tilemap2DAccess, vars, world } from 'retro32';
+import { Behavior, type Entity, math, progress, type Tilemap2DAccess, vars, world } from 'retro32';
 
 /** A tile of the map. */
 type Spot = readonly [column: number, row: number];
@@ -41,6 +41,18 @@ const PLANS: Readonly<Record<string, readonly Task[]>> = {
     ['king'],
     ['moon'],
   ],
+  // For the ending in which the toad sings: the slimes of the cave, then out again to those of the meadow, and once more to the toad.
+  'cave, first': [
+    ['clear', 'slime'],
+    ['walk', [15, 31]],
+    ['walk', [15, 33]],
+  ],
+  'main, again': [
+    ['press', [27, 20], RIGHT],
+    ['clear', 'slime'],
+    ['press', [18, 29], LEFT],
+    ['walk', [21, 4]],
+  ],
 };
 
 /** What one can walk on, by the name of the map: everything else stops the mouse. */
@@ -64,7 +76,7 @@ const THINGS: readonly (readonly [name: string, left: number, right: number, up:
 ];
 
 /** Plays Moon Under the Hill. Says in `bot` where the stick is and whether the button is held. */
-export default class MouseBot extends Behavior {
+export default class MouseBot extends Behavior<{ sings?: boolean }> {
   next = 0;
   /** Steps of the task, and since the last press. */
   steps = 0;
@@ -83,7 +95,7 @@ export default class MouseBot extends Behavior {
       this.say(0, 0, done && this.since > 20);
       return;
     }
-    const task = PLANS[world.scene]?.[this.next];
+    const task = PLANS[this.plan]?.[this.next];
     if (!task || vars.get('state') !== 'play' || !this.me()) {
       this.say(0, 0, false);
       return;
@@ -95,6 +107,14 @@ export default class MouseBot extends Behavior {
       this.next++;
       this.steps = 0;
     }
+  }
+
+  plan = '';
+  override onStart(): void {
+    const quiet = progress.isDone('quiet-nights') || this.props.sings !== true;
+    this.plan = world.scene;
+    if (!quiet && world.scene === 'cave') this.plan = 'cave, first';
+    if (vars.get('hill_open') === true && world.scene === 'main') this.plan = 'main, again';
   }
 
   say(x: number, y: number, press: boolean): void {

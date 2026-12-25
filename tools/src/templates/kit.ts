@@ -92,6 +92,11 @@ export class Kit {
     }
   }
 
+  /** What variables hold when a game begins. */
+  async starts(values: Json): Promise<void> {
+    for (const [id, start] of Object.entries(values)) await this.call('variable.set', { id, start });
+  }
+
   /** Adds a picture as a sheet of frames. */
   async sheet(id: string, image: ImageData8, { cell, clips = {}, pivot, solid = [] }: Sheet): Promise<void> {
     await this.call('sprite.import', { id, cell, data: Buffer.from(encodePng(image)).toString('base64') });

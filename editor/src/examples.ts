@@ -109,9 +109,9 @@ export const EXAMPLE_INFO: readonly ExampleInfo[] = [
         go: { paint: 'Things' },
       },
       {
-        title: 'Another island',
-        text: 'Paint paths, water, bushes and trees. Bushes can be cut with the needle, water and stones stop the mouse.',
-        go: { paint: 'Island' },
+        title: 'Two endings',
+        text: 'In one of them the toad sings. The map of the story says what that takes: make it 5 slimes instead of 12.',
+        go: { part: 'quiet-nights' },
       },
       {
         title: 'A weaker king',

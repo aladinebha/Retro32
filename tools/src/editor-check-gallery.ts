@@ -46,6 +46,12 @@ const wrongWith = (ed: Ed, go: Place, phone: boolean): Promise<string | undefine
         const name = document.querySelector('.sheet-editor .code-name') as HTMLElement | null;
         return shows(name) && name.title === place.sheet ? undefined : `the sheet is ${name?.title ?? 'closed'}`;
       }
+      if ('part' in place) {
+        const card = document.querySelector(`[data-part="${place.part}"]`);
+        return shows(card) && card.getAttribute('aria-selected') === 'true'
+          ? undefined
+          : `the part is ${card ? 'there, but hidden or not selected' : 'not there'}`;
+      }
       if ('dialogue' in place) {
         const text = document.querySelector('.story:not([hidden])') as HTMLElement | null;
         const name = text?.querySelector('.code-name') as HTMLElement | null;

@@ -15,6 +15,7 @@ interface Entity {
 interface Project {
   entryScene: string;
   assets?: { id: string; kind: string; source?: string }[];
+  progress?: { id: string }[];
   story?: { characters?: { id: string }[]; dialogues?: { id: string }[] };
   scenes: { id: string; entities: Entity[] }[];
 }
@@ -42,6 +43,11 @@ for (const { id, title, steps } of EXAMPLE_INFO) {
         assert.ok(
           project.story?.dialogues?.some((d) => d.id === go.dialogue),
           `${step}: the dialogue ${go.dialogue}`,
+        );
+      else if ('part' in go)
+        assert.ok(
+          project.progress?.some((n) => n.id === go.part),
+          `${step}: the part ${go.part}`,
         );
       else if ('character' in go)
         assert.ok(

@@ -18,25 +18,12 @@ export default class Game extends Behavior {
   since = 0;
 
   onStart(): void {
-    if (vars.get('begun') !== true) this.begin();
     vars.set('state', 'play');
     vars.set('used', 0);
     vars.set('front', 0);
     vars.set('hurtBy', 0);
     // Not at the very beginning: a new game takes the place of a saved one only when the mouse has got somewhere.
     if (world.entered !== '') saves.save();
-  }
-
-  /** A new game: nothing is found yet, and nothing is open. */
-  begin(): void {
-    vars.set('begun', true);
-    vars.set('started', false);
-    vars.set('place', '');
-    vars.set('seconds', 0);
-    vars.set('slimes', 0);
-    vars.set('falls', 0);
-    for (const one of ['needle', 'key', 'light', 'free', 'met', 'asked', 'hill_open', 'stone_open', 'chest_open']) vars.set(one, false);
-    vars.delete('hearts');
   }
 
   onUpdate(dt: number): void {

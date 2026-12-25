@@ -16,6 +16,8 @@ export type Place =
   | { sheet: string }
   /** The text of a dialogue. */
   | { dialogue: string }
+  /** This chapter, quest or ending in the map of the story. */
+  | { part: string }
   /** The name, the colour and the pictures of this character. */
   | { character: string }
   /** The tile map of this entity, ready to be painted. */

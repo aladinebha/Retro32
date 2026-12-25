@@ -285,6 +285,7 @@ export function EditorScreen({ app, session, play: begin, onLeave, updates }: Ed
     setSheet(undefined);
     if ('dialogue' in step) return void edits.openDialogue(step.dialogue);
     if ('sheet' in step) return ui.openSheet(step.sheet);
+    if ('part' in step) return openMap(step.part);
     let there: boolean;
     let name: string;
     if ('character' in step) {

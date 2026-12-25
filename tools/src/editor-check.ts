@@ -77,7 +77,7 @@ import { crash } from './editor-check-crash.ts';
 import { figures } from './editor-check-figures.ts';
 import { gallery } from './editor-check-gallery.ts';
 import { keys } from './editor-check-keys.ts';
-import { map, mapLarge, mapOnPhone } from './editor-check-map.ts';
+import { map, mapLarge, mapOfTheMoon, mapOnPhone } from './editor-check-map.ts';
 import { pictures, picturesTouch } from './editor-check-pictures.ts';
 import { places } from './editor-check-places.ts';
 import { publishing } from './editor-check-publish.ts';
@@ -3097,6 +3097,7 @@ try {
       await map(browser, base, report, clean);
       await mapLarge(browser, base, report, clean);
       await mapOnPhone(browser, base, report, clean);
+      await mapOfTheMoon(browser, base, report, clean);
     },
     saves: () => saves(browser, base, report, clean),
     publish: () => publishing(browser, base, report, clean),

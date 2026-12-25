@@ -7,7 +7,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Browser } from 'puppeteer-core';
-import { playedUntil } from './editor-check-templates.ts';
+import { openTemplate, playedUntil } from './editor-check-templates.ts';
 import { chooseFile, EMPTY_2D, rawZip } from './editor-check-zip.ts';
 import { type Ed, openEditor, openNew2D, PHONE, type Report, type SavedProject, shotPath, sleep } from './editor-kit.ts';
 
@@ -354,4 +354,45 @@ export async function mapOnPhone(browser: Browser, base: string, report: Report,
   );
   report.check(A, 'on a phone: no errors on the page', ed.problems.length === 0 && (await ed.violations()).length === 0, clean(ed));
   await context.close();
+}
+
+/** The way through the map of a finished game: from an ending to the thing that decides it, and into its second chapter. */
+export async function mapOfTheMoon(browser: Browser, base: string, report: Report, clean: (ed: Ed) => string): Promise<void> {
+  const ed = await openTemplate(browser, base, 'Moon Under the Hill', false);
+  const go = (name: string) => ed.press('.story-part .part-links button', name);
+  await ed.press('.places button', 'Story');
+  await ed.wait('[data-part="the-toad-sings"]');
+  await sleep(200);
+  await ed.page.screenshot({ path: shotPath('map-moon.png') });
+  const cut = await ed.page.$eval(
+    '[data-part="the-toad-sings"]',
+    (e) => e.getBoundingClientRect().right - (document.querySelector('.panel.side')?.getBoundingClientRect().left ?? 0),
+  );
+  await ed.click('[data-part="the-toad-sings"]');
+  const ending = await details(ed);
+  await go('Quiet nights');
+  await ed.until(() => document.querySelector('.story-part h3')?.textContent === 'Quiet nights', 5000, 'the quest');
+  const quest = await details(ed);
+  await ed.click('[data-part="open-the-hill"]');
+  await go('Door');
+  await ed.until(() => document.querySelector('.tree [aria-selected="true"]')?.textContent?.includes('Door') === true, 8000, 'the door to be selected');
+  report.check(
+    A,
+    'Moon Under the Hill is seen whole; an ending names the quest that it waits for, the quest which script counts the slimes, and what opens the hill is the door, one press away',
+    cut <= 0 && ending.includes('Quiet nights quest') && quest.includes('slimes is set by Script slime.ts'),
+    `${cut} px past the edge; ${ending.slice(0, 160)} / ${quest.slice(0, 160)}`,
+  );
+  await ed.press('.places button', 'Story');
+  await ed.click('[data-part="under-the-hill"]');
+  await ed.press('.story-part button', 'Test from here');
+  const game = await playedUntil(ed, (s) => s.phase === 'running' && s.tick > 20, 30_000);
+  const [scene, key, slimes] = [game.vars.fires, game.vars.key, game.vars.slimes];
+  report.check(
+    A,
+    'its second chapter can be tried at once: the mouse stands in the cave with the key, and no slime is counted yet',
+    scene === 4 && key === true && slimes === 0 && game.vars['progress:under-the-hill'] === 'open',
+    JSON.stringify(game.vars).slice(0, 300),
+  );
+  report.check(A, 'Moon Under the Hill: no errors on the page', ed.problems.length === 0, clean(ed));
+  await ed.page.browserContext().close();
 }

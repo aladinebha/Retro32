@@ -6,14 +6,14 @@ scripts are short and explain themselves. They are ordinary projects in `example
 
 The dialog shows a card for every game: a picture, what sort of game it is, and what to change first. A copy opens with a bar of **first steps** under the
 top bar. Each is a small change with a button that goes to its place (a field of an entity, something in the scene, a movement of a 3D character, a sheet, the
-text of a story, a character, a tile map), opens it,
+text of a story, a quest on the map of the story, a character, a tile map), opens it,
 and says what will happen. The bar stays until the person closes it. Which game a project was made from is kept in the browser, not in the project.
 
 | Id | Game | What it shows |
 | --- | --- | --- |
 | `fox-dash` | An endless runner | Tiles that a script builds, parallax, a character that runs by itself, taps, day and night, trying again |
 | `tin-garden` | A platformer | A character with walking, jumping and landing, two levels that are painted (ground, and signs for flowers, beetles, mushrooms and fountains), enemies, places to come back to, a gate that counts, a garden whose colours come back |
-| `moon-under-the-hill` | An adventure seen from above | A character that walks in all directions, one button that talks, opens and strikes, somebody who tells what to do, things to find and keep, doors, two places with a way between them, a dark cave with fires to light, slimes, a king at the end |
+| `moon-under-the-hill` | An adventure seen from above | A character that walks in all directions, one button that talks, opens and strikes, somebody who tells what to do, things to find and keep, doors, two places with a way between them, a dark cave with fires to light, slimes, a king at the end; the map of a story with two chapters, an optional quest and two endings |
 | `where-the-wind-sleeps` | A 3D explorer | An island of blocks with textures in true size, a hero with a cap and a scarf who walks up stairs and jumps higher with everybody who is found, eight breezes that follow in a row, somebody very large who wakes up, fog that draws back, sails that turn, a camera that looks from above when something is in the way, a talk with choices |
 | `treasure-trail` | A board game for one to four people | A board that is painted as a tile map, turns, a die, computer players, cards with choices that are written as text, a camera that follows |
 | `lantern-night` | A visual novel | A title, a story as plain text with choices that are remembered, faces and moving mouths, painted places, three endings that the title keeps count of, scenes that fade, a button that hurries through known lines |
@@ -54,6 +54,11 @@ from such a saved game to the end. More in [saving.md](saving.md).
 Tin Garden has two tile maps: "Garden" is the ground, and "Things" holds signs of one tile for flowers, beetles, mushrooms and fountains. When the game
 starts, the script `things.ts` hides that map and puts a prefab where each sign is. So a level is painted with one brush, and all beetles are changed in one
 place, their prefab. The order of the signs in the picture is the order of the list in the script. Moon Under the Hill does the same with "Island" and "Things".
+
+## Two endings
+
+Moon Under the Hill ends in one of two ways, and nothing in its scripts decides which. The slimes count themselves in `slimes`, as they always did. The optional quest "Quiet nights" is done
+when there are twelve, and each ending asks for it. The last page only looks which ending was reached. See the map in Story, and [progress.md](progress.md).
 
 ## One button for everything
 

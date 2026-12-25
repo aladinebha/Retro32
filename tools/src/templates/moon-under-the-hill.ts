@@ -110,6 +110,8 @@ const TALK = `# Each passage is what somebody says, or what stands on something.
 You should not be here.
 
 == toad
+[if quiet-nights is done] -> quiet
+[if hill_open] -> under-way
 [if key] -> has-key
 [if needle] -> has-needle
 [if asked] -> again
@@ -139,10 +141,25 @@ Toad: The needle is on the small island in the pond, west of here.
 Toad (glad): It suits you!
 Toad: The door in the hill is locked. A golden slime has swallowed the key.
 Toad: I saw it in the meadow, behind the hedge in the east. A needle cuts a hedge, you know.
+-> too-loud
+
+== too-loud
+Toad (sad): I used to sing at night. But with all the splashing out there, I cannot hear my own voice.
+Toad: If only {slimes_wanted} slimes were gone! You have made puddles of {slimes}.
 
 == has-key
 Toad (glad): The key! Now go north, to the door in the hill.
 Toad: And make some light in there. The moon is afraid of the dark.
+
+== under-way
+Toad: You have been in there? And you came out again!
+-> too-loud
+
+== quiet
+Toad (glad): Listen! No plop, no splash. It is quiet, at last.
+Toad (glad): When the moon is up there again, I will sing. For you, little mouse.
+[if not key] -> has-needle
+[if not hill_open] -> has-key
 
 == crossing
 West, the pond. East, the meadow. North, the hill.
@@ -296,6 +313,70 @@ const written = (tiles: number[][]): string[] => tiles.map((row) => row.map((t) 
 /** The signs in the map "Things", in the order of its picture. */
 const SIGNS = 'skflw';
 
+/** How many slimes have to go before the toad can sing again. */
+const QUIET = 12;
+
+/**
+ * What the game is about, on one page: two chapters, and an end that depends on the slimes. Nothing switches these. They follow from the variables
+ * that the things in the game set anyway.
+ */
+async function theStory(kit: Kit): Promise<void> {
+  const parts: Json[] = [
+    {
+      id: 'the-dark-island',
+      kind: 'chapter',
+      label: 'The dark island',
+      about: 'The moon has fallen into the hill. The mouse looks for a way in.',
+    },
+    { id: 'find-the-needle', kind: 'quest', in: 'the-dark-island', label: 'Find the needle', about: 'It is on the small island in the pond.', done: 'needle' },
+    {
+      id: 'find-the-key',
+      kind: 'quest',
+      in: 'the-dark-island',
+      label: 'Get the key',
+      about: 'The golden slime has swallowed it.',
+      needs: 'needle',
+      done: 'key',
+    },
+    { id: 'open-the-hill', kind: 'quest', in: 'the-dark-island', label: 'Open the hill', needs: 'key', done: 'hill_open' },
+    {
+      id: 'quiet-nights',
+      kind: 'quest',
+      in: 'the-dark-island',
+      optional: true,
+      label: 'Quiet nights',
+      about: `The toad can sing again when ${QUIET} slimes are gone. They come back when the mouse has been somewhere else.`,
+      done: `slimes >= ${QUIET}`,
+    },
+    {
+      id: 'under-the-hill',
+      kind: 'chapter',
+      label: 'Under the hill',
+      about: 'It is dark in there, and the king of the slimes has the moon.',
+      needs: 'the-dark-island is done',
+    },
+    { id: 'light-the-fires', kind: 'quest', in: 'under-the-hill', label: 'Light the four fires', done: 'light' },
+    { id: 'free-the-moon', kind: 'quest', in: 'under-the-hill', label: 'Free the moon', needs: 'light', done: 'free' },
+    {
+      id: 'the-moon-is-back',
+      kind: 'ending',
+      label: 'The moon is back',
+      about: 'The mouse and the toad look at it. Nobody sings.',
+      needs: 'under-the-hill is done',
+      done: 'home and quiet-nights is not done',
+    },
+    {
+      id: 'the-toad-sings',
+      kind: 'ending',
+      label: 'The toad sings',
+      about: 'The moon is back, the nights are quiet, and the toad sings.',
+      needs: 'under-the-hill is done',
+      done: 'home and quiet-nights is done',
+    },
+  ];
+  for (const part of parts) await kit.call('progress.set', part);
+}
+
 /** What the test of the whole game looks at on the way: as soon as something has happened, something has to be so. */
 const MOMENTS: readonly (readonly [name: string, when: (vars: Json, player: Player) => boolean, assert: Json[]])[] = [
   [
@@ -373,6 +454,51 @@ const MOMENTS: readonly (readonly [name: string, when: (vars: Json, player: Play
   ],
 ];
 
+/** What happens beside that when the mouse sees to it that the toad can sing. */
+const SONG: typeof MOMENTS = [
+  [
+    'twelve slimes are gone, and it is quiet',
+    (v) => Number(v.slimes) >= QUIET,
+    [
+      { node: 'the-dark-island', is: 'done' },
+      { node: 'under-the-hill', is: 'open' },
+    ],
+  ],
+  [
+    'the toad hears that it is quiet',
+    (_, player) => player.look('Talk')?.DialoguePlayer?.passage === 'quiet',
+    [
+      { node: 'quiet-nights', is: 'done' },
+      { status: 'scene', equals: 'main' },
+    ],
+  ],
+];
+
+/** Does what the bot says until the last page is there, and has a look at everything that happens on the way. */
+function follow(p: Player, looks: typeof MOMENTS): void {
+  p.play({}, 60);
+  const moments = [...looks];
+  while (p.vars().scene !== 'end' && p.steps < 20_000) {
+    const [x = 0, y = 0, press = 0] = (p.vars().bot ?? []) as number[];
+    p.play({ ...(x === 0 && y === 0 ? {} : { move: [Math.round(x * 127), Math.round(y * 127)] }), ...(press === 0 ? {} : { buttons: ['interact'] }) });
+    const [name = '', when, assert = []] = moments[0] ?? [];
+    if (!when?.(p.vars(), p)) continue;
+    p.check(name, [...assert]);
+    moments.shift();
+  }
+  if (moments.length > 0) throw new Error(`it never came to this: ${moments[0]?.[0]}`);
+  p.play({}, 540);
+}
+
+/** What is so on the last page, whichever ending it is. */
+const HOME: Json[] = [
+  { status: 'scene', equals: 'end' },
+  { var: 'free', equals: true },
+  { node: 'the-dark-island', is: 'done' },
+  { node: 'under-the-hill', is: 'done' },
+  { entity: { name: 'Again' }, component: 'Text2D', path: '/visible', equals: true },
+];
+
 export const moonUnderTheHill: Template = {
   id: 'moon-under-the-hill',
   name: 'Moon Under the Hill',
@@ -381,25 +507,19 @@ export const moonUnderTheHill: Template = {
     {
       name: 'the-moon-is-back',
       says: 'The mouse talks to the toad, finds the needle, one more heart and the key, lights the fires of the cave, and gets the moon back from the king.',
-      play(p) {
-        p.play({}, 60);
-        const moments = [...MOMENTS];
-        while (p.vars().scene !== 'end' && p.steps < 12_000) {
-          const [x = 0, y = 0, press = 0] = (p.vars().bot ?? []) as number[];
-          p.play({ ...(x === 0 && y === 0 ? {} : { move: [Math.round(x * 127), Math.round(y * 127)] }), ...(press === 0 ? {} : { buttons: ['interact'] }) });
-          const [name = '', when, assert = []] = moments[0] ?? [];
-          if (!when?.(p.vars(), p)) continue;
-          p.check(name, [...assert]);
-          moments.shift();
-        }
-        if (moments.length > 0) throw new Error(`it never came to this: ${moments[0]?.[0]}`);
-        p.play({}, 540);
-      },
+      play: (p) => follow(p, MOMENTS),
+      ends: [...HOME, { node: 'the-moon-is-back', is: 'done' }, { node: 'quiet-nights', is: 'open' }, { node: 'the-toad-sings', is: 'open' }],
+    },
+    {
+      name: 'the-toad-sings',
+      says: 'As before, but the mouse goes back to the meadow until twelve slimes are gone. So the toad sings in the end.',
+      bot: { sings: true },
+      play: (p) => follow(p, [...MOMENTS.slice(0, 5), ...SONG, ...MOMENTS.slice(5)]),
       ends: [
-        { status: 'scene', equals: 'end' },
-        { var: 'free', equals: true },
-        { var: 'slimes', gte: 5 },
-        { entity: { name: 'Again' }, component: 'Text2D', path: '/visible', equals: true },
+        ...HOME,
+        { node: 'the-toad-sings', is: 'done' },
+        { node: 'the-moon-is-back', is: 'open' },
+        { entity: { name: 'Toad sings' }, component: 'Text2D', path: '/visible', equals: true },
       ],
     },
   ],
@@ -413,7 +533,6 @@ export const moonUnderTheHill: Template = {
     });
     await kit.variables({
       started: 'bool',
-      begun: 'bool',
       state: 'text',
       next: 'text',
       place: 'text',
@@ -428,8 +547,10 @@ export const moonUnderTheHill: Template = {
       hill_open: 'bool',
       stone_open: 'bool',
       chest_open: 'bool',
+      home: 'bool',
       proud: 'bool',
       slimes: 'int',
+      slimes_wanted: 'int',
       fires: 'int',
       lit: 'int',
       falls: 'int',
@@ -439,6 +560,11 @@ export const moonUnderTheHill: Template = {
       seconds: 'number',
       clock: 'text',
       shake: 'number',
+    });
+    const found = ['needle', 'key', 'light', 'free', 'met', 'asked', 'hill_open', 'stone_open', 'chest_open', 'home'];
+    await kit.starts({
+      ...Object.fromEntries(['started', ...found].map((name) => [name, false])),
+      ...{ place: '', slimes: 0, slimes_wanted: QUIET, falls: 0, seconds: 0 },
     });
 
     // -- pictures
@@ -582,6 +708,7 @@ export const moonUnderTheHill: Template = {
     await kit.scripts();
 
     // -- the story
+    await theStory(kit);
     await kit.call('dialogue.write', { id: 'island', text: TALK });
     await kit.call('dialogue.setCharacter', { id: 'toad', name: 'Toad', color: '#c3d27a', atlas: 'toad-face' });
     await kit.call('dialogue.setCharacter', { id: 'king-blub', name: 'King Blub', color: '#aac4ff', atlas: 'king-face' });
@@ -595,6 +722,9 @@ export const moonUnderTheHill: Template = {
     await kit.call('scene.create', { id: 'end', name: 'The end' });
     kit.scene = 'end';
     await theEnd(kit);
+    // Where the chapters begin: those scenes were not there before.
+    await kit.call('progress.set', { id: 'the-dark-island', start: { scene: 'main' } });
+    await kit.call('progress.set', { id: 'under-the-hill', start: { scene: 'cave', at: 'At the steps' } });
 
     await kit.sounds(
       [
@@ -946,8 +1076,13 @@ async function theEnd(kit: Kit): Promise<void> {
   });
   await kit.entity('Friends', { Transform2D: { position: [168, HIGH] }, SpriteRenderer: { atlas: 'friends', layer: 1 }, SpriteAnimator: { clip: 'sit' } });
   await kit.text('The end', [WIDE / 2, 24], 'THE MOON IS BACK', { align: 'center', valign: 'middle', tint: '#ffeb9a', visible: false }, 2, ['words']);
-  await kit.text('Time', [WIDE / 2, 92], 'It took you {clock}', { align: 'center', visible: false }, 1, ['words']);
-  await kit.text('Slimes', [WIDE / 2, 104], 'and {slimes} slimes are puddles now', { align: 'center', visible: false }, 1, ['words']);
-  await kit.text('Again', [WIDE / 2, 124], 'Press the button to play again', { align: 'center', tint: '#ffd27a', visible: false }, 1, ['words']);
+  await kit.text('Time', [WIDE / 2, 90], 'It took you {clock}', { align: 'center', visible: false }, 1, ['words']);
+  await kit.text('Slimes', [WIDE / 2, 102], 'and {slimes} slimes are puddles now', { align: 'center', visible: false }, 1, ['words']);
+  // The script shows one of these two, and that depends on the ending.
+  await kit.text('Toad sings', [WIDE / 2, 114], 'and the toad sings again', { align: 'center', tint: '#c3d27a', visible: false }, 1, ['the-toad-sings']);
+  await kit.text('Toad is quiet', [WIDE / 2, 114], 'It is still too loud for the toad to sing', { align: 'center', tint: '#cfdcf5', visible: false }, 1, [
+    'the-moon-is-back',
+  ]);
+  await kit.text('Again', [WIDE / 2, 132], 'Press the button to play again', { align: 'center', tint: '#ffd27a', visible: false }, 1, ['words']);
   await curtain(kit);
 }
