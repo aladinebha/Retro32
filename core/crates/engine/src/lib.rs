@@ -26,6 +26,7 @@ pub mod math;
 pub mod packet;
 pub mod physics;
 mod pointer;
+pub mod progress;
 pub mod project;
 pub mod rng;
 pub mod save;

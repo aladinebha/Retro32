@@ -10,7 +10,7 @@ const names = (path: string[]): string[] => (membersAt(api, path) ?? []).map((m)
 test('the objects a script can name are the ones the declarations export', () => {
   assert.deepEqual(
     api.roots.map((r) => r.name),
-    ['world', 'input', 'time', 'rng', 'math', 'physics', 'audio', 'vars', 'saves', 'log'],
+    ['world', 'input', 'time', 'rng', 'math', 'physics', 'audio', 'vars', 'saves', 'progress', 'log'],
   );
   assert.equal(api.roots.find((r) => r.name === 'world')?.type, 'WorldApi');
 });

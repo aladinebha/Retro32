@@ -584,6 +584,8 @@ test('a read-only session can look at everything and change nothing; every chang
     ['sound.measure', { id: 'x' }],
     ['dialogue.list', {}],
     ['variable.list', {}],
+    ['progress.list', {}],
+    ['progress.beginning', { id: 'none' }],
     ['dialogue.read', { id: 'x' }],
     ['script.list', {}],
     ['script.read', { path: 'scripts/hero.ts' }],

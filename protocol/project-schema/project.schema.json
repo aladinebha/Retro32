@@ -40,6 +40,14 @@
         "$ref": "#/$defs/variable"
       }
     },
+    "progress": {
+      "description": "The acts, chapters, quests and endings (schema version 2). What is a part of another one stands behind it. Each is locked, open, done or failed; the engine works that out from the variables.",
+      "type": "array",
+      "maxItems": 512,
+      "items": {
+        "$ref": "#/$defs/progressNode"
+      }
+    },
     "assets": {
       "description": "Resources referenced by components. An asset's handle is its index in this list plus one; hosts create renderer resources under that number.",
       "type": "array",
@@ -2712,10 +2720,16 @@
     "storyCondition": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Something about game variables that holds or does not: a variable with one comparison, or conditions put together with all, any or not.",
+      "description": "Something that holds or does not: a variable with one comparison, a chapter, quest or ending (node) with its state (is), or conditions put together with all, any or not.",
       "properties": {
         "var": {
           "$ref": "#/$defs/storyVariable"
+        },
+        "node": {
+          "$ref": "#/$defs/progressId"
+        },
+        "is": {
+          "enum": ["locked", "open", "done", "failed"]
         },
         "equals": {
           "$ref": "#/$defs/storyValue"
@@ -2753,6 +2767,112 @@
         },
         "not": {
           "$ref": "#/$defs/storyCondition"
+        }
+      }
+    },
+    "progressId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+    },
+    "progressNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/progressId"
+        },
+        "in": {
+          "$ref": "#/$defs/progressId",
+          "description": "What it is a part of: a quest of a chapter, a chapter of an act. It opens when that one has, and that one is done when all its parts are that are not optional."
+        },
+        "kind": {
+          "enum": ["act", "chapter", "quest", "ending"],
+          "description": "For people and for the map. The engine gives it no meaning."
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Its name for people."
+        },
+        "about": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "What happens in it, for the people who make the game."
+        },
+        "optional": {
+          "type": "boolean",
+          "description": "What it is a part of can be done without it."
+        },
+        "needs": {
+          "$ref": "#/$defs/storyCondition",
+          "description": "It stays locked until this holds."
+        },
+        "done": {
+          "$ref": "#/$defs/storyCondition",
+          "description": "It is done when this holds. Without it, it is done when its parts are."
+        },
+        "failed": {
+          "$ref": "#/$defs/storyCondition",
+          "description": "It has failed when this holds before it is done."
+        },
+        "start": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["scene"],
+          "description": "Where it begins, for the map and for trying the game from there. A running game does nothing with it.",
+          "properties": {
+            "scene": {
+              "$ref": "#/$defs/sceneId"
+            },
+            "at": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "description": "The thing in the scene at which the player comes in."
+            }
+          }
+        },
+        "gives": {
+          "type": "array",
+          "maxItems": 16,
+          "description": "What happens to variables when it is done, once.",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["type", "var", "value"],
+                "properties": {
+                  "type": {
+                    "const": "set"
+                  },
+                  "var": {
+                    "$ref": "#/$defs/storyVariable"
+                  },
+                  "value": {
+                    "$ref": "#/$defs/storyValue"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["type", "var", "value"],
+                "properties": {
+                  "type": {
+                    "const": "add"
+                  },
+                  "var": {
+                    "$ref": "#/$defs/storyVariable"
+                  },
+                  "value": {
+                    "type": "number"
+                  }
+                }
+              }
+            ]
+          }
         }
       }
     },

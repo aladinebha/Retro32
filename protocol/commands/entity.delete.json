@@ -1,7 +1,7 @@
 {
   "name": "entity.delete",
   "title": "Delete an entity",
-  "description": "Deletes an entity and its descendants. If something else still refers to a deleted entity (a camera that follows it) the change is refused and nothing is deleted.",
+  "description": "Deletes an entity and its descendants. If something else still refers to a deleted entity (a camera that follows it, a chapter that begins there) the change is refused and nothing is deleted.",
   "scope": "edit",
   "mutates": true,
   "transactional": true,

@@ -20,6 +20,7 @@ use crate::ecs::{Entity, Store};
 use crate::hash::Fnv64;
 use crate::json::write_string;
 use crate::math::{self, Vec2};
+use crate::progress::State;
 use crate::project::Project;
 use crate::sound::Start;
 use crate::text;
@@ -178,7 +179,7 @@ pub(crate) enum Compare {
     Lte,
 }
 
-/// A statement about the game's variables.
+/// A statement about the game's variables and how far the player has come.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Cond {
     Is {
@@ -186,13 +187,15 @@ pub(crate) enum Cond {
         compare: Compare,
         value: Var,
     },
+    /// How far the player has come with a node of the project's `progress`.
+    Node(usize, State),
     All(Vec<Cond>),
     Any(Vec<Cond>),
     Not(Box<Cond>),
 }
 
 /// The number that a variable stands for; one that was never set is 0.
-fn number_of(v: Option<&Var>) -> Option<f64> {
+pub(crate) fn number_of(v: Option<&Var>) -> Option<f64> {
     match v {
         None => Some(0.0),
         Some(Var::Num(n)) => Some(*n),
@@ -242,6 +245,7 @@ impl Cond {
                 };
                 equal == (*compare == Compare::Equals)
             }
+            Cond::Node(node, state) => vars.state(*node) == *state,
             Cond::All(list) => list.iter().all(|c| c.holds(vars)),
             Cond::Any(list) => list.iter().any(|c| c.holds(vars)),
             Cond::Not(c) => !c.holds(vars),
@@ -974,10 +978,7 @@ impl World {
                     p.at = next;
                 }
                 Some(Op::Add { var, by }) => {
-                    // A sum that is no number any more stays at the end of
-                    // the line of numbers, where everything still counts.
-                    let sum = number_of(self.vars.get(var)).unwrap_or(0.0) + by;
-                    let done = self.vars.set(var, Var::Num(sum.clamp(f64::MIN, f64::MAX)));
+                    let done = self.vars.add(var, *by);
                     debug_assert!(done.is_ok(), "{var}: {done:?}");
                     p.at = next;
                 }

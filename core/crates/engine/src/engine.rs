@@ -193,6 +193,7 @@ impl Engine {
         }
         let goes_on = saved.is_some();
         w.saved = saved;
+        self.project.progress.follow(&mut w.vars);
         self.rules.start(&self.project, w);
         goes_on
     }
@@ -245,6 +246,8 @@ impl Engine {
         w.update_world_transforms();
         w.update_cameras(&self.project);
         w.run_sounds(&self.project);
+        // Before the game is saved, so that a save has what this step has done.
+        self.project.progress.follow(&mut w.vars);
         w.tick += 1;
         if core::mem::take(&mut w.forget) {
             self.older = None;
@@ -287,6 +290,7 @@ impl Engine {
             scene: w.scene(),
             point: ask.at.filter(stays).or_else(|| w.entered.clone()),
             vars: w.vars.kept(Keep::Saved),
+            states: w.vars.states().to_vec(),
             talk: ask.talk,
             music,
             ambience,
@@ -381,6 +385,11 @@ impl Engine {
         s.text("scene", scene);
         self.rules.status(&self.world, &mut s);
         self.world.vars.write_status(&mut s);
+        // No variable has a ":" in its name.
+        for (i, state) in self.world.vars.states().iter().enumerate() {
+            let key = alloc::format!("progress:{}", self.project.progress.id(i));
+            s.text(&key, state.name());
+        }
         s.finish()
     }
 }

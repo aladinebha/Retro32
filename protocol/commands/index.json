@@ -373,6 +373,41 @@
       "file": "prefab.set.json"
     },
     {
+      "name": "progress.beginning",
+      "title": "How the game stands at a chapter",
+      "scope": "read",
+      "mutates": false,
+      "file": "progress.beginning.json"
+    },
+    {
+      "name": "progress.delete",
+      "title": "Delete a chapter, a quest or an ending",
+      "scope": "edit",
+      "mutates": true,
+      "file": "progress.delete.json"
+    },
+    {
+      "name": "progress.list",
+      "title": "List the chapters, quests and endings",
+      "scope": "read",
+      "mutates": false,
+      "file": "progress.list.json"
+    },
+    {
+      "name": "progress.rename",
+      "title": "Give a chapter, a quest or an ending another id",
+      "scope": "edit",
+      "mutates": true,
+      "file": "progress.rename.json"
+    },
+    {
+      "name": "progress.set",
+      "title": "Add or change a chapter, a quest or an ending",
+      "scope": "edit",
+      "mutates": true,
+      "file": "progress.set.json"
+    },
+    {
       "name": "project.create",
       "title": "Create a project",
       "scope": "edit",

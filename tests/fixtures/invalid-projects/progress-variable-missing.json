@@ -1,0 +1,171 @@
+{
+  "schemaVersion": 2,
+  "engineVersion": "0.1.0",
+  "id": "progress",
+  "name": "Progress",
+  "kind": "2d",
+  "settings": {
+    "simulation": {
+      "fixedStepHz": 60,
+      "seed": 0
+    },
+    "render2d": {
+      "virtualWidth": 320,
+      "virtualHeight": 224,
+      "displayAspect": "square"
+    }
+  },
+  "variables": [
+    {
+      "id": "hearts",
+      "type": "int",
+      "start": 3,
+      "keep": "saved"
+    },
+    {
+      "id": "best",
+      "type": "int",
+      "start": 0,
+      "keep": "always"
+    },
+    {
+      "id": "shake",
+      "type": "number",
+      "keep": "never"
+    },
+    {
+      "begins": "seen_",
+      "type": "bool",
+      "keep": "always"
+    },
+    {
+      "id": "name",
+      "type": "text"
+    }
+  ],
+  "progress": [
+    {
+      "id": "a",
+      "kind": "quest",
+      "done": {
+        "var": "heart",
+        "gte": 1
+      }
+    }
+  ],
+  "assets": [
+    {
+      "id": "hero",
+      "kind": "atlas",
+      "source": "builtin:hero",
+      "grid": {
+        "cell": [32, 32],
+        "columns": 4,
+        "frames": 4
+      },
+      "clips": {
+        "normal": {
+          "frames": [0],
+          "fps": 1
+        },
+        "happy": {
+          "frames": [1],
+          "fps": 1
+        }
+      }
+    }
+  ],
+  "story": {
+    "characters": [
+      {
+        "id": "mia",
+        "name": "Mia",
+        "color": "#ff8800",
+        "atlas": "hero"
+      },
+      {
+        "id": "voice",
+        "name": "A voice"
+      }
+    ],
+    "dialogues": [
+      {
+        "id": "intro",
+        "passages": [
+          {
+            "id": "start",
+            "steps": [
+              {
+                "type": "show",
+                "who": "mia",
+                "face": "happy"
+              },
+              {
+                "type": "save"
+              },
+              {
+                "type": "say",
+                "who": "mia",
+                "text": "Hello {name}!"
+              },
+              {
+                "type": "save",
+                "at": "Old lantern"
+              },
+              {
+                "type": "save",
+                "at": "Nobody is called like this"
+              },
+              {
+                "type": "scene",
+                "to": "garden",
+                "at": "Gate"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "scenes": [
+    {
+      "id": "main",
+      "name": "Main",
+      "entities": [
+        {
+          "id": 1,
+          "name": "Talk",
+          "components": {
+            "Transform2D": {},
+            "DialoguePlayer": {
+              "dialogue": "intro"
+            }
+          }
+        },
+        {
+          "id": 2,
+          "name": "Old lantern",
+          "components": {
+            "Transform2D": {
+              "position": [40, 60]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "garden",
+      "name": "Garden",
+      "entities": [
+        {
+          "id": 1,
+          "name": "Gate",
+          "components": {
+            "Transform2D": {}
+          }
+        }
+      ]
+    }
+  ],
+  "entryScene": "main"
+}

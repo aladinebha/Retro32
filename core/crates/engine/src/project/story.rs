@@ -8,6 +8,7 @@
 
 use super::variables::{check_text, undeclared};
 use super::*;
+use crate::progress::State;
 use crate::story::{Character, Choice, Compare, Cond, Dialogue, Face, MAX_CHOICES, Op, Passage};
 use crate::vars::{self, MAX_VAR_TEXT, MAX_VARS, Var, VarKind};
 use alloc::boxed::Box;
@@ -548,7 +549,7 @@ impl<'a> Compiler<'a> {
 }
 
 /// What is put into a variable must be what the variable is declared to hold.
-fn fits(kind: VarKind, value: &Var, path: &str) -> R<()> {
+pub(super) fn fits(kind: VarKind, value: &Var, path: &str) -> R<()> {
     if kind.holds(value) {
         return Ok(());
     }
@@ -556,7 +557,7 @@ fn fits(kind: VarKind, value: &Var, path: &str) -> R<()> {
 }
 
 /// The name of the variable that a step or a comparison is about, and what it holds.
-fn variable<'a>(p: &Project, o: &Obj<'a>) -> R<(&'a str, VarKind)> {
+pub(super) fn variable<'a>(p: &Project, o: &Obj<'a>) -> R<(&'a str, VarKind)> {
     let path = o.at("var");
     let name = string(o.req("var")?, &path, 32)?;
     if !vars::key_ok(name) {
@@ -594,7 +595,7 @@ pub(super) fn value_of(v: &Value, path: &str) -> R<Var> {
     }
 }
 
-fn condition(p: &Project, v: &Value, path: &str) -> R<Cond> {
+pub(super) fn condition(p: &Project, v: &Value, path: &str) -> R<Cond> {
     let mut left = MAX_COMPARISONS;
     nested_condition(p, v, path, 0, &mut left)
 }
@@ -647,6 +648,23 @@ fn nested_condition(
             );
         }
     };
+    if let Some(v) = o.get("node") {
+        o.allow(&["node", "is"])?;
+        let id = name_id(v, &o.at("node"), ID_EXTRA)?;
+        let Some(node) = p.progress.find(id) else {
+            return fail(
+                &o.at("node"),
+                format!("progress node \"{id}\" does not exist"),
+            );
+        };
+        let Some(state) = State::find(string(o.req("is")?, &o.at("is"), 16)?) else {
+            return fail(
+                &o.at("is"),
+                "must be one of \"locked\", \"open\", \"done\", \"failed\"",
+            );
+        };
+        return Ok(Cond::Node(node, state));
+    }
     let compares = [
         ("equals", Compare::Equals),
         ("notEquals", Compare::NotEquals),

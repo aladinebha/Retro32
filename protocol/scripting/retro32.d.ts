@@ -572,6 +572,20 @@ declare module 'retro32' {
     forget(): void;
   }
 
+  /** How far the player has come with a chapter, a quest or an ending. */
+  export type ProgressState = 'locked' | 'open' | 'done' | 'failed';
+
+  /**
+   * The chapters, quests and endings of the project. A script does not switch them: it changes the variables that they wait for, and the engine
+   * works out the rest when the step ends. States only go forward, from locked to open to done or failed.
+   */
+  export interface ProgressApi {
+    /** How far the player has come with the chapter, quest or ending of this id. An id that the project does not have is an error. */
+    state(id: string): ProgressState;
+    /** Whether it is done; the same as `state(id) === 'done'`. */
+    isDone(id: string): boolean;
+  }
+
   /** Log lines appear in the runtime log of the editor and test runs (at most 200 per second, 500 characters each). */
   export interface LogApi {
     info(...args: unknown[]): void;
@@ -623,5 +637,6 @@ declare module 'retro32' {
   export const audio: AudioApi;
   export const vars: VarsApi;
   export const saves: SavesApi;
+  export const progress: ProgressApi;
   export const log: LogApi;
 }

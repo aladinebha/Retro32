@@ -1,0 +1,302 @@
+{
+  "name": "progress.set",
+  "title": "Add or change a chapter, a quest or an ending",
+  "description": "Adds an act, a chapter, a quest or an ending, or changes one; what is left out stays, and null takes it away. Nobody switches them by hand: each is locked until it is part of something open and its `needs` hold, and done when `done` holds, or, without `done`, when all its parts are that are not optional. So a dialogue or a script only changes a variable, and the engine does the rest. States go forward only and are part of the saved game. Dialogues can ask for them (\"[if the-gate is done]\"), and scripts with progress.state(\"the-gate\").",
+  "scope": "edit",
+  "mutates": true,
+  "transactional": true,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "description": "The id of a chapter, a quest or an ending: lower-case letters, digits, \"-\" and \"_\"."
+      },
+      "kind": {
+        "type": "string",
+        "enum": ["act", "chapter", "quest", "ending"],
+        "description": "What it is, for people and for the map. The engine gives it no meaning. Needed for a new one."
+      },
+      "label": {
+        "oneOf": [
+          {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Its name for people."
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "about": {
+        "oneOf": [
+          {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "description": "What happens in it, for the people who make the game."
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "in": {
+        "oneOf": [
+          {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+            "description": "What it is a part of: a quest of a chapter, a chapter of an act."
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "before": {
+        "oneOf": [
+          {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+            "description": "It stands in front of this one, which is part of the same. null puts it at the end."
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "optional": {
+        "type": "boolean",
+        "description": "What it is a part of can be done without it."
+      },
+      "needs": {
+        "oneOf": [
+          {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "It stays locked until this holds. In the words of the story: \"has_key and coins >= 5\", \"the-gate is done\"."
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "done": {
+        "oneOf": [
+          {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "It is done when this holds. In the words of the story: \"has_key and coins >= 5\", \"the-gate is done\"."
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "failed": {
+        "oneOf": [
+          {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "It has failed when this holds before it is done. In the words of the story: \"has_key and coins >= 5\", \"the-gate is done\"."
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "gives": {
+        "oneOf": [
+          {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": ["set", "add"],
+                  "description": "Whether the value is put into the variable or added to it."
+                },
+                "var": {
+                  "type": "string",
+                  "maxLength": 32
+                },
+                "value": {}
+              },
+              "required": ["type", "var", "value"],
+              "additionalProperties": false
+            },
+            "maxItems": 16,
+            "description": "What happens to variables when it is done, once."
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "start": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "scene": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+                "description": "A scene id: lower-case letters, digits, \"-\" and \"_\", at most 64 characters, starting with a letter or digit."
+              },
+              "at": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "description": "The name of the thing at which the player comes in."
+              }
+            },
+            "required": ["scene"],
+            "additionalProperties": false
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "ifRevision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing."
+      },
+      "dryRun": {
+        "type": "boolean",
+        "description": "Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything."
+      }
+    },
+    "required": ["id"],
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "created": {
+        "type": "boolean"
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      },
+      "changed": {
+        "type": "boolean",
+        "description": "True if the command made a new revision; false if it changed nothing."
+      },
+      "dryRun": {
+        "type": "boolean",
+        "description": "Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen."
+      },
+      "wouldChange": {
+        "type": "boolean",
+        "description": "Dry run only: true if a real call would make a new revision."
+      },
+      "changes": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "place": {
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            },
+            "before": {
+              "type": "string"
+            },
+            "after": {
+              "type": "string"
+            }
+          },
+          "required": ["place", "path"],
+          "additionalProperties": false
+        },
+        "description": "Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much."
+      },
+      "moreChanges": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "Dry run only: how many more places would be different than the ones listed."
+      },
+      "issues": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED."
+      },
+      "needsConfirmation": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Dry run only: what a person would have to approve before a real call."
+      }
+    },
+    "required": ["created", "revision", "changed"],
+    "additionalProperties": false
+  },
+  "examples": [
+    {
+      "title": "A first chapter",
+      "params": {
+        "id": "the-gate",
+        "kind": "chapter",
+        "label": "The gate",
+        "start": {
+          "scene": "garden"
+        }
+      }
+    },
+    {
+      "title": "A quest in it that is done when a variable says so",
+      "params": {
+        "id": "find-key",
+        "kind": "quest",
+        "in": "the-gate",
+        "done": "has_key"
+      }
+    },
+    {
+      "title": "One that can be left out, and what it gives",
+      "params": {
+        "id": "flowers",
+        "kind": "quest",
+        "in": "the-gate",
+        "optional": true,
+        "done": "flowers >= 3",
+        "gives": [
+          {
+            "type": "add",
+            "var": "coins",
+            "value": 10
+          }
+        ]
+      }
+    },
+    {
+      "title": "A good end",
+      "params": {
+        "id": "good-end",
+        "kind": "ending",
+        "needs": "the-gate is done",
+        "done": "trust >= 3"
+      }
+    }
+  ]
+}

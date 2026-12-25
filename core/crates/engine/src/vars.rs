@@ -16,6 +16,7 @@
 
 use crate::engine::Status;
 use crate::hash::Fnv64;
+use crate::progress::{self, State};
 use alloc::rc::Rc;
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -229,6 +230,11 @@ pub struct Vars {
     names: Names,
     /// A variable that is always kept has changed since [`Vars::take_news`].
     news: bool,
+    /// How far the player has come: a state for each node of the project's
+    /// `progress`. They are here because conditions ask for both.
+    states: Vec<State>,
+    /// Something has changed since [`Vars::take_change`].
+    changed: bool,
 }
 
 impl Default for Vars {
@@ -255,6 +261,8 @@ impl Vars {
             items: Vec::new(),
             names: Names::Free(kept),
             news: false,
+            states: Vec::new(),
+            changed: true,
         }
     }
 
@@ -264,6 +272,8 @@ impl Vars {
             items: Vec::new(),
             names: Names::Declared(declared),
             news: false,
+            states: Vec::new(),
+            changed: true,
         };
         vars.start_again();
         vars
@@ -274,6 +284,8 @@ impl Vars {
     pub(crate) fn start_again(&mut self) {
         let always = self.kept(Keep::Always);
         self.items.clear();
+        self.states.fill(State::Locked);
+        self.changed = true;
         if let Names::Declared(declared) = &self.names {
             // Sorted, as the declarations are.
             let starts = declared.vars.iter();
@@ -286,6 +298,33 @@ impl Vars {
                 Err(i) => self.items.insert(i, (name, value)),
             }
         }
+    }
+
+    /// Makes room for the states of so many nodes, all of them locked.
+    pub(crate) fn with_states(mut self, count: usize) -> Vars {
+        self.states = alloc::vec![State::Locked; count];
+        self
+    }
+
+    /// The states of the nodes of the project's `progress`, in their order.
+    pub fn states(&self) -> &[State] {
+        &self.states
+    }
+
+    pub(crate) fn state(&self, node: usize) -> State {
+        self.states.get(node).copied().unwrap_or_default()
+    }
+
+    pub(crate) fn set_state(&mut self, node: usize, state: State) {
+        if let Some(s) = self.states.get_mut(node) {
+            self.changed |= *s != state;
+            *s = state;
+        }
+    }
+
+    /// Whether a variable or a state has changed since this was asked last.
+    pub(crate) fn take_change(&mut self) -> bool {
+        core::mem::take(&mut self.changed)
     }
 
     /// What becomes of a variable when the game is saved. A project that
@@ -379,15 +418,27 @@ impl Vars {
             }
         }
         match self.find(key) {
-            Ok(i) => self.items[i].1 = value,
+            Ok(i) => {
+                self.changed |= self.items[i].1 != value;
+                self.items[i].1 = value;
+            }
             Err(i) => {
                 if !self.has_room_for(key) {
                     return Err(VarError::TooMany);
                 }
                 self.items.insert(i, (String::from(key), value));
+                self.changed = true;
             }
         }
         Ok(())
+    }
+
+    /// Adds to a number; what is no number counts as 0. A sum that is no number
+    /// any more stays at the end of the line of numbers, where everything
+    /// still counts.
+    pub(crate) fn add(&mut self, key: &str, by: f64) -> Result<(), VarError> {
+        let sum = crate::story::number_of(self.get(key)).unwrap_or(0.0) + by;
+        self.set(key, Var::Num(sum.clamp(f64::MIN, f64::MAX)))
     }
 
     /// Takes a variable back to the start: it is gone, or holds again what it is
@@ -397,6 +448,7 @@ impl Vars {
             return false;
         };
         self.news |= self.keep_of(key) == Keep::Always;
+        self.changed = true;
         let start = match &self.names {
             Names::Declared(d) => d.find(key).and_then(|d| d.start.clone()),
             Names::Free(_) => None,
@@ -413,6 +465,7 @@ impl Vars {
     /// Feeds the variables into a state hash. Writes nothing while the store
     /// is empty, so projects without script variables keep their hashes.
     pub fn write_hash(&self, h: &mut Fnv64) {
+        progress::hash_states(&self.states, h);
         if self.items.is_empty() {
             return;
         }

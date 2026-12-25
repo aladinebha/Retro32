@@ -55,7 +55,7 @@ export const CONDITION: Schema = S.free(
 /** The condition forms, for the description of the commands that take conditions. */
 export const CONDITION_HELP =
   'A condition is an object with one subject and, for most subjects, one comparison (equals, notEquals, gt, gte, lt, lte, or approx with tolerance). ' +
-  'Subjects: {"var": "score", "gte": 3} (a game variable; "path": "/x" looks inside it); {"status": "won", "equals": true} (a field of the game status); ' +
+  'Subjects: {"var": "score", "gte": 3} (a game variable; "path": "/x" looks inside it); {"status": "won", "equals": true} (a field of the game status); {"node": "the-gate", "is": "done"} (a chapter, a quest or an ending: locked, open, done or failed); ' +
   '{"entity": {"name": "Hero"}, "component": "Transform2D", "path": "/position/0", "approx": 48, "tolerance": 0.5} (a value of one entity picked by id, name or tag); ' +
   '{"entity": {"tag": "boss"}, "exists": false}; {"count": {"tag": "coin"}, "equals": 0} (entities matching name, tag or has); {"tick": {"gte": 600}}; ' +
   '{"event": {"kind": "enter", "a": 2}, "since": 0, "atLeast": 1}; {"event": {"kind": "sound", "b": "slash"}} (a sound began); {"hash": "<16 hex digits>"} and {"worldHash": "…"}; {"failed": false}. A "message" is shown when the condition fails.';

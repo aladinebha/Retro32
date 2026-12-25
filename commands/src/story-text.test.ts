@@ -373,6 +373,9 @@ test('conditions keep their meaning whatever they are put together from', () => 
     [{ var: 'a', equals: false }, 'a = false'],
     [{ var: 'a', notEquals: true }, 'a != true'],
     [{ all: [a, { all: [a, a] }] }, 'a and (a and a)'],
+    [{ all: [{ node: 'the-gate', is: 'done' }, { not: { node: 'and', is: 'locked' } }, a] }, 'the-gate is done and $and is not locked and a'],
+    [{ not: { not: { node: '3-keys', is: 'open' } } }, 'not ($3-keys is not open)'],
+    [{ var: 'mood', equals: 'done' }, 'mood = "done"'],
   ];
   for (const [when, text] of cases) {
     assert.equal(printCondition(when), text);

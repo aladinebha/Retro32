@@ -5,8 +5,18 @@
 
 import { kindFor, usesInSteps, type VariableUse } from '@retro32/project';
 import { closest } from '@retro32/protocol/alike';
+import type { ProgressNode } from '@retro32/protocol/progress';
 import { loops, type SoundAsset } from '@retro32/protocol/sound';
-import { comparisonsIn, everyStep, type Story, type StoryCharacter, type StoryCondition, type StoryPassage, type StoryStep } from '@retro32/protocol/story';
+import {
+  comparisonsIn,
+  everyStep,
+  nodesIn,
+  type Story,
+  type StoryCharacter,
+  type StoryCondition,
+  type StoryPassage,
+  type StoryStep,
+} from '@retro32/protocol/story';
 import { canEqual, kindHolds, namesInText, type Variable, type VariableKind } from '@retro32/protocol/variables';
 import { everyComponents, isInQuotes, list, obj } from './defs/util.ts';
 import { type Files, textFiles } from './files.ts';
@@ -83,6 +93,8 @@ export interface StoryWorld {
   sets: ReadonlySet<string>;
   /** The variables that the project declares, by name; nothing for a project of version 1, where every name can be used. */
   variables?: ReadonlyMap<string, VariableKind> | undefined;
+  /** The chapters, quests and endings, by their ids. */
+  nodes: ReadonlySet<string>;
   scripts: readonly string[];
 }
 
@@ -91,6 +103,7 @@ export function storyWorld(project: RObject, files: Files, dialogue: string): St
   const entered = new Map<string, string>();
   const variables = project.schemaVersion === 1 ? undefined : (list(project.variables) as unknown as Variable[]);
   const sets = new Set<string>(variables?.flatMap((v) => (v.id !== undefined && v.start !== undefined ? [v.id] : [])));
+  for (const n of list(project.progress) as unknown as ProgressNode[]) for (const r of n.gives ?? []) sets.add(r.var);
   for (const { step, dialogue: from } of everyStoryStep(project)) {
     if (from === dialogue) continue;
     if (step.type === 'set' || step.type === 'add') sets.add(step.var);
@@ -109,6 +122,7 @@ export function storyWorld(project: RObject, files: Files, dialogue: string): St
     entered,
     sets,
     variables: variables && new Map(variables.flatMap((v) => (v.id === undefined ? [] : [[v.id, v.type]]))),
+    nodes: new Set(list(project.progress).map((n) => String(obj(n)?.id))),
     scripts: [...textFiles(files)].flatMap(([path, text]) => (path.startsWith('scripts/') ? [text] : [])),
   };
 }
@@ -250,6 +264,8 @@ export function checkDialogue(dialogue: string, text: ParsedDialogue, world: Sto
     return type;
   };
   const compared = (when: StoryCondition, at: object): void => {
+    for (const id of nodesIn(when))
+      if (!world.nodes.has(id)) errors.push({ line: line(at), message: `there is no chapter, quest or ending "${id}"${did(id, world.nodes)}` });
     for (const { name, value } of comparisonsIn(when)) {
       const type = typeOf(name, at);
       if (type !== undefined && !canEqual(type, value))

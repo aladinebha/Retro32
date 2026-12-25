@@ -19,9 +19,11 @@ export type StoryValue = number | boolean | string;
 export const COMPARISONS = ['equals', 'notEquals', 'gt', 'gte', 'lt', 'lte'] as const;
 export type Comparison = (typeof COMPARISONS)[number];
 
-/** A variable with exactly one comparison, or exactly one of `all`, `any` and `not`. */
+/** A variable with exactly one comparison, a chapter or quest (`node`) with its state (`is`), or exactly one of `all`, `any` and `not`. */
 export interface StoryCondition extends Partial<Record<Comparison, StoryValue>> {
   var?: string;
+  node?: string;
+  is?: 'locked' | 'open' | 'done' | 'failed';
   all?: StoryCondition[];
   any?: StoryCondition[];
   not?: StoryCondition;
@@ -123,6 +125,10 @@ export function conditionProblem(when: StoryCondition, path: string): string | u
     }
     if (c.not) return Object.keys(c).length > 1 ? `${at} has more than "not"` : check(c.not, `${at}/not`, nested + 1);
     if (++comparisons > MAX_COMPARISONS) return `${path} a condition has at most ${MAX_COMPARISONS} comparisons`;
+    if (c.node !== undefined || c.is !== undefined) {
+      if (Object.keys(c).length > 2) return `${at} has more than "node" and "is"`;
+      return c.node === undefined || c.is === undefined ? `${at} must have required property '${c.node === undefined ? 'node' : 'is'}'` : undefined;
+    }
     if (COMPARISONS.filter((k) => c[k] !== undefined).length !== 1) return `${at} must be a variable with one of ${COMPARES}, or one of "all", "any", "not"`;
     if (c.var === undefined) return `${at} must have required property 'var'`;
     return undefined;
@@ -135,6 +141,8 @@ export interface Lookups {
   asset(id: string): AssetFacts | undefined;
   character(id: string): boolean;
   scene(id: string): boolean;
+  /** Whether there is a chapter, a quest or an ending of this name. */
+  node(id: string): boolean;
   /** Whether a dialogue has a passage; without the name of a passage, whether there is such a dialogue. */
   passage(dialogue: string, passage?: string): 'there' | 'no dialogue' | 'no passage';
   /** What a declared variable holds; nothing for a name that is not declared. A project of version 1 declares none, and every name holds anything. */
@@ -156,6 +164,31 @@ function declared(name: string, path: string, look: Lookups, errors: string[]): 
 /** The variables that a text shows have to be declared. */
 export function checkText(text: string, path: string, look: Lookups, errors: string[]): void {
   for (const name of namesInText(text)) declared(name, path, look, errors);
+}
+
+/** A condition, with everything that it names. */
+export function checkCondition(when: StoryCondition, path: string, look: Lookups, errors: string[]): void {
+  const problem = conditionProblem(when, path);
+  if (problem) errors.push(problem);
+  else checkNames(when, path, look, errors);
+}
+
+/** The names in a condition, and whether the comparisons can ever be true. */
+function checkNames(when: StoryCondition, path: string, look: Lookups, errors: string[]): void {
+  for (const key of ['all', 'any'] as const) for (const [i, c] of (when[key] ?? []).entries()) checkNames(c, `${path}/${key}/${i}`, look, errors);
+  if (when.not) checkNames(when.not, `${path}/not`, look, errors);
+  if (when.node !== undefined && !look.node(when.node)) errors.push(`${path}/node progress node "${when.node}" does not exist`);
+  if (when.var === undefined) return;
+  const kind = declared(when.var, `${path}/var`, look, errors);
+  const key = COMPARISONS.find((k) => when[k] !== undefined);
+  const value = key && when[key];
+  if (kind !== undefined && !canEqual(kind, value)) errors.push(`${path}/${key} ${UNFIT}`);
+}
+
+/** Something that is put into a variable or added to it. */
+export function checkPut(step: { var: string; value: StoryValue }, path: string, look: Lookups, errors: string[]): void {
+  const kind = declared(step.var, `${path}/var`, look, errors);
+  if (kind !== undefined && !kindHolds(kind, step.value)) errors.push(`${path}/value ${UNFIT}`);
 }
 
 /** The names of the passages of a dialogue. */
@@ -258,20 +291,18 @@ export class DialogueChecker {
           const at = `${path}/choices/${i}`;
           this.#line(c.id, at);
           checkText(c.text, `${at}/text`, this.#look, this.#errors);
-          if (c.when) this.#condition(c.when, `${at}/when`);
+          if (c.when) checkCondition(c.when, `${at}/when`, this.#look, this.#errors);
           if (c.steps) this.#steps(c.steps, `${at}/steps`, dialogue, nested + 1);
           if (c.go !== undefined) this.#target(c.go, `${at}/go`, dialogue);
         }
         break;
       case 'set':
-      case 'add': {
+      case 'add':
         this.sets.add(step.var);
-        const kind = declared(step.var, `${path}/var`, this.#look, this.#errors);
-        if (kind !== undefined && !kindHolds(kind, step.value)) this.#errors.push(`${path}/value ${UNFIT}`);
+        checkPut(step, path, this.#look, this.#errors);
         break;
-      }
       case 'if':
-        this.#condition(step.when, `${path}/when`);
+        checkCondition(step.when, `${path}/when`, this.#look, this.#errors);
         this.#steps(step.then, `${path}/then`, dialogue, nested + 1);
         if (step.else) this.#steps(step.else, `${path}/else`, dialogue, nested + 1);
         break;
@@ -292,23 +323,6 @@ export class DialogueChecker {
         if (!this.#look.scene(step.to)) this.#errors.push(`${path}/to scene "${step.to}" does not exist`);
         break;
     }
-  }
-
-  #condition(when: StoryCondition, path: string): void {
-    const problem = conditionProblem(when, path);
-    if (problem) this.#errors.push(problem);
-    else this.#compared(when, path);
-  }
-
-  /** The variables of a condition, and whether the comparison can ever be true. */
-  #compared(when: StoryCondition, path: string): void {
-    for (const key of ['all', 'any'] as const) for (const [i, c] of (when[key] ?? []).entries()) this.#compared(c, `${path}/${key}/${i}`);
-    if (when.not) this.#compared(when.not, `${path}/not`);
-    if (when.var === undefined) return;
-    const kind = declared(when.var, `${path}/var`, this.#look, this.#errors);
-    const key = COMPARISONS.find((k) => when[k] !== undefined);
-    const value = key && when[key];
-    if (kind !== undefined && !canEqual(kind, value)) this.#errors.push(`${path}/${key} ${UNFIT}`);
   }
 
   #line(id: string | undefined, path: string): void {
@@ -348,4 +362,10 @@ export function* comparisonsIn(c: StoryCondition): Generator<{ name: string; val
   const key = COMPARISONS.find((k) => c[k] !== undefined);
   if (c.var !== undefined) yield { name: c.var, value: key && c[key] };
   for (const x of [...(c.all ?? []), ...(c.any ?? []), ...(c.not ? [c.not] : [])]) yield* comparisonsIn(x);
+}
+
+/** The chapters, quests and endings that a condition asks for. */
+export function* nodesIn(c: StoryCondition): Generator<string> {
+  if (c.node !== undefined) yield c.node;
+  for (const x of [...(c.all ?? []), ...(c.any ?? []), ...(c.not ? [c.not] : [])]) yield* nodesIn(x);
 }

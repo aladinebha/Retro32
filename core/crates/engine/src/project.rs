@@ -9,6 +9,7 @@
 use crate::components::*;
 use crate::json::{self, Value};
 use crate::math::{self, PI, Quat, Vec2, Vec3};
+use crate::progress::Progress;
 use crate::sort;
 use crate::sound::{SceneSound, SoundDef, SoundSource};
 use crate::story::{DialoguePlayer, Story};
@@ -24,6 +25,7 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use retro32_frame_packet::rgba;
 
+mod progress;
 mod sounds;
 mod story;
 mod variables;
@@ -366,6 +368,8 @@ pub struct Project {
     pub assets: Vec<AssetDef>,
     /// None in a project of version 1, which declares nothing.
     pub variables: Option<Rc<Declared>>,
+    /// The acts, chapters, quests and endings.
+    pub progress: Progress,
     pub story: Story,
     pub scenes: Vec<SceneDef>,
     pub prefabs: Vec<PrefabDef>,
@@ -404,10 +408,11 @@ impl Project {
     }
     /// The variables as they are when the game begins.
     pub fn fresh_vars(&self) -> Vars {
-        match &self.variables {
+        let vars = match &self.variables {
             Some(declared) => Vars::declared(declared.clone()),
             None => Vars::with_room_for(self.story.sets.clone()),
-        }
+        };
+        vars.with_states(self.progress.len())
     }
     /// Name of an animation event.
     pub fn marker_name(&self, m: Marker) -> Option<&str> {
@@ -719,6 +724,7 @@ fn load_value(root: &Value) -> R<Project> {
         "kind",
         "settings",
         "variables",
+        "progress",
         "assets",
         "story",
         "prefabs",
@@ -838,6 +844,11 @@ fn load_value(root: &Value) -> R<Project> {
         pointer_buttons,
         assets,
         variables,
+        progress: match o.get("progress") {
+            Some(_) if version == 1 => return fail("/progress", "needs schemaVersion 2"),
+            Some(v) => progress::names(v)?,
+            None => Progress::default(),
+        },
         story: Story::default(),
         scenes: Vec::new(),
         prefabs: Vec::new(),
@@ -868,6 +879,9 @@ fn load_value(root: &Value) -> R<Project> {
     }
     if let Some(v) = o.get("prefabs") {
         project.prefabs = load_prefabs(&project, &mut markers, v)?;
+    }
+    if let Some(v) = o.get("progress") {
+        project.progress.nodes = progress::load(&project, v)?;
     }
     let (names, renumber) = markers.finish();
     finish_clips(&mut project, &renumber);

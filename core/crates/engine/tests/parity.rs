@@ -387,6 +387,55 @@ const EXPECTED: &[(&str, &str)] = &[
         "/variables/0/max: is only for a number",
     ),
     (
+        "progress-twice.json",
+        "/progress/1/id: progress id \"a\" is duplicated",
+    ),
+    ("progress-kind.json", "/progress/0/kind: must be one of"),
+    (
+        "progress-in-later.json",
+        "/progress/0/in: \"b\" must stand before what is a part of it",
+    ),
+    (
+        "progress-in-missing.json",
+        "/progress/0/in: progress node \"b\" does not exist",
+    ),
+    (
+        "progress-needs-missing.json",
+        "/progress/0/needs/any/0/node: progress node \"b\" does not exist",
+    ),
+    (
+        "progress-state-word.json",
+        "/progress/0/needs/is: must be one of",
+    ),
+    (
+        "progress-state-left-out.json",
+        "/progress/0/needs: must have required property 'is'",
+    ),
+    (
+        "progress-node-and-variable.json",
+        "/progress/0/needs: unknown property \"var\"",
+    ),
+    (
+        "progress-variable-missing.json",
+        "/progress/0/done/var: variable \"heart\" is not declared",
+    ),
+    (
+        "progress-start-scene.json",
+        "/progress/0/start/scene: scene \"moon\" does not exist",
+    ),
+    (
+        "progress-start-at.json",
+        "/progress/0/start/at: scene \"garden\" has nothing called \"Old lantern\"",
+    ),
+    (
+        "progress-reward-type.json",
+        "/progress/0/gives/0/value: does not fit the type of the variable",
+    ),
+    (
+        "progress-in-version-1.json",
+        "/progress: needs schemaVersion 2",
+    ),
+    (
         "variable-keep-word.json",
         "/variables/0/keep: must be one of \"saved\", \"always\", \"never\"",
     ),

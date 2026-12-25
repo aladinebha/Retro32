@@ -3,6 +3,8 @@
  * something is put into it. The conversion reads every place that names one, and declares it with the kind that all of them agree on. Where that is
  * not certain, the kind is "any", which holds whatever it held before; and no start is given, so that the game plays as it did.
  */
+
+import type { ProgressNode } from '@retro32/protocol/progress';
 import { comparisonsIn, everyStep, type Story, type StoryCondition, type StoryStep } from '@retro32/protocol/story';
 import { canEqual, isVariableName, namesInText, type Variable, type VariableKind } from '@retro32/protocol/variables';
 
@@ -50,6 +52,11 @@ export function* usesInProject(project: ProjectParts): Generator<VariableUse> {
   const story = (project.story ?? {}) as Story;
   for (const c of story.characters ?? []) for (const name of namesInText(c.name)) yield { name, where: `the name of the character "${c.id}"` };
   for (const d of story.dialogues ?? []) for (const p of d.passages) yield* usesInSteps(p.steps, `"${p.id}" of dialogue "${d.id}"`);
+  for (const n of (project.progress ?? []) as ProgressNode[]) {
+    const where = `the ${n.kind} "${n.id}"`;
+    for (const when of [n.needs, n.done, n.failed]) if (when) for (const { name, value } of comparisonsIn(when)) yield { name, where, compares: value };
+    for (const r of n.gives ?? []) yield { name: r.var, where, puts: kindOf(r.value) };
+  }
   type Things = { id: string; entities?: Thing[] }[];
   type Thing = { id: string | number; name?: string; components: { Text2D?: { text?: string } } };
   const inThing = (t: Thing, where: string): VariableUse[] => namesInText(t.components.Text2D?.text ?? '').map((name) => ({ name, where }));

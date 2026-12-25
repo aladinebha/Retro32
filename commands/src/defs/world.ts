@@ -4,6 +4,7 @@ import { defineCommand } from '../define.ts';
 import { S } from '../dsl.ts';
 import { CommandError } from '../errors.ts';
 import { isRObject, type Json, type JsonObject, type RObject } from '../json.ts';
+import { nameOf, progressOf } from '../progress.ts';
 import { everyStoryStep } from '../story-check.ts';
 import type { Context } from '../types.ts';
 import {
@@ -284,6 +285,8 @@ function renameInStory(ctx: Context, scene: RObject, id: number, to: string): vo
   for (const { step, pointer } of everyStoryStep(ctx.project))
     if ((step.type === 'scene' && step.at === name && step.to === scene.id) || (step.type === 'save' && step.at === name && !elsewhere))
       needTx(ctx).set(`${pointer}/at`, to);
+  for (const [i, n] of progressOf(ctx.project).entries())
+    if (n.start?.scene === scene.id && n.start?.at === name) needTx(ctx).set(`/progress/${i}/start/at`, to);
 }
 
 export const entityUpdate = defineCommand<{ scene: string; id: number; name?: string; parent?: number | null }>({
@@ -332,7 +335,7 @@ export const entityDelete = defineCommand<{ scene: string; id: number }>({
   name: 'entity.delete',
   title: 'Delete an entity',
   description:
-    'Deletes an entity and its descendants. If something else still refers to a deleted entity (a camera that follows it) the change is refused and nothing is deleted.',
+    'Deletes an entity and its descendants. If something else still refers to a deleted entity (a camera that follows it, a chapter that begins there) the change is refused and nothing is deleted.',
   scope: 'edit',
   transactional: true,
   params: S.obj({ scene: SCENE_ID, id: ENTITY_ID }),
@@ -349,6 +352,10 @@ export const entityDelete = defineCommand<{ scene: string; id: number }>({
         `the camera of entity ${id} "${name}" follows entity ${follow}: let it follow somebody else first, or nobody (component.set ${camera} {"follow":null})`,
       );
     }
+    const left = list(scene.entities).filter((e) => !doomed.includes(Number(obj(e)?.id)));
+    for (const n of progressOf(ctx.project))
+      if (n.start?.at !== undefined && n.start.scene === p.scene && !left.some((e) => obj(e)?.name === n.start?.at))
+        throw new CommandError('INVALID_STATE', `${nameOf(n)} begins at "${n.start.at}": let it begin somewhere else first (progress.set "start")`);
     // remove from the end of the array so earlier indexes stay valid
     const indexes = doomed.map((id) => findEntity(scene, id).index).sort((a, b) => b - a);
     for (const i of indexes) tx.remove(entityPointer(si, i));

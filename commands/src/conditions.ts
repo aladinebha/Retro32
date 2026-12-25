@@ -5,6 +5,7 @@
  * to look at) and, for most subjects, one comparison:
  *
  *   {"var": "score", "gte": 3}                               a game variable
+ *   {"node": "the-gate", "is": "done"}                      how far the player is with a chapter, a quest or an ending
  *   {"status": "won", "equals": true}                        a field of the game status
  *   {"entity": {"name": "Hero"}, "component": "Transform2D", "path": "/position/0", "approx": 48, "tolerance": 0.5}
  *   {"entity": {"tag": "boss"}, "exists": false}             an entity is (not) there
@@ -18,6 +19,7 @@
  * Any condition may carry a `message` that is shown when it fails.
  * Comparisons: equals, notEquals, gt, gte, lt, lte, approx (with `tolerance`, default 0.001).
  */
+import { PROGRESS_STATES } from '@retro32/protocol/progress';
 import { CommandError } from './errors.ts';
 import { deepEqual, getAt, isObject, type Json, type JsonObject, PointerError, parsePointer, type RJson } from './json.ts';
 
@@ -127,9 +129,25 @@ function compareOf(where: string, src: JsonObject, needed: boolean): Compare | u
   return { kind: c, value };
 }
 
+/** The status has the state of every chapter, quest and ending as `progress:<id>`. */
+function nodeCondition(raw: JsonObject, where: string): Condition {
+  for (const k of Object.keys(raw)) if (!['node', 'is', 'message'].includes(k)) throw bad(where, `"${k}" does not belong in a condition about "node"`);
+  if (typeof raw.node !== 'string' || raw.node.length === 0) throw bad(where, '"node" is the id of a chapter, a quest or an ending');
+  if (!(PROGRESS_STATES as readonly unknown[]).includes(raw.is)) throw bad(where, `"is" must be one of ${PROGRESS_STATES.join(', ')}`);
+  if (raw.message !== undefined && (typeof raw.message !== 'string' || raw.message.length > 300))
+    throw bad(where, '"message" must be a string of at most 300 characters');
+  return {
+    raw,
+    subject: { type: 'status', field: `progress:${raw.node}`, path: [] },
+    compare: { kind: 'equals', value: raw.is as string },
+    ...(raw.message === undefined ? {} : { message: raw.message as string }),
+  };
+}
+
 /** Checks a condition and returns it in a form that can be evaluated. Throws INVALID_PARAMS naming the problem and where. */
 export function parseCondition(raw: unknown, where = 'condition'): Condition {
   if (!isObject(raw)) throw bad(where, 'a condition is an object such as {"var": "score", "gte": 3}');
+  if (raw.node !== undefined) return nodeCondition(raw, where);
   const subjects = SUBJECTS.filter((s) => raw[s] !== undefined);
   if (subjects.length !== 1)
     throw bad(where, `give exactly one subject out of ${SUBJECTS.join(', ')} (found ${subjects.length === 0 ? 'none' : subjects.join(', ')})`);

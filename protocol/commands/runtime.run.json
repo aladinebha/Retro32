@@ -1,7 +1,7 @@
 {
   "name": "runtime.run",
   "title": "Start the game",
-  "description": "Starts the project as a game, from tick 0, ending the game that was running. The scripts are compiled first (VALIDATION_FAILED with diagnostics if they do not compile). The game runs in headless Chrome with no way to reach the network and does not move by itself: advance it with runtime.step. It runs the project as it is now; after changing the project, start it again (runtime.status says when the game is out of date). A game begins from the start and knows nothing of earlier ones, unless it is told to go on: with `goOn` where the last game was saved, or with a `save` where that one was.",
+  "description": "Starts the project as a game, from tick 0, ending the game that was running. The scripts are compiled first (VALIDATION_FAILED with diagnostics if they do not compile). The game runs in headless Chrome with no way to reach the network and does not move by itself: advance it with runtime.step. It runs the project as it is now; after changing the project, start it again (runtime.status says when the game is out of date). A game begins from the start and knows nothing of earlier ones, unless it is told to go on: with `goOn` where the last game was saved, or with a `save` where that one was. With `from` it begins at a chapter, a quest or an ending, as if everything before it were done.",
   "scope": "run",
   "mutates": false,
   "transactional": false,
@@ -28,6 +28,11 @@
       "save": {
         "type": "object",
         "description": "What a game has kept (the `record` of runtime.saved). The game begins where that one was saved, with its variables; if it was not saved, it begins from the start, with the variables that always stay."
+      },
+      "from": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "description": "Begin where this chapter, quest or ending opens; progress.beginning says what is assumed for that."
       }
     },
     "additionalProperties": false
@@ -124,6 +129,12 @@
       "title": "Go on where the last game was saved",
       "params": {
         "goOn": true
+      }
+    },
+    {
+      "title": "Begin with the second chapter",
+      "params": {
+        "from": "the-bridge"
       }
     }
   ]

@@ -1,0 +1,141 @@
+{
+  "name": "progress.list",
+  "title": "List the chapters, quests and endings",
+  "description": "Lists the acts, chapters, quests and endings of the game in their order, with the conditions that they wait for in the words of the story. `setBy` names every place that changes a variable of those conditions. `gaps` says what is missing: an ending that nobody can reach and why, a dialogue that nothing plays, a passage that is still empty, a scene that nothing leads to.",
+  "scope": "read",
+  "mutates": false,
+  "transactional": false,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {
+      "in": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "description": "Only this one and what is a part of it."
+      }
+    },
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "nodes": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "enum": ["act", "chapter", "quest", "ending"],
+              "description": "What it is, for people and for the map. The engine gives it no meaning."
+            },
+            "in": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "about": {
+              "type": "string"
+            },
+            "optional": {
+              "type": "boolean"
+            },
+            "needs": {
+              "type": "string"
+            },
+            "done": {
+              "type": "string"
+            },
+            "failed": {
+              "type": "string"
+            },
+            "start": {
+              "type": "object",
+              "properties": {
+                "scene": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+                  "description": "A scene id: lower-case letters, digits, \"-\" and \"_\", at most 64 characters, starting with a letter or digit."
+                },
+                "at": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "description": "The name of the thing at which the player comes in."
+                }
+              },
+              "required": ["scene"],
+              "additionalProperties": false
+            },
+            "gives": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": ["set", "add"],
+                    "description": "Whether the value is put into the variable or added to it."
+                  },
+                  "var": {
+                    "type": "string",
+                    "maxLength": 32
+                  },
+                  "value": {}
+                },
+                "required": ["type", "var", "value"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": ["id", "kind"],
+          "additionalProperties": false
+        }
+      },
+      "setBy": {
+        "type": "object",
+        "description": "For each variable that a condition asks for: the dialogues, scripts and quests that change it."
+      },
+      "gaps": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "message": {
+              "type": "string"
+            },
+            "node": {
+              "type": "string"
+            },
+            "dialogue": {
+              "type": "string"
+            },
+            "passage": {
+              "type": "string"
+            },
+            "scene": {
+              "type": "string"
+            }
+          },
+          "required": ["message"],
+          "additionalProperties": false
+        }
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      }
+    },
+    "required": ["nodes", "setBy", "gaps", "revision"],
+    "additionalProperties": false
+  },
+  "examples": []
+}

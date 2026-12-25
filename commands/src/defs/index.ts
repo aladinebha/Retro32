@@ -4,6 +4,7 @@ import { bodyCommands } from './bodies.ts';
 import { heroCommands } from './heroes.ts';
 import { meshCommands } from './meshes.ts';
 import { movementCommands } from './movements.ts';
+import { progressCommands } from './progress.ts';
 import { projectCommands } from './project.ts';
 import { runtimeCommands } from './runtime.ts';
 import { skeletonCommands } from './skeletons.ts';
@@ -34,6 +35,7 @@ export const documentCommands = [
   ...soundCommands,
   ...storyCommands,
   ...variableCommands,
+  ...progressCommands,
   ...runtimeCommands,
   ...testingCommands,
 ];

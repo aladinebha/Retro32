@@ -882,6 +882,18 @@ impl Engine {
                 yes_no(out, there);
                 Ok(())
             }
+            "progress" => {
+                let Some(i) = project.progress.find(req.str("id")?) else {
+                    return Err(Fail(
+                        E_NOT_FOUND,
+                        "the project has no such chapter, quest or ending",
+                    ));
+                };
+                out.push_str("{\"v\":");
+                write_string(out, world.vars.state(i).name());
+                out.push('}');
+                Ok(())
+            }
             "forget" => {
                 world.forget_saved();
                 out.push_str("{}");

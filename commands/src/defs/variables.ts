@@ -214,6 +214,8 @@ function* renamed(project: RObject, from: string, to: string): Generator<[pointe
     }
   }
   yield* walk(project.story, '/story');
+  // Only what stands under "var": the label of a quest is no text of the game.
+  for (const [at, value] of walk(project.progress, '/progress')) if (at.endsWith('/var')) yield [at, value];
   for (const { components, pointer } of everyComponents(project, 'Text2D')) yield* walk(components.Text2D, `${pointer}/Text2D`);
 }
 

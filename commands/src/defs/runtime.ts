@@ -5,10 +5,11 @@ import { S } from '../dsl.ts';
 import { CommandError } from '../errors.ts';
 import { CONDITION, CONDITION_HELP, conditionsOf, INPUT_PROPERTIES, type ItemParams, itemsOf, MAX_TICKS, SAVE, SEQUENCE } from '../formats.ts';
 import type { Json, JsonObject } from '../json.ts';
+import { beginningAt } from '../progress.ts';
 import type { Failure } from '../runner.ts';
 import { diffSnapshots, type Run, type RunnerKind, type RuntimeController } from '../runtime.ts';
 import type { Context } from '../types.ts';
-import { COMPONENT } from './util.ts';
+import { COMPONENT, ID_PATTERN } from './util.ts';
 
 export const DEFAULT_STEP_MS = 20_000;
 export const MAX_STEP_MS = 120_000;
@@ -83,14 +84,14 @@ function toBase64(bytes: Uint8Array): string {
   return btoa(text);
 }
 
-export const runtimeRun = defineCommand<{ seed?: number; runner?: RunnerKind; goOn?: boolean; save?: JsonObject }>({
+export const runtimeRun = defineCommand<{ seed?: number; runner?: RunnerKind; goOn?: boolean; save?: JsonObject; from?: string }>({
   name: 'runtime.run',
   title: 'Start the game',
   description:
     'Starts the project as a game, from tick 0, ending the game that was running. The scripts are compiled first (VALIDATION_FAILED with diagnostics if they do not compile). ' +
     'The game runs in headless Chrome with no way to reach the network and does not move by itself: advance it with runtime.step. ' +
     'It runs the project as it is now; after changing the project, start it again (runtime.status says when the game is out of date). ' +
-    'A game begins from the start and knows nothing of earlier ones, unless it is told to go on: with `goOn` where the last game was saved, or with a `save` where that one was.',
+    'A game begins from the start and knows nothing of earlier ones, unless it is told to go on: with `goOn` where the last game was saved, or with a `save` where that one was. With `from` it begins at a chapter, a quest or an ending, as if everything before it were done.',
   scope: 'run',
   params: S.obj(
     {},
@@ -99,6 +100,10 @@ export const runtimeRun = defineCommand<{ seed?: number; runner?: RunnerKind; go
       runner: RUNNER,
       goOn: S.bool('Go on where the last game was saved, like somebody who comes back later (runtime.saved says where that is).'),
       save: SAVE,
+      from: S.str({
+        pattern: ID_PATTERN,
+        description: 'Begin where this chapter, quest or ending opens; progress.beginning says what is assumed for that.',
+      }),
     },
   ),
   result: S.obj(
@@ -120,6 +125,7 @@ export const runtimeRun = defineCommand<{ seed?: number; runner?: RunnerKind; go
   examples: [
     { title: 'Start with another seed', params: { seed: 7 } },
     { title: 'Go on where the last game was saved', params: { goOn: true } },
+    { title: 'Begin with the second chapter', params: { from: 'the-bridge' } },
   ],
   handler: async (ctx, p) => {
     const rt = runtimeOf(ctx);
@@ -138,11 +144,13 @@ export const runtimeRun = defineCommand<{ seed?: number; runner?: RunnerKind; go
         { issues: issues.slice(0, 20) },
       );
     }
-    if (p.goOn && p.save) throw new CommandError('INVALID_PARAMS', 'give "goOn" (the last game) or "save" (this one), not both');
+    if ([p.goOn || undefined, p.save, p.from].filter((x) => x !== undefined).length > 1)
+      throw new CommandError('INVALID_PARAMS', 'give one of "goOn" (the last game), "save" (this one) and "from" (a chapter), not two');
     if (p.goOn && !rt.kept?.place)
       throw new CommandError('INVALID_STATE', 'there is no saved game to go on with: no game has saved anything yet, or the last one has forgotten it');
     const started = performance.now();
-    const save = p.goOn ? rt.kept?.record : p.save;
+    const beginning = p.from === undefined ? undefined : beginningAt(ctx.project, p.from);
+    const save = p.goOn ? rt.kept?.record : (beginning?.record ?? p.save);
     const run = await rt.start(ctx.project, ctx.files, ctx.doc.revision, { runner: kind, save, ...(p.seed !== undefined ? { seed: p.seed } : {}) });
     const head = await rt.glance(run);
     const { warnings, save: news } = run.session.info;
@@ -156,7 +164,11 @@ export const runtimeRun = defineCommand<{ seed?: number; runner?: RunnerKind; go
       hash: String(head.hash ?? ''),
       scripts: run.scripts,
       buttons: [...run.buttons],
-      warnings: [...warnings, ...(news?.notes ?? []).map((note) => `in the save: ${note}`)],
+      warnings: [
+        ...warnings,
+        ...(news?.notes ?? []).map((note) => `in the save: ${note}`),
+        ...(beginning?.assumed ?? []).map((a) => `assumed for "${p.from}": ${a}`),
+      ],
       ms: Math.round((performance.now() - started) * 10) / 10,
       ...(news?.saved ? { from: news.saved } : {}),
     };

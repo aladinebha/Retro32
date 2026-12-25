@@ -26,6 +26,8 @@ export interface MiniOptions {
   story?: Record<string, unknown>;
   /** The variables that the project declares. */
   variables?: Record<string, unknown>[];
+  /** The chapters, quests and endings. */
+  progress?: Record<string, unknown>[];
   /** A 3D game, with this sky and fog in its only scene. */
   in3d?: Record<string, unknown>;
 }
@@ -60,6 +62,7 @@ export function miniProject(o: MiniOptions = {}): string {
     prefabs: o.prefabs,
     story: o.story,
     variables: o.variables,
+    progress: o.progress,
     scenes: o.in3d ? scenes.map((scene) => ({ ...scene, environment: o.in3d })) : scenes,
     entryScene: scenes[0]?.id ?? 'main',
   });

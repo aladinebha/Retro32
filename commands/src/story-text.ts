@@ -16,7 +16,9 @@
  * One line is one step. The project holds the steps (`story` in the project file), and the text is made from them when somebody reads
  * it, so there is one truth. A text that was read and is written back unchanged gives the same steps.
  */
+
 import { closest } from '@retro32/protocol/alike';
+import { PROGRESS_STATES } from '@retro32/protocol/progress';
 import {
   COMPARISONS,
   type Comparison,
@@ -36,6 +38,7 @@ import {
   type StoryValue,
 } from '@retro32/protocol/story';
 import { isVariableName, type VariableKind } from '@retro32/protocol/variables';
+import { CommandError } from './errors.ts';
 
 export interface TextProblem {
   /** Counted from 1. */
@@ -295,6 +298,8 @@ class ConditionReader {
     const t = this.#tokens[this.#at++];
     if (!t) throw new LineError('the condition stops in the middle');
     if (t.kind !== 'word' || KEYWORDS.includes(t.text.toLowerCase())) throw new LineError(`"${t.text}" stands where a variable should be`);
+    const node = this.#node(t.text.replace(/^\$/, ''));
+    if (node) return node;
     const name = variable(t.text);
     const how = this.#how();
     if (how === undefined) return { var: name, equals: true };
@@ -303,6 +308,19 @@ class ConditionReader {
     const value = readValue(v);
     if (how !== 'equals' && how !== 'notEquals' && typeof value !== 'number') throw new LineError(`only numbers can be compared with "${SIGNS[how]}"`);
     return { var: name, [how]: value };
+  }
+
+  /** `the-gate is done`: how far the player has come with a chapter, a quest or an ending. */
+  #node(id: string): StoryCondition | undefined {
+    const [is, second, third] = this.#tokens.slice(this.#at);
+    if (is?.kind !== 'word' || is.text.toLowerCase() !== 'is') return undefined;
+    const not = second?.kind === 'word' && second.text.toLowerCase() === 'not';
+    const word = not ? third : second;
+    const state = word?.kind === 'word' ? PROGRESS_STATES.find((s) => s === word.text.toLowerCase()) : undefined;
+    if (!state) return undefined;
+    if (!NODE.test(id)) throw new LineError(`"${id}" cannot be a chapter or a quest: its name has small letters, digits, "-" and "_"`);
+    this.#at += not ? 3 : 2;
+    return not ? { not: { node: id, is: state } } : { node: id, is: state };
   }
 
   #how(): Comparison | undefined {
@@ -315,6 +333,19 @@ class ConditionReader {
 /** Reads a condition such as `has_key and coins >= 5`. Throws a `LineError`. */
 const readCondition = (source: string): StoryCondition => new ConditionReader(source).read();
 
+/** The same for a condition that a command was given. `what` names it in the message. */
+export function conditionFrom(source: string, what: string): StoryCondition {
+  try {
+    return readCondition(source);
+  } catch (e) {
+    if (e instanceof LineError) throw new CommandError('INVALID_PARAMS', `${what}: ${e.message}`);
+    throw e;
+  }
+}
+
+const NODE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+/** The name of a chapter or a quest; with a "$" where it could be read as something else. */
+const nodeText = (id: string): string => (KEYWORDS.includes(id) || /^\d/.test(id) ? `$${id}` : id);
 const variableText = (name: string): string => (KEYWORDS.includes(name.toLowerCase()) ? `$${name}` : name);
 const valueText = (v: StoryValue): string => (typeof v === 'string' ? quoted(v) : String(v));
 
@@ -326,6 +357,8 @@ export function printCondition(c: StoryCondition): string {
       : list.map((x) => (isJoined(x) ? `(${printCondition(x)})` : printCondition(x))).join(` ${word} `);
   if (c.all) return joined(c.all, 'and');
   if (c.any) return joined(c.any, 'or');
+  if (c.node !== undefined) return `${nodeText(c.node)} is ${c.is}`;
+  if (c.not?.node !== undefined) return `${nodeText(c.not.node)} is not ${c.not.is}`;
   if (c.not) {
     const inner = printCondition(c.not);
     return /^(?:\$?\w+|not .*)$/s.test(inner) && !isJoined(c.not) ? `not ${inner}` : `not (${inner})`;

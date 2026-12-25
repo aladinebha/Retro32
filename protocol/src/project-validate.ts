@@ -11,6 +11,7 @@
  */
 import { closest } from './alike.ts';
 import { MAX_PICTURE_PIXELS } from './frame-packet.ts';
+import { checkProgress, type ProgressNode } from './progress.ts';
 import { checkSound, type SoundAsset } from './sound.ts';
 import {
   type AssetFacts,
@@ -88,6 +89,7 @@ interface Project {
     render3d?: string | { internalWidth?: number; internalHeight?: number };
   };
   assets?: Asset[];
+  progress?: ProgressNode[];
   story?: Story;
   prefabs?: Prefab[];
   scenes: Scene[];
@@ -460,12 +462,24 @@ function checkDeclarations(p: Project, errors: string[]): void {
   checkVariables(p.variables, errors);
 }
 
+function checkNodes(p: Project, look: Lookups, errors: string[]): void {
+  if (p.progress === undefined) return;
+  if (p.schemaVersion === 1) errors.push('/progress needs schemaVersion 2');
+  checkProgress(
+    p.progress,
+    look,
+    (scene, name) => p.scenes.find((s) => s.id === scene)?.entities.some((e) => (e as { name?: string }).name === name) === true,
+    errors,
+  );
+}
+
 /** A project by its names, for the checks that look something up. */
 class Index implements Lookups {
   readonly assets: Map<string, Asset>;
   readonly characters: Set<string>;
   readonly dialogues: Map<string, StoryDialogue>;
   readonly scenes: Set<string>;
+  readonly nodes: Set<string>;
   /** Nothing in a project of version 1, which declares nothing. */
   readonly variables: Map<string, VariableKind> | undefined;
   private readonly passages: (d: StoryDialogue) => ReadonlySet<string>;
@@ -476,6 +490,7 @@ class Index implements Lookups {
     this.characters = characters;
     this.dialogues = dialogues;
     this.scenes = new Set(p.scenes.map((s) => s.id));
+    this.nodes = new Set((p.progress ?? []).map((n) => n.id));
     if (p.schemaVersion > 1) this.variables = new Map((p.variables ?? []).flatMap((v) => (v.id === undefined ? [] : [[v.id, v.type]])));
     this.passages = passages;
   }
@@ -491,6 +506,10 @@ class Index implements Lookups {
 
   scene(id: string): boolean {
     return this.scenes.has(id);
+  }
+
+  node(id: string): boolean {
+    return this.nodes.has(id);
   }
 
   passage(dialogue: string, passage?: string): 'there' | 'no dialogue' | 'no passage' {
@@ -609,6 +628,7 @@ export function validateProjectWith(schema: SchemaCheck, data: unknown): string[
   p.scenes.forEach((scene, si) => {
     checkScene(scene, `/scenes/${si}`, look, (e, path, byId) => checkComponents(`scene "${scene.id}"`, e, path, look, byId, errors), errors);
   });
+  checkNodes(p, look, errors);
   if (!look.scenes.has(p.entryScene)) errors.push(`entryScene "${p.entryScene}" does not exist`);
   return errors;
 }
@@ -655,6 +675,10 @@ class Noting implements Lookups {
 
   scene(id: string): boolean {
     return this.note(`scene ${id}`, (l) => l.scene(id));
+  }
+
+  node(id: string): boolean {
+    return this.note(`node ${id}`, (l) => l.node(id));
   }
 
   passage(dialogue: string, passage?: string): 'there' | 'no dialogue' | 'no passage' {
@@ -814,7 +838,8 @@ export class ProjectRules {
       });
       if (!fine) return false;
     }
-    return look.scenes.has(p.entryScene);
+    checkNodes(p, look, errors);
+    return errors.length === 0 && look.scenes.has(p.entryScene);
   }
 
   private remember<T>(where: WeakMap<object, T>, key: object, make: () => T): T {

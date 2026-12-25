@@ -857,6 +857,20 @@ export class ScriptHost {
     };
   }
 
+  /** The chapters, quests and endings of the module. */
+  private buildProgress(): R32.ProgressApi {
+    const state = (id: string): R32.ProgressState => {
+      if (typeof id !== 'string') throw new ScriptApiError('progress.state takes the id of a chapter, a quest or an ending');
+      try {
+        return (this.call({ op: 'progress', id }) as { v: R32.ProgressState }).v;
+      } catch (e) {
+        if (e instanceof ScriptApiError && e.code !== 0) throw new ScriptApiError(`progress, "${id}": ${e.message}`, e.code);
+        throw e;
+      }
+    };
+    return { state, isDone: (id) => state(id) === 'done' };
+  }
+
   /** A request that names a thing of a scene at which the player comes in. What the core refuses is told with the call and the name. */
   private callAt(what: string, at: unknown, req: Record<string, unknown>): void {
     if (typeof at !== 'string') throw new ScriptApiError(`${what} takes the name of a thing in the scene, such as a door`);
@@ -1095,8 +1109,8 @@ export class ScriptHost {
       warn: (...a) => host.writeLog('warn', a),
       error: (...a) => host.writeLog('error', a),
     };
-    const [audio, saves] = [this.buildAudio(), this.buildSaves()];
-    const api = { Behavior: BehaviorBase as unknown as typeof R32.Behavior, world, input, time, rng, math, physics, audio, vars, saves, log };
+    const [audio, saves, progress] = [this.buildAudio(), this.buildSaves(), this.buildProgress()];
+    const api = { Behavior: BehaviorBase as unknown as typeof R32.Behavior, world, input, time, rng, math, physics, audio, vars, saves, progress, log };
     for (const part of Object.values(api)) {
       if (typeof part === 'function') Object.freeze(part.prototype);
       Object.freeze(part);

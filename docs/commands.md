@@ -49,6 +49,7 @@ Protocol `retro32-commands/1`. This file is generated from the command definitio
 - **parallax**: [`parallax.set`](#parallaxset)
 - **picture**: [`picture.delete`](#picturedelete), [`picture.list`](#picturelist)
 - **prefab**: [`prefab.delete`](#prefabdelete), [`prefab.get`](#prefabget), [`prefab.list`](#prefablist), [`prefab.set`](#prefabset)
+- **progress**: [`progress.beginning`](#progressbeginning), [`progress.delete`](#progressdelete), [`progress.list`](#progresslist), [`progress.rename`](#progressrename), [`progress.set`](#progressset)
 - **project**: [`project.create`](#projectcreate), [`project.get`](#projectget), [`project.open`](#projectopen), [`project.outline`](#projectoutline), [`project.save`](#projectsave), [`project.schema`](#projectschema), [`project.update`](#projectupdate), [`project.validate`](#projectvalidate)
 - **replay**: [`replay.delete`](#replaydelete), [`replay.get`](#replayget), [`replay.list`](#replaylist), [`replay.play`](#replayplay), [`replay.save`](#replaysave)
 - **runtime**: [`runtime.assert`](#runtimeassert), [`runtime.diff`](#runtimediff), [`runtime.logs`](#runtimelogs), [`runtime.run`](#runtimerun), [`runtime.saved`](#runtimesaved), [`runtime.screenshot`](#runtimescreenshot), [`runtime.snapshot`](#runtimesnapshot), [`runtime.state`](#runtimestate), [`runtime.status`](#runtimestatus), [`runtime.step`](#runtimestep), [`runtime.stop`](#runtimestop)
@@ -1609,7 +1610,7 @@ Example, a 3D crate:
 
 ### entity.delete
 
-**Delete an entity.** Deletes an entity and its descendants. If something else still refers to a deleted entity (a camera that follows it) the change is refused and nothing is deleted.
+**Delete an entity.** Deletes an entity and its descendants. If something else still refers to a deleted entity (a camera that follows it, a chapter that begins there) the change is refused and nothing is deleted.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -2334,6 +2335,220 @@ Result:
 | `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
 | `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
+## progress
+
+### progress.beginning
+
+**How the game stands at a chapter.** Works out a saved game that stands where a chapter, a quest or an ending opens: everything that it needs is done, and the variables have the values that this asks for. `assumed` says which ones. runtime.run with `from` starts the game there in one step; the `save` can also go into a test, or be changed first.
+
+_scope `read`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | The id of a chapter, a quest or an ending: lower-case letters, digits, "-" and "_". |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `save` | object (any content) | required | What to give to runtime.run or to a test as `save`. |
+| `assumed` | list of string | required |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+
+### progress.delete
+
+**Delete a chapter, a quest or an ending.** Removes it. Refused (and nothing changes) while another one, a dialogue or a script asks for it, and while something is a part of it, unless `parts` says that those go too. The message names them.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | The id of a chapter, a quest or an ending: lower-case letters, digits, "-" and "_". |
+| `parts` | boolean |  | Delete everything that is a part of it, too. |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `deleted` | list of string | required |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+### progress.list
+
+**List the chapters, quests and endings.** Lists the acts, chapters, quests and endings of the game in their order, with the conditions that they wait for in the words of the story. `setBy` names every place that changes a variable of those conditions. `gaps` says what is missing: an ending that nobody can reach and why, a dialogue that nothing plays, a passage that is still empty, a scene that nothing leads to.
+
+_scope `read`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `in` | string (pattern) |  | Only this one and what is a part of it. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `nodes` | list of object | required |  |
+| `setBy` | object (any content) | required | For each variable that a condition asks for: the dialogues, scripts and quests that change it. |
+| `gaps` | list of object | required |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+
+### progress.rename
+
+**Give a chapter, a quest or an ending another id.** Changes the id, and with it every condition, dialogue and call of `progress` in a script that names it. Its name for people is the `label` (progress.set). A saved game that knows it by its old id begins that one anew.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | The id of a chapter, a quest or an ending: lower-case letters, digits, "-" and "_". |
+| `to` | string (pattern) | required | The id of a chapter, a quest or an ending: lower-case letters, digits, "-" and "_". |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `updated` | integer ≥ 0 | required | How many places were changed with it. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+### progress.set
+
+**Add or change a chapter, a quest or an ending.** Adds an act, a chapter, a quest or an ending, or changes one; what is left out stays, and null takes it away. Nobody switches them by hand: each is locked until it is part of something open and its `needs` hold, and done when `done` holds, or, without `done`, when all its parts are that are not optional. So a dialogue or a script only changes a variable, and the engine does the rest. States go forward only and are part of the saved game. Dialogues can ask for them ("[if the-gate is done]"), and scripts with progress.state("the-gate").
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | The id of a chapter, a quest or an ending: lower-case letters, digits, "-" and "_". |
+| `kind` | "act" \| "chapter" \| "quest" \| "ending" |  | What it is, for people and for the map. The engine gives it no meaning. Needed for a new one. |
+| `label` | string (at most 128 characters) or null |  |  |
+| `about` | string (at most 1000 characters) or null |  |  |
+| `in` | string (pattern) or null |  |  |
+| `before` | string (pattern) or null |  |  |
+| `optional` | boolean |  | What it is a part of can be done without it. |
+| `needs` | string (at most 2000 characters) or null |  |  |
+| `done` | string (at most 2000 characters) or null |  |  |
+| `failed` | string (at most 2000 characters) or null |  |  |
+| `gives` | list of object or null |  |  |
+| `start` | object or null |  |  |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `created` | boolean | required |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, a first chapter:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "progress.set",
+  "params": {
+    "id": "the-gate",
+    "kind": "chapter",
+    "label": "The gate",
+    "start": {
+      "scene": "garden"
+    }
+  }
+}
+```
+
+Example, a quest in it that is done when a variable says so:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "progress.set",
+  "params": {
+    "id": "find-key",
+    "kind": "quest",
+    "in": "the-gate",
+    "done": "has_key"
+  }
+}
+```
+
+Example, one that can be left out, and what it gives:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "progress.set",
+  "params": {
+    "id": "flowers",
+    "kind": "quest",
+    "in": "the-gate",
+    "optional": true,
+    "done": "flowers >= 3",
+    "gives": [
+      {
+        "type": "add",
+        "var": "coins",
+        "value": 10
+      }
+    ]
+  }
+}
+```
+
+Example, a good end:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "progress.set",
+  "params": {
+    "id": "good-end",
+    "kind": "ending",
+    "needs": "the-gate is done",
+    "done": "trust >= 3"
+  }
+}
+```
+
 ## project
 
 ### project.create
@@ -2705,7 +2920,7 @@ Example, save the run that cleared the level:
 
 ### runtime.assert
 
-**Check the game state.** Checks conditions about the running game and reports each one with what was found. A condition that does not hold is a result, not an error (`passed` is false). A condition is an object with one subject and, for most subjects, one comparison (equals, notEquals, gt, gte, lt, lte, or approx with tolerance). Subjects: {"var": "score", "gte": 3} (a game variable; "path": "/x" looks inside it); {"status": "won", "equals": true} (a field of the game status); {"entity": {"name": "Hero"}, "component": "Transform2D", "path": "/position/0", "approx": 48, "tolerance": 0.5} (a value of one entity picked by id, name or tag); {"entity": {"tag": "boss"}, "exists": false}; {"count": {"tag": "coin"}, "equals": 0} (entities matching name, tag or has); {"tick": {"gte": 600}}; {"event": {"kind": "enter", "a": 2}, "since": 0, "atLeast": 1}; {"event": {"kind": "sound", "b": "slash"}} (a sound began); {"hash": "<16 hex digits>"} and {"worldHash": "…"}; {"failed": false}. A "message" is shown when the condition fails.
+**Check the game state.** Checks conditions about the running game and reports each one with what was found. A condition that does not hold is a result, not an error (`passed` is false). A condition is an object with one subject and, for most subjects, one comparison (equals, notEquals, gt, gte, lt, lte, or approx with tolerance). Subjects: {"var": "score", "gte": 3} (a game variable; "path": "/x" looks inside it); {"status": "won", "equals": true} (a field of the game status); {"node": "the-gate", "is": "done"} (a chapter, a quest or an ending: locked, open, done or failed); {"entity": {"name": "Hero"}, "component": "Transform2D", "path": "/position/0", "approx": 48, "tolerance": 0.5} (a value of one entity picked by id, name or tag); {"entity": {"tag": "boss"}, "exists": false}; {"count": {"tag": "coin"}, "equals": 0} (entities matching name, tag or has); {"tick": {"gte": 600}}; {"event": {"kind": "enter", "a": 2}, "since": 0, "atLeast": 1}; {"event": {"kind": "sound", "b": "slash"}} (a sound began); {"hash": "<16 hex digits>"} and {"worldHash": "…"}; {"failed": false}. A "message" is shown when the condition fails.
 
 _scope `read`._
 
@@ -2803,7 +3018,7 @@ Result:
 
 ### runtime.run
 
-**Start the game.** Starts the project as a game, from tick 0, ending the game that was running. The scripts are compiled first (VALIDATION_FAILED with diagnostics if they do not compile). The game runs in headless Chrome with no way to reach the network and does not move by itself: advance it with runtime.step. It runs the project as it is now; after changing the project, start it again (runtime.status says when the game is out of date). A game begins from the start and knows nothing of earlier ones, unless it is told to go on: with `goOn` where the last game was saved, or with a `save` where that one was.
+**Start the game.** Starts the project as a game, from tick 0, ending the game that was running. The scripts are compiled first (VALIDATION_FAILED with diagnostics if they do not compile). The game runs in headless Chrome with no way to reach the network and does not move by itself: advance it with runtime.step. It runs the project as it is now; after changing the project, start it again (runtime.status says when the game is out of date). A game begins from the start and knows nothing of earlier ones, unless it is told to go on: with `goOn` where the last game was saved, or with a `save` where that one was. With `from` it begins at a chapter, a quest or an ending, as if everything before it were done.
 
 _scope `run`._
 
@@ -2815,6 +3030,7 @@ Parameters:
 | `runner` | "sandbox" \| "trusted" |  | "sandbox" (default): headless Chrome with the network blocked. "trusted": in this process with no protection, only if the person who started the host allowed it. |
 | `goOn` | boolean |  | Go on where the last game was saved, like somebody who comes back later (runtime.saved says where that is). |
 | `save` | object (any content) |  | What a game has kept (the `record` of runtime.saved). The game begins where that one was saved, with its variables; if it was not saved, it begins from the start, with the variables that always stay. |
+| `from` | string (pattern) |  | Begin where this chapter, quest or ending opens; progress.beginning says what is assumed for that. |
 
 Result:
 
@@ -2856,6 +3072,19 @@ Example, go on where the last game was saved:
   "method": "runtime.run",
   "params": {
     "goOn": true
+  }
+}
+```
+
+Example, begin with the second chapter:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "runtime.run",
+  "params": {
+    "from": "the-bridge"
   }
 }
 ```

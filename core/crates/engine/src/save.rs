@@ -19,6 +19,7 @@
 
 use crate::hash::Fnv64;
 use crate::json::{self, Value};
+use crate::progress::{self, State};
 use crate::project::{Project, SceneDef};
 use crate::sort;
 use crate::sound::Track;
@@ -89,6 +90,8 @@ pub struct Saved {
     pub(crate) point: Option<Rc<str>>,
     /// By name.
     pub(crate) vars: Vec<(String, Var)>,
+    /// How far the player has come, for each node of the project.
+    pub(crate) states: Vec<State>,
     pub(crate) talk: Option<Talk>,
     /// Only where they are not those of the scene.
     pub(crate) music: Option<Track>,
@@ -109,6 +112,7 @@ impl Saved {
             h.str(name);
             value.hash(&mut h);
         }
+        progress::hash_states(&self.states, &mut h);
         h.bool(self.talk.is_some());
         if let Some(talk) = &self.talk {
             talk.hash(&mut h);
@@ -208,6 +212,14 @@ fn saved_game(project: &Project, s: &Saved) -> Value {
         o.push(member("point", text(point)));
     }
     o.push(member("variables", values(&s.vars)));
+    let begun = s.states.iter().enumerate();
+    let begun: Vec<_> = begun
+        .filter(|(_, state)| **state != State::Locked)
+        .map(|(i, state)| member(project.progress.id(i), text(state.name())))
+        .collect();
+    if !begun.is_empty() {
+        o.push(member("progress", Value::Object(begun)));
+    }
     if let Some(t) = s.talk.as_ref().and_then(|t| talk(project, t)) {
         o.push(member("talk", t));
     }
@@ -507,6 +519,7 @@ impl Reader<'_> {
                 "scene",
                 "point",
                 "variables",
+                "progress",
                 "talk",
                 "music",
                 "ambience",
@@ -529,6 +542,7 @@ impl Reader<'_> {
                 }
             }
         }
+        let states = self.states(o.get("progress"))?;
         let (id, steps) = (o.text("scene")?, o.count("steps")?);
         let music = self.track(&o, "music")?;
         let ambience = self.track(&o, "ambience")?;
@@ -554,11 +568,38 @@ impl Reader<'_> {
             scene,
             point: point.map(Rc::from),
             vars,
+            states,
             talk,
             music,
             ambience,
             steps,
         })
+    }
+
+    /// How far the player had come. What the game does not have any more is
+    /// left out, and what is new in it begins locked.
+    fn states(&mut self, v: Option<&Value>) -> Result<Vec<State>, Refusal> {
+        let progress = &self.project.progress;
+        let mut out = alloc::vec![State::Locked; progress.len()];
+        let members = match v {
+            None => return Ok(out),
+            Some(Value::Object(members)) => members,
+            Some(_) => return Err(damaged("\"progress\" is no object")),
+        };
+        for (id, v) in members {
+            let state = match v {
+                Value::String(s) => State::find(s),
+                _ => None,
+            };
+            let state = state.ok_or_else(|| damaged(&format!("\"{id}\" has no such state")))?;
+            match progress.find(id) {
+                Some(i) => out[i] = state,
+                None => self.notes.push(format!(
+                    "{id}: the game has no such chapter, quest or ending"
+                )),
+            }
+        }
+        Ok(out)
     }
 
     fn track(&mut self, o: &Part, key: &str) -> Result<Option<Track>, Refusal> {

@@ -65,6 +65,7 @@ export {
 export * from './json.ts';
 export { lossesOf, type SavedState } from './losses.ts';
 export { isPictureFile, PROJECT_PIXELS, pictureFilesOf, pictureOf, pictureProblems, pictureSizeOf, pixelCount, tooManyPixels } from './pictures.ts';
+export { beginningAt, conditionText, family, type Gap, gapsIn, nameOf, placeToBegin, progressOf, settersIn } from './progress.ts';
 export {
   type CompileOutput,
   fromRunnerError,

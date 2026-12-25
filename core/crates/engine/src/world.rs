@@ -321,6 +321,9 @@ impl World {
             let done = self.vars.set(name, value.clone());
             debug_assert!(done.is_ok(), "{name}: {done:?}");
         }
+        for (i, state) in saved.states.iter().enumerate() {
+            self.vars.set_state(i, *state);
+        }
         self.steps_before = saved.steps;
         self.counted_from = self.tick;
         self.build_scene(project, saved.scene, saved.point.clone(), Some(saved));
