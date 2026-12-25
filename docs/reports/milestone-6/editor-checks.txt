@@ -1,0 +1,834 @@
+## shell
+pass  shell | the editor page loads, shows the library, and the console stays clean | no console errors, warnings, failed requests or error responses; policy violations: 0
+pass  shell | the page is served with the shell policy: no eval, no inline script, no framing, nothing but this origin | content-security-policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-src http://localhost:46545; frame-ancestors 'none'; base-uri 'none'; 
+pass  shell | files are served with the types the browser needs (manifest, SVG and PNG icons, script, style, worker, wasm) | manifest.webmanifest: application/manifest+json; icons/icon.svg: image/svg+xml; icons/icon-192.png: image/png; editor.js: text/javascript; charset=utf-8; editor.css: text/css; charset=utf-8; sw.js: text/javascript; charset=utf-8; retro32_ff
+pass  shell | Chrome parses the manifest without errors and it names the app, starts at /editor/, runs standalone and has 192 and 512 icons and a maskable one | http://127.0.0.1:34801/editor/manifest.webmanifest; errors: none; start /editor/; 4 icons
+pass  shell | every PNG icon has the size the manifest declares | icons/icon-192.png: 192x192 (declared 192x192); icons/icon-512.png: 512x512 (declared 512x512); icons/icon-maskable-512.png: 512x512 (declared 512x512)
+pass  shell | Chrome finds no installability errors (it could offer to install the editor as an app) | none reported
+pass  shell | the service worker is active for /editor/ and controls the page after a reload | scope http://127.0.0.1:34801/editor/; http://127.0.0.1:34801/editor/sw.js; state activated; controls the page: true
+pass  shell | exactly one cache of the editor exists and it holds every file of the build | retro32-editor-fe554b04b1bc: 92 entries; missing: none
+pass  shell | with the server stopped the editor still opens from the stored files | the page shows: retro32 editor Find a game Ctrl K Open a file New project No projects yet: begin
+pass  shell | and opens again, from the network, when the server is back | reloaded
+n/v   scope | real phones and tablets, touch screens, other browsers (Firefox, Safari), installing the app on a device, a human using it | only headless Chrome with emulated phone sizes was used
+
+10 passed, 0 failed
+exit 0
+## storage
+pass  storage | a created project is in the browser private file system (read back with the raw OPFS API, not through the editor) | retro32-editor/projects/p-0872333107: mark, meta.json, project.json, scenes; {"id":"stored-in-opfs","name":"Stored in OPFS","kind":"2d","scenes":["main"]}
+pass  storage | after a reload the address opens the same project, with its entity | url http://127.0.0.1:39221/editor/#/p/p-0872333107
+pass  storage | back to the library lists it, with its kind and size | retro32 editor Find a game Ctrl K Open a file New project You were here just now Stored in OPFS  The scene Main.  2D 1.3
+pass  storage | the OPFS run was clean | no console errors, warnings, failed requests or error responses
+pass  storage | when the browser refuses the write, the person is told why and no half-made project is left in the library | There is no space left on this device; projects before 1, after 1
+pass  storage | without OPFS the project is kept in IndexedDB (read back with the raw IndexedDB API) | {"entry":{"id":"p-93f18a97a9","name":"Stored in IndexedDB","kind":"3d","updatedAt":1798186229550,"bytes":1439},"project":{"schemaVersion":2,"engineVersion":"0.1.0","id":"stored-in-indexeddb","name":"Stored in IndexedDB","kind":"3d","setting
+pass  storage | and it is found again after a reload, with its 3D entities (camera and sun) | url http://127.0.0.1:39221/editor/#/p/p-93f18a97a9
+pass  storage | the library says that IndexedDB is in use | note shown
+pass  storage | the IndexedDB run was clean | no console errors, warnings, failed requests or error responses
+pass  storage | with no storage at all the editor still works, and warns that projects are lost when the page closes | retro32 editor Find a game Ctrl K Open a file New project This browser does not let the editor keep files, so your projects are kept in memory and are lost when you close this page. Download them (ZIP
+pass  storage | the in-memory run was clean | no console errors, warnings, failed requests or error responses
+pass  storage | another tab deleted the project: opening its old address says it is not in this browser, and the read leaves no empty folder behind | after the delete: undefined; the page: "retro32 editor Find a game Ctrl K Open a file New project That project is not in"; after opening the address: undefined
+pass  storage | this tab's autosave does not put the deleted project back: a bar asks first (in the command layer's words), nothing is written, and the status does not say Saved | bar: "Saving your work needs a decision: put the project back in this browser's storage: it was removed from there since it was opened or last saved. Nothing is saved until you answer. Not now Sav"; status: "Waiting for your answer"; folder
+pass  storage | "Not now" keeps it out: still nothing in storage after the next autosave moment, and the bar says the work is not saved | folder: undefined; status: "Not saved: Saving needs your approval; the changes are not saved yet."
+pass  storage | "Save anyway" brings the project back, with the new edit, and the library lists it again | stored entity: Camera, again; the library lists it: true
+pass  storage | the two-tabs run was clean | no console errors, warnings, failed requests or error responses / no console errors, warnings, failed requests or error responses
+pass  storage | OPFS: a picture for the start page is kept beside the files and is none of them; it goes with the project, and a project that is not there gets none | ok
+pass  storage | OPFS: a project with no files has none, and no mark | nothing
+pass  storage | OPFS: files come back exactly as written: unicode, a byte order mark, CRLF, an empty file, nested folders, bytes that are no text; what is no project file is refused | 9 files
+pass  storage | OPFS: a large file (3 MB) comes back, a shorter one replaces it completely, and its size and its stamp or the mark tell so | 3000000 bytes
+pass  storage | OPFS: a write removes exactly the files it names, and removing a file that is not there is no error | project.json,scripts/b.ts
+pass  storage | OPFS: two projects do not see each other, and files written at the same time to both stay apart | separate
+pass  storage | OPFS: the copy of a project from before it was converted lies beside it and is not part of it | project.json and project.json,scripts/a.ts
+pass  storage | OPFS: a project is saved and read again, a small change writes one file, and somebody else sees that it has changed | one file
+pass  storage | OPFS: the library keeps entries (names with quotes and accents included), updates them, and deletes a project with all its files | ok
+pass  storage | OPFS: a second handle on the same storage sees what the first stored | ok
+pass  storage | IndexedDB: a picture for the start page is kept beside the files and is none of them; it goes with the project, and a project that is not there gets none | ok
+pass  storage | IndexedDB: a project with no files has none, and no mark | nothing
+pass  storage | IndexedDB: files come back exactly as written: unicode, a byte order mark, CRLF, an empty file, nested folders, bytes that are no text; what is no project file is refused | 9 files
+pass  storage | IndexedDB: a large file (3 MB) comes back, a shorter one replaces it completely, and its size and its stamp or the mark tell so | 3000000 bytes
+pass  storage | IndexedDB: a write removes exactly the files it names, and removing a file that is not there is no error | project.json,scripts/b.ts
+pass  storage | IndexedDB: two projects do not see each other, and files written at the same time to both stay apart | separate
+pass  storage | IndexedDB: the copy of a project from before it was converted lies beside it and is not part of it | project.json and project.json,scripts/a.ts
+pass  storage | IndexedDB: a project is saved and read again, a small change writes one file, and somebody else sees that it has changed | one file
+pass  storage | IndexedDB: the library keeps entries (names with quotes and accents included), updates them, and deletes a project with all its files | ok
+pass  storage | IndexedDB: a second handle on the same storage sees what the first stored | ok
+pass  storage | the decoder the OPFS backend uses refuses bytes that are not UTF-8 (the page cannot silently change a file it did not write) | refused
+n/v   scope | real phones and tablets, touch screens, other browsers (Firefox, Safari), installing the app on a device, a human using it | only headless Chrome with emulated phone sizes was used
+
+37 passed, 0 failed
+exit 0
+## flow
+pass  flow | "Empty 2D game" creates a 2d project that opens with its starting entities | entities: Camera; kind shown: 2D
+pass  flow | "Empty 3D game" creates a 3d project that opens with its starting entities | entities: Camera, Sun; kind shown: 3D
+pass  flow | "Empty 2D + 3D game" creates a hybrid project that opens with its starting entities | entities: Camera, Sun, Hud; kind shown: 2D + 3D
+pass  flow | the sample "Coin Run" is copied, opens with no problems and has its entities and files | 83 entities in the outline; Kind 2D, Scenes 1, Entities 83, Files 6
+pass  flow | the sample "Star Catcher" is copied, opens with no problems and has its entities and files | 19 entities in the outline; Kind 2D, Scenes 1, Entities 19, Files 7
+pass  flow | the sample "Gem Garden" is copied, opens with no problems and has its entities and files | 31 entities in the outline; Kind 3D, Scenes 1, Entities 31, Files 5
+pass  flow | the sample "Crystal Rush" is copied, opens with no problems and has its entities and files | 35 entities in the outline; Kind 3D, Scenes 1, Entities 35, Files 9
+pass  flow | the library lists all seven projects, newest first | Crystal Rush, Gem Garden, Star Catcher, Coin Run, T hybrid, T 3d, T 2d
+pass  flow | a project address opened directly (a bookmark, or a second tab) shows that project | http://127.0.0.1:43871/editor/#/p/p-9a060e1b90
+pass  flow | an address that names no project says so; the open project stays open, and from the library the library stays | That project is not in this browser any more (it may have been deleted in anothe; stayed on p/p-9a060e1b90: true; now tor/#/
+pass  flow | the browser's back button returns from a project to the library | http://127.0.0.1:43871/editor/#/
+pass  flow | deleting asks first (the safe button has the focus), Cancel keeps the project and Delete removes it | focus on "Cancel"; 7 → 7 → 6
+pass  flow | a dialog holds the keyboard: 32 presses of Tab and Shift+Tab never leave it, a click on the backdrop and then Tab comes back into it, the page behind is out of reach, and closing it gives the focus back to the button that opened it | left the dialog at: never; 15 different controls reached; focus lost by the click: true, back by Tab: true; page behind inert: true; after Escape: 0 inert, focus on "New project"
+pass  flow | the flow run was clean | no console errors, warnings, failed requests or error responses
+n/v   scope | real phones and tablets, touch screens, other browsers (Firefox, Safari), installing the app on a device, a human using it | only headless Chrome with emulated phone sizes was used
+
+14 passed, 0 failed
+exit 0
+## edit
+pass  edit | with nothing selected the inspector edits the project: a new name is shown on top and is stored | stored name: Edited Game
+pass  edit | a colour field refuses "zzz" in its own words (a colour looks like #rrggbb or #rrggbbaa) with nothing stored, and takes "#FF8800" and stores it as "#ff8800" | message: ""zzz" is not allowed here (a colour looks like #rrggbb or #rrggbbaa).×"; the clear colour was undefined, after "zzz" undefined, after "#FF8800" "#ff8800"
+pass  edit | Add offers what fits a 2D project (no meshes, no sun) and a new entity appears selected, with its Transform2D in the inspector | menu: Hero seen from the side, Hero seen from above, Sprite, Tile map, Background layer, Text, Dialogue screen, Dialogue box, Empty 2D entity, Solid block, Trigger zone, Save point, Lamp, Fire, Smoke, Sparks, Magic, Dust, Snow, Rain, Leaves
+pass  edit | renaming in the inspector renames it in the tree and in the stored project | tree: Camera, Hero
+pass  edit | typing numbers into the Position fields changes the entity (two edits, stored as [64, 100.5]) | stored: {"position":[64,100.5]}; the field showed 160 before
+pass  edit | an angle is typed in degrees and stored in radians (90 becomes about 1.5708) | stored rotation: 1.57079633
+pass  edit | the reset button puts a value back to its default (the stored value is removed, not set to a copy of the default) | stored: {"position":[64,100.5],"rotation":1.57079633}
+pass  edit | a size below the least the project allows is refused with the reason, the field shows the old value again, and nothing is stored | message: "0" must be at least 0.01.×; field "16" (was "16")
+pass  edit | choosing a circle shape trades size for radius in one change, and the form shows Radius instead of Size | stored: {"shape":"circle","radius":8}
+pass  edit | a switch turns a flag on (Trigger) and the stored component has it | stored: {"shape":"circle","radius":8,"trigger":true}
+pass  edit | Add component → Tags, then typing two words stores the list ["player", "hero"] | stored: ["player","hero"]
+pass  edit | the Add component list holds what a 2D entity can still take, a lamp and particles too, and never a 3D component or one it has | SpriteRenderer, SpriteAnimator, Tilemap2D, Text2D, DialoguePlayer, Parallax2D, Camera2D, CharacterController2D, Light, ParticleEmitter, AnimationPlayer, SoundSource, Script
+pass  edit | the Undo button takes back one change at a time: the second tag, the first tag, then the Tags component itself | after one Undo: ["player"]; after three: undefined
+pass  edit | Ctrl+Z undoes by keyboard (the trigger switch, then the circle shape) and the form shows the project again | stored: {"shape":"rect","size":[16,16]}
+pass  edit | Ctrl+Shift+Z and Ctrl+Y redo (the circle, then the trigger) | stored: {"shape":"circle","radius":8,"trigger":true}
+pass  edit | Ctrl+Z in a text field is left to the field and does not undo the project | Undo set Collider2D of entity 2 in "main" → Undo set Collider2D of entity 2 in "main"
+pass  edit | Duplicate makes "Hero copy", selected, with the same components | tree: Camera, Hero, Hero copy
+pass  edit | choosing a parent in the inspector nests the entity in the tree one level down | 1:Camera, 1:Hero, 2:Hero copy
+pass  edit | the fold button hides and shows what is below an entity | folded: Camera, Hero
+pass  edit | Delete removes the entity at once and says so with an Undo button that brings it back | after delete: gone; after Undo: Camera, Hero, Hero copy
+pass  edit | the tree answers the arrow keys, Home and End, and Delete removes the selected entity | Down: Hero; End: Hero copy; Home: Camera; tree now: Camera
+pass  edit | deleting a scene asks first, in the command layer’s words, with Cancel focused and the page behind out of reach; Cancel keeps it and "Go ahead" deletes it, and the editor shows the other scene | question: "Delete scene "level-b" with 1 entity."; focus: Cancel; page behind inert: true; scenes afterwards: Main
+pass  edit | Ctrl+S saves at once (the stored project has the change well before the one second autosave would run) | 84 ms
+pass  edit | the bar tells the truth about saving: right after a change it says "Unsaved changes" (not "Saved"), and once the change is stored it says "Saved" with the time | after the rename: "Unsaved changes"; after Ctrl+S: "Saved 08:11 AM"
+pass  edit | after a reload the project is as it was: the same tree, and the stored project is unchanged by opening it | tree: Camera, Hero Prime, Hero copy
+pass  edit | the edit run was clean: no console errors or warnings, no failed requests, no policy violations | no console errors, warnings, failed requests or error responses; policy violations: 0
+n/v   scope | real phones and tablets, touch screens, other browsers (Firefox, Safari), installing the app on a device, a human using it | only headless Chrome with emulated phone sizes was used
+
+26 passed, 0 failed
+exit 0
+## viewport
+pass  viewport | the viewport opens on the game's own view: the game's picture as large as fits, at a whole zoom, with the first picture drawn | view 160,112 at 2x in 748x668; expected 160,112 at 2x; 1 picture(s) drawn
+pass  viewport | the Grid button shows and hides the grid (a grid line at x = 192 is on the overlay, then not) | alpha of the line pixel: 41 on, 0 off
+pass  viewport | the picture is the engine's own: the sky inside the game view is the scene's clear colour, outside it is the same colour dimmed, and sprites are drawn (the player, the HUD coin) where empty sky has none | sky inside 92,148,252, outside 52,80,133; player box 1664 px of sprite, HUD coin box 720, empty sky box 0
+pass  viewport | at 2x the pixels of the game are whole blocks (every colour change in the player's box is on the same grid of 2 device pixels) | 626 colour changes, 2 distinct alignments (2 means one for rows, one for columns)
+pass  viewport | a click on a coin selects it (the tree and the inspector show it), and its outline is drawn in the accent colour on the overlay | selected: Coin 1; outline pixel rgba(143,184,255,255)
+pass  viewport | clicking the selected entity again passes the selection to the one below it, and a click on empty sky selects nothing | after the second click: "Hill 1"; after clicking the sky: ""
+pass  viewport | dragging a coin moves it by exactly the distance dragged; nothing is sent while the pointer is down, and one Undo puts it back | from 144,176 by (40, 24): 184,200; while dragging the inspector still said 144,176 (gesture drag); one Undo: 144,176; undo label: Undo set Transform2D of entity 300 in "level-1"
+pass  viewport | the Move tool's x arrow moves along x only, however the pointer wanders | from 144,176: 164,176 (dragged 20 units right and 30 down)
+pass  viewport | with Snap on a drag lands on the grid (steps of 16); holding Shift makes that one drag free | 13 and 9 units dragged from 144,176: snapped 160,192, with Shift 157,185
+pass  viewport | the Rotate tool turns by the angle the pointer moves around the entity: from the right to straight below is a quarter turn clockwise (90 in the field, 1.5708 stored) | the field says 90.00021; stored rotation 1.5708
+pass  viewport | the Scale tool's east handle, pulled to twice its distance from the middle, doubles the width and leaves the height (stored as [2, 1]) | selected Coin 2; scale fields: 2,1
+pass  viewport | Escape in the middle of a drag cancels it: the entity is where it was and nothing is added to the undo list | gesture drag then none; position 272,128 (was 272,128); undo label unchanged: true
+pass  viewport | with a mouse, pressing on an entity that is not selected and dragging selects it and moves it in one gesture | selected Coin 2, now at 288,128
+pass  viewport | the arrow keys move the selected entity: a key held down is one change (three steps right, one Undo), Shift moves ten at a time | from 144,176: three held steps 147,176, after one Undo 144,176, Shift+Down 144,186
+pass  viewport | the view is panned by exactly the distance dragged with the Hand tool, with the middle button, and with Space held (the picture follows the pointer) | hand true, middle button true, space true; now 125.000,112.000
+pass  viewport | the mouse wheel zooms about the pointer: the point under it stays under it, and one notch scales the zoom by e^(120 x 0.0015) | world point under the pointer: 200.0000,78.5000 before, 200.0000,78.5000 after; zoom 2 to 2.3944347262436203
+pass  viewport | the zoom keys and the View menu: 0 is real size, + steps up (to 2), Home shows the game view, End fits the whole level, and "Real size" in the menu reads 100% | 0: 1x; +: 2x; Home view ok: true; End shows x from -215 to 1495 at 0.438x; menu button: "100%"
+pass  viewport | F frames the selected entity: its centre in the middle of the view, close up (at most 8x) | view 144,176 at 8x
+pass  viewport | a double click on a name in the scene tree selects the entity and brings it into the middle of the view, with as much around it as the game shows at once | "Goal flag" at 1216,192: view 1228,168 at 2x
+pass  viewport | "Show collision shapes" draws the ground collider (a dashed green line along y = 192) | 110 green pixels along the top edge of the ground collider
+pass  viewport | an entity of the HUD (drawn on the game picture, not in the world) is selected where it is drawn and moves in the picture pixels the project uses | selected "HUD coin icon" at 8,6; after dragging 20 right and 10 down: 28,16
+pass  viewport | after all that dragging, undoing and redoing the stored project is the sample again, with a valid Coin 1 at (144, 176) and no stray transform keys | Coin 1: {"position":[144,176]}; Coin 2: {"position":[272,128]}
+pass  viewport | each scene keeps its own view: a second scene starts on its own game view, and going back to the first and again to the second finds each view as it was left | scene B: 2x then 4x, back at 4x; scene 1 came back at 2x (160,112)
+pass  viewport | when the browser takes the graphics away the scene view says so, and the same picture comes back by itself | it said "The browser has lost the picture of the scene and is getting it back."; back: true; 0 pixels are others
+pass  viewport | the desktop run was clean: no console errors or warnings, no failed requests, no policy violations | no console errors, warnings, failed requests or error responses
+pass  viewport | in a browser without WebGL2 the viewport says so and still works on outlines: the coin can still be selected by clicking it | note: "The scene cannot be drawn in this browser (WebGL2 is not available in this browser). You can still select things on thei"; clicking the coin selected "Coin 1"; 0 of 16 corner pixels differ from the background
+pass  viewport | that run was clean too (a missing feature is told to the person, not thrown at the console) | no console errors, warnings, failed requests or error responses
+pass  viewport (touch) | every button of the viewport tool strip and its View menu is at least 44 x 44 CSS pixels on a phone, and none is missing | 16 buttons; none smaller; none missing
+pass  viewport (touch) | a tap on a coin with a finger selects it | Inspector tab marked: true; the inspector names "Coin 1"
+pass  viewport (touch) | dragging the selected coin with a finger moves it by exactly the distance dragged (one stored change) | stored: {"position":[174,196]}
+pass  viewport (touch) | dragging with a finger on empty ground pans the view by exactly the distance moved, and changes nothing in the project | view 160.000,112.000 to 200.000,87.000 (expected a move of 40.000, -25.000)
+pass  viewport (touch) | two fingers pinch and pan: spreading them from 80 to 160 pixels apart doubles the zoom, and the point of the scene that was between the fingers stays between them as they move | gesture while the fingers were down: pinch; zoom 1 to 2; the scene point lands at 225.0000,262.1500, wanted 225.0000,262.1500 (within a hundredth of a pixel); the project is unchanged
+pass  viewport (touch) | a tap on empty ground clears the selection | Inspector tab marked: false
+pass  viewport (touch) | the phone run was clean: no console errors or warnings, no failed requests, no policy violations | no console errors, warnings, failed requests or error responses
+n/v   scope | real phones and tablets, touch screens, other browsers (Firefox, Safari), installing the app on a device, a human using it | only headless Chrome with emulated phone sizes was used
+
+34 passed, 0 failed
+exit 0
+## viewport3d
+pass  viewport 3D | the viewport draws the engine's own picture of Gem Garden: all 21 of its meshes, in a picture whose pixels are a whole number of canvas pixels (so the renderer fills the canvas exactly) | 21 draws; picture 374x334 on a 748x668 canvas (2 canvas pixels to a picture pixel); 2 picture(s) drawn
+pass  viewport 3D | the Game look button switches the low-resolution picture off: the picture is then as large as the canvas, one pixel to a pixel | picture 748x668 on a 748x668 canvas; the viewport reports the game look off
+pass  viewport 3D | the overlay and the picture agree: seen from the side against the sky, the top and the two sides of a pillar are where the camera maths puts the corners of its box (within 2.5 pixels) | top 292 vs 292; left 588 vs 588; right 611.5 vs 613.5 (pixels from the viewport's corner)
+pass  viewport 3D | a click selects what is in front under the pointer (a crate, not the floor behind it); a second click on it passes to the one below; a click on the floor selects the floor; a click on empty sky clears the selection | crate: "Crate 1"; again: "Floor"; the floor (no clear place found): "Floor"; the sky: ""
+pass  viewport 3D | with snapping on (steps of 1) a drag along the red arrow from half a unit out to two and a half units out moves the crate by exactly 2: its stored position is [5, 0.5, -1] | selected "Crate 1"; stored [5,0.5,-1]; the undo button says "Undo set Transform3D of entity 20 in "garden""
+pass  viewport 3D | one drag is one change: a single Undo puts the crate back exactly where it was | stored after Undo: [3,0.5,-1]
+pass  viewport 3D | without snapping a drag along the blue arrow of two units moves the crate by two units to within a few hundredths, and by nothing along the other two axes | stored [3,0.5,1]; wanted [3, 0.5, 1]
+pass  viewport 3D | dragging the selected crate itself slides it over the floor: it moves in x and z, never in height, in one change | stored [5.907,0.5,0.092], from [3,0.5,-1]
+pass  viewport 3D | with snapping on, dragging the green ring a quarter of its circumference turns the crate by exactly 90 degrees about the vertical axis: rotation [0, 0.707107, 0, 0.707107], and its place and size are not touched | stored {"position":[3,0.5,-1],"rotation":[0,0.707107,0,0.707107]}
+pass  viewport 3D | with snapping on, dragging the red scale handle out to one and a half times its length makes the crate exactly 1.5 wide and leaves its height and depth alone: scale [1.5, 1, 1] | stored scale [1.5,1,1]
+pass  viewport 3D | the arrow keys move the selected crate along the floor the way the screen reads (Right is to the right of the screen, Up is away from the viewer): a quarter of a unit a press, ten times that with Shift, Page Up lifts it; a held key is one change, and one Undo undoes it | Right [3.25,0.5,-1]; Shift+Up [3,0.5,-3.5]; Page Up [3,0.75,-1]; Left held 3 times [2.25,0.5,-1]; the camera is turned 0.6 rad
+pass  viewport 3D | Escape in the middle of a drag cancels it: the crate goes back and nothing is stored; the crate stays selected | gesture during the drag: drag; the stored project is unchanged; selected: "Crate 1"
+pass  viewport 3D | dragging on empty sky turns the view around what it looks at (a drag of 100 pixels is 0.8 radians), draws a new picture and changes nothing in the project | yaw 0.6 to -0.2, pitch 0.45 to 0.65; 11081 of 31229 sampled pixels differ; the project is unchanged
+pass  viewport 3D | the wheel moves the camera toward what it looks at: 300 units of wheel is a factor of e^-0.45 | distance 26.297 to 16.768 (ratio 0.6376, wanted 0.6376)
+pass  viewport 3D | dragging with the right button slides the view with the pointer (the target moves by the distance dragged, in the screen's plane) without turning it | target ["0","1.65","0"] to ["-1.844","0.727","0.342"], wanted ["-1.844","0.727","0.342"]
+pass  viewport 3D | dragging with the middle button moves the camera in and out (50 pixels down is a factor of e^0.4) | distance 16.768 to 25.014 (ratio 1.4918, wanted 1.4918)
+pass  viewport 3D | the Game camera view is the game's own camera: the point it looks at, how far it is, how it is tilted and its field of view are what the Camera entity makes of the Player's place and its offset | target ["0","1","5"], distance 8.276 (wanted 8.276), yaw 0, pitch 0.437 (wanted 0.437), fov 1.047
+pass  viewport 3D | Top view looks straight down (89 degrees, the most the camera tilts), Front view looks level from the front, and Reset view returns to the view the scene opened with | top pitch 1.5533; front pitch 0, yaw 0; reset distance 26.297 (opened at 26.297)
+pass  viewport 3D | a camera that follows something has its handles at its eye: dragging the green arrow up by one unit changes the camera's offset to [0, 5.5, 7.5], and not its own place | Camera3D {"follow":2,"offset":[0,5.5,7.5],"lookOffset":[0,1,0],"fovY":60,"near":0.1,"far":60}; Transform3D {"position":[0,5,14]}
+pass  viewport 3D | turning a light with its handle changes the light's own direction (a unit vector), and the handle ends up under the pointer | Light.direction [0.8002,0.2517,0.5444] (length 1); the handle is 0 px from the pointer
+pass  viewport 3D | the Collision shapes button draws every collision shape (green dashed lines on the edge of Crate 2's collision box), and takes them away again | overlay pixels of the shape's colour along the edge: 0 before, 4 after
+pass  viewport 3D | when the browser takes the graphics away the scene view says so, and the same picture comes back by itself | it said "The browser has lost the picture of the scene and is getting it back."; back: true; 0 pixels are others
+pass  viewport 3D | the desktop run was clean: no console errors or warnings, no failed requests, no policy violations | no console errors, warnings, failed requests or error responses
+pass  viewport 3D | a game that is both 2D and 3D opens on its 3D view and has a 2D | 3D switch in the tool strip: the 2D button shows the 2D viewport (its camera is three numbers) and the 3D button brings the 3D one back (eight) | buttons 3D:true 2D:false; the overlay reports 8 numbers in 3D, 3 in 2D, 8 in 3D again
+pass  viewport 3D | the 2D + 3D run was clean | no console errors, warnings, failed requests or error responses
+pass  viewport 3D | a double click on a name in the scene tree brings even something small into the middle of the view; words on the screen are shown in the 2D part, and a breeze in the 3D part again | Breeze 8 at 9.4, 3.17, -45.7: looks at 9.4,3.5201,-45.79042 from 5.75 m; Title 2: 3 numbers; then 9.4,3.5201,-45.79042
+pass  viewport 3D | the run in the large world was clean | no console errors, warnings, failed requests or error responses
+pass  viewport 3D | in a browser without WebGL2 the 3D viewport says so and still works on outlines: the crate can be clicked and is selected | note: "The scene cannot be drawn in this browser (WebGL2 is not available in this browser). You can still s"; clicking the crate selected "Crate 1"
+pass  viewport 3D | that run was clean too | no console errors, warnings, failed requests or error responses
+pass  viewport 3D (touch) | every button of the 3D tool strip and every item of the View menu is at least 44 x 44 CSS pixels on a phone, and the menu is inside the screen | 11 menu items; too small: none; outside the screen: none
+pass  viewport 3D (touch) | a tap on a crate with a finger selects it (the Inspector tab shows a dot and the inspector names it) | Inspector tab marked: true; the inspector names "Crate 1"
+pass  viewport 3D (touch) | dragging the selected crate with a finger slides it over the floor, never in height (one stored change) | stored [6.866,0.5,0.429], from [3,0.5,-1]
+pass  viewport 3D (touch) | dragging a finger on empty sky turns the view around what it looks at (80 pixels is 0.64 radians) and changes nothing in the project | yaw 0.6 to -0.04; project unchanged
+pass  viewport 3D (touch) | two fingers pinch: bringing them together from 160 to 80 pixels apart doubles the distance of the camera (and the project is untouched) | gesture while the fingers were down: pinch; distance 38.902 to 77.805
+pass  viewport 3D (touch) | a tap on empty sky clears the selection | Inspector tab marked: false
+pass  viewport 3D (touch) | the page does not scroll sideways on a phone | scrollWidth - innerWidth = 0
+pass  viewport 3D (touch) | the phone run was clean: no console errors or warnings, no failed requests, no policy violations | no console errors, warnings, failed requests or error responses
+n/v   scope | real phones and tablets, touch screens, other browsers (Firefox, Safari), installing the app on a device, a human using it | only headless Chrome with emulated phone sizes was used
+
+37 passed, 0 failed
+exit 0
+## characters
+pass  characters | Person in the Add menu makes a whole body with bones, shapes and six movements, in one change; the inspector lists the movements | movements idle, walk, run, jump, fall, wave; 38 entities in the scene; Undo add person "Person" to "main"
+pass  characters | Pose and animate opens the timeline under the scene with the first movement at its start, turns the view to the character so that all of it is seen and fills it, takes the Rotate tool, and shows the bones | idle@0, tool rotate, 13 bones, 60 % of the view's height
+pass  characters | dragging an arm with the mouse turns it at the shoulder: it points where the pointer is while it is dragged and afterwards, the shoulder stays where it is, and nothing but the arm moves | the arm is 0.02 degrees off the pointer after a turn of 103; the shoulder moved 0 px, the rest at most 0 px
+pass  characters | the drag is one change: a key of the arm at this moment. The inspector shows the same turn in degrees that the project has in radians, and the timeline has a lane for the arm | stored -30.54, 37.3, -104.55 degrees; the inspector says -30.54, 37.3, -104.55; Undo pose entity 3 at 0 s of "idle"
+pass  characters | one undo takes the drag back: the movement is as it was, and the arm hangs down again | the joints are at most 0 px from where they were
+pass  characters | a turn can be typed as a number (90 degrees is a quarter of a turn in the project), and the arrow keys turn the selected limb: four presses are 20 degrees on the screen | stored 1.5708; the keys turned it by 19.72 degrees
+pass  characters | a press on the ruler goes to that moment; Key here writes the pose of the whole body down there, and the figure looks the same as before | pressed at 0.16, shows walk@0.16; keys 0 0.103 0.16 0.205 0.308 0.41 0.513 0.615 0.718 0.82; joints moved 0.1 px
+pass  characters | a key is dragged to another moment on its lane, the view goes along with it, and Delete the key takes it away again: the moments with keys are those of the beginning | dragged from 0.16 to 0.18: landed at 0.18; keys afterwards 9 of 9
+pass  characters | Key after stops at every moment that the ready-made walk came with, each has a key to delete there, and Delete the key takes the first one away | 9 moments: 0 0.1025 0.205 0.3075 0.41 0.5125 0.615 0.7175 0.82; all reached; 8 left after the deletion, and all of them back after Undo
+pass  characters | the space bar plays the movement as fast as the clock and stops it: the playhead moves along, the movement starts again at its end, and nothing in the project changes | 0.52 s of the movement in 0.52 s; the playhead was in 9 places; stopped at walk@0.16
+pass  characters | a new movement gets a name that scripts can use, and is opened; the copied pose of the walk is pasted into it with left and right changed | sneak-in@0; left leg, left shin, right arm: -0.084 (-0.084 on the other side), -0.673 (-0.673 on the other side), -0.559 (-0.559 on the other side); 17 tracks were saved
+pass  characters | its length and what comes after it are chosen over the timeline, and it is deleted from the menu; another movement is open then | length 1.6, then idle; now idle@0
+pass  characters | Done takes the timeline away and brings back the view, the tool and the rest of the inspector as they were before | tool move, view the same; blocks while posing: Pose; now: Character, Colours, Build, Transform3D, AnimationPlayer
+pass  characters | a colour of the character is changed once and all the shapes that have it follow (the shirt and both sleeves) | #3f7fd0 became #d04a6a on torso, left sleeve, right sleeve
+pass  characters | a shape that others have too can be changed for one part alone: the left hand gets a shape of its own, the right one keeps the old one | left hand person-ball became person-ball-2; right hand person-ball
+pass  characters | that run was clean: no console errors or warnings, no failed requests, no policy violations | no console errors, warnings, failed requests or error responses
+pass  characters | a bone with the name of an arm is added at the side of the body and hangs down, with a limb on it; a ball that is added then is a hand on its end | the arm begins at -0.294, 0.619, -0.004 and goes -0.237, -0.412, 0; on it left arm shape, left arm shape 2
+pass  characters | a leg raises the body so that it stands on the ground; Make the right side like the left makes the other leg and the other arm with its hand, mirrored | the legs end at 0 and 0 m; left arm at -0.294, 0.619, -0.004, right arm at 0.294, 0.619, -0.004
+pass  characters | a movement is made by dragging the arm at two moments and pasting the first pose at the end: three keys, the first and the last the same | keys of the arm at 0, 0.5, 1; turned by -126, -4, -126 degrees
+pass  characters | the running game shows the character that was made by hand, and it waves: its green hand goes up and down in the picture | the hand was seen in 14 of 14 pictures, between 43.6 % and 57.6 % of the height, and turned round 7 times
+pass  characters | after the page was closed and opened again the character is still there, and waves in the game | the hand was seen 2 times, between 51.4 % and 55.7 % of the height
+pass  characters | the run by hand was clean too | no console errors, warnings, failed requests or error responses
+pass  characters | Hero in the Add menu of an empty 3D game can be played at once: it stands on a floor, the arrow keys move it, and the camera goes with it (it stays in the middle, and a block goes by) | the hero (173 points) at 0.5, 0.5, then (57 points) 0.51, 0.51 of the picture; the block (1378 points) at 0.58, then 0.35
+pass  characters | that run was clean | no console errors, warnings, failed requests or error responses
+pass  characters (touch) | on a phone the panel closes when the animating starts; the character is seen whole over the timeline; every control can be pressed with a finger | the scene has 48 % of the height, the timeline 27 %; no control is too small, hidden or outside
+pass  characters (touch) | dragging an arm with a finger turns it to where the finger is, and makes a key | the arm is 0 degrees off the finger
+pass  characters (touch) | a finger on the ruler goes through the movement, and the button plays and stops it | walk@0.58, then walk@0.58 playing
+pass  characters (touch) | on a phone on its side the character is still seen whole beside its timeline, and every control can be pressed | the scene has 61 % of the height and 54 % of the width; no control is too small, hidden or outside
+pass  characters (touch) | the phone run was clean: no console errors or warnings, no failed requests, no policy violations | no console errors, warnings, failed requests or error responses
+n/v   scope | real phones and tablets, touch screens, other browsers (Firefox, Safari), installing the app on a device, a human using it | only headless Chrome with emulated phone sizes was used
+
+29 passed, 0 failed
+exit 0
+## films
+pass  cinematics | "New cinematic" asks for a name, shows the scene as the player sees it, and says what can happen in it | the-hill, 8 s; Camera, Something moves, Somebody plays a clip, Words, Sound and music, Something appears, Light and look, Events
+pass  cinematics | a drag in the picture moves the camera as far as the hand goes and makes one key at that moment | key at 4 s; the camera went 39.4, 26.3 pixels of the game, the hand 39.4, 26.3
+pass  cinematics | the wheel goes nearer, and four turns of it are one change: one "Undo" takes them back | zoom 1.822, after "Undo" 1, and the key is still there
+pass  cinematics | a key is dragged along the timeline, and Alt with an arrow key takes it one step further | from 4 to 6 s, then to 5.95 s, which is also the moment that is shown
+pass  cinematics | "Cut" begins another shot from where the camera is, and its fields give it a name and a shake | {"time":5,"name":"Nearer","shake":{"strength":3},"keys":[{"time":0,"centre":[307.306,471.538],"zoom":1}]}
+pass  cinematics | a line is written in the inspector and made longer by its end on the timeline, on a text for subtitles that is made for it | [{"time":1,"seconds":2.95,"text":"Once, the moon fell down."}] on "Subtitles 2"; 100413 pixels are different
+pass  cinematics | whoever moves is dragged in the picture, which makes a key; the scene itself stays as it is | [{"time":2,"position":[280,480],"rotation":0,"scale":[1,1]},{"time":3.95,"position":[315.345,480]}]: 35.3 pixels to the right, the hand 35.3
+pass  cinematics | it begins in black: the picture is as dark as the key says, and "Before" goes from key to key | [{"time":0,"fade":1},{"time":1.5,"fade":0}]; the brightest part of the picture at 0 s is 0 of 255
+pass  cinematics | the space bar plays it at the speed of the clock, with the music of the scene and with a splash that begins with it, and it stops at its end | 1.57 s of it in 2.15 s, peak 0.695, 1 short sound, stopped at 8 s
+pass  cinematics | "In the game" begins the game with it, "Stop" leads back to the studio, and the project does not say that it opens the scene | running at step 98; opens: undefined
+pass  cinematics | "Undo" takes everything back to the game as it was, and the studio closes with its cinematic | no cinematic is left, and 47 things in the scene
+pass  cinematics | 2D: no console errors or warnings, no failed requests, no policy violations | no console errors, warnings, failed requests or error responses
+pass  cinematics | in 3D a drag goes around what the camera looks at, as far away as before | 10.94 and 10.94 metres away, the camera itself went 9.17 metres
+pass  cinematics | in 3D a drag moves somebody over the ground, and not up or down | 1.84 metres over the ground, height 0 and 0
+pass  cinematics | whoever has movements is offered them | idle, walk, run, jump, fall, wave, cheer
+pass  cinematics | 3D: no console errors or warnings, no failed requests, no policy violations | no console errors, warnings, failed requests or error responses
+pass  cinematics | two minutes with nine tracks are looked through without delay: while the hand moves along them, the picture follows | 10 lanes with 631 marks; 91 pictures, from the hand to the picture 3 ms in the middle, 5 ms for 95 of 100 (drawn without a graphics card)
+pass  cinematics | the timeline is shown larger, and the moment stays in sight | 636 pixels wide, then 1907
+pass  cinematics | long: no console errors or warnings, no failed requests, no policy violations | no console errors, warnings, failed requests or error responses
+pass  cinematics | on a phone two fingers go nearer, a line is added with taps, and every button is large enough and on the screen | zoom 2.5 at 4 s; too small or outside: none
+pass  cinematics | phone: no console errors or warnings, no failed requests, no policy violations | no console errors, warnings, failed requests or error responses
+n/v   scope | real phones and tablets, touch screens, other browsers (Firefox, Safari), installing the app on a device, a human using it | only headless Chrome with emulated phone sizes was used
+
+21 passed, 0 failed
+exit 0
+## directed
+pass  cinematics | Moon Under the Hill: "The moon falls" is made again in the studio with the mouse and the keyboard alone, and is the same in every number and word | 8 tracks, 74 changes
+pass  cinematics | Moon Under the Hill: the game begins with it, and runs on after its end | running at step 543
+pass  cinematics | Moon Under the Hill: no console errors or warnings, no failed requests, no policy violations | no console errors, warnings, failed requests or error responses
+pass  cinematics | Where the Wind Sleeps: "Where she sleeps" is made again in the studio with the mouse and the keyboard alone, and is the same in every number and word | 3 tracks, 48 changes
+pass  cinematics | Where the Wind Sleeps: the game begins with it, and runs on after its end | running at step 617
+pass  cinematics | Where the Wind Sleeps: no console errors or warnings, no failed requests, no policy violations | no console errors, warnings, failed requests or error responses
+n/v   scope | real phones and tablets, touch screens, other browsers (Firefox, Safari), installing the app on a device, a human using it | only headless Chrome with emulated phone sizes was used
+
+6 passed, 0 failed
+exit 0
+## assets
+pass  asset browser | a new project has no assets, and the Assets tab says so and offers Add asset | the tab says: "This project has no assets yet."
+pass  asset browser | Add asset lists the 19 pictures and meshes that come with the engine, each with a picture that was really drawn and what it is | 19 rows; drawn: yes,yes,yes,yes,yes,yes,yes,yes,yes,yes,yes,yes,yes,yes,yes,yes,yes,yes,yes; visible pixels each: 341,576,410,476,1008,156,691,362,595,1024,2304,1804,1730,1722,1359,1730,666,775,970
+pass  asset browser | each row says how big it is and what it looks like (a picture in pixels, a mesh in triangles) | hero: "hero128 × 32 pixelsA small hero: four 32x32 walk frames in one row (128x32).Sprite sheetTexture"; gem: "gem8 trianglesAn octahedron gem, apexes at y = +-1 and four equator points at ra"
+pass  asset browser | a picture with a grid can be a sprite sheet or a texture, one without a grid only a texture, a mesh only a mesh | hero: Add hero as a sprite sheet | Add hero as a texture; crate: Add crate as a texture; cube: Add cube as a mesh
+pass  asset browser | adding hero as a sprite sheet stores the asset with the engine's suggested grid | {"id":"hero","kind":"atlas","source":"builtin:hero","grid":{"cell":[32,32],"columns":4,"frames":4}}
+pass  asset browser | the sheet stays open and its row says where the picture is in the project |  one row (128x32).In this project as heroSprite sheetTexture
+pass  asset browser | the same picture added again as another kind gets another name (hero, then hero-texture), and the others are added in turn | ["hero","hero-texture","coin","crate"]
+pass  asset browser | Escape closes the sheet | closed
+pass  asset browser | the list is grouped by kind with a picture of each asset, and says what each is made of and whether anything uses it | groups ["Sprite sheets","Textures"]; items ["coin","hero","crate","hero-texture"]; thumbnails yes,yes,yes,yes; hero: "4 frames of 32 × 32 · not used yet"
+pass  asset browser | opening an asset shows its picture with every frame outlined, and the frame fields as the project has them | picture 256x64, 7996 visible and 1008 outline pixels; fields 32,32,4,4,0,0
+pass  asset browser | changing Frames from 4 to 3 stores the new grid | {"cell":[32,32],"columns":4,"frames":3}
+pass  asset browser | a frame width that does not fit the picture is refused with the reason, the field goes back, and the project is unchanged | message: the frames of asset "hero" do not fit its picture: 3 frames of 64x32, 4 to a row, starting at 0,0, need 192x32 pixels, and builtin:hero is 128x32×; stored width 32; field "32"
+pass  asset browser | one Undo puts the 4 frames back | {"cell":[32,32],"columns":4,"frames":4}
+pass  asset browser | choosing another picture for a sprite sheet takes that picture and its suggested grid, and the large picture is drawn again | {"id":"hero","kind":"atlas","source":"builtin:coin","grid":{"cell":[16,16],"columns":4,"frames":4}}; picture 256x64, 9634 visible pixels, not the same pixels as before: true
+pass  asset browser | the Repeat switch of a texture is stored | {"id":"crate","kind":"texture","source":"builtin:crate","repeat":false}
+pass  asset browser | Add to scene makes a sprite of the sheet at the middle of the screen, as one change | {"Transform2D":{"position":[160,112]},"SpriteRenderer":{"atlas":"hero"}}
+pass  asset browser | the 2D viewport draws the new sprite (the picture around the middle of the screen is not empty) | 544 pixels unlike the background in a 24 px box
+pass  asset browser | Use on Hero points the selected sprite at the other sheet, as one change | buttons: Edit frames and clips | Another picture… | Add to scene | Use on Hero | Use as hero | Rename | Remove; SpriteRenderer {"atlas":"coin"}
+pass  asset browser | one Undo puts the sprite back on the first sheet | atlas hero
+pass  asset browser | an asset that something uses says by whom, in the list and in its details | "4 frames of 32 × 32 · used by Hero"; "Used by 1"
+pass  asset browser | Rename gives the asset a valid id, and every place that named the old one follows; saving it asks nothing, as nothing is lost | ["player-art","hero-texture","coin","crate"]; sprite atlas player-art; question at save: false
+pass  asset browser | one Undo undoes the whole rename: the asset and the sprite are back as they were | ["hero","hero-texture","coin","crate"]; sprite atlas hero
+pass  asset browser | an asset in use is not removed, and the message says who uses it | Hero uses hero. Point it at another asset, or remove it, first.×
+pass  asset browser | an asset nothing uses is removed, and that is saved without another question | ["hero","coin","crate"], no question
+pass  asset browser | the message's Undo button puts it back | ["hero","hero-texture","coin","crate"]
+pass  asset browser | a script is an asset too, shown with the mark of a file, its path, and an Open button | mark "TS"; "scripts/boss.ts · not used yet"
+pass  asset browser | removing a script asset keeps the file, and the Scripts tab then offers to make it an asset again | file kept: true; Make asset: offered
+pass  asset browser | Make asset registers the file again under the same name | {"id":"boss-script","kind":"script","source":"scripts/boss.ts"}
+pass  asset browser | the 2D run was clean: no console errors or warnings, no failed requests, no policy violations | no console errors, warnings, failed requests or error responses
+pass  asset browser | 3D game: meshes, textures and a sprite sheet are added | ["cube","gem","crate","checker","font"]
+pass  asset browser | a mesh is shown as itself: shaded triangles in its large picture and in its thumbnail | gem 168x168: 6428 pixels; cube thumbnail 1126
+pass  asset browser | 3D game: Add to scene puts the mesh at the origin | {"Transform3D":{"position":[0,0,0]},"MeshRenderer":{"mesh":"cube"}}
+pass  asset browser | the 3D viewport draws the new mesh (the picture around the middle of the view is not empty) | 757 pixels unlike the sky around the middle of the view
+pass  asset browser | Use on Cube paints the selected mesh with the texture | {"mesh":"cube","texture":"crate"}
+pass  asset browser | Add to scene on a texture makes a cube painted with it | {"Transform3D":{"position":[0,0,0]},"MeshRenderer":{"mesh":"cube","texture":"checker"}}
+pass  asset browser | in a 3D game a sprite is part of the screen | {"atlas":"font","space":"screen"}
+pass  asset browser | a mesh cannot be put on a sprite: the message says why | Font is placed in 2D, and a mesh needs a 3D position. Pick another entity, or use Add to scene.×
+pass  asset browser | the 3D run was clean | no console errors, warnings, failed requests or error responses
+pass  asset browser | phone size: the Add sheet fits the screen, scrolls inside itself, and every button in it is at least 44 CSS pixels each way | too small: none; inside the screen: true; rows 19; sideways scroll: false
+pass  asset browser | phone size: a tap adds the sheet | ["hero"]
+pass  asset browser | phone size: an asset's details have 44 px targets, the picture fits the sheet, and nothing scrolls sideways | too small: none; picture inside the sheet: true; sideways scroll: false
+pass  asset browser | phone size: a tap on Add to scene makes the sprite | {"Transform2D":{"position":[160,112]},"SpriteRenderer":{"atlas":"hero"}}
+pass  asset browser | the phone run was clean | no console errors, warnings, failed requests or error responses
+n/v   scope | real phones and tablets, touch screens, other browsers (Firefox, Safari), installing the app on a device, a human using it | only headless Chrome with emulated phone sizes was used
+
+43 passed, 0 failed
+exit 0
+## sprites
+pass  sprite editor | the sheet opens over the viewport with its picture and four frames | opened from Assets
+pass  sprite editor | what is typed is worked out and drawn before anything changes | the note says "Makes 16 frames: 8 across, 2 down."; stored so far: 4 frames
+pass  sprite editor | cutting into 16 by 16 stores a grid of 8 across, one Undo brings the old one back, and the fields follow | stored {"cell":[16,16],"columns":8,"frames":16}, then {"cell":[32,32],"columns":4,"frames":4}; the width field says 32
+pass  sprite editor | a frame that is wider than the picture is refused in words, and the button waits | A frame of 200x32 does not fit in the picture, which is 128x32.
+pass  sprite editor | a tap picks the frame under it and shows its place | ["64","32","Frame 2"]
+pass  sprite editor | the Cut tool makes a frame of the box that is dragged, in whole pixels, and picks it | rects: [[0,0,32,32],[32,0,32,32],[64,0,32,32],[96,0,32,32],[3,2,18,28]]
+pass  sprite editor | its size can be typed, and it can be deleted | width typed: [3,2,10,28]; then 4 frames
+pass  sprite editor | a tap with the Pivot tool sets the pivot of every frame, in the pixels of the frame | [15,30]
+pass  sprite editor | Feet is the middle of the bottom edge, and one picked frame can have its own | sheet [16,32], own [{"frame":3,"pivot":[12,28]}]
+pass  sprite editor | the solid part goes around what can be seen in the frames | [5,0,22,32], worked out here: [5,0,22,32]
+pass  sprite editor | a new clip of a small sheet has all of its frames, and the preview plays them in order at 8 a second | stored {"frames":[0,1,2,3],"fps":8}; seen in 1.1 s: walk:0 walk:1 walk:2 walk:3 walk:0 walk:1 walk:2 walk:3 walk:0 walk:1
+pass  sprite editor | a tap on a frame of the sheet adds it to the clip; in the strip it moves and is taken out again | 0,1,2,3,1 / 0,1,2,1,3 / 0,1,2,3
+pass  sprite editor | speed, there and back, and an event are stored, and the preview goes there and back | stored {"frames":[0,1,2,3],"fps":10,"loop":"pingpong","events":[{"frame":1,"name":"step"}]}; seen walk:0 walk:1 walk:2 walk:3 walk:2 walk:1 walk:0 walk:1 walk:2 walk:3 walk:2
+pass  sprite editor | on the timeline a frame is seen longer when its end is dragged, a message is sent later, a frame goes to the beginning, the playhead shows the frame under it, and three "Undo" take it all back | 0,1,1,2,3 / sent at 4 / 2,0,1,1,3 / at the end walk:3 / 0,1,2,3
+pass  sprite editor | a clip that plays once goes on with another, in the project and in the preview | stored {"frames":[0],"fps":8,"loop":false,"next":"walk"}; seen walk:0 walk:1 walk:2 walk:3 walk:2 walk:1 jump:0 walk:0 walk:1 walk:2 walk:3
+pass  sprite editor | the preview pauses, and steps one frame | walk:1 then jump:0
+pass  sprite editor | a clip is renamed in its place | walk,hop
+pass  sprite editor | Add to scene makes an entity that starts with the clip | {"Transform2D":{"position":[160,112]},"SpriteRenderer":{"atlas":"hero"},"SpriteAnimator":{"clip":"walk"}}
+pass  sprite editor | the solid part becomes the collision shape of the selected entity, seen from the pivot | {"shape":"rect","size":[22,32],"offset":[0,-16]}
+pass  sprite editor | the character walks in the game | 3 different pictures of the middle of the game
+pass  sprite editor | after the game is stopped the sprite editor is still open | the sheet is where it was
+pass  sprite editor | no errors, warnings or policy violations while doing all of it | no console errors, warnings, failed requests or error responses
+pass  sprite editor | phone: a tap picks the frame under the finger | Equal frames, Separate pictures, Frame 2, Pivot and solid part, For
+pass  sprite editor | phone: moving two fingers from 80 to 160 pixels apart doubles the picture, and cuts and picks nothing | a pixel was 2.00 wide and is 4.00 wide; Equal frames, Separate pictures, Frame 2, Pivot and solid part, For
+pass  sprite editor | phone: the Cut tool cuts the box a finger draws | [[0,0,32,32],[32,0,32,32],[64,0,32,32],[96,0,32,32],[3,2,18,28]]
+pass  sprite editor | phone: the Pivot tool puts the pivot under the finger | [15,30]
+pass  sprite editor | phone: a tap on a frame of the sheet adds it to the clip | [0,1,2,3,4,2]
+pass  sprite editor | phone: nothing is wider than the screen | 0 px too wide
+pass  sprite editor | phone: no errors or warnings | no console errors, warnings, failed requests or error responses
+n/v   scope | real phones and tablets, touch screens, other browsers (Firefox, Safari), installing the app on a device, a human using it | only headless Chrome with emulated phone sizes was used
+
+29 passed, 0 failed
+exit 0
+## pictures
+pass  own pictures | a picture file opens in a window that shows it: the name comes from the file, the coloured paper is seen and taken off, and the four figures on it are found | {"name":"man-walk-1","ticked":true,"cuts":["*A row of 4 frames, 32 × 32 each","4 separate pictures, found by themselves","One frame: the whole picture"]}
+pass  own pictures | it becomes a file of the project and a sheet of four frames, and the sprite editor opens on it | {"id":"man-walk-1","kind":"atlas","source":"assets/man-walk-1.png","grid":{"cell":[32,32],"columns":4,"frames":4}}
+pass  own pictures | the stored picture has the pixels of the file with the paper gone, for the engine and for Chrome | 128x32, engine true, Chrome true
+pass  own pictures | the figure stands in the scene in its own colours, drawn by the engine, and can be animated like any other | 68 and 95 pixels of its two colours; entities ["Camera","Man walk 1"]
+pass  own pictures | the running game shows it too | 76 and 104 pixels of its two colours
+pass  own pictures | another picture takes the place of the first: the frames and the clip stay | {"keep":["*Keep its 4 frames","A row of 4 frames, 32 × 32 each","One frame: the whole picture"],"clips":{"walk":{"frames":[0,1,2,3],"fps":8}},"file":116,"was":368,"sent":116}
+pass  own pictures | one undo brings the first picture back | the stored file is the first one again
+pass  own pictures | a photograph dropped on the editor is brought in at a size that fits, in 32 colours when asked, and the page stays | {"sizes":["1600 × 900 (as it is)","*800 × 450","533 × 300","400 × 225","267 × 150","200 × 113"],"size":[800,450],"colours":32,"asset":{"cell":[800,450],"columns":1,"frames":1}}
+pass  own pictures | several files dropped together come one after the other | ["man-walk-1","sunset","grass","stone"]
+pass  own pictures | a file that is no picture, half a picture and a wrong picture are each refused with a sentence, and nothing changes | That is not a picture or a sound. PNG, JPEG, WebP and GIF pictures and WAV, MP3 and OGG sounds can be brought in.× | half.png: The picture file ends too early; it is damaged or was not copied completely.× | fake.jpg is not a picture this br
+pass  own pictures | Cancel closes the window and brings nothing in | no new asset
+pass  own pictures | after the page is loaded again every picture is still there | yes,yes,yes,yes
+pass  own pictures | in the ZIP file the pictures are real PNG files, and project.json says which one is which | my-game.zip: project.json, assets/831556ab843a6f951ac0e3289a8b49d0.png, assets/b7466a44527a12bc59bc46a216d5cd5b.png, assets/b80ce66e67432679471f9f72d1d5a92f.png, assets/ff2a37b227e155eb00aef9f0292e7598.png, scenes/main.json
+pass  own pictures | a picture that is damaged is named, in the scene and when Play is pressed, and the scene still shows where the figure stands | 200% The art of this project could not be loaded: assets/man-walk-1.png: This is not a PNG picture. Scene view. Arrow keys move the selected entity, or the view when nothing is selected. Plus and minu
+pass  own pictures | no errors in the console, no blocked requests | no console errors, warnings, failed requests or error responses
+pass  own pictures | on a phone the window fits the screen, with the picture in it | {"left":12,"right":378.59375,"page":390,"screen":390,"canvas":322.59375}
+pass  own pictures | and by touch alone the picture becomes a sheet, a clip and a figure in the scene | {"id":"man","kind":"atlas","source":"assets/man.png","grid":{"cell":[32,32],"columns":4,"frames":4},"bounds":[7,8,19,18],"clips":{"walk":{"frames":[0,1,2,3],"fps":8}}}
+pass  own pictures | on the phone too: no errors in the console | no console errors, warnings, failed requests or error responses
+n/v   scope | real phones and tablets, touch screens, other browsers (Firefox, Safari), installing the app on a device, a human using it | only headless Chrome with emulated phone sizes was used
+
+18 passed, 0 failed
+exit 0
+## sounds
+pass  sounds | the sheet offers 34 sounds, and a press on one plays it before it is in the project | 34 offered, peak 0.619, Stop Adventure
+pass  sounds | another one ends it, and a short one is over by itself | peak afterwards 0.0000
+pass  sounds | added sounds are in the project as recipes, without a file | ["builtin:tone","builtin:tune"]
+pass  sounds | "Higher" makes a sound a whole tone higher and plays it at once; its loudness is a number, and all of it fits the panel | 988 Hz is 1109 Hz, peak 0.280, volume 0.5, fits true
+pass  sounds | both can be undone | 988 Hz
+pass  sounds | a WAV file that is chosen and an MP3 file that is dropped become sounds of the project; one that is no sound is refused by name | {"door":{"format":"wav","seconds":0.5,"channels":1,"rate":32000},"bird":{"id":"bird","kind":"sound","source":"assets/bird.mp3","seconds":0.25}}
+pass  sounds | door-creak-2 can be listened to in the list | peak 0.800
+pass  sounds | bird can be listened to in the list | peak 0.121
+pass  sounds | a press makes a piece the music of the scene, and another an entity that is heard from its place | [{"music":"adventure"},{"Transform2D":{"position":[160,112]},"SoundSource":{"sound":"bird","playing":false}}]
+pass  sounds | in the inspector an event gets a sound | {"sound":"bird","playing":false,"on":{"chirp":"coin"}}
+pass  sounds | the music of the scene is heard as soon as Play is pressed; the volume beside the speed turns it off and on, and a pause stops it | peaks: playing 0.620, off 0.0000, on 0.416, paused 0.0000
+pass  sounds | a dialogue that names a sound of the engine gets it with a press | "builtin:tone"
+pass  sounds | the downloaded project has the sound files in it, and comes back with them | project.json, assets/9efed19c538e18f08ea506e9375d5e6a.wav, assets/de53417de67609a4f9c398077fe237e4.mp3, dialogues/intro.json, scenes/main.json; assets/door-creak-2.wav
+pass  sounds | nothing went wrong in the page meanwhile | no console errors, warnings, failed requests or error responses
+pass  sounds | on a phone a sound is heard and added with a tap, and the sheet fits | peak 0.516, fits true no console errors, warnings, failed requests or error responses
+n/v   scope | real phones and tablets, touch screens, other browsers (Firefox, Safari), installing the app on a device, a human using it | only headless Chrome with emulated phone sizes was used
+
+15 passed, 0 failed
+exit 0
+## figures
+pass  a drawn hero | a sheet that somebody drew is brought in, and gets clips for standing, walking and jumping by picking its pictures | {"idle":{"frames":[0,1],"fps":8},"walk":{"frames":[2,3,4,5],"fps":8},"jump":{"frames":[6],"fps":8}}
+pass  a drawn hero | Use as hero makes a character out of it, in one change: it knows its three clips, its box is as high as the figure, it has a floor to stand on, and the camera follows it | settings {"idle":"idle","walk":"walk","jump":"jump"}; box {"shape":"rect","size":[12,24],"offset":[0,-12]}; scene: Camera, Hero, Floor
+pass  a drawn hero | in the game it stands in the middle, looks to the right, and breathes: both of its pictures for standing are seen | 5 looks: right legs 1 coin 0.50; right legs 1 coin 0.50; right legs 1 coin 0.50; right legs 1 coin 0.50; right legs 1 coin 0.50
+pass  a drawn hero | the arrow keys make it walk to both sides: all four pictures of its steps are seen, it looks where it goes, and the coin goes by the other way | to the right: right legs 1.9 coin 0.50; right legs 0.5 coin 0.46; right legs 1.9 coin 0.43; right legs 1.3 coin 0.40; right legs 1.6 coin 0.37 | to the left: left legs 1 coin 0.31; left legs 1.3 coin 0.33; left legs 1.6 coin 0.36; left legs
+pass  a drawn hero | the space bar makes it jump with its arms up, and it stands on the floor again afterwards | left legs 1 arms up coin 0.47; left legs 1 arms up coin 0.47; left legs 1 arms up coin 0.47; left legs 1 arms up coin 0.47; left legs 1 coin 0.47; left legs 1 coin 0.47; left legs 1 coin 0.47
+pass  a drawn hero | after the page was closed and opened again it is still there and walks | right legs 1.9 coin 0.50; right legs 0.5 coin 0.46; right legs 1.6 coin 0.43; right legs 1.3 coin 0.40
+pass  a drawn hero | the run was clean: no console errors or warnings, no failed requests, no policy violations | no console errors, warnings, failed requests or error responses
+pass  a drawn hero (phone) | a sheet that somebody drew is brought in, and gets clips for standing, walking and jumping by picking its pictures | {"idle":{"frames":[0,1],"fps":8},"walk":{"frames":[2,3,4,5],"fps":8},"jump":{"frames":[6],"fps":8}}
+pass  a drawn hero (phone) | Use as hero makes a character out of it, in one change: it knows its three clips, its box is as high as the figure, it has a floor to stand on, and the camera follows it | settings {"idle":"idle","walk":"walk","jump":"jump"}; box {"shape":"rect","size":[12,24],"offset":[0,-12]}; scene: Camera, Hero, Floor
+pass  a drawn hero (phone) | in the game it stands in the middle, looks to the right, and breathes: both of its pictures for standing are seen | 7 looks: right legs 1 coin 0.50; right legs 1 coin 0.50; right legs 1 coin 0.50; right legs 1 coin 0.50; right legs 1 coin 0.50; right legs 1 coin 0.50; right legs 1 coin 0.50
+pass  a drawn hero (phone) | a finger that is dragged to the right and to the left makes it walk to both sides: all four pictures of its steps are seen, it looks where it goes, and the coin goes by the other way | to the right: right legs 2 coin 0.49; right legs 0.6 coin 0.43; right legs 1.7 coin 0.37; right legs 1.3 coin 0.30 | to the left: left legs 1.3 coin 0.44; left legs 1.7 coin 0.50; left legs 1.3 coin 0.57; left legs 1.7 coin 0.65; left legs 
+pass  a drawn hero (phone) | the jump button on the screen makes it jump with its arms up, and it stands on the floor again afterwards | left legs 1 arms up coin 0.99; left legs 1 arms up coin 0.99; left legs 1 arms up coin 0.99; left legs 1 arms up coin 0.99; left legs 1 coin 0.99; left legs 1 coin 0.99; left legs 1 coin 0.99
+pass  a drawn hero (phone) | after the page was closed and opened again it is still there and walks | right legs 0.6 coin 0.26; right legs 2 coin 0.19; right legs 0.6 coin 0.11; right legs 2 coin 0.04; right legs 0.6 coin -; right legs 2 coin -; right legs 1.7 coin -; right legs 1.3 coin -
+pass  a drawn hero (phone) | the run was clean: no console errors or warnings, no failed requests, no policy violations | no console errors, warnings, failed requests or error responses
+n/v   scope | real phones and tablets, touch screens, other browsers (Firefox, Safari), installing the app on a device, a human using it | only headless Chrome with emulated phone sizes was used
+
+14 passed, 0 failed
+exit 0
+## tiles
+pass  painting tiles | Paint tiles in a scene without a map makes one with the engine’s own tiles, of which grass and earth are solid | {"map":{"atlas":"tiles"},"sheet":{"id":"tiles","kind":"atlas","source":"builtin:tiles","grid":{"cell":[16,16],"columns":4,"frames":4},"frameData":[{"frame":0,"bounds":[0,0,16,16]},{"frame":1,"bounds":[0,0,16,16]}]}}
+pass  painting tiles | one undo takes the map and its sheet away again, and the painting ends | (nothing)
+pass  painting tiles | the brush paints while the mouse is held, and the project changes when it is let go | on the screen 72,200,88; stored while it was held: nothing; stored afterwards: .00000000...
+pass  painting tiles | a whole stroke is one step to undo and to do again | after undo ............, after redo .00000000...
+pass  painting tiles | a stroke that is faster than the browser’s events has no gaps | 0.........../.00........./...00......./.....00...../.......00.../.........00./...........0
+pass  painting tiles | a tile from the palette fills the rectangle that is dragged, from any corner, and its size is told | .11111111..., "8 × 1 cells", "Tile 1."
+pass  painting tiles | the bucket fills what is closed in, and nothing outside of it | 111111/122221/122221/122221/111111
+pass  painting tiles | the bucket in the open fills the level and what is in view, as one step | 22/22/22/22/22, after undo ../../../../..
+pass  painting tiles | the eraser and the right mouse button take tiles away | 1....1/122221/1....1
+pass  painting tiles | the picker takes a tile, or the piece it is dragged over, and the brush paints with it | Tile 0.,Brush; 2 × 2 tiles.,Brush; 00/11
+pass  painting tiles | several tiles of the palette are taken by dragging over them, and repeat in a rectangle | 010/010, "2 × 1 tiles."
+pass  painting tiles | Empty makes the rectangle take tiles away | .../...
+pass  painting tiles | Escape leaves a stroke: the picture is as before and nothing is stored | the cell was 148,92,52, then 0,0,0; stored: the same
+pass  painting tiles | with the keys alone: a cell is painted, a rectangle from corner to corner, and what is there is told | .0/.0/.0/.0/0.; "Column 10, row 8: tile 0, solid."
+pass  painting tiles | Delete takes the tile away, never the map | ., the map is there
+pass  painting tiles | a layer behind is painted on its own, is seen where the level is empty, and stops nobody | 1111111111/1111111111; {"order":-1,"solid":false}; the grass in front is 72,200,88
+pass  painting tiles | Solid makes the chosen tile solid in its sheet | was false; [{"frame":0,"bounds":[0,0,16,16]},{"frame":1,"bounds":[0,0,16,16]},{"frame":2,"bounds":[0,0,16,16]}]
+pass  painting tiles | the sprite editor says which maps show the sheet, before it is cut in another way | The level is painted with these frames (Tile map, Background). A new cut changes which picture its tiles show. When you delete, add or sort frames, the tiles keep their pictures.
+pass  painting tiles | a click on a tile selects its map; a drag that starts there draws a frame around things and moves neither the level nor the view | selected Tile map; the view moved by 0.0; the map is at 0,0
+pass  painting tiles | the inspector counts the tiles, and says that solid tiles do not belong on a layer that moves with the camera | "46 tiles, 11 × 11 cells."; "Only the picture of this layer moves. What a player can touch stays where it is, so it will not match what is seen: Tile map. Take it off the layer, or make it not solid."
+pass  painting tiles | the level that was painted is in the game | 4121 pixels of grass
+pass  painting tiles | a character falls onto the painted floor and stays there | its feet are 18 and then 18 pixels over the grass
+pass  painting tiles | no errors, warnings or policy violations while doing all of it | no console errors, warnings, failed requests or error responses
+pass  painting tiles | phone: a finger paints a line | ..00000000
+pass  painting tiles | phone: two fingers zoom while painting, and leave no tile behind | the zoom went from 1.00 to 2.00; no tiles there
+pass  painting tiles | phone: a tap chooses a tile, and a finger that rests first takes several | Tile 1. 2 × 1 tiles.
+pass  painting tiles | phone: a finger drags a rectangle, which the piece fills | 0101/0101
+pass  painting tiles | phone: Undo takes the whole rectangle back | ..../....
+pass  painting tiles | phone: with the hand, one finger moves the view | by 40.0, 30.0 pixels
+pass  painting tiles | phone: Paint tiles in the inspector brings the level up, and nothing is wider than the screen | the panel made way, 0 px too wide
+pass  painting tiles | phone: no errors or warnings | no console errors, warnings, failed requests or error responses
+n/v   scope | real phones and tablets, touch screens, other browsers (Firefox, Safari), installing the app on a device, a human using it | only headless Chrome with emulated phone sizes was used
+
+31 passed, 0 failed
+exit 0
+## story
+pass  stories | New dialogue asks for a name and opens a short example that is right as it is; one press makes the screen that shows it, with a place for everything | ["start","next"]; entities: Camera, Dialogue, Background, Left, Middle, Right, Box, Name, Line, Next, Choice 1, Choice 2, Choice 3, Choice 4, Choice 5, Choice 6
+pass  stories | a text with a mistake stays as a draft, also after the page was loaded again: the line is named with what to write instead, a press goes there, and Undo does not take back something else | "4 mistakes, kept as a draft": Line 1 there is no picture "garden": bring it in first / Line 3 there is no [shwo]: did you mean [show mia happy left]? / Line 8 the project declares no variable "place" / Line 13 there is no picture "garden":
+pass  stories | a text that uses a variable which nobody has declared says so, and one press declares it with the type that the text gives it | [{"id":"place","type":"text"}]; left: Line 1 there is no picture "garden": bring it in first / Line 13 there is no picture "garden": bring it in first
+pass  stories | Draw plain pictures makes the people with the faces that they make in the text, and the places, and the text is right then | {"garden":["rain"],"mia":["normal","normal-talk","happy","happy-talk","sad","sad-talk"],"tom":["normal","normal-talk","happy","happy-talk"]}
+pass  stories | names, passages and pictures are offered while writing; the buttons put whole lines into the text; names stand in the colours of the characters | ["Mia (sad): Oh. It rains.","Tom: I like the rain.","-> garden","Tom: Bye."]; offered: startpassage, gardenpassage; Mia: rgb(255, 179, 199), Tom : rgb(159, 216, 255), Mia : rgb(255, 179, 199), Tom: rgb(159, 216, 255); {"type":"say","id":"in
+pass  stories | a character gets another colour and another name in one place, and the whole text follows | rgb(0, 255, 136); {"id":"mia","name":"Amelia","color":"#00ff88","atlas":"mia"}
+pass  stories | the scene shows the dialogue as it is when the first line is said; the choices are seen while one of them is selected | the sky at the top: 119,189,235; where a choice stands: 167,215,241, with one selected 127,191,154
+pass  stories | Play from here begins at the passage with the cursor, and the text is back where it was when the game stops; Play begins at the start | from the middle: {"phase":"running","tick":15,"place":"garden"}; then the cursor is in "Amelia (sad): Oh. It rains."; from the start: {"phase":"running","tick":46}
+pass  stories | a dialogue gets another name everywhere, and one that is shown in a scene is not deleted: the message says by what | dialogue "tea-time" is used by entity 2 "Dialogue" of scene "main": change that first ×
+pass  stories | the story panel lists the variables: one gets a start, stays when a new game begins and gets another name, which the dialogue follows, and one that is used is not deleted | [{"id":"the_place","type":"text","start":"nowhere","keep":"always"}]; dialogue "tea-time" is used by entity 2 "Dialogue" of scene "main": change that first × | the variable "the_place" is used by "start" of dialogue "tea-time", "garden" of 
+pass  stories | no errors on the page | no console errors, warnings, failed requests or error responses
+pass  stories | on a phone: a dialogue is made, a button puts a choice into it, it is played from there, and the text is back afterwards | ["say","choose"]; {"phase":"running","tick":93}; 0 controls smaller than a finger; 0 pixels too wide
+pass  stories | no errors on the page of the phone | no console errors, warnings, failed requests or error responses
+n/v   scope | real phones and tablets, touch screens, other browsers (Firefox, Safari), installing the app on a device, a human using it | only headless Chrome with emulated phone sizes was used
+
+13 passed, 0 failed
+exit 0
+## gallery
+pass  gallery | New project shows every game with its picture, readable on a desktop | Fox Dash 189 px; Tin Garden 189 px; Moon Under the Hill 189 px; Where the Wind Sleeps 189 px; Treasure Trail 189 px; Lantern Night 189 px; Coin Run 189 px; Star Catcher 189 px; Gem Garden 189 px; Crystal Rush 189 px
+pass  gallery | a copy has the name that was typed; its first step goes to the number that says it, and the game is played with the new one (desktop) | "Wolf Dash"; the step went there; run with 5 hearts; the steps are shown while it plays
+pass  gallery | the first steps can be closed and stay closed (desktop) | gone after loading the page again
+pass  gallery | no errors on the page (desktop) | no console errors, warnings, failed requests or error responses
+pass  gallery | every first step of every game leads to its place, one after the other (desktop) | 32 steps
+pass  gallery | New project shows every game with its picture, readable on a phone | Fox Dash 160 px; Tin Garden 160 px; Moon Under the Hill 160 px; Where the Wind Sleeps 160 px; Treasure Trail 160 px; Lantern Night 160 px; Coin Run 160 px; Star Catcher 160 px; Gem Garden 160 px; Crystal Rush 160 px
+pass  gallery | a copy has the name that was typed; its first step goes to the number that says it, and the game is played with the new one (phone) | "Wolf Dash"; the step went there; run with 5 hearts; the steps are hidden while it plays
+pass  gallery | the first steps can be closed and stay closed (phone) | gone after loading the page again
+pass  gallery | no errors on the page (phone) | no console errors, warnings, failed requests or error responses
+pass  gallery | every first step of every game leads to its place, one after the other (phone) | 32 steps
+n/v   scope | real phones and tablets, touch screens, other browsers (Firefox, Safari), installing the app on a device, a human using it | only headless Chrome with emulated phone sizes was used
+
+10 passed, 0 failed
+exit 0
+## templates
+pass  templates | Fox Dash, with the mouse: a tap begins the run, another one makes the fox jump, and a fox that is not helped has no hearts left in the end | run at 9 m; over with 0 hearts
+pass  templates | Fox Dash: no errors on the page (desktop) | no console errors, warnings, failed requests or error responses
+pass  templates | Fox Dash, with a finger on a phone-sized screen: a tap begins the run, another one makes the fox jump, and a fox that is not helped has no hearts left in the end | run at 8 m; over with 0 hearts
+pass  templates | Fox Dash: no errors on the page (phone) | no console errors, warnings, failed requests or error responses
+pass  templates | Tin Garden, with the mouse: walking opens the first flower and takes the title away, and a jump gets the robot onto the step where the next one is | flowers 1, 1, 2 of 13; started true, hearts 3
+pass  templates | Tin Garden: no errors on the page (desktop) | no console errors, warnings, failed requests or error responses
+pass  templates | Tin Garden, with a finger on a phone-sized screen: walking opens the first flower and takes the title away, and a jump gets the robot onto the step where the next one is | flowers 1, 1, 2 of 13; started true, hearts 3
+pass  templates | Tin Garden: no errors on the page (phone) | no console errors, warnings, failed requests or error responses
+pass  templates | Moon Under the Hill, with the mouse: holding "up" leads the mouse along the path to the door in the hill, the button says that it is locked, and the mouse walks away only when that has been read | came to the door, stood there to read, walked away; key false
+pass  templates | Moon Under the Hill: no errors on the page (desktop) | no console errors, warnings, failed requests or error responses
+pass  templates | Moon Under the Hill, with a finger on a phone-sized screen: holding "up" leads the mouse along the path to the door in the hill, the button says that it is locked, and the mouse walks away only when that has been read | came to the door, stood there to read, walked away; key false
+pass  templates | Moon Under the Hill: no errors on the page (phone) | no console errors, warnings, failed requests or error responses
+pass  templates | Where the Wind Sleeps, with the mouse: the button begins, "up" and "left" at the same time lead over the beach to the first breeze, and the hero can stop there | play: found 1, 7 are missing
+pass  templates | Where the Wind Sleeps: no errors on the page (desktop) | no console errors, warnings, failed requests or error responses
+pass  templates | Where the Wind Sleeps, with a finger on a phone-sized screen: the button begins, "up" and "left" at the same time lead over the beach to the first breeze, and the hero can stop there | play: found 1, 7 are missing
+pass  templates | Where the Wind Sleeps: no errors on the page (phone) | no console errors, warnings, failed requests or error responses
+pass  templates | Treasure Trail, with the mouse: a tap on "1 player" begins, taps roll the die and answer the cards, and the computer plays the two others in between | play: Cat, Rabbit, Frog, Cat; 3 have moved
+pass  templates | Treasure Trail: no errors on the page (desktop) | no console errors, warnings, failed requests or error responses
+pass  templates | Treasure Trail, with a finger on a phone-sized screen: a tap on "1 player" begins, taps roll the die and answer the cards, and the computer plays the two others in between | play: Cat, Rabbit, Frog, Cat; 3 have moved
+pass  templates | Treasure Trail: no errors on the page (phone) | no console errors, warnings, failed requests or error responses
+pass  templates | Lantern Night, with the mouse: taps begin the story, turn its pages and pick answers up to an ending, and the title knows which one was found | story, ending, main; "A light on the river", 1 of 3
+pass  templates | Lantern Night: no errors on the page (desktop) | no console errors, warnings, failed requests or error responses
+pass  templates | Lantern Night, with a finger on a phone-sized screen: taps begin the story, turn its pages and pick answers up to an ending, and the title knows which one was found | story, ending, main; "A light on the river", 1 of 3
+pass  templates | Lantern Night: no errors on the page (phone) | no console errors, warnings, failed requests or error responses
+n/v   scope | real phones and tablets, touch screens, other browsers (Firefox, Safari), installing the app on a device, a human using it | only headless Chrome with emulated phone sizes was used
+
+24 passed, 0 failed
+exit 0
+## saves
+pass  saves | a hero and a save point from the list of things are enough: walking onto it saves the game, and the console says where | Started My game. Controls: move: ← → ↑ ↓ | jump: Space | attack: X | pause: Escape. Gamepads use the standard mapping. / Saved in main at Save point.
+pass  saves | the button beside Restart goes on from there: the game begins again, at the save point | offered: Go on in main at Save point | Forget it and start again; step 77 after it
+pass  saves | after Stop, "Find or do" has "Play from the saved game", and it does | Started My game. Controls: move: ← → ↑ ↓ | jump: Space | attack: X | pause: Escape. Gamepads use the standard mapping. / Goes on in main at Save point. / Saved in main at Save point.
+pass  saves | a press in the game closes the menu, and what was saved can be forgotten: the button is gone and the game begins from the start | Started My game. Controls: move: ← → ↑ ↓ | jump: Space | attack: X | pause: Escape. Gamepads use the standard mapping.
+pass  saves | no errors on the page | no console errors, warnings, failed requests or error responses
+pass  saves | on a phone, a story that was saved goes on in its own scene, without the title; the menu says so in words | scene story, step 16; the entries have names
+pass  saves | no errors on the page of the phone | no console errors, warnings, failed requests or error responses
+n/v   scope | real phones and tablets, touch screens, other browsers (Firefox, Safari), installing the app on a device, a human using it | only headless Chrome with emulated phone sizes was used
+
+7 passed, 0 failed
+exit 0
+## publish
+pass  publish | the engine plays the game by itself in the window, and says what it found: nothing broke, nothing is missing, and the name is still that of the template | Good: The engine played 320 seconds of the game, without touching anything, pressing by chance, and 2 recorded games. Nothing broke. / Good: 56 files, 1.1 MB: nothing is missing, and nothing is asked from another website. / Have a look: The
+pass  publish | one of its pictures is chosen, and the ZIP file is saved by the browser; the project keeps the name, the text, the picture and a key | moon-under-the-hill-web.zip; 8 pictures; {"key":"zmcx4tksa4xe","by":"Mia & <friends>","about":"A moon fell asleep in a hill.","cover":{"play":"the-moon-is-back","step":900}}
+pass  publish | unpacked by another program into a folder of another website, the game starts on a phone, with its name, its maker and its text, and asks nothing from anywhere else | 56 files; "Moon Under the Hill by Mia & <friends> A moon fell asleep in a hill. Play Sound Full screen"; 
+pass  publish | a note that the makers wrote for themselves is in none of the files that are published | 57 files looked through; 
+pass  publish | the game as one file opens with a double-click, and the picture alone has the size that itch.io asks for | moon-under-the-hill.html 1413062 bytes, moon-under-the-hill-cover.png 630 x 500
+pass  publish | opened again, it has the name, the text and the picture that were chosen | Mia & <friends>|A moon fell asleep in a hill.
+pass  publish | no errors on the page | no console errors, warnings, failed requests or error responses
+pass  publish | an empty game, on a phone: there is nothing to see and it answers to nothing, so no button is recommended; everything is large enough for a finger | ; Broken: There is nothing to see: every picture of the game is all one colour. Is there a camera, and is something in front of it? / Have a look: The game does the same whether somebody presses something or not. Does it listen to the keys?
+pass  publish | no errors on the page of the phone | no console errors, warnings, failed requests or error responses
+n/v   scope | real phones and tablets, touch screens, other browsers (Firefox, Safari), installing the app on a device, a human using it | only headless Chrome with emulated phone sizes was used
+
+9 passed, 0 failed
+exit 0
+## texts
+pass  texts and taps | Add, Text puts a word in the middle of the picture, brings the engine’s own letters along, and selects it: the word is seen in the scene at once | {"atlas":"letters","text":"Text","align":"center","valign":"middle","space":"screen","layer":100}; almost white pixels in the middle: 0 before, 68 after, seen 226 ms after the project was saved
+pass  texts and taps | the words are typed in a box of several lines: Enter makes a new line, Ctrl and Enter (or leaving the box) takes them, and it is one change to undo | while typing: "Text"; then "Press\nstart, Ł" (412 almost white pixels); after undo "Text"
+pass  texts and taps | a text is picked where its letters are, not beside them, and dragged like a sprite; its picture goes along | a click 28 pixels below selects "", one on the word "Text"; moved from 160, 112 to 96,64; white there 70, in the middle 0
+pass  texts and taps | the sprite editor says which characters the frames of a sheet show, changes the room between them, and does not take them from a sheet that a text is written with | 244 characters; spacing 4; "Not for texts" says: "letters" keeps its letters while a text is written with it: entity 2 "Text" of scene "main". Give that text another sheet first ×
+pass  texts and taps | the game’s controls are switches: played with the mouse and fingers, and a tap that is a button too; what is taken out of their JSON is gone from the project | pointer true; jump {"keys":["Space"],"gamepad":["A"],"pointer":true}; buttons left: move, jump, attack
+pass  texts and taps | no errors on the page | no console errors, warnings, failed requests or error responses
+pass  texts and taps | in Play the mouse presses the button in the game, a click beside it does not, and every click is a jump too; the game knows that the mouse is there before it clicks | taps/jumps: 0/0, 1/1, 1/2, 2/3; hover true; controls over the picture 0; words at 573-709, 121-151 of 1280 x 502
+pass  texts and taps | no errors on the page (mouse) | no console errors, warnings, failed requests or error responses
+pass  texts and taps | on a phone-sized screen a finger presses the button in the game, a tap beside it does not, and every tap is a jump too; no stick or buttons lie over the picture | taps/jumps: 0/0, 1/1, 1/2, 2/3; hover false; controls over the picture 0; words at 312-471, 434-469 of 780 x 1170
+pass  texts and taps | no errors on the page (finger) | no console errors, warnings, failed requests or error responses
+n/v   scope | real phones and tablets, touch screens, other browsers (Firefox, Safari), installing the app on a device, a human using it | only headless Chrome with emulated phone sizes was used
+
+10 passed, 0 failed
+exit 0
+## zip
+pass  zip files | the Download button of a project in the library hands the browser a file called after the project, and says so | /tmp/r32-zip-5nkfpl/coin-run.zip; 8747 bytes; messages: coin-run.zip (8.5 KiB) was handed to your browser to save.×
+pass  zip files | the file starts and ends like a ZIP file: a local header first, an end record last, no comment | first 4 bytes 504b0304
+pass  zip files | the unzip tool, which is not ours, finds no errors in the file, and lists project.json first and then the project's files by path | unzip -t: No errors detected in compressed data of /tmp/r32-zip-5nkfpl/coin-run.zip.; files: project.json, prefabs/sparkle.json, replays/clear.json, replays/fall.json, scenes/level-1.json, scripts/player.ts, scripts/sparkle.ts, tests/clear.
+pass  zip files | every file in it, unpacked by that tool, is byte for byte what the editor stores for the project | 9 files equal; different: none
+pass  zip files | Python's zipfile reads the file, tests every CRC, and sees the same names | {"bad": null, "names": ["project.json", "prefabs/sparkle.json", "replays/clear.json", "replays/fall.json", "scenes/level-1.json", "scripts/player.ts", "scripts/sparkle.ts", "tests/clear.test.json", "t
+pass  zip files | importing the file with the file chooser makes a new project that opens: the same name, the same number of entities, and a message that says what came in | opened p-a1504b29c7 (the original is p-d0141ea8d2); "Coin Run"; 83 entities; messages: coin-run.zip (8.5 KiB) was handed to your browser to save.× | Opened Coin Run: 9 files.×
+pass  zip files | the imported project's files are exactly the files that went out (all of them, the same text), so a round trip loses nothing | 9 files in the import, 9 in the original
+pass  zip files | the library lists the original and the import | 2 cards
+pass  zip files | a ZIP file written by Python, with the project inside a folder and with the files a Mac adds, is imported, and the person is told what was left out and that the folder was taken off | 83 entities; messages: Opened Coin Run: 9 files.× | Left out 2 files that the operating system adds to a zipped folder (__MACOSX/coin-run/._project.json, coin-run/.DS_Store).× | The project was in a folder called "coin-run" inside the ZIP f
+pass  zip files | refused: a name that climbs out of the project (../../evil.json); the message says why, and nothing is added to the library | 76 ms: The name "../../evil.json" has a ".." part, which would reach outside the project, so this ZIP file is not opened.
+pass  zip files | refused: an absolute name (/etc/passwd); the message says why, and nothing is added to the library | 142 ms: The name "/etc/passwd" starts with a slash, which would put the file outside the project, so this ZIP file is not opened.
+pass  zip files | refused: a Windows-style name with backslashes; the message says why, and nothing is added to the library | 115 ms: The name "scripts\..\..\x.ts" has a backslash in it (a ZIP file separates folders with /), so this ZIP file is not opened.
+pass  zip files | refused: a 20 MiB file of zeros packed into about 20 KB; the message says why, and nothing is added to the library | 80 ms: "replays/zeros.json" is 20971520 bytes when unpacked, and the editor opens files up to 18874368 bytes.
+pass  zip files | refused: an 8 MiB file of zeros packed into about 8 KB (growth far over any real file); the message says why, and nothing is added to the library | 78 ms: "replays/zeros.json" is 8157 bytes packed and 8388608 bytes unpacked, which is far more than any real file grows, so it is not opened.
+pass  zip files | refused: a 4 MiB file that says it is 100 bytes; the message says why, and nothing is added to the library | 84 ms: "replays/liar.json" unpacks to more than the 100 bytes the ZIP file says it is, so it is not opened.
+pass  zip files | refused: a symbolic link; the message says why, and nothing is added to the library | 79 ms: "scripts/link.ts" is a link or a special file, not a plain file, so this ZIP file is not opened.
+pass  zip files | refused: an encrypted entry; the message says why, and nothing is added to the library | 96 ms: "project.json" is encrypted, which is not supported.
+pass  zip files | refused: two names that differ only in letter case; the message says why, and nothing is added to the library | 92 ms: The names "project.json" and "Project.json" differ only in letter case or accents, so on some systems one would replace the other, and the ZIP file is not opened.
+pass  zip files | refused: a project with a file a project may not have; the message says why, and nothing is added to the library | 111 ms: A project cannot hold assets/hero.gif. A project holds project.json, scenes/<id>.json, dialogues/<id>.json, prefabs/<id>.json, scripts/<name>.ts, assets/<name>.png, .wav, .mp3 or .ogg, replays/<name>.
+pass  zip files | refused: a project.json that is not a valid project; the message says why, and nothing is added to the library | 149 ms: The project in this ZIP file has 6 problems, so it was not imported. First: / must have required property 'schemaVersion'
+pass  zip files | refused: a file whose checksum is not the one the list gives; the message says why, and nothing is added to the library | 46 ms: "scripts/a.ts" does not match its checksum, so the ZIP file is damaged, and it is not opened.
+pass  zip files | refused: a second archive in the comment, whose own end record stops short of the end of the file (other tools list it); the message says why, and nothing is added to the library | 94 ms: This ZIP file has more than one end in it, so it is not clear what it holds, and it is not opened.
+pass  zip files | refused: two entries whose data share bytes (the second one lies inside the first); the message says why, and nothing is added to the library | 55 ms: This ZIP file is damaged: "replays/a.json" and "replays/b.json" share bytes.
+pass  zip files | refused: 601 script files (a project holds 600); the message says why, and nothing is added to the library | 86 ms: The project in this ZIP file cannot be read: the project has 601 files; the limit is 600.
+pass  zip files | refused: a scene of 10,001 entities (the engine loads 10,000); the message says why, and nothing is added to the library | 337 ms: The project in this ZIP file has 1 problem, so it was not imported. First: /scenes/0/entities must NOT have more than 10000 items
+pass  zip files | refused: a text file called .zip; the message says why, and nothing is added to the library | 129 ms: This is not a ZIP file.
+pass  zip files | refused: an empty file called .zip; the message says why, and nothing is added to the library | 126 ms: This is not a ZIP file (it is too short to be one).
+pass  zip files | refused: a real archive with the end cut off; the message says why, and nothing is added to the library | 83 ms: This ZIP file is cut short: the end of it, where the list of files is, is missing.
+pass  zip files | refused: a 330 MiB file (refused before it is read); the message says why, and nothing is added to the library | 69 ms: huge.zip is 330.0 MiB, and the editor opens ZIP files up to 320.0 MiB.
+pass  zip files | the files that were refused left nothing in the browser's storage: the same project folders as before, and a page that still answers | 3 folders before, 3 after; slow: none over 3 s
+pass  zip files | the desktop run was clean: no console errors or warnings, no failed requests, no policy violations | no console errors, warnings, failed requests or error responses
+n/v   zip files | archives of gigabytes, and archives built to unpack into gigabytes | the biggest file given to the browser was 330 MiB and the biggest declared size 20 MiB; the limits themselves are checked by unit tests
+pass  zip files | Download ZIP on the project's page inside the editor saves first: the file has the new name, though the change was a moment old | /tmp/r32-zip-5nkfpl/renamed-in-the-editor.zip; name inside: Renamed In The Editor; the status just before: "Unsaved changes"
+pass  zip files | the in-editor run was clean | no console errors, warnings, failed requests or error responses
+pass  zip files: a project at the limits of the engine | a scene that is one chain of 10,000 entities (the most the engine loads) is imported and its tree has all of them, down to the last one at level 9,999 (the camera is one of them), no error in the page | 942 ms; room for 10000 rows, the last at level 9999; 0 page problems
+pass  zip files: a project at the limits of the engine | scrolling through the tree of 10,000 draws only the rows in view and at most 12 more, and never shows an empty strip | 24 rows fit, at most 36 were drawn; 0 of 61 positions with an empty strip; 47 ms per position, two frames each, on this machine without a graphics card
+pass  zip files: a project at the limits of the engine | the address of that project opens it again after the page is left and loaded anew (it used to leave an empty page, at every reload) | room for 10000 rows
+pass  zip files: a project at the limits of the engine | that project was imported and opened without anything the console or the policy objects to | no console errors, warnings, failed requests or error responses
+pass  zip files: a project of an older version | it is converted when it is opened, the person is told, and nothing is written before the first change; then every scene has a file of its own and the old files are kept | messages: Opened Two endings: 4 files.× | This project was made with an older version of the editor and has been converted. When it is saved, your old files are kept too: the list of projects has a button to download them.×; stored: assets/
+pass  zip files: a project of an older version | its card in the list of projects has a button of at least 44 CSS pixels that downloads the files from before the conversion: they are the person's own, byte for byte | /tmp/r32-zip-old-ej6HyU/from-an-older-version-before-the-conversion.zip: project.json, assets/dialogue-look.png, assets/house.png, assets/mia.png; button 310x46
+pass  zip files: a project of an older version | the run was clean | no console errors, warnings, failed requests or error responses
+pass  zip files | phone size: the library with its buttons for a file, a new project and what can be done with a project fits a 390 px screen, every button is at least 44 CSS pixels each way, and nothing scrolls sideways | too small: none; outside the screen: none; sideways scroll: false
+pass  zip files | phone size: a tap on a project's Download button hands over a ZIP file that the unzip tool accepts | /tmp/r32-zip-phone-fk3Y0G/my-game.zip: 835 bytes; No errors detected in compressed data of /tmp/r32-zip-phone-fk3Y0G/my-game.zip.
+pass  zip files | phone size: the library page was clean | no console errors, warnings, failed requests or error responses
+pass  zip files | phone size: a tap on Open a file, with a file chosen, opens the imported project | opened p-452e880a20 after 1 cards
+pass  zip files | phone size: the Inspector sheet's project page has a Download ZIP button of at least 44 CSS pixels, inside the screen | 148x44 at 12,671
+pass  zip files | phone size: a tap on it hands over the file | /tmp/r32-zip-phone-fk3Y0G/my-game.zip: 835 bytes
+pass  zip files | the phone run was clean | no console errors, warnings, failed requests or error responses
+n/v   scope | real phones and tablets, touch screens, other browsers (Firefox, Safari), installing the app on a device, a human using it | only headless Chrome with emulated phone sizes was used
+
+47 passed, 0 failed
+exit 0
+## pwa
+pass  update and install | the library has no Install button until the browser offers to install the editor | real offers seen in headless Chrome: 0
+pass  update and install | an offer from the browser (made by the check) puts Install app in the top bar, and the page holds back the browser’s own bar until the button is pressed | defaultPrevented: true; the button's name: Install the editor as an app
+pass  update and install | pressing Install app shows the browser’s own question once, says that it is installing when the answer is yes, and the button goes (the offer can be used once) | prompt() calls: 1; message: Your browser is installing the editor. It will be among your apps. ×
+pass  update and install | a new offer brings the button back, and the browser’s "app installed" message takes it away | button present after the second offer; gone after appinstalled
+pass  update and install | the install run was clean: no console errors or warnings, no failed requests, no policy violations | no console errors, warnings, failed requests or error responses
+pass  update and install | phone size: Install, Find, Open a file and New project fit the top bar of a 390 px screen, each at least 44 CSS pixels, with Install as an icon, and nothing scrolls sideways | buttons: Install the editor as an app | Find a game | Open a project from a ZIP file | New project; too small or outside: none; sideways scroll: false; label hidden: true
+pass  update and install | the phone run was clean | no console errors, warnings, failed requests or error responses
+pass  update and install | a first visit shows no update bar: the first worker taking over the page is not news | caches after the first visit: retro32-editor-fe554b04b1bc
+pass  update and install | a new build on the server (simulated by changing the build id in the copy of the worker file) is found when the page comes back on screen: the browser installs it, it takes over, and a bar says a new version is ready | bar: "A new version of the editor is ready. Reload to use it; your project is saved first. Reload Later"; caches now: retro32-editor-bbbbbbbbbbbb (the old build's cache was deleted by the new worker); buttons too small: none
+pass  update and install | the page that is open keeps working while the bar is up (New project opens its dialog with its templates) | 13 choices in the dialog
+pass  update and install | Later puts the bar away, and a second look within five minutes is not made (the next build is not installed yet) | caches: retro32-editor-bbbbbbbbbbbb
+pass  update and install | the library run was clean: no console errors or warnings, no failed requests, no policy violations | no console errors, warnings, failed requests or error responses
+pass  update and install | inside a project the bar sits above the workspace, and Reload saves a change that was still waiting (the name typed a moment before) and then loads the new version with the project open | status just before pressing Reload: "Unsaved changes"; the stored name after the reload: "Saved Before Reload"; the bar after: gone; caches: retro32-editor-dddddddddddd
+pass  update and install | the run inside a project was clean | no console errors, warnings, failed requests or error responses
+pass  update and install | phone size: the update bar fits a 390 px screen with Reload and Later at least 44 CSS pixels each way, and nothing scrolls sideways | too small or outside: none; sideways scroll: false
+pass  update and install | the phone run was clean | no console errors, warnings, failed requests or error responses
+n/v   update and install | a real second build (different file names for the changed files), an installed app updating on a phone, another open tab of the same app, the browser’s own install question, the editor’s Install button on iPhone (Safari has no such event) | the second build is a copy of the build with another build id in the service worker file; the install offer is an event made by the check
+n/v   scope | real phones and tablets, touch screens, other browsers (Firefox, Safari), installing the app on a device, a human using it | only headless Chrome with emulated phone sizes was used
+
+16 passed, 0 failed
+exit 0
+## sweep
+pass  phone sweep | the audit finds what it looks for: on a page with a 20 px button, a button half off the screen, a button that a box cuts off, a button under another box, a field without a name, grey words on a dark panel and a field whose edge fades into its surroundings, it reports each of them and nothing more | controls 7; small: button "tiny" 26x20; outside: button "aside" at 360..420; button "cut off" is cut off by div "cut off"; covered: button "hidden" under div ""; unnamed: input ""; low text: p "faint words" 2.00:1 (needs 4.5:1); no boundary
+pass  phone sweep | 390x844: leaving a project takes its messages with an Undo button away, and a sample copied a moment ago is listed with its size, not as "not saved yet" | messages with Undo left: 0; cards: You were here just now Gem Garden The scene Garden. You had Person selected. 3D 79.3 KiB · To change first: higher jumps Keep building Play | Coin Run just now
+pass  phone sweep | 390x844: the walk reached every screen without a script error or a stuck step | 40 screens audited
+pass  phone sweep | 390x844: the walk was clean: no console errors or warnings, no failed requests, no policy violations | no console errors, warnings, failed requests or error responses
+pass  phone sweep | 390x844: every control on every screen is at least 44 x 44 CSS pixels (40 screens, 1534 controls measured) | smaller: none
+pass  phone sweep | 390x844: every control lies inside the screen sideways, and no screen makes the page scroll sideways | outside: none; sideways scroll on: none
+pass  phone sweep | 390x844: every control can be reached: scrolled into view, nothing is laid over the point at its middle | covered: none
+pass  phone sweep | 390x844: every control has a name a screen reader can say | unnamed: none
+pass  phone sweep | 390x844: the text on every screen has the contrast WCAG 2.2 asks for, 4.5:1 (3:1 for large text), computed from the colours in the CSS (1998 pieces of text; 0 over a picture or a gradient not computed) | below: none
+pass  phone sweep | 390x844: every field, and every button without words or a sign, shows its edge or its fill at 3:1 or more against what is behind it (294 measured; 1153 have neither and are found by their text or glyph) | weak: none
+pass  phone sweep | 390x844: boxes that scroll sideways by themselves are listed (information, not a failure) | ul "Higher jumpsA faster hero"; div.keys "Tab(){}[]";.==>"; ul "Higher jumpsA faster walk"; div.keys "LineChoicePassageGo toBackgr"
+pass  phone sweep | 360x640: leaving a project takes its messages with an Undo button away, and a sample copied a moment ago is listed with its size, not as "not saved yet" | messages with Undo left: 0; cards: You were here just now Gem Garden The scene Garden. You had Person selected. 3D 79.3 KiB · To change first: higher jumps Keep building Play | Coin Run just now
+pass  phone sweep | 360x640: the walk reached every screen without a script error or a stuck step | 40 screens audited
+pass  phone sweep | 360x640: the walk was clean: no console errors or warnings, no failed requests, no policy violations | no console errors, warnings, failed requests or error responses
+pass  phone sweep | 360x640: every control on every screen is at least 44 x 44 CSS pixels (40 screens, 1527 controls measured) | smaller: none
+pass  phone sweep | 360x640: every control lies inside the screen sideways, and no screen makes the page scroll sideways | outside: none; sideways scroll on: none
+pass  phone sweep | 360x640: every control can be reached: scrolled into view, nothing is laid over the point at its middle | covered: none
+pass  phone sweep | 360x640: every control has a name a screen reader can say | unnamed: none
+pass  phone sweep | 360x640: the text on every screen has the contrast WCAG 2.2 asks for, 4.5:1 (3:1 for large text), computed from the colours in the CSS (1992 pieces of text; 0 over a picture or a gradient not computed) | below: none
+pass  phone sweep | 360x640: every field, and every button without words or a sign, shows its edge or its fill at 3:1 or more against what is behind it (294 measured; 1146 have neither and are found by their text or glyph) | weak: none
+pass  phone sweep | 360x640: boxes that scroll sideways by themselves are listed (information, not a failure) | ul "Higher jumpsA faster hero"; div.dialog "Add an assetYour own picture"; div.keys "Tab(){}[]";.==>"; ul "Higher jumpsA faster walk"; div.keys "LineChoicePassageGo toBackgr"
+n/v   phone sweep | text that is cut off or too small to read, the colour contrast of text over a picture or a gradient and of the code editor’s own text, how the colours look on a real screen, the soft keyboard covering a field, landscape orientation, the notch and home-bar areas of real phones, pinch-zoom of the page, a person’s thumb reaching the controls | the sweep measures boxes and hit points in emulated phone sizes; it cannot see how a screen looks to a person (screenshots were taken and are in the report folder, but looking at them was a person’s job)
+n/v   scope | real phones and tablets, touch screens, other browsers (Firefox, Safari), installing the app on a device, a human using it | only headless Chrome with emulated phone sizes was used
+
+21 passed, 0 failed
+exit 0
+## scenario
+pass  scenario: a 2D game | a new project is made from the empty 2D template with the name that was typed in the dialog | stored: name Sprite Walker, kind 2d, 1 entities, 0 assets
+pass  scenario: a 2D game | the hero sprite sheet from the asset list is added and put in the scene: the stored project has the sheet and an entity that draws it | assets: ["hero"]; Hero: {"Transform2D":{"position":[160,112]},"SpriteRenderer":{"atlas":"hero"}}
+pass  scenario: a 2D game | a script is made with New script and its text replaced: the stored file has exactly that text, the compiler names the variable that the project does not have, and a button declares it | compiler: 1 problem, then No problems; stored file equal to the text: true
+pass  scenario: a 2D game | the script is put on the sprite with Add component, Script | Hero's Script: {"script":"walker-script"}
+pass  scenario: a 2D game | Play starts the game with the script: the sprite begins at the middle of the screen, walks right while the arrow key is held, and stops when it is let go | x 160 -> 213.0 in 973 ms; after the key was let go: 237.0, then 237.0
+pass  scenario: a 2D game | the picture agrees: the sprite is drawn further right in the game frame after it walked (leftmost drawn column, in screen pixels) | before 621, after 744; 963 drawn samples
+pass  scenario: a 2D game | the console of the editor holds the start line and no error while the game ran | ["Started Sprite Walker. Controls: move: ← → ↑ ↓ | jump: Space"]
+pass  scenario: a 2D game | after the page is closed and opened again the project is there as it was left: its name, the sprite and camera in the scene, the script listed as used by the sprite, and the same text on disk | title: Sprite Walker; scene: Camera, Hero; script row: walker 12 lines · used by Hero
+pass  scenario: a 2D game | the reopened game plays the same: it starts where it did and walks when the key is held | x 160 -> 203.0
+pass  scenario: a 2D game | Download on the project card gives a ZIP file that `unzip` accepts, with project.json and the script, and the script in it is the text that was written | /tmp/r32-scenario-ePROFR/sprite-walker.zip: project.json, scenes/main.json, scripts/walker.ts; No errors detected in compressed data of /tmp/r32-scenario-ePROFR/sprite-walker.zip.
+pass  scenario: a 2D game | the ZIP file imported as a second project opens, and its game plays the same: the sprite walks when the key is held | new project p-ea25a79694 (the first is p-a9bcce6c9e); x 160 -> 205.0
+pass  scenario: a 2D game | the 2D scenario was clean: no console errors or warnings, no failed requests, no policy violations | no console errors, warnings, failed requests or error responses
+pass  scenario: a 3D game | a new project is made from the empty 3D template with the name that was typed in the dialog | stored: name Cube Spinner, kind 3d, Camera, Sun
+pass  scenario: a 3D game | the gem mesh from the asset list is added and put in the scene: the stored project has the mesh and an entity that draws it, at the origin | Gem: {"Transform3D":{"position":[0,0,0]},"MeshRenderer":{"mesh":"gem"}}
+pass  scenario: a 3D game | a script that turns the mesh is written: the stored file has exactly that text, and after its variable is declared the compiler finds no problem | compiler: 1 problem, then No problems; stored file equal to the text: true
+pass  scenario: a 3D game | Play starts the 3D game with the script: the mesh turns (the game’s own value for its angle grows by 1.5 radians a second of the game) | yaw 0.32 -> 3.05; steps 13 -> 122, so 2.73 radians are due
+pass  scenario: a 3D game | the picture agrees: the game frame is drawn (more than a flat colour: the mesh is shaded) and it changes from one moment to another | 19 distinct shades in the frame; 1413 samples differ between the first moment and a later one
+pass  scenario: a 3D game | after the page is closed and opened again the 3D project is there, plays and turns the mesh | the angle grew by 0.77 in about 700 ms
+pass  scenario: a 3D game | the 3D scenario was clean: no console errors or warnings, no failed requests, no policy violations | no console errors, warnings, failed requests or error responses
+pass  scenario: a 2D game on a phone | a project is made and the hero sheet put in the scene with taps | stored: Pocket Walker; Camera, Hero
+pass  scenario: a 2D game on a phone | a script is made and its text replaced on the phone-sized screen: stored as written, and no problem after its variable is declared with a tap | compiler: 1 problem, then No problems; stored equal: true
+pass  scenario: a 2D game on a phone | the script is put on the sprite through the Inspector sheet | Hero's Script: {"script":"walker-script"}
+pass  scenario: a 2D game on a phone | Play on the phone: the game starts and a finger dragged right on the left half walks the sprite right | x 160 -> 185.8
+pass  scenario: a 2D game on a phone | after the page is opened again the project is there and plays on the phone the same way | title Pocket Walker; x 160 -> 200.0
+pass  scenario: a 2D game on a phone | Download in the menu of the game gives a file that `unzip` accepts, with the script as it was written | /tmp/r32-scenario-phone-cS5I2n/pocket-walker.zip: No errors detected in compressed data of /tmp/r32-scenario-phone-cS5I2n/pocket-walker.zip.
+pass  scenario: a 2D game on a phone | the phone scenario was clean: no console errors or warnings, no failed requests, no policy violations | no console errors, warnings, failed requests or error responses
+n/v   scenario | a human doing this: reading the screens, choosing what to make, typing the script key by key (the scenario pastes the text in one piece; typing is covered by the `script` group), hands on real keys and a real touch screen, a real phone, other browsers, how long it takes a person, and whether the game is any good | a program drove headless Chrome against the real build through its screens, with DevTools keys and emulated touch events; what it checks is what the stored project, the game’s reported state, the picture’s pixels and `unzip` say
+n/v   scope | real phones and tablets, touch screens, other browsers (Firefox, Safari), installing the app on a device, a human using it | only headless Chrome with emulated phone sizes was used
+
+26 passed, 0 failed
+exit 0
+## places
+pass  places | at 1280 x 800 the scene tree has room for at least 20 rows of 30 pixels | 622 pixels, rows of 30: 20 rows
+pass  places | Alt and 1 to 4 go to Story, Scene, Animate and Code, which are also four buttons at the top | by keys: story, scene, animate, code; buttons: Story, Scene, Animate, Code
+pass  places | Ctrl+K opens one field that finds an action, a scene, a thing, an asset and a dialogue by name, and Escape closes it | an action: Show or hide the grid; a scene: Main; a thing: Keys; an asset: mouse; a dialogue: island
+pass  places | the arrow keys and Enter take a found thing: it is selected in the scene | asked for "Keys", selected "Keys"
+pass  places | a project opens again in the place it was left in, with the same dialogue open and the same thing selected; also after the page is loaded anew | came back to story, the dialogue is open: true, selected: Keys; after loading the page: scene, Keys
+pass  places | the start page shows a picture of the game, taken from its scene | 720 x 630, 1444 colours
+pass  places | a game is renamed and copied on the start page without opening it, both are found by Ctrl+K there, and the copy opens | cards: My Moon copy, My Moon; found: My Moon copy, My Moon; opened "My Moon copy"
+pass  places | the run was clean | no console errors, warnings, failed requests or error responses
+n/v   scope | real phones and tablets, touch screens, other browsers (Firefox, Safari), installing the app on a device, a human using it | only headless Chrome with emulated phone sizes was used
+
+8 passed, 0 failed
+exit 0
+## several
+pass  several things | several things are chosen: a range with Shift, one more with Ctrl, and those inside a frame drawn in the scene | Shift: Word 1, Word 2, Word 3; Ctrl: Word 1, Word 3; frame: Word 1, Word 2
+pass  several things | dragging one of two chosen things moves both by the same distance, the third stays, and one undo takes it back | after the drag: 100,110 | 200,110 | 260,60; after one undo: 60,60 | 160,60
+pass  several things | an arrow key moves both, too | by 1: 61,60 | 161,60
+pass  several things | Ctrl+C and Ctrl+V make copies, which are chosen; Ctrl+G puts them into a group with a name; Delete takes the group and what is in it away | pasted Word 1, Word 2; in "Signs": Word 1, Word 2; after Delete: Camera, Word 1, Word 2, Word 3
+pass  several things | a thing becomes a prefab, which is opened, renamed and changed, and put into the scene as it is now; the thing it was made from stays as it was | prefab "Road sign" says "North"; the new thing says "North", the first one "Text"
+pass  several things | the run was clean | no console errors, warnings, failed requests or error responses
+pass  several things | in 3D, too, an arrow key moves two chosen things by the same distance | Crate 1 by 0.250,0.000,0.000, Crate 2 by 0.250,0.000,0.000
+pass  several things | the 3D run was clean | no console errors, warnings, failed requests or error responses
+n/v   scope | real phones and tablets, touch screens, other browsers (Firefox, Safari), installing the app on a device, a human using it | only headless Chrome with emulated phone sizes was used
+
+8 passed, 0 failed
+exit 0
+## keys
+pass  keyboard and sizes on a wide screen | every control of 13 screens is at least 24 x 24 CSS pixels, has a name, is inside the page and is not covered (1327 controls) | small: none; without a name: none; outside: none; covered: none
+pass  keyboard and sizes on a wide screen | the text of every screen has a contrast of 4.5:1 or more, 3:1 when it is large (1659 pieces of text) | none
+pass  keyboard and sizes on a wide screen | Tab comes to every control that can be used (1226 of them, 1236 presses) | not reached: none
+pass  keyboard and sizes on a wide screen | whatever has the keyboard shows it | without a sign: none
+pass  keyboard and sizes on a wide screen | the run was clean | no console errors, warnings, failed requests or error responses
+n/v   scope | real phones and tablets, touch screens, other browsers (Firefox, Safari), installing the app on a device, a human using it | only headless Chrome with emulated phone sizes was used
+
+5 passed, 0 failed
+exit 0
+## crash
+pass  crash screen | the library of the copy is drawn as usual (what is changed is the tree of an open project) | library shown
+pass  crash screen | when drawing fails the page says so in words, shows what failed, and offers the way back, instead of an empty page | alert: "The editor could not draw this screenSomething went wrong wh"; shows "Error: planted failure for the crash screen checkBack to the libraryReload the p"; buttons: Back to the library / Reload the page
+pass  crash screen | the project that was being made is kept in the browser: the failure of the screen did not delete it | project folders: p-3e8e6109b7
+pass  crash screen | Back to the library shows the library, with the project in it, and no crash screen | address #/; 1 project card(s); crash screen shown: false
+pass  crash screen | after the address of the project is loaded anew the failure shows the same screen, and the way back works again | crash screen after the reload: true; after Back: 1 project card(s), crash screen gone: true
+pass  crash screen | the only thing in the console is the planted failure itself | nothing else
+n/v   scope | real phones and tablets, touch screens, other browsers (Firefox, Safari), installing the app on a device, a human using it | only headless Chrome with emulated phone sizes was used
+
+6 passed, 0 failed
+exit 0
+## phone
+pass  phone | 390x844: the viewport's tool strip and its View menu fit inside the screen | fits: true
+pass  phone | 390x844: every button, field, switch and link is at least 44 x 44 CSS pixels (library, dialog, editor, the scene and inspector sheets with their menus) | none smaller
+pass  phone | 390x844: the page does not scroll sideways, and the sheet leaves part of the viewport visible | scrollWidth 390, clientWidth 390; sheet {"top":350.265625,"bottom":739,"h":844}
+pass  phone | 390x844: the run was clean | no console errors, warnings, failed requests or error responses
+pass  phone | 360x640: the viewport's tool strip and its View menu fit inside the screen | fits: true
+pass  phone | 360x640: every button, field, switch and link is at least 44 x 44 CSS pixels (library, dialog, editor, the scene and inspector sheets with their menus) | none smaller
+pass  phone | 360x640: the page does not scroll sideways, and the sheet leaves part of the viewport visible | scrollWidth 360, clientWidth 360; sheet {"top":272.75,"bottom":535,"h":640}
+pass  phone | 360x640: the run was clean | no console errors, warnings, failed requests or error responses
+n/v   scope | real phones and tablets, touch screens, other browsers (Firefox, Safari), installing the app on a device, a human using it | only headless Chrome with emulated phone sizes was used
+
+8 passed, 0 failed
+exit 0
+## play
+pass  play | the top bar has a Play button; pressing it compiles the scripts, hands the project to the game page and the game runs (its step counter advances) | top bar buttons: Coin Run, Story, Scene, Animate, Code, Find or doCtrl K, Play; running after 1858 ms (this machine, software rendering); scene level-1; step 0 then 18 half a second later
+pass  play | the game is in a sandboxed frame on the runtime origin, on another host than the editor: the editor cannot read into it, and it can neither read the editor page nor see the editor’s stored projects | src http://localhost:37783/run.html?backend=auto; sandbox="allow-scripts allow-same-origin" allow="gamepad; autoplay" referrerpolicy=no-referrer; editor reading the frame's document: false; from inside: parent.document is SecurityError; no 
+pass  play | the console opens by itself with Play and says what started and which keys play it | console: ["Started Coin Run. Controls: move: ←/A →/D ↑/W ↓/S | jump: Space/Z | confirm: Enter | pause: P/Escape. Gamepads use the standard mapping."]
+pass  play | right after Play the keyboard is in the game: holding the right arrow moves the player to the right | the frame had the focus: true; the player's x went from 48.0 to 97.2 (steps 18 to 67)
+pass  play | Pause stops the game (the step counter stands still, the button says Resume), a press with the mouse leaves the keyboard with the game, and Step moves it on by exactly one step | paused at step 81 (read twice, 0.7 s apart: 81, 81); focus stayed in the game: true; after Step: 82, a moment later 82
+pass  play | Resume runs it again | step 82 then 112
+pass  play | the speed menu reaches the game: it reports 2, 4, 0.5 and 1 in turn | reported: 2, 4, 0.5, 1
+pass  play | the run so far was clean: no console errors or warnings (the game page’s too), no failed requests, no policy violations | no console errors, warnings, failed requests or error responses
+pass  play | a change made while the game runs does not reach it, the bar says the project has changed, and Restart plays the change (the player now starts at x = 100) | before Restart the player was at x 125.0; after: x 100.0 at step 0; the note is gone: true
+pass  play | a game edited in the editor (all eight coins deleted, the flag moved next to the player) is played and won with the keyboard: the game reports won = true | at the start the game counted 0 coins to collect; holding the right arrow for 828 ms won it (collected 0 of 0); the stored project has no coins and the flag at [170,192]
+pass  play | Stop takes the game away (no frame left), the button says Play again, the scene view is back, and what the console said is still there to be read | runtime frames: 0; iframes: 0; button: Play; console lines 1 then 1
+pass  play | a script with a type error is not played: the console names the file, line and column and the TypeScript message, the game page is not even started, and the Console button counts the error | console: ["scripts/player.ts:118:7 TS2322: Type 'string' is not assignable to type 'number'."]; expected position 118:7; no frame: true; badge "1"
+pass  play | with the script put right, Play starts the game again | step 0
+pass  play | a script that throws while the game runs stops it, and the console names the file, line and column of the throw in the TypeScript source (mapped back from the compiled code), the callback and the entity, with the message and the stack | expected scripts/player.ts:75:33; note: "script error at scripts/player.ts:75:33 in onUpdate (entity 2): boom from the check. The game stopped: fix the script and press Restart."; disabled controls: Pause, Step; console: "script error at sc
+pass  play | the only thing those two runs wrote to the browser console was the game page’s own report of the throw, and there was no policy violation | console.error: retro32: script: boom from the check
+pass  play | messages that do not come from the game’s frame (here: sixty from the editor’s own window) are ignored: nothing is counted, the game goes on | phase running; console: ["Started Coin Run. Controls: move: ←/A →/D ↑/W ↓/S | jump: Space/Z | confirm: Enter | pause: P/Escape. Gamepads use the standard mapping."]
+pass  play | a game page that sends garbage (25 messages the protocol does not have) is removed as soon as more than 20 have been refused, with the reason in the console; the editor itself is not affected | note: "The game page was removed: it sent too many invalid messages."; frame removed: true; 21 refusals in the console
+pass  play | after that Restart makes a new frame; and one that sends more than 600 well-formed messages in a second is removed too | note: "The game page was removed: it sent more than 600 messages in a second."
+pass  play | the gate asks for both the frame’s own window and the runtime’s origin: five messages with one condition wrong (three from the frame’s own window with another origin, one with the right origin from the editor’s window, one with the right origin and no window) leave no trace, and the same message with both right is let in, as a control (it is counted by its shape) | let in by the wrong ones: 0; let in with both right: 1; phase running
+pass  play | leaving the project while the game runs takes the frame away | frames: http://127.0.0.1:40605/editor/#/
+pass  play (phone) | the bottom bar has the five places, each at least 44 x 44 CSS pixels | none smaller
+pass  play (phone) | Play works on a phone-sized screen: the game runs, every control above it is at least 44 x 44 CSS pixels, and nothing sticks out sideways | no small control; page 390 px wide in a 390 px window; the game area is 390 x 585
+pass  play (phone) | on a touch screen the game shows its on-screen controls: a stick area on the left half and round buttons, each button at least 44 x 44 CSS pixels and inside the frame | stick area 195 x 585 in a frame of 390 x 585; buttons: jump 68x68, confirm 68x68; outside or small: none
+pass  play (phone) | a finger dragged right on the left half of the game moves the player right, shows the stick knob while down, and lifting the finger stops the player | x 48.0 -> 66.0 while down; knob shown: true; after lifting, x 77.3 then 77.3
+pass  play (phone) | a finger on the jump button makes the player jump | y 192.0 -> 181.6 while the finger was down
+pass  play (phone) | the Console tab opens the console as a sheet over the game, with the same lines, and closing it shows the game again | sheet: ["Started Coin Run. Controls: move: ←/A →/D ↑/W ↓/S | jump: Space/Z | confirm: Enter | pause: P/Escape. Gamepads use the standard mapping."]
+pass  play (phone) | a script that does not compile brings the console sheet up by itself, with the file, line and column | ["scripts/player.ts:118:7 TS2322: Type 'string' is not assignable to type 'number'."]
+pass  play (phone) | the phone run was clean: no console errors or warnings, no failed requests, no policy violations | no console errors, warnings, failed requests or error responses
+n/v   scope | real phones and tablets, touch screens, other browsers (Firefox, Safari), installing the app on a device, a human using it | only headless Chrome with emulated phone sizes was used
+
+28 passed, 0 failed
+exit 0
+## script
+pass  script | the Scripts tab of a new project has no scripts and says what to do; the code editor has not been loaded yet (it loads when a script is first opened) | list says: New script This project has no scripts yet. Press New script, then give an entity a Script; code editor files fetched so far: 0
+pass  script | New script asks for a name and makes scripts/spinner.ts from a template together with the asset spinner-script, opens it in the code editor (CodeMirror, fetched now), and the compiler finds no problem in the template | file stored: the template; asset: {"id":"spinner-script","kind":"script","source":"scripts/spinner.ts"}; fetched: code-editor-VUEXQBHD.js
+pass  script | typing a mistake with the keyboard shows "1 problem", a marker in the gutter, the word underlined and a row "line:column message code" under the text; the file is stored with the typed text | status "1 problem"; markers 1, underlined 1; row "18:7 Type 'string' is not assignable to type 'number'. TS2322"; stored ends with: "dt;\n  }\n}\nconst broken: number = 'text';"
+pass  script | the whole burst of typing is one change of the project: the Undo button now reads "Undo change script scripts/spinner.ts" | before typing: Undo create script scripts/spinner.ts; after: Undo change script scripts/spinner.ts
+pass  script | the top bar’s Undo takes back the typing (the editor shows the earlier text, no problems) and Redo brings it again with its problem | after Undo: "No problems", text as before; after Redo: "1 problem"
+pass  script | deleting the mistake with the keyboard clears the problem (status, marker, list) and the stored file has no trace of it | status: No problems; stored has "broken": false
+pass  script | typing "world." offers the members of the script API (find, spawn, loadScene...) with their signatures, and Escape closes the list | offered: entered: string | environment: EnvironmentApi | find(name: string): Entity | undefined | get(id: number): Entity | undefined | loadScene(id: string, at?: string): void | look: LookApi | newGame(): voi
+pass  script | Tab indents inside the text and keeps the focus there, and Escape then Tab moves the focus on to the next control (the keyboard is not trapped) | Tab changed the text: true; focus stayed in the text: true; Escape then Tab left it: true
+pass  script | Add component → Script on a new entity picks the script asset the person made, and the stored entity refers to it | stored: {"script":"spinner-script"}
+pass  script | Play with the script attached: the script’s own log line "Entity started" appears in the console, and the code editor made way for the game | console: ["Started Script test. Controls: move: ← → ↑ ↓ | jump: Space | attack: X | pause: Escape. Gamepads use the standard mapping.","0\nEntity started"]
+pass  script | Play with a mistake in the script does not start the game and writes "file:line:column code message" in the console; clicking that line opens the script with the cursor on the word it names | console line: scripts/spinner.ts:18:7 TS2322: Type 'string' is not assignable to type 'number'; the cursor is after "const " on the line "const broken: number = 'text';"
+pass  script | a script that throws while the game runs, typed and played at once (Play sends the typed text to the project first): the console says where (file, line, column, callback), and clicking it opens the script on the throwing line | Play pressed 59 ms after the last key; console: script error at scripts/spinner.ts:9:11 in onStart (entity 2) boom from the check at Spinner.onStart (scripts/spinner.ts:9:11); the cursor is after "    throw "
+pass  script | deleting a script that an entity uses is refused with the entity’s name and what to do first; the script stays | message: Entity uses spinner. Remove the Script component first, then delete the script.×; scripts listed: 1
+pass  script | a script that nothing uses is deleted at once (the message says so and offers Undo), and the file and the asset leave the storage with the next save, without another question; the top bar’s Undo brings back both | message: Deleted spinner.Undo×; no question; the stored file was gone; Undo button: "Undo delete script scripts/spinner.ts"; after Undo the file is back
+pass  script | the whole run was clean: no console errors or warnings (the game’s own error was a console line, not a browser error), no failed requests, no policy violations | policy violations: 0; console.error: retro32: script: boom from the check
+pass  script (phone) | the Scripts tab and New script work from the bottom bar’s Scene sheet; the sheet makes way for the code; the controls (tabs, close, 11 extra keys) are at least 44 x 44 CSS pixels; nothing sticks out sideways; the text is 16 px or larger | small controls: none; sheet closed: true; 11 keys; page 390 px in a 390 px window; code area 390 x 686; text 16px
+pass  script (phone) | the Parentheses key types "()" at the cursor, the focus stays in the text, and the Undo and Redo keys take it back and bring it again | after the key: "dt;\n  }\n}\n()"; focus in the text: true; after Undo: as before; after Redo: again
+pass  script (phone) | a problem is a row of at least 44 x 44 CSS pixels with line, column, message and code; tapping it puts the cursor on the word | row small: no; the cursor is after "const "
+pass  script (phone) | Play with the mistake brings the console up; tapping the line closes the console and opens the script with the cursor on the word | console line: scripts/phone.ts:18:7 TS2322: Type 'string' is not assignable to type ; the cursor is after "const "
+pass  script (phone) | the phone run was clean: no console errors or warnings, no failed requests, no policy violations | no console errors, warnings, failed requests or error responses
+n/v   scope | real phones and tablets, touch screens, other browsers (Firefox, Safari), installing the app on a device, a human using it | only headless Chrome with emulated phone sizes was used
+
+20 passed, 0 failed
+exit 0
+## map
+pass  the map of a story | Alt+M opens it, and a name is enough for a part: the quest is in the chapter that was selected, and a chapter and an ending come after the last chapter | The gate Begins in Main / Find the key , quest / The hill Begins in Main / A good end Ending
+pass  the map of a story | what waits for another one stands to the right of it, with an arrow | 2 arrows; {"the-gate":246,"find-the-key":246,"the-hill":497,"a-good-end":749}
+pass  the map of a story | the gaps are listed and a press goes to the part; a condition with a mistake is refused with the reason, and what was typed stays to be mended | What is missing The quest "Find the key" is never done: say when it is. The chapter "The hill" can never begin: the chapter "The gate" can never be done. The ending "A good end" can never be reached: the chapter "The hill" can never be done
+pass  the map of a story | what unlocks an ending is found by following "What it waits for": the chapter, and then the variable that nothing sets yet | The hill The chapter "The hill" can never begin: the chapter "The gate" can never be done. Test from here Name What it waits for The gate chapter Find the key quest has_lantern is set by nothing yet Opens when And also… The gate is done Fin
+pass  the map of a story | a dialogue that sets the variable closes the gap, and the map names it: a press goes to its text | The hill Test from here Name What it waits for The gate chapter Find the key quest has_lantern is set by Dialogue intro, start Opens when And also… The gate is done Find the key is done A good end is done has_lantern has_key Done when And a
+pass  the map of a story | "Test from here" begins the game at the second chapter and says what was assumed; the map shows how the running game stands | The gate Begins in Main done / Find the key , quest done / The hill Begins in Main open / A good end Ending not reached yet // Begins at the chapter "The hill", as if has_key = true.
+pass  the map of a story | the arrow keys go through the parts, Delete refuses a chapter that others wait for and says who, and an ending that was deleted comes back with Undo | find-the-key find-the-key // "done": what should "trust" be compared with? × | the chapter "The gate" is asked for by the chapter "The hill", "start" of dialogue "intro": change that first ×
+pass  the map of a story | another name goes everywhere that the part is asked for, and a part can be moved among those beside it | hill,the-gate,find-the-key,a-good-end
+pass  the map of a story | the project opens again on the map, and "Find or do" finds its parts | a-good-end
+pass  the map of a story | no errors on the page | no console errors, warnings, failed requests or error responses
+pass  the map of a story | with 300 parts only those in sight are drawn, and the last one is brought into sight when it is chosen | 107 and 21 of 300 drawn; end-299
+pass  the map of a story | with 300 parts the map opens within two seconds, and a step with the arrow keys takes less than a tenth of a second, on this machine | opened in 343 ms; a step takes 62 ms in the middle and 210 ms at most
+pass  the map of a story | with 300 parts: no errors on the page | no console errors, warnings, failed requests or error responses
+pass  the map of a story | on a phone the cards stand below each other with words for the arrows, a tap opens the details, and every control fits a finger | The gate Begins in Main / Find the key , quest / A good end After The gate 
+pass  the map of a story | on a phone: no errors on the page | no console errors, warnings, failed requests or error responses
+pass  the map of a story | Moon Under the Hill is seen whole; an ending names the quest that it waits for, the quest which script counts the slimes, and what opens the hill is the door, one press away | -20.39996337890625 px past the edge; The toad sings Test from here Name What it waits for Under the hill chapter Quiet nights quest home is set by Script ending.ts Possible when And also… The dark  / Quiet nights Test from here Name What it
+pass  the map of a story | its second chapter can be tried at once: the mouse stands in the cave with the key, and no slime is counted yet | {"tick":28,"scene":"cave","asked":false,"chest_open":false,"falls":0,"fires":4,"free":false,"front":0,"hearts":3,"hill_open":true,"home":false,"hurtBy":0,"key":true,"light":false,"lit":0,"met":false,"most":3,"needle":true,"place":"","second
+pass  the map of a story | Moon Under the Hill: no errors on the page | no console errors, warnings, failed requests or error responses
+n/v   scope | real phones and tablets, touch screens, other browsers (Firefox, Safari), installing the app on a device, a human using it | only headless Chrome with emulated phone sizes was used
+
+18 passed, 0 failed
+exit 0
+## looks
+pass  how scenes look | the 2D view shows the night of the scene and the light of its lamps, and Game look in the menu of the view takes them away and brings them back | without the look 95.2% of the picture is different; with it again 0.0%
+pass  how scenes look | a 2D scene in three looks: each choice is one press, the three pictures differ, the Game Boy one has its four greens and no other colour, and nothing else of the project has changed | different: modern and PS1 2.2%, modern and Game Boy 100.0%, PS1 and Game Boy 100.0%; colours: modern 7879, PS1 2297, Game Boy 4; the rest of the project is the same
+pass  how scenes look | every part can be set alone, over the preset: grain, and a palette of one’s own from which one colour is taken away | stored: {"preset":"game-boy","palette":{"colors":["#102028","#346454","#88bc6c"],"dither":0.5},"grain":0.4}; 3 colours in the picture; 21 fields
+pass  how scenes look | a colour for the fade is enough for a fade, which gets a length; the picture of the editor is not faded | stored: {"seconds":1,"color":"#203040"}
+pass  how scenes look | the whole game has a look too, and a scene can go back to it | the game: {"preset":"ps1"}
+pass  how scenes look | a 3D scene in three looks: each choice is one press, the three pictures differ, the Game Boy one has its four greens and no other colour, and nothing else of the project has changed | different: modern and PS1 12.2%, modern and Game Boy 100.0%, PS1 and Game Boy 100.0%; colours: modern 7921, PS1 569, Game Boy 4; the rest of the project is the same
+pass  how scenes look | the modern look is drawn as fine as the view is, the PS1 look in large pixels | 748x712 and 374x356
+pass  how scenes look | a lamp is added like anything else, and has the fields of a lamp and not those of a sun | Kind, Direction, Color, Range, Intensity, Cone
+pass  how scenes look | and so are particles | Atlas, Frame, Frames, Flying from the beginning, On, How many a second, At once at the beginning, Seconds each one lives, Speed, Direction, Spread, Pull, Area, Size, Color, Colour at the end, Spin, Blend, There already when the scene begins
+pass  how scenes look | nothing went wrong on the page, and the browser refused nothing | no console errors, warnings, failed requests or error responses
+pass  how scenes look | on a phone the look is chosen in the inspector, everything there can be pressed with a finger (44 x 44), and nothing sticks out | too small: none; 0 px too wide
+pass  how scenes look | nothing went wrong on the phone either | no console errors, warnings, failed requests or error responses
+n/v   scope | real phones and tablets, touch screens, other browsers (Firefox, Safari), installing the app on a device, a human using it | only headless Chrome with emulated phone sizes was used
+
+12 passed, 0 failed
+exit 0
