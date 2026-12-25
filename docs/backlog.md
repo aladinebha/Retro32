@@ -23,6 +23,14 @@ authoring tools) are tracked in `docs/roadmap.md` instead.
 - WebGL2 error checks outside capture frames (`getError` forces a GPU sync, so it only runs when capturing).
 - Safe-area guides and subpixel camera mode for 2D.
 
+## Cinematics
+
+- A cinematic inside another one; playing slower or faster.
+- Subtitles: a size that the player chooses, a dark field behind them, several languages.
+- Moving several marks of the timeline together, copying them, and copying a track into another cinematic.
+- The path of the camera and of whoever moves, drawn in the picture.
+- Lines for the thirds and the safe area over the picture; a depth of field.
+
 ## Protocol and runtime
 
 - Serialised resource-update channel for the isolated runtime (create/destroy messages, upload completion, failure reporting).

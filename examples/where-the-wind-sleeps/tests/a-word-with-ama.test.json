@@ -64,7 +64,7 @@
       ]
     },
     {
-      "name": "she says three things, and then there are two answers",
+      "name": "she says two things and shows where the wind sleeps, says a third one, and then there are two answers",
       "sequence": [
         {
           "ticks": 3,
@@ -72,6 +72,13 @@
         },
         {
           "ticks": 200
+        },
+        {
+          "ticks": 3,
+          "buttons": ["jump"]
+        },
+        {
+          "ticks": 760
         },
         {
           "ticks": 3,
