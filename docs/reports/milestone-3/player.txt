@@ -1,0 +1,64 @@
+ok   no source maps, no doors for tests, no commands of the editor ([])
+ok   no outside address ([])
+ok   website: the title, who made it and one button (Coin Run & <friends> by Somebody Collect every coin. Play Keys Sound Full screen)
+ok   the cover is there
+ok   the Enter key starts the game
+ok   there is sound (0.6200354099273682)
+ok   the keys reach the game
+ok   the game saves, and only its own entry is new
+ok   Escape: the menu (Paused Go on Back to the title Keys Sound Full screen)
+ok   the game stands still meanwhile
+ok   the keys are listed (Keys Move ← ↑ ↓ → or A W S D Jump Space or Z Confirm Enter ↵ Pause P or Esc Back)
+ok   and it goes on
+ok   the sound can be switched off (0)
+ok   full screen, and a player who leaves it finds the menu ({"full":true})
+ok   the game goes on when the graphics are lost
+ok   the way back to the title is asked first
+ok   the title offers to go on (Go on New game Level 1 · less than a minute played Keys Sound Full screen)
+ok   and so it does when the page is loaded again (Go on New game Level 1 · less than a minute played Keys Sound Full screen)
+ok   it goes on with what was saved (info: marks 1)
+ok   a new game is asked first
+ok   it begins from the start (info: marks 0)
+ok   the other games of the website are as they were
+ok   the website is asked for files of the game only, and has them all (34 requests)
+ok   nothing went wrong on the way ([])
+ok   a file that the website does not have (A part of the game is missing The website does not have all files of this game. That is a mistake of the website or of whoever put the game there, not yours. Try again later. For whoever made this game)
+ok   loading says how far it is (Loading 12 %)
+ok   a page that says "not found" in the place of a file
+ok   a saved game that is not usable (damaged) is one sentence, and the game can be played (Your saved game is damaged and cannot be used. Play Keys Sound Full screen)
+ok   and begins (damaged)
+ok   a connection that breaks off is tried again without a word
+ok   a saved game that is not usable (newer) is one sentence, and the game can be played (Your saved game is from a newer version of this game. Load the page again to get that version. Play Keys Sound Full screen)
+ok   one from a newer version is not given up without asking
+ok   and begins (newer)
+ok   a saved game that is not usable (damagedText) is one sentence, and the game can be played (Your saved game is damaged and cannot be used. Play Keys Sound Full screen)
+ok   and begins (damagedText)
+ok   a browser that keeps nothing: the player hears it before they play
+ok   and can play
+ok   after 15 seconds it says that it is slow
+ok   a connection that does not come back
+ok   "Try again" helps when the website does
+ok   and later there is a button to try again
+ok   a game that breaks: a sentence, and what broke is folded away
+ok   there it says what broke and where
+ok   what it had saved is offered
+ok   a game that never answers again is ended
+ok   website: a game that wants to reach another address does not ([])
+ok   one file: a game that wants to reach another address does not ([])
+ok   one file, opened with a double-click: it is ready ([])
+ok   it plays and saves
+ok   and goes on when it is opened again (info: marks 1)
+ok   nothing went wrong on the way (one file) ([])
+ok   the files for a website, opened from a folder, say what to do
+ok   the measuring copy says how fast it started, drew, answered and sounded (Graphics: WebGPU | Start: ready after 0.22 s, first picture of the game 159.2 ms after the press on Play | Pictures: 59.7 a second in 3 s of play; between two of them 16.6 ms, 1 of 100 longer than 23.5 ms, the longest 33.6 ms | Input: from a press to its picture 7.5 ms, 1 of 20 longer than 23.7 ms (8 presses; the screen itself comes on top) | Sound: running, loudest 0.65 of 1, 42.0 ms to the loudspeaker as the browser says)
+ok   nothing went wrong on the way (measuring copy) ([])
+ok   in the frame of a page on another address: it is ready, plays and saves ({"plays":true,"errors":[],"missing":[]})
+ok   phone, upright: everything fits, and every button is large enough for a finger ([])
+ok   phone, upright: the game begins, with its buttons
+ok   phone, upright: a finger moves the player
+ok   phone, upright: and there is a menu
+ok   phone, across: everything fits, and every button is large enough for a finger ([])
+ok   phone, across: the game begins, with its buttons
+ok   phone, across: a finger moves the player
+ok   phone, across: and there is a menu
+player: all checks passed in 56 s

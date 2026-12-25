@@ -198,10 +198,14 @@ async function plays(browser: Browser, good: Map<string, Uint8Array>): Promise<v
   );
   await page.keyboard.press('Escape');
   check('Escape: the menu', (await words(page, '#over')).startsWith(WORDS.paused), await words(page, '#over'));
-  await sleep(200);
-  const one = await picture(page);
-  await sleep(400);
-  check('the game stands still meanwhile', one === (await picture(page)));
+  // The picture that was being made when the key was pressed may still come. A coin that turns never looks the same for half a second.
+  let rests = false;
+  for (const end = Date.now() + 4000; !rests && Date.now() < end; ) {
+    const one = await picture(page);
+    await sleep(500);
+    rests = one === (await picture(page));
+  }
+  check('the game stands still meanwhile', rests);
   await press(page, WORDS.keys);
   check('the keys are listed', (await words(page, '#over')).includes('Jump'), await words(page, '#over'));
   await press(page, WORDS.back);

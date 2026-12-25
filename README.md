@@ -67,9 +67,9 @@ Individual steps: `pnpm rust:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test`,
 `pnpm validate:projects`, `pnpm replay:wasm`, `pnpm size`, `pnpm golden`
 (`pnpm golden:update` to re-bless), `pnpm adversarial` (hostile scripts and pages in Chrome; about two
 minutes; `ADV_ONLY=crash,reload` runs parts), `pnpm runner:check` (the headless runners against real
-Chrome), `pnpm examples:test` (the tests that ship with each example), `pnpm exit-scenario` (a scripted
+Chrome), `pnpm player:check` (the page of a published game in Chrome: saving, errors, slow lines, a phone's size; about a minute), `pnpm examples:test` (the tests that ship with each example), `pnpm exit-scenario` (a scripted
 agent builds and tests a 2D and a 3D game through the relay and MCP; about 80 seconds),
-`pnpm editor:check` (a scripted person drives the editor in headless Chrome: 28 groups, about
+`pnpm editor:check` (a scripted person drives the editor in headless Chrome: 30 groups, about
 17 minutes; `--only <group>` runs one
 and overwrites `dist/editor-report.md` with just that group; `--dist <copy of demo/dist>` runs against a copy and writes no report), `pnpm editor:mutants` (runs the check against
 copies of the built editor that are broken on purpose, to show it can fail; about 12 minutes, not part of
@@ -82,7 +82,7 @@ copies of the built editor that are broken on purpose, to show it can fail; abou
 
 `pnpm retro32 help` lists the commands of the `retro32` tool: `describe` (the command reference), `call` (one
 command), `check` and `test` (validate a project and run its tests and replays: local CI with no editor and no
-network), `serve` (JSON-RPC over standard input and output), `mcp <folder>` (an MCP server for an AI client on
+network), `publish` (plays the game, then writes the files to give away, see [`docs/publishing.md`](docs/publishing.md)), `serve` (JSON-RPC over standard input and output), `mcp <folder>` (an MCP server for an AI client on
 this machine) and `relay`, `host` and `mcp --relay` (an AI client reaches a project through a relay, with a person
 approving the risky calls at the host's terminal). Games run in headless Chrome by default. The guide is
 [`docs/headless.md`](docs/headless.md); the commands are in [`docs/commands.md`](docs/commands.md); what the
