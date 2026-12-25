@@ -8,6 +8,13 @@ export const VARIABLE_KINDS = ['any', 'int', 'number', 'bool', 'text', 'list'] a
 export type VariableKind = (typeof VARIABLE_KINDS)[number];
 export type VariableValue = number | boolean | string | number[];
 
+/**
+ * What becomes of a variable when the game ends: it is a part of the saved game, it stays also when a new game begins (a best score), or
+ * nothing keeps it.
+ */
+export const KEEPS = ['saved', 'always', 'never'] as const;
+export type Keep = (typeof KEEPS)[number];
+
 /** One variable, by its name, or a family of them: every name that scripts make up beginning with `begins`. */
 export interface Variable {
   id?: string;
@@ -17,6 +24,8 @@ export interface Variable {
   start?: VariableValue;
   min?: number;
   max?: number;
+  /** Without it, `saved`. */
+  keep?: Keep;
   /** For people: under which heading it is shown, and what it is called. */
   group?: string;
   label?: string;

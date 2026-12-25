@@ -1,4 +1,4 @@
-//! retro32 WebAssembly exports (ABI version 6).
+//! retro32 WebAssembly exports (ABI version 7).
 //!
 //! The surface is intentionally narrow: plain C-ABI functions taking and
 //! returning integers and floats. Byte data crosses the boundary through
@@ -12,7 +12,9 @@
 //! - `r32_game_*`: the engine. Load a project (JSON bytes), step it with one
 //!   input snapshot per fixed step (in one call, or in two halves with
 //!   gameplay code in between), build interpolated frame packets, read the
-//!   state hash and a status object.
+//!   state hash and a status object. Hand in what was kept of earlier games,
+//!   begin from the start or where the game was saved, and take out what is to
+//!   be kept.
 //! - `r32_s_*`: what scripts may ask of the engine (see the engine's `script`
 //!   module). A JSON request/reply pair through two buffers, numeric reads
 //!   and writes of component fields, and platform-independent math. The
@@ -25,6 +27,7 @@ mod math;
 
 use retro32_engine::math::Vec2;
 use retro32_engine::packet::Look;
+use retro32_engine::save::{self, Record};
 use retro32_engine::script::{self, MAX_REQUEST_BYTES};
 use retro32_engine::world::View2D;
 use retro32_engine::{Engine, Entity, RawInput, RawPointer, project};
@@ -32,7 +35,7 @@ use std::cell::RefCell;
 
 pub use demo::{DemoState, Style3D};
 
-pub const ABI_VERSION: u32 = 6;
+pub const ABI_VERSION: u32 = 7;
 
 thread_local! {
     static STATE: RefCell<DemoState> = RefCell::new(DemoState::new());
@@ -55,6 +58,10 @@ struct Game {
     script_out: String,
     /// Where the latest list of sounds is (`r32_game_sounds`).
     sounds: usize,
+    /// What was kept of earlier games (`r32_game_record_put`).
+    record: Record,
+    /// The latest text of what is to be kept (`r32_game_record`).
+    record_out: String,
 }
 
 /// Game rules for a project. Games are scripted, so the shipped build runs
@@ -101,6 +108,7 @@ pub extern "C" fn r32_game_load(len: u32) -> i32 {
     with_game(-1, |g| {
         g.engine = None;
         g.packet = (0, 0);
+        g.record = Record::default();
         let Some(bytes) = g.input.get(..len as usize) else {
             g.error = String::from("project length exceeds the r32_alloc buffer");
             return -1;
@@ -121,6 +129,62 @@ pub extern "C" fn r32_game_load(len: u32) -> i32 {
             }
         }
     })
+}
+
+/// Reads what a host has kept of earlier games from the first `len` bytes of
+/// the `r32_alloc` buffer, for the next `r32_game_begin`. Writes what came of
+/// it as JSON (`Reading::to_json` in the engine) and returns the length of
+/// that; read it through `r32_game_status_ptr`. Returns 0 when no game is
+/// loaded or `len` exceeds the buffer.
+#[unsafe(no_mangle)]
+pub extern "C" fn r32_game_record_put(len: u32) -> u32 {
+    with_game(0, |g| {
+        let (Some(e), Some(bytes)) = (g.engine.as_ref(), g.input.get(..len as usize)) else {
+            return 0;
+        };
+        let reading = save::read(e.project(), bytes);
+        g.status = reading.to_json(e.project());
+        g.record = reading.record;
+        u32::try_from(g.status.len()).unwrap_or(0)
+    })
+}
+
+/// Begins the loaded game again, with what `r32_game_record_put` has read:
+/// where it was saved if `go_on` is not 0, and else from the start. Returns 1
+/// when it goes on, 0 when it begins from the start, -1 when no game is loaded.
+#[unsafe(no_mangle)]
+pub extern "C" fn r32_game_begin(go_on: u32) -> i32 {
+    with_game(-1, |g| {
+        g.packet = (0, 0);
+        match g.engine.as_mut() {
+            Some(e) => i32::from(e.begin(g.record.clone(), go_on != 0)),
+            None => -1,
+        }
+    })
+}
+
+/// Writes the text that a host is to keep when it has changed since the last
+/// call, and returns its length; read it through `r32_game_record_ptr`.
+/// Returns 0 when it has not changed. A negative number is the length of a
+/// text that is too long to be kept: it is not there.
+#[unsafe(no_mangle)]
+pub extern "C" fn r32_game_record() -> i32 {
+    with_game(0, |g| {
+        let length = |n: usize| i32::try_from(n).unwrap_or(i32::MAX);
+        match g.engine.as_mut().and_then(Engine::take_record) {
+            None => 0,
+            Some(Ok(text)) => {
+                g.record_out = text;
+                length(g.record_out.len())
+            }
+            Some(Err(size)) => -length(size),
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn r32_game_record_ptr() -> *const u8 {
+    with_game(std::ptr::null(), |g| g.record_out.as_ptr())
 }
 
 /// Advances the game by one fixed step. `buttons` has bit i set while the

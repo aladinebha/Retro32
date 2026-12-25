@@ -50,6 +50,32 @@ pub enum VarKind {
     List,
 }
 
+impl Var {
+    pub(crate) fn hash(&self, h: &mut Fnv64) {
+        match self {
+            Var::Num(n) => {
+                h.u8(0);
+                h.u64(n.to_bits());
+            }
+            Var::Bool(b) => {
+                h.u8(1);
+                h.bool(*b);
+            }
+            Var::Text(t) => {
+                h.u8(2);
+                h.str(t);
+            }
+            Var::Nums(list) => {
+                h.u8(3);
+                h.usize(list.len());
+                for n in list {
+                    h.u64(n.to_bits());
+                }
+            }
+        }
+    }
+}
+
 impl VarKind {
     pub const NAMES: [(&'static str, VarKind); 6] = [
         ("any", VarKind::Any),
@@ -73,6 +99,26 @@ impl VarKind {
     }
 }
 
+/// What becomes of a variable when the game is saved, and when a new one begins.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Keep {
+    /// It is a part of the saved game.
+    #[default]
+    Saved,
+    /// It stays also when a new game begins, like a best score.
+    Always,
+    /// It only matters at the moment, and nothing keeps it.
+    Never,
+}
+
+impl Keep {
+    pub const NAMES: [(&'static str, Keep); 3] = [
+        ("saved", Keep::Saved),
+        ("always", Keep::Always),
+        ("never", Keep::Never),
+    ];
+}
+
 /// One declared variable, or a family: every name that begins with `name`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct VarDecl {
@@ -84,6 +130,7 @@ pub struct VarDecl {
     /// The numbers it stays between.
     pub min: f64,
     pub max: f64,
+    pub keep: Keep,
 }
 
 impl VarDecl {
@@ -180,6 +227,8 @@ enum Names {
 pub struct Vars {
     items: Vec<(String, Var)>,
     names: Names,
+    /// A variable that is always kept has changed since [`Vars::take_news`].
+    news: bool,
 }
 
 impl Default for Vars {
@@ -205,19 +254,65 @@ impl Vars {
         Vars {
             items: Vec::new(),
             names: Names::Free(kept),
+            news: false,
         }
     }
 
     /// The declared variables, with what they hold at the start.
     pub fn declared(declared: Rc<Declared>) -> Vars {
-        let starts = declared.vars.iter();
-        Vars {
-            // Sorted, as the declarations are.
-            items: starts
-                .filter_map(|d| Some((d.name.clone(), d.start.clone()?)))
-                .collect(),
+        let mut vars = Vars {
+            items: Vec::new(),
             names: Names::Declared(declared),
+            news: false,
+        };
+        vars.start_again();
+        vars
+    }
+
+    /// Lets every variable hold what it holds at the start, but for those that
+    /// are always kept.
+    pub(crate) fn start_again(&mut self) {
+        let always = self.kept(Keep::Always);
+        self.items.clear();
+        if let Names::Declared(declared) = &self.names {
+            // Sorted, as the declarations are.
+            let starts = declared.vars.iter();
+            self.items
+                .extend(starts.filter_map(|d| Some((d.name.clone(), d.start.clone()?))));
         }
+        for (name, value) in always {
+            match self.find(&name) {
+                Ok(i) => self.items[i].1 = value,
+                Err(i) => self.items.insert(i, (name, value)),
+            }
+        }
+    }
+
+    /// What becomes of a variable when the game is saved. A project that
+    /// declares nothing saves everything.
+    pub(crate) fn keep_of(&self, key: &str) -> Keep {
+        match &self.names {
+            Names::Free(_) => Keep::Saved,
+            Names::Declared(d) => d.find(key).map_or(Keep::Never, |d| d.keep),
+        }
+    }
+
+    /// The variables that are kept in this way, by name.
+    pub(crate) fn kept(&self, how: Keep) -> Vec<(String, Var)> {
+        let items = self.items.iter();
+        items
+            .filter(|(k, _)| self.keep_of(k) == how)
+            .cloned()
+            .collect()
+    }
+
+    /// Whether a variable that is always kept has changed since this was asked last.
+    pub(crate) fn take_news(&mut self) -> bool {
+        core::mem::take(&mut self.news)
+    }
+
+    pub(crate) fn has_news(&self) -> bool {
+        self.news
     }
 
     /// Whether a variable of this name can be used.
@@ -279,6 +374,9 @@ impl Vars {
                 return Err(VarError::WrongKind);
             }
             value = d.within(value);
+            if d.keep == Keep::Always && self.get(key) != Some(&value) {
+                self.news = true;
+            }
         }
         match self.find(key) {
             Ok(i) => self.items[i].1 = value,
@@ -298,6 +396,7 @@ impl Vars {
         let Ok(i) = self.find(key) else {
             return false;
         };
+        self.news |= self.keep_of(key) == Keep::Always;
         let start = match &self.names {
             Names::Declared(d) => d.find(key).and_then(|d| d.start.clone()),
             Names::Free(_) => None,
@@ -320,27 +419,7 @@ impl Vars {
         h.usize(self.items.len());
         for (k, v) in &self.items {
             h.str(k);
-            match v {
-                Var::Num(n) => {
-                    h.u8(0);
-                    h.u64(n.to_bits());
-                }
-                Var::Bool(b) => {
-                    h.u8(1);
-                    h.bool(*b);
-                }
-                Var::Text(t) => {
-                    h.u8(2);
-                    h.str(t);
-                }
-                Var::Nums(list) => {
-                    h.u8(3);
-                    h.usize(list.len());
-                    for n in list {
-                        h.u64(n.to_bits());
-                    }
-                }
-            }
+            v.hash(h);
         }
     }
 
@@ -447,6 +526,7 @@ mod tests {
             start: None,
             min: f64::MIN,
             max: f64::MAX,
+            keep: Keep::Saved,
         }
     }
 
@@ -483,6 +563,62 @@ mod tests {
         v.set("x", Var::Bool(true)).unwrap();
         v.set("x", Var::Num(1.5)).unwrap();
         assert!(v.remove("door_3") && v.get("door_3").is_none());
+    }
+
+    #[test]
+    fn a_new_start_leaves_what_is_always_kept() {
+        let always = |name: &str, start| VarDecl {
+            start,
+            keep: Keep::Always,
+            ..decl(name, VarKind::Int)
+        };
+        let vars = alloc::vec![
+            always("best", Some(Var::Num(10.0))),
+            VarDecl {
+                start: Some(Var::Num(3.0)),
+                ..decl("lives", VarKind::Int)
+            },
+            decl("name", VarKind::Text),
+            VarDecl {
+                keep: Keep::Never,
+                ..decl("shake", VarKind::Number)
+            },
+        ];
+        let mut v = Vars::declared(Rc::new(Declared::new(
+            vars,
+            alloc::vec![always("seen_", None)],
+        )));
+        assert!(!v.take_news(), "the start is no news");
+        for (name, to) in [
+            ("best", 25.0),
+            ("lives", 1.0),
+            ("shake", 0.5),
+            ("seen_2", 1.0),
+        ] {
+            v.set(name, Var::Num(to)).unwrap();
+        }
+        v.set("name", Var::Text("Mia".into())).unwrap();
+        let names = |v: &Vars, how| -> Vec<String> {
+            v.kept(how).into_iter().map(|(name, _)| name).collect()
+        };
+        assert_eq!(names(&v, Keep::Saved), ["lives", "name"]);
+        assert_eq!(names(&v, Keep::Always), ["best", "seen_2"]);
+        assert_eq!(names(&v, Keep::Never), ["shake"]);
+        assert!(v.take_news() && !v.take_news());
+        v.set("best", Var::Num(25.0)).unwrap();
+        v.set("lives", Var::Num(2.0)).unwrap();
+        assert!(!v.has_news(), "nothing that is always kept is another now");
+        v.start_again();
+        let now: Vec<(&str, &Var)> = v.iter().collect();
+        assert_eq!(
+            now,
+            [
+                ("best", &Var::Num(25.0)),
+                ("lives", &Var::Num(3.0)),
+                ("seen_2", &Var::Num(1.0)),
+            ]
+        );
+        assert!(v.remove("seen_2") && v.take_news());
     }
 
     #[test]

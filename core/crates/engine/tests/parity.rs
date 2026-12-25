@@ -275,6 +275,18 @@ const EXPECTED: &[(&str, &str)] = &[
         "/steps/0/to: scene \"garden\" does not exist",
     ),
     (
+        "story-scene-place-number.json",
+        "/steps/0/at: must be string, found number",
+    ),
+    (
+        "story-save-place-empty.json",
+        "/steps/0/at: must be a string of 1 to 128 characters",
+    ),
+    (
+        "story-save-to.json",
+        "/passages/0/steps/0: unknown property \"to\"",
+    ),
+    (
         "player-missing-dialogue.json",
         "/DialoguePlayer/dialogue: dialogue \"outro\" does not exist",
     ),
@@ -373,6 +385,10 @@ const EXPECTED: &[(&str, &str)] = &[
     (
         "variable-text-with-max.json",
         "/variables/0/max: is only for a number",
+    ),
+    (
+        "variable-keep-word.json",
+        "/variables/0/keep: must be one of \"saved\", \"always\", \"never\"",
     ),
     (
         "variable-undeclared-set.json",

@@ -1,13 +1,15 @@
 /**
  * Wrapper for the core's `r32_game_*` and `r32_s_*` WebAssembly exports (ABI
- * version 6). The core owns all game state; the host writes the project JSON
+ * version 7). The core owns all game state; the host writes the project JSON
  * once, then calls `step` once per fixed step and `packet` once per displayed
  * frame. Scripted games step in two halves (`stepBegin`, `stepEnd`) with the
  * script calls (`scriptCall`, `scriptGet`, `scriptSet`, `scriptMath`) between.
  */
+
+import { MAX_RECORD_BYTES } from '@retro32/protocol/limits';
 import { POINTER, type StepInput } from './input.ts';
 
-export const EXPECTED_ABI = 6;
+export const EXPECTED_ABI = 7;
 
 /** A step's input as the core takes it, which is also how it travels to the Worker. */
 export type InputNumbers = [buttons: number, moveX: number, moveY: number, lookX: number, lookY: number, pointerX: number, pointerY: number, pointer: number];
@@ -23,6 +25,10 @@ interface GameExports {
   r32_packet_version(): number;
   r32_alloc(len: number): number;
   r32_game_load(len: number): number;
+  r32_game_record_put(len: number): number;
+  r32_game_begin(goOn: number): number;
+  r32_game_record(): number;
+  r32_game_record_ptr(): number;
   r32_game_step(...input: InputNumbers): number;
   r32_game_packet(alpha: number): number;
   r32_game_packet_for(x: number, y: number, zoom: number, width: number, height: number, snap: number): number;
@@ -59,6 +65,10 @@ const REQUIRED: readonly (keyof GameExports)[] = [
   'r32_packet_version',
   'r32_alloc',
   'r32_game_load',
+  'r32_game_record_put',
+  'r32_game_begin',
+  'r32_game_record',
+  'r32_game_record_ptr',
   'r32_game_step',
   'r32_game_packet',
   'r32_game_packet_for',
@@ -120,6 +130,20 @@ export interface Look {
   height: number;
   /** Sprites are put on whole pixels. */
   snap: boolean;
+}
+
+/** What the core says to what was kept of earlier games (`readRecord`). */
+export interface RecordInfo {
+  /** The saved game that can be gone on with. */
+  saved: {
+    scene: string /** The thing at which the player comes in, or nothing. */;
+    point: string /** How long it was played, in fixed steps. */;
+    steps: number;
+  } | null;
+  /** Why the saved game cannot be used: it is damaged, was made by a newer version, belongs to another game, or its place is not in the game any more. */
+  problem: { id: 'damaged' | 'newer' | 'foreign' | 'gone'; message: string } | null;
+  /** What was in it and is not in the game any more: the game goes on without that. */
+  notes: string[];
 }
 
 /** Formats the core's 64-bit state hash like the replay files: 16 lowercase hex digits. */
@@ -184,6 +208,36 @@ export class GameCore {
 
   get isLoaded(): boolean {
     return this.loaded;
+  }
+
+  /** Hands in what a host has kept of earlier games (`takeRecord`), and tells what can be done with it. The running game does not change: see `begin`. */
+  readRecord(text: string): RecordInfo {
+    // A text that is too long is damaged: a part of it is enough for the core to see that.
+    const bytes = this.encoder.encode(text.slice(0, MAX_RECORD_BYTES + 1));
+    const ptr = this.x.r32_alloc(bytes.length);
+    if (ptr === 0) throw new Error(`a saved game is too large (${bytes.length} bytes)`);
+    new Uint8Array(this.x.memory.buffer, ptr, bytes.length).set(bytes);
+    const len = this.x.r32_game_record_put(bytes.length);
+    if (len === 0) throw new Error('a saved game was handed in, but no game is loaded');
+    return JSON.parse(this.decoder.decode(new Uint8Array(this.x.memory.buffer, this.x.r32_game_status_ptr(), len))) as RecordInfo;
+  }
+
+  /** Begins the loaded game again: from the start, or with `goOn` where it was saved (`readRecord`). Says whether it goes on. */
+  begin(goOn: boolean): boolean {
+    const r = this.x.r32_game_begin(goOn ? 1 : 0);
+    if (r < 0) throw new Error('begin failed: no game is loaded');
+    return r === 1;
+  }
+
+  /**
+   * What is to be kept when the game ends, if that has changed since the last call: the saved game and best scores. A game that wants to keep more
+   * than there is room for gets a `RangeError`.
+   */
+  takeRecord(): string | undefined {
+    const len = this.x.r32_game_record();
+    if (len === 0) return undefined;
+    if (len < 0) throw new RangeError(`the saved game would have ${-len} bytes, and at most ${MAX_RECORD_BYTES} are kept`);
+    return this.decoder.decode(new Uint8Array(this.x.memory.buffer, this.x.r32_game_record_ptr(), len));
   }
 
   step(input: StepInput): void {

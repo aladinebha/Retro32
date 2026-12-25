@@ -151,7 +151,10 @@ pub(crate) enum Op {
     Hide(Option<u16>),
     /// A sheet and one of its clips.
     Background(Option<(AssetHandle, Option<u16>)>),
-    Scene(u32),
+    /// Another scene, and the thing in it at which the player comes in.
+    Scene(u32, Option<Rc<str>>),
+    /// The game is saved, to go on at this thing of the scene.
+    Save(Option<Rc<str>>),
     Sound(AssetHandle),
     /// The music goes over into this one (0 for silence), in so many seconds.
     Music(AssetHandle, Option<f32>),
@@ -268,6 +271,52 @@ impl Story {
         Some((d, d.passages.get(p.checked_sub(1)?)?))
     }
 
+    /// The directions of the passage that begins at `start`.
+    fn passage_ops(&self, start: u32) -> &[Op] {
+        let starts = self.dialogues.iter().flat_map(|d| &d.passages);
+        let end = starts.map(|p| p.start).filter(|s| *s > start).min();
+        let end = end.map_or(self.ops.len(), |e| e as usize);
+        self.ops.get(start as usize..end).unwrap_or(&[])
+    }
+
+    /// The names for a place right behind a direction that saves: the dialogue,
+    /// the passage, and how many such directions the passage has up to there.
+    pub(crate) fn names_of(&self, at: u32) -> Option<(&str, &str, u32)> {
+        let (d, p) = self.place_of(at.checked_sub(1)?)?;
+        let before = self.ops.get(p.start as usize..at as usize)?;
+        let saves = before.iter().filter(|op| matches!(op, Op::Save(_)));
+        let count = u32::try_from(saves.count()).unwrap_or(u32::MAX);
+        Some((d.id.as_str(), p.id.as_str(), count))
+    }
+
+    /// The place behind the direction with this number that saves in a passage,
+    /// 0 for the beginning of the passage. A passage that has fewer of them by
+    /// now goes on behind its last one. Says also whether it was still there.
+    pub(crate) fn place_after(
+        &self,
+        dialogue: &str,
+        passage: &str,
+        saves: u32,
+    ) -> Option<(u32, bool)> {
+        let start = self.address(dialogue, Some(passage))?;
+        let (mut at, mut count) = (start, 0);
+        for (i, op) in (start..).zip(self.passage_ops(start)) {
+            if count == saves {
+                break;
+            }
+            if matches!(op, Op::Save(_)) {
+                (at, count) = (i + 1, count + 1);
+            }
+        }
+        Some((at, count == saves))
+    }
+
+    /// The number of a character.
+    pub(crate) fn who(&self, id: &str) -> Option<u16> {
+        let i = self.characters.iter().position(|c| c.id == id)?;
+        u16::try_from(i).ok()
+    }
+
     /// The id of the dialogue that a place in the story belongs to.
     pub fn dialogue_at(&self, at: u32) -> &str {
         self.place_of(at).map_or("", |(d, _)| d.id.as_str())
@@ -285,7 +334,7 @@ impl Story {
         self.ops.get(at as usize)
     }
 
-    fn character(&self, who: u16) -> Option<&Character> {
+    pub(crate) fn character(&self, who: u16) -> Option<&Character> {
         self.characters.get(usize::from(who))
     }
 
@@ -326,6 +375,39 @@ pub enum Moment {
 pub(crate) enum Ask {
     Next,
     Choose(u8),
+}
+
+/// Who is in the picture, from left to right, and with what faces.
+pub(crate) type Cast = [Option<(u16, Option<Face>)>; 3];
+
+/// A place in a dialogue at which it can go on another day: right behind a
+/// direction that saves, or where a passage begins.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Talk {
+    /// The name of the entity that plays it.
+    pub player: Rc<str>,
+    pub at: u32,
+    pub stage: Cast,
+    pub background: Option<(AssetHandle, Option<u16>)>,
+}
+
+impl Talk {
+    pub(crate) fn hash(&self, h: &mut Fnv64) {
+        h.str(&self.player);
+        h.u32(self.at);
+        for actor in &self.stage {
+            h.bool(actor.is_some());
+            if let Some((who, face)) = actor {
+                h.u16(*who);
+                h.u32(face.map_or(u32::MAX, |f| u32::from(f.clip)));
+            }
+        }
+        h.bool(self.background.is_some());
+        if let Some((atlas, clip)) = self.background {
+            h.u32(atlas);
+            h.u32(clip.map_or(u32::MAX, u32::from));
+        }
+    }
 }
 
 /// A character in the picture.
@@ -420,6 +502,35 @@ impl DialoguePlayer {
         self.stop();
         self.at = at;
         self.moment = Moment::GoingOn;
+    }
+
+    /// Goes on at a place that was kept, with the picture that was there.
+    pub(crate) fn resume(&mut self, talk: &Talk) {
+        self.play(talk.at);
+        self.stage = talk.stage.map(|actor| {
+            actor.map(|(who, face)| Actor {
+                who,
+                face,
+                age: 0,
+                leaving: false,
+            })
+        });
+        self.background = talk.background.map(|(atlas, clip)| Backdrop {
+            atlas,
+            clip,
+            age: 0,
+        });
+    }
+
+    /// Where it is, for a saved game.
+    fn place(&self, player: &str) -> Talk {
+        let there = |a: &Actor| (!a.leaving).then_some((a.who, a.face));
+        Talk {
+            player: player.into(),
+            at: self.at,
+            stage: self.stage.map(|a| a.as_ref().and_then(there)),
+            background: self.background.map(|b| (b.atlas, b.clip)),
+        }
     }
 
     pub(crate) fn stop(&mut self) {
@@ -598,7 +709,8 @@ fn frame_at(clip: &SpriteClip, age: u32, dt: f32) -> u32 {
     clip.frames.get(i).copied().unwrap_or(0)
 }
 
-fn clips(project: &Project, atlas: AssetHandle) -> &[SpriteClip] {
+/// The clips of a sheet.
+pub(crate) fn clips(project: &Project, atlas: AssetHandle) -> &[SpriteClip] {
     project
         .asset(atlas)
         .and_then(|a| a.sheet.as_ref())
@@ -638,6 +750,17 @@ impl World {
             self.show_dialogue(project, p, mine);
         }
         self.dialogue = players;
+    }
+
+    /// Lets a dialogue go on where it was when the game was saved. The player
+    /// may have got another name since then.
+    pub(crate) fn resume_talk(&mut self, talk: &Talk) {
+        let named = |e: &Entity| self.name(*e) == Some(&*talk.player);
+        let first = self.dialogue.entities().next();
+        let player = self.dialogue.entities().find(named).or(first);
+        if let Some(p) = player.and_then(|e| self.dialogue.get_mut(e)) {
+            p.resume(talk);
+        }
     }
 
     /// Whether the pointer is on something with the tag "button".
@@ -894,9 +1017,18 @@ impl World {
                     }
                     p.at = next;
                 }
-                Some(Op::Scene(index)) => {
-                    self.request_scene(*index as usize);
+                Some(Op::Scene(index, at)) => {
+                    self.request_scene_at(*index as usize, at.clone());
                     end(p, e, events);
+                }
+                Some(Op::Save(at)) => {
+                    p.at = next;
+                    let talk = p.place(self.name(e).unwrap_or(""));
+                    self.request_save(at.clone(), Some(talk));
+                    // The game is saved at the end of this step, with what
+                    // scripts make of the events before this. What comes next
+                    // in the story would be done twice if it was done now.
+                    return used;
                 }
                 Some(Op::Sound(sound)) => {
                     let how = Start {

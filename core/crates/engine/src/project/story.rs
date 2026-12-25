@@ -209,6 +209,15 @@ fn sheet_clips(p: &Project, atlas: Option<AssetHandle>) -> &[SpriteClip] {
         .map_or(&[], |s| s.clips.as_slice())
 }
 
+/// The name of a thing in a scene, at which the game goes on. Whether there is
+/// such a thing only shows when it is looked for.
+fn thing(o: &Obj) -> R<Option<Rc<str>>> {
+    match o.get("at") {
+        Some(v) => Ok(Some(string(v, &o.at("at"), 128)?.into())),
+        None => Ok(None),
+    }
+}
+
 fn outline<'a>(v: &'a Value, path: &str) -> R<Outline<'a>> {
     let o = Obj::new(v, path)?;
     o.allow(&["id", "passages"])?;
@@ -365,13 +374,19 @@ impl<'a> Compiler<'a> {
                 self.ops.push(Op::Background(atlas.map(|a| (a, clip))));
             }
             "scene" => {
-                o.allow(&["type", "to"])?;
+                o.allow(&["type", "to", "at"])?;
                 let id = name_id(o.req("to")?, &o.at("to"), ID_EXTRA)?;
                 let index = self.scenes.iter().position(|s| *s == id);
                 let Some(index) = index.and_then(|i| u32::try_from(i).ok()) else {
                     return fail(&o.at("to"), format!("scene \"{id}\" does not exist"));
                 };
-                self.ops.push(Op::Scene(index));
+                let at = thing(&o)?;
+                self.ops.push(Op::Scene(index, at));
+            }
+            "save" => {
+                o.allow(&["type", "at"])?;
+                let at = thing(&o)?;
+                self.ops.push(Op::Save(at));
             }
             "sound" => {
                 o.allow(&["type", "sound"])?;
@@ -407,7 +422,7 @@ impl<'a> Compiler<'a> {
             _ => {
                 return fail(
                     &o.at("type"),
-                    "must be one of \"say\", \"choose\", \"set\", \"add\", \"if\", \"go\", \"event\", \"wait\", \"show\", \"hide\", \"background\", \"scene\", \"sound\", \"music\", \"note\", \"end\"",
+                    "must be one of \"say\", \"choose\", \"set\", \"add\", \"if\", \"go\", \"event\", \"wait\", \"show\", \"hide\", \"background\", \"scene\", \"save\", \"sound\", \"music\", \"note\", \"end\"",
                 );
             }
         }

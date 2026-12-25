@@ -49,7 +49,8 @@ export type StoryStep =
   | { type: 'show'; who: string; face?: string; at?: StoryPlace }
   | { type: 'hide'; who?: string }
   | { type: 'background'; atlas?: string; clip?: string }
-  | { type: 'scene'; to: string }
+  | { type: 'scene'; to: string; at?: string }
+  | { type: 'save'; at?: string }
   | { type: 'sound'; sound: string }
   | { type: 'music'; sound?: string; fade?: number }
   | { type: 'note'; text: string }

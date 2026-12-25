@@ -13,7 +13,7 @@
 //! - a **request/reply protocol** ([`Engine::script_call`]): one JSON object
 //!   in (`{"op": ...}`), one JSON object out. Operations cover everything
 //!   that is not a single number: finding and spawning entities, raycasts,
-//!   events, input, game variables, scene changes. A failed request gets
+//!   events, input, game variables, scene changes, saving. A failed request gets
 //!   `{"e": code, "m": message}`; replies of successful requests never have
 //!   an `e` key.
 //!
@@ -26,7 +26,7 @@ use crate::engine::Engine;
 use crate::json::{self, Value, write_f64, write_string};
 use crate::math::{self, Quat, Vec2, Vec3};
 use crate::physics::RayFilter;
-use crate::project::{MAX_SCRIPT_PROPS_BYTES, Project};
+use crate::project::{MAX_SCRIPT_PROPS_BYTES, Project, SceneDef};
 use crate::sound::{GROUPS, Group, Place, Reach, Start};
 use crate::story::Ask;
 use crate::text::MAX_TEXT;
@@ -34,6 +34,7 @@ use crate::tiles::{EMPTY, SetError};
 use crate::vars::{MAX_VAR_NUMS, Var, VarError, Vars};
 use crate::world::{Event, World};
 use alloc::format;
+use alloc::rc::Rc;
 use alloc::string::String;
 use alloc::vec::Vec;
 
@@ -854,8 +855,35 @@ impl Engine {
                     let Some(i) = project.scene_index(req.str("id")?) else {
                         return Err(Fail(E_NOT_FOUND, "no such scene"));
                     };
-                    world.request_scene(i);
+                    let at = thing(project, i, req.opt_str("at")?)?;
+                    world.request_scene_at(i, at);
                 }
+                out.push_str("{}");
+                Ok(())
+            }
+            "entered" => {
+                out.push_str("{\"v\":");
+                write_string(out, world.entered.as_deref().unwrap_or(""));
+                out.push('}');
+                Ok(())
+            }
+            "save" => {
+                let at = thing(project, world.scene(), req.opt_str("at")?)?;
+                world.request_save(at, None);
+                out.push_str("{}");
+                Ok(())
+            }
+            "saved" => {
+                yes_no(out, world.has_saved());
+                Ok(())
+            }
+            "load" => {
+                let there = world.request_saved();
+                yes_no(out, there);
+                Ok(())
+            }
+            "forget" => {
+                world.forget_saved();
                 out.push_str("{}");
                 Ok(())
             }
@@ -944,6 +972,23 @@ impl Engine {
             _ => Err(Fail(E_UNKNOWN_OP, "unknown operation")),
         }
     }
+}
+
+/// The name of a thing at which a scene can be entered. It has to be one that
+/// the scene has itself: what a script has spawned is not there when the scene
+/// begins.
+fn thing(project: &Project, scene: usize, name: Option<&str>) -> Result<Option<Rc<str>>, Fail> {
+    let Some(name) = name else {
+        return Ok(None);
+    };
+    let has = |s: &SceneDef| s.entities.iter().any(|e| e.name == name);
+    if !project.scenes.get(scene).is_some_and(has) {
+        return Err(Fail(
+            E_NOT_FOUND,
+            "the scene itself has nothing of this name",
+        ));
+    }
+    Ok(Some(name.into()))
 }
 
 fn op_input(project: &Project, w: &World, out: &mut String) {

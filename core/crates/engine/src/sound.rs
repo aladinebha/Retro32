@@ -236,6 +236,14 @@ pub struct SceneSound {
     pub echo: Echo,
 }
 
+/// What the music or the ambience is, and how loud.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Track {
+    /// 0 for silence.
+    pub sound: AssetHandle,
+    pub volume: f32,
+}
+
 /// How a sound is to begin.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Start {
@@ -336,6 +344,30 @@ impl Sounds {
 
     pub fn ambience(&self) -> Option<&Voice> {
         self.track(Role::Ambience)
+    }
+
+    /// The music and the ambience where they are not those that the scene
+    /// begins with, for a saved game.
+    pub(crate) fn other_than(&self, scene: &SceneSound) -> [Option<Track>; 2] {
+        let other = |role, usual: AssetHandle| {
+            let now = self.track(role);
+            let now = now.map_or(
+                Track {
+                    sound: 0,
+                    volume: 1.0,
+                },
+                |v| Track {
+                    sound: v.sound,
+                    volume: v.volume,
+                },
+            );
+            let same = now.sound == usual && now.volume == 1.0;
+            (!same).then_some(now)
+        };
+        [
+            other(Role::Music, scene.music),
+            other(Role::Ambience, scene.ambience),
+        ]
     }
 
     /// Makes room for one more voice. False when all of them go on forever.
@@ -564,11 +596,17 @@ impl World {
     }
 
     /// What a scene sounds like when it begins.
-    pub(crate) fn begin_scene_sound(&mut self, project: &Project, scene: &SceneSound) {
+    pub(crate) fn begin_scene_sound(
+        &mut self,
+        project: &Project,
+        echo: Echo,
+        music: Track,
+        ambience: Track,
+    ) {
         self.sounds.leave_scene(self.dt);
-        self.sounds.echo = scene.echo;
-        self.set_music(project, scene.music, 1.0, None);
-        self.set_ambience(project, scene.ambience, 1.0, None);
+        self.sounds.echo = echo;
+        self.set_music(project, music.sound, music.volume, None);
+        self.set_ambience(project, ambience.sound, ambience.volume, None);
     }
 
     /// Starts the sounds that go with the events of this step.

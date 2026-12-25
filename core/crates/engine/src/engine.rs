@@ -13,7 +13,8 @@
 //!    pair) and may change any component;
 //! 8. animation offsets and world transforms again, then cameras, then what
 //!    there is to hear (sounds that go with the step's events begin before 7);
-//! 9. a pending scene change, if a dialogue or the rules asked for one.
+//! 9. the game is saved, if a dialogue or the rules asked for that;
+//! 10. a pending scene change, if they asked for one.
 //!
 //! The order is part of the determinism contract: the same project, seed and
 //! input sequence give the same state hash after every step, natively and in
@@ -23,8 +24,11 @@ use crate::hash::Fnv64;
 use crate::input::RawInput;
 use crate::packet::{Look, PacketBuilder};
 use crate::project::Project;
-use crate::world::{Event, SceneRequest, World};
+use crate::save::{Record, Saved};
+use crate::vars::Keep;
+use crate::world::{Event, SaveRequest, SceneRequest, World};
 use alloc::boxed::Box;
+use alloc::rc::Rc;
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt::Write;
@@ -138,22 +142,59 @@ pub struct Engine {
     rules: Box<dyn Rules>,
     builder: PacketBuilder,
     events: Vec<Event>,
+    /// A saved game from before this one began. It is kept until this one
+    /// saves, and nothing in this game can see it.
+    older: Option<Rc<Saved>>,
+    /// What is to be kept is another thing than when the host took it last.
+    unwritten: bool,
+    /// The step from which on a variable that is always kept is written again.
+    write_from: u64,
 }
 
 impl Engine {
     /// Creates the world and loads the project's entry scene.
     pub fn new(project: Project, rules: Box<dyn Rules>) -> Engine {
-        let mut world = World::new(&project);
-        world.load_scene(&project, project.entry_scene);
+        let world = World::new(&project);
         let mut engine = Engine {
             project,
             world,
             rules,
             builder: PacketBuilder::new(),
             events: Vec::new(),
+            older: None,
+            unwritten: false,
+            write_from: 0,
         };
-        engine.rules.start(&engine.project, &mut engine.world);
+        engine.begin(Record::default(), false);
         engine
+    }
+
+    /// Begins a game with what was kept of earlier ones: where it was saved
+    /// with `go_on`, and else (or when nothing was saved) from the start.
+    /// Returns whether it goes on.
+    pub fn begin(&mut self, record: Record, go_on: bool) -> bool {
+        self.world = World::new(&self.project);
+        self.events.clear();
+        self.unwritten = false;
+        self.write_from = 0;
+        self.older = record.saved;
+        let w = &mut self.world;
+        for (name, value) in record.kept {
+            // They were checked when they were read.
+            let done = w.vars.set(&name, value);
+            debug_assert!(done.is_ok(), "{name}: {done:?}");
+        }
+        w.vars.take_news();
+        let saved = self.older.take_if(|_| go_on);
+        if let Some(saved) = &saved {
+            w.go_back(&self.project, saved);
+        } else {
+            w.load_scene(&self.project, self.project.entry_scene);
+        }
+        let goes_on = saved.is_some();
+        w.saved = saved;
+        self.rules.start(&self.project, w);
+        goes_on
     }
 
     pub fn project(&self) -> &Project {
@@ -193,9 +234,10 @@ impl Engine {
     }
 
     /// Second half of a step: animation offsets, transforms and cameras for
-    /// whatever gameplay code changed, then the tick, then a pending scene
-    /// change. Returns true when a scene was (re)loaded, so a script host
-    /// knows to start its scripts again.
+    /// whatever gameplay code changed, then the tick, then the game is saved
+    /// if somebody asked for it, then a pending scene change. Returns true
+    /// when a scene was (re)loaded, so a script host knows to start its
+    /// scripts again.
     pub fn step_end(&mut self) -> bool {
         let w = &mut self.world;
         // Gameplay code may have started clips or spawned animated entities.
@@ -204,18 +246,80 @@ impl Engine {
         w.update_cameras(&self.project);
         w.run_sounds(&self.project);
         w.tick += 1;
-        if let Some(req) = w.take_request() {
-            let index = match req {
-                SceneRequest::Load(i) => i,
-                SceneRequest::Reload => w.scene(),
-            };
-            if index < self.project.scenes.len() {
-                w.load_scene(&self.project, index);
-                self.rules.start(&self.project, w);
-                return true;
-            }
+        if core::mem::take(&mut w.forget) {
+            self.older = None;
+            self.unwritten = true;
         }
-        false
+        if let Some(ask) = w.take_save_request() {
+            self.save(ask);
+        }
+        self.look_for_news();
+        let w = &mut self.world;
+        match w.take_request() {
+            None => return false,
+            Some(SceneRequest::Load(i, at)) if i < self.project.scenes.len() => {
+                w.enter_scene(&self.project, i, at);
+            }
+            Some(SceneRequest::Reload) => {
+                w.enter_scene(&self.project, w.scene(), w.entered.clone());
+            }
+            Some(SceneRequest::Saved) if w.saved.is_some() => {
+                if let Some(saved) = w.saved.clone() {
+                    w.go_back(&self.project, &saved);
+                }
+            }
+            Some(_) => return false,
+        }
+        self.rules.start(&self.project, w);
+        true
+    }
+
+    /// Makes a saved game of what there is now.
+    fn save(&mut self, ask: SaveRequest) {
+        let w = &mut self.world;
+        let Some(scene) = self.project.scenes.get(w.scene()) else {
+            return;
+        };
+        let [music, ambience] = w.sounds.other_than(&scene.sound);
+        // Only what the scene has itself is there when it begins again.
+        let stays = |name: &Rc<str>| scene.entities.iter().any(|e| e.name == **name);
+        w.saved = Some(Rc::new(Saved {
+            scene: w.scene(),
+            point: ask.at.filter(stays).or_else(|| w.entered.clone()),
+            vars: w.vars.kept(Keep::Saved),
+            talk: ask.talk,
+            music,
+            ambience,
+            steps: w.steps_played(),
+        }));
+        self.older = None;
+        self.unwritten = true;
+    }
+
+    /// Notes when a variable that is always kept has changed, but not in
+    /// every step: a host has to store what comes of it.
+    fn look_for_news(&mut self) {
+        let vars = &mut self.world.vars;
+        if self.unwritten || (vars.has_news() && self.world.tick >= self.write_from) {
+            vars.take_news();
+            self.unwritten = true;
+            let second = u64::from(self.project.simulation.fixed_step_hz);
+            self.write_from = self.world.tick + second;
+        }
+    }
+
+    /// The text of what is to be kept when the game ends, if it has changed
+    /// since this was asked last. It is an error with the length of the text
+    /// when that is more than hosts keep.
+    pub fn take_record(&mut self) -> Option<Result<String, usize>> {
+        if !core::mem::take(&mut self.unwritten) {
+            return None;
+        }
+        let record = Record {
+            kept: self.world.vars.kept(Keep::Always),
+            saved: self.world.saved.clone().or_else(|| self.older.clone()),
+        };
+        Some(record.write(&self.project))
     }
 
     /// Mutable access for the script call interface.
@@ -252,6 +356,7 @@ impl Engine {
         let mut h = Fnv64::new();
         self.world.hash_state(&mut h);
         self.world.vars.write_hash(&mut h);
+        self.world.hash_saved(&mut h);
         self.rules.hash(&mut h);
         h.finish()
     }

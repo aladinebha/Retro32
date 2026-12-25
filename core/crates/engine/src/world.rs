@@ -13,16 +13,19 @@
 
 use crate::components::*;
 use crate::ecs::{Entity, Store};
+use crate::hash::Fnv64;
 use crate::input::{InputState, mask};
 use crate::math::{Quat, Vec2, Vec3};
 use crate::project::{ComponentDefs, Environment, Project, StartTime};
 use crate::rng::{Pcg32, WORLD_STREAM};
+use crate::save::Saved;
 use crate::sort;
-use crate::sound::{SoundSource, Sounds};
-use crate::story::DialoguePlayer;
+use crate::sound::{SoundSource, Sounds, Track};
+use crate::story::{DialoguePlayer, Talk};
 use crate::text::Text2D;
 use crate::tiles::{MAX_CHANGED_CHUNKS, Parallax2D, SetError, Tilemap2D};
 use crate::vars::Vars;
+use alloc::rc::Rc;
 use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
@@ -97,10 +100,22 @@ impl Event {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SceneRequest {
-    Load(usize),
+    /// Another scene, and the thing in it at which the player comes in.
+    Load(usize, Option<Rc<str>>),
+    /// The same scene again, entered as it was.
     Reload,
+    /// Back to the saved game.
+    Saved,
+}
+
+/// Somebody wants the game to be saved.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct SaveRequest {
+    /// The thing at which it goes on; without one, where the scene was entered.
+    pub at: Option<Rc<str>>,
+    pub talk: Option<Talk>,
 }
 
 /// What the active 2D camera shows: the world point at the view centre.
@@ -202,6 +217,16 @@ pub struct World {
     pub(crate) view3d: Option<View3D>,
     pub(crate) prev_view3d: Option<View3D>,
     request: Option<SceneRequest>,
+    /// The thing at which the player came into this scene.
+    pub(crate) entered: Option<Rc<str>>,
+    /// The game that was saved last, or gone on with.
+    pub(crate) saved: Option<Rc<Saved>>,
+    save_request: Option<SaveRequest>,
+    /// Somebody wants the saved game to be forgotten.
+    pub(crate) forget: bool,
+    /// Steps that were played before the world had taken `counted_from` of them.
+    steps_before: u64,
+    counted_from: u64,
 }
 
 impl World {
@@ -229,10 +254,7 @@ impl World {
             entities: Vec::new(),
             next_id: 1,
             spawned_this_step: 0,
-            vars: match &project.variables {
-                Some(declared) => Vars::declared(declared.clone()),
-                None => Vars::with_room_for(project.story.sets.clone()),
-            },
+            vars: project.fresh_vars(),
             names: Store::default(),
             parents: Store::default(),
             tags: Store::default(),
@@ -276,13 +298,48 @@ impl World {
             view3d: None,
             prev_view3d: None,
             request: None,
+            entered: None,
+            saved: None,
+            save_request: None,
+            forget: false,
+            steps_before: 0,
+            counted_from: 0,
         }
     }
 
     /// Replaces the world's contents with scene `index` of `project`. The
     /// tick, the random generator and the input latch carry over.
     pub fn load_scene(&mut self, project: &Project, index: usize) {
+        self.enter_scene(project, index, None);
+    }
+
+    /// Goes back to a saved game: the variables, the scene and the place in it.
+    pub(crate) fn go_back(&mut self, project: &Project, saved: &Saved) {
+        self.vars.start_again();
+        for (name, value) in &saved.vars {
+            // They were checked when they were saved or read.
+            let done = self.vars.set(name, value.clone());
+            debug_assert!(done.is_ok(), "{name}: {done:?}");
+        }
+        self.steps_before = saved.steps;
+        self.counted_from = self.tick;
+        self.build_scene(project, saved.scene, saved.point.clone(), Some(saved));
+    }
+
+    /// Loads a scene, and puts the player at the thing called `at` in it.
+    pub(crate) fn enter_scene(&mut self, project: &Project, index: usize, at: Option<Rc<str>>) {
+        self.build_scene(project, index, at, None);
+    }
+
+    fn build_scene(
+        &mut self,
+        project: &Project,
+        index: usize,
+        at: Option<Rc<str>>,
+        saved: Option<&Saved>,
+    ) {
         self.clear();
+        self.entered = None;
         let Some(scene) = project.scenes.get(index) else {
             return;
         };
@@ -317,6 +374,12 @@ impl World {
         self.next_id = self.next_id.max(above_scene);
         self.order_dirty = true;
         self.spawned_this_step = 0;
+        if let Some(name) = at.filter(|name| self.put_player_at(name)) {
+            self.entered = Some(name);
+        }
+        if let Some(talk) = saved.and_then(|s| s.talk.as_ref()) {
+            self.resume_talk(talk);
+        }
         self.begin_dialogues(project);
         self.sample_animations();
         self.update_world_transforms();
@@ -325,7 +388,67 @@ impl World {
         self.prev3d.clone_from(&self.world3d);
         self.prev_view2d = self.view2d;
         self.prev_view3d = self.view3d;
-        self.begin_scene_sound(project, &scene.sound);
+        let own = |sound| Track { sound, volume: 1.0 };
+        let music = saved.and_then(|s| s.music);
+        let ambience = saved.and_then(|s| s.ambience);
+        self.begin_scene_sound(
+            project,
+            scene.sound.echo,
+            music.unwrap_or(own(scene.sound.music)),
+            ambience.unwrap_or(own(scene.sound.ambience)),
+        );
+    }
+
+    /// Whom the player moves: the first thing with the tag "player", or else
+    /// the only character that there is.
+    fn player(&self) -> Option<Entity> {
+        let tagged = self.tag("player").map(|t| self.with_tag(t));
+        if let Some(first) = tagged.and_then(|all| all.first().copied()) {
+            return Some(first);
+        }
+        let flat = self.controller2d.entities();
+        let mut all = flat.chain(self.controller3d.entities());
+        all.next().filter(|_| all.next().is_none())
+    }
+
+    /// Puts the player at the thing called `name`, and turns a character in
+    /// space the way that the thing is turned. False when there is no such thing.
+    fn put_player_at(&mut self, name: &str) -> bool {
+        let Some(point) = self.find(name) else {
+            return false;
+        };
+        let Some(player) = self.player().filter(|p| *p != point) else {
+            return true;
+        };
+        self.update_world_transforms();
+        let above = self.parent(player);
+        if let Some(to) = self.world2d.get(point).map(|t| t.position) {
+            let frame = above.and_then(|a| self.world2d.get(a).copied());
+            let to = frame.map_or(to, |f| {
+                let d = (to - f.position).rotate(-f.rotation);
+                Vec2::new(d.x / f.scale.x, d.y / f.scale.y)
+            });
+            if let Some(t) = self.transform2d.get_mut(player)
+                && to.x.is_finite()
+                && to.y.is_finite()
+            {
+                t.position = to;
+            }
+        } else if let Some(at) = self.world3d.get(point).copied() {
+            // A character in space has nothing above it.
+            if above.is_some() {
+                return true;
+            }
+            if let Some(t) = self.transform3d.get_mut(player) {
+                let yaw = at.rotation.heading();
+                t.position = at.position;
+                t.rotation = Quat::from_yaw(yaw);
+                if let Some(c) = self.controller3d.get_mut(player) {
+                    c.yaw = yaw;
+                }
+            }
+        }
+        true
     }
 
     /// Adds the components of `c` to entity `e`: tags, sprites (with their
@@ -774,7 +897,12 @@ impl World {
 
     /// Asks the engine to load another scene after this step.
     pub fn request_scene(&mut self, index: usize) {
-        self.request = Some(SceneRequest::Load(index));
+        self.request_scene_at(index, None);
+    }
+
+    /// The same, and the player comes in at the thing with this name.
+    pub fn request_scene_at(&mut self, index: usize, at: Option<Rc<str>>) {
+        self.request = Some(SceneRequest::Load(index, at));
     }
 
     /// Asks the engine to reload the current scene after this step.
@@ -782,8 +910,68 @@ impl World {
         self.request = Some(SceneRequest::Reload);
     }
 
+    /// Asks the engine to go back to the saved game after this step. False when
+    /// there is none.
+    pub fn request_saved(&mut self) -> bool {
+        if self.saved.is_none() && self.save_request.is_none() {
+            return false;
+        }
+        self.request = Some(SceneRequest::Saved);
+        true
+    }
+
     pub(crate) fn take_request(&mut self) -> Option<SceneRequest> {
         self.request.take()
+    }
+
+    /// Asks the engine to save the game after this step. Of several wishes in
+    /// one step the last one names the thing.
+    pub(crate) fn request_save(&mut self, at: Option<Rc<str>>, talk: Option<Talk>) {
+        let ask = self.save_request.get_or_insert_default();
+        ask.at = at.or(ask.at.take());
+        ask.talk = talk.or(ask.talk.take());
+    }
+
+    pub(crate) fn take_save_request(&mut self) -> Option<SaveRequest> {
+        self.save_request.take()
+    }
+
+    /// Whether a script can go back to a saved game.
+    pub fn has_saved(&self) -> bool {
+        self.saved.is_some() || self.save_request.is_some()
+    }
+
+    /// Forgets the saved game.
+    pub(crate) fn forget_saved(&mut self) {
+        self.saved = None;
+        self.save_request = None;
+        self.forget = true;
+    }
+
+    /// Steps that this game was played, with those before it was saved.
+    pub fn steps_played(&self) -> u64 {
+        self.steps_before + (self.tick - self.counted_from)
+    }
+
+    /// Feeds what is to be gone back to into a state hash, and nothing at all
+    /// in a game that never saves and has no named places to come in at.
+    pub(crate) fn hash_saved(&self, h: &mut Fnv64) {
+        if self.entered.is_none() && !self.has_saved() {
+            return;
+        }
+        h.str(self.entered.as_deref().unwrap_or(""));
+        h.bool(self.saved.is_some());
+        if let Some(saved) = &self.saved {
+            h.u64(saved.hash());
+        }
+        h.bool(self.save_request.is_some());
+        if let Some(ask) = &self.save_request {
+            h.str(ask.at.as_deref().unwrap_or(""));
+            h.bool(ask.talk.is_some());
+            if let Some(talk) = &ask.talk {
+                talk.hash(h);
+            }
+        }
     }
 
     // -- Step plumbing ---------------------------------------------------

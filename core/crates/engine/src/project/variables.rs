@@ -2,7 +2,7 @@
 //! is one of them.
 
 use super::*;
-use crate::vars::{self, Declared, MAX_DECLARED, MAX_VAR_NUMS, Var, VarDecl, VarKind};
+use crate::vars::{self, Declared, Keep, MAX_DECLARED, MAX_VAR_NUMS, Var, VarDecl, VarKind};
 
 const MAX_WORDS: usize = 64;
 
@@ -20,7 +20,7 @@ pub(super) fn load(v: &Value) -> R<Declared> {
     for (i, item) in list.iter().enumerate() {
         let o = Obj::new(item, &format!("{path}/{i}"))?;
         o.allow(&[
-            "id", "begins", "type", "start", "min", "max", "group", "label",
+            "id", "begins", "type", "start", "min", "max", "keep", "group", "label",
         ])?;
         let family = o.get("begins").is_some();
         if family == o.get("id").is_some() {
@@ -92,12 +92,26 @@ fn declaration(o: &Obj, family: bool) -> R<VarDecl> {
         }
         Some(v) => Some(start(v, &o.at("start"), kind, min, max)?),
     };
+    let keep = match o.get("keep") {
+        None => Keep::default(),
+        Some(v) => {
+            let word = string(v, &o.at("keep"), 16)?;
+            let Some((_, keep)) = Keep::NAMES.iter().find(|(n, _)| *n == word) else {
+                return fail(
+                    &o.at("keep"),
+                    "must be one of \"saved\", \"always\", \"never\"",
+                );
+            };
+            *keep
+        }
+    };
     Ok(VarDecl {
         name: name.to_string(),
         kind,
         start,
         min,
         max,
+        keep,
     })
 }
 

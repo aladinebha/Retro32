@@ -2299,6 +2299,10 @@
           "type": "number",
           "description": "The highest number it takes: a higher one becomes this one."
         },
+        "keep": {
+          "enum": ["saved", "always", "never"],
+          "description": "What becomes of it when the game ends. saved: it is a part of the saved game, and holds its start again when a new game begins. always: it stays also when a new game begins, such as a best score. never: nothing keeps it. Without it, saved."
+        },
         "group": {
           "type": "string",
           "minLength": 1,
@@ -2312,6 +2316,11 @@
           "description": "For people: what it is called."
         }
       }
+    },
+    "thingName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
     },
     "lineId": {
       "type": "string",
@@ -2572,6 +2581,25 @@
             },
             "to": {
               "$ref": "#/$defs/sceneId"
+            },
+            "at": {
+              "$ref": "#/$defs/thingName",
+              "description": "Where the player comes in: the name of a thing in that scene, such as a door. Without it, where the scene has them."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "description": "Saves the game. Whoever goes on with it goes on behind this step, with what is seen and heard now.",
+          "properties": {
+            "type": {
+              "const": "save"
+            },
+            "at": {
+              "$ref": "#/$defs/thingName",
+              "description": "Where the player stands then: the name of a thing in this scene. Without it, where they came in."
             }
           }
         },

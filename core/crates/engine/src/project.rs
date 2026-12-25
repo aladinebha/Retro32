@@ -16,7 +16,7 @@ use crate::text::{Align, Font, MAX_CHARS, MAX_TEXT, Text2D};
 use crate::tiles::{
     CHUNK_REACH, CHUNK_TILES, Chunk, EMPTY, MAX_CHUNKS, Parallax2D, Rect, Solids, Tilemap2D,
 };
-use crate::vars::Declared;
+use crate::vars::{Declared, Vars};
 use alloc::borrow::ToOwned;
 use alloc::format;
 use alloc::rc::Rc;
@@ -401,6 +401,13 @@ impl Project {
     }
     pub fn prefab_index(&self, id: &str) -> Option<usize> {
         self.prefabs.iter().position(|p| p.id == id)
+    }
+    /// The variables as they are when the game begins.
+    pub fn fresh_vars(&self) -> Vars {
+        match &self.variables {
+            Some(declared) => Vars::declared(declared.clone()),
+            None => Vars::with_room_for(self.story.sets.clone()),
+        }
     }
     /// Name of an animation event.
     pub fn marker_name(&self, m: Marker) -> Option<&str> {
