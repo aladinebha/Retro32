@@ -151,7 +151,12 @@ function promptFor(asking: Asking, host: EditorHost, ui: EditorUi, edits: Edits)
 function AddThing({ host, edits, onClose }: { host: EditorHost; edits: Edits; onClose(): void }) {
   const entries = useMemo(() => {
     const kind = host.project.kind as Kind;
-    const presets = presetsFor(kind).map((p) => ({ preset: p, found: foundPreset(p) }));
+    const presets = presetsFor(kind).map((p, _, all) => {
+      const found = foundPreset(p);
+      // In a game with both worlds some things are there for each of them.
+      const twice = p.group !== 'any' && all.some((o) => o !== p && o.title === p.title);
+      return { preset: p, found: twice ? { ...found, name: `${p.title} in ${p.group === '2d' ? '2D' : '3D'}` } : found };
+    });
     const prefabs = prefabsOf(host.project).map(
       (p): Found => ({ kind: 'prefab', key: `prefab/${p.id}`, name: p.name, where: 'Your prefab', words: p.id, icon: IconPrefab, at: { id: p.id } }),
     );
@@ -196,11 +201,11 @@ const PRESET_PARTS: readonly (readonly [RegExp, string])[] = [
   [/tile|background layer/i, 'Tilemap2D'],
   [/^text/i, 'Text2D'],
   [/sprite/i, 'SpriteRenderer'],
-  [/light/i, 'Light'],
+  [/light|lamp/i, 'Light'],
   [/mesh|block/i, 'MeshRenderer'],
 ];
 const foundPreset = (p: EntityPreset): Found => {
-  const part = PRESET_PARTS.find(([name]) => name.test(p.title))?.[1];
+  const part = p.blurb.startsWith('Particles') ? 'ParticleEmitter' : PRESET_PARTS.find(([name]) => name.test(p.title))?.[1];
   const icon = /hero|person|animal|creature/i.test(p.title)
     ? IconPerson
     : /dialogue/i.test(p.title)

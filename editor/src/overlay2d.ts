@@ -35,6 +35,7 @@ export const OVERLAY_COLORS = {
   trigger: INK.look,
   camera: INK.look,
   marker: INK.second,
+  lamp: INK.lamp,
   selected: INK.ice,
   handle: INK.ice,
   handleActive: INK.white,
@@ -312,7 +313,7 @@ function drawShapes(ctx: CanvasRenderingContext2D, m: OverlayModel, v: Visual): 
   }
   if (!v.quad && !v.collider && !v.tiles) {
     // Something with a place and nothing to see: a small diamond.
-    ctx.strokeStyle = OVERLAY_COLORS.marker;
+    ctx.strokeStyle = v.lamp === undefined ? OVERLAY_COLORS.marker : OVERLAY_COLORS.lamp;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(x, y - 6);
@@ -331,6 +332,17 @@ function drawSelected(ctx: CanvasRenderingContext2D, m: OverlayModel, v: Visual)
     ctx.lineWidth = 1.5;
     ctx.setLineDash([4, 3]);
     polygon(ctx, view, size, outlineOf({ ...v, quad: undefined }));
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  if (v.lamp !== undefined) {
+    // How far it shines.
+    const [x, y] = toScreen(view, size, v.world.x, v.world.y);
+    ctx.strokeStyle = OVERLAY_COLORS.lamp;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.arc(x, y, v.lamp * view.zoom, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
   }

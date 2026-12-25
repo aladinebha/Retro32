@@ -1,7 +1,7 @@
 /** How scenes look: set for the project and for a scene, begun anew with a preset, taken away again, and particles that can be seen at once. */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PARTICLE_PRESETS } from '@retro32/commands/looks';
+import { LOOKS, PARTICLE_PRESETS, partsOf } from '@retro32/commands/looks';
 import { GameCore } from '@retro32/runtime';
 import { reader, rig } from './command-rig.ts';
 import { validateProject } from './project-validate.ts';
@@ -86,4 +86,39 @@ test('particles go with a parent, can be changed as they are added, and are refu
   assert.equal((await r.fail('particles.add', { scene: 'main', kind: 'fire', position: [1, 2, 3] })).code, 'INVALID_PARAMS');
   const nowhere = await r.call('entity.create', { scene: 'main', name: 'Idea' });
   assert.equal((await r.fail('particles.add', { scene: 'main', kind: 'fire', parent: nowhere.id as number })).code, 'INVALID_STATE');
+});
+
+test('what is said about the looks here is what the core does: a look, and all of its parts one by one, make the same picture', async () => {
+  const core = await GameCore.fromBytes(readWasm(SHIPPED_WASM));
+  const entities = [
+    { id: 1, name: 'Sun', components: { Light: {} } },
+    { id: 2, name: 'Box', components: { Transform3D: {}, MeshRenderer: { mesh: 'box' } } },
+  ];
+  const picture = (settings: object, look?: object): string => {
+    const project = {
+      schemaVersion: 2,
+      id: 'looks',
+      name: 'Looks',
+      kind: '3d',
+      engineVersion: '0.1.0',
+      settings: { simulation: { fixedStepHz: 60, seed: 1 }, render3d: 'authentic-3d-retro', ...settings },
+      entryScene: 'main',
+      assets: [{ id: 'box', kind: 'mesh', source: 'builtin:cube' }],
+      scenes: [{ id: 'main', name: 'Main', ...(look ? { look } : {}), entities }],
+    };
+    assert.deepEqual(validateProject(project), []);
+    core.load(JSON.stringify(project));
+    return Buffer.from(core.packet(1)).toString('base64');
+  };
+  const seen = new Set<string>();
+  for (const { id } of LOOKS) {
+    const whole = picture({ look: { preset: id } });
+    seen.add(whole);
+    assert.equal(picture({ look: partsOf({ preset: id }) }), whole, id);
+    // A scene says what is different there, over what the project says.
+    const game = { preset: 'ps1', grain: 0.2 };
+    assert.equal(picture({ look: game }, { preset: id, glow: 0.4 }), picture({}, partsOf({ preset: id, glow: 0.4 }, partsOf(game))), id);
+    assert.equal(picture({ look: { preset: id } }, { vignette: 0.4 }), picture({}, partsOf({ vignette: 0.4 }, partsOf({ preset: id }))), id);
+  }
+  assert.equal(seen.size, LOOKS.length);
 });

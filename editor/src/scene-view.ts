@@ -53,7 +53,10 @@ export class ScenePicture {
   private readonly screen: GameScreen;
   private readonly core: GameCore;
   private base: Uint8Array | undefined;
-  /** The scene has tile maps or layers that repeat: the engine makes a frame with only what is in view of them, so it is asked again for each view. */
+  /**
+   * The scene has tile maps or layers that repeat, or lamps: the engine makes a frame with only what the game's camera sees of them, so it is asked
+   * again for each view.
+   */
   private endless = false;
   private assetsKey: string | undefined;
   private pictures: readonly (FileContent | undefined)[] = [];
@@ -113,7 +116,7 @@ export class ScenePicture {
     try {
       this.core.load(JSON.stringify(project));
       this.base = this.core.packet(1).slice();
-      this.endless = having(project, 'Tilemap2D').length + having(project, 'Parallax2D').length > 0;
+      this.endless = ['Tilemap2D', 'Parallax2D', 'Light'].some((name) => having(project, name).length > 0);
       this.loadError = undefined;
     } catch (e) {
       this.base = undefined;

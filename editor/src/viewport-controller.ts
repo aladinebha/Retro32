@@ -294,6 +294,12 @@ export class ViewportController {
     this.invalidate('overlay');
   }
 
+  /** Switches the game's look (its dark, its effects, its palette) on or off. */
+  toggleLook(): void {
+    this.patchState({ look: !this.state.get().look });
+    this.invalidate('picture');
+  }
+
   /** Steps the zoom through the usual levels about the middle of the viewport. */
   zoomStep(dir: 1 | -1): void {
     this.setView({ ...this.view, zoom: clampZoom(stepZoom(this.view.zoom, dir)) });
@@ -543,7 +549,8 @@ export class ViewportController {
     this.rendering = true;
     const { area } = this.parts;
     const { canvas } = picture;
-    const params = { width: canvas.width, height: canvas.height, cx: this.view.cx, cy: this.view.cy, zoom: this.view.zoom * this.ratio };
+    const { cx, cy, zoom } = this.view;
+    const params = { width: canvas.width, height: canvas.height, cx, cy, zoom: zoom * this.ratio, look: this.state.get().look };
     picture.draw(params).then(
       (result) => {
         this.rendering = false;
@@ -580,7 +587,7 @@ export class ViewportController {
     if (canvas.width < 2 || canvas.height < 2) return undefined;
     const [w, h] = [frame.vw / frame.zoom, frame.vh / frame.zoom];
     const zoom = Math.min(canvas.width / w, canvas.height / h);
-    picture.draw({ width: canvas.width, height: canvas.height, cx: frame.cx, cy: frame.cy, zoom }).catch(() => undefined);
+    picture.draw({ width: canvas.width, height: canvas.height, cx: frame.cx, cy: frame.cy, zoom, look: true }).catch(() => undefined);
     const out = cut(canvas, { x: (canvas.width - w * zoom) / 2, y: (canvas.height - h * zoom) / 2, w: w * zoom, h: h * zoom });
     this.covering = true;
     // A change that waits for the next frame still has to be drawn then.
@@ -630,6 +637,7 @@ export class ViewportController {
     if (this.parts.ui.cell.get() !== cell) this.parts.ui.cell.set(cell);
     overlay.dataset.view = `${this.view.cx},${this.view.cy},${this.view.zoom}`;
     area.dataset.tool = this.parts.ui.painting.get()?.tool ?? tool;
+    area.dataset.look = state.look ? 'on' : 'off';
     area.dataset.gesture = this.gesture.kind;
     this.patchState({ zoom: this.view.zoom, step });
   }

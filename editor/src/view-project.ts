@@ -3,7 +3,7 @@
  * (the engine would move an animated entity at the first tick, so the picture would not match the outlines and handles,
  * which are worked out from the authored values; a sprite shows the first frame of its clip). A parallax layer does not follow the
  * camera: it stands where it was put, with its copies beside it, so that a sky covers what it covers in the game. A text that is written letter by letter is shown whole, and what
- * shows a dialogue is seen as it is when its first line is said (`story-still.ts`). The scene the person is looking at is the one the
+ * shows a dialogue is seen as it is when its first line is said (`story-still.ts`). Particles are shown as they are when they have flown for a while. The scene the person is looking at is the one the
  * core starts, and a drag in progress is applied, so the picture follows the pointer while only the one change at the end goes to the
  * project. The one animation that is shown is that of the character that is being animated: it stands as it is at a moment of a movement, or plays it.
  * The project itself is never touched.
@@ -67,7 +67,8 @@ export function projectForView(project: RObject, preview?: Preview, scene?: stri
     const written = obj(rest.Text2D).speed !== undefined;
     const posed = pose !== undefined && pose.entity === e.id && Object.hasOwn(clipsOf(e.components as RObject), pose.clip);
     const walks = pose?.playing === true && (rest.CharacterController3D !== undefined || rest.CharacterController2D !== undefined);
-    if (animation === undefined && animator === undefined && parallax === undefined && !written && previewed === undefined && !walks) return e;
+    const flying = rest.ParticleEmitter !== undefined && obj(rest.ParticleEmitter).playing !== false;
+    if (!flying && animation === undefined && animator === undefined && parallax === undefined && !written && previewed === undefined && !walks) return e;
     if (posed) rest.AnimationPlayer = shownPlayer(e.components as RObject, pose);
     if (walks) {
       delete rest.CharacterController3D;
@@ -75,6 +76,7 @@ export function projectForView(project: RObject, preview?: Preview, scene?: stri
     }
     const repeat = obj(parallax).repeat;
     if (repeat !== undefined) rest.Parallax2D = { factor: [1, 1], repeat };
+    if (flying) rest.ParticleEmitter = { ...obj(rest.ParticleEmitter), warm: true };
     if (written) rest.Text2D = { ...obj(rest.Text2D), speed: 0 };
     if (animator !== undefined && rest.SpriteRenderer !== undefined) {
       const sprite = obj(rest.SpriteRenderer);

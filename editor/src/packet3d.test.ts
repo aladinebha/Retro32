@@ -117,7 +117,7 @@ test("a large canvas is accepted with the editor's limits, in 2D and in 3D, and 
   const solid = await engineBase('gem-garden');
 
   // A 3600 x 2600 canvas has more pixels than the picture of a game may have (4096 x 2160): the editor's limits take it.
-  const wide2d = packetFor2D(flat, { width: 3600, height: 2600, cx: 160, cy: 112, zoom: 4 });
+  const wide2d = packetFor2D(flat, { width: 3600, height: 2600, cx: 160, cy: 112, zoom: 4, look: true });
   const checked2d = validatePacket(wide2d.packet, { limits: EDITOR_LIMITS });
   assert.ok(checked2d.ok, checked2d.ok ? '' : checked2d.error);
   assert.equal(validatePacket(wide2d.packet).ok, false, 'the default budget would have refused it (that is why the editor raises it)');
@@ -158,6 +158,6 @@ test('what the engine made decides which view can be drawn', async () => {
   assert.equal(gameFrameOf(bare3d), undefined, 'an empty 3D scene has no 2D pass');
   assert.equal(game3DOf(bare2d), undefined, 'an empty 2D scene has no 3D pass');
   assert.throws(() => packetFor3D(bare2d, viewFor(640, 360, 1, false)), /no 3D pass/);
-  assert.throws(() => packetFor2D(bare3d, { width: 640, height: 360, cx: 0, cy: 0, zoom: 1 }), /no 2D pass/);
+  assert.throws(() => packetFor2D(bare3d, { width: 640, height: 360, cx: 0, cy: 0, zoom: 1, look: true }), /no 2D pass/);
   assert.throws(() => packetFor3D(new Uint8Array(12), viewFor(640, 360, 1, false)), /not valid/);
 });

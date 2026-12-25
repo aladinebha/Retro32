@@ -102,7 +102,7 @@ test('the corners of every sprite are where the renderer puts them: the editor d
     ]) {
       const dpr = 2;
       const size = { width: 1000, height: 640 };
-      const made = packetFor2D(base, { width: size.width * dpr, height: size.height * dpr, cx: view.cx, cy: view.cy, zoom: view.zoom * dpr });
+      const made = packetFor2D(base, { width: size.width * dpr, height: size.height * dpr, cx: view.cx, cy: view.cy, zoom: view.zoom * dpr, look: true });
       const checked = validatePacket(made.packet, { limits: EDITOR_LIMITS });
       assert.ok(checked.ok, checked.ok ? '' : checked.error);
       if (!checked.ok) return;
@@ -175,7 +175,7 @@ test('a text is outlined where the engine draws its letters, turned and scaled t
   const visuals = visualsOf(project, scene, worldTransforms(scene), frame, texts).filter((v) => texts.has(v.id));
   assert.equal(visuals.length, 6);
   // The game's own picture, one to one.
-  const made = packetFor2D(base, { width: frame.vw, height: frame.vh, cx: frame.cx, cy: frame.cy, zoom: 1 });
+  const made = packetFor2D(base, { width: frame.vw, height: frame.vh, cx: frame.cx, cy: frame.cy, zoom: 1, look: true });
   const checked = validatePacket(made.packet, { limits: EDITOR_LIMITS });
   assert.ok(checked.ok, checked.ok ? '' : checked.error);
   const out = new SpriteBatcher();
@@ -212,7 +212,7 @@ test('a layer that repeats covers the whole view, and stands where it was put wh
   const [width, height] = [320, 180];
   for (const cx of [160, 171, -900, 5000]) {
     const seen = core.packetFor({ x: cx, y: 90, zoom: 1, width, height, snap: true });
-    const checked = validatePacket(packetFor2D(seen, { width, height, cx, cy: 90, zoom: 1 }).packet, { limits: EDITOR_LIMITS });
+    const checked = validatePacket(packetFor2D(seen, { width, height, cx, cy: 90, zoom: 1, look: true }).packet, { limits: EDITOR_LIMITS });
     assert.ok(checked.ok, checked.ok ? '' : checked.error);
     const out = new SpriteBatcher();
     const lefts: number[] = [];
@@ -576,7 +576,7 @@ test('the viewport shows the scene the person is working on, whichever scene the
   const project = { ...raw, scenes: [...scenes, one] } as unknown as RObject;
   const first = projectForView(project, undefined, 'other');
   assert.equal(first.entryScene, 'other');
-  const asked = { width: 100, height: 100, cx: 0, cy: 0, zoom: 1 };
+  const asked = { width: 100, height: 100, cx: 0, cy: 0, zoom: 1, look: true };
   core.load(JSON.stringify(first));
   assert.equal(packetFor2D(core.packet(1), asked).sprites, 0, 'the lonely scene has nothing to draw');
   assert.equal(project.entryScene, raw.entryScene, 'the project itself is not changed');

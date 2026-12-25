@@ -77,6 +77,7 @@ import { crash } from './editor-check-crash.ts';
 import { figures } from './editor-check-figures.ts';
 import { gallery } from './editor-check-gallery.ts';
 import { keys } from './editor-check-keys.ts';
+import { looks } from './editor-check-looks.ts';
 import { map, mapLarge, mapOfTheMoon, mapOnPhone } from './editor-check-map.ts';
 import { pictures, picturesTouch } from './editor-check-pictures.ts';
 import { places } from './editor-check-places.ts';
@@ -796,9 +797,9 @@ async function edit(browser: Browser, base: string): Promise<void> {
   await ed.waitText('.tree .row-name', 'Entity');
   report.check(
     A,
-    'Add offers what fits a 2D project (no meshes, no lights) and a new entity appears selected, with its Transform2D in the inspector',
+    'Add offers what fits a 2D project (no meshes, no sun) and a new entity appears selected, with its Transform2D in the inspector',
     presetNames.join() ===
-      'Hero seen from the side,Hero seen from above,Sprite,Tile map,Background layer,Text,Dialogue screen,Dialogue box,Empty 2D entity,Solid block,Trigger zone,Save point' &&
+      'Hero seen from the side,Hero seen from above,Sprite,Tile map,Background layer,Text,Dialogue screen,Dialogue box,Empty 2D entity,Solid block,Trigger zone,Save point,Lamp,Fire,Smoke,Sparks,Magic,Dust,Snow,Rain,Leaves' &&
       (await selectedName()) === 'Entity' &&
       (await ed.find('.comp-title', 'Transform2D')) !== undefined,
     `menu: ${presetNames.join(', ')}; selected: ${await selectedName()}`,
@@ -906,8 +907,11 @@ async function edit(browser: Browser, base: string): Promise<void> {
   })();
   report.check(
     A,
-    'the Add component list holds what a 2D entity can still take, and never a 3D component or one it has',
-    !addable.some((n) => /3D|Mesh|Light/.test(n)) && !addable.includes('Transform2D') && !addable.includes('Collider2D') && addable.includes('SpriteRenderer'),
+    'the Add component list holds what a 2D entity can still take, a lamp and particles too, and never a 3D component or one it has',
+    !addable.some((n) => /3D|Mesh/.test(n)) &&
+      !addable.includes('Transform2D') &&
+      !addable.includes('Collider2D') &&
+      ['SpriteRenderer', 'Light', 'ParticleEmitter'].every((n) => addable.includes(n)),
     addable.join(', '),
   );
 
@@ -3099,6 +3103,7 @@ try {
       await mapOnPhone(browser, base, report, clean);
       await mapOfTheMoon(browser, base, report, clean);
     },
+    looks: () => looks(browser, base, report, clean),
     saves: () => saves(browser, base, report, clean),
     publish: () => publishing(browser, base, report, clean),
     texts: async () => {

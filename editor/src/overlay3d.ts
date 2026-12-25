@@ -8,7 +8,7 @@
  * Lengths are CSS pixels (the context is scaled by `ratio`, the canvas's device pixels per CSS pixel).
  */
 import { type BoneLine, JOINT_PX } from './bones3d.ts';
-import { arrowSegments, boxSegments, colliderSegments, crossSegments, frustumSegments, type OutlineOptions, type Seg3, type Visual3 } from './geometry3d.ts';
+import { boxSegments, colliderSegments, crossSegments, frustumSegments, lightSegments, type OutlineOptions, type Seg3, type Visual3 } from './geometry3d.ts';
 import type { Gizmo, GizmoHandle, HandleId3 } from './gizmo3d.ts';
 import type { Vec3 } from './math.ts';
 import { dot } from './math3d.ts';
@@ -174,7 +174,7 @@ function drawShapes(ctx: CanvasRenderingContext2D, m: Overlay3Model, v: Visual3)
   if (v.light) {
     ctx.strokeStyle = OVERLAY3_COLORS.light;
     ctx.lineWidth = 1.75;
-    strokeSegments(ctx, cam, [...arrowSegments(v.light.at, v.light.direction, outline.locator * 4), ...crossSegments(v.light.at, outline.locator * 0.6)]);
+    strokeSegments(ctx, cam, lightSegments(v.light, outline.locator, false));
     return;
   }
   if (v.mesh && (m.boxes || !v.mesh.visible)) {
@@ -211,7 +211,7 @@ function drawSelected(ctx: CanvasRenderingContext2D, m: Overlay3Model, v: Visual
     return;
   }
   if (v.light) {
-    strokeSegments(ctx, cam, [...arrowSegments(v.light.at, v.light.direction, outline.locator * 4), ...crossSegments(v.light.at, outline.locator * 0.6)]);
+    strokeSegments(ctx, cam, lightSegments(v.light, outline.locator, true));
     return;
   }
   if (v.mesh) strokeSegments(ctx, cam, boxSegments(v.world, v.mesh.shape.min, v.mesh.shape.max));

@@ -4,8 +4,19 @@
  * character needs a solid collider), so a plan that cannot work says why instead of sending a command that is refused.
  */
 import { type Files, type JsonObject, type RObject, storyOf } from '@retro32/commands';
+import { PARTICLE_PRESETS, particlesOf } from '@retro32/commands/looks';
 import { pictureSize } from './geometry2d.ts';
-import { type AssetKind, type AssetView, assetsOf, type EntityView, freeName, hasTransform2D, hasTransform3D, type SceneView } from './project-view.ts';
+import {
+  type AssetKind,
+  type AssetView,
+  assetsOf,
+  type EntityView,
+  freeName,
+  hasTransform2D,
+  hasTransform3D,
+  type SceneView,
+  scenesOf,
+} from './project-view.ts';
 import { newScriptPlan, SAVE_POINT_SCRIPT } from './script-model.ts';
 import { floorSteps, newBackgroundSteps, newMapSteps, tilesFor } from './tile-model.ts';
 
@@ -75,6 +86,41 @@ const blockSteps = (project: RObject, scene: SceneView, name: string, position: 
   return [...steps, { method: 'entity.create', params: { scene: scene.id, name: named, components } }];
 };
 type Triple = [number, number, number];
+
+const LAMP_2D: JsonObject = { kind: 'lamp', color: '#ffd080', range: 80 };
+
+/** A lamp is only seen where it is darker than that: a scene that is all bright becomes a night. */
+function nightSteps(project: RObject, scene: string): Step[] {
+  const light = scenesOf(project).find((s) => s.id === scene)?.environment?.light;
+  const bright = light === undefined || (typeof light === 'string' && /^#ffffff/i.test(light));
+  return bright ? [{ method: 'look.set', params: { scene, light: '#404870' } }] : [];
+}
+
+function lampSteps(project: RObject, scene: SceneView): Step[] {
+  const name = freeName(new Set(scene.entities.map((e) => e.name)), 'Lamp', ' ');
+  const components = { Transform2D: { position: screenCenter(project) }, Light: LAMP_2D };
+  return [{ method: 'entity.create', params: { scene: scene.id, name, components } }, ...nightSteps(project, scene.id)];
+}
+
+/** The sheet with the pictures of particles, and what brings it into a project that has none. */
+function particleSheet(project: RObject): { atlas: string; steps: Step[] } {
+  const own = assetsOf(project, 'atlas').find((a) => a.source === PARTICLES);
+  if (own) return { atlas: own.id, steps: [] };
+  const id = freeName(new Set(assetsOf(project).map((a) => a.id)), 'particles', '-');
+  return { atlas: id, steps: [{ method: 'asset.add', params: { id, kind: 'atlas', source: PARTICLES } }] };
+}
+const PARTICLES = 'builtin:particles';
+
+/** The fields of a component that mean nothing for this entity, or that are changed somewhere else. */
+export function unusedFields(name: string, components: { [name: string]: unknown }, kind: Kind): string[] {
+  const flat = kind === '2d' || components.Transform2D !== undefined;
+  // The tiles are painted, not typed.
+  if (name === 'Tilemap2D') return ['chunks'];
+  if (name === 'ParticleEmitter') return flat ? [] : ['space', 'layer', 'order'];
+  if (name !== 'Light') return [];
+  if ((components.Light as { kind?: unknown } | undefined)?.kind !== 'lamp') return ['range', 'intensity', 'cone'];
+  return flat ? ['ambient', 'direction', 'cone'] : ['ambient'];
+}
 
 /** The hero of a 3D game, with what it needs to be played with: something to stand on, and a camera that follows it, unless the scene has them. */
 function heroPlan(project: RObject, scene: SceneView): AddPlan {
@@ -323,9 +369,32 @@ export const ENTITY_PRESETS: readonly EntityPreset[] = [
       }),
   },
   {
+    id: 'lamp2d',
+    title: 'Lamp',
+    blurb: 'Light around a place of a 2D scene. A scene that is all bright becomes a night with it, so that the lamp can be seen.',
+    group: '2d',
+    plan: (p, scene) => ({ steps: lampSteps(p, scene) }),
+  },
+  {
+    id: 'lamp3d',
+    title: 'Lamp',
+    blurb: 'Light around a place of a 3D scene. With a cone it is a torch.',
+    group: '3d',
+    plan: () => ({ name: 'Lamp', components: { Transform3D: { position: [0, 2, 0] }, Light: { kind: 'lamp', color: '#ffd080', range: 8 } } }),
+  },
+  ...PARTICLE_PRESETS.flatMap((k): EntityPreset[] =>
+    (['2d', '3d'] as const).map((group) => ({
+      id: `${k.id}${group}`,
+      title: k.title,
+      blurb: `Particles in ${group === '2d' ? '2D' : '3D'}. ${k.description}`,
+      group,
+      plan: (_, scene) => ({ steps: [{ method: 'particles.add', params: { scene: scene.id, kind: k.id, in: group } }] }),
+    })),
+  ),
+  {
     id: 'light',
     title: 'Light',
-    blurb: 'The scene light (the one with the lowest id is used).',
+    blurb: 'The sun of a 3D scene: it shines everywhere from one side (the one with the lowest id is used).',
     group: '3d',
     plan: () => ({ name: 'Light', components: { Light: { direction: [-0.4, -1, -0.3] } } }),
   },
@@ -351,7 +420,8 @@ export const COMPONENT_GROUP: Readonly<Record<string, Group>> = {
   Transform3D: '3d',
   MeshRenderer: '3d',
   Camera3D: '3d',
-  Light: '3d',
+  Light: 'any',
+  ParticleEmitter: 'any',
   Collider3D: '3d',
   CharacterController3D: '3d',
   Bone: '3d',
@@ -375,7 +445,8 @@ export const COMPONENT_BLURB: Readonly<Record<string, string>> = {
   Transform3D: 'Where it is, how it is turned and scaled (3D).',
   MeshRenderer: 'Draws a mesh.',
   Camera3D: 'The view of a 3D scene.',
-  Light: 'The scene light.',
+  Light: 'The sun of a 3D scene, or a lamp that shines around it.',
+  ParticleEmitter: 'Many small pictures that fly and vanish: fire, smoke, snow. They are only to be seen.',
   Collider3D: 'A box or sphere for collisions and triggers.',
   CharacterController3D: 'Walking and jumping on the ground plane.',
   Bone: 'A joint of a character: what hangs from it turns with it.',
@@ -544,8 +615,21 @@ export function planAddComponent(project: RObject, scene: string, entity: Entity
       steps.push(set('Camera3D', {}));
       break;
     case 'Light':
-      steps.push(set('Light', { direction: [-0.4, -1, -0.3] }));
+      if (project.kind === '2d' || has('Transform2D')) {
+        needTransform2D();
+        steps.push(...nightSteps(project, scene), set('Light', LAMP_2D));
+      } else steps.push(set('Light', has('Transform3D') ? { kind: 'lamp', range: 8 } : { direction: [-0.4, -1, -0.3] }));
       break;
+    case 'ParticleEmitter': {
+      const flat = project.kind === '2d' || has('Transform2D');
+      const sheet = particleSheet(project);
+      steps.push(...sheet.steps);
+      if (flat) needTransform2D();
+      else needTransform3D();
+      const [fire] = PARTICLE_PRESETS;
+      if (fire) steps.push(set('ParticleEmitter', { ...particlesOf(fire, sheet.atlas, flat), ...(flat ? { layer: 5 } : {}) }));
+      break;
+    }
     case 'Collider3D':
       needTransform3D();
       steps.push(set('Collider3D', { shape: 'box', size: [1, 1, 1] }));

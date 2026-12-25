@@ -647,7 +647,7 @@ export class Viewport3Controller {
       deviceW / Math.max(1, this.game?.internalWidth ?? DEFAULT_INTERNAL.width),
       deviceH / Math.max(1, this.game?.internalHeight ?? DEFAULT_INTERNAL.height),
     );
-    const k = this.state.get().look ? Math.max(1, Math.min(16, Math.round(fit))) : 1;
+    const k = this.state.get().look && !this.game?.fine ? Math.max(1, Math.min(16, Math.round(fit))) : 1;
     const width = Math.max(k, Math.round(deviceW / k) * k);
     const height = Math.max(k, Math.round(deviceH / k) * k);
     if (canvas && (canvas.width !== width || canvas.height !== height)) {
@@ -925,7 +925,7 @@ export class Viewport3Controller {
   /** What a tool changes for an entity: a transform, where a following camera is, or which way a light shines. Undefined when the tool has no handles for it. */
   private subjectOf(v: Visual3, tool: Tool3): GizmoSubject | undefined {
     if (tool === 'pan' || !this.canPose(v)) return undefined;
-    if (v.light) {
+    if (v.light && !v.light.lamp) {
       if (tool === 'rotate') return { kind: 'light', origin: v.light.at, direction: v.light.direction };
       return tool === 'move' && v.placed ? { kind: 'transform', origin: v.world.position, rotation: v.world.rotation } : undefined;
     }

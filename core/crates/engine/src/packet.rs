@@ -194,6 +194,8 @@ impl PacketBuilder {
         sort::sort(&mut self.skip);
         self.skip.dedup();
         let own = Look::of_game(project, world, alpha);
+        // Whoever looks in another way sees lamps that the game's camera does not.
+        let lit = look.is_none().then(|| own.area());
         self.collect_sprites(project, world, alpha, look.unwrap_or(own));
         self.writer.begin();
         let looks = project
@@ -210,7 +212,7 @@ impl PacketBuilder {
         match project.kind {
             ProjectKind::TwoD => {
                 self.world_pass(project, own, Some(clear), marks)?;
-                self.darkness(project, world, alpha, own)?;
+                self.darkness(project, world, alpha, own, lit)?;
             }
             ProjectKind::ThreeD | ProjectKind::Hybrid => {
                 let style = looks.style;
@@ -228,7 +230,7 @@ impl PacketBuilder {
                     .scene_3d(desc, &header, &self.draws, &lamps, &self.billboards)?;
                 if project.kind == ProjectKind::Hybrid {
                     self.world_pass(project, own, None, marks)?;
-                    self.darkness(project, world, alpha, own)?;
+                    self.darkness(project, world, alpha, own, lit)?;
                 }
             }
         }
@@ -305,20 +307,21 @@ impl PacketBuilder {
         self.writer.sprites_2d(desc, &header, &self.world_sprites)
     }
 
-    /// The dark of a 2D scene, and the lamps in it.
+    /// The dark of a 2D scene, and the lamps in it: those that reach into
+    /// `seen`, or all of them.
     fn darkness(
         &mut self,
         project: &Project,
         world: &World,
         alpha: f32,
         look: Look,
+        seen: Option<[f32; 4]>,
     ) -> Result<(), WriteError> {
         const BRIGHT: u32 = 0x00ff_ffff;
         let ambient = world.environment.light;
         if ambient & BRIGHT == BRIGHT {
             return Ok(());
         }
-        let area = look.area();
         self.lamps.clear();
         for (e, l) in world.light.iter().filter(|(_, l)| l.range > 0.0) {
             let Some(at) = self.blended2d(world, e, alpha) else {
@@ -328,11 +331,13 @@ impl PacketBuilder {
             if let Some(layer) = world.carriers.get(e).and_then(|c| world.parallax.get(*c)) {
                 p = p + Look::shift(project, world, alpha, layer, look);
             }
-            let seen = p.x + l.range > area[0]
-                && p.y + l.range > area[1]
-                && p.x - l.range < area[2]
-                && p.y - l.range < area[3];
-            if seen && self.lamps.len() < MAX_LIGHTS_2D {
+            let reaches = seen.is_none_or(|area| {
+                p.x + l.range > area[0]
+                    && p.y + l.range > area[1]
+                    && p.x - l.range < area[2]
+                    && p.y - l.range < area[3]
+            });
+            if reaches && self.lamps.len() < MAX_LIGHTS_2D {
                 self.lamps.push(Light2D {
                     position: [p.x, p.y],
                     radius: l.range,

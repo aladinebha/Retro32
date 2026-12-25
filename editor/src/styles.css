@@ -2731,3 +2731,22 @@ textarea.json {
     border-top: 1px solid var(--hair);
   }
 }
+
+/* The colours of a palette, side by side. */
+.palette-input {
+  display: grid;
+  gap: var(--s2);
+}
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.swatches input[type="color"] {
+  width: var(--target);
+  height: var(--target);
+  padding: var(--s-half);
+}

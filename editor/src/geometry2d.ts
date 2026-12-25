@@ -272,6 +272,8 @@ export interface Visual {
   collider: ColliderGeo | undefined;
   camera: boolean;
   hud: boolean;
+  /** It is a lamp that shines this far. */
+  lamp?: number | undefined;
   /** Its tile map, and the box that holds all its tiles (undefined while it has none). */
   map?: MapView | undefined;
   tiles?: Rect | undefined;
@@ -309,7 +311,8 @@ export function visualsOf(
     const sprite = pictureOf(project, e, texts.get(e.id));
     const map = mapOf(project, e, w);
     const extent = map && extentOf(map);
-    const hud = sprite?.hud === true;
+    const hud = sprite?.hud === true || (e.components.ParticleEmitter as { space?: string } | undefined)?.space === 'screen';
+    const light = e.components.Light as { kind?: string; range?: number } | undefined;
     let at = w;
     if (hud) {
       const p = hudToWorld(frame, w);
@@ -323,6 +326,7 @@ export function visualsOf(
       collider: hud ? undefined : colliderOf(e, w),
       camera: e.components.Camera2D !== undefined,
       hud,
+      ...(light?.kind === 'lamp' ? { lamp: light.range ?? 64 } : {}),
       ...(map ? { map, tiles: extent && cellsBox(map, extent) } : {}),
     });
   }

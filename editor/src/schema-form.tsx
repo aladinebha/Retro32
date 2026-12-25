@@ -8,7 +8,9 @@
  * Every editor commits one value when the person is done with it (Enter, leaving the field, picking an option), never
  * on every key press, so a change is one step to undo and a half-typed number is never sent.
  */
+
 import { type Files, type Json, type RObject, storyOf, textOf } from '@retro32/commands';
+import { GREENS } from '@retro32/commands/looks';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { ControlsInput } from './controls-form.tsx';
@@ -49,6 +51,8 @@ export interface FormContext {
   scene: SceneView | undefined;
   /** The entity being edited, when a component is. */
   entity: EntityView | undefined;
+  /** What the fields are when they are not set, where that depends on something else: by their names. */
+  defaults?: Readonly<Record<string, unknown>> | undefined;
 }
 
 type Hint =
@@ -62,7 +66,9 @@ type Hint =
   | { kind: 'entity'; needs: 'Transform2D' | 'Transform3D' }
   | { kind: 'clip'; of: 'SpriteAnimator' | 'AnimationPlayer' }
   | { kind: 'story'; pick: 'dialogue' | 'passage' }
-  | { kind: 'labels'; labels: string[] };
+  | { kind: 'labels'; labels: string[] }
+  | { kind: 'place' }
+  | { kind: 'palette' };
 
 /** Fields that mean more than their schema says. Keys are `Component.field`. */
 const HINTS: Record<string, Hint> = {
@@ -87,6 +93,15 @@ const HINTS: Record<string, Hint> = {
   'Camera3D.follow': { kind: 'entity', needs: 'Transform3D' },
   'Camera2D.bounds': { kind: 'labels', labels: ['min x', 'min y', 'max x', 'max y'] },
   'settings.input': { kind: 'controls' },
+  'ParticleEmitter.atlas': { kind: 'asset', asset: 'atlas' },
+  'ParticleEmitter.life': { kind: 'labels', labels: ['least', 'most'] },
+  'ParticleEmitter.speed': { kind: 'labels', labels: ['least', 'most'] },
+  'ParticleEmitter.spin': { kind: 'labels', labels: ['least', 'most'] },
+  'ParticleEmitter.size': { kind: 'labels', labels: ['first', 'last'] },
+  'ParticleEmitter.direction': { kind: 'place' },
+  'ParticleEmitter.pull': { kind: 'place' },
+  'ParticleEmitter.area': { kind: 'place' },
+  'look.palette': { kind: 'palette' },
 };
 
 /**
@@ -168,11 +183,51 @@ const DEFAULTS: Record<string, unknown> = {
   'SoundSource.pitch': 1,
   'SoundSource.space': 'world',
   'scene.echo.amount': 0.25,
+  'environment.light': '#ffffff',
+  'Light.kind': 'sun',
+  'Light.intensity': 1,
+  'Light.cone': 360,
+  'ParticleEmitter.frame': 0,
+  'ParticleEmitter.frames': 1,
+  'ParticleEmitter.playing': true,
+  'ParticleEmitter.rate': 10,
+  'ParticleEmitter.burst': 0,
+  'ParticleEmitter.life': [1, 1],
+  'ParticleEmitter.spread': 15,
+  'ParticleEmitter.color': '#ffffff',
+  'ParticleEmitter.spin': [0, 0],
+  'ParticleEmitter.blend': 'alpha',
+  'ParticleEmitter.space': 'world',
+  'ParticleEmitter.layer': 0,
+  'ParticleEmitter.order': 0,
+  'ParticleEmitter.warm': false,
+  'fade.color': '#000000',
 };
 
 /** Fields that are called something else than in the project file. */
 const LABELS: Record<string, string> = {
   'Script.props': 'Settings',
+  'environment.light': 'Light where no lamp shines',
+  'ParticleEmitter.playing': 'Flying from the beginning',
+  'ParticleEmitter.rate': 'How many a second',
+  'ParticleEmitter.burst': 'At once at the beginning',
+  'ParticleEmitter.life': 'Seconds each one lives',
+  'ParticleEmitter.colorEnd': 'Colour at the end',
+  'ParticleEmitter.warm': 'There already when the scene begins',
+  'fade.seconds': 'Fade into it, in seconds',
+  'fade.color': 'Through this colour',
+  'look.output': 'Fineness',
+  'look.lines': 'Rows of pixels',
+  'look.antialias': 'Smooth edges',
+  'look.shadowDistance': 'How far shadows reach',
+  'look.vertexSnap': 'Jumping corners',
+  'look.affine': 'Swimming textures',
+  'look.colorBits': 'Bits for each colour',
+  'look.dither': 'Pattern between colours',
+  'look.ditherStrength': 'Strength of the pattern',
+  'look.glowThreshold': 'What glows',
+  'look.glowSize': 'How far it glows',
+  'look.vignette': 'Dark corners',
   'SoundSource.on': 'With events',
   'scene.echo.seconds': 'Length in seconds',
   'scene.echo.amount': 'Loudness',
@@ -262,7 +317,7 @@ interface FieldProps {
 
 function Field(props: FieldProps) {
   const { name, schema, value, scope, required, set } = props;
-  const dflt = scope in DEFAULTS ? DEFAULTS[scope] : schema.default;
+  const dflt = props.ctx.defaults?.[name] ?? (scope in DEFAULTS ? DEFAULTS[scope] : schema.default);
   const isSet = value !== undefined;
   const id = `f-${scope}`;
   return (
@@ -339,6 +394,13 @@ function Editor(p: EditorProps): ComponentChildren {
   if (hint?.kind === 'lines') return <LinesInput id={id} value={typeof value === 'string' ? value : undefined} max={schema.maxLength} onCommit={set} />;
   if (hint?.kind === 'entity')
     return <EntitySelect id={id} value={typeof value === 'number' ? value : undefined} needs={hint.needs} ctx={ctx} onCommit={set} />;
+
+  if (hint?.kind === 'palette') return <PaletteInput id={id} value={value} fallback={dflt} onCommit={set} />;
+  if (hint?.kind === 'place') {
+    const labels = ctx.entity?.components.Transform3D !== undefined || ctx.project.kind === '3d' ? ['x', 'y', 'z'] : ['x', 'y'];
+    const name = humanize(scope.split('.').pop() ?? '');
+    return <VecInput id={id} name={name} value={Array.isArray(value) ? (value as number[]) : undefined} fallback={undefined} labels={labels} onCommit={set} />;
+  }
 
   if (hint?.kind === 'clip') {
     const names = clipNames(ctx.project, ctx.entity, hint.of);
@@ -549,6 +611,62 @@ function EulerInput(p: { id: string; name: string; value: Quat | undefined; onCo
         </div>
       ))}
     </fieldset>
+  );
+}
+
+/** The most colours that a palette has. */
+const MOST_COLOURS = 32;
+
+/** The only colours that a picture has: none, the four greens, or some of one's own. */
+function PaletteInput(p: { id: string; value: unknown; fallback: unknown; onCommit(next: Json): void }) {
+  const own = isObject(p.value) ? p.value : undefined;
+  const colors = (own?.colors as string[] | undefined) ?? [];
+  const inherited = isObject(p.fallback) ? 'its own colours' : 'all colours';
+  const choose = (kind: string): void => p.onCommit(kind === '' ? null : kind === 'none' ? 'none' : { colors: [...GREENS], dither: 0.5 });
+  // A list is replaced as a whole.
+  const change = (next: string[]): void => p.onCommit({ colors: next });
+  return (
+    <div class="palette-input">
+      <select id={p.id} value={own ? 'own' : p.value === 'none' ? 'none' : ''} onChange={(e) => choose(e.currentTarget.value)}>
+        <option value="">{`(as the look says: ${inherited})`}</option>
+        <option value="none">All colours</option>
+        <option value="own">Only these colours</option>
+      </select>
+      {own ? (
+        <>
+          <ul class="swatches" aria-label="Colours, from the darkest to the brightest">
+            {colors.map((c, i) => (
+              <li key={i}>
+                <input
+                  type="color"
+                  value={c.slice(0, 7)}
+                  aria-label={`Colour ${i + 1}`}
+                  onChange={(e) => change(colors.map((was, n) => (n === i ? e.currentTarget.value : was)))}
+                />
+              </li>
+            ))}
+          </ul>
+          <div class="actions">
+            <button type="button" disabled={colors.length >= MOST_COLOURS} onClick={() => change([...colors, '#ffffff'])}>
+              One more
+            </button>
+            <button type="button" disabled={colors.length <= 2} onClick={() => change(colors.slice(0, -1))}>
+              One less
+            </button>
+          </div>
+          <label class="switch">
+            <input
+              type="checkbox"
+              role="switch"
+              aria-checked={own.match === 'nearest'}
+              checked={own.match === 'nearest'}
+              onChange={(e) => p.onCommit({ match: e.currentTarget.checked ? 'nearest' : null })}
+            />
+            <span>Take the colour that is most alike, not the one that is as bright</span>
+          </label>
+        </>
+      ) : null}
+    </div>
   );
 }
 

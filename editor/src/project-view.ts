@@ -15,6 +15,8 @@ export interface SceneView {
   entities: EntityView[];
   environment?: { [key: string]: unknown };
   sound?: { [key: string]: unknown };
+  look?: { [key: string]: unknown };
+  fade?: { [key: string]: unknown };
 }
 
 export type AssetKind = 'atlas' | 'texture' | 'mesh' | 'sound' | 'script';

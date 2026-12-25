@@ -3,11 +3,14 @@
  * replaced by the editor's: the world pass is given the size of the viewport and the editor's centre and zoom, and the
  * HUD pass (what the game draws in screen space) is moved to where the game's picture is in the world. A 3D pass is left
  * out (the 3D viewport draws that one, with the same treatment: `packetFor3D` gives the 3D pass the editor's camera and the size
- * of the viewport). Nothing is re-drawn by the editor itself; the renderer draws what the engine made, so sprites and meshes look
+ * of the viewport). What the look of the scene does to the finished picture (its dark, its glow, its palette) stays, unless the person
+ * switches the game's look off. Nothing is re-drawn by the editor itself; the renderer draws what the engine made, so sprites and meshes look
  * as they do in the game.
  */
 import {
+  FINISH_HEADER_SIZE,
   HEADER_SIZE,
+  LIGHTS_2D_HEADER_SIZE,
   PASS_DESC_SIZE,
   PassFlags,
   PassKind,
@@ -22,10 +25,10 @@ import type { GameFrame } from './geometry2d.ts';
 
 /**
  * What the renderer may be asked to draw in the editor. The packets are made here, from the engine's own, so the budgets
- * that protect a renderer from a hostile packet are raised to what a large screen needs: each of the two sprite passes is
- * as large as the canvas, at most 4096 x 4096 (the default allows a 4K picture, which a tall screen exceeds).
+ * that protect a renderer from a hostile packet are raised to what a large screen needs: each of the two sprite passes, and
+ * the dark between them, is as large as the canvas, at most 4096 x 4096 (the default allows a 4K picture, which a tall screen exceeds).
  */
-export const EDITOR_LIMITS = { maxTargetPixelsPerPacket: 2 * 4096 * 4096, maxTargetPixels: 4096 * 4096, maxTargetDimension: 4096 } as const;
+export const EDITOR_LIMITS = { maxTargetPixelsPerPacket: 3 * 4096 * 4096, maxTargetPixels: 4096 * 4096, maxTargetDimension: 4096 } as const;
 
 export interface View2DParams {
   /** The size of the canvas in device pixels. */
@@ -35,6 +38,8 @@ export interface View2DParams {
   cx: number;
   cy: number;
   zoom: number;
+  /** Keep the game's look: its dark, its effects and its palette. Off: the sprites as they are in their files. */
+  look: boolean;
 }
 
 export interface Packet2D {
@@ -86,14 +91,14 @@ export function packetFor2D(base: Uint8Array, view: View2DParams): Packet2D {
     cy: v.getFloat32(world.offset + 12, true),
     zoom: v.getFloat32(world.offset + 16, true),
   };
-  const keep: PassView[] = hud ? [world, hud] : [world];
+  const keep = pkt.passes.filter((p) => p === world || p === hud || (view.look && (p.kind === PassKind.Lights2D || p.kind === PassKind.Finish)));
   const { out, payload } = assemble(base, keep);
   const o = new DataView(out.buffer);
 
   // The world pass: always cleared (a hybrid project's clear belongs to its 3D pass), sized to the canvas, looking where the editor looks.
   const snap = snapsAt(view.zoom) ? SpritesFlags.PixelSnap : 0;
   const worldAt = payload[0] as number;
-  o.setUint16(HEADER_SIZE + 2, world.flags | PassFlags.ClearColor, true);
+  o.setUint16(HEADER_SIZE + 2, passFlags(world, view.look) | PassFlags.ClearColor, true);
   o.setUint32(HEADER_SIZE + 16, world.flags & PassFlags.ClearColor ? world.clearRgba : (scene3d?.clearRgba ?? world.clearRgba), true);
   setSpritesHeader(o, worldAt, view.width, view.height, view.cx, view.cy, view.zoom, snap);
 
@@ -106,13 +111,37 @@ export function packetFor2D(base: Uint8Array, view: View2DParams): Packet2D {
     const top = frame.cy - frame.vh / frame.zoom / 2;
     const screenLeft = (left - view.cx) * view.zoom + view.width / 2;
     const screenTop = (top - view.cy) * view.zoom + view.height / 2;
-    setSpritesHeader(o, payload[1] as number, view.width, view.height, (view.width / 2 - screenLeft) / zoom, (view.height / 2 - screenTop) / zoom, zoom, snap);
+    const at = keep.indexOf(hud);
+    o.setUint16(HEADER_SIZE + at * PASS_DESC_SIZE + 2, passFlags(hud, view.look), true);
+    setSpritesHeader(o, payload[at] as number, view.width, view.height, (view.width / 2 - screenLeft) / zoom, (view.height / 2 - screenTop) / zoom, zoom, snap);
   }
+  keep.forEach((p, i) => {
+    const at = payload[i] as number;
+    if (p.kind === PassKind.Lights2D) setCamera(o, at, view.width, view.height, view.cx, view.cy, view.zoom);
+    // The glow is as large as it is in the game's picture, however large that is shown.
+    if (p.kind === PassKind.Finish) setFinish(o, at, ((frame.vh / frame.zoom) * view.zoom) / view.height);
+  });
   return { packet: out, frame, sprites: v.getUint32(world.offset + 24, true) };
 }
 
+/** The picture is as fine as the canvas already. */
+const passFlags = (p: PassView, look: boolean): number => p.flags & ~(look ? PassFlags.Window : PassFlags.Window | PassFlags.Smooth);
+
+/** What is done to the finished picture, without the fade with which the scene begins: that would hide all of it. `height` is that of the game's picture, for 1 that is as high as the canvas. */
+function setFinish(o: DataView, at: number, height: number): void {
+  if (FINISH_HEADER_SIZE !== 48) throw new Error('the header of the finish changed');
+  o.setFloat32(at + 8, Math.min(0.25, o.getFloat32(at + 8, true) * height), true);
+  o.setFloat32(at + 20, 0, true);
+}
+
 function setSpritesHeader(o: DataView, at: number, width: number, height: number, cx: number, cy: number, zoom: number, flags: number): void {
-  if (SPRITES_2D_HEADER_SIZE !== 32) throw new Error('the sprite pass header changed');
+  setCamera(o, at, width, height, cx, cy, zoom);
+  o.setUint32(at + 28, flags, true);
+}
+
+/** The first part of the header is the same for sprites and for the lights on them. */
+function setCamera(o: DataView, at: number, width: number, height: number, cx: number, cy: number, zoom: number): void {
+  if (SPRITES_2D_HEADER_SIZE !== 32 || LIGHTS_2D_HEADER_SIZE !== 32) throw new Error('the header of a 2D pass changed');
   o.setUint16(at, width, true);
   o.setUint16(at + 2, height, true);
   // Square pixels: the picture is shown at the shape of the canvas.
@@ -122,7 +151,6 @@ function setSpritesHeader(o: DataView, at: number, width: number, height: number
   o.setFloat32(at + 12, cy, true);
   o.setFloat32(at + 16, zoom, true);
   o.setFloat32(at + 20, 0, true);
-  o.setUint32(at + 28, flags, true);
 }
 
 /** A packet with the header of `base` and only the passes `keep` (which are passes of `base`), their payloads copied; and where each payload starts. */
@@ -162,7 +190,7 @@ export interface View3DParams {
   /** The editor's camera: 16 numbers each, as the packet holds them. */
   view: ArrayLike<number>;
   projection: ArrayLike<number>;
-  /** Keep the game's look (vertex snapping, affine textures, colour depth, dither). Off: a clean picture at the size of the canvas. */
+  /** Keep the game's look (vertex snapping, affine textures, colour depth, dither, effects, palette). Off: a clean picture at the size of the canvas. */
   look: boolean;
 }
 
@@ -192,6 +220,8 @@ export interface Game3D {
   near: number;
   far: number;
   draws: number;
+  /** The game's picture is as fine as its window, and has no large pixels of its own. */
+  fine: boolean;
 }
 
 /** The game's own 3D camera and picture, read from the engine's packet; undefined when it has no 3D pass. */
@@ -222,6 +252,7 @@ export function game3DOf(bytes: Uint8Array): Game3D | undefined {
     near: p(14) / p(10),
     far: p(14) / (p(10) + 1),
     draws: v.getUint32(o + 184, true),
+    fine: (pass.flags & PassFlags.Window) !== 0,
   };
 }
 
@@ -240,10 +271,10 @@ export function packetFor3D(base: Uint8Array, view: View3DParams): Packet3D {
   const scene = checked.packet.passes.find((p) => p.kind === PassKind.Scene3D);
   if (!scene) throw new Error('the engine made no 3D pass for this project');
   if (SCENE_3D_HEADER_SIZE !== 224) throw new Error('the 3D pass header changed');
-  const { out, payload } = assemble(base, [scene]);
+  const { out, payload } = assemble(base, view.look ? checked.packet.passes.filter((p) => p === scene || p.kind === PassKind.Finish) : [scene]);
   const o = new DataView(out.buffer);
   const pass = HEADER_SIZE;
-  o.setUint16(pass + 2, scene.flags | PassFlags.ClearColor | PassFlags.ClearDepth, true);
+  o.setUint16(pass + 2, passFlags(scene, view.look) | PassFlags.ClearColor | PassFlags.ClearDepth, true);
   o.setUint32(pass + 16, scene.flags & PassFlags.ClearColor ? scene.clearRgba : EDITOR_BACKDROP, true);
   const at = payload[0] as number;
   const { width, height } = pictureSizeFor(view.width, view.height, view.pixel);
@@ -257,6 +288,7 @@ export function packetFor3D(base: Uint8Array, view: View3DParams): Packet3D {
   o.setUint16(at + 132, 0, true);
   o.setUint16(at + 134, 0, true);
   o.setUint32(at + 188, o.getUint32(at + 188, true) & ~Scene3DFlags.Fog, true);
+  for (const finish of payload.slice(1)) setFinish(o, finish, 1);
   if (!view.look) {
     o.setFloat32(at + 168, 0, true);
     o.setFloat32(at + 172, 0, true);

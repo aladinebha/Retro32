@@ -471,6 +471,11 @@ export class Edits {
     return (await this.call('scene.update', { id, ...patch } as JsonObject)) !== undefined;
   }
 
+  /** Changes the look of a scene, or without one of the whole game, and how the game comes into it (`look.set`). */
+  async setLook(scene: string | undefined, patch: JsonObject): Promise<boolean> {
+    return (await this.call('look.set', { ...(scene === undefined ? {} : { scene }), ...patch })) !== undefined;
+  }
+
   async createScene(name: string): Promise<string | undefined> {
     const clean = name.trim().slice(0, 128);
     if (clean === '') {

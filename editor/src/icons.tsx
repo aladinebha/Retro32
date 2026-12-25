@@ -85,6 +85,7 @@ export const IconAssets = make('M2.5 9v4.5h11V9l-2-5.5h-7zM2.5 9H6l1 1.5h2L10 9h
 export const IconCamera = make('M1.5 4.5H10v7H1.5zM10 7l4.5-2.5v7L10 9z');
 export const IconPerson = make('M5.8 4.5a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0M3.5 13.5c0-3 2-5 4.5-5s4.5 2 4.5 5z');
 export const IconLight = make('M5.5 10.5a4 4 0 1 1 5 0v1h-5zM6.5 13.8h3');
+export const IconSparkle = make('M6.5 3l1.2 3.3L11 7.5 7.7 8.7 6.5 12 5.3 8.7 2 7.5l3.3-1.2zM12 2v3M10.5 3.5h3M12.5 11v2.4M11.3 12.2h2.4');
 export const IconTalk = make('M2.5 3.5h11v7h-6l-3 3v-3h-2z');
 export const IconSound = make('M6 12V3.5L13 2v8.5M2.59 12a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0M9.60 10.5a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0');
 export const IconLetters = make('M3.5 5V3h9v2M8 3v10M6.2 13h3.6');

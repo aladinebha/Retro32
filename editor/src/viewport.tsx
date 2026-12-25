@@ -228,6 +228,7 @@ function ViewMenu({ controller, state, refocus }: { controller: ViewportControll
     { label: 'Fit everything', run: (c) => c.fitAll() },
     { label: 'Frame the selection', run: (c) => c.frameSelection() },
     { label: 'Show collision shapes', run: (c) => c.toggleColliders(), pressed: state.colliders },
+    { label: 'Game look', run: (c) => c.toggleLook(), pressed: state.look },
     // On a narrow screen these two are here and not in the strip.
     { label: 'Show the grid', run: (c) => c.toggleGrid(), pressed: state.grid, narrow: true },
     { label: 'Snap to the grid', run: (c) => c.toggleSnap(), pressed: state.snap, narrow: true },

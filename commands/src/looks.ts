@@ -1,8 +1,47 @@
 /**
- * What comes with the engine for how scenes look: the names of its looks, and particles that are ready to use. The looks themselves are in the core
- * (`look.rs`), because that is where they are read.
+ * What comes with the engine for how scenes look: its looks, and particles that are ready to use. The core has the looks too (`look.rs`), because
+ * that is where they are read; what is said about them here is for whoever reads or changes one, and a test holds the two against each other.
  */
 import type { JsonObject } from './json.ts';
+
+/** Every part of a look, as it is when nobody says anything about it. The parts of old hardware come from `render3d` then. */
+const PLAIN = {
+  output: 'pixels',
+  textures: 'sharp',
+  antialias: false,
+  lighting: 'vertex',
+  shadows: 'off',
+  shadowDistance: 30,
+  fog: true,
+  vertexSnap: 0,
+  affine: 0,
+  colorBits: 0,
+  dither: 'none',
+  ditherStrength: 1,
+  palette: 'none',
+  glow: 0,
+  glowThreshold: 0.7,
+  glowSize: 0.05,
+  grain: 0,
+  vignette: 0,
+} as const satisfies JsonObject;
+
+/** The colours of the Game Boy look, from the darkest to the brightest. */
+export const GREENS = ['#102028', '#346454', '#88bc6c', '#e2f6ce'] as const;
+
+/** What the presets change of it. */
+const PARTS: Readonly<Record<string, JsonObject>> = {
+  modern: { output: 'window', textures: 'smooth', antialias: true, lighting: 'pixel', shadows: 'soft' },
+  ps1: { vertexSnap: 1, affine: 1, colorBits: 5, dither: 'bayer4' },
+  'game-boy': { palette: { colors: [...GREENS], dither: 0.5 } },
+};
+
+/** All parts of a look that is laid over another one; `was` is that of the project, for a scene. */
+export function partsOf(look: Readonly<Record<string, unknown>> | undefined, was: Readonly<Record<string, unknown>> = PLAIN): Record<string, unknown> {
+  const { preset, ...own } = look ?? {};
+  const base = typeof preset === 'string' ? { ...PLAIN, ...PARTS[preset] } : was;
+  return { ...base, ...own };
+}
 
 export const LOOKS = [
   { id: 'modern', title: 'Modern', description: 'As fine as the window, smooth textures, light on every pixel and soft shadows.' },

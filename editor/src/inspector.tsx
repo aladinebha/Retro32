@@ -13,7 +13,8 @@ import type { Edits } from './edit.ts';
 import { KIND_LABEL } from './format.ts';
 import type { EditorHost } from './host.ts';
 import { IconChevron, IconClose, IconDownload, IconPlus, IconTiles, IconTrash } from './icons.tsx';
-import { addableComponents, adjustPatch, COMPONENT_BLURB, COMPONENT_GROUP, type Kind } from './presets.ts';
+import { LookForm } from './look-form.tsx';
+import { addableComponents, adjustPatch, COMPONENT_BLURB, COMPONENT_GROUP, type Kind, unusedFields } from './presets.ts';
 import { type EntityView, entityOf, nameList, type PrefabView, prefabsOf, type SceneView, sceneOf, scenesOf, sheetOf, subtreeIds } from './project-view.ts';
 import { commitKeys, Fields, type FormContext, isObject, type JSchema, setText, Whole } from './schema-form.tsx';
 import type { SchemaSet } from './schemas.ts';
@@ -224,7 +225,7 @@ function EntityInspector({ host, ui, edits, schemas, scene, entity }: EntityProp
         schemas={schemas}
         kind={kind}
         // The tiles are painted, not typed, and the movements of a character have a timeline.
-        skip={(name) => (name === 'Tilemap2D' ? ['chunks'] : name === 'AnimationPlayer' && special ? ['clips'] : [])}
+        skip={(name) => (name === 'AnimationPlayer' && special ? ['clips'] : unusedFields(name, entity.components, kind))}
         commit={(name, value, whole) => void edits.setComponent(entity.id, name, value, whole)}
         remove={(name) => void edits.removeComponent(entity.id, name)}
         add={(name) => void edits.addComponent(entity.id, name)}
@@ -389,7 +390,7 @@ function PrefabInspector({ host, ui, edits, schemas, prefab }: { host: EditorHos
         ctx={ctx}
         schemas={schemas}
         kind={host.project.kind as Kind}
-        skip={(name) => (name === 'Tilemap2D' ? ['chunks'] : [])}
+        skip={(name) => unusedFields(name, prefab.components, host.project.kind as Kind)}
         commit={(name, value, whole) => void edits.setPrefabComponent(id, name, value, whole)}
         remove={(name) => void edits.removePrefabComponent(id, name)}
         add={(name) => void edits.addPrefabComponent(id, name)}
@@ -484,12 +485,13 @@ function ProjectInspector({
           <Row label="Name" for="scene-name-field">
             <NameField id="scene-name-field" label="Scene name" value={scene.name} onCommit={(name) => edits.renameScene(scene.id, name)} />
           </Row>
+          <LookForm ctx={ctx} schemas={schemas} edits={edits} scene={scene} />
           <Fields
             schema={schemas.environment}
             value={isObject(scene.environment) ? scene.environment : undefined}
             scope="environment"
             ctx={ctx}
-            skip={kind === '2d' ? ['fogColor', 'fogNear', 'fogFar'] : []}
+            skip={kind === '2d' ? ['fogColor', 'fogNear', 'fogFar'] : kind === '3d' ? ['light'] : []}
             commit={(patch) => void edits.updateScene(scene.id, { environment: patch as JsonObject })}
           />
           <Fields
@@ -501,6 +503,9 @@ function ProjectInspector({
           />
         </Block>
       ) : null}
+      <Block id="p-look" title="Look of the game" open={isOpen('p-look')} onToggle={() => toggle('p-look')}>
+        <LookForm ctx={ctx} schemas={schemas} edits={edits} />
+      </Block>
       <Block id="p-variables" title="Variables" open={isOpen('p-variables')} onToggle={() => toggle('p-variables')}>
         <VariableList project={project} edits={edits} />
       </Block>
@@ -510,7 +515,7 @@ function ProjectInspector({
           value={settings}
           scope="settings"
           ctx={ctx}
-          skip={kind === '2d' ? ['render3d'] : kind === '3d' ? ['render2d'] : []}
+          skip={['look', 'fade', ...(kind === '2d' ? ['render3d'] : kind === '3d' ? ['render2d'] : [])]}
           commit={(patch: Json) => void edits.updateProject({ settings: patch as JsonObject })}
         />
       </Block>

@@ -273,6 +273,8 @@ export interface LightGeo {
   direction: Vec3;
   /** The entity has a Transform3D of its own (a light shines the same wherever it stands). */
   placed: boolean;
+  /** It is a lamp: how far it shines, and how wide in radians when it does not shine to all sides. */
+  lamp?: { range: number; cone: number | undefined } | undefined;
 }
 
 /** Where the helper of a light without a position is drawn. */
@@ -281,7 +283,16 @@ export const LIGHT_HOME: Vec3 = [0, 4, 0];
 export function lightOf3(e: EntityView, world: T3 | undefined): LightGeo | undefined {
   if (e.components.Light === undefined) return undefined;
   const l = obj(e.components.Light);
-  return { at: world ? world.position : LIGHT_HOME, direction: normalize(triple(l.direction, [-0.4, -1, -0.3]), [0, -1, 0]), placed: world !== undefined };
+  const at = world ? world.position : LIGHT_HOME;
+  const lit = l.kind === 'lamp';
+  // A lamp of the 2D part of a scene.
+  if (lit && !world) return undefined;
+  const direction = normalize(triple(l.direction, lit ? [0, -1, 0] : [-0.4, -1, -0.3]), [0, -1, 0]);
+  if (!lit) return { at, direction, placed: world !== undefined };
+  const cone = Number(l.cone ?? 360);
+  // A lamp turns with its entity; the sun does not.
+  const lamp = { range: Number(l.range ?? 8), cone: cone < 360 ? (cone * Math.PI) / 180 : undefined };
+  return { at, direction: world ? qRotate(world.rotation, direction) : direction, placed: true, lamp };
 }
 
 /** One entity as the viewport sees it. */
@@ -406,6 +417,25 @@ export function arrowSegments(at: Vec3, direction: Vec3, length: number): Seg3[]
   return [[at, tip], ...heads];
 }
 
+/** What shows a light: the sun as an arrow, a lamp as a little star, and when it is `selected` also as far as it shines. `size` is in world units. */
+export function lightSegments(l: LightGeo, size: number, selected: boolean): Seg3[] {
+  if (!l.lamp) return [...arrowSegments(l.at, l.direction, size * 4), ...crossSegments(l.at, size * 0.6)];
+  const { range, cone } = l.lamp;
+  const d = size * 0.6;
+  const star: Seg3[] = [...crossSegments(l.at, size), [add(l.at, [-d, d, d]), add(l.at, [d, -d, -d])], [add(l.at, [d, d, -d]), add(l.at, [-d, -d, d])]];
+  if (cone === undefined) return selected ? [...star, ...([0, 1, 2] as const).flatMap((axis) => circleSegments(l.at, range, axis, 40))] : star;
+  if (!selected) return [...star, ...arrowSegments(l.at, l.direction, size * 3)];
+  // From the lamp to a ring where its light ends.
+  const side = normalize(cross3(l.direction, Math.abs(l.direction[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0]), [1, 0, 0]);
+  const up = cross3(side, l.direction);
+  const [far, wide] = [Math.cos(cone / 2) * range, Math.sin(cone / 2) * range];
+  const ring = Array.from({ length: 24 }, (_, i): Vec3 => {
+    const a = (i / 24) * Math.PI * 2;
+    return add(add(l.at, mul(l.direction, far)), add(mul(side, Math.cos(a) * wide), mul(up, Math.sin(a) * wide)));
+  });
+  return [...star, ...ring.map((p, i): Seg3 => [p, ring[(i + 1) % 24] as Vec3]), ...[0, 6, 12, 18].map((i): Seg3 => [l.at, ring[i] as Vec3])];
+}
+
 /** The little cross that stands for a thing that has a position and nothing to see. `size` is in world units. */
 export function crossSegments(at: Vec3, size: number): Seg3[] {
   return [
@@ -433,7 +463,7 @@ export interface OutlineOptions {
  */
 export function outlineOf3(v: Visual3, o: OutlineOptions): Seg3[] {
   if (v.camera) return frustumSegments(v.camera, o.aspect, o.depth);
-  if (v.light) return [...arrowSegments(v.light.at, v.light.direction, o.locator * 4), ...crossSegments(v.light.at, o.locator * 0.6)];
+  if (v.light) return lightSegments(v.light, o.locator, false);
   const segs: Seg3[] = [];
   if (v.mesh) segs.push(...boxSegments(v.world, v.mesh.shape.min, v.mesh.shape.max));
   if (v.collider && o.collider) segs.push(...colliderSegments(v.collider));

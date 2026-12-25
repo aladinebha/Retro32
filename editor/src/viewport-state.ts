@@ -6,6 +6,8 @@ export interface ViewportState {
   grid: boolean;
   snap: boolean;
   colliders: boolean;
+  /** The picture has the game's look: its dark, its effects and its palette. */
+  look: boolean;
   /** CSS pixels on the screen for one world unit. */
   zoom: number;
   /** The grid step in world units that is drawn, and snapped to when snapping is on. */
@@ -26,6 +28,7 @@ export const VIEWPORT_START: ViewportState = {
   grid: true,
   snap: false,
   colliders: false,
+  look: true,
   zoom: 1,
   step: 16,
   note: undefined,

@@ -17,6 +17,7 @@ import {
   IconRemember,
   IconScene,
   IconSound,
+  IconSparkle,
   IconSprite,
   IconStory,
   IconTalk,
@@ -34,6 +35,7 @@ export function iconOfThing(c: Components, hasChildren = false): Icon {
   if (c.DialoguePlayer) return IconTalk;
   if (c.CharacterController2D || c.CharacterController3D) return IconPerson;
   if (c.Light) return IconLight;
+  if (c.ParticleEmitter) return IconSparkle;
   if (c.Bone) return IconBone;
   if (c.SpriteRenderer) return IconSprite;
   if (c.MeshRenderer) return IconCube;
