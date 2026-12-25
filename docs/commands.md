@@ -40,6 +40,7 @@ Protocol `retro32-commands/1`. This file is generated from the command definitio
 - **api**: [`api.describe`](#apidescribe)
 - **asset**: [`asset.add`](#assetadd), [`asset.builtins`](#assetbuiltins), [`asset.list`](#assetlist), [`asset.remove`](#assetremove), [`asset.rename`](#assetrename), [`asset.update`](#assetupdate)
 - **character**: [`character.create`](#charactercreate)
+- **cinematic**: [`cinematic.create`](#cinematiccreate), [`cinematic.delete`](#cinematicdelete), [`cinematic.get`](#cinematicget), [`cinematic.list`](#cinematiclist), [`cinematic.removeTrack`](#cinematicremovetrack), [`cinematic.setTrack`](#cinematicsettrack), [`cinematic.update`](#cinematicupdate)
 - **commands**: [`commands.batch`](#commandsbatch)
 - **component**: [`component.get`](#componentget), [`component.remove`](#componentremove), [`component.set`](#componentset)
 - **dialogue**: [`dialogue.createPlayer`](#dialoguecreateplayer), [`dialogue.delete`](#dialoguedelete), [`dialogue.deleteCharacter`](#dialoguedeletecharacter), [`dialogue.list`](#dialoguelist), [`dialogue.read`](#dialogueread), [`dialogue.rename`](#dialoguerename), [`dialogue.setCharacter`](#dialoguesetcharacter), [`dialogue.write`](#dialoguewrite)
@@ -151,7 +152,7 @@ Example, a blink that goes back to standing:
 
 ### animation2D.delete
 
-**Delete an animation clip.** Removes a clip from a sprite sheet. Refused (and nothing changes) while an animator starts with it, another clip goes on with it, or a dialogue uses it as a face or a background: the message names where. A script whose settings name it finds nothing to play afterwards; the result lists them.
+**Delete an animation clip.** Removes a clip from a sprite sheet. Refused (and nothing changes) while an animator starts with it, another clip goes on with it, a dialogue uses it as a face or a background, or a cinematic plays it: the message names where. A script whose settings name it finds nothing to play afterwards; the result lists them.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -205,7 +206,7 @@ Result:
 
 ### animation2D.rename
 
-**Rename an animation clip.** Gives a clip another name and changes everything in the project that names it: the animators that start with it, the clips that go on with it, and the dialogues that use it as a face or a background, and the settings of scripts on entities that show the sheet. Scripts are not changed; the result lists those that may name it.
+**Rename an animation clip.** Gives a clip another name and changes everything in the project that names it: the animators that start with it, the clips that go on with it, the dialogues that use it as a face or a background, the cinematics that play it, and the settings of scripts on entities that show the sheet. Scripts are not changed; the result lists those that may name it.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -450,7 +451,7 @@ Example, a wave of the hand:
 
 ### animation3D.delete
 
-**Delete a movement.** Removes a clip from a character. Refused while the character starts with it or another clip goes on with it (the message says so), unless it is the only one: then the AnimationPlayer goes with it.
+**Delete a movement.** Removes a clip from a character. Refused while a cinematic plays it, the character starts with it or another clip goes on with it (the message says so). When it is the only one, the AnimationPlayer goes with it.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -514,7 +515,7 @@ Result:
 
 ### animation3D.rename
 
-**Rename a movement.** Gives a clip of a character another name, also where the character starts with it, where other clips go on with it, and in the settings of its script. Scripts that play it by name are listed, not changed.
+**Rename a movement.** Gives a clip of a character another name, also where the character starts with it, where other clips go on with it, in cinematics, and in the settings of its script. Scripts that play it by name are listed, not changed.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -1005,6 +1006,338 @@ Example, a grey wolf that looks into the camera:
 }
 ```
 
+## cinematic
+
+### cinematic.create
+
+**Create a cinematic.** Adds a scene that plays by itself: on tracks, with cameras, movements, clips, texts, sounds and events. While it plays, the player and the scripts of the scene stand still. Whoever skips it finds the game exactly as whoever watched it to the end. Without a camera track the camera of the scene is seen. It plays when the game comes into the scene ("opens"), from a dialogue ("[cinematic the-bridge]") or from a script (cinematics.play("the-bridge")).
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | The id of a cinematic: lower-case letters, digits, "-" and "_". |
+| `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `seconds` | number 0.1–600 | required | How long it is, in seconds. |
+| `name` | string (at most 128 characters) |  | A name of 1 to 128 characters. |
+| `opens` | boolean |  | It plays when the game comes into its scene. |
+| `once` | string (at most 32 characters) |  | A variable that is true or false. It is set at the end, and after that the cinematic does not open its scene again. |
+| `skippable` | boolean |  | false: nobody can skip it. Otherwise the first press shows the hint and the second one skips. |
+| `skipHint` | integer 1–4294967295 |  | An entity that is only seen after the first press, for example a text "Press again to skip". |
+| `hud` | boolean |  | What the game shows on the screen stays there while it plays. |
+| `bars` | number 0–0.8 |  | Black bars above and below: how much of the height they take, both together. 0.2 is a usual size. |
+| `next` | object |  |  |
+| `markers` | list of object |  | Moments with a name, for the people who make it. |
+| `tracks` | list of object (any content) |  |  |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, six seconds with two shots, a line of text, and a door that is open afterwards:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "cinematic.create",
+  "params": {
+    "id": "the-bridge",
+    "scene": "main",
+    "seconds": 6,
+    "opens": true,
+    "tracks": [
+      {
+        "id": "camera",
+        "type": "camera",
+        "shots": [
+          {
+            "time": 0,
+            "keys": [
+              {
+                "time": 0,
+                "centre": [
+                  0,
+                  0
+                ]
+              },
+              {
+                "time": 3,
+                "centre": [
+                  80,
+                  0
+                ],
+                "zoom": 2
+              }
+            ]
+          },
+          {
+            "time": 3,
+            "blend": 0.5,
+            "keys": [
+              {
+                "time": 0,
+                "centre": [
+                  200,
+                  -40
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "words",
+        "type": "text",
+        "entity": 7,
+        "items": [
+          {
+            "time": 0.5,
+            "seconds": 2,
+            "text": "The bridge was long."
+          }
+        ]
+      },
+      {
+        "id": "events",
+        "type": "event",
+        "items": [
+          {
+            "time": 5,
+            "type": "set",
+            "var": "bridge_seen",
+            "value": true
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+### cinematic.delete
+
+**Delete a cinematic.** Removes a cinematic. Refused (and nothing changes) while a dialogue plays it: the message names where. `scripts` lists the scripts that may play it.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | The id of a cinematic: lower-case letters, digits, "-" and "_". |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `scripts` | list of string | required | Script files that have the id in quotes and may play it. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+### cinematic.get
+
+**Read a cinematic.** The whole cinematic as it stands in the project, with all of its tracks, and what plays it.
+
+_scope `read`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | The id of a cinematic: lower-case letters, digits, "-" and "_". |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `cinematic` | object (any content) | required |  |
+| `playedBy` | list of string | required |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+
+### cinematic.list
+
+**List the cinematics.** Lists the scenes that play by themselves, with their length, their tracks and what plays them. cinematic.get reads one as a whole.
+
+_scope `read`._
+
+Parameters:
+
+_none_
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `cinematics` | list of object | required |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+
+### cinematic.removeTrack
+
+**Remove a track of a cinematic.** Takes a track with everything on it out of a cinematic.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | The id of a cinematic: lower-case letters, digits, "-" and "_". |
+| `track` | string (pattern) | required | The id of a track, unique in its cinematic. |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+### cinematic.setTrack
+
+**Add or replace a track of a cinematic.** Writes one track as a whole: a new one, or the one with the same id, which it replaces. The items need not be in order. `before` puts it in front of another track; a new one goes to the end. When two tracks change the same thing, the later one counts.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | The id of a cinematic: lower-case letters, digits, "-" and "_". |
+| `track` | object (any content) | required | A track: {"id", "type", "name"?} and what its type needs. All times are seconds from the beginning of the cinematic, but the keys of a shot count from the shot. At most 500 items. camera: {"shots": [{"time", "name"?, "blend"? (seconds in which the picture goes over from the shot before; without it a cut), "follow"? (an entity id: the places are seen from it), "shake"?: {"strength", "speed"?}, "interpolation"?, "keys": [...]}]}; a key of a 2D game is {"time", "centre": [x, y], "zoom"?, "rotation"?}, one of a 3D game {"time", "eye": [x, y, z], "target": [x, y, z], "fovY"? (degrees), "roll"?}; a 2D + 3D game also says "view": "2d" or "3d". move: {"entity", "interpolation"?, "keys": [{"time", "position"?, "rotation"? (radians; three angles in 3D), "scale"?}]}. clip: {"entity", "items": [{"time", "clip", "speed"?, "blend"?}]}. text: {"entity" (one with Text2D), "speaker"? (another one, for the name), "items": [{"time", "seconds", "who"? (a character of the story), "text"}]}. sound: {"items": [{"time", "sound", "as"?: "sound" \| "music" \| "ambience", "volume"?, "fade"?, "entity"?}]}; music without "sound" is silence. show: {"entity", "items": [{"time", "visible"}]}. look: {"interpolation"?, "keys": [{"time", "fade"?, "fadeColor"?, "glow"?, "grain"?, "vignette"?, "clearColor"?, "fogColor"?, "fogNear"?, "fogFar"?, "light"?, "sun"?, "ambient"?}]}. event: {"items": [{"time", "type": "event", "name"} or {"time", "type": "set" or "add", "var", "value"}]}. "interpolation" is "smooth" (as if left out), "linear" or "step". |
+| `before` | string (pattern) |  | The id of a track, unique in its cinematic. |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `created` | boolean | required |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, somebody walks across the bridge:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "cinematic.setTrack",
+  "params": {
+    "id": "the-bridge",
+    "track": {
+      "id": "walk",
+      "type": "move",
+      "entity": 2,
+      "interpolation": "linear",
+      "keys": [
+        {
+          "time": 0,
+          "position": [
+            0,
+            0
+          ]
+        },
+        {
+          "time": 4,
+          "position": [
+            160,
+            0
+          ]
+        }
+      ]
+    }
+  }
+}
+```
+
+### cinematic.update
+
+**Change the settings of a cinematic.** Changes the length of a cinematic, when it plays, how it is skipped, its bars, its markers and where the game goes on after it. What is left out stays, and null takes it away. Its tracks are written with cinematic.setTrack.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | The id of a cinematic: lower-case letters, digits, "-" and "_". |
+| `seconds` | number 0.1–600 |  | How long it is, in seconds. |
+| `name` | string (at most 128 characters) or null |  |  |
+| `opens` | boolean or null |  |  |
+| `once` | string (at most 32 characters) or null |  |  |
+| `skippable` | boolean or null |  |  |
+| `skipHint` | integer 1–4294967295 or null |  |  |
+| `hud` | boolean or null |  |  |
+| `bars` | number 0–0.8 or null |  |  |
+| `next` | object or null |  |  |
+| `markers` | list of object or null |  |  |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, black bars, and only once:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "cinematic.update",
+  "params": {
+    "id": "the-bridge",
+    "bars": 0.2,
+    "once": "bridge_seen"
+  }
+}
+```
+
 ## commands
 
 ### commands.batch
@@ -1293,7 +1626,7 @@ Result:
 
 ### dialogue.deleteCharacter
 
-**Delete a character.** Removes a character of the story; the sheet stays. Refused (and nothing changes) while a dialogue has lines for the character.
+**Delete a character.** Removes a character of the story; the sheet stays. Refused (and nothing changes) while a dialogue or a cinematic has lines for the character.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -1613,7 +1946,7 @@ Example, a 3D crate:
 
 ### entity.delete
 
-**Delete an entity.** Deletes an entity and its descendants. If something else still refers to a deleted entity (a camera that follows it, a chapter that begins there) the change is refused and nothing is deleted.
+**Delete an entity.** Deletes an entity and its descendants. If something else still refers to a deleted entity (a camera that follows it, a cinematic that moves it, a chapter that begins there) the change is refused and nothing is deleted.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 

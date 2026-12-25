@@ -28,6 +28,8 @@ export interface MiniOptions {
   variables?: Record<string, unknown>[];
   /** The chapters, quests and endings. */
   progress?: Record<string, unknown>[];
+  /** The scenes that play by themselves. */
+  cinematics?: Record<string, unknown>[];
   /** A 3D game, with this sky and fog in its only scene. */
   in3d?: Record<string, unknown>;
 }
@@ -63,6 +65,7 @@ export function miniProject(o: MiniOptions = {}): string {
     story: o.story,
     variables: o.variables,
     progress: o.progress,
+    cinematics: o.cinematics,
     scenes: o.in3d ? scenes.map((scene) => ({ ...scene, environment: o.in3d })) : scenes,
     entryScene: scenes[0]?.id ?? 'main',
   });

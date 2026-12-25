@@ -398,6 +398,11 @@ declare module 'retro32' {
      * `saves.forget()` is called.
      */
     newGame(): void;
+    /**
+     * Shakes the picture and lets it come to rest. `strength` is how far the camera moves at first: pixels in 2D (3 is a
+     * hit), metres in 3D (0.1 is one); `seconds` how long it takes (0.4 when left out, at most 60). A new shake takes the place of the last one.
+     */
+    shake(strength: number, seconds?: number): void;
   }
 
   /**
@@ -625,6 +630,27 @@ declare module 'retro32' {
     isDone(id: string): boolean;
   }
 
+  /** The cinematic that plays now. */
+  export interface PlayingCinematic {
+    readonly id: string;
+    /** Where it is, and how long it is, in seconds. */
+    readonly time: number;
+    readonly seconds: number;
+  }
+
+  /**
+   * The scenes that play by themselves. While one plays, everything else in the scene stands still and no `onUpdate` is called; its events come to
+   * every script (`onCinematicEvent`), also when somebody skips it: then all at once, in their order.
+   */
+  export interface CinematicsApi {
+    /** Plays a cinematic of the scene that is running, from the next step. False when it belongs to another scene. An id that the project does not have is an error. */
+    play(id: string): boolean;
+    /** Goes to the end of the one that plays, as if the player had skipped it. False when none plays. */
+    skip(): boolean;
+    /** The one that plays, or `undefined`. */
+    readonly playing: PlayingCinematic | undefined;
+  }
+
   /** Log lines appear in the runtime log of the editor and test runs (at most 200 per second, 500 characters each). */
   export interface LogApi {
     info(...args: unknown[]): void;
@@ -663,6 +689,10 @@ declare module 'retro32' {
     onDialogueEvent?(name: string, player: Entity): void;
     /** A dialogue came to its end. Every script gets it. */
     onDialogueEnd?(dialogue: string, player: Entity): void;
+    /** A cinematic came to an event on one of its tracks, or somebody skipped it and it came by there. Every script gets it. */
+    onCinematicEvent?(name: string, cinematic: string): void;
+    /** A cinematic is over, watched or skipped. Every script gets it. */
+    onCinematicEnd?(cinematic: string): void;
     /** The entity was destroyed or its scene ended. The entity is already gone: do not use the API on it. */
     onDestroy?(): void;
   }
@@ -677,5 +707,6 @@ declare module 'retro32' {
   export const vars: VarsApi;
   export const saves: SavesApi;
   export const progress: ProgressApi;
+  export const cinematics: CinematicsApi;
   export const log: LogApi;
 }

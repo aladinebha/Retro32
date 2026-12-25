@@ -423,6 +423,7 @@ const DIRECTIVES = {
   music: '[music calm]',
   event: '[event open-door]',
   wait: '[wait 1]',
+  cinematic: '[cinematic the-bridge]',
   scene: '[scene level-2] or [scene cave at Door]',
   save: '[save] or [save at Lantern]',
   end: '[end]',
@@ -446,6 +447,8 @@ const OTHER_WORDS: Readonly<Record<string, string>> = {
   song: 'write [music calm]',
   stop: 'to end the music, write [music none]',
   silence: 'to end the music, write [music none]',
+  cutscene: 'write [cinematic the-bridge]',
+  film: 'write [cinematic the-bridge]',
   checkpoint: 'write [save]',
   level: 'write [scene level-2]',
 };
@@ -819,6 +822,9 @@ class Reader {
       case 'event':
         only(1);
         return { type: 'event', name: checkId(first(), 'an event') };
+      case 'cinematic':
+        only(1);
+        return { type: 'cinematic', cinematic: checkId(first(), 'a cinematic') };
       case 'wait': {
         const seconds = Number(/^([\d.]{1,20})\s?(?:s|seconds?)?$/i.exec(rest)?.[1] ?? Number.NaN);
         if (!(seconds >= 0 && seconds <= 60)) throw new LineError(`a pause is 0 to 60 seconds: write it like ${example}`);
@@ -1003,6 +1009,9 @@ function printStep(step: StoryStep, indent: string, cast: Cast, out: string[]): 
       break;
     case 'event':
       put(`[event ${step.name}]`);
+      break;
+    case 'cinematic':
+      put(`[cinematic ${step.cinematic}]`);
       break;
     case 'wait':
       put(`[wait ${step.seconds}]`);

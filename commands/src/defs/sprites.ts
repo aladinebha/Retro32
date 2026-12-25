@@ -901,7 +901,7 @@ export const animation2dRename = defineCommand<{ id: string; name: string; to: s
   name: 'animation2D.rename',
   title: 'Rename an animation clip',
   description:
-    'Gives a clip another name and changes everything in the project that names it: the animators that start with it, the clips that go on with it, and the dialogues that use it as a face or a background, and the settings of scripts on entities that show the sheet. Scripts are not changed; the result lists those that may name it.',
+    'Gives a clip another name and changes everything in the project that names it: the animators that start with it, the clips that go on with it, the dialogues that use it as a face or a background, the cinematics that play it, and the settings of scripts on entities that show the sheet. Scripts are not changed; the result lists those that may name it.',
   scope: 'edit',
   transactional: true,
   params: S.obj({ id: ASSET_ID, name: CLIP_NAME, to: CLIP_NAME }),
@@ -940,7 +940,7 @@ export const animation2dDelete = defineCommand<{ id: string; name: string }>({
   name: 'animation2D.delete',
   title: 'Delete an animation clip',
   description:
-    'Removes a clip from a sprite sheet. Refused (and nothing changes) while an animator starts with it, another clip goes on with it, or a dialogue uses it as a face or a background: the message names where. A script whose settings name it finds nothing to play afterwards; the result lists them.',
+    'Removes a clip from a sprite sheet. Refused (and nothing changes) while an animator starts with it, another clip goes on with it, a dialogue uses it as a face or a background, or a cinematic plays it: the message names where. A script whose settings name it finds nothing to play afterwards; the result lists them.',
   scope: 'edit',
   transactional: true,
   params: S.obj({ id: ASSET_ID, name: CLIP_NAME }),

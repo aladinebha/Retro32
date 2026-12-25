@@ -1,7 +1,7 @@
 {
   "name": "animation2D.delete",
   "title": "Delete an animation clip",
-  "description": "Removes a clip from a sprite sheet. Refused (and nothing changes) while an animator starts with it, another clip goes on with it, or a dialogue uses it as a face or a background: the message names where. A script whose settings name it finds nothing to play afterwards; the result lists them.",
+  "description": "Removes a clip from a sprite sheet. Refused (and nothing changes) while an animator starts with it, another clip goes on with it, a dialogue uses it as a face or a background, or a cinematic plays it: the message names where. A script whose settings name it finds nothing to play afterwards; the result lists them.",
   "scope": "edit",
   "mutates": true,
   "transactional": true,

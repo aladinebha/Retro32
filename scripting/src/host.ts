@@ -61,6 +61,8 @@ type Callback =
   | 'onAnimationFinished'
   | 'onDialogueEvent'
   | 'onDialogueEnd'
+  | 'onCinematicEvent'
+  | 'onCinematicEnd'
   | 'onDestroy';
 
 /** A script class as exported by a compiled script module. */
@@ -894,6 +896,25 @@ export class ScriptHost {
     return { state, isDone: (id) => state(id) === 'done' };
   }
 
+  private buildCinematics(): R32.CinematicsApi {
+    const host = this;
+    return {
+      play(id) {
+        if (typeof id !== 'string') throw new ScriptApiError('cinematics.play takes the id of a cinematic');
+        try {
+          return (host.call({ op: 'cinematic', play: id }) as { v: boolean }).v;
+        } catch (e) {
+          if (e instanceof ScriptApiError && e.code !== 0) throw new ScriptApiError(`cinematics.play("${id}"): ${e.message}`, e.code);
+          throw e;
+        }
+      },
+      skip: () => (host.call({ op: 'cinematic', skip: true }) as { v: boolean }).v,
+      get playing() {
+        return (host.call({ op: 'cinematic' }) as { v: R32.PlayingCinematic | null }).v ?? undefined;
+      },
+    };
+  }
+
   /** A request that names a thing of a scene at which the player comes in. What the core refuses is told with the call and the name. */
   private callAt(what: string, at: unknown, req: Record<string, unknown>): void {
     if (typeof at !== 'string') throw new ScriptApiError(`${what} takes the name of a thing in the scene, such as a door`);
@@ -970,6 +991,9 @@ export class ScriptHost {
         if (typeof id !== 'string') throw new ScriptApiError('world.loadScene needs a scene id');
         if (at === undefined) host.call({ op: 'scene', id });
         else host.callAt(`world.loadScene("${id}")`, at, { op: 'scene', id });
+      },
+      shake(strength, seconds = 0.4) {
+        host.call({ op: 'shake', strength, seconds });
       },
       reloadScene() {
         host.call({ op: 'scene', reload: true });
@@ -1140,8 +1164,22 @@ export class ScriptHost {
       warn: (...a) => host.writeLog('warn', a),
       error: (...a) => host.writeLog('error', a),
     };
-    const [audio, saves, progress] = [this.buildAudio(), this.buildSaves(), this.buildProgress()];
-    const api = { Behavior: BehaviorBase as unknown as typeof R32.Behavior, world, input, time, rng, math, physics, audio, vars, saves, progress, log };
+    const [audio, saves, progress, cinematics] = [this.buildAudio(), this.buildSaves(), this.buildProgress(), this.buildCinematics()];
+    const api = {
+      Behavior: BehaviorBase as unknown as typeof R32.Behavior,
+      world,
+      input,
+      time,
+      rng,
+      math,
+      physics,
+      audio,
+      vars,
+      saves,
+      progress,
+      cinematics,
+      log,
+    };
     for (const part of Object.values(api)) {
       if (typeof part === 'function') Object.freeze(part.prototype);
       Object.freeze(part);
@@ -1217,8 +1255,8 @@ export class ScriptHost {
     this.beginStep();
     this.core.stepBegin(input);
     this.inStep = true;
-    this.dispatchEvents();
-    for (const rec of this.order.slice()) this.invoke(rec, 'onUpdate', this.dt);
+    const waits = this.dispatchEvents();
+    if (!waits) for (const rec of this.order.slice()) this.invoke(rec, 'onUpdate', this.dt);
     this.inStep = false;
     const changed = this.core.stepEnd();
     // What began in this step has its tick, like the other events of it.
@@ -1266,13 +1304,14 @@ export class ScriptHost {
     return this.halted;
   }
 
-  private dispatchEvents(): void {
+  /** Tells the scripts what happened. True while a cinematic plays: then they have nothing else to do in this step. */
+  private dispatchEvents(): boolean {
     let from = 0;
     for (;;) {
-      const r = this.rawCall({ op: 'events', from }) as { n: number; ev: [string, number, (number | string)?][] };
+      const r = this.rawCall({ op: 'events', from }) as { n: number; film?: boolean; ev: [string, number, (number | string)?, string?][] };
       for (const ev of r.ev) this.deliver(ev);
       from += r.ev.length;
-      if (r.ev.length === 0 || from >= r.n) break;
+      if (r.ev.length === 0 || from >= r.n) return r.film === true;
     }
   }
 
@@ -1291,8 +1330,8 @@ export class ScriptHost {
     return { events: matching.slice(0, limit), more: matching.length > limit, lost: this.eventsLostThrough >= since };
   }
 
-  private deliver(ev: [string, number, (number | string)?]): void {
-    const [kind, a, b] = ev;
+  private deliver(ev: [string, number, (number | string)?, string?]): void {
+    const [kind, a, b, c] = ev;
     this.record(kind as EventRecord['kind'], a, b);
     switch (kind) {
       case 'enter':
@@ -1327,6 +1366,12 @@ export class ScriptHost {
         for (const rec of this.order.slice()) this.invoke(rec, name, b as string, this.entity(a));
         break;
       }
+      case 'cinematic':
+        for (const rec of this.order.slice()) this.invoke(rec, 'onCinematicEvent', b as string, c);
+        break;
+      case 'cinematicEnd':
+        for (const rec of this.order.slice()) this.invoke(rec, 'onCinematicEnd', b as string);
+        break;
     }
   }
 

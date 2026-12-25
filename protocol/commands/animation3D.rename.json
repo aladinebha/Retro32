@@ -1,7 +1,7 @@
 {
   "name": "animation3D.rename",
   "title": "Rename a movement",
-  "description": "Gives a clip of a character another name, also where the character starts with it, where other clips go on with it, and in the settings of its script. Scripts that play it by name are listed, not changed.",
+  "description": "Gives a clip of a character another name, also where the character starts with it, where other clips go on with it, in cinematics, and in the settings of its script. Scripts that play it by name are listed, not changed.",
   "scope": "edit",
   "mutates": true,
   "transactional": true,

@@ -2,6 +2,7 @@
  * The movements of 3D characters: clips with keys for the turns, places and sizes of bones. They belong to the AnimationPlayer of the character and find
  * the bones by their names. A clip can be written as poses (degrees, one moment for the whole body) or key by key, as the project file has it.
  */
+
 import {
   type Clip,
   clipJson,
@@ -19,6 +20,7 @@ import {
   withPose,
   withValue,
 } from '../characters.ts';
+import { usesInCinematics } from '../cinematics.ts';
 import { defineCommand } from '../define.ts';
 import { S } from '../dsl.ts';
 import { CommandError } from '../errors.ts';
@@ -450,11 +452,15 @@ const settingsOf = (ctx: Context, c: Character, name: string) =>
     name,
   );
 
+/** Where cinematics play a clip of a character. */
+const played = (ctx: Context, p: Named) =>
+  [...usesInCinematics(ctx.project)].filter((u) => u.what === 'clip' && u.scene === p.scene && u.entity === p.entity && u.name === p.name);
+
 export const animation3dRename = defineCommand<Named & { to: string }>({
   name: 'animation3D.rename',
   title: 'Rename a movement',
   description:
-    'Gives a clip of a character another name, also where the character starts with it, where other clips go on with it, and in the settings of its script. Scripts that play it by name are listed, not changed.',
+    'Gives a clip of a character another name, also where the character starts with it, where other clips go on with it, in cinematics, and in the settings of its script. Scripts that play it by name are listed, not changed.',
   scope: 'edit',
   transactional: true,
   params: S.obj({ ...NAMED, to: CLIP_NAME }),
@@ -474,7 +480,7 @@ export const animation3dRename = defineCommand<Named & { to: string }>({
     tx.set(`${c.pointer}/${PLAYER}/clips`, Object.fromEntries(renamed) as unknown as Json);
     if (player?.clip === p.name) tx.set(`${c.pointer}/${PLAYER}/clip`, p.to);
     const settings = settingsOf(ctx, c, p.name);
-    for (const { pointer } of settings) tx.set(pointer, p.to);
+    for (const { pointer } of [...settings, ...played(ctx, p)]) tx.set(pointer, p.to);
     ctx.describe(`rename movement "${p.name}" of entity ${p.entity} to "${p.to}"`);
     return { settings: settingsView(settings), scripts: scriptsNaming(ctx, p.name) };
   },
@@ -484,7 +490,7 @@ export const animation3dDelete = defineCommand<Named>({
   name: 'animation3D.delete',
   title: 'Delete a movement',
   description:
-    'Removes a clip from a character. Refused while the character starts with it or another clip goes on with it (the message says so), unless it is the only one: then the AnimationPlayer goes with it.',
+    'Removes a clip from a character. Refused while a cinematic plays it, the character starts with it or another clip goes on with it (the message says so). When it is the only one, the AnimationPlayer goes with it.',
   scope: 'edit',
   transactional: true,
   params: S.obj(NAMED),
@@ -495,6 +501,8 @@ export const animation3dDelete = defineCommand<Named>({
     findClip(c, p.name);
     const player = obj(obj(c.entity.components)?.AnimationPlayer);
     const clips = clipsOf(obj(c.entity.components));
+    const films = [...new Set(played(ctx, p).map((u) => `${u.who} plays it`))];
+    if (films.length > 0) throw new CommandError('INVALID_STATE', `clip "${p.name}" is needed: ${films.slice(0, 5).join(', ')}. Give another clip there first`);
     if (Object.keys(clips).length === 1) tx.remove(`${c.pointer}/${PLAYER}`);
     else {
       const users = Object.entries(clips).flatMap(([name, clip]) => (name !== p.name && clip.next === p.name ? [`clip "${name}" goes on with it`] : []));

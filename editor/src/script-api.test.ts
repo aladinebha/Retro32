@@ -10,13 +10,26 @@ const names = (path: string[]): string[] => (membersAt(api, path) ?? []).map((m)
 test('the objects a script can name are the ones the declarations export', () => {
   assert.deepEqual(
     api.roots.map((r) => r.name),
-    ['world', 'input', 'time', 'rng', 'math', 'physics', 'audio', 'vars', 'saves', 'progress', 'log'],
+    ['world', 'input', 'time', 'rng', 'math', 'physics', 'audio', 'vars', 'saves', 'progress', 'cinematics', 'log'],
   );
   assert.equal(api.roots.find((r) => r.name === 'world')?.type, 'WorldApi');
 });
 
 test('the members after a name are those of its type, with their signature and the comment above them', () => {
-  assert.deepEqual(names(['world']), ['scene', 'entered', 'environment', 'look', 'find', 'withTag', 'get', 'spawn', 'loadScene', 'reloadScene', 'newGame']);
+  assert.deepEqual(names(['world']), [
+    'scene',
+    'entered',
+    'environment',
+    'look',
+    'find',
+    'withTag',
+    'get',
+    'spawn',
+    'loadScene',
+    'reloadScene',
+    'newGame',
+    'shake',
+  ]);
   const spawn = membersAt(api, ['world'])?.find((m) => m.name === 'spawn');
   assert.equal(spawn?.kind, 'method');
   assert.match(spawn?.signature ?? '', /^\(prefab: string, options\?: SpawnOptions\): Entity \| undefined$/);

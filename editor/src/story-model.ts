@@ -282,6 +282,7 @@ const COMMANDS: readonly Suggestion[] = [
   { label: 'else', insert: 'else]', detail: 'and otherwise' },
   { label: 'wait', insert: 'wait 0.5]', detail: 'a pause, in seconds' },
   { label: 'event', insert: 'event ', detail: 'tells the scripts' },
+  { label: 'cinematic', insert: 'cinematic ', detail: 'plays one, and goes on when it ends' },
   { label: 'scene', insert: 'scene ', detail: 'goes to another scene: [scene cave at Door]' },
   { label: 'save', insert: 'save]', detail: 'keeps the game: whoever comes back goes on here' },
   { label: 'end', insert: 'end]', detail: 'the dialogue is over' },

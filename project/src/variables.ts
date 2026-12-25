@@ -4,6 +4,7 @@
  * not certain, the kind is "any", which holds whatever it held before; and no start is given, so that the game plays as it did.
  */
 
+import type { Cinematic } from '@retro32/protocol/cinematic';
 import type { ProgressNode } from '@retro32/protocol/progress';
 import { comparisonsIn, everyStep, type Story, type StoryCondition, type StoryStep } from '@retro32/protocol/story';
 import { canEqual, isVariableName, namesInText, type Variable, type VariableKind } from '@retro32/protocol/variables';
@@ -47,7 +48,7 @@ export function* usesInSteps(steps: readonly StoryStep[], where: string): Genera
   for (const { step } of everyStep(steps)) yield* inStep(step, where);
 }
 
-/** The uses in the story and in the texts of scenes and prefabs. */
+/** The uses in the story, in cinematics, and in the texts of scenes and prefabs. */
 export function* usesInProject(project: ProjectParts): Generator<VariableUse> {
   const story = (project.story ?? {}) as Story;
   for (const c of story.characters ?? []) for (const name of namesInText(c.name)) yield { name, where: `the name of the character "${c.id}"` };
@@ -56,6 +57,14 @@ export function* usesInProject(project: ProjectParts): Generator<VariableUse> {
     const where = `the ${n.kind} "${n.id}"`;
     for (const when of [n.needs, n.done, n.failed]) if (when) for (const { name, value } of comparisonsIn(when)) yield { name, where, compares: value };
     for (const r of n.gives ?? []) yield { name: r.var, where, puts: kindOf(r.value) };
+  }
+  for (const c of (project.cinematics ?? []) as Cinematic[]) {
+    const where = `the cinematic "${c.name ?? c.id}"`;
+    if (c.once !== undefined) yield { name: c.once, where, puts: 'bool' };
+    for (const t of c.tracks) {
+      if (t.type === 'text') for (const line of t.items) for (const name of namesInText(line.text)) yield { name, where };
+      if (t.type === 'event') for (const x of t.items) if (x.type !== 'event') yield { name: x.var, where, puts: kindOf(x.value) };
+    }
   }
   type Things = { id: string; entities?: Thing[] }[];
   type Thing = { id: string | number; name?: string; components: { Text2D?: { text?: string } } };

@@ -1,0 +1,1555 @@
+{
+  "schemaVersion": 2,
+  "engineVersion": "0.1.0",
+  "id": "the-crossing",
+  "name": "The crossing",
+  "kind": "hybrid",
+  "settings": {
+    "simulation": {
+      "fixedStepHz": 60,
+      "seed": 11
+    },
+    "render2d": {
+      "virtualWidth": 320,
+      "virtualHeight": 224,
+      "displayAspect": [
+        4,
+        3
+      ],
+      "pixelSnap": false,
+      "scaling": "integer"
+    },
+    "render3d": "authentic-3d-retro",
+    "input": {
+      "actions": {
+        "move": {
+          "keys": [
+            "ArrowLeft",
+            "ArrowRight",
+            "ArrowUp",
+            "ArrowDown"
+          ]
+        },
+        "confirm": {
+          "keys": [
+            "Enter"
+          ]
+        }
+      }
+    }
+  },
+  "variables": [
+    {
+      "id": "asked",
+      "type": "bool"
+    },
+    {
+      "id": "seen",
+      "type": "bool"
+    },
+    {
+      "id": "coins",
+      "type": "int",
+      "start": 5
+    }
+  ],
+  "assets": [
+    {
+      "id": "letters",
+      "kind": "atlas",
+      "source": "builtin:letters",
+      "grid": {
+        "cell": [
+          7,
+          12
+        ],
+        "columns": 16,
+        "frames": 244
+      },
+      "font": {
+        "chars": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\u00a1\u00a3\u00a9\u00aa\u00ab\u00b0\u00b7\u00ba\u00bb\u00bf\u00c0\u00c1\u00c2\u00c3\u00c4\u00c5\u00c6\u00c7\u00c8\u00c9\u00ca\u00cb\u00cc\u00cd\u00ce\u00cf\u00d0\u00d1\u00d2\u00d3\u00d4\u00d5\u00d6\u00d7\u00d8\u00d9\u00da\u00db\u00dc\u00dd\u00de\u00df\u00e0\u00e1\u00e2\u00e3\u00e4\u00e5\u00e6\u00e7\u00e8\u00e9\u00ea\u00eb\u00ec\u00ed\u00ee\u00ef\u00f0\u00f1\u00f2\u00f3\u00f4\u00f5\u00f6\u00f7\u00f8\u00f9\u00fa\u00fb\u00fc\u00fd\u00fe\u00ff\u0104\u0105\u0106\u0107\u010c\u010d\u010e\u010f\u0110\u0111\u0118\u0119\u011a\u011b\u011e\u011f\u0130\u0131\u0141\u0142\u0143\u0144\u0147\u0148\u0150\u0151\u0152\u0153\u0158\u0159\u015a\u015b\u015e\u015f\u0160\u0161\u0164\u0165\u016e\u016f\u0170\u0171\u0179\u017a\u017b\u017c\u017d\u017e\u0218\u0219\u021a\u021b\u2013\u2014\u2018\u2019\u201a\u201c\u201d\u201e\u2022\u2026\u20ac\u2190\u2191\u2192\u2193\u25b2\u25b6\u25bc\u25c0\u2605\u2665\u266a\u2713",
+        "widths": [
+          3,
+          1,
+          3,
+          5,
+          5,
+          5,
+          5,
+          1,
+          2,
+          2,
+          5,
+          5,
+          2,
+          3,
+          1,
+          4,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          1,
+          2,
+          4,
+          4,
+          4,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          3,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          2,
+          4,
+          2,
+          3,
+          4,
+          2,
+          4,
+          4,
+          4,
+          4,
+          4,
+          3,
+          4,
+          4,
+          1,
+          2,
+          4,
+          2,
+          5,
+          4,
+          4,
+          4,
+          4,
+          3,
+          4,
+          3,
+          4,
+          5,
+          5,
+          5,
+          4,
+          4,
+          3,
+          1,
+          3,
+          5,
+          1,
+          5,
+          7,
+          3,
+          5,
+          3,
+          1,
+          3,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          7,
+          5,
+          5,
+          5,
+          5,
+          5,
+          3,
+          3,
+          3,
+          3,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          3,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          7,
+          4,
+          4,
+          4,
+          4,
+          4,
+          2,
+          2,
+          3,
+          3,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          5,
+          5,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          5,
+          4,
+          5,
+          4,
+          5,
+          4,
+          5,
+          6,
+          5,
+          4,
+          5,
+          4,
+          5,
+          4,
+          5,
+          4,
+          3,
+          1,
+          5,
+          2,
+          5,
+          4,
+          5,
+          4,
+          5,
+          4,
+          7,
+          7,
+          5,
+          3,
+          5,
+          4,
+          5,
+          4,
+          5,
+          4,
+          5,
+          5,
+          5,
+          4,
+          5,
+          4,
+          5,
+          4,
+          5,
+          4,
+          5,
+          4,
+          5,
+          4,
+          5,
+          3,
+          5,
+          7,
+          2,
+          2,
+          2,
+          5,
+          5,
+          5,
+          3,
+          5,
+          5,
+          6,
+          5,
+          6,
+          5,
+          7,
+          4,
+          7,
+          4,
+          7,
+          7,
+          5,
+          6
+        ],
+        "spacing": 1,
+        "lineHeight": 12
+      }
+    },
+    {
+      "id": "mia",
+      "kind": "atlas",
+      "source": "builtin:hero",
+      "grid": {
+        "cell": [
+          32,
+          32
+        ],
+        "columns": 4,
+        "frames": 4
+      },
+      "clips": {
+        "idle": {
+          "frames": [
+            0
+          ],
+          "fps": 4
+        },
+        "walk": {
+          "frames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "fps": 8
+        },
+        "wave": {
+          "frames": [
+            2,
+            3,
+            2
+          ],
+          "fps": 6,
+          "loop": false,
+          "next": "idle",
+          "events": [
+            {
+              "frame": 1,
+              "name": "hand-up"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "flag",
+      "kind": "atlas",
+      "source": "builtin:flag",
+      "grid": {
+        "cell": [
+          32,
+          48
+        ],
+        "columns": 2,
+        "frames": 2
+      }
+    },
+    {
+      "id": "coin",
+      "kind": "atlas",
+      "source": "builtin:coin",
+      "grid": {
+        "cell": [
+          16,
+          16
+        ],
+        "columns": 4,
+        "frames": 4
+      }
+    },
+    {
+      "id": "level",
+      "kind": "atlas",
+      "source": "builtin:level",
+      "grid": {
+        "cell": [
+          32,
+          32
+        ],
+        "columns": 5,
+        "frames": 5
+      }
+    },
+    {
+      "id": "cube",
+      "kind": "mesh",
+      "source": "builtin:cube"
+    },
+    {
+      "id": "plane",
+      "kind": "mesh",
+      "source": "builtin:plane"
+    },
+    {
+      "id": "thud",
+      "kind": "sound",
+      "source": "builtin:tone",
+      "tone": {
+        "layers": [
+          {
+            "wave": "square",
+            "from": 988,
+            "hold": 0.06,
+            "fall": 0.03,
+            "volume": 0.28
+          },
+          {
+            "wave": "square",
+            "from": 1319,
+            "at": 0.075,
+            "hold": 0.06,
+            "fall": 0.32,
+            "volume": 0.28
+          }
+        ]
+      }
+    },
+    {
+      "id": "calm",
+      "kind": "sound",
+      "source": "builtin:tune",
+      "group": "music",
+      "volume": 0.7,
+      "tune": {
+        "tempo": 78,
+        "steps": 2,
+        "instruments": {
+          "pluck": {
+            "layers": [
+              {
+                "wave": "string",
+                "from": 261.63,
+                "fall": 1.6,
+                "volume": 0.62
+              }
+            ]
+          },
+          "flute": {
+            "layers": [
+              {
+                "wave": "triangle",
+                "from": 261.63,
+                "attack": 0.06,
+                "fall": 0.16,
+                "volume": 0.3,
+                "vibrato": [
+                  5,
+                  0.16
+                ]
+              },
+              {
+                "wave": "noise",
+                "from": 9000,
+                "attack": 0.03,
+                "fall": 0.08,
+                "volume": 0.025,
+                "low": 6000,
+                "high": 2500
+              }
+            ],
+            "sustain": true
+          },
+          "pad": {
+            "layers": [
+              {
+                "wave": "triangle",
+                "from": 261.63,
+                "attack": 0.5,
+                "fall": 0.9,
+                "volume": 0.17
+              },
+              {
+                "wave": "saw",
+                "from": 262.67652,
+                "attack": 0.7,
+                "fall": 0.8,
+                "volume": 0.09,
+                "low": 700
+              }
+            ],
+            "sustain": true
+          }
+        },
+        "tracks": [
+          {
+            "instrument": "pluck",
+            "volume": 0.8,
+            "pan": -0.2,
+            "notes": [
+              "F3 C4 F4 A4 C5 A4 F4 C4 | C3 G3 C4 E4 G4 E4 C4 G3 | D3 A3 D4 F4 A4 F4 D4 A3 | Bb2 F3 Bb3 D4 F4 D4 Bb3 F3",
+              "F3 C4 F4 A4 C5 A4 F4 C4 | C3 G3 C4 E4 G4 E4 C4 G3 | Bb2 F3 Bb3 D4 F4 D4 Bb3 F3 | C3 G3 C4 F4 G4 E4 C4 G3"
+            ]
+          },
+          {
+            "instrument": "flute",
+            "pan": 0.2,
+            "notes": [
+              "A5 - - - G5 - F5 - | G5 - - - E5 - C5 - | F5 - - - E5 - D5 - | D5 - - - . . F5 G5",
+              "A5 - - - C6 - A5 - | G5 - - - - - E5 - | F5 - - D5 F5 - G5 - | G5 - - - - - . ."
+            ]
+          },
+          {
+            "instrument": "pad",
+            "notes": [
+              "F3,A3,C4 - - - - - - - | E3,G3,C4 - - - - - - - | D3,F3,A3 - - - - - - - | D3,F3,Bb3 - - - - - - -"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "wind",
+      "kind": "sound",
+      "source": "builtin:tone",
+      "group": "ambience",
+      "tone": {
+        "layers": [
+          {
+            "wave": "noise",
+            "from": 9000,
+            "attack": 0.8,
+            "fall": 1.2,
+            "volume": 0.3,
+            "low": 700
+          }
+        ]
+      }
+    }
+  ],
+  "story": {
+    "characters": [
+      {
+        "id": "mia",
+        "name": "Mia"
+      }
+    ]
+  },
+  "scenes": [
+    {
+      "id": "valley",
+      "name": "The valley",
+      "environment": {
+        "clearColor": "#5090c0"
+      },
+      "entities": [
+        {
+          "id": 1,
+          "name": "Camera",
+          "components": {
+            "Transform2D": {
+              "position": [
+                160,
+                112
+              ]
+            },
+            "Camera2D": {}
+          }
+        },
+        {
+          "id": 2,
+          "name": "Mia",
+          "components": {
+            "Transform2D": {
+              "position": [
+                60,
+                150
+              ]
+            },
+            "SpriteRenderer": {
+              "atlas": "mia",
+              "layer": 2
+            },
+            "SpriteAnimator": {
+              "clip": "idle"
+            },
+            "Tags": [
+              "player"
+            ]
+          }
+        },
+        {
+          "id": 3,
+          "name": "Gate",
+          "components": {
+            "Transform2D": {
+              "position": [
+                240,
+                136
+              ]
+            },
+            "SpriteRenderer": {
+              "atlas": "flag",
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 4,
+          "name": "Star on the gate",
+          "parent": 3,
+          "components": {
+            "Transform2D": {
+              "position": [
+                0,
+                -32
+              ]
+            },
+            "SpriteRenderer": {
+              "atlas": "coin",
+              "layer": 1
+            }
+          }
+        },
+        {
+          "id": 5,
+          "name": "Words",
+          "components": {
+            "Transform2D": {
+              "position": [
+                20,
+                176
+              ]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "space": "screen",
+              "speed": 30,
+              "width": 280,
+              "layer": 9
+            }
+          }
+        },
+        {
+          "id": 6,
+          "name": "Who",
+          "components": {
+            "Transform2D": {
+              "position": [
+                20,
+                160
+              ]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "space": "screen",
+              "tint": "#ffd060",
+              "layer": 9
+            }
+          }
+        },
+        {
+          "id": 7,
+          "name": "Hint",
+          "components": {
+            "Transform2D": {
+              "position": [
+                180,
+                8
+              ]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "space": "screen",
+              "text": "Press again to skip",
+              "layer": 9
+            }
+          }
+        },
+        {
+          "id": 8,
+          "name": "Hearts",
+          "components": {
+            "Transform2D": {
+              "position": [
+                16,
+                16
+              ]
+            },
+            "SpriteRenderer": {
+              "atlas": "coin",
+              "space": "screen",
+              "layer": 9
+            }
+          }
+        },
+        {
+          "id": 9,
+          "name": "Bridge",
+          "components": {
+            "Transform2D": {
+              "position": [
+                150,
+                166
+              ]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 2,
+              "layer": 0
+            },
+            "AnimationPlayer": {
+              "clip": "up",
+              "blend": 0.3,
+              "clips": {
+                "up": {
+                  "duration": 1,
+                  "loop": true,
+                  "tracks": [
+                    {
+                      "property": "rotation",
+                      "keys": [
+                        [
+                          0,
+                          -1.2
+                        ]
+                      ]
+                    }
+                  ]
+                },
+                "lower": {
+                  "duration": 1,
+                  "loop": false,
+                  "next": "down",
+                  "tracks": [
+                    {
+                      "property": "rotation",
+                      "keys": [
+                        [
+                          0,
+                          -1.2
+                        ],
+                        [
+                          1,
+                          0
+                        ]
+                      ]
+                    }
+                  ],
+                  "events": [
+                    {
+                      "time": 0.9,
+                      "name": "thud"
+                    }
+                  ]
+                },
+                "down": {
+                  "duration": 1,
+                  "loop": true,
+                  "tracks": [
+                    {
+                      "property": "rotation",
+                      "keys": [
+                        [
+                          0,
+                          0
+                        ]
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": 20,
+          "name": "Ground 1",
+          "components": {
+            "Transform2D": {
+              "position": [
+                16,
+                182
+              ]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0
+            }
+          }
+        },
+        {
+          "id": 21,
+          "name": "Ground 2",
+          "components": {
+            "Transform2D": {
+              "position": [
+                48,
+                182
+              ]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0
+            }
+          }
+        },
+        {
+          "id": 22,
+          "name": "Ground 3",
+          "components": {
+            "Transform2D": {
+              "position": [
+                80,
+                182
+              ]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0
+            }
+          }
+        },
+        {
+          "id": 23,
+          "name": "Ground 4",
+          "components": {
+            "Transform2D": {
+              "position": [
+                112,
+                182
+              ]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0
+            }
+          }
+        },
+        {
+          "id": 24,
+          "name": "Ground 5",
+          "components": {
+            "Transform2D": {
+              "position": [
+                144,
+                182
+              ]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 1
+            }
+          }
+        },
+        {
+          "id": 25,
+          "name": "Ground 6",
+          "components": {
+            "Transform2D": {
+              "position": [
+                176,
+                182
+              ]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0
+            }
+          }
+        },
+        {
+          "id": 26,
+          "name": "Ground 7",
+          "components": {
+            "Transform2D": {
+              "position": [
+                208,
+                182
+              ]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0
+            }
+          }
+        },
+        {
+          "id": 27,
+          "name": "Ground 8",
+          "components": {
+            "Transform2D": {
+              "position": [
+                240,
+                182
+              ]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0
+            }
+          }
+        },
+        {
+          "id": 28,
+          "name": "Ground 9",
+          "components": {
+            "Transform2D": {
+              "position": [
+                272,
+                182
+              ]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0
+            }
+          }
+        },
+        {
+          "id": 29,
+          "name": "Ground 10",
+          "components": {
+            "Transform2D": {
+              "position": [
+                304,
+                182
+              ]
+            },
+            "SpriteRenderer": {
+              "atlas": "level",
+              "frame": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "hall",
+      "name": "The hall",
+      "environment": {
+        "clearColor": "#8090a0"
+      },
+      "entities": [
+        {
+          "id": 1,
+          "name": "Camera",
+          "components": {
+            "Transform3D": {
+              "position": [
+                0,
+                2,
+                7
+              ]
+            },
+            "Camera3D": {}
+          }
+        },
+        {
+          "id": 2,
+          "name": "Statue",
+          "components": {
+            "Transform3D": {
+              "position": [
+                0,
+                0.5,
+                0
+              ]
+            },
+            "MeshRenderer": {
+              "mesh": "cube",
+              "tint": "#d0a060"
+            }
+          }
+        },
+        {
+          "id": 3,
+          "name": "Floor",
+          "components": {
+            "Transform3D": {
+              "scale": [
+                8,
+                1,
+                8
+              ]
+            },
+            "MeshRenderer": {
+              "mesh": "plane",
+              "tint": "#506070"
+            }
+          }
+        },
+        {
+          "id": 4,
+          "name": "Sun",
+          "components": {
+            "Light": {
+              "direction": [
+                -0.4,
+                -1,
+                -0.3
+              ]
+            }
+          }
+        },
+        {
+          "id": 5,
+          "name": "Pillar",
+          "components": {
+            "Transform3D": {
+              "position": [
+                -2,
+                1,
+                -2
+              ],
+              "scale": [
+                0.6,
+                2,
+                0.6
+              ]
+            },
+            "MeshRenderer": {
+              "mesh": "cube",
+              "tint": "#90a0b0"
+            }
+          }
+        },
+        {
+          "id": 6,
+          "name": "Eye",
+          "components": {
+            "Transform2D": {
+              "position": [
+                160,
+                112
+              ]
+            },
+            "Camera2D": {}
+          }
+        },
+        {
+          "id": 7,
+          "name": "Words",
+          "components": {
+            "Transform2D": {
+              "position": [
+                20,
+                176
+              ]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "space": "screen",
+              "width": 280,
+              "layer": 9
+            }
+          }
+        },
+        {
+          "id": 8,
+          "name": "Player",
+          "components": {
+            "Transform2D": {
+              "position": [
+                -100,
+                -100
+              ]
+            },
+            "Tags": [
+              "player"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "cinematics": [
+    {
+      "id": "crossing",
+      "name": "The crossing",
+      "scene": "valley",
+      "seconds": 6,
+      "opens": true,
+      "once": "seen",
+      "skipHint": 7,
+      "bars": 0.24,
+      "next": {
+        "scene": "hall"
+      },
+      "markers": [
+        {
+          "time": 2,
+          "name": "The bridge"
+        }
+      ],
+      "tracks": [
+        {
+          "id": "camera",
+          "type": "camera",
+          "view": "2d",
+          "back": 0.5,
+          "shots": [
+            {
+              "time": 0,
+              "name": "The whole valley",
+              "keys": [
+                {
+                  "time": 0,
+                  "centre": [
+                    160,
+                    112
+                  ],
+                  "zoom": 1
+                },
+                {
+                  "time": 2,
+                  "centre": [
+                    110,
+                    140
+                  ],
+                  "zoom": 1.6
+                }
+              ]
+            },
+            {
+              "time": 2,
+              "name": "The bridge",
+              "blend": 0.6,
+              "shake": {
+                "strength": 2,
+                "speed": 12
+              },
+              "keys": [
+                {
+                  "time": 0,
+                  "centre": [
+                    150,
+                    150
+                  ],
+                  "zoom": 2,
+                  "rotation": 0
+                },
+                {
+                  "time": 1.4,
+                  "centre": [
+                    150,
+                    150
+                  ],
+                  "zoom": 2,
+                  "rotation": 0.08
+                }
+              ]
+            },
+            {
+              "time": 3.4,
+              "name": "At her side",
+              "follow": 2,
+              "interpolation": "linear",
+              "keys": [
+                {
+                  "time": 0,
+                  "centre": [
+                    20,
+                    -20
+                  ],
+                  "zoom": 1.5
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "walk",
+          "type": "move",
+          "entity": 2,
+          "interpolation": "linear",
+          "keys": [
+            {
+              "time": 0.5,
+              "position": [
+                60,
+                150
+              ]
+            },
+            {
+              "time": 1.8,
+              "position": [
+                110,
+                150
+              ]
+            },
+            {
+              "time": 3.4,
+              "position": [
+                110,
+                150
+              ]
+            },
+            {
+              "time": 5,
+              "position": [
+                220,
+                150
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wave",
+          "type": "clip",
+          "entity": 2,
+          "items": [
+            {
+              "time": 1.9,
+              "clip": "wave"
+            },
+            {
+              "time": 3.4,
+              "clip": "walk",
+              "speed": 1.5
+            },
+            {
+              "time": 5,
+              "clip": "idle"
+            }
+          ]
+        },
+        {
+          "id": "bridge",
+          "type": "clip",
+          "entity": 9,
+          "items": [
+            {
+              "time": 2.1,
+              "clip": "lower",
+              "blend": 0.1
+            }
+          ]
+        },
+        {
+          "id": "words",
+          "type": "text",
+          "entity": 5,
+          "speaker": 6,
+          "items": [
+            {
+              "id": "valley",
+              "time": 0.2,
+              "seconds": 1.6,
+              "text": "The valley was quiet."
+            },
+            {
+              "id": "please",
+              "time": 1.9,
+              "seconds": 1.4,
+              "who": "mia",
+              "text": "Let me across! I have {coins} coins."
+            },
+            {
+              "id": "thanks",
+              "time": 5.1,
+              "seconds": 0.7,
+              "who": "mia",
+              "text": "Thank you."
+            }
+          ]
+        },
+        {
+          "id": "sounds",
+          "type": "sound",
+          "items": [
+            {
+              "time": 0,
+              "sound": "calm",
+              "as": "music",
+              "fade": 1
+            },
+            {
+              "time": 1,
+              "sound": "wind",
+              "as": "ambience",
+              "volume": 0.5
+            },
+            {
+              "time": 3.1,
+              "sound": "thud",
+              "entity": 9,
+              "volume": 0.9
+            },
+            {
+              "time": 5.5,
+              "as": "music",
+              "fade": 0.5
+            }
+          ]
+        },
+        {
+          "id": "gate",
+          "type": "show",
+          "entity": 3,
+          "items": [
+            {
+              "time": 0,
+              "visible": false
+            },
+            {
+              "time": 4,
+              "visible": true
+            }
+          ]
+        },
+        {
+          "id": "light",
+          "type": "look",
+          "keys": [
+            {
+              "time": 0,
+              "fade": 1,
+              "fadeColor": "#000000",
+              "light": "#ffffff"
+            },
+            {
+              "time": 0.6,
+              "fade": 0
+            },
+            {
+              "time": 3,
+              "light": "#8090c0",
+              "clearColor": "#203050",
+              "vignette": 0.4,
+              "grain": 0.1
+            },
+            {
+              "time": 5.4,
+              "fade": 0,
+              "light": "#ffffff",
+              "glow": 0.4
+            },
+            {
+              "time": 6,
+              "fade": 1
+            }
+          ]
+        },
+        {
+          "id": "story",
+          "type": "event",
+          "items": [
+            {
+              "time": 0,
+              "type": "event",
+              "name": "begin"
+            },
+            {
+              "time": 2,
+              "type": "set",
+              "var": "asked",
+              "value": true
+            },
+            {
+              "time": 3.4,
+              "type": "add",
+              "var": "coins",
+              "value": -2
+            },
+            {
+              "time": 5,
+              "type": "event",
+              "name": "across"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "the-hall",
+      "name": "The hall",
+      "scene": "hall",
+      "seconds": 3,
+      "opens": true,
+      "hud": true,
+      "tracks": [
+        {
+          "id": "far",
+          "type": "camera",
+          "shots": [
+            {
+              "time": 0,
+              "keys": [
+                {
+                  "time": 0,
+                  "eye": [
+                    0,
+                    2,
+                    7
+                  ],
+                  "target": [
+                    0,
+                    0.5,
+                    0
+                  ],
+                  "fovY": 55
+                },
+                {
+                  "time": 1.5,
+                  "eye": [
+                    4,
+                    1.5,
+                    4
+                  ],
+                  "roll": 0.15,
+                  "fovY": 40
+                }
+              ]
+            },
+            {
+              "time": 1.8,
+              "blend": 0.4,
+              "follow": 2,
+              "shake": {
+                "strength": 0.06,
+                "speed": 10
+              },
+              "keys": [
+                {
+                  "time": 0,
+                  "eye": [
+                    -1,
+                    1.5,
+                    3
+                  ],
+                  "target": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "fovY": 50
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "near",
+          "type": "camera",
+          "view": "2d",
+          "shots": [
+            {
+              "time": 0,
+              "keys": [
+                {
+                  "time": 0,
+                  "centre": [
+                    160,
+                    112
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "turn",
+          "type": "move",
+          "entity": 2,
+          "keys": [
+            {
+              "time": 0,
+              "position": [
+                0,
+                0.5,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "time": 2,
+              "position": [
+                0,
+                1.2,
+                0
+              ],
+              "rotation": [
+                0,
+                1.5,
+                0.4
+              ],
+              "scale": [
+                1,
+                1.6,
+                1
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dusk",
+          "type": "look",
+          "interpolation": "smooth",
+          "keys": [
+            {
+              "time": 0,
+              "fade": 1,
+              "sun": "#ffffff",
+              "ambient": "#404050",
+              "fogNear": 6,
+              "fogFar": 30,
+              "fogColor": "#8090a0"
+            },
+            {
+              "time": 0.5,
+              "fade": 0
+            },
+            {
+              "time": 2.5,
+              "sun": "#ff8040",
+              "ambient": "#181828",
+              "fogNear": 3,
+              "fogFar": 14,
+              "fogColor": "#402030"
+            }
+          ]
+        },
+        {
+          "id": "words",
+          "type": "text",
+          "entity": 7,
+          "items": [
+            {
+              "time": 0.6,
+              "seconds": 1.8,
+              "text": "And behind the gate, a hall."
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "entryScene": "valley"
+}

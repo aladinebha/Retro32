@@ -121,6 +121,9 @@
             },
             "scene": {
               "type": "string"
+            },
+            "cinematic": {
+              "type": "string"
             }
           },
           "required": ["message"],

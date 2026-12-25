@@ -1,0 +1,33 @@
+{
+  "description": "A cinematic with every kind of track and item in 2D, watched to its end, and one in 3D in the scene after it. Nobody presses anything.",
+  "project": "tests/games/the-crossing/project.json",
+  "simulation": { "fixedStepHz": 60, "seed": 11 },
+  "inputs": [{ "steps": 600 }],
+  "hashes": [
+    { "step": 60, "hash": "b72261b659058d51" },
+    { "step": 120, "hash": "c9b9f9f11b77fdda" },
+    { "step": 180, "hash": "022e5aae1b6c9b40" },
+    { "step": 240, "hash": "13c54e54446c77c6" },
+    { "step": 300, "hash": "d579dd823ec8041c" },
+    { "step": 360, "hash": "ab5c764a0bc1baf9" },
+    { "step": 420, "hash": "6eaf29007074e218" },
+    { "step": 480, "hash": "9b35d5e417d82829" },
+    { "step": 540, "hash": "d808c6454aa4cb72" },
+    { "step": 600, "hash": "390a6ad2bdef62d6" }
+  ],
+  "checks": [{ "step": 600, "status": { "scene": "hall", "coins": 3, "asked": true, "seen": true } }],
+  "scripted": {
+    "hashes": [
+      { "step": 60, "hash": "b72261b659058d51" },
+      { "step": 120, "hash": "c9b9f9f11b77fdda" },
+      { "step": 180, "hash": "022e5aae1b6c9b40" },
+      { "step": 240, "hash": "13c54e54446c77c6" },
+      { "step": 300, "hash": "d579dd823ec8041c" },
+      { "step": 360, "hash": "ab5c764a0bc1baf9" },
+      { "step": 420, "hash": "6eaf29007074e218" },
+      { "step": 480, "hash": "9b35d5e417d82829" },
+      { "step": 540, "hash": "d808c6454aa4cb72" },
+      { "step": 600, "hash": "390a6ad2bdef62d6" }
+    ]
+  }
+}

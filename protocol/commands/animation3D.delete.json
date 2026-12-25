@@ -1,7 +1,7 @@
 {
   "name": "animation3D.delete",
   "title": "Delete a movement",
-  "description": "Removes a clip from a character. Refused while the character starts with it or another clip goes on with it (the message says so), unless it is the only one: then the AnimationPlayer goes with it.",
+  "description": "Removes a clip from a character. Refused while a cinematic plays it, the character starts with it or another clip goes on with it (the message says so). When it is the only one, the AnimationPlayer goes with it.",
   "scope": "edit",
   "mutates": true,
   "transactional": true,

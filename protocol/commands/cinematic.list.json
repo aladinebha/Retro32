@@ -1,0 +1,81 @@
+{
+  "name": "cinematic.list",
+  "title": "List the cinematics",
+  "description": "Lists the scenes that play by themselves, with their length, their tracks and what plays them. cinematic.get reads one as a whole.",
+  "scope": "read",
+  "mutates": false,
+  "transactional": false,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "cinematics": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "scene": {
+              "type": "string"
+            },
+            "seconds": {
+              "type": "number"
+            },
+            "tracks": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": ["id", "type"],
+                "additionalProperties": false
+              }
+            },
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "How many shots, keys and items there are on all tracks."
+            },
+            "playedBy": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": ["id", "scene", "seconds", "tracks", "items", "playedBy"],
+          "additionalProperties": false
+        }
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      }
+    },
+    "required": ["cinematics", "revision"],
+    "additionalProperties": false
+  },
+  "examples": []
+}

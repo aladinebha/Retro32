@@ -283,7 +283,7 @@ export function descendants(scene: RObject, id: number): number[] {
 }
 
 /** Appends to a top-level list of the project (`assets`, `prefabs`), creating the list if the project has none yet. Returns the index. */
-export function appendTo(tx: Transaction, key: 'assets' | 'prefabs' | 'variables', value: Json): number {
+export function appendTo(tx: Transaction, key: 'assets' | 'prefabs' | 'variables' | 'cinematics', value: Json): number {
   if (!Array.isArray(tx.project[key])) tx.set(`/${key}`, []);
   return tx.insert(`/${key}/-`, value);
 }

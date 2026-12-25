@@ -5,6 +5,7 @@ import { lineIds, nameLines } from '@retro32/project';
 import type { StoryCharacter, StoryDialogue, StoryPassage } from '@retro32/protocol/story';
 import { VARIABLE_KINDS } from '@retro32/protocol/variables';
 import { encodePng, frameCount, frameRect, LETTERS_FONT, LETTERS_GRID, type Sheet } from '@retro32/runtime';
+import { usesInCinematics } from '../cinematics.ts';
 import { defineCommand } from '../define.ts';
 import { drawDialogueLook, LOOK_FRAMES, layOutDialogue } from '../dialogue-look.ts';
 import { S } from '../dsl.ts';
@@ -405,7 +406,7 @@ export const dialogueSetCharacter = defineCommand<{ id: string; name?: string; c
 export const dialogueDeleteCharacter = defineCommand<{ id: string }>({
   name: 'dialogue.deleteCharacter',
   title: 'Delete a character',
-  description: 'Removes a character of the story; the sheet stays. Refused (and nothing changes) while a dialogue has lines for the character.',
+  description: 'Removes a character of the story; the sheet stays. Refused (and nothing changes) while a dialogue or a cinematic has lines for the character.',
   scope: 'edit',
   transactional: true,
   params: S.obj({ id: CHARACTER }),
@@ -416,6 +417,7 @@ export const dialogueDeleteCharacter = defineCommand<{ id: string }>({
     const users = new Set<string>();
     for (const { step, dialogue, passage } of everyStoryStep(ctx.project))
       if ((step.type === 'say' || step.type === 'show' || step.type === 'hide') && step.who === p.id) users.add(`"${passage}" of dialogue "${dialogue}"`);
+    for (const use of usesInCinematics(ctx.project)) if (use.what === 'character' && use.name === p.id) users.add(use.who);
     if (users.size > 0) throw new CommandError('INVALID_STATE', `${found.name} is in ${some([...users])}: write these without the character first`);
     tx.remove(`/story/characters/${index}`);
     ctx.describe(`delete character "${found.name}"`);

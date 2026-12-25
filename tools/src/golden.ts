@@ -81,6 +81,10 @@ export const GAME_CASES = [
   { name: 'game-from-the-yard-s60', replay: 'from-the-yard', step: 60 },
   { name: 'game-from-the-yard-s85', replay: 'from-the-yard', step: 85 },
   { name: 'game-from-the-yard-s120', replay: 'from-the-yard', step: 120 },
+  // Cinematics: a turned picture that shakes while the bridge comes down, between black bars; the hint after the first press; and one in 3D that leans.
+  { name: 'game-the-crossing-s170', replay: 'the-crossing', step: 170 },
+  { name: 'game-the-crossing-s450', replay: 'the-crossing', step: 450 },
+  { name: 'game-the-crossing-hint', replay: 'the-crossing-skipped', step: 89 },
 ] as const;
 
 /** The room and the yard of tests/games/atmosphere without any effect: what each effect alone is held against. */

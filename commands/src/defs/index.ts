@@ -1,6 +1,7 @@
 import { apiDescribe } from './api.ts';
 import { assetCommands } from './assets.ts';
 import { bodyCommands } from './bodies.ts';
+import { cinematicCommands } from './cinematics.ts';
 import { heroCommands } from './heroes.ts';
 import { lookCommands } from './looks.ts';
 import { meshCommands } from './meshes.ts';
@@ -37,6 +38,7 @@ export const documentCommands = [
   ...lookCommands,
   ...soundCommands,
   ...storyCommands,
+  ...cinematicCommands,
   ...variableCommands,
   ...progressCommands,
   ...noteCommands,

@@ -12,6 +12,7 @@ import {
   type VariableKind,
   type VariableValue,
 } from '@retro32/protocol/variables';
+import { cinematicsOf } from '../cinematics.ts';
 import { defineCommand } from '../define.ts';
 import { S } from '../dsl.ts';
 import { CommandError } from '../errors.ts';
@@ -210,12 +211,15 @@ function* renamed(project: RObject, from: string, to: string): Generator<[pointe
     for (const [key, x] of Object.entries(value)) {
       if (typeof x !== 'string') yield* walk(x, `${pointer}/${key}`);
       else if (key === 'var' && x === from) yield [`${pointer}/${key}`, to];
-      else if ((key === 'text' || key === 'name') && inText(x, from, to) !== x) yield [`${pointer}/${key}`, inText(x, from, to)];
+      else if ((key === 'text' || (key === 'name' && !pointer.startsWith('/cinematics'))) && inText(x, from, to) !== x)
+        yield [`${pointer}/${key}`, inText(x, from, to)];
     }
   }
   yield* walk(project.story, '/story');
   // Only what stands under "var": the label of a quest is no text of the game.
   for (const [at, value] of walk(project.progress, '/progress')) if (at.endsWith('/var')) yield [at, value];
+  yield* walk(project.cinematics, '/cinematics');
+  for (const [i, c] of cinematicsOf(project).entries()) if (c.once === from) yield [`/cinematics/${i}/once`, to];
   for (const { components, pointer } of everyComponents(project, 'Text2D')) yield* walk(components.Text2D, `${pointer}/Text2D`);
 }
 

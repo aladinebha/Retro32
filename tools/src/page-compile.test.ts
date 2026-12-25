@@ -108,7 +108,7 @@ test('both compilers check several scripts together, and refuse the same paths, 
 
 // -- What an import from "retro32" becomes ------------------------------------------------------------------------------
 
-const API_NAMES = ['Behavior', 'audio', 'input', 'log', 'math', 'physics', 'progress', 'rng', 'saves', 'time', 'vars', 'world'];
+const API_NAMES = ['Behavior', 'audio', 'cinematics', 'input', 'log', 'math', 'physics', 'progress', 'rng', 'saves', 'time', 'vars', 'world'];
 
 /** Runs a compiled module with a stand-in for the host's API on `globalThis.__r32`, and returns its exports. */
 async function evaluate(code: string, api: Record<string, unknown>): Promise<Record<string, unknown>> {

@@ -1,7 +1,7 @@
 {
   "name": "dialogue.deleteCharacter",
   "title": "Delete a character",
-  "description": "Removes a character of the story; the sheet stays. Refused (and nothing changes) while a dialogue has lines for the character.",
+  "description": "Removes a character of the story; the sheet stays. Refused (and nothing changes) while a dialogue or a cinematic has lines for the character.",
   "scope": "edit",
   "mutates": true,
   "transactional": true,

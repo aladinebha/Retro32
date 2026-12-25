@@ -18,6 +18,7 @@ import {
   type StoryStep,
 } from '@retro32/protocol/story';
 import { canEqual, kindHolds, namesInText, type Variable, type VariableKind } from '@retro32/protocol/variables';
+import { cinematicsOf, setInCinematics, sheetClipsInCinematics } from './cinematics.ts';
 import { everyComponents, isInQuotes, list, obj } from './defs/util.ts';
 import { type Files, textFiles } from './files.ts';
 import type { RObject } from './json.ts';
@@ -65,7 +66,7 @@ export function* sheetUses(project: RObject, sheet: string): Generator<{ who: st
     if (step.type === 'background' && step.atlas === sheet) yield { who: `"${passage}" of dialogue "${dialogue}"`, pointer: `${pointer}/atlas` };
 }
 
-/** Where the story names a clip of a sheet: as the face of a character, or for a background. */
+/** Where the story names a clip of a sheet: as the face of a character, for a background, or in a cinematic. */
 export function* clipUses(project: RObject, sheet: string, clip: string): Generator<{ who: string; pointer: string }> {
   const faces = new Set((storyOf(project).characters ?? []).filter((c) => c.atlas === sheet).map((c) => c.id));
   for (const { step, pointer, dialogue, passage } of everyStoryStep(project)) {
@@ -74,6 +75,7 @@ export function* clipUses(project: RObject, sheet: string, clip: string): Genera
     if ((step.type === 'say' || step.type === 'show') && step.face === clip && step.who !== undefined && faces.has(step.who))
       yield { who, pointer: `${pointer}/face` };
   }
+  yield* sheetClipsInCinematics(project, sheet, clip);
 }
 
 /** What a dialogue can name outside itself, and who names something in it. */
@@ -87,6 +89,7 @@ export interface StoryWorld {
   sounds: ReadonlyMap<string, boolean>;
   /** The scenes, and the names of the things that each has when it begins: the player can come in at them. */
   scenes: ReadonlyMap<string, ReadonlySet<string>>;
+  cinematics: ReadonlySet<string>;
   /** Passages that are entered from outside, and from where. */
   entered: ReadonlyMap<string, string>;
   /** Variables that the other dialogues set, and those that hold something from the start. */
@@ -104,6 +107,7 @@ export function storyWorld(project: RObject, files: Files, dialogue: string): St
   const variables = project.schemaVersion === 1 ? undefined : (list(project.variables) as unknown as Variable[]);
   const sets = new Set<string>(variables?.flatMap((v) => (v.id !== undefined && v.start !== undefined ? [v.id] : [])));
   for (const n of list(project.progress) as unknown as ProgressNode[]) for (const r of n.gives ?? []) sets.add(r.var);
+  for (const name of setInCinematics(project)) sets.add(name);
   for (const { step, dialogue: from } of everyStoryStep(project)) {
     if (from === dialogue) continue;
     if (step.type === 'set' || step.type === 'add') sets.add(step.var);
@@ -119,6 +123,7 @@ export function storyWorld(project: RObject, files: Files, dialogue: string): St
     sheets: new Map(list(project.assets).flatMap((a) => (obj(a)?.kind === 'atlas' ? [[String(obj(a)?.id), Object.keys(obj(obj(a)?.clips) ?? {})]] : []))),
     sounds: new Map(list(project.assets).flatMap((a) => (obj(a)?.kind === 'sound' ? [[String(obj(a)?.id), loops(a as unknown as SoundAsset)] as const] : []))),
     scenes: new Map(list(project.scenes).map((s) => [String(obj(s)?.id), new Set(list(obj(s)?.entities).map((e) => String(obj(e)?.name)))] as const)),
+    cinematics: new Set(cinematicsOf(project).map((c) => c.id)),
     entered,
     sets,
     variables: variables && new Map(variables.flatMap((v) => (v.id === undefined ? [] : [[v.id, v.type]]))),
@@ -342,6 +347,10 @@ export function checkDialogue(dialogue: string, text: ParsedDialogue, world: Sto
         } else if (step.type === 'sound' && again) warn(step, `"${step.sound}" starts again at its end, so it never stops: write [music ${step.sound}]`);
         break;
       }
+      case 'cinematic':
+        if (!world.cinematics.has(step.cinematic))
+          errors.push({ line: line(step), message: `there is no cinematic "${step.cinematic}"${did(step.cinematic, world.cinematics)}` });
+        break;
       case 'scene': {
         const things = world.scenes.get(step.to);
         if (!things) errors.push({ line: line(step), message: `there is no scene "${step.to}"${did(step.to, world.scenes.keys())}` });

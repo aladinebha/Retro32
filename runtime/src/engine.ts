@@ -44,6 +44,7 @@ interface GameExports {
   r32_error_len(): number;
   r32_game_step_begin(...input: InputNumbers): number;
   r32_game_step_end(): number;
+  r32_game_show_cinematic(index: number, seconds: number): number;
   r32_game_world_hash(): bigint;
   r32_s_in_ptr(): number;
   r32_s_in_cap(): number;
@@ -84,6 +85,7 @@ const REQUIRED: readonly (keyof GameExports)[] = [
   'r32_error_len',
   'r32_game_step_begin',
   'r32_game_step_end',
+  'r32_game_show_cinematic',
   'r32_game_world_hash',
   'r32_s_in_ptr',
   'r32_s_in_cap',
@@ -308,6 +310,11 @@ export class GameCore {
   /** Hash of the entities and components alone (16 hex digits), without game variables and rules. */
   worldHash(): string {
     return formatHash(this.x.r32_game_world_hash());
+  }
+
+  /** Shows a moment of a cinematic, in a new game: for whoever works on it. `index` is its place in the project. The next step goes on from there. */
+  showCinematic(index: number, seconds: number): void {
+    if (this.x.r32_game_show_cinematic(index, seconds) !== 0) throw new Error(`the project has no cinematic ${index}`);
   }
 
   /**

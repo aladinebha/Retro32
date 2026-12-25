@@ -20,7 +20,7 @@ const CONDITION = (what: string) =>
   S.oneOf(S.str({ min: 1, max: 2000, description: `${what} In the words of the story: "has_key and coins >= 5", "the-gate is done".` }), { type: 'null' });
 const START = S.obj({ scene: SCENE_ID }, { at: S.str({ min: 1, max: 128, description: 'The name of the thing at which the player comes in.' }) });
 const REWARD = S.obj({ type: S.enums(['set', 'add'], 'Whether the value is put into the variable or added to it.'), var: S.str({ max: 32 }), value: S.any() });
-const GAP = S.obj({ message: S.str() }, { node: S.str(), dialogue: S.str(), passage: S.str(), scene: S.str() });
+const GAP = S.obj({ message: S.str() }, { node: S.str(), dialogue: S.str(), passage: S.str(), scene: S.str(), cinematic: S.str() });
 
 function needed(project: RObject, id: string): { nodes: readonly ProgressNode[]; index: number; node: ProgressNode } {
   const nodes = progressOf(project);

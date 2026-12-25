@@ -54,7 +54,7 @@ export interface Condition {
 
 const COMPARES = ['equals', 'notEquals', 'gt', 'gte', 'lt', 'lte', 'approx'] as const;
 const SUBJECTS = ['status', 'var', 'entity', 'count', 'tick', 'hash', 'worldHash', 'failed', 'event'] as const;
-const EVENT_KINDS = ['enter', 'exit', 'marker', 'sprite', 'animation', 'dialogue', 'dialogueEnd', 'sound'];
+const EVENT_KINDS = ['enter', 'exit', 'marker', 'sprite', 'animation', 'dialogue', 'dialogueEnd', 'cinematic', 'cinematicEnd', 'sound'];
 const COMPONENTS = [
   'Transform2D',
   'Transform3D',

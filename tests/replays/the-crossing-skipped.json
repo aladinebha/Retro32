@@ -1,0 +1,27 @@
+{
+  "description": "The same game, and somebody skips the first cinematic: one press shows the hint, the second one goes to its end.",
+  "project": "tests/games/the-crossing/project.json",
+  "simulation": { "fixedStepHz": 60, "seed": 11 },
+  "inputs": [{ "steps": 70 }, { "steps": 5, "buttons": ["confirm"] }, { "steps": 20 }, { "steps": 5, "buttons": ["confirm"] }, { "steps": 300 }],
+  "hashes": [
+    { "step": 60, "hash": "b72261b659058d51" },
+    { "step": 120, "hash": "933305c0ff3e7c83" },
+    { "step": 180, "hash": "dc25b2dd229e9aed" },
+    { "step": 240, "hash": "142ea67d70a020e2" },
+    { "step": 300, "hash": "ebeec516312de83d" },
+    { "step": 360, "hash": "8bf9792c0ff25e21" },
+    { "step": 400, "hash": "e178723f005d5ab9" }
+  ],
+  "checks": [{ "step": 400, "status": { "scene": "hall", "coins": 3, "asked": true, "seen": true } }],
+  "scripted": {
+    "hashes": [
+      { "step": 60, "hash": "b72261b659058d51" },
+      { "step": 120, "hash": "933305c0ff3e7c83" },
+      { "step": 180, "hash": "dc25b2dd229e9aed" },
+      { "step": 240, "hash": "142ea67d70a020e2" },
+      { "step": 300, "hash": "ebeec516312de83d" },
+      { "step": 360, "hash": "8bf9792c0ff25e21" },
+      { "step": 400, "hash": "e178723f005d5ab9" }
+    ]
+  }
+}

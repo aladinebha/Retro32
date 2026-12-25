@@ -76,7 +76,7 @@ test('all 24 old projects open, are converted, and open again; what they were is
 
 test('all examples and test games are stored in the new form and come back the same', async () => {
   const all = ownProjects();
-  assert.equal(all.size, 21);
+  assert.equal(all.size, 22);
   for (const [name, files] of all) await throughEverything(name, files, SCHEMA_VERSION);
 });
 

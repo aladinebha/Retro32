@@ -1,5 +1,7 @@
 /** Scenes, entities, components and prefabs. */
+
 import { clipsOf, limbsOf, namesIn, whoIsMoved } from '../characters.ts';
+import { cinematicName, cinematicsOf, usesInCinematics } from '../cinematics.ts';
 import { defineCommand } from '../define.ts';
 import { S } from '../dsl.ts';
 import { CommandError } from '../errors.ts';
@@ -144,6 +146,8 @@ export const sceneDelete = defineCommand<{ id: string }>({
       throw new CommandError('INVALID_STATE', `"${p.id}" is the entry scene; make another scene the entry first (project.update with entryScene)`);
     if (list(ctx.project.scenes).length <= 1) throw new CommandError('INVALID_STATE', 'a project needs at least one scene');
     const n = list(scene.entities).length;
+    const playing = cinematicsOf(ctx.project).filter((c) => c.scene === p.id);
+    if (playing[0]) throw new CommandError('INVALID_STATE', `${cinematicName(playing[0])} plays in the scene "${p.id}": delete it first (cinematic.delete)`);
     ctx.requireConfirmation(`delete scene "${p.id}" with ${n} entit${n === 1 ? 'y' : 'ies'}`);
     tx.remove(`/scenes/${index}`);
     ctx.describe(`delete scene "${p.id}"`);
@@ -335,7 +339,7 @@ export const entityDelete = defineCommand<{ scene: string; id: number }>({
   name: 'entity.delete',
   title: 'Delete an entity',
   description:
-    'Deletes an entity and its descendants. If something else still refers to a deleted entity (a camera that follows it, a chapter that begins there) the change is refused and nothing is deleted.',
+    'Deletes an entity and its descendants. If something else still refers to a deleted entity (a camera that follows it, a cinematic that moves it, a chapter that begins there) the change is refused and nothing is deleted.',
   scope: 'edit',
   transactional: true,
   params: S.obj({ scene: SCENE_ID, id: ENTITY_ID }),
@@ -352,6 +356,9 @@ export const entityDelete = defineCommand<{ scene: string; id: number }>({
         `the camera of entity ${id} "${name}" follows entity ${follow}: let it follow somebody else first, or nobody (component.set ${camera} {"follow":null})`,
       );
     }
+    for (const use of usesInCinematics(ctx.project))
+      if (use.what === 'entity' && use.scene === p.scene && doomed.includes(Number(use.name)))
+        throw new CommandError('INVALID_STATE', `${use.who} uses entity ${use.name}: take it out of there first (cinematic.get shows where)`);
     const left = list(scene.entities).filter((e) => !doomed.includes(Number(obj(e)?.id)));
     for (const n of progressOf(ctx.project))
       if (n.start?.at !== undefined && n.start.scene === p.scene && !left.some((e) => obj(e)?.name === n.start?.at))

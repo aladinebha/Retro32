@@ -8,6 +8,7 @@ import { usesInProject, usesInScript } from '@retro32/project';
 import type { ProgressNode, ProgressState } from '@retro32/protocol/progress';
 import { COMPARISONS, everyStep, nodesIn, type StoryCondition, type StoryValue } from '@retro32/protocol/story';
 import type { Variable, VariableKind, VariableValue } from '@retro32/protocol/variables';
+import { cinematicName, cinematicsOf } from './cinematics.ts';
 import { everyComponents, isInQuotes, list, obj, str } from './defs/util.ts';
 import { CommandError } from './errors.ts';
 import { type Files, textFiles } from './files.ts';
@@ -112,13 +113,14 @@ function compares(c: StoryCondition, v: VariableValue | undefined): boolean {
 
 // -- what is missing ----------------------------------------------------------------------------------------------
 
-/** Something that the game still lacks. `node`, `dialogue` and `scene` say where to go to put it right. */
+/** Something that the game still lacks. `node`, `dialogue`, `scene` and `cinematic` say where to go to put it right. */
 export interface Gap {
   message: string;
   node?: string;
   dialogue?: string;
   passage?: string;
   scene?: string;
+  cinematic?: string;
 }
 
 /** Which states a node can ever have. */
@@ -216,7 +218,9 @@ function storyGaps(project: RObject, files: Files): Gap[] {
   const dialogues = storyOf(project).dialogues ?? [];
   const played = new Set([...playersOf(project)].map(({ pointer }) => pointer).length > 0 ? dialoguesOfPlayers(project) : []);
   const doors = new Set<string>([str(project.entryScene) ?? '']);
+  const shown = new Set<string>();
   for (const { step, dialogue } of everyStoryStep(project)) {
+    if (step.type === 'cinematic') shown.add(step.cinematic);
     if (step.type === 'scene') doors.add(step.to);
     for (const { to } of targetsOf(step)) {
       const place = placeOf(to, dialogue);
@@ -229,6 +233,11 @@ function storyGaps(project: RObject, files: Files): Gap[] {
       const says = [...everyStep(p.steps)].some(({ step }) => step.type !== 'note');
       if (!says) gaps.push({ message: `the passage "${p.id}" of the dialogue "${d.id}" is still empty`, dialogue: d.id, passage: p.id });
     }
+  }
+  for (const c of cinematicsOf(project)) {
+    if (c.next) doors.add(c.next.scene);
+    if (!c.opens && !shown.has(c.id) && !inScripts(c.id))
+      gaps.push({ message: `nothing plays ${cinematicName(c)}: let it open its scene, or play it from a dialogue`, cinematic: c.id });
   }
   // In the settings of a script, such as a door that leads to a scene.
   const settings = [...everyComponents(project, 'Script')].map(({ components }) => JSON.stringify(obj(components.Script)?.props ?? {}));

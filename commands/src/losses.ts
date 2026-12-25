@@ -1,7 +1,7 @@
 /**
  * What a save would lose. A save that only adds or changes things is the
  * normal way to work and asks nobody. A save that removes things the folder
- * holds now (entities, scenes, assets, prefabs, dialogues, most tiles of a map
+ * holds now (entities, scenes, assets, prefabs, cinematics, dialogues, most tiles of a map
  * or most lines of a dialogue) or that
  * makes a file much smaller is the kind of overwrite that cannot be undone from here (`history.undo`
  * is memory only), so a person approves it first, and sees what it is.
@@ -167,6 +167,7 @@ export function lossesOf(before: SavedState, after: SavedState): string[] {
   for (const [what, key] of [
     ['asset', 'assets'],
     ['prefab', 'prefabs'],
+    ['cinematic', 'cinematics'],
   ] as const) {
     const gone = key === 'assets' ? lostAssets(before.project.assets, after.project.assets) : removedIds(before.project[key], after.project[key]);
     if (gone.length > 0) out.push(`removes ${plural(gone.length, what)} (${named(gone)})`);

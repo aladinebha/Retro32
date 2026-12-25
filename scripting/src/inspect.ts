@@ -65,8 +65,8 @@ export interface InspectQuery {
 /** One event the core reported to the script host. `tick` is the step that produced it (the value of `time.tick` during that step). */
 export interface EventRecord {
   tick: number;
-  /** `enter` and `exit`: trigger overlaps (`a` and `b` are the two entities); `marker`: an authored animation event (`b` is its name); `sprite` and `animation`: a clip finished; `dialogue`: a story came to an event (`b` is its name, `a` the player); `dialogueEnd`: a dialogue ended (`b` is its id); `sound`: a sound began (`b` is its id, `a` the entity it belongs to or 0). */
-  kind: 'enter' | 'exit' | 'marker' | 'sprite' | 'animation' | 'dialogue' | 'dialogueEnd' | 'sound';
+  /** `enter` and `exit`: trigger overlaps (`a` and `b` are the two entities); `marker`: an authored animation event (`b` is its name); `sprite` and `animation`: a clip finished; `dialogue`: a story came to an event (`b` is its name, `a` the player); `dialogueEnd`: a dialogue ended (`b` is its id); `cinematic`: a cinematic came to an event (`b` is its name, `a` which one of the project it is, from 0); `cinematicEnd`: one is over (`b` is its id); `sound`: a sound began (`b` is its id, `a` the entity it belongs to or 0). */
+  kind: 'enter' | 'exit' | 'marker' | 'sprite' | 'animation' | 'dialogue' | 'dialogueEnd' | 'cinematic' | 'cinematicEnd' | 'sound';
   a: number;
   b?: number | string;
 }

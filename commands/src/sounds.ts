@@ -6,6 +6,7 @@
 import type { SoundAsset } from '@retro32/protocol/sound';
 import type { StoryCharacter } from '@retro32/protocol/story';
 import { SoundFileError, type SoundFileInfo, soundFileInfo } from '@retro32/runtime';
+import { usesInCinematics } from './cinematics.ts';
 import { everyComponents, isInQuotes, list, obj } from './defs/util.ts';
 import { type Files, fileKind, textFiles } from './files.ts';
 import { isRObject, type RJson, type RObject } from './json.ts';
@@ -111,6 +112,7 @@ export function* soundUses(project: RObject, sound: string): Generator<{ who: st
   for (const { step, pointer, dialogue, passage } of everyStoryStep(project))
     if ((step.type === 'sound' || step.type === 'music') && step.sound === sound)
       yield { who: `"${passage}" of dialogue "${dialogue}"`, pointer: `${pointer}/sound` };
+  for (const use of usesInCinematics(project)) if (use.what === 'sound' && use.name === sound) yield { who: use.who, pointer: use.pointer };
 }
 
 /** The script files that have the name of a sound in quotes, and so may play it. */

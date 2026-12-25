@@ -142,6 +142,55 @@
       "file": "character.create.json"
     },
     {
+      "name": "cinematic.create",
+      "title": "Create a cinematic",
+      "scope": "edit",
+      "mutates": true,
+      "file": "cinematic.create.json"
+    },
+    {
+      "name": "cinematic.delete",
+      "title": "Delete a cinematic",
+      "scope": "edit",
+      "mutates": true,
+      "file": "cinematic.delete.json"
+    },
+    {
+      "name": "cinematic.get",
+      "title": "Read a cinematic",
+      "scope": "read",
+      "mutates": false,
+      "file": "cinematic.get.json"
+    },
+    {
+      "name": "cinematic.list",
+      "title": "List the cinematics",
+      "scope": "read",
+      "mutates": false,
+      "file": "cinematic.list.json"
+    },
+    {
+      "name": "cinematic.removeTrack",
+      "title": "Remove a track of a cinematic",
+      "scope": "edit",
+      "mutates": true,
+      "file": "cinematic.removeTrack.json"
+    },
+    {
+      "name": "cinematic.setTrack",
+      "title": "Add or replace a track of a cinematic",
+      "scope": "edit",
+      "mutates": true,
+      "file": "cinematic.setTrack.json"
+    },
+    {
+      "name": "cinematic.update",
+      "title": "Change the settings of a cinematic",
+      "scope": "edit",
+      "mutates": true,
+      "file": "cinematic.update.json"
+    },
+    {
       "name": "commands.batch",
       "title": "Run several commands as one change",
       "scope": "edit",

@@ -71,10 +71,12 @@ animation, updates transforms and finds trigger overlaps; then your scripts run;
 then the engine settles the world again. Inside the script phase:
 
 1. Events, in the order the engine reports them: what happened in dialogues
-   (`onDialogueEvent` and `onDialogueEnd`, which every script gets), animation
+   (`onDialogueEvent` and `onDialogueEnd`, which every script gets) and in
+   cinematics (`onCinematicEvent` and `onCinematicEnd`, the same), animation
    events (by entity), then `onTriggerEnter` and `onTriggerExit` (by entity
    pair).
-2. `onUpdate` for every behavior, ordered by entity number.
+2. `onUpdate` for every behavior, ordered by entity number. While a cinematic
+   plays, no `onUpdate` is called: the scene stands still for it.
 
 `onStart` runs once per behavior before its first `onUpdate`; a spawned
 entity's `onStart` runs when the spawning callback returns. `onDestroy` runs
@@ -89,7 +91,7 @@ re-created by a hot reload and by a restart.
 
 | Name | What it is |
 |---|---|
-| `world` | `find(name)`, `withTag(tag)`, `get(id)`, `spawn(prefab, { x, y, z, name, parent })`, `loadScene(id, at?)` (`at` is the name of a thing at which the player comes in, like the door of a cave), `reloadScene()`, `newGame()` (the first scene, the variables as at the start, and no chapter done), `scene`, `entered` (the name of that thing, or an empty text) |
+| `world` | `find(name)`, `withTag(tag)`, `get(id)`, `spawn(prefab, { x, y, z, name, parent })`, `loadScene(id, at?)` (`at` is the name of a thing at which the player comes in, like the door of a cave), `reloadScene()`, `shake(strength, seconds?)` (the picture trembles: 3 pixels in 2D, 0.1 metres in 3D is a hit), `newGame()` (the first scene, the variables as at the start, and no chapter done), `scene`, `entered` (the name of that thing, or an empty text) |
 | `world.environment` | The sky and the fog, for weather and evenings: `clearColor`, `fogColor` (0xRRGGBBAA), `fogNear`, `fogFar` (metres from the camera), and `light` (what is left of a 2D scene where no lamp shines). A scene begins with what the project says |
 | `world.look` | What is done to the whole picture: `glow`, `grain`, `vignette`, `fade`, `fadeColor`. It changes only how things look. See [looks.md](looks.md) |
 | `Entity` | `transform2D`, `transform3D`, `sprite`, `tilemap2D`, `parallax2D`, `text2D`, `dialogue`, `mesh`, `animation`, `controller2D`, `controller3D`, `camera2D`, `camera3D`, `light` (also `range` and `intensity` of a lamp), `particles` (`playing`, `rate`) (each `undefined` if the entity lacks it), `find(name)` (the nearest one below it: a bone, a part), `playSprite`, `playAnimation`, `teleport`, `burst(count)` (particles at once), `destroy`, `hasTag`, `parent`, `tags`, `name`, `alive` |
@@ -108,6 +110,7 @@ re-created by a hot reload and by a restart.
 | `physics` | `raycast2D(origin, direction, options)`, `raycast3D(...)` |
 | `vars` | `get`, `set`, `delete`: the variables that the project declares (numbers, yes or no, text of up to 128 characters, lists of up to 16 numbers); part of the state hash and of the game status. See [Variables](#variables) |
 | `saves` | `save(point?)`, `load()`, `exists`, `forget()`: the saved game holds the scene, a thing at which the player comes in, and the variables. More in [saving.md](saving.md) |
+| `cinematics` | `play(id)` (from the next step; false when it belongs to another scene), `skip()`, `playing` (`id`, `time`, `seconds`, or `undefined`). See [cinematics.md](cinematics.md) |
 | `log` | `info`, `warn`, `error`: lines in the runtime log |
 
 ### Variables
