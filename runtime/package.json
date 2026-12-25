@@ -11,6 +11,8 @@
     "./saves": "./src/saves.ts",
     "./sound-list": "./src/sound-list.ts",
     "./png": "./src/png.ts",
+    "./model-file": "./src/model-file.ts",
+    "./turn": "./src/turn.ts",
     "./base64": "./src/base64.ts"
   },
   "dependencies": {

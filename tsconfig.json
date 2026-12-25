@@ -28,6 +28,7 @@
     "player/src",
     "scripting/src",
     "project/src",
+    "importers/src",
     "commands/src",
     "relay/src",
     "demo/src",

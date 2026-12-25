@@ -17,7 +17,7 @@
     "lint": "biome check .",
     "format": "biome format --write .",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "node --test \"protocol/src/**/*.test.ts\" \"renderer/src/**/*.test.ts\" \"runtime/src/**/*.test.ts\" \"player/src/**/*.test.ts\" \"scripting/src/**/*.test.ts\" \"demo/src/**/*.test.ts\" \"project/src/**/*.test.ts\" \"commands/src/**/*.test.ts\" \"relay/src/**/*.test.ts\" \"editor/src/**/*.test.ts\" \"tools/src/**/*.test.ts\"",
+    "test": "node --test \"protocol/src/**/*.test.ts\" \"renderer/src/**/*.test.ts\" \"runtime/src/**/*.test.ts\" \"player/src/**/*.test.ts\" \"scripting/src/**/*.test.ts\" \"demo/src/**/*.test.ts\" \"project/src/**/*.test.ts\" \"importers/src/**/*.test.ts\" \"commands/src/**/*.test.ts\" \"relay/src/**/*.test.ts\" \"editor/src/**/*.test.ts\" \"tools/src/**/*.test.ts\"",
     "validate:projects": "node tools/src/validate-projects.ts",
     "scale": "node tools/src/scale/check.ts",
     "size": "node tools/src/size-report.ts",

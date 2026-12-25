@@ -5,6 +5,7 @@ packages:
   - player
   - scripting
   - project
+  - importers
   - commands
   - relay
   - demo

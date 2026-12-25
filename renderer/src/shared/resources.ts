@@ -38,7 +38,20 @@ export interface MeshData {
   /** Interleaved: position xyz, normal xyz, uv, rgba8 colour (9 words). */
   vertices: Float32Array<ArrayBuffer>;
   indices: Uint16Array<ArrayBuffer> | Uint32Array<ArrayBuffer>;
+  skin?: SkinData;
 }
+
+/** What a mesh needs that bends with bones. */
+export interface SkinData {
+  /** For each vertex the numbers of four bones, and how much it goes with each of them: together 255. */
+  bends: Uint8Array<ArrayBuffer>;
+  /** For each bone the matrix (4 x 4, column by column) that takes the mesh to where that bone is at rest. */
+  rest: Float32Array<ArrayBuffer>;
+}
+
+/** Bytes of `bends` for one vertex. */
+export const SKIN_VERTEX_STRIDE = 8;
+export const MAX_BONES = 128;
 
 export const MESH_VERTEX_STRIDE = 36;
 
@@ -68,6 +81,16 @@ export function validateMesh(mesh: MeshData): void {
   if (mesh.indices.length === 0 || mesh.indices.length % 3 !== 0) throw new ResourceError('mesh index count must be a positive multiple of 3');
   const count = mesh.vertices.length / words;
   for (const i of mesh.indices) if (i >= count) throw new ResourceError(`mesh index ${i} out of range (${count} vertices)`);
+  if (mesh.skin) validateSkin(mesh.skin, count);
+}
+
+function validateSkin({ bends, rest }: SkinData, count: number): void {
+  const bones = rest.length / 16;
+  if (!Number.isInteger(bones) || bones < 1 || bones > MAX_BONES) throw new ResourceError(`a mesh bends with 1 to ${MAX_BONES} bones`);
+  if (!rest.every(Number.isFinite)) throw new ResourceError('the rest of a bone has a number that is none');
+  if (bends.length !== count * SKIN_VERTEX_STRIDE) throw new ResourceError('mesh skin data has a bad length');
+  for (let i = 0; i < bends.length; i += SKIN_VERTEX_STRIDE)
+    for (let k = 0; k < 4; k++) if ((bends[i + k] as number) >= bones) throw new ResourceError(`mesh bone ${bends[i + k]} out of range (${bones} bones)`);
 }
 
 export function validateGrid(grid: AtlasGrid, img: ImageData8): void {

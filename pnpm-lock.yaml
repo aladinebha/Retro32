@@ -120,6 +120,16 @@ importers:
         specifier: ^11.3.0
         version: 11.3.0
 
+  importers:
+
+    dependencies:
+      '@retro32/renderer':
+        specifier: workspace:*
+        version: link:../renderer
+      '@retro32/runtime':
+        specifier: workspace:*
+        version: link:../runtime
+
   player:
     dependencies:
       '@retro32/commands':
