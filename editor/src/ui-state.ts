@@ -4,8 +4,9 @@
  * pointing at something that exists.
  */
 import { progressOf } from '@retro32/commands';
-import { bodyOf, characterOf, clampTime, moverOf, type Poses } from './character-model.ts';
+import { bodyOf, characterOf, moverOf, type Poses } from './character-model.ts';
 import type { EditorHost } from './host.ts';
+import { clampTime } from './lanes-model.ts';
 import type { PlaceId } from './places/places.ts';
 import { type AssetView, assetsOf, entityOf, prefabsOf, type SceneView, sceneOf, scenesOf } from './project-view.ts';
 import { Store } from './store.ts';

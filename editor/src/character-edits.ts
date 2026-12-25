@@ -3,9 +3,10 @@
  * the 3D view share them; they load with the first of those that is needed.
  */
 import { type Clip, type JsonObject, keysAt, sameTime, twins } from '@retro32/commands';
-import { type Body, bodyOf, clipNameFor, keysOf, meantTime, mirroredPoses, nextKey, type Poses, poseParams, repeats } from './character-model.ts';
+import { type Body, bodyOf, clipNameFor, keysOf, mirroredPoses, type Poses, poseParams, repeats } from './character-model.ts';
 import { type Edits, namesLeft } from './edit.ts';
 import type { EditorHost } from './host.ts';
+import { meantTime, nextKey } from './lanes-model.ts';
 import { sceneOf } from './project-view.ts';
 import { toast } from './toasts.ts';
 import type { EditorUi, Posing } from './ui-state.ts';

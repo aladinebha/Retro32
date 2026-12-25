@@ -12,19 +12,17 @@ import {
   clipNameFor,
   keyedAt,
   keysOf,
-  meantTime,
   mirroredPoses,
   moverOf,
   nearestTurn,
-  nextKey,
   playedTime,
   poseBetween,
   poseParams,
-  stepOf,
   tapOrder,
   tintsOf,
 } from './character-model.ts';
 import type { T3 } from './geometry3d.ts';
+import { meantTime, nextKey, stepOf } from './lanes-model.ts';
 import { eulerToQuat, type Vec3 } from './math.ts';
 import type { SceneView } from './project-view.ts';
 

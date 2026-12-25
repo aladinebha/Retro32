@@ -936,6 +936,30 @@ textarea {
 .tl-key.going {
   background: var(--light-berry);
 }
+/* Something that lasts, from its beginning to its end. */
+.tl-span {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  overflow: hidden;
+  padding: 0 var(--s1);
+  background: var(--raised);
+  border: 1px solid var(--edge);
+  border-radius: var(--corner);
+  font-size: var(--type-small);
+  line-height: calc(var(--lane) - 8px);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tl-span.sizes {
+  border-inline-width: 3px;
+}
+.tl-span.on {
+  border-color: var(--light-berry);
+}
+.tl-span.going {
+  opacity: 0.8;
+}
 .tl-now {
   position: absolute;
   top: 0;

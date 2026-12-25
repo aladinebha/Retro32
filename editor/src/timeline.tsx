@@ -4,8 +4,8 @@
  * What the buttons do is in `character-edits.ts`; the posing itself happens in the scene.
  */
 import type { Clip } from '@retro32/commands';
-import type { ComponentChildren, JSX, TargetedKeyboardEvent, TargetedPointerEvent } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import type { ComponentChildren, JSX } from 'preact';
+import { useRef, useState } from 'preact/hooks';
 import {
   changeMovement,
   deleteKeys,
@@ -24,10 +24,12 @@ import {
   startWith,
   togglePlay,
 } from './character-edits.ts';
-import { clampTime, keysOf, meantTime, type Poses, repeats, stepOf, tidyTime } from './character-model.ts';
+import { keysOf, type Poses, repeats } from './character-model.ts';
 import type { Edits } from './edit.ts';
 import type { EditorHost } from './host.ts';
 import { IconCopy, IconMore, IconPaste, IconPause, IconPlay, IconPlus, IconTrash, make } from './icons.tsx';
+import { type Lane, Lanes } from './lanes.tsx';
+import { tidyTime } from './lanes-model.ts';
 import { Store } from './store.ts';
 import { useDismiss } from './ui/menu.tsx';
 import type { EditorUi, Posing } from './ui-state.ts';
@@ -60,7 +62,7 @@ export function Timeline({ host, ui, edits, refocus }: { host: EditorHost; ui: E
         <>
           <Head s={s} o={o} clip={o.clip} />
           <Bar s={s} refocus={refocus} />
-          <Lanes s={s} />
+          <Moments s={s} />
         </>
       ) : (
         <div class="tl-first">
@@ -331,141 +333,42 @@ function Bar({ s, refocus }: { s: Studio; refocus(): void }) {
 
 // -- the moments ----------------------------------------------------------------------------------------------------
 
-/** The room at both ends of a lane, so that the first and the last key can be seen and pressed (CSS pixels). */
-const PAD = 16;
-/** How near a press may miss a key, and how far it may move and still be a press (CSS pixels). */
-const KEY_REACH = { mouse: 9, touch: 18 } as const;
-const SLOP = { mouse: 3, touch: 8 } as const;
-
-const placeOf = (time: number, duration: number): string => `calc(${PAD}px + (100% - ${2 * PAD}px) * ${duration > 0 ? time / duration : 0})`;
-
-/** The steps that are written on the ruler: at most five, so that there is room for them on a phone. */
-const labelled = (duration: number): number[] => {
-  const step = [0.01, 0.02, 0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 5, 10, 30, 60, 300].find((x) => duration / x <= 5.001) ?? 600;
-  return Array.from({ length: Math.floor(duration / step + 1e-6) + 1 }, (_, i) => tidyTime(i * step));
-};
-
-type Hand = { pointer: number; x: number; kind: 'mouse' | 'touch'; bone: string | undefined; key: number | undefined; moved: boolean };
-
-function Lanes({ s }: { s: Studio }) {
+function Moments({ s }: { s: Studio }) {
   const { ui } = s;
   const posing = useStore(ui.posing);
-  const box = useRef<HTMLDivElement>(null);
-  const hand = useRef<Hand | undefined>(undefined);
-  const [drag, setDrag] = useState<{ bone: string | undefined; from: number; to: number } | undefined>(undefined);
-  // What is dragged may be gone when something else changes the movement.
-  useEffect(() => setDrag(undefined), [posing?.clip, posing?.entity]);
   const o = openOf(s);
   const clip = o?.clip;
   if (!o || !clip || !posing) return null;
   const bone = selectedBone(s, o);
-  const d = clip.duration;
   const all = keysOf(clip);
-  const lanes: { bone: string | undefined; label: string; keys: number[] }[] = [
-    { bone: undefined, label: o.body.bones.length > 0 ? 'Whole body' : o.body.name, keys: all },
-  ];
-  if (bone !== null) lanes.push({ bone, label: bone, keys: keysOf(clip, bone) });
-
-  const timeAt = (x: number): { time: number; perPixel: number } => {
-    const r = box.current?.getBoundingClientRect();
-    const width = Math.max(1, (r?.width ?? 1) - 2 * PAD);
-    return { time: clampTime(((x - (r?.left ?? 0) - PAD) / width) * d, d), perPixel: d / width };
-  };
-  const down = (e: TargetedPointerEvent<HTMLDivElement>): void => {
-    if (e.button !== 0) return;
-    const kind = e.pointerType === 'mouse' ? 'mouse' : 'touch';
-    const lane = lanes[Number((e.target as Element).closest('[data-lane]')?.getAttribute('data-lane') ?? -1)];
-    const { time, perPixel } = timeAt(e.clientX);
-    const near = (lane?.keys ?? []).reduce<number | undefined>(
-      (best, k) => (best === undefined || Math.abs(k - time) < Math.abs(best - time) ? k : best),
-      undefined,
-    );
-    const key = near !== undefined && Math.abs(near - time) <= KEY_REACH[kind] * perPixel ? near : undefined;
-    hand.current = { pointer: e.pointerId, x: e.clientX, kind, bone: lane?.bone, key, moved: false };
-    e.currentTarget.setPointerCapture(e.pointerId);
-    ui.setPosing({ playing: false, time: key ?? meantTime(time, all, d, KEY_REACH[kind] * 0.7 * perPixel) });
-  };
-  const move = (e: TargetedPointerEvent<HTMLDivElement>): void => {
-    const h = hand.current;
-    if (!h || h.pointer !== e.pointerId) return;
-    if (!h.moved && Math.abs(e.clientX - h.x) <= SLOP[h.kind]) return;
-    h.moved = true;
-    const { time, perPixel } = timeAt(e.clientX);
-    if (h.key === undefined) ui.setPosing({ time: meantTime(time, all, d, KEY_REACH[h.kind] * 0.7 * perPixel) });
-    else setDrag({ bone: h.bone, from: h.key, to: meantTime(time, [], d, 0) });
-  };
-  const up = (e: TargetedPointerEvent<HTMLDivElement>): void => {
-    const h = hand.current;
-    if (!h || h.pointer !== e.pointerId) return;
-    hand.current = undefined;
-    const done = drag;
-    if (done && h.moved) void moveKeys(s, done.from, done.to, done.bone).finally(() => setDrag(undefined));
-    else setDrag(undefined);
-  };
-  const keys = (e: TargetedKeyboardEvent<HTMLDivElement>): void => {
-    if (e.ctrlKey || e.metaKey) return;
-    const step = stepOf(d);
-    const way = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-    if (way !== 0) {
-      const time = clampTime(tidyTime((Math.round(posing.time / step) + way) * step), d);
-      // With Alt the keys of this moment go along: those of the bone that is selected, else of the whole body.
-      if (e.altKey) void (hasKey(o, bone ?? undefined) && moveKeys(s, posing.time, time, bone ?? undefined));
-      else ui.setPosing({ time, playing: false });
-    } else if (e.key === 'Home') ui.setPosing({ time: 0, playing: false });
-    else if (e.key === 'End') ui.setPosing({ time: d, playing: false });
-    else if (e.key === 'PageUp' || e.key === ',') goToKey(s, -1);
-    else if (e.key === 'PageDown' || e.key === '.') goToKey(s, 1);
-    else if (e.key === ' ') togglePlay(s);
-    else if (e.key === 'Delete' || e.key === 'Backspace') void deleteKeys(s, bone ?? undefined);
-    else return;
-    e.preventDefault();
-  };
-  const shown = drag?.to ?? posing.time;
+  const lane = (id: string, label: string, keys: readonly number[]): Lane => ({
+    id,
+    label,
+    marks: keys.map((time) => ({ id: String(time), time, on: Math.abs(time - posing.time) < 0.0005 })),
+  });
+  const lanes = [lane(WHOLE, o.body.bones.length > 0 ? 'Whole body' : o.body.name, all)];
+  if (bone !== null) lanes.push(lane(bone, bone, keysOf(clip, bone)));
+  const go = (time: number): void => ui.setPosing({ time, playing: false });
   return (
-    <div class="tl-lanes" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
-      <div class="tl-names" aria-hidden="true">
-        <span />
-        {lanes.map((l) => (
-          <span key={l.label}>{l.label}</span>
-        ))}
-      </div>
-      <div class="tl-times" ref={box} style={{ '--step': `calc((100% - ${2 * PAD}px) * ${stepOf(d, 25) / d})` }}>
-        <div
-          class="tl-ruler"
-          role="slider"
-          tabIndex={0}
-          aria-label="Moment"
-          aria-valuemin={0}
-          aria-valuemax={d}
-          aria-valuenow={posing.time}
-          aria-valuetext={`${posing.time} seconds${hasKey(o) ? ', a key' : ''}`}
-          onKeyDown={keys}
-        >
-          {labelled(d).map((t) => (
-            <span key={t} style={{ left: placeOf(t, d) }}>
-              {t}
-            </span>
-          ))}
-        </div>
-        {lanes.map((l, i) => (
-          <div key={l.label} class="tl-lane" data-lane={i} data-keys={l.keys.join(' ')}>
-            {l.keys.map((k) => {
-              const going = drag !== undefined && drag.bone === l.bone && drag.from === k;
-              return (
-                <span
-                  key={k}
-                  class={`tl-key${Math.abs(k - posing.time) < 0.0005 && !drag ? ' on' : ''}${going ? ' going' : ''}`}
-                  style={{ left: placeOf(going ? drag.to : k, d) }}
-                />
-              );
-            })}
-          </div>
-        ))}
-        {bone === null && o.body.bones.length > 0 ? <p class="tl-hint muted">Drag an arm or a leg in the scene: that makes a key at this moment.</p> : null}
-        <div class="tl-now" style={{ left: placeOf(shown, d) }} aria-hidden="true">
-          <span class="tl-at">{shown.toFixed(2)}</span>
-        </div>
-      </div>
-    </div>
+    <Lanes
+      seconds={clip.duration}
+      time={posing.time}
+      lanes={lanes}
+      finds={all}
+      says={hasKey(o) ? 'a key' : ''}
+      onTime={go}
+      onMove={(l, mark, to) => moveKeys(s, mark.time, to.time, l.id === WHOLE ? undefined : l.id)}
+      // The keys of this moment go along: those of the bone that is selected, else of the whole body.
+      onNudge={(to) => void (hasKey(o, bone ?? undefined) && moveKeys(s, posing.time, to, bone ?? undefined))}
+      onWish={(wish) => {
+        if (wish === 'before' || wish === 'after') goToKey(s, wish === 'before' ? -1 : 1);
+        else if (wish === 'play') togglePlay(s);
+        else if (wish === 'delete') void deleteKeys(s, bone ?? undefined);
+      }}
+    >
+      {bone === null && o.body.bones.length > 0 ? <p class="tl-hint muted">Drag an arm or a leg in the scene: that makes a key at this moment.</p> : null}
+    </Lanes>
   );
 }
+/** The lane of the whole body. A bone has a name, so none is called this. */
+const WHOLE = '';
