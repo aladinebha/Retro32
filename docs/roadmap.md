@@ -38,6 +38,20 @@ On the evening of the same day they decided to go on with the milestones first (
 | B. A grey room with three plain figures, for the person to play. Nothing goes on before they say that it feels right | |
 | Later steps of that game | |
 
+## Ideas from OpenGame and OpenDesign
+
+On 2026-12-25 the person named two projects to be inspired by: [OpenGame](https://github.com/nexu-io/opengame), a studio in which a coding agent writes web games, and
+[OpenDesign](https://open-design.ai), the design tool that it belongs to. Both are under Apache 2.0. Only ideas are taken over: no code, no pictures and no sounds.
+
+| Idea | Where it goes |
+|---|---|
+| Before a game counts as ready, the machine plays it as different players: a skilled one has to win, one who does nothing must not | milestone 3: publishing plays the game first, once doing nothing and once pressing at random, and says where it breaks. A skilled player is a recorded game of the author |
+| The cover is a picture of the real game | milestone 3 |
+| The game is looked at in the size of a phone (390 by 844) | milestone 3 |
+| A card of a game has a cover, a title and one button | milestone 3: the title page of a published game |
+| "Re-style": other characters, scenes and music, and the same rules | not planned yet; proposed to the person as a milestone of its own |
+| Kinds of games that the templates here do not have: match-three, racing, survival | not planned yet |
+
 ## Approved additions
 
 ### Templates for the main genres (asked for 2026-12-22)
