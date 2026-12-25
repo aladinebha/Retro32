@@ -100,6 +100,24 @@ export default class Hero extends Behavior {
   assert.equal(kept.saved.point, 'Lantern');
 });
 
+test('a script begins a new game: the first scene and the variables of the start, but the best score and the saved game stay', async () => {
+  const hero = `
+import { Behavior, log, saves, vars, world } from 'retro32';
+export default class Hero extends Behavior {
+  onStart() { log.info([world.scene, world.entered || '-', vars.get('coins'), vars.get('best'), vars.get('shake') ?? 'none', saves.exists].join(' ')); }
+  onUpdate() {
+    if (world.scene === 'cave') { vars.set('coins', 8); world.newGame(); return; }
+    if (vars.get('best') !== 0) return;
+    vars.set('coins', 5); vars.set('best', 9); vars.set('shake', 1.5); saves.save('Lantern');
+    world.loadScene('cave', 'Way out');
+  }
+}`;
+  const played = run(await start({ hero }, yardAndCave('hero')), 6);
+  assert.deepEqual(played.log, ['yard - 0 0 none false', 'cave Way out 5 9 1.5 true', 'yard - 0 9 none true']);
+  const kept = JSON.parse(played.record ?? '{}') as { kept: unknown; saved: { point: string; variables: unknown } };
+  assert.deepEqual([kept.kept, kept.saved.point, kept.saved.variables], [{ best: 9 }, 'Lantern', { coins: 5 }]);
+});
+
 test('a game can wait until it is told how to begin: its scripts are loaded, and nothing of it has run', async () => {
   const { record } = run(await start({ hero: HERO }, yardAndCave('hero')), 6);
   const game = await start({ hero: HERO }, yardAndCave('hero'), undefined, undefined, { record, begin: 'wait' });

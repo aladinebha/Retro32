@@ -124,6 +124,24 @@ fn what_is_done_gives_once_and_stays_done() {
 }
 
 #[test]
+fn a_new_game_begins_with_nothing_done() {
+    let mut e = game();
+    let first = states(&e);
+    set(&mut e, "key", "true");
+    set(&mut e, "flowers", "3");
+    steps(&mut e, 3);
+    assert_eq!(state(&e, "gate"), Done);
+    call(&mut e, r#"{"op":"newGame"}"#);
+    assert_eq!(state(&e, "gate"), Done, "only when the step ends");
+    steps(&mut e, 1);
+    assert_eq!(states(&e), first);
+    let status = e.status_json();
+    assert!(status.contains(r#""coins":0"#), "{status}");
+    steps(&mut e, 5);
+    assert_eq!(states(&e), first);
+}
+
+#[test]
 fn a_failed_part_fails_the_chapter_unless_it_is_optional() {
     let mut e = game();
     set(&mut e, "rain", "true");

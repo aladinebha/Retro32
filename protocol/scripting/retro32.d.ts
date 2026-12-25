@@ -359,6 +359,12 @@ declare module 'retro32' {
     loadScene(id: string, at?: string): void;
     /** Restarts the current scene when the current step ends. */
     reloadScene(): void;
+    /**
+     * Begins a new game when the current step ends: the project's first scene, every variable as it is at the start, and no chapter, quest or
+     * ending done. Variables that are always kept stay as they are. The saved game stays too, until the game is saved again or
+     * `saves.forget()` is called.
+     */
+    newGame(): void;
   }
 
   /**

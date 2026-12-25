@@ -861,6 +861,11 @@ impl Engine {
                 out.push_str("{}");
                 Ok(())
             }
+            "newGame" => {
+                world.request_new_game();
+                out.push_str("{}");
+                Ok(())
+            }
             "entered" => {
                 out.push_str("{\"v\":");
                 write_string(out, world.entered.as_deref().unwrap_or(""));

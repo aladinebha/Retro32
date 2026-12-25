@@ -108,6 +108,8 @@ pub enum SceneRequest {
     Reload,
     /// Back to the saved game.
     Saved,
+    /// A new game, from the entry scene on.
+    New,
 }
 
 /// Somebody wants the game to be saved.
@@ -327,6 +329,15 @@ impl World {
         self.steps_before = saved.steps;
         self.counted_from = self.tick;
         self.build_scene(project, saved.scene, saved.point.clone(), Some(saved));
+    }
+
+    /// Begins a new game: every variable as it is at the start, but for those
+    /// that are always kept, nothing of the story done, and the entry scene.
+    pub(crate) fn begin_anew(&mut self, project: &Project) {
+        self.vars.start_again();
+        self.steps_before = 0;
+        self.counted_from = self.tick;
+        self.enter_scene(project, project.entry_scene, None);
     }
 
     /// Loads a scene, and puts the player at the thing called `at` in it.
@@ -921,6 +932,11 @@ impl World {
         }
         self.request = Some(SceneRequest::Saved);
         true
+    }
+
+    /// Asks the engine to begin a new game after this step.
+    pub fn request_new_game(&mut self) {
+        self.request = Some(SceneRequest::New);
     }
 
     pub(crate) fn take_request(&mut self) -> Option<SceneRequest> {

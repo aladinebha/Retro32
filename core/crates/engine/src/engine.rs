@@ -271,6 +271,10 @@ impl Engine {
                     w.go_back(&self.project, &saved);
                 }
             }
+            Some(SceneRequest::New) => {
+                w.begin_anew(&self.project);
+                self.project.progress.follow(&mut w.vars);
+            }
             Some(_) => return false,
         }
         self.rules.start(&self.project, w);

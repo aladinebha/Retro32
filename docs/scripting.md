@@ -89,7 +89,7 @@ re-created by a hot reload and by a restart.
 
 | Name | What it is |
 |---|---|
-| `world` | `find(name)`, `withTag(tag)`, `get(id)`, `spawn(prefab, { x, y, z, name, parent })`, `loadScene(id, at?)` (`at` is the name of a thing at which the player comes in, like the door of a cave), `reloadScene()`, `scene`, `entered` (the name of that thing, or an empty text) |
+| `world` | `find(name)`, `withTag(tag)`, `get(id)`, `spawn(prefab, { x, y, z, name, parent })`, `loadScene(id, at?)` (`at` is the name of a thing at which the player comes in, like the door of a cave), `reloadScene()`, `newGame()` (the first scene, the variables as at the start, and no chapter done), `scene`, `entered` (the name of that thing, or an empty text) |
 | `world.environment` | The sky and the fog, for weather and evenings: `clearColor`, `fogColor` (0xRRGGBBAA), `fogNear`, `fogFar` (metres from the camera). A scene begins with what the project says |
 | `Entity` | `transform2D`, `transform3D`, `sprite`, `tilemap2D`, `parallax2D`, `text2D`, `dialogue`, `mesh`, `animation`, `controller2D`, `controller3D`, `camera2D`, `camera3D`, `light` (each `undefined` if the entity lacks it), `find(name)` (the nearest one below it: a bone, a part), `playSprite`, `playAnimation`, `teleport`, `destroy`, `hasTag`, `parent`, `tags`, `name`, `alive` |
 | `tilemap2D` of an entity | `get(column, row)`, `set(column, row, tile)` (-1 is empty), `cellAt(x, y)`, `centerOf(column, row)`, `cellWidth`, `cellHeight`, `solid`, `visible`, `tint`. A board game can keep its board here; a digger can remove the floor |

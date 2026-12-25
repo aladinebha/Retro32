@@ -26,6 +26,7 @@ recommended the core.
 7. **"Test from here" is a saved game that is worked out**, not another way into the engine: everything that the node needs is taken as done, and each comparison is just met. The result says
    what was assumed. A recorded game and a test can hold it like any other ([0042](0042-saved-games.md)).
 8. **In a dialogue a condition reads `[if the-gate is done]`.** In JSON it is `{ "node": "the-gate", "is": "done" }`. A variable whose text is "done" is still asked with quotes.
+9. **Only a new game takes back what is done.** `world.newGame()` begins one from a script, for the button "Again" on a last page. Setting the variables back by hand would leave every chapter done.
 
 ## Consequences
 

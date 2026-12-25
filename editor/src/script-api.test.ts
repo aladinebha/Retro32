@@ -16,7 +16,7 @@ test('the objects a script can name are the ones the declarations export', () =>
 });
 
 test('the members after a name are those of its type, with their signature and the comment above them', () => {
-  assert.deepEqual(names(['world']), ['scene', 'entered', 'environment', 'find', 'withTag', 'get', 'spawn', 'loadScene', 'reloadScene']);
+  assert.deepEqual(names(['world']), ['scene', 'entered', 'environment', 'find', 'withTag', 'get', 'spawn', 'loadScene', 'reloadScene', 'newGame']);
   const spawn = membersAt(api, ['world'])?.find((m) => m.name === 'spawn');
   assert.equal(spawn?.kind, 'method');
   assert.match(spawn?.signature ?? '', /^\(prefab: string, options\?: SpawnOptions\): Entity \| undefined$/);

@@ -946,6 +946,9 @@ export class ScriptHost {
       reloadScene() {
         host.call({ op: 'scene', reload: true });
       },
+      newGame() {
+        host.call({ op: 'newGame' });
+      },
     };
     const button = (action: string): number => {
       const bit = host.buttons.indexOf(action);
