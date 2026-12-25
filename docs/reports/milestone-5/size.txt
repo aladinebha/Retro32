@@ -1,0 +1,50 @@
+| artefact | raw | gzip -9 | brotli -11 |
+|---|---:|---:|---:|
+| core wasm, shipped (retro32_ffi.wasm) | 606.2 KiB (620748 B) | 221.6 KiB | 183.1 KiB |
+| renderer demo bundle (main.js: renderer + protocol + demo) | 111.0 KiB (113666 B) | 35.3 KiB | 29.5 KiB |
+| renderer demo page (index.html) | 3.0 KiB (3040 B) | 1.2 KiB | 0.9 KiB |
+| shell page bundle (play.js: checked messages + page) | 13.3 KiB (13623 B) | 5.4 KiB | 4.8 KiB |
+| shell page (play.html) | 3.2 KiB (3231 B) | 1.2 KiB | 1.0 KiB |
+| runtime page bundle (run.js: renderer + runtime + Worker port) | 215.1 KiB (220275 B) | 73.4 KiB | 63.1 KiB |
+| runtime page (run.html + run.css) | 0.5 KiB (512 B) | 0.3 KiB | 0.2 KiB |
+| script Worker bundle (worker.js: core wrapper + script host + lockdown) | 53.1 KiB (54384 B) | 17.9 KiB | 15.9 KiB |
+| Coin Run project (game/coin-run/project.json) | 54.0 KiB (55291 B) | 4.0 KiB | 3.1 KiB |
+| Coin Run scripts, player (game/coin-run/scripts/player-script.js) | 2.0 KiB (2002 B) | 0.9 KiB | 0.8 KiB |
+| Coin Run scripts, sparkle (game/coin-run/scripts/sparkle-script.js) | 0.2 KiB (234 B) | 0.2 KiB | 0.2 KiB |
+| Gem Garden project (game/gem-garden/project.json) | 26.8 KiB (27461 B) | 3.1 KiB | 2.6 KiB |
+| Gem Garden scripts, player (game/gem-garden/scripts/player-script.js) | 2.3 KiB (2391 B) | 1.1 KiB | 1.0 KiB |
+| core wasm with the Rust reference rules (test builds only, not shipped) | 612.3 KiB (627034 B) | 223.9 KiB | 185.8 KiB |
+| editor entry (editor.js) | 28.1 KiB (28799 B) | 9.3 KiB | 8.4 KiB |
+| editor chunk imported at once (chunk-V3IF72MW.js) | 7.6 KiB (7745 B) | 3.4 KiB | 3.0 KiB |
+| editor chunk imported at once (chunk-BHMFY5TA.js) | 2.7 KiB (2786 B) | 1.2 KiB | 1.0 KiB |
+| editor chunk imported at once (chunk-2S2PE6JO.js) | 13.5 KiB (13773 B) | 5.7 KiB | 5.1 KiB |
+| editor chunk imported at once (chunk-LY6CVKJJ.js) | 8.9 KiB (9158 B) | 3.3 KiB | 2.9 KiB |
+| editor chunk imported at once (chunk-UDIQHTD7.js) | 6.1 KiB (6276 B) | 2.7 KiB | 2.3 KiB |
+| editor chunk imported at once (chunk-OE3LXDBC.js) | 0.8 KiB (794 B) | 0.5 KiB | 0.4 KiB |
+| editor chunk imported at once (chunk-3GQ4TAST.js) | 8.7 KiB (8959 B) | 3.4 KiB | 2.9 KiB |
+| editor chunk imported at once (chunk-VZH4CICR.js) | 0.9 KiB (874 B) | 0.5 KiB | 0.5 KiB |
+| editor chunk imported at once (chunk-OL5HXIKX.js) | 13.4 KiB (13718 B) | 5.4 KiB | 4.9 KiB |
+| editor chunk imported at once (chunk-ISGVZMDW.js) | 9.1 KiB (9362 B) | 4.0 KiB | 3.6 KiB |
+| editor styles (editor.css) | 56.7 KiB (58108 B) | 11.4 KiB | 10.2 KiB |
+| editor page (index.html) | 0.9 KiB (914 B) | 0.4 KiB | 0.3 KiB |
+| editor, lazy: opening any project (open-project, asked for as soon as the start page is shown) | 694.6 KiB (711271 B) | 121.2 KiB | 75.0 KiB |
+| editor, lazy: opening a 2D project (viewport-controller) | 26.9 KiB (27538 B) | 9.2 KiB | 8.3 KiB |
+| editor, lazy: opening a 3D project (viewport3d-controller) | 40.6 KiB (41565 B) | 14.1 KiB | 12.8 KiB |
+| editor, lazy: Story and Code (the text editor, CodeMirror) | 499.1 KiB (511104 B) | 168.1 KiB | 141.8 KiB |
+| editor, lazy: Animate, for a sheet (sheet-editor) | 30.6 KiB (31295 B) | 11.1 KiB | 10.0 KiB |
+| editor, lazy: the first Play (compile-worker.js, the TypeScript compiler) | 3987.1 KiB (4082834 B) | 1062.1 KiB | 821.5 KiB |
+| editor, lazy: the core, when a viewport opens (retro32_ffi.wasm) | 606.2 KiB (620748 B) | 221.6 KiB | 183.1 KiB |
+| editor service worker (sw.js) | 3.5 KiB (3633 B) | 1.5 KiB | 1.2 KiB |
+| **renderer demo page total** | 720.2 KiB | 258.0 KiB | 213.6 KiB |
+| **games page total (shell + runtime + Worker + core + Coin Run)** | 947.6 KiB | 325.0 KiB | 272.2 KiB |
+| **editor initial JavaScript (the entry and the chunks it imports at once)** | 99.8 KiB | 39.4 KiB | 35.0 KiB |
+| **editor first load (initial JavaScript, styles and page)** | 157.5 KiB | 51.2 KiB | 45.4 KiB |
+| **editor with a 2D project open (first load, the 2D viewport and the core)** | 2313.0 KiB | 693.8 KiB | 560.9 KiB |
+| **editor with a 3D project open (first load, the 3D viewport and the core)** | 2330.5 KiB | 700.3 KiB | 566.8 KiB |
+
+JavaScript of the editor, with Brotli:
+  the start page: 35796 B of at most 90000 B: met
+  a 2D project open: 376131 B of at most 450000 B: met
+  a 3D project open: 382197 B of at most 450000 B: met
+  Animate adds, for a sheet: 10253 B of at most 60000 B: met
+  Story and Code add, together (the text editor): 145180 B of at most 150000 B: met
