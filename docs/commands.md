@@ -46,6 +46,7 @@ Protocol `retro32-commands/1`. This file is generated from the command definitio
 - **entity**: [`entity.create`](#entitycreate), [`entity.delete`](#entitydelete), [`entity.duplicate`](#entityduplicate), [`entity.get`](#entityget), [`entity.group`](#entitygroup), [`entity.insert`](#entityinsert), [`entity.list`](#entitylist), [`entity.update`](#entityupdate)
 - **history**: [`history.list`](#historylist), [`history.redo`](#historyredo), [`history.undo`](#historyundo)
 - **mesh**: [`mesh.createPrimitive`](#meshcreateprimitive), [`mesh.get`](#meshget), [`mesh.setGeometry`](#meshsetgeometry)
+- **note**: [`note.delete`](#notedelete), [`note.list`](#notelist), [`note.read`](#noteread), [`note.rename`](#noterename), [`note.write`](#notewrite)
 - **parallax**: [`parallax.set`](#parallaxset)
 - **picture**: [`picture.delete`](#picturedelete), [`picture.list`](#picturelist)
 - **prefab**: [`prefab.delete`](#prefabdelete), [`prefab.get`](#prefabget), [`prefab.list`](#prefablist), [`prefab.set`](#prefabset)
@@ -2107,6 +2108,142 @@ Example, longer arms, for everybody who has them:
       0.45,
       0.1
     ]
+  }
+}
+```
+
+## note
+
+### note.delete
+
+**Delete a note.** Removes a note from the project. Nothing else changes, because nothing in a game depends on a note.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `name` | string (pattern) | required | The name of a note: lower-case letters, digits, "-" and "_". Its file is plan/<name>.md. |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+### note.list
+
+**List the notes.** Lists what the makers of the game wrote for themselves: the world, the characters, ideas, what is still open. Read them before you write for the game. No note ever goes to the engine or into a published game.
+
+_scope `read`._
+
+Parameters:
+
+_none_
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `notes` | list of object | required |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+
+### note.read
+
+**Read a note.** Returns the text of a note. note.list shows which there are.
+
+_scope `read`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `name` | string (pattern) | required | The name of a note: lower-case letters, digits, "-" and "_". Its file is plan/<name>.md. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `text` | string | required |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+
+### note.rename
+
+**Give a note another name.** Changes the name of a note. Its text stays as it is.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `name` | string (pattern) | required | The name of a note: lower-case letters, digits, "-" and "_". Its file is plan/<name>.md. |
+| `to` | string (pattern) | required | The name of a note: lower-case letters, digits, "-" and "_". Its file is plan/<name>.md. |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+### note.write
+
+**Write a note.** Writes a note, or replaces the text of one. It is plain text; Markdown is fine.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `name` | string (pattern) | required | The name of a note: lower-case letters, digits, "-" and "_". Its file is plan/<name>.md. |
+| `text` | string (at most 200000 characters) | required |  |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `created` | boolean | required |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, what is known about a place:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "note.write",
+  "params": {
+    "name": "the-hill",
+    "text": "# The hill\n\nNobody has been inside since the bell was lost.\n"
   }
 }
 ```

@@ -11,6 +11,7 @@ import { iconOfThing } from '../found-icon.ts';
 import type { EditorHost } from '../host.ts';
 import { IconPerson, IconPrefab, IconRemember, IconStory } from '../icons.tsx';
 import { Palette } from '../palette.tsx';
+import { notesIn } from '../places/story/notes.tsx';
 import { type EntityPreset, type Kind, presetsFor } from '../presets.ts';
 import { entityOf, freeName, prefabsOf, sceneOf } from '../project-view.ts';
 import { scriptEntries } from '../script-model.ts';
@@ -112,6 +113,8 @@ function promptFor(asking: Asking, host: EditorHost, ui: EditorUi, edits: Edits)
       };
     case 'character':
       return { title: 'New character', label: 'Name', initial: 'Mia', action: 'Create', max: 64, done: (name) => void edits.newCharacter(name) };
+    case 'note':
+      return { title: 'New note', label: 'Name', initial: 'The world', action: 'Create', max: 64, done: (name) => void edits.newNote(name) };
     case 'act':
     case 'chapter':
     case 'quest':
@@ -215,6 +218,7 @@ function Find({ host, actions, onFound, onClose }: { host: EditorHost; actions: 
       namesOf(
         host.project,
         scriptEntries(host.project, host.files).map((s) => s.path),
+        notesIn(host),
       ),
     [host],
   );

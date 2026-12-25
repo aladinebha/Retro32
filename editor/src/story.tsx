@@ -10,6 +10,7 @@ import { Prompt } from './dialogs.tsx';
 import type { Edits } from './edit.ts';
 import type { EditorHost } from './host.ts';
 import { IconHelp, IconMap, IconPen, IconPlay, IconPlus, IconTrash } from './icons.tsx';
+import { type NoteBuffer, NoteList } from './places/story/notes.tsx';
 import { assetsOf, nameList, sceneOf } from './project-view.ts';
 import { AssetSelect } from './schema-form.tsx';
 import type { StoryBuffer } from './story-buffer.ts';
@@ -32,13 +33,14 @@ function noteOf(d: DialogueEntry): string {
 type Asking = { title: string; label: string; initial: string; action: string; done(text: string): void };
 
 /** The dialogues and the characters of the project. */
-export function StoryList({ host, ui, buffer, edits }: { host: EditorHost; ui: EditorUi; buffer: StoryBuffer; edits: Edits }) {
+export function StoryList({ host, ui, buffer, notes, edits }: { host: EditorHost; ui: EditorUi; buffer: StoryBuffer; notes: NoteBuffer; edits: Edits }) {
   useStore(host.state);
   const open = useSelected(buffer.state, pathOf);
   // A text that is refused, or no longer is, changes what is a draft.
   useSelected(buffer.state, refusedOf);
   const { scene: sceneId } = useStore(ui.selection);
   const onMap = useStore(ui.map);
+  const noting = useStore(ui.noting);
   const [asking, setAsking] = useState<Asking | undefined>(undefined);
   const dialogues = dialogueEntries(host.project);
   const characters = characterEntries(host.project);
@@ -63,11 +65,11 @@ export function StoryList({ host, ui, buffer, edits }: { host: EditorHost; ui: E
       ) : (
         <ul class="script-list" aria-label="Dialogues">
           {dialogues.map((d) => (
-            <li key={d.id} class={d.id === open && !onMap ? 'selected' : ''}>
+            <li key={d.id} class={d.id === open && !onMap && !noting ? 'selected' : ''}>
               <button
                 type="button"
                 class="script-open"
-                aria-current={d.id === open && !onMap ? 'true' : undefined}
+                aria-current={d.id === open && !onMap && !noting ? 'true' : undefined}
                 onClick={() => void edits.openDialogue(d.id)}
               >
                 <span class="name">{d.id}</span>
@@ -113,6 +115,7 @@ export function StoryList({ host, ui, buffer, edits }: { host: EditorHost; ui: E
           <IconPlus /> New character
         </button>
       </div>
+      <NoteList host={host} ui={ui} edits={edits} buffer={notes} />
       <h3 class="story-title">Variables</h3>
       <VariableList project={host.project} edits={edits} />
       {asking ? (

@@ -21,6 +21,7 @@ import { EVENT_NAME, freeClipName, type HandCut } from './sheet-model.ts';
 import { Store } from './store.ts';
 import type { StoryBuffer } from './story-buffer.ts';
 import { newDialogue } from './story-model.ts';
+import type { TextBuffer } from './text-buffer.ts';
 import { type LayerPlace, MOST_FILLED, mapEntities, newLayerStep, newMapSteps } from './tile-model.ts';
 import { messageOf, toast } from './toasts.ts';
 import type { EditorUi } from './ui-state.ts';
@@ -77,15 +78,17 @@ export class Edits {
   private readonly ui: EditorUi;
   private readonly scripts: ScriptBuffer | undefined;
   private readonly story: StoryBuffer | undefined;
+  private readonly notes: TextBuffer | undefined;
   /** The things that were copied last, for this project as long as it is open. */
   readonly copied = new Store<readonly EntityView[]>([]);
 
   /** `scripts` and `story` are the buffers of the open script and dialogue: what is typed there is sent to the project before an undo, a redo or a save. */
-  constructor(host: EditorHost, ui: EditorUi, scripts?: ScriptBuffer, story?: StoryBuffer) {
+  constructor(host: EditorHost, ui: EditorUi, scripts?: ScriptBuffer, story?: StoryBuffer, notes?: TextBuffer) {
     this.host = host;
     this.ui = ui;
     this.scripts = scripts;
     this.story = story;
+    this.notes = notes;
   }
 
   private get scene(): string {
@@ -110,6 +113,7 @@ export class Edits {
   private async flush(): Promise<void> {
     await this.scripts?.flush();
     await this.story?.flush();
+    await this.notes?.flush();
   }
 
   async undo(): Promise<boolean> {
@@ -586,6 +590,7 @@ export class Edits {
     if (!this.story) return false;
     if (await this.story.open(id, line === undefined ? undefined : { line, column: 1 })) {
       this.ui.map.set(false);
+      this.ui.noting.set(false);
       this.ui.go('story');
       return true;
     }
@@ -614,6 +619,43 @@ export class Edits {
     if (!(await this.call('dialogue.write', { id, text, fillIn: ['passages'] }))) return undefined;
     await this.openDialogue(id);
     return id;
+  }
+
+  // -- notes ---------------------------------------------------------------------------------------
+
+  async openNote(name: string): Promise<boolean> {
+    if (!(await this.notes?.open(name))) return false;
+    this.ui.map.set(false);
+    this.ui.noting.set(true);
+    this.ui.go('story');
+    return true;
+  }
+
+  async newNote(name: string): Promise<string | undefined> {
+    const taken = new Set([...this.host.files.keys()]);
+    const base = idOf(name, 'note').slice(0, 58);
+    let id = base;
+    for (let n = 2; taken.has(`plan/${id}.md`); n++) id = `${base}-${n}`;
+    if (!(await this.does('note.write', { name: id, text: `# ${name.trim()}\n\n` }))) return undefined;
+    await this.openNote(id);
+    return id;
+  }
+
+  async renameNote(name: string, text: string): Promise<boolean> {
+    const to = idOf(text, 'note').slice(0, 64);
+    if (to === name) return true;
+    const wasOpen = this.notes?.path === name;
+    if (wasOpen && !(await this.notes?.close())) return false;
+    const done = await this.does('note.rename', { name, to });
+    if (wasOpen) await this.openNote(done ? to : name);
+    return done;
+  }
+
+  async deleteNote(name: string): Promise<boolean> {
+    if (this.notes?.path === name && !(await this.notes.close())) return false;
+    if (!(await this.does('note.delete', { name }))) return false;
+    toast('info', `Deleted the note ${name}.`, { action: { label: 'Undo', run: () => void this.undo() } });
+    return true;
   }
 
   /** Adds a chapter, a quest or an ending, and shows it on the map. */

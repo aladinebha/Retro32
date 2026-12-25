@@ -30,6 +30,7 @@ export type Asking =
   | 'dialogue'
   | 'character'
   | 'script'
+  | 'note'
   | 'act'
   | 'chapter'
   | 'quest'
@@ -107,6 +108,8 @@ export class EditorUi {
   readonly looks = new Map<string, readonly number[]>();
   /** Whether Story shows the map of the whole story, and not the open dialogue. */
   readonly map = new Store(false);
+  /** Whether Story shows the open note, and not the open dialogue. */
+  readonly noting = new Store(false);
   /** The chapter, the quest or the ending that is selected on the map. */
   readonly part = new Store<string | undefined>(undefined);
   /** Counts the changes of `looks`. */

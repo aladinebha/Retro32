@@ -324,6 +324,41 @@
       "file": "mesh.setGeometry.json"
     },
     {
+      "name": "note.delete",
+      "title": "Delete a note",
+      "scope": "edit",
+      "mutates": true,
+      "file": "note.delete.json"
+    },
+    {
+      "name": "note.list",
+      "title": "List the notes",
+      "scope": "read",
+      "mutates": false,
+      "file": "note.list.json"
+    },
+    {
+      "name": "note.read",
+      "title": "Read a note",
+      "scope": "read",
+      "mutates": false,
+      "file": "note.read.json"
+    },
+    {
+      "name": "note.rename",
+      "title": "Give a note another name",
+      "scope": "edit",
+      "mutates": true,
+      "file": "note.rename.json"
+    },
+    {
+      "name": "note.write",
+      "title": "Write a note",
+      "scope": "edit",
+      "mutates": true,
+      "file": "note.write.json"
+    },
+    {
       "name": "parallax.set",
       "title": "Make a parallax layer",
       "scope": "edit",

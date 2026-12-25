@@ -2110,6 +2110,21 @@ textarea.json {
   fill: context-stroke;
   stroke: none;
 }
+.code.note > textarea {
+  flex: 1;
+  min-height: 0;
+  padding: var(--s4) var(--s5);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  resize: none;
+  font: inherit;
+  font-size: var(--type-large);
+  line-height: 1.6;
+}
+.code.note > textarea:focus-visible {
+  outline-offset: -2px;
+}
 /* Beside the map. */
 .part-head {
   display: flex;

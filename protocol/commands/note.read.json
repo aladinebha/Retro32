@@ -1,0 +1,39 @@
+{
+  "name": "note.read",
+  "title": "Read a note",
+  "description": "Returns the text of a note. note.list shows which there are.",
+  "scope": "read",
+  "mutates": false,
+  "transactional": false,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "description": "The name of a note: lower-case letters, digits, \"-\" and \"_\". Its file is plan/<name>.md."
+      }
+    },
+    "required": ["name"],
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "text": {
+        "type": "string"
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      }
+    },
+    "required": ["text", "revision"],
+    "additionalProperties": false
+  },
+  "examples": []
+}

@@ -112,6 +112,7 @@ export interface ActionContext {
   newScene(): void;
   newDialogue(): void;
   newCharacter(): void;
+  newNote(): void;
   newPart(kind: 'act' | 'chapter' | 'quest' | 'ending'): void;
   map(): void;
   newScript(): void;
@@ -164,6 +165,7 @@ export function projectActions(c: ActionContext): Action[] {
     { id: 'add.chapter', title: 'New chapter', where: 'Story', words: 'add create progress', run: () => c.newPart('chapter') },
     { id: 'add.quest', title: 'New quest', where: 'Story', words: 'task mission goal add create progress', run: () => c.newPart('quest') },
     { id: 'add.ending', title: 'New ending', where: 'Story', words: 'end finish add create progress', run: () => c.newPart('ending') },
+    { id: 'add.note', title: 'New note', where: 'Story', words: 'lore idea plan todo add create', run: c.newNote },
     { id: 'add.act', title: 'New act', where: 'Story', words: 'part add create progress', run: () => c.newPart('act') },
     { id: 'add.character', title: 'New character', where: 'Story', words: 'person add create', run: c.newCharacter },
     { id: 'add.script', title: 'New script', where: 'Code', words: 'behaviour add create', run: c.newScript },

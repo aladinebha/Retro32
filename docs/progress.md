@@ -45,10 +45,23 @@ What follows from a change is there one step later; a chapter whose last quest i
 
 A script that names a variable counts as one that may set it.
 
+## The map
+
+**Map** in Story (Alt+M) shows all of them on one page. Acts are bands, and a quest is a line of the card that it is a part of. An arrow goes to what comes after; on a phone, words say it.
+Select one to see what it waits for and which dialogue, script or quest sees to that: press the name to go there. With nothing selected, the panel lists what is missing.
+
+A condition can be typed in the words of the story, or picked from a list. A name that the game does not know yet is not taken silently: a button declares it, so that a typing mistake is seen.
+While the game runs, the map shows how it stands.
+
 ## Trying the game from a chapter
 
 `runtime.run` with `from`, or **Test from here** in the map, starts the game where a chapter begins, as if everything before it were done. The engine works out the variables that this needs and
 says what it assumed. There can be many ways to a chapter; it takes the plainest one. `progress.beginning` gives the same as a saved game, which can be changed and put into a test.
+
+## Notes
+
+What the makers know about the world and have not told the player goes into **Notes**, below the characters. They are files in the folder `plan` of the project, and no published game has them
+([why](adr/0048-notes-stay-with-the-project.md)). The commands are `note.list`, `note.read`, `note.write`, `note.rename` and `note.delete`.
 
 ## For agents
 

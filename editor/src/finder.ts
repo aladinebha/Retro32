@@ -5,7 +5,7 @@ import type { Icon } from './icons.tsx';
 import { assetsOf, scenesOf } from './project-view.ts';
 import { scriptName } from './script-model.ts';
 
-export type FoundKind = 'thing' | 'scene' | 'asset' | 'dialogue' | 'part' | 'character' | 'script' | 'prefab' | 'line' | 'action' | 'game';
+export type FoundKind = 'thing' | 'scene' | 'asset' | 'dialogue' | 'part' | 'note' | 'character' | 'script' | 'prefab' | 'line' | 'action' | 'game';
 
 export interface Found {
   kind: FoundKind;
@@ -63,7 +63,7 @@ export function fits(name: string, words: string | undefined, typed: string): nu
 }
 
 /** Everything of a project that has a name. */
-export function namesOf(project: RObject, scriptFiles: readonly string[]): Found[] {
+export function namesOf(project: RObject, scriptFiles: readonly string[], notes: readonly string[] = []): Found[] {
   const out: Found[] = [];
   for (const s of scenesOf(project)) {
     out.push({ kind: 'scene', key: `scene/${s.id}`, name: s.name, where: 'Scene', at: { scene: s.id } });
@@ -97,6 +97,7 @@ export function namesOf(project: RObject, scriptFiles: readonly string[]): Found
       out.push({ kind: 'asset', key: `asset/${a.id}`, name: a.id, where: ASSET_WORD[a.kind] ?? 'Asset', words: a.source, sort: a.kind, at: { id: a.id } });
   for (const p of (project.prefabs ?? []) as unknown as readonly { id: string; name?: string }[])
     out.push({ kind: 'prefab', key: `prefab/${p.id}`, name: p.name ?? p.id, where: 'Prefab', words: p.id, at: { id: p.id } });
+  for (const name of notes) out.push({ kind: 'note', key: `note/${name}`, name, where: 'Note', at: { id: name } });
   for (const path of scriptFiles) out.push({ kind: 'script', key: `script/${path}`, name: scriptName(path), where: 'Script', words: path, at: { id: path } });
   return out;
 }

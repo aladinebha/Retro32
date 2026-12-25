@@ -17,7 +17,7 @@ interface TopBarProps {
   host: EditorHost;
   ui: EditorUi;
   actions: readonly Action[];
-  texts: readonly [TextBuffer, TextBuffer];
+  texts: readonly TextBuffer[];
   play: PlaySession;
   playing: boolean;
   wide: boolean;
@@ -104,8 +104,10 @@ export function TopBar({ host, ui, actions, texts, play, playing, wide, onLeave,
   );
 }
 
-function SaveStatus({ host, texts }: { host: EditorHost; texts: readonly [TextBuffer, TextBuffer] }) {
-  const status = saveStatus(useStore(host.state), typingIn([useStore(texts[0].state), useStore(texts[1].state)]));
+function SaveStatus({ host, texts }: { host: EditorHost; texts: readonly TextBuffer[] }) {
+  // The same three texts as long as the project is open.
+  const typed = texts.map((t) => useStore(t.state));
+  const status = saveStatus(useStore(host.state), typingIn(typed));
   return (
     <output class={`save-status ${status.tone}`}>
       <span>{status.text}</span>

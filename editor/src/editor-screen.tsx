@@ -63,6 +63,7 @@ import { CodeSide } from './places/code-side.tsx';
 import { keepWhere, whereWas } from './places/place-keep.ts';
 import { type PlaceId, placeOf } from './places/places.ts';
 import { useStoryMap } from './places/story/load-map.ts';
+import { NoteBuffer, NoteScreen } from './places/story/notes.tsx';
 import { ConsolePanel, ConsoleToggle, PlayView } from './play.tsx';
 import { DomFramePort } from './play-frame.ts';
 import type { Where } from './play-model.ts';
@@ -130,8 +131,9 @@ export function EditorScreen({ app, session, play: begin, onLeave, updates }: Ed
   }, [host, was]);
   const scripts = useMemo(() => new ScriptBuffer(host), [host]);
   const story = useMemo(() => new StoryBuffer(host, { drafts: new Drafts(session.entry.id) }), [host, session.entry.id]);
-  const texts = useMemo(() => [scripts, story] as const, [scripts, story]);
-  const edits = useMemo(() => new Edits(host, ui, scripts, story), [host, ui, scripts, story]);
+  const notes = useMemo(() => new NoteBuffer(host), [host]);
+  const texts = useMemo(() => [scripts, story, notes] as const, [scripts, story, notes]);
+  const edits = useMemo(() => new Edits(host, ui, scripts, story, notes), [host, ui, scripts, story, notes]);
   useEffect(() => () => ui.dispose(), [ui]);
   useEffect(() => {
     if (session.convertedFrom !== undefined)
@@ -246,10 +248,12 @@ export function EditorScreen({ app, session, play: begin, onLeave, updates }: Ed
   const painting = useSelected(ui.painting, isPainting);
   const posing = useSelected(ui.posing, (p) => p?.entity);
   const onMap = useStore(ui.map);
+  const note = useSelected(notes.state, pathOf);
+  const noting = useStore(ui.noting) && note !== undefined;
   const storyMap = useStoryMap(place === 'story' && onMap);
   useEffect(() => {
     setSheet((cur) => (cur === 'side' ? cur : undefined));
-  }, [script, dialogue, at, sheetId, onMap]);
+  }, [script, dialogue, at, sheetId, onMap, note, noting]);
   useEffect(() => {
     if (painting || posing !== undefined) setSheet(undefined);
   }, [painting, posing]);
@@ -314,7 +318,7 @@ export function EditorScreen({ app, session, play: begin, onLeave, updates }: Ed
   };
   const openFromConsole = (where: Where): void => void edits.openScript(where.file, { line: where.line, column: where.column });
   const drawer = drawers[place];
-  const writing = useWriting(`${place} ${script ?? ''} ${dialogue ?? ''}`);
+  const writing = useWriting(`${place} ${script ?? ''} ${dialogue ?? ''} ${note ?? ''}`);
   const toggleAssets = (): void => (wide ? setDrawer(drawer === 'assets' ? undefined : 'assets') : setSheet(sheet === 'assets' ? undefined : 'assets'));
   const toggleConsole = (): void => (wide ? setDrawer(drawer === 'console' ? undefined : 'console') : setSheet(sheet === 'console' ? undefined : 'console'));
   const openMap = (part?: string): void => {
@@ -333,6 +337,7 @@ export function EditorScreen({ app, session, play: begin, onLeave, updates }: Ed
     } else if (id === undefined) return;
     else if (f.kind === 'dialogue') void edits.openDialogue(id);
     else if (f.kind === 'part') openMap(id);
+    else if (f.kind === 'note') void edits.openNote(id);
     else if (f.kind === 'line') void edits.openDialogue(id, line);
     else if (f.kind === 'script') void edits.openScript(id);
     else if (f.kind === 'prefab') {
@@ -413,6 +418,7 @@ export function EditorScreen({ app, session, play: begin, onLeave, updates }: Ed
       goTo('story');
       ui.asking.set('character');
     },
+    newNote: () => ui.asking.set('note'),
     newPart: (kind) => ui.asking.set(kind),
     map: () => openMap(),
     newScript: () => ui.asking.set('script'),
@@ -460,7 +466,7 @@ export function EditorScreen({ app, session, play: begin, onLeave, updates }: Ed
     place === 'scene' ? (
       <Hierarchy host={host} ui={ui} edits={edits} actions={actions} />
     ) : place === 'story' ? (
-      <StoryList host={host} ui={ui} buffer={story} edits={edits} />
+      <StoryList host={host} ui={ui} buffer={story} notes={notes} edits={edits} />
     ) : place === 'code' ? (
       <ScriptList host={host} ui={ui} buffer={scripts} edits={edits} />
     ) : place === 'animate' ? (
@@ -524,8 +530,9 @@ export function EditorScreen({ app, session, play: begin, onLeave, updates }: Ed
             ) : null}
             {script !== undefined ? <CodeScreen host={host} buffer={scripts} edits={edits} hidden={place !== 'code'} /> : null}
             {dialogue !== undefined ? (
-              <StoryScreen host={host} buffer={story} edits={edits} hidden={place !== 'story' || onMap} onPlay={(line) => void playHere(line)} />
+              <StoryScreen host={host} buffer={story} edits={edits} hidden={place !== 'story' || onMap || noting} onPlay={(line) => void playHere(line)} />
             ) : null}
+            {noting ? <NoteScreen buffer={notes} hidden={place !== 'story' || onMap} /> : null}
             {storyMap && onMap ? (
               <storyMap.StoryMapScreen
                 host={host}
@@ -536,7 +543,7 @@ export function EditorScreen({ app, session, play: begin, onLeave, updates }: Ed
                 onDetails={() => (wide ? undefined : setSheet('side'))}
               />
             ) : null}
-            <Nothing place={place} ui={ui} open={place === 'code' ? script : place === 'story' ? (onMap ? true : dialogue) : (sheetId ?? posing)} />
+            <Nothing place={place} ui={ui} open={place === 'code' ? script : place === 'story' ? (onMap || noting ? true : dialogue) : (sheetId ?? posing)} />
             {/* The game goes on under the other places: a page that is not drawn would stand still. */}
             {playing ? <PlayView session={play} host={host} port={port} inert={place !== 'play'} /> : null}
           </main>
@@ -634,6 +641,7 @@ const ICONS: ActionContext['icons'] = {
   'add.quest': IconPlus,
   'add.ending': IconPlus,
   'add.act': IconPlus,
+  'add.note': IconPlus,
   'go.map': IconMap,
   'thing.copy': IconCopy,
   'thing.cut': IconCut,

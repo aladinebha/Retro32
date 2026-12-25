@@ -1,5 +1,5 @@
 /**
- * The files of a project besides `project.json`: gameplay scripts, recorded games and test files, which are text, and pictures and sounds, which are
+ * The files of a project besides `project.json`: gameplay scripts, recorded games, test files and notes, which are text, and pictures and sounds, which are
  * the bytes of the file as they are (ADR 0033). Which paths a project may hold is decided here, in one place, for the document and for every store.
  */
 import { MAX_SOUND_FILE_BYTES } from '@retro32/protocol/limits';
@@ -32,7 +32,10 @@ const SCRIPT_FILE = /^scripts\/[a-z0-9][a-z0-9_-]*(\/[a-z0-9][a-z0-9_-]*){0,5}\.
 const REPLAY_FILE = /^replays\/[a-z0-9][a-z0-9_-]{0,63}\.json$/;
 const TEST_FILE = /^tests\/[a-z0-9][a-z0-9_-]{0,63}\.test\.json$/;
 
-export type FileKind = 'script' | 'replay' | 'test' | 'picture' | 'sound';
+/** What the makers write for themselves (ADR 0048): neither the engine nor a player ever gets it. */
+const NOTE_FILE = /^plan\/[a-z0-9][a-z0-9_-]{0,63}\.md$/;
+
+export type FileKind = 'script' | 'replay' | 'test' | 'note' | 'picture' | 'sound';
 
 /** Names Windows treats as devices, with or without an extension (`con.ts` is the console): a project that holds one cannot be saved there. */
 const WINDOWS_DEVICE = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/;
@@ -48,22 +51,24 @@ export function fileKind(path: string): FileKind | undefined {
       ? 'replay'
       : TEST_FILE.test(path)
         ? 'test'
-        : path.length > 128
-          ? undefined
-          : PICTURE_SOURCE_PATTERN.test(path)
-            ? 'picture'
-            : SOUND_SOURCE_PATTERN.test(path)
-              ? 'sound'
-              : undefined;
+        : NOTE_FILE.test(path)
+          ? 'note'
+          : path.length > 128
+            ? undefined
+            : PICTURE_SOURCE_PATTERN.test(path)
+              ? 'picture'
+              : SOUND_SOURCE_PATTERN.test(path)
+                ? 'sound'
+                : undefined;
   return kind !== undefined && path.split('/').every(isPlainName) ? kind : undefined;
 }
 
 /** The folders that these files are in. */
-export const PROJECT_FOLDERS = ['scripts', 'assets', 'replays', 'tests'] as const;
+export const PROJECT_FOLDERS = ['scripts', 'assets', 'replays', 'tests', 'plan'] as const;
 
 /** What a project file path may look like, for messages. */
 export const FILE_PATH_HELP =
-  'scripts/<name>.ts, assets/<name>.png, assets/<name>.wav (or .mp3, .ogg), replays/<name>.json or tests/<name>.test.json (lower-case letters, digits, "-" and "_"; not con, prn, aux, nul, com0-com9 or lpt0-lpt9, which Windows reserves)';
+  'scripts/<name>.ts, assets/<name>.png, assets/<name>.wav (or .mp3, .ogg), replays/<name>.json, tests/<name>.test.json or plan/<name>.md (lower-case letters, digits, "-" and "_"; not con, prn, aux, nul, com0-com9 or lpt0-lpt9, which Windows reserves)';
 
 /** Whether files of this kind are bytes, and not text. */
 export const holdsBytes = (kind: FileKind | undefined): boolean => kind === 'picture' || kind === 'sound';

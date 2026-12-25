@@ -3,7 +3,7 @@
  * by another program, put into a folder of another website, and played there on a phone. An empty game is not called good.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, statSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -16,6 +16,7 @@ import { DESKTOP, type Ed, openNew2D, PHONE, type Report, shotPath } from './edi
 import { staticHandler } from './static-server.ts';
 
 const A = 'publish';
+const SECRET = 'The bell was never lost: QX7-canary.';
 const TITLE = 'Moon Under the Hill';
 
 async function open(ed: Ed): Promise<void> {
@@ -38,6 +39,16 @@ const small = (ed: Ed): Promise<string[]> =>
 
 export async function publishing(browser: Browser, base: string, report: Report, clean: (ed: Ed) => string): Promise<void> {
   const ed = await openTemplate(browser, base, TITLE, false);
+  // A note for the makers, which nobody who plays the game may see.
+  await ed.place('story');
+  await ed.press('.toolbar button', 'New note');
+  await ed.type('.dialog input', 'The secret of the hill');
+  await ed.wait('.note textarea');
+  await ed.page.focus('.note textarea');
+  await ed.page.keyboard.press('End');
+  await ed.page.keyboard.type(SECRET);
+  await ed.until(() => document.querySelector('.note .code-status')?.textContent === 'Kept in the project', 5000, 'the note to be kept');
+  await ed.page.screenshot({ path: shotPath('publish-note.png') });
   const dir = mkdtempSync(`${tmpdir()}/r32-publish-`);
   await downloadsTo(browser, ed.page.browserContext(), dir);
   await open(ed);
@@ -132,6 +143,16 @@ export async function publishing(browser: Browser, base: string, report: Report,
   await ed.press('.publish-ways button', 'The picture alone');
   const cover = basename(await newDownload(dir, before));
   const png = readFileSync(`${dir}/${cover}`);
+  const files = readdirSync(site, { recursive: true, withFileTypes: true }).filter((f) => f.isFile());
+  const told = [`${dir}/${one}`, ...files.map((f) => `${f.parentPath}/${f.name}`)].filter(
+    (path) => readFileSync(path).includes(SECRET) || path.endsWith('.md'),
+  );
+  report.check(
+    A,
+    'a note that the makers wrote for themselves is in none of the files that are published',
+    told.length === 0 && files.length > 40,
+    `${files.length + 1} files looked through; ${told.join(', ')}`,
+  );
   const friend = await player.newPage();
   await friend.goto(pathToFileURL(`${dir}/${one}`).href);
   const starts = await friend.waitForSelector('#start .first:enabled', { timeout: 20_000 }).then(
