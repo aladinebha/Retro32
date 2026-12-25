@@ -1,11 +1,52 @@
 /**
  * The measuring copy of a published game (`retro32 publish --measure <file>`): this runs before the page of the game and watches it from outside while somebody
- * plays. After a minute of play it shows what it saw, as text to send to somebody. It is never in the files that are given away.
+ * plays. After a minute of play it shows what it saw, as text to send to somebody. Then the same game can be measured in each of the looks, for a shorter
+ * time each. It is never in the files that are given away.
  *
  * What it can see is what a page can see. The delay between a press and a picture ends when the page hands the picture to the browser: the screen and a
  * wireless keyboard take their time besides.
  */
 const PLAY_MS = 60_000;
+const LOOK_MS = 20_000;
+
+/** The looks that the game is measured in, one after another. The second one says what the dearest parts of the first one cost. */
+const STAGES = [
+  { name: 'Modern', look: { preset: 'modern' } },
+  { name: 'Modern without shadows, glow and smooth edges', look: { preset: 'modern', shadows: 'off', antialias: false, glow: 0 } },
+  { name: 'PS1', look: { preset: 'ps1' } },
+  { name: 'Game Boy', look: { preset: 'game-boy' } },
+] as const;
+/** Which of them this is; the page is loaded again for each. Without a number the game is as it was made. */
+const KEPT = 'retro32/measured';
+const stage = /^#look-(\d)$/.test(location.hash) ? Number(location.hash.slice(6)) : -1;
+const current = STAGES[stage];
+
+if (current) {
+  // The game's own file is changed on its way from the page to the engine, and nowhere else.
+  const decode = TextDecoder.prototype.decode;
+  TextDecoder.prototype.decode = function (this: TextDecoder, ...args: Parameters<typeof decode>) {
+    const text = decode.apply(this, args);
+    if (!text.startsWith('{') || !text.includes('"schemaVersion"')) return text;
+    const game = JSON.parse(text) as { settings: object; scenes: { look?: object }[] };
+    for (const s of game.scenes) delete s.look;
+    return JSON.stringify({ ...game, settings: { ...game.settings, look: current.look } });
+  };
+}
+
+function keep(text: string): void {
+  try {
+    sessionStorage.setItem(KEPT, text);
+  } catch {
+    // This browser keeps nothing for such a page: every text has to be sent by itself.
+  }
+}
+function kept(): string {
+  try {
+    return sessionStorage.getItem(KEPT) ?? '';
+  } catch {
+    return '';
+  }
+}
 
 /** When each picture was handed to the browser, the time of the last frame callback before it, and the presses that wait for a picture. */
 const pictures: number[] = [];
@@ -98,6 +139,9 @@ function report(): string {
   const sorted = [...gaps].sort((a, b) => a - b);
   const waited = [...delays].sort((a, b) => a - b);
   const played = gaps.reduce((a, b) => a + b, 0);
+  const canvas = document.querySelector('canvas');
+  const drawn = `Pictures: ${((gaps.length * 1000) / Math.max(1, played)).toFixed(1)} a second in ${(played / 1000).toFixed(0)} s of play; between two of them ${ms(at(sorted, 0.5))}, 1 of 100 longer than ${ms(at(sorted, 0.99))}, the longest ${ms(sorted.at(-1) ?? 0)}; ${canvas?.width ?? 0} x ${canvas?.height ?? 0}`;
+  if (current) return `${kept()}\n${current.name}: ${drawn}`;
   const latency = context && ((context.baseLatency ?? 0) + (context.outputLatency ?? 0)) * 1000;
   return [
     `Game: ${document.title}`,
@@ -105,7 +149,7 @@ function report(): string {
     `Screen: ${innerWidth} x ${innerHeight}, ${devicePixelRatio} pixels each; ${navigator.hardwareConcurrency ?? '?'} processors`,
     `Graphics: ${kind}`,
     `Start: ready after ${(ready / 1000).toFixed(2)} s, first picture of the game ${ms(first)} after the press on Play`,
-    `Pictures: ${((gaps.length * 1000) / Math.max(1, played)).toFixed(1)} a second in ${(played / 1000).toFixed(0)} s of play; between two of them ${ms(at(sorted, 0.5))}, 1 of 100 longer than ${ms(at(sorted, 0.99))}, the longest ${ms(sorted.at(-1) ?? 0)}`,
+    drawn,
     waited.length === 0
       ? 'Input: nothing was pressed'
       : `Input: from a press to its picture ${ms(at(waited, 0.5))}, 1 of 20 longer than ${ms(at(waited, 0.95))} (${waited.length} presses; the screen itself comes on top)`,
@@ -116,6 +160,7 @@ function report(): string {
 function show(): void {
   done = true;
   const text = report();
+  keep(text);
   const box = document.createElement('div');
   box.id = 'measured';
   const pre = document.createElement('pre');
@@ -132,12 +177,21 @@ function show(): void {
   });
   const title = document.createElement('p');
   title.textContent = 'Measured. Please send this text, or a picture of it.';
-  box.append(title, pre, copy);
+  const following = STAGES[stage + 1];
+  const next = document.createElement('button');
+  next.type = 'button';
+  next.textContent = following ? `Measure the next look: ${following.name} (${LOOK_MS / 1000} seconds)` : '';
+  next.addEventListener('click', () => {
+    location.hash = `look-${stage + 1}`;
+    location.reload();
+  });
+  box.append(title, pre, copy, ...(following ? [next] : []));
   document.body.append(box);
 }
 
 const bar = document.createElement('p');
 bar.id = 'measuring';
+const wanted = current ? LOOK_MS : PLAY_MS;
 let before = now();
 function tick(): void {
   if (done) return;
@@ -153,9 +207,9 @@ function tick(): void {
     meter.getFloatTimeDomainData(samples);
     for (const s of samples) loudest = Math.max(loudest, Math.abs(s));
   }
-  const left = Math.ceil((PLAY_MS - playedMs) / 1000);
-  bar.textContent = `Measuring copy. Play for ${left} more ${left === 1 ? 'second' : 'seconds'}.`;
-  if (playedMs >= PLAY_MS) {
+  const left = Math.ceil((wanted - playedMs) / 1000);
+  bar.textContent = `Measuring copy${current ? `, ${current.name}` : ''}. Play for ${left} more ${left === 1 ? 'second' : 'seconds'}.`;
+  if (playedMs >= wanted) {
     bar.remove();
     show();
   }

@@ -340,7 +340,8 @@ async function slow(browser: Browser, good: Map<string, Uint8Array>): Promise<vo
   const site = await website(good);
   site.fault = (p) => (p === 'core.wasm' ? 'hang' : undefined);
   const { page, context } = await visit(browser, site.url);
-  await sleep(600);
+  // The first piece of a file has to arrive before there is a share to tell, and a busy computer needs a while for that.
+  await page.waitForFunction(() => /\d+ %/.test(document.querySelector('#start')?.textContent ?? ''), { timeout: 10_000 }).catch(() => undefined);
   check('loading says how far it is', /^Loading \d+ %/.test(await words(page, '#start')), await words(page, '#start'));
   await page.screenshot({ path: `${shots}/loading.png` });
   check('after 15 seconds it says that it is slow', await shows(page, WORDS.slow, 18_000));
@@ -482,7 +483,7 @@ async function framed(browser: Browser, good: Map<string, Uint8Array>): Promise<
 async function measured(browser: Browser, parts: GameParts): Promise<void> {
   const page = measuring(pageParts());
   const file = `${shots}/measure.html`;
-  writeFileSync(file, await packAsOneFile(parts, { ...page, script: page.script.replaceAll('6e4', '3e3') }));
+  writeFileSync(file, await packAsOneFile(parts, { ...page, script: page.script.replaceAll('6e4', '3e3').replaceAll('2e4', '1e3') }));
   const v = await visit(browser, `file://${file}`);
   await ready(v.page);
   await press(v.page, WORDS.play);
@@ -501,6 +502,24 @@ async function measured(browser: Browser, parts: GameParts): Promise<void> {
     'the measuring copy says how fast it started, drew, answered and sounded',
     Number(rate) > 5 && Number(delay) > 0 && Number(count) >= 6 && Number(loud) > 0,
     text.split('\n').slice(3).join(' | '),
+  );
+  // The same game in the four looks: the page is loaded again for each.
+  let all = text;
+  for (let n = 0; n < 4; n++) {
+    await Promise.all([v.page.waitForNavigation({ waitUntil: 'load' }), v.page.$$eval('#measured button', (l) => l.at(-1)?.click())]);
+    await ready(v.page);
+    // The game has saved in the first minute, and offers to go on.
+    await v.page.click('#start .first');
+    await playing(v.page);
+    await v.page.screenshot({ path: `${shots}/measured-look-${n}.png` });
+    await shows(v.page, 'Measured.', 15_000);
+    all = await v.page.$eval('#measured pre', (e) => e.textContent ?? '');
+  }
+  const lines = all.split('\n').filter((l) => /^(Modern|PS1|Game Boy).*: Pictures: [\d.]+ a second/.test(l));
+  check(
+    'and the same game in each look, for a shorter time, in one text with the first',
+    all.startsWith(text) && lines.length === 4 && !(await v.page.$$eval('#measured button', (l) => l.map((b) => b.textContent).join())).includes('next look'),
+    lines.map((l) => l.replace(/ in \d+ s of play.*; /, ', ')).join(' | '),
   );
   check('nothing went wrong on the way (measuring copy)', v.errors.length === 0, v.errors.slice(0, 3));
   await v.context.close();
