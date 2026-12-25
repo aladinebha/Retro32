@@ -57,7 +57,7 @@ export function momentsOf(core: GameCore, project: RObject, scene: RObject, char
       };
     }),
   );
-  const { story: _, ...rest } = project;
+  const { story: _, progress: __, ...rest } = project;
   core.load(JSON.stringify({ ...rest, assets: [], prefabs: [], scenes: [{ id: 'pose', name: 'Pose', entities }], entryScene: 'pose' }));
   const moments = times.map((time): Moment => ({ time, places: new Map() }));
   for (let after = 0; ; ) {

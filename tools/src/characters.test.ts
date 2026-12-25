@@ -161,6 +161,8 @@ test('the other side of a body is made from the first one, and what only the oth
 test('poses are in degrees, and the engine says where they put the bones', async (t) => {
   const { r, hero } = await heroGame(t);
   await r.call('skeleton.create', { ...hero, bones: ARM });
+  // The bones are asked for in a small project of their own, in which this chapter has no place to begin.
+  await r.call('progress.set', { id: 'morning', kind: 'chapter', start: { scene: 'main' } });
   const rest = await r.call('skeleton.query', hero);
   const bones = rest.bones as { name: string; parent?: string; joint: number[]; end: number[]; length: number; parts: JsonObject[] }[];
   assert.deepEqual(
