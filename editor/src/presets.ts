@@ -3,9 +3,10 @@
  * command layer decides whether the result is a valid project (a sprite needs a transform and an atlas that exists, a
  * character needs a solid collider), so a plan that cannot work says why instead of sending a command that is refused.
  */
-import { type JsonObject, type RObject, storyOf } from '@retro32/commands';
+import { type Files, type JsonObject, type RObject, storyOf } from '@retro32/commands';
 import { pictureSize } from './geometry2d.ts';
 import { type AssetKind, type AssetView, assetsOf, type EntityView, freeName, hasTransform2D, hasTransform3D, type SceneView } from './project-view.ts';
+import { newScriptPlan, SAVE_POINT_SCRIPT } from './script-model.ts';
 import { floorSteps, newBackgroundSteps, newMapSteps, tilesFor } from './tile-model.ts';
 
 export type Group = '2d' | '3d' | 'any';
@@ -24,7 +25,7 @@ export interface EntityPreset {
   title: string;
   blurb: string;
   group: Group;
-  plan(project: RObject, scene: SceneView): EntityPlan | AddPlan | Problem;
+  plan(project: RObject, scene: SceneView, files: Files): EntityPlan | AddPlan | Problem;
 }
 
 const first = (project: RObject, kind: AssetKind): string | undefined => assetsOf(project, kind)[0]?.id;
@@ -141,6 +142,17 @@ export function hero2dPlan(project: RObject, scene: SceneView, how: { atlas?: st
 }
 const HERO = 'builtin:hero';
 
+/** A place that saves the game, with its position on the floor, where the player will stand. All of them share one script, which comes with the first; what somebody has made of it is kept. */
+function savePointSteps(project: RObject, scene: SceneView, files: Files, area: JsonObject): AddPlan {
+  const plan = newScriptPlan('Save point', project, files, SAVE_POINT_SCRIPT);
+  const own = assetsOf(project, 'script').find((a) => a.source === 'scripts/save-point.ts');
+  const name = freeName(new Set(scene.entities.map((e) => e.name)), 'Save point', ' ');
+  const components = { ...area, Script: { script: own?.id ?? plan.asset } };
+  return {
+    steps: [...(own ? [] : [{ method: 'script.write', params: { ...plan } }]), { method: 'entity.create', params: { scene: scene.id, name, components } }],
+  };
+}
+
 export const ENTITY_PRESETS: readonly EntityPreset[] = [
   {
     id: 'hero2d',
@@ -236,6 +248,17 @@ export const ENTITY_PRESETS: readonly EntityPreset[] = [
     }),
   },
   {
+    id: 'save2d',
+    title: 'Save point',
+    blurb: 'A place that saves the game when the player comes to it. Whoever goes on later begins there.',
+    group: '2d',
+    plan: (p, scene, files) =>
+      savePointSteps(p, scene, files, {
+        Transform2D: { position: screenCenter(p) },
+        Collider2D: { shape: 'rect', size: [24, 32], offset: [0, -16], trigger: true },
+      }),
+  },
+  {
     id: 'hero3d',
     title: 'Hero',
     blurb: 'A person that the player moves with keys, a stick or a finger. It walks, runs and jumps, and the camera follows it.',
@@ -287,6 +310,17 @@ export const ENTITY_PRESETS: readonly EntityPreset[] = [
     blurb: 'A solid box: a floor, a wall, a step, a crate. Scale it to the size you need.',
     group: '3d',
     plan: (project, scene) => ({ steps: blockSteps(project, scene, 'Block', [0, 0.5, 0], [1, 1, 1], '#b0a890') }),
+  },
+  {
+    id: 'save3d',
+    title: 'Save point',
+    blurb: 'A place that saves the game when the player comes to it. Whoever goes on later begins there.',
+    group: '3d',
+    plan: (p, scene, files) =>
+      savePointSteps(p, scene, files, {
+        Transform3D: { position: [0, 0, 0] },
+        Collider3D: { shape: 'box', size: [2, 2, 2], offset: [0, 1, 0], trigger: true },
+      }),
   },
   {
     id: 'light',

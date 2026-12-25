@@ -128,6 +128,17 @@ export default class ${className} extends Behavior<{
 `;
 }
 
+/** The script of a save point. */
+export const SAVE_POINT_SCRIPT = `import { Behavior, type Entity, saves } from 'retro32';
+
+/** Saves the game when the player comes here. Whoever goes on later begins at this thing. */
+export default class SavePoint extends Behavior {
+  onTriggerEnter(other: Entity): void {
+    if (other.hasTag('player')) saves.save(this.entity.name);
+  }
+}
+`;
+
 export interface NewScript {
   path: string;
   /** The id of the script asset to make for it. */
@@ -135,13 +146,13 @@ export interface NewScript {
   source: string;
 }
 
-/** The file, the asset and the text for a new script called `name`; names that are taken get a number. */
-export function newScriptPlan(name: string, project: RObject, files: Files): NewScript {
+/** The file, the asset and the text for a new script called `name`; names that are taken get a number. Without a text of its own it is the starting text. */
+export function newScriptPlan(name: string, project: RObject, files: Files, text?: string): NewScript {
   const slug = slugFor(name);
   const assets = new Set(assetsOf(project).map((a) => a.id));
   let base = slug;
   for (let n = 2; files.has(`scripts/${base}.ts`) || assets.has(`${base}-script`); n++) base = `${slug.slice(0, 56 - String(n).length - 1)}-${n}`;
-  return { path: `scripts/${base}.ts`, asset: `${base}-script`, source: scriptTemplate(classNameFor(base)) };
+  return { path: `scripts/${base}.ts`, asset: `${base}-script`, source: text ?? scriptTemplate(classNameFor(base)) };
 }
 
 // -- where a problem is --------------------------------------------------------------------------------

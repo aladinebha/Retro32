@@ -9,7 +9,7 @@ import type { Edits } from '../edit.ts';
 import { type Found, find, fits, type Group, linesIn, namesOf } from '../finder.ts';
 import { iconOfThing } from '../found-icon.ts';
 import type { EditorHost } from '../host.ts';
-import { IconPerson, IconPrefab, IconStory } from '../icons.tsx';
+import { IconPerson, IconPrefab, IconRemember, IconStory } from '../icons.tsx';
 import { Palette } from '../palette.tsx';
 import { type EntityPreset, type Kind, presetsFor } from '../presets.ts';
 import { entityOf, freeName, prefabsOf, sceneOf } from '../project-view.ts';
@@ -164,7 +164,13 @@ const PRESET_PARTS: readonly (readonly [RegExp, string])[] = [
 ];
 const foundPreset = (p: EntityPreset): Found => {
   const part = PRESET_PARTS.find(([name]) => name.test(p.title))?.[1];
-  const icon = /hero|person|animal|creature/i.test(p.title) ? IconPerson : /dialogue/i.test(p.title) ? IconStory : iconOfThing(part ? { [part]: {} } : {});
+  const icon = /hero|person|animal|creature/i.test(p.title)
+    ? IconPerson
+    : /dialogue/i.test(p.title)
+      ? IconStory
+      : /save/i.test(p.title)
+        ? IconRemember
+        : iconOfThing(part ? { [part]: {} } : {});
   return { kind: 'thing', key: `preset/${p.id}`, name: p.title, where: p.blurb, icon };
 };
 

@@ -156,7 +156,7 @@ export class Edits {
   async addPreset(preset: EntityPreset, parent?: number): Promise<number | undefined> {
     const scene = sceneOf(this.host.project, this.scene);
     if (!scene) return undefined;
-    const plan = preset.plan(this.host.project, scene);
+    const plan = preset.plan(this.host.project, scene, this.host.files);
     if ('problem' in plan) {
       toast('error', plan.problem);
       return undefined;

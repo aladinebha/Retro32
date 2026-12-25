@@ -5,9 +5,10 @@
  */
 import { type Files, type RObject, textOf } from '@retro32/commands';
 import { declaredNames } from '@retro32/protocol/variables';
+import type { SavedPlace } from '@retro32/runtime/saves';
 import type { Diagnostic } from '@retro32/scripting';
 import { LIMITS } from '@retro32/scripting/limits';
-import { EDIT_GAME_ID_PATTERN, type FromRuntime, fromRuntime, type LogEntry, RateLimit, tryParse } from '@retro32/scripting/messages';
+import { EDIT_GAME_ID_PATTERN, type FromRuntime, fromRuntime, type LogEntry, RateLimit, type RecordNews, tryParse } from '@retro32/scripting/messages';
 import type { CompileDiagnostic, ScriptSource } from '@retro32/scripting/script-check';
 
 /** Lines the console keeps; older ones go (and are counted as dropped). */
@@ -219,6 +220,20 @@ export function runtimeLine(d: Diagnostic): NewLine {
     text: [runtimeHead(d), d.message, ...(d.stack ? [d.stack] : [])].join('\n'),
     ...(d.file && d.line ? { where: { file: d.file, line: d.line, column: d.column ?? 1 } } : {}),
   };
+}
+
+/** Where a saved game goes on, as a script or a dialogue names it: `in cave at Lantern`. */
+export const placeText = ({ scene, point }: Pick<SavedPlace, 'scene' | 'point'>): string => `in ${scene}${point === '' ? '' : ` at ${point}`}`;
+
+/** What is said when a game that kept something is played again: where it goes on, or why it cannot, and what is not in the game any more. */
+export function recordLines(news: RecordNews | undefined, goOn: boolean): NewLine[] {
+  if (!news) return [];
+  const { saved, problem, notes } = news;
+  return [
+    ...(goOn && saved ? [{ level: 'system' as const, text: `Goes on ${placeText(saved)}.` }] : []),
+    ...(problem ? [{ level: 'warn' as const, text: `The saved game was not used: ${problem.message}.` }] : []),
+    ...notes.map((text) => ({ level: 'warn' as const, text: `From what was kept: ${text}` })),
+  ];
 }
 
 // -- Messages from the game's frame ----------------------------------------------------------------------------------------

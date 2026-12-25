@@ -34,6 +34,7 @@
  *   gallery   the games in the New project dialog: their pictures, and where the first steps of each copy lead, on both screen sizes
  *   figures   the exit of Phase 6 in 2D: a drawn sheet becomes a hero that is played, without a script, with keys and with fingers
  *   templates every template of the New project dialog: started, played with the mouse, and played with a finger on a phone-sized screen
+ *   saves     a game that saves: a save point from the list of things, going on from it, forgetting it, and a story on a phone
  *   zip       ZIP export and import: real downloads read by other tools, the file chooser, hostile archives, the round trip
  *   pwa       the update bar (a simulated second build, the browser's own update and takeover) and the install button
  *   sweep     the phone sweep: every screen of the editor at 390 x 844 and 360 x 640, every control measured (44 pixels, inside the
@@ -77,6 +78,7 @@ import { keys } from './editor-check-keys.ts';
 import { pictures, picturesTouch } from './editor-check-pictures.ts';
 import { places } from './editor-check-places.ts';
 import { pwa } from './editor-check-pwa.ts';
+import { saves } from './editor-check-saves.ts';
 import { scenario } from './editor-check-scenario.ts';
 import { several } from './editor-check-several.ts';
 import { sounds, soundsTouch } from './editor-check-sounds.ts';
@@ -3079,6 +3081,7 @@ try {
     },
     gallery: () => gallery(browser, base, report, clean),
     templates: () => templates(browser, base, report, clean),
+    saves: () => saves(browser, base, report, clean),
     texts: async () => {
       await texts(browser, base, report, clean);
       await tapped(browser, base, report, clean);

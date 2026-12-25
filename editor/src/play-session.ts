@@ -15,6 +15,7 @@
  * Node with a game page that is a few lines of code.
  */
 import { type Files, pictureFilesOf, pictureProblems, type RObject, soundFilesOf, soundProblems } from '@retro32/commands';
+import { type SavedPlace, savedPlace } from '@retro32/runtime/saves';
 import { LIMITS } from '@retro32/scripting/limits';
 import type { FromRuntime, ToRuntime } from '@retro32/scripting/messages';
 import type { CompileResult, ScriptSource } from '@retro32/scripting/script-check';
@@ -30,6 +31,8 @@ import {
   Inbox,
   LOAD_MS,
   type NewLine,
+  placeText,
+  recordLines,
   runtimeHead,
   runtimeLine,
   scriptSources,
@@ -59,6 +62,10 @@ export interface PlayState {
   revision: number | undefined;
   /** Why nothing is running, in a sentence (phase `error`). */
   problem: string | undefined;
+  /** The project's game has kept something when it was played here: a saved game, or variables that stay in a new one. */
+  keeps: boolean;
+  /** Where the saved game goes on, when there is one. */
+  saved: SavedPlace | undefined;
 }
 
 export const IDLE: PlayState = {
@@ -72,6 +79,8 @@ export const IDLE: PlayState = {
   stats: undefined,
   revision: undefined,
   problem: undefined,
+  keeps: false,
+  saved: undefined,
 };
 
 /** Where the game's frame is: one runtime page at a time, on another origin than the editor's. */
@@ -160,6 +169,10 @@ export class PlaySession {
   private lastHeard = 0;
   private cancelBeat: (() => void) | undefined;
   private disposed = false;
+  /** The game that was handed over last, as the game page knows it. */
+  private game = '';
+  /** What that game kept, for the next time that it is played. It lasts as long as the project is open. */
+  private kept: string | undefined;
 
   constructor(deps: PlayDeps) {
     this.deps = deps;
@@ -174,8 +187,11 @@ export class PlaySession {
 
   // -- What the person can ask for -----------------------------------------------------------------------------------
 
-  /** Plays the open project as it is now: Play, and Restart (a game that is running is replaced, so Restart plays the changes made since). */
-  async start(): Promise<void> {
+  /**
+   * Plays the open project as it is now: Play, and Restart (a game that is running is replaced, so Restart plays the changes made since). It begins from the
+   * start, with the variables that stay in a new game, or with `goOn` where it was saved.
+   */
+  async start({ goOn = false }: { goOn?: boolean } = {}): Promise<void> {
     if (this.disposed) return;
     const gen = ++this.generation;
     this.cancelWaiters(new PlayFailure('another attempt started'));
@@ -219,6 +235,7 @@ export class PlaySession {
       if (text.length > LIMITS.editProjectChars)
         throw new PlayFailure(`The project is too large to play from the editor (${text.length} characters; the limit is ${LIMITS.editProjectChars}).`);
       const game = editGameId(project.id);
+      this.game = game;
       const held = (source: string) => {
         const data = files.get(source);
         return data instanceof Uint8Array ? [{ source, data }] : [];
@@ -256,13 +273,13 @@ export class PlaySession {
       if (gen !== this.generation) return;
       if (!put.ok || put.game !== game) throw new PlayFailure(`The game page did not take the project: ${put.ok ? 'it named another game' : put.message}`);
       const loaded = this.expect('loaded');
-      this.deps.port.post({ type: 'load', game });
+      this.deps.port.post({ type: 'load', game, ...(this.kept === undefined ? {} : { record: this.kept, goOn }) });
       const l = await loaded;
       if (gen !== this.generation) return;
       this.expectReports = true;
       this.lastHeard = this.timers.now();
       this.patch({ phase: 'running', name: l.name, controls: l.controls, paused: false });
-      this.line({ level: 'system', text: `Started ${l.name}. ${l.controls}` });
+      this.line({ level: 'system', text: `Started ${l.name}. ${l.controls}` }, ...recordLines(l.record, goOn));
       const { speed, volume } = this.state.get();
       if (speed !== 1) this.deps.port.post({ type: 'speed', value: speed });
       if (volume !== 1) this.deps.port.post({ type: 'volume', value: volume });
@@ -306,6 +323,12 @@ export class PlaySession {
     if (!(value >= 0 && value <= 1)) return;
     this.patch({ volume: value });
     if (this.state.get().phase === 'running') this.deps.port.post({ type: 'volume', value });
+  }
+
+  /** Drops what the game has kept: played again, it begins as it does for somebody who has never seen it. */
+  forget(): void {
+    this.kept = undefined;
+    this.patch({ keeps: false, saved: undefined });
   }
 
   /** Gives the keyboard back to the game (after a button of the editor was pressed). */
@@ -447,12 +470,25 @@ export class PlaySession {
         this.cancelWaiters(new PlayFailure(problem, true));
         return;
       }
+      case 'record':
+        if (m.game === this.game) this.keep(m.record);
+        else this.inbox.refuse('a saved game of another game');
+        return;
       case 'dump':
       case 'reloaded':
         // Nothing here asks for these, so they are not an answer to anything.
         this.inbox.refuse(`an unrequested ${m.type}`);
         return;
     }
+  }
+
+  private keep(record: string): void {
+    const saved = savedPlace(record);
+    const before = this.state.get().saved;
+    this.kept = record;
+    // A record comes also when only a variable that is always kept has changed.
+    if (saved && JSON.stringify(saved) !== JSON.stringify(before)) this.line({ level: 'system', text: `Saved ${placeText(saved)}.` });
+    this.patch({ keeps: true, saved });
   }
 
   private onCutOff(reason: string): void {

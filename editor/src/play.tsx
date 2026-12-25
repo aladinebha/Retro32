@@ -5,10 +5,11 @@
  */
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import type { EditorHost } from './host.ts';
-import { IconClose, IconConsole, IconPause, IconPlay, IconRestart, IconStep, IconStop } from './icons.tsx';
+import { IconClose, IconConsole, IconPause, IconPlay, IconRemember, IconRestart, IconStep, IconStop, IconTrash } from './icons.tsx';
 import type { DomFramePort } from './play-frame.ts';
-import type { ConsoleLine, Where } from './play-model.ts';
+import { type ConsoleLine, placeText, type Where } from './play-model.ts';
 import type { Phase, PlaySession, PlayState } from './play-session.ts';
+import { MenuButton, type MenuItem } from './ui/menu.tsx';
 import { useStore } from './use-store.ts';
 
 /** The volumes to choose from, in percent. */
@@ -90,6 +91,22 @@ export function PlayView({ session, host, port, inert }: { session: PlaySession;
     // A mouse or a finger leaves the keyboard with the game; the keyboard itself keeps its place in the controls.
     if (e.detail > 0) session.focusGame();
   };
+  const kept = (): MenuItem[] => [
+    {
+      title: s.saved ? `Go on ${placeText(s.saved)}` : 'Nothing is saved yet',
+      icon: IconPlay,
+      disabled: !s.saved,
+      run: () => void session.start({ goOn: true }),
+    },
+    {
+      title: s.saved ? 'Forget it and start again' : 'Forget what was kept and start again',
+      icon: IconTrash,
+      run: () => {
+        session.forget();
+        void session.start();
+      },
+    },
+  ];
   return (
     <section class="play" aria-label="Game" inert={inert}>
       <div class="play-bar" role="toolbar" aria-label="Game controls">
@@ -127,6 +144,12 @@ export function PlayView({ session, host, port, inert }: { session: PlaySession;
           <IconRestart />
           <span>Restart</span>
         </button>
+        {s.keeps && !busy ? (
+          <MenuButton label={s.saved ? 'Saved game' : 'What the game keeps'} items={kept}>
+            <IconRemember />
+            <span>{s.saved ? 'Saved' : 'Kept'}</span>
+          </MenuButton>
+        ) : null}
         <select
           class="play-speed"
           aria-label="Speed"

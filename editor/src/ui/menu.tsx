@@ -38,11 +38,15 @@ export function useDismiss(open: boolean, close: () => void, within: { current: 
     const esc = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') now.current();
     };
+    // A press in the frame of the game is not heard here, but the page loses the keyboard to it.
+    const gone = (): void => now.current();
     document.addEventListener('pointerdown', away, true);
     document.addEventListener('keydown', esc);
+    addEventListener('blur', gone);
     return () => {
       document.removeEventListener('pointerdown', away, true);
       document.removeEventListener('keydown', esc);
+      removeEventListener('blur', gone);
     };
   }, [open, within]);
 }

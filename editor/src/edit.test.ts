@@ -184,6 +184,23 @@ test('every entity preset makes a valid entity, or says what is missing; the men
   assert.deepEqual(entityOf(scene(), another)?.components.Transform2D, { position: [160, 112] }, 'at the middle of the 320 x 224 screen');
 });
 
+test('a save point brings its script once, and what somebody has made of the script stays', async () => {
+  const { host, edits, scene } = await rig('hybrid');
+  const preset = (id: string) => ENTITY_PRESETS.find((p) => p.id === id) as (typeof ENTITY_PRESETS)[number];
+  const script = (id: number) => (entityOf(scene(), id)?.components.Script as { script?: string } | undefined)?.script;
+  const revision = host.doc.revision;
+  const flat = (await edits.addPreset(preset('save2d'))) as number;
+  assert.equal(host.doc.revision, revision + 1, 'one change');
+  assert.deepEqual([entityOf(scene(), flat)?.name, script(flat)], ['Save point', 'save-point-script']);
+  assert.match(String(host.files.get('scripts/save-point.ts')), /saves\.save\(this\.entity\.name\)/);
+  const own = `${host.files.get('scripts/save-point.ts')}// with a sound\n`;
+  await host.call('script.write', { path: 'scripts/save-point.ts', source: own });
+  const deep = (await edits.addPreset(preset('save3d'))) as number;
+  assert.deepEqual([entityOf(scene(), deep)?.name, script(deep)], ['Save point 2', 'save-point-script']);
+  assert.equal(host.files.get('scripts/save-point.ts'), own);
+  assert.equal(assetsOf(host.project, 'script').length, 1);
+});
+
 test('a hero comes with a floor and a camera that follows it, unless the scene has them; what is scaled takes its collision shape along', async () => {
   const { host, edits, ui, scene } = await rig('3d');
   const preset = (id: string) => ENTITY_PRESETS.find((p) => p.id === id) as (typeof ENTITY_PRESETS)[number];

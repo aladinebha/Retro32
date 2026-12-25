@@ -1539,7 +1539,8 @@ textarea.json {
   font-size: var(--type-small);
 }
 @media (max-width: 599px) {
-  .play-bar button > span {
+  .play-bar > button > span,
+  .play-bar > .menu-box > button > span {
     position: absolute;
     width: 1px;
     height: 1px;

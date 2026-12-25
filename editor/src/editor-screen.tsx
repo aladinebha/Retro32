@@ -198,6 +198,11 @@ export function EditorScreen({ app, session, play: begin, onLeave, updates }: Ed
     enterPlay();
     void play.start();
   };
+  const goOn = (): void => {
+    from.current = undefined;
+    enterPlay();
+    void play.start({ goOn: true });
+  };
   useEffect(() => {
     if (!playing && ui.place.get() === 'play') ui.go(before.current);
   }, [playing, ui]);
@@ -335,6 +340,7 @@ export function EditorScreen({ app, session, play: begin, onLeave, updates }: Ed
       chosen: () => ui.chosen.length,
       paste: () => edits.copied.get().length > 0,
       playing: () => play.state.get().phase !== 'idle',
+      goOn: () => play.state.get().saved !== undefined,
       view: () => ui.place.get() === 'scene' && ui.tools.get() !== undefined,
       place: () => ui.place.get(),
       paints: () => ui.place.get() === 'scene' && host.project.kind !== '3d',
@@ -349,6 +355,7 @@ export function EditorScreen({ app, session, play: begin, onLeave, updates }: Ed
     redo: () => void edits.redo(),
     save: () => void edits.save(),
     play: () => start(),
+    goOn,
     stop: () => play.stop(),
     find: () => ui.asking.set('find'),
     assets: toggleAssets,

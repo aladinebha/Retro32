@@ -21,6 +21,8 @@ import {
   LOAD_MS,
   MAX_LINES,
   MAX_REFUSED,
+  placeText,
+  recordLines,
   runtimeLine,
   runtimeOriginFrom,
   scriptSources,
@@ -934,4 +936,68 @@ test('the volume is what the person hears here: it stays for the next game, and 
   for (const bad of [-1, 1.5, Number.NaN]) r.session.setVolume(bad);
   assert.deepEqual(volumes(), [0.25, 1]);
   assert.equal(r.session.state.get().volume, 1);
+});
+
+test('what a game saved is kept while the project is open: it can be gone on with, a new game gets what always stays, and it can be forgotten', async () => {
+  const record = (saved?: object, kept: object = {}): string => JSON.stringify({ format: 1, game: 'coin-run', kept, ...(saved ? { saved } : {}) });
+  const r = rig();
+  const { state } = r.session;
+  const loads = () => r.port.sent.flatMap((m) => (m.type === 'load' ? [{ record: m.record, goOn: m.goOn }] : []));
+  const lines = (level: string) => r.session.console.get().lines.flatMap((l) => (l.level === level ? [l.text] : []));
+  await r.session.start();
+  assert.deepEqual([loads(), state.get().keeps, state.get().saved], [[{ record: undefined, goOn: undefined }], false, undefined]);
+
+  // A variable that is always kept changes: there is something to keep, and no saved game.
+  const best = record(undefined, { best: 3 });
+  r.port.say({ type: 'record', game: 'edit-coin-run', record: best });
+  await flush();
+  assert.deepEqual([state.get().keeps, state.get().saved], [true, undefined]);
+  await r.session.start();
+  assert.deepEqual(loads()[1], { record: best, goOn: false });
+
+  const cave = record({ scene: 'cave', point: 'Lantern', variables: { coins: 7 }, steps: 312 }, { best: 3 });
+  r.port.say({ type: 'record', game: 'edit-coin-run', record: cave });
+  r.port.say({ type: 'record', game: 'edit-coin-run', record: cave.replace('"best":3', '"best":4') });
+  await flush();
+  assert.deepEqual(state.get().saved, { scene: 'cave', point: 'Lantern', steps: 312 });
+  assert.equal(lines('system').filter((x) => x === 'Saved in cave at Lantern.').length, 1, 'said once, and not again when only the best score changed');
+
+  // It is kept when the game is stopped.
+  r.session.stop();
+  assert.deepEqual([state.get().phase, state.get().saved?.scene], ['idle', 'cave']);
+  r.port.behave = (m, port) => {
+    if (m.type === 'putGame') port.say({ type: 'gamePut', game: m.game, ok: true, message: '' });
+    const saved = { scene: 'cave', point: 'Lantern', steps: 312 };
+    const loaded = { type: 'loaded', name: 'Coin Run', scripts: 1, controls: '', abi: 1, packetVersion: '1' };
+    if (m.type === 'load')
+      port.say({ ...loaded, game: m.game, ...(m.record ? { record: { saved, problem: null, notes: ['there is no variable "keys"'] } } : {}) });
+  };
+  await r.session.start({ goOn: true });
+  assert.deepEqual(loads()[2], { record: cave.replace('"best":3', '"best":4'), goOn: true });
+  assert.ok(lines('system').includes('Goes on in cave at Lantern.'));
+  assert.deepEqual(lines('warn'), ['From what was kept: there is no variable "keys"']);
+
+  // A page that speaks of another game is not believed, and nonsense is not shown as a saved game.
+  r.port.say({ type: 'record', game: 'edit-other', record: cave });
+  r.port.say({ type: 'record', game: 'edit-coin-run', record: '{"saved":{"scene":7}}' });
+  await flush();
+  assert.match(lines('warn').at(-1) ?? '', /refused \(1\): a saved game of another game/);
+  assert.deepEqual([state.get().keeps, state.get().saved], [true, undefined]);
+
+  r.session.forget();
+  await r.session.start();
+  assert.deepEqual([loads().at(-1), state.get().keeps], [{ record: undefined, goOn: undefined }, false]);
+});
+
+test('a saved game that cannot be used is explained, and the game begins from the start', () => {
+  const news = {
+    saved: null,
+    problem: { id: 'gone', message: 'the place where this game was saved is not in the game any more: there is no scene "cave"' },
+    notes: [],
+  };
+  assert.deepEqual(recordLines(news as never, true), [
+    { level: 'warn', text: 'The saved game was not used: the place where this game was saved is not in the game any more: there is no scene "cave".' },
+  ]);
+  assert.deepEqual(recordLines(undefined, true), []);
+  assert.equal(placeText({ scene: 'cave', point: '' }), 'in cave');
 });

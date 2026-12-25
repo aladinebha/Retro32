@@ -80,6 +80,8 @@ export interface ActionContext {
     /** Copied things that can be put here. */
     paste(): boolean;
     playing(): boolean;
+    /** The game was saved when it was played here. */
+    goOn(): boolean;
     /** The scene view is on the screen. */
     view(): boolean;
     place(): PlaceId;
@@ -93,6 +95,7 @@ export interface ActionContext {
   redo(): void;
   save(): void;
   play(): void;
+  goOn(): void;
   stop(): void;
   find(): void;
   assets(): void;
@@ -134,6 +137,7 @@ export function projectActions(c: ActionContext): Action[] {
     { id: 'edit.redo', title: 'Redo', where: 'Everywhere', keys: 'Mod+Shift+Z', also: ['Mod+Y'], when: () => can.redo() !== undefined, run: c.redo },
     { id: 'edit.find', title: 'Find or do', where: 'Everywhere', keys: 'Mod+K', words: 'search command palette', run: c.find },
     { id: 'game.play', title: 'Play', where: 'Play', keys: 'Mod+Enter', words: 'start run test', when: () => !can.playing(), run: c.play },
+    { id: 'game.goOn', title: 'Play from the saved game', where: 'Play', words: 'go on continue load checkpoint', when: can.goOn, run: c.goOn },
     { id: 'game.stop', title: 'Stop the game', where: 'Play', keys: 'Mod+Enter', words: 'end quit', when: can.playing, run: c.stop },
     { id: 'go.story', title: 'Go to Story', where: 'Places', keys: 'Alt+1', words: 'dialogue text write characters variables', run: () => c.go('story') },
     { id: 'go.scene', title: 'Go to Scene', where: 'Places', keys: 'Alt+2', words: 'level map things', run: () => c.go('scene') },
