@@ -205,8 +205,8 @@ for the renderer demo page and its golden images.
    which covers steps 8 to 10);
 8. animation re-sampled and world transforms recomputed (gameplay code may
    have started clips, spawned or moved entities);
-9. cameras;
-10. tick + 1; then a scene load or reload requested by the gameplay code (the
+9. cameras, then chapters, quests and endings ([ADR 0047](adr/0047-chapters-quests-and-endings.md)): what the variables say now;
+10. tick + 1; the game is saved if somebody asked for it; then a scene load or reload requested by the gameplay code (the
    script host then starts the new scene's scripts).
 
 ## Events

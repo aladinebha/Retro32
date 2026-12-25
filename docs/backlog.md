@@ -167,7 +167,9 @@ The relay, the host and the MCP server:
 
 Planned for Phase 5 and not built (the Phase 5 report, section 8, and STATUS, "Not implemented", say the same):
 
-- The storyboard, chapters and cutscene views of the roadmap (dialogues came in Phase 6).
+- The storyboard and cutscene views of the roadmap (dialogues came in Phase 6, chapters in milestone 4).
+- Boards with pictures among the notes of a project.
+- The map of a story: an arrow from a quest begins at its card, and may pass behind another card.
 - Importing the person's own models (pictures and sounds are built), and dragging an asset from the
   asset list into the viewport (an opened asset is put in the scene with **Add to scene** today).
 - A history-list panel (undo and redo work, the list of steps is not shown), hot reload of a changed script into a running game,
