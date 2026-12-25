@@ -8,7 +8,8 @@
  */
 import type { Diagnostic } from '@retro32/scripting';
 import { LIMITS } from '@retro32/scripting/limits';
-import { type FromRuntime, fromRuntime, type LogEntry, RateLimit, type ToRuntime, tryParse } from '@retro32/scripting/messages';
+import { type LogEntry, RateLimit, tryParse } from '@retro32/scripting/messages';
+import { type FromRuntime, fromRuntime, type ToRuntime } from '@retro32/scripting/shell-messages';
 
 const params = new URLSearchParams(location.search);
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;

@@ -5,7 +5,7 @@
  * (no forms, popups, downloads, dialogs or navigation of the editor), and a message counts only when it comes from that
  * frame's own window and origin. What passes is handed to the session, which checks its shape and rate before using it.
  */
-import type { ToRuntime } from '@retro32/scripting/messages';
+import type { ToRuntime } from '@retro32/scripting/shell-messages';
 import { fromTheGame, gameFrameUrl, runtimeOriginFrom } from './play-model.ts';
 import type { FramePort } from './play-session.ts';
 

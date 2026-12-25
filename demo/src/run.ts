@@ -21,18 +21,18 @@
 import { dumpPacket } from '@retro32/protocol';
 import { type BackendPreference, type FrameStats, Renderer } from '@retro32/renderer';
 import {
-  attachPointer,
-  attachTouchControls,
+  attachFingers,
   buttonActions,
   describeKeys,
   expandInputs,
   type FrameInfo,
+  fitCanvas,
   GameHost,
   GameScreen,
   InputMapper,
+  PageSound,
   type ProjectFile,
   parseProject,
-  pictureSize,
   pointerUse,
   type ReplayFile,
   type ReplayTarget,
@@ -40,14 +40,12 @@ import {
   runReplay,
   SCREEN_GONE,
   type ScreenState,
-  SOUND_RATE,
-  SoundBank,
-  SoundPlayer,
-  tapPicture,
+  type SoundPlayer,
 } from '@retro32/runtime';
 import type { Diagnostic } from '@retro32/scripting';
 import { LIMITS } from '@retro32/scripting/limits';
-import { type FromRuntime, type LogEntry, type ToRuntime, toRuntime, tryParse } from '@retro32/scripting/messages';
+import { type LogEntry, tryParse } from '@retro32/scripting/messages';
+import { type FromRuntime, type ToRuntime, toRuntime } from '@retro32/scripting/shell-messages';
 import { WorkerFailure, WorkerPort } from '@retro32/scripting/worker-port';
 import { putEditGame } from './edit-store.ts';
 import { artOf, fetchBytes, fetchScripts, fetchSound, fetchText, GAME_ID } from './game-files.ts';
@@ -70,9 +68,6 @@ interface Session {
   port: WorkerPort;
   host: GameHost;
   mapper: InputMapper;
-  /** Plays the sounds of a game that has some. */
-  sound: SoundPlayer | undefined;
-  bank: SoundBank | undefined;
   detachTouch: (() => void) | undefined;
   /** Counts hot reloads, so every reload fetches new script URLs. */
   version: number;
@@ -229,41 +224,7 @@ const onFrame = (info: FrameInfo): void => {
 
 // -- Sound ----------------------------------------------------------------------------------------
 
-/** One for the page: browsers allow only a few, and one that a press has started stays started. */
-let audio: AudioContext | undefined;
-let volume = 1;
-
-function audioContext(): AudioContext | undefined {
-  if (audio) return audio;
-  try {
-    audio = new AudioContext({ sampleRate: SOUND_RATE, latencyHint: 'interactive' });
-  } catch (e) {
-    onLog([{ level: 'warn', text: `this browser plays no sound: ${e instanceof Error ? e.message : String(e)}`.slice(0, 500) }], 0);
-    return undefined;
-  }
-  // A browser plays nothing before the player has pressed something, and a phone may stop it later (a call).
-  const wake = () => session?.sound?.wake();
-  for (const type of ['pointerdown', 'pointerup', 'keydown', 'touchend']) window.addEventListener(type, wake, { capture: true, passive: true });
-  audio.addEventListener('statechange', wake);
-  return audio;
-}
-
-/** The loudspeaker for a game, or nothing when the game has no sounds. */
-function openSound(id: string, project: ProjectFile): Pick<Session, 'sound' | 'bank'> {
-  const none = { sound: undefined, bank: undefined };
-  if (!project.assets?.some((a) => a.kind === 'sound')) return none;
-  const context = audioContext();
-  if (!context) return none;
-  const bank = new SoundBank(context, project.assets, {
-    read: (source, part, signal) => fetchSound(id, source, part, signal),
-    onProblem: (text) => onLog([{ level: 'warn', text: text.slice(0, 500) }], 0),
-  });
-  const sound = new SoundPlayer(context, bank);
-  sound.volume = volume;
-  const scene = project.scenes?.find((s) => s.id === project.entryScene);
-  bank.prepare([scene?.sound?.music, scene?.sound?.ambience].filter((s) => s !== undefined));
-  return { sound, bank };
-}
+const sound = new PageSound((text) => onLog([{ level: 'warn', text: text.slice(0, 500) }], 0));
 
 // -- Sessions -------------------------------------------------------------------------------------
 
@@ -273,10 +234,7 @@ function resizeCanvas(canvas: HTMLCanvasElement): void {
     canvas.height = 480;
     return;
   }
-  const dpr = window.devicePixelRatio || 1;
-  const rect = canvas.getBoundingClientRect();
-  canvas.width = Math.max(1, Math.round(rect.width * dpr));
-  canvas.height = Math.max(1, Math.round(rect.height * dpr));
+  fitCanvas(canvas);
 }
 
 /** The graphics can be back before anybody has read that they were gone. */
@@ -308,9 +266,14 @@ function closeSession(): void {
   s.host.stop();
   flushRecord();
   s.detachTouch?.();
-  s.sound?.close();
-  s.bank?.close();
+  sound.close();
   s.port.dispose();
+}
+
+/** The mouse and the fingers on the canvas that is there now play the game. */
+function touch(s: Session): void {
+  s.detachTouch?.();
+  s.detachTouch = attachFingers(stage, screen, s.mapper, s.project, { always: params.get('touch') === '1' });
 }
 
 /** Loads a game into a new Worker. In test mode the loop is not started. */
@@ -339,9 +302,8 @@ async function openSession(id: string, { record, goOn }: Start = {}): Promise<Se
     },
   });
   const mapper = new InputMapper(project.settings.input, { pointer: pointerUse(project) });
-  const { sound, bank } = openSound(id, project);
   const host = new GameHost(port, screen, mapper, {
-    sound,
+    sound: sound.open(project, (source, part, signal) => fetchSound(id, source, part, signal)),
     onFrame,
     onPauseChange: (paused) => {
       pausedEl.style.display = paused ? 'block' : 'none';
@@ -357,7 +319,7 @@ async function openSession(id: string, { record, goOn }: Start = {}): Promise<Se
   const pauseKeys = mapper.bindings.buttons.find((b) => b.name === 'pause');
   pausedEl.textContent = pauseKeys && pauseKeys.keys.size > 0 ? `Paused (press ${[...pauseKeys.keys].join(' or ')} to resume)` : 'Paused';
   pausedEl.style.display = 'none';
-  const s: Session = { id, project, port, host, mapper, sound, bank, detachTouch: undefined, version: 1, tainted: false, reported: false };
+  const s: Session = { id, project, port, host, mapper, detachTouch: undefined, version: 1, tainted: false, reported: false };
   created = s;
   // One session at a time: close one that another path (a test hook, say) opened while this game was loading.
   if (session) closeSession();
@@ -375,26 +337,11 @@ async function openSession(id: string, { record, goOn }: Start = {}): Promise<Se
     record: port.info?.record,
   });
   if (!testMode) {
-    attachFingers(s);
+    touch(s);
     host.start();
     screen.canvas.focus();
   }
   return s;
-}
-
-/** Gives the mouse and the fingers on the screen to the game, in the ways that it knows. */
-function attachFingers(s: Session): void {
-  s.detachTouch?.();
-  const { mapper, project } = s;
-  const { canvas } = screen;
-  const { pointer } = mapper.bindings;
-  const picture = { size: pictureSize(project), picture: () => screen.picture };
-  const detach: (() => void)[] = [];
-  if (pointer) detach.push(attachPointer(canvas, mapper, picture));
-  // The stick lies over half of the picture, and a dialogue is tapped there too.
-  if (pointer !== 'game' && (params.get('touch') === '1' || matchMedia('(pointer: coarse)').matches))
-    detach.push(attachTouchControls(stage, mapper, pointer ? { onTap: (at) => tapPicture(canvas, mapper, picture, at) } : {}));
-  s.detachTouch = detach.length > 0 ? () => detach.forEach((off) => void off()) : undefined;
 }
 
 /**
@@ -455,7 +402,7 @@ function enqueue(m: ToRuntime): void {
   const result = schedule(async () => {
     await onCommand(m);
     // Behind most commands is a press in the page around this one, and that is as good as one here.
-    session?.sound?.wake();
+    sound.wake();
   });
   if (!result) {
     console.debug(`retro32: dropped a "${m.type}" command, ${pendingCommands} commands are waiting`);
@@ -492,8 +439,7 @@ async function onCommand(m: ToRuntime): Promise<void> {
       if (session) session.host.clock.timeScale = speed;
       return;
     case 'volume':
-      volume = m.value;
-      if (session?.sound) session.sound.volume = volume;
+      sound.volume = m.value;
       return;
     case 'hotReload': {
       const r = await reloadScripts();
@@ -612,22 +558,22 @@ function installHooks(): void {
     },
     /** What the page plays: the state of its loudspeaker, the voices it knows, the sounds that are ready, and how loud it is just now. */
     sound() {
-      const s = session;
-      if (!audio || !s?.sound || !s.bank) return undefined;
+      const { context, player, bank } = sound;
+      if (!context || !player || !bank) return undefined;
       if (!meter) {
-        meter = audio.createAnalyser();
+        meter = context.createAnalyser();
         meter.fftSize = 8192;
       }
-      if (metered !== s.sound) s.sound.tap(meter);
-      metered = s.sound;
+      if (metered !== player) player.tap(meter);
+      metered = player;
       const samples = new Float32Array(meter.fftSize);
       meter.getFloatTimeDomainData(samples);
       return {
-        state: audio.state,
-        rate: audio.sampleRate,
-        playing: s.sound.playing,
-        ready: s.bank.size,
-        bytes: s.bank.bytes,
+        state: context.state,
+        rate: context.sampleRate,
+        playing: player.playing,
+        ready: bank.size,
+        bytes: bank.bytes,
         peak: samples.reduce((m, v) => Math.max(m, Math.abs(v)), 0),
       };
     },
@@ -664,7 +610,7 @@ async function main(): Promise<void> {
       onState,
       onCanvas: (fresh) => {
         resizeCanvas(fresh);
-        if (session && !testMode) attachFingers(session);
+        if (session && !testMode) touch(session);
       },
     }),
     fetchBytes('/retro32_ffi.wasm'),

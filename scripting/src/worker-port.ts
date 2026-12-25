@@ -88,6 +88,8 @@ interface Pending {
 
 /** Protocol violations tolerated before the Worker is ended: none for shapes, a few for stray answers. */
 const MAX_STRAY = 3;
+/** Parts in which the time for an answer is counted. */
+const WATCHDOG_PARTS = 4;
 
 export class WorkerPort implements SimulationPort {
   stepHz = 60;
@@ -153,12 +155,21 @@ export class WorkerPort implements SimulationPort {
   private request(seq: number, type: Pending['type'], timeoutMs: number, send: () => void): Promise<FromWorker> {
     if (this.terminated) return Promise.reject(new WorkerFailure(this.terminated));
     return new Promise<FromWorker>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.terminate({
-          kind: 'timeout',
-          message: `the scripts did not answer within ${timeoutMs} ms (an endless loop?); the Worker was ended`,
-        });
-      }, timeoutMs);
+      // A phone that wakes up finds every timer due at once, before the Worker could answer. So the time is counted in parts, and a sleep costs one of them.
+      let left = WATCHDOG_PARTS;
+      const watch = (): ReturnType<typeof setTimeout> =>
+        setTimeout(() => {
+          const waiting = this.pending.get(seq);
+          if (waiting && --left > 0) {
+            waiting.timer = watch();
+            return;
+          }
+          this.terminate({
+            kind: 'timeout',
+            message: `the scripts did not answer within ${timeoutMs} ms (an endless loop?); the Worker was ended`,
+          });
+        }, timeoutMs / WATCHDOG_PARTS);
+      const timer = watch();
       this.pending.set(seq, { type, resolve, reject, timer });
       try {
         send();

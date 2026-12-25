@@ -33,6 +33,8 @@ const scope = globalThis as unknown as WorkerScope;
 const post = scope.postMessage.bind(scope);
 const now = performance.now.bind(performance);
 const Url = URL;
+const Text = Blob;
+const addressOf = URL.createObjectURL.bind(URL);
 const base = location.href;
 
 let sim: Simulation | undefined;
@@ -93,6 +95,7 @@ async function handle(data: unknown): Promise<void> {
           begin: m.begin,
           now,
           importModule: (url) => import(url),
+          addressOf: (code) => addressOf(new Text([code], { type: 'text/javascript' })),
           resolveUrl: (url) => new Url(url, base).href,
           beforeScripts(host) {
             if (typeof R32_TEST_NO_LOCKDOWN !== 'undefined' && R32_TEST_NO_LOCKDOWN) {

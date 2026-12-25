@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./messages": "./src/messages.ts",
+    "./shell-messages": "./src/shell-messages.ts",
     "./worker-port": "./src/worker-port.ts",
     "./limits": "./src/limits.ts",
     "./policy": "./src/policy.ts",

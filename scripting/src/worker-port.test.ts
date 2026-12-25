@@ -125,6 +125,18 @@ test('a Worker that does not answer in time is ended (an endless loop in a scrip
   assert.equal(failures[0]?.[0].kind, 'timeout');
 });
 
+test('a page that slept does not end the Worker: all timers are due at once then, before it could answer', async () => {
+  const { worker, port } = await open({ watchdogMs: 200 });
+  const p = port.advance([idle], 0);
+  const { seq } = worker.last() as { seq: number };
+  // Nothing runs for longer than the limit, as when a phone is locked.
+  for (const end = performance.now() + 300; performance.now() < end; );
+  await new Promise((ok) => setTimeout(ok, 5));
+  assert.equal(worker.terminated, 0);
+  worker.say(frameAnswer(seq));
+  await p;
+});
+
 test('loading the game has its own, longer time limit', async () => {
   const worker = new FakeWorker();
   await assert.rejects(

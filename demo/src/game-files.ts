@@ -3,8 +3,9 @@
  * own origin: the project file, and the compiled scripts with their source
  * maps, the pictures and the sounds. Paths are built from checked names only, and every file has a size cap.
  */
-import { type Art, bindAssets, type ProjectFile, pictureFiles, unpackPictures } from '@retro32/runtime';
-import { ASSET_ID_PATTERN, GAME_ID_PATTERN, PICTURE_SOURCE_PATTERN, type ScriptBundle, SOUND_SOURCE_PATTERN } from '@retro32/scripting/messages';
+import { type Art, artFor, type ProjectFile, pictureFiles } from '@retro32/runtime';
+import type { ScriptBundle } from '@retro32/scripting/messages';
+import { ASSET_ID_PATTERN, GAME_ID_PATTERN, PICTURE_SOURCE_PATTERN, SOUND_SOURCE_PATTERN } from '@retro32/scripting/shell-messages';
 
 export const GAME_ID = GAME_ID_PATTERN;
 export const ASSET_ID = ASSET_ID_PATTERN;
@@ -60,11 +61,7 @@ async function fetchPictures(id: string, project: ProjectFile): Promise<Map<stri
 
 /** What draws a game: puts its pictures and shapes into a renderer, and says how large the picture is to be. */
 export async function artOf(id: string, project: ProjectFile): Promise<Art> {
-  const files = await fetchPictures(id, project);
-  return (renderer) => {
-    bindAssets(renderer, project.assets ?? [], unpackPictures(files));
-    renderer.fit = project.settings.render2d?.scaling === 'fit';
-  };
+  return artFor(project, await fetchPictures(id, project));
 }
 
 /** The bytes of a sound file of a project. With `part` they are given away while they come, and nothing is given back. */

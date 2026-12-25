@@ -188,6 +188,20 @@ test('the command key of a Mac lets go of the keys that are held, because their 
   assert.equal(key('keyup', 'ArrowRight'), 127, 'nothing is listened to any more');
 });
 
+test('Enter on a button of the page presses the button and not the game', () => {
+  const input = new InputMapper(undefined, { gamepads: () => [] });
+  const page = new EventTarget();
+  const detach = attachKeyboard(input, page as Window);
+  const press = (tagName: string, code: string): boolean => {
+    const e = Object.assign(new Event('keydown', { cancelable: true }), { code, metaKey: false, ctrlKey: false, altKey: false });
+    Object.defineProperty(e, 'target', { value: { tagName } });
+    page.dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+  assert.deepEqual([press('BUTTON', 'Enter'), press('BUTTON', 'ArrowLeft'), press('CANVAS', 'Enter')], [false, true, true]);
+  detach();
+});
+
 test('what is to be kept is passed on, also when the picture of that frame cannot be drawn', async () => {
   const { core } = fakeCore();
   const saving: SimulationPort = { ...core, advance: async (inputs, alpha) => ({ ...(await core.advance(inputs, alpha)), record: 'kept' }) };

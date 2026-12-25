@@ -17,8 +17,8 @@
 import { type Files, pictureFilesOf, pictureProblems, type RObject, soundFilesOf, soundProblems } from '@retro32/commands';
 import { type SavedPlace, savedPlace } from '@retro32/runtime/saves';
 import { LIMITS } from '@retro32/scripting/limits';
-import type { FromRuntime, ToRuntime } from '@retro32/scripting/messages';
 import type { CompileResult, ScriptSource } from '@retro32/scripting/script-check';
+import type { FromRuntime, ToRuntime } from '@retro32/scripting/shell-messages';
 import {
   addLines,
   addLogs,

@@ -8,8 +8,9 @@ import { declaredNames } from '@retro32/protocol/variables';
 import type { SavedPlace } from '@retro32/runtime/saves';
 import type { Diagnostic } from '@retro32/scripting';
 import { LIMITS } from '@retro32/scripting/limits';
-import { EDIT_GAME_ID_PATTERN, type FromRuntime, fromRuntime, type LogEntry, RateLimit, type RecordNews, tryParse } from '@retro32/scripting/messages';
+import { type LogEntry, RateLimit, type RecordNews, tryParse } from '@retro32/scripting/messages';
 import type { CompileDiagnostic, ScriptSource } from '@retro32/scripting/script-check';
+import { EDIT_GAME_ID_PATTERN, type FromRuntime, fromRuntime } from '@retro32/scripting/shell-messages';
 
 /** Lines the console keeps; older ones go (and are counted as dropped). */
 export const MAX_LINES = 300;

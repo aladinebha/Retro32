@@ -11,9 +11,7 @@ export { COMPONENT_NAMES, type ComponentName, type EventRecord, INSPECT_REPLY_CH
 export { LIMITS, type Limits } from './limits.ts';
 export {
   type Beginning,
-  type FromRuntime,
   type FromWorker,
-  fromRuntime,
   fromWorker,
   inspectQuery,
   type LogEntry,
@@ -21,12 +19,11 @@ export {
   RateLimit,
   type RecordNews,
   type ScriptBundle,
-  type ToRuntime,
   type ToWorker,
-  toRuntime,
   toWorker,
   tryParse,
 } from './messages.ts';
+export { type FromRuntime, fromRuntime, type ToRuntime, toRuntime } from './shell-messages.ts';
 export { Simulation, type SimulationOptions, toDiagnostic } from './simulation.ts';
 export { parseStack, SourceMap } from './sourcemap.ts';
 export { type ReadyInfo, WorkerFailure, type WorkerLike, WorkerPort, type WorkerPortOptions } from './worker-port.ts';

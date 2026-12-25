@@ -499,3 +499,21 @@ test('a long sound that cannot be read is told once', async () => {
   assert.deepEqual(problems, ['the sound "one" cannot be played: no such file']);
   bank.close();
 });
+
+test('the listener sets how loud each kind of sound is, also for what plays already', async () => {
+  const { context, player, make } = stage();
+  await make(HIT, WIND);
+  player.hear(
+    list([
+      { id: 1, sound: HIT },
+      { id: 2, sound: WIND, loops: true },
+    ]),
+  );
+  const loudness = (): number[] => context.sources.map((s) => (([...s.to][0] as FakeNode).gain.value * 100) | 0);
+  const before = loudness();
+  player.levels = { ambience: 0 };
+  assert.deepEqual(loudness(), [before[0], 0]);
+  assert.deepEqual(player.levels, { ambience: 0 });
+  player.levels = {};
+  assert.deepEqual(loudness(), before);
+});

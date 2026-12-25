@@ -7,7 +7,7 @@
  * script of the previous project never survives into the next.
  */
 import { LIMITS } from '@retro32/scripting/limits';
-import type { ToRuntime } from '@retro32/scripting/messages';
+import type { ToRuntime } from '@retro32/scripting/shell-messages';
 import { EDIT_CACHE, EDIT_SW_URL, editKey, soundType } from './edit-game.ts';
 
 export type PutGame = Extract<ToRuntime, { type: 'putGame' }>;

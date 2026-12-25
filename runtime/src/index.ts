@@ -5,11 +5,13 @@ export { base64OfBytes, bytesOfBase64 } from './base64.ts';
 export { type Advance, type ClockOptions, FixedStepClock } from './clock.ts';
 export { EXPECTED_ABI, formatHash, GameCore, type InputNumbers, inputNumbers, type Look, MATH_OPS, type RecordInfo, SET_ERRORS } from './engine.ts';
 export { type FindOptions, findFrames } from './find-frames.ts';
+export { attachFingers, type FingersOptions, isTouch } from './fingers.ts';
 export { attachKeyboard, type FrameInfo, GameHost, type GameHostOptions, type Loudspeaker, type Shows } from './game-host.ts';
 export {
   AXIS_MAX,
   applyDeadzone,
   type Bindings,
+  browserGamepads,
   buttonActions,
   DEFAULT_ACTIONS,
   describeKeys,
@@ -29,6 +31,7 @@ export {
 } from './input.ts';
 export { LETTERS_FONT, LETTERS_GRID, lettersAtlas } from './letters.ts';
 export { discMesh, faceNormal, gemMesh } from './meshes.ts';
+export { groupsOf, hasSounds, PageSound } from './page-sound.ts';
 export { drawPixels, PIXEL_ART_LIMITS, type PixelArt } from './pixel-art.ts';
 export { cleanPng, decodePng, isPng, PICTURE_LIMITS, PngError, pngSize, unpackPictures } from './png.ts';
 export { encodePng } from './png-write.ts';
@@ -45,7 +48,7 @@ export {
   simulationMismatches,
   statusMismatches,
 } from './replay.ts';
-export { type Art, GameScreen, SCREEN_GONE, type ScreenOptions, type ScreenState } from './screen.ts';
+export { type Art, artFor, fitCanvas, GameScreen, SCREEN_GONE, type ScreenOptions, type ScreenState } from './screen.ts';
 export { type Bounds, DEFAULT_SEGMENTS, meshBounds, SHAPE_KINDS, type Shape, type ShapeKind, shapeMesh } from './shapes.ts';
 export {
   type CutOptions,
@@ -86,7 +89,7 @@ export {
 } from './sound-file.ts';
 export { type Beginning, type Heard, type HeardVoice, MAX_HEARD_NUMBERS, MAX_VOICES, readHeard, sameHeard, splitSounds } from './sound-list.ts';
 export { type Cut, partsOf, type SoundParts } from './sound-parts.ts';
-export { SoundPlayer, type SoundPlayerOptions } from './sound-player.ts';
+export { type Levels, SoundPlayer, type SoundPlayerOptions } from './sound-player.ts';
 export { finish, peakOf, renderRecipe, renderTone, renderTune, SOUND_RATE } from './synth.ts';
 export { attachTouchControls, type TouchControlsOptions } from './touch.ts';
 export { eulerToQuat, type Quat, quatToEuler, type Turn, turnPoint } from './turn.ts';

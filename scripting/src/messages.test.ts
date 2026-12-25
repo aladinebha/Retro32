@@ -2,12 +2,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { LIMITS } from './limits.ts';
-import { fromRuntime, fromWorker, INPUT_NUMBERS, int, list, ProtocolError, RateLimit, shape, text, toRuntime, toWorker, tryParse, union } from './messages.ts';
+import { fromWorker, INPUT_NUMBERS, int, list, ProtocolError, RateLimit, shape, text, toWorker, tryParse, union } from './messages.ts';
+import { fromRuntime, toRuntime } from './shell-messages.ts';
 
 const ok = (check: Parameters<typeof tryParse>[0], v: unknown) => tryParse(check, v).ok;
 
 const goodToWorker = [
   { type: 'init', wasm: new ArrayBuffer(8), project: '{}', scripts: [{ id: 'a', url: '/game/x/scripts/a.js', map: '{}' }] },
+  { type: 'init', wasm: new ArrayBuffer(8), project: '{}', scripts: [{ id: 'a', code: 'export default 1' }] },
   { type: 'init', wasm: new ArrayBuffer(8), project: '{}', scripts: [], limits: { watchdogMs: 100, stepBudgetMs: 5, callsPerStep: 10 } },
   { type: 'frame', seq: 1, inputs: [0, 0, 0, 0, 0, 0, 0, 0, 1, 127, -127, 0, 0, 160, 112, 2], alpha: 0.5 },
   { type: 'frame', seq: 2, inputs: [] },

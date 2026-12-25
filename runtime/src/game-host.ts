@@ -47,11 +47,16 @@ export interface GameHostOptions {
   onError?: (error: Error) => void;
 }
 
-/** Routes key events to the mapper, ignoring text fields and shortcuts with modifiers. Returns a detach function. */
+/** Keys that press a button of the page when it has the focus. */
+const PRESSING = ['Space', 'Enter', 'NumpadEnter'];
+
+/** Routes key events to the mapper, ignoring text fields, buttons of the page that are pressed, and shortcuts with modifiers. Returns a detach function. */
 export function attachKeyboard(input: InputMapper, target: Window = window): () => void {
   const typing = (e: KeyboardEvent) => {
     const t = e.target as HTMLElement | null;
-    return t !== null && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable === true);
+    if (t === null) return false;
+    if (t.tagName === 'BUTTON' || t.tagName === 'SUMMARY') return PRESSING.includes(e.code);
+    return t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable === true;
   };
   const down = (e: KeyboardEvent) => {
     // A Mac reports no key-up while the command key is down, so a key that is held now would stay held for ever.

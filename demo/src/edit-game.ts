@@ -10,8 +10,9 @@
  * This file is what the page and the service worker agree on: which paths exist, how a stored file is keyed, and
  * what an answer looks like. Nothing here touches the network or the DOM, so the tests run it in Node.
  */
-import { ASSET_ID_PATTERN, EDIT_GAME_ID_PATTERN, PICTURE_SOURCE_PATTERN, SOUND_SOURCE_PATTERN } from '@retro32/scripting/messages';
+
 import { runtimeCommonHeaders, workerCsp } from '@retro32/scripting/policy';
+import { ASSET_ID_PATTERN, EDIT_GAME_ID_PATTERN, PICTURE_SOURCE_PATTERN, SOUND_SOURCE_PATTERN } from '@retro32/scripting/shell-messages';
 
 /** The Cache that holds the one edited game. */
 export const EDIT_CACHE = 'retro32-edit-game';

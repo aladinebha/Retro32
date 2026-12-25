@@ -44,7 +44,7 @@ First message. Loads the core and the scripts; answered by `ready`.
 | `type` | `"init"` |
 | `wasm` | The core's WebAssembly bytes, an `ArrayBuffer` of at most 16 MiB, transferred |
 | `project` | The project JSON text, at most 16 MiB |
-| `scripts` | Up to 256 compiled scripts: `id` (at most 64 characters), `url` (at most 300; the Worker's policy lets it import only from `/game/` on the runtime origin) and optionally `map` (source map JSON text, at most 2 MiB) |
+| `scripts` | Up to 256 compiled scripts: `id` (at most 64 characters), `url` (at most 300; the Worker's policy lets it import only from `/game/` on the runtime origin) or `code` (the compiled script itself, at most 256 KiB, for a published game, whose Worker makes an address of its own for it) and optionally `map` (source map JSON text, at most 2 MiB) |
 | `limits` | Optional overrides for tests: `watchdogMs`, `stepBudgetMs`, `callsPerStep` |
 | `record` | Optional: what the game kept when it ended last (the `record` of a `frame`), at most 262,144 characters. The core reads it like the file of a stranger, and `ready` says what came of it |
 | `begin` | Optional: `"new"` begins the game from the start (the default), `"saved"` where it was saved, and `"wait"` not before a `begin` message: everything is ready then, and the scripts are loaded |

@@ -200,9 +200,13 @@ export interface InputMapperOptions {
   pointer?: PointerUse;
 }
 
-function browserGamepads(): readonly (GamepadLike | null)[] {
-  if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') return [];
-  return navigator.getGamepads();
+/** The gamepads that the browser knows. A page inside another one may not be allowed to ask, and then there are none. */
+export function browserGamepads(): readonly (Gamepad | null)[] {
+  try {
+    return navigator.getGamepads?.() ?? [];
+  } catch {
+    return [];
+  }
 }
 
 /**

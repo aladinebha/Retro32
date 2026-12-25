@@ -4,8 +4,8 @@ import { test } from 'node:test';
 import type { FileContent, RObject } from '@retro32/commands';
 import { encodePng } from '@retro32/runtime';
 import { LIMITS } from '@retro32/scripting/limits';
-import type { ToRuntime } from '@retro32/scripting/messages';
 import type { CompileResult, ScriptSource } from '@retro32/scripting/script-check';
+import type { ToRuntime } from '@retro32/scripting/shell-messages';
 import {
   addLines,
   addLogs,

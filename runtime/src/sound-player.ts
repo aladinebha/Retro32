@@ -5,6 +5,7 @@
  *   sound -> loudness -> side -+--------------> together -> limit -> volume of the page -> loudspeaker
  *                              +-> echo of the room ->+
  */
+import type { SoundGroup } from '@retro32/protocol/sound';
 import { LongVoice, SOON } from './long-sound.ts';
 import type { SoundBank } from './sound-bank.ts';
 import { type Heard, type HeardVoice, readHeard } from './sound-list.ts';
@@ -26,6 +27,11 @@ const LEFT = 0.15;
 const TOGETHER = 0.005;
 /** How much louder than a loudspeaker all sounds together may be before they are cut hard. */
 const ROOM = 4;
+
+/** How loud the listener wants the groups of sounds, 0 to 1. One that is not named is as loud as the game has it. */
+export type Levels = Partial<Record<SoundGroup, number>>;
+
+const share = (value: number): number => Math.min(1, Math.max(0, value));
 
 interface Playing {
   voice: Voice;
@@ -102,6 +108,7 @@ export class SoundPlayer {
   private readonly out: GainNode;
   private room: { echo: ConvolverNode; loudness: GainNode; seconds: number } | undefined;
   private level = 1;
+  private wishes: Levels = {};
   private closed = false;
 
   constructor(context: BaseAudioContext, bank: SoundBank, opts: SoundPlayerOptions = {}) {
@@ -125,8 +132,21 @@ export class SoundPlayer {
   }
 
   set volume(value: number) {
-    this.level = Math.min(1, Math.max(0, value));
+    this.level = share(value);
     if (this.stoodSince === undefined) this.soft(this.out.gain, this.level);
+  }
+
+  /** How loud the groups are for the listener, on top of what the game does with them. */
+  get levels(): Levels {
+    return this.wishes;
+  }
+
+  set levels(value: Levels) {
+    this.wishes = value;
+    for (const v of this.heard.voices) {
+      const p = this.voices.get(v.id);
+      if (p) this.adjust(p, v);
+    }
   }
 
   /** Every sound that is playing now, by the number of its voice (for tests and diagnostics). */
@@ -194,6 +214,10 @@ export class SoundPlayer {
     return (this.stoodSince ?? this.clock()) - this.stood;
   }
 
+  private loudnessOf(v: HeardVoice): number {
+    return v.loudness * share(this.wishes[this.bank.asset(v.sound)?.group ?? 'effects'] ?? 1);
+  }
+
   private soft(param: AudioParam, value: number): void {
     const now = this.context.currentTime;
     param.cancelScheduledValues(now);
@@ -240,8 +264,8 @@ export class SoundPlayer {
     const loudness = context.createGain();
     const side = context.createStereoPanner();
     side.pan.value = v.side;
-    loudness.gain.value = place > 0 ? 0 : v.loudness;
-    if (place > 0) this.soft(loudness.gain, v.loudness);
+    loudness.gain.value = place > 0 ? 0 : this.loudnessOf(v);
+    if (place > 0) this.soft(loudness.gain, this.loudnessOf(v));
     loudness.connect(side).connect(this.together);
     let toRoom: GainNode | undefined;
     if (v.inRoom) {
@@ -279,7 +303,7 @@ export class SoundPlayer {
 
   private adjust(p: Playing, v: HeardVoice): void {
     if (p.over) return;
-    this.soft(p.loudness.gain, v.loudness);
+    this.soft(p.loudness.gain, this.loudnessOf(v));
     this.soft(p.side.pan, v.side);
     if (p.voice.pitch !== v.pitch) p.voice.pitch = v.pitch;
   }

@@ -4,7 +4,7 @@
  */
 import { MAX_SOUND_FILE_BYTES } from '@retro32/protocol/limits';
 import { PICTURE_LIMITS } from '@retro32/runtime/png';
-import { PICTURE_SOURCE_PATTERN, SOUND_SOURCE_PATTERN } from '@retro32/scripting/messages';
+import { PICTURE_SOURCE_PATTERN, SOUND_SOURCE_PATTERN } from '@retro32/scripting/shell-messages';
 import { CommandError } from './errors.ts';
 
 /** What a file holds: text, or bytes that nobody changes once they are here. A picture or a sound that is changed is a new piece of bytes. */

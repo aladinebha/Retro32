@@ -8,6 +8,9 @@
  * when that does not work), and the page puts the art of the game into it again.
  */
 import type { BackendPreference, FrameStats, ImageData8, Renderer, RenderResult } from '@retro32/renderer';
+import { bindAssets } from './assets.ts';
+import { unpackPictures } from './png.ts';
+import type { ProjectFile } from './project.ts';
 
 /** `shown`: the game is drawn. `away`: the graphics are gone and are being made again. `gone`: that has failed, until somebody calls `retry()`. */
 export type ScreenState = 'shown' | 'away' | 'gone';
@@ -18,6 +21,14 @@ export const SCREEN_GONE =
 
 /** Puts what a game is drawn with into a renderer. It is called again for each new one, so it must be able to do it twice. */
 export type Art = (renderer: Renderer) => void | Promise<void>;
+
+/** What draws a project: its pictures and shapes, and how large its picture is to be. `files` are its picture files, by their path in the project. */
+export function artFor(project: ProjectFile, files: ReadonlyMap<string, Uint8Array>): Art {
+  return (renderer) => {
+    bindAssets(renderer, project.assets ?? [], unpackPictures(files));
+    renderer.fit = project.settings.render2d?.scaling === 'fit';
+  };
+}
 
 export interface ScreenOptions {
   /** Makes a renderer: `Renderer.create`. (It is handed over because it brings the shaders with it, which only a page needs.) */
@@ -50,6 +61,16 @@ function seen(): Promise<void> {
     document.addEventListener('visibilitychange', look);
     look();
   });
+}
+
+/** Gives a canvas as many pixels as the screen has under it. */
+export function fitCanvas(canvas: HTMLCanvasElement): void {
+  const dense = window.devicePixelRatio || 1;
+  const { width, height } = canvas.getBoundingClientRect();
+  const size = [width, height].map((side) => Math.max(1, Math.round(side * dense))) as [number, number];
+  // A canvas that is given a size is empty afterwards, even when it is the size that it had.
+  if (canvas.width !== size[0]) canvas.width = size[0];
+  if (canvas.height !== size[1]) canvas.height = size[1];
 }
 
 export class GameScreen {
@@ -145,6 +166,11 @@ export class GameScreen {
     if (this.state !== 'gone' || this.closed) return;
     this.losses = [];
     void this.again();
+  }
+
+  /** Gives the canvas as many pixels as the screen has under it. Call it when the page has another size, and draw again. */
+  fit(): void {
+    fitCanvas(this.canvas);
   }
 
   /** Where the last picture is on the canvas, in canvas pixels. */

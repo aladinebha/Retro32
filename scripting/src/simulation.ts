@@ -21,6 +21,8 @@ export interface SimulationOptions {
   scripts: readonly ScriptBundle[];
   /** Loads a compiled script module from its URL. In the Worker this is dynamic `import()`. */
   importModule(url: string): Promise<unknown>;
+  /** Makes an address to import a script from that came as its text. */
+  addressOf?(code: string): string;
   /** Monotonic milliseconds, read before scripts could replace it. */
   now(): number;
   /** Makes a script URL absolute, as it appears in stack traces. Defaults to the URL itself. */
@@ -140,10 +142,12 @@ export class Simulation {
         }
       }
       total += b.map?.length ?? 0;
-      this.host.registerSource(this.opts.resolveUrl?.(b.url) ?? b.url, b.id, map);
+      const url = b.url ?? this.opts.addressOf?.(b.code ?? '');
+      if (url === undefined) throw new ScriptFailure({ kind: 'load', message: `script "${b.id}" came without an address`, script: b.id });
+      this.host.registerSource(this.opts.resolveUrl?.(url) ?? url, b.id, map);
       let mod: { default?: unknown };
       try {
-        mod = (await this.opts.importModule(b.url)) as { default?: unknown };
+        mod = (await this.opts.importModule(url)) as { default?: unknown };
       } catch (e) {
         const err = e instanceof Error ? e : new Error(String(e));
         throw new ScriptFailure({ kind: 'load', message: `script "${b.id}" failed to load: ${err.name}: ${err.message}`, script: b.id });
