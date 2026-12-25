@@ -1,8 +1,13 @@
-import { Behavior, input, math, time, vars, world } from 'retro32';
+import { Behavior, input, math, saves, time, vars, world } from 'retro32';
 
 /** The end: everything is in flower, the words come one after another, and the jump button begins a new game. */
 export default class Ending extends Behavior {
   since = 0;
+
+  onStart(): void {
+    // There is nothing to go on with any more.
+    saves.forget();
+  }
 
   onUpdate(dt: number): void {
     this.since += dt;

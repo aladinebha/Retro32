@@ -1,4 +1,4 @@
-import { audio, Behavior, input, vars, world } from 'retro32';
+import { audio, Behavior, input, saves, vars, world } from 'retro32';
 
 /**
  * The end of a story. The story says which one it is with `[set number 2]` and what it is called with `[set ending "Two more hands"]`.
@@ -21,7 +21,9 @@ export default class Ending extends Behavior<{
   onStart(): void {
     const number = Number(vars.get('number') ?? 1);
     for (const picture of world.withTag('picture')) if (picture.sprite) picture.sprite.visible = picture.hasTag(`ending-${number}`);
+    // This variable stays when a new game begins, and the saved game has nothing more to tell.
     vars.set(`found_${number}`, true);
+    saves.forget();
     audio.play('magic');
   }
 

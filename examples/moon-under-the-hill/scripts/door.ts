@@ -1,4 +1,4 @@
-import { audio, Behavior, vars, world } from 'retro32';
+import { audio, Behavior, saves, vars, world } from 'retro32';
 
 /** A door that is shut. When it opens, it is taken away: what one sees behind it is a picture of its own, "Way in". */
 export default class Door extends Behavior<{
@@ -28,6 +28,7 @@ export default class Door extends Behavior<{
   open(): void {
     const at = this.entity.transform2D;
     vars.set(this.props.keeps ?? 'open', true);
+    saves.save();
     vars.set('shake', 0.6);
     audio.play('door-sound');
     if (at) world.spawn(this.props.opening ?? 'door-opens', { x: at.x, y: at.y });

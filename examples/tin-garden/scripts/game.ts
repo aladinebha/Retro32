@@ -1,4 +1,4 @@
-import { Behavior, input, math, time, vars, world } from 'retro32';
+import { Behavior, input, math, saves, time, vars, world } from 'retro32';
 
 /**
  * What is around the robot: the title, the hearts, the clock, and the curtain that closes and opens when the robot goes somewhere else.
@@ -21,7 +21,7 @@ export default class Game extends Behavior<{
       vars.set('allOf', 0);
       vars.set('falls', 0);
       vars.set('started', false);
-    }
+    } else saves.save(); // Whoever goes on later begins with this garden.
     vars.set('flowers', 0);
     vars.set('state', 'play');
   }

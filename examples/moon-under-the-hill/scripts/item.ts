@@ -1,4 +1,4 @@
-import { audio, Behavior, type Entity, math, vars, world } from 'retro32';
+import { audio, Behavior, type Entity, math, saves, vars, world } from 'retro32';
 
 /** Something that the mouse finds. It is taken by walking onto it. */
 export default class Item extends Behavior<{
@@ -58,6 +58,7 @@ export default class Item extends Behavior<{
       vars.set('hearts', vars.get('most') ?? 3);
     } else vars.set(gives, true);
     vars.set('proud', true);
+    saves.save();
     audio.play('power-up');
     this.taken = true;
     this.age = 0;

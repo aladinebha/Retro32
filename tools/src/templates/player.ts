@@ -22,6 +22,8 @@ export class Player {
   readonly path: string;
   readonly inputs: ReplaySegment[] = [];
   readonly hashes: { step: number; hash: string }[] = [];
+  /** What the game kept on the way, the newest last. */
+  readonly records: string[] = [];
   /** What is so on the way, and after how many steps. */
   readonly checks: { step: number; name: string; assert: Record<string, unknown>[] }[] = [];
   steps = 0;
@@ -34,8 +36,15 @@ export class Player {
     this.#buttons = buttonActions(project.settings.input);
   }
 
-  /** Starts a game of `examples/`; with its bot, when there is one and it is wanted (maybe with settings), and with something changed in it. */
-  static async open(id: string, withBot: boolean | Record<string, unknown> = false, change?: (project: ProjectFile) => void): Promise<Player> {
+  /**
+   * Starts a game of `examples/`; with its bot, when there is one and it is wanted (maybe with settings), and with something changed in it. With what the
+   * game kept when it was played before, it goes on where it was saved, or begins anew when nothing was.
+   */
+  static async open(
+    id: string,
+    withBot: boolean | Record<string, unknown> = false,
+    { change, record }: { change?: (project: ProjectFile) => void; record?: string | undefined } = {},
+  ): Promise<Player> {
     const path = `examples/${id}/project.json`;
     const project = JSON.parse(readFileSync(root + path, 'utf8')) as ProjectFile;
     change?.(project);
@@ -54,7 +63,7 @@ export class Player {
         });
       }
     }
-    return new Player(await startScriptedGame({ project: JSON.stringify(project), scripts }), project, path);
+    return new Player(await startScriptedGame({ project: JSON.stringify(project), scripts, record, begin: 'saved' }), project, path);
   }
 
   /** Does the same for some steps. */
@@ -64,7 +73,8 @@ export class Player {
     const at = move.press ?? move.pointer;
     if (at) input.pointer = [at[0], at[1], move.press ? POINTER.pressed : POINTER.there];
     for (let i = 0; i < steps; i++) {
-      this.game.sim.frame([input], undefined);
+      const { record } = this.game.sim.frame([input], undefined);
+      if (record !== undefined) this.records.push(record);
       this.steps++;
       if (this.steps % HASH_EVERY === 0) this.hashes.push({ step: this.steps, hash: this.game.sim.hash() });
       const last = this.inputs.at(-1);

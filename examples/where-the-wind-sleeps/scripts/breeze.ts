@@ -1,4 +1,4 @@
-import { audio, Behavior, math, type Transform3DAccess, time, vars, world } from 'retro32';
+import { audio, Behavior, math, saves, type Transform3DAccess, time, vars, world } from 'retro32';
 
 /**
  * A little breeze. It hides until the hero comes near, then flies along behind the hero, and in the end around its mother.
@@ -15,6 +15,14 @@ export default class Breeze extends Behavior<{
   since = 0;
   /** The how many-th that was found, from 0. */
   place = 0;
+
+  onStart(): void {
+    // One that was found before the game was saved flies with the hero from the beginning.
+    this.place = ((vars.get('row') as number[] | undefined) ?? []).indexOf(this.entity.id);
+    if (this.place < 0) return;
+    this.mood = 'flies';
+    this.entity.animation?.play('fly');
+  }
 
   onUpdate(dt: number): void {
     const [me, hero] = [this.entity.transform3D, world.find('Hero')?.transform3D];
@@ -33,6 +41,7 @@ export default class Breeze extends Behavior<{
     vars.set('found', this.place + 1);
     vars.set('glad', true);
     vars.set('row', [...((vars.get('row') as number[]) ?? []), this.entity.id]);
+    saves.save();
     this.mood = 'glad';
     audio.play('magic', { at: this.entity });
     this.since = 0;

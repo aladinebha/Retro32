@@ -55,7 +55,8 @@
     },
     {
       "id": "best",
-      "type": "int"
+      "type": "int",
+      "keep": "always"
     },
     {
       "id": "record",

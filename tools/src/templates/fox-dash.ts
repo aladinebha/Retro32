@@ -56,7 +56,7 @@ export const foxDash: Template = {
       hearts: 'int',
       berries: 'int',
       metres: 'int',
-      best: 'int',
+      best: ['int', 'always'],
       record: 'text',
       again: 'bool',
       speed: 'number',

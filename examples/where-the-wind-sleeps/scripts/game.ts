@@ -1,9 +1,10 @@
-import { audio, Behavior, input, math, vars, world } from 'retro32';
+import { audio, Behavior, input, math, saves, vars, world } from 'retro32';
 
 /**
  * What is around the hero: the title, the clock, the curtain that closes when the hero falls into the water, and the words at the end.
  *
- * The variable `state` is "title", "play", "wet" while the hero is brought back to the land, and "home" when the wind is awake.
+ * The variable `state` is "title", "play", "wet" while the hero is brought back to the land, and "home" when the wind is awake. In `row` are the
+ * breezes that were found, in their order. The game is saved with every breeze (see "breeze"), so a game that goes on has some in it.
  */
 export default class Game extends Behavior<{
   /** How low the hero may get before the sea takes it, in metres. @min -100 @max 100 */
@@ -21,11 +22,12 @@ export default class Game extends Behavior<{
   next = 0;
 
   onStart(): void {
-    vars.set('state', 'title');
-    vars.set('found', 0);
+    const row = (vars.get('row') as number[] | undefined) ?? [];
+    vars.set('row', row);
+    vars.set('found', row.length);
     vars.set('all', world.withTag('breeze').length);
-    vars.set('row', []);
-    vars.set('seconds', 0);
+    vars.set('state', row.length > 0 ? 'play' : 'title');
+    if (row.length === 0) vars.set('seconds', 0);
   }
 
   onUpdate(dt: number): void {
@@ -83,12 +85,17 @@ export default class Game extends Behavior<{
   home(): void {
     if (this.since === 0) {
       audio.music('victory');
+      // There is nothing to go on with any more.
+      saves.forget();
       const all = Math.floor(Number(vars.get('seconds')));
       vars.set('clock', `${Math.floor(all / 60)}:${String(all % 60).padStart(2, '0')}`);
     }
     world.withTag('end').forEach((words, i) => {
       if (words.text2D) words.text2D.visible = this.since > 3.5 + i;
     });
-    if (this.since > 6 && input.pressed('jump')) world.reloadScene();
+    if (this.since > 6 && input.pressed('jump')) {
+      vars.set('row', []);
+      world.reloadScene();
+    }
   }
 }

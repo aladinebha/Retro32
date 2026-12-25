@@ -3467,7 +3467,7 @@
               "speed": 85,
               "acceleration": 900
             },
-            "Tags": ["mouse"],
+            "Tags": ["mouse", "player"],
             "Script": {
               "script": "mouse-script",
               "props": {
@@ -4609,7 +4609,7 @@
               "speed": 85,
               "acceleration": 900
             },
-            "Tags": ["mouse"],
+            "Tags": ["mouse", "player"],
             "Script": {
               "script": "mouse-script",
               "props": {

@@ -1,4 +1,4 @@
-import { Behavior, input, math, vars, world } from 'retro32';
+import { Behavior, input, math, saves, vars, world } from 'retro32';
 
 /** The end: the moon comes up behind the sea, the words come one after another, and the button begins a new game. */
 export default class Ending extends Behavior<{
@@ -9,6 +9,11 @@ export default class Ending extends Behavior<{
 }> {
   since = 0;
   from: number | undefined;
+
+  onStart(): void {
+    // There is nothing to go on with any more.
+    saves.forget();
+  }
 
   onUpdate(dt: number): void {
     this.since += dt;

@@ -49,11 +49,12 @@ for (const template of TEMPLATES) {
 }
 
 test('Tin Garden: a gate that needs more flowers than there are says how many are missing, and stays shut', async () => {
-  const player = await Player.open('tin-garden', true, (project) => {
+  const change = (project: { scenes?: unknown }): void => {
     const scenes = project.scenes as { id: string; entities: { name: string; components: Record<string, { props?: Record<string, unknown> }> }[] }[];
     const gate = scenes.find((s) => s.id === 'main')?.entities.find((e) => e.name === 'Gate');
     Object.assign(gate?.components.Script?.props ?? {}, { needs: 14 });
-  });
+  };
+  const player = await Player.open('tin-garden', true, { change });
   player.play({}, 60);
   while (player.vars().gate === '' && player.steps < 3000) {
     const [x = 0, jump = 0] = (player.vars().bot ?? []) as number[];

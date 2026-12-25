@@ -18,6 +18,8 @@ Juna: The water carries it to the sea. That is true. Grandmother said so.
 -> crooked
 
 == crooked
+# Whoever closes the game and comes back later goes on from the last [save].
+[save]
 Juna: One is left. It is a little crooked. Would you like it?
 - Yes. There is somebody I miss.
   Juna (normal): Then it is the right one for you.
@@ -31,6 +33,7 @@ Juna (normal): Go over the bridge, the river is quiet there. I will come when th
 -> bridge
 
 == bridge
+[save]
 [background bridge night]
 [wait 0.6]
 Behind the bridge it is dark and still. A boat lies at the bank, and somebody sits next to it.
@@ -45,6 +48,7 @@ Bram (earnest): The sea is two days from here, friend. They get as far as the re
 -> secret
 
 == secret
+[save]
 Bram (sad): There were two of us, Juna's grandmother and I. We dried them on a line, and next year they were new again.
 Bram (sad): The girl does not know. Half of what she hung over the street tonight is last year's.
 You turn the crooked lantern in your hands. Inside, very small, there are names. One for every year.
@@ -56,6 +60,7 @@ Juna (happy): There you are! Does it swim?
 - [if trust >= 2] Show Juna the names. -> names
 
 == light
+[save]
 You kneel down and let go. The lantern turns around once, leans to one side, and swims.
 [hide all]
 [background river night]
@@ -75,6 +80,7 @@ Somebody stands on the bank and waves. In the reeds behind the bend, only for a 
 -> curtain
 
 == boat
+[save]
 Bram (earnest): It is cold work.
 Bram (happy): Get in.
 Juna (surprised): You two want to go out there? In the dark?
@@ -96,6 +102,7 @@ You miss the train at six. You also miss the one on the next day.
 -> curtain
 
 == names
+[save]
 You hold the lantern in front of the light, so that she can read.
 Juna (surprised): That is her writing. The baker's brother. The old teacher. This one is from the year when I was born.
 Juna (sad): They do not go to the sea.

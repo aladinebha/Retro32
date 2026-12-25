@@ -738,7 +738,7 @@ async function people(kit: Kit, size: readonly [number, number], at: readonly [n
     Collider2D: { shape: 'rect', size: [10, 8], offset: [0, -4], mask: 0xfffffffd },
     CharacterController2D: { view: 'top', speed: 85, acceleration: 900 },
     Script: { script: 'mouse-script', props: { hearts: 3, safe: 1.2, again: 0.35, reach: 30, luck: 0.2 } },
-    Tags: ['mouse'],
+    Tags: ['mouse', 'player'],
   });
   await kit.call('component.set', { scene, entity: camera, name: 'Transform2D', value: { position: at } });
   await kit.call('component.set', { scene, entity: camera, name: 'Camera2D', value: { follow: mouse, offset: [0, -8], bounds: [0, 0, ...size] } });

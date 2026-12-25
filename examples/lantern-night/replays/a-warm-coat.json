@@ -10,490 +10,695 @@
     },
     {
       "steps": 3,
-      "press": [128, 132]
+      "press": [
+        128,
+        132
+      ]
     },
     {
       "steps": 60
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "buttons": ["confirm"]
+      "buttons": [
+        "confirm"
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 4,
-      "move": [0, -127]
+      "move": [
+        0,
+        -127
+      ]
     },
     {
       "steps": 8
     },
     {
       "steps": 3,
-      "buttons": ["confirm"]
+      "buttons": [
+        "confirm"
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 60
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "buttons": ["confirm"]
+      "buttons": [
+        "confirm"
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 4,
-      "move": [0, -127]
+      "move": [
+        0,
+        -127
+      ]
     },
     {
       "steps": 8
     },
     {
       "steps": 4,
-      "move": [0, -127]
+      "move": [
+        0,
+        -127
+      ]
     },
     {
       "steps": 8
     },
     {
       "steps": 3,
-      "buttons": ["confirm"]
+      "buttons": [
+        "confirm"
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "buttons": ["confirm"]
+      "buttons": [
+        "confirm"
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 80
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 80
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 20
     },
     {
       "steps": 3,
-      "press": [128, 190]
+      "press": [
+        128,
+        190
+      ]
     },
     {
       "steps": 240
@@ -530,99 +735,99 @@
     },
     {
       "step": 480,
-      "hash": "d9b54b816b1a9c59"
+      "hash": "abf4fa38ac4732e0"
     },
     {
       "step": 540,
-      "hash": "691fad60cdf7d037"
+      "hash": "b9340a45fa86bb44"
     },
     {
       "step": 600,
-      "hash": "9453cb4c975f2a38"
+      "hash": "59d06685923fdcaf"
     },
     {
       "step": 660,
-      "hash": "6ddfc78dbdeceaf6"
+      "hash": "07f10b1ace7a89e1"
     },
     {
       "step": 720,
-      "hash": "7b68c82e67eee002"
+      "hash": "2890de29f980c0b0"
     },
     {
       "step": 780,
-      "hash": "9c2546d7660902b9"
+      "hash": "403ef3c76a7abdd8"
     },
     {
       "step": 840,
-      "hash": "473806b4b07cff2a"
+      "hash": "8cb6786e76c3b69e"
     },
     {
       "step": 900,
-      "hash": "2ef14f82945bb7d1"
+      "hash": "34ed00faa4e36399"
     },
     {
       "step": 960,
-      "hash": "a3cde5a7871bda96"
+      "hash": "a9489f0da14b676e"
     },
     {
       "step": 1020,
-      "hash": "17d9ef328a916f4a"
+      "hash": "3a3ab90bbf9a7cc0"
     },
     {
       "step": 1080,
-      "hash": "4a4640e61ebde8dc"
+      "hash": "1dee12074fdf0c6a"
     },
     {
       "step": 1140,
-      "hash": "5046a1de70568140"
+      "hash": "5a9365764d96755c"
     },
     {
       "step": 1200,
-      "hash": "7392be0cd35d6b84"
+      "hash": "5da321740186f3f9"
     },
     {
       "step": 1260,
-      "hash": "8b16d7c03a709329"
+      "hash": "8ec449f8921a700d"
     },
     {
       "step": 1320,
-      "hash": "679c2dfea47ac5d2"
+      "hash": "3fbf0aeba4dbbb5a"
     },
     {
       "step": 1380,
-      "hash": "f1a0b110177a7bb7"
+      "hash": "4fb02295b91b396b"
     },
     {
       "step": 1440,
-      "hash": "bbc902f1ee5afba4"
+      "hash": "7e5f6166b9dae128"
     },
     {
       "step": 1500,
-      "hash": "9f4f0f9cd3a7a118"
+      "hash": "621a8a05511fd3bb"
     },
     {
       "step": 1560,
-      "hash": "de76b7ea86071b5e"
+      "hash": "97f24a60fe2c6da5"
     },
     {
       "step": 1620,
-      "hash": "71b3d328dd273623"
+      "hash": "a149c0f736fae09c"
     },
     {
       "step": 1680,
-      "hash": "50b269ca8f92ce5e"
+      "hash": "bf6426543c719ce5"
     },
     {
       "step": 1740,
-      "hash": "e31ac936e98250e0"
+      "hash": "b36d6aa8846a3da1"
     },
     {
       "step": 1800,
-      "hash": "ca5f453eed505b2e"
+      "hash": "ed749ce172e70c95"
     },
     {
       "step": 1860,
-      "hash": "f2c477ca94ba2e14"
+      "hash": "14de52141b03c9f9"
     },
     {
       "step": 1920,

@@ -6,7 +6,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CommandError, makeSession } from '@retro32/commands';
-import type { VariableKind } from '@retro32/protocol/variables';
+import type { Keep, VariableKind } from '@retro32/protocol/variables';
 import type { ImageData8 } from '@retro32/runtime';
 import { type DialogueColours, drawDialogueLook } from '../../../commands/src/dialogue-look.ts';
 import { encodePng } from '../../../runtime/src/png-write.ts';
@@ -85,9 +85,11 @@ export class Kit {
   }
 
   /** Declares the game variables. A name that ends with "*" stands for all that begin like it. */
-  async variables(kinds: Record<string, VariableKind>): Promise<void> {
-    for (const [name, type] of Object.entries(kinds))
-      await this.call('variable.set', { ...(name.endsWith('*') ? { begins: name.slice(0, -1) } : { id: name }), type });
+  async variables(kinds: Record<string, VariableKind | readonly [VariableKind, Keep]>): Promise<void> {
+    for (const [name, kind] of Object.entries(kinds)) {
+      const [type, keep] = typeof kind === 'string' ? [kind] : kind;
+      await this.call('variable.set', { ...(name.endsWith('*') ? { begins: name.slice(0, -1) } : { id: name }), type, ...(keep ? { keep } : {}) });
+    }
   }
 
   /** Adds a picture as a sheet of frames. */

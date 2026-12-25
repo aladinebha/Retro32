@@ -1,4 +1,4 @@
-import { Behavior, input, math, time, vars, world } from 'retro32';
+import { Behavior, input, math, saves, time, vars, world } from 'retro32';
 
 /** The colour of the curtain, without how solid it is. */
 const NIGHT = 0x0b0e2000;
@@ -7,6 +7,9 @@ const NIGHT = 0x0b0e2000;
  * What is around the mouse: the title, the hearts, the clock, and the curtain that closes and opens when the mouse goes somewhere else.
  *
  * The variable `state` is "play"; "way" while the mouse goes to another place; and "back" when it has no hearts left.
+ *
+ * The game is saved when the mouse comes to another place, and when it has found or opened something (see "item" and "door"). What is saved are the
+ * variables and the way that it came by last.
  */
 export default class Game extends Behavior {
   /** How far the curtain is closed: 0 is open, 1 is shut. */
@@ -20,9 +23,8 @@ export default class Game extends Behavior {
     vars.set('used', 0);
     vars.set('front', 0);
     vars.set('hurtBy', 0);
-    // It comes out where the way leads to that it took last.
-    const place = world.find(String(vars.get('place') || '-'))?.transform2D;
-    if (place) world.find('Mouse')?.teleport(place.x, place.y);
+    // Not at the very beginning: a new game takes the place of a saved one only when the mouse has got somewhere.
+    if (world.entered !== '') saves.save();
   }
 
   /** A new game: nothing is found yet, and nothing is open. */
@@ -65,7 +67,9 @@ export default class Game extends Behavior {
     }
     const all = Math.floor(Number(vars.get('seconds')));
     vars.set('clock', `${Math.floor(all / 60)}:${String(all % 60).padStart(2, '0')}`);
-    world.loadScene(back ? world.scene : String(vars.get('next')));
+    // It comes out where the way leads to, or where it came into this scene.
+    if (back) world.reloadScene();
+    else world.loadScene(String(vars.get('next')), String(vars.get('place') || '') || undefined);
   }
 
   show(): void {

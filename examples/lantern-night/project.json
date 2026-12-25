@@ -67,7 +67,8 @@
     },
     {
       "begins": "found_",
-      "type": "bool"
+      "type": "bool",
+      "keep": "always"
     }
   ],
   "assets": [
@@ -808,6 +809,13 @@
             "id": "crooked",
             "steps": [
               {
+                "type": "note",
+                "text": "Whoever closes the game and comes back later goes on from the last [save]."
+              },
+              {
+                "type": "save"
+              },
+              {
                 "type": "say",
                 "id": "lantern-night.h5k0y",
                 "who": "juna",
@@ -883,6 +891,9 @@
           {
             "id": "bridge",
             "steps": [
+              {
+                "type": "save"
+              },
               {
                 "type": "background",
                 "atlas": "bridge",
@@ -964,6 +975,9 @@
             "id": "secret",
             "steps": [
               {
+                "type": "save"
+              },
+              {
                 "type": "say",
                 "id": "lantern-night.tm1el",
                 "who": "bram",
@@ -1028,6 +1042,9 @@
           {
             "id": "light",
             "steps": [
+              {
+                "type": "save"
+              },
               {
                 "type": "say",
                 "id": "lantern-night.cpezz",
@@ -1117,6 +1134,9 @@
           {
             "id": "boat",
             "steps": [
+              {
+                "type": "save"
+              },
               {
                 "type": "say",
                 "id": "lantern-night.uz9uu",
@@ -1222,6 +1242,9 @@
           {
             "id": "names",
             "steps": [
+              {
+                "type": "save"
+              },
               {
                 "type": "say",
                 "id": "lantern-night.0mm1s",
