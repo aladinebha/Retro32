@@ -91,7 +91,7 @@ export async function unzipProject(archive: Uint8Array, fallbackName: string, li
   const foreign = usable.filter((e) => !isStoredPath(e.path) || e.path === JOURNAL_FILE).map((e) => e.path);
   if (foreign.length > 0)
     throw new Error(
-      `A project cannot hold ${some(foreign)}. A project holds project.json, scenes/<id>.json, dialogues/<id>.json, prefabs/<id>.json, scripts/<name>.ts, assets/<name>.png, .wav, .mp3 or .ogg, replays/<name>.json and tests/<name>.test.json. Take the other files out of the ZIP file and try again.`,
+      `A project cannot hold ${some(foreign)}. A project holds project.json, scenes/<id>.json, dialogues/<id>.json, prefabs/<id>.json, scripts/<name>.ts, assets/<name>.png, .wav, .mp3 or .ogg, replays/<name>.json, tests/<name>.test.json and plan/<name>.md. Take the other files out of the ZIP file and try again.`,
     );
 
   const files = new Map(usable.map((e) => [e.path, e.bytes]));

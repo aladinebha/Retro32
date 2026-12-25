@@ -20,5 +20,5 @@ where it can be read in the published game by anybody who looks. The proposal as
 ## Consequences
 
 - Boards with pictures, which the proposal also names, are not made. Nobody has asked for them yet, and a folder of pictures beside the game does the same.
-- An editor from before this milestone says that it does not know the files in `plan` when it opens such a ZIP file, and leaves them out.
+- An editor from before this milestone does not open a ZIP file with notes: it says which files a project cannot hold. Without the folder `plan` it opens it. That is so with every new kind of file.
 - An agent with read access can read the notes. That is meant: they say what the game is about.
