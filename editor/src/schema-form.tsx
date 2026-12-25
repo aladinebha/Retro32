@@ -53,6 +53,8 @@ export interface FormContext {
   entity: EntityView | undefined;
   /** What the fields are when they are not set, where that depends on something else: by their names. */
   defaults?: Readonly<Record<string, unknown>> | undefined;
+  /** Goes before the ids of the fields where the same ones are on the page twice, for a scene and for the game: a label belongs to one id. */
+  ids?: string | undefined;
 }
 
 type Hint =
@@ -319,7 +321,7 @@ function Field(props: FieldProps) {
   const { name, schema, value, scope, required, set } = props;
   const dflt = props.ctx.defaults?.[name] ?? (scope in DEFAULTS ? DEFAULTS[scope] : schema.default);
   const isSet = value !== undefined;
-  const id = `f-${scope}`;
+  const id = `f-${props.ctx.ids ?? ''}${scope}`;
   return (
     <div class={`field-row${isSet ? '' : ' unset'}`}>
       <div class="field-head">
@@ -343,7 +345,7 @@ interface EditorProps extends FieldProps {
 
 /** One value edited as a whole, for a component that is not an object of fields (Tags is a list of words). */
 export function Whole(p: { schema: JSchema; value: unknown; scope: string; ctx: FormContext; set(next: Json): void }) {
-  return <Editor {...p} name={p.scope} required id={`f-${p.scope}`} dflt={undefined} />;
+  return <Editor {...p} name={p.scope} required id={`f-${p.ctx.ids ?? ''}${p.scope}`} dflt={undefined} />;
 }
 
 function Editor(p: EditorProps): ComponentChildren {

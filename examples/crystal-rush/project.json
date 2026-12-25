@@ -14,7 +14,10 @@
       "virtualHeight": 240,
       "scaling": "fit"
     },
-    "render3d": "authentic-3d-retro",
+    "render3d": "clean-3d-retro",
+    "look": {
+      "preset": "modern"
+    },
     "input": {
       "actions": {
         "move": {

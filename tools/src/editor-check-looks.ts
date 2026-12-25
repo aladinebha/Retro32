@@ -112,9 +112,9 @@ export async function looks(browser: Browser, base: string, report: Report, clea
   await ed.press('#p-scene-body button.link', 'Every part of it');
   await ed.wait('#scene-look-parts');
   const flat = await ed.page.$$eval('#scene-look-parts label', (l) => l.map((e) => e.textContent ?? ''));
-  await ed.type('[id="f-look.grain"]', '0.4');
+  await ed.type('[id="f-scene-look.grain"]', '0.4');
   await ed.savedUntil((p) => partOf(p, 'yard')?.look?.grain === 0.4);
-  await ed.page.select('[id="f-look.palette"]', 'own');
+  await ed.page.select('[id="f-scene-look.palette"]', 'own');
   await ed.wait('.swatches input');
   await ed.press('.palette-input button', 'One less');
   const parts = await ed.savedUntil((p) => ((partOf(p, 'yard')?.look?.palette as { colors?: unknown[] } | undefined)?.colors?.length ?? 0) === 3);
@@ -126,7 +126,7 @@ export async function looks(browser: Browser, base: string, report: Report, clea
       JSON.stringify({ preset: 'game-boy', palette: { colors: ['#102028', '#346454', '#88bc6c'], dither: 0.5 }, grain: 0.4 }) && three.size === 3,
     `stored: ${JSON.stringify(partOf(parts, 'yard')?.look)}; ${three.size} colours in the picture; ${flat.length} fields`,
   );
-  await ed.type('[id="f-fade.color-hex"]', '#203040');
+  await ed.type('[id="f-scene-fade.color-hex"]', '#203040');
   const faded = await ed.savedUntil((p) => partOf(p, 'yard')?.fade !== undefined);
   report.check(
     A,
@@ -194,7 +194,7 @@ async function onPhone(browser: Browser, base: string, report: Report, clean: (e
   await ed.page.select('#scene-look', 'game-boy');
   const saved = await ed.savedUntil((p) => partOf(p, 'yard')?.look?.preset === 'game-boy');
   await ed.press('#p-scene-body button.link', 'Every part of it');
-  await ed.page.select('[id="f-look.palette"]', 'own');
+  await ed.page.select('[id="f-scene-look.palette"]', 'own');
   await ed.wait('.swatches input');
   const small = await ed.page.$$eval('#p-scene-body select, #p-scene-body .link, .swatches input, .palette-input button', (l) =>
     l

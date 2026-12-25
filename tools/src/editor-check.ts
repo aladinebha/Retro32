@@ -474,6 +474,7 @@ async function storage(browser: Browser, base: string): Promise<void> {
   // A third tab follows an old address to the deleted project.
   const tabC = await openEditor(ctx5, base, { path: `/editor/#/p/${twoId}` });
   await tabC.wait('.library');
+  await tabC.until(() => !document.body.innerText.includes('Opening'), 5000, 'the address to be looked up').catch(() => undefined);
   const opened = (await tabC.text()).replace(/\s+/g, ' ');
   const afterOpening = await folderOf(tabC, twoId);
   report.check(
@@ -2867,7 +2868,8 @@ async function script(browser: Browser, base: string): Promise<void> {
   }
   await ed.press('.console .line.error button', 'scripts/spinner.ts');
   await ed.wait('.code .cm-content');
-  await waitFor(activeLine, (t) => t.includes('throw new Error'), 8000, 'the cursor to be on the throwing line');
+  // The cursor still stands behind the typed line, so what is waited for is the place that the console names.
+  await waitFor(caretBefore, (t) => t === '    throw ', 8000, 'the cursor to be on the throwing line').catch(() => undefined);
   report.check(
     A,
     'a script that throws while the game runs, typed and played at once (Play sends the typed text to the project first): the console says where (file, line, column, callback), and clicking it opens the script on the throwing line',

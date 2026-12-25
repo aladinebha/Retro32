@@ -16,6 +16,10 @@
       "pixelSnap": true,
       "scaling": "integer"
     },
+    "look": {
+      "preset": "modern",
+      "textures": "sharp"
+    },
     "input": {
       "actions": {
         "move": {

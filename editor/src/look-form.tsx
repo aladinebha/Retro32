@@ -63,7 +63,7 @@ export function LookForm({ ctx, schemas, edits, scene }: Props) {
             schema={schemas.look}
             value={look}
             scope="look"
-            ctx={{ ...ctx, defaults: partsOf(preset === '' ? undefined : { preset }, ofGame) }}
+            ctx={{ ...ctx, ids: scene ? 'scene-' : 'game-', defaults: partsOf(preset === '' ? undefined : { preset }, ofGame) }}
             skip={['preset', ...(kind === '2d' ? IN_3D : [])]}
             commit={(patch: Json) => set({ look: patch as JsonObject })}
           />
@@ -73,7 +73,7 @@ export function LookForm({ ctx, schemas, edits, scene }: Props) {
         schema={schemas.fade}
         value={fade}
         scope="fade"
-        ctx={{ ...ctx, defaults: { seconds: scene && isObject(settings.fade) ? settings.fade.seconds : 0 } }}
+        ctx={{ ...ctx, ids: scene ? 'scene-' : 'game-', defaults: { seconds: scene && isObject(settings.fade) ? settings.fade.seconds : 0 } }}
         commit={(patch: Json) => set({ fade: fadePatch(patch as JsonObject, fade) })}
       />
     </div>
