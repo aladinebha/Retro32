@@ -39,7 +39,7 @@ copyFileSync(`${root}demo/index.html`, `${out}/index.html`);
 copyFileSync(`${root}demo/play.html`, `${out}/play.html`);
 console.log(`shell: ${out} (main.js ${sizes['main']} bytes, play.js ${sizes['play']} bytes)`);
 
-const games = await Promise.all(GAMES.map(compileExample));
+const games = await Promise.all(GAMES.map((id) => compileExample(id)));
 const rt = await buildRuntime(runtimeOut, { games });
 console.log(`runtime: ${runtimeOut} (run.js ${rt['run']} bytes, worker.js ${rt['worker']} bytes, games: ${GAMES.join(', ')})`);
 

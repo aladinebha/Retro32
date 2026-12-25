@@ -1,6 +1,8 @@
 /** The projects `project.create` starts from: one scene with a camera (and, in 3D, a light), ready for entities. */
+
 import { SCHEMA_VERSION } from '@retro32/protocol/project-validate';
 import type { JsonObject } from './json.ts';
+import { neutralLook } from './looks.ts';
 
 export type ProjectKind = '2d' | '3d' | 'hybrid';
 export const PROJECT_KINDS: readonly ProjectKind[] = ['2d', '3d', 'hybrid'];
@@ -30,6 +32,7 @@ export function newProject(kind: ProjectKind, id: string, name: string, engineVe
       settings: {
         simulation: { fixedStepHz: 60, seed: 1 },
         render2d: { virtualWidth: 320, virtualHeight: 224, displayAspect: [4, 3], pixelSnap: true, scaling: 'integer' },
+        look: neutralLook('2d'),
         input: INPUT,
         assetDefaults: { textureFilter: 'nearest', maxTextureSize: 1024, spritePivot: 'bottom-center', spriteGridCell: [32, 32] },
       },
@@ -49,7 +52,8 @@ export function newProject(kind: ProjectKind, id: string, name: string, engineVe
       settings: {
         simulation: { fixedStepHz: 60, seed: 1 },
         render2d: { virtualWidth: 320, virtualHeight: 240, scaling: 'fit' },
-        render3d: 'authentic-3d-retro',
+        render3d: 'clean-3d-retro',
+        look: neutralLook('3d'),
         input: INPUT,
       },
       scenes: [
@@ -69,6 +73,7 @@ export function newProject(kind: ProjectKind, id: string, name: string, engineVe
       simulation: { fixedStepHz: 60, seed: 1 },
       render2d: { virtualWidth: 320, virtualHeight: 224, displayAspect: [4, 3], scaling: 'fit' },
       render3d: { preset: 'clean-3d-retro', internalWidth: 320, internalHeight: 224, fog: true },
+      look: neutralLook('hybrid'),
       input: INPUT,
     },
     scenes: [

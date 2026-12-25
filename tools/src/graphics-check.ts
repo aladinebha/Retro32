@@ -245,7 +245,7 @@ async function twice(browser: Browser, site: Site): Promise<void> {
 const launch = (): Promise<Browser> =>
   puppeteer.launch({ executablePath: chromePath(), headless: true, args: [...CHROME_ARGS, '--autoplay-policy=user-gesture-required'] });
 
-const site = await serveSite({ shellDir: `${root}demo/dist`, runtimeDir: `${root}dist/runtime`, games: testGames() });
+const site = await serveSite({ shellDir: `${root}demo/dist`, runtimeDir: `${root}dist/runtime`, games: await testGames() });
 const browser = await launch();
 try {
   console.log(`browser: ${await browser.version()}`);

@@ -51,6 +51,12 @@ export const BUILTIN_NOTES: readonly BuiltinNote[] = [
     grid: { cell: [32, 48], columns: 2, frames: 2 },
   },
   {
+    source: 'builtin:particles',
+    kinds: ['atlas'],
+    description: 'Eight 16x16 pictures for particles, white so that a colour can be laid over them: soft dot, square, star, smoke, drop, leaf, flake, ring.',
+    grid: { cell: [16, 16], columns: 8, frames: 8 },
+  },
+  {
     source: 'builtin:letters',
     kinds: ['atlas', 'texture'],
     description:

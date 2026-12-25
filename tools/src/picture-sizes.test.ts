@@ -20,7 +20,7 @@ const SIZES: readonly Size[] = [
   [2160, 4096],
 ];
 
-/** A game with one thing in its world and one text on the screen, which is a pass of its own. */
+/** A game with one thing in its world, a lamp in the dark, and one text on the screen, which is a pass of its own. */
 function game(kind: '2d' | '3d' | 'hybrid', [width, height]: Size): Record<string, unknown> {
   const render2d = { virtualWidth: width, virtualHeight: height, displayAspect: 'square' };
   const render3d = { preset: 'clean-3d-retro', internalWidth: width, internalHeight: height };
@@ -31,6 +31,7 @@ function game(kind: '2d' | '3d' | 'hybrid', [width, height]: Size): Record<strin
       : [
           { id: 2, name: 'Camera', components: { Transform2D: {}, Camera2D: {} } },
           { id: 3, name: 'Thing', components: { Transform2D: {}, SpriteRenderer: { atlas: 'letters' } } },
+          { id: 5, name: 'Lamp', components: { Transform2D: {}, Light: { kind: 'lamp' } } },
         ]),
     ...(kind === '2d' ? [] : [{ id: 4, name: 'Eye', components: { Transform3D: {}, Camera3D: {} } }]),
   ];
@@ -50,14 +51,14 @@ function game(kind: '2d' | '3d' | 'hybrid', [width, height]: Size): Record<strin
         font: { chars: 'abcdefghijklmnopqrstuvwxyz ?', spacing: 0, lineHeight: 12 },
       },
     ],
-    scenes: [{ id: 'main', name: 'Main', entities }],
+    scenes: [{ id: 'main', name: 'Main', environment: { light: '#203040' }, entities }],
     entryScene: 'main',
   };
 }
 
 test('every size of picture that a project may have can be drawn, with a text on the screen', async () => {
   const core = await GameCore.fromBytes(readWasm(SHIPPED_WASM));
-  const passes = { '2d': 2, '3d': 2, hybrid: PASSES_OF_A_GAME };
+  const passes = { '2d': 3, '3d': 2, hybrid: PASSES_OF_A_GAME };
   for (const kind of ['2d', '3d', 'hybrid'] as const) {
     for (const size of SIZES) {
       const project = game(kind, size);

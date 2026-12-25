@@ -189,6 +189,8 @@ export async function buildTemplate(template: Template): Promise<Map<string, Uin
     if (existsSync(join(from, kept))) cpSync(join(from, kept), join(folder, kept), { recursive: true });
   const kit = new Kit(folder);
   await kit.call('project.create', { id: template.id, name: template.name, kind: template.kind });
+  // These games are drawn in their own pixels, and one that wants something else says so.
+  await kit.call('look.set', { look: null });
   await template.build(kit);
   rmSync(folder, { recursive: true, force: true });
   return kit.made();

@@ -14,7 +14,7 @@ import { serveSite } from './site.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const FRAMES = Number(process.env.R32_BENCH_FRAMES ?? 600);
-const site = await serveSite({ shellDir: `${root}demo/dist`, runtimeDir: `${root}dist/runtime`, games: testGames() });
+const site = await serveSite({ shellDir: `${root}demo/dist`, runtimeDir: `${root}dist/runtime`, games: await testGames() });
 const browser = await puppeteer.launch({ executablePath: chromePath(), headless: true, args: CHROME_ARGS });
 interface Stat {
   mean: number;

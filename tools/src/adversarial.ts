@@ -1472,7 +1472,7 @@ export default class extends Behavior { onUpdate() { for (let i = 0; i < 100; i+
   const lockdownModule = await import('../../scripting/src/lockdown.ts');
   LOCKED_GLOBALS = new Set(lockdownModule.lockedGlobals());
 
-  const examples = await Promise.all(GAMES.map(compileExample));
+  const examples = await Promise.all(GAMES.map((id) => compileExample(id)));
   const compiled = await Promise.all([...hostile, oom].map(compileHostile));
   const dirs: Record<Layer, string> = { lockdown: `${root}dist/test-pages/adversarial/lockdown`, none: `${root}dist/test-pages/adversarial/no-lockdown` };
   const reloadGame = await compileHostile({ id: RELOAD_ID, title: 'reload', source: RELOAD.v1 });

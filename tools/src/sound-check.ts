@@ -453,7 +453,7 @@ async function inTheFrame(browser: Browser, page: Page, origin: string): Promise
 }
 
 const dir = mkdtempSync(join(tmpdir(), 'retro32-sound-'));
-const site = await serveSite({ shellDir: `${root}demo/dist`, runtimeDir: `${root}dist/runtime`, games: { ...testGames(), ...longGames(dir) } });
+const site = await serveSite({ shellDir: `${root}demo/dist`, runtimeDir: `${root}dist/runtime`, games: { ...(await testGames()), ...longGames(dir) } });
 // Headless Chrome plays without a press unless it is told to do as every other one.
 const browser = await puppeteer.launch({
   executablePath: chromePath(),

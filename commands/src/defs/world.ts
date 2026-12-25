@@ -26,7 +26,7 @@ import {
   str,
 } from './util.ts';
 
-const ENVIRONMENT = S.free('Scene environment: clearColor, fogColor, fogNear, fogFar (project.schema with part "environment" describes it).');
+const ENVIRONMENT = S.free('Scene environment: clearColor, fogColor, fogNear, fogFar, light (project.schema with part "environment" describes it).');
 
 const SOUND = S.free('What the scene sounds like: music, ambience (ids of sounds) and echo (project.schema with part "scene" describes it).');
 

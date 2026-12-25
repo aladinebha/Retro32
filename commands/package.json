@@ -9,7 +9,8 @@
     ".": "./src/index.ts",
     "./runner": "./src/runner.ts",
     "./files": "./src/files.ts",
-    "./folder": "./src/folder.ts"
+    "./folder": "./src/folder.ts",
+    "./looks": "./src/looks.ts"
   },
   "dependencies": {
     "@retro32/project": "workspace:*",

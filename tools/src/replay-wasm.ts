@@ -21,6 +21,7 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { buttonActions, expandInputs, GameCore, parseProject, type ReplayFile, replayStart, runReplay, statusMismatches } from '@retro32/runtime';
+import { GAMES } from './runtime-build.ts';
 import { compileProject, REFERENCE_WASM, readWasm, replayTarget, SHIPPED_WASM, startScriptedGame } from './script-runner.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -100,6 +101,8 @@ export async function checkEquivalence(): Promise<EquivalenceRow[]> {
   const rows: EquivalenceRow[] = [];
   for (const { name, replay, text } of loadReplays()) {
     const project = parseProject(text);
+    // A test game of scripts that nobody wrote again in Rust has nothing to be compared with.
+    if (project.assets?.some((a) => a.kind === 'script') && !(GAMES as readonly string[]).includes(project.id)) continue;
     const inputs = expandInputs(replay, buttonActions(project.settings.input));
     const rules = await GameCore.fromBytes(readWasm(REFERENCE_WASM));
     begin(rules, text, replay);

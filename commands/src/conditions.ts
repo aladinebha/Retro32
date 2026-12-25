@@ -70,6 +70,7 @@ const COMPONENTS = [
   'MeshRenderer',
   'Camera3D',
   'Light',
+  'ParticleEmitter',
   'Collider3D',
   'CharacterController3D',
   'AnimationPlayer',

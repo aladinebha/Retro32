@@ -45,9 +45,11 @@ Protocol `retro32-commands/1`. This file is generated from the command definitio
 - **dialogue**: [`dialogue.createPlayer`](#dialoguecreateplayer), [`dialogue.delete`](#dialoguedelete), [`dialogue.deleteCharacter`](#dialoguedeletecharacter), [`dialogue.list`](#dialoguelist), [`dialogue.read`](#dialogueread), [`dialogue.rename`](#dialoguerename), [`dialogue.setCharacter`](#dialoguesetcharacter), [`dialogue.write`](#dialoguewrite)
 - **entity**: [`entity.create`](#entitycreate), [`entity.delete`](#entitydelete), [`entity.duplicate`](#entityduplicate), [`entity.get`](#entityget), [`entity.group`](#entitygroup), [`entity.insert`](#entityinsert), [`entity.list`](#entitylist), [`entity.update`](#entityupdate)
 - **history**: [`history.list`](#historylist), [`history.redo`](#historyredo), [`history.undo`](#historyundo)
+- **look**: [`look.list`](#looklist), [`look.set`](#lookset)
 - **mesh**: [`mesh.createPrimitive`](#meshcreateprimitive), [`mesh.get`](#meshget), [`mesh.setGeometry`](#meshsetgeometry)
 - **note**: [`note.delete`](#notedelete), [`note.list`](#notelist), [`note.read`](#noteread), [`note.rename`](#noterename), [`note.write`](#notewrite)
 - **parallax**: [`parallax.set`](#parallaxset)
+- **particles**: [`particles.add`](#particlesadd)
 - **picture**: [`picture.delete`](#picturedelete), [`picture.list`](#picturelist)
 - **prefab**: [`prefab.delete`](#prefabdelete), [`prefab.get`](#prefabget), [`prefab.list`](#prefablist), [`prefab.set`](#prefabset)
 - **progress**: [`progress.beginning`](#progressbeginning), [`progress.delete`](#progressdelete), [`progress.list`](#progresslist), [`progress.rename`](#progressrename), [`progress.set`](#progressset)
@@ -1085,7 +1087,7 @@ Parameters:
 |---|---|---|---|
 | `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
 | `entity` | integer 1–4294967295 | required | An entity id (unique within its scene; not given out again while the project stays loaded). |
-| `name` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Text2D" \| "DialoguePlayer" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Bone" \| "SoundSource" \| "Script" |  | A component name. |
+| `name` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Text2D" \| "DialoguePlayer" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "ParticleEmitter" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Bone" \| "SoundSource" \| "Script" |  | A component name. |
 
 Result:
 
@@ -1106,7 +1108,7 @@ Parameters:
 |---|---|---|---|
 | `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
 | `entity` | integer 1–4294967295 | required | An entity id (unique within its scene; not given out again while the project stays loaded). |
-| `name` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Text2D" \| "DialoguePlayer" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Bone" \| "SoundSource" \| "Script" | required | A component name. |
+| `name` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Text2D" \| "DialoguePlayer" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "ParticleEmitter" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Bone" \| "SoundSource" \| "Script" | required | A component name. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
 | `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
@@ -1135,7 +1137,7 @@ Parameters:
 |---|---|---|---|
 | `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
 | `entity` | integer 1–4294967295 | required | An entity id (unique within its scene; not given out again while the project stays loaded). |
-| `name` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Text2D" \| "DialoguePlayer" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Bone" \| "SoundSource" \| "Script" | required | A component name. |
+| `name` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Text2D" \| "DialoguePlayer" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "ParticleEmitter" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Bone" \| "SoundSource" \| "Script" | required | A component name. |
 | `value` | object (any content) or list of any value | required |  |
 | `replace` | boolean |  |  |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
@@ -1538,7 +1540,7 @@ Parameters:
 | `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
 | `name` | string (at most 128 characters) | required | A name of 1 to 128 characters. |
 | `parent` | integer 1–4294967295 |  | An entity id (unique within its scene; not given out again while the project stays loaded). |
-| `components` | object (any content) |  | Components by name. Names: Transform2D, Transform3D, Tags, SpriteRenderer, SpriteAnimator, Tilemap2D, Parallax2D, Text2D, DialoguePlayer, Camera2D, Collider2D, CharacterController2D, MeshRenderer, Camera3D, Light, Collider3D, CharacterController3D, AnimationPlayer, Bone, SoundSource, Script. Each value follows the schema that project.schema shows for that name; the whole project is validated when the change is committed. |
+| `components` | object (any content) |  | Components by name. Names: Transform2D, Transform3D, Tags, SpriteRenderer, SpriteAnimator, Tilemap2D, Parallax2D, Text2D, DialoguePlayer, Camera2D, Collider2D, CharacterController2D, MeshRenderer, Camera3D, Light, ParticleEmitter, Collider3D, CharacterController3D, AnimationPlayer, Bone, SoundSource, Script. Each value follows the schema that project.schema shows for that name; the whole project is validated when the change is committed. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
 | `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
@@ -1834,7 +1836,7 @@ Parameters:
 | `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
 | `name` | string (at most 128 characters) |  | Part of the name (case-insensitive). |
 | `tag` | string (at most 64 characters) |  |  |
-| `has` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Text2D" \| "DialoguePlayer" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Bone" \| "SoundSource" \| "Script" |  | A component name. |
+| `has` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Text2D" \| "DialoguePlayer" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "ParticleEmitter" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Bone" \| "SoundSource" \| "Script" |  | A component name. |
 | `parent` | integer 1–4294967295 |  | An entity id (unique within its scene; not given out again while the project stays loaded). |
 | `limit` | integer 1–500 |  |  |
 | `after` | integer 1–4294967295 |  | An entity id (unique within its scene; not given out again while the project stays loaded). |
@@ -1946,6 +1948,103 @@ Result:
 | `undone` | list of string | required |  |
 | `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+
+## look
+
+### look.list
+
+**List the looks and the particles.** The looks that come with the engine (look.set gives one to the project or to a scene) and the particles that are ready to use (particles.add puts them into a scene).
+
+_scope `read`; works without an open project._
+
+Parameters:
+
+_none_
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `looks` | list of object | required |  |
+| `particles` | list of object | required |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+
+### look.set
+
+**Change how a scene looks.** Changes how the pictures of a scene look, or, without `scene`, those of every scene that does not say anything else. Nothing of it changes how the game plays. `look` is a merge patch with a `preset` ("modern": as fine as the window, smooth textures, light on every pixel and soft shadows; "ps1": coarse pixels, textures that swim, corners that jump and few colours; "game-boy": coarse pixels in four greens) and single parts that can be set alone: output, lines, textures, antialias, lighting, shadows, fog, vertexSnap, affine, colorBits, dither, palette, glow, grain, vignette (project.schema with part "look" describes them). A patch with a preset begins anew: what was set before is gone. `fade` is how the game comes into a scene: {"seconds":1,"color":"#000000"}. `light`, only with `scene`, is what is left of a 2D picture where no lamp shines: "#202840" is a night, and an entity with {"Light":{"kind":"lamp","range":80}} makes a light in it. null takes any of the three away.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `scene` | string (pattern) |  | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `look` | object (any content) or null |  |  |
+| `fade` | object (any content) or null |  |  |
+| `light` | string (at most 9 characters) or null |  |  |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `look` | object (any content) |  | The look of the scene or the project now, as it is written there. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, a level as on a PS1:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "look.set",
+  "params": {
+    "scene": "main",
+    "look": {
+      "preset": "ps1"
+    }
+  }
+}
+```
+
+Example, modern, but with the grain of an old film:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "look.set",
+  "params": {
+    "look": {
+      "preset": "modern",
+      "grain": 0.15
+    }
+  }
+}
+```
+
+Example, night:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "look.set",
+  "params": {
+    "scene": "main",
+    "light": "#202840"
+  }
+}
+```
 
 ## mesh
 
@@ -2331,6 +2430,76 @@ Example, clouds that drift:
 }
 ```
 
+## particles
+
+### particles.add
+
+**Add particles to a scene.** Puts an entity with a ParticleEmitter into a scene, ready to be seen, and returns its id. `kind`: fire (flames that rise and shine over what is behind them); smoke (grey clouds that rise, grow and vanish); sparks (a shower of bright points that fly off and fall. good for a hit: rate 0, and entity.burst(20) in a script); magic (little stars that turn and float); dust (fine specks that hang in the light); snow (flakes that fall slowly over the whole picture); rain (drops that fall fast over the whole picture); leaves (leaves that sail down and turn). Without `position` weather is put over the whole picture and everything else in its middle; with `parent` it is where that entity is and goes with it. `change` is a merge patch for the component, for example {"rate":60,"color":"#80ff80"}; afterwards component.update changes it like any other. A script can stop it and let go of some at once: `entity.particles.playing = false`, `entity.burst(20)`.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `kind` | "fire" \| "smoke" \| "sparks" \| "magic" \| "dust" \| "snow" \| "rain" \| "leaves" | required |  |
+| `in` | "2d" \| "3d" |  | Whether they fly in the 2D or in the 3D world of a hybrid game. Default: that of the parent, or 3d when the project has it. |
+| `position` | list of number |  | Two numbers in 2D (pixels), three in 3D (metres). |
+| `name` | string (at most 128 characters) |  | A name of 1 to 128 characters. |
+| `parent` | integer 1–4294967295 |  | An entity id (unique within its scene; not given out again while the project stays loaded). |
+| `change` | object (any content) |  | A merge patch for the ParticleEmitter. |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | integer 1–4294967295 | required | An entity id (unique within its scene; not given out again while the project stays loaded). |
+| `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `atlas` | string (pattern) | required | An asset id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, snow over the whole picture:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "particles.add",
+  "params": {
+    "scene": "main",
+    "kind": "snow"
+  }
+}
+```
+
+Example, a camp fire:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "particles.add",
+  "params": {
+    "scene": "main",
+    "kind": "fire",
+    "position": [
+      120,
+      180
+    ]
+  }
+}
+```
+
 ## picture
 
 ### picture.delete
@@ -2454,7 +2623,7 @@ Parameters:
 |---|---|---|---|
 | `id` | string (pattern) | required | A prefab id (lower-case letters, digits, "-", "_"). |
 | `name` | string (at most 128 characters) | required | A name of 1 to 128 characters. |
-| `components` | object (any content) |  | Components by name. Names: Transform2D, Transform3D, Tags, SpriteRenderer, SpriteAnimator, Tilemap2D, Parallax2D, Text2D, DialoguePlayer, Camera2D, Collider2D, CharacterController2D, MeshRenderer, Camera3D, Light, Collider3D, CharacterController3D, AnimationPlayer, Bone, SoundSource, Script. Each value follows the schema that project.schema shows for that name; the whole project is validated when the change is committed. |
+| `components` | object (any content) |  | Components by name. Names: Transform2D, Transform3D, Tags, SpriteRenderer, SpriteAnimator, Tilemap2D, Parallax2D, Text2D, DialoguePlayer, Camera2D, Collider2D, CharacterController2D, MeshRenderer, Camera3D, Light, ParticleEmitter, Collider3D, CharacterController3D, AnimationPlayer, Bone, SoundSource, Script. Each value follows the schema that project.schema shows for that name; the whole project is validated when the change is committed. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
 | `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
@@ -2846,7 +3015,7 @@ Parameters:
 
 | name | type | | description |
 |---|---|---|---|
-| `part` | string (at most 32 characters) |  | "components", a component name, or one of settings, scene, environment, entity, prefab, asset. Without it: the list of parts. |
+| `part` | string (at most 32 characters) |  | "components", a component name, or one of settings, scene, environment, look, fade, entity, prefab, asset. Without it: the list of parts. |
 
 Result:
 
@@ -3277,7 +3446,7 @@ Parameters:
 |---|---|---|---|
 | `name` | string (pattern) | required | A name of 1 to 40 letters, digits, "-" and "_". |
 | `tag` | string (at most 64 characters) |  | Only entities with this tag. |
-| `has` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Text2D" \| "DialoguePlayer" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Bone" \| "SoundSource" \| "Script" |  | A component name. |
+| `has` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Text2D" \| "DialoguePlayer" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "ParticleEmitter" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Bone" \| "SoundSource" \| "Script" |  | A component name. |
 | `entityName` | string (at most 128 characters) |  | Only entities with exactly this name. |
 
 Result:
@@ -3305,8 +3474,8 @@ Parameters:
 | `ids` | list of integer 1–4294967295 |  | Only these entities. |
 | `name` | string (at most 128 characters) |  | Only entities with exactly this name. |
 | `tag` | string (at most 64 characters) |  | Only entities with this tag. |
-| `has` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Text2D" \| "DialoguePlayer" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Bone" \| "SoundSource" \| "Script" |  | A component name. |
-| `fields` | list of "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Text2D" \| "DialoguePlayer" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Bone" \| "SoundSource" \| "Script" |  | Only these components (default: all; an empty list gives none). |
+| `has` | "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Text2D" \| "DialoguePlayer" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "ParticleEmitter" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Bone" \| "SoundSource" \| "Script" |  | A component name. |
+| `fields` | list of "Transform2D" \| "Transform3D" \| "Tags" \| "SpriteRenderer" \| "SpriteAnimator" \| "Tilemap2D" \| "Parallax2D" \| "Text2D" \| "DialoguePlayer" \| "Camera2D" \| "Collider2D" \| "CharacterController2D" \| "MeshRenderer" \| "Camera3D" \| "Light" \| "ParticleEmitter" \| "Collider3D" \| "CharacterController3D" \| "AnimationPlayer" \| "Bone" \| "SoundSource" \| "Script" |  | Only these components (default: all; an empty list gives none). |
 | `limit` | integer 1–500 |  | Entities per page (default 25). |
 | `after` | integer 0–4294967295 |  | Continue after this entity id. |
 | `entities` | boolean |  | Include entities (default true). |
@@ -3542,7 +3711,7 @@ Parameters:
 |---|---|---|---|
 | `id` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
 | `name` | string (at most 128 characters) | required | A name of 1 to 128 characters. |
-| `environment` | object (any content) |  | Scene environment: clearColor, fogColor, fogNear, fogFar (project.schema with part "environment" describes it). |
+| `environment` | object (any content) |  | Scene environment: clearColor, fogColor, fogNear, fogFar, light (project.schema with part "environment" describes it). |
 | `sound` | object (any content) |  | What the scene sounds like: music, ambience (ids of sounds) and echo (project.schema with part "scene" describes it). |
 | `setEntry` | boolean |  |  |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
@@ -3656,7 +3825,7 @@ Parameters:
 |---|---|---|---|
 | `id` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
 | `name` | string (at most 128 characters) |  | A name of 1 to 128 characters. |
-| `environment` | object (any content) |  | Scene environment: clearColor, fogColor, fogNear, fogFar (project.schema with part "environment" describes it). |
+| `environment` | object (any content) |  | Scene environment: clearColor, fogColor, fogNear, fogFar, light (project.schema with part "environment" describes it). |
 | `sound` | object (any content) |  | What the scene sounds like: music, ambience (ids of sounds) and echo (project.schema with part "scene" describes it). |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
 | `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |

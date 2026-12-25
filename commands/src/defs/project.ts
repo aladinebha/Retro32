@@ -428,7 +428,7 @@ export const historyRedo = defineCommand<{ steps?: number }>({
   },
 });
 
-const SCHEMA_PARTS = ['components', 'settings', 'scene', 'environment', 'entity', 'prefab', 'asset'] as const;
+const SCHEMA_PARTS = ['components', 'settings', 'scene', 'environment', 'look', 'fade', 'entity', 'prefab', 'asset'] as const;
 
 /** Replaces every `{"$ref": "#/$defs/name"}` by the definition itself, so an agent reads one self-contained piece. */
 function inlineRefs(node: Json, defs: JsonObject, seen: readonly string[] = []): Json {
