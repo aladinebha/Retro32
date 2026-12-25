@@ -22,7 +22,7 @@ checked by counting; no game was put there. Nobody has listened to a sound, and 
 | 2 | Long music plays while it loads; at most 64 MB for sound in the test game | **met**: heard after 2 s on a slowed line; four songs of three minutes at once take 12 MB, 101 MB before | [ADR 0043](../adr/0043-long-music-in-pieces.md); [`sound.txt`](milestone-3/sound.txt) |
 | 3 | Sound off changes no state hash in any recorded game | **met** | `example-sounds.test.ts`: every recorded game, listened to, not listened to, and without its music |
 | 4 | Save at named points and load; damaged, foreign and older saves end in a clear sentence | **met** | Rust tests of `save.rs`; group `saves`; `pnpm player:check` |
-| 5 | A recorded game can begin from a save | **met** | recorded games in the examples; `examples.txt` |
+| 5 | A recorded game can begin from a save | **met** | `tools/src/scripts-saves.test.ts`, `tools/src/runtime-commands.test.ts`, `commands/src/runtime.test.ts`. The recorded games of the examples begin from the start |
 | 6 | A ZIP that runs from any folder of a static web host, with title page, loading, sound settings, full screen, readable errors | **met** | [`player.txt`](milestone-3/player.txt), 63 rows |
 | 7 | No source maps, test switches, editor code or outside address; opened from a subfolder on another host | **met** | the same, and the engine's own look at the files before each publishing |
 | 8 | At most 1,000 files, 500 MB, 200 MB for one | **met**: publishing says so when a game goes beyond | `player/src/check-files.ts` and its tests |
