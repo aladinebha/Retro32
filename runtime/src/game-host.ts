@@ -47,6 +47,8 @@ export function attachKeyboard(input: InputMapper, target: Window = window): () 
     return t !== null && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable === true);
   };
   const down = (e: KeyboardEvent) => {
+    // A Mac reports no key-up while the command key is down, so a key that is held now would stay held for ever.
+    if (e.metaKey) input.releaseKeys();
     if (typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
     if (input.keyDown(e.code)) e.preventDefault();
   };

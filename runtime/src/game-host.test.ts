@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Renderer } from '@retro32/renderer';
-import { GameHost } from './game-host.ts';
+import { attachKeyboard, GameHost } from './game-host.ts';
 import { InputMapper, type StepInput } from './input.ts';
 import type { SimulationPort } from './sim-port.ts';
 
@@ -127,4 +127,22 @@ test('presses made around a pause do not reach the game after it', async () => {
   await host.frame(17);
   assert.equal(steps.length, 1);
   assert.equal(steps[0]!.buttons, 0);
+});
+
+test('the command key of a Mac lets go of the keys that are held, because their release is never reported', () => {
+  const input = new InputMapper(undefined, { gamepads: () => [] });
+  const page = new EventTarget();
+  const key = (type: 'keydown' | 'keyup', code: string, more: { metaKey?: boolean; ctrlKey?: boolean } = {}) => {
+    page.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), { code, metaKey: false, ctrlKey: false, altKey: false, ...more }));
+    return input.sample().move[0];
+  };
+  const detach = attachKeyboard(input, page as Window);
+  assert.equal(key('keydown', 'ArrowRight'), 127);
+  // Holding Ctrl by mistake stops nothing: every browser reports the release of the arrow.
+  assert.equal(key('keydown', 'ControlLeft', { ctrlKey: true }), 127);
+  assert.equal(key('keydown', 'MetaLeft', { metaKey: true }), 0);
+  assert.equal(key('keyup', 'MetaLeft'), 0);
+  assert.equal(key('keydown', 'ArrowRight'), 127, 'a key that is still down is reported again by its repeat');
+  detach();
+  assert.equal(key('keyup', 'ArrowRight'), 127, 'nothing is listened to any more');
 });

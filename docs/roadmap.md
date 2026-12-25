@@ -52,6 +52,22 @@ On 2026-12-25 the person named two projects to be inspired by: [OpenGame](https:
 | "Re-style": other characters, scenes and music, and the same rules | not planned yet; proposed to the person as a milestone of its own |
 | Kinds of games that the templates here do not have: match-three, racing, survival | not planned yet |
 
+Good practice found in their code (read on 2026-12-25 at [`b04a5bd`](https://github.com/nexu-io/opengame/tree/b04a5bd0d046902b480cdda3230a81b57f7807d6) and
+[`d135716`](https://github.com/nexu-io/open-design/tree/d135716440d37817a35256debba056e291543eff)). It is written anew here, in the way of this engine:
+
+| Practice | Where it was seen | Here |
+|---|---|---|
+| Held keys are let go when the command key goes down | `game-feel-craft.md` | done: a Mac reports no release while it is held, so a hero ran on for ever |
+| Of two opposite directions the later one counts | `game-feel-craft.md` | done: before, both keys together stopped the hero |
+| A picture with more than 99.5% of one colour shows nothing | `game-projects.ts` | milestone 3, in the try-out before publishing |
+| The picture and the state before and after a press are compared, to see that a game answers | `game-projects.ts` | milestone 3, exactly: with the state hash |
+| The finished files are looked through before they go out: files that are missing or very large, every address outside | `apps/daemon/src/deploy.ts` | milestone 3 |
+| The browser's store is tried before it is trusted; a full or a blocked store is told; what other games on the same site keep is never touched | `packages/opengame-sdk/src/modules/storage.ts` | milestone 3 |
+| No spinner without an end: after 15 seconds the page says that it takes longer than usual. An error says what happened, why, and what one can do | `craft/state-coverage.md` | milestone 3 |
+| Loud moments do not crackle, sound stops when the page is hidden, a touch that the system takes away is no tap, previews are locked in | `SafeAudioKit.js`, `OneHandInput.js`, `import-export-routes.ts` | was here before |
+
+Their example games are not a source: many are close to games of other people.
+
 ## Approved additions
 
 ### Templates for the main genres (asked for 2026-12-22)

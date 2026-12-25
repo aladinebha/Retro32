@@ -205,9 +205,17 @@ function browserGamepads(): readonly (GamepadLike | null)[] {
   return navigator.getGamepads();
 }
 
-const anyHeld = (set: ReadonlySet<string>, held: ReadonlySet<string>) => {
-  for (const k of set) if (held.has(k)) return true;
-  return false;
+/**
+ * Which way the held keys push: -1, 0 or 1. Of two opposite keys the one that was pressed last counts, so a player who changes direction turns at
+ * once, also when the old key is let go a moment later. `held` is in the order of the presses.
+ */
+const pushed = (minus: ReadonlySet<string>, plus: ReadonlySet<string>, held: ReadonlySet<string>): number => {
+  let way = 0;
+  for (const k of held) {
+    if (plus.has(k)) way = 1;
+    else if (minus.has(k)) way = -1;
+  }
+  return way;
 };
 
 export class InputMapper {
@@ -267,9 +275,14 @@ export class InputMapper {
     this.pointerEdges = [];
   }
 
+  /** Lets go of every key of the keyboard. Fingers, the mouse and gamepads stay as they are. */
+  releaseKeys(): void {
+    this.held.clear();
+  }
+
   /** Releases everything, e.g. when the page loses focus (key-up events never arrive then). */
   releaseAll(): void {
-    this.held.clear();
+    this.releaseKeys();
     this.latched = 0;
     this.touchButtons = 0;
     this.touchMove = [0, 0];
@@ -357,8 +370,8 @@ export class InputMapper {
 
   private axis(a: AxisBindings, pad: [number, number], touch: [number, number]): [number, number] {
     const h = this.held;
-    let x = (anyHeld(a.right, h) ? 1 : 0) - (anyHeld(a.left, h) ? 1 : 0) + pad[0] + touch[0];
-    let y = (anyHeld(a.up, h) ? 1 : 0) - (anyHeld(a.down, h) ? 1 : 0) + pad[1] + touch[1];
+    let x = pushed(a.left, a.right, h) + pad[0] + touch[0];
+    let y = pushed(a.down, a.up, h) + pad[1] + touch[1];
     if (a.dpad) {
       x += this.padDpad[0];
       y += this.padDpad[1];

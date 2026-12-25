@@ -48,13 +48,25 @@ test('keyboard keys map to buttons and axes', () => {
   assert.equal(m.keyDown('ArrowRight'), true);
   m.keyDown('Space');
   assert.deepEqual(m.sample(), { buttons: 0b001, move: [127, 0], look: [0, 0] });
-  m.keyDown('KeyA'); // left as well: cancels out
-  assert.deepEqual(m.sample().move, [0, 0]);
+  m.keyDown('KeyA');
+  assert.deepEqual(m.sample().move, [-127, 0], 'of two opposite keys the later press counts');
   m.keyUp('ArrowRight');
   m.keyUp('Space');
   m.keyDown('KeyW');
   assert.deepEqual(m.sample(), { buttons: 0, move: [-127, 127], look: [0, 0] });
   assert.equal(m.keyDown('KeyQ'), false, 'unbound keys are reported as unbound');
+});
+
+test('letting go of the later one of two opposite keys goes on with the earlier one', () => {
+  const m = new InputMapper(coinInput, { gamepads: () => [] });
+  m.keyDown('ArrowLeft');
+  m.keyDown('ArrowRight');
+  m.keyDown('ArrowLeft'); // The repeat of a key that is held is not a new press.
+  assert.deepEqual(m.sample().move, [127, 0]);
+  m.keyUp('ArrowRight');
+  assert.deepEqual(m.sample().move, [-127, 0]);
+  m.keyUp('ArrowLeft');
+  assert.deepEqual(m.sample().move, [0, 0]);
 });
 
 test('a tap shorter than a step still reaches one step', () => {
