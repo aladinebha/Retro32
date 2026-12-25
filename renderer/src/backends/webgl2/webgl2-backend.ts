@@ -6,7 +6,7 @@ import scene3dFrag from '../../shaders/glsl/scene3d.frag';
 import scene3dVert from '../../shaders/glsl/scene3d.vert';
 import spriteFrag from '../../shaders/glsl/sprite.frag';
 import spriteVert from '../../shaders/glsl/sprite.vert';
-import { type Backend, type NdcRect, rgbaToFloats, type ScenePassInput, type SpritePassInput } from '../../shared/backend.ts';
+import { type Backend, type BackendEvents, type NdcRect, rgbaToFloats, type ScenePassInput, type SpritePassInput } from '../../shared/backend.ts';
 import { type ImageData8, MESH_VERTEX_STRIDE, type MeshData } from '../../shared/resources.ts';
 
 interface GlTexture {
@@ -80,7 +80,7 @@ export class WebGl2Backend implements Backend {
   private outW = 0;
   private outH = 0;
 
-  static create(canvas: HTMLCanvasElement | OffscreenCanvas, onError: (message: string) => void = () => {}): WebGl2Backend {
+  static create(canvas: HTMLCanvasElement | OffscreenCanvas, events: BackendEvents): WebGl2Backend {
     const gl = canvas.getContext('webgl2', {
       antialias: false,
       alpha: false,
@@ -90,15 +90,16 @@ export class WebGl2Backend implements Backend {
     }) as WebGL2RenderingContext | null;
     if (!gl) throw new Error('WebGL2 is not available in this browser');
     const backend = new WebGl2Backend(gl);
-    canvas.addEventListener('webglcontextlost', (e) => {
-      e.preventDefault();
+    canvas.addEventListener('webglcontextlost', () => {
+      if (backend.lostReason || backend.destroyed) return;
       backend.lostReason = 'WebGL2 context lost';
-      onError(backend.lostReason);
+      events.onLost(backend.lostReason);
     });
     return backend;
   }
 
   lostReason: string | undefined;
+  private destroyed = false;
   private gl: WebGL2RenderingContext;
 
   private constructor(gl: WebGL2RenderingContext) {
@@ -388,7 +389,12 @@ export class WebGl2Backend implements Backend {
     return { width: w, height: h, data };
   }
 
+  isLost(): Promise<boolean> {
+    return Promise.resolve(this.gl.isContextLost());
+  }
+
   destroy(): void {
-    this.gl.getExtension('WEBGL_lose_context')?.loseContext();
+    this.destroyed = true;
+    if (!this.gl.isContextLost()) this.gl.getExtension('WEBGL_lose_context')?.loseContext();
   }
 }

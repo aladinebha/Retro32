@@ -4,7 +4,7 @@ import { DRAW_UNIFORM_STRIDE, FRAME_UNIFORM_SIZE } from '../../renderer-3d/unifo
 import compositeSrc from '../../shaders/wgsl/composite.wgsl';
 import scene3dSrc from '../../shaders/wgsl/scene3d.wgsl';
 import spriteSrc from '../../shaders/wgsl/sprite.wgsl';
-import { type Backend, type NdcRect, rgbaToFloats, type ScenePassInput, type SpritePassInput } from '../../shared/backend.ts';
+import { type Backend, type BackendEvents, type NdcRect, rgbaToFloats, type ScenePassInput, type SpritePassInput } from '../../shared/backend.ts';
 import { type ImageData8, MESH_VERTEX_STRIDE, type MeshData } from '../../shared/resources.ts';
 
 interface GpuTexture {
@@ -28,6 +28,17 @@ interface Target {
 }
 
 const MAX_CACHED_TARGETS = 4;
+
+/** How long a browser may take to answer whether it has WebGPU. Some never answer, and WebGL2 is there instead. */
+const ANSWER_MS = 5000;
+const LATE_NEWS_MS = 100;
+
+function answered<T>(asked: Promise<T>): Promise<T> {
+  return new Promise((ok, fail) => {
+    const late = setTimeout(() => fail(new Error(`the browser gave no answer about WebGPU in ${ANSWER_MS / 1000} seconds`)), ANSWER_MS);
+    asked.then(ok, fail).finally(() => clearTimeout(late));
+  });
+}
 
 const COLOR_FORMAT: GPUTextureFormat = 'rgba8unorm';
 const DEPTH_FORMAT: GPUTextureFormat = 'depth24plus';
@@ -84,18 +95,18 @@ export class WebGpuBackend implements Backend {
    * takes the canvas context. Any failure throws before the canvas is
    * touched, so the caller can still fall back to WebGL2 on the same canvas.
    */
-  static async create(canvas: HTMLCanvasElement | OffscreenCanvas, onError: (message: string) => void = () => {}): Promise<WebGpuBackend> {
+  static async create(canvas: HTMLCanvasElement | OffscreenCanvas, events: BackendEvents): Promise<WebGpuBackend> {
     if (typeof navigator === 'undefined' || !navigator.gpu) throw new Error('WebGPU is not available in this browser');
-    const adapter = await navigator.gpu.requestAdapter();
+    const adapter = await answered(navigator.gpu.requestAdapter());
     if (!adapter) throw new Error('no WebGPU adapter');
-    const device = await adapter.requestDevice();
+    const device = await answered(adapter.requestDevice());
     const format = navigator.gpu.getPreferredCanvasFormat();
     device.pushErrorScope('out-of-memory');
     device.pushErrorScope('internal');
     device.pushErrorScope('validation');
     let backend: WebGpuBackend;
     try {
-      backend = new WebGpuBackend(device, format, onError);
+      backend = new WebGpuBackend(device, format, events);
     } catch (e) {
       device.destroy();
       throw e;
@@ -120,26 +131,27 @@ export class WebGpuBackend implements Backend {
     const info = adapter.info;
     backend.notes.push(`adapter: ${info?.vendor || 'unknown'} ${info?.architecture || ''} ${info?.description || ''}`.trim());
     if (info?.isFallbackAdapter) backend.notes.push('WebGPU is running on a software fallback adapter');
+    // Only from here on: a device that did not get this far is given up by its error, and the page goes on with WebGL2.
+    device.lost.then(({ reason, message }) => {
+      if (backend.destroyed) return;
+      backend.lostReason = `WebGPU device lost (${reason}: ${message})`;
+      events.onLost(backend.lostReason);
+    });
     return backend;
   }
 
   lostReason: string | undefined;
+  private destroyed = false;
   private modules: GPUShaderModule[] = [];
-  private onError: (message: string) => void;
   private device: GPUDevice;
   private ctx: GPUCanvasContext | undefined;
   private format: GPUTextureFormat;
 
-  private constructor(device: GPUDevice, format: GPUTextureFormat, onError: (message: string) => void) {
+  private constructor(device: GPUDevice, format: GPUTextureFormat, events: BackendEvents) {
     this.device = device;
     this.format = format;
-    this.onError = onError;
-    device.lost.then((info) => {
-      this.lostReason = `${info.reason}: ${info.message}`;
-      if (info.reason !== 'destroyed') this.onError(`WebGPU device lost (${this.lostReason})`);
-    });
     device.addEventListener('uncapturederror', (e) => {
-      this.onError(`WebGPU error: ${(e as GPUUncapturedErrorEvent).error.message}`);
+      events.onError(`WebGPU error: ${(e as GPUUncapturedErrorEvent).error.message}`);
     });
     this.nearestClamp = device.createSampler({ magFilter: 'nearest', minFilter: 'nearest', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
     this.nearestRepeat = device.createSampler({ magFilter: 'nearest', minFilter: 'nearest', addressModeU: 'repeat', addressModeV: 'repeat' });
@@ -496,7 +508,14 @@ export class WebGpuBackend implements Backend {
     return { width: w, height: h, data };
   }
 
+  async isLost(): Promise<boolean> {
+    // The device tells of its loss in a promise of its own, which may be a little later than the call that failed because of it.
+    if (!this.lostReason) await new Promise((later) => setTimeout(later, LATE_NEWS_MS));
+    return this.lostReason !== undefined;
+  }
+
   destroy(): void {
+    this.destroyed = true;
     this.device.destroy();
   }
 }

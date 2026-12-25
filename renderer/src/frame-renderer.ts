@@ -18,7 +18,7 @@ import { WebGl2Backend } from './backends/webgl2/webgl2-backend.ts';
 import { WebGpuBackend } from './backends/webgpu/webgpu-backend.ts';
 import { SpriteBatcher } from './renderer-2d/sprite-batch.ts';
 import { DRAW_UNIFORM_STRIDE, FRAME_UNIFORM_SIZE, packDrawUniforms, packFrameUniforms } from './renderer-3d/uniforms.ts';
-import type { Backend, BackendName, NdcRect, ScenePassDraw } from './shared/backend.ts';
+import type { Backend, BackendEvents, BackendName, NdcRect, ScenePassDraw } from './shared/backend.ts';
 import { type PresentLayout, presentLayout } from './shared/layout.ts';
 import {
   type AtlasDesc,
@@ -40,6 +40,11 @@ export interface RendererOptions {
   backend?: BackendPreference;
   /** Receives every warning and GPU error; they are also kept in `diagnostics.warnings`. */
   onWarning?: (message: string) => void;
+  /**
+   * The browser has taken the graphics away (another program needed them, their driver was started again, a phone wanted its memory back).
+   * Whatever was made with this renderer is gone, and it draws nothing any more: make another one, on another canvas (see `GameScreen`).
+   */
+  onLost?: (reason: string) => void;
   /** Packet budgets; see `DEFAULT_LIMITS` in `@retro32/protocol`. */
   limits?: Partial<PacketLimits>;
 }
@@ -63,7 +68,8 @@ export interface FrameStats {
   cpuMs: number;
 }
 
-export type RenderResult = { ok: true; stats: FrameStats; pixels?: ImageData8 } | { ok: false; error: string };
+/** `lost`: nothing is wrong with the frame, but there are no graphics to draw it with any more (see `RendererOptions.onLost`). */
+export type RenderResult = { ok: true; stats: FrameStats; pixels?: ImageData8 } | { ok: false; error: string; lost?: true };
 
 export class Renderer {
   private resources = new ResourceTable();
@@ -109,21 +115,38 @@ export class Renderer {
       warnings.push(m);
       (opts.onWarning ?? ((x: string) => console.warn(`retro32: ${x}`)))(m);
     };
+    const events: BackendEvents = {
+      onError: warn,
+      onLost: (reason) => {
+        warn(reason);
+        opts.onLost?.(reason);
+      },
+    };
     let backend: Backend | undefined;
     let fallbackReason: string | undefined;
     if (requested !== 'webgl2') {
       try {
-        backend = await WebGpuBackend.create(canvas, warn);
+        backend = await WebGpuBackend.create(canvas, events);
       } catch (e) {
         fallbackReason = e instanceof Error ? e.message : String(e);
         if (requested === 'webgpu') throw new Error(`WebGPU was requested but failed: ${fallbackReason}`);
         warn(`WebGPU unavailable (${fallbackReason}); falling back to WebGL2`);
       }
     }
-    if (!backend) backend = WebGl2Backend.create(canvas, warn);
+    if (!backend) backend = WebGl2Backend.create(canvas, events);
     const diag: Diagnostics = { requested, backend: backend.name, notes: backend.notes, warnings };
     if (fallbackReason !== undefined) diag.fallbackReason = fallbackReason;
     return new Renderer(backend, diag, canvas, warn, opts.limits ?? {});
+  }
+
+  /** Why this renderer draws nothing any more, once the browser has said that it took the graphics away. */
+  get lost(): string | undefined {
+    return this.backend.lostReason;
+  }
+
+  /** Whether the graphics are gone, asked after something has failed: then the browser may not have said it yet. */
+  isLost(): Promise<boolean> {
+    return this.backend.isLost();
   }
 
   // -- Resources -------------------------------------------------------------
@@ -213,7 +236,7 @@ export class Renderer {
 
   async render(packet: Uint8Array, opts: { capture?: boolean } = {}): Promise<RenderResult> {
     const t0 = performance.now();
-    if (this.backend.lostReason) return { ok: false, error: `${this.backend.name} backend lost: ${this.backend.lostReason}` };
+    if (this.backend.lostReason) return { ok: false, error: this.backend.lostReason, lost: true };
     const res = this.resources;
     const checked = validatePacket(packet, {
       hasResource: (kind, id) => res.has(kind, id),
@@ -294,6 +317,7 @@ export class Renderer {
     }
     if (failure !== undefined) {
       const error = failure instanceof Error ? failure.message : String(failure);
+      if (await this.isLost()) return { ok: false, error, lost: true };
       this.onWarning(`frame ${pkt.frame} failed: ${error}`);
       return { ok: false, error };
     }

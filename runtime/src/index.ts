@@ -5,7 +5,7 @@ export { base64OfBytes, bytesOfBase64 } from './base64.ts';
 export { type Advance, type ClockOptions, FixedStepClock } from './clock.ts';
 export { EXPECTED_ABI, formatHash, GameCore, type InputNumbers, inputNumbers, type Look, MATH_OPS, type RecordInfo, SET_ERRORS } from './engine.ts';
 export { type FindOptions, findFrames } from './find-frames.ts';
-export { attachKeyboard, type FrameInfo, GameHost, type GameHostOptions, type Loudspeaker } from './game-host.ts';
+export { attachKeyboard, type FrameInfo, GameHost, type GameHostOptions, type Loudspeaker, type Shows } from './game-host.ts';
 export {
   AXIS_MAX,
   applyDeadzone,
@@ -30,7 +30,7 @@ export {
 export { LETTERS_FONT, LETTERS_GRID, lettersAtlas } from './letters.ts';
 export { discMesh, faceNormal, gemMesh } from './meshes.ts';
 export { drawPixels, PIXEL_ART_LIMITS, type PixelArt } from './pixel-art.ts';
-export { cleanPng, decodePng, isPng, PICTURE_LIMITS, PngError, pngSize } from './png.ts';
+export { cleanPng, decodePng, isPng, PICTURE_LIMITS, PngError, pngSize, unpackPictures } from './png.ts';
 export { encodePng } from './png-write.ts';
 export { attachPointer, type PointerOptions, pictureSize, tapPicture } from './pointer.ts';
 export { type AssetEntry, type InputSettings, type ProjectFile, parseProject } from './project.ts';
@@ -45,6 +45,7 @@ export {
   simulationMismatches,
   statusMismatches,
 } from './replay.ts';
+export { type Art, GameScreen, SCREEN_GONE, type ScreenOptions, type ScreenState } from './screen.ts';
 export { type Bounds, DEFAULT_SEGMENTS, meshBounds, SHAPE_KINDS, type Shape, type ShapeKind, shapeMesh } from './shapes.ts';
 export {
   type CutOptions,

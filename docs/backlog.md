@@ -19,7 +19,6 @@ authoring tools) are tracked in `docs/roadmap.md` instead.
 - Persistent render targets and non-zero `target`/`viewport` fields (split screen, render-to-texture).
 - Hybrid passes with different resolutions sharing one presentation rectangle without stretching.
 - Separate `UNIFORM` ring buffers per frame instead of one submit per pass on WebGPU.
-- Device-loss recovery (re-create device and re-upload resources). Today a lost device or context makes `render()` return an error.
 - WebGL2 error checks outside capture frames (`getError` forces a GPU sync, so it only runs when capturing).
 - Safe-area guides and subpixel camera mode for 2D.
 

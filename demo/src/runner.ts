@@ -17,12 +17,12 @@
  * usable (for the logs, say) until it is closed.
  */
 import { Renderer } from '@retro32/renderer';
-import { bindAssets, type PointerSample, type ProjectFile, parseProject, type StepInput } from '@retro32/runtime';
+import { GameScreen, type PointerSample, type ProjectFile, parseProject, type StepInput } from '@retro32/runtime';
 import type { Diagnostic, InspectQuery } from '@retro32/scripting';
 import { LIMITS } from '@retro32/scripting/limits';
 import type { LogEntry, RecordNews } from '@retro32/scripting/messages';
 import { WorkerFailure, WorkerPort } from '@retro32/scripting/worker-port';
-import { fetchBytes, fetchPictures, fetchScripts, fetchText, GAME_ID } from './game-files.ts';
+import { artOf, fetchBytes, fetchScripts, fetchText, GAME_ID } from './game-files.ts';
 
 /** Log lines kept between two reads of the log. */
 const KEPT_LOGS = 2000;
@@ -70,12 +70,11 @@ interface Session {
 
 let wasmBytes: ArrayBuffer | undefined;
 let session: Session | undefined;
-let renderer: Renderer | undefined;
-let rendererBound: Session | undefined;
+let screen: GameScreen | undefined;
+/** The game whose art the screen has. */
+let shown: Session | undefined;
 let kept: LogEntry[] = [];
 let droppedLogs = 0;
-
-const canvas = document.getElementById('view') as HTMLCanvasElement;
 
 function onLog(logs: LogEntry[], dropped: number): void {
   kept.push(...logs);
@@ -119,7 +118,7 @@ async function guard<T extends object>(run: (s: Session) => Promise<T>): Promise
 function closeSession(): void {
   const s = session;
   session = undefined;
-  if (rendererBound === s) rendererBound = undefined;
+  if (shown === s) shown = undefined;
   s?.port.dispose();
 }
 
@@ -275,22 +274,21 @@ function toBase64(bytes: Uint8Array): string {
   return btoa(bin);
 }
 
-/** Draws the game at its current state and returns it as a PNG. The renderer is created on first use. */
+/** Draws the game at its current state and returns it as a PNG. The screen is created on first use. */
 async function screenshot(): Promise<Outcome<{ width: number; height: number; png: string; backend: string }>> {
   return guard(async (s) => {
-    if (!renderer) renderer = await Renderer.create(canvas, { backend: 'auto', onWarning: (m) => console.warn(`retro32: ${m}`) });
-    if (rendererBound !== s) {
-      renderer.resetSession();
-      bindAssets(renderer, s.project.assets ?? [], await fetchPictures(s.id, s.project));
-      renderer.fit = s.project.settings.render2d?.scaling === 'fit';
-      rendererBound = s;
+    screen ??= await GameScreen.create(document.getElementById('view') as HTMLCanvasElement, {
+      make: Renderer.create,
+      onWarning: (m) => console.warn(`retro32: ${m}`),
+    });
+    if (shown !== s) {
+      await screen.show(await artOf(s.id, s.project));
+      shown = s;
     }
     // Zero steps: this only builds the packet for the state as it is.
     const f = await s.port.advance([], 1);
     if (!f.packet) throw new Error('the Worker sent no packet');
-    const res = await renderer.render(f.packet, { capture: true });
-    if (!res.ok || !res.pixels) throw new Error(res.ok ? 'the renderer returned no pixels' : res.error);
-    const { width, height, data } = res.pixels;
+    const { width, height, data } = (await screen.capture(f.packet)).pixels;
     const flat = document.createElement('canvas');
     flat.width = width;
     flat.height = height;
@@ -302,7 +300,7 @@ async function screenshot(): Promise<Outcome<{ width: number; height: number; pn
       0,
     );
     const blob = await new Promise<Blob>((ok, fail) => flat.toBlob((b) => (b ? ok(b) : fail(new Error('could not encode the picture'))), 'image/png'));
-    return { width, height, png: toBase64(new Uint8Array(await blob.arrayBuffer())), backend: renderer.diagnostics.backend };
+    return { width, height, png: toBase64(new Uint8Array(await blob.arrayBuffer())), backend: screen.renderer.diagnostics.backend };
   });
 }
 

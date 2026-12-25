@@ -63,7 +63,8 @@ export interface ViewportParts {
   edits: Edits;
   /** The element that holds both canvases; its size is the viewport's size. It takes the keyboard focus. */
   area: HTMLElement;
-  picture: HTMLCanvasElement;
+  /** Where the canvas with the picture is put (see `ScenePicture`). */
+  picture: HTMLElement;
   overlay: HTMLCanvasElement;
   wasmUrl: string;
 }
@@ -196,15 +197,21 @@ export class ViewportController {
   static async start(parts: ViewportParts): Promise<ViewportController> {
     let picture: ScenePicture | undefined;
     let note: string | undefined;
+    let controller: ViewportController | undefined;
     const warnings: string[] = [];
     try {
-      picture = await ScenePicture.create(parts.picture, parts.wasmUrl, (m) => warnings.push(m));
+      picture = await ScenePicture.create(parts.picture, parts.wasmUrl, { onWarning: (m) => warnings.push(m), onChange: () => controller?.onPicture() });
     } catch (e) {
       note = `The scene cannot be drawn in this browser (${e instanceof Error ? e.message : String(e)}). You can still select things on their outlines and change them.`;
     }
-    const controller = new ViewportController(parts, picture, note);
+    controller = new ViewportController(parts, picture, note);
     controller.attach();
     return controller;
+  }
+
+  /** The browser has taken the graphics of the picture away, or given them back. Everything else goes on. */
+  private onPicture(): void {
+    if (!this.disposed) this.invalidate('project');
   }
 
   // -- wiring -----------------------------------------------------------------------------------------
@@ -434,7 +441,7 @@ export class ViewportController {
   // -- one frame ---------------------------------------------------------------------------------------
 
   private step(): void {
-    const { area, picture: canvas, overlay } = this.parts;
+    const { area, overlay } = this.parts;
     const box = area.getBoundingClientRect();
     const ratio = Math.max(1, Math.min(window.devicePixelRatio || 1, 3, MAX_SIDE / Math.max(1, box.width), MAX_SIDE / Math.max(1, box.height)));
     if (box.width !== this.size.width || box.height !== this.size.height || ratio !== this.ratio) {
@@ -442,9 +449,9 @@ export class ViewportController {
       this.ratio = ratio;
       const w = Math.max(1, Math.round(box.width * ratio));
       const h = Math.max(1, Math.round(box.height * ratio));
-      for (const c of [canvas, overlay]) {
-        if (c.width !== w) c.width = w;
-        if (c.height !== h) c.height = h;
+      for (const c of [this.picture?.canvas, overlay]) {
+        if (c && c.width !== w) c.width = w;
+        if (c && c.height !== h) c.height = h;
       }
       this.pictureDirty = true;
       this.overlayDirty = true;
@@ -514,6 +521,7 @@ export class ViewportController {
       else note = `The picture of this scene could not be made: ${loaded.error}`;
       if (this.picture.artProblem) note = `The art of this project could not be loaded: ${this.picture.artProblem}`;
       if (loaded.ok && !this.picture.artProblem) note = undefined;
+      note = this.picture.loss ?? note;
     }
     this.frame = frame ?? gameFrame(project, scene, this.world);
     this.visuals = visualsOf(project, scene, this.world, this.frame, texts);
@@ -533,7 +541,8 @@ export class ViewportController {
       return;
     }
     this.rendering = true;
-    const { picture: canvas, area } = this.parts;
+    const { area } = this.parts;
+    const { canvas } = picture;
     const params = { width: canvas.width, height: canvas.height, cx: this.view.cx, cy: this.view.cy, zoom: this.view.zoom * this.ratio };
     picture.draw(params).then(
       (result) => {
@@ -545,7 +554,7 @@ export class ViewportController {
           this.patchState({ ready: true, crowded: result.leftOut });
           if (!this.covering) this.cover.changed();
           this.covering = false;
-        } else {
+        } else if (!result.lost) {
           this.patchState({ note: `The picture could not be drawn: ${result.error}`, ready: true });
         }
         if (this.renderAgain) {
@@ -566,8 +575,9 @@ export class ViewportController {
    */
   private takeCover(): HTMLCanvasElement | undefined {
     const { picture, frame } = this;
-    const canvas = this.parts.picture;
-    if (!picture || !frame || this.rendering || this.gesture.kind !== 'none' || canvas.width < 2 || canvas.height < 2) return undefined;
+    if (!picture || picture.loss || !frame || this.rendering || this.gesture.kind !== 'none') return undefined;
+    const { canvas } = picture;
+    if (canvas.width < 2 || canvas.height < 2) return undefined;
     const [w, h] = [frame.vw / frame.zoom, frame.vh / frame.zoom];
     const zoom = Math.min(canvas.width / w, canvas.height / h);
     picture.draw({ width: canvas.width, height: canvas.height, cx: frame.cx, cy: frame.cy, zoom }).catch(() => undefined);

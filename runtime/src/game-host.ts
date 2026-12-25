@@ -4,7 +4,7 @@
  * renderer draws one interpolated packet per displayed frame. Input is
  * sampled once per step; gamepads are polled once per frame.
  */
-import type { FrameStats, Renderer } from '@retro32/renderer';
+import type { FrameStats, RenderResult } from '@retro32/renderer';
 import { FixedStepClock } from './clock.ts';
 import type { InputMapper, StepInput } from './input.ts';
 import type { SimulationPort } from './sim-port.ts';
@@ -20,6 +20,11 @@ export interface FrameInfo {
   /** CPU time of this frame's steps and of building the packet, in ms. */
   stepMs: number;
   packetMs: number;
+}
+
+/** What shows the game: a `GameScreen` does, and a `Renderer`. */
+export interface Shows {
+  render(packet: Uint8Array): Promise<RenderResult>;
 }
 
 /** What plays the sounds of the game (a `SoundPlayer` does). */
@@ -69,7 +74,7 @@ export function attachKeyboard(input: InputMapper, target: Window = window): () 
 export class GameHost {
   readonly clock: FixedStepClock;
   readonly port: SimulationPort;
-  readonly renderer: Renderer;
+  readonly screen: Shows;
   readonly input: InputMapper;
   private opts: GameHostOptions;
   private running = false;
@@ -79,11 +84,12 @@ export class GameHost {
   private settled: Promise<void> = Promise.resolve();
   private raf = 0;
   private dirty = true;
+  private held = false;
   private detach: (() => void)[] = [];
 
-  constructor(port: SimulationPort, renderer: Renderer, input: InputMapper, opts: GameHostOptions = {}) {
+  constructor(port: SimulationPort, screen: Shows, input: InputMapper, opts: GameHostOptions = {}) {
     this.port = port;
-    this.renderer = renderer;
+    this.screen = screen;
     this.input = input;
     this.opts = opts;
     this.clock = new FixedStepClock({ stepHz: port.stepHz, maxStepsPerFrame: port.maxStepsPerFrame });
@@ -108,9 +114,22 @@ export class GameHost {
     this.opts.onPauseChange?.(paused);
   }
 
-  /** Sounds stand still while the game does: paused, stopped, or on a page that nobody sees. */
+  /**
+   * The game waits while there is no picture of it: nothing shall happen to a player who sees nothing. It is not paused by the player, so it
+   * goes on by itself with the step that comes next.
+   */
+  hold(held: boolean): void {
+    if (this.held === held) return;
+    this.held = held;
+    this.input.clearLatched();
+    this.clock.resetTiming();
+    this.dirty = true;
+    this.quiet();
+  }
+
+  /** Sounds stand still while the game does: paused, stopped, waiting for its picture, or on a page that nobody sees. */
   private quiet(): void {
-    this.opts.sound?.setPaused(!this.running || this.clock.paused || document.visibilityState === 'hidden');
+    this.opts.sound?.setPaused(!this.running || this.clock.paused || this.held || document.visibilityState === 'hidden');
   }
 
   /** While paused, runs exactly one step on the next frame. */
@@ -137,10 +156,13 @@ export class GameHost {
     const info: FrameInfo = { steps, alpha, tick: done.tick, packetBytes: 0, stats: undefined, stepMs: done.stepMs, packetMs: done.packetMs };
     if (!done.packet) return info;
     info.packetBytes = done.packet.byteLength;
-    const res = await this.renderer.render(done.packet);
-    if (!res.ok) throw new Error(`frame rejected: ${res.error}`);
-    info.stats = res.stats;
-    this.dirty = false;
+    const res = await this.screen.render(done.packet);
+    if (res.ok) {
+      info.stats = res.stats;
+      this.dirty = false;
+    } else if (!res.lost) {
+      throw new Error(`frame rejected: ${res.error}`);
+    }
     return info;
   }
 
@@ -158,6 +180,10 @@ export class GameHost {
       // A frame of a stopped loop may still be rendering; wait for it.
       await this.settled;
       if (!current()) return;
+      if (this.held) {
+        this.raf = requestAnimationFrame(loop);
+        return;
+      }
       const run = this.frame(now);
       this.settled = run.then(
         () => undefined,

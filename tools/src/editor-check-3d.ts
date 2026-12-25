@@ -581,6 +581,15 @@ export async function viewport3d(browser: Browser, base: string, report: Report,
   );
   await h.view('Collision shapes');
 
+  const seen = await ed.vp3();
+  const lost = await ed.loseGraphics({ x: seen.left, y: seen.top, width: seen.width, height: seen.height });
+  report.check(
+    A,
+    'when the browser takes the graphics away the scene view says so, and the same picture comes back by itself',
+    /getting it back/.test(lost.said) && lost.back && lost.other === 0,
+    `it said "${lost.said}"; back: ${lost.back}; ${lost.other} pixels are others`,
+  );
+
   await ed.page.screenshot({ path: shotPath('viewport3d.png') });
   report.check(
     A,

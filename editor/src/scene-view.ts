@@ -5,7 +5,7 @@
  */
 import { type CellEdit, type FileContent, type Files, pictureFilesOf, type RObject } from '@retro32/commands';
 import { Renderer } from '@retro32/renderer';
-import { type AssetEntry, bindAssets, GameCore } from '@retro32/runtime';
+import { type AssetEntry, bindAssets, GameCore, GameScreen, type ScreenState } from '@retro32/runtime';
 import type { GameFrame, TextBox } from './geometry2d.ts';
 import { type T3, T3_IDENTITY } from './geometry3d.ts';
 import { EDITOR_LIMITS, type Game3D, game3DOf, gameFrameOf, packetFor2D, packetFor3D, snapsAt, type View2DParams, type View3DParams } from './packet-view.ts';
@@ -16,8 +16,26 @@ import { picturesFor } from './pictures.ts';
  * project has, and where its texts are.
  */
 export type Loaded = { ok: true; frame: GameFrame | undefined; game3d: Game3D | undefined; texts: ReadonlyMap<number, TextBox> } | { ok: false; error: string };
-export type Drawn = { ok: true; sprites: number; leftOut: boolean } | { ok: false; error: string };
-export type Drawn3D = { ok: true; draws: number; picture: { width: number; height: number } } | { ok: false; error: string };
+export type Drawn = { ok: true; sprites: number; leftOut: boolean } | NotDrawn;
+export type Drawn3D = { ok: true; draws: number; picture: { width: number; height: number } } | NotDrawn;
+/** `lost`: the browser has taken the graphics away (see `ScenePicture.loss`). */
+interface NotDrawn {
+  ok: false;
+  error: string;
+  lost?: true | undefined;
+}
+
+export interface PictureEvents {
+  onWarning(message: string): void;
+  /** The browser has taken the graphics away or given them back: `loss` says which, and everything has to be drawn again. */
+  onChange(): void;
+}
+
+/** What the scene view says while the browser has taken its graphics away. */
+const LOST_NOTES: Readonly<Record<Exclude<ScreenState, 'shown'>, string>> = {
+  away: 'The browser has lost the picture of the scene and is getting it back.',
+  gone: 'The browser took the graphics away from this page and does not give them back. You can still select things on their outlines and change them. To see the picture again, load the page again: nothing of your project is lost.',
+};
 
 /** The most entities that one question to the engine may name. */
 const MOST_ASKED = 64;
@@ -32,7 +50,7 @@ function having(project: RObject, component: string): number[] {
 }
 
 export class ScenePicture {
-  private readonly renderer: Renderer;
+  private readonly screen: GameScreen;
   private readonly core: GameCore;
   private base: Uint8Array | undefined;
   /** The scene has tile maps or layers that repeat: the engine makes a frame with only what is in view of them, so it is asked again for each view. */
@@ -43,16 +61,20 @@ export class ScenePicture {
   /** Why the engine did not take the project the last time (its own words), so that the viewport can say it instead of "no picture yet". */
   private loadError: string | undefined;
 
-  private constructor(renderer: Renderer, core: GameCore) {
-    this.renderer = renderer;
+  private constructor(screen: GameScreen, core: GameCore) {
+    this.screen = screen;
     this.core = core;
   }
 
-  /** Makes the renderer on `canvas` and starts the core from `wasmUrl`. Rejects (with a sentence) when either is not available. */
-  static async create(canvas: HTMLCanvasElement, wasmUrl: string, onWarning: (message: string) => void): Promise<ScenePicture> {
+  /** Makes the picture on a canvas in `box` and starts the core from `wasmUrl`. Rejects (with a sentence) when either is not available. */
+  static async create(box: HTMLElement, wasmUrl: string, { onWarning, onChange }: PictureEvents): Promise<ScenePicture> {
+    const canvas = document.createElement('canvas');
+    canvas.className = 'vp-picture';
+    box.replaceChildren(canvas);
     // WebGL2 is asked for by name: the editor's picture is the same on every backend, and a fallback from WebGPU would only add warnings.
+    const make: typeof Renderer.create = (on, opts) => Renderer.create(on, { ...opts, limits: EDITOR_LIMITS });
     const [made, loaded] = await Promise.allSettled([
-      Renderer.create(canvas, { backend: 'webgl2', limits: EDITOR_LIMITS, onWarning }),
+      GameScreen.create(canvas, { make, backend: 'webgl2', onWarning, onState: onChange }),
       GameCore.fromUrl(wasmUrl),
     ]);
     if (made.status === 'fulfilled' && loaded.status === 'fulfilled') return new ScenePicture(made.value, loaded.value);
@@ -75,14 +97,18 @@ export class ScenePicture {
       this.assetsKey = key;
       this.pictures = used;
       this.assetError = undefined;
-      try {
-        this.renderer.resetSession();
-        const { pictures, problems } = picturesFor(project, files);
-        if (problems.length > 0) this.assetError = `${problems[0]}${problems.length > 1 ? ` (and ${problems.length - 1} more)` : ''}`;
-        bindAssets(this.renderer, assets, pictures);
-      } catch (e) {
-        this.assetError ??= message(e);
-      }
+      // This is done before `show` returns, and once more whenever the browser has lost the graphics and got them back.
+      const shown = this.screen.show((renderer) => {
+        try {
+          const { pictures, problems } = picturesFor(project, files);
+          if (problems.length > 0) this.assetError = `${problems[0]}${problems.length > 1 ? ` (and ${problems.length - 1} more)` : ''}`;
+          bindAssets(renderer, assets, pictures);
+        } catch (e) {
+          this.assetError ??= message(e);
+        }
+      });
+      // With no graphics there is nothing to show it on, which `loss` says.
+      shown.catch(() => undefined);
     }
     try {
       this.core.load(JSON.stringify(project));
@@ -124,8 +150,8 @@ export class ScenePicture {
         : base;
       const leftOut = this.endless && this.core.leftOut;
       const made = packetFor2D(seen, view);
-      const result = await this.renderer.render(made.packet);
-      if (!result.ok) return { ok: false, error: this.assetError ?? result.error };
+      const result = await this.screen.render(made.packet);
+      if (!result.ok) return { ok: false, error: this.assetError ?? result.error, lost: result.lost };
       return { ok: true, sprites: made.sprites, leftOut };
     } catch (e) {
       return { ok: false, error: message(e) };
@@ -138,8 +164,8 @@ export class ScenePicture {
     if (!base) return { ok: false, error: this.loadError ?? 'there is no picture to draw yet' };
     try {
       const made = packetFor3D(base, view);
-      const result = await this.renderer.render(made.packet);
-      if (!result.ok) return { ok: false, error: this.assetError ?? result.error };
+      const result = await this.screen.render(made.packet);
+      if (!result.ok) return { ok: false, error: this.assetError ?? result.error, lost: result.lost };
       return { ok: true, draws: made.draws, picture: made.picture };
     } catch (e) {
       return { ok: false, error: message(e) };
@@ -179,7 +205,18 @@ export class ScenePicture {
     return this.assetError;
   }
 
+  /** The canvas that is in the page now: it is another one after a loss of the graphics. */
+  get canvas(): HTMLCanvasElement {
+    return this.screen.canvas;
+  }
+
+  /** Why nothing can be drawn just now, for the person: the browser has taken the graphics away. */
+  get loss(): string | undefined {
+    const { state } = this.screen;
+    return state === 'shown' ? undefined : LOST_NOTES[state];
+  }
+
   destroy(): void {
-    this.renderer.destroy();
+    this.screen.destroy();
   }
 }

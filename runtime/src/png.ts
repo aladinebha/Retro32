@@ -173,6 +173,22 @@ export function decodePng(bytes: Uint8Array, limits: PictureLimits = PICTURE_LIM
 }
 
 /**
+ * The pixels of the picture files of a project, by their path in it. An error names the file. A page keeps the files, which are small, and
+ * unpacks them again when the browser has lost what was made of them.
+ */
+export function unpackPictures(files: ReadonlyMap<string, Uint8Array>): Map<string, ImageData8> {
+  const out = new Map<string, ImageData8>();
+  for (const [source, bytes] of files) {
+    try {
+      out.set(source, decodePng(bytes));
+    } catch (e) {
+      throw new Error(`${source}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  return out;
+}
+
+/**
  * The same file with the picture alone: notes, dates, places, colour profiles and anything after the end are left out, so that a game does not give away
  * what a camera or a paint program wrote into the file. Reads the whole picture first; throws when that fails.
  */

@@ -23,12 +23,12 @@ import { type BackendPreference, type FrameStats, Renderer } from '@retro32/rend
 import {
   attachPointer,
   attachTouchControls,
-  bindAssets,
   buttonActions,
   describeKeys,
   expandInputs,
   type FrameInfo,
   GameHost,
+  GameScreen,
   InputMapper,
   type ProjectFile,
   parseProject,
@@ -38,6 +38,8 @@ import {
   type ReplayTarget,
   replayStart,
   runReplay,
+  SCREEN_GONE,
+  type ScreenState,
   SOUND_RATE,
   SoundBank,
   SoundPlayer,
@@ -48,16 +50,16 @@ import { LIMITS } from '@retro32/scripting/limits';
 import { type FromRuntime, type LogEntry, type ToRuntime, toRuntime, tryParse } from '@retro32/scripting/messages';
 import { WorkerFailure, WorkerPort } from '@retro32/scripting/worker-port';
 import { putEditGame } from './edit-store.ts';
-import { fetchBytes, fetchPictures, fetchScripts, fetchSound, fetchText, GAME_ID } from './game-files.ts';
+import { artOf, fetchBytes, fetchScripts, fetchSound, fetchText, GAME_ID } from './game-files.ts';
 import { shortStatus } from './status.ts';
 
 const params = new URLSearchParams(location.search);
 const testMode = params.has('test');
 const hooks = testMode || params.has('hooks');
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const canvas = $<HTMLCanvasElement>('view');
 const stage = $<HTMLDivElement>('stage');
 const pausedEl = $<HTMLDivElement>('paused');
+const awayEl = $<HTMLDivElement>('away');
 
 /** Log lines kept for tests. */
 const KEPT_LOGS = 500;
@@ -87,7 +89,7 @@ interface Start {
 }
 
 let shellOrigin: string | undefined;
-let renderer: Renderer;
+let screen: GameScreen;
 let wasmBytes: ArrayBuffer;
 let session: Session | undefined;
 const keptLogs: LogEntry[] = [];
@@ -198,7 +200,7 @@ async function publishStats(): Promise<void> {
         sprites: st?.sprites ?? 0,
         draws3d: st?.draws3d ?? 0,
         speed,
-        canvas: `${canvas.width}x${canvas.height}`,
+        canvas: `${screen.canvas.width}x${screen.canvas.height}`,
         status: shortStatus(status, LIMITS.statusChars),
       },
     });
@@ -265,7 +267,7 @@ function openSound(id: string, project: ProjectFile): Pick<Session, 'sound' | 'b
 
 // -- Sessions -------------------------------------------------------------------------------------
 
-function resizeCanvas(): void {
+function resizeCanvas(canvas: HTMLCanvasElement): void {
   if (testMode) {
     canvas.width = 640;
     canvas.height = 480;
@@ -275,6 +277,28 @@ function resizeCanvas(): void {
   const rect = canvas.getBoundingClientRect();
   canvas.width = Math.max(1, Math.round(rect.width * dpr));
   canvas.height = Math.max(1, Math.round(rect.height * dpr));
+}
+
+/** The graphics can be back before anybody has read that they were gone. */
+const AWAY_MS = 400;
+let awayTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** The browser took the graphics away, or they are back: the game waits as long, and the page says why when it takes a while. */
+function onState(state: ScreenState): void {
+  session?.host.hold(state !== 'shown');
+  clearTimeout(awayTimer);
+  awayEl.hidden = true;
+  if (state === 'shown') return;
+  const tell = (): void => {
+    const again = document.createElement('button');
+    again.type = 'button';
+    again.textContent = 'Try again';
+    again.addEventListener('click', () => screen.retry());
+    awayEl.replaceChildren(state === 'away' ? 'The browser has lost the picture and is getting it back…' : SCREEN_GONE, ...(state === 'gone' ? [again] : []));
+    awayEl.hidden = false;
+  };
+  if (state === 'gone') tell();
+  else awayTimer = setTimeout(tell, AWAY_MS);
 }
 
 function closeSession(): void {
@@ -297,7 +321,8 @@ async function openSession(id: string, { record, goOn }: Start = {}): Promise<Se
   lastStats = undefined;
   const projectText = await fetchText(`/game/${id}/project.json`);
   const project = parseProject(projectText);
-  const [scripts, pictures] = await Promise.all([fetchScripts(id, project, 1), fetchPictures(id, project)]);
+  const [scripts, art] = await Promise.all([fetchScripts(id, project, 1), artOf(id, project)]);
+  await screen.show(art);
   let created: Session | undefined;
   const port = await WorkerPort.create({
     // The Worker gets its own copy of the core's bytes, which it takes over.
@@ -313,12 +338,9 @@ async function openSession(id: string, { record, goOn }: Start = {}): Promise<Se
       if (created) reportFailure(created, d, terminated);
     },
   });
-  renderer.resetSession();
-  bindAssets(renderer, project.assets ?? [], pictures);
-  renderer.fit = project.settings.render2d?.scaling === 'fit';
   const mapper = new InputMapper(project.settings.input, { pointer: pointerUse(project) });
   const { sound, bank } = openSound(id, project);
-  const host = new GameHost(port, renderer, mapper, {
+  const host = new GameHost(port, screen, mapper, {
     sound,
     onFrame,
     onPauseChange: (paused) => {
@@ -340,7 +362,8 @@ async function openSession(id: string, { record, goOn }: Start = {}): Promise<Se
   // One session at a time: close one that another path (a test hook, say) opened while this game was loading.
   if (session) closeSession();
   session = s;
-  resizeCanvas();
+  resizeCanvas(screen.canvas);
+  host.hold(screen.state !== 'shown');
   send({
     type: 'loaded',
     game: id,
@@ -352,18 +375,26 @@ async function openSession(id: string, { record, goOn }: Start = {}): Promise<Se
     record: port.info?.record,
   });
   if (!testMode) {
-    const { pointer } = mapper.bindings;
-    const picture = { size: pictureSize(project), picture: () => renderer.picture };
-    const detach: (() => void)[] = [];
-    if (pointer) detach.push(attachPointer(canvas, mapper, picture));
-    // The stick lies over half of the picture, and a dialogue is tapped there too.
-    if (pointer !== 'game' && (params.get('touch') === '1' || matchMedia('(pointer: coarse)').matches))
-      detach.push(attachTouchControls(stage, mapper, pointer ? { onTap: (at) => tapPicture(canvas, mapper, picture, at) } : {}));
-    if (detach.length > 0) s.detachTouch = () => detach.forEach((off) => void off());
+    attachFingers(s);
     host.start();
-    canvas.focus();
+    screen.canvas.focus();
   }
   return s;
+}
+
+/** Gives the mouse and the fingers on the screen to the game, in the ways that it knows. */
+function attachFingers(s: Session): void {
+  s.detachTouch?.();
+  const { mapper, project } = s;
+  const { canvas } = screen;
+  const { pointer } = mapper.bindings;
+  const picture = { size: pictureSize(project), picture: () => screen.picture };
+  const detach: (() => void)[] = [];
+  if (pointer) detach.push(attachPointer(canvas, mapper, picture));
+  // The stick lies over half of the picture, and a dialogue is tapped there too.
+  if (pointer !== 'game' && (params.get('touch') === '1' || matchMedia('(pointer: coarse)').matches))
+    detach.push(attachTouchControls(stage, mapper, pointer ? { onTap: (at) => tapPicture(canvas, mapper, picture, at) } : {}));
+  s.detachTouch = detach.length > 0 ? () => detach.forEach((off) => void off()) : undefined;
 }
 
 /**
@@ -497,9 +528,8 @@ const stat = (a: number[]) => {
 async function capture(s: Session) {
   const f = await s.port.advance([], 1);
   if (!f.packet) throw new Error('the Worker sent no packet');
-  const res = await renderer.render(f.packet, { capture: true });
-  if (!res.ok || !res.pixels) throw new Error(res.ok ? 'capture returned no pixels' : res.error);
-  return { width: res.pixels.width, height: res.pixels.height, rgba: toBase64(res.pixels.data), stats: res.stats, packetBytes: f.packet.byteLength };
+  const { pixels, stats } = await screen.capture(f.packet);
+  return { width: pixels.width, height: pixels.height, rgba: toBase64(pixels.data), stats, packetBytes: f.packet.byteLength };
 }
 
 function startOf(replay: ReplayFile): Start {
@@ -513,7 +543,7 @@ let metered: SoundPlayer | undefined;
 function installHooks(): void {
   const w = window as unknown as Record<string, unknown>;
   w.retro32Play = {
-    diagnostics: () => renderer.diagnostics,
+    diagnostics: () => screen.renderer.diagnostics,
     logs: () => keptLogs.slice(),
     /** Current simulation state, for interactive (keyboard, pointer) tests. */
     async state() {
@@ -571,7 +601,7 @@ function installHooks(): void {
       for (const input of inputs) {
         const f = await s.port.advance([input], 0.5);
         if (!f.packet) throw new Error('the Worker sent no packet');
-        const res = await renderer.render(f.packet);
+        const res = await screen.render(f.packet);
         if (!res.ok) throw new Error(res.error);
         stepMs.push(f.stepMs);
         packetMs.push(f.packetMs);
@@ -624,9 +654,19 @@ async function main(): Promise<void> {
   shellOrigin = await loadConfig();
   const backendPref = params.get('backend') ?? 'auto';
   if (!['auto', 'webgpu', 'webgl2'].includes(backendPref)) throw new Error(`unknown backend "${backendPref}"`);
-  resizeCanvas();
-  [renderer, wasmBytes] = await Promise.all([
-    Renderer.create(canvas, { backend: backendPref as BackendPreference, onWarning: (m) => console.warn(`retro32: ${m}`) }),
+  const canvas = $<HTMLCanvasElement>('view');
+  resizeCanvas(canvas);
+  [screen, wasmBytes] = await Promise.all([
+    GameScreen.create(canvas, {
+      make: Renderer.create,
+      backend: backendPref as BackendPreference,
+      onWarning: (m) => console.warn(`retro32: ${m}`),
+      onState,
+      onCanvas: (fresh) => {
+        resizeCanvas(fresh);
+        if (session && !testMode) attachFingers(session);
+      },
+    }),
     fetchBytes('/retro32_ffi.wasm'),
   ]);
   window.addEventListener('message', (ev: MessageEvent) => {
@@ -640,10 +680,10 @@ async function main(): Promise<void> {
     enqueue(parsed.value);
   });
   window.addEventListener('resize', () => {
-    resizeCanvas();
+    resizeCanvas(screen.canvas);
     session?.host.requestRedraw();
   });
-  const d = renderer.diagnostics;
+  const d = screen.renderer.diagnostics;
   send({
     type: 'ready',
     backend: d.backend,

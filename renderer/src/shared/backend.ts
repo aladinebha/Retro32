@@ -36,8 +36,10 @@ export interface Backend {
   readonly name: BackendName;
   /** Human-readable notes about capabilities or degradations. */
   readonly notes: string[];
-  /** Set once the device or context is lost; the backend cannot render afterwards. */
+  /** Set once the browser has taken the device or context away; the backend draws nothing afterwards. */
   readonly lostReason: string | undefined;
+  /** Whether that is why a call has just failed: a call may fail before the browser says that everything is gone. */
+  isLost(): Promise<boolean>;
   /** Number of cached pass targets (bounded; see the backends). */
   readonly cachedTargets: number;
   createTexture(handle: number, image: ImageData8, repeat: boolean): void;
@@ -54,6 +56,14 @@ export interface Backend {
    */
   endFrame(capture: boolean): Promise<ImageData8 | undefined>;
   destroy(): void;
+}
+
+/** What a backend tells the renderer while it is there. */
+export interface BackendEvents {
+  /** A problem or a degradation, in words. */
+  onError(message: string): void;
+  /** The browser has taken the graphics away, for the reason given. Not told by a backend that was destroyed. */
+  onLost(reason: string): void;
 }
 
 export function rgbaToFloats(c: number): [number, number, number, number] {

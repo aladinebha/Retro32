@@ -101,7 +101,8 @@ export interface Viewport3Parts {
   edits: Edits;
   /** The element that holds both canvases; its size is the viewport's size. It takes the keyboard focus. */
   area: HTMLElement;
-  picture: HTMLCanvasElement;
+  /** Where the canvas with the picture is put (see `ScenePicture`). */
+  picture: HTMLElement;
   overlay: HTMLCanvasElement;
   wasmUrl: string;
 }
@@ -284,15 +285,21 @@ export class Viewport3Controller {
   static async start(parts: Viewport3Parts): Promise<Viewport3Controller> {
     let picture: ScenePicture | undefined;
     let note: string | undefined;
+    let controller: Viewport3Controller | undefined;
     const warnings: string[] = [];
     try {
-      picture = await ScenePicture.create(parts.picture, parts.wasmUrl, (m) => warnings.push(m));
+      picture = await ScenePicture.create(parts.picture, parts.wasmUrl, { onWarning: (m) => warnings.push(m), onChange: () => controller?.onPicture() });
     } catch (e) {
       note = `The scene cannot be drawn in this browser (${e instanceof Error ? e.message : String(e)}). You can still select things on their outlines and change them.`;
     }
-    const controller = new Viewport3Controller(parts, picture, note);
+    controller = new Viewport3Controller(parts, picture, note);
     controller.attach();
     return controller;
+  }
+
+  /** The browser has taken the graphics of the picture away, or given them back. Everything else goes on. */
+  private onPicture(): void {
+    if (!this.disposed) this.invalidate('project');
   }
 
   // -- wiring -----------------------------------------------------------------------------------------
@@ -633,7 +640,7 @@ export class Viewport3Controller {
    * renderer fills it exactly and the overlay, which maps the same camera to the same rectangle, lands on the picture.
    */
   private layoutPicture(): void {
-    const { picture: canvas } = this.parts;
+    const canvas = this.picture?.canvas;
     const deviceW = Math.max(1, Math.round(this.size.width * this.ratio));
     const deviceH = Math.max(1, Math.round(this.size.height * this.ratio));
     const fit = Math.min(
@@ -643,7 +650,7 @@ export class Viewport3Controller {
     const k = this.state.get().look ? Math.max(1, Math.min(16, Math.round(fit))) : 1;
     const width = Math.max(k, Math.round(deviceW / k) * k);
     const height = Math.max(k, Math.round(deviceH / k) * k);
-    if (canvas.width !== width || canvas.height !== height) {
+    if (canvas && (canvas.width !== width || canvas.height !== height)) {
       canvas.width = width;
       canvas.height = height;
       this.pictureDirty = true;
@@ -697,6 +704,7 @@ export class Viewport3Controller {
       else note = `The picture of this scene could not be made: ${loaded.error}`;
       if (this.picture.artProblem) note = `The art of this project could not be loaded: ${this.picture.artProblem}`;
       if (loaded.ok && !this.picture.artProblem) note = undefined;
+      note = this.picture.loss ?? note;
       // Where a movement has put the character is known by the engine, and not by its authored values.
       if (pose && !pose.playing) for (const [id, at] of this.picture.placesOf(subtreeIds(scene, pose.entity))) this.world.set(id, at);
     }
@@ -743,7 +751,8 @@ export class Viewport3Controller {
       return;
     }
     this.rendering = true;
-    const { picture: canvas, area } = this.parts;
+    const { area } = this.parts;
+    const { canvas } = picture;
     const { view, projection } = matrices(this.view, this.shape.aspect);
     const params = { width: canvas.width, height: canvas.height, pixel: this.shape.pixel, look: this.state.get().look, view, projection };
     picture.draw3D(params).then(
@@ -758,7 +767,7 @@ export class Viewport3Controller {
           if (!this.state.get().ready) this.patchState({ ready: true });
           if (!this.covering) this.cover.changed();
           this.covering = false;
-        } else {
+        } else if (!result.lost) {
           this.patchState({ note: `The picture could not be drawn: ${result.error}`, ready: true });
         }
         if (this.renderAgain) {
@@ -776,8 +785,9 @@ export class Viewport3Controller {
   /** What the game's own camera sees (see the 2D controller): drawn, copied, and drawn over with what the person looks at. */
   private takeCover(): HTMLCanvasElement | undefined {
     const { picture } = this;
-    const canvas = this.parts.picture;
-    if (!picture || this.rendering || this.gesture.kind !== 'none' || this.parts.ui.posing.get() || canvas.width < 2 || canvas.height < 2) return undefined;
+    if (!picture || picture.loss || this.rendering || this.gesture.kind !== 'none' || this.parts.ui.posing.get()) return undefined;
+    const { canvas } = picture;
+    if (canvas.width < 2 || canvas.height < 2) return undefined;
     const c = gameCameraOf(this.visuals);
     const { view, projection } = matrices(viewFromEye(c.eye, c.target, c.fovY), this.shape.aspect);
     const params = { width: canvas.width, height: canvas.height, pixel: this.shape.pixel, look: true, view, projection };

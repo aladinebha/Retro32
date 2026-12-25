@@ -38,7 +38,7 @@ export interface Viewport3Props {
 
 export function Viewport3D({ host, ui, edits, lead }: Viewport3Props) {
   const area = useRef<HTMLDivElement>(null);
-  const picture = useRef<HTMLCanvasElement>(null);
+  const picture = useRef<HTMLDivElement>(null);
   const overlay = useRef<HTMLCanvasElement>(null);
   const [controller, setController] = useState<Viewport3Controller | undefined>(undefined);
   const [failure, setFailure] = useState<string | undefined>(undefined);
@@ -87,7 +87,7 @@ export function Viewport3D({ host, ui, edits, lead }: Viewport3Props) {
       <Tools controller={controller} state={state} lead={posing ? undefined : lead} refocus={refocus} onDone={posing ? () => ui.go('scene') : undefined} />
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a drawing surface that handles its own keys is what role="application" is for; every action also has a button or a field */}
       <div class="vp-area" ref={area} tabIndex={0} role="application" aria-label="Scene view" aria-describedby="vp-help">
-        <canvas ref={picture} class="vp-picture" />
+        <div ref={picture} />
         <canvas ref={overlay} class="vp-overlay" />
         {!state.ready && !failure ? <p class="vp-loading muted">Loading the scene view…</p> : null}
         {note ? (

@@ -289,10 +289,13 @@ Rules (and, in the same order, the script host) receive one list of events per s
   or rejected by the renderer.
 - Packets are rejected as a whole, before any GPU work, when they break the
   format or exceed the renderer budgets (`protocol/frame-packet.md`).
-- WebGPU and WebGL2 failure handling is unchanged from Phase 1: pipeline
-  failures fall back to WebGL2 under `auto`, validation errors fail the
-  frame, device/context loss is reported and later frames fail.
-- `GameHost` stops its loop on an error and reports it (`onError`).
+- WebGPU pipeline failures fall back to WebGL2 under `auto`; validation errors
+  fail the frame.
+- When the browser takes the graphics away (a lost WebGPU device or WebGL2
+  context), `GameScreen` puts a new canvas with a new renderer in the place of
+  the old one and fills it again, and `GameHost` holds the game in its step
+  meanwhile ([ADR 0044](adr/0044-lost-graphics.md)).
+- `GameHost` stops its loop on any other error and reports it (`onError`).
 - Scripts: a script that throws, misuses the API or goes over a limit stops its
   game with a diagnostic (kind, message, script, file, line, column, callback,
   entity) mapped through source maps; the Worker stays up, and a reload of the

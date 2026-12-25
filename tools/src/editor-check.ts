@@ -1707,6 +1707,14 @@ async function viewport(browser: Browser, base: string): Promise<void> {
     b1.zoom > b0.zoom && near(a1.zoom, want.zoom) && near(a1.cx, want.cx) && near(b2.zoom, b1.zoom) && near(b2.cx, b1.cx) && near(b2.cy, b1.cy),
     `scene B: ${b0.zoom}x then ${b1.zoom}x, back at ${b2.zoom}x; scene 1 came back at ${a1.zoom}x (${a1.cx},${a1.cy})`,
   );
+  const seen = await ed.vp();
+  const lost = await ed.loseGraphics({ x: seen.left, y: seen.top, width: seen.width, height: seen.height });
+  report.check(
+    A,
+    'when the browser takes the graphics away the scene view says so, and the same picture comes back by itself',
+    /getting it back/.test(lost.said) && lost.back && lost.other === 0,
+    `it said "${lost.said}"; back: ${lost.back}; ${lost.other} pixels are others`,
+  );
   report.check(
     A,
     'the desktop run was clean: no console errors or warnings, no failed requests, no policy violations',

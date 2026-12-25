@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Renderer } from '@retro32/renderer';
-import { attachKeyboard, GameHost } from './game-host.ts';
+import { attachKeyboard, GameHost, type Shows } from './game-host.ts';
 import { InputMapper, type StepInput } from './input.ts';
 import type { SimulationPort } from './sim-port.ts';
 
@@ -35,7 +34,7 @@ function fakeCore() {
 }
 
 function fakeRenderer(render: () => Promise<unknown>) {
-  return { render } as unknown as Renderer;
+  return { render } as unknown as Shows;
 }
 
 const ok = () => Promise.resolve({ ok: true, stats: {} });
@@ -62,6 +61,48 @@ test('a frame runs the steps the clock allows, then renders once', async () => {
   assert.equal(paused.stats, undefined, 'a paused frame with nothing new is not redrawn');
   host.stepOnce();
   assert.equal((await host.frame(1200)).steps, 1);
+});
+
+test('without a picture the game waits, and goes on with the step that comes next', async () => {
+  const { core, steps } = fakeCore();
+  const input = new InputMapper(undefined, { gamepads: () => [] });
+  const paused: boolean[] = [];
+  const errors: string[] = [];
+  let lost = false;
+  const host = new GameHost(
+    core,
+    fakeRenderer(() => (lost ? Promise.resolve({ ok: false, error: 'taken away', lost: true }) : ok())),
+    input,
+    {
+      sound: { hear() {}, setPaused: (p) => paused.push(p) },
+      onError: (e) => errors.push(e.message),
+    },
+  );
+  host.start();
+  await runFrames(0);
+  await runFrames(17);
+  assert.equal(steps.length, 1);
+  // The frame in which it happens: the step is made, only the picture is missing.
+  lost = true;
+  await runFrames(34);
+  assert.equal(steps.length, 2);
+  host.hold(true);
+  assert.equal(paused.at(-1), true, 'its sounds wait too');
+  input.keyDown('Enter');
+  input.keyUp('Enter');
+  for (let t = 50; t < 5000; t += 50) await runFrames(t);
+  assert.equal(steps.length, 2, 'nothing happens to a player who sees nothing');
+  lost = false;
+  host.hold(false);
+  assert.equal(paused.at(-1), false);
+  assert.equal(host.paused, false);
+  await runFrames(5000);
+  await runFrames(5017);
+  assert.equal(steps.length, 3, 'the time without a picture is not made up for');
+  assert.equal(steps[2]?.buttons, 0, 'nor is what was pressed in it');
+  assert.deepEqual(errors, []);
+  host.stop();
+  frames.length = 0;
 });
 
 test('a rejected frame stops the loop and is reported once', async () => {

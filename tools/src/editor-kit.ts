@@ -665,6 +665,56 @@ export class Ed {
     return new Pixels(part.data, w, h);
   }
 
+  /**
+   * The browser takes the graphics of the scene view away and gives none for a while, as it does when their driver starts again. Tells what the page said
+   * meanwhile, whether the picture came back on another canvas, and how many pixels of the box are not what they were.
+   */
+  async loseGraphics(clip: { x: number; y: number; width: number; height: number }): Promise<{ said: string; back: boolean; other: number }> {
+    const before = await this.pixels(clip);
+    const drawn = await this.drawn();
+    await this.page.evaluate(() => {
+      const canvas = document.querySelector<HTMLCanvasElement>('.vp-picture');
+      // Not an attribute: the new canvas has all of those.
+      if (canvas) Object.assign(canvas, { lost: true });
+      canvas?.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+      const real = HTMLCanvasElement.prototype.getContext;
+      const none = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
+        return /webgl/.test(type) ? null : (real as (...a: unknown[]) => unknown).call(this, type, ...rest);
+      };
+      HTMLCanvasElement.prototype.getContext = none as typeof real;
+      Object.assign(window, {
+        graphicsAgain: () => {
+          HTMLCanvasElement.prototype.getContext = real;
+        },
+      });
+    });
+    await this.page
+      .waitForFunction(() => /getting it back/.test(document.querySelector('.vp-note')?.textContent ?? ''), { timeout: 3000 })
+      .catch(() => undefined);
+    const said = await this.page.evaluate(() => document.querySelector('.vp-note')?.textContent ?? '');
+    await this.page.evaluate(() => (window as unknown as { graphicsAgain(): void }).graphicsAgain());
+    const back = await this.page
+      .waitForFunction(
+        (n) => {
+          const canvas = document.querySelector('.vp-picture');
+          const again = Number(document.querySelector<HTMLElement>('.vp-area')?.dataset.drawn ?? 0) > n;
+          return again && canvas !== null && !('lost' in canvas) && document.querySelector('.vp-note.warn') === null;
+        },
+        { timeout: 8000 },
+        drawn,
+      )
+      .then(
+        () => true,
+        () => false,
+      );
+    await this.frames(3);
+    const after = await this.pixels(clip);
+    let other = 0;
+    for (let i = 0; i < before.data.length; i += 4)
+      if ([0, 1, 2].some((k) => Math.abs((before.data[i + k] as number) - (after.data[i + k] as number)) > 2)) other++;
+    return { said, back, other };
+  }
+
   /** The overlay canvas's own pixels (what the editor drew over the picture), read back from the canvas itself, as [r, g, b, a] at CSS-pixel positions of the canvas. */
   async overlayAt(points: readonly [number, number][]): Promise<number[][]> {
     return this.page.evaluate(

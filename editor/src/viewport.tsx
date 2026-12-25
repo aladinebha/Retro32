@@ -37,7 +37,7 @@ export interface ViewportProps {
 
 export function Viewport({ host, ui, edits, lead }: ViewportProps) {
   const area = useRef<HTMLDivElement>(null);
-  const picture = useRef<HTMLCanvasElement>(null);
+  const picture = useRef<HTMLDivElement>(null);
   const overlay = useRef<HTMLCanvasElement>(null);
   const [controller, setController] = useState<ViewportController | undefined>(undefined);
   const [failure, setFailure] = useState<string | undefined>(undefined);
@@ -95,7 +95,7 @@ export function Viewport({ host, ui, edits, lead }: ViewportProps) {
       )}
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a drawing surface that handles its own keys is what role="application" is for; every action also has a button or a field */}
       <div class="vp-area" ref={area} tabIndex={0} role="application" aria-label="Scene view" aria-describedby="vp-help">
-        <canvas ref={picture} class="vp-picture" />
+        <div ref={picture} />
         <canvas ref={overlay} class="vp-overlay" />
         {!state.ready && !failure ? <p class="vp-loading muted">Loading the scene view…</p> : null}
         {note ? (
