@@ -4,8 +4,11 @@
  *
  * Nobody listens here: this proves the numbers, not that it sounds good. A person has to say that, on a real loudspeaker.
  */
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { partsOf, SOUND_MEMORY } from '@retro32/runtime';
 import { build } from 'esbuild';
 import puppeteer, { type Browser, type CDPSession, type Page } from 'puppeteer-core';
 import { CHROME_ARGS, chromePath } from './chrome.ts';
@@ -24,7 +27,7 @@ const near = (a: number, b: number, by: number): boolean => Math.abs(a - b) <= b
 
 /** What the page of the first part can do; it is compiled below and runs in Chrome. */
 const LAB = `
-import { SoundBank, SoundPlayer } from '@retro32/runtime';
+import { partsOf, SoundBank, SoundPlayer } from '@retro32/runtime';
 const RATE = 32000;
 const tone = (id, layer, more) => ({ id, kind: 'sound', source: 'builtin:tone', tone: { layers: [{ wave: 'sine', attack: 0, hold: 1, fall: 0, volume: 1, ...layer }] }, ...more });
 const ASSETS = [
@@ -33,14 +36,12 @@ const ASSETS = [
   tone('blip', { from: 1000, hold: 0.05 }),
   ...['beep.mp3', 'vorbis.ogg', 'opus.ogg'].map((f) => ({ id: f, kind: 'sound', source: 'assets/' + f, seconds: 0.25 })),
 ];
+const bytesOf = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 /** Plays lists of what is heard at given times, and gives the samples of both sides. */
 window.play = async (seconds, lists, files = {}) => {
   const context = new OfflineAudioContext(2, seconds * RATE, RATE);
   const problems = [];
-  const bank = new SoundBank(context, ASSETS, {
-    read: async (source) => Uint8Array.from(atob(files[source]), (c) => c.charCodeAt(0)).buffer,
-    onProblem: (m) => problems.push(m),
-  });
+  const bank = new SoundBank(context, ASSETS, { read: async (source) => bytesOf(files[source]).buffer, onProblem: (m) => problems.push(m) });
   const player = new SoundPlayer(context, bank, { running: () => true, now: () => context.currentTime });
   for (const [, list] of lists) for (let i = 2; i < list.length; i += 7) await bank.load(list[i + 1]);
   for (const [at, list] of lists)
@@ -49,9 +50,88 @@ window.play = async (seconds, lists, files = {}) => {
   const out = await context.startRendering();
   return { left: [...out.getChannelData(0)], right: [...out.getChannelData(1)], problems, durations: ASSETS.map((_, i) => bank.get(i + 1)?.duration ?? 0) };
 };
+
+/** Plays a loop of 22 seconds. It is long, so it is played in pieces, unless it says that it is shorter. The file comes with so many bytes a second. */
+const song = async (file, bytes, { seconds, loopFrom = 0, pitch = 1, says = 22, arrives = 1e9 }) => {
+  const context = new OfflineAudioContext(2, seconds * RATE, RATE);
+  const problems = [];
+  let [had, most] = [0, 0];
+  let give = () => undefined;
+  const bank = new SoundBank(context, [{ id: file, kind: 'sound', source: 'assets/' + file, seconds: says, loop: true, loopFrom }], {
+    read: (_, part) => part ? new Promise((done) => {
+      give = (time) => {
+        const to = Math.min(bytes.length, Math.round(time * arrives));
+        if (to > had) part(bytes.subarray(had, to));
+        had = to;
+        if (to === bytes.length) done();
+      };
+    }) : Promise.resolve(bytes.slice().buffer),
+    onProblem: (m) => problems.push(m),
+  });
+  const player = new SoundPlayer(context, bank, { running: () => true, now: () => context.currentTime });
+  const settled = async () => {
+    for (let quiet = 0; quiet < 4; quiet = bank.long(1)?.unpacking ? 0 : quiet + 1) await new Promise((done) => setTimeout(done, 1));
+    most = Math.max(most, bank.bytes);
+  };
+  if (bank.long(1)) {
+    bank.long(1).piece(0);
+    // Loading began two seconds before the game.
+    give(2);
+    await settled();
+  } else await bank.load(1);
+  const here = had / bytes.length;
+  player.hear([0, 0, 1, 1, 0, 1, 0, pitch, 1]);
+  await settled();
+  for (let t = 1; t < seconds; t++) void context.suspend(t).then(async () => { give(2 + t); await settled(); return context.resume(); });
+  const out = (await context.startRendering()).getChannelData(0);
+  return { out, problems, here, most };
+};
+/** Cuts twenty parts out of a file and gives the largest difference between a sample of one and of the whole, at the samples a second of the file. */
+window.parts = async (text) => {
+  const bytes = bytesOf(text);
+  const parts = partsOf(bytes);
+  parts.read(bytes, true);
+  const { rate, seconds } = parts;
+  const unpack = (b) => new OfflineAudioContext(1, 1, rate).decodeAudioData(b.slice().buffer);
+  const whole = (await unpack(bytes)).getChannelData(0);
+  let off = Math.abs(whole.length - seconds * rate) < 1 ? 0 : 9;
+  for (let n = 0; n < 20; n++) {
+    const from = (seconds - 2) * ((n * 0.618) % 1);
+    const cut = parts.cut(bytes, from, from + 1.5);
+    const part = (await unpack(cut.file)).getChannelData(0);
+    const first = Math.round(cut.ends * rate) - part.length;
+    for (let i = Math.ceil(from * rate); i < (from + 1.5) * rate; i++) off = Math.max(off, Math.abs((part[i - first] ?? 9) - whole[i]));
+  }
+  return off;
+};
+/** The same song in pieces and as a whole. */
+window.against = async (file, text, how) => {
+  const bytes = bytesOf(text);
+  const a = await song(file, bytes, how);
+  const b = await song(file, bytes, { ...how, says: 19 });
+  let [off, step, own] = [0, 0, 0];
+  for (let from = 0; from + 1600 <= a.out.length; from += 1600) {
+    let [d, p] = [0, 0];
+    for (let i = from; i < from + 1600; i++) {
+      d += (a.out[i] - b.out[i]) ** 2;
+      p += b.out[i] ** 2;
+      step = Math.max(step, i > 0 ? Math.abs(a.out[i] - a.out[i - 1]) : 0);
+      own = Math.max(own, i > 0 ? Math.abs(b.out[i] - b.out[i - 1]) : 0);
+    }
+    if (p > 1) off = Math.max(off, Math.sqrt(d / p));
+  }
+  return { off, step, own, here: a.here, most: a.most, whole: b.most, problems: [...a.problems, ...b.problems] };
+};
 window.labReady = true;
 `;
 
+interface Against {
+  off: number;
+  step: number;
+  own: number;
+  here: number;
+  problems: string[];
+}
 interface Played {
   left: number[];
   right: number[];
@@ -172,6 +252,27 @@ async function inMemory(page: Page): Promise<void> {
       `${seconds.toFixed(3)} s, ${hertz(f.left, 0.05, 0.2).toFixed(0)} Hz ${f.problems.join()}`,
     );
   }
+  for (const name of ['song.mp3', 'song-vorbis.ogg', 'song-opus.ogg']) {
+    const text = JSON.stringify(readFileSync(`${root}tests/fixtures/sounds/${name}`).toString('base64'));
+    const beside = (await page.evaluate(`window.parts(${text})`)) as number;
+    check(`${name}: a part that is cut out of it holds the same samples as the whole, wherever it is cut`, beside < 1e-3, `${beside.toFixed(6)} off at most`);
+    const against = (how: object): Promise<Against> => page.evaluate(`window.against('${name}', ${text}, ${JSON.stringify(how)})`) as Promise<Against>;
+    const same = (a: Against): boolean => a.problems.length === 0 && a.off < 0.2 && a.step < a.own * 1.5;
+    const told = (a: Against): string =>
+      `${(a.off * 100).toFixed(1)} % off at most, largest step ${a.step.toFixed(3)} and ${a.own.toFixed(3)} as a whole${a.problems.join()}`;
+    const rounds = await against({ seconds: 50, loopFrom: 7.3 });
+    check(`${name} in pieces is the same music as ${name} as a whole, round after round`, same(rounds), told(rounds));
+    const fast = await against({ seconds: 20, pitch: 1.3 });
+    check(`${name}: also when it is played faster`, same(fast), told(fast));
+    // The music itself takes 2 to 4 kB a second.
+    const slow = await against({ seconds: 24, arrives: 8000 });
+    check(
+      'it is heard while its file comes slowly, without a break',
+      same(slow) && slow.here < 0.4,
+      `${(slow.here * 100).toFixed(0)} % was there; ${told(slow)}`,
+    );
+  }
+
   const bad = await play(0.2, [[0, [0, 0, ...voice(1, MP3)]]], { 'assets/beep.mp3': Buffer.from('ID3 this is no sound').toString('base64') });
   check('a damaged file is a sentence and not a crash', bad.problems.length === 1 && peak(bad.left) === 0, bad.problems.join());
 }
@@ -227,6 +328,103 @@ async function inTheGame(page: Page, origin: string): Promise<void> {
   check('and they go on afterwards', n?.state === 'running' && n.peak > 0.05 && n.playing.length === 5, said(n));
 }
 
+/** Games with songs of three minutes. They are made of the one of 22 seconds: the frames of an MP3 file can be put one behind the other. */
+function longGames(dir: string): Record<string, string> {
+  const file = new Uint8Array(readFileSync(`${root}tests/fixtures/sounds/song.mp3`));
+  const parts = partsOf(file);
+  parts.read(file, true);
+  const once = parts.cut(file, 0, 22);
+  const long = Buffer.concat(Array.from({ length: 9 }, () => once.file));
+  const seconds = 9 * (once.ends - (once.begins ?? 0));
+  const like = JSON.parse(readFileSync(`${root}tests/games/sound-room/project.json`, 'utf8')) as {
+    scenes: { entities: { id: number; name: string; components: Record<string, unknown> }[] }[];
+  };
+  const [camera] = like.scenes[0]?.entities ?? [];
+  const out: Record<string, string> = {};
+  for (const [id, songs] of [
+    ['one-song', 1],
+    ['four-songs', 4],
+  ] as const) {
+    out[id] = join(dir, id);
+    mkdirSync(join(dir, id, 'assets'), { recursive: true });
+    const names = Array.from({ length: songs }, (_, i) => `song-${i + 1}`);
+    for (const n of names) writeFileSync(join(dir, id, 'assets', `${n}.mp3`), long);
+    const project = {
+      ...like,
+      id,
+      name: id,
+      assets: names.map((n) => ({ id: n, kind: 'sound', source: `assets/${n}.mp3`, group: 'music', seconds })),
+      scenes: [
+        {
+          id: 'room',
+          name: 'Room',
+          sound: { music: names[0] },
+          entities: [
+            camera,
+            ...names.slice(1).map((n, i) => ({ id: i + 2, name: n, components: { Transform2D: {}, SoundSource: { sound: n, volume: 0.5 } } })),
+          ],
+        },
+      ],
+    };
+    writeFileSync(join(dir, id, 'project.json'), JSON.stringify(project));
+  }
+  return out;
+}
+
+async function longMusic(page: Page, origin: string): Promise<void> {
+  await page.goto(`${origin}/run.html?hooks=1&backend=webgl2`);
+  await page.waitForFunction('window.retro32Ready === true');
+  const at = await page.createCDPSession();
+  await at.send('Network.enable');
+  const files = new Map<string, { bytes: number; done: boolean }>();
+  at.on('Network.requestWillBeSent', (e) => void (e.request.url.endsWith('.mp3') && files.set(e.requestId, { bytes: 0, done: false })));
+  at.on('Network.dataReceived', (e) => {
+    const f = files.get(e.requestId);
+    if (f) f.bytes += e.dataLength;
+  });
+  at.on('Network.loadingFinished', (e) => {
+    const f = files.get(e.requestId);
+    if (f) f.done = true;
+  });
+  // As much as a bad telephone network gives.
+  await at.send('Network.emulateNetworkConditions', { offline: false, latency: 200, downloadThroughput: 50_000, uploadThroughput: 50_000 });
+  await page.mouse.click(300, 200);
+  const from = Date.now();
+  await page.evaluate(`window.retro32Play.open('one-song')`);
+  let n = await until(at, (x) => x.playing.length === 1 && x.peak > 0.05, 20_000);
+  const [song] = files.values();
+  check(
+    'three minutes of music are heard long before their file is here',
+    n?.playing.length === 1 && n.peak > 0.05 && song?.done === false && song.bytes < 200_000,
+    `after ${((Date.now() - from) / 1000).toFixed(1)} s and ${((song?.bytes ?? 0) / 1000).toFixed(0)} kB; ${said(n)}`,
+  );
+  let least = 1;
+  for (let i = 0; i < 60; i++) {
+    await new Promise((done) => setTimeout(done, 100));
+    least = Math.min(least, (await now(at))?.peak ?? 0);
+  }
+  check('and they go on while it comes', least > 0.05 && song?.done === false, `the softest of 60 moments has a peak of ${least.toFixed(3)}`);
+
+  await at.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+  await page.evaluate(`window.retro32Play.open('four-songs')`);
+  let most = 0;
+  n = await until(at, (x) => {
+    most = Math.max(most, x.bytes);
+    return x.playing.length === 4 && x.peak > 0.05;
+  });
+  for (let i = 0; i < 80; i++) {
+    await new Promise((done) => setTimeout(done, 100));
+    most = Math.max(most, (await now(at))?.bytes ?? 0);
+  }
+  n = await now(at);
+  const whole = 4 * 198 * RATE * 4;
+  check(
+    'four of them at once take a part of the memory that sounds may take',
+    n?.playing.length === 4 && most > 0 && most < SOUND_MEMORY / 2,
+    `${(most / 1e6).toFixed(1)} MB; as a whole they would take ${(whole / 1e6).toFixed(0)} MB`,
+  );
+}
+
 async function inTheFrame(browser: Browser, page: Page, origin: string): Promise<void> {
   await page.goto(`${origin}/play.html?game=sound-room&hooks=1&backend=webgl2`);
   // The frame is on another site, so it is a page of its own for the browser.
@@ -254,7 +452,8 @@ async function inTheFrame(browser: Browser, page: Page, origin: string): Promise
   check('and comes back', (n?.peak ?? 0) > 0.05, said(n));
 }
 
-const site = await serveSite({ shellDir: `${root}demo/dist`, runtimeDir: `${root}dist/runtime`, games: testGames() });
+const dir = mkdtempSync(join(tmpdir(), 'retro32-sound-'));
+const site = await serveSite({ shellDir: `${root}demo/dist`, runtimeDir: `${root}dist/runtime`, games: { ...testGames(), ...longGames(dir) } });
 // Headless Chrome plays without a press unless it is told to do as every other one.
 const browser = await puppeteer.launch({
   executablePath: chromePath(),
@@ -263,12 +462,13 @@ const browser = await puppeteer.launch({
 });
 try {
   console.log(`browser: ${await browser.version()}`);
-  const [lab, game, frame] = await Promise.all([browser.newPage(), browser.newPage(), browser.newPage()]);
+  const [lab, game, long, frame] = await Promise.all([browser.newPage(), browser.newPage(), browser.newPage(), browser.newPage()]);
   await inMemory(lab);
   await lab.close();
   // One page after the other: a page behind another one stands still, and so does its sound.
   for (const [page, run] of [
     [game, () => inTheGame(game, site.runtimeOrigin)],
+    [long, () => longMusic(long, site.runtimeOrigin)],
     [frame, () => inTheFrame(browser, frame, site.shellOrigin)],
   ] as const) {
     const errors: string[] = [];
@@ -281,6 +481,7 @@ try {
 } finally {
   await browser.close();
   await site.close();
+  rmSync(dir, { recursive: true });
 }
 console.log(failed === 0 ? 'sound: all checks passed' : `sound: ${failed} check(s) FAILED`);
 process.exitCode = failed === 0 ? 0 : 1;

@@ -5,10 +5,12 @@
  *   sound -> loudness -> side -+--------------> together -> limit -> volume of the page -> loudspeaker
  *                              +-> echo of the room ->+
  */
+import { LongVoice, SOON } from './long-sound.ts';
 import type { SoundBank } from './sound-bank.ts';
 import { type Heard, type HeardVoice, readHeard } from './sound-list.ts';
+import { type Start, type Voice, WholeVoice, wrap } from './sound-voice.ts';
 
-/** Seconds in which loudness, side and pitch move to a new value: short enough to follow the game, long enough not to crackle. */
+/** Seconds in which loudness and side move to a new value: short enough to follow the game, long enough not to crackle. */
 const SOFT = 0.012;
 /** Seconds in which a sound goes away when the game ends it at once. */
 const AWAY = 0.02;
@@ -20,18 +22,19 @@ const TOO_LATE = 0.25;
 const LONG = 3;
 /** A sound that has so much left when the game ends it plays to its end: the page is a little behind the game. */
 const LEFT = 0.15;
+/** Loops that began within so many seconds of the game began together. */
+const TOGETHER = 0.005;
 /** How much louder than a loudspeaker all sounds together may be before they are cut hard. */
 const ROOM = 4;
 
 interface Playing {
-  source: AudioBufferSourceNode;
+  voice: Voice;
   loudness: GainNode;
   side: StereoPannerNode;
   toRoom: GainNode | undefined;
-  /** Seconds of the sound at `since`, to know what is left of it. */
-  at: number;
-  since: number;
-  pitch: number;
+  loops: boolean;
+  /** Seconds of the game at which it began. */
+  began: number;
   over: boolean;
 }
 
@@ -90,6 +93,8 @@ export class SoundPlayer {
   private heard: Heard = { echo: { seconds: 0, amount: 0 }, voices: [] };
   /** When the last list came. */
   private since = 0;
+  /** When each of its sounds began, in seconds of the game. The time in the list begins again with every round of a loop. */
+  private readonly began = new Map<number, number>();
   /** Seconds that the game has stood still, which do not count. */
   private stood = 0;
   private stoodSince: number | undefined;
@@ -139,6 +144,9 @@ export class SoundPlayer {
     if (this.closed) return;
     this.heard = readHeard(list);
     this.since = this.time();
+    const { voices } = this.heard;
+    for (const v of voices) if (!this.began.has(v.id)) this.began.set(v.id, this.since - v.time / v.pitch);
+    for (const id of this.began.keys()) if (!voices.some((v) => v.id === id)) this.began.delete(id);
     this.follow();
   }
 
@@ -195,14 +203,13 @@ export class SoundPlayer {
   /** Makes heard what the last list says. */
   private follow(): void {
     if (this.closed || !this.running()) return;
-    const passed = this.time() - this.since;
     this.setRoom(this.heard.echo);
     const named = new Set<number>();
     for (const v of this.heard.voices) {
       named.add(v.id);
       const p = this.voices.get(v.id);
       if (p) this.adjust(p, v);
-      else this.start(v, v.time + passed * v.pitch, passed + v.time / v.pitch);
+      else this.start(v);
     }
     for (const [id, p] of this.voices) {
       if (named.has(id)) continue;
@@ -211,63 +218,75 @@ export class SoundPlayer {
     }
   }
 
-  private start(v: HeardVoice, at: number, late: number): void {
-    const buffer = this.bank.get(v.sound);
-    if (!buffer) return;
-    const { context } = this;
-    const from = v.loops ? Math.min(this.bank.asset(v.sound)?.loopFrom ?? 0, buffer.duration) : 0;
-    let offset = late <= PUNCTUAL ? 0 : at;
-    if (!v.loops && (offset >= buffer.duration || (late > TOO_LATE && buffer.duration < LONG))) return;
-    if (v.loops && offset >= buffer.duration) offset = from + ((offset - from) % Math.max(0.001, buffer.duration - from));
+  private start(v: HeardVoice): void {
+    const { bank, context } = this;
+    const asset = bank.asset(v.sound);
+    const long = bank.long(v.sound);
+    const buffer = long ? undefined : bank.get(v.sound);
+    if (!asset || (!long && !buffer)) return;
+    const seconds = buffer?.duration ?? asset.seconds ?? 0;
+    const loopFrom = v.loops ? Math.min(asset.loopFrom ?? 0, seconds) : undefined;
+    const began = this.began.get(v.id) ?? this.since;
+    const late = this.time() - began;
+    const now = context.currentTime;
+    // A blow is heard at once. Loops have time, so all that begin together do so with the same sample.
+    const when = v.loops || long ? now + SOON : now;
+    // What ends by itself belongs to what is seen, so it is where the game is. A loop that comes late begins at its beginning.
+    let place = v.loops ? this.joined(v, began, when) : late <= PUNCTUAL ? 0 : v.time + (this.time() - this.since) * v.pitch;
+    if (!v.loops && (place >= seconds || (late > TOO_LATE && seconds < LONG))) return;
+    if (place < 1e-4) place = 0;
+    if (long && !long.piece(Math.round((loopFrom === undefined ? place : wrap(place, loopFrom, seconds)) * context.sampleRate))) return;
 
-    const source = context.createBufferSource();
-    source.buffer = buffer;
-    source.playbackRate.value = v.pitch;
-    source.loop = v.loops;
-    source.loopStart = from;
-    source.loopEnd = buffer.duration;
     const loudness = context.createGain();
     const side = context.createStereoPanner();
     side.pan.value = v.side;
-    loudness.gain.value = offset > 0 ? 0 : v.loudness;
-    if (offset > 0) this.soft(loudness.gain, v.loudness);
-    source.connect(loudness).connect(side).connect(this.together);
+    loudness.gain.value = place > 0 ? 0 : v.loudness;
+    if (place > 0) this.soft(loudness.gain, v.loudness);
+    loudness.connect(side).connect(this.together);
     let toRoom: GainNode | undefined;
     if (v.inRoom) {
       toRoom = context.createGain();
       side.connect(toRoom);
       if (this.room) toRoom.connect(this.room.echo);
     }
-    const p: Playing = { source, loudness, side, toRoom, at: offset, since: context.currentTime, pitch: v.pitch, over: false };
-    source.onended = () => {
-      p.over = true;
-      source.disconnect();
-      loudness.disconnect();
-      side.disconnect();
-      toRoom?.disconnect();
+    const how: Start = {
+      at: when,
+      place,
+      pitch: v.pitch,
+      loopFrom,
+      onOver: (lost) => {
+        p.over = true;
+        loudness.disconnect();
+        side.disconnect();
+        toRoom?.disconnect();
+        if (!lost || this.voices.get(v.id) !== p) return;
+        // It is still to be heard, in another way.
+        this.voices.delete(v.id);
+        this.follow();
+      },
     };
-    source.start(context.currentTime, offset);
+    const p = { loudness, side, toRoom, loops: v.loops, began, over: false } as Playing;
+    p.voice = long ? new LongVoice(context, long, loudness, how) : new WholeVoice(context, buffer as AudioBuffer, loudness, how);
     this.voices.set(v.id, p);
+  }
+
+  /** Where a loop begins: at its beginning, or where the others are that began with it, if they are already heard. So the layers of one music stay together. */
+  private joined(v: HeardVoice, began: number, when: number): number {
+    for (const p of this.voices.values())
+      if (p.loops && !p.over && p.voice.pitch === v.pitch && Math.abs(p.began - began) < TOGETHER) return p.voice.place(when);
+    return 0;
   }
 
   private adjust(p: Playing, v: HeardVoice): void {
     if (p.over) return;
     this.soft(p.loudness.gain, v.loudness);
     this.soft(p.side.pan, v.side);
-    if (p.pitch !== v.pitch) {
-      const now = this.context.currentTime;
-      p.at += (now - p.since) * p.pitch;
-      p.since = now;
-      p.pitch = v.pitch;
-      this.soft(p.source.playbackRate, v.pitch);
-    }
+    if (p.voice.pitch !== v.pitch) p.voice.pitch = v.pitch;
   }
 
   /** The game has no such sound any more: it is over, or something else took its place. */
   private leave(p: Playing): void {
-    const at = p.at + (this.context.currentTime - p.since) * p.pitch;
-    const left = p.source.loop ? Number.POSITIVE_INFINITY : ((p.source.buffer?.duration ?? 0) - at) / p.pitch;
-    if (left > LEFT) this.end(p);
+    if (p.voice.left() > LEFT) this.end(p);
   }
 
   private end(p: Playing): void {
@@ -275,7 +294,7 @@ export class SoundPlayer {
     const now = this.context.currentTime;
     p.loudness.gain.cancelScheduledValues(now);
     p.loudness.gain.setTargetAtTime(0, now, AWAY / 4);
-    p.source.stop(now + AWAY * 1.5);
+    p.voice.stop(now + AWAY * 1.5);
   }
 
   /** The echo of the scene. Another room is another echo: the old one dies away while the new one begins. */

@@ -84,6 +84,7 @@ export {
   soundFormat,
 } from './sound-file.ts';
 export { type Beginning, type Heard, type HeardVoice, MAX_HEARD_NUMBERS, MAX_VOICES, readHeard, sameHeard, splitSounds } from './sound-list.ts';
+export { type Cut, partsOf, type SoundParts } from './sound-parts.ts';
 export { SoundPlayer, type SoundPlayerOptions } from './sound-player.ts';
 export { finish, peakOf, renderRecipe, renderTone, renderTune, SOUND_RATE } from './synth.ts';
 export { attachTouchControls, type TouchControlsOptions } from './touch.ts';

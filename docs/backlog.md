@@ -63,7 +63,7 @@ authoring tools) are tracked in `docs/roadmap.md` instead.
   next. No skinning or vertex animation, no colour or visibility tracks, no layers (one clip per player at a time).
 - Third-person camera collision and smoothing: the Gem Garden camera can pass into crates and pillars (visible in the golden frame
   `game-gem-garden-s450`).
-- Sound (ADR 0038): long music is decoded as a whole and not streamed (three minutes in stereo take about 46 MB); recorded speech for the lines of a dialogue (by the line's
+- Sound (ADR 0038): recorded speech for the lines of a dialogue (by the line's
   id); sound at a place in a cutscene; a mixer with effects for each group; a view of the notes of a tune in the editor (its recipe is changed as text or by commands).
   Not tried: Firefox, Safari, phones. Known from their documentation: Safari before 18.4 cannot play OGG, and the switch on the side of an iPhone silences Web Audio.
 - Done in Phase 3: the core caps live entities at 20,000 and spawns at 1,000 per step; `world.spawn` returns `undefined` beyond that.

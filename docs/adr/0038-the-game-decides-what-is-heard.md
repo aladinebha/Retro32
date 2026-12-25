@@ -1,6 +1,6 @@
 # 0038: The game decides what is heard, the page plays it
 
-- Status: accepted
+- Status: accepted; long files are played in pieces since [0043](0043-long-music-in-pieces.md)
 - Date: 2026-12-24
 
 ## Context
@@ -39,6 +39,6 @@ before the player has pressed something.
 
 ## Consequences
 
-- Sounds are decoded as a whole and kept in memory up to a limit; long music is not streamed yet. Three minutes in stereo take about 46 MB. The backlog has it.
+- Sounds are decoded as a whole and kept in memory up to a limit (three minutes in stereo take about 46 MB). Files of 20 seconds or more no longer are ([0043](0043-long-music-in-pieces.md)).
 - The list is worked out once for each step, so a sound can begin up to one step (17 ms) and one frame after what causes it.
 - Safari before 18.4 cannot play OGG. The import says so.

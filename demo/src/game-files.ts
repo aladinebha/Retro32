@@ -15,11 +15,15 @@ export const ASSET_ID = ASSET_ID_PATTERN;
  */
 export const MAX_FILE_BYTES = 16 * 1024 * 1024;
 
-export async function fetchBytes(path: string): Promise<ArrayBuffer> {
-  const res = await fetch(path, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' });
+async function get(path: string, signal?: AbortSignal): Promise<Response> {
+  const res = await fetch(path, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', ...(signal ? { signal } : {}) });
   if (!res.ok) throw new Error(`failed to fetch ${path}: ${res.status}`);
-  const bytes = await res.arrayBuffer();
-  if (bytes.byteLength > 16 * 1024 * 1024) throw new Error(`${path} is larger than the page accepts`);
+  return res;
+}
+
+export async function fetchBytes(path: string): Promise<ArrayBuffer> {
+  const bytes = await (await get(path)).arrayBuffer();
+  if (bytes.byteLength > MAX_FILE_BYTES) throw new Error(`${path} is larger than the page accepts`);
   return bytes;
 }
 
@@ -59,8 +63,20 @@ export async function fetchPictures(id: string, project: ProjectFile): Promise<M
   return out;
 }
 
-/** The bytes of a sound file of a project. */
-export async function fetchSound(id: string, source: string): Promise<ArrayBuffer> {
+/** The bytes of a sound file of a project. With `part` they are given away while they come, and nothing is given back. */
+export async function fetchSound(id: string, source: string, part?: (bytes: Uint8Array) => void, signal?: AbortSignal): Promise<ArrayBuffer | undefined> {
   if (!SOUND_SOURCE_PATTERN.test(source)) throw new Error(`"${source}" is not the name of a sound file`);
-  return await fetchBytes(`/game/${id}/${source}`);
+  const path = `/game/${id}/${source}`;
+  const reader = part ? (await get(path, signal)).body?.getReader() : undefined;
+  if (!part || !reader) return await fetchBytes(path);
+  for (let size = 0; ; ) {
+    const { done, value } = await reader.read();
+    if (done) return undefined;
+    size += value.length;
+    if (size > MAX_FILE_BYTES) {
+      void reader.cancel();
+      throw new Error(`${path} is larger than the page accepts`);
+    }
+    part(value);
+  }
 }

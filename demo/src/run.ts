@@ -253,7 +253,7 @@ function openSound(id: string, project: ProjectFile): Pick<Session, 'sound' | 'b
   const context = audioContext();
   if (!context) return none;
   const bank = new SoundBank(context, project.assets, {
-    read: (source) => fetchSound(id, source),
+    read: (source, part, signal) => fetchSound(id, source, part, signal),
     onProblem: (text) => onLog([{ level: 'warn', text: text.slice(0, 500) }], 0),
   });
   const sound = new SoundPlayer(context, bank);

@@ -1,7 +1,8 @@
 # Sound
 
 A game made with retro32 has effects, music, ambience, voices and interface sounds. The game decides what is heard, in fixed steps like everything else, and
-the page plays it. So tests and agents can ask what is heard although they have no loudspeaker. Why it is built this way: [ADR 0038](adr/0038-the-game-decides-what-is-heard.md).
+the page plays it. So tests and agents can ask what is heard although they have no loudspeaker. Why it is built this way: [ADR 0038](adr/0038-the-game-decides-what-is-heard.md);
+long music: [ADR 0043](adr/0043-long-music-in-pieces.md).
 
 ## Where sounds come from
 
@@ -14,8 +15,19 @@ the page plays it. So tests and agents can ask what is heard although they have 
 |---|---|---|
 | Recipe | effects, chip music, whatever should stay editable | |
 | WAV | short effects | 5 to 10 times as large |
-| MP3 | music and speech | a short gap where a loop begins again |
+| MP3 | music and speech | loops without a gap if the program that made it has noted the silence at both ends, as LAME does and most programs that use it |
 | OGG | music that loops without a gap | Safari before 18.4 cannot play it |
+
+A file has at most 8 MB and 10 minutes. For music, 128 kbit a second is plenty: three minutes are 3 MB then.
+
+## Long music
+
+A file of 20 seconds or more is played while it loads. It is unpacked a few seconds at a time, so a song takes a few megabytes of memory and not 15 for every minute. Nothing has to be set
+for that.
+
+- The music and ambience of the first scene are loaded first. Other music is loaded when the game wants it, and begins with its first note, a moment later.
+- If the connection is too slow for the music, it waits and goes on where it stopped.
+- Loops that begin in the same moment stay together. So one music can have layers: start all of them at once and change how loud each one is.
 
 ## How sounds get into a game
 
@@ -40,7 +52,8 @@ cannot change it.
 
 ## Limits
 
-32 sounds at once, four of the same one, two of the same one in one step. When it is full, the oldest one that would end by itself gives way.
+32 sounds at once, four of the same one, two of the same one in one step. When it is full, the oldest one that would end by itself gives way. All sounds that are ready may take 64 MB of
+memory together; what was used longest ago is forgotten then, and made or loaded again when it is wanted.
 
 ## Testing
 
@@ -53,6 +66,6 @@ keeps its recorded games. `tools/src/example-sounds.test.ts` listens to every re
 
 ## What is not there yet
 
-Long music is not streamed: it is decoded as a whole (three minutes in stereo take about 46 MB of memory). There is no recorded speech tied to the lines of a dialogue, no
+There is no recorded speech tied to the lines of a dialogue, no
 view of a tune's notes in the editor, and no effects for one group other than its loudness. Only Chrome has been tried. The recipes were measured (pitch, length, loudness, seams of
 loops); whether they are nice to hear is for people to say.

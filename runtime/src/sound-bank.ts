@@ -1,27 +1,29 @@
 /**
  * The sounds of a project, ready to be played: made from their recipes (`synth.ts`) or decoded from their files, one after the other and in small
- * portions, so that the picture does not stand still meanwhile. Sounds that were not used for a while are forgotten when together they take more
- * memory than they may, and are made again when somebody wants them.
+ * portions, so that the picture does not stand still meanwhile. Long files are played in pieces while they load (`long-sound.ts`). Sounds that were not
+ * used for a while are forgotten when together they take more memory than they may, and are made again when somebody wants them.
  */
 import { loops, type SoundAsset } from '@retro32/protocol/sound';
+import { LONG_ROUND, LONG_SOUND, LongSound } from './long-sound.ts';
 import type { AssetEntry } from './project.ts';
 import { soundFileInfo } from './sound-file.ts';
 import { renderRecipe, SOUND_RATE } from './synth.ts';
 
-/** Bytes that all ready sounds may take together. One that is larger alone is kept while it is the last one used. */
+/** Bytes that all ready sounds may take together. One that is larger alone is kept while it is the last one used, and what plays in pieces is always kept. */
 export const SOUND_MEMORY = 64 * 1024 * 1024;
 /** Milliseconds of work before the page gets its turn. */
 const PORTION_MS = 5;
 
 export interface SoundBankOptions {
-  /** Reads a sound file of the project. */
-  read(source: string): Promise<ArrayBuffer>;
+  /** Reads a sound file of the project. A long one is played while it comes if `part` gets what has arrived; then nothing has to be given back. */
+  read(source: string, part?: (bytes: Uint8Array) => void, signal?: AbortSignal): Promise<ArrayBuffer | undefined>;
   /** A sound that cannot be played, told once. */
   onProblem?(message: string): void;
   memory?: number;
 }
 
 const isSound = (a: AssetEntry | undefined): a is AssetEntry & SoundAsset => a?.kind === 'sound';
+const isLong = (a: SoundAsset): boolean => (a.seconds ?? 0) >= LONG_SOUND && (a.seconds ?? 0) - (a.loopFrom ?? 0) >= LONG_ROUND;
 
 /** The other side of the page's event loop: no `setTimeout`, which waits longer and longer when it is called again and again. */
 function turn(): Promise<void> {
@@ -41,6 +43,9 @@ export class SoundBank {
   private readonly opts: SoundBankOptions;
   /** Ready sounds by their number, the one that was used last at the end. */
   private readonly ready = new Map<number, AudioBuffer>();
+  private readonly longs = new Map<number, LongSound>();
+  /** Long sounds that this browser cannot play in pieces, and why. */
+  private readonly inOne = new Map<number, string>();
   private readonly broken = new Set<number>();
   /** Numbers to make, the next one first. What was asked for comes before what only may be needed. */
   private wanted: number[] = [];
@@ -63,16 +68,38 @@ export class SoundBank {
     return isSound(a) ? a : undefined;
   }
 
-  /** Bytes of all ready sounds. */
+  /** Bytes of all ready sounds, and of the files of the long ones. */
   get bytes(): number {
     let sum = 0;
     for (const b of this.ready.values()) sum += b.length * b.numberOfChannels * 4;
+    for (const s of this.longs.values()) sum += s.bytes;
     return sum;
   }
 
   /** How many sounds are ready. */
   get size(): number {
-    return this.ready.size;
+    return this.ready.size + [...this.longs.values()].filter((s) => s.ready).length;
+  }
+
+  /** A long sound, which is played in pieces; nothing for all others. Its file is read from now on. */
+  long(sound: number): LongSound | undefined {
+    const asset = this.asset(sound);
+    if (!asset || !isLong(asset) || this.closed || this.inOne.has(sound)) return undefined;
+    let long = this.longs.get(sound);
+    if (long) this.longs.delete(sound);
+    else
+      long = new LongSound(this.context, (part, signal) => this.opts.read(asset.source, part, signal), {
+        onGrow: () => this.makeRoom(),
+        onReady: () => this.onReady?.(),
+        onFail: (e) => {
+          // As a whole it may still work, and if not, that says what is wrong.
+          this.inOne.set(sound, e.message);
+          this.longs.delete(sound);
+          this.onReady?.();
+        },
+      });
+    this.longs.set(sound, long);
+    return long;
   }
 
   /** The sound if it is ready. If not, it is the next one to be made. */
@@ -97,18 +124,34 @@ export class SoundBank {
     });
   }
 
-  /** Makes the sounds of the project before they are needed, those named in `first` before the others and music last, until the memory is full. */
+  /**
+   * Makes the sounds of the project before they are needed, those named in `first` before the others and music last, until the memory is full. A long
+   * loop that is not named has time: it is heard soon after somebody wants it, and most people would never hear all the music of a game.
+   */
   prepare(first: readonly string[] = []): void {
     const rank = (a: AssetEntry & SoundAsset): number => {
       const named = first.indexOf(a.id);
       if (named >= 0) return named - first.length;
       return loops(a) || a.tune ? 1 : 0;
     };
-    this.maybe = this.assets
-      .flatMap((a, i) => (isSound(a) && !this.ready.has(i + 1) ? [{ sound: i + 1, rank: rank(a) }] : []))
-      .sort((a, b) => a.rank - b.rank || a.sound - b.sound)
-      .map((s) => s.sound);
+    const all = this.assets
+      .flatMap((a, i) => (isSound(a) && !this.ready.has(i + 1) ? [{ sound: i + 1, rank: rank(a), long: isLong(a) }] : []))
+      .sort((a, b) => a.rank - b.rank || a.sound - b.sound);
+    this.maybe = all.filter((s) => !s.long).map((s) => s.sound);
     void this.work();
+    const long = all.filter((s) => s.long && s.rank < 1);
+    for (const s of long) if (s.rank < 0) this.long(s.sound)?.piece(0);
+    void this.readAhead(long.map((s) => s.sound));
+  }
+
+  /** Reads long sounds that end by themselves one after the other, so that they can begin the moment that they belong to. */
+  private async readAhead(sounds: readonly number[]): Promise<void> {
+    for (const sound of sounds) {
+      if (this.closed || this.bytes >= this.memory / 2) break;
+      const long = this.long(sound);
+      long?.piece(0);
+      await long?.loaded;
+    }
   }
 
   /** Stops the work and forgets everything. */
@@ -117,7 +160,28 @@ export class SoundBank {
     this.wanted = [];
     this.maybe = [];
     this.ready.clear();
+    for (const s of this.longs.values()) s.close();
+    this.longs.clear();
     for (const [sound] of this.waiting) this.answer(sound, undefined);
+  }
+
+  private get memory(): number {
+    return this.opts.memory ?? SOUND_MEMORY;
+  }
+
+  /** Forgets what was used longest ago until everything fits: first long sounds that nobody plays, then the others, but not `newest`. */
+  private makeRoom(newest?: number): void {
+    const [last] = [...this.longs.keys()].slice(-1);
+    for (const [sound, long] of this.longs) {
+      if (this.bytes <= this.memory) return;
+      if (sound === last || long.voices.size > 0) continue;
+      long.close();
+      this.longs.delete(sound);
+    }
+    for (const [sound] of this.ready) {
+      if (this.bytes <= this.memory || sound === newest) break;
+      this.ready.delete(sound);
+    }
   }
 
   private answer(sound: number, buffer: AudioBuffer | undefined): void {
@@ -129,14 +193,13 @@ export class SoundBank {
   private async work(): Promise<void> {
     if (this.working) return;
     this.working = true;
-    const memory = this.opts.memory ?? SOUND_MEMORY;
     while (!this.closed) {
       const asked = this.wanted.length > 0;
       const sound = asked ? this.wanted.shift() : this.maybe.shift();
       if (sound === undefined) break;
       const asset = this.asset(sound);
       if (!asset || this.ready.has(sound) || this.broken.has(sound)) continue;
-      if (!asked && this.bytes >= memory / 2) {
+      if (!asked && this.bytes >= this.memory / 2) {
         this.maybe = [];
         continue;
       }
@@ -144,10 +207,9 @@ export class SoundBank {
         const buffer = await this.make(asset);
         if (this.closed) break;
         this.ready.set(sound, buffer);
-        for (const [old] of this.ready) {
-          if (this.bytes <= memory || old === sound) break;
-          this.ready.delete(old);
-        }
+        this.makeRoom(sound);
+        const why = this.inOne.get(sound);
+        if (why) this.opts.onProblem?.(`the sound "${asset.id}" is played as a whole, which takes more memory: ${why}`);
         this.answer(sound, buffer);
         // It may have been asked for while it was made without being asked.
         const awaited = this.wanted.indexOf(sound);
@@ -165,6 +227,7 @@ export class SoundBank {
   private async make(a: AssetEntry & SoundAsset): Promise<AudioBuffer> {
     if (!a.tone && !a.tune) {
       const file = await this.opts.read(a.source);
+      if (!file) throw new Error('there is no file');
       // Looked at first: a small file can unpack to more than the page has room for.
       soundFileInfo(new Uint8Array(file));
       return await this.context.decodeAudioData(file);
