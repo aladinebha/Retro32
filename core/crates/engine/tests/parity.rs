@@ -536,6 +536,40 @@ const EXPECTED: &[(&str, &str)] = &[
         "character-voice-from-texture.json",
         "/story/characters/0/voice: asset \"crate\" is not a sound",
     ),
+    (
+        "look-preset-unknown.json",
+        "/scenes/0/look/preset: must be one of",
+    ),
+    (
+        "look-one-colour.json",
+        "/settings/look/palette/colors: must have 2 to 32",
+    ),
+    (
+        "fade-too-long.json",
+        "/scenes/0/fade/seconds: must be between 0 and 10",
+    ),
+    (
+        "lamp-without-place.json",
+        "/Light: a lamp needs a Transform2D or a Transform3D",
+    ),
+    ("sun-with-range.json", "range"),
+    ("lamp-cone-in-2d.json", "cone"),
+    (
+        "emitter-without-place.json",
+        "/ParticleEmitter: needs a Transform2D or a Transform3D",
+    ),
+    (
+        "emitter-frames.json",
+        "/ParticleEmitter/frame: must be between 0 and 4",
+    ),
+    (
+        "emitter-direction.json",
+        "/ParticleEmitter/direction: must have exactly 2 items",
+    ),
+    (
+        "emitter-life.json",
+        "/ParticleEmitter/life/0: must be between 0.02 and 60",
+    ),
 ];
 
 fn json_files(dir: &Path) -> Vec<PathBuf> {

@@ -1,17 +1,5 @@
-#version 300 es
 // Retro 3D scene pass (GLSL ES 3.00 port of scene3d.wgsl). GLSL ES has no
 // noperspective qualifier, so affine UVs are reconstructed from uv*w and w.
-layout(std140) uniform Frame {
-  mat4 view;
-  mat4 proj;
-  vec4 fogColor;
-  vec4 fogParams;
-  vec4 ambient;
-  vec4 lightDir;
-  vec4 lightColor;
-  vec4 style;
-  vec4 style2;
-};
 layout(std140) uniform Draw {
   mat4 model;
   mat4 normalMat;
@@ -25,7 +13,12 @@ layout(location = 3) in vec4 aColor;
 out vec2 vUvp;
 out vec3 vUvw;
 out vec4 vColor;
+out vec3 vLit;
+out vec3 vSun;
 out float vFog;
+out vec3 vWorld;
+out vec3 vNormal;
+out vec3 vShadow;
 // The place on a side of a thing in metres, seen from where the side looks. A block, which reaches from -0.5 to 0.5, begins with a whole picture at a corner.
 vec2 metres() {
   vec3 p = (aPos + 0.5) * vec3(length(model[0].xyz), length(model[1].xyz), length(model[2].xyz));
@@ -36,6 +29,13 @@ vec2 metres() {
 }
 void main() {
   vec4 world = model * vec4(aPos, 1.0);
+  vec2 uv = drawFlags.y > 0.0 ? metres() * drawFlags.y : aUv;
+  vUvp = uv;
+  vColor = vec4(aColor.rgb * tint.rgb, aColor.a * tint.a);
+#ifdef SHADOW
+  vec4 seen = shadowMat * world;
+  gl_Position = vec4(seen.xy, seen.z * 2.0 - 1.0, 1.0);
+#else
   vec4 viewPos = view * world;
   vec4 clip = proj * viewPos;
   vec2 res = style2.yz;
@@ -45,17 +45,24 @@ void main() {
     vec2 snapped = floor(px / snap + 0.5) * snap;
     clip.xy = (snapped / res * 2.0 - 1.0) * clip.w;
   }
-  vec3 light = vec3(1.0);
+  vWorld = world.xyz;
+  vNormal = vec3(0.0);
+  vLit = vColor.rgb;
+  vSun = vec3(0.0);
+  vShadow = vec3(0.0);
   if (ambient.w > 0.5 && drawFlags.x < 0.5) {
     vec3 n = normalize((normalMat * vec4(aNormal, 0.0)).xyz);
-    light = ambient.rgb + lightColor.rgb * max(dot(n, lightDir.xyz), 0.0);
+    vNormal = n;
+    if (style2.w < 0.5) {
+      vLit = vColor.rgb * (ambient.rgb + lampLight(world.xyz, n));
+      vSun = vColor.rgb * lightColor.rgb * max(dot(n, lightDir.xyz), 0.0);
+    }
+    if (shadow.x > 0.0) vShadow = (shadowMat * vec4(world.xyz + n * shadow.w, 1.0)).xyz;
   }
-  vec2 uv = drawFlags.y > 0.0 ? metres() * drawFlags.y : aUv;
-  vUvp = uv;
   vUvw = vec3(uv * clip.w, clip.w);
-  vColor = vec4(aColor.rgb * tint.rgb * light, aColor.a * tint.a);
   vFog = fogColor.w > 0.5 ? (-viewPos.z - fogParams.x) / (fogParams.y - fogParams.x) : 0.0;
   // The core emits WebGPU clip space (z in [0, w]); GL expects [-w, w].
   clip.z = clip.z * 2.0 - clip.w;
   gl_Position = clip;
+#endif
 }

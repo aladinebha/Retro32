@@ -8,7 +8,9 @@
 
 use crate::components::*;
 use crate::json::{self, Value};
+use crate::look::{Fade, SceneLook};
 use crate::math::{self, PI, Quat, Vec2, Vec3};
+use crate::particles::Emitter;
 use crate::progress::Progress;
 use crate::sort;
 use crate::sound::{SceneSound, SoundDef, SoundSource};
@@ -25,6 +27,8 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use retro32_frame_packet::rgba;
 
+mod looks;
+mod particles;
 mod progress;
 mod sounds;
 mod story;
@@ -280,6 +284,8 @@ pub struct Environment {
     pub fog_color: u32,
     pub fog_near: f32,
     pub fog_far: f32,
+    /// What is left of a 2D picture where no lamp shines; white is all of it.
+    pub light: u32,
 }
 
 impl Default for Environment {
@@ -289,6 +295,7 @@ impl Default for Environment {
             fog_color: rgba(0, 0, 0, 255),
             fog_near: 10.0,
             fog_far: 40.0,
+            light: rgba(255, 255, 255, 255),
         }
     }
 }
@@ -318,6 +325,7 @@ pub struct ComponentDefs {
     pub mesh: Option<MeshRenderer>,
     pub camera3d: Option<Camera3D>,
     pub light: Option<Light>,
+    pub particles: Option<Emitter>,
     pub collider3d: Option<Collider3D>,
     pub controller3d: Option<CharacterController3D>,
     pub animation: Option<(AnimationPlayer, StartTime)>,
@@ -347,6 +355,9 @@ pub struct SceneDef {
     pub id: String,
     pub name: String,
     pub environment: Environment,
+    pub look: SceneLook,
+    /// How the game comes into this scene.
+    pub fade: Fade,
     pub sound: SceneSound,
     pub entities: Vec<EntityDef>,
 }
@@ -359,6 +370,10 @@ pub struct Project {
     pub simulation: Simulation,
     pub render2d: Option<Render2D>,
     pub render3d: Option<Style3D>,
+    /// How scenes look, and how the game comes into them, that do not say
+    /// anything else.
+    pub look: SceneLook,
+    pub fade: Fade,
     pub actions: Vec<ActionDef>,
     /// The mouse and fingers belong to the game: it reads the pointer, or an
     /// action is bound to it. Hosts then show no on-screen buttons.
@@ -788,6 +803,8 @@ fn load_value(root: &Value) -> R<Project> {
         "simulation",
         "render2d",
         "render3d",
+        "look",
+        "fade",
         "input",
         "assetDefaults",
     ])?;
@@ -809,6 +826,15 @@ fn load_value(root: &Value) -> R<Project> {
         }
         _ => {}
     }
+    let plain = SceneLook::new(render3d);
+    let look = match settings.get("look") {
+        Some(v) => looks::load(v, "/settings/look", &plain)?,
+        None => plain,
+    };
+    let fade = match settings.get("fade") {
+        Some(v) => looks::load_fade(v, "/settings/fade")?,
+        None => Fade::default(),
+    };
     let (actions, pointer, pointer_buttons) = match settings.get("input") {
         Some(v) => load_input(v)?,
         None => (default_actions(), false, 0),
@@ -839,6 +865,8 @@ fn load_value(root: &Value) -> R<Project> {
         simulation,
         render2d,
         render3d,
+        look,
+        fade,
         actions,
         pointer,
         pointer_buttons,
@@ -1679,12 +1707,28 @@ fn load_grid(v: &Value, path: &str) -> R<Grid> {
 
 fn load_scene(p: &Project, markers: &mut MarkerTable, v: &Value, path: &str) -> R<SceneDef> {
     let o = Obj::new(v, path)?;
-    o.allow(&["id", "name", "environment", "sound", "entities"])?;
+    o.allow(&[
+        "id",
+        "name",
+        "environment",
+        "look",
+        "fade",
+        "sound",
+        "entities",
+    ])?;
     let id = name_id(o.req("id")?, &o.at("id"), b"_-")?.to_string();
     let name = string(o.req("name")?, &o.at("name"), 128)?.to_string();
     let environment = match o.get("environment") {
         Some(e) => load_environment(e, &o.at("environment"))?,
         None => Environment::default(),
+    };
+    let look = match o.get("look") {
+        Some(v) => looks::load(v, &o.at("look"), &p.look)?,
+        None => p.look.clone(),
+    };
+    let fade = match o.get("fade") {
+        Some(v) => looks::load_fade(v, &o.at("fade"))?,
+        None => p.fade,
     };
     let sound = match o.get("sound") {
         Some(s) => sounds::load_scene_sound(p, s, &o.at("sound"))?,
@@ -1720,6 +1764,8 @@ fn load_scene(p: &Project, markers: &mut MarkerTable, v: &Value, path: &str) -> 
         id,
         name,
         environment,
+        look,
+        fade,
         sound,
         entities,
     })
@@ -1727,13 +1773,16 @@ fn load_scene(p: &Project, markers: &mut MarkerTable, v: &Value, path: &str) -> 
 
 fn load_environment(v: &Value, path: &str) -> R<Environment> {
     let o = Obj::new(v, path)?;
-    o.allow(&["clearColor", "fogColor", "fogNear", "fogFar"])?;
+    o.allow(&["clearColor", "fogColor", "fogNear", "fogFar", "light"])?;
     let mut env = Environment::default();
     if let Some(v) = o.get("clearColor") {
         env.clear_color = color(v, &o.at("clearColor"))?;
     }
     if let Some(v) = o.get("fogColor") {
         env.fog_color = color(v, &o.at("fogColor"))?;
+    }
+    if let Some(v) = o.get("light") {
+        env.light = color(v, &o.at("light"))?;
     }
     if let Some(v) = o.get("fogNear") {
         env.fog_near = float(v, &o.at("fogNear"), 0.0, 1.0e5)?;
@@ -2050,6 +2099,7 @@ fn load_components(
         "MeshRenderer",
         "Camera3D",
         "Light",
+        "ParticleEmitter",
         "Collider3D",
         "CharacterController3D",
         "AnimationPlayer",
@@ -2334,23 +2384,20 @@ fn load_components(
         });
     }
     if let Some(v) = o.get("Light") {
-        let s = Obj::new(v, &o.at("Light"))?;
-        s.allow(&["direction", "color", "ambient"])?;
-        let direction = match s.get("direction") {
-            Some(v) => vec3(v, &s.at("direction"))?,
-            None => Vec3::new(-0.4, -1.0, -0.3),
-        };
-        if direction.length().is_nan() || direction.length() <= 1.0e-6 {
-            return fail(&s.at("direction"), "must not be zero");
+        c.light = Some(load_light(
+            v,
+            &o.at("Light"),
+            c.transform2d.is_some(),
+            c.transform3d.is_some(),
+        )?);
+    }
+    if let Some(v) = o.get("ParticleEmitter") {
+        let path = o.at("ParticleEmitter");
+        let flat = c.transform2d.is_some();
+        if !flat && c.transform3d.is_none() {
+            return fail(&path, "needs a Transform2D or a Transform3D");
         }
-        c.light = Some(Light {
-            direction: direction.normalize(),
-            color: tint_or_white(&s, "color")?,
-            ambient: match s.get("ambient") {
-                Some(v) => color(v, &s.at("ambient"))?,
-                None => rgba(64, 64, 64, 255),
-            },
-        });
+        c.particles = Some(particles::load_emitter(p, v, &path, flat)?);
     }
     if let Some(v) = o.get("Collider3D") {
         let s = Obj::new(v, &o.at("Collider3D"))?;
@@ -2447,6 +2494,57 @@ fn load_components(
 }
 
 /// Whether something is drawn in the world or on the screen.
+/// The sun, or a lamp: that one is somewhere, so it needs a transform.
+fn load_light(v: &Value, path: &str, in2d: bool, in3d: bool) -> R<Light> {
+    let s = Obj::new(v, path)?;
+    let lamp = match s.get("kind") {
+        None => false,
+        Some(v) => match string(v, &s.at("kind"), 16)? {
+            "sun" => false,
+            "lamp" => true,
+            _ => return fail(&s.at("kind"), "must be one of \"sun\", \"lamp\""),
+        },
+    };
+    if !lamp {
+        s.allow(&["kind", "direction", "color", "ambient"])?;
+    } else if in3d {
+        s.allow(&["kind", "color", "range", "intensity", "cone", "direction"])?;
+    } else if in2d {
+        s.allow(&["kind", "color", "range", "intensity"])?;
+    } else {
+        return fail(path, "a lamp needs a Transform2D or a Transform3D");
+    }
+    let direction = match s.get("direction") {
+        Some(v) => vec3(v, &s.at("direction"))?,
+        None if lamp => Vec3::new(0.0, -1.0, 0.0),
+        None => Vec3::new(-0.4, -1.0, -0.3),
+    };
+    if direction.length().is_nan() || direction.length() <= 1.0e-6 {
+        return fail(&s.at("direction"), "must not be zero");
+    }
+    let usual = match (lamp, in3d) {
+        (false, _) => 0.0,
+        (true, true) => 8.0,
+        (true, false) => 64.0,
+    };
+    let cone = opt_float(&s, "cone", 360.0, 1.0, 360.0)?;
+    Ok(Light {
+        direction: direction.normalize(),
+        color: tint_or_white(&s, "color")?,
+        ambient: match s.get("ambient") {
+            Some(v) => color(v, &s.at("ambient"))?,
+            None => rgba(64, 64, 64, 255),
+        },
+        range: opt_float(&s, "range", usual, 0.01, 1.0e5)?,
+        intensity: opt_float(&s, "intensity", 1.0, 0.0, 16.0)?,
+        cone: if cone >= 360.0 {
+            -1.0
+        } else {
+            math::cos(cone * PI / 360.0)
+        },
+    })
+}
+
 fn space(o: &Obj) -> R<Space> {
     match o.get("space") {
         None => Ok(Space::World),

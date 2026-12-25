@@ -2,11 +2,11 @@
  * Uniform packing shared by both 3D backends. The layouts match the WGSL
  * structs and the std140 GLSL uniform blocks (all members are vec4/mat4).
  */
-import { type Draw3D, Draw3DFlags, drawRepeat, Scene3DFlags, type Scene3DHeader, unpackRgba } from '@retro32/protocol';
+import { type Draw3D, Draw3DFlags, drawRepeat, type Light3D, MAX_LIGHTS_3D, Scene3DFlags, type Scene3DHeader, unpackRgba } from '@retro32/protocol';
 import { normalMatrix } from '../shared/math.ts';
 
-/** Bytes per frame uniform block (padded to 256 for WebGPU offsets). */
-export const FRAME_UNIFORM_SIZE = 256;
+/** Bytes per frame uniform block. */
+export const FRAME_UNIFORM_SIZE = 768;
 /** Bytes reserved per draw in the draw uniform buffer (WebGPU dynamic-offset alignment). */
 export const DRAW_UNIFORM_STRIDE = 256;
 /** Bytes actually used by one draw block. */
@@ -21,9 +21,19 @@ export const DRAW_UNIFORM_SIZE = 160;
  *   vec4 lightDir   (xyz towards the light, 0)
  *   vec4 lightColor (rgb, 0)
  *   vec4 style      (snap, affine, colorBits, ditherMode)
- *   vec4 style2     (ditherStrength, targetW, targetH, 0)
+ *   vec4 style2     (ditherStrength, targetW, targetH, light for each pixel)
+ *   vec4 shadow     (on, strength, soft, metres that a side is moved towards where it looks)
+ *   vec4 shadow2    (how much nearer it counts, a pixel of the shadow picture, lamps, 0)
+ *   mat4 shadowMat  (world to the picture that the sun takes)
+ *   vec4 lamps[24]  (three for each: place and range; direction and cone; colour)
  */
-export function packFrameUniforms(h: Scene3DHeader, out: Float32Array): void {
+export function packFrameUniforms(
+  h: Scene3DHeader,
+  out: Float32Array,
+  width = h.internalWidth,
+  height = h.internalHeight,
+  lights: readonly Light3D[] = [],
+): void {
   out.fill(0);
   out.set(h.view, 0);
   out.set(h.projection, 16);
@@ -37,8 +47,66 @@ export function packFrameUniforms(h: Scene3DHeader, out: Float32Array): void {
   out.set([-lx / len, -ly / len, -lz / len, 0], 44);
   const lc = unpackRgba(h.lightColor);
   out.set([lc[0], lc[1], lc[2], 0], 48);
-  out.set([h.snapPrecision, h.affine, h.colorBits, h.dither], 52);
-  out.set([h.ditherStrength, h.internalWidth, h.internalHeight, 0], 56);
+  // The grid of the corners is given in pixels of the picture's own size; drawn larger, it stays as coarse.
+  out.set([(h.snapPrecision * height) / h.internalHeight, h.affine, h.colorBits, h.dither], 52);
+  out.set([h.ditherStrength, width, height, h.flags & Scene3DFlags.PixelLight ? 1 : 0], 56);
+  if (castsShadows(h)) {
+    const soft = (h.flags & Scene3DFlags.SoftShadow) !== 0;
+    const metres = shadowMatrix(h, out, 68);
+    out.set([1, h.shadowStrength, soft ? 1 : 0, metres * (soft ? 3 : 1.5)], 60);
+    out.set([0.02 / (SUN_BACK + 2 * SUN_REACH * h.shadowDistance), 1 / h.shadowSize], 64);
+  }
+  lights.slice(0, MAX_LIGHTS_3D).forEach((l, i) => {
+    const o = 84 + i * 12;
+    const long = Math.hypot(...l.direction) || 1;
+    const color = unpackRgba(l.color);
+    out.set([...l.position, l.range, l.direction[0] / long, l.direction[1] / long, l.direction[2] / long, l.cone], o);
+    out.set([color[0] * l.intensity, color[1] * l.intensity, color[2] * l.intensity, 0], o + 8);
+  });
+  out[66] = Math.min(lights.length, MAX_LIGHTS_3D);
+}
+
+/** Whether the sun takes a picture for shadows: only when somebody sees them. */
+export const castsShadows = (h: Scene3DHeader): boolean => h.shadowSize > 0 && h.shadowStrength > 0 && (h.flags & Scene3DFlags.Lighting) !== 0;
+
+/** The sun looks at a ball in front of the camera: this part of the distance to which shadows reach is its radius. */
+const SUN_REACH = 0.6;
+/** How far behind that ball, in metres, things still throw a shadow into it. */
+const SUN_BACK = 100;
+
+/** Writes world to (x, y in -1..1, z in 0..1) of the picture that the sun takes; returns the metres that one of its pixels covers. */
+function shadowMatrix(h: Scene3DHeader, out: Float32Array, o: number): number {
+  const m = h.view;
+  const r = SUN_REACH * h.shadowDistance;
+  // The eye, and half the distance along where the camera looks.
+  const c = [0, 1, 2].map((k) => {
+    const row = k * 4;
+    const eye = -(m[row]! * m[12]! + m[row + 1]! * m[13]! + m[row + 2]! * m[14]!);
+    return eye - m[row + 2]! * h.shadowDistance * 0.5;
+  });
+  const long = Math.hypot(...h.lightDir) || 1;
+  const [lx, ly, lz] = h.lightDir.map((x) => x / long) as [number, number, number];
+  // Right and up for the sun, whichever way it shines.
+  const [hx, hy, hz] = Math.abs(ly) > 0.9 ? [0, 0, 1] : [0, 1, 0];
+  let rx = ly * hz! - lz * hy!;
+  let ry = lz * hx! - lx * hz!;
+  let rz = lx * hy! - ly * hx!;
+  const across = Math.hypot(rx, ry, rz);
+  rx /= across;
+  ry /= across;
+  rz /= across;
+  const ux = ry * lz - rz * ly;
+  const uy = rz * lx - rx * lz;
+  const uz = rx * ly - ry * lx;
+  const pixel = (2 * r) / h.shadowSize;
+  // In whole pixels, so that shadows do not flicker while the camera moves.
+  const whole = (x: number): number => Math.round(x / pixel) * pixel;
+  const cx = whole(rx * c[0]! + ry * c[1]! + rz * c[2]!);
+  const cy = whole(ux * c[0]! + uy * c[1]! + uz * c[2]!);
+  const cz = lx * c[0]! + ly * c[1]! + lz * c[2]!;
+  const deep = SUN_BACK + 2 * r;
+  out.set([rx / r, ux / r, lx / deep, 0, ry / r, uy / r, ly / deep, 0, rz / r, uz / r, lz / deep, 0, -cx / r, -cy / r, (SUN_BACK + r - cz) / deep, 1], o);
+  return pixel;
 }
 
 /**

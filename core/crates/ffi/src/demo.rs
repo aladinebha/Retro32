@@ -412,11 +412,16 @@ impl DemoState {
             } else {
                 0
             } | if st.fog { scene3d_flags::FOG } else { 0 },
+            shadow_strength: 0.0,
+            shadow_distance: 0.0,
+            shadow_size: 0,
         };
         let desc = PassDesc::new(PassKind::Scene3D)
             .clear(fog_color)
             .clear_depth();
-        self.writer.scene_3d(desc, &header, &self.draws).is_ok()
+        self.writer
+            .scene_3d(desc, &header, &self.draws, &[], &[])
+            .is_ok()
     }
 }
 

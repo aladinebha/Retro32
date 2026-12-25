@@ -1,4 +1,12 @@
-export { type BackendPreference, type Diagnostics, type FrameStats, Renderer, type RendererOptions, type RenderResult } from './frame-renderer.ts';
+export {
+  type BackendPreference,
+  type Diagnostics,
+  type FrameStats,
+  type Quality,
+  Renderer,
+  type RendererOptions,
+  type RenderResult,
+} from './frame-renderer.ts';
 export { SpriteBatcher } from './renderer-2d/sprite-batch.ts';
 export { STYLE_3D_PRESETS, type Style3DParams, type Style3DPresetName } from './renderer-3d/presets.ts';
 export { cube, plane } from './renderer-3d/primitives.ts';

@@ -1,0 +1,9 @@
+{
+  "description": "A script changes the light and the look of a yard and lets sparks fly, and then the yard goes into a colour and a room comes out of it.",
+  "project": "tests/games/atmosphere/project.json",
+  "simulation": { "fixedStepHz": 60, "seed": 7 },
+  "inputs": [{ "steps": 120 }],
+  "checks": [],
+  "hashes": [{ "step": 60, "hash": "1f3e6bba61151e4f" }, { "step": 120, "hash": "11d62631c46ec53b" }],
+  "scripted": { "hashes": [{ "step": 60, "hash": "c5a1042cbfb942f6" }, { "step": 120, "hash": "c2fcb07b6ff336f5" }] }
+}

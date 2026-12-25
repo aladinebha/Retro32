@@ -25,6 +25,7 @@
 
 use crate::components::*;
 use crate::ecs::Entity;
+use crate::look::SceneLook;
 use crate::math::{self, Vec2, Vec3};
 use crate::project::{Project, ProjectKind, Style3D};
 use crate::sort;
@@ -116,6 +117,7 @@ fn in_packet(v: i16) -> u16 {
 enum What {
     Map,
     Sprite,
+    Particles,
     Text,
 }
 
@@ -160,6 +162,8 @@ pub struct PacketBuilder {
     /// The last frame had more tiles in view than it could hold.
     pub left_out: bool,
     draws: Vec<Draw3D>,
+    lamps: Vec<Light2D>,
+    billboards: Vec<Billboard>,
     /// Entities drawn without interpolation this frame, sorted.
     skip: Vec<Entity>,
 }
@@ -192,6 +196,11 @@ impl PacketBuilder {
         let own = Look::of_game(project, world, alpha);
         self.collect_sprites(project, world, alpha, look.unwrap_or(own));
         self.writer.begin();
+        let looks = project
+            .scenes
+            .get(world.scene())
+            .map_or(&project.look, |s| &s.look);
+        let marks = mark(looks);
         let clear = world.environment.clear_color;
         let hud_size = match (project.render2d, project.render3d) {
             (Some(r), _) => (r.width, r.height, r.aspect),
@@ -200,24 +209,53 @@ impl PacketBuilder {
         };
         match project.kind {
             ProjectKind::TwoD => {
-                self.world_pass(project, own, Some(clear))?;
+                self.world_pass(project, own, Some(clear), marks)?;
+                self.darkness(project, world, alpha, own)?;
             }
             ProjectKind::ThreeD | ProjectKind::Hybrid => {
-                let style = project.render3d.unwrap_or_else(default_style);
+                let style = looks.style;
                 let (w, h, aspect) = match (project.kind, project.render2d) {
                     (ProjectKind::Hybrid, Some(r)) => (r.width, r.height, r.aspect),
                     _ => (style.internal_width, style.internal_height, [0, 0]),
                 };
                 self.collect_draws(world, alpha);
-                let header = scene_header(world, &style, w, h, aspect, alpha);
-                let desc = PassDesc::new(PassKind::Scene3D).clear(clear).clear_depth();
-                self.writer.scene_3d(desc, &header, &self.draws)?;
+                let header = scene_header(world, looks, w, h, aspect, alpha);
+                self.collect_billboards(project, world, alpha, &header);
+                let lamps = lamps3d(world, alpha);
+                let mut desc = PassDesc::new(PassKind::Scene3D).clear(clear).clear_depth();
+                desc.flags |= marks;
+                self.writer
+                    .scene_3d(desc, &header, &self.draws, &lamps, &self.billboards)?;
                 if project.kind == ProjectKind::Hybrid {
-                    self.world_pass(project, own, None)?;
+                    self.world_pass(project, own, None, marks)?;
+                    self.darkness(project, world, alpha, own)?;
                 }
             }
         }
-        if !self.hud_sprites.is_empty() {
+        let seed = world.tick as u32;
+        let effects = world.effects_now(alpha);
+        let light = looks.before_screen(&effects, seed);
+        let end = looks.at_the_end(&effects, seed);
+        let palette = &looks.palette.colors;
+        if self.hud_sprites.is_empty() {
+            // Nothing is between the two, so they are done in one.
+            let both = match (light, end) {
+                (Some(light), Some(end)) => Some(FinishHeader {
+                    glow: light.glow,
+                    glow_threshold: light.glow_threshold,
+                    glow_size: light.glow_size,
+                    vignette: light.vignette,
+                    ..end
+                }),
+                (light, end) => light.or(end),
+            };
+            if let Some(header) = both {
+                self.writer.picture_finish(&header, palette)?;
+            }
+        } else {
+            if let Some(header) = light {
+                self.writer.picture_finish(&header, &[])?;
+            }
             let (w, h, aspect) = hud_size;
             let header = Sprites2DHeader {
                 virtual_width: w,
@@ -228,11 +266,13 @@ impl PacketBuilder {
                 rotation: 0.0,
                 flags: sprites_flags::PIXEL_SNAP,
             };
-            self.writer.sprites_2d(
-                PassDesc::new(PassKind::Sprites2D),
-                &header,
-                &self.hud_sprites,
-            )?;
+            let mut desc = PassDesc::new(PassKind::Sprites2D);
+            // Letters and bars keep their pixels, however fine the picture is.
+            desc.flags |= marks & pass_flags::WINDOW;
+            self.writer.sprites_2d(desc, &header, &self.hud_sprites)?;
+            if let Some(header) = end {
+                self.writer.picture_finish(&header, palette)?;
+            }
         }
         self.writer.finish(world.tick as u32, 0, 1)
     }
@@ -242,6 +282,7 @@ impl PacketBuilder {
         project: &Project,
         look: Look,
         clear: Option<u32>,
+        marks: u16,
     ) -> Result<(), WriteError> {
         let header = Sprites2DHeader {
             virtual_width: look.width,
@@ -260,7 +301,57 @@ impl PacketBuilder {
         if let Some(c) = clear {
             desc = desc.clear(c);
         }
+        desc.flags |= marks;
         self.writer.sprites_2d(desc, &header, &self.world_sprites)
+    }
+
+    /// The dark of a 2D scene, and the lamps in it.
+    fn darkness(
+        &mut self,
+        project: &Project,
+        world: &World,
+        alpha: f32,
+        look: Look,
+    ) -> Result<(), WriteError> {
+        const BRIGHT: u32 = 0x00ff_ffff;
+        let ambient = world.environment.light;
+        if ambient & BRIGHT == BRIGHT {
+            return Ok(());
+        }
+        let area = look.area();
+        self.lamps.clear();
+        for (e, l) in world.light.iter().filter(|(_, l)| l.range > 0.0) {
+            let Some(at) = self.blended2d(world, e, alpha) else {
+                continue;
+            };
+            let mut p = at.position;
+            if let Some(layer) = world.carriers.get(e).and_then(|c| world.parallax.get(*c)) {
+                p = p + Look::shift(project, world, alpha, layer, look);
+            }
+            let seen = p.x + l.range > area[0]
+                && p.y + l.range > area[1]
+                && p.x - l.range < area[2]
+                && p.y - l.range < area[3];
+            if seen && self.lamps.len() < MAX_LIGHTS_2D {
+                self.lamps.push(Light2D {
+                    position: [p.x, p.y],
+                    radius: l.range,
+                    color: l.color,
+                    intensity: l.intensity,
+                });
+            }
+        }
+        let header = Lights2DHeader {
+            virtual_width: look.width,
+            virtual_height: look.height,
+            display_aspect: project.render2d.map_or([0, 0], |r| r.aspect),
+            camera: [look.view.centre.x, look.view.centre.y],
+            zoom: look.view.zoom,
+            rotation: look.view.rotation,
+            ambient,
+        };
+        self.writer
+            .lights_2d(PassDesc::new(PassKind::Lights2D), &header, &self.lamps)
     }
 
     fn collect_sprites(&mut self, project: &Project, world: &World, alpha: f32, look: Look) {
@@ -282,6 +373,14 @@ impl PacketBuilder {
                 layer: m.layer,
                 order: m.order,
                 what: What::Map,
+                entity,
+            });
+        }
+        for (entity, p) in world.emitter.iter().filter(|(_, p)| p.flat) {
+            self.items.push(Item {
+                layer: p.layer,
+                order: p.order,
+                what: What::Particles,
                 entity,
             });
         }
@@ -334,6 +433,11 @@ impl PacketBuilder {
                         }
                     }
                 }
+                What::Particles => {
+                    let shift =
+                        carrier.map_or(Vec2::ZERO, |p| Look::shift(project, world, alpha, p, look));
+                    self.push_particles(project, world, e, alpha, shift);
+                }
                 What::Text => {
                     if let Some(text) = world.text.get(e) {
                         if let (Space::World, Some(p)) = (text.space, carrier) {
@@ -362,6 +466,98 @@ impl PacketBuilder {
                 None => *cur,
             }
         })
+    }
+
+    fn push_particles(
+        &mut self,
+        project: &Project,
+        world: &World,
+        e: Entity,
+        alpha: f32,
+        shift: Vec2,
+    ) {
+        let (Some(emitter), Some(cloud)) = (world.emitter.get(e), world.particles.clouds.get(e))
+        else {
+            return;
+        };
+        let sheet = project.asset(emitter.atlas).and_then(|a| a.sheet.as_ref());
+        let Some(sheet) = sheet else {
+            return;
+        };
+        let (out, shift) = if emitter.on_screen {
+            (&mut self.hud_sprites, Vec2::ZERO)
+        } else {
+            (&mut self.world_sprites, shift)
+        };
+        for p in &cloud.all {
+            if self.extras == 0 {
+                self.left_out = true;
+                return;
+            }
+            let seen = emitter.seen(p, world.dt * (1.0 - alpha));
+            if seen.color >> 24 == 0 {
+                continue;
+            }
+            self.extras -= 1;
+            let src = sheet.frame_rect(seen.frame);
+            out.push(Sprite2D {
+                atlas_id: emitter.atlas,
+                src,
+                position: [seen.position.x + shift.x, seen.position.y + shift.y],
+                scale: [seen.size; 2],
+                rotation: seen.angle,
+                pivot: [f32::from(src[2]) * 0.5, f32::from(src[3]) * 0.5],
+                tint: seen.color,
+                layer: in_packet(emitter.layer),
+                order: in_packet(emitter.order),
+                flags: blend_flags(emitter.additive),
+            });
+        }
+    }
+
+    /// The particles of a 3D scene, the furthest first: they lie over each
+    /// other in the order in which they are written.
+    fn collect_billboards(
+        &mut self,
+        project: &Project,
+        world: &World,
+        alpha: f32,
+        header: &Scene3DHeader,
+    ) {
+        self.billboards.clear();
+        for (e, cloud) in world.particles.clouds.iter() {
+            let Some(emitter) = world.emitter.get(e).filter(|p| !p.flat) else {
+                continue;
+            };
+            let sheet = project.asset(emitter.atlas).and_then(|a| a.sheet.as_ref());
+            let Some(sheet) = sheet else {
+                continue;
+            };
+            for p in &cloud.all {
+                let seen = emitter.seen(p, world.dt * (1.0 - alpha));
+                if seen.color >> 24 == 0 {
+                    continue;
+                }
+                let src = sheet.frame_rect(seen.frame);
+                let wide = f32::from(src[2]) / f32::from(src[3]);
+                self.billboards.push(Billboard {
+                    atlas_id: emitter.atlas,
+                    src,
+                    position: seen.position.to_array(),
+                    size: [seen.size * wide, seen.size],
+                    rotation: seen.angle,
+                    tint: seen.color,
+                    flags: blend_flags(emitter.additive),
+                });
+            }
+        }
+        // The third row of the view matrix gives the way towards the camera.
+        let v = &header.view;
+        let near = |b: &Billboard| {
+            let [x, y, z] = b.position;
+            v[2] * x + v[6] * y + v[10] * z
+        };
+        sort::sort_by(&mut self.billboards, |a, b| near(a) < near(b));
     }
 
     /// The letters of a text that are to be seen. Each is a sprite with the
@@ -600,6 +796,56 @@ fn grid(across: Copies, down: Copies) -> impl Iterator<Item = (i32, i32)> {
     (down.0..=down.1).flat_map(move |j| (across.0..=across.1).map(move |i| (i, j)))
 }
 
+fn blend_flags(additive: bool) -> u32 {
+    if additive {
+        sprite_flags::BLEND_ADDITIVE
+    } else {
+        sprite_flags::BLEND_ALPHA
+    }
+}
+
+/// The flags of the passes that show the world.
+fn mark(look: &SceneLook) -> u16 {
+    let mut flags = 0;
+    if look.window {
+        flags |= pass_flags::WINDOW;
+    }
+    if look.smooth {
+        flags |= pass_flags::SMOOTH;
+    }
+    flags
+}
+
+/// The lamps that are nearest to the camera, as many as a picture can have.
+fn lamps3d(world: &World, alpha: f32) -> Vec<Light3D> {
+    let eye = lerp_view3d(world.prev_view3d, world.view3d, alpha).map_or(Vec3::ZERO, |v| v.eye);
+    let mut all: Vec<(f32, Light3D)> = Vec::new();
+    for (e, l) in world.light.iter().filter(|(_, l)| l.range > 0.0) {
+        let Some(t) = world.world3d.get(e) else {
+            continue;
+        };
+        let from = world
+            .prev3d
+            .get(e)
+            .filter(|_| !world.no_interp.contains(&e));
+        let at = from.map_or(t.position, |p| p.position.lerp(t.position, alpha));
+        all.push((
+            (at - eye).length() - l.range,
+            Light3D {
+                position: at.to_array(),
+                range: l.range,
+                direction: t.rotation.rotate(l.direction).to_array(),
+                cone: l.cone,
+                color: l.color,
+                intensity: l.intensity,
+            },
+        ));
+    }
+    sort::sort_by(&mut all, |a, b| a.0 < b.0);
+    all.truncate(MAX_LIGHTS_3D);
+    all.into_iter().map(|(_, l)| l).collect()
+}
+
 /// The record of a sprite at `t`; none when its sheet is not there.
 fn sprite_of(
     project: &Project,
@@ -615,9 +861,7 @@ fn sprite_of(
     if s.flip_y {
         flags |= sprite_flags::FLIP_Y;
     }
-    if s.blend == Blend::Additive {
-        flags |= sprite_flags::BLEND_ADDITIVE;
-    }
+    flags |= blend_flags(s.blend == Blend::Additive);
     let pivot = if s.sheet_pivot {
         sheet.pivot(s.frame)
     } else {
@@ -646,6 +890,10 @@ impl Look {
             aspect: [0, 0],
             pixel_snap: true,
         });
+        let window = project
+            .scenes
+            .get(world.scene())
+            .is_some_and(|s| s.look.window);
         Look {
             view: lerp_view2d(world.prev_view2d, world.view2d, alpha).unwrap_or(View2D {
                 centre: Vec2::new(f32::from(r.width) * 0.5, f32::from(r.height) * 0.5),
@@ -654,7 +902,8 @@ impl Look {
             }),
             width: r.width,
             height: r.height,
-            snap: r.pixel_snap,
+            // A picture as fine as the window has places between the pixels.
+            snap: r.pixel_snap && !window,
         }
     }
 
@@ -674,7 +923,7 @@ impl Look {
     }
 }
 
-fn default_style() -> Style3D {
+pub(crate) fn default_style() -> Style3D {
     Style3D::preset("authentic-3d-retro").unwrap_or(Style3D {
         internal_width: 320,
         internal_height: 240,
@@ -714,7 +963,7 @@ fn lerp_view3d(prev: Option<View3D>, cur: Option<View3D>, alpha: f32) -> Option<
 
 fn scene_header(
     world: &World,
-    style: &Style3D,
+    look: &SceneLook,
     w: u16,
     h: u16,
     aspect: [u16; 2],
@@ -732,7 +981,7 @@ fn scene_header(
     } else {
         f32::from(aspect[0]) / f32::from(aspect[1])
     };
-    let (dir, color, ambient) = match world.light.iter().next() {
+    let (dir, color, ambient) = match world.light.iter().find(|(_, l)| l.range == 0.0) {
         Some((_, l)) => (l.direction, l.color, l.ambient),
         None => (
             DEFAULT_LIGHT_DIR.normalize(),
@@ -741,18 +990,20 @@ fn scene_header(
         ),
     };
     let env = &world.environment;
-    let mut flags = 0;
-    if style.fog {
-        flags |= scene3d_flags::FOG;
-    }
-    if style.lighting {
-        flags |= scene3d_flags::LIGHTING;
-    }
+    let style = &look.style;
+    let (shadow_strength, shadow_distance, shadow_size) = look.shadow();
+    let (width, height) = look.size3d(w, h, ratio);
+    // A picture with other lines is as wide on the screen as before.
+    let aspect = if (width, height) != (w, h) && aspect == [0, 0] {
+        [w, h]
+    } else {
+        aspect
+    };
     Scene3DHeader {
         view: math::look_at(view.eye, view.target, Vec3::UP),
         projection: math::perspective(view.fov_y, ratio, view.near, view.far),
-        internal_width: w,
-        internal_height: h,
+        internal_width: width,
+        internal_height: height,
         display_aspect: aspect,
         fog_color: env.fog_color,
         fog_near: env.fog_near,
@@ -766,6 +1017,9 @@ fn scene_header(
         color_bits: style.color_bits,
         dither: style.dither,
         dither_strength: style.dither_strength,
-        flags,
+        flags: look.scene_flags(),
+        shadow_strength,
+        shadow_distance,
+        shadow_size,
     }
 }

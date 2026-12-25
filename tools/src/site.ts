@@ -30,7 +30,7 @@ export { isWorkerPath, permissionsPolicy, runtimePageCsp, shellCsp, workerCsp };
 export interface SiteOptions {
   shellDir: string;
   runtimeDir: string;
-  /** Games that the built site does not have (the tests' own), by id: the folder of each. They have no scripts, since nothing compiles these folders. */
+  /** Games that the built site does not have (the tests' own), by id: the folder of each. Their scripts must have been compiled. */
   games?: Readonly<Record<string, string>>;
   /** 0 picks a free port. */
   shellPort?: number;

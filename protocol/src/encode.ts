@@ -6,9 +6,19 @@
  * the Rust writer.
  */
 import {
+  BILLBOARD_RECORD_SIZE,
+  type Billboard,
   DRAW_3D_RECORD_SIZE,
   type Draw3D,
+  FINISH_HEADER_SIZE,
+  type Finish,
   HEADER_SIZE,
+  LIGHT_2D_RECORD_SIZE,
+  LIGHT_3D_RECORD_SIZE,
+  LIGHTS_2D_HEADER_SIZE,
+  type Light2D,
+  type Light3D,
+  type Lights2DHeader,
   MAGIC,
   PASS_DESC_SIZE,
   type PassKind,
@@ -32,7 +42,21 @@ export interface PassDescInput {
 
 export type PassInput =
   | { desc: PassDescInput; sprites: { header: Omit<Sprites2DHeader, 'count'>; records: readonly Sprite2D[] } }
-  | { desc: PassDescInput; scene: { header: Omit<Scene3DHeader, 'count'>; draws: readonly Draw3D[] } };
+  | { desc: PassDescInput; scene: SceneInput }
+  | { desc: PassDescInput; lights: { header: Omit<Lights2DHeader, 'count'>; records: readonly Light2D[] } }
+  | { desc: PassDescInput; finish: Finish };
+
+/** What a 3D pass counts itself, and what most of them do without. */
+type Counted = 'count' | 'lightCount' | 'billboardCount';
+type Shadow = 'shadowStrength' | 'shadowDistance' | 'shadowSize';
+export type SceneHeaderInput = Omit<Scene3DHeader, Counted | Shadow> & Partial<Pick<Scene3DHeader, Shadow>>;
+
+export interface SceneInput {
+  header: SceneHeaderInput;
+  draws: readonly Draw3D[];
+  lights?: readonly Light3D[];
+  billboards?: readonly Billboard[];
+}
 
 export interface PacketInput {
   frame?: number;
@@ -42,9 +66,11 @@ export interface PacketInput {
 }
 
 function payloadSize(p: PassInput): number {
-  return 'sprites' in p
-    ? SPRITES_2D_HEADER_SIZE + p.sprites.records.length * SPRITE_RECORD_SIZE
-    : SCENE_3D_HEADER_SIZE + p.scene.draws.length * DRAW_3D_RECORD_SIZE;
+  if ('sprites' in p) return SPRITES_2D_HEADER_SIZE + p.sprites.records.length * SPRITE_RECORD_SIZE;
+  if ('lights' in p) return LIGHTS_2D_HEADER_SIZE + p.lights.records.length * LIGHT_2D_RECORD_SIZE;
+  if ('finish' in p) return FINISH_HEADER_SIZE + p.finish.palette.length * 4;
+  const { draws, lights = [], billboards = [] } = p.scene;
+  return SCENE_3D_HEADER_SIZE + draws.length * DRAW_3D_RECORD_SIZE + lights.length * LIGHT_3D_RECORD_SIZE + billboards.length * BILLBOARD_RECORD_SIZE;
 }
 
 export function encodePacket(input: PacketInput): Uint8Array<ArrayBuffer> {
@@ -76,7 +102,9 @@ export function encodePacket(input: PacketInput): Uint8Array<ArrayBuffer> {
     v.setUint32(d + 24, offset, true);
     v.setUint32(d + 28, size, true);
     if ('sprites' in p) writeSprites(v, offset, p.sprites.header, p.sprites.records);
-    else writeScene(v, offset, p.scene.header, p.scene.draws);
+    else if ('lights' in p) writeLights(v, offset, p.lights.header, p.lights.records);
+    else if ('finish' in p) writeFinish(v, offset, p.finish);
+    else writeScene(v, offset, p.scene);
     offset += size;
   });
   return bytes;
@@ -114,7 +142,42 @@ function writeSprites(v: DataView, o: number, h: Omit<Sprites2DHeader, 'count'>,
   });
 }
 
-function writeScene(v: DataView, o: number, h: Omit<Scene3DHeader, 'count'>, draws: readonly Draw3D[]): void {
+function writeLights(v: DataView, o: number, h: Omit<Lights2DHeader, 'count'>, records: readonly Light2D[]): void {
+  v.setUint16(o, h.virtualWidth, true);
+  v.setUint16(o + 2, h.virtualHeight, true);
+  v.setUint16(o + 4, h.displayAspect[0], true);
+  v.setUint16(o + 6, h.displayAspect[1], true);
+  v.setFloat32(o + 8, h.cameraX, true);
+  v.setFloat32(o + 12, h.cameraY, true);
+  v.setFloat32(o + 16, h.zoom, true);
+  v.setFloat32(o + 20, h.rotation, true);
+  v.setUint32(o + 24, h.ambient >>> 0, true);
+  v.setUint32(o + 28, records.length, true);
+  records.forEach((l, i) => {
+    const r = o + LIGHTS_2D_HEADER_SIZE + i * LIGHT_2D_RECORD_SIZE;
+    v.setFloat32(r, l.x, true);
+    v.setFloat32(r + 4, l.y, true);
+    v.setFloat32(r + 8, l.radius, true);
+    v.setUint32(r + 12, l.color >>> 0, true);
+    v.setFloat32(r + 16, l.intensity, true);
+  });
+}
+
+function writeFinish(v: DataView, o: number, h: Finish): void {
+  [h.glow, h.glowThreshold, h.glowSize, h.grain, h.vignette, h.fade].forEach((x, k) => {
+    v.setFloat32(o + k * 4, x, true);
+  });
+  v.setUint32(o + 24, h.fadeColor >>> 0, true);
+  v.setUint32(o + 28, h.seed >>> 0, true);
+  v.setFloat32(o + 32, h.paletteDither, true);
+  v.setUint8(o + 36, h.paletteMode);
+  v.setUint8(o + 37, h.palette.length);
+  h.palette.forEach((c, i) => {
+    v.setUint32(o + FINISH_HEADER_SIZE + i * 4, c >>> 0, true);
+  });
+}
+
+function writeScene(v: DataView, o: number, { header: h, draws, lights = [], billboards = [] }: SceneInput): void {
   h.view.forEach((x, k) => {
     v.setFloat32(o + k * 4, x, true);
   });
@@ -140,6 +203,11 @@ function writeScene(v: DataView, o: number, h: Omit<Scene3DHeader, 'count'>, dra
   v.setFloat32(o + 180, h.ditherStrength, true);
   v.setUint32(o + 184, draws.length, true);
   v.setUint32(o + 188, h.flags, true);
+  v.setUint32(o + 192, lights.length, true);
+  v.setUint32(o + 196, billboards.length, true);
+  v.setFloat32(o + 200, h.shadowStrength ?? 0, true);
+  v.setFloat32(o + 204, h.shadowDistance ?? 0, true);
+  v.setUint16(o + 208, h.shadowSize ?? 0, true);
   draws.forEach((d, i) => {
     const r = o + SCENE_3D_HEADER_SIZE + i * DRAW_3D_RECORD_SIZE;
     v.setUint32(r, d.meshId, true);
@@ -149,6 +217,28 @@ function writeScene(v: DataView, o: number, h: Omit<Scene3DHeader, 'count'>, dra
     });
     v.setUint32(r + 72, d.tint >>> 0, true);
     v.setUint32(r + 76, d.flags, true);
+  });
+  const lightsAt = o + SCENE_3D_HEADER_SIZE + draws.length * DRAW_3D_RECORD_SIZE;
+  lights.forEach((l, i) => {
+    const r = lightsAt + i * LIGHT_3D_RECORD_SIZE;
+    [...l.position, l.range, ...l.direction, l.cone].forEach((x, k) => {
+      v.setFloat32(r + k * 4, x, true);
+    });
+    v.setUint32(r + 32, l.color >>> 0, true);
+    v.setFloat32(r + 36, l.intensity, true);
+  });
+  const boardsAt = lightsAt + lights.length * LIGHT_3D_RECORD_SIZE;
+  billboards.forEach((b, i) => {
+    const r = boardsAt + i * BILLBOARD_RECORD_SIZE;
+    v.setUint32(r, b.atlasId, true);
+    [b.srcX, b.srcY, b.srcW, b.srcH].forEach((x, k) => {
+      v.setUint16(r + 4 + k * 2, x, true);
+    });
+    [b.x, b.y, b.z, b.width, b.height, b.rotation].forEach((x, k) => {
+      v.setFloat32(r + 12 + k * 4, x, true);
+    });
+    v.setUint32(r + 36, b.tint >>> 0, true);
+    v.setUint32(r + 40, b.flags, true);
   });
 }
 

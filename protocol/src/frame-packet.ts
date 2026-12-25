@@ -1,5 +1,5 @@
 /**
- * retro32 frame packet reader and validator, format version 1.x.
+ * retro32 frame packet reader and validator, format version 2.x.
  * The specification is `protocol/frame-packet.md`; the Rust writer is
  * `core/crates/frame-packet`.
  *
@@ -10,21 +10,32 @@
  */
 
 export const MAGIC = 0x46323352; // "R32F" little-endian
-export const VERSION_MAJOR = 1;
+export const VERSION_MAJOR = 2;
 export const VERSION_MINOR = 0;
 export const HEADER_SIZE = 32;
 export const PASS_DESC_SIZE = 32;
 export const SPRITES_2D_HEADER_SIZE = 32;
 export const SPRITE_RECORD_SIZE = 56;
-export const SCENE_3D_HEADER_SIZE = 192;
+export const SCENE_3D_HEADER_SIZE = 224;
 export const DRAW_3D_RECORD_SIZE = 80;
+export const LIGHT_3D_RECORD_SIZE = 48;
+export const BILLBOARD_RECORD_SIZE = 48;
+export const LIGHTS_2D_HEADER_SIZE = 32;
+export const LIGHT_2D_RECORD_SIZE = 24;
+export const FINISH_HEADER_SIZE = 48;
 export const MAX_PASSES = 64;
 export const MAX_TARGET_DIMENSION = 4096;
+/** Lights of one 3D pass besides the sun: a shader has a fixed number of places for them. */
+export const MAX_LIGHTS_3D = 8;
+export const MAX_LIGHTS_2D = 256;
+export const MAX_PALETTE = 32;
+export const MAX_SHADOW_SIZE = 4096;
 
 export const PassKind = {
   Sprites2D: 1,
   Tilemap2D: 2,
-  Effects2D: 3,
+  Lights2D: 3,
+  Finish: 4,
   Scene3D: 16,
   UiOverlay: 32,
   Debug: 48,
@@ -34,14 +45,16 @@ export type PassKind = (typeof PassKind)[keyof typeof PassKind];
 export const PASS_KIND_NAMES: Record<number, string> = {
   1: 'PASS_2D_SPRITES',
   2: 'PASS_2D_TILEMAP',
-  3: 'PASS_2D_EFFECTS',
+  3: 'PASS_2D_LIGHTS',
+  4: 'PASS_FINISH',
   16: 'PASS_3D_SCENE',
   32: 'PASS_UI_OVERLAY',
   48: 'PASS_DEBUG',
 };
 
-export const PassFlags = { ClearColor: 1, ClearDepth: 2 } as const;
-const PASS_FLAGS_KNOWN = 0b11;
+/** `Window`: the pass is drawn as large as it is shown, not as large as its header says. `Smooth`: pictures are filtered when they are drawn larger or smaller. */
+export const PassFlags = { ClearColor: 1, ClearDepth: 2, Window: 4, Smooth: 8 } as const;
+const PASS_FLAGS_KNOWN = 0b1111;
 export const SpritesFlags = { PixelSnap: 1 } as const;
 const SPRITES_FLAGS_KNOWN = 0b1;
 export const SpriteFlags = {
@@ -53,14 +66,17 @@ export const SpriteFlags = {
   BlendAdditive: 1,
 } as const;
 const SPRITE_FLAGS_KNOWN = 0b11 | 0xf0;
-export const Scene3DFlags = { Fog: 1, Lighting: 2 } as const;
-const SCENE3D_FLAGS_KNOWN = 0b11;
+export const Scene3DFlags = { Fog: 1, Lighting: 2, PixelLight: 4, Antialias: 8, SoftShadow: 16 } as const;
+const SCENE3D_FLAGS_KNOWN = 0b11111;
 /** Above bit 8 the flags of a draw say how many times the texture is repeated in a metre (16 binary places); see `drawRepeat`. */
 export const Draw3DFlags = { Unlit: 1, DoubleSided: 2, RepeatShift: 8 } as const;
 const DRAW3D_FLAGS_KNOWN = 0b11 | (-1 << Draw3DFlags.RepeatShift);
 
 /** How many times the texture of a draw is repeated in a metre; 0 when the mesh says how it is laid on. */
 export const drawRepeat = (flags: number): number => (flags >>> Draw3DFlags.RepeatShift) / 65536;
+
+/** How a picture is given the colours of a palette: from the first one for black to the last one for white, or the one that is most like it. */
+export const PaletteMode = { Brightness: 1, Nearest: 2 } as const;
 
 export type ResourceKind = 'atlas' | 'mesh' | 'texture';
 
@@ -74,6 +90,7 @@ export interface PacketLimits {
   maxPasses: number;
   maxSpritesPerPass: number;
   maxDrawsPerPass: number;
+  maxBillboardsPerPass: number;
   /** Largest width or height of a pass target. */
   maxTargetDimension: number;
   /** Largest width x height of one pass target. */
@@ -88,14 +105,15 @@ export interface PacketLimits {
  */
 export const MAX_PICTURE_PIXELS = 4096 * 2160;
 
-/** The passes a game is made of at most: the 3D scene, the 2D world and what stands on the screen (texts, dialogues, bars), each as large as the picture. */
-export const PASSES_OF_A_GAME = 3;
+/** The passes that a game is made of at most and that are as large as the picture: the 3D scene, the 2D world, its lights, and what stands on the screen (texts, dialogues, bars). */
+export const PASSES_OF_A_GAME = 4;
 
 export const DEFAULT_LIMITS: Readonly<PacketLimits> = {
   maxPacketBytes: 8 * 1024 * 1024,
   maxPasses: 16,
   maxSpritesPerPass: 65536,
   maxDrawsPerPass: 4096,
+  maxBillboardsPerPass: 16384,
   maxTargetDimension: 4096,
   maxTargetPixels: MAX_PICTURE_PIXELS,
   maxTargetPixelsPerPacket: PASSES_OF_A_GAME * MAX_PICTURE_PIXELS,
@@ -198,14 +216,14 @@ function validateInner(bytes: Uint8Array, opts: ValidateOptions): PacketView {
     const pflags = view.getUint16(d + 2, true);
     if (pflags & ~PASS_FLAGS_KNOWN) fail(`pass ${i}: unknown flags`);
     const target = view.getUint32(d + 4, true);
-    if (target !== 0) fail(`pass ${i}: target ${target} is reserved in 1.x`);
+    if (target !== 0) fail(`pass ${i}: target ${target} is reserved`);
     const viewport: [number, number, number, number] = [
       view.getUint16(d + 8, true),
       view.getUint16(d + 10, true),
       view.getUint16(d + 12, true),
       view.getUint16(d + 14, true),
     ];
-    if (viewport.some((v) => v !== 0)) fail(`pass ${i}: viewport must be zero (full output) in 1.x`);
+    if (viewport.some((v) => v !== 0)) fail(`pass ${i}: viewport must be zero (full output)`);
     const clearRgba = view.getUint32(d + 16, true);
     if (view.getUint32(d + 20, true) !== 0) fail(`pass ${i}: reserved field is not zero`);
     const offset = view.getUint32(d + 24, true);
@@ -218,6 +236,8 @@ function validateInner(bytes: Uint8Array, opts: ValidateOptions): PacketView {
     const p: PassView = { index: i, kind: kind as PassKind, flags: pflags, target, viewport, clearRgba, offset, length };
     if (kind === PassKind.Sprites2D) validateSprites(view, p, ctx);
     else if (kind === PassKind.Scene3D) validateScene3D(view, p, ctx);
+    else if (kind === PassKind.Lights2D) validateLights2D(view, p, ctx);
+    else if (kind === PassKind.Finish) validateFinish(view, p);
     passes.push(p);
   }
   if (cursor !== len) fail('trailing bytes after the last payload');
@@ -252,22 +272,13 @@ function validateSprites(v: DataView, p: PassView, ctx: Ctx): void {
   if (count > ctx.limits.maxSpritesPerPass) fail(`${where}: ${count} sprites exceed the budget of ${ctx.limits.maxSpritesPerPass}`);
   for (let i = 0; i < count; i++) {
     const r = o + SPRITES_2D_HEADER_SIZE + i * SPRITE_RECORD_SIZE;
-    const atlas = v.getUint32(r, true);
-    if (opts.hasResource && !opts.hasResource('atlas', atlas)) fail(`${where}: sprite ${i} references missing atlas ${atlas}`);
-    const size = opts.atlasSize?.(atlas);
-    if (size) {
-      const sx = v.getUint16(r + 4, true);
-      const sy = v.getUint16(r + 6, true);
-      const sw = v.getUint16(r + 8, true);
-      const sh = v.getUint16(r + 10, true);
-      if (sx + sw > size.width || sy + sh > size.height) fail(`${where}: sprite ${i} source rect exceeds atlas ${atlas} (${size.width}x${size.height})`);
-    }
+    checkSource(v, r, opts, `${where}: sprite ${i}`);
     for (let k = 12; k < 40; k += 4) finite(v.getFloat32(r + k, true), `${where}: sprite ${i} field @${k}`);
     const flags = v.getUint32(r + 48, true);
     if (flags & ~SPRITE_FLAGS_KNOWN) fail(`${where}: sprite ${i} unknown flags`);
     const blend = (flags & SpriteFlags.BlendMask) >>> SpriteFlags.BlendShift;
     if (blend > SpriteFlags.BlendAdditive) fail(`${where}: sprite ${i} unknown blend mode ${blend}`);
-    if (v.getUint16(r + 52, true) !== 0) fail(`${where}: sprite ${i} effect ids are reserved in 1.x`);
+    if (v.getUint16(r + 52, true) !== 0) fail(`${where}: sprite ${i} effect ids are reserved`);
     if (v.getUint16(r + 54, true) !== 0) fail(`${where}: sprite ${i} reserved field is not zero`);
   }
 }
@@ -289,7 +300,24 @@ function validateScene3D(v: DataView, p: PassView, ctx: Ctx): void {
   if (v.getUint16(o + 178, true) !== 0) fail(`${where}: reserved field is not zero`);
   const count = v.getUint32(o + 184, true);
   if (v.getUint32(o + 188, true) & ~SCENE3D_FLAGS_KNOWN) fail(`${where}: unknown flags`);
-  if (p.length !== SCENE_3D_HEADER_SIZE + count * DRAW_3D_RECORD_SIZE) fail(`${where}: length does not match draw_count ${count}`);
+  const lights = v.getUint32(o + 192, true);
+  const boards = v.getUint32(o + 196, true);
+  const strength = v.getFloat32(o + 200, true);
+  const distance = v.getFloat32(o + 204, true);
+  finite(strength, `${where}: shadow strength`);
+  finite(distance, `${where}: shadow distance`);
+  if (strength < 0 || strength > 1) fail(`${where}: shadow strength must be within [0, 1]`);
+  const shadow = v.getUint16(o + 208, true);
+  if (shadow > MAX_SHADOW_SIZE) fail(`${where}: shadow size ${shadow} exceeds ${MAX_SHADOW_SIZE}`);
+  if (shadow > 0 && !(distance > 0)) fail(`${where}: shadow distance must be > 0`);
+  if (v.getUint16(o + 210, true) || v.getUint32(o + 212, true) || v.getUint32(o + 216, true) || v.getUint32(o + 220, true))
+    fail(`${where}: reserved field is not zero`);
+  if (lights > MAX_LIGHTS_3D) fail(`${where}: ${lights} lights exceed ${MAX_LIGHTS_3D}`);
+  const lightsAt = o + SCENE_3D_HEADER_SIZE + count * DRAW_3D_RECORD_SIZE;
+  const boardsAt = lightsAt + lights * LIGHT_3D_RECORD_SIZE;
+  if (p.length !== boardsAt - o + boards * BILLBOARD_RECORD_SIZE)
+    fail(`${where}: length does not match draw_count ${count}, light_count ${lights}, billboard_count ${boards}`);
+  if (boards > ctx.limits.maxBillboardsPerPass) fail(`${where}: ${boards} billboards exceed the budget of ${ctx.limits.maxBillboardsPerPass}`);
   if (count > ctx.limits.maxDrawsPerPass) fail(`${where}: ${count} draws exceed the budget of ${ctx.limits.maxDrawsPerPass}`);
   for (let i = 0; i < count; i++) {
     const r = o + SCENE_3D_HEADER_SIZE + i * DRAW_3D_RECORD_SIZE;
@@ -301,6 +329,79 @@ function validateScene3D(v: DataView, p: PassView, ctx: Ctx): void {
     for (let k = 8; k < 72; k += 4) finite(v.getFloat32(r + k, true), `${where}: draw ${i} model matrix`);
     if (v.getUint32(r + 76, true) & ~DRAW3D_FLAGS_KNOWN) fail(`${where}: draw ${i} unknown flags`);
   }
+  for (let i = 0; i < lights; i++) {
+    const r = lightsAt + i * LIGHT_3D_RECORD_SIZE;
+    for (const k of [0, 4, 8, 12, 16, 20, 24, 28, 36]) finite(v.getFloat32(r + k, true), `${where}: light ${i} field @${k}`);
+    if (!(v.getFloat32(r + 12, true) > 0)) fail(`${where}: light ${i} range must be > 0`);
+    if (Math.abs(v.getFloat32(r + 28, true)) > 1) fail(`${where}: light ${i} cone must be within [-1, 1]`);
+    if (v.getFloat32(r + 36, true) < 0) fail(`${where}: light ${i} intensity must be >= 0`);
+    if (v.getUint32(r + 40, true) || v.getUint32(r + 44, true)) fail(`${where}: light ${i} reserved field is not zero`);
+  }
+  for (let i = 0; i < boards; i++) {
+    const r = boardsAt + i * BILLBOARD_RECORD_SIZE;
+    checkSource(v, r, opts, `${where}: billboard ${i}`);
+    for (let k = 12; k < 36; k += 4) finite(v.getFloat32(r + k, true), `${where}: billboard ${i} field @${k}`);
+    const flags = v.getUint32(r + 40, true);
+    if (flags & ~SpriteFlags.BlendMask) fail(`${where}: billboard ${i} unknown flags`);
+    if (flags >>> SpriteFlags.BlendShift > SpriteFlags.BlendAdditive) fail(`${where}: billboard ${i} unknown blend mode`);
+    if (v.getUint32(r + 44, true) !== 0) fail(`${where}: billboard ${i} reserved field is not zero`);
+  }
+}
+
+/** The atlas that a record names in its first number, and the rectangle after it. */
+function checkSource(v: DataView, r: number, opts: ValidateOptions, what: string): void {
+  const atlas = v.getUint32(r, true);
+  if (opts.hasResource && !opts.hasResource('atlas', atlas)) fail(`${what} references missing atlas ${atlas}`);
+  const size = opts.atlasSize?.(atlas);
+  if (!size) return;
+  const right = v.getUint16(r + 4, true) + v.getUint16(r + 8, true);
+  const bottom = v.getUint16(r + 6, true) + v.getUint16(r + 10, true);
+  if (right > size.width || bottom > size.height) fail(`${what} source rect exceeds atlas ${atlas} (${size.width}x${size.height})`);
+}
+
+function validateLights2D(v: DataView, p: PassView, ctx: Ctx): void {
+  const o = p.offset;
+  const where = `pass ${p.index} (lights2d)`;
+  if (p.length < LIGHTS_2D_HEADER_SIZE) fail(`${where}: payload too short`);
+  checkDims(ctx, v.getUint16(o, true), v.getUint16(o + 2, true), `${where}: virtual resolution`);
+  checkAspect(v.getUint16(o + 4, true), v.getUint16(o + 6, true), where);
+  for (let k = 8; k < 24; k += 4) finite(v.getFloat32(o + k, true), `${where}: camera`);
+  if (!(v.getFloat32(o + 16, true) > 0)) fail(`${where}: zoom must be > 0`);
+  const count = v.getUint32(o + 28, true);
+  if (count > MAX_LIGHTS_2D) fail(`${where}: ${count} lights exceed ${MAX_LIGHTS_2D}`);
+  if (p.length !== LIGHTS_2D_HEADER_SIZE + count * LIGHT_2D_RECORD_SIZE) fail(`${where}: length does not match light_count ${count}`);
+  for (let i = 0; i < count; i++) {
+    const r = o + LIGHTS_2D_HEADER_SIZE + i * LIGHT_2D_RECORD_SIZE;
+    for (const k of [0, 4, 8, 16]) finite(v.getFloat32(r + k, true), `${where}: light ${i} field @${k}`);
+    if (!(v.getFloat32(r + 8, true) > 0)) fail(`${where}: light ${i} radius must be > 0`);
+    if (v.getFloat32(r + 16, true) < 0) fail(`${where}: light ${i} intensity must be >= 0`);
+    if (v.getUint32(r + 20, true) !== 0) fail(`${where}: light ${i} reserved field is not zero`);
+  }
+}
+
+function validateFinish(v: DataView, p: PassView): void {
+  const o = p.offset;
+  const where = `pass ${p.index} (finish)`;
+  if (p.length < FINISH_HEADER_SIZE) fail(`${where}: payload too short`);
+  if (p.flags !== 0) fail(`${where}: unknown flags`);
+  const within = (k: number, most: number, what: string): void => {
+    const x = v.getFloat32(o + k, true);
+    finite(x, `${where}: ${what}`);
+    if (x < 0 || x > most) fail(`${where}: ${what} must be within [0, ${most}]`);
+  };
+  within(0, 4, 'glow');
+  within(4, 1, 'glow threshold');
+  within(8, 0.25, 'glow size');
+  within(12, 1, 'grain');
+  within(16, 1, 'vignette');
+  within(20, 1, 'fade');
+  within(32, 4, 'palette dither');
+  const mode = v.getUint8(o + 36);
+  if (mode !== PaletteMode.Brightness && mode !== PaletteMode.Nearest) fail(`${where}: unknown palette mode ${mode}`);
+  const colors = v.getUint8(o + 37);
+  if (colors === 1 || colors > MAX_PALETTE) fail(`${where}: a palette of ${colors} colours`);
+  if (v.getUint16(o + 38, true) || v.getUint32(o + 40, true) || v.getUint32(o + 44, true)) fail(`${where}: reserved field is not zero`);
+  if (p.length !== FINISH_HEADER_SIZE + colors * 4) fail(`${where}: length does not match ${colors} colours`);
 }
 
 // ---------------------------------------------------------------------------
@@ -421,6 +522,11 @@ export interface Scene3DHeader {
   ditherStrength: number;
   count: number;
   flags: number;
+  lightCount: number;
+  billboardCount: number;
+  shadowStrength: number;
+  shadowDistance: number;
+  shadowSize: number;
 }
 
 function readMat4(v: DataView, o: number, out: Float32Array): Float32Array {
@@ -450,6 +556,11 @@ export function readScene3DHeader(pkt: PacketView, pass: PassView): Scene3DHeade
     ditherStrength: v.getFloat32(o + 180, true),
     count: v.getUint32(o + 184, true),
     flags: v.getUint32(o + 188, true),
+    lightCount: v.getUint32(o + 192, true),
+    billboardCount: v.getUint32(o + 196, true),
+    shadowStrength: v.getFloat32(o + 200, true),
+    shadowDistance: v.getFloat32(o + 204, true),
+    shadowSize: v.getUint16(o + 208, true),
   };
 }
 
@@ -474,6 +585,159 @@ export function readDraw3D(pkt: PacketView, pass: PassView, index: number, out: 
   out.tint = v.getUint32(r + 72, true);
   out.flags = v.getUint32(r + 76, true);
   return out;
+}
+
+export interface Light3D {
+  position: [number, number, number];
+  /** Where its light ends, in metres. */
+  range: number;
+  direction: [number, number, number];
+  /** Cosine of half the angle of its cone; -1 shines to all sides. */
+  cone: number;
+  color: number;
+  intensity: number;
+}
+
+export function readLight3D(pkt: PacketView, pass: PassView, index: number): Light3D {
+  const v = pkt.view;
+  const r = pass.offset + SCENE_3D_HEADER_SIZE + v.getUint32(pass.offset + 184, true) * DRAW_3D_RECORD_SIZE + index * LIGHT_3D_RECORD_SIZE;
+  const f = (k: number): number => v.getFloat32(r + k, true);
+  return {
+    position: [f(0), f(4), f(8)],
+    range: f(12),
+    direction: [f(16), f(20), f(24)],
+    cone: f(28),
+    color: v.getUint32(r + 32, true),
+    intensity: f(36),
+  };
+}
+
+/** A picture in a 3D scene that always looks at the camera. */
+export interface Billboard {
+  atlasId: number;
+  srcX: number;
+  srcY: number;
+  srcW: number;
+  srcH: number;
+  x: number;
+  y: number;
+  z: number;
+  /** Metres. */
+  width: number;
+  height: number;
+  rotation: number;
+  tint: number;
+  flags: number;
+}
+
+export function newBillboard(): Billboard {
+  return { atlasId: 0, srcX: 0, srcY: 0, srcW: 0, srcH: 0, x: 0, y: 0, z: 0, width: 1, height: 1, rotation: 0, tint: 0xffffffff, flags: 0 };
+}
+
+export function readBillboard(pkt: PacketView, pass: PassView, index: number, out: Billboard): Billboard {
+  const v = pkt.view;
+  const o = pass.offset;
+  const first = o + SCENE_3D_HEADER_SIZE + v.getUint32(o + 184, true) * DRAW_3D_RECORD_SIZE + v.getUint32(o + 192, true) * LIGHT_3D_RECORD_SIZE;
+  const r = first + index * BILLBOARD_RECORD_SIZE;
+  out.atlasId = v.getUint32(r, true);
+  out.srcX = v.getUint16(r + 4, true);
+  out.srcY = v.getUint16(r + 6, true);
+  out.srcW = v.getUint16(r + 8, true);
+  out.srcH = v.getUint16(r + 10, true);
+  out.x = v.getFloat32(r + 12, true);
+  out.y = v.getFloat32(r + 16, true);
+  out.z = v.getFloat32(r + 20, true);
+  out.width = v.getFloat32(r + 24, true);
+  out.height = v.getFloat32(r + 28, true);
+  out.rotation = v.getFloat32(r + 32, true);
+  out.tint = v.getUint32(r + 36, true);
+  out.flags = v.getUint32(r + 40, true);
+  return out;
+}
+
+/** The lights of a 2D picture: what has been drawn so far is multiplied by them. The size and the camera are those of the sprites that are lit. */
+export interface Lights2DHeader {
+  virtualWidth: number;
+  virtualHeight: number;
+  displayAspect: [number, number];
+  cameraX: number;
+  cameraY: number;
+  zoom: number;
+  rotation: number;
+  /** What is left of the picture where no light is. */
+  ambient: number;
+  count: number;
+}
+
+export function readLights2DHeader(pkt: PacketView, pass: PassView): Lights2DHeader {
+  const v = pkt.view;
+  const o = pass.offset;
+  return {
+    virtualWidth: v.getUint16(o, true),
+    virtualHeight: v.getUint16(o + 2, true),
+    displayAspect: [v.getUint16(o + 4, true), v.getUint16(o + 6, true)],
+    cameraX: v.getFloat32(o + 8, true),
+    cameraY: v.getFloat32(o + 12, true),
+    zoom: v.getFloat32(o + 16, true),
+    rotation: v.getFloat32(o + 20, true),
+    ambient: v.getUint32(o + 24, true),
+    count: v.getUint32(o + 28, true),
+  };
+}
+
+export interface Light2D {
+  x: number;
+  y: number;
+  radius: number;
+  color: number;
+  intensity: number;
+}
+
+export function readLight2D(pkt: PacketView, pass: PassView, index: number): Light2D {
+  const v = pkt.view;
+  const r = pass.offset + LIGHTS_2D_HEADER_SIZE + index * LIGHT_2D_RECORD_SIZE;
+  return {
+    x: v.getFloat32(r, true),
+    y: v.getFloat32(r + 4, true),
+    radius: v.getFloat32(r + 8, true),
+    color: v.getUint32(r + 12, true),
+    intensity: v.getFloat32(r + 16, true),
+  };
+}
+
+/** What changes the whole picture so far. */
+export interface Finish {
+  glow: number;
+  glowThreshold: number;
+  /** How far the glow reaches, as a part of the height of the picture. */
+  glowSize: number;
+  grain: number;
+  vignette: number;
+  fade: number;
+  fadeColor: number;
+  seed: number;
+  paletteDither: number;
+  paletteMode: number;
+  /** Empty, or 2 to 32 colours. */
+  palette: number[];
+}
+
+export function readFinish(pkt: PacketView, pass: PassView): Finish {
+  const v = pkt.view;
+  const o = pass.offset;
+  return {
+    glow: v.getFloat32(o, true),
+    glowThreshold: v.getFloat32(o + 4, true),
+    glowSize: v.getFloat32(o + 8, true),
+    grain: v.getFloat32(o + 12, true),
+    vignette: v.getFloat32(o + 16, true),
+    fade: v.getFloat32(o + 20, true),
+    fadeColor: v.getUint32(o + 24, true),
+    seed: v.getUint32(o + 28, true),
+    paletteDither: v.getFloat32(o + 32, true),
+    paletteMode: v.getUint8(o + 36),
+    palette: Array.from({ length: v.getUint8(o + 37) }, (_, i) => v.getUint32(o + FINISH_HEADER_SIZE + i * 4, true)),
+  };
 }
 
 /** Splits an RGBA8 value (bytes r,g,b,a in memory) into 0..1 floats. */

@@ -227,6 +227,36 @@ function checkAsset(a: Asset, path: string, errors: string[]): void {
   if (a.kind === 'sound') checkSound(a as unknown as SoundAsset, path, errors);
 }
 
+/** The sun has no place; a lamp has one, and only a lamp has a range. */
+function checkLight(light: Obj, path: string, in2d: boolean, in3d: boolean, errors: string[]): void {
+  const lamp = light.kind === 'lamp';
+  if (lamp && !in2d && !in3d) errors.push(`${path} a lamp needs a Transform2D or a Transform3D`);
+  const foreign = lamp ? (in3d ? ['ambient'] : ['ambient', 'cone', 'direction']) : ['range', 'intensity', 'cone'];
+  for (const key of foreign)
+    if (light[key] !== undefined) errors.push(`${path}/${key} is not a property of ${lamp ? (in3d ? 'a lamp' : 'a lamp in 2D') : 'a sun; kind "lamp" has it'}`);
+  const dir = light.direction as number[] | undefined;
+  if (dir && Math.hypot(...dir) <= 1e-6) errors.push(`${path}/direction must not be zero`);
+}
+
+/** The ranges of the pairs of an emitter, as the engine has them. */
+const EMITTER_PAIRS: Readonly<Record<string, readonly [number, number]>> = { life: [0.02, 60], speed: [-1e5, 1e5], size: [0, 1e4], spin: [-3600, 3600] };
+
+function checkEmitter(emitter: Obj, path: string, in2d: boolean, in3d: boolean, errors: string[]): void {
+  if (!in2d && !in3d) errors.push(`${path} needs a Transform2D or a Transform3D`);
+  for (const [key, [lo, hi]] of Object.entries(EMITTER_PAIRS)) {
+    ((emitter[key] ?? []) as number[]).forEach((x, i) => {
+      if (x < lo || x > hi) errors.push(`${path}/${key}/${i} must be between ${lo} and ${hi}`);
+    });
+  }
+  const count = in2d ? 2 : 3;
+  for (const key of ['direction', 'pull', 'area']) {
+    const v = emitter[key] as number[] | undefined;
+    if (v && v.length !== count) errors.push(`${path}/${key} must have exactly ${count} items`);
+  }
+  if (Math.hypot(...((emitter.direction ?? [1]) as number[])) <= 1e-6) errors.push(`${path}/direction must not be zero`);
+  if (!in2d) for (const key of ['space', 'layer', 'order']) if (emitter[key] !== undefined) errors.push(`${path}/${key} needs a Transform2D`);
+}
+
 /** `label` names what is checked in messages, such as `scene "level-1"` or `prefab "sparkle"`. */
 function checkComponents(label: string, e: Entity, path: string, look: Lookups, byId: ReadonlyMap<number, Entity>, errors: string[]): void {
   const c = e.components as Record<string, Obj | undefined>;
@@ -299,8 +329,15 @@ function checkComponents(label: string, e: Entity, path: string, look: Lookups, 
   const cam3 = c.Camera3D;
   if (cam3 && ((cam3.far as number | undefined) ?? 100) <= ((cam3.near as number | undefined) ?? 0.1))
     errors.push(`${path}/Camera3D far must be greater than near`);
-  const dir = c.Light?.direction as number[] | undefined;
-  if (dir && Math.hypot(dir[0]!, dir[1]!, dir[2]!) <= 1e-6) errors.push(`${path}/Light/direction must not be zero`);
+  if (c.Light) checkLight(c.Light, `${path}/Light`, c.Transform2D !== undefined, c.Transform3D !== undefined, errors);
+  const emitter = c.ParticleEmitter;
+  if (emitter) {
+    const sheet = ref(emitter, 'ParticleEmitter', 'atlas', 'atlas', 'an');
+    const frames = (emitter.frames as number | undefined) ?? 1;
+    if (sheet && sheet.frames > 0 && !sheet.hasFrame(((emitter.frame as number | undefined) ?? 0) + frames - 1))
+      errors.push(`${path}/ParticleEmitter/frame must leave room for ${frames} of the ${sheet.frames} frames of the atlas`);
+    checkEmitter(emitter, `${path}/ParticleEmitter`, c.Transform2D !== undefined, c.Transform3D !== undefined, errors);
+  }
   const rot = c.Transform3D?.rotation as number[] | undefined;
   if (rot && rot.reduce((s, x) => s + x * x, 0) <= 1e-6) errors.push(`${path}/Transform3D/rotation must be a non-zero quaternion [x, y, z, w]`);
   const anim = c.AnimationPlayer;

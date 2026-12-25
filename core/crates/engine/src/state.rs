@@ -3,7 +3,7 @@
 //! bits). Left out: definitions that steps do not change (animation clip
 //! lists, project settings, assets), values derived every step (animation
 //! offsets), diagnostics (`trigger_overflow_steps`) and render-only data
-//! (scene environment, parallax layers, previous transforms, the
+//! (scene environment and look, particles, parallax layers, previous transforms, the
 //! interpolation skip list).
 //! Two runs of the same project that hash equal after every step have
 //! simulated identically.
@@ -207,12 +207,21 @@ impl World {
             h.vec3(c.offset);
             h.vec3(c.look_offset);
         }
+        if let Some((half, _)) = &self.leaving {
+            h.u32(half.left);
+        }
         h.usize(self.light.len());
         for (e, l) in self.light.iter() {
             h.u32(e.0);
             h.vec3(l.direction);
             h.u32(l.color);
             h.u32(l.ambient);
+            // Games without lamps keep their hashes.
+            if l.range > 0.0 {
+                h.f32(l.range);
+                h.f32(l.intensity);
+                h.f32(l.cone);
+            }
         }
         h.usize(self.collider3d.len());
         for (e, c) in self.collider3d.iter() {

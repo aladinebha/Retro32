@@ -57,6 +57,9 @@ pub fn vector_scene() -> (Scene3DHeader, [Draw3D; 1]) {
         dither: 1,
         dither_strength: 1.0,
         flags: scene3d_flags::FOG | scene3d_flags::LIGHTING,
+        shadow_strength: 0.0,
+        shadow_distance: 0.0,
+        shadow_size: 0,
     };
     let draw = Draw3D {
         mesh_id: 3,
@@ -66,6 +69,77 @@ pub fn vector_scene() -> (Scene3DHeader, [Draw3D; 1]) {
         flags: 0,
     };
     (header, [draw])
+}
+
+/// Everything that format 2.0 brought: a clear picture with a lamp, a flame
+/// and shadows, a lit 2D pass, and a picture in four colours that fades.
+fn write_atmosphere(w: &mut PacketWriter) {
+    let (mut ch, draws) = vector_scene();
+    ch.flags |= scene3d_flags::PIXEL_LIGHT | scene3d_flags::ANTIALIAS | scene3d_flags::SOFT_SHADOW;
+    ch.shadow_strength = 0.75;
+    ch.shadow_distance = 30.0;
+    ch.shadow_size = 1024;
+    let lamp = Light3D {
+        position: [1.0, 2.5, -4.0],
+        range: 6.0,
+        direction: [0.0, -1.0, 0.0],
+        cone: 0.5,
+        color: rgba(255, 200, 120, 255),
+        intensity: 1.5,
+    };
+    let flame = Billboard {
+        atlas_id: 7,
+        src: [0, 0, 16, 16],
+        position: [1.0, 2.0, -4.0],
+        size: [0.5, 0.25],
+        rotation: 0.5,
+        tint: rgba(255, 255, 255, 128),
+        flags: sprite_flags::BLEND_ADDITIVE,
+    };
+    let mut desc = PassDesc::new(PassKind::Scene3D)
+        .clear(rgba(40, 30, 60, 255))
+        .clear_depth();
+    desc.flags |= pass_flags::WINDOW | pass_flags::SMOOTH;
+    w.scene_3d(desc, &ch, &draws, &[lamp], &[flame]).unwrap();
+    let (sh, sprites) = vector_sprites();
+    w.sprites_2d(PassDesc::new(PassKind::Sprites2D), &sh, &sprites)
+        .unwrap();
+    let night = Lights2DHeader {
+        virtual_width: sh.virtual_width,
+        virtual_height: sh.virtual_height,
+        display_aspect: sh.display_aspect,
+        camera: sh.camera,
+        zoom: sh.zoom,
+        rotation: sh.rotation,
+        ambient: rgba(40, 40, 80, 255),
+    };
+    let lantern = Light2D {
+        position: [100.0, 50.5],
+        radius: 64.0,
+        color: rgba(255, 220, 160, 255),
+        intensity: 1.25,
+    };
+    w.lights_2d(PassDesc::new(PassKind::Lights2D), &night, &[lantern])
+        .unwrap();
+    let finish = FinishHeader {
+        glow: 0.5,
+        glow_threshold: 0.75,
+        glow_size: 0.125,
+        grain: 0.25,
+        vignette: 0.5,
+        fade: 0.125,
+        fade_color: rgba(1, 2, 3, 255),
+        seed: 42,
+        palette_dither: 1.0,
+        palette_mode: PaletteMode::Brightness,
+    };
+    let greens = [
+        rgba(15, 56, 15, 255),
+        rgba(48, 98, 48, 255),
+        rgba(139, 172, 15, 255),
+        rgba(155, 188, 15, 255),
+    ];
+    w.picture_finish(&finish, &greens).unwrap();
 }
 
 fn build(name: &str) -> std::vec::Vec<u8> {
@@ -89,6 +163,8 @@ fn build(name: &str) -> std::vec::Vec<u8> {
                     .clear_depth(),
                 &ch,
                 &draws,
+                &[],
+                &[],
             )
             .unwrap(),
         "hybrid" => {
@@ -98,11 +174,14 @@ fn build(name: &str) -> std::vec::Vec<u8> {
                     .clear_depth(),
                 &ch,
                 &draws,
+                &[],
+                &[],
             )
             .unwrap();
             w.sprites_2d(PassDesc::new(PassKind::Sprites2D), &sh, &sprites)
                 .unwrap();
         }
+        "atmosphere" => write_atmosphere(&mut w),
         _ => unreachable!(),
     }
     let frame = if name == "empty" { 0 } else { 42 };
@@ -113,7 +192,7 @@ fn vectors_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../protocol/test-vectors")
 }
 
-const NAMES: [&str; 4] = ["empty", "sprites-2d", "scene-3d", "hybrid"];
+const NAMES: [&str; 5] = ["empty", "sprites-2d", "scene-3d", "hybrid", "atmosphere"];
 
 /// Fails if the committed vectors differ from what the writer produces.
 /// Regenerate with `R32_BLESS=1 cargo test -p retro32-frame-packet`.
@@ -165,7 +244,7 @@ fn layout_sizes_and_alignment() {
     );
     let (ch, draws) = vector_scene();
     w.begin();
-    w.scene_3d(PassDesc::new(PassKind::Scene3D), &ch, &draws)
+    w.scene_3d(PassDesc::new(PassKind::Scene3D), &ch, &draws, &[], &[])
         .unwrap();
     let p = w.finish(0, 0, 0).unwrap();
     assert_eq!(
@@ -262,12 +341,12 @@ fn writer_rejects_what_the_reader_rejects() {
     desc.viewport = [0, 0, 10, 10];
     assert_eq!(
         w.sprites_2d(desc, &sh, &sprites),
-        Err(WriteError::Invalid("pass viewport (reserved in 1.x)"))
+        Err(WriteError::Invalid("pass viewport (reserved)"))
     );
 
     let scene_case = |w: &mut PacketWriter, h: Scene3DHeader, d: Draw3D| {
         w.begin();
-        w.scene_3d(PassDesc::new(PassKind::Scene3D), &h, &[d])
+        w.scene_3d(PassDesc::new(PassKind::Scene3D), &h, &[d], &[], &[])
     };
     let d0 = draws[0];
     assert!(scene_case(&mut w, ch, d0).is_ok());
@@ -321,4 +400,55 @@ fn writer_rejects_what_the_reader_rejects() {
         w.sprites_2d(PassDesc::new(PassKind::Sprites2D), &sh, &[]),
         Err(WriteError::Invalid("pass count"))
     );
+}
+
+#[test]
+fn writer_rejects_lights_and_effects_that_the_reader_rejects() {
+    let (ch, draws) = vector_scene();
+    let mut w = PacketWriter::new();
+    let lamp = Light3D {
+        position: [0.0; 3],
+        range: 1.0,
+        direction: [0.0, -1.0, 0.0],
+        cone: -1.0,
+        color: 0,
+        intensity: 1.0,
+    };
+    let mut scene = |h: Scene3DHeader, lights: &[Light3D]| {
+        w.begin();
+        w.scene_3d(PassDesc::new(PassKind::Scene3D), &h, &draws, lights, &[])
+    };
+    assert_eq!(scene(ch, &[lamp; MAX_LIGHTS_3D]), Ok(()));
+    let bad = |what| Err(WriteError::Invalid(what));
+    assert_eq!(scene(ch, &[lamp; MAX_LIGHTS_3D + 1]), bad("light count"));
+    assert_eq!(
+        scene(ch, &[Light3D { range: 0.0, ..lamp }]),
+        bad("light range")
+    );
+    assert_eq!(
+        scene(ch, &[Light3D { cone: 1.5, ..lamp }]),
+        bad("light cone")
+    );
+    let dark = Scene3DHeader {
+        shadow_strength: 2.0,
+        ..ch
+    };
+    assert_eq!(scene(dark, &[]), bad("shadow strength"));
+    let nowhere = Scene3DHeader {
+        shadow_size: 512,
+        ..ch
+    };
+    assert_eq!(scene(nowhere, &[]), bad("shadow distance"));
+
+    let mut finish = |h: FinishHeader, colors: usize| {
+        w.begin();
+        w.picture_finish(&h, &std::vec![0; colors])
+    };
+    let none = FinishHeader::default();
+    assert_eq!(finish(none, 0), Ok(()));
+    assert_eq!(finish(none, MAX_PALETTE), Ok(()));
+    assert_eq!(finish(none, 1), bad("palette size"));
+    assert_eq!(finish(none, MAX_PALETTE + 1), bad("palette size"));
+    assert_eq!(finish(FinishHeader { glow: 5.0, ..none }, 0), bad("glow"));
+    assert_eq!(finish(FinishHeader { fade: 1.5, ..none }, 0), bad("finish"));
 }

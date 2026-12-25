@@ -245,10 +245,17 @@ pub struct Camera3D {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Light {
-    /// Direction the light travels.
+    /// Direction the light travels: that of the sun, or where a lamp with a
+    /// cone shines to.
     pub direction: Vec3,
     pub color: u32,
     pub ambient: u32,
+    /// How far a lamp shines, in metres, or in pixels in a 2D scene. 0: this
+    /// is the sun, which is everywhere.
+    pub range: f32,
+    pub intensity: f32,
+    /// Cosine of half the angle of a lamp's cone; -1 shines to all sides.
+    pub cone: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

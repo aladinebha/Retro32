@@ -16,7 +16,7 @@ test('the objects a script can name are the ones the declarations export', () =>
 });
 
 test('the members after a name are those of its type, with their signature and the comment above them', () => {
-  assert.deepEqual(names(['world']), ['scene', 'entered', 'environment', 'find', 'withTag', 'get', 'spawn', 'loadScene', 'reloadScene', 'newGame']);
+  assert.deepEqual(names(['world']), ['scene', 'entered', 'environment', 'look', 'find', 'withTag', 'get', 'spawn', 'loadScene', 'reloadScene', 'newGame']);
   const spawn = membersAt(api, ['world'])?.find((m) => m.name === 'spawn');
   assert.equal(spawn?.kind, 'method');
   assert.match(spawn?.signature ?? '', /^\(prefab: string, options\?: SpawnOptions\): Entity \| undefined$/);
@@ -24,7 +24,7 @@ test('the members after a name are those of its type, with their signature and t
   assert.equal(membersAt(api, ['world'])?.find((m) => m.name === 'scene')?.kind, 'property');
   assert.deepEqual(names(['input']), ['down', 'pressed', 'released', 'axis', 'pointer']);
   assert.ok(names(['input', 'pointer']).includes('worldX'));
-  assert.deepEqual(names(['world', 'environment']), ['clearColor', 'fogColor', 'fogNear', 'fogFar']);
+  assert.deepEqual(names(['world', 'environment']), ['clearColor', 'fogColor', 'fogNear', 'fogFar', 'light']);
   assert.ok(names(['math']).includes('sin'));
   assert.ok(names(['rng']).includes('chance'));
   assert.deepEqual(names(['log']), ['info', 'warn', 'error']);

@@ -5,20 +5,31 @@
  */
 import {
   Draw3DFlags,
+  MAX_TARGET_DIMENSION,
   newDraw3D,
   PASS_KIND_NAMES,
   type PacketLimits,
+  type PacketView,
   PassFlags,
   PassKind,
+  type PassView,
   readDraw3D,
+  readFinish,
+  readLight2D,
+  readLight3D,
+  readLights2DHeader,
   readScene3DHeader,
+  Scene3DFlags,
+  type Scene3DHeader,
+  unpackRgba,
   validatePacket,
 } from '@retro32/protocol';
 import { WebGl2Backend } from './backends/webgl2/webgl2-backend.ts';
 import { WebGpuBackend } from './backends/webgpu/webgpu-backend.ts';
 import { SpriteBatcher } from './renderer-2d/sprite-batch.ts';
-import { DRAW_UNIFORM_STRIDE, FRAME_UNIFORM_SIZE, packDrawUniforms, packFrameUniforms } from './renderer-3d/uniforms.ts';
-import type { Backend, BackendEvents, BackendName, NdcRect, ScenePassDraw } from './shared/backend.ts';
+import { BillboardBatcher } from './renderer-3d/billboard-batch.ts';
+import { castsShadows, DRAW_UNIFORM_STRIDE, FRAME_UNIFORM_SIZE, packDrawUniforms, packFrameUniforms } from './renderer-3d/uniforms.ts';
+import { type Backend, type BackendEvents, type BackendName, FINISH_UNIFORM_SIZE, type NdcRect, type Picture, type ScenePassDraw } from './shared/backend.ts';
 import { type PresentLayout, presentLayout } from './shared/layout.ts';
 import {
   type AtlasDesc,
@@ -65,11 +76,46 @@ export interface FrameStats {
   spriteBatches: number;
   spritesCulled: number;
   draws3d: number;
+  billboards: number;
+  /** In 2D and in 3D; the sun is not one of them. */
+  lights: number;
   cpuMs: number;
 }
 
 /** `lost`: nothing is wrong with the frame, but there are no graphics to draw it with any more (see `RendererOptions.onLost`). */
 export type RenderResult = { ok: true; stats: FrameStats; pixels?: ImageData8 } | { ok: false; error: string; lost?: true };
+
+/** The part of the effects that a host may leave out on a device that is too slow for them; what a game does stays the same. */
+export interface Quality {
+  /** Lines of a picture that is drawn at the size of the window, at most. A larger window shows it enlarged. */
+  maxLines: number;
+  shadows: boolean;
+  glow: boolean;
+  antialias: boolean;
+}
+
+const FULL: Readonly<Quality> = { maxLines: 1440, shadows: true, glow: true, antialias: true };
+
+/** Two triangles that make a square around a light. */
+const CORNERS = [
+  [-1, -1],
+  [1, -1],
+  [1, 1],
+  [-1, -1],
+  [1, 1],
+  [-1, 1],
+] as const;
+
+/** Where a pass says how large it is (width, height, and the shape in which it is shown); nothing for one that has no size of its own. */
+function sizeAt(pass: PassView): number | undefined {
+  if (pass.kind === PassKind.Scene3D) return pass.offset + 128;
+  return pass.kind === PassKind.Sprites2D || pass.kind === PassKind.Lights2D ? pass.offset : undefined;
+}
+
+interface Size {
+  width: number;
+  height: number;
+}
 
 export class Renderer {
   private resources = new ResourceTable();
@@ -79,6 +125,8 @@ export class Renderer {
   private frameUniforms = new Float32Array(FRAME_UNIFORM_SIZE / 4);
   private drawUniforms = new Float32Array(0);
   private draw = newDraw3D();
+  private boards = new BillboardBatcher();
+  private finishUniforms = new Float32Array(FINISH_UNIFORM_SIZE / 4);
   private sceneDraws: ScenePassDraw[] = [];
   private warnedKinds = new Set<number>();
 
@@ -89,6 +137,8 @@ export class Renderer {
   private shown: PresentLayout | undefined;
   /** Whether the picture is as large as the canvas allows, instead of as large as whole pixels allow: the project's `render2d.scaling`. A host sets it. */
   fit = false;
+  /** What this device is asked to draw. */
+  quality: Quality = { ...FULL };
 
   private constructor(
     backend: Backend,
@@ -168,7 +218,7 @@ export class Renderer {
     validateImage(desc.image);
     if (desc.grid) validateGrid(desc.grid, desc.image);
     const entry = this.resources.prepare('atlas', id, desc.image.width, desc.image.height);
-    this.backend.createTexture(entry.handle, desc.image, false);
+    this.backend.createTexture(entry.handle, desc.image, false, false);
     this.resources.commit(entry);
     this.atlasGrids.set(id, desc.grid);
   }
@@ -191,7 +241,7 @@ export class Renderer {
   createTexture(id: number, desc: TextureDesc): void {
     validateImage(desc.image);
     const entry = this.resources.prepare('texture', id, desc.image.width, desc.image.height);
-    this.backend.createTexture(entry.handle, desc.image, desc.repeat);
+    this.backend.createTexture(entry.handle, desc.image, desc.repeat, true);
     this.resources.commit(entry);
   }
 
@@ -228,10 +278,114 @@ export class Renderer {
     return this.shown;
   }
 
-  private ndcRect(outW: number, outH: number, vw: number, vh: number, aspect: readonly [number, number]): NdcRect {
-    const l = presentLayout(outW, outH, vw, vh, aspect, this.fit);
+  /**
+   * Where the picture is on the canvas and how large what is drawn in it is. The first pass that has a size says which shape the picture has,
+   * so that the passes of a hybrid game line up. A pass that is drawn at the size of the window makes the picture as large as it can be.
+   */
+  private plan(pkt: PacketView, outW: number, outH: number): { rect: NdcRect; window: Size; picture: Picture | undefined } {
+    let first: PassView | undefined;
+    let largest: Size = { width: 0, height: 0 };
+    let asWindow = false;
+    let finished = false;
+    for (const pass of pkt.passes) {
+      if (pass.kind === PassKind.Finish) finished = true;
+      const at = sizeAt(pass);
+      if (at === undefined) continue;
+      first ??= pass;
+      if (pass.flags & PassFlags.Window) asWindow = true;
+      const size = { width: pkt.view.getUint16(at, true), height: pkt.view.getUint16(at + 2, true) };
+      if (size.width * size.height > largest.width * largest.height) largest = size;
+    }
+    const at = first && sizeAt(first);
+    if (at === undefined) return { rect: [-1, -1, 1, 1], window: { width: outW, height: outH }, picture: undefined };
+    const [vw, vh, num, den] = [0, 2, 4, 6].map((k) => pkt.view.getUint16(at + k, true)) as [number, number, number, number];
+    const l = presentLayout(outW, outH, vw, vh, [num, den], this.fit || asWindow);
     this.shown = l;
-    return [(l.x / outW) * 2 - 1, 1 - ((l.y + l.height) / outH) * 2, ((l.x + l.width) / outW) * 2 - 1, 1 - (l.y / outH) * 2];
+    const rect: NdcRect = [(l.x / outW) * 2 - 1, 1 - ((l.y + l.height) / outH) * 2, ((l.x + l.width) / outW) * 2 - 1, 1 - (l.y / outH) * 2];
+    const less = Math.min(1, this.quality.maxLines / Math.max(1, l.height), MAX_TARGET_DIMENSION / Math.max(1, l.width));
+    const window = { width: Math.max(1, Math.round(l.width * less)), height: Math.max(1, Math.round(l.height * less)) };
+    // A picture that is enlarged by less than a pixel for each is filtered; one of hard pixels never is.
+    const picture = finished || (asWindow && less < 1) ? { ...(asWindow ? window : largest), rect, smooth: asWindow } : undefined;
+    return { rect, window, picture };
+  }
+
+  private drawScene(pkt: PacketView, pass: PassView, h: Scene3DHeader, size: Size, rect: NdcRect): void {
+    const res = this.resources;
+    const smooth = (pass.flags & PassFlags.Smooth) !== 0;
+    const lights = Array.from({ length: h.lightCount }, (_, i) => readLight3D(pkt, pass, i));
+    if (!this.quality.shadows) h.shadowSize = 0;
+    packFrameUniforms(h, this.frameUniforms, size.width, size.height, lights);
+    const floatsPerDraw = DRAW_UNIFORM_STRIDE / 4;
+    if (this.drawUniforms.length < h.count * floatsPerDraw) this.drawUniforms = new Float32Array(Math.max(16, h.count) * floatsPerDraw);
+    this.sceneDraws.length = 0;
+    for (let i = 0; i < h.count; i++) {
+      readDraw3D(pkt, pass, i, this.draw);
+      packDrawUniforms(this.draw, this.drawUniforms, i * floatsPerDraw);
+      this.sceneDraws.push({
+        meshHandle: res.get('mesh', this.draw.meshId)?.handle ?? 0,
+        textureHandle: this.draw.textureId ? (res.get('texture', this.draw.textureId)?.handle ?? 0) : 0,
+        doubleSided: (this.draw.flags & Draw3DFlags.DoubleSided) !== 0,
+        casts: (this.draw.flags & Draw3DFlags.Unlit) === 0,
+      });
+    }
+    this.backend.scenePass({
+      ...size,
+      clear: pass.flags & PassFlags.ClearColor ? pass.clearRgba : undefined,
+      frameUniforms: this.frameUniforms,
+      drawUniforms: this.drawUniforms,
+      draws: this.sceneDraws,
+      billboards: this.boards.build(pkt, pass, h, (id) => res.get('atlas', id), smooth),
+      textureFor: (id) => res.get('atlas', id)?.handle ?? 0,
+      smooth,
+      antialias: this.quality.antialias && (h.flags & Scene3DFlags.Antialias) !== 0,
+      shadowSize: castsShadows(h) ? h.shadowSize : 0,
+      rect,
+    });
+  }
+
+  private drawLights(pkt: PacketView, pass: PassView, size: Size, rect: NdcRect): number {
+    const h = readLights2DHeader(pkt, pass);
+    const vertices = new Float32Array(h.count * 6 * 7);
+    const cos = Math.cos(-h.rotation);
+    const sin = Math.sin(-h.rotation);
+    let at = 0;
+    for (let i = 0; i < h.count; i++) {
+      const l = readLight2D(pkt, pass, i);
+      const dx = (l.x - h.cameraX) * h.zoom;
+      const dy = (l.y - h.cameraY) * h.zoom;
+      const x = dx * cos - dy * sin + h.virtualWidth / 2;
+      const y = dx * sin + dy * cos + h.virtualHeight / 2;
+      const radius = l.radius * h.zoom;
+      const [r, g, b] = unpackRgba(l.color);
+      for (const [cx, cy] of CORNERS) {
+        vertices.set([x + cx * radius, y + cy * radius, cx, cy, r * l.intensity, g * l.intensity, b * l.intensity], at);
+        at += 7;
+      }
+    }
+    const { virtualWidth, virtualHeight, ambient } = h;
+    this.backend.lightsPass({ ...size, virtualWidth, virtualHeight, ambient, vertices, vertexCount: h.count * 6, rect });
+    return h.count;
+  }
+
+  private drawFinish(pkt: PacketView, pass: PassView, { width, height, smooth }: Picture): void {
+    const f = readFinish(pkt, pass);
+    const glows = this.quality.glow && f.glow > 0;
+    const u = this.finishUniforms.fill(0);
+    u.set([glows ? f.glow : 0, f.vignette, f.grain, f.fade]);
+    u.set([f.palette.length, f.paletteMode, f.paletteDither, f.seed & 0xffff], 4);
+    u.set(unpackRgba(f.fadeColor), 8);
+    // A picture of hard pixels has grain as large as they are; a fine one, as large as on a picture of 360 lines.
+    u.set([width, height, smooth ? Math.max(1, Math.round(height / 360)) : 1], 12);
+    f.palette.forEach((c, i) => {
+      u.set(unpackRgba(c), 16 + i * 4);
+    });
+    let glow: { width: number; height: number; stride: number; threshold: number } | undefined;
+    if (glows) {
+      // The wider the glow, the smaller the picture it is made in: it costs the same, and nobody sees the difference.
+      const lines = Math.max(1, Math.min(Math.ceil(height / 2), 270, Math.ceil(8 / Math.max(0.01, f.glowSize))));
+      glow = { width: Math.max(1, Math.round((width * lines) / height)), height: lines, stride: (f.glowSize * lines) / 8, threshold: f.glowThreshold };
+    }
+    this.backend.finishPass({ uniforms: u, glow });
   }
 
   async render(packet: Uint8Array, opts: { capture?: boolean } = {}): Promise<RenderResult> {
@@ -247,23 +401,26 @@ export class Renderer {
     const pkt = checked.packet;
     const outW = this.canvas.width;
     const outH = this.canvas.height;
-    const stats: FrameStats = { passes: 0, skippedPasses: 0, sprites: 0, spriteBatches: 0, spritesCulled: 0, draws3d: 0, cpuMs: 0 };
-    // The first pass defines the presentation rectangle so hybrid passes line up.
-    let presentation: { vw: number; vh: number; aspect: readonly [number, number] } | undefined;
+    const stats: FrameStats = { passes: 0, skippedPasses: 0, sprites: 0, spriteBatches: 0, spritesCulled: 0, draws3d: 0, billboards: 0, lights: 0, cpuMs: 0 };
     let failure: unknown;
-    this.backend.beginFrame(outW, outH);
+    const { rect, window, picture } = this.plan(pkt, outW, outH);
+    this.backend.beginFrame(outW, outH, picture);
     try {
       for (const pass of pkt.passes) {
-        const clear = pass.flags & PassFlags.ClearColor ? pass.clearRgba : undefined;
+        const asWindow = (pass.flags & PassFlags.Window) !== 0;
+        const sizeOf = (width: number, height: number): Size => (asWindow ? window : { width, height });
         if (pass.kind === PassKind.Sprites2D) {
-          const batch = this.batcher.build(pkt, pass, (id) => res.get('atlas', id));
+          const smooth = (pass.flags & PassFlags.Smooth) !== 0;
+          const filter = smooth ? 'smooth' : asWindow ? 'sharp' : 'none';
+          const batch = this.batcher.build(pkt, pass, (id) => res.get('atlas', id), filter !== 'none');
           const h = batch.header;
-          presentation ??= { vw: h.virtualWidth, vh: h.virtualHeight, aspect: h.displayAspect };
           this.backend.spritePass({
             batch,
-            clear,
+            ...sizeOf(h.virtualWidth, h.virtualHeight),
+            filter,
+            clear: pass.flags & PassFlags.ClearColor ? pass.clearRgba : undefined,
             textureFor: (id) => res.get('atlas', id)?.handle ?? 0,
-            rect: this.ndcRect(outW, outH, presentation.vw, presentation.vh, presentation.aspect),
+            rect,
           });
           stats.sprites += h.count;
           stats.spriteBatches += batch.batches.length;
@@ -271,30 +428,17 @@ export class Renderer {
           stats.passes++;
         } else if (pass.kind === PassKind.Scene3D) {
           const h = readScene3DHeader(pkt, pass);
-          presentation ??= { vw: h.internalWidth, vh: h.internalHeight, aspect: h.displayAspect };
-          packFrameUniforms(h, this.frameUniforms);
-          const floatsPerDraw = DRAW_UNIFORM_STRIDE / 4;
-          if (this.drawUniforms.length < h.count * floatsPerDraw) this.drawUniforms = new Float32Array(Math.max(16, h.count) * floatsPerDraw);
-          this.sceneDraws.length = 0;
-          for (let i = 0; i < h.count; i++) {
-            readDraw3D(pkt, pass, i, this.draw);
-            packDrawUniforms(this.draw, this.drawUniforms, i * floatsPerDraw);
-            this.sceneDraws.push({
-              meshHandle: res.get('mesh', this.draw.meshId)?.handle ?? 0,
-              textureHandle: this.draw.textureId ? (res.get('texture', this.draw.textureId)?.handle ?? 0) : 0,
-              doubleSided: (this.draw.flags & Draw3DFlags.DoubleSided) !== 0,
-            });
-          }
-          this.backend.scenePass({
-            width: h.internalWidth,
-            height: h.internalHeight,
-            clear,
-            frameUniforms: this.frameUniforms,
-            drawUniforms: this.drawUniforms,
-            draws: this.sceneDraws,
-            rect: this.ndcRect(outW, outH, presentation.vw, presentation.vh, presentation.aspect),
-          });
+          this.drawScene(pkt, pass, h, sizeOf(h.internalWidth, h.internalHeight), rect);
           stats.draws3d += h.count;
+          stats.billboards += h.billboardCount;
+          stats.lights += h.lightCount;
+          stats.passes++;
+        } else if (pass.kind === PassKind.Lights2D) {
+          const at = pass.offset;
+          stats.lights += this.drawLights(pkt, pass, sizeOf(pkt.view.getUint16(at, true), pkt.view.getUint16(at + 2, true)), rect);
+          stats.passes++;
+        } else if (pass.kind === PassKind.Finish) {
+          if (picture) this.drawFinish(pkt, pass, picture);
           stats.passes++;
         } else {
           stats.skippedPasses++;

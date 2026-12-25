@@ -238,6 +238,12 @@
         "render3d": {
           "$ref": "#/$defs/render3d"
         },
+        "look": {
+          "$ref": "#/$defs/look"
+        },
+        "fade": {
+          "$ref": "#/$defs/fade"
+        },
         "input": {
           "type": "object",
           "additionalProperties": false,
@@ -409,6 +415,179 @@
         }
       ]
     },
+    "look": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How pictures look. Each part can be set alone. What a scene does not say is as the project says it, and what the project does not say is as in render3d, without any effect.",
+      "properties": {
+        "preset": {
+          "enum": ["modern", "ps1", "game-boy"],
+          "description": "Sets every part below at once; the parts that are given besides it are changed after it. modern: as fine as the window, smooth textures, light on every pixel, soft shadows. ps1: coarse pixels, textures that swim, corners that jump, few colours. game-boy: coarse pixels in four greens."
+        },
+        "output": {
+          "enum": ["pixels", "window"],
+          "description": "pixels: the picture is drawn in its own pixels and then made larger. window: it is drawn as fine as the window is. What is seen of the scene is the same."
+        },
+        "lines": {
+          "type": "integer",
+          "minimum": 16,
+          "maximum": 2160,
+          "description": "How many rows of pixels a 3D picture has, for output pixels. Default: internalHeight of render3d."
+        },
+        "textures": {
+          "enum": ["sharp", "smooth"],
+          "description": "sharp: every pixel of a texture can be seen. smooth: they run into each other."
+        },
+        "antialias": {
+          "type": "boolean",
+          "description": "3D: the edges of things have no steps."
+        },
+        "lighting": {
+          "enum": ["vertex", "pixel", "unlit"],
+          "description": "3D: light is worked out for every corner of a mesh (quick, old), for every pixel, or not at all."
+        },
+        "shadows": {
+          "enum": ["off", "hard", "soft"],
+          "description": "3D: whether things keep the light of the sun from others. Slow phones may draw them simpler or not at all."
+        },
+        "shadowDistance": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "3D: how far from the camera there are shadows, in metres. Smaller is finer. Default 30."
+        },
+        "fog": {
+          "type": "boolean",
+          "description": "3D: whether there is the fog of the environment."
+        },
+        "vertexSnap": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 16,
+          "description": "3D: corners jump from pixel to pixel, as on old consoles; the size of a jump in pixels. 0 = off."
+        },
+        "affine": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "3D: how much textures swim on slanted surfaces, as on old consoles. 0 = off."
+        },
+        "colorBits": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8,
+          "description": "3D: how many bits there are for each of red, green and blue. 5 is a PS1. 0 = off."
+        },
+        "dither": {
+          "enum": ["none", "bayer4"],
+          "description": "3D: whether steps between few colours are broken up into a pattern."
+        },
+        "ditherStrength": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 4,
+          "description": "3D: how strong the pattern is. Default 1."
+        },
+        "palette": {
+          "description": "The only colours that the finished picture has, or none.",
+          "oneOf": [
+            {
+              "const": "none"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["colors"],
+              "properties": {
+                "colors": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/color"
+                  },
+                  "minItems": 2,
+                  "maxItems": 32,
+                  "description": "For match brightness: from the darkest to the brightest."
+                },
+                "match": {
+                  "enum": ["brightness", "nearest"],
+                  "description": "brightness: dark parts get the first colour and bright ones the last. nearest: each part gets the colour that is most like it. Default brightness."
+                },
+                "dither": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 4,
+                  "description": "How strongly the steps between the colours are broken up into a pattern. Default 1; 0 = off."
+                }
+              }
+            }
+          ]
+        },
+        "glow": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 4,
+          "description": "How much bright parts shine over what is around them. 0 = off; 0.6 can be seen well."
+        },
+        "glowThreshold": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "How bright a part must be to shine. Default 0.7."
+        },
+        "glowSize": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.25,
+          "description": "How far they shine, as a part of the height of the picture. Default 0.05."
+        },
+        "grain": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Grain as in an old film. 0 = off; 0.15 can be seen well."
+        },
+        "vignette": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "How dark the corners of the picture are. 0 = off."
+        }
+      }
+    },
+    "fade": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["seconds"],
+      "description": "How the game comes into a scene from another one: the picture goes into a colour and the new scene comes out of it. Nobody can play while the old scene goes.",
+      "properties": {
+        "seconds": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10,
+          "description": "For both halves together. 0 = the new scene is there at once."
+        },
+        "color": {
+          "$ref": "#/$defs/color",
+          "description": "Default black."
+        }
+      }
+    },
+    "particlePlace": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 2,
+      "maxItems": 3
+    },
+    "particlePair": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 2,
+      "maxItems": 2
+    },
     "style3dPreset": {
       "enum": ["authentic-3d-retro", "clean-3d-retro", "enhanced-3d-retro"]
     },
@@ -446,8 +625,18 @@
               "minimum": 0,
               "maximum": 100000,
               "description": "Metres where fog is complete (default 40); must be greater than fogNear."
+            },
+            "light": {
+              "$ref": "#/$defs/color",
+              "description": "2D: what is left of the picture where no lamp shines. White, the default, is all of it; #202840ff is a night."
             }
           }
+        },
+        "look": {
+          "$ref": "#/$defs/look"
+        },
+        "fade": {
+          "$ref": "#/$defs/fade"
         },
         "sound": {
           "type": "object",
@@ -1081,16 +1270,146 @@
         "Light": {
           "type": "object",
           "additionalProperties": false,
-          "description": "The scene's directional light (the live entity with the lowest ID wins).",
+          "description": "The sun of a 3D scene (of several, the one with the lowest ID shines), or a lamp. The eight lamps nearest to the camera shine in 3D, and up to 256 in 2D.",
           "properties": {
+            "kind": {
+              "enum": ["sun", "lamp"],
+              "description": "sun: shines everywhere from one direction. lamp: shines from where the entity is; in 2D it can be seen where the light of the environment is darker than white. Default sun."
+            },
             "direction": {
-              "$ref": "#/$defs/vec3"
+              "$ref": "#/$defs/vec3",
+              "description": "The way the sun shines, or a lamp with a cone (it turns with the entity)."
             },
             "color": {
               "$ref": "#/$defs/color"
             },
             "ambient": {
-              "$ref": "#/$defs/color"
+              "$ref": "#/$defs/color",
+              "description": "Sun: the light in the shade."
+            },
+            "range": {
+              "type": "number",
+              "minimum": 0.01,
+              "maximum": 100000,
+              "description": "Lamp: how far it shines. Default 8 m, or 64 pixels in 2D."
+            },
+            "intensity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 16,
+              "description": "Lamp: how bright it is. Default 1."
+            },
+            "cone": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 360,
+              "description": "Lamp in 3D: how wide it shines, in degrees; 40 is a torch. Default 360, to all sides."
+            }
+          }
+        },
+        "ParticleEmitter": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["atlas"],
+          "description": "Lets go of many small pictures that fly and vanish: smoke, sparks, snow. They are only to be seen; nothing can meet them. At most 1000 of one emitter and 4000 in a scene. Lengths are pixels in 2D (y points down) and metres in 3D.",
+          "properties": {
+            "atlas": {
+              "$ref": "#/$defs/assetId",
+              "description": "The sheet with the pictures, such as the built-in builtin:particles (16x16: soft dot, square, star, smoke, drop, leaf, flake, ring)."
+            },
+            "frame": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4095,
+              "description": "The picture of the particles. Default 0."
+            },
+            "frames": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4096,
+              "description": "Each particle has one of so many pictures, from frame on. Default 1."
+            },
+            "playing": {
+              "type": "boolean",
+              "description": "Whether particles come from the beginning. Default true."
+            },
+            "rate": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000,
+              "description": "How many come in a second. Default 10."
+            },
+            "burst": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000,
+              "description": "How many come at once when the entity comes. Default 0."
+            },
+            "life": {
+              "$ref": "#/$defs/particlePair",
+              "description": "How long each lives, in seconds: the shortest and the longest. Default [1, 1]."
+            },
+            "speed": {
+              "$ref": "#/$defs/particlePair",
+              "description": "How fast each begins, a second: the slowest and the fastest. Default [20, 40] in 2D and [0.5, 1] in 3D."
+            },
+            "direction": {
+              "$ref": "#/$defs/particlePlace",
+              "description": "Where they fly to. It turns with the entity. Default up."
+            },
+            "spread": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 180,
+              "description": "How many degrees they fly away from the direction; 180 is to all sides. Default 15."
+            },
+            "pull": {
+              "$ref": "#/$defs/particlePlace",
+              "description": "What makes them faster in a direction, a second each second: [0, 200] falls in 2D. Default none."
+            },
+            "area": {
+              "$ref": "#/$defs/particlePlace",
+              "description": "The size of the box around the entity in which they begin. Default a point."
+            },
+            "size": {
+              "$ref": "#/$defs/particlePair",
+              "description": "At the beginning and at the end. 2D: 1 is the picture as it is. 3D: the height in metres. Default 1, or 0.2 m."
+            },
+            "color": {
+              "$ref": "#/$defs/color",
+              "description": "At the beginning; with the last two digits they can be seen through."
+            },
+            "colorEnd": {
+              "$ref": "#/$defs/color",
+              "description": "At the end. Default as at the beginning; #ffffff00 vanishes."
+            },
+            "spin": {
+              "$ref": "#/$defs/particlePair",
+              "description": "How fast each turns, in degrees a second: the least and the most. Default [0, 0]."
+            },
+            "blend": {
+              "enum": ["alpha", "additive"],
+              "description": "additive: they make what is behind them brighter, as fire does. Default alpha."
+            },
+            "space": {
+              "enum": ["world", "screen"],
+              "description": "2D: whether they fly in the world, or on the screen before everything as rain on a window. Default world."
+            },
+            "layer": {
+              "type": "integer",
+              "minimum": -32768,
+              "maximum": 32767,
+              "description": "2D, as in SpriteRenderer."
+            },
+            "order": {
+              "type": "integer",
+              "minimum": -32768,
+              "maximum": 32767,
+              "description": "2D, as in SpriteRenderer."
+            },
+            "warm": {
+              "type": "boolean",
+              "description": "The scene begins as if they had come for a while already: for snow and fog. Default false."
             }
           }
         },

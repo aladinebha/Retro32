@@ -1,4 +1,4 @@
-//! retro32 frame packet, format version 1.0.
+//! retro32 frame packet, format version 2.0.
 //!
 //! The authoritative description lives in `protocol/frame-packet.md`. This
 //! crate only *writes* packets; the TypeScript renderer reads and validates
@@ -12,7 +12,7 @@ use alloc::vec::Vec;
 
 /// `"R32F"` read as a little-endian `u32`.
 pub const MAGIC: u32 = u32::from_le_bytes(*b"R32F");
-pub const VERSION_MAJOR: u16 = 1;
+pub const VERSION_MAJOR: u16 = 2;
 pub const VERSION_MINOR: u16 = 0;
 
 pub const HEADER_SIZE: usize = 32;
@@ -20,12 +20,23 @@ pub const PASS_DESC_SIZE: usize = 32;
 
 pub const SPRITES_2D_HEADER_SIZE: usize = 32;
 pub const SPRITE_RECORD_SIZE: usize = 56;
-pub const SCENE_3D_HEADER_SIZE: usize = 192;
+pub const SCENE_3D_HEADER_SIZE: usize = 224;
 pub const DRAW_3D_RECORD_SIZE: usize = 80;
+pub const LIGHT_3D_RECORD_SIZE: usize = 48;
+pub const BILLBOARD_RECORD_SIZE: usize = 48;
+pub const LIGHTS_2D_HEADER_SIZE: usize = 32;
+pub const LIGHT_2D_RECORD_SIZE: usize = 24;
+pub const FINISH_HEADER_SIZE: usize = 48;
 
 /// Format limits shared with the reader (`protocol/frame-packet.md`).
 pub const MAX_PASSES: usize = 64;
 pub const MAX_TARGET_DIMENSION: u16 = 4096;
+/// Lights of one 3D pass besides the sun: a shader has a fixed number of places for them.
+pub const MAX_LIGHTS_3D: usize = 8;
+/// Lights of one 2D light pass.
+pub const MAX_LIGHTS_2D: usize = 256;
+pub const MAX_PALETTE: usize = 32;
+pub const MAX_SHADOW_SIZE: u16 = 4096;
 
 /// Render pass kinds. Values are part of the wire format.
 #[repr(u16)]
@@ -33,7 +44,10 @@ pub const MAX_TARGET_DIMENSION: u16 = 4096;
 pub enum PassKind {
     Sprites2D = 1,
     Tilemap2D = 2,
-    Effects2D = 3,
+    /// Darkens what has been drawn so far, except where lights are.
+    Lights2D = 3,
+    /// Changes the whole picture so far: glow, grain, colours, a fade.
+    Finish = 4,
     Scene3D = 16,
     UiOverlay = 32,
     Debug = 48,
@@ -42,7 +56,12 @@ pub enum PassKind {
 pub mod pass_flags {
     pub const CLEAR_COLOR: u16 = 1 << 0;
     pub const CLEAR_DEPTH: u16 = 1 << 1;
-    pub const KNOWN: u16 = CLEAR_COLOR | CLEAR_DEPTH;
+    /// The pass is drawn as large as it is shown, not as large as its header
+    /// says; what its header says is the size in which its contents are given.
+    pub const WINDOW: u16 = 1 << 2;
+    /// Pictures are filtered when they are drawn larger or smaller.
+    pub const SMOOTH: u16 = 1 << 3;
+    pub const KNOWN: u16 = CLEAR_COLOR | CLEAR_DEPTH | WINDOW | SMOOTH;
 }
 
 pub mod sprites_flags {
@@ -59,14 +78,20 @@ pub mod sprite_flags {
     pub const BLEND_ALPHA: u32 = 0;
     pub const BLEND_ADDITIVE: u32 = 1 << BLEND_SHIFT;
     pub const KNOWN: u32 = FLIP_X | FLIP_Y | BLEND_MASK;
-    /// Highest blend mode value defined in 1.0.
+    /// Highest blend mode value that is defined.
     pub const MAX_BLEND: u32 = 1;
 }
 
 pub mod scene3d_flags {
     pub const FOG: u32 = 1 << 0;
     pub const LIGHTING: u32 = 1 << 1;
-    pub const KNOWN: u32 = FOG | LIGHTING;
+    /// Light is worked out for each pixel, not for each corner.
+    pub const PIXEL_LIGHT: u32 = 1 << 2;
+    /// The edges of things are smoothed.
+    pub const ANTIALIAS: u32 = 1 << 3;
+    /// Shadows have soft edges.
+    pub const SOFT_SHADOW: u32 = 1 << 4;
+    pub const KNOWN: u32 = FOG | LIGHTING | PIXEL_LIGHT | ANTIALIAS | SOFT_SHADOW;
 }
 
 pub mod draw3d_flags {
@@ -106,7 +131,7 @@ pub struct PassDesc {
     pub flags: u16,
     /// 0 = composite onto the main output. Other targets are reserved.
     pub target: u32,
-    /// Must be all zero in format 1.0 (full output). Reserved for split views.
+    /// Must be all zero (full output). Reserved for split views.
     pub viewport: [u16; 4],
     pub clear_rgba: u32,
 }
@@ -202,6 +227,105 @@ pub struct Scene3DHeader {
     pub dither: u8,
     pub dither_strength: f32,
     pub flags: u32,
+    /// How dark the shadow of the sun is, 0 to 1.
+    pub shadow_strength: f32,
+    /// How far from the camera shadows reach, in metres.
+    pub shadow_distance: f32,
+    /// Pixels on a side of the picture in which the sun looks for shadows; 0 = no shadows.
+    pub shadow_size: u16,
+}
+
+/// A light at a place in a 3D scene.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Light3D {
+    pub position: [f32; 3],
+    /// Where its light ends, in metres.
+    pub range: f32,
+    /// Where a lamp with a cone shines to; not used without a cone.
+    pub direction: [f32; 3],
+    /// Cosine of half the angle of the cone; -1 shines to all sides.
+    pub cone: f32,
+    pub color: u32,
+    pub intensity: f32,
+}
+
+/// A picture in a 3D scene that always looks at the camera.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Billboard {
+    pub atlas_id: u32,
+    pub src: [u16; 4],
+    pub position: [f32; 3],
+    /// Width and height in metres.
+    pub size: [f32; 2],
+    pub rotation: f32,
+    pub tint: u32,
+    /// The blend mode, as in the flags of a sprite.
+    pub flags: u32,
+}
+
+/// The size and the camera are those of the sprites that are lit.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Lights2DHeader {
+    pub virtual_width: u16,
+    pub virtual_height: u16,
+    pub display_aspect: [u16; 2],
+    pub camera: [f32; 2],
+    pub zoom: f32,
+    pub rotation: f32,
+    /// What is left of the picture where no light is.
+    pub ambient: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Light2D {
+    pub position: [f32; 2],
+    pub radius: f32,
+    pub color: u32,
+    pub intensity: f32,
+}
+
+/// How a picture is given the colours of a palette.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PaletteMode {
+    /// From the first colour for black to the last one for white.
+    Brightness = 1,
+    /// The colour that is most like it.
+    Nearest = 2,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FinishHeader {
+    pub glow: f32,
+    /// How bright something must be to glow, 0 to 1.
+    pub glow_threshold: f32,
+    /// How far the glow reaches, as a part of the height of the picture.
+    pub glow_size: f32,
+    pub grain: f32,
+    pub vignette: f32,
+    pub fade: f32,
+    pub fade_color: u32,
+    /// Another number for each picture, so that the grain moves.
+    pub seed: u32,
+    pub palette_dither: f32,
+    pub palette_mode: PaletteMode,
+}
+
+impl Default for FinishHeader {
+    fn default() -> Self {
+        Self {
+            glow: 0.0,
+            glow_threshold: 0.7,
+            glow_size: 0.05,
+            grain: 0.0,
+            vignette: 0.0,
+            fade: 0.0,
+            fade_color: rgba(0, 0, 0, 255),
+            seed: 0,
+            palette_dither: 0.0,
+            palette_mode: PaletteMode::Brightness,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -245,8 +369,8 @@ fn finite(values: &[f32], what: &'static str) -> Result<(), WriteError> {
 
 fn check_desc(desc: &PassDesc) -> Result<(), WriteError> {
     check(desc.flags & !pass_flags::KNOWN == 0, "pass flags")?;
-    check(desc.target == 0, "pass target (reserved in 1.x)")?;
-    check(desc.viewport == [0; 4], "pass viewport (reserved in 1.x)")
+    check(desc.target == 0, "pass target (reserved)")?;
+    check(desc.viewport == [0; 4], "pass viewport (reserved)")
 }
 
 fn check_dims(w: u16, h: u16, what: &'static str) -> Result<(), WriteError> {
@@ -312,12 +436,60 @@ fn check_scene(h: &Scene3DHeader, draws: &[Draw3D]) -> Result<(), WriteError> {
     check(h.color_bits <= 8, "color bits")?;
     check(h.dither <= 1, "dither mode")?;
     check(h.flags & !scene3d_flags::KNOWN == 0, "scene flags")?;
+    finite(&[h.shadow_strength, h.shadow_distance], "shadow")?;
+    check((0.0..=1.0).contains(&h.shadow_strength), "shadow strength")?;
+    check(h.shadow_size <= MAX_SHADOW_SIZE, "shadow size")?;
+    check(
+        h.shadow_size == 0 || h.shadow_distance > 0.0,
+        "shadow distance",
+    )?;
     for d in draws {
         check(d.mesh_id != 0, "draw mesh id")?;
         finite(&d.model, "model matrix")?;
         check(d.flags & !draw3d_flags::KNOWN == 0, "draw flags")?;
     }
     Ok(())
+}
+
+fn check_lights(lights: &[Light3D]) -> Result<(), WriteError> {
+    check(lights.len() <= MAX_LIGHTS_3D, "light count")?;
+    for l in lights {
+        finite(&l.position, "light position")?;
+        finite(&l.direction, "light direction")?;
+        finite(&[l.range, l.cone, l.intensity], "light")?;
+        check(l.range > 0.0, "light range")?;
+        check((-1.0..=1.0).contains(&l.cone), "light cone")?;
+        check(l.intensity >= 0.0, "light intensity")?;
+    }
+    Ok(())
+}
+
+fn check_billboards(billboards: &[Billboard]) -> Result<(), WriteError> {
+    for b in billboards {
+        finite(&b.position, "billboard position")?;
+        finite(&[b.size[0], b.size[1], b.rotation], "billboard")?;
+        check(b.flags & !sprite_flags::BLEND_MASK == 0, "billboard flags")?;
+        check(
+            (b.flags & sprite_flags::BLEND_MASK) >> sprite_flags::BLEND_SHIFT
+                <= sprite_flags::MAX_BLEND,
+            "billboard blend mode",
+        )?;
+    }
+    Ok(())
+}
+
+fn check_finish(h: &FinishHeader, palette: &[u32]) -> Result<(), WriteError> {
+    let parts = [h.glow_threshold, h.grain, h.vignette, h.fade];
+    finite(&parts, "finish")?;
+    finite(&[h.glow, h.glow_size, h.palette_dither], "finish")?;
+    check(parts.iter().all(|v| (0.0..=1.0).contains(v)), "finish")?;
+    check((0.0..=4.0).contains(&h.glow), "glow")?;
+    check((0.0..=0.25).contains(&h.glow_size), "glow size")?;
+    check((0.0..=4.0).contains(&h.palette_dither), "palette dither")?;
+    check(
+        palette.len() != 1 && palette.len() <= MAX_PALETTE,
+        "palette size",
+    )
 }
 
 fn put_u16(buf: &mut Vec<u8>, v: u16) {
@@ -389,7 +561,7 @@ impl PacketWriter {
             put_u16(b, s.layer);
             put_u16(b, s.order);
             put_u32(b, s.flags);
-            put_u16(b, 0); // effect id: none (the only value allowed in 1.0)
+            put_u16(b, 0); // effect id: none (the only value there is)
             put_u16(b, 0); // reserved
         }
         self.push_pass(desc, start);
@@ -401,14 +573,24 @@ impl PacketWriter {
         desc: PassDesc,
         header: &Scene3DHeader,
         draws: &[Draw3D],
+        lights: &[Light3D],
+        billboards: &[Billboard],
     ) -> Result<(), WriteError> {
         check_desc(&desc)?;
         check_scene(header, draws)?;
+        check_lights(lights)?;
+        check_billboards(billboards)?;
+        let boards = u32::try_from(billboards.len()).map_err(|_| WriteError::TooLarge)?;
         check(self.passes.len() < MAX_PASSES, "pass count")?;
         let count = u32::try_from(draws.len()).map_err(|_| WriteError::TooLarge)?;
         let start = self.payload.len();
         let b = &mut self.payload;
-        b.reserve(SCENE_3D_HEADER_SIZE + draws.len() * DRAW_3D_RECORD_SIZE);
+        b.reserve(
+            SCENE_3D_HEADER_SIZE
+                + draws.len() * DRAW_3D_RECORD_SIZE
+                + lights.len() * LIGHT_3D_RECORD_SIZE
+                + billboards.len() * BILLBOARD_RECORD_SIZE,
+        );
         put_mat4(b, &header.view);
         put_mat4(b, &header.projection);
         put_u16(b, header.internal_width);
@@ -429,6 +611,15 @@ impl PacketWriter {
         put_f32(b, header.dither_strength);
         put_u32(b, count);
         put_u32(b, header.flags);
+        put_u32(b, lights.len() as u32);
+        put_u32(b, boards);
+        put_f32(b, header.shadow_strength);
+        put_f32(b, header.shadow_distance);
+        put_u16(b, header.shadow_size);
+        put_u16(b, 0); // reserved
+        for _ in 0..3 {
+            put_u32(b, 0); // reserved
+        }
         for d in draws {
             put_u32(b, d.mesh_id);
             put_u32(b, d.texture_id);
@@ -436,7 +627,113 @@ impl PacketWriter {
             put_u32(b, d.tint);
             put_u32(b, d.flags);
         }
+        for l in lights {
+            for v in l.position {
+                put_f32(b, v);
+            }
+            put_f32(b, l.range);
+            for v in l.direction {
+                put_f32(b, v);
+            }
+            put_f32(b, l.cone);
+            put_u32(b, l.color);
+            put_f32(b, l.intensity);
+            put_u32(b, 0); // reserved
+            put_u32(b, 0); // reserved
+        }
+        for p in billboards {
+            put_u32(b, p.atlas_id);
+            for v in p.src {
+                put_u16(b, v);
+            }
+            for v in p.position {
+                put_f32(b, v);
+            }
+            put_f32(b, p.size[0]);
+            put_f32(b, p.size[1]);
+            put_f32(b, p.rotation);
+            put_u32(b, p.tint);
+            put_u32(b, p.flags);
+            put_u32(b, 0); // reserved
+        }
         self.push_pass(desc, start);
+        Ok(())
+    }
+
+    pub fn lights_2d(
+        &mut self,
+        desc: PassDesc,
+        header: &Lights2DHeader,
+        lights: &[Light2D],
+    ) -> Result<(), WriteError> {
+        check_desc(&desc)?;
+        check_dims(
+            header.virtual_width,
+            header.virtual_height,
+            "virtual resolution",
+        )?;
+        check_aspect(header.display_aspect)?;
+        let [x, y] = header.camera;
+        finite(&[x, y, header.zoom, header.rotation], "camera")?;
+        check(header.zoom > 0.0, "zoom")?;
+        check(lights.len() <= MAX_LIGHTS_2D, "light count")?;
+        for l in lights {
+            finite(&l.position, "light position")?;
+            finite(&[l.radius, l.intensity], "light")?;
+            check(l.radius > 0.0, "light radius")?;
+            check(l.intensity >= 0.0, "light intensity")?;
+        }
+        check(self.passes.len() < MAX_PASSES, "pass count")?;
+        let start = self.payload.len();
+        let b = &mut self.payload;
+        put_u16(b, header.virtual_width);
+        put_u16(b, header.virtual_height);
+        put_u16(b, header.display_aspect[0]);
+        put_u16(b, header.display_aspect[1]);
+        put_f32(b, x);
+        put_f32(b, y);
+        put_f32(b, header.zoom);
+        put_f32(b, header.rotation);
+        put_u32(b, header.ambient);
+        put_u32(b, lights.len() as u32);
+        for l in lights {
+            put_f32(b, l.position[0]);
+            put_f32(b, l.position[1]);
+            put_f32(b, l.radius);
+            put_u32(b, l.color);
+            put_f32(b, l.intensity);
+            put_u32(b, 0); // reserved
+        }
+        self.push_pass(desc, start);
+        Ok(())
+    }
+
+    /// `palette` is empty, or has 2 to 32 colours.
+    pub fn picture_finish(
+        &mut self,
+        header: &FinishHeader,
+        palette: &[u32],
+    ) -> Result<(), WriteError> {
+        check_finish(header, palette)?;
+        check(self.passes.len() < MAX_PASSES, "pass count")?;
+        let start = self.payload.len();
+        let b = &mut self.payload;
+        put_f32(b, header.glow);
+        put_f32(b, header.glow_threshold);
+        put_f32(b, header.glow_size);
+        put_f32(b, header.grain);
+        put_f32(b, header.vignette);
+        put_f32(b, header.fade);
+        put_u32(b, header.fade_color);
+        put_u32(b, header.seed);
+        put_f32(b, header.palette_dither);
+        b.extend_from_slice(&[header.palette_mode as u8, palette.len() as u8, 0, 0]);
+        put_u32(b, 0); // reserved
+        put_u32(b, 0); // reserved
+        for c in palette {
+            put_u32(b, *c);
+        }
+        self.push_pass(PassDesc::new(PassKind::Finish), start);
         Ok(())
     }
 

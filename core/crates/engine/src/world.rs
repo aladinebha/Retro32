@@ -15,7 +15,9 @@ use crate::components::*;
 use crate::ecs::{Entity, Store};
 use crate::hash::Fnv64;
 use crate::input::{InputState, mask};
-use crate::math::{Quat, Vec2, Vec3};
+use crate::look::{Effects, Fade};
+use crate::math::{self, Quat, Vec2, Vec3};
+use crate::particles::{Emitter, Particles};
 use crate::project::{ComponentDefs, Environment, Project, StartTime};
 use crate::rng::{Pcg32, WORLD_STREAM};
 use crate::save::Saved;
@@ -120,6 +122,38 @@ pub(crate) struct SaveRequest {
     pub talk: Option<Talk>,
 }
 
+/// Half of the way from one scene to another.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Half {
+    pub left: u32,
+    total: u32,
+    color: u32,
+}
+
+impl Half {
+    fn of(fade: &Fade, dt: f32) -> Option<Half> {
+        let total = math::round(fade.seconds * 0.5 / dt) as u32;
+        (total > 0).then_some(Half {
+            left: total,
+            total,
+            color: fade.color,
+        })
+    }
+
+    fn next(self) -> Option<Half> {
+        (self.left > 1).then(|| Half {
+            left: self.left - 1,
+            ..self
+        })
+    }
+
+    /// How much of it is left.
+    fn part(&self, alpha: f32) -> f32 {
+        let left = self.left as f32 + 1.0 - alpha;
+        math::clamp(left / self.total as f32, 0.0, 1.0)
+    }
+}
+
 /// What the active 2D camera shows: the world point at the view centre.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct View2D {
@@ -153,6 +187,8 @@ pub struct World {
     pub(crate) talk_buttons: u32,
     pub(crate) scene: usize,
     pub environment: Environment,
+    /// Of the look of the scene, what scripts can change. Not hashed.
+    pub effects: Effects,
     pub(crate) entities: Vec<Entity>,
     pub(crate) next_id: u32,
     /// Entities spawned since the step began (or the scene loaded).
@@ -188,6 +224,9 @@ pub struct World {
     pub mesh: Store<MeshRenderer>,
     pub camera3d: Store<Camera3D>,
     pub light: Store<Light>,
+    pub emitter: Store<Emitter>,
+    /// What the emitters have let go of. Only to be seen, so not hashed.
+    pub(crate) particles: Particles,
     pub collider3d: Store<Collider3D>,
     pub controller3d: Store<CharacterController3D>,
     pub animation: Store<AnimationPlayer>,
@@ -219,6 +258,10 @@ pub struct World {
     pub(crate) view3d: Option<View3D>,
     pub(crate) prev_view3d: Option<View3D>,
     request: Option<SceneRequest>,
+    /// The scene that goes, and what comes after it.
+    pub(crate) leaving: Option<(Half, SceneRequest)>,
+    /// The scene that has just come. Only to be seen, so not hashed.
+    arriving: Option<Half>,
     /// The thing at which the player came into this scene.
     pub(crate) entered: Option<Rc<str>>,
     /// The game that was saved last, or gone on with.
@@ -253,6 +296,7 @@ impl World {
             talk_buttons: if talk == 0 { button_mask } else { talk },
             scene: project.entry_scene,
             environment: Environment::default(),
+            effects: Effects::default(),
             entities: Vec::new(),
             next_id: 1,
             spawned_this_step: 0,
@@ -279,6 +323,8 @@ impl World {
             mesh: Store::default(),
             camera3d: Store::default(),
             light: Store::default(),
+            emitter: Store::default(),
+            particles: Particles::new(project.simulation.seed),
             collider3d: Store::default(),
             controller3d: Store::default(),
             animation: Store::default(),
@@ -300,6 +346,8 @@ impl World {
             view3d: None,
             prev_view3d: None,
             request: None,
+            leaving: None,
+            arriving: None,
             entered: None,
             saved: None,
             save_request: None,
@@ -359,6 +407,8 @@ impl World {
         };
         self.scene = index;
         self.environment = scene.environment;
+        self.effects = scene.look.effects;
+        self.particles = Particles::new(project.simulation.seed ^ index as u32);
         // Scene entities may be listed in any order; work in ID order so
         // random start times do not depend on file order.
         let mut defs: Vec<&crate::project::EntityDef> = scene.entities.iter().collect();
@@ -398,6 +448,9 @@ impl World {
         self.sample_animations();
         self.update_world_transforms();
         self.update_cameras(project);
+        for _ in 0..Particles::warm_steps(&self.emitter, self.dt) {
+            self.run_particles();
+        }
         self.prev2d.clone_from(&self.world2d);
         self.prev3d.clone_from(&self.world3d);
         self.prev_view2d = self.view2d;
@@ -520,6 +573,9 @@ impl World {
         if let Some(v) = c.light {
             self.light.insert(e, v);
         }
+        if let Some(v) = c.particles {
+            self.emitter.insert(e, v);
+        }
         if let Some(v) = c.collider3d {
             self.collider3d.insert(e, v);
         }
@@ -603,6 +659,7 @@ impl World {
         self.mesh.clear();
         self.camera3d.clear();
         self.light.clear();
+        self.emitter.clear();
         self.collider3d.clear();
         self.controller3d.clear();
         self.animation.clear();
@@ -622,6 +679,8 @@ impl World {
         self.view3d = None;
         self.prev_view3d = None;
         self.request = None;
+        self.leaving = None;
+        self.arriving = None;
     }
 
     // -- Queries ---------------------------------------------------------
@@ -756,6 +815,8 @@ impl World {
         self.mesh.retain(|e| !gone(e));
         self.camera3d.retain(|e| !gone(e));
         self.light.retain(|e| !gone(e));
+        self.emitter.retain(|e| !gone(e));
+        self.particles.clouds.retain(|e| !gone(e));
         self.collider3d.retain(|e| !gone(e));
         self.controller3d.retain(|e| !gone(e));
         self.animation.retain(|e| !gone(e));
@@ -939,6 +1000,77 @@ impl World {
         self.request = Some(SceneRequest::New);
     }
 
+    /// One step of all particles.
+    pub(crate) fn run_particles(&mut self) {
+        let mut particles = core::mem::replace(&mut self.particles, Particles::new(0));
+        let place = |e: Entity, d: Vec3| {
+            if let Some(t) = self.world2d.get(e) {
+                let to = Vec2::new(d.x, d.y).rotate(t.rotation);
+                let at = Vec3::new(t.position.x, t.position.y, 0.0);
+                return Some((at, Vec3::new(to.x, to.y, 0.0)));
+            }
+            let t = self.world3d.get(e)?;
+            Some((t.position, t.rotation.rotate(d)))
+        };
+        particles.step(&self.emitter, &place, self.dt);
+        self.particles = particles;
+    }
+
+    /// What is to be done now of what was asked for: a scene that fades goes
+    /// a while after somebody wants it to, and until then nobody can want
+    /// another one.
+    pub(crate) fn leave(&mut self, project: &Project) -> Option<SceneRequest> {
+        let asked = self.take_request();
+        if let Some((half, request)) = self.leaving.take() {
+            return match half.next() {
+                None => Some(request),
+                Some(half) => {
+                    self.leaving = Some((half, request));
+                    None
+                }
+            };
+        }
+        let asked = asked?;
+        let next = match &asked {
+            SceneRequest::Load(i, _) => Some(*i),
+            SceneRequest::Reload => Some(self.scene),
+            SceneRequest::Saved => self.saved.as_ref().map(|s| s.scene),
+            SceneRequest::New => Some(project.entry_scene),
+        };
+        let scene = next.and_then(|i| project.scenes.get(i));
+        match scene.and_then(|s| Half::of(&s.fade, self.dt)) {
+            None => Some(asked),
+            Some(half) => {
+                self.leaving = Some((half, asked));
+                None
+            }
+        }
+    }
+
+    /// The scene has come: it comes out of the colour in which the last went.
+    pub(crate) fn arrive(&mut self, project: &Project) {
+        let scene = project.scenes.get(self.scene);
+        self.arriving = scene.and_then(|s| Half::of(&s.fade, self.dt));
+    }
+
+    /// The effects with the fade between two scenes, `alpha` of the way from
+    /// the last step.
+    pub(crate) fn effects_now(&self, alpha: f32) -> Effects {
+        let (part, color) = match (&self.leaving, &self.arriving) {
+            (Some((h, _)), _) => (1.0 - h.part(alpha), h.color),
+            (None, Some(h)) => (h.part(alpha), h.color),
+            (None, None) => return self.effects,
+        };
+        if part <= self.effects.fade {
+            return self.effects;
+        }
+        Effects {
+            fade: part,
+            fade_color: color,
+            ..self.effects
+        }
+    }
+
     pub(crate) fn take_request(&mut self) -> Option<SceneRequest> {
         self.request.take()
     }
@@ -1004,6 +1136,7 @@ impl World {
         self.prev_view3d = self.view3d;
         self.no_interp.clear();
         self.spawned_this_step = 0;
+        self.arriving = self.arriving.take().and_then(Half::next);
         self.input
             .latch(raw, self.button_mask, self.pointer_buttons);
         for (_, layer) in self.parallax.iter_mut() {

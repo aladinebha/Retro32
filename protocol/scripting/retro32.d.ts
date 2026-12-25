@@ -251,7 +251,7 @@ declare module 'retro32' {
     offsetZ: number;
   }
 
-  /** The light of the scene: the entity with a `Light`. */
+  /** The sun of the scene, or a lamp: an entity with a `Light`. */
   export interface LightAccess {
     /** The colour of what it shines on, 0xRRGGBBAA. */
     color: number;
@@ -261,6 +261,18 @@ declare module 'retro32' {
     directionX: number;
     directionY: number;
     directionZ: number;
+    /** How far a lamp shines, in metres or, in a 2D scene, in pixels. 0 for the sun, which has none that could be set. */
+    range: number;
+    /** How bright a lamp is, 0 to 16; 1 is as it was made. A torch flickers when this changes a little in every step. */
+    intensity: number;
+  }
+
+  /** The particles of an entity with a `ParticleEmitter`: smoke, sparks, snow. For some at once, see `entity.burst`. */
+  export interface ParticlesAccess {
+    /** Whether new ones come. Those that are there already go on. */
+    playing: boolean;
+    /** How many come in a second, 0 to 1000. */
+    rate: number;
   }
 
   /**
@@ -275,6 +287,22 @@ declare module 'retro32' {
     /** Metres from the camera where the fog begins, and where nothing but fog is left. */
     fogNear: number;
     fogFar: number;
+    /** In a 2D scene: what is left of the picture where no lamp shines. White is all of it. */
+    light: number;
+  }
+
+  /** What is done to the whole picture of the scene that is running. A scene begins with what the project says. It changes only how things look. */
+  export interface LookApi {
+    /** How much bright parts shine over what is around them, 0 to 4. */
+    glow: number;
+    /** Grain as in an old film, 0 to 1. */
+    grain: number;
+    /** How dark the corners are, 0 to 1. */
+    vignette: number;
+    /** How much of the picture has gone into `fadeColor`: 0 is nothing, 1 is all. For a flash, a dream, a night. */
+    fade: number;
+    /** 0xRRGGBBAA. Black from the start. */
+    fadeColor: number;
   }
 
   /**
@@ -306,6 +334,9 @@ declare module 'retro32' {
     readonly camera2D: Camera2DAccess | undefined;
     readonly camera3D: Camera3DAccess | undefined;
     readonly light: LightAccess | undefined;
+    readonly particles: ParticlesAccess | undefined;
+    /** Lets go of so many particles at once, 0 to 1000. Returns false if the entity has no `ParticleEmitter`. */
+    burst(count: number): boolean;
     /** The nearest entity below this one with the name: `hero.find('Hand right')` is the hand of this hero and not of another one. */
     find(name: string): Entity | undefined;
     /** Switches the sprite animation to the clip, restarting it only if it is a different clip. Returns false if the entity has no such clip. */
@@ -338,6 +369,8 @@ declare module 'retro32' {
     readonly entered: string;
     /** Its sky and its fog. */
     readonly environment: EnvironmentApi;
+    /** Its glow, its grain, and how far it has faded. */
+    readonly look: LookApi;
     /** The first entity (lowest id) with this name. */
     find(name: string): Entity | undefined;
     /** Entities with the tag, by id (at most 8192). */

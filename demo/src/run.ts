@@ -282,12 +282,17 @@ function touch(s: Session): void {
 }
 
 /** Loads a game into a new Worker. In test mode the loop is not started. */
-async function openSession(id: string, { record, goOn }: Start = {}): Promise<Session> {
+async function openSession(id: string, { record, goOn }: Start = {}, change?: (project: ProjectFile) => void): Promise<Session> {
   if (!GAME_ID.test(id)) throw new Error(`"${id}" is not a game id`);
   closeSession();
   last = undefined;
   lastStats = undefined;
-  const projectText = await fetchText(`/game/${id}/project.json`);
+  let projectText = await fetchText(`/game/${id}/project.json`);
+  if (change) {
+    const changed = parseProject(projectText);
+    change(changed);
+    projectText = JSON.stringify(changed);
+  }
   const project = parseProject(projectText);
   const [scripts, art] = await Promise.all([fetchScripts(id, project, 1), artOf(id, project)]);
   await screen.show(art);
@@ -613,6 +618,27 @@ function installHooks(): void {
         replay.scripted?.hashes ?? [],
       );
       return { ...result, captures, status: await target.status(), scripts: s.port.info?.scripts ?? 0 };
+    },
+    /** One scene of a game as it is after `steps` steps, with another look, another environment or another kind of project. */
+    async look(gameId: string, scene: string, change: { look?: unknown; environment?: object; kind?: string }, steps: number) {
+      const s = await openSession(gameId, {}, (project) => {
+        const p = project as unknown as {
+          kind: string;
+          entryScene: string;
+          settings: { look?: unknown };
+          scenes: { id: string; look?: unknown; environment?: object }[];
+        };
+        const at = p.scenes.find((x) => x.id === scene);
+        if (!at) throw new Error(`there is no scene "${scene}"`);
+        p.entryScene = scene;
+        if (change.kind) p.kind = change.kind;
+        delete at.look;
+        if (change.look) at.look = change.look;
+        at.environment = { ...at.environment, ...change.environment };
+      });
+      const nothing = expandInputs({ inputs: [{ steps }] } as ReplayFile, []);
+      for (const input of nothing) await s.port.advance([input], undefined);
+      return capture(s);
     },
     /**
      * CPU time per fixed step and per packet build (measured in the Worker,

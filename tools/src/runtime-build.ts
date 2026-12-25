@@ -39,14 +39,14 @@ export interface GameFiles {
   sounds?: { source: string; bytes: Uint8Array }[];
 }
 
-/** Compiles the scripts of a project under `examples/` (and stops with every diagnostic if one does not compile). */
-export async function compileExample(id: string): Promise<GameFiles> {
-  const path = `${root}examples/${id}/project.json`;
+/** Compiles the scripts of a project under `examples/`, or another folder of games (and stops with every diagnostic if one does not compile). */
+export async function compileExample(id: string, games = 'examples'): Promise<GameFiles> {
+  const path = `${root}${games}/${id}/project.json`;
   const result = await compileScripts(readProjectScripts(path), { minify: true });
   if (result.diagnostics.length > 0) throw new Error(`${id}: scripts do not compile:\n${result.diagnostics.map(formatDiagnostic).join('\n')}`);
   const project = readFileSync(path, 'utf8');
   const { assets } = JSON.parse(project) as ProjectFile;
-  const read = (source: string) => ({ source, bytes: new Uint8Array(readFileSync(`${root}examples/${id}/${source}`)) });
+  const read = (source: string) => ({ source, bytes: new Uint8Array(readFileSync(`${root}${games}/${id}/${source}`)) });
   return { id, project, scripts: result.scripts, pictures: pictureFiles(assets).map(read), sounds: soundFilesOf({ assets } as unknown as RObject).map(read) };
 }
 

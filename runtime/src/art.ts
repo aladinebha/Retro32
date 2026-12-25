@@ -416,3 +416,40 @@ export function bannerAtlas(): ImageData8 {
   drawText(p, 'COINS', -1, 48, 1, () => WHITE);
   return p;
 }
+
+/**
+ * 128x16 atlas of 16x16 cells for particles, all white so that a tint gives them their colour: 0 soft dot, 1 square, 2 star, 3 smoke, 4 drop,
+ * 5 leaf, 6 flake, 7 ring.
+ */
+export function particlesAtlas(): ImageData8 {
+  const p = new Pixels(128, 16);
+  const smooth = (v: number): number => {
+    const t = Math.min(1, Math.max(0, v));
+    return t * t * (3 - 2 * t);
+  };
+  // How much there is of each picture at a place, -1 to 1 in both directions.
+  const shapes: ((x: number, y: number) => number)[] = [
+    (x, y) => smooth(1 - Math.hypot(x, y)),
+    (x, y) => (Math.max(Math.abs(x), Math.abs(y)) < 0.5 ? 1 : 0),
+    (x, y) => smooth(1.4 * (1 - 5 * Math.abs(x * y) - 0.9 * Math.hypot(x, y))),
+    (x, y) =>
+      0.75 *
+      Math.max(
+        ...[
+          [-0.3, 0.2],
+          [0.35, 0.15],
+          [0, -0.3],
+        ].map(([cx, cy]) => smooth(1.5 * (1 - Math.hypot(x - cx!, y - cy!) / 0.65))),
+      ),
+    (x, y) => (Math.abs(x) < 0.13 && Math.abs(y) < 0.8 ? 1 - 0.5 * Math.max(0, -y) : 0),
+    (x, y) => (Math.hypot(x * 1.9 - y * 0.5, y) < 0.75 ? (Math.abs(x - y * 0.25) < 0.07 ? 0.6 : 1) : 0),
+    (x, y) => (Math.hypot(x, y) < 0.8 && [0, 1, 2].some((i) => Math.abs(x * Math.sin((i * Math.PI) / 3) - y * Math.cos((i * Math.PI) / 3)) < 0.1) ? 1 : 0),
+    (x, y) => smooth(1 - Math.abs(Math.hypot(x, y) - 0.7) / 0.25),
+  ];
+  shapes.forEach((shape, i) => {
+    for (let y = 0; y < 16; y++) {
+      for (let x = 0; x < 16; x++) p.set(i * 16 + x, y, [255, 255, 255, Math.round(255 * shape((x - 7.5) / 8, (y - 7.5) / 8))]);
+    }
+  });
+  return p;
+}

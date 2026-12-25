@@ -1,9 +1,15 @@
 import {
+  newBillboard,
   newDraw3D,
   newSprite2D,
   PASS_KIND_NAMES,
   PassKind,
+  readBillboard,
   readDraw3D,
+  readFinish,
+  readLight2D,
+  readLight3D,
+  readLights2DHeader,
   readScene3DHeader,
   readSprite,
   readSprites2DHeader,
@@ -39,7 +45,7 @@ export function dumpPacket(bytes: Uint8Array): string {
     } else if (pass.kind === PassKind.Scene3D) {
       const h = readScene3DHeader(p, pass);
       out.push(
-        `      internal=${h.internalWidth}x${h.internalHeight} aspect=${h.displayAspect.join(':')} fog=${hex(h.fogColor)} ${f(h.fogNear)}..${f(h.fogFar)} snap=${f(h.snapPrecision)} affine=${f(h.affine)} bits=${h.colorBits} dither=${h.dither}/${f(h.ditherStrength)} flags=${h.flags} draws=${h.count}`,
+        `      internal=${h.internalWidth}x${h.internalHeight} aspect=${h.displayAspect.join(':')} fog=${hex(h.fogColor)} ${f(h.fogNear)}..${f(h.fogFar)} snap=${f(h.snapPrecision)} affine=${f(h.affine)} bits=${h.colorBits} dither=${h.dither}/${f(h.ditherStrength)} flags=${h.flags} draws=${h.count} lights=${h.lightCount} billboards=${h.billboardCount} shadow=${h.shadowSize}px/${f(h.shadowDistance)}m/${f(h.shadowStrength)}`,
       );
       out.push(`      view=[${Array.from(h.view, f).join(' ')}]`);
       out.push(`      proj=[${Array.from(h.projection, f).join(' ')}]`);
@@ -48,6 +54,33 @@ export function dumpPacket(bytes: Uint8Array): string {
         readDraw3D(p, pass, i, d);
         out.push(`      draw ${i}: mesh=${d.meshId} tex=${d.textureId} tint=${hex(d.tint)} flags=${d.flags} model=[${Array.from(d.model, f).join(' ')}]`);
       }
+      for (let i = 0; i < h.lightCount; i++) {
+        const l = readLight3D(p, pass, i);
+        out.push(
+          `      light ${i}: pos=(${l.position.map(f).join(',')}) range=${f(l.range)} dir=(${l.direction.map(f).join(',')}) cone=${f(l.cone)} color=${hex(l.color)} intensity=${f(l.intensity)}`,
+        );
+      }
+      const b = newBillboard();
+      for (let i = 0; i < h.billboardCount; i++) {
+        readBillboard(p, pass, i, b);
+        out.push(
+          `      billboard ${i}: atlas=${b.atlasId} src=(${b.srcX},${b.srcY},${b.srcW},${b.srcH}) pos=(${f(b.x)},${f(b.y)},${f(b.z)}) size=(${f(b.width)},${f(b.height)}) rot=${f(b.rotation)} tint=${hex(b.tint)} flags=${hex(b.flags)}`,
+        );
+      }
+    } else if (pass.kind === PassKind.Lights2D) {
+      const h = readLights2DHeader(p, pass);
+      out.push(
+        `      virtual=${h.virtualWidth}x${h.virtualHeight} aspect=${h.displayAspect.join(':')} camera=(${f(h.cameraX)},${f(h.cameraY)}) zoom=${f(h.zoom)} rot=${f(h.rotation)} ambient=${hex(h.ambient)} lights=${h.count}`,
+      );
+      for (let i = 0; i < h.count; i++) {
+        const l = readLight2D(p, pass, i);
+        out.push(`      light ${i}: pos=(${f(l.x)},${f(l.y)}) radius=${f(l.radius)} color=${hex(l.color)} intensity=${f(l.intensity)}`);
+      }
+    } else if (pass.kind === PassKind.Finish) {
+      const h = readFinish(p, pass);
+      out.push(
+        `      glow=${f(h.glow)}/${f(h.glowThreshold)}/${f(h.glowSize)} grain=${f(h.grain)} vignette=${f(h.vignette)} fade=${f(h.fade)}/${hex(h.fadeColor)} seed=${h.seed} palette=${h.paletteMode}/${f(h.paletteDither)} [${h.palette.map(hex).join(' ')}]`,
+      );
     } else {
       out.push('      (payload not interpreted by this reader version)');
     }

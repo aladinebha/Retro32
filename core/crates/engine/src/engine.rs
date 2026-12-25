@@ -224,6 +224,12 @@ impl Engine {
     /// code (rules or scripts) may change the world until [`Engine::step_end`].
     pub fn step_begin(&mut self, input: RawInput) {
         let w = &mut self.world;
+        // Nobody plays while a scene goes.
+        let input = if w.leaving.is_some() {
+            RawInput::default()
+        } else {
+            input
+        };
         w.begin_step(input);
         self.events.clear();
         w.run_dialogues(&self.project, &mut self.events);
@@ -245,6 +251,7 @@ impl Engine {
         w.sample_animations();
         w.update_world_transforms();
         w.update_cameras(&self.project);
+        w.run_particles();
         w.run_sounds(&self.project);
         // Before the game is saved, so that a save has what this step has done.
         self.project.progress.follow(&mut w.vars);
@@ -258,7 +265,7 @@ impl Engine {
         }
         self.look_for_news();
         let w = &mut self.world;
-        match w.take_request() {
+        match w.leave(&self.project) {
             None => return false,
             Some(SceneRequest::Load(i, at)) if i < self.project.scenes.len() => {
                 w.enter_scene(&self.project, i, at);
@@ -277,6 +284,7 @@ impl Engine {
             }
             Some(_) => return false,
         }
+        w.arrive(&self.project);
         self.rules.start(&self.project, w);
         true
     }

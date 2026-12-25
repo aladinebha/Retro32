@@ -303,6 +303,20 @@
       "file": "history.undo.json"
     },
     {
+      "name": "look.list",
+      "title": "List the looks and the particles",
+      "scope": "read",
+      "mutates": false,
+      "file": "look.list.json"
+    },
+    {
+      "name": "look.set",
+      "title": "Change how a scene looks",
+      "scope": "edit",
+      "mutates": true,
+      "file": "look.set.json"
+    },
+    {
       "name": "mesh.createPrimitive",
       "title": "Make a mesh from a simple shape",
       "scope": "edit",
@@ -364,6 +378,13 @@
       "scope": "edit",
       "mutates": true,
       "file": "parallax.set.json"
+    },
+    {
+      "name": "particles.add",
+      "title": "Add particles to a scene",
+      "scope": "edit",
+      "mutates": true,
+      "file": "particles.add.json"
     },
     {
       "name": "picture.delete",

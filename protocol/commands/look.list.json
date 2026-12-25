@@ -1,0 +1,70 @@
+{
+  "name": "look.list",
+  "title": "List the looks and the particles",
+  "description": "The looks that come with the engine (look.set gives one to the project or to a scene) and the particles that are ready to use (particles.add puts them into a scene).",
+  "scope": "read",
+  "mutates": false,
+  "transactional": false,
+  "needsApproval": false,
+  "worksWithoutProject": true,
+  "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "looks": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            }
+          },
+          "required": ["id", "title", "description"],
+          "additionalProperties": false
+        }
+      },
+      "particles": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "weather": {
+              "type": "boolean"
+            }
+          },
+          "required": ["id", "title", "description", "weather"],
+          "additionalProperties": false
+        }
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      }
+    },
+    "required": ["looks", "particles", "revision"],
+    "additionalProperties": false
+  },
+  "examples": []
+}

@@ -1,5 +1,6 @@
 /** Contract implemented by the WebGPU and WebGL2 backends. */
 import type { SpriteBatchOutput } from '../renderer-2d/sprite-batch.ts';
+import type { BillboardBatch } from '../renderer-3d/billboard-batch.ts';
 import type { ImageData8, MeshData } from './resources.ts';
 
 export type BackendName = 'webgpu' | 'webgl2';
@@ -12,7 +13,12 @@ export interface ScenePassDraw {
   /** 0 = untextured (white). */
   textureHandle: number;
   doubleSided: boolean;
+  /** Whether it stands in the light of the sun, so that there is a shadow behind it. */
+  casts: boolean;
 }
+
+/** How a pass that was drawn is laid on what is there: over it, or as light that falls on it. */
+export type Laid = 'over' | 'light';
 
 export interface ScenePassInput {
   width: number;
@@ -22,14 +28,62 @@ export interface ScenePassInput {
   frameUniforms: Float32Array<ArrayBuffer>;
   drawUniforms: Float32Array<ArrayBuffer>;
   draws: readonly ScenePassDraw[];
+  billboards: BillboardBatch | undefined;
+  textureFor: (atlasId: number) => number;
+  /** Textures are filtered. */
+  smooth: boolean;
+  /** Edges are smoothed. */
+  antialias: boolean;
+  /** Pixels on a side of the picture that the sun takes; 0 = no shadows. */
+  shadowSize: number;
   rect: NdcRect;
 }
 
 export interface SpritePassInput {
   batch: SpriteBatchOutput;
+  /** The size in which it is drawn. */
+  width: number;
+  height: number;
+  /** `none`: a pixel of the sheet is a pixel or none. `smooth`: filtered. `sharp`: hard pixels at any size, whose edges are as wide as one pixel. */
+  filter: 'none' | 'smooth' | 'sharp';
   clear: number | undefined;
   textureFor: (atlasId: number) => number;
   rect: NdcRect;
+}
+
+/** The lights of a 2D picture, as squares around them: x, y in virtual pixels; the place in the light, -1 to 1; red, green, blue. */
+export const LIGHT_VERTEX_STRIDE = 28;
+
+export interface LightsPassInput {
+  width: number;
+  height: number;
+  virtualWidth: number;
+  virtualHeight: number;
+  /** RGBA8. */
+  ambient: number;
+  vertices: Float32Array<ArrayBuffer>;
+  /** Six corners for each light. */
+  vertexCount: number;
+  rect: NdcRect;
+}
+
+/** Bytes of what a finish is told: four vec4 and 32 colours. */
+export const FINISH_UNIFORM_SIZE = 576;
+
+export interface FinishPassInput {
+  uniforms: Float32Array<ArrayBuffer>;
+  /** The size of the small picture that glows, from one place that the blur looks at to the next in its pixels, and how bright something must be. */
+  glow: { width: number; height: number; stride: number; threshold: number } | undefined;
+}
+
+/** A picture of its own, in which the passes are put together before it is shown: only then can the whole of it be changed. */
+export interface Picture {
+  width: number;
+  height: number;
+  /** Where it is shown on the canvas. */
+  rect: NdcRect;
+  /** Filtered when it is shown larger or smaller. */
+  smooth: boolean;
 }
 
 export interface Backend {
@@ -42,13 +96,17 @@ export interface Backend {
   isLost(): Promise<boolean>;
   /** Number of cached pass targets (bounded; see the backends). */
   readonly cachedTargets: number;
-  createTexture(handle: number, image: ImageData8, repeat: boolean): void;
+  /** `small`: also makes the picture in half its size, a quarter, and so on, for textures that are seen from far away. */
+  createTexture(handle: number, image: ImageData8, repeat: boolean, small: boolean): void;
   destroyTexture(handle: number): void;
   createMesh(handle: number, mesh: MeshData): void;
   destroyMesh(handle: number): void;
-  beginFrame(width: number, height: number): void;
+  beginFrame(width: number, height: number, picture: Picture | undefined): void;
   spritePass(input: SpritePassInput): void;
   scenePass(input: ScenePassInput): void;
+  lightsPass(input: LightsPassInput): void;
+  /** Changes the picture so far; only in a frame that has a `Picture`. */
+  finishPass(input: FinishPassInput): void;
   /**
    * Finishes the frame; when `capture` is true, resolves with the output
    * pixels (row 0 = top). Rejects if the GPU API reported an error for the

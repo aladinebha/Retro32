@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
 import puppeteer, { type Browser, type Frame, type Page } from 'puppeteer-core';
 import { CHROME_ARGS, chromePath } from './chrome.ts';
+import { compileExample, writeGame } from './runtime-build.ts';
 import { type Site, serveSite } from './site.ts';
 import { serve } from './static-server.ts';
 
@@ -75,7 +76,77 @@ export const GAME_CASES = [
   // On the stairs and at their end: textures in true size beside one that is stretched, and a floor that reaches into the fog.
   { name: 'game-stairs-in-the-fog-s60', replay: 'stairs-in-the-fog', step: 60 },
   { name: 'game-stairs-in-the-fog-s150', replay: 'stairs-in-the-fog', step: 150 },
+  // Lamps in the dark, particles and what a script does to the picture; the yard going into a colour; the room coming out of it, and there.
+  { name: 'game-from-the-yard-s30', replay: 'from-the-yard', step: 30 },
+  { name: 'game-from-the-yard-s60', replay: 'from-the-yard', step: 60 },
+  { name: 'game-from-the-yard-s85', replay: 'from-the-yard', step: 85 },
+  { name: 'game-from-the-yard-s120', replay: 'from-the-yard', step: 120 },
 ] as const;
+
+/** The room and the yard of tests/games/atmosphere without any effect: what each effect alone is held against. */
+const PLAIN = { vertexSnap: 0, affine: 0, colorBits: 0, dither: 'none' };
+const FOUR = ['#102030ff', '#a04030ff', '#60a0a0ff', '#f0e0a0ff'];
+interface LookCase {
+  name: string;
+  scene: 'room' | 'yard';
+  look?: Record<string, unknown>;
+  environment?: object;
+  kind?: string;
+  /** The case that it must look different from. */
+  unlike?: string;
+  /** Whether its picture is kept, or only compared. */
+  kept?: boolean;
+}
+const DAY = { light: '#ffffffff' };
+const effect = (scene: 'room' | 'yard', name: string, look: Record<string, unknown>, environment?: object): LookCase => ({
+  name: `look-${scene}-${name}`,
+  scene,
+  look: { ...PLAIN, ...look },
+  ...(environment ? { environment } : {}),
+  unlike: `look-${scene}-plain`,
+});
+
+/** The same two scenes in every look, and with every effect alone. */
+export const LOOK_CASES: readonly LookCase[] = [
+  { ...effect('room', 'plain', {}), kept: true, unlike: 'look-room-ps1' },
+  effect('room', 'window', { output: 'window' }),
+  effect('room', 'lines', { lines: 112 }),
+  effect('room', 'smooth', { textures: 'smooth' }),
+  effect('room', 'antialias', { antialias: true }),
+  effect('room', 'pixel-light', { lighting: 'pixel' }),
+  effect('room', 'unlit', { lighting: 'unlit' }),
+  effect('room', 'hard-shadows', { shadows: 'hard' }),
+  { ...effect('room', 'soft-shadows', { shadows: 'soft' }), unlike: 'look-room-hard-shadows' },
+  effect('room', 'no-fog', { fog: false }),
+  effect('room', 'snap', { vertexSnap: 4 }),
+  effect('room', 'affine', { affine: 1 }),
+  effect('room', 'few-colours', { colorBits: 3 }),
+  { ...effect('room', 'few-colours-dither', { colorBits: 3, dither: 'bayer4' }), unlike: 'look-room-few-colours' },
+  effect('room', 'four-colours', { palette: { colors: FOUR } }),
+  { ...effect('room', 'nearest-colours', { palette: { colors: FOUR, match: 'nearest' } }), unlike: 'look-room-four-colours' },
+  effect('room', 'glow', { glow: 1 }),
+  effect('room', 'grain', { grain: 0.3 }),
+  effect('room', 'vignette', { vignette: 0.8 }),
+  { name: 'look-room-modern', scene: 'room', look: { preset: 'modern' }, unlike: 'look-room-plain', kept: true },
+  { name: 'look-room-ps1', scene: 'room', look: { preset: 'ps1' }, unlike: 'look-room-plain', kept: true },
+  { name: 'look-room-game-boy', scene: 'room', look: { preset: 'game-boy' }, unlike: 'look-room-plain', kept: true },
+  { ...effect('yard', 'plain', {}, DAY), kind: '2d', kept: true, unlike: 'look-yard-dark' },
+  { ...effect('yard', 'dark', {}), kind: '2d', kept: true },
+  { ...effect('yard', 'window', { output: 'window' }, DAY), kind: '2d' },
+  { ...effect('yard', 'smooth', { output: 'window', textures: 'smooth' }, DAY), kind: '2d', unlike: 'look-yard-window' },
+  { name: 'look-yard-modern', scene: 'yard', kind: '2d', look: { preset: 'modern', glow: 0.6, vignette: 0.4 }, unlike: 'look-yard-dark', kept: true },
+  { name: 'look-yard-game-boy', scene: 'yard', kind: '2d', environment: DAY, look: { preset: 'game-boy' }, unlike: 'look-yard-plain', kept: true },
+];
+/** The step after which the looks are compared: particles are in the air, and the script of the yard has not changed its light yet. */
+const LOOK_STEP = 15;
+/** Smoothed edges: WebGL2 draws from the bottom up, so the four places in a pixel that are looked at are not the same ones there. */
+const MAX_CROSS_ANTIALIAS_RATIO = 0.01;
+/** How closely the two must agree about a case. */
+function crossLimit(name: string): number {
+  if (/^look-room-(antialias|modern)$|^game-from-the-yard-s(85|120)$/.test(name)) return MAX_CROSS_ANTIALIAS_RATIO;
+  // A pixel of this picture is four of the others, and so is one that falls on the other side of an edge.
+  return name === 'look-room-lines' ? MAX_CROSS_BACKEND_RATIO * 4 : MAX_CROSS_BACKEND_RATIO;
+}
 
 const BACKENDS = ['webgl2', 'webgpu'] as const;
 /** A pixel differs when any channel differs by more than this. */
@@ -210,9 +281,16 @@ export function gameOfReplay(project: string): string {
   return m[1];
 }
 
-/** The games that only the tests play: they are served beside the built ones. */
-export function testGames(): Record<string, string> {
-  return Object.fromEntries(readdirSync(`${root}tests/games`).map((id) => [id, `${root}tests/games/${id}`]));
+/** The games that only the tests play: they are served beside the built ones. Those with scripts are served from where they are compiled to. */
+export async function testGames(): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  for (const id of readdirSync(`${root}tests/games`)) {
+    out[id] = `${root}tests/games/${id}`;
+    if (!hasScripts(`tests/games/${id}/project.json`)) continue;
+    writeGame(`${root}dist/test-games`, await compileExample(id, 'tests/games'));
+    out[id] = `${root}dist/test-games/game/${id}`;
+  }
+  return out;
 }
 
 /** Whether a game has scripts, which a run of it must then have loaded. */
@@ -257,8 +335,14 @@ async function renderGames(browser: Browser, runtimeUrl: string, backend: string
       if (cap) images.set(c.name, { width: cap.width, height: cap.height, data: new Uint8Array(Buffer.from(cap.rgba, 'base64')) });
     }
   }
+  const looks = new Map<string, Image>();
+  for (const { name, scene, look, environment, kind } of LOOK_CASES) {
+    const args = ['atmosphere', scene, { look, environment, kind }, LOOK_STEP].map((a) => JSON.stringify(a)).join(', ');
+    const r = (await page.evaluate(`window.retro32Play.look(${args})`)) as Rendered;
+    looks.set(name, { width: r.width, height: r.height, data: new Uint8Array(Buffer.from(r.rgba, 'base64')) });
+  }
   await page.close();
-  return { images, replays, logs, failures };
+  return { images, looks, replays, logs, failures };
 }
 
 interface PlayState {
@@ -484,7 +568,7 @@ async function main(): Promise<number> {
   const update = process.argv.includes('--update');
   const requireWebGpu = process.env.R32_REQUIRE_WEBGPU === '1';
   mkdirSync(outDir, { recursive: true });
-  const site = await serveSite({ shellDir: `${root}demo/dist`, runtimeDir: `${root}dist/runtime`, games: testGames() });
+  const site = await serveSite({ shellDir: `${root}demo/dist`, runtimeDir: `${root}dist/runtime`, games: await testGames() });
   const url = `${site.shellOrigin}/`;
   const faultServer = await serve(`${root}dist/test-pages/fault-webgpu`, 0);
   const faultAddr = faultServer.address();
@@ -495,6 +579,7 @@ async function main(): Promise<number> {
   const results = new Map<string, Map<string, Image>>();
   const toggleResults = new Map<string, Map<string, Image>>();
   const gameResults = new Map<string, Map<string, Image>>();
+  const lookResults = new Map<string, Map<string, Image>>();
   try {
     console.log(`browser: ${await browser.version()}`);
     for (const backend of BACKENDS) {
@@ -582,6 +667,34 @@ async function main(): Promise<number> {
         }
         report.push(`| ${backend} | ${c.name} | ${ok ? 'pass' : 'FAIL'} | ${(cmp.ratio * 100).toFixed(4)}% pixels differ, max channel delta ${cmp.maxDelta} |`);
       }
+      lookResults.set(backend, g.looks);
+      for (const c of LOOK_CASES) {
+        const img = g.looks.get(c.name)!;
+        writePng(`${outDir}/${backend}-${c.name}.png`, img);
+        const other = c.unlike ? g.looks.get(c.unlike) : undefined;
+        if (other) {
+          const { ratio } = compareImages(img, other);
+          if (ratio < MIN_TOGGLE_RATIO) failed++;
+          report.push(
+            `| ${backend} | ${c.name} | ${ratio >= MIN_TOGGLE_RATIO ? 'pass' : 'FAIL'} | ${(ratio * 100).toFixed(4)}% pixels change vs ${c.unlike} (minimum ${(MIN_TOGGLE_RATIO * 100).toFixed(1)}%) |`,
+          );
+        }
+        if (!c.kept) continue;
+        const goldenPath = `${goldenDir}/${backend}/${c.name}.png`;
+        if (update) {
+          writePng(goldenPath, img);
+          report.push(`| ${backend} | ${c.name} | updated | |`);
+          continue;
+        }
+        const golden = readPng(goldenPath);
+        const cmp = golden ? compareImages(img, golden) : undefined;
+        const ok = cmp !== undefined && cmp.ratio <= MAX_DIFF_RATIO;
+        if (!ok) failed++;
+        if (cmp && !ok) writePng(`${outDir}/${backend}-${c.name}-diff.png`, cmp.diff);
+        report.push(
+          `| ${backend} | ${c.name} | ${ok ? 'pass' : 'FAIL'} | ${cmp ? `${(cmp.ratio * 100).toFixed(4)}% pixels differ, max channel delta ${cmp.maxDelta}` : 'golden missing'} |`,
+        );
+      }
       const base = r.images.get(TOGGLE_BASE.name);
       for (const [name, img] of r.toggles) {
         writePng(`${outDir}/${backend}-style-${name}.png`, img);
@@ -622,7 +735,20 @@ async function main(): Promise<number> {
         if (!a || !b) continue;
         const cmp = compareImages(a, b);
         writePng(`${outDir}/cross-${c.name}-diff.png`, cmp.diff);
-        const ok = cmp.ratio <= MAX_CROSS_BACKEND_RATIO;
+        const ok = cmp.ratio <= crossLimit(c.name);
+        if (!ok) failed++;
+        report.push(
+          `| webgl2 vs webgpu | ${c.name} | ${ok ? 'pass' : 'FAIL'} | ${(cmp.ratio * 100).toFixed(4)}% pixels differ, max channel delta ${cmp.maxDelta} |`,
+        );
+      }
+    }
+    const glLooks = lookResults.get('webgl2');
+    const gpuLooks = lookResults.get('webgpu');
+    if (glLooks && gpuLooks) {
+      for (const c of LOOK_CASES) {
+        const cmp = compareImages(glLooks.get(c.name)!, gpuLooks.get(c.name)!);
+        writePng(`${outDir}/cross-${c.name}-diff.png`, cmp.diff);
+        const ok = cmp.ratio <= crossLimit(c.name);
         if (!ok) failed++;
         report.push(
           `| webgl2 vs webgpu | ${c.name} | ${ok ? 'pass' : 'FAIL'} | ${(cmp.ratio * 100).toFixed(4)}% pixels differ, max channel delta ${cmp.maxDelta} |`,

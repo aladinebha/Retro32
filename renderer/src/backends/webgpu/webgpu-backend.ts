@@ -1,17 +1,35 @@
 /// <reference types="@webgpu/types" />
-import { SPRITE_VERTEX_STRIDE } from '../../renderer-2d/sprite-batch.ts';
+import { SPRITE_RECT_STRIDE, SPRITE_VERTEX_STRIDE } from '../../renderer-2d/sprite-batch.ts';
+import { BILLBOARD_VERTEX_STRIDE, type BillboardBatch } from '../../renderer-3d/billboard-batch.ts';
 import { DRAW_UNIFORM_STRIDE, FRAME_UNIFORM_SIZE } from '../../renderer-3d/uniforms.ts';
 import compositeSrc from '../../shaders/wgsl/composite.wgsl';
+import finishSrc from '../../shaders/wgsl/finish.wgsl';
 import scene3dSrc from '../../shaders/wgsl/scene3d.wgsl';
 import spriteSrc from '../../shaders/wgsl/sprite.wgsl';
-import { type Backend, type BackendEvents, type NdcRect, rgbaToFloats, type ScenePassInput, type SpritePassInput } from '../../shared/backend.ts';
+import {
+  type Backend,
+  type BackendEvents,
+  FINISH_UNIFORM_SIZE,
+  type FinishPassInput,
+  type Laid,
+  LIGHT_VERTEX_STRIDE,
+  type LightsPassInput,
+  type NdcRect,
+  type Picture,
+  rgbaToFloats,
+  type ScenePassInput,
+  type SpritePassInput,
+} from '../../shared/backend.ts';
+import { smallerOnes } from '../../shared/mipmaps.ts';
 import { type ImageData8, MESH_VERTEX_STRIDE, type MeshData } from '../../shared/resources.ts';
 
 interface GpuTexture {
   texture: GPUTexture;
   repeat: boolean;
   spriteGroup?: GPUBindGroup;
-  sceneGroup?: GPUBindGroup;
+  /** In the 3D pass: hard, and filtered. */
+  sceneGroups: (GPUBindGroup | undefined)[];
+  boardGroups: (GPUBindGroup | undefined)[];
 }
 
 interface GpuMesh {
@@ -22,10 +40,17 @@ interface GpuMesh {
 }
 
 interface Target {
+  view: GPUTextureView;
   color: GPUTexture;
   depth: GPUTexture | undefined;
-  compositeGroup: GPUBindGroup;
+  /** To be read by the next step: hard, and filtered. Nothing for one with several samples in a pixel. */
+  groups: { composite: GPUBindGroup[]; finish: GPUBindGroup } | undefined;
+  /** The frame in which it was used last. */
+  used: number;
 }
+
+/** What a target is for. Two passes that are drawn one after the other share one; a picture that is read while another is written does not. */
+type Role = 'pass' | 'scene' | 'many' | 'picture' | 'other' | 'glow' | 'blur';
 
 const MAX_CACHED_TARGETS = 4;
 
@@ -41,6 +66,7 @@ function answered<T>(asked: Promise<T>): Promise<T> {
 }
 
 const COLOR_FORMAT: GPUTextureFormat = 'rgba8unorm';
+const SAMPLES = 4;
 const DEPTH_FORMAT: GPUTextureFormat = 'depth24plus';
 
 class GrowableBuffer {
@@ -73,8 +99,37 @@ export class WebGpuBackend implements Backend {
   private nearestClamp: GPUSampler;
   private nearestRepeat: GPUSampler;
   private spritePipelines: GPURenderPipeline[];
-  private scenePipelines: { cull: GPURenderPipeline; noCull: GPURenderPipeline };
-  private compositePipeline: GPURenderPipeline;
+  private smoothPipelines: GPURenderPipeline[];
+  /** With one sample in a pixel and with several: closed things, things with two sides, billboards over and added. */
+  private scenePipelines: Map<number, GPURenderPipeline[]> = new Map();
+  private makeScenePipelines: (samples: number) => GPURenderPipeline[];
+  private shadowPipeline: GPURenderPipeline;
+  private lightsPipeline: GPURenderPipeline;
+  private brightPipeline: GPURenderPipeline;
+  private blurPipeline: GPURenderPipeline;
+  private finishPipeline: GPURenderPipeline;
+  /** On a picture or on the canvas, over it or as light. */
+  private compositePipelines: Record<'picture' | 'canvas', Record<Laid, GPURenderPipeline>>;
+  private linearClamp: GPUSampler;
+  private filteredClamp: GPUSampler;
+  private filteredRepeat: GPUSampler;
+  private shadowSampler: GPUSampler;
+  private shadowMap: { texture: GPUTexture; group: GPUBindGroup } | undefined;
+  private noShadow: GPUTexture;
+  private compositeLayout: GPUBindGroupLayout;
+  private sourceLayout: GPUBindGroupLayout;
+  private frameLayout: GPUBindGroupLayout;
+  private finishLayout: GPUBindGroupLayout;
+  private stepGroups: { buffer: GPUBuffer; group: GPUBindGroup }[];
+  private finishUniforms: GPUBuffer;
+  private lightsUniforms: GPUBuffer;
+  private lightsGroup: GPUBindGroup;
+  private rects: GrowableBuffer;
+  private loose: GrowableBuffer;
+  private picture: Picture | undefined;
+  /** Which of the two targets of a frame has the picture so far. */
+  private side: 'picture' | 'other' = 'picture';
+  private frame = 0;
   private spriteUniforms: GPUBuffer;
   private spriteUniformGroup: GPUBindGroup;
   private frameUniforms: GPUBuffer;
@@ -153,13 +208,26 @@ export class WebGpuBackend implements Backend {
     device.addEventListener('uncapturederror', (e) => {
       events.onError(`WebGPU error: ${(e as GPUUncapturedErrorEvent).error.message}`);
     });
-    this.nearestClamp = device.createSampler({ magFilter: 'nearest', minFilter: 'nearest', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
-    this.nearestRepeat = device.createSampler({ magFilter: 'nearest', minFilter: 'nearest', addressModeU: 'repeat', addressModeV: 'repeat' });
+    this.nearestClamp = device.createSampler({
+      lodMaxClamp: 0,
+      magFilter: 'nearest',
+      minFilter: 'nearest',
+      addressModeU: 'clamp-to-edge',
+      addressModeV: 'clamp-to-edge',
+    });
+    this.nearestRepeat = device.createSampler({ lodMaxClamp: 0, magFilter: 'nearest', minFilter: 'nearest', addressModeU: 'repeat', addressModeV: 'repeat' });
+
+    this.linearClamp = device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
+    const filtered = { magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' } as const;
+    this.filteredClamp = device.createSampler({ ...filtered, addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
+    this.filteredRepeat = device.createSampler({ ...filtered, addressModeU: 'repeat', addressModeV: 'repeat' });
+    this.shadowSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear', compare: 'less-equal' });
 
     const spriteModule = device.createShaderModule({ code: spriteSrc, label: 'sprite.wgsl' });
     const sceneModule = device.createShaderModule({ code: scene3dSrc, label: 'scene3d.wgsl' });
     const compositeModule = device.createShaderModule({ code: compositeSrc, label: 'composite.wgsl' });
-    this.modules = [spriteModule, sceneModule, compositeModule];
+    const finishModule = device.createShaderModule({ code: finishSrc, label: 'finish.wgsl' });
+    this.modules = [spriteModule, sceneModule, compositeModule, finishModule];
 
     const spriteVertex: GPUVertexState = {
       module: spriteModule,
@@ -184,7 +252,7 @@ export class WebGpuBackend implements Backend {
       alpha: { srcFactor: 'zero', dstFactor: 'one' },
     };
     const spriteLayout0 = device.createBindGroupLayout({
-      entries: [{ binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: 'uniform' } }],
+      entries: [{ binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } }],
     });
     const spriteLayout1 = device.createBindGroupLayout({
       entries: [
@@ -202,10 +270,25 @@ export class WebGpuBackend implements Backend {
         primitive: { topology: 'triangle-list' },
       }),
     );
+    const rectBuffer: GPUVertexBufferLayout = { arrayStride: SPRITE_RECT_STRIDE, attributes: [{ shaderLocation: 3, offset: 0, format: 'uint16x4' }] };
+    this.smoothPipelines = [alpha, additive].map((blend, i) =>
+      device.createRenderPipeline({
+        label: `sprite-smooth-${i}`,
+        layout: spriteLayout,
+        vertex: { module: spriteModule, entryPoint: 'smoothVs', buffers: [...(spriteVertex.buffers ?? []), rectBuffer] },
+        fragment: { module: spriteModule, entryPoint: 'smoothFs', targets: [{ format: COLOR_FORMAT, blend }] },
+        primitive: { topology: 'triangle-list' },
+      }),
+    );
 
     const frameLayout = device.createBindGroupLayout({
-      entries: [{ binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } }],
+      entries: [
+        { binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
+        { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'depth' } },
+        { binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'comparison' } },
+      ],
     });
+    this.frameLayout = frameLayout;
     const drawLayout = device.createBindGroupLayout({
       entries: [{ binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: 'uniform', hasDynamicOffset: true } }],
     });
@@ -217,51 +300,159 @@ export class WebGpuBackend implements Backend {
     });
     this.sceneTexLayout = texLayout;
     this.drawLayout = drawLayout;
-    const sceneLayout = device.createPipelineLayout({ bindGroupLayouts: [frameLayout, drawLayout, texLayout] });
-    const scenePipeline = (cullMode: GPUCullMode) =>
+    const sceneLayout = device.createPipelineLayout({ bindGroupLayouts: [frameLayout, texLayout, drawLayout] });
+    const boardLayout = device.createPipelineLayout({ bindGroupLayouts: [frameLayout, texLayout] });
+    const meshBuffers: GPUVertexBufferLayout[] = [
+      {
+        arrayStride: MESH_VERTEX_STRIDE,
+        attributes: [
+          { shaderLocation: 0, offset: 0, format: 'float32x3' },
+          { shaderLocation: 1, offset: 12, format: 'float32x3' },
+          { shaderLocation: 2, offset: 24, format: 'float32x2' },
+          { shaderLocation: 3, offset: 32, format: 'unorm8x4' },
+        ],
+      },
+    ];
+    this.makeScenePipelines = (count) => {
+      const mesh = (cullMode: GPUCullMode) =>
+        device.createRenderPipeline({
+          label: `scene3d-${cullMode}-${count}`,
+          layout: sceneLayout,
+          vertex: { module: sceneModule, entryPoint: 'vs', buffers: meshBuffers },
+          fragment: { module: sceneModule, entryPoint: 'fs', targets: [{ format: COLOR_FORMAT }] },
+          primitive: { topology: 'triangle-list', cullMode, frontFace: 'ccw' },
+          depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: true, depthCompare: 'less' },
+          multisample: { count },
+        });
+      const board = (blend: GPUBlendState) =>
+        device.createRenderPipeline({
+          label: `billboard-${count}`,
+          layout: boardLayout,
+          vertex: {
+            module: sceneModule,
+            entryPoint: 'boardVs',
+            buffers: [
+              {
+                arrayStride: BILLBOARD_VERTEX_STRIDE,
+                attributes: [
+                  { shaderLocation: 0, offset: 0, format: 'float32x3' },
+                  { shaderLocation: 1, offset: 12, format: 'float32x2' },
+                  { shaderLocation: 2, offset: 20, format: 'unorm8x4' },
+                ],
+              },
+            ],
+          },
+          fragment: { module: sceneModule, entryPoint: 'boardFs', targets: [{ format: COLOR_FORMAT, blend }] },
+          primitive: { topology: 'triangle-list' },
+          depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: false, depthCompare: 'less' },
+          multisample: { count },
+        });
+      return [mesh('back'), mesh('none'), board(alpha), board(additive)];
+    };
+    this.scenePipelines.set(1, this.makeScenePipelines(1));
+    this.shadowPipeline = device.createRenderPipeline({
+      label: 'shadow',
+      layout: sceneLayout,
+      vertex: { module: sceneModule, entryPoint: 'seen', buffers: meshBuffers },
+      fragment: { module: sceneModule, entryPoint: 'cut', targets: [] },
+      primitive: { topology: 'triangle-list' },
+      depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: true, depthCompare: 'less' },
+    });
+
+    this.compositeLayout = device.createBindGroupLayout({
+      entries: [
+        { binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: 'uniform' } },
+        { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: {} },
+        { binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: {} },
+      ],
+    });
+    const compositeLayout = device.createPipelineLayout({ bindGroupLayouts: [this.compositeLayout] });
+    const over: GPUBlendComponent = { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' };
+    const composite = (to: GPUTextureFormat, laid: Laid) =>
       device.createRenderPipeline({
-        label: `scene3d-${cullMode}`,
-        layout: sceneLayout,
-        vertex: {
-          module: sceneModule,
-          entryPoint: 'vs',
-          buffers: [
+        label: `composite-${laid}`,
+        layout: compositeLayout,
+        vertex: { module: compositeModule, entryPoint: 'vs' },
+        fragment: {
+          module: compositeModule,
+          entryPoint: 'fs',
+          targets: [
             {
-              arrayStride: MESH_VERTEX_STRIDE,
-              attributes: [
-                { shaderLocation: 0, offset: 0, format: 'float32x3' },
-                { shaderLocation: 1, offset: 12, format: 'float32x3' },
-                { shaderLocation: 2, offset: 24, format: 'float32x2' },
-                { shaderLocation: 3, offset: 32, format: 'unorm8x4' },
-              ],
+              format: to,
+              blend:
+                laid === 'over'
+                  ? { color: over, alpha: over }
+                  : { color: { srcFactor: 'dst', dstFactor: 'zero' }, alpha: { srcFactor: 'zero', dstFactor: 'one' } },
             },
           ],
         },
-        fragment: { module: sceneModule, entryPoint: 'fs', targets: [{ format: COLOR_FORMAT }] },
-        primitive: { topology: 'triangle-list', cullMode, frontFace: 'ccw' },
-        depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: true, depthCompare: 'less' },
+        primitive: { topology: 'triangle-strip' },
       });
-    this.scenePipelines = { cull: scenePipeline('back'), noCull: scenePipeline('none') };
+    const both = (to: GPUTextureFormat) => ({ over: composite(to, 'over'), light: composite(to, 'light') });
+    this.compositePipelines = { picture: both(COLOR_FORMAT), canvas: both(format) };
 
-    this.compositePipeline = device.createRenderPipeline({
-      label: 'composite',
-      layout: 'auto',
-      vertex: { module: compositeModule, entryPoint: 'vs' },
-      fragment: {
-        module: compositeModule,
-        entryPoint: 'fs',
-        targets: [
-          { format, blend: { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } },
+    // The steps that change a whole picture: what they read, and what they are told.
+    this.sourceLayout = texLayout;
+    const stepLayout = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } }] });
+    this.finishLayout = device.createBindGroupLayout({
+      entries: [
+        { binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
+        { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: {} },
+      ],
+    });
+    const whole = (entryPoint: string, second: GPUBindGroupLayout) =>
+      device.createRenderPipeline({
+        label: entryPoint,
+        layout: device.createPipelineLayout({ bindGroupLayouts: [this.sourceLayout, second] }),
+        vertex: { module: finishModule, entryPoint: 'corner' },
+        fragment: { module: finishModule, entryPoint, targets: [{ format: COLOR_FORMAT }] },
+        primitive: { topology: 'triangle-strip' },
+      });
+    this.brightPipeline = whole('bright', stepLayout);
+    this.blurPipeline = whole('blur', stepLayout);
+    this.finishPipeline = whole('finish', this.finishLayout);
+    const uniform = GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST;
+    this.stepGroups = [0, 1, 2].map(() => {
+      const buffer = device.createBuffer({ size: 16, usage: uniform });
+      return { buffer, group: device.createBindGroup({ layout: stepLayout, entries: [{ binding: 0, resource: { buffer } }] }) };
+    });
+    this.finishUniforms = device.createBuffer({ size: FINISH_UNIFORM_SIZE, usage: uniform });
+    this.lightsUniforms = device.createBuffer({ size: 16, usage: uniform });
+    this.lightsGroup = device.createBindGroup({ layout: spriteLayout0, entries: [{ binding: 0, resource: { buffer: this.lightsUniforms } }] });
+    this.lightsPipeline = device.createRenderPipeline({
+      label: 'lights2d',
+      layout: device.createPipelineLayout({ bindGroupLayouts: [spriteLayout0] }),
+      vertex: {
+        module: finishModule,
+        entryPoint: 'lightVs',
+        buffers: [
+          {
+            arrayStride: LIGHT_VERTEX_STRIDE,
+            attributes: [
+              { shaderLocation: 0, offset: 0, format: 'float32x2' },
+              { shaderLocation: 1, offset: 8, format: 'float32x2' },
+              { shaderLocation: 2, offset: 16, format: 'float32x3' },
+            ],
+          },
         ],
       },
-      primitive: { topology: 'triangle-strip' },
+      fragment: {
+        module: finishModule,
+        entryPoint: 'lightFs',
+        targets: [{ format: COLOR_FORMAT, blend: { color: { srcFactor: 'one', dstFactor: 'one' }, alpha: { srcFactor: 'one', dstFactor: 'one' } } }],
+      },
+      primitive: { topology: 'triangle-list' },
     });
+    this.rects = new GrowableBuffer(device, GPUBufferUsage.VERTEX, 'sprite-rects');
+    this.loose = new GrowableBuffer(device, GPUBufferUsage.VERTEX, 'billboards-and-lights');
+    // A shader that asks for shadows must be given a picture of them, also when there are none.
+    this.noShadow = device.createTexture({ size: [1, 1], format: DEPTH_FORMAT, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT });
 
     this.spriteUniforms = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.spriteUniformGroup = device.createBindGroup({ layout: spriteLayout0, entries: [{ binding: 0, resource: { buffer: this.spriteUniforms } }] });
     this.spriteTexLayout = spriteLayout1;
     this.frameUniforms = device.createBuffer({ size: FRAME_UNIFORM_SIZE, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    this.frameGroup = device.createBindGroup({ layout: frameLayout, entries: [{ binding: 0, resource: { buffer: this.frameUniforms } }] });
+    this.frameGroup = this.frameWith(this.noShadow);
     this.drawUniforms = new GrowableBuffer(device, GPUBufferUsage.UNIFORM, 'draw-uniforms');
     this.compositeUniforms = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.spriteVertices = new GrowableBuffer(device, GPUBufferUsage.VERTEX, 'sprite-vertices');
@@ -269,21 +460,37 @@ export class WebGpuBackend implements Backend {
 
     const whiteTex = device.createTexture({ size: [1, 1], format: COLOR_FORMAT, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
     device.queue.writeTexture({ texture: whiteTex }, new Uint8Array([255, 255, 255, 255]), { bytesPerRow: 4 }, [1, 1]);
-    this.white = { texture: whiteTex, repeat: false };
+    this.white = { texture: whiteTex, repeat: false, sceneGroups: [], boardGroups: [] };
   }
 
   private spriteTexLayout: GPUBindGroupLayout;
   private sceneTexLayout: GPUBindGroupLayout;
   private drawLayout: GPUBindGroupLayout;
 
-  createTexture(handle: number, image: ImageData8, repeat: boolean): void {
+  /** The numbers of a 3D pass, and the picture that the sun has taken. */
+  private frameWith(shadows: GPUTexture): GPUBindGroup {
+    return this.device.createBindGroup({
+      layout: this.frameLayout,
+      entries: [
+        { binding: 0, resource: { buffer: this.frameUniforms } },
+        { binding: 1, resource: shadows.createView() },
+        { binding: 2, resource: this.shadowSampler },
+      ],
+    });
+  }
+
+  createTexture(handle: number, image: ImageData8, repeat: boolean, small: boolean): void {
+    const levels = small ? [image, ...smallerOnes(image)] : [image];
     const texture = this.device.createTexture({
       size: [image.width, image.height],
+      mipLevelCount: levels.length,
       format: COLOR_FORMAT,
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
     });
-    this.device.queue.writeTexture({ texture }, image.data, { bytesPerRow: image.width * 4 }, [image.width, image.height]);
-    this.textures.set(handle, { texture, repeat });
+    levels.forEach((one, mipLevel) => {
+      this.device.queue.writeTexture({ texture, mipLevel }, one.data, { bytesPerRow: one.width * 4 }, [one.width, one.height]);
+    });
+    this.textures.set(handle, { texture, repeat, sceneGroups: [], boardGroups: [] });
   }
 
   destroyTexture(handle: number): void {
@@ -311,35 +518,49 @@ export class WebGpuBackend implements Backend {
   }
 
   /**
-   * Pass targets are cached by size and depth need. At most
-   * `MAX_CACHED_TARGETS` are kept; the least recently used one is destroyed.
+   * Targets are cached by what they are for and their size. Those that this frame has not used go when there are more than
+   * `MAX_CACHED_TARGETS`, the one that was used longest ago first.
    */
-  private target(w: number, h: number, withDepth: boolean): Target {
-    const key = `${w}x${h}${withDepth ? 'd' : ''}`;
+  private target(role: Role, w: number, h: number): Target {
+    const key = `${role}${w}x${h}`;
     let t = this.targets.get(key);
     if (t) {
       this.targets.delete(key);
       this.targets.set(key, t);
+      t.used = this.frame;
       return t;
     }
-    const color = this.device.createTexture({
-      size: [w, h],
-      format: COLOR_FORMAT,
-      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
-    });
-    const depth = withDepth ? this.device.createTexture({ size: [w, h], format: DEPTH_FORMAT, usage: GPUTextureUsage.RENDER_ATTACHMENT }) : undefined;
-    const compositeGroup = this.device.createBindGroup({
-      layout: this.compositePipeline.getBindGroupLayout(0),
-      entries: [
-        { binding: 0, resource: { buffer: this.compositeUniforms } },
-        { binding: 1, resource: color.createView() },
-        { binding: 2, resource: this.nearestClamp },
-      ],
-    });
-    t = { color, depth, compositeGroup };
+    const { device } = this;
+    const sampleCount = role === 'many' ? SAMPLES : 1;
+    const { RENDER_ATTACHMENT, TEXTURE_BINDING } = GPUTextureUsage;
+    const usage = role === 'many' ? RENDER_ATTACHMENT : RENDER_ATTACHMENT | TEXTURE_BINDING;
+    const color = device.createTexture({ size: [w, h], format: COLOR_FORMAT, sampleCount, usage });
+    const deep = role === 'many' || role === 'scene';
+    const depth = deep ? device.createTexture({ size: [w, h], format: DEPTH_FORMAT, sampleCount, usage: RENDER_ATTACHMENT }) : undefined;
+    const view = color.createView();
+    const composite = (sampler: GPUSampler) =>
+      device.createBindGroup({
+        layout: this.compositeLayout,
+        entries: [
+          { binding: 0, resource: { buffer: this.compositeUniforms } },
+          { binding: 1, resource: view },
+          { binding: 2, resource: sampler },
+        ],
+      });
+    const finish = () =>
+      device.createBindGroup({
+        layout: this.sourceLayout,
+        entries: [
+          { binding: 0, resource: view },
+          { binding: 1, resource: this.linearClamp },
+        ],
+      });
+    const groups = role === 'many' ? undefined : { composite: [composite(this.nearestClamp), composite(this.linearClamp)], finish: finish() };
+    t = { view, color, depth, groups, used: this.frame };
     this.targets.set(key, t);
-    while (this.targets.size > MAX_CACHED_TARGETS) {
-      const [oldKey, old] = this.targets.entries().next().value as [string, Target];
+    for (const [oldKey, old] of this.targets) {
+      if (this.targets.size <= MAX_CACHED_TARGETS) break;
+      if (old.used === this.frame) continue;
       old.color.destroy();
       old.depth?.destroy();
       this.targets.delete(oldKey);
@@ -352,26 +573,41 @@ export class WebGpuBackend implements Backend {
     return this.targets.size;
   }
 
-  beginFrame(width: number, height: number): void {
+  beginFrame(width: number, height: number, picture: Picture | undefined): void {
     if (!this.ctx) throw new Error('WebGPU backend has no canvas context');
     this.outW = width;
     this.outH = height;
     this.outputTexture = this.ctx.getCurrentTexture();
     this.outputCleared = false;
+    this.picture = picture;
+    this.side = 'picture';
+    this.frame++;
     this.device.pushErrorScope('validation');
   }
 
-  private composite(encoder: GPUCommandEncoder, target: Target, rect: NdcRect): void {
+  /** Lays a target on the picture of the frame, or on the canvas when the frame has none. */
+  private composite(encoder: GPUCommandEncoder, target: Target, rect: NdcRect, laid: Laid = 'over'): void {
+    const { picture } = this;
+    if (picture) {
+      const to = this.target(this.side, picture.width, picture.height);
+      const smooth = picture.smooth && target.color.height !== to.color.height;
+      this.lay(encoder, target, to.view, this.compositePipelines.picture[laid], [-1, -1, 1, 1], smooth);
+    } else this.lay(encoder, target, this.canvasView(), this.compositePipelines.canvas[laid], rect, false);
+  }
+
+  private canvasView(): GPUTextureView {
     if (!this.outputTexture) throw new Error('beginFrame was not called');
+    return this.outputTexture.createView();
+  }
+
+  private lay(encoder: GPUCommandEncoder, from: Target, to: GPUTextureView, pipeline: GPURenderPipeline, rect: NdcRect, smooth: boolean): void {
     this.device.queue.writeBuffer(this.compositeUniforms, 0, new Float32Array(rect));
     const pass = encoder.beginRenderPass({
-      colorAttachments: [
-        { view: this.outputTexture.createView(), loadOp: this.outputCleared ? 'load' : 'clear', clearValue: { r: 0, g: 0, b: 0, a: 1 }, storeOp: 'store' },
-      ],
+      colorAttachments: [{ view: to, loadOp: this.outputCleared ? 'load' : 'clear', clearValue: { r: 0, g: 0, b: 0, a: 1 }, storeOp: 'store' }],
     });
     this.outputCleared = true;
-    pass.setPipeline(this.compositePipeline);
-    pass.setBindGroup(0, target.compositeGroup);
+    pass.setPipeline(pipeline);
+    pass.setBindGroup(0, from.groups?.composite[smooth ? 1 : 0]);
     pass.draw(4);
     pass.end();
   }
@@ -383,14 +619,14 @@ export class WebGpuBackend implements Backend {
     return { r: r * a, g: g * a, b: b * a, a };
   }
 
-  spritePass({ batch, clear, textureFor, rect }: SpritePassInput): void {
+  spritePass({ batch, width, height, filter, clear, textureFor, rect }: SpritePassInput): void {
     const { header } = batch;
-    const target = this.target(header.virtualWidth, header.virtualHeight, false);
+    const target = this.target('pass', width, height);
     const q = this.device.queue;
-    q.writeBuffer(this.spriteUniforms, 0, new Float32Array([header.virtualWidth, header.virtualHeight, 0, 0]));
+    q.writeBuffer(this.spriteUniforms, 0, new Float32Array([header.virtualWidth, header.virtualHeight, filter === 'smooth' ? 1 : 0, 0]));
     const encoder = this.device.createCommandEncoder({ label: 'sprites' });
     const pass = encoder.beginRenderPass({
-      colorAttachments: [{ view: target.color.createView(), loadOp: 'clear', clearValue: this.clearValue(clear), storeOp: 'store' }],
+      colorAttachments: [{ view: target.view, loadOp: 'clear', clearValue: this.clearValue(clear), storeOp: 'store' }],
     });
     if (batch.indexCount > 0) {
       const vbytes = batch.vertexCount * SPRITE_VERTEX_STRIDE;
@@ -400,6 +636,13 @@ export class WebGpuBackend implements Backend {
       q.writeBuffer(ib, 0, batch.indices.buffer, 0, batch.indexCount * 4);
       pass.setVertexBuffer(0, vb);
       pass.setIndexBuffer(ib, 'uint32');
+      const pipelines = filter !== 'none' && batch.rects ? this.smoothPipelines : this.spritePipelines;
+      if (filter !== 'none' && batch.rects) {
+        const bytes = batch.vertexCount * SPRITE_RECT_STRIDE;
+        const rb = this.rects.ensure(bytes);
+        q.writeBuffer(rb, 0, batch.rects.buffer, 0, bytes);
+        pass.setVertexBuffer(1, rb);
+      }
       pass.setBindGroup(0, this.spriteUniformGroup);
       for (const b of batch.batches) {
         const tex = this.textures.get(textureFor(b.atlasId));
@@ -411,7 +654,7 @@ export class WebGpuBackend implements Backend {
             { binding: 1, resource: this.nearestClamp },
           ],
         });
-        pass.setPipeline(this.spritePipelines[b.blend] ?? this.spritePipelines[0]!);
+        pass.setPipeline(pipelines[b.blend] ?? pipelines[0]!);
         pass.setBindGroup(1, tex.spriteGroup);
         pass.drawIndexed(b.indexCount, 1, b.firstIndex);
       }
@@ -422,7 +665,14 @@ export class WebGpuBackend implements Backend {
   }
 
   scenePass(input: ScenePassInput): void {
-    const target = this.target(input.width, input.height, true);
+    const target = this.target('scene', input.width, input.height);
+    const many = input.antialias ? this.target('many', input.width, input.height) : undefined;
+    const samples = many ? SAMPLES : 1;
+    let pipelines = this.scenePipelines.get(samples);
+    if (!pipelines) {
+      pipelines = this.makeScenePipelines(samples);
+      this.scenePipelines.set(samples, pipelines);
+    }
     const q = this.device.queue;
     q.writeBuffer(this.frameUniforms, 0, input.frameUniforms);
     const drawBytes = Math.max(DRAW_UNIFORM_STRIDE, input.draws.length * DRAW_UNIFORM_STRIDE);
@@ -433,31 +683,165 @@ export class WebGpuBackend implements Backend {
     }
     if (input.draws.length > 0) q.writeBuffer(db, 0, input.drawUniforms.buffer, input.drawUniforms.byteOffset, input.draws.length * DRAW_UNIFORM_STRIDE);
     const encoder = this.device.createCommandEncoder({ label: 'scene3d' });
+    let frameGroup = this.frameGroup;
+    if (input.shadowSize > 0) {
+      const map = this.shadows(input.shadowSize);
+      const sun = encoder.beginRenderPass({
+        colorAttachments: [],
+        depthStencilAttachment: { view: map.texture.createView(), depthLoadOp: 'clear', depthClearValue: 1, depthStoreOp: 'store' },
+      });
+      sun.setBindGroup(0, this.frameGroup);
+      this.drawMeshes(sun, input, () => this.shadowPipeline, true);
+      sun.end();
+      frameGroup = map.group;
+    }
+    const clearValue = this.clearValue(input.clear);
     const pass = encoder.beginRenderPass({
-      colorAttachments: [{ view: target.color.createView(), loadOp: 'clear', clearValue: this.clearValue(input.clear), storeOp: 'store' }],
-      depthStencilAttachment: { view: target.depth!.createView(), depthLoadOp: 'clear', depthClearValue: 1, depthStoreOp: 'discard' },
+      colorAttachments: [
+        many
+          ? { view: many.view, resolveTarget: target.view, loadOp: 'clear', clearValue, storeOp: 'discard' }
+          : { view: target.view, loadOp: 'clear', clearValue, storeOp: 'store' },
+      ],
+      depthStencilAttachment: { view: (many ?? target).depth!.createView(), depthLoadOp: 'clear', depthClearValue: 1, depthStoreOp: 'discard' },
     });
-    pass.setBindGroup(0, this.frameGroup);
+    pass.setBindGroup(0, frameGroup);
+    const [closed, twoSided, ...boards] = pipelines as [GPURenderPipeline, GPURenderPipeline, ...GPURenderPipeline[]];
+    this.drawMeshes(pass, input, (doubleSided) => (doubleSided ? twoSided : closed), false);
+    if (input.billboards) this.drawBillboards(pass, input.billboards, input, boards);
+    pass.end();
+    this.composite(encoder, target, input.rect);
+    q.submit([encoder.finish()]);
+  }
+
+  private shadows(size: number): { texture: GPUTexture; group: GPUBindGroup } {
+    if (this.shadowMap?.texture.width === size) return this.shadowMap;
+    this.shadowMap?.texture.destroy();
+    const texture = this.device.createTexture({
+      size: [size, size],
+      format: DEPTH_FORMAT,
+      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+    });
+    this.shadowMap = { texture, group: this.frameWith(texture) };
+    return this.shadowMap;
+  }
+
+  private drawMeshes(pass: GPURenderPassEncoder, input: ScenePassInput, pipelineFor: (doubleSided: boolean) => GPURenderPipeline, forSun: boolean): void {
     input.draws.forEach((d, i) => {
       const mesh = this.meshes.get(d.meshHandle);
-      if (!mesh) return;
+      if (!mesh || (forSun && !d.casts)) return;
       const tex = (d.textureHandle && this.textures.get(d.textureHandle)) || this.white;
-      tex.sceneGroup ??= this.device.createBindGroup({
+      const filtered = input.smooth && tex !== this.white;
+      const which = filtered ? 1 : 0;
+      tex.sceneGroups[which] ??= this.device.createBindGroup({
         layout: this.sceneTexLayout,
         entries: [
           { binding: 0, resource: tex.texture.createView() },
-          { binding: 1, resource: tex.repeat ? this.nearestRepeat : this.nearestClamp },
+          {
+            binding: 1,
+            resource: filtered ? (tex.repeat ? this.filteredRepeat : this.filteredClamp) : tex.repeat ? this.nearestRepeat : this.nearestClamp,
+          },
         ],
       });
-      pass.setPipeline(d.doubleSided ? this.scenePipelines.noCull : this.scenePipelines.cull);
-      pass.setBindGroup(1, this.drawGroup!, [i * DRAW_UNIFORM_STRIDE]);
-      pass.setBindGroup(2, tex.sceneGroup);
+      pass.setPipeline(pipelineFor(d.doubleSided));
+      pass.setBindGroup(1, tex.sceneGroups[which]);
+      pass.setBindGroup(2, this.drawGroup!, [i * DRAW_UNIFORM_STRIDE]);
       pass.setVertexBuffer(0, mesh.vertices);
       pass.setIndexBuffer(mesh.indices, mesh.indexFormat);
       pass.drawIndexed(mesh.indexCount);
     });
+  }
+
+  private drawBillboards(pass: GPURenderPassEncoder, boards: BillboardBatch, input: ScenePassInput, pipelines: readonly GPURenderPipeline[]): void {
+    const bytes = boards.vertexCount * BILLBOARD_VERTEX_STRIDE;
+    const vb = this.loose.ensure(bytes);
+    this.device.queue.writeBuffer(vb, 0, boards.vertices.buffer, 0, bytes);
+    pass.setVertexBuffer(0, vb);
+    const which = input.smooth ? 1 : 0;
+    for (const b of boards.batches) {
+      const tex = this.textures.get(input.textureFor(b.atlasId));
+      if (!tex) continue;
+      tex.boardGroups[which] ??= this.device.createBindGroup({
+        layout: this.sceneTexLayout,
+        entries: [
+          { binding: 0, resource: tex.texture.createView() },
+          { binding: 1, resource: which ? this.linearClamp : this.nearestClamp },
+        ],
+      });
+      pass.setPipeline(pipelines[b.blend] ?? pipelines[0]!);
+      pass.setBindGroup(1, tex.boardGroups[which]);
+      pass.draw(b.indexCount, 1, b.firstIndex);
+    }
+  }
+
+  lightsPass(input: LightsPassInput): void {
+    const target = this.target('pass', input.width, input.height);
+    const q = this.device.queue;
+    q.writeBuffer(this.lightsUniforms, 0, new Float32Array([input.virtualWidth, input.virtualHeight, 0, 0]));
+    const encoder = this.device.createCommandEncoder({ label: 'lights2d' });
+    const pass = encoder.beginRenderPass({
+      colorAttachments: [{ view: target.view, loadOp: 'clear', clearValue: this.clearValue((input.ambient | 0xff000000) >>> 0), storeOp: 'store' }],
+    });
+    if (input.vertexCount > 0) {
+      // Not the buffer of the billboards, which are drawn in the same frame.
+      const bytes = input.vertexCount * LIGHT_VERTEX_STRIDE;
+      const vb = this.spriteVertices.ensure(bytes);
+      q.writeBuffer(vb, 0, input.vertices.buffer, 0, bytes);
+      pass.setPipeline(this.lightsPipeline);
+      pass.setBindGroup(0, this.lightsGroup);
+      pass.setVertexBuffer(0, vb);
+      pass.draw(input.vertexCount);
+    }
     pass.end();
-    this.composite(encoder, target, input.rect);
+    this.composite(encoder, target, input.rect, 'light');
+    q.submit([encoder.finish()]);
+  }
+
+  finishPass({ uniforms, glow }: FinishPassInput): void {
+    const { picture, device } = this;
+    if (!picture) throw new Error('a finish needs a picture');
+    const q = device.queue;
+    const encoder = device.createCommandEncoder({ label: 'finish' });
+    const from = this.target(this.side, picture.width, picture.height);
+    const step = (to: Target, pipeline: GPURenderPipeline, src: Target, group: GPUBindGroup): void => {
+      const pass = encoder.beginRenderPass({
+        colorAttachments: [{ view: to.view, loadOp: 'clear', clearValue: { r: 0, g: 0, b: 0, a: 1 }, storeOp: 'store' }],
+      });
+      pass.setPipeline(pipeline);
+      pass.setBindGroup(0, src.groups?.finish);
+      pass.setBindGroup(1, group);
+      pass.draw(4);
+      pass.end();
+    };
+    if (!this.outputCleared) {
+      const clearValue = { r: 0, g: 0, b: 0, a: 1 };
+      encoder.beginRenderPass({ colorAttachments: [{ view: from.view, loadOp: 'clear', clearValue, storeOp: 'store' }] }).end();
+      this.outputCleared = true;
+    }
+    let shining = from;
+    if (glow) {
+      const a = this.target('glow', glow.width, glow.height);
+      const b = this.target('blur', glow.width, glow.height);
+      const told = (i: number, x: number, y: number, z: number): GPUBindGroup => {
+        const it = this.stepGroups[i]!;
+        q.writeBuffer(it.buffer, 0, new Float32Array([x, y, z, 0]));
+        return it.group;
+      };
+      step(a, this.brightPipeline, from, told(0, 1 / glow.width, 1 / glow.height, glow.threshold));
+      step(b, this.blurPipeline, a, told(1, glow.stride / glow.width, 0, 0));
+      step(a, this.blurPipeline, b, told(2, 0, glow.stride / glow.height, 0));
+      shining = a;
+    }
+    this.side = this.side === 'picture' ? 'other' : 'picture';
+    const to = this.target(this.side, picture.width, picture.height);
+    q.writeBuffer(this.finishUniforms, 0, uniforms);
+    const group = device.createBindGroup({
+      layout: this.finishLayout,
+      entries: [
+        { binding: 0, resource: { buffer: this.finishUniforms } },
+        { binding: 1, resource: shining.view },
+      ],
+    });
+    step(to, this.finishPipeline, from, group);
     q.submit([encoder.finish()]);
   }
 
@@ -468,6 +852,12 @@ export class WebGpuBackend implements Backend {
       return undefined;
     }
     const encoder = this.device.createCommandEncoder({ label: 'end-frame' });
+    const { picture } = this;
+    if (picture && this.outputCleared) {
+      const from = this.target(this.side, picture.width, picture.height);
+      this.outputCleared = false;
+      this.lay(encoder, from, this.canvasView(), this.compositePipelines.canvas.over, picture.rect, picture.smooth);
+    }
     if (!this.outputCleared) {
       encoder
         .beginRenderPass({ colorAttachments: [{ view: out.createView(), loadOp: 'clear', clearValue: { r: 0, g: 0, b: 0, a: 1 }, storeOp: 'store' }] })

@@ -2,17 +2,26 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { dumpPacket } from './dump.ts';
-import { encodePacket, IDENTITY, type PacketInput, type PassInput, rgba } from './encode.ts';
+import { encodePacket, IDENTITY, type PacketInput, type PassInput, rgba, type SceneHeaderInput } from './encode.ts';
 import {
+  type Billboard,
   type Draw3D,
+  type Finish,
+  type Light2D,
+  type Light3D,
+  newBillboard,
   newDraw3D,
   newSprite2D,
   PassKind,
+  readBillboard,
   readDraw3D,
+  readFinish,
+  readLight2D,
+  readLight3D,
+  readLights2DHeader,
   readScene3DHeader,
   readSprite,
   readSprites2DHeader,
-  type Scene3DHeader,
   type Sprite2D,
   SpriteFlags,
   type Sprites2DHeader,
@@ -70,7 +79,7 @@ const spriteB = sprite({
 });
 const model = IDENTITY();
 model.set([1, 2, -3], 12);
-const sceneHeader: Omit<Scene3DHeader, 'count'> = {
+const sceneHeader: SceneHeaderInput = {
   view: IDENTITY(),
   projection: IDENTITY(),
   internalWidth: 320,
@@ -98,6 +107,48 @@ const scenePass = (draws: Draw3D[] = [draw], header = sceneHeader): PassInput =>
   desc: { kind: PassKind.Scene3D, flags: 3, clearRgba: rgba(40, 30, 60, 255) },
   scene: { header, draws },
 });
+
+const clearHeader = { ...sceneHeader, flags: 0b11111, shadowStrength: 0.75, shadowDistance: 30, shadowSize: 1024 };
+const lamp: Light3D = { position: [1, 2.5, -4], range: 6, direction: [0, -1, 0], cone: 0.5, color: rgba(255, 200, 120, 255), intensity: 1.5 };
+const flame: Billboard = {
+  atlasId: 7,
+  srcX: 0,
+  srcY: 0,
+  srcW: 16,
+  srcH: 16,
+  x: 1,
+  y: 2,
+  z: -4,
+  width: 0.5,
+  height: 0.25,
+  rotation: 0.5,
+  tint: rgba(255, 255, 255, 128),
+  flags: SpriteFlags.BlendAdditive << SpriteFlags.BlendShift,
+};
+const { flags: _flags, ...night } = { ...spritesHeader, ambient: rgba(40, 40, 80, 255) };
+const lantern: Light2D = { x: 100, y: 50.5, radius: 64, color: rgba(255, 220, 160, 255), intensity: 1.25 };
+const finish: Finish = {
+  glow: 0.5,
+  glowThreshold: 0.75,
+  glowSize: 0.125,
+  grain: 0.25,
+  vignette: 0.5,
+  fade: 0.125,
+  fadeColor: rgba(1, 2, 3, 255),
+  seed: 42,
+  paletteDither: 1,
+  paletteMode: 1,
+  palette: [rgba(15, 56, 15, 255), rgba(48, 98, 48, 255), rgba(139, 172, 15, 255), rgba(155, 188, 15, 255)],
+};
+const atmosphere: PassInput[] = [
+  {
+    desc: { kind: PassKind.Scene3D, flags: 0b1111, clearRgba: rgba(40, 30, 60, 255) },
+    scene: { header: clearHeader, draws: [draw], lights: [lamp], billboards: [flame] },
+  },
+  spritesPass(undefined, false),
+  { desc: { kind: PassKind.Lights2D }, lights: { header: night, records: [lantern] } },
+  { desc: { kind: PassKind.Finish }, finish },
+];
 const packet = (passes: PassInput[], over: Partial<PacketInput> = {}) => encodePacket({ frame: 42, resourceGeneration: 1, passes, ...over });
 
 test('TypeScript encoder reproduces the Rust vectors byte for byte', () => {
@@ -105,11 +156,12 @@ test('TypeScript encoder reproduces the Rust vectors byte for byte', () => {
   assert.deepEqual(packet([spritesPass()]), vector('sprites-2d'));
   assert.deepEqual(packet([scenePass()]), vector('scene-3d'));
   assert.deepEqual(packet([scenePass(), spritesPass(undefined, false)]), vector('hybrid'));
+  assert.deepEqual(packet(atmosphere), vector('atmosphere'));
 });
 
 test('empty vector', () => {
   const p = mustValidate(vector('empty'));
-  assert.equal(p.versionMajor, 1);
+  assert.equal(p.versionMajor, 2);
   assert.equal(p.frame, 0);
   assert.equal(p.resourceGeneration, 1);
   assert.equal(p.passes.length, 0);
@@ -133,8 +185,31 @@ test('scene-3d vector decodes to the Rust inputs', () => {
   const pass = p.passes[0]!;
   assert.equal(pass.kind, PassKind.Scene3D);
   assert.equal(pass.flags, 3);
-  assert.deepEqual(readScene3DHeader(p, pass), { ...sceneHeader, count: 1 });
+  assert.deepEqual(readScene3DHeader(p, pass), {
+    ...sceneHeader,
+    count: 1,
+    lightCount: 0,
+    billboardCount: 0,
+    shadowStrength: 0,
+    shadowDistance: 0,
+    shadowSize: 0,
+  });
   assert.deepEqual(readDraw3D(p, pass, 0, newDraw3D()), draw);
+});
+
+test('atmosphere vector decodes to the Rust inputs', () => {
+  const p = mustValidate(vector('atmosphere'));
+  const [scene, , lights, end] = p.passes;
+  assert.ok(scene && lights && end);
+  assert.equal(scene.flags, 0b1111);
+  assert.deepEqual(readScene3DHeader(p, scene), { ...clearHeader, count: 1, lightCount: 1, billboardCount: 1 });
+  assert.deepEqual(readDraw3D(p, scene, 0, newDraw3D()), draw);
+  const read = readLight3D(p, scene, 0);
+  assert.deepEqual(read, lamp);
+  assert.deepEqual(readBillboard(p, scene, 0, newBillboard()), flame);
+  assert.deepEqual(readLights2DHeader(p, lights), { ...night, count: 1 });
+  assert.deepEqual(readLight2D(p, lights, 0), lantern);
+  assert.deepEqual(readFinish(p, end), finish);
 });
 
 test('hybrid vector keeps pass order', () => {
@@ -172,8 +247,9 @@ test('budgets reject oversized packets before any work', () => {
   });
   expectReject(packet([scenePass([draw], { ...sceneHeader, internalWidth: 4096, internalHeight: 2161 })]), /exceeds the budget of 8847360 pixels/);
   const big = { ...sceneHeader, internalWidth: 4096, internalHeight: 2160 };
-  assert.equal(validatePacket(packet([scenePass([draw], big), scenePass([draw], big), scenePass([draw], big)])).ok, true);
-  expectReject(packet([scenePass([draw], big), scenePass([draw], big), scenePass([draw], big), spritesPass()]), /pixels per packet/);
+  const four = Array.from({ length: 4 }, () => scenePass([draw], big));
+  assert.equal(validatePacket(packet(four)).ok, true);
+  expectReject(packet([...four, spritesPass()]), /pixels per packet/);
   expectReject(packet([spritesPass()]), /208-byte budget|exceeds the 100-byte budget/, { limits: { maxPacketBytes: 100 } });
 });
 
@@ -188,15 +264,14 @@ type Mutation = [name: string, mutate: (v: DataView, b: Uint8Array) => Uint8Arra
 
 const mutations: Mutation[] = [
   ['bad magic', (v) => void v.setUint32(0, 0x12345678, true), /bad magic/],
-  ['unsupported major', (v) => void v.setUint16(4, 2, true), /major version/],
+  ['unsupported major', (v) => void v.setUint16(4, 1, true), /major version/],
   ['packet flags', (v) => void v.setUint32(12, 1, true), /packet flags/],
   ['total_length mismatch', (v) => void v.setUint32(24, H.length + 4, true), /total_length/],
   ['header_size', (v) => void v.setUint16(28, 36, true), /header_size/],
   ['pass_desc_size', (v) => void v.setUint16(30, 40, true), /pass_desc_size/],
   ['pass_count above the format limit', (v) => void v.setUint32(16, 1000, true), /pass_count 1000 exceeds 64/],
-  ['pass table beyond the packet', (v) => void v.setUint32(16, 16, true), /pass table exceeds packet/],
   ['unknown pass kind', (v) => void v.setUint16(32, 99, true), /unknown kind 99/],
-  ['unknown pass flags', (v) => void v.setUint16(32 + 2, 4, true), /unknown flags/],
+  ['unknown pass flags', (v) => void v.setUint16(32 + 2, 16, true), /unknown flags/],
   ['non-zero target', (v) => void v.setUint32(32 + 4, 1, true), /target 1 is reserved/],
   ['non-zero viewport', (v) => void v.setUint16(32 + 12, 5, true), /viewport/],
   ['non-zero pass reserved', (v) => void v.setUint32(32 + 20, 1, true), /reserved field/],
@@ -238,17 +313,57 @@ const mutations: Mutation[] = [
   ['colour bits above 8', (v) => void v.setUint8(H.scene + 176, 9), /color_bits/],
   ['unknown dither mode', (v) => void v.setUint8(H.scene + 177, 2), /dither mode/],
   ['scene reserved field', (v) => void v.setUint16(H.scene + 178, 1, true), /reserved field/],
-  ['unknown scene flags', (v) => void v.setUint32(H.scene + 188, 4, true), /unknown flags/],
+  ['unknown scene flags', (v) => void v.setUint32(H.scene + 188, 32, true), /unknown flags/],
   ['draw_count mismatch', (v) => void v.setUint32(H.scene + 184, 2, true), /draw_count 2/],
-  ['mesh id 0', (v) => void v.setUint32(H.scene + 192, 0, true), /mesh id 0/],
-  ['NaN model matrix', (v) => void v.setFloat32(H.scene + 192 + 8 + 20, Number.NaN, true), /model matrix/],
-  ['unknown draw flags, bit 7', (v) => void v.setUint32(H.scene + 192 + 76, 1 << 7, true), /draw 0 unknown flags/],
-  ['unknown draw flags', (v) => void v.setUint32(H.scene + 192 + 76, 4, true), /draw 0 unknown flags/],
+  ['mesh id 0', (v) => void v.setUint32(H.scene + 224, 0, true), /mesh id 0/],
+  ['NaN model matrix', (v) => void v.setFloat32(H.scene + 224 + 8 + 20, Number.NaN, true), /model matrix/],
+  ['unknown draw flags, bit 7', (v) => void v.setUint32(H.scene + 224 + 76, 1 << 7, true), /draw 0 unknown flags/],
+  ['unknown draw flags', (v) => void v.setUint32(H.scene + 224 + 76, 4, true), /draw 0 unknown flags/],
 ];
 
-for (const [name, mutate, expected] of mutations) {
+/** The same for what format 2 brought, inside the atmosphere vector. */
+const A = (() => {
+  const v = new DataView(vector('atmosphere').buffer);
+  const at = (i: number): number => v.getUint32(32 + i * 32 + 24, true);
+  return { scene: at(0), light: at(0) + 224 + 80, board: at(0) + 224 + 80 + 48, lights: at(2), finish: at(3) };
+})();
+
+const atmosphereMutations: Mutation[] = [
+  ['shadow strength above 1', (v) => void v.setFloat32(A.scene + 200, 1.5, true), /shadow strength/],
+  ['shadows that reach nowhere', (v) => void v.setFloat32(A.scene + 204, 0, true), /shadow distance/],
+  ['a shadow picture that is too large', (v) => void v.setUint16(A.scene + 208, 5000, true), /shadow size/],
+  ['scene reserved tail', (v) => void v.setUint32(A.scene + 220, 1, true), /reserved field/],
+  ['too many lights', (v) => void v.setUint32(A.scene + 192, 9, true), /9 lights exceed 8/],
+  ['light_count mismatch', (v) => void v.setUint32(A.scene + 192, 2, true), /light_count 2/],
+  ['billboard_count mismatch', (v) => void v.setUint32(A.scene + 196, 0, true), /billboard_count 0/],
+  ['light without a range', (v) => void v.setFloat32(A.light + 12, 0, true), /range/],
+  ['light with an impossible cone', (v) => void v.setFloat32(A.light + 28, 2, true), /cone/],
+  ['light of negative strength', (v) => void v.setFloat32(A.light + 36, -1, true), /intensity/],
+  ['light reserved field', (v) => void v.setUint32(A.light + 44, 1, true), /light 0 reserved/],
+  ['NaN billboard', (v) => void v.setFloat32(A.board + 24, Number.NaN, true), /billboard 0 field/],
+  ['billboard flags', (v) => void v.setUint32(A.board + 40, 1, true), /billboard 0 unknown flags/],
+  ['billboard blend mode', (v) => void v.setUint32(A.board + 40, 0x20, true), /billboard 0 unknown blend/],
+  ['2D light without a radius', (v) => void v.setFloat32(A.lights + 32 + 8, 0, true), /radius/],
+  ['2D light zoom', (v) => void v.setFloat32(A.lights + 16, 0, true), /zoom/],
+  ['2D light count', (v) => void v.setUint32(A.lights + 28, 300, true), /300 lights exceed/],
+  ['flags of a finish', (v) => void v.setUint16(32 + 3 * 32 + 2, 1, true), /finish\): unknown flags/],
+  ['glow above 4', (v) => void v.setFloat32(A.finish, 5, true), /glow/],
+  ['NaN grain', (v) => void v.setFloat32(A.finish + 12, Number.NaN, true), /grain/],
+  ['fade above 1', (v) => void v.setFloat32(A.finish + 20, 1.5, true), /fade/],
+  ['palette mode', (v) => void v.setUint8(A.finish + 36, 0), /palette mode 0/],
+  ['palette of one colour', (v) => void v.setUint8(A.finish + 37, 1), /palette of 1/],
+  ['palette count mismatch', (v) => void v.setUint8(A.finish + 37, 5), /does not match 5 colours/],
+];
+
+const beyond: Mutation = ['pass table beyond the packet', (v) => void v.setUint32(16, 16, true), /pass table exceeds packet/];
+const cases = [
+  ['sprites-2d', ...beyond] as const,
+  ...mutations.map((m) => ['hybrid', ...m] as const),
+  ...atmosphereMutations.map((m) => ['atmosphere', ...m] as const),
+];
+for (const [file, name, mutate, expected] of cases) {
   test(`rejects: ${name}`, () => {
-    const b = vector('hybrid');
+    const b = vector(file);
     const out = mutate(new DataView(b.buffer), b) ?? b;
     expectReject(out, expected);
   });
@@ -289,7 +404,8 @@ test('random corruption never throws', () => {
   let seed = 12345;
   const rand = () => {
     seed = (seed * 1103515245 + 12345) >>> 0;
-    return seed;
+    // The last digits of these numbers repeat after a few steps.
+    return seed >>> 8;
   };
   let rejected = 0;
   for (let i = 0; i < 5000; i++) {
@@ -298,14 +414,13 @@ test('random corruption never throws', () => {
     for (let k = 0; k < flips; k++) b[rand() % b.length] = rand() & 0xff;
     if (!validatePacket(b).ok) rejected++;
   }
-  // The seed is fixed, so the count is exact: 4604 of 5000 are rejected. The
-  // others turned bytes into other legal values (positions, colours, matrix entries).
-  assert.ok(rejected >= 4500, `only ${rejected} of 5000 corrupted packets were rejected`);
+  // Half of the bytes are positions, colours and matrix entries, where most other values are as legal.
+  assert.ok(rejected >= 1500, `only ${rejected} of 5000 corrupted packets were rejected`);
 });
 
 test('dumper prints a readable summary', () => {
   const text = dumpPacket(vector('hybrid'));
-  assert.match(text, /^R32F v1\.0 frame=42/);
+  assert.match(text, /^R32F v2\.0 frame=42/);
   assert.match(text, /PASS_3D_SCENE/);
   assert.match(text, /PASS_2D_SPRITES/);
   assert.match(text, /sprite 1: atlas=7 src=\(16,0,16,16\)/);

@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 2,
+  "engineVersion": "0.1.0",
+  "id": "fixture",
+  "name": "x",
+  "kind": "2d",
+  "settings": {
+    "simulation": {
+      "fixedStepHz": 60,
+      "seed": 0
+    },
+    "render2d": {
+      "virtualWidth": 320,
+      "virtualHeight": 224
+    }
+  },
+  "assets": [
+    {
+      "id": "dots",
+      "kind": "atlas",
+      "source": "builtin:particles",
+      "grid": {
+        "cell": [16, 16],
+        "columns": 8,
+        "frames": 8
+      }
+    }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "name": "Main",
+      "entities": [
+        {
+          "id": 1,
+          "name": "a",
+          "components": {
+            "Light": {
+              "kind": "lamp"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "entryScene": "main"
+}

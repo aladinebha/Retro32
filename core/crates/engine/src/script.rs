@@ -255,10 +255,26 @@ pub const PROPS: &[PropDef] = &[
     rw("sound.playing", B, 0.0, 1.0),
     rw("sound.volume", F, 0.0, 2.0),
     rw("sound.pitch", F, 0.25, 4.0),
+    // 95: Environment, 96..98: Light
+    rw("environment.light", I, 0.0, U32_MAX),
+    rw("light.range", F, 0.01, 1.0e5),
+    rw("light.intensity", F, 0.0, 16.0),
+    // 98..103: the look of the scene
+    rw("look.glow", F, 0.0, 4.0),
+    rw("look.grain", F, 0.0, 1.0),
+    rw("look.vignette", F, 0.0, 1.0),
+    rw("look.fade", F, 0.0, 1.0),
+    rw("look.fadeColor", I, 0.0, U32_MAX),
+    // 103..106: ParticleEmitter
+    rw("particles.playing", B, 0.0, 1.0),
+    rw("particles.rate", F, 0.0, 1000.0),
+    rw("particles.burst", I, 0.0, 1000.0),
 ];
 
 /// The properties that belong to the scene and not to an entity.
-const OF_THE_SCENE: core::ops::Range<usize> = 82..86;
+const fn of_the_scene(prop: usize) -> bool {
+    matches!(prop, 82..=85 | 95 | 98..=102)
+}
 
 fn flag(v: bool) -> f64 {
     if v { 1.0 } else { 0.0 }
@@ -380,6 +396,18 @@ pub fn get_prop(w: &World, e: Entity, prop: usize) -> Option<f64> {
         92 => flag(w.sound.get(e)?.playing),
         93 => num(w.sound.get(e)?.volume),
         94 => num(w.sound.get(e)?.pitch),
+        95 => colour(w.environment.light),
+        96 => num(w.light.get(e)?.range),
+        97 => num(w.light.get(e)?.intensity),
+        98 => num(w.effects.glow),
+        99 => num(w.effects.grain),
+        100 => num(w.effects.vignette),
+        101 => num(w.effects.fade),
+        102 => colour(w.effects.fade_color),
+        103 => flag(w.emitter.get(e)?.playing),
+        104 => num(w.emitter.get(e)?.rate),
+        // What it lets go of when it comes; a write asks for some more.
+        105 => f64::from(w.emitter.get(e)?.burst),
         _ => return None,
     })
 }
@@ -389,7 +417,7 @@ pub fn set_prop(w: &mut World, e: Entity, prop: usize, value: f64) -> i32 {
     let Some(def) = PROPS.get(prop) else {
         return SET_BAD_PROP;
     };
-    if !OF_THE_SCENE.contains(&prop) && !w.is_alive(e) {
+    if !of_the_scene(prop) && !w.is_alive(e) {
         return SET_NO_ENTITY;
     }
     if !def.write {
@@ -501,6 +529,24 @@ pub fn set_prop(w: &mut World, e: Entity, prop: usize, value: f64) -> i32 {
             92 => w.sound.get_mut(e)?.playing = on,
             93 => w.sound.get_mut(e)?.volume = x,
             94 => w.sound.get_mut(e)?.pitch = x,
+            95 => w.environment.light = (value as u32).swap_bytes(),
+            96 => {
+                // The sun is everywhere.
+                let lamp = w.light.get_mut(e).filter(|l| l.range > 0.0);
+                lamp?.range = x;
+            }
+            97 => w.light.get_mut(e)?.intensity = x,
+            98 => w.effects.glow = x,
+            99 => w.effects.grain = x,
+            100 => w.effects.vignette = x,
+            101 => w.effects.fade = x,
+            102 => w.effects.fade_color = (value as u32).swap_bytes(),
+            103 => w.emitter.get_mut(e)?.playing = on,
+            104 => w.emitter.get_mut(e)?.rate = x,
+            105 => {
+                let emitter = *w.emitter.get(e)?;
+                w.particles.burst(e, &emitter, value as u32);
+            }
             _ => return None,
         }
         Some(())
@@ -1756,12 +1802,18 @@ mod tests {
             (86, "light.color"),
             (90, "light.direction.z"),
             (91, "controller3d.stepHeight"),
+            (95, "environment.light"),
+            (96, "light.range"),
+            (98, "look.glow"),
+            (102, "look.fadeColor"),
+            (103, "particles.playing"),
+            (105, "particles.burst"),
             (92, "sound.playing"),
             (94, "sound.pitch"),
         ] {
             assert_eq!(PROPS[i].name, name, "index {i}");
         }
-        assert_eq!(PROPS.len(), 95);
+        assert_eq!(PROPS.len(), 106);
     }
 
     #[test]
@@ -1774,6 +1826,10 @@ mod tests {
             (83, 0.0),
             (84, 2.5),
             (85, 9.0),
+            (95, f64::from(0x4050_60ff_u32)),
+            (98, 0.5),
+            (101, 1.0),
+            (102, f64::from(0xff00_00ff_u32)),
         ] {
             assert_eq!(set_prop(world, nobody, prop, value), SET_OK);
             assert_eq!(get_prop(world, nobody, prop), Some(value));

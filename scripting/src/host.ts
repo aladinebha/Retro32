@@ -171,7 +171,10 @@ const ACCESSORS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     directionX: 'light.direction.x',
     directionY: 'light.direction.y',
     directionZ: 'light.direction.z',
+    range: 'light.range',
+    intensity: 'light.intensity',
   },
+  particles: { playing: 'particles.playing', rate: 'particles.rate' },
 };
 
 /** The fields of `world.environment`. They belong to the scene, so they are read and written without an entity. */
@@ -180,6 +183,16 @@ const ENVIRONMENT: Record<keyof R32.EnvironmentApi, string> = {
   fogColor: 'environment.fogColor',
   fogNear: 'environment.fogNear',
   fogFar: 'environment.fogFar',
+  light: 'environment.light',
+};
+
+/** The fields of `world.look`, which belong to the scene too. */
+const LOOK: Record<keyof R32.LookApi, string> = {
+  glow: 'look.glow',
+  grain: 'look.grain',
+  vignette: 'look.vignette',
+  fade: 'look.fade',
+  fadeColor: 'look.fadeColor',
 };
 
 /** From where to where the numbers of the sound module go. The core holds the same ones. */
@@ -312,7 +325,7 @@ export class ScriptHost {
     this.props.forEach((p, i) => {
       this.propIndex.set(p.name, i);
     });
-    for (const [component, fields] of Object.entries({ ...ACCESSORS, environment: ENVIRONMENT })) {
+    for (const [component, fields] of Object.entries({ ...ACCESSORS, environment: ENVIRONMENT, look: LOOK, burst: { burst: 'particles.burst' } })) {
       for (const [field, name] of Object.entries(fields)) {
         if (!this.propIndex.has(name))
           throw new Error(`the core has no property "${name}" (script accessor ${component}.${field}); the script host and the core are out of step`);
@@ -563,9 +576,19 @@ export class ScriptHost {
       get light() {
         return this.#component('light');
       }
+      get particles() {
+        return this.#component('particles');
+      }
       find(name: string): R32.Entity | undefined {
         if (typeof name !== 'string') throw new ScriptApiError('find needs a name');
         return host.maybeEntity((host.call({ op: 'find', name, under: this.id }) as { id: number }).id);
+      }
+      burst(count: number): boolean {
+        if (!Number.isInteger(count) || count < 0 || count > 1000) throw new ScriptApiError('burst takes a whole number from 0 to 1000');
+        const prop = host.propIndex.get('particles.burst') as number;
+        if (this.particles === undefined) return false;
+        host.write(this.id, prop, count);
+        return true;
       }
       playSprite(clip: string): boolean {
         if (typeof clip !== 'string') throw new ScriptApiError('playSprite needs a clip name');
@@ -887,11 +910,15 @@ export class ScriptHost {
   private buildApi(): typeof R32 {
     this.buildEntityClass();
     const host = this;
-    const environment = {} as R32.EnvironmentApi;
-    for (const [field, name] of Object.entries(ENVIRONMENT)) {
-      const prop = this.propIndex.get(name) as number;
-      Object.defineProperty(environment, field, { enumerable: true, get: () => host.read(0, prop), set: (value: unknown) => host.write(0, prop, value) });
-    }
+    /** Numbers of the scene, which are read and written without an entity. */
+    const ofScene = <T extends object>(fields: Record<keyof T, string>): T => {
+      const out = {} as T;
+      for (const [field, name] of Object.entries<string>(fields)) {
+        const prop = this.propIndex.get(name) as number;
+        Object.defineProperty(out, field, { enumerable: true, get: () => host.read(0, prop), set: (value: unknown) => host.write(0, prop, value) });
+      }
+      return Object.freeze(out);
+    };
     const world: R32.WorldApi = {
       get scene() {
         return (host.call({ op: 'project' }) as { scene: string }).scene;
@@ -899,7 +926,8 @@ export class ScriptHost {
       get entered() {
         return (host.call({ op: 'entered' }) as { v: string }).v;
       },
-      environment: Object.freeze(environment),
+      environment: ofScene<R32.EnvironmentApi>(ENVIRONMENT),
+      look: ofScene<R32.LookApi>(LOOK),
       find(name) {
         if (typeof name !== 'string') throw new ScriptApiError('world.find needs an entity name');
         return host.maybeEntity((host.call({ op: 'find', name }) as { id: number }).id);

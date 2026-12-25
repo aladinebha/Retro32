@@ -13,7 +13,7 @@
       "part": {
         "type": "string",
         "maxLength": 32,
-        "description": "\"components\", a component name, or one of settings, scene, environment, entity, prefab, asset. Without it: the list of parts."
+        "description": "\"components\", a component name, or one of settings, scene, environment, look, fade, entity, prefab, asset. Without it: the list of parts."
       }
     },
     "additionalProperties": false

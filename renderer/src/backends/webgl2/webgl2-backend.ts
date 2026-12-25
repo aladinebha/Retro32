@@ -1,12 +1,37 @@
-import { SPRITE_VERTEX_STRIDE } from '../../renderer-2d/sprite-batch.ts';
+import { SPRITE_RECT_STRIDE, SPRITE_VERTEX_STRIDE, type SpriteBatchOutput } from '../../renderer-2d/sprite-batch.ts';
+import { BILLBOARD_VERTEX_STRIDE, type BillboardBatch } from '../../renderer-3d/billboard-batch.ts';
 import { DRAW_UNIFORM_SIZE, DRAW_UNIFORM_STRIDE, FRAME_UNIFORM_SIZE } from '../../renderer-3d/uniforms.ts';
+import billboardFrag from '../../shaders/glsl/billboard.frag';
+import billboardVert from '../../shaders/glsl/billboard.vert';
+import blurFrag from '../../shaders/glsl/blur.frag';
 import compositeFrag from '../../shaders/glsl/composite.frag';
 import compositeVert from '../../shaders/glsl/composite.vert';
+import finishFrag from '../../shaders/glsl/finish.frag';
+import finishVert from '../../shaders/glsl/finish.vert';
+import frameBlock from '../../shaders/glsl/frame.vert';
+import lights2dFrag from '../../shaders/glsl/lights2d.frag';
+import lights2dVert from '../../shaders/glsl/lights2d.vert';
 import scene3dFrag from '../../shaders/glsl/scene3d.frag';
 import scene3dVert from '../../shaders/glsl/scene3d.vert';
 import spriteFrag from '../../shaders/glsl/sprite.frag';
 import spriteVert from '../../shaders/glsl/sprite.vert';
-import { type Backend, type BackendEvents, type NdcRect, rgbaToFloats, type ScenePassInput, type SpritePassInput } from '../../shared/backend.ts';
+import spriteSmoothFrag from '../../shaders/glsl/sprite-smooth.frag';
+import spriteSmoothVert from '../../shaders/glsl/sprite-smooth.vert';
+import {
+  type Backend,
+  type BackendEvents,
+  FINISH_UNIFORM_SIZE,
+  type FinishPassInput,
+  type Laid,
+  LIGHT_VERTEX_STRIDE,
+  type LightsPassInput,
+  type NdcRect,
+  type Picture,
+  rgbaToFloats,
+  type ScenePassInput,
+  type SpritePassInput,
+} from '../../shared/backend.ts';
+import { smallerOnes } from '../../shared/mipmaps.ts';
 import { type ImageData8, MESH_VERTEX_STRIDE, type MeshData } from '../../shared/resources.ts';
 
 interface GlTexture {
@@ -24,11 +49,17 @@ interface GlMesh {
 
 interface Target {
   fbo: WebGLFramebuffer;
-  color: WebGLTexture;
-  depth: WebGLRenderbuffer | undefined;
+  /** Nothing for one with several samples in a pixel, which cannot be read. */
+  color: WebGLTexture | undefined;
+  buffers: WebGLRenderbuffer[];
   width: number;
   height: number;
+  /** The frame in which it was used last. */
+  used: number;
 }
+
+/** What a target is for. Two passes that are drawn one after the other share one; a picture that is read while another is written does not. */
+type Role = 'pass' | 'scene' | 'many' | 'picture' | 'other' | 'glow' | 'blur';
 
 const MAX_CACHED_TARGETS = 4;
 
@@ -51,6 +82,10 @@ function program(gl: WebGL2RenderingContext, vs: string, fs: string, label: stri
   return p;
 }
 
+const VERSION = '#version 300 es\nprecision highp float;\nprecision highp int;\n';
+/** The 3D shaders, which share the numbers of a pass. */
+const in3d = (body: string, defines = ''): string => `${VERSION}${defines}${frameBlock}${body}`;
+
 function must<T>(v: T | null, what: string): T {
   if (v === null) throw new Error(`WebGL2: failed to create ${what}`);
   return v;
@@ -65,8 +100,31 @@ export class WebGl2Backend implements Backend {
   private white: GlTexture;
   private spriteProg: WebGLProgram;
   private sceneProg: WebGLProgram;
+  private smoothProg: WebGLProgram;
+  private shadowProg: WebGLProgram;
+  private boardProg: WebGLProgram;
+  private lightsProg: WebGLProgram;
+  private lightsSizeLoc: WebGLUniformLocation | null;
+  private brightProg: WebGLProgram;
+  private blurProg: WebGLProgram;
+  private finishProg: WebGLProgram;
   private compositeProg: WebGLProgram;
   private compositeRectLoc: WebGLUniformLocation | null;
+  private finishUbo: WebGLBuffer;
+  private rectVbo: WebGLBuffer;
+  private rectSize = 0;
+  private boardVao: WebGLVertexArrayObject;
+  private lightVao: WebGLVertexArrayObject;
+  private looseVbo: WebGLBuffer;
+  /** For textures: hard and laid once, hard and repeated, filtered and laid once, filtered and repeated. */
+  private samplers: WebGLSampler[];
+  private linear: WebGLSampler;
+  private shadowMap: { fbo: WebGLFramebuffer; depth: WebGLTexture; size: number } | undefined;
+  private noShadow: WebGLTexture;
+  private picture: Picture | undefined;
+  /** Which of the two targets of a frame has the picture so far. */
+  private side: 'picture' | 'other' = 'picture';
+  private frame = 0;
   private spriteUbo: WebGLBuffer;
   private frameUbo: WebGLBuffer;
   private drawUbo: WebGLBuffer;
@@ -107,19 +165,46 @@ export class WebGl2Backend implements Backend {
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');
     this.notes.push(`renderer: ${dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)}`);
     this.spriteProg = program(gl, spriteVert, spriteFrag, 'sprite');
-    this.sceneProg = program(gl, scene3dVert, scene3dFrag, 'scene3d');
+    this.smoothProg = program(gl, spriteSmoothVert, spriteSmoothFrag, 'sprite-smooth');
+    this.sceneProg = program(gl, in3d(scene3dVert), in3d(scene3dFrag), 'scene3d');
+    this.shadowProg = program(gl, in3d(scene3dVert, '#define SHADOW\n'), in3d(scene3dFrag, '#define SHADOW\n'), 'shadow');
+    this.boardProg = program(gl, in3d(billboardVert), in3d(billboardFrag), 'billboard');
+    this.lightsProg = program(gl, lights2dVert, lights2dFrag, 'lights2d');
+    this.lightsSizeLoc = gl.getUniformLocation(this.lightsProg, 'uSize');
+    this.brightProg = program(gl, finishVert, blurFrag.replace('precision', '#define BRIGHT\nprecision'), 'bright');
+    this.blurProg = program(gl, finishVert, blurFrag, 'blur');
+    this.finishProg = program(gl, finishVert, finishFrag, 'finish');
     this.compositeProg = program(gl, compositeVert, compositeFrag, 'composite');
     this.compositeRectLoc = gl.getUniformLocation(this.compositeProg, 'uRect');
 
-    gl.uniformBlockBinding(this.spriteProg, gl.getUniformBlockIndex(this.spriteProg, 'SpriteUniforms'), 0);
-    gl.uniformBlockBinding(this.sceneProg, gl.getUniformBlockIndex(this.sceneProg, 'Frame'), 1);
-    gl.uniformBlockBinding(this.sceneProg, gl.getUniformBlockIndex(this.sceneProg, 'Draw'), 2);
-    gl.useProgram(this.spriteProg);
-    gl.uniform1i(gl.getUniformLocation(this.spriteProg, 'uAtlas'), 0);
-    gl.useProgram(this.sceneProg);
-    gl.uniform1i(gl.getUniformLocation(this.sceneProg, 'uTex'), 0);
-    gl.useProgram(this.compositeProg);
-    gl.uniform1i(gl.getUniformLocation(this.compositeProg, 'uSrc'), 0);
+    const blocks: [WebGLProgram, string, number][] = [
+      [this.spriteProg, 'SpriteUniforms', 0],
+      [this.smoothProg, 'SpriteUniforms', 0],
+      [this.sceneProg, 'Frame', 1],
+      [this.shadowProg, 'Frame', 1],
+      [this.boardProg, 'Frame', 1],
+      [this.sceneProg, 'Draw', 2],
+      [this.shadowProg, 'Draw', 2],
+      [this.finishProg, 'Finish', 3],
+    ];
+    for (const [prog, name, place] of blocks) gl.uniformBlockBinding(prog, gl.getUniformBlockIndex(prog, name), place);
+    const pictures: [WebGLProgram, string, number][] = [
+      [this.spriteProg, 'uAtlas', 0],
+      [this.smoothProg, 'uAtlas', 0],
+      [this.sceneProg, 'uTex', 0],
+      [this.sceneProg, 'uShadow', 1],
+      [this.shadowProg, 'uTex', 0],
+      [this.boardProg, 'uTex', 0],
+      [this.compositeProg, 'uSrc', 0],
+      [this.brightProg, 'uSrc', 0],
+      [this.blurProg, 'uSrc', 0],
+      [this.finishProg, 'uSrc', 0],
+      [this.finishProg, 'uGlow', 1],
+    ];
+    for (const [prog, name, unit] of pictures) {
+      gl.useProgram(prog);
+      gl.uniform1i(gl.getUniformLocation(prog, name), unit);
+    }
 
     this.spriteUbo = must(gl.createBuffer(), 'buffer');
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.spriteUbo);
@@ -130,6 +215,10 @@ export class WebGl2Backend implements Backend {
     this.drawUbo = must(gl.createBuffer(), 'buffer');
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.drawUbo);
     gl.bufferData(gl.UNIFORM_BUFFER, DRAW_UNIFORM_SIZE, gl.DYNAMIC_DRAW);
+
+    this.finishUbo = must(gl.createBuffer(), 'buffer');
+    gl.bindBuffer(gl.UNIFORM_BUFFER, this.finishUbo);
+    gl.bufferData(gl.UNIFORM_BUFFER, FINISH_UNIFORM_SIZE, gl.DYNAMIC_DRAW);
 
     this.spriteVao = must(gl.createVertexArray(), 'vao');
     this.spriteVbo = must(gl.createBuffer(), 'buffer');
@@ -143,13 +232,47 @@ export class WebGl2Backend implements Backend {
     gl.vertexAttribPointer(1, 2, gl.FLOAT, false, SPRITE_VERTEX_STRIDE, 8);
     gl.enableVertexAttribArray(2);
     gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, SPRITE_VERTEX_STRIDE, 16);
+    this.rectVbo = must(gl.createBuffer(), 'buffer');
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.rectVbo);
+    gl.vertexAttribIPointer(3, 4, gl.UNSIGNED_SHORT, SPRITE_RECT_STRIDE, 0);
     gl.bindVertexArray(null);
     this.emptyVao = must(gl.createVertexArray(), 'vao');
 
-    this.white = { texture: this.uploadTexture({ width: 1, height: 1, data: new Uint8Array([255, 255, 255, 255]) }, false), repeat: false };
+    // Billboards and lights are few, and share one buffer.
+    this.looseVbo = must(gl.createBuffer(), 'buffer');
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.looseVbo);
+    this.boardVao = must(gl.createVertexArray(), 'vao');
+    gl.bindVertexArray(this.boardVao);
+    for (const place of [0, 1, 2]) gl.enableVertexAttribArray(place);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, BILLBOARD_VERTEX_STRIDE, 0);
+    gl.vertexAttribPointer(1, 2, gl.FLOAT, false, BILLBOARD_VERTEX_STRIDE, 12);
+    gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, BILLBOARD_VERTEX_STRIDE, 20);
+    this.lightVao = must(gl.createVertexArray(), 'vao');
+    gl.bindVertexArray(this.lightVao);
+    for (const place of [0, 1, 2]) gl.enableVertexAttribArray(place);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, LIGHT_VERTEX_STRIDE, 0);
+    gl.vertexAttribPointer(1, 2, gl.FLOAT, false, LIGHT_VERTEX_STRIDE, 8);
+    gl.vertexAttribPointer(2, 3, gl.FLOAT, false, LIGHT_VERTEX_STRIDE, 16);
+    gl.bindVertexArray(null);
+
+    const sampler = (filtered: boolean, repeat: boolean, small: boolean): WebGLSampler => {
+      const it = must(gl.createSampler(), 'sampler');
+      gl.samplerParameteri(it, gl.TEXTURE_MAG_FILTER, filtered ? gl.LINEAR : gl.NEAREST);
+      gl.samplerParameteri(it, gl.TEXTURE_MIN_FILTER, filtered ? (small ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR) : gl.NEAREST);
+      const wrap = repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE;
+      gl.samplerParameteri(it, gl.TEXTURE_WRAP_S, wrap);
+      gl.samplerParameteri(it, gl.TEXTURE_WRAP_T, wrap);
+      return it;
+    };
+    this.samplers = [sampler(false, false, false), sampler(false, true, false), sampler(true, false, true), sampler(true, true, true)];
+    this.linear = sampler(true, false, false);
+    // A shader that asks for shadows must be given a picture of them, also when there are none.
+    this.noShadow = this.depthTexture(1);
+
+    this.white = { texture: this.uploadTexture({ width: 1, height: 1, data: new Uint8Array([255, 255, 255, 255]) }, false, false), repeat: false };
   }
 
-  private uploadTexture(image: ImageData8, repeat: boolean): WebGLTexture {
+  private uploadTexture(image: ImageData8, repeat: boolean, small: boolean): WebGLTexture {
     const gl = this.gl;
     const tex = must(gl.createTexture(), 'texture');
     gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -157,6 +280,11 @@ export class WebGl2Backend implements Backend {
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, image.width, image.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, image.data);
+    if (small) {
+      smallerOnes(image).forEach((one, i) => {
+        gl.texImage2D(gl.TEXTURE_2D, i + 1, gl.RGBA8, one.width, one.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, one.data);
+      });
+    } else gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 0);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     const wrap = repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE;
@@ -165,8 +293,22 @@ export class WebGl2Backend implements Backend {
     return tex;
   }
 
-  createTexture(handle: number, image: ImageData8, repeat: boolean): void {
-    this.textures.set(handle, { texture: this.uploadTexture(image, repeat), repeat });
+  private depthTexture(size: number): WebGLTexture {
+    const gl = this.gl;
+    const depth = must(gl.createTexture(), 'texture');
+    gl.bindTexture(gl.TEXTURE_2D, depth);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, size, size);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
+    return depth;
+  }
+
+  createTexture(handle: number, image: ImageData8, repeat: boolean, small: boolean): void {
+    this.textures.set(handle, { texture: this.uploadTexture(image, repeat, small), repeat });
   }
 
   destroyTexture(handle: number): void {
@@ -208,42 +350,72 @@ export class WebGl2Backend implements Backend {
     this.meshes.delete(handle);
   }
 
-  /** Pass targets cached by size and depth need, at most `MAX_CACHED_TARGETS`, least recently used evicted. */
-  private target(w: number, h: number, withDepth: boolean): Target {
-    const key = `${w}x${h}${withDepth ? 'd' : ''}`;
+  /** A place for the shadows, as large as they are to be. There is one, and it is made anew when the size changes. */
+  private shadows(size: number): { fbo: WebGLFramebuffer; depth: WebGLTexture; size: number } {
+    if (this.shadowMap?.size === size) return this.shadowMap;
+    const gl = this.gl;
+    if (this.shadowMap) {
+      gl.deleteFramebuffer(this.shadowMap.fbo);
+      gl.deleteTexture(this.shadowMap.depth);
+    }
+    const depth = this.depthTexture(size);
+    const fbo = must(gl.createFramebuffer(), 'framebuffer');
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depth, 0);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('WebGL2: incomplete framebuffer for shadows');
+    this.shadowMap = { fbo, depth, size };
+    return this.shadowMap;
+  }
+
+  /**
+   * Targets are cached by what they are for and their size. Those that this frame has not used go when there are more than
+   * `MAX_CACHED_TARGETS`, the one that was used longest ago first.
+   */
+  private target(role: Role, w: number, h: number): Target {
+    const key = `${role}${w}x${h}`;
     let t = this.targets.get(key);
     if (t) {
       this.targets.delete(key);
       this.targets.set(key, t);
+      t.used = this.frame;
       return t;
     }
     const gl = this.gl;
-    const color = must(gl.createTexture(), 'texture');
-    gl.bindTexture(gl.TEXTURE_2D, color);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const samples = role === 'many' ? Math.min(4, gl.getParameter(gl.MAX_SAMPLES) as number) : 0;
     const fbo = must(gl.createFramebuffer(), 'framebuffer');
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, color, 0);
-    let depth: WebGLRenderbuffer | undefined;
-    if (withDepth) {
-      depth = must(gl.createRenderbuffer(), 'renderbuffer');
-      gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
-      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
-      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+    const buffer = (format: number, attachment: number): WebGLRenderbuffer => {
+      const it = must(gl.createRenderbuffer(), 'renderbuffer');
+      gl.bindRenderbuffer(gl.RENDERBUFFER, it);
+      if (samples) gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, format, w, h);
+      else gl.renderbufferStorage(gl.RENDERBUFFER, format, w, h);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, attachment, gl.RENDERBUFFER, it);
+      return it;
+    };
+    const buffers: WebGLRenderbuffer[] = [];
+    let color: WebGLTexture | undefined;
+    if (samples) buffers.push(buffer(gl.RGBA8, gl.COLOR_ATTACHMENT0));
+    else {
+      color = must(gl.createTexture(), 'texture');
+      gl.bindTexture(gl.TEXTURE_2D, color);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, color, 0);
     }
+    if (samples || role === 'scene') buffers.push(buffer(gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT));
     if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('WebGL2: incomplete framebuffer');
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    t = { fbo, color, depth, width: w, height: h };
+    t = { fbo, color, buffers, width: w, height: h, used: this.frame };
     this.targets.set(key, t);
-    while (this.targets.size > MAX_CACHED_TARGETS) {
-      const [oldKey, old] = this.targets.entries().next().value as [string, Target];
+    for (const [oldKey, old] of this.targets) {
+      if (this.targets.size <= MAX_CACHED_TARGETS) break;
+      if (old.used === this.frame) continue;
       gl.deleteFramebuffer(old.fbo);
-      gl.deleteTexture(old.color);
-      if (old.depth) gl.deleteRenderbuffer(old.depth);
+      if (old.color) gl.deleteTexture(old.color);
+      for (const b of old.buffers) gl.deleteRenderbuffer(b);
       this.targets.delete(oldKey);
     }
     return t;
@@ -253,10 +425,13 @@ export class WebGl2Backend implements Backend {
     return this.targets.size;
   }
 
-  beginFrame(width: number, height: number): void {
+  beginFrame(width: number, height: number, picture: Picture | undefined): void {
     this.outW = width;
     this.outH = height;
     this.outputCleared = false;
+    this.picture = picture;
+    this.side = 'picture';
+    this.frame++;
   }
 
   private bindTarget(t: Target, clear: number | undefined, depth: boolean): void {
@@ -270,12 +445,26 @@ export class WebGl2Backend implements Backend {
     gl.clear(gl.COLOR_BUFFER_BIT | (depth ? gl.DEPTH_BUFFER_BIT : 0));
   }
 
-  private composite(t: Target, rect: NdcRect): void {
+  /** Lays a target on the picture of the frame, or on the canvas when the frame has none. */
+  private composite(t: Target, rect: NdcRect, laid: Laid = 'over'): void {
     const gl = this.gl;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, this.outW, this.outH);
+    const picture = this.picture;
+    if (picture) {
+      const to = this.target(this.side, picture.width, picture.height);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, to.fbo);
+      gl.viewport(0, 0, to.width, to.height);
+      this.lay(t, [-1, -1, 1, 1], laid, picture.smooth && t.height !== to.height);
+    } else {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, this.outW, this.outH);
+      this.lay(t, rect, laid, false);
+    }
+  }
+
+  private lay(t: Target, rect: NdcRect, laid: Laid, smooth: boolean): void {
+    const gl = this.gl;
+    if (!t.color) throw new Error('WebGL2: a target that cannot be read');
     if (!this.outputCleared) {
-      gl.disable(gl.BLEND);
       gl.clearColor(0, 0, 0, 1);
       gl.clear(gl.COLOR_BUFFER_BIT);
       this.outputCleared = true;
@@ -283,29 +472,51 @@ export class WebGl2Backend implements Backend {
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.CULL_FACE);
     gl.enable(gl.BLEND);
-    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    if (laid === 'light') gl.blendFuncSeparate(gl.DST_COLOR, gl.ZERO, gl.ZERO, gl.ONE);
+    else gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.useProgram(this.compositeProg);
     gl.uniform4f(this.compositeRectLoc, rect[0], rect[1], rect[2], rect[3]);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, t.color);
+    this.source(0, t.color, smooth ? this.linear : null);
+    this.four();
+  }
+
+  /** The picture that a shader reads at place `unit`; with no sampler, as the picture itself says. */
+  private source(unit: number, texture: WebGLTexture, sampler: WebGLSampler | null): void {
+    const gl = this.gl;
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.bindSampler(unit, sampler);
+  }
+
+  private four(): void {
+    const gl = this.gl;
     gl.bindVertexArray(this.emptyVao);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     gl.bindVertexArray(null);
+    gl.bindSampler(0, null);
+    gl.bindSampler(1, null);
   }
 
-  spritePass({ batch, clear, textureFor, rect }: SpritePassInput): void {
+  private blend(mode: number): void {
+    const gl = this.gl;
+    if (mode === 1) gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE, gl.ZERO, gl.ONE);
+    else gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  }
+
+  spritePass({ batch, width, height, filter, clear, textureFor, rect }: SpritePassInput): void {
     const gl = this.gl;
     const { header } = batch;
-    const t = this.target(header.virtualWidth, header.virtualHeight, false);
+    const t = this.target('pass', width, height);
     this.bindTarget(t, clear, false);
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.CULL_FACE);
     if (batch.indexCount > 0) {
-      gl.useProgram(this.spriteProg);
+      gl.useProgram(filter === 'none' ? this.spriteProg : this.smoothProg);
       gl.bindBuffer(gl.UNIFORM_BUFFER, this.spriteUbo);
-      gl.bufferSubData(gl.UNIFORM_BUFFER, 0, new Float32Array([header.virtualWidth, header.virtualHeight, 0, 0]));
+      gl.bufferSubData(gl.UNIFORM_BUFFER, 0, new Float32Array([header.virtualWidth, header.virtualHeight, filter === 'smooth' ? 1 : 0, 0]));
       gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, this.spriteUbo);
       gl.bindVertexArray(this.spriteVao);
+      this.giveRects(filter === 'none' ? undefined : batch);
       const vbytes = batch.vertexCount * SPRITE_VERTEX_STRIDE;
       gl.bindBuffer(gl.ARRAY_BUFFER, this.spriteVbo);
       if (vbytes > this.spriteVboSize) {
@@ -324,8 +535,7 @@ export class WebGl2Backend implements Backend {
       for (const b of batch.batches) {
         const tex = this.textures.get(textureFor(b.atlasId));
         if (!tex) continue;
-        if (b.blend === 1) gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE, gl.ZERO, gl.ONE);
-        else gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        this.blend(b.blend);
         gl.bindTexture(gl.TEXTURE_2D, tex.texture);
         gl.drawElements(gl.TRIANGLES, b.indexCount, gl.UNSIGNED_INT, b.firstIndex * 4);
       }
@@ -334,40 +544,175 @@ export class WebGl2Backend implements Backend {
     this.composite(t, rect);
   }
 
+  private giveRects(batch: SpriteBatchOutput | undefined): void {
+    const gl = this.gl;
+    if (!batch?.rects) {
+      gl.disableVertexAttribArray(3);
+      return;
+    }
+    gl.enableVertexAttribArray(3);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.rectVbo);
+    const bytes = batch.vertexCount * SPRITE_RECT_STRIDE;
+    if (bytes > this.rectSize) {
+      this.rectSize = 2 ** Math.ceil(Math.log2(bytes));
+      gl.bufferData(gl.ARRAY_BUFFER, this.rectSize, gl.DYNAMIC_DRAW);
+    }
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, batch.rects, 0, batch.vertexCount * 4);
+  }
+
   scenePass(input: ScenePassInput): void {
     const gl = this.gl;
-    const t = this.target(input.width, input.height, true);
-    this.bindTarget(t, input.clear, true);
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LESS);
+    gl.depthMask(true);
     gl.disable(gl.BLEND);
     gl.frontFace(gl.CCW);
     gl.cullFace(gl.BACK);
-    gl.useProgram(this.sceneProg);
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.frameUbo);
     gl.bufferSubData(gl.UNIFORM_BUFFER, 0, input.frameUniforms);
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 1, this.frameUbo);
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 2, this.drawUbo);
-    gl.activeTexture(gl.TEXTURE0);
+    let shadow = this.noShadow;
+    if (input.shadowSize > 0) {
+      const map = this.shadows(input.shadowSize);
+      this.source(1, this.noShadow, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, map.fbo);
+      gl.viewport(0, 0, map.size, map.size);
+      gl.clearDepth(1);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      this.drawMeshes(input, true);
+      shadow = map.depth;
+    }
+    const t = this.target('scene', input.width, input.height);
+    const to = input.antialias ? this.target('many', input.width, input.height) : t;
+    this.bindTarget(to, input.clear, true);
+    this.source(1, shadow, null);
+    this.drawMeshes(input, false);
+    if (input.billboards) this.drawBillboards(input.billboards, input);
+    gl.bindVertexArray(null);
+    gl.bindSampler(0, null);
+    if (to !== t) {
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, to.fbo);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, t.fbo);
+      gl.blitFramebuffer(0, 0, t.width, t.height, 0, 0, t.width, t.height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+    }
+    this.composite(t, input.rect);
+  }
+
+  private drawMeshes(input: ScenePassInput, forSun: boolean): void {
+    const gl = this.gl;
+    gl.useProgram(forSun ? this.shadowProg : this.sceneProg);
     const floatsPerDraw = DRAW_UNIFORM_STRIDE / 4;
     input.draws.forEach((d, i) => {
       const mesh = this.meshes.get(d.meshHandle);
-      if (!mesh) return;
+      if (!mesh || (forSun && !d.casts)) return;
       const tex = (d.textureHandle && this.textures.get(d.textureHandle)) || this.white;
-      if (d.doubleSided) gl.disable(gl.CULL_FACE);
+      if (d.doubleSided || forSun) gl.disable(gl.CULL_FACE);
       else gl.enable(gl.CULL_FACE);
       gl.bindBuffer(gl.UNIFORM_BUFFER, this.drawUbo);
       gl.bufferSubData(gl.UNIFORM_BUFFER, 0, input.drawUniforms, i * floatsPerDraw, DRAW_UNIFORM_SIZE / 4);
-      gl.bindTexture(gl.TEXTURE_2D, tex.texture);
+      const filtered = input.smooth && tex !== this.white;
+      this.source(0, tex.texture, this.samplers[(filtered ? 2 : 0) + (tex.repeat ? 1 : 0)] ?? null);
       gl.bindVertexArray(mesh.vao);
       gl.drawElements(gl.TRIANGLES, mesh.indexCount, mesh.indexType, 0);
     });
-    gl.bindVertexArray(null);
-    this.composite(t, input.rect);
+  }
+
+  private drawBillboards(boards: BillboardBatch, input: ScenePassInput): void {
+    const gl = this.gl;
+    gl.useProgram(this.boardProg);
+    gl.bindVertexArray(this.boardVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.looseVbo);
+    gl.bufferData(gl.ARRAY_BUFFER, boards.vertices, gl.STREAM_DRAW, 0, boards.vertexCount * (BILLBOARD_VERTEX_STRIDE / 4));
+    gl.disable(gl.CULL_FACE);
+    gl.enable(gl.BLEND);
+    gl.depthMask(false);
+    for (const b of boards.batches) {
+      const tex = this.textures.get(input.textureFor(b.atlasId));
+      if (!tex) continue;
+      this.blend(b.blend);
+      this.source(0, tex.texture, input.smooth ? this.linear : null);
+      gl.drawArrays(gl.TRIANGLES, b.firstIndex, b.indexCount);
+    }
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+  }
+
+  lightsPass(input: LightsPassInput): void {
+    const gl = this.gl;
+    const t = this.target('pass', input.width, input.height);
+    this.bindTarget(t, (input.ambient | 0xff000000) >>> 0, false);
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.CULL_FACE);
+    if (input.vertexCount > 0) {
+      gl.useProgram(this.lightsProg);
+      gl.uniform2f(this.lightsSizeLoc, input.virtualWidth, input.virtualHeight);
+      gl.bindVertexArray(this.lightVao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.looseVbo);
+      gl.bufferData(gl.ARRAY_BUFFER, input.vertices, gl.STREAM_DRAW, 0, input.vertexCount * (LIGHT_VERTEX_STRIDE / 4));
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE);
+      gl.drawArrays(gl.TRIANGLES, 0, input.vertexCount);
+      gl.bindVertexArray(null);
+    }
+    this.composite(t, input.rect, 'light');
+  }
+
+  finishPass({ uniforms, glow }: FinishPassInput): void {
+    const gl = this.gl;
+    const picture = this.picture;
+    if (!picture) throw new Error('a finish needs a picture');
+    const from = this.target(this.side, picture.width, picture.height);
+    if (!from.color) return;
+    if (!this.outputCleared) {
+      this.bindTarget(from, 0xff000000, false);
+      this.outputCleared = true;
+    }
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.CULL_FACE);
+    gl.disable(gl.BLEND);
+    let shining = from.color;
+    if (glow) {
+      const a = this.target('glow', glow.width, glow.height);
+      const b = this.target('blur', glow.width, glow.height);
+      const step = (prog: WebGLProgram, src: Target, to: Target, x: number, y: number, z: number): void => {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, to.fbo);
+        gl.viewport(0, 0, to.width, to.height);
+        gl.useProgram(prog);
+        gl.uniform4f(gl.getUniformLocation(prog, 'uStep'), x, y, z, 0);
+        if (src.color) this.source(0, src.color, this.linear);
+        this.four();
+      };
+      step(this.brightProg, from, a, 1 / glow.width, 1 / glow.height, glow.threshold);
+      step(this.blurProg, a, b, glow.stride / glow.width, 0, 0);
+      step(this.blurProg, b, a, 0, glow.stride / glow.height, 0);
+      if (a.color) shining = a.color;
+    }
+    this.side = this.side === 'picture' ? 'other' : 'picture';
+    const to = this.target(this.side, picture.width, picture.height);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, to.fbo);
+    gl.viewport(0, 0, to.width, to.height);
+    gl.useProgram(this.finishProg);
+    gl.bindBuffer(gl.UNIFORM_BUFFER, this.finishUbo);
+    gl.bufferSubData(gl.UNIFORM_BUFFER, 0, uniforms);
+    gl.bindBufferBase(gl.UNIFORM_BUFFER, 3, this.finishUbo);
+    this.source(0, from.color, null);
+    this.source(1, shining, this.linear);
+    this.four();
   }
 
   async endFrame(capture: boolean): Promise<ImageData8 | undefined> {
     const gl = this.gl;
+    const picture = this.picture;
+    if (picture && this.outputCleared) {
+      const from = this.target(this.side, picture.width, picture.height);
+      this.picture = undefined;
+      this.outputCleared = false;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, this.outW, this.outH);
+      this.lay(from, picture.rect, 'over', picture.smooth);
+    }
     if (!this.outputCleared) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, this.outW, this.outH);

@@ -36,14 +36,19 @@ export interface SpriteBatch {
 export interface SpriteBatchOutput {
   header: Sprites2DHeader;
   /** Valid range: [0, vertexCount * 5) words. Backed by a reused buffer. */
-  vertices: Float32Array;
-  vertexWords: Uint32Array;
+  vertices: Float32Array<ArrayBuffer>;
+  vertexWords: Uint32Array<ArrayBuffer>;
   vertexCount: number;
-  indices: Uint32Array;
+  indices: Uint32Array<ArrayBuffer>;
   indexCount: number;
   batches: SpriteBatch[];
   culled: number;
+  /** For sprites that are filtered: left, top, right, bottom of its rectangle on the sheet, for each corner. */
+  rects: Uint16Array<ArrayBuffer> | undefined;
 }
+
+/** Bytes of a rectangle in `rects`. */
+export const SPRITE_RECT_STRIDE = 8;
 
 export type AtlasSizeLookup = (atlasId: number) => { width: number; height: number } | undefined;
 
@@ -56,6 +61,7 @@ export class SpriteBatcher {
   private orderIdx = new Uint32Array(0);
   private sprite: Sprite2D = newSprite2D();
   private batches: SpriteBatch[] = [];
+  private rects = new Uint16Array(0);
 
   private ensure(count: number): void {
     if (this.orderIdx.length >= count) return;
@@ -68,10 +74,12 @@ export class SpriteBatcher {
     this.orderIdx = new Uint32Array(cap);
   }
 
-  build(pkt: PacketView, pass: PassView, atlasSize: AtlasSizeLookup): SpriteBatchOutput {
+  build(pkt: PacketView, pass: PassView, atlasSize: AtlasSizeLookup, withRects = false): SpriteBatchOutput {
     const header = readSprites2DHeader(pkt, pass);
     const n = header.count;
     this.ensure(n);
+    if (withRects && this.rects.length < n * 16) this.rects = new Uint16Array(Math.max(64, n) * 16);
+    const rects = withRects ? this.rects : undefined;
     const keys = this.keys;
     const order = this.orderIdx;
     const s = this.sprite;
@@ -171,6 +179,14 @@ export class SpriteBatcher {
       v[o + 17] = u0;
       v[o + 18] = v1;
       w[o + 19] = tint;
+      if (rects) {
+        for (let c = vc * 4; c < (vc + 4) * 4; c += 4) {
+          rects[c] = s.srcX;
+          rects[c + 1] = s.srcY;
+          rects[c + 2] = s.srcX + s.srcW;
+          rects[c + 3] = s.srcY + s.srcH;
+        }
+      }
       vc += 4;
       idx[ic++] = base;
       idx[ic++] = base + 1;
@@ -187,6 +203,6 @@ export class SpriteBatcher {
         batches.push(current);
       }
     }
-    return { header, vertices: v, vertexWords: w, vertexCount: vc, indices: idx, indexCount: ic, batches, culled };
+    return { header, vertices: v, vertexWords: w, vertexCount: vc, indices: idx, indexCount: ic, batches, culled, rects };
   }
 }
