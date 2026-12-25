@@ -1,7 +1,7 @@
 {
   "name": "project.update",
   "title": "Change project settings",
-  "description": "Changes the name, the kind, the scene the game starts in, or the settings (simulation rate and seed, render2d, render3d, input actions, asset defaults). `settings` is a merge patch: objects are merged key by key, a value replaces the old one, `null` removes a key. Example: {\"settings\":{\"render2d\":{\"virtualWidth\":256},\"input\":{\"actions\":{\"fire\":{\"keys\":[\"KeyX\"]}}}}}.",
+  "description": "Changes the name, the kind, the scene the game starts in, the settings (simulation rate and seed, render2d, render3d, input actions, asset defaults), or what a published game says about itself (`publish`: who made it, one or two sentences about it, and the moment whose picture is on its title page; an empty text or null takes one away). `settings` is a merge patch: objects are merged key by key, a value replaces the old one, `null` removes a key. Example: {\"settings\":{\"render2d\":{\"virtualWidth\":256},\"input\":{\"actions\":{\"fire\":{\"keys\":[\"KeyX\"]}}}}}.",
   "scope": "edit",
   "mutates": true,
   "transactional": true,
@@ -28,6 +28,44 @@
       "settings": {
         "type": "object",
         "description": "A merge patch for /settings (project.schema with part \"settings\" describes it)."
+      },
+      "publish": {
+        "type": "object",
+        "properties": {
+          "by": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "about": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "cover": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "play": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "step": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  }
+                },
+                "required": ["play", "step"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "ifRevision": {
         "type": "integer",

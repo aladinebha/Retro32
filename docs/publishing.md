@@ -1,0 +1,37 @@
+# Giving a game to others
+
+**In the editor:** press the name of the game, then **Publish the game**. The engine plays the game by itself first: without touching anything, pressing things by chance, and the games you
+have recorded. It says what it found. Then choose one of its pictures for the title page, write who made the game and what it is about, and take what you need:
+
+| Button | What you get | For |
+|---|---|---|
+| ZIP for a website | all files of the game, with `index.html` | itch.io, or a folder of any website |
+| One file for a friend | the whole game as one page | a friend who opens it with a double-click, on a computer |
+| The picture alone | a PNG of 630 × 500 pixels | the cover on itch.io |
+
+Nothing is sent anywhere. The browser saves a file, and you decide where it goes.
+
+**On the command line:**
+
+```
+retro32 publish my-game --zip my-game.zip --page my-game.html --cover cover.png --by "Mia" --about "A moon fell asleep in a hill."
+```
+
+It exits with 1 when the game is broken, and writes nothing then unless you add `--anyway`. `--json` gives the findings for a program.
+
+## What a published game does
+
+- It shows a title page with your picture, and one button. It says how far loading is, and what one can do when something goes wrong.
+- It keeps the saved game in the player's browser under a key of its own. The key is in your project, so a new version finds the saved games of the old one.
+- It has settings for the sound, a list of the keys, full screen, and a menu on Escape.
+- It asks nothing from other websites, and has no source maps. Its scripts can be read by whoever looks, as with any website.
+
+## Good to know
+
+- Unpack the ZIP on a website. Opened from a folder on a computer, browsers do not let a page read its files; take the single file for that.
+- Phones mostly do not open a page that is a file. Give them the address of a website.
+- Limits of itch.io: 1,000 files, 500 MB in all, 200 MB for one file. The last look says so when a game is over them.
+- A copy of a project has the key of the first one. If you publish both on the same website, remove `publish` from the `project.json` of one.
+- Tried in Chrome only so far.
+
+How it works: [ADR 0045](adr/0045-the-page-of-a-published-game.md), [ADR 0046](adr/0046-the-engine-plays-a-game-before-it-is-published.md).

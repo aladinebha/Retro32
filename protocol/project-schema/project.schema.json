@@ -69,6 +69,49 @@
     },
     "entryScene": {
       "$ref": "#/$defs/sceneId"
+    },
+    "publish": {
+      "description": "What the game says about itself when it is given to others. It changes nothing in the game.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key"],
+      "properties": {
+        "key": {
+          "type": "string",
+          "pattern": "^[a-z0-9]{8,32}$",
+          "description": "Made by chance when the game is published for the first time, and never changed: a player's browser keeps the saved game under it."
+        },
+        "by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Who made the game."
+        },
+        "about": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "description": "One or two sentences for the title page."
+        },
+        "cover": {
+          "description": "The moment of the game whose picture is on the title page: a step of one of the plays of the try-out (`idle`, `random`), or of a recorded game (its file name).",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["play", "step"],
+          "properties": {
+            "play": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "step": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000
+            }
+          }
+        }
+      }
     }
   },
   "allOf": [

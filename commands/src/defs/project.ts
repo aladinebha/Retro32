@@ -286,11 +286,24 @@ export const projectGet = defineCommand<{ path?: string }>({
   },
 });
 
-export const projectUpdate = defineCommand<{ name?: string; kind?: ProjectKind; entryScene?: string; settings?: JsonObject }>({
+/** What names a published game in the browsers of its players: twelve letters and digits by chance. */
+function publishKey(): string {
+  const letters = 'abcdefghijklmnopqrstuvwxyz234567';
+  return [...crypto.getRandomValues(new Uint8Array(12))].map((b) => letters[b & 31]).join('');
+}
+
+interface Publish {
+  by?: string;
+  about?: string;
+  cover?: { play: string; step: number } | null;
+}
+
+export const projectUpdate = defineCommand<{ name?: string; kind?: ProjectKind; entryScene?: string; settings?: JsonObject; publish?: Publish }>({
   name: 'project.update',
   title: 'Change project settings',
   description:
-    'Changes the name, the kind, the scene the game starts in, or the settings (simulation rate and seed, render2d, render3d, input actions, asset defaults). ' +
+    'Changes the name, the kind, the scene the game starts in, the settings (simulation rate and seed, render2d, render3d, input actions, asset defaults), ' +
+    'or what a published game says about itself (`publish`: who made it, one or two sentences about it, and the moment whose picture is on its title page; an empty text or null takes one away). ' +
     '`settings` is a merge patch: objects are merged key by key, a value replaces the old one, `null` removes a key. ' +
     'Example: {"settings":{"render2d":{"virtualWidth":256},"input":{"actions":{"fire":{"keys":["KeyX"]}}}}}.',
   scope: 'edit',
@@ -302,6 +315,14 @@ export const projectUpdate = defineCommand<{ name?: string; kind?: ProjectKind; 
       kind: KIND,
       entryScene: SCENE_ID,
       settings: S.free('A merge patch for /settings (project.schema with part "settings" describes it).'),
+      publish: S.obj(
+        {},
+        {
+          by: S.str({ max: 80 }),
+          about: S.str({ max: 300 }),
+          cover: S.oneOf(S.obj({ play: S.str({ min: 1, max: 128 }), step: S.int(0, 1_000_000) }), { type: 'null' }),
+        },
+      ),
     },
   ),
   result: S.obj({}),
@@ -315,6 +336,14 @@ export const projectUpdate = defineCommand<{ name?: string; kind?: ProjectKind; 
       tx.set('/entryScene', p.entryScene);
     }
     if (p.settings) mergePatch(tx, '/settings', obj(tx.get('/settings')), p.settings);
+    if (p.publish) {
+      const old = obj(tx.get('/publish'));
+      if (!old) tx.set('/publish', { key: publishKey() });
+      for (const [name, value] of Object.entries(p.publish)) {
+        if (value !== null && value !== '') tx.set(`/publish/${name}`, value as Json);
+        else if (old?.[name] !== undefined) tx.remove(`/publish/${name}`);
+      }
+    }
     ctx.describe('change project settings');
     return {};
   },

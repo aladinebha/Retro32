@@ -1,5 +1,5 @@
 /**
- * The page of a published game, in a real browser: `pnpm player:check`. A small game is packed as it is given to others, put in a subfolder of a website
+ * The page of a published game, in a real browser: `pnpm player:check` (`--only <group>` for one part). A small game is packed as it is given to others, put in a subfolder of a website
  * and also opened as one single file, and a player with a mouse, keys and fingers does with it what players do. There are games for what can go wrong too:
  * one that breaks, one that never answers again, and one that tries to tell somebody outside what it knows.
  *
@@ -451,6 +451,28 @@ async function phone(browser: Browser, good: Map<string, Uint8Array>): Promise<v
   }
 }
 
+/** A shop shows a game in a frame of its page, on another address, and allows it little. */
+async function framed(browser: Browser, good: Map<string, Uint8Array>): Promise<void> {
+  const game = await website(good);
+  const frame = `<!doctype html><link rel="icon" href="data:,"><iframe src="${game.url.replace('127.0.0.1', 'localhost')}" width="640" height="480"></iframe>`;
+  const shop = await website(new Map([['index.html', new TextEncoder().encode(frame)]]));
+  const { page, errors, context } = await visit(browser, shop.url);
+  const inner = await (await page.waitForSelector('iframe'))?.contentFrame();
+  const there = await inner?.waitForSelector('#start .first:enabled', { timeout: 15_000 }).catch(() => null);
+  await page.screenshot({ path: `${shots}/framed.png` });
+  await there?.click();
+  const plays = await inner
+    ?.waitForFunction((n: string) => (localStorage.getItem(n) ?? '').includes('"saved"'), { timeout: 10_000, polling: 50 }, RECORD_NAME)
+    .then(() => true)
+    .catch(() => false);
+  check('in the frame of a page on another address: it is ready, plays and saves', plays === true && errors.length === 0, {
+    plays,
+    errors: errors.slice(0, 3),
+    missing: [...game.asked, ...shop.asked].filter((p) => !good.has(p.slice(WHERE.length) || 'index.html')),
+  });
+  await context.close();
+}
+
 /** Nothing that is only for making games may be in what is given to others. */
 function contents(good: Map<string, Uint8Array>): void {
   const texts = [...good].filter(([p]) => /\.(html|js|css|json)$/.test(p)).map(([p, b]) => [p, new TextDecoder().decode(b)] as const);
@@ -471,16 +493,19 @@ contents(good);
 const browser = await puppeteer.launch({ executablePath: chromePath(), headless: true, args: CHROME_ARGS });
 try {
   // What waits for clocks goes on beside what does not.
-  const groups = [
-    () => plays(browser, good),
-    () => Promise.all([slow(browser, good), connection(browser, good), records(browser, good)]),
-    () => faults(browser),
-    () => outside(browser),
-    () => oneFile(browser, parts, good),
-    () => phone(browser, good),
-  ];
-  for (const group of groups)
-    await group().catch((e: unknown) => check('the check itself went through', false, e instanceof Error ? (e.stack ?? e.message).slice(0, 400) : String(e)));
+  const groups: Record<string, () => Promise<unknown>> = {
+    plays: () => plays(browser, good),
+    clocks: () => Promise.all([slow(browser, good), connection(browser, good), records(browser, good)]),
+    faults: () => faults(browser),
+    outside: () => outside(browser),
+    'one-file': () => oneFile(browser, parts, good),
+    framed: () => framed(browser, good),
+    phone: () => phone(browser, good),
+  };
+  const only = process.argv[2] === '--only' ? process.argv[3] : undefined;
+  for (const [name, group] of Object.entries(groups))
+    if (only === undefined || only === name)
+      await group().catch((e: unknown) => check('the check itself went through', false, e instanceof Error ? (e.stack ?? e.message).slice(0, 400) : String(e)));
 } finally {
   await browser.close();
   for (const s of sites) s.close();

@@ -60,6 +60,22 @@ export const editScript = shape({
 });
 export type EditScript = ReturnType<typeof editScript>;
 
+/** What is to be played by itself before a game is published (`player/src/try-out.ts`): the same input for a few steps, one after the other. */
+const hold = shape({
+  steps: int(1, 100_000),
+  buttons: int(0, 0xffff_ffff),
+  move: list(int(-127, 127), 2),
+  look: list(int(-127, 127), 2),
+  pointer: optional(list(int(0, 4096), 3)),
+});
+const play = shape({
+  name: text(128),
+  save: optional(recordText),
+  holds: list(hold, 20_000),
+  /** After these steps the state and a picture are asked for. */
+  marks: list(int(1, 1_000_000), 32),
+});
+
 export const toRuntime = union({
   /** Loads a game and plays it: from the start, or with `goOn` where `record` was saved. */
   load: shape({ type: literal('load'), game: text(64), record: optional(recordText), goOn: optional(bool) }),
@@ -83,6 +99,8 @@ export const toRuntime = union({
   restart: shape({ type: literal('restart') }),
   hotReload: shape({ type: literal('hotReload') }),
   dump: shape({ type: literal('dump') }),
+  /** Plays a game that was handed over by itself, as fast as it goes, each play in a new game. Every play is answered with `played`, and all with `tried`. */
+  tryOut: shape({ type: literal('tryOut'), game: text(64), plays: list(play, 8) }),
 });
 export type ToRuntime = ReturnType<typeof toRuntime>;
 
@@ -111,6 +129,16 @@ export const fromRuntime = union({
   error: shape({ type: literal('error'), diagnostic, terminated: bool }),
   paused: shape({ type: literal('paused'), paused: bool }),
   dump: shape({ type: literal('dump'), text: text(200_000) }),
+  played: shape({
+    type: literal('played'),
+    game: text(64),
+    name: text(128),
+    steps: int(0, 10_000_000),
+    /** The pictures are PNG files in the game's own pixels. */
+    marks: list(shape({ step: int(1, 1_000_000), hash: text(32), picture: bytes(8 * 1024 * 1024) }), 32),
+    failure: optional(diagnostic),
+  }),
+  tried: shape({ type: literal('tried'), game: text(64), ok: bool, message: text(2000) }),
   reloaded: shape({ type: literal('reloaded'), scripts: int(0, LIMITS.scripts), ok: bool, message: text(2000) }),
 });
 export type FromRuntime = ReturnType<typeof fromRuntime>;

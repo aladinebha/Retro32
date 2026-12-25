@@ -13,24 +13,12 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { build, transform } from 'esbuild';
-import type { PageParts } from '../../player/src/pack.ts';
+import { pageParts } from './headless/publish-cli.ts';
 import { writeNotices } from './notices.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-export const PLAYER_DIR = `${root}dist/player`;
-
-/** The parts that were built last. */
-export function pageParts(dir = PLAYER_DIR): PageParts {
-  if (!existsSync(`${dir}/player.js`)) throw new Error(`${dir} is missing; run \`pnpm build\` first`);
-  const text = (name: string): string => readFileSync(`${dir}/${name}`, 'utf8');
-  return {
-    script: text('player.js'),
-    style: text('player.css'),
-    worker: text('worker.js'),
-    core: new Uint8Array(readFileSync(`${dir}/core.wasm`)),
-    licences: text('LICENSES.txt'),
-  };
-}
+export { pageParts };
+const PLAYER_DIR = `${root}dist/player`;
 
 export async function buildPlayer(out = PLAYER_DIR): Promise<Record<string, number>> {
   const wasm = `${root}dist/wasm/retro32_ffi.wasm`;

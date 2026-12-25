@@ -724,7 +724,11 @@ fn load_value(root: &Value) -> R<Project> {
         "prefabs",
         "scenes",
         "entryScene",
+        "publish",
     ])?;
+    if let Some(v) = o.get("publish") {
+        check_publish(v)?;
+    }
     let version = int(
         o.req("schemaVersion")?,
         "/schemaVersion",
@@ -879,6 +883,34 @@ fn load_value(root: &Value) -> R<Project> {
         }
     };
     Ok(project)
+}
+
+/// What the project says about the game when it is given to others. A running
+/// game knows nothing of it, so it is only checked.
+fn check_publish(v: &Value) -> R<()> {
+    let o = Obj::new(v, "/publish")?;
+    o.allow(&["key", "by", "about", "cover"])?;
+    let key = string(o.req("key")?, "/publish/key", 32)?;
+    if key.len() < 8
+        || !key
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+    {
+        return fail("/publish/key", "must match pattern \"^[a-z0-9]{8,32}$\"");
+    }
+    if let Some(by) = o.get("by") {
+        string(by, "/publish/by", 80)?;
+    }
+    if let Some(about) = o.get("about") {
+        string(about, "/publish/about", 300)?;
+    }
+    if let Some(cover) = o.get("cover") {
+        let c = Obj::new(cover, "/publish/cover")?;
+        c.allow(&["play", "step"])?;
+        string(c.req("play")?, "/publish/cover/play", 128)?;
+        int(c.req("step")?, "/publish/cover/step", 0, 1_000_000)?;
+    }
+    Ok(())
 }
 
 fn is_semver(s: &str) -> bool {

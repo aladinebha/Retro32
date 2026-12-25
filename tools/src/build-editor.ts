@@ -7,6 +7,7 @@
  *   sw.js                               the service worker that makes the editor installable and usable offline
  *   LICENSES.txt                        the licences of the programs that these files contain (notices.ts)
  *   manifest.webmanifest, icons/        the web app manifest and its icons
+ *   player/                             the page of a published game (build-player.ts), for the Publish window
  *   examples/<id>.json                  the sample projects, as `{ id, name, kind, files }`, for "start from a game"
  *   gallery/<id>.png                    a picture of each of them (made by make-gallery.ts)
  *   retro32_ffi.wasm                    the core, for the editor's viewports (the same file the games page ships)
@@ -26,6 +27,7 @@ import standalone from 'ajv/dist/standalone/index.js';
 import { build, type Plugin } from 'esbuild';
 import ts from 'typescript';
 import { EXAMPLE_INFO } from '../../editor/src/examples.ts';
+import { buildPlayer } from './build-player.ts';
 import { installed, writeNotices } from './notices.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -150,6 +152,10 @@ async function main(): Promise<void> {
   copyFileSync(`${root}editor/manifest.webmanifest`, `${out}/manifest.webmanifest`);
   cpSync(`${root}editor/icons`, `${out}/icons`, { recursive: true });
   copyFileSync(wasm, `${out}/retro32_ffi.wasm`);
+  // The page of a published game. Its core is the one above.
+  await buildPlayer();
+  mkdirSync(`${out}/player`, { recursive: true });
+  for (const name of ['player.js', 'player.css', 'worker.js', 'LICENSES.txt']) copyFileSync(`${root}dist/player/${name}`, `${out}/player/${name}`);
 
   mkdirSync(`${out}/examples`, { recursive: true });
   mkdirSync(`${out}/gallery`, { recursive: true });

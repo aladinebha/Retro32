@@ -31,6 +31,7 @@ export type Asking =
   | 'script'
   | 'prefab name'
   | 'group name'
+  | 'publish'
   | 'find'
   | 'keys';
 

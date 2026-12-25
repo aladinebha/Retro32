@@ -23,7 +23,9 @@ import { type BackendPreference, type FrameStats, Renderer } from '@retro32/rend
 import {
   attachFingers,
   buttonActions,
+  canvasFor,
   describeKeys,
+  encodePng,
   expandInputs,
   type FrameInfo,
   fitCanvas,
@@ -33,6 +35,8 @@ import {
   PageSound,
   type ProjectFile,
   parseProject,
+  pictureOnly,
+  pictureSize,
   pointerUse,
   type ReplayFile,
   type ReplayTarget,
@@ -41,6 +45,7 @@ import {
   SCREEN_GONE,
   type ScreenState,
   type SoundPlayer,
+  type StepInput,
 } from '@retro32/runtime';
 import type { Diagnostic } from '@retro32/scripting';
 import { LIMITS } from '@retro32/scripting/limits';
@@ -412,6 +417,74 @@ function enqueue(m: ToRuntime): void {
   result.catch((e: unknown) => reportFailure(session, diagnosticOf(e), session === undefined || session.port.terminated !== undefined));
 }
 
+// -- Playing by itself ------------------------------------------------------------------------------
+
+/** A play that takes longer than this is ended: what was seen until then counts. */
+const PLAY_MS = 45_000;
+
+/**
+ * Plays a game as fast as it goes, each play in a new game without sound, and hands over what was seen. The game has a canvas with its own pixels
+ * meanwhile, so that its pictures are as they were drawn.
+ */
+async function tryOut({ game, plays }: Extract<ToRuntime, { type: 'tryOut' }>): Promise<void> {
+  closeSession();
+  if (!GAME_ID.test(game)) throw new Error(`"${game}" is not a game id`);
+  const projectText = await fetchText(`/game/${game}/project.json`);
+  const project = parseProject(projectText);
+  const [scripts, art] = await Promise.all([fetchScripts(game, project, 1), artOf(game, project)]);
+  await screen.show(art);
+  const [width, height] = canvasFor(project);
+  for (const { name, save, holds, marks } of plays) {
+    const seen: Extract<FromRuntime, { type: 'played' }>['marks'] = [];
+    let failure: Diagnostic | undefined;
+    let port: WorkerPort | undefined;
+    let steps = 0;
+    try {
+      port = await WorkerPort.create({
+        wasm: wasmBytes.slice(0),
+        project: projectText,
+        scripts,
+        record: save,
+        begin: save === undefined ? 'new' : 'saved',
+        spawn: () => new Worker(new URL('./worker.js', import.meta.url), { type: 'module', name: `retro32:${game}` }),
+        onLog,
+      });
+      const end = performance.now() + PLAY_MS;
+      const rest = holds.map((h) => ({ ...h }));
+      for (const mark of marks) {
+        while (steps < mark && performance.now() < end) {
+          const inputs: StepInput[] = [];
+          while (inputs.length < Math.min(LIMITS.stepsPerFrame, mark - steps) && rest[0]) {
+            const { buttons, move, look, pointer } = rest[0];
+            inputs.push({ buttons, move, look, ...(pointer ? { pointer } : {}) } as StepInput);
+            if (--rest[0].steps === 0) rest.shift();
+          }
+          if (inputs.length === 0) break;
+          await port.advance(inputs, undefined);
+          steps += inputs.length;
+        }
+        if (steps !== mark) break;
+        const { packet } = await port.advance([], 1);
+        if (!packet) throw new Error('the Worker sent no packet');
+        Object.assign(screen.canvas, { width, height });
+        const { pixels } = await screen.capture(packet);
+        seen.push({
+          step: mark,
+          hash: await port.query('hash'),
+          picture: encodePng(pictureOnly(pixels, screen.picture ?? { x: 0, y: 0, width, height }, pictureSize(project))),
+        });
+      }
+    } catch (e) {
+      failure = diagnosticOf(e);
+      steps = port?.tick ?? 0;
+    } finally {
+      port?.dispose();
+    }
+    send({ type: 'played', game, name, steps, marks: seen, ...(failure ? { failure } : {}) });
+  }
+  resizeCanvas(screen.canvas);
+}
+
 async function onCommand(m: ToRuntime): Promise<void> {
   switch (m.type) {
     case 'load':
@@ -449,6 +522,14 @@ async function onCommand(m: ToRuntime): Promise<void> {
     case 'dump':
       send({ type: 'dump', text: await dump() });
       return;
+    case 'tryOut': {
+      const message = await tryOut(m).then(
+        () => '',
+        (e: unknown) => diagnosticOf(e).message,
+      );
+      send({ type: 'tried', game: m.game, ok: message === '', message });
+      return;
+    }
   }
 }
 

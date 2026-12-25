@@ -61,6 +61,7 @@ export const IconRestart = make('M3 8a5 5 0 1 1 1.5 3.5M4 14.5v-3h3');
 export const IconPen = make('M2.5 13.5l.7-3.4L10.6 2.7l2.7 2.7-7.4 7.4zM9 4.3 11.7 7');
 export const IconHelp = make('M2.2 8a5.8 5.8 0 1 0 11.6 0a5.8 5.8 0 1 0 -11.6 0M6.2 6.3a1.8 1.8 0 1 1 2.7 1.6c-.6.4-.9.7-.9 1.4M8 11.3v.2');
 export const IconConsole = make('M2 3h12v10H2zM4.5 6l2 2-2 2M8.5 10h3');
+export const IconShare = make('M8 10V2.5M5 5l3-3 3 3M2.5 8v5.5h11V8');
 export const IconDownload = make('M8 2.5V10M5 7l3 3 3-3M2.5 9.5v4h11v-4');
 export const IconUpload = make('M8 10V2.5M5 5.5l3-3 3 3M2.5 9.5v4h11v-4');
 export const IconInstall = make('M3.5 2.5h9v11h-9zM8 5v4M6 7.3l2 2 2-2M7 11.7h2');

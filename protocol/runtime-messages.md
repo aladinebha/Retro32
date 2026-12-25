@@ -263,6 +263,16 @@ Loads the current compiled scripts into the running game; marks the run as chang
 |---|---|
 | `type` | `"dump"` |
 
+### `toRuntime.tryOut`
+
+Plays a game that was handed over by itself, as fast as it goes and without sound, each play in a new game and a new Worker. Every play is answered with `played`, and all together with `tried`.
+
+| Field | Meaning |
+|---|---|
+| `type` | `"tryOut"` |
+| `game` | The id that `putGame` named |
+| `plays` | At most 8 plays. Each has `name` (at most 128 characters), optionally `save` (what was kept before: the play goes on from there), `holds` (at most 20,000 parts, each with `steps`, `buttons`, `move`, `look` and optionally `pointer`, as in an input of the Worker) and `marks` (at most 32 steps after which the state and a picture are taken) |
+
 ## Runtime page to shell (`fromRuntime`)
 
 ### `fromRuntime.ready`
@@ -352,6 +362,26 @@ The answer to `toRuntime.dump`. The shell drops one it did not ask for.
 |---|---|
 | `type` | `"dump"` |
 | `text` | A text dump of the last frame packet, at most 200,000 characters |
+
+### `fromRuntime.played`
+
+| Field | Meaning |
+|---|---|
+| `type` | `"played"` |
+| `game` | The id of the game |
+| `name` | The name of the play |
+| `steps` | How many steps ran |
+| `marks` | At most 32, each with `step`, `hash` (the state's hash) and `picture` (a PNG file in the game's own pixels, at most 8 MiB) |
+| `failure` | Optional: the diagnostic of what ended the game |
+
+### `fromRuntime.tried`
+
+| Field | Meaning |
+|---|---|
+| `type` | `"tried"` |
+| `game` | The id of the game |
+| `ok` | `true` when every play was tried |
+| `message` | Why not, at most 2000 characters |
 
 ### `fromRuntime.reloaded`
 

@@ -458,7 +458,7 @@ export class Edits {
 
   // -- project and scenes --------------------------------------------------------------------------
 
-  async updateProject(patch: { name?: string; entryScene?: string; settings?: JsonObject }): Promise<boolean> {
+  async updateProject(patch: { name?: string; entryScene?: string; settings?: JsonObject; publish?: JsonObject }): Promise<boolean> {
     return (await this.call('project.update', patch as JsonObject)) !== undefined;
   }
 

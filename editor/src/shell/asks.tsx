@@ -1,7 +1,7 @@
 /** The windows that any part of the editor can ask for (`ui.asking`): what to add, what something is to be called, the search and the keys. */
 
 import { printDialogue, storyOf } from '@retro32/commands';
-import { useCallback, useMemo, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { type Action, keysText } from '../actions.ts';
 import { AddAssetDialog, useSoundPanel } from '../assets.tsx';
 import { Prompt, useEscape, useModal } from '../dialogs.tsx';
@@ -14,8 +14,30 @@ import { Palette } from '../palette.tsx';
 import { type EntityPreset, type Kind, presetsFor } from '../presets.ts';
 import { entityOf, freeName, prefabsOf, sceneOf } from '../project-view.ts';
 import { scriptEntries } from '../script-model.ts';
+import { messageOf, toast } from '../toasts.ts';
 import type { Asking, EditorUi } from '../ui-state.ts';
 import { useStore } from '../use-store.ts';
+
+type PublishPart = typeof import('../publish.tsx');
+
+/** Publishing is a part of the editor that loads when somebody asks for it. */
+function Publishing(p: { host: EditorHost; edits: Edits; onClose(): void }) {
+  const [part, setPart] = useState<PublishPart | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    import('../publish.tsx').then(
+      (m) => live && setPart(m),
+      (e) => {
+        toast('error', `Could not load what publishes a game: ${messageOf(e)}`);
+        p.onClose();
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  return part ? <part.PublishWindow {...p} /> : null;
+}
 
 interface AsksProps {
   host: EditorHost;
@@ -45,6 +67,7 @@ export function Asks({ host, ui, edits, actions, onFound }: AsksProps) {
   if (asking === 'thing') return <AddThing host={host} edits={edits} onClose={close} />;
   if (asking === 'asset') return <AddAssetDialog host={host} ui={ui} edits={edits} onClose={close} />;
   if (asking === 'sound') return sounds ? <sounds.AddSoundDialog host={host} edits={edits} onClose={close} /> : null;
+  if (asking === 'publish') return <Publishing host={host} edits={edits} onClose={close} />;
   if (asking === 'keys') return <Keys actions={actions} onClose={close} />;
   if (asking === 'find') return <Find host={host} actions={actions} onFound={onFound} onClose={close} />;
   return null;

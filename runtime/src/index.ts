@@ -3,6 +3,7 @@ export { bannerAtlas, checkerTexture, coinAtlas, crateTexture, FONT_CHARSET, fla
 export { type BoundAsset, BUILTIN_SOURCES, type BuiltinSource, bindAssets, meshOf, pictureFiles, type ResourceSink, shapeKind } from './assets.ts';
 export { base64OfBytes, bytesOfBase64 } from './base64.ts';
 export { type Advance, type ClockOptions, FixedStepClock } from './clock.ts';
+export { canvasFor, cutTo, pictureOnly } from './cut.ts';
 export { EXPECTED_ABI, formatHash, GameCore, type InputNumbers, inputNumbers, type Look, MATH_OPS, type RecordInfo, SET_ERRORS } from './engine.ts';
 export { type FindOptions, findFrames } from './find-frames.ts';
 export { attachFingers, type FingersOptions, isTouch } from './fingers.ts';

@@ -103,6 +103,7 @@ export interface ActionContext {
   keys(): void;
   leave(): void;
   download(): void;
+  publish(): void;
   renameGame(): void;
   settings(): void;
   addThing(): void;
@@ -150,6 +151,7 @@ export function projectActions(c: ActionContext): Action[] {
     { id: 'project.rename', title: 'Rename the game', where: 'Game', run: c.renameGame },
     { id: 'project.settings', title: 'Game settings', where: 'Game', words: 'screen size pixels start scene project', run: c.settings },
     { id: 'project.download', title: 'Download the game as a ZIP file', where: 'Game', words: 'export backup save as', run: c.download },
+    { id: 'project.publish', title: 'Publish the game', where: 'Game', words: 'share friend itch website web export give release', run: c.publish },
     { id: 'project.leave', title: 'All games', where: 'Game', words: 'close home library back projects', run: c.leave },
     { id: 'add.thing', title: 'Add a thing', where: 'Scene', words: 'entity new create sprite text light camera', run: c.addThing },
     { id: 'add.asset', title: 'Add a picture, sheet or shape', where: 'Assets', words: 'asset new import texture mesh', run: c.addAsset },

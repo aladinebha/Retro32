@@ -342,3 +342,34 @@ test('the example projects ship tests and replays that pass', async () => {
     assert.match(r.stdout, /4 passed, 0 failed/);
   }
 });
+
+const published = existsSync(`${root}dist/player/player.js`) && existsSync(`${root}dist/headless/runner.js`);
+
+test('publish: plays the game, writes the files, and keeps the key for the next time', { skip: !published && 'needs pnpm build' }, async (t) => {
+  const dir = copyExample(t);
+  const out = await run(['publish', '.', '--by', 'Somebody', '--page', 'out/game.html', '--cover', 'out/cover.png', '--json'], dir);
+  assert.equal(out.code, 0, out.stdout + out.stderr);
+  const said = JSON.parse(out.stdout) as { broken: boolean; findings: { code: string }[]; written: { path: string; bytes: number }[] };
+  assert.deepEqual(
+    said.findings.map((f) => f.code),
+    ['PLAYED', 'FILES'],
+  );
+  assert.deepEqual(
+    said.written.map((w) => w.path.slice(dir.length + 1)),
+    ['coin-run.zip', 'out/game.html', 'out/cover.png'],
+  );
+  const key = (): string => (JSON.parse(readFileSync(join(dir, 'project.json'), 'utf8')) as { publish: { key: string } }).publish.key;
+  const first = key();
+  assert.match(first, /^[a-z0-9]{12}$/);
+
+  // The next version breaks.
+  writeFileSync(
+    join(dir, 'scripts/player.ts'),
+    "import { Behavior, time } from 'retro32';\nexport default class Player extends Behavior {\n  override onUpdate(): void {\n    if (time.tick === 90) throw new Error('the bridge is out');\n  }\n}\n",
+  );
+  const again = await run(['publish', '.', '--zip', 'next.zip'], dir);
+  assert.equal(again.code, 1, again.stdout + again.stderr);
+  assert.match(again.stdout, /BROKEN {2}The game breaks after 1\.5 seconds, .*the bridge is out/);
+  assert.equal(existsSync(join(dir, 'next.zip')), false);
+  assert.equal(key(), first);
+});

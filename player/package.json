@@ -6,9 +6,13 @@
   "sideEffects": false,
   "license": "MIT OR Apache-2.0",
   "exports": {
-    "./info": "./src/info.ts"
+    "./info": "./src/info.ts",
+    "./pack": "./src/pack.ts",
+    "./publish": "./src/publish.ts",
+    "./try-out": "./src/try-out.ts"
   },
   "dependencies": {
+    "@retro32/commands": "workspace:*",
     "@retro32/protocol": "workspace:*",
     "@retro32/renderer": "workspace:*",
     "@retro32/runtime": "workspace:*",

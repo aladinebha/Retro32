@@ -46,6 +46,7 @@ import {
   IconRotate,
   IconSave,
   IconScale,
+  IconShare,
   IconSliders,
   IconStop,
   IconTiles,
@@ -363,6 +364,11 @@ export function EditorScreen({ app, session, play: begin, onLeave, updates }: Ed
     keys: () => ui.asking.set('keys'),
     leave: () => void leave(),
     download: () => void downloadProject(app, session.entry.id),
+    publish: () => {
+      // The game page keeps one game of the editor at a time.
+      play.stop();
+      void flushAll(texts).then(() => ui.asking.set('publish'));
+    },
     renameGame: () => ui.asking.set('game name'),
     settings: () => {
       ui.go('scene');
@@ -566,6 +572,7 @@ const ICONS: ActionContext['icons'] = {
   'project.rename': IconPen,
   'project.settings': IconSliders,
   'project.download': IconDownload,
+  'project.publish': IconShare,
   'add.thing': IconPlus,
   'add.asset': IconPlus,
   'add.sound': IconPlus,

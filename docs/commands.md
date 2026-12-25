@@ -2508,7 +2508,7 @@ Result:
 
 ### project.update
 
-**Change project settings.** Changes the name, the kind, the scene the game starts in, or the settings (simulation rate and seed, render2d, render3d, input actions, asset defaults). `settings` is a merge patch: objects are merged key by key, a value replaces the old one, `null` removes a key. Example: {"settings":{"render2d":{"virtualWidth":256},"input":{"actions":{"fire":{"keys":["KeyX"]}}}}}.
+**Change project settings.** Changes the name, the kind, the scene the game starts in, the settings (simulation rate and seed, render2d, render3d, input actions, asset defaults), or what a published game says about itself (`publish`: who made it, one or two sentences about it, and the moment whose picture is on its title page; an empty text or null takes one away). `settings` is a merge patch: objects are merged key by key, a value replaces the old one, `null` removes a key. Example: {"settings":{"render2d":{"virtualWidth":256},"input":{"actions":{"fire":{"keys":["KeyX"]}}}}}.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -2520,6 +2520,7 @@ Parameters:
 | `kind` | "2d" \| "3d" \| "hybrid" |  | The project kind: 2d (sprites), 3d (meshes) or hybrid (both). |
 | `entryScene` | string (pattern) |  | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
 | `settings` | object (any content) |  | A merge patch for /settings (project.schema with part "settings" describes it). |
+| `publish` | object |  |  |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
 | `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 

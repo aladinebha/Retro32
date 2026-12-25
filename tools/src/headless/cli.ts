@@ -1,5 +1,5 @@
 /**
- * The command line: `retro32 describe | call | check | test | serve`. It runs
+ * The command line: `retro32 describe | call | check | test | publish | serve`. It runs
  * the same host as the editor and the MCP relay (`host.ts`) on a project folder,
  * with no editor and no network, so a person's own CI can build, check and test
  * a game the way an agent does. `main` takes its streams as arguments and
@@ -13,9 +13,11 @@ import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { type AuditRecord, CommandError, type JsonObject, makeSession, RPC_CODES, type Session } from '@retro32/commands';
 import { boundedLines } from '@retro32/relay';
+import { zipFileName } from '../../../editor/src/project-zip.ts';
 import { type Approver, approveAll, terminalApprover } from './approvals.ts';
 import { type CliIo, folderOf, scopesOf, UsageError } from './cli-util.ts';
 import { createHost, type Host } from './host.ts';
+import { publishTo } from './publish-cli.ts';
 import { cmdHost, cmdMcp, cmdRelay } from './relay-cli.ts';
 
 export type { CliIo } from './cli-util.ts';
@@ -39,6 +41,12 @@ const OPTIONS = {
   name: { type: 'string' },
   'no-pair': { type: 'boolean' },
   'allow-insecure': { type: 'boolean' },
+  zip: { type: 'string' },
+  page: { type: 'string' },
+  cover: { type: 'string' },
+  by: { type: 'string' },
+  about: { type: 'string' },
+  anyway: { type: 'boolean' },
   help: { type: 'boolean', short: 'h' },
 } as const;
 
@@ -48,6 +56,8 @@ export const USAGE = `retro32 — build, check and test a retro32 game from a te
   retro32 call <command> [json|-]        run one command on the project in --folder (default: the current folder)
   retro32 check [folder]                 open the project, validate it and compile its scripts
   retro32 test [folder]                  run the project's tests and replays; exit 1 if any fails
+  retro32 publish [folder]               play the game, look for what is broken, and write the files to give away:
+                                         a ZIP for a website (--zip) and the whole game as one page (--page)
   retro32 serve [folder]                 JSON-RPC 2.0 over standard input and output, one JSON message per line
 
   retro32 relay                          run a relay: where hosts and agents meet (--port, --bind, --allow-origin, --audit-log)
@@ -66,6 +76,11 @@ options
   --max-ms <n>               time budget of test runs in milliseconds (default 600000)
   --json                     machine-readable output
   --allow-empty              test: a project without tests or replays is not an error
+  --zip <file>               publish: where the ZIP goes (default: <game>.zip in the current folder; "none" for no ZIP)
+  --page <file>              publish: where the game as one page goes (default: none)
+  --cover <file>             publish: a picture of the game for the page of a shop, 630 x 500 PNG (default: none)
+  --by <name> --about <text> publish: who made the game, and a sentence or two about it; they are kept in the project
+  --anyway                   publish: write the files although something is broken
   --relay <address>          host, mcp: the relay, ws://127.0.0.1:7600 for example (ws:// only on this machine; use wss:// elsewhere)
   --code <code>              mcp: the pairing code the host shows (or set RETRO32_PAIRING_CODE)
   --minutes <n>              host: how long a session lasts at most (default: the relay's limit, 120)
@@ -349,6 +364,56 @@ async function cmdTest(
   }
 }
 
+interface PublishOptions extends StartOptions {
+  json: boolean;
+  anyway: boolean;
+  zip?: string;
+  page?: string;
+  cover?: string;
+  by?: string;
+  about?: string;
+}
+
+const SIGNS = { stop: 'BROKEN', look: 'look  ', good: 'ok    ' };
+
+async function cmdPublish(io: CliIo, folder: string | undefined, o: PublishOptions): Promise<number> {
+  const run = start(io, folderOf(io, folder), o);
+  try {
+    const opened = await run.call('project.open');
+    if (opened.valid !== true) {
+      io.stderr(`the project has problems:\n${(opened.issues as string[]).map((i) => `  ${i}`).join('\n')}\n`);
+      return 1;
+    }
+    const words = { ...(o.by === undefined ? {} : { by: o.by }), ...(o.about === undefined ? {} : { about: o.about }) };
+    // The first time, the project gets the key under which players' browsers keep its saved games. It has to be the same the next time.
+    if (run.host.doc.project.publish === undefined || Object.keys(words).length > 0) {
+      await run.call('project.update', { publish: words });
+      await run.call('project.save');
+      io.stderr('retro32: what the published game says about itself was written into project.json\n');
+    }
+    const at = (path: string | undefined): string | undefined => (path === undefined ? undefined : resolve(io.cwd, path));
+    const zip = o.zip ?? zipFileName(String(opened.name));
+    const { findings, written, cover } = await publishTo(
+      run.host,
+      { zip: zip === 'none' ? undefined : at(zip), page: at(o.page), cover: at(o.cover) },
+      o.anyway,
+    );
+    const broken = findings.some((f) => f.level === 'stop');
+    if (o.json) io.stdout(`${JSON.stringify({ project: opened.id, broken, findings, cover, written }, null, 2)}\n`);
+    else {
+      for (const f of findings) io.stdout(`  ${SIGNS[f.level]}  ${f.text}\n`);
+      for (const w of written) io.stdout(`${w.path} (${(w.bytes / 1048576).toFixed(2)} MB)\n`);
+      if (broken && !o.anyway) io.stdout('nothing was written: mend what is broken, or add --anyway\n');
+    }
+    return broken ? 1 : 0;
+  } catch (e) {
+    printError(io, e);
+    return e instanceof CommandError && e.code === 'VALIDATION_FAILED' ? 1 : 2;
+  } finally {
+    await run.close();
+  }
+}
+
 /** JSON-RPC 2.0 over standard input and output, one message per line. */
 async function cmdServe(io: CliIo, folder: string | undefined, o: StartOptions): Promise<number> {
   const run = start(io, folderOf(io, folder), { ...o, terminalInput: true });
@@ -419,6 +484,13 @@ export async function main(argv: readonly string[], io: CliIo): Promise<number> 
           ...(values['max-ms'] !== undefined ? { maxMs: values['max-ms'] } : {}),
           json: values.json ?? false,
           allowEmpty: values['allow-empty'] ?? false,
+        });
+      case 'publish':
+        return await cmdPublish(io, rest[0] ?? values.folder, {
+          ...o,
+          ...Object.fromEntries((['zip', 'page', 'cover', 'by', 'about'] as const).flatMap((k) => (values[k] === undefined ? [] : [[k, values[k]]]))),
+          json: values.json ?? false,
+          anyway: values.anyway ?? false,
         });
       case 'serve':
         return await cmdServe(io, rest[0] ?? values.folder, o);

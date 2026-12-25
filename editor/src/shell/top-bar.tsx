@@ -47,7 +47,20 @@ export function TopBar({ host, ui, actions, texts, play, playing, wide, onLeave,
         <MenuButton
           label={`${name}, menu of the game`}
           class="quiet"
-          items={() => itemsOf(actions, ['project.rename', 'project.settings', '-', 'project.save', 'project.download', '-', 'show.keys', 'project.leave'])}
+          items={() =>
+            itemsOf(actions, [
+              'project.rename',
+              'project.settings',
+              '-',
+              'project.publish',
+              '-',
+              'project.save',
+              'project.download',
+              '-',
+              'show.keys',
+              'project.leave',
+            ])
+          }
         >
           <span class="name">{name}</span>
           <IconDown />
