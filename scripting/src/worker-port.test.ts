@@ -311,3 +311,27 @@ test('a frame may ask for no more steps than the limit', async () => {
   await assert.rejects(port.advance(new Array(17).fill(idle), 0), /asked for 17 steps/);
   port.dispose();
 });
+
+test('what a game kept goes in with the game, and what is to be kept comes out with the frame', async () => {
+  const record = { saved: { scene: 'yard', point: 'Door', steps: 40 }, problem: null, notes: [] };
+  const worker = new FakeWorker();
+  const pending = WorkerPort.create({ spawn: () => worker, wasm: new ArrayBuffer(8), project: '{}', scripts: [], record: 'kept', begin: 'wait' });
+  const init = worker.last();
+  assert.deepEqual(init.type === 'init' && [init.record, init.begin], ['kept', 'wait']);
+  worker.say({ ...READY, record });
+  const port = await pending;
+  assert.deepEqual(port.info?.record, record);
+
+  const begun = port.begin(true);
+  const begin = worker.last();
+  assert.ok(begin.type === 'begin' && begin.goOn);
+  worker.say({ type: 'begun', seq: begin.seq, goesOn: true });
+  assert.equal(await begun, true);
+
+  const frame = port.advance([idle], undefined);
+  worker.say(frameAnswer((worker.last() as { seq: number }).seq, { record: 'news' }));
+  assert.equal((await frame).record, 'news');
+  // A Worker that says it has begun without being asked is one that cannot be trusted.
+  for (let i = 0; i < 4; i++) worker.say({ type: 'begun', seq: 900 + i, goesOn: true });
+  assert.match(port.terminated?.message ?? '', /sent unrequested "begun" messages/);
+});

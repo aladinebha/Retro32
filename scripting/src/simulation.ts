@@ -4,12 +4,12 @@
  * a time. The Worker entry (`worker.ts`) wraps it in messages; tests and the
  * headless tools use it directly.
  */
-import { GameCore, type StepInput } from '@retro32/runtime';
+import { GameCore, type RecordInfo, type StepInput } from '@retro32/runtime';
 import { type Diagnostic, ScriptApiError, ScriptFailure } from './errors.ts';
 import { type BehaviorClass, ScriptHost } from './host.ts';
 import { INSPECT_REPLY_CHARS, type InspectQuery } from './inspect.ts';
 import { LIMITS, type Limits } from './limits.ts';
-import type { LogEntry, ScriptBundle } from './messages.ts';
+import type { Beginning, LogEntry, RecordNews, ScriptBundle } from './messages.ts';
 import { SourceMap } from './sourcemap.ts';
 
 export interface SimulationOptions {
@@ -26,6 +26,10 @@ export interface SimulationOptions {
   /** Makes a script URL absolute, as it appears in stack traces. Defaults to the URL itself. */
   resolveUrl?(url: string): string;
   limits?: Partial<Limits>;
+  /** What the game kept when it ended last (`FrameResult.record`). */
+  record?: string | undefined;
+  /** How the game begins. Default: from the start. */
+  begin?: Beginning | undefined;
   /** Called after the host exists and before any script is loaded: the place to lock down the global scope. */
   beforeScripts?(host: ScriptHost): void;
 }
@@ -38,6 +42,8 @@ export interface FrameResult {
   packet: ArrayBuffer | undefined;
   /** What is heard now (`sound-list.ts` of the runtime), if that has changed. */
   heard: number[] | undefined;
+  /** What is to be kept when the game ends (`SimulationOptions.record`), if that has changed. */
+  record: string | undefined;
   logs: LogEntry[];
   droppedLogs: number;
 }
@@ -50,9 +56,23 @@ export function toDiagnostic(e: unknown): Diagnostic {
   return { kind: 'worker', message: `${err.name}: ${err.message}` };
 }
 
+/** What the core says to a record, short enough for a message: a damaged one can hold names of any length, and thousands of them. */
+function news(info: RecordInfo): RecordNews {
+  const cut = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
+  const { saved, problem, notes } = info;
+  return {
+    saved: saved && { scene: saved.scene, point: saved.point, steps: saved.steps },
+    problem: problem && { id: problem.id, message: cut(problem.message, 500) },
+    notes: notes.slice(0, 20).map((n) => cut(n, 300)),
+  };
+}
+
 export class Simulation {
   readonly core: GameCore;
   readonly host: ScriptHost;
+  /** What can be done with the record that was handed in, if one was. */
+  record: RecordNews | undefined;
+  private begun = false;
   /** Set when a script failed; the game does not run any more. */
   failure: Diagnostic | undefined;
   private logs: LogEntry[] = [];
@@ -69,22 +89,33 @@ export class Simulation {
     this.host = new ScriptHost(core, { log: (level, text) => this.log(level, text), now: opts.now, limits: opts.limits });
   }
 
-  /** Loads the core and the project, locks down (via `beforeScripts`), loads the scripts and starts the first scene. */
+  /** Loads the core and the project, locks down (via `beforeScripts`), loads the scripts and begins the game, unless it is to wait for `begin`. */
   static async create(opts: SimulationOptions): Promise<Simulation> {
     const core = await GameCore.fromBytes(opts.wasm);
     core.load(opts.project);
     const sim = new Simulation(core, opts);
+    if (opts.record !== undefined) sim.record = news(core.readRecord(opts.record));
     opts.beforeScripts?.(sim.host);
     const classes = await sim.loadScripts(opts.scripts);
     sim.host.setScripts(classes);
     sim.scriptCount = classes.size;
-    try {
-      sim.host.start();
-    } catch (e) {
-      sim.fail(e);
-      throw e;
-    }
+    if (opts.begin !== 'wait') sim.begin(opts.begin === 'saved');
     return sim;
+  }
+
+  /** Begins the game: with `goOn` where it was saved, if it was, and else from the start. Returns whether it goes on. */
+  begin(goOn: boolean): boolean {
+    if (this.failure) throw new ScriptFailure(this.failure);
+    if (this.begun) throw new ScriptFailure({ kind: 'worker', message: 'the game has begun already' });
+    this.begun = true;
+    // A core that has just loaded a game is at its start.
+    const goesOn = this.record !== undefined && this.core.begin(goOn);
+    try {
+      this.host.start();
+    } catch (e) {
+      throw this.fail(e);
+    }
+    return goesOn;
   }
 
   private log(level: LogEntry['level'], text: string): void {
@@ -139,6 +170,7 @@ export class Simulation {
     this.scriptCount = classes.size;
     this.failure = undefined;
     this.host.resume();
+    if (!this.begun) return classes.size;
     try {
       this.host.start();
     } catch (e) {
@@ -150,6 +182,7 @@ export class Simulation {
   /** Runs `inputs.length` fixed steps with scripts, then builds a packet for `alpha` if one is wanted. */
   frame(inputs: readonly StepInput[], alpha: number | undefined): FrameResult {
     if (this.failure) throw new ScriptFailure(this.failure);
+    if (!this.begun) throw new ScriptFailure({ kind: 'worker', message: 'a frame was asked for before the game has begun' });
     const t0 = this.opts.now();
     try {
       for (const input of inputs) this.host.step(input);
@@ -163,11 +196,23 @@ export class Simulation {
       packet = view.slice().buffer as ArrayBuffer;
     }
     const t2 = this.opts.now();
+    const record = this.takeRecord();
     const logs = this.logs;
     const droppedLogs = this.droppedLogs;
     this.logs = [];
     this.droppedLogs = 0;
-    return { tick: this.core.tick, stepMs: t1 - t0, packetMs: t2 - t1, packet, heard: this.host.takeHeard(), logs, droppedLogs };
+    return { tick: this.core.tick, stepMs: t1 - t0, packetMs: t2 - t1, packet, heard: this.host.takeHeard(), record, logs, droppedLogs };
+  }
+
+  /** What is to be kept, if that has changed. A game that wants to keep more than there is room for is told, and goes on. */
+  private takeRecord(): string | undefined {
+    try {
+      return this.core.takeRecord();
+    } catch (e) {
+      if (!(e instanceof RangeError)) throw this.fail(e);
+      this.log('error', `the game was not saved: ${e.message}`);
+      return undefined;
+    }
   }
 
   /** Records the failure, stops the scripts and finishes the interrupted step in the core so the last state can still be drawn. */

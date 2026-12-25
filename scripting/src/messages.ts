@@ -108,6 +108,11 @@ export const optional =
   (v, path) =>
     v === undefined ? undefined : c(v, path);
 
+export const nullable =
+  <T>(c: Check<T>): Check<T | null> =>
+  (v, path) =>
+    v === null ? null : c(v, path);
+
 type Optionalize<T> = { [K in keyof T as undefined extends T[K] ? never : K]: T[K] } & { [K in keyof T as undefined extends T[K] ? K : never]?: T[K] };
 type Shaped<S extends Record<string, Check<unknown>>> = Optionalize<{ [K in keyof S]: ReturnType<S[K]> }>;
 
@@ -173,6 +178,24 @@ export const scriptBundle = shape({
 });
 export type ScriptBundle = ReturnType<typeof scriptBundle>;
 
+/** What a game kept when it ended last, as the text that its core wrote. */
+const recordText = text(LIMITS.recordChars);
+
+/** What the core says to such a text (`RecordInfo` of the runtime, with long texts cut short). */
+export const recordInfo = shape({
+  /** The saved game that can be gone on with: its scene, the thing at which the player comes in, and how long it was played, in steps. */
+  saved: nullable(shape({ scene: text(128), point: text(128), steps: int(0, Number.MAX_SAFE_INTEGER) })),
+  /** Why the saved game cannot be used. */
+  problem: nullable(shape({ id: literal('damaged', 'newer', 'foreign', 'gone'), message: text(500) })),
+  /** What was in it and is not in the game any more. */
+  notes: list(text(300), 20),
+});
+export type RecordNews = ReturnType<typeof recordInfo>;
+
+/** How a game begins: from the start, where it was saved, or not before it is told to (`begin`). */
+export const beginning = literal('new', 'saved', 'wait');
+export type Beginning = ReturnType<typeof beginning>;
+
 const componentName = literal(...COMPONENT_NAMES);
 
 /** What a host may ask of a running game (see `inspect.ts`). */
@@ -203,7 +226,13 @@ export const toWorker = union({
     project: text(LIMITS.editProjectChars),
     scripts: list(scriptBundle, LIMITS.scripts),
     limits: optional(shape({ watchdogMs: optional(int(1, 600_000)), stepBudgetMs: optional(int(1, 600_000)), callsPerStep: optional(int(1, 10_000_000)) })),
+    /** What the game kept when it ended last. */
+    record: optional(recordText),
+    /** Without it, the game begins from the start. */
+    begin: optional(beginning),
   }),
+  /** Begins a game that waits: where it was saved with `goOn`, and else from the start. */
+  begin: shape({ type: literal('begin'), seq: int(1, 0x7fff_ffff), goOn: bool }),
   frame: shape({
     type: literal('frame'),
     seq: int(1, 0x7fff_ffff),
@@ -230,7 +259,11 @@ export const fromWorker = union({
     packetVersion: text(16),
     scripts: int(0, LIMITS.scripts),
     warnings: list(text(500), 50),
+    /** What can be done with the `record` that came with `init`. */
+    record: optional(recordInfo),
   }),
+  /** The game has begun; `goesOn` says whether where it was saved. */
+  begun: shape({ type: literal('begun'), seq: int(1, 0x7fff_ffff), goesOn: bool }),
   frame: shape({
     type: literal('frame'),
     seq: int(1, 0x7fff_ffff),
@@ -240,6 +273,8 @@ export const fromWorker = union({
     packet: optional(buffer(LIMITS.packetBytes)),
     /** What is heard now, when that has changed: the numbers that `readHeard` of the runtime reads. */
     heard: optional(list(float(-1e9, 1e9), MAX_HEARD_NUMBERS)),
+    /** What is to be kept when the game ends, when that has changed: whoever shows the game stores it, and hands it in the next time. */
+    record: optional(recordText),
     logs: list(logEntry, LIMITS.logLinesPerFrame),
     droppedLogs: int(0, 0x7fff_ffff),
   }),
@@ -308,7 +343,8 @@ export const editScript = shape({
 export type EditScript = ReturnType<typeof editScript>;
 
 export const toRuntime = union({
-  load: shape({ type: literal('load'), game: text(64) }),
+  /** Loads a game and plays it: from the start, or with `goOn` where `record` was saved. */
+  load: shape({ type: literal('load'), game: text(64), record: optional(recordText), goOn: optional(bool) }),
   /**
    * Hands over a game that is not on the server (the editor's project, with its scripts compiled in the page), to be
    * played with `load`. The runtime page keeps it in a cache of its own origin, which only its service worker reads.
@@ -344,7 +380,11 @@ export const fromRuntime = union({
     controls: text(1000),
     abi: int(0, 1000),
     packetVersion: text(16),
+    /** What could be done with the `record` that came with `load`. */
+    record: optional(recordInfo),
   }),
+  /** What is to be kept when the game ends has changed. The shell stores it, and hands it in with the next `load`. */
+  record: shape({ type: literal('record'), game: text(64), record: recordText }),
   /** The answer to `putGame`: the game can be loaded now (`ok`), or `message` says why not. */
   gamePut: shape({ type: literal('gamePut'), game: text(64), ok: bool, message: text(2000) }),
   stats: shape({ type: literal('stats'), stats: runtimeStats }),

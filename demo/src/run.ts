@@ -79,6 +79,12 @@ interface Session {
   reported: boolean;
 }
 
+/** How a game is to begin: from the start, or with `goOn` where it was saved in `record`, which is what it kept when it ended last. */
+interface Start {
+  record?: string | undefined;
+  goOn?: boolean | undefined;
+}
+
 let shellOrigin: string | undefined;
 let renderer: Renderer;
 let wasmBytes: ArrayBuffer;
@@ -262,7 +268,7 @@ function closeSession(): void {
 }
 
 /** Loads a game into a new Worker. In test mode the loop is not started. */
-async function openSession(id: string): Promise<Session> {
+async function openSession(id: string, { record, goOn }: Start = {}): Promise<Session> {
   if (!GAME_ID.test(id)) throw new Error(`"${id}" is not a game id`);
   closeSession();
   last = undefined;
@@ -276,6 +282,8 @@ async function openSession(id: string): Promise<Session> {
     wasm: wasmBytes.slice(0),
     project: projectText,
     scripts,
+    record,
+    begin: goOn ? 'saved' : 'new',
     spawn: () => new Worker(new URL('./worker.js', import.meta.url), { type: 'module', name: `retro32:${id}` }),
     onLog,
     // Until the session exists, a failure also rejects `create()` below, and the caller reports it once.
@@ -294,6 +302,10 @@ async function openSession(id: string): Promise<Session> {
     onPauseChange: (paused) => {
       pausedEl.style.display = paused ? 'block' : 'none';
       send({ type: 'paused', paused });
+    },
+    onRecord: (text) => {
+      if (wanted?.game === id) wanted.record = text;
+      send({ type: 'record', game: id, record: text });
     },
     onError: (e) => reportFailure(created, diagnosticOf(e), port.terminated !== undefined),
   });
@@ -315,6 +327,7 @@ async function openSession(id: string): Promise<Session> {
     controls: `Controls: ${describeKeys(mapper.bindings)}. Gamepads use the standard mapping.`.slice(0, 1000),
     abi: port.info?.abi ?? 0,
     packetVersion: (port.info?.packetVersion ?? '').slice(0, 16),
+    record: port.info?.record,
   });
   if (!testMode) {
     const { pointer } = mapper.bindings;
@@ -370,8 +383,8 @@ async function dump(): Promise<string> {
 const MAX_PENDING_COMMANDS = 32;
 let pendingCommands = 0;
 let commandQueue: Promise<void> = Promise.resolve();
-/** The game the shell asked for last, so Restart reopens that one even while it is still loading or failed to load. */
-let wantedGame: string | undefined;
+/** The game the shell asked for last, so Restart reopens that one even while it is still loading or failed to load. It has what the game saved since. */
+let wanted: (Start & { game: string }) | undefined;
 
 /** Runs `task` after the ones scheduled before it, and returns its result; `undefined` when too many are waiting. */
 function schedule<T>(task: () => Promise<T>): Promise<T> | undefined {
@@ -402,15 +415,15 @@ function enqueue(m: ToRuntime): void {
 async function onCommand(m: ToRuntime): Promise<void> {
   switch (m.type) {
     case 'load':
-      wantedGame = m.game;
-      await openSession(m.game);
+      wanted = { game: m.game, record: m.record, goOn: m.goOn };
+      await openSession(m.game, wanted);
       return;
     case 'putGame':
       // Queued like the rest, so a `load` that follows finds the game stored.
       send({ type: 'gamePut', game: m.game, ...(await putEditGame(m)) });
       return;
     case 'restart':
-      if (wantedGame) await openSession(wantedGame);
+      if (wanted) await openSession(wanted.game, wanted);
       return;
     case 'pause':
       session?.host.setPaused(m.paused);
@@ -618,7 +631,7 @@ async function main(): Promise<void> {
   if (hooks) installHooks();
   const game = params.get('game');
   if (game && !testMode) {
-    wantedGame = game;
+    wanted = { game };
     // Through the same queue as the shell's commands, which may already be arriving: one load at a time.
     await schedule(() => openSession(game));
   }

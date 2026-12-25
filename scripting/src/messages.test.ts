@@ -16,8 +16,12 @@ const goodToWorker = [
   { type: 'inspect', seq: 6, query: { limit: 10, fields: ['Transform2D'], vars: true, status: true, sounds: true, events: { since: 0, limit: 20 } } },
   { type: 'inspect', seq: 7, query: { ids: [1, 2, 3], has: 'Collider2D', name: 'player', tag: 'coin', after: 4, entities: false } },
   { type: 'reload', seq: 4, scripts: [] },
+  { type: 'init', wasm: new ArrayBuffer(8), project: '{}', scripts: [], record: '{}', begin: 'wait' },
+  { type: 'begin', seq: 8, goOn: true },
   { type: 'shutdown' },
 ];
+
+const recordInfo = { saved: { scene: 'cave', point: '', steps: 0 }, problem: null, notes: ['there is no sound "x"'] };
 
 const goodFromWorker = [
   { type: 'ready', stepHz: 60, maxSteps: 5, abi: 3, packetVersion: '1.0', scripts: 2, warnings: [] },
@@ -26,6 +30,9 @@ const goodFromWorker = [
   { type: 'frame', seq: 1, tick: 5, stepMs: 0.2, packetMs: 0.1, logs: [{ level: 'info', text: 'hi', tick: 4 }], droppedLogs: 0 },
   { type: 'frame', seq: 1, tick: 5, stepMs: 0.2, packetMs: 0.1, heard: [1.5, 0.3, 7, 3, 0.25, 0.5, -0.2, 1, 3], logs: [], droppedLogs: 0 },
   { type: 'answer', seq: 2, value: '{"a":1}' },
+  { type: 'ready', stepHz: 60, maxSteps: 5, abi: 3, packetVersion: '1.0', scripts: 2, warnings: [], record: recordInfo },
+  { type: 'begun', seq: 3, goesOn: false },
+  { type: 'frame', seq: 1, tick: 5, stepMs: 0.2, packetMs: 0.1, record: 'x'.repeat(262_144), logs: [], droppedLogs: 0 },
   { type: 'reloaded', seq: 3, scripts: 1 },
   { type: 'error', seq: 0, diagnostic: { kind: 'script', message: 'x', file: 'scripts/a.ts', line: 1, column: 2, callback: 'onUpdate', entity: 7 } },
   { type: 'log', logs: [{ level: 'warn', text: 'w' }], droppedLogs: 0 },
@@ -38,6 +45,7 @@ test('well-formed messages are accepted', () => {
 
 const goodToRuntime = [
   { type: 'load', game: 'coin-run' },
+  { type: 'load', game: 'coin-run', record: 'kept', goOn: true },
   { type: 'putGame', game: 'edit-my-game', project: '{}', scripts: [] },
   {
     type: 'putGame',
@@ -82,6 +90,8 @@ const diagnostic = { kind: 'script', message: 'x', file: 'scripts/a.ts', line: 1
 const goodFromRuntime = [
   { type: 'ready', backend: 'webgl2', diagnostics: 'a\nb' },
   { type: 'loaded', game: 'coin-run', name: 'Coin Run', scripts: 2, controls: 'Arrows', abi: 3, packetVersion: '1.0' },
+  { type: 'loaded', game: 'coin-run', name: 'Coin Run', scripts: 2, controls: 'Arrows', abi: 3, packetVersion: '1.0', record: recordInfo },
+  { type: 'record', game: 'coin-run', record: '{"format":1}' },
   { type: 'stats', stats },
   { type: 'logs', logs: [{ level: 'info', text: 'hi' }], droppedLogs: 4 },
   { type: 'error', diagnostic, terminated: true },
@@ -107,6 +117,9 @@ test('messages between the shell and the runtime page that break a rule are refu
     [toRuntime, { type: 'eval', code: 'alert(1)' }, /\/type: must be one of load, putGame, pause, step, speed, volume, restart, hotReload, dump/],
     [toRuntime, { type: 'step', extra: 1 }, /\/extra: is not an allowed property/],
     [fromRuntime, { type: 'ready', backend: 'x'.repeat(65), diagnostics: '' }, /\/backend: must be at most 64 characters/],
+    [toRuntime, { type: 'load', game: 'a', record: 'x'.repeat(262_145) }, /\/record: must be at most 262144 characters/],
+    [toRuntime, { type: 'load', game: 'a', goOn: 1 }, /\/goOn: must be true or false/],
+    [fromRuntime, { type: 'record', game: 'a' }, /\/record: must be a string, found undefined/],
     [fromRuntime, { type: 'loaded', game: 'a', name: 'A', scripts: 1, controls: '' }, /\/abi: must be an integer/],
     [fromRuntime, { type: 'stats', stats: { ...stats, tainted: undefined } }, /\/stats\/tainted: must be true or false/],
     [fromRuntime, { type: 'stats', stats: { ...stats, fps: Number.NaN } }, /\/stats\/fps: must be a finite number/],
@@ -187,7 +200,7 @@ test('messages that break a rule are refused, each with a message that names the
     [toWorker, null, /must be an object/],
     [toWorker, 'frame', /must be an object/],
     [toWorker, [], /must be an object/],
-    [toWorker, {}, /\/type: must be one of init, frame, query, inspect, reload, shutdown/],
+    [toWorker, {}, /\/type: must be one of init, begin, frame, query, inspect, reload, shutdown/],
     [toWorker, { type: 'frame' }, /\/seq: must be an integer/],
     [toWorker, { type: 'frame', seq: 0, inputs: [] }, /\/seq: must be between 1 and/],
     [toWorker, { type: 'frame', seq: 1.5, inputs: [] }, /\/seq: must be an integer/],
@@ -259,6 +272,15 @@ test('messages that break a rule are refused, each with a message that names the
     [fromWorker, { type: 'error', seq: 0, diagnostic: { kind: 'hacked', message: 'x' } }, /\/diagnostic\/kind: must be one of/],
     [fromWorker, { type: 'error', seq: 0, diagnostic: { kind: 'script', message: 'x'.repeat(2001) } }, /\/diagnostic\/message: must be at most 2000/],
     [fromWorker, { type: 'error', seq: 0, diagnostic: { kind: 'script', message: 'x', onclick: 'x' } }, /is not an allowed property/],
+    [toWorker, { type: 'begin', seq: 1 }, /\/goOn: must be true or false/],
+    [toWorker, { type: 'init', wasm: new ArrayBuffer(8), project: '{}', scripts: [], begin: 'later' }, /\/begin: must be one of new, saved, wait/],
+    [fromWorker, { ...goodFromWorker[0], record: {} }, /\/record\/saved: must be an object/],
+    [
+      fromWorker,
+      { ...goodFromWorker[0], record: { ...recordInfo, problem: { id: 'late', message: '' } } },
+      /\/record\/problem\/id: must be one of damaged, newer, foreign, gone/,
+    ],
+    [fromWorker, { ...goodFromWorker[0], record: { ...recordInfo, notes: Array(21).fill('') } }, /\/record\/notes: must have at most 20 items/],
     [fromWorker, { type: 'ready', stepHz: 0, maxSteps: 5, abi: 3, packetVersion: '1', scripts: 0, warnings: [] }, /\/stepHz: must be between 1 and 1000/],
     [fromRuntime, { type: 'stats', stats: {} }, /\/stats\/tick: must be an integer/],
     [toRuntime, { type: 'load', game: 'x'.repeat(65) }, /\/game: must be at most 64 characters/],

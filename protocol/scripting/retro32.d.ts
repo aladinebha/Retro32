@@ -334,6 +334,8 @@ declare module 'retro32' {
   export interface WorldApi {
     /** Id of the scene that is running. */
     readonly scene: string;
+    /** The name of the thing at which the player came into this scene (see `loadScene` and `saves.save`), or an empty text. */
+    readonly entered: string;
     /** Its sky and its fog. */
     readonly environment: EnvironmentApi;
     /** The first entity (lowest id) with this name. */
@@ -350,8 +352,11 @@ declare module 'retro32' {
      * current callback returns.
      */
     spawn(prefab: string, options?: SpawnOptions): Entity | undefined;
-    /** Switches to another scene when the current step ends. */
-    loadScene(id: string): void;
+    /**
+     * Switches to another scene when the current step ends. `at` is the name of a thing in that scene, such as a door, and the player comes in there
+     * instead of where the scene has them. The player is the entity with the tag `player`, or the only one with a character controller.
+     */
+    loadScene(id: string, at?: string): void;
     /** Restarts the current scene when the current step ends. */
     reloadScene(): void;
   }
@@ -545,6 +550,28 @@ declare module 'retro32' {
     delete(name: string): boolean;
   }
 
+  /**
+   * The saved game. It holds the scene, the thing at which the player comes in, the variables and the music. It is no copy of the world: whoever goes
+   * on with it comes into the scene as it begins. So what has changed for good, such as a door that is open or a coin that is gone, belongs into `vars`,
+   * and `onStart` of that thing looks there.
+   *
+   * There is one saved game, and each save takes the place of the one before. What a variable does beside it is declared with `keep`: `always` for one
+   * that stays also when a new game begins, such as a best score, and `never` for one that does not matter later.
+   */
+  export interface SavesApi {
+    /**
+     * Saves the game when the current step ends. `point` is the name of a thing in this scene, such as a lantern, at which the player stands when they
+     * go on; without it, they stand where they came in. What was saved can be tried at once with `load`.
+     */
+    save(point?: string): void;
+    /** Goes back to the saved game when the current step ends. Without one it does nothing and returns false. */
+    load(): boolean;
+    /** Whether there is a saved game. */
+    readonly exists: boolean;
+    /** Forgets the saved game, for example when the story has come to its end. Variables that are always kept stay. */
+    forget(): void;
+  }
+
   /** Log lines appear in the runtime log of the editor and test runs (at most 200 per second, 500 characters each). */
   export interface LogApi {
     info(...args: unknown[]): void;
@@ -595,5 +622,6 @@ declare module 'retro32' {
   export const physics: PhysicsApi;
   export const audio: AudioApi;
   export const vars: VarsApi;
+  export const saves: SavesApi;
   export const log: LogApi;
 }

@@ -10,6 +10,7 @@ export { type BehaviorClass, type CoreBridge, type HostOptions, type LogLevel, S
 export { COMPONENT_NAMES, type ComponentName, type EventRecord, INSPECT_REPLY_CHARS, type InspectQuery } from './inspect.ts';
 export { LIMITS, type Limits } from './limits.ts';
 export {
+  type Beginning,
   type FromRuntime,
   type FromWorker,
   fromRuntime,
@@ -18,6 +19,7 @@ export {
   type LogEntry,
   ProtocolError,
   RateLimit,
+  type RecordNews,
   type ScriptBundle,
   type ToRuntime,
   type ToWorker,

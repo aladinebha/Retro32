@@ -165,11 +165,13 @@ const CALLBACKS = new Set([
   'onAnimationEvent',
   'onSpriteFinished',
   'onAnimationFinished',
+  'onDialogueEvent',
+  'onDialogueEnd',
   'onDestroy',
 ]);
 
 /** The names the `retro32` module exports; the host installs their values as `globalThis.__r32` before any script is imported. */
-export const API_EXPORTS = ['Behavior', 'world', 'input', 'time', 'rng', 'math', 'physics', 'audio', 'vars', 'log'] as const;
+export const API_EXPORTS = ['Behavior', 'world', 'input', 'time', 'rng', 'math', 'physics', 'audio', 'vars', 'saves', 'log'] as const;
 
 /** Where the API module's values come from at run time (for a bundler that wants the module as text). */
 export const API_MODULE = `const api = globalThis.__r32;\n${API_EXPORTS.map((n) => `export const ${n} = api.${n};`).join('\n')}\n`;

@@ -146,3 +146,13 @@ test('the command key of a Mac lets go of the keys that are held, because their 
   detach();
   assert.equal(key('keyup', 'ArrowRight'), 127, 'nothing is listened to any more');
 });
+
+test('what is to be kept is passed on, also when the picture of that frame cannot be drawn', async () => {
+  const { core } = fakeCore();
+  const saving: SimulationPort = { ...core, advance: async (inputs, alpha) => ({ ...(await core.advance(inputs, alpha)), record: 'kept' }) };
+  const kept: string[] = [];
+  const broken = fakeRenderer(() => Promise.resolve({ ok: false, error: 'no graphics' }));
+  const host = new GameHost(saving, broken, new InputMapper(undefined, { gamepads: () => [] }), { onRecord: (text) => kept.push(text) });
+  await assert.rejects(host.frame(1000), /frame rejected: no graphics/);
+  assert.deepEqual(kept, ['kept']);
+});

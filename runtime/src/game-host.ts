@@ -36,6 +36,8 @@ export interface GameHostOptions {
   pauseAction?: string | null;
   onFrame?: (info: FrameInfo) => void;
   onPauseChange?: (paused: boolean) => void;
+  /** What is to be kept when the game ends has changed: its saved game and its best scores, as one text. */
+  onRecord?: ((record: string) => void) | undefined;
   /** The loop stops after an error and reports it here. */
   onError?: (error: Error) => void;
 }
@@ -130,6 +132,8 @@ export class GameHost {
     const idle = steps === 0 && this.clock.paused && !this.dirty;
     const done = await this.port.advance(inputs, idle ? undefined : alpha);
     if (done.heard) this.opts.sound?.hear(done.heard);
+    // Before the picture: what was saved stays saved when it cannot be drawn.
+    if (done.record !== undefined) this.opts.onRecord?.(done.record);
     const info: FrameInfo = { steps, alpha, tick: done.tick, packetBytes: 0, stats: undefined, stepMs: done.stepMs, packetMs: done.packetMs };
     if (!done.packet) return info;
     info.packetBytes = done.packet.byteLength;

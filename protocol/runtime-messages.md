@@ -46,6 +46,18 @@ First message. Loads the core and the scripts; answered by `ready`.
 | `project` | The project JSON text, at most 16 MiB |
 | `scripts` | Up to 256 compiled scripts: `id` (at most 64 characters), `url` (at most 300; the Worker's policy lets it import only from `/game/` on the runtime origin) and optionally `map` (source map JSON text, at most 2 MiB) |
 | `limits` | Optional overrides for tests: `watchdogMs`, `stepBudgetMs`, `callsPerStep` |
+| `record` | Optional: what the game kept when it ended last (the `record` of a `frame`), at most 262,144 characters. The core reads it like the file of a stranger, and `ready` says what came of it |
+| `begin` | Optional: `"new"` begins the game from the start (the default), `"saved"` where it was saved, and `"wait"` not before a `begin` message: everything is ready then, and the scripts are loaded |
+
+### `toWorker.begin`
+
+Begins a game that waits; answered by `begun`. A game begins once: to begin again, a new Worker is started.
+
+| Field | Meaning |
+|---|---|
+| `type` | `"begin"` |
+| `seq` | Request number |
+| `goOn` | `true` to go on where it was saved, if it was; `false` to begin from the start |
 
 ### `toWorker.frame`
 
@@ -110,6 +122,15 @@ Loads new compiled scripts into the running game between steps (hot reload).
 | `packetVersion` | Frame packet version text |
 | `scripts` | How many scripts were loaded |
 | `warnings` | Up to 50 messages of at most 500 characters |
+| `record` | Only when `init` had a `record`: `saved` (`null`, or the `scene`, the `point`, which is the name of the thing at which the player comes in, and the `steps` that were played), `problem` (`null`, or an `id`, one of `damaged`, `newer`, `foreign` and `gone`, and a `message` for people) and `notes` (at most 20 sentences about what was in it and is not in the game any more) |
+
+### `fromWorker.begun`
+
+| Field | Meaning |
+|---|---|
+| `type` | `"begun"` |
+| `seq` | The request this answers |
+| `goesOn` | `true` when the game goes on where it was saved |
 
 ### `fromWorker.frame`
 
@@ -122,6 +143,7 @@ Loads new compiled scripts into the running game between steps (hot reload).
 | `packetMs` | Time the packet took |
 | `packet` | Optional frame packet bytes, an `ArrayBuffer` of at most 8 MiB, transferred |
 | `heard` | Optional: what is heard now, when that has changed since the last frame. At most 226 numbers: seconds and amount of the echo, then seven for each sound that plays (its number, the sound's position in the project's assets plus one, seconds played, loudness, side from -1 to 1, pitch, and 1 if it loops plus 2 if it is heard in the echo) |
+| `record` | Optional: what is to be kept when the game ends, when that has changed (the saved game, and the variables that are always kept), at most 262,144 characters. Whoever shows the game stores it and hands it in the next time |
 | `logs` | Up to 100 lines: `level` (`info`, `warn`, `error`), `text` and the `tick` of the step in which the line was written |
 | `droppedLogs` | Lines that were left out because of the log limits |
 
@@ -169,6 +191,8 @@ The commands of the play page. They are queued and run one after the other.
 |---|---|
 | `type` | `"load"` |
 | `game` | A game id of at most 64 characters (the page accepts lower-case letters, digits and `-`) |
+| `record` | Optional: what the game kept when it ended last, as in `toWorker.init` |
+| `goOn` | Optional: `true` to go on where it was saved; otherwise the game begins from the start |
 
 ### `toRuntime.putGame`
 
@@ -180,7 +204,7 @@ origin that only its service worker reads, and answers with `gamePut`. `load` th
 |---|---|
 | `type` | `"putGame"` |
 | `game` | The game's id: `edit-` and a name of lower-case letters, digits and `-`, 64 characters at most in all |
-| `project` | The project file's text, at most 4,194,304 characters |
+| `project` | The project file's text, at most 16 MiB |
 | `scripts` | At most 256 scripts. Each has `id` (letters, digits, `-` and `_`, at most 64 characters; no two alike), `code` (the compiled module, at most 262,144 bytes, and 1,048,576 bytes in all) and, optionally, `map` (the source map's text, at most 2,097,152 characters, and 8,388,608 in all) |
 | `pictures` | Optional: at most 600 picture files that the project's assets name. Each has `source` (the path the asset names: lower-case names under `assets/`, ending in `.png`, at most 128 characters; no two alike) and `data` (the bytes of the PNG file, a `Uint8Array` of at most 17 MiB) |
 | `sounds` | Optional: at most 600 sound files, in the same way: `source` (ending in `.wav`, `.mp3` or `.ogg`) and `data` (at most 8 MiB). Pictures and sounds together have at most 256 MiB |
@@ -218,7 +242,8 @@ How loud the game is for the person who plays. It holds for the games that are l
 
 ### `toRuntime.restart`
 
-Opens the game that was last asked for again, in a new Worker.
+Opens the game that was last asked for again, in a new Worker, in the way in which it was asked for: a game that went on where it was saved
+goes on where it was saved last.
 
 | Field | Meaning |
 |---|---|
@@ -259,6 +284,17 @@ Loads the current compiled scripts into the running game; marks the run as chang
 | `controls` | A description of the controls, at most 1000 characters |
 | `abi` | The core's ABI version |
 | `packetVersion` | Frame packet version text |
+| `record` | What came of the `record` of `load`, as in `fromWorker.ready` |
+
+### `fromRuntime.record`
+
+What is to be kept when the game ends has changed. The shell stores it, and hands it in with the next `load` of this game.
+
+| Field | Meaning |
+|---|---|
+| `type` | `"record"` |
+| `game` | The game id |
+| `record` | The text, as in `fromWorker.frame` |
 
 ### `fromRuntime.gamePut`
 

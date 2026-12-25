@@ -89,6 +89,8 @@ async function handle(data: unknown): Promise<void> {
           project: m.project,
           scripts: m.scripts,
           limits: m.limits,
+          record: m.record,
+          begin: m.begin,
           now,
           importModule: (url) => import(url),
           resolveUrl: (url) => new Url(url, base).href,
@@ -120,10 +122,21 @@ async function handle(data: unknown): Promise<void> {
           packetVersion: created.core.packetVersion,
           scripts: created.scriptCount,
           warnings: created.warnings.slice(0, 50),
+          record: created.record,
         });
         flushLogs(created);
       } catch (e) {
         fail(0, e);
+      }
+      return;
+    }
+    case 'begin': {
+      if (!sim) return fail(m.seq, new ScriptFailure({ kind: 'worker', message: 'begin before the game was loaded' }));
+      try {
+        send({ type: 'begun', seq: m.seq, goesOn: sim.begin(m.goOn) });
+        flushLogs(sim);
+      } catch (e) {
+        fail(m.seq, e);
       }
       return;
     }
@@ -140,6 +153,7 @@ async function handle(data: unknown): Promise<void> {
             packetMs: r.packetMs,
             packet: r.packet,
             heard: r.heard,
+            record: r.record,
             logs: r.logs,
             droppedLogs: r.droppedLogs,
           },

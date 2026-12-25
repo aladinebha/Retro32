@@ -24,6 +24,8 @@ export interface MiniOptions {
   input?: Record<string, unknown>;
   /** The characters and dialogues. */
   story?: Record<string, unknown>;
+  /** The variables that the project declares. */
+  variables?: Record<string, unknown>[];
   /** A 3D game, with this sky and fog in its only scene. */
   in3d?: Record<string, unknown>;
 }
@@ -43,7 +45,8 @@ export function miniProject(o: MiniOptions = {}): string {
     { id: 'main', name: 'Main', entities: o.entities ?? [{ id: 1, name: 'Camera', components: { Transform2D: {}, Tags: ['camera'] } }] },
   ];
   return JSON.stringify({
-    schemaVersion: 1,
+    // Only the second version of the format has declared variables.
+    schemaVersion: o.variables ? 2 : 1,
     engineVersion: '0.1.0',
     id: 'mini',
     name: 'Mini',
@@ -56,6 +59,7 @@ export function miniProject(o: MiniOptions = {}): string {
     assets: [...(o.assets ?? []), ...(o.scripts ?? []).map((id) => ({ id, kind: 'script', source: `scripts/${id}.ts` }))],
     prefabs: o.prefabs,
     story: o.story,
+    variables: o.variables,
     scenes: o.in3d ? scenes.map((scene) => ({ ...scene, environment: o.in3d })) : scenes,
     entryScene: scenes[0]?.id ?? 'main',
   });
@@ -76,12 +80,14 @@ export async function startMini(
   limits?: Parameters<typeof startScriptedGame>[0]['limits'],
   /** `{ unchecked: true }` skips the compiler's checks and bans, for tests of what the runtime does with a script that got past them. */
   compile?: Parameters<typeof compileOrThrow>[1],
+  /** What the game kept when it ended last, and how it begins. */
+  how: Pick<Parameters<typeof startScriptedGame>[0], 'record' | 'begin'> = {},
 ): Promise<ScriptedGame> {
   const compiled = await compileOrThrow(
     Object.entries(scripts).map(([id, text]) => ({ id, file: `scripts/${id}.ts`, text })),
     compile,
   );
-  return startScriptedGame({ project: miniProject({ ...project, scripts: Object.keys(scripts) }), scripts: compiled, limits });
+  return startScriptedGame({ project: miniProject({ ...project, scripts: Object.keys(scripts) }), scripts: compiled, limits, ...how });
 }
 
 /** Runs `n` idle steps. */

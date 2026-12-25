@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { pathToFileURL } from 'node:url';
 import type { ReplayTarget, StepInput } from '@retro32/runtime';
-import { type Limits, type ScriptBundle, Simulation } from '@retro32/scripting';
+import { type Beginning, type Limits, type ScriptBundle, Simulation } from '@retro32/scripting';
 import { type CompiledScript, compileScripts, formatDiagnostic, readProjectScripts, type ScriptSource } from './script-compiler.ts';
 
 const root = new URL('../../', import.meta.url).pathname;
@@ -68,6 +68,9 @@ export interface ScriptedGameOptions {
   project: string;
   scripts: readonly CompiledScript[];
   limits?: Partial<Limits>;
+  /** What the game kept when it ended last, and how it begins (see `SimulationOptions`). */
+  record?: string;
+  begin?: Beginning;
 }
 
 /** Starts a game with scripts. The scripts import `retro32` from `globalThis.__r32`, which this sets for the game being created. */
@@ -79,6 +82,8 @@ export async function startScriptedGame(opts: ScriptedGameOptions): Promise<Scri
       project: opts.project,
       scripts: staged.stage(opts.scripts),
       limits: opts.limits,
+      record: opts.record,
+      begin: opts.begin,
       now: () => performance.now(),
       importModule: (url) => import(url),
       beforeScripts(host) {

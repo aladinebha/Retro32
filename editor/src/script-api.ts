@@ -23,7 +23,7 @@ export interface ApiRoot {
 }
 
 export interface ApiIndex {
-  /** What a script can name anywhere: `world`, `input`, `time`, `rng`, `math`, `physics`, `audio`, `vars`, `log`. */
+  /** What a script can name anywhere: `world`, `input`, `time`, `rng`, `math`, `physics`, `audio`, `vars`, `saves`, `log`. */
   roots: readonly ApiRoot[];
   /** The interfaces and classes of the API by name, with their members in the order written. */
   types: ReadonlyMap<string, readonly ApiMember[]>;

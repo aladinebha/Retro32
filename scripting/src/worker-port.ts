@@ -15,7 +15,18 @@ import { inputNumbers } from '@retro32/runtime/engine';
 import type { Diagnostic } from './errors.ts';
 import type { InspectQuery } from './inspect.ts';
 import { LIMITS } from './limits.ts';
-import { type FromWorker, fromWorker, inspectQuery, type LogEntry, RateLimit, type ScriptBundle, type ToWorker, tryParse } from './messages.ts';
+import {
+  type Beginning,
+  type FromWorker,
+  fromWorker,
+  inspectQuery,
+  type LogEntry,
+  RateLimit,
+  type RecordNews,
+  type ScriptBundle,
+  type ToWorker,
+  tryParse,
+} from './messages.ts';
 
 /** The part of `Worker` this class uses, so tests can supply their own. */
 export interface WorkerLike {
@@ -32,6 +43,10 @@ export interface WorkerPortOptions {
   wasm: ArrayBuffer;
   project: string;
   scripts: ScriptBundle[];
+  /** What the game kept when it ended last (`PortFrame.record`). */
+  record?: string | undefined;
+  /** How the game begins. Default: from the start. One that waits is ready to begin at once (`WorkerPort.begin`). */
+  begin?: Beginning | undefined;
   /** Time allowed for loading the game and for each request after that (ms). */
   initWatchdogMs?: number;
   watchdogMs?: number;
@@ -51,6 +66,8 @@ export interface ReadyInfo {
   packetVersion: string;
   scripts: number;
   warnings: string[];
+  /** What can be done with the `record` that was handed in. */
+  record?: RecordNews;
 }
 
 export class WorkerFailure extends Error {
@@ -63,7 +80,7 @@ export class WorkerFailure extends Error {
 }
 
 interface Pending {
-  type: 'frame' | 'query' | 'inspect' | 'reload' | 'init';
+  type: 'frame' | 'query' | 'inspect' | 'reload' | 'init' | 'begin';
   resolve(m: FromWorker): void;
   reject(e: WorkerFailure): void;
   timer: ReturnType<typeof setTimeout>;
@@ -112,7 +129,8 @@ export class WorkerPort implements SimulationPort {
     try {
       // Seq 0 is the answer to `init`, which has no sequence number of its own.
       const ready = port.request(0, 'init', opts.initWatchdogMs ?? LIMITS.initWatchdogMs, () => {
-        const msg: ToWorker = { type: 'init', wasm: opts.wasm, project: opts.project, scripts: opts.scripts, limits: opts.limits };
+        const { wasm, project, scripts, limits, record, begin } = opts;
+        const msg: ToWorker = { type: 'init', wasm, project, scripts, limits, record, begin };
         port.worker.postMessage(msg, [opts.wasm]);
       });
       const m = await ready;
@@ -171,7 +189,20 @@ export class WorkerPort implements SimulationPort {
     if (m.type !== 'frame') throw new WorkerFailure({ kind: 'worker', message: `the Worker answered a frame with "${m.type}"` });
     this.tick = m.tick;
     if (m.logs.length > 0 || m.droppedLogs > 0) this.opts.onLog?.(m.logs, m.droppedLogs);
-    return { tick: m.tick, packet: m.packet ? new Uint8Array(m.packet) : undefined, heard: m.heard, stepMs: m.stepMs, packetMs: m.packetMs };
+    const { tick, heard, record, stepMs, packetMs } = m;
+    return { tick, packet: m.packet ? new Uint8Array(m.packet) : undefined, heard, record, stepMs, packetMs };
+  }
+
+  /** Begins a game that waits (`WorkerPortOptions.begin`): where it was saved with `goOn`, and else from the start. Says whether it goes on. */
+  async begin(goOn: boolean): Promise<boolean> {
+    const seq = this.next();
+    // Beginning makes the first scene and starts its scripts, like loading does.
+    const m = await this.request(seq, 'begin', this.opts.initWatchdogMs ?? LIMITS.initWatchdogMs, () => {
+      const msg: ToWorker = { type: 'begin', seq, goOn };
+      this.worker.postMessage(msg);
+    });
+    if (m.type !== 'begun') throw new WorkerFailure({ kind: 'worker', message: `the Worker answered begin with "${m.type}"` });
+    return m.goesOn;
   }
 
   async query(what: 'hash' | 'worldHash' | 'status'): Promise<string> {
@@ -257,6 +288,7 @@ export class WorkerPort implements SimulationPort {
       case 'frame':
       case 'answer':
       case 'reloaded':
+      case 'begun':
         if (!this.settle(m.seq, m) && !this.flooding()) this.strayMessage(m.type);
         return;
     }
@@ -276,7 +308,7 @@ export class WorkerPort implements SimulationPort {
   private settle(seq: number, m: FromWorker): boolean {
     const p = this.pending.get(seq);
     if (!p) return false;
-    const expected = { frame: 'frame', query: 'answer', inspect: 'answer', reload: 'reloaded', init: 'ready' }[p.type];
+    const expected = { frame: 'frame', query: 'answer', inspect: 'answer', reload: 'reloaded', init: 'ready', begin: 'begun' }[p.type];
     if (m.type !== 'error' && m.type !== expected) {
       // Ending the Worker rejects this request too, because it is still pending.
       this.terminate({

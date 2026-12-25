@@ -839,6 +839,35 @@ export class ScriptHost {
     };
   }
 
+  /** The saved game of the module: what `saves` can do. */
+  private buildSaves(): R32.SavesApi {
+    const host = this;
+    return {
+      save(point) {
+        if (point === undefined) host.call({ op: 'save' });
+        else host.callAt('saves.save', point, { op: 'save' });
+      },
+      load: () => (host.call({ op: 'load' }) as { v: boolean }).v,
+      get exists() {
+        return (host.call({ op: 'saved' }) as { v: boolean }).v;
+      },
+      forget() {
+        host.call({ op: 'forget' });
+      },
+    };
+  }
+
+  /** A request that names a thing of a scene at which the player comes in. What the core refuses is told with the call and the name. */
+  private callAt(what: string, at: unknown, req: Record<string, unknown>): void {
+    if (typeof at !== 'string') throw new ScriptApiError(`${what} takes the name of a thing in the scene, such as a door`);
+    try {
+      this.call({ ...req, at });
+    } catch (e) {
+      if (e instanceof ScriptApiError && e.code !== 0) throw new ScriptApiError(`${what}, "${at}": ${e.message}`, e.code);
+      throw e;
+    }
+  }
+
   // -- The retro32 module ------------------------------------------------------
 
   private buildApi(): typeof R32 {
@@ -852,6 +881,9 @@ export class ScriptHost {
     const world: R32.WorldApi = {
       get scene() {
         return (host.call({ op: 'project' }) as { scene: string }).scene;
+      },
+      get entered() {
+        return (host.call({ op: 'entered' }) as { v: string }).v;
       },
       environment: Object.freeze(environment),
       find(name) {
@@ -892,9 +924,10 @@ export class ScriptHost {
         if (typeof reply.script === 'string') host.attach(id, reply.script, reply.props as R32.Props, true);
         return e;
       },
-      loadScene(id) {
+      loadScene(id, at) {
         if (typeof id !== 'string') throw new ScriptApiError('world.loadScene needs a scene id');
-        host.call({ op: 'scene', id });
+        if (at === undefined) host.call({ op: 'scene', id });
+        else host.callAt(`world.loadScene("${id}")`, at, { op: 'scene', id });
       },
       reloadScene() {
         host.call({ op: 'scene', reload: true });
@@ -1062,7 +1095,8 @@ export class ScriptHost {
       warn: (...a) => host.writeLog('warn', a),
       error: (...a) => host.writeLog('error', a),
     };
-    const api = { Behavior: BehaviorBase as unknown as typeof R32.Behavior, world, input, time, rng, math, physics, audio: this.buildAudio(), vars, log };
+    const [audio, saves] = [this.buildAudio(), this.buildSaves()];
+    const api = { Behavior: BehaviorBase as unknown as typeof R32.Behavior, world, input, time, rng, math, physics, audio, vars, saves, log };
     for (const part of Object.values(api)) {
       if (typeof part === 'function') Object.freeze(part.prototype);
       Object.freeze(part);

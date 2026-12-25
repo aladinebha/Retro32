@@ -15,6 +15,8 @@ export interface PortFrame {
   packet: Uint8Array | undefined;
   /** What is heard now (`readHeard` reads it), if that has changed. */
   heard?: number[] | undefined;
+  /** What is to be kept when the game ends, if that has changed: a text for `GameCore.readRecord`. */
+  record?: string | undefined;
   /** CPU time of the steps (including the scripts) and of building the packet, in ms. */
   stepMs: number;
   packetMs: number;
@@ -49,6 +51,7 @@ export class LocalPort implements SimulationPort {
       tick: this.core.tick,
       packet,
       heard: sounds && splitSounds(sounds).heard,
+      record: this.core.takeRecord(),
       stepMs: t1 - t0,
       packetMs: performance.now() - t1,
     });
