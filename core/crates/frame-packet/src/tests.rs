@@ -132,6 +132,7 @@ fn write_atmosphere(w: &mut PacketWriter) {
         seed: 42,
         palette_dither: 1.0,
         palette_mode: PaletteMode::Brightness,
+        bars: 0.25,
     };
     let greens = [
         rgba(15, 56, 15, 255),

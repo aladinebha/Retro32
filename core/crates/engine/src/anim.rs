@@ -231,6 +231,13 @@ impl World {
     /// Advances sprite animators and keyframe players by one step and
     /// appends their events to `events`, in the order the module describes.
     pub(crate) fn run_animation(&mut self, events: &mut Vec<Event>) {
+        self.run_clocks(events, false);
+        self.sample_animations();
+    }
+
+    /// The clocks alone. With `quick` nobody works out the poses between the
+    /// steps, so a player does it itself where the next clip begins with one.
+    pub(crate) fn run_clocks(&mut self, events: &mut Vec<Event>, quick: bool) {
         let dt = self.dt;
         let first = events.len();
         for (e, a) in self.sprite_animator.iter_mut() {
@@ -278,6 +285,12 @@ impl World {
                 continue;
             }
             let t0 = p.time;
+            if quick && p.blend > 0.0 && clip.next.is_some() && t0 + dt * p.speed >= clip.duration {
+                p.sample();
+            }
+            let Some(clip) = p.clips.get(p.clip) else {
+                continue;
+            };
             let (t, pass) = advance(t0, dt * p.speed, clip.duration, clip.looping);
             p.time = t;
             keyframe_events(&clip.events, t0, t, clip.duration, p.fresh, pass, |m| {
@@ -295,7 +308,6 @@ impl World {
             }
         }
         merge_by_entity(events, first, mid);
-        self.sample_animations();
     }
 
     /// Writes the current pose of every keyframe player into the
@@ -321,7 +333,7 @@ impl World {
 
 impl AnimationPlayer {
     /// Works out `pose` for the current clip and time.
-    fn sample(&mut self) {
+    pub(crate) fn sample(&mut self) {
         self.pose.clear();
         self.pose
             .resize(1 + self.targets.len(), AnimOffsets::default());

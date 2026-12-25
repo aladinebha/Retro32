@@ -54,6 +54,10 @@ fn view3d(h: &mut Fnv64, v: Option<View3D>) {
         h.f32(v.fov_y);
         h.f32(v.near);
         h.f32(v.far);
+        // Only cinematics lean their cameras.
+        if v.roll != 0.0 {
+            h.f32(v.roll);
+        }
     } else {
         h.u8(0);
     }
@@ -382,5 +386,6 @@ impl World {
                 d.hash(h);
             }
         }
+        self.hash_film(h);
     }
 }

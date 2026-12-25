@@ -76,6 +76,8 @@ struct Compiler<'a> {
     p: &'a Project,
     /// The ids of the scenes, which are read after the story.
     scenes: &'a [&'a str],
+    /// The ids of the cinematics, which are read after the scenes.
+    films: &'a [&'a str],
     names: Names<'a>,
     characters: &'a [Character],
     dialogues: Names<'a>,
@@ -92,7 +94,13 @@ struct Compiler<'a> {
     dialogue: u16,
 }
 
-pub(super) fn load(p: &Project, scenes: &[&str], markers: &mut MarkerTable, v: &Value) -> R<Story> {
+pub(super) fn load(
+    p: &Project,
+    scenes: &[&str],
+    films: &[&str],
+    markers: &mut MarkerTable,
+    v: &Value,
+) -> R<Story> {
     let o = Obj::new(v, "/story")?;
     o.allow(&["characters", "dialogues"])?;
     let none = Value::Array(Vec::new());
@@ -111,6 +119,7 @@ pub(super) fn load(p: &Project, scenes: &[&str], markers: &mut MarkerTable, v: &
     let mut c = Compiler {
         p,
         scenes,
+        films,
         names,
         characters: &characters,
         dialogues,
@@ -322,6 +331,17 @@ impl<'a> Compiler<'a> {
                 let marker = self.markers.intern(name);
                 self.ops.push(Op::Event(marker));
             }
+            "cinematic" => {
+                o.allow(&["type", "cinematic"])?;
+                let id = name_id(o.req("cinematic")?, &o.at("cinematic"), ID_EXTRA)?;
+                let Some(i) = self.films.iter().position(|f| *f == id) else {
+                    return fail(
+                        &o.at("cinematic"),
+                        format!("cinematic \"{id}\" does not exist"),
+                    );
+                };
+                self.ops.push(Op::Cinematic(i as u32));
+            }
             "wait" => {
                 o.allow(&["type", "seconds"])?;
                 let s = float(o.req("seconds")?, &o.at("seconds"), 0.0, MAX_WAIT)?;
@@ -423,7 +443,7 @@ impl<'a> Compiler<'a> {
             _ => {
                 return fail(
                     &o.at("type"),
-                    "must be one of \"say\", \"choose\", \"set\", \"add\", \"if\", \"go\", \"event\", \"wait\", \"show\", \"hide\", \"background\", \"scene\", \"save\", \"sound\", \"music\", \"note\", \"end\"",
+                    "must be one of \"say\", \"choose\", \"set\", \"add\", \"if\", \"go\", \"event\", \"cinematic\", \"wait\", \"show\", \"hide\", \"background\", \"scene\", \"save\", \"sound\", \"music\", \"note\", \"end\"",
                 );
             }
         }

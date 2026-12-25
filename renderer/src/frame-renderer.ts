@@ -375,7 +375,7 @@ export class Renderer {
     u.set([f.palette.length, f.paletteMode, f.paletteDither, f.seed & 0xffff], 4);
     u.set(unpackRgba(f.fadeColor), 8);
     // A picture of hard pixels has grain as large as they are; a fine one, as large as on a picture of 360 lines.
-    u.set([width, height, smooth ? Math.max(1, Math.round(height / 360)) : 1], 12);
+    u.set([width, height, smooth ? Math.max(1, Math.round(height / 360)) : 1, f.bars], 12);
     f.palette.forEach((c, i) => {
       u.set(unpackRgba(c), 16 + i * 4);
     });

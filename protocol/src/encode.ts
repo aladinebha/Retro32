@@ -172,6 +172,7 @@ function writeFinish(v: DataView, o: number, h: Finish): void {
   v.setFloat32(o + 32, h.paletteDither, true);
   v.setUint8(o + 36, h.paletteMode);
   v.setUint8(o + 37, h.palette.length);
+  v.setFloat32(o + 40, h.bars, true);
   h.palette.forEach((c, i) => {
     v.setUint32(o + FINISH_HEADER_SIZE + i * 4, c >>> 0, true);
   });

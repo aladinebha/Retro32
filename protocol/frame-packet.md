@@ -1,4 +1,4 @@
-# retro32 frame packet — format 2.0
+# retro32 frame packet — format 2.1
 
 The frame packet is the only input a renderer receives for drawing a frame.
 The engine core writes it; the renderer validates it completely before any
@@ -303,9 +303,9 @@ Light record (24 bytes):
 
 ## `PASS_FINISH` payload
 
-Changes the whole picture so far, in this order: glow, vignette, grain, fade,
-palette. It has no size and no flags. A game has at most two: glow and vignette
-before what stands on the screen (texts stay clear), the rest at the end.
+Changes the whole picture so far, in this order: glow, vignette, bars, grain,
+fade, palette. It has no size and no flags. A game has at most two: glow, vignette
+and bars before what stands on the screen (texts stay clear), the rest at the end.
 
 | Offset | Type | Field | Rules |
 |---:|---|---|---|
@@ -320,7 +320,9 @@ before what stands on the screen (texts stay clear), the rest at the end.
 | 32 | f32 | `palette_dither` | `0..4` |
 | 36 | u8 | `palette_mode` | `1` by brightness, from the first colour to the last; `2` the most similar one |
 | 37 | u8 | `palette_count` | `0`, or `2..32` |
-| 38 | u16, u32×2 | reserved | `0` |
+| 38 | u16 | reserved | `0` |
+| 40 | f32 | `bars` | `0..1`: how much of the height the black bars above and below take, both together (since 2.1) |
+| 44 | u32 | reserved | `0` |
 | 48 | u32×n | `palette` | RGBA8; payload length must be `48 + 4 * palette_count` |
 
 ## Renderer budgets
@@ -390,6 +392,7 @@ not specified yet; see `docs/backlog.md`.
   lights and finish passes and the flags `WINDOW` and `SMOOTH`
   ([ADR 0049](../docs/adr/0049-the-second-version-of-the-picture-data.md)). A packet lives for
   one frame and is never stored with a game, so nothing has to be converted.
+- **2.1** gave the finish pass the bars of cinematics.
 - Changing any layout requires: updating this document, the Rust writer, the
   TypeScript reader, re-blessing the vectors deliberately
   (`R32_BLESS=1 cargo test -p retro32-frame-packet`), and the TypeScript

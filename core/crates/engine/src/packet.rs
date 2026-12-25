@@ -236,7 +236,7 @@ impl PacketBuilder {
         }
         let seed = world.tick as u32;
         let effects = world.effects_now(alpha);
-        let light = looks.before_screen(&effects, seed);
+        let light = looks.before_screen(&effects, world.bars(project, alpha), seed);
         let end = looks.at_the_end(&effects, seed);
         let palette = &looks.palette.colors;
         if self.hud_sprites.is_empty() {
@@ -247,6 +247,7 @@ impl PacketBuilder {
                     glow_threshold: light.glow_threshold,
                     glow_size: light.glow_size,
                     vignette: light.vignette,
+                    bars: light.bars,
                     ..end
                 }),
                 (light, end) => light.or(end),
@@ -395,6 +396,22 @@ impl PacketBuilder {
                 order: t.order,
                 what: What::Text,
                 entity,
+            });
+        }
+        // A cinematic has the screen to itself.
+        if let Some(film) = world.film.as_ref().filter(|f| f.hides) {
+            self.items.retain(|item| {
+                let e = item.entity;
+                let on_screen = match item.what {
+                    What::Map => false,
+                    What::Sprite => world
+                        .sprite
+                        .get(e)
+                        .is_some_and(|s| s.space == Space::Screen),
+                    What::Particles => world.emitter.get(e).is_some_and(|p| p.on_screen),
+                    What::Text => world.text.get(e).is_some_and(|t| t.space == Space::Screen),
+                };
+                !on_screen || film.kept.binary_search(&e).is_ok()
             });
         }
         sort::sort(&mut self.items);
@@ -960,6 +977,8 @@ fn lerp_view3d(prev: Option<View3D>, cur: Option<View3D>, alpha: f32) -> Option<
         Some(p) if alpha < 1.0 => View3D {
             eye: p.eye.lerp(c.eye, alpha),
             target: p.target.lerp(c.target, alpha),
+            fov_y: math::lerp(p.fov_y, c.fov_y, alpha),
+            roll: math::lerp_angle(p.roll, c.roll, alpha),
             ..c
         },
         _ => c,
@@ -980,6 +999,7 @@ fn scene_header(
         fov_y: math::PI / 3.0,
         near: 0.1,
         far: 100.0,
+        roll: 0.0,
     });
     let ratio = if aspect[0] == 0 || aspect[1] == 0 {
         f32::from(w) / f32::from(h)
@@ -1005,7 +1025,7 @@ fn scene_header(
         aspect
     };
     Scene3DHeader {
-        view: math::look_at(view.eye, view.target, Vec3::UP),
+        view: math::look_at(view.eye, view.target, view.up()),
         projection: math::perspective(view.fov_y, ratio, view.near, view.far),
         internal_width: width,
         internal_height: height,

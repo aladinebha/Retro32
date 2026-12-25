@@ -323,9 +323,10 @@ pub enum AnimProperty {
 }
 
 /// What a clip does between two keys.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Between {
     /// A straight line from key to key.
+    #[default]
     Linear,
     /// A curve without corners that never goes beyond its keys.
     Smooth,

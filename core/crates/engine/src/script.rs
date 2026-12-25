@@ -951,7 +951,14 @@ impl Engine {
                 Ok(())
             }
             "raycast" => op_raycast(world, &req, out),
-            "events" => op_events(project, events, &req, out),
+            "cinematic" => op_cinematic(project, world, &req, out),
+            "shake" => {
+                let strength = req.within("strength", 0.0, 1000.0)?.unwrap_or(1.0);
+                world.shake(strength, req.within("seconds", 0.0, 60.0)?.unwrap_or(0.4));
+                out.push_str("{}");
+                Ok(())
+            }
+            "events" => op_events(project, world, events, &req, out),
             "input" => {
                 op_input(project, world, out);
                 Ok(())
@@ -1578,9 +1585,57 @@ fn op_raycast(w: &World, req: &Req, out: &mut String) -> Out {
     Ok(())
 }
 
-fn op_events(project: &Project, events: &[Event], req: &Req, out: &mut String) -> Out {
+fn cinematic_id(project: &Project, index: usize) -> &str {
+    project.cinematics.get(index).map_or("", |c| c.id.as_str())
+}
+
+/// The cinematic that plays, one that begins (`play`), or the end of it (`skip`).
+fn op_cinematic(project: &Project, world: &mut World, req: &Req, out: &mut String) -> Out {
+    if let Some(id) = req.opt_str("play")? {
+        let Some(i) = project.cinematic_index(id) else {
+            return Err(Fail(E_NOT_FOUND, "no such cinematic"));
+        };
+        yes_no(out, world.play_cinematic(project, i));
+        return Ok(());
+    }
+    if req.flag("skip", false)? {
+        yes_no(out, world.skip_cinematic());
+        return Ok(());
+    }
+    match world.cinematic() {
+        None => out.push_str("{\"v\":null}"),
+        Some((i, t)) => {
+            out.push_str("{\"v\":{\"id\":");
+            write_string(out, cinematic_id(project, i));
+            out.push_str(",\"time\":");
+            write_f64(out, f64::from(t));
+            out.push_str(",\"seconds\":");
+            let seconds = project.cinematics.get(i).map_or(0.0, |c| c.seconds);
+            write_f64(out, f64::from(seconds));
+            out.push_str(if world.cinematic_is_armed() {
+                ",\"armed\":true}}"
+            } else {
+                "}}"
+            });
+        }
+    }
+    Ok(())
+}
+
+fn op_events(
+    project: &Project,
+    world: &World,
+    events: &[Event],
+    req: &Req,
+    out: &mut String,
+) -> Out {
     let from = req.index("from")?;
-    out.push_str(&format!("{{\"n\":{},\"ev\":[", events.len()));
+    out.push('{');
+    if world.film.is_some() {
+        // Scripts wait while a cinematic plays.
+        out.push_str("\"film\":true,");
+    }
+    out.push_str(&format!("\"n\":{},\"ev\":[", events.len()));
     for (i, ev) in events.iter().skip(from).take(PAGE).enumerate() {
         if i > 0 {
             out.push(',');
@@ -1602,6 +1657,18 @@ fn op_events(project: &Project, events: &[Event], req: &Req, out: &mut String) -
                 push_id(out, e);
                 out.push(',');
                 write_string(out, project.marker_name(m).unwrap_or(""));
+                out.push(']');
+            }
+            Event::Cinematic(i, m) => {
+                out.push_str(&format!("[\"cinematic\",{i},"));
+                write_string(out, project.marker_name(m).unwrap_or(""));
+                out.push(',');
+                write_string(out, cinematic_id(project, i as usize));
+                out.push(']');
+            }
+            Event::CinematicEnd(i) => {
+                out.push_str(&format!("[\"cinematicEnd\",{i},"));
+                write_string(out, cinematic_id(project, i as usize));
                 out.push(']');
             }
             Event::DialogueEnd(e, at) => {

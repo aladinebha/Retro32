@@ -48,7 +48,7 @@ struct Finish {
   amounts: vec4f, // glow, vignette, grain, fade
   colors: vec4f,  // palette: how many, how they are found, dither; seed
   fadeTo: vec4f,
-  size: vec4f,    // width, height, pixels in a grain
+  size: vec4f,    // width, height, pixels in a grain, bars
   palette: array<vec4f, 32>,
 };
 @group(1) @binding(0) var<uniform> fin: Finish;
@@ -76,6 +76,9 @@ fn finish(i: CornerOut) -> @location(0) vec4f {
   }
   if (fin.amounts.y > 0.0) {
     c *= 1.0 - fin.amounts.y * smoothstep(0.35, 1.0, length(i.uv * 2.0 - 1.0) * 0.7071);
+  }
+  if (fin.size.w > 0.0 && abs(i.uv.y - 0.5) > 0.5 - 0.5 * fin.size.w) {
+    c = vec3f(0.0);
   }
   if (fin.amounts.z > 0.0) {
     c += (noise(vec3u(cell, u32(fin.colors.w))) - 0.5) * fin.amounts.z * 0.4;

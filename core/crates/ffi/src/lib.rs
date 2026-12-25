@@ -447,6 +447,18 @@ pub extern "C" fn r32_game_packet_for(
     })
 }
 
+/// Shows second `seconds` of cinematic `index` of the project, in a new game:
+/// for whoever works on it. Returns 0, or -1 when there is no such cinematic.
+#[unsafe(no_mangle)]
+pub extern "C" fn r32_game_show_cinematic(index: u32, seconds: f32) -> i32 {
+    with_game(-1, |g| {
+        let Some(e) = g.engine.as_mut().filter(|_| seconds.is_finite()) else {
+            return -1;
+        };
+        i32::from(e.show_cinematic(index as usize, seconds)) - 1
+    })
+}
+
 /// 1 when the last game packet had to leave tiles out, because more were in
 /// view than a frame can hold, else 0.
 #[unsafe(no_mangle)]

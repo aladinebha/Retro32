@@ -11,6 +11,7 @@
 //! child's world position is the parent's position plus the child's position
 //! scaled and rotated by the parent.
 
+use crate::cinematic::{Film, Tremor};
 use crate::components::*;
 use crate::ecs::{Entity, Store};
 use crate::hash::Fnv64;
@@ -64,6 +65,11 @@ pub enum Event {
     TriggerEnter(Entity, Entity),
     /// Two colliders stopped overlapping. Not sent when an entity is despawned.
     TriggerExit(Entity, Entity),
+    /// A cinematic came to an event. The number is its place in
+    /// [`Project::cinematics`].
+    Cinematic(u32, Marker),
+    /// A cinematic came to its end, or was skipped.
+    CinematicEnd(u32),
 }
 
 impl Event {
@@ -75,7 +81,9 @@ impl Event {
             | Event::DialogueEnd(..)
             | Event::Marker(..)
             | Event::SpriteFinished(_)
-            | Event::AnimationFinished(_) => return None,
+            | Event::AnimationFinished(_)
+            | Event::Cinematic(..)
+            | Event::CinematicEnd(_) => return None,
         };
         if a == e {
             Some(b)
@@ -89,7 +97,7 @@ impl Event {
         matches!(self, Event::TriggerEnter(..))
     }
     /// The entity a dialogue or animation event is about, or the lower-ID
-    /// entity of a trigger pair.
+    /// entity of a trigger pair. A cinematic is about no entity.
     pub fn entity(&self) -> Entity {
         match *self {
             Event::Dialogue(e, _)
@@ -98,6 +106,8 @@ impl Event {
             | Event::SpriteFinished(e)
             | Event::AnimationFinished(e) => e,
             Event::TriggerEnter(a, _) | Event::TriggerExit(a, _) => a,
+            // Nobody has this number.
+            Event::Cinematic(..) | Event::CinematicEnd(_) => Entity(0),
         }
     }
 }
@@ -170,6 +180,8 @@ pub struct View3D {
     pub fov_y: f32,
     pub near: f32,
     pub far: f32,
+    /// How far it leans to one side, in radians.
+    pub roll: f32,
 }
 
 pub struct World {
@@ -257,6 +269,16 @@ pub struct World {
     pub(crate) prev_view2d: Option<View2D>,
     pub(crate) view3d: Option<View3D>,
     pub(crate) prev_view3d: Option<View3D>,
+    /// The cinematic that plays. The game waits for it.
+    pub(crate) film: Option<Film>,
+    /// Somebody wants to skip it.
+    pub(crate) skipping: bool,
+    /// Scenes do not begin with their cinematics: somebody looks at another
+    /// moment.
+    pub(crate) no_opening: bool,
+    /// The view jumps in this step.
+    pub(crate) cut: bool,
+    pub(crate) tremor: Option<Tremor>,
     request: Option<SceneRequest>,
     /// The scene that goes, and what comes after it.
     pub(crate) leaving: Option<(Half, SceneRequest)>,
@@ -345,6 +367,11 @@ impl World {
             prev_view2d: None,
             view3d: None,
             prev_view3d: None,
+            film: None,
+            skipping: false,
+            no_opening: false,
+            cut: false,
+            tremor: None,
             request: None,
             leaving: None,
             arriving: None,
@@ -443,6 +470,8 @@ impl World {
         }
         if let Some(talk) = saved.and_then(|s| s.talk.as_ref()) {
             self.resume_talk(talk);
+        } else if !self.no_opening {
+            self.open_scene(project);
         }
         self.begin_dialogues(project);
         self.sample_animations();
@@ -451,10 +480,7 @@ impl World {
         for _ in 0..Particles::warm_steps(&self.emitter, self.dt) {
             self.run_particles();
         }
-        self.prev2d.clone_from(&self.world2d);
-        self.prev3d.clone_from(&self.world3d);
-        self.prev_view2d = self.view2d;
-        self.prev_view3d = self.view3d;
+        self.stand_still();
         let own = |sound| Track { sound, volume: 1.0 };
         let music = saved.and_then(|s| s.music);
         let ambience = saved.and_then(|s| s.ambience);
@@ -678,6 +704,10 @@ impl World {
         self.prev_view2d = None;
         self.view3d = None;
         self.prev_view3d = None;
+        self.film = None;
+        self.skipping = false;
+        self.cut = false;
+        self.tremor = None;
         self.request = None;
         self.leaving = None;
         self.arriving = None;
@@ -838,7 +868,7 @@ impl World {
     /// `e` followed by its descendants, breadth-first, children in ID
     /// order. Indexes children by parent once, so deep or wide hierarchies
     /// cost O(n log n).
-    fn descendants_and_self(&self, e: Entity) -> Vec<Entity> {
+    pub(crate) fn descendants_and_self(&self, e: Entity) -> Vec<Entity> {
         let mut out = vec![e];
         if self.parents.is_empty() {
             return out;
@@ -1130,10 +1160,7 @@ impl World {
     /// Start of a fixed step: remember last step's transforms for
     /// interpolation and latch the new input snapshot.
     pub(crate) fn begin_step(&mut self, raw: crate::input::RawInput) {
-        self.prev2d.clone_from(&self.world2d);
-        self.prev3d.clone_from(&self.world3d);
-        self.prev_view2d = self.view2d;
-        self.prev_view3d = self.view3d;
+        self.stand_still();
         self.no_interp.clear();
         self.spawned_this_step = 0;
         self.arriving = self.arriving.take().and_then(Half::next);
@@ -1142,6 +1169,18 @@ impl World {
         for (_, layer) in self.parallax.iter_mut() {
             layer.advance(self.dt);
         }
+        self.age_texts();
+    }
+
+    /// What is drawn now is also what was drawn before.
+    pub(crate) fn stand_still(&mut self) {
+        self.prev2d.clone_from(&self.world2d);
+        self.prev3d.clone_from(&self.world3d);
+        self.prev_view2d = self.view2d;
+        self.prev_view3d = self.view3d;
+    }
+
+    pub(crate) fn age_texts(&mut self) {
         for (_, t) in self.text.iter_mut() {
             if t.speed > 0.0 {
                 t.age = t.age.saturating_add(1);

@@ -159,6 +159,8 @@ pub(crate) enum Op {
     Sound(AssetHandle),
     /// The music goes over into this one (0 for silence), in so many seconds.
     Music(AssetHandle, Option<f32>),
+    /// A cinematic plays, and the dialogue goes on after it.
+    Cinematic(u32),
     End,
 }
 
@@ -1042,6 +1044,14 @@ impl World {
                 Some(Op::Music(sound, fade)) => {
                     self.set_music(project, *sound, 1.0, *fade);
                     p.at = next;
+                }
+                Some(Op::Cinematic(index)) => {
+                    p.at = next;
+                    p.line = None;
+                    // One that belongs to another scene is left out.
+                    if self.play_cinematic(project, *index as usize) {
+                        return used;
+                    }
                 }
                 Some(Op::End) | None => end(p, e, events),
             }

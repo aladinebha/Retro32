@@ -13,7 +13,7 @@ use alloc::vec::Vec;
 /// `"R32F"` read as a little-endian `u32`.
 pub const MAGIC: u32 = u32::from_le_bytes(*b"R32F");
 pub const VERSION_MAJOR: u16 = 2;
-pub const VERSION_MINOR: u16 = 0;
+pub const VERSION_MINOR: u16 = 1;
 
 pub const HEADER_SIZE: usize = 32;
 pub const PASS_DESC_SIZE: usize = 32;
@@ -309,6 +309,8 @@ pub struct FinishHeader {
     pub seed: u32,
     pub palette_dither: f32,
     pub palette_mode: PaletteMode,
+    /// How much of the height the bars above and below take, both together.
+    pub bars: f32,
 }
 
 impl Default for FinishHeader {
@@ -324,6 +326,7 @@ impl Default for FinishHeader {
             seed: 0,
             palette_dither: 0.0,
             palette_mode: PaletteMode::Brightness,
+            bars: 0.0,
         }
     }
 }
@@ -479,7 +482,7 @@ fn check_billboards(billboards: &[Billboard]) -> Result<(), WriteError> {
 }
 
 fn check_finish(h: &FinishHeader, palette: &[u32]) -> Result<(), WriteError> {
-    let parts = [h.glow_threshold, h.grain, h.vignette, h.fade];
+    let parts = [h.glow_threshold, h.grain, h.vignette, h.fade, h.bars];
     finite(&parts, "finish")?;
     finite(&[h.glow, h.glow_size, h.palette_dither], "finish")?;
     check(parts.iter().all(|v| (0.0..=1.0).contains(v)), "finish")?;
@@ -728,7 +731,7 @@ impl PacketWriter {
         put_u32(b, header.seed);
         put_f32(b, header.palette_dither);
         b.extend_from_slice(&[header.palette_mode as u8, palette.len() as u8, 0, 0]);
-        put_u32(b, 0); // reserved
+        put_f32(b, header.bars);
         put_u32(b, 0); // reserved
         for c in palette {
             put_u32(b, *c);

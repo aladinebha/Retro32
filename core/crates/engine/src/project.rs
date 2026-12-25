@@ -6,6 +6,7 @@
 //! express: unique IDs, existing references, parent cycles and component
 //! dependencies. Errors carry a JSON-pointer path, like Ajv's `instancePath`.
 
+use crate::cinematic::Cinematic;
 use crate::components::*;
 use crate::json::{self, Value};
 use crate::look::{Fade, SceneLook};
@@ -27,6 +28,7 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use retro32_frame_packet::rgba;
 
+mod cinematics;
 mod looks;
 mod particles;
 mod progress;
@@ -388,6 +390,7 @@ pub struct Project {
     pub story: Story,
     pub scenes: Vec<SceneDef>,
     pub prefabs: Vec<PrefabDef>,
+    pub cinematics: Vec<Cinematic>,
     pub entry_scene: usize,
     /// `(asset id, handle)` sorted by id, for lookups by binary search.
     asset_index: Vec<(String, AssetHandle)>,
@@ -436,6 +439,9 @@ impl Project {
     /// The id of the dialogue that a place in the story belongs to.
     pub fn dialogue_at(&self, at: u32) -> &str {
         self.story.dialogue_at(at)
+    }
+    pub fn cinematic_index(&self, id: &str) -> Option<usize> {
+        self.cinematics.iter().position(|c| c.id == id)
     }
     /// The animation event called `name`, if any clip in the project has it.
     pub fn marker(&self, name: &str) -> Option<Marker> {
@@ -488,6 +494,8 @@ fn finish_clips(project: &mut Project, renumber: &[Marker]) {
         }
     };
     project.story.events_mut().for_each(fix);
+    let films = project.cinematics.iter_mut();
+    films.flat_map(Cinematic::events_mut).for_each(fix);
     let fix_sprite = |clips: &mut Rc<Vec<SpriteClip>>| {
         for clip in Rc::make_mut(clips) {
             clip.events.iter_mut().for_each(|(_, m)| fix(m));
@@ -744,6 +752,7 @@ fn load_value(root: &Value) -> R<Project> {
         "story",
         "prefabs",
         "scenes",
+        "cinematics",
         "entryScene",
         "publish",
     ])?;
@@ -880,9 +889,14 @@ fn load_value(root: &Value) -> R<Project> {
         story: Story::default(),
         scenes: Vec::new(),
         prefabs: Vec::new(),
+        cinematics: Vec::new(),
         entry_scene: 0,
         asset_index,
         marker_names: Vec::new(),
+    };
+    let film_ids = match o.get("cinematics") {
+        Some(v) => cinematics::ids(v)?,
+        None => Vec::new(),
     };
     if let Some(v) = o.get("story") {
         // Before the scenes, because players of dialogues are in them.
@@ -893,7 +907,7 @@ fn load_value(root: &Value) -> R<Project> {
                 _ => "",
             })
             .collect();
-        project.story = story::load(&project, &ids, &mut markers, v)?;
+        project.story = story::load(&project, &ids, &film_ids, &mut markers, v)?;
     }
     for (i, s) in scenes_v.iter().enumerate() {
         let scene = load_scene(&project, &mut markers, s, &format!("/scenes/{i}"))?;
@@ -907,6 +921,9 @@ fn load_value(root: &Value) -> R<Project> {
     }
     if let Some(v) = o.get("prefabs") {
         project.prefabs = load_prefabs(&project, &mut markers, v)?;
+    }
+    if let Some(v) = o.get("cinematics") {
+        project.cinematics = cinematics::load(&project, &mut markers, v)?;
     }
     if let Some(v) = o.get("progress") {
         project.progress.nodes = progress::load(&project, v)?;

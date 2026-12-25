@@ -186,12 +186,13 @@ impl SceneLook {
 
     /// What light does with the picture; what stands on the screen, the texts
     /// and bars, is drawn after it. None when there is nothing to do.
-    pub(crate) fn before_screen(&self, e: &Effects, seed: u32) -> Option<FinishHeader> {
-        (e.glow > 0.0 || e.vignette > 0.0).then(|| FinishHeader {
+    pub(crate) fn before_screen(&self, e: &Effects, bars: f32, seed: u32) -> Option<FinishHeader> {
+        (e.glow > 0.0 || e.vignette > 0.0 || bars > 0.0).then(|| FinishHeader {
             glow: e.glow,
             glow_threshold: self.glow_threshold,
             glow_size: self.glow_size,
             vignette: e.vignette,
+            bars,
             seed,
             ..FinishHeader::default()
         })

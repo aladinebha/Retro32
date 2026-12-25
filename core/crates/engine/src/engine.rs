@@ -3,6 +3,7 @@
 //!
 //! One fixed step runs, in order:
 //! 1. input latch (pressed/released edges from the new snapshot);
+//!    while a cinematic plays it comes here, in place of 2, 3 and 6;
 //! 2. dialogues, which may use up presses before anything else sees them;
 //! 3. character controllers (movement and collision against solids);
 //! 4. animation clocks (sprite frames, keyframe offsets, animation events);
@@ -232,6 +233,14 @@ impl Engine {
         };
         w.begin_step(input);
         self.events.clear();
+        let (films, skipped) = w.run_film(&self.project, &mut self.events);
+        if films {
+            w.update_world_transforms();
+            if !skipped {
+                w.start_event_sounds(&self.project, &self.events);
+            }
+            return;
+        }
         w.run_dialogues(&self.project, &mut self.events);
         w.run_controllers();
         w.run_animation(&mut self.events);
@@ -336,6 +345,26 @@ impl Engine {
             saved: self.world.saved.clone().or_else(|| self.older.clone()),
         };
         Some(record.write(&self.project))
+    }
+
+    /// Shows second `t` of a cinematic, in its scene as it is when a new game
+    /// comes there: for whoever works on it. False when there is none with
+    /// this number.
+    pub fn show_cinematic(&mut self, index: usize, t: f32) -> bool {
+        let Some(c) = self.project.cinematics.get(index) else {
+            return false;
+        };
+        self.world = World::new(&self.project);
+        self.events.clear();
+        let w = &mut self.world;
+        w.no_opening = true;
+        w.load_scene(&self.project, c.scene);
+        w.go_to_moment(&self.project, index, t);
+        w.sample_animations();
+        w.update_world_transforms();
+        w.update_cameras(&self.project);
+        w.stand_still();
+        true
     }
 
     /// Mutable access for the script call interface.

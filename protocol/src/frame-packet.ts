@@ -11,7 +11,7 @@
 
 export const MAGIC = 0x46323352; // "R32F" little-endian
 export const VERSION_MAJOR = 2;
-export const VERSION_MINOR = 0;
+export const VERSION_MINOR = 1;
 export const HEADER_SIZE = 32;
 export const PASS_DESC_SIZE = 32;
 export const SPRITES_2D_HEADER_SIZE = 32;
@@ -400,7 +400,8 @@ function validateFinish(v: DataView, p: PassView): void {
   if (mode !== PaletteMode.Brightness && mode !== PaletteMode.Nearest) fail(`${where}: unknown palette mode ${mode}`);
   const colors = v.getUint8(o + 37);
   if (colors === 1 || colors > MAX_PALETTE) fail(`${where}: a palette of ${colors} colours`);
-  if (v.getUint16(o + 38, true) || v.getUint32(o + 40, true) || v.getUint32(o + 44, true)) fail(`${where}: reserved field is not zero`);
+  within(40, 1, 'bars');
+  if (v.getUint16(o + 38, true) || v.getUint32(o + 44, true)) fail(`${where}: reserved field is not zero`);
   if (p.length !== FINISH_HEADER_SIZE + colors * 4) fail(`${where}: length does not match ${colors} colours`);
 }
 
@@ -718,6 +719,8 @@ export interface Finish {
   seed: number;
   paletteDither: number;
   paletteMode: number;
+  /** How much of the height the bars above and below take, both together. */
+  bars: number;
   /** Empty, or 2 to 32 colours. */
   palette: number[];
 }
@@ -736,6 +739,7 @@ export function readFinish(pkt: PacketView, pass: PassView): Finish {
     seed: v.getUint32(o + 28, true),
     paletteDither: v.getFloat32(o + 32, true),
     paletteMode: v.getUint8(o + 36),
+    bars: v.getFloat32(o + 40, true),
     palette: Array.from({ length: v.getUint8(o + 37) }, (_, i) => v.getUint32(o + FINISH_HEADER_SIZE + i * 4, true)),
   };
 }

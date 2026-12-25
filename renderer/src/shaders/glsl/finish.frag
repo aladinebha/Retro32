@@ -5,7 +5,7 @@ layout(std140) uniform Finish {
   vec4 amounts;  // glow, vignette, grain, fade
   vec4 colors;   // palette: how many, how they are found, dither; seed
   vec4 fadeTo;
-  vec4 size;     // width, height, pixels in a grain
+  vec4 size;     // width, height, pixels in a grain, bars
   vec4 palette[32];
 };
 uniform sampler2D uSrc;
@@ -32,6 +32,7 @@ void main() {
   ivec2 cell = ivec2(int(gl_FragCoord.x), int(size.y) - 1 - int(gl_FragCoord.y)) / int(size.z);
   if (amounts.x > 0.0) c = 1.0 - (1.0 - c) * (1.0 - clamp(texture(uGlow, vUv).rgb * amounts.x, 0.0, 1.0));
   if (amounts.y > 0.0) c *= 1.0 - amounts.y * smoothstep(0.35, 1.0, length(vUv * 2.0 - 1.0) * 0.7071);
+  if (size.w > 0.0 && abs(vUv.y - 0.5) > 0.5 - 0.5 * size.w) c = vec3(0.0);
   if (amounts.z > 0.0) c += (noise(uvec3(uvec2(cell), uint(colors.w))) - 0.5) * amounts.z * 0.4;
   c = clamp(mix(clamp(c, 0.0, 1.0), fadeTo.rgb, amounts.w), 0.0, 1.0);
   int count = int(colors.x);
