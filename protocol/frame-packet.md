@@ -1,4 +1,4 @@
-# retro32 frame packet — format 1.0
+# retro32 frame packet — format 2.0
 
 The frame packet is the only input a renderer receives for drawing a frame.
 The engine core writes it; the renderer validates it completely before any
@@ -50,12 +50,12 @@ each other, and must exactly fill the rest of the packet (no trailing bytes).
 | Offset | Type | Field | Rules |
 |---:|---|---|---|
 | 0 | u32 | `magic` | `0x46323352` (`"R32F"`) |
-| 4 | u16 | `version_major` | must be `1` |
+| 4 | u16 | `version_major` | must be `2` |
 | 6 | u16 | `version_minor` | any; readers accept newer minors |
 | 8 | u32 | `frame` | frame number |
-| 12 | u32 | `flags` | must be `0` in 1.x |
+| 12 | u32 | `flags` | must be `0` in 2.x |
 | 16 | u32 | `pass_count` | `<= 64` |
-| 20 | u32 | `resource_generation` | informational in 1.0 |
+| 20 | u32 | `resource_generation` | informational in 2.0 |
 | 24 | u32 | `total_length` | must equal the buffer length |
 | 28 | u16 | `header_size` | must be `32` |
 | 30 | u16 | `pass_desc_size` | must be `32` |
@@ -65,9 +65,9 @@ each other, and must exactly fill the rest of the packet (no trailing bytes).
 | Offset | Type | Field | Rules |
 |---:|---|---|---|
 | 0 | u16 | `kind` | see pass kinds |
-| 2 | u16 | `flags` | bit 0 `CLEAR_COLOR`, bit 1 `CLEAR_DEPTH`; others must be 0 |
-| 4 | u32 | `target` | must be `0` (composite onto the main output) in 1.x |
-| 8 | u16×4 | `viewport` x, y, w, h | must be all `0` (full output) in 1.x |
+| 2 | u16 | `flags` | bit 0 `CLEAR_COLOR`, bit 1 `CLEAR_DEPTH`, bit 2 `WINDOW`, bit 3 `SMOOTH`; others must be 0 |
+| 4 | u32 | `target` | must be `0` (composite onto the main output) in 2.x |
+| 8 | u16×4 | `viewport` x, y, w, h | must be all `0` (full output) in 2.x |
 | 16 | u32 | `clear_rgba` | used when `CLEAR_COLOR` is set |
 | 20 | u32 | reserved | `0` |
 | 24 | u32 | `payload_offset` | from packet start, 4-aligned |
@@ -75,11 +75,12 @@ each other, and must exactly fill the rest of the packet (no trailing bytes).
 
 ### Pass kinds
 
-| Value | Name | Status in 1.0 |
+| Value | Name | Status in 2.0 |
 |---:|---|---|
 | 1 | `PASS_2D_SPRITES` | implemented |
 | 2 | `PASS_2D_TILEMAP` | reserved; renderer warns once and skips |
-| 3 | `PASS_2D_EFFECTS` | reserved; renderer warns once and skips |
+| 3 | `PASS_2D_LIGHTS` | implemented |
+| 4 | `PASS_FINISH` | implemented |
 | 16 | `PASS_3D_SCENE` | implemented |
 | 32 | `PASS_UI_OVERLAY` | reserved; renderer warns once and skips |
 | 48 | `PASS_DEBUG` | reserved; renderer warns once and skips |
@@ -88,21 +89,39 @@ Unknown kinds reject the packet.
 
 ## Composition model
 
-Each pass renders into its own low-resolution target (the 2D virtual
-resolution or the 3D internal resolution). The target is cleared to
-`clear_rgba` when `CLEAR_COLOR` is set and to transparent black otherwise.
-Depth is always cleared at the start of a 3D pass because targets do not
-persist between passes in 1.0; `CLEAR_DEPTH` is accepted for forward
-compatibility.
+A pass that draws (sprites, 3D) has its own target and is laid over what the
+passes before it have made, with premultiplied-alpha "over" blending. The
+target is cleared to `clear_rgba` when `CLEAR_COLOR` is set and to transparent
+black otherwise. Depth is always cleared at the start of a 3D pass because
+targets do not persist between passes; `CLEAR_DEPTH` is accepted for forward
+compatibility. A lights pass is multiplied with what is there, and a finish
+pass replaces it.
 
-After drawing, the target is upscaled with nearest-neighbour sampling and
-composited onto the output with premultiplied-alpha "over" blending, in pass
-order. The **first pass** defines the presentation rectangle: its resolution
-and display aspect give the largest rectangle that fits the output, using an
-integer vertical scale whenever the output is at least one frame tall, with
-the width following the display aspect. Later passes are stretched onto that
-same rectangle, so hybrid passes should share a resolution (the demo uses
-320×224 for both layers). The area outside the rectangle is black.
+**Where the picture is.** The first pass that has a size defines the
+presentation rectangle: its size and display aspect give the largest rectangle
+that fits the output. It uses an integer vertical scale whenever the output is
+at least one frame tall, unless the host asks for a fitting picture or a pass
+has `WINDOW`: then it is as large as fits. Later passes are stretched onto the
+same rectangle, so the passes of a hybrid game share a resolution. The area
+outside of it is black.
+
+**How fine a pass is.** Without `WINDOW` the target is as large as the header
+says (the 2D virtual resolution or the 3D internal resolution) and is upscaled
+with nearest-neighbour sampling: the pixels of an old console. With `WINDOW`
+the target is as large as the rectangle on the output, and the header says only
+how much of the world is seen and how large a virtual pixel is. `SMOOTH`
+filters atlases and textures, the latter with smaller copies of themselves that
+the renderer makes when they are created.
+
+**The intermediate picture.** When a packet has a finish pass, or the window is
+larger than the renderer is asked to draw (`Renderer.quality.maxLines`, 1440
+lines), the passes go into one picture first, which is then put on the output.
+It is as large as the rectangle when a pass has `WINDOW` and as the largest pass
+otherwise, so that the pixels of a palette or of grain are as coarse as those
+that are drawn.
+
+`Renderer.quality` can also leave out shadows, glow and antialiasing on a device
+that is too slow for them. It changes no packet and no game.
 
 ## `PASS_2D_SPRITES` payload
 
@@ -134,7 +153,7 @@ Sprite record (56 bytes):
 | 44 | u16 | `layer` | |
 | 46 | u16 | `order` | |
 | 48 | u32 | `flags` | bit 0 `FLIP_X`, bit 1 `FLIP_Y`, bits 4–7 blend (`0` alpha, `1` additive) |
-| 52 | u16 | `effect_id` | must be `0` in 1.0 |
+| 52 | u16 | `effect_id` | must be `0` in 2.0 |
 | 54 | u16 | reserved | `0` |
 
 Draw order is ascending `(layer, order, record index)`. Consecutive sprites
@@ -150,7 +169,7 @@ View transform: `screen = R(-camera.rotation) · (world − camera) · zoom + (v
 
 ## `PASS_3D_SCENE` payload
 
-Header (192 bytes):
+Header (224 bytes):
 
 | Offset | Type | Field | Rules |
 |---:|---|---|---|
@@ -171,8 +190,16 @@ Header (192 bytes):
 | 177 | u8 | `dither` | `0` none, `1` 4×4 ordered (Bayer) |
 | 178 | u16 | reserved | `0` |
 | 180 | f32 | `dither_strength` | |
-| 184 | u32 | `draw_count` | payload length must be `192 + 80 * draw_count` |
-| 188 | u32 | `flags` | bit 0 `FOG`, bit 1 `LIGHTING` |
+| 184 | u32 | `draw_count` | payload length must be `224 + 80 * draw_count + 48 * light_count + 48 * billboard_count` |
+| 188 | u32 | `flags` | bit 0 `FOG`, bit 1 `LIGHTING`, bit 2 `PIXEL_LIGHT`, bit 3 `ANTIALIAS`, bit 4 `SOFT_SHADOW` |
+| 192 | u32 | `light_count` | `<= 8` |
+| 196 | u32 | `billboard_count` | |
+| 200 | f32 | `shadow_strength` | how dark the shadow of the sun is, `0..1` |
+| 204 | f32 | `shadow_distance` | metres in front of the camera; `> 0` when there is a shadow |
+| 208 | u16 | `shadow_size` | pixels on a side of the picture that the sun takes, `<= 4096`; `0` = no shadow |
+| 210 | u16, u32×3 | reserved | `0` |
+
+The draws follow the header, then the lamps, then the billboards.
 
 Draw record (80 bytes):
 
@@ -184,12 +211,48 @@ Draw record (80 bytes):
 | 72 | u32 | `tint` | RGBA8 |
 | 76 | u32 | `flags` | bit 0 `UNLIT`, bit 1 `DOUBLE_SIDED`, bits 8–31 `REPEAT`: how many times the texture is repeated in a metre, 8.16 fixed point; 0 = the mesh's UVs |
 
+Lamp record (48 bytes):
+
+| Offset | Type | Field | Notes |
+|---:|---|---|---|
+| 0 | f32×3 | `position` | world space |
+| 12 | f32 | `range` | metres, `> 0`; nothing beyond it is lit |
+| 16 | f32×3 | `direction` | where a cone looks |
+| 28 | f32 | `cone` | cosine of half its angle; `-1` = to all sides |
+| 32 | u32 | `color` | RGBA8 (alpha ignored) |
+| 36 | f32 | `intensity` | `>= 0` |
+| 40 | u32×2 | reserved | `0` |
+
+Billboard record (48 bytes): a picture that always looks at the camera.
+
+| Offset | Type | Field | Notes |
+|---:|---|---|---|
+| 0 | u32 | `atlas_id` | must exist |
+| 4 | u16×4 | `src` x, y, w, h | atlas pixels |
+| 12 | f32×3 | `position` | its middle, world space |
+| 24 | f32×2 | `size` | metres |
+| 32 | f32 | `rotation` | radians |
+| 36 | u32 | `tint` | RGBA8, multiplied with the texel |
+| 40 | u32 | `flags` | bits 4–7 blend, as for sprites |
+| 44 | u32 | reserved | `0` |
+
+Billboards are drawn after the meshes, in the order of the packet, tested
+against their depth and not written to it. They are not lit; fog takes them away.
+
 Shading (identical in WGSL and GLSL ES 3.00):
 
 1. **Vertex snapping:** clip-space position is converted to internal-target
    pixels, rounded to multiples of `snap_precision`, and converted back.
-2. **Gouraud lighting** per vertex: `ambient + light_color · max(n·l, 0)`,
-   with normals transformed by the inverse-transpose model matrix.
+   The grid is given in pixels of the internal resolution and stays as coarse in a larger target.
+2. **Lighting** per vertex, or per pixel with `PIXEL_LIGHT`:
+   `ambient + lamps + light_color · max(n·l, 0) · sun`, with normals transformed by
+   the inverse-transpose model matrix. A lamp gives
+   `color · intensity · max(n·l, 0) · (1 − (d / range)²)²`, and fades over the outer
+   quarter of its cone. `sun` is 1 without a shadow. The sun takes an orthographic
+   depth picture of the ball around the point half of `shadow_distance` in front of
+   the camera; its pixels stay where they are in the world while the camera moves.
+   One sample of it with a hard edge, nine with `SOFT_SHADOW`; shadows fade out
+   towards the edge of the ball. Unlit meshes neither get nor throw a shadow.
 3. **Affine texturing:** both perspective-correct UVs and `uv·w, w` are
    interpolated; the fragment uses `mix(perspective, (uv·w)/w, affine)`.
    This works without `noperspective`, which GLSL ES 3.00 lacks.
@@ -204,10 +267,61 @@ Shading (identical in WGSL and GLSL ES 3.00):
    with `d = (bayer4 − 0.5) · dither_strength`, using a top-left pixel origin
    on both backends.
 7. Texels with alpha below 0.5 are discarded (cut-out transparency).
-   Semi-transparency modes are not implemented in 1.0.
+   Semi-transparent meshes are not implemented in 2.0; billboards are.
 
 Depth test is `less` with back-face culling (counter-clockwise front faces)
-unless `DOUBLE_SIDED` is set.
+unless `DOUBLE_SIDED` is set. `ANTIALIAS` draws the pass with four samples for
+each pixel. The two backends do not put them at the same places, so smoothed
+edges differ a little between them.
+
+## `PASS_2D_LIGHTS` payload
+
+What has been drawn so far is multiplied by `ambient` plus all lights, at most 1
+for each colour. It never makes anything brighter than it was drawn.
+
+Header (32 bytes):
+
+| Offset | Type | Field | Rules |
+|---:|---|---|---|
+| 0 | u16×2 | `virtual_width`, `virtual_height` | those of the sprites that are lit |
+| 4 | u16×2 | `display_aspect` num, den | |
+| 8 | f32×2 | `camera` x, y | |
+| 16 | f32 | `zoom` | `> 0` |
+| 20 | f32 | `rotation` | |
+| 24 | u32 | `ambient` | RGBA8: what is left where no light is |
+| 28 | u32 | `light_count` | `<= 256`; payload length must be `32 + 24 * light_count` |
+
+Light record (24 bytes):
+
+| Offset | Type | Field | Notes |
+|---:|---|---|---|
+| 0 | f32×2 | `position` | world pixels |
+| 8 | f32 | `radius` | world pixels, `> 0` |
+| 12 | u32 | `color` | RGBA8 |
+| 16 | f32 | `intensity` | `>= 0`; the light is `color · intensity · (1 − (d / radius)²)²` |
+| 20 | u32 | reserved | `0` |
+
+## `PASS_FINISH` payload
+
+Changes the whole picture so far, in this order: glow, vignette, grain, fade,
+palette. It has no size and no flags. A game has at most two: glow and vignette
+before what stands on the screen (texts stay clear), the rest at the end.
+
+| Offset | Type | Field | Rules |
+|---:|---|---|---|
+| 0 | f32 | `glow` | `0..4` |
+| 4 | f32 | `glow_threshold` | `0..1`: how bright a part must be |
+| 8 | f32 | `glow_size` | `0..0.25` of the height of the picture |
+| 12 | f32 | `grain` | `0..1` |
+| 16 | f32 | `vignette` | `0..1` |
+| 20 | f32 | `fade` | `0..1`: how far the picture has gone into `fade_color` |
+| 24 | u32 | `fade_color` | RGBA8 |
+| 28 | u32 | `seed` | another one for each picture, so that the grain moves |
+| 32 | f32 | `palette_dither` | `0..4` |
+| 36 | u8 | `palette_mode` | `1` by brightness, from the first colour to the last; `2` the most similar one |
+| 37 | u8 | `palette_count` | `0`, or `2..32` |
+| 38 | u16, u32×2 | reserved | `0` |
+| 48 | u32×n | `palette` | RGBA8; payload length must be `48 + 4 * palette_count` |
 
 ## Renderer budgets
 
@@ -221,9 +335,10 @@ overridable through `Renderer.create(canvas, { limits })`):
 | passes per packet | 16 (format limit 64) |
 | sprites per pass | 65,536 (the engine writes at most 45,536 tiles and repeated pictures besides one sprite for each entity) |
 | draws per pass | 4,096 |
+| billboards per pass | 16,384 |
 | pass target width or height | 4,096 (also the format limit) |
 | pass target pixels | 8,847,360 (4,096 x 2,160) |
-| sum of pass target pixels per packet | 26,542,080: three passes of that size, which are the 3D scene, the 2D world and what stands on the screen |
+| sum of pass target pixels per packet | 35,389,440: four passes of that size, which are the 3D scene, the 2D world, its lights and what stands on the screen |
 
 A project cannot ask for more: the engine's loader and `project-validate.ts` refuse a picture of more than 8,847,360 pixels, and
 `tools/src/picture-sizes.test.ts` puts the largest pictures of every kind of game through this check.
@@ -238,11 +353,12 @@ The Rust writer refuses (`WriteError::Invalid`) any value the reader would
 reject: non-finite floats, zero or oversized resolutions, half-zero display
 aspects, zoom ≤ 0, unknown flags or blend modes, non-zero `target` or
 `viewport`, `mesh_id` 0, `affine` outside `[0, 1]`, `color_bits` > 8, unknown
-dither modes, negative snap and more than 64 passes. Resource IDs, atlas
+dither modes, negative snap, more than 64 passes, and lights, shadows,
+billboards, effects or palettes outside of the rules above. Resource IDs, atlas
 bounds and renderer budgets are checked only by the renderer, because the
 writer cannot know them.
 
-## Resource channel (1.0, in-process API)
+## Resource channel (in-process API)
 
 Resources are created through `Renderer.createAtlas / createTexture /
 createMesh` and destroyed through the matching `destroy*` calls. Rules:
@@ -267,9 +383,13 @@ not specified yet; see `docs/backlog.md`.
 
 - **Major** changes break layout or meaning; readers reject other majors.
 - **Minor** changes may only give meaning to reserved fields, flags or pass
-  kinds that 1.0 rejects or skips. A 1.0 reader accepts packets with a higher
+  kinds that 2.0 rejects or skips. A 2.0 reader accepts packets with a higher
   minor version but will still reject non-zero reserved fields, so writers
   must only use new features when the reader advertises them.
+- **2.0** made the header of the 3D pass longer and added lamps, billboards, the
+  lights and finish passes and the flags `WINDOW` and `SMOOTH`
+  ([ADR 0049](../docs/adr/0049-the-second-version-of-the-picture-data.md)). A packet lives for
+  one frame and is never stored with a game, so nothing has to be converted.
 - Changing any layout requires: updating this document, the Rust writer, the
   TypeScript reader, re-blessing the vectors deliberately
   (`R32_BLESS=1 cargo test -p retro32-frame-packet`), and the TypeScript
@@ -283,11 +403,13 @@ not specified yet; see `docs/backlog.md`.
 | `sprites-2d.bin` | one sprite pass, two sprites (flip, additive, tint, negative scale) |
 | `scene-3d.bin` | one 3D pass, one draw |
 | `hybrid.bin` | 3D pass followed by a 2D pass |
+| `atmosphere.bin` | a lamp, a billboard and a shadow in 3D, lights over sprites, and a finish with a palette |
 
 The Rust tests fail if the writer's output drifts from these files. The
 TypeScript reference encoder (`protocol/src/encode.ts`, tests and tools only)
 must reproduce them byte for byte from the same inputs, and the reader must
 decode them back to those inputs. The TypeScript tests also exercise every
-rejection rule with a dedicated mutation of `hybrid.bin` (47 cases), plus
+rejection rule with a dedicated mutation of `hybrid.bin`
+(47 cases) or `atmosphere.bin` (24 cases), plus
 truncation with a patched `total_length`, unaligned buffers and random
 corruption.

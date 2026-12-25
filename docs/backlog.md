@@ -10,12 +10,13 @@ authoring tools) are tracked in `docs/roadmap.md` instead.
 - `PASS_2D_TILEMAP`: a reserved pass kind. Tile maps exist (Phase 6, [ADR 0024](adr/0024-tile-maps-and-parallax.md)) and are drawn as sprites; a pass of
   their own would only pay for very large maps seen from far away.
 - Tile maps: animated tiles, platforms that can be passed from below, turned and mirrored tiles, tiles that choose themselves by their neighbours.
-- `PASS_2D_EFFECTS`, `PASS_UI_OVERLAY`, `PASS_DEBUG` payloads.
-- Palette quantisation, ordered dithering and transparent palette entries for 2D.
+- `PASS_UI_OVERLAY`, `PASS_DEBUG` payloads.
+- Transparent palette entries, and a palette for one sheet (a palette for the whole picture exists, [looks.md](looks.md)).
 - Opt-in scanline/CRT post-processing.
-- Semi-transparency blend modes for 3D (currently alpha-tested cut-outs only).
+- Lower the quality by itself on a slow device (`Renderer.quality` can; nobody knows yet what is slow on a real phone, [ADR 0050](adr/0050-how-fine-a-picture-is-drawn.md)).
+- Semi-transparent meshes in 3D (only particles can be; meshes have cut-outs).
 - Optional retro depth-sorting strategy for 3D.
-- Point lights; per-draw light lists.
+- Lights for each mesh (today the 8 nearest lamps are for the whole picture); shadows of lamps.
 - Persistent render targets and non-zero `target`/`viewport` fields (split screen, render-to-texture).
 - Hybrid passes with different resolutions sharing one presentation rectangle without stretching.
 - Separate `UNIFORM` ring buffers per frame instead of one submit per pass on WebGPU.

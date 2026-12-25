@@ -105,8 +105,11 @@ tick, timings and log lines.
     snap, flip, cull, batch                 │
           ▼                                 ▼
     Backend.spritePass                      Backend.scenePass
-          └──────► low-res target ◄─────────┘
-                          │ nearest upscale, premultiplied "over"
+          └────────► target ◄───────────────┘     in the pixels of the project, or of the window
+                          │ premultiplied "over"
+    PASS_2D_LIGHTS        ▼ multiplied
+    PASS_FINISH    (one picture in between, when a pass needs it: glow, corners, grain, fade, palette)
+                          │ made larger
                           ▼
                     output canvas
 ```
@@ -318,7 +321,7 @@ Rules (and, in the same order, the script host) receive one list of events per s
 | Gameplay scripting | Built (Phase 3): TypeScript behaviors against `retro32.d.ts`, compiled ahead of time; both sample games run on scripts. Scripts cannot import each other yet (backlog). |
 | Resource-update channel/queue | In-process API with stable, non-reused IDs; no serialised message format yet. |
 | Asset pipeline (PNG, glTF import) | The project's own pictures are PNG files (Phase 6, [ADR 0023](adr/0023-own-pictures.md)); meshes are the built-in ones and shapes made from numbers ([ADR 0029](adr/0029-characters-of-shapes-and-bones.md)). No glTF. |
-| `renderer/renderer-2d/{passes,sprites,tilemaps,effects}` folders | Flat modules. The core writes the tiles in view as sprites ([ADR 0024](adr/0024-tile-maps-and-parallax.md)), so the renderer has no tile map code; effects are not implemented. |
+| `renderer/renderer-2d/{passes,sprites,tilemaps,effects}` folders | Flat modules. The core writes the tiles in view as sprites ([ADR 0024](adr/0024-tile-maps-and-parallax.md)), so the renderer has no tile map code. Lights of 2D scenes and effects of the whole picture are passes ([looks.md](looks.md)). |
 | `relay/` | Built (Phase 4): relay server, host and agent clients, MCP server. No end-to-end encryption between host and agent (backlog). |
 | `editor/` | Built (Phases 5 and 6; new interface in milestone 2: [ADR 0039](adr/0039-tokens-and-controls.md), [0040](adr/0040-places-and-lazy-loading.md), [0041](adr/0041-one-list-of-actions.md)). |
 | Command API, headless mode, MCP | Built (Phase 4, and `entity.duplicate` in Phase 5): a headless host with a sandboxed runner, replays and test files, an MCP server through a relay or straight on a folder. Phase 6 adds sprite sheets, clips, pictures of one's own, tile maps, parallax layers and dialogues (stories as plain text), 3D characters and templates, 105 commands in all ([commands.md](commands.md) lists what there is). Not built: import of 3D models, `project.export`, `runtime.reset`, `render.*` commands (see `backlog.md`). |

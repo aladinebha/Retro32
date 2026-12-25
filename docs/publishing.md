@@ -21,6 +21,7 @@ It exits with 1 when the game is broken, and writes nothing then unless you add 
 
 **To measure how it runs** on a phone or an old laptop, add `--measure measure.html`. That page is the same game with something that watches it. Play it for a minute; then it shows when the
 game was ready, pictures a second, the time from a press to its picture, and whether there was sound, as text to copy. It is a page of its own, and nothing of it is in the other files.
+After the first minute a button times the next look (modern, modern without shadows, glow and smooth edges, PS1, Game Boy), 20 seconds each, and adds it to the text. See [looks.md](looks.md).
 
 **To try it on a phone** before it goes anywhere: unpack the ZIP, run `node tools/src/phone.ts <folder>` on the computer, and open the address that it names on a phone in the same Wi-Fi.
 Everybody in that network can open the folder while it runs.
