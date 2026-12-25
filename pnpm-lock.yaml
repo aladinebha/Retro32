@@ -117,6 +117,21 @@ importers:
         specifier: ^11.3.0
         version: 11.3.0
 
+  player:
+    dependencies:
+      '@retro32/protocol':
+        specifier: workspace:*
+        version: link:../protocol
+      '@retro32/renderer':
+        specifier: workspace:*
+        version: link:../renderer
+      '@retro32/runtime':
+        specifier: workspace:*
+        version: link:../runtime
+      '@retro32/scripting':
+        specifier: workspace:*
+        version: link:../scripting
+
   project:
     dependencies:
       '@retro32/protocol':

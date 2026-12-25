@@ -1,0 +1,657 @@
+/**
+ * The page of a published game: its title, the wait until its files are there, the game itself, and the menu when it is paused.
+ *
+ * It is the runtime page without everything that is only for making games: no commands from outside, no test doors, no source maps. The game still
+ * runs in a Worker that can reach nothing (`scripting/src/lockdown.ts`). A Worker takes its rules from the page when it is made from a text in it,
+ * so it is made that way: on most websites nobody can set the headers that would give it rules of its own.
+ *
+ * Each game that is played gets a new Worker. It is ready before anybody presses Play: it has read what the game kept and waits.
+ */
+import { Renderer } from '@retro32/renderer';
+import {
+  artFor,
+  attachFingers,
+  browserGamepads,
+  GameHost,
+  GameScreen,
+  groupsOf,
+  InputMapper,
+  isTouch,
+  PageSound,
+  type ProjectFile,
+  parseProject,
+  pictureFiles,
+  pointerUse,
+  SCREEN_GONE,
+  type ScreenState,
+} from '@retro32/runtime';
+import { savedPlace } from '@retro32/runtime/saves';
+import type { Diagnostic } from '@retro32/scripting';
+import type { LogEntry } from '@retro32/scripting/messages';
+import { WorkerFailure, WorkerPort } from '@retro32/scripting/worker-port';
+import { button, byId, h, icon } from './dom.ts';
+import { FilesBeside, FilesInside, FileTrouble, type GameFiles } from './files.ts';
+import { FILES, type GameInfo, scriptFile } from './info.ts';
+import { Keep } from './keep.ts';
+import { keyLines } from './keys.ts';
+import { ASK, KEEP, LOUDNESS, PROBLEM, type Problem, playedFor, RECORD, WORDS } from './words.ts';
+
+/** How long a phone may take to begin a game, and for one picture of it (ms). Nothing is wrong with a slow phone. */
+const PATIENCE = { begin: 60_000, frame: 10_000 };
+/** Loading that takes longer than this gets a sentence, and one in which nothing comes for so long a button (ms). */
+const SLOW = { loading: 15_000, nothing: 20_000 };
+/** The graphics can be back before anybody has read that they were gone (ms). */
+const AWAY_MS = 400;
+
+const info = JSON.parse(byId('game').textContent ?? '') as GameInfo;
+const files: GameFiles = info.inPage ? new FilesInside(document) : new FilesBeside(document.baseURI, info.build);
+
+const stage = byId('stage');
+const fingers = byId('fingers');
+const titlePage = byId('title');
+const start = byId('start');
+const pauseButton = byId('pause');
+const over = byId('over');
+const note = byId('note');
+
+/** What has to be there before the game can begin. Sounds are not: they come while it runs. */
+interface Parts {
+  core: ArrayBuffer;
+  worker: string;
+  text: string;
+  project: ProjectFile;
+  scripts: { id: string; code: string }[];
+}
+
+/** One game, from the title page to the title page. */
+interface Run {
+  port: WorkerPort;
+  host: GameHost;
+  mapper: InputMapper;
+  begun: boolean;
+  over: boolean;
+}
+
+let parts: Parts;
+let screen: GameScreen;
+let run: Run | undefined;
+let detachFingers: (() => void) | undefined;
+
+const keep = new Keep(
+  info.key,
+  () => localStorage,
+  (trouble) => say(KEEP[trouble], 8000),
+);
+const sound = new PageSound((text) => console.warn(text));
+
+// -- Sentences -----------------------------------------------------------------------------------------
+
+let noteTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** A few words over the game that go away by themselves. */
+function say(text: string, ms: number): void {
+  clearTimeout(noteTimer);
+  note.textContent = text;
+  note.hidden = false;
+  noteTimer = setTimeout(() => {
+    note.hidden = true;
+  }, ms);
+}
+
+const messageOf = (e: unknown): string => (e instanceof WorkerFailure ? describe(e.diagnostic) : e instanceof Error ? `${e.name}: ${e.message}` : String(e));
+
+const describe = (d: Diagnostic): string => [`${d.kind}: ${d.message}`, d.script && `script ${d.script}`, d.stack].filter(Boolean).join('\n');
+
+/** What went wrong, for the player, and folded away what somebody needs who can repair it. */
+function problemParts({ title, text }: Problem, details: string): HTMLElement[] {
+  const about = `${document.title}, ${info.build}\n${details}\n${navigator.userAgent}`;
+  return [h('h2', '', title), h('p', '', text), ...(details === '' ? [] : [h('details', '', h('summary', '', WORDS.details), h('pre', '', about))])];
+}
+
+class NoGraphics extends Error {
+  override name = 'NoGraphics';
+}
+
+/** Which sentence belongs to something that went wrong before the game could begin. */
+function problemOf(e: unknown): Problem {
+  if (e instanceof FileTrouble) return PROBLEM[e.trouble];
+  return e instanceof NoGraphics ? PROBLEM.graphics : PROBLEM.start;
+}
+
+// -- What lies over the game ----------------------------------------------------------------------------
+
+/** Where the keyboard was before, for when the panel is gone again. */
+let before: HTMLElement | undefined;
+/** What the Escape key does in the panel. */
+let leaveOver: (() => void) | undefined;
+
+function showOver(content: Node[], onEscape: () => void): void {
+  if (over.hidden) before = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+  over.replaceChildren(h('div', 'panel', ...content));
+  over.hidden = false;
+  leaveOver = onEscape;
+  // Nothing behind it can be reached: not with a finger, not with the keyboard, not with a screen reader.
+  for (const part of [stage, titlePage, pauseButton]) part.inert = true;
+  (over.querySelector<HTMLElement>('.first') ?? over.querySelector('button'))?.focus();
+}
+
+function hideOver(): void {
+  if (over.hidden) return;
+  over.hidden = true;
+  leaveOver = undefined;
+  for (const part of [stage, titlePage, pauseButton]) part.inert = false;
+  if (before?.isConnected) before.focus({ preventScroll: true });
+}
+
+function ask(words: { title: string; text: string; yes: string; no: string }, yes: () => void): void {
+  const no = (): void => (run?.begun ? showMenu() : hideOver());
+  showOver([h('h2', '', words.title), h('p', '', words.text), h('div', 'column', button(words.no, 'first', no), button(words.yes, 'second', yes))], no);
+}
+
+// -- Keys, sound, full screen ---------------------------------------------------------------------------
+
+function showKeys(back: () => void): void {
+  const mapper = run?.mapper;
+  if (!mapper) return;
+  const rows = keyLines(mapper.bindings, info.actions).flatMap(({ what, ways }) => [
+    h('dt', '', what),
+    h('dd', '', ...ways.flatMap((way, i) => [i > 0 && h('span', 'or', 'or'), h('span', 'way', ...way.map((key) => h('kbd', '', key)))])),
+  ]);
+  showOver([h('h2', '', WORDS.keys), h('dl', 'keys', ...rows), h('div', 'column', button(WORDS.back, 'first', back))], back);
+}
+
+/** Half way on the slider is half as loud for the ear, which is less than half for the loudspeaker. */
+const loudnessOf = (place: number): number => place * place;
+
+function applyWishes(): void {
+  sound.volume = loudnessOf(keep.wishes.volume ?? 1);
+  const levels = keep.wishes.levels ?? {};
+  sound.levels = Object.fromEntries(LOUDNESS.flatMap(({ name, groups }) => groups.map((g) => [g, loudnessOf(levels[name] ?? 1)])));
+}
+
+function slider(name: string, value: number, onChange: (value: number) => void): HTMLElement {
+  const input = h('input', '');
+  Object.assign(input, { type: 'range', min: '0', max: '100', step: '5', value: String(Math.round(value * 100)) });
+  input.addEventListener('input', () => {
+    onChange(Number(input.value) / 100);
+    applyWishes();
+  });
+  return h('label', '', h('span', '', name), input);
+}
+
+function showSound(back: () => void): void {
+  const has = groupsOf(parts.project);
+  const groups = LOUDNESS.filter((l) => l.groups.some((g) => has.has(g)));
+  const levels = keep.wishes.levels ?? {};
+  showOver(
+    [
+      h('h2', '', WORDS.sound),
+      h(
+        'div',
+        'sliders',
+        slider(WORDS.everything, keep.wishes.volume ?? 1, (volume) => keep.setWishes({ volume })),
+        ...(groups.length > 1
+          ? groups.map(({ name }) => slider(name, levels[name] ?? 1, (value) => keep.setWishes({ levels: { ...keep.wishes.levels, [name]: value } })))
+          : []),
+      ),
+      h('div', 'column', button(WORDS.back, 'first', back)),
+    ],
+    back,
+  );
+}
+
+/** Safari on older devices has it under another name, and an iPhone does not have it at all. */
+interface Webkit {
+  webkitFullscreenEnabled?: boolean;
+  webkitFullscreenElement?: Element | null;
+  webkitExitFullscreen?: () => void;
+  webkitRequestFullscreen?: () => void;
+}
+const doc = document as Document & Webkit;
+const page = document.documentElement as HTMLElement & Webkit;
+const isFull = (): boolean => (document.fullscreenElement ?? doc.webkitFullscreenElement ?? null) !== null;
+const canBeFull = (): boolean => document.fullscreenEnabled || doc.webkitFullscreenEnabled === true;
+/** What the player has asked for last. When it is not so any more, the browser ended it: somebody pressed Escape. */
+let wantsFull = false;
+
+async function switchFull(): Promise<void> {
+  wantsFull = !isFull();
+  try {
+    if (!wantsFull) await (document.exitFullscreen?.() ?? doc.webkitExitFullscreen?.());
+    else {
+      await (page.requestFullscreen?.({ navigationUI: 'hide' }) ?? page.webkitRequestFullscreen?.());
+      // A wide picture on a phone that is held upright is very small.
+      const { render2d } = parts.project.settings;
+      const wide = (render2d?.virtualWidth ?? 4) > (render2d?.virtualHeight ?? 3);
+      const { orientation } = window.screen as { orientation?: { lock?: (way: string) => Promise<void> } };
+      if (isTouch()) await orientation?.lock?.(wide ? 'landscape' : 'portrait');
+    }
+  } catch {
+    // The browser has its reasons (a page that shows this one may not allow it), and the game goes on as it is.
+  }
+}
+
+function fullButton(): HTMLButtonElement {
+  const element = button('', 'tool', () => void switchFull());
+  const name = (): void => element.replaceChildren(icon('full'), isFull() ? WORDS.notFull : WORDS.full);
+  name();
+  document.addEventListener('fullscreenchange', name);
+  document.addEventListener('webkitfullscreenchange', name);
+  return element;
+}
+
+/** The small buttons that the title and the menu both have. */
+function tools(back: () => void): HTMLElement {
+  const tool = (name: 'keys' | 'sound', show: (back: () => void) => void): HTMLButtonElement => {
+    const element = button(WORDS[name], 'tool', () => show(back));
+    element.prepend(icon(name));
+    return element;
+  };
+  return h(
+    'div',
+    'tools',
+    // Who plays with their fingers sees the stick and the buttons.
+    !isTouch() && tool('keys', showKeys),
+    groupsOf(parts.project).size > 0 && tool('sound', showSound),
+    canBeFull() && fullButton(),
+  );
+}
+
+// -- Title page -----------------------------------------------------------------------------------------
+
+function showTitle(): void {
+  const { saved = null, problem = null } = run?.port.info?.record ?? {};
+  const news = [problem && RECORD[problem.id], keep.trouble && KEEP[keep.trouble]].filter((t) => typeof t === 'string');
+  const anew = (): void => ask(ASK.newGame, () => void play(false));
+  const place = saved && (parts.project.scenes?.find((s) => s.id === saved.scene) as { name?: string } | undefined)?.name;
+  const hz = run?.port.stepHz ?? 60;
+  start.replaceChildren(
+    ...news.map((text) => h('p', 'news', text)),
+    h(
+      'div',
+      'row',
+      saved ? button(WORDS.goOn, 'first', () => void play(true)) : button(WORDS.play, 'first', problem?.id === 'newer' ? anew : () => void play(false)),
+      saved !== null && button(WORDS.newGame, 'second', anew),
+    ),
+    ...(saved ? [h('p', 'place', [place, playedFor(saved.steps / hz)].filter(Boolean).join(' · '))] : []),
+    tools(hideOver),
+  );
+  titlePage.hidden = false;
+  pauseButton.hidden = true;
+  hideOver();
+  start.querySelector<HTMLElement>('.first')?.focus({ preventScroll: true });
+}
+
+// -- The game -------------------------------------------------------------------------------------------
+
+const onLog = (logs: LogEntry[]): void => {
+  for (const l of logs) (l.level === 'error' || l.level === 'warn' ? console.warn : console.debug)(`${l.level}: ${l.text}`);
+};
+
+/** What the game keeps goes to the browser, and the player is told when a saved game is among it. */
+function onRecord(record: string): void {
+  const old = keep.record === undefined ? undefined : savedPlace(keep.record);
+  const now = savedPlace(record);
+  keep.keep(record);
+  if (now && (now.steps !== old?.steps || now.scene !== old.scene || now.point !== old.point) && !keep.trouble) say(WORDS.saved, 1600);
+}
+
+/** Loads the game into a new Worker, where it waits until somebody presses Play. */
+async function prepare(): Promise<void> {
+  const { project, core, scripts, text, worker } = parts;
+  let made: Run | undefined;
+  const port = await WorkerPort.create({
+    spawn: () => new Worker(worker, { name: 'game' }),
+    // The Worker takes over the bytes that it gets.
+    wasm: core.slice(0),
+    project: text,
+    scripts,
+    record: keep.record,
+    begin: 'wait',
+    initWatchdogMs: PATIENCE.begin,
+    watchdogMs: PATIENCE.frame,
+    onLog,
+    onFailure: (d) => stop(made, describe(d)),
+  });
+  const mapper = new InputMapper(project.settings.input, { pointer: pointerUse(project) });
+  const host = new GameHost(port, screen, mapper, {
+    sound: sound.open(project, async (source, part, signal) => {
+      if (!part) return (await files.read(source)).buffer;
+      await files.pour(source, part, signal);
+      return undefined;
+    }),
+    onFrame: () => {
+      // The title stays until there is something to see.
+      if (!titlePage.hidden) showGame();
+    },
+    onPauseChange: (paused) => (paused ? showMenu() : showGame()),
+    onRecord,
+    onError: (e) => stop(made, messageOf(e)),
+  });
+  made = { port, host, mapper, begun: false, over: false };
+  run = made;
+}
+
+async function play(goOn: boolean): Promise<void> {
+  // In the press itself: only then may a page begin to play.
+  sound.wake();
+  const r = run;
+  if (!r || r.begun) return;
+  r.begun = true;
+  hideOver();
+  for (const b of start.querySelectorAll('button')) b.disabled = true;
+  try {
+    await r.port.begin(goOn);
+  } catch (e) {
+    stop(r, messageOf(e));
+    return;
+  }
+  detachFingers = attachFingers(fingers, screen, r.mapper, parts.project);
+  r.host.hold(screen.state !== 'shown');
+  r.host.start();
+}
+
+function showGame(): void {
+  titlePage.hidden = true;
+  pauseButton.hidden = false;
+  hideOver();
+  screen.canvas.focus({ preventScroll: true });
+}
+
+function showMenu(): void {
+  const goOn = (): void => run?.host.setPaused(false);
+  showOver(
+    [
+      h('h2', '', WORDS.paused),
+      h(
+        'div',
+        'column',
+        button(WORDS.goOn, 'first', goOn),
+        button(WORDS.title, 'second', () => ask(ASK.leave, () => void leave())),
+      ),
+      tools(showMenu),
+    ],
+    goOn,
+  );
+}
+
+/** Ends the game and shows the title again. A new Worker is made ready for the next one. */
+async function leave(): Promise<void> {
+  close();
+  start.replaceChildren(h('p', 'wait', WORDS.loading));
+  titlePage.hidden = false;
+  hideOver();
+  try {
+    await prepare();
+    showTitle();
+  } catch (e) {
+    showFailure(e);
+  }
+}
+
+function close(): void {
+  const r = run;
+  run = undefined;
+  if (!r) return;
+  r.over = true;
+  r.host.stop();
+  detachFingers?.();
+  detachFingers = undefined;
+  sound.player?.close();
+  r.port.dispose();
+  keep.flush();
+}
+
+/** The game cannot go on: something in it went wrong, or it does not answer any more. */
+function stop(r: Run | undefined, details: string): void {
+  if (!r || r.over || r !== run) return;
+  console.error(details);
+  close();
+  pauseButton.hidden = true;
+  const back = (): void => void leave();
+  showOver([...problemParts(PROBLEM.stopped, details), h('div', 'column', button(WORDS.title, 'first', back))], back);
+}
+
+// -- Graphics that go away ------------------------------------------------------------------------------
+
+let awayTimer: ReturnType<typeof setTimeout> | undefined;
+/** The panel that is there says that the picture is gone. */
+let saysGone = false;
+
+function onState(state: ScreenState): void {
+  run?.host.hold(state !== 'shown');
+  clearTimeout(awayTimer);
+  if (state === 'gone') {
+    saysGone = true;
+    showOver(
+      [
+        h('h2', '', PROBLEM.picture.title),
+        h('p', '', SCREEN_GONE),
+        h(
+          'div',
+          'column',
+          button(WORDS.again, 'first', () => screen.retry()),
+        ),
+      ],
+      () => {},
+    );
+  } else if (state === 'away') {
+    awayTimer = setTimeout(() => say(WORDS.away, 20_000), AWAY_MS);
+  } else {
+    note.hidden = true;
+    if (!saysGone) return;
+    saysGone = false;
+    if (run?.host.paused) showMenu();
+    else hideOver();
+  }
+}
+
+// -- Loading --------------------------------------------------------------------------------------------
+
+const isSound = (path: string): boolean => /\.(wav|mp3|ogg)$/.test(path);
+const textOf = (bytes: Uint8Array | undefined): string => new TextDecoder().decode(bytes);
+
+/** Files that are here already: a second try asks only for the others. */
+const here = new Map<string, Promise<Uint8Array<ArrayBuffer>>>();
+let came = 0;
+
+async function load(onShare: (share: number) => void): Promise<Parts> {
+  const wanted = Object.keys(info.files).filter((path) => !isSound(path));
+  const all = wanted.reduce((sum, path) => sum + (info.files[path] ?? 0), 0);
+  const read = async (path: string): Promise<[string, Uint8Array<ArrayBuffer>]> => {
+    let file = here.get(path);
+    if (!file) {
+      file = files.read(path, (bytes) => {
+        came += bytes;
+        onShare(Math.min(1, came / Math.max(1, all)));
+      });
+      here.set(path, file);
+      file.catch(() => here.delete(path));
+    }
+    return [path, await file];
+  };
+  const got = new Map(await Promise.all(wanted.map(read)));
+  const damaged = (path: string): FileTrouble => new FileTrouble('damaged', path, 'something else is in it');
+  const core = got.get(FILES.core);
+  // A website that has a page for "not found" may send that and say that everything is fine.
+  if (core?.[0] !== 0 || core[1] !== 0x61) throw damaged(FILES.core);
+  const text = textOf(got.get(FILES.game));
+  let project: ProjectFile;
+  try {
+    project = parseProject(text);
+    await screen.show(artFor(project, new Map(pictureFiles(project.assets).map((path) => [path, got.get(path) ?? new Uint8Array()]))));
+  } catch (e) {
+    throw new FileTrouble('damaged', FILES.game, messageOf(e));
+  }
+  const scripts = (project.assets ?? []).filter((a) => a.kind === 'script').map(({ id }) => ({ id, code: textOf(got.get(scriptFile(id))) }));
+  const worker = URL.createObjectURL(new Blob([textOf(got.get(FILES.worker))], { type: 'text/javascript' }));
+  return { core: core.buffer, worker, text, project, scripts };
+}
+
+/** What is there instead of the buttons until everything has come. Returns what has to be told how much of it is here. */
+function showLoading(): { share(value: number): void; end(): void } {
+  const bar = h('progress', '');
+  bar.max = 1;
+  bar.value = 0;
+  const words = h('p', 'wait', WORDS.loading);
+  words.setAttribute('role', 'status');
+  const slow = h('p', 'wait', '');
+  start.replaceChildren(words, bar, slow);
+  const begun = performance.now();
+  let last = begun;
+  const timer = setInterval(() => {
+    const now = performance.now();
+    if (now - begun > SLOW.loading && slow.textContent === '') slow.textContent = WORDS.slow;
+    if (now - last > SLOW.nothing && !start.querySelector('button')) start.append(button(WORDS.again, 'second', () => location.reload()));
+  }, 1000);
+  return {
+    share(value) {
+      last = performance.now();
+      bar.value = value;
+      words.textContent = `${WORDS.loading} ${Math.floor(value * 100)} %`;
+    },
+    end: () => clearInterval(timer),
+  };
+}
+
+/** The page needs its other files, and a browser gives none to a page that was opened from a folder. */
+const opened = !info.inPage && location.protocol === 'file:';
+
+/** Nothing can be played: says why, in the place of the buttons. */
+function showFailure(e: unknown): void {
+  if (!opened) console.error(e);
+  const again = button(WORDS.again, 'first', () => (e instanceof FileTrouble ? void begin() : location.reload()));
+  start.replaceChildren(h('div', 'problem', ...problemParts(opened ? PROBLEM.folder : problemOf(e), opened ? '' : messageOf(e))), ...(opened ? [] : [again]));
+  start.querySelector('.problem')?.setAttribute('role', 'alert');
+  titlePage.hidden = false;
+  hideOver();
+  start.querySelector('button')?.focus();
+}
+
+async function makeScreen(): Promise<GameScreen> {
+  try {
+    const made = await GameScreen.create(byId('view') as HTMLCanvasElement, {
+      make: Renderer.create,
+      onWarning: (m) => console.warn(m),
+      onState,
+      onCanvas: (canvas) => {
+        screen.fit();
+        if (!detachFingers || !run) return;
+        detachFingers();
+        detachFingers = attachFingers(fingers, screen, run.mapper, parts.project);
+        if (over.hidden) canvas.focus({ preventScroll: true });
+      },
+    });
+    made.fit();
+    return made;
+  } catch (e) {
+    throw new NoGraphics(messageOf(e));
+  }
+}
+
+async function begin(): Promise<void> {
+  const loading = showLoading();
+  try {
+    screen ??= await makeScreen();
+    parts = await load(loading.share);
+    applyWishes();
+    await prepare();
+    showTitle();
+  } catch (e) {
+    showFailure(e);
+  } finally {
+    loading.end();
+  }
+}
+
+// -- The page around it ---------------------------------------------------------------------------------
+
+/** Pauses a game that is being played. */
+function pause(): void {
+  if (run?.begun && titlePage.hidden) run.host.setPaused(true);
+}
+
+pauseButton.append(icon('menu'));
+pauseButton.setAttribute('aria-label', WORDS.menu);
+pauseButton.addEventListener('click', pause);
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'hidden') return;
+  // Nobody is thrown into the middle of a fight when they come back.
+  pause();
+  keep.flush();
+});
+window.addEventListener('pagehide', () => keep.flush());
+
+const onFull = (): void => {
+  if (isFull() || !wantsFull) return;
+  wantsFull = false;
+  pause();
+};
+document.addEventListener('fullscreenchange', onFull);
+document.addEventListener('webkitfullscreenchange', onFull);
+
+new ResizeObserver(() => {
+  if (!screen) return;
+  screen.fit();
+  run?.host.requestRedraw();
+}).observe(stage);
+
+/** The button for the menu is out of the way until the mouse moves. (On a phone it is always there.) */
+let stillTimer: ReturnType<typeof setTimeout> | undefined;
+window.addEventListener('pointermove', (e) => {
+  if (e.pointerType !== 'mouse') return;
+  document.body.classList.remove('still');
+  clearTimeout(stillTimer);
+  stillTimer = setTimeout(() => document.body.classList.add('still'), 2500);
+});
+
+/** Buttons of a gamepad that were down when they were looked at last. */
+let pressed = new Set<number>();
+
+/** What has the buttons that can be pressed now, when it is not the game. */
+const layerNow = (): HTMLElement | undefined => (!over.hidden ? over : !titlePage.hidden ? titlePage : undefined);
+
+/** Buttons are pressed with a mouse, a finger or the Enter key. A gamepad moves between them with its cross, and presses with A or Start. */
+function pads(): void {
+  requestAnimationFrame(pads);
+  const layer = layerNow();
+  const now = new Set(browserGamepads().flatMap((p) => p?.buttons.flatMap((b, i) => (b.pressed ? [i] : [])) ?? []));
+  const fresh = [...now].filter((b) => !pressed.has(b));
+  pressed = now;
+  if (!layer || fresh.length === 0) return;
+  if (fresh.includes(12) || fresh.includes(14)) move(layer, -1);
+  if (fresh.includes(13) || fresh.includes(15)) move(layer, 1);
+  const chosen = document.activeElement;
+  if ((fresh.includes(0) || fresh.includes(9)) && chosen instanceof HTMLButtonElement) chosen.click();
+}
+
+function move(layer: HTMLElement, by: number): void {
+  const all = [...layer.querySelectorAll<HTMLElement>('button:enabled, input, summary')];
+  const at = all.indexOf(document.activeElement as HTMLElement);
+  all[(at + by + all.length) % all.length]?.focus();
+}
+
+window.addEventListener('keydown', (e) => {
+  const layer = layerNow();
+  if (!layer) {
+    // A game that has no key for a pause still has a menu.
+    if (e.code === 'Escape' && !run?.mapper.isBound('Escape')) pause();
+    return;
+  }
+  if (e.code === 'Escape' && leaveOver) {
+    e.preventDefault();
+    // The game would hear it too, and pause again at once.
+    e.stopImmediatePropagation();
+    leaveOver();
+  } else if (!(e.target instanceof HTMLInputElement)) {
+    const by = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[e.code];
+    if (by !== undefined) move(layer, by);
+  }
+});
+
+if (opened) showFailure(undefined);
+else {
+  pads();
+  void begin();
+}

@@ -1,0 +1,489 @@
+/**
+ * The page of a published game, in a real browser: `pnpm player:check`. A small game is packed as it is given to others, put in a subfolder of a website
+ * and also opened as one single file, and a player with a mouse, keys and fingers does with it what players do. There are games for what can go wrong too:
+ * one that breaks, one that never answers again, and one that tries to tell somebody outside what it knows.
+ *
+ * The page has no doors for tests, so everything here is seen from the outside: what is on the screen, what is asked of the website, what the browser keeps.
+ */
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+import puppeteer, { type Browser, type BrowserContext, type Page } from 'puppeteer-core';
+import { type GameParts, packAsOneFile, packForWebsite } from '../../player/src/pack.ts';
+import { ASK, KEEP, PROBLEM, RECORD, WORDS } from '../../player/src/words.ts';
+import { pageParts } from './build-player.ts';
+import { CHROME_ARGS, chromePath } from './chrome.ts';
+import { compileExample } from './runtime-build.ts';
+import { createCanary } from './site.ts';
+
+const root = fileURLToPath(new URL('../../', import.meta.url));
+const shots = `${tmpdir()}/retro32-player-check`;
+mkdirSync(shots, { recursive: true });
+let failed = 0;
+function check(what: string, ok: boolean, detail: unknown = ''): void {
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${detail === '' ? '' : ` (${typeof detail === 'string' ? detail : JSON.stringify(detail)})`}`);
+  if (!ok) failed++;
+}
+const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+
+// -- The game ---------------------------------------------------------------------------------------------
+
+const WHERE = '/games/some where/moon/';
+const KEY = 'checkgame1';
+const RECORD_NAME = `retro32/${KEY}/record`;
+
+/** Coin Run with one more script. */
+async function gameWith(step: string): Promise<GameParts> {
+  const { project: text, scripts } = await compileExample('coin-run');
+  const project = JSON.parse(text);
+  project.name = 'Coin Run & <friends>';
+  project.assets.push({ id: 'more-script', kind: 'script', source: 'scripts/more.ts' });
+  project.variables.push({ id: 'marks', type: 'int' });
+  const id = Math.max(...project.scenes[0].entities.map((e: { id: number }) => e.id)) + 1;
+  project.scenes[0].entities.push({ id, name: 'More', components: { Script: { script: 'more-script' } } });
+  const code = `const { Behavior, saves, vars, time, world, input } = globalThis.__r32;
+export default class extends Behavior {
+  onStart() { this.n = 0; console.log('marks ' + (vars.get('marks') ?? 0)); }
+  onUpdate() { this.n++; ${step} }
+}`;
+  const data = new Uint8Array(320 * 180 * 4).map((_, i) => (i % 4 === 3 ? 255 : (i >> 4) & 255));
+  return {
+    project,
+    scripts: [...scripts.map(({ id, code }) => ({ id, code })), { id: 'more-script', code }],
+    files: new Map(),
+    about: { key: KEY, by: 'Somebody', about: 'Collect every coin.' },
+    cover: { width: 320, height: 180, data },
+  };
+}
+const SAVES = `if (this.n === 40) { vars.set('marks', (vars.get('marks') ?? 0) + 1); saves.save(); }`;
+
+// -- The website -------------------------------------------------------------------------------------------
+
+const TYPES: Record<string, string> = {
+  html: 'text/html',
+  js: 'text/javascript',
+  css: 'text/css',
+  json: 'application/json',
+  png: 'image/png',
+  wasm: 'application/wasm',
+};
+
+/** A website like any other: no headers of its own, and the game in a folder of it. `fault` decides what goes wrong with a file. */
+interface Website {
+  url: string;
+  asked: string[];
+  files: Map<string, Uint8Array>;
+  fault: ((path: string) => 'missing' | 'broken' | 'hang' | 'page' | undefined) | undefined;
+}
+
+const sites: { close(): void }[] = [];
+async function website(files: Map<string, Uint8Array>): Promise<Website> {
+  const site: Website = { url: '', asked: [], files, fault: undefined };
+  const server = createServer((q, s) => {
+    const path = decodeURIComponent((q.url ?? '').split('?')[0] ?? '');
+    site.asked.push(path);
+    const name = path.startsWith(WHERE) ? path.slice(WHERE.length) || 'index.html' : undefined;
+    const file = name === undefined ? undefined : site.files.get(name);
+    const fault = site.fault?.(name ?? '');
+    if (fault === 'broken') q.socket.destroy();
+    else if (fault === 'hang') s.writeHead(200).write('x');
+    else if (fault === 'page') s.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>Nothing here</title>');
+    else if (!file || fault === 'missing') s.writeHead(404).end('not found');
+    else s.writeHead(200, { 'content-type': TYPES[name?.split('.').pop() ?? ''] ?? 'application/octet-stream' }).end(file);
+  }).listen(0, '127.0.0.1');
+  await new Promise((ok) => server.once('listening', ok));
+  site.url = `http://127.0.0.1:${(server.address() as AddressInfo).port}${encodeURI(WHERE)}`;
+  sites.push({
+    close: () => {
+      server.closeAllConnections();
+      server.close();
+    },
+  });
+  return site;
+}
+
+// -- The player --------------------------------------------------------------------------------------------
+
+interface Visit {
+  page: Page;
+  context: BrowserContext;
+  said: string[];
+  errors: string[];
+}
+
+async function visit(browser: Browser, url: string, before?: (page: Page) => Promise<unknown>, context?: BrowserContext): Promise<Visit> {
+  const own = context ?? (await browser.createBrowserContext());
+  const page = await own.newPage();
+  const v: Visit = { page, context: own, said: [], errors: [] };
+  page.on('console', (m) => (m.type() === 'error' ? v.errors : v.said).push(m.text()));
+  page.on('pageerror', (e) => v.errors.push(String(e)));
+  await page.setViewport({ width: 1280, height: 720 });
+  await before?.(page);
+  await page.goto(url);
+  return v;
+}
+const shows = (page: Page, text: string, timeout = 12_000): Promise<boolean> =>
+  page
+    .waitForFunction((t: string) => document.body.innerText.includes(t), { timeout, polling: 50 }, text)
+    .then(() => true)
+    .catch(() => false);
+const ready = (page: Page): Promise<boolean> =>
+  page
+    .waitForSelector('#start .first:enabled', { timeout: 15_000 })
+    .then(() => true)
+    .catch(() => false);
+async function press(page: Page, text: string): Promise<void> {
+  const found = await page.evaluateHandle((t: string) => {
+    const layer = document.querySelector('#over:not([hidden])') ?? document.querySelector('#title:not([hidden])');
+    return [...(layer?.querySelectorAll('button') ?? [])].find((b) => b.textContent === t);
+  }, text);
+  const element = found.asElement();
+  if (!element) throw new Error(`there is no button "${text}"`);
+  await (element as unknown as { click(): Promise<void> }).click();
+}
+const playing = (page: Page): Promise<boolean> =>
+  page
+    .waitForFunction(() => document.getElementById('title')?.hidden && document.getElementById('over')?.hidden, { timeout: 15_000, polling: 50 })
+    .then(() => true)
+    .catch(() => false);
+const words = (page: Page, selector: string): Promise<string> =>
+  page.$eval(selector, (e) => (e as HTMLElement).innerText.replace(/\s+/g, ' ').trim()).catch(() => '');
+const kept = (page: Page): Promise<Record<string, string>> => page.evaluate(() => ({ ...localStorage }));
+const keptUntil = (page: Page): Promise<boolean> =>
+  page
+    .waitForFunction((n: string) => (localStorage.getItem(n) ?? '').includes('"saved"'), { timeout: 10_000, polling: 50 }, RECORD_NAME)
+    .then(() => true)
+    .catch(() => false);
+const picture = (page: Page): Promise<string> => page.screenshot({ encoding: 'base64', clip: { x: 160, y: 0, width: 900, height: 720 } });
+
+/** Puts a loudness meter between everything that a page plays and its loudspeaker. */
+const METER = `(() => {
+  const Real = AudioContext;
+  window.AudioContext = class extends Real {
+    constructor(o) { super(o); this.meter = this.createAnalyser(); this.meter.fftSize = 32768; this.meter.connect(super.destination); window.heard = this; }
+    get destination() { return this.meter ?? super.destination; }
+  };
+  window.loud = () => { const a = new Float32Array(32768); heard.meter.getFloatTimeDomainData(a); return Math.max(...a.map(Math.abs)); };
+})()`;
+
+// -- What is checked ----------------------------------------------------------------------------------------
+
+async function plays(browser: Browser, good: Map<string, Uint8Array>): Promise<void> {
+  const site = await website(good);
+  const { page, said, errors, context } = await visit(browser, site.url, (p) => p.evaluateOnNewDocument(METER));
+  await page.evaluate(() => localStorage.setItem('another game', 'precious'));
+  check(
+    'website: the title, who made it and one button',
+    (await ready(page)) && (await words(page, '#words')).startsWith('Coin Run & <friends> by Somebody Collect every coin. Play'),
+    await words(page, '#words'),
+  );
+  check('the cover is there', await page.$eval('#cover', (e) => (e as HTMLImageElement).naturalWidth === 320));
+  await page.screenshot({ path: `${shots}/title.png` });
+  await page.keyboard.press('Enter');
+  check('the Enter key starts the game', await playing(page));
+  await sleep(700);
+  const loud = await page.evaluate('loud()');
+  check('there is sound', Number(loud) > 0.01, loud);
+  const still = await picture(page);
+  await page.keyboard.down('ArrowRight');
+  await sleep(500);
+  await page.keyboard.up('ArrowRight');
+  check('the keys reach the game', still !== (await picture(page)));
+  check(
+    'the game saves, and only its own entry is new',
+    (await keptUntil(page)) && JSON.stringify(Object.keys(await kept(page)).sort()) === JSON.stringify(['another game', RECORD_NAME]),
+  );
+  await page.keyboard.press('Escape');
+  check('Escape: the menu', (await words(page, '#over')).startsWith(WORDS.paused), await words(page, '#over'));
+  await sleep(200);
+  const one = await picture(page);
+  await sleep(400);
+  check('the game stands still meanwhile', one === (await picture(page)));
+  await press(page, WORDS.keys);
+  check('the keys are listed', (await words(page, '#over')).includes('Jump'), await words(page, '#over'));
+  await press(page, WORDS.back);
+  await press(page, WORDS.sound);
+  await page.focus('#over input');
+  await page.keyboard.press('Home');
+  await press(page, WORDS.back);
+  await press(page, WORDS.goOn);
+  check('and it goes on', await playing(page));
+  await sleep(1300);
+  check('the sound can be switched off', Number(await page.evaluate('loud()')) < 0.001, await page.evaluate('loud()'));
+  await page.keyboard.press('Escape');
+  await press(page, WORDS.full);
+  await page.waitForFunction(() => document.fullscreenElement !== null, { timeout: 5000 }).catch(() => undefined);
+  const full = await page.evaluate(() => document.fullscreenElement !== null);
+  await press(page, WORDS.goOn);
+  await playing(page);
+  await page.evaluate(() => document.exitFullscreen());
+  check('full screen, and a player who leaves it finds the menu', full && (await shows(page, WORDS.paused, 3000)), { full });
+  await press(page, WORDS.goOn);
+  await playing(page);
+  await page.evaluate(() => (document.getElementById('view') as HTMLCanvasElement).getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext());
+  await sleep(1500);
+  const before = await picture(page);
+  await page.keyboard.down('ArrowLeft');
+  await sleep(500);
+  const after = await picture(page);
+  await page.keyboard.up('ArrowLeft');
+  check('the game goes on when the graphics are lost', before !== after && (await playing(page)));
+  await page.keyboard.press('Escape');
+  await press(page, WORDS.title);
+  check('the way back to the title is asked first', (await words(page, '#over')).startsWith(ASK.leave.title));
+  await press(page, ASK.leave.yes);
+  check(
+    'the title offers to go on',
+    (await shows(page, WORDS.goOn)) && (await words(page, '#start')).includes('Level 1 · less than a minute played'),
+    await words(page, '#start'),
+  );
+  await page.reload();
+  await ready(page);
+  check(
+    'and so it does when the page is loaded again',
+    (await words(page, '#start')).startsWith(`${WORDS.goOn} ${WORDS.newGame}`),
+    await words(page, '#start'),
+  );
+  await page.screenshot({ path: `${shots}/go-on.png` });
+  await press(page, WORDS.goOn);
+  await playing(page);
+  check('it goes on with what was saved', await until(() => said.at(-1)?.includes('marks 1') === true), said.at(-1));
+  await page.reload();
+  await ready(page);
+  await press(page, WORDS.newGame);
+  check('a new game is asked first', (await words(page, '#over')).startsWith(ASK.newGame.title));
+  const old = (await kept(page))[RECORD_NAME];
+  await press(page, ASK.newGame.yes);
+  await playing(page);
+  check('it begins from the start', await until(() => said.at(-1)?.includes('marks 0') === true), said.at(-1));
+  check('the other games of the website are as they were', (await kept(page))['another game'] === 'precious' && old !== undefined);
+  check(
+    'the website is asked for files of the game only, and has them all',
+    site.asked.every((p) => p.startsWith(WHERE) && good.has(p.slice(WHERE.length) || 'index.html')),
+    `${site.asked.length} requests`,
+  );
+  check('nothing went wrong on the way', errors.length === 0, errors.slice(0, 3));
+  await context.close();
+}
+
+async function until(ok: () => boolean, ms = 5000): Promise<boolean> {
+  for (const end = Date.now() + ms; Date.now() < end; await sleep(50)) if (ok()) return true;
+  return false;
+}
+
+async function records(browser: Browser, good: Map<string, Uint8Array>): Promise<void> {
+  const site = await website(good);
+  const first = await visit(browser, site.url);
+  await ready(first.page);
+  await press(first.page, WORDS.play);
+  await keptUntil(first.page);
+  const record = (await kept(first.page))[RECORD_NAME] ?? '';
+  const cases = { damaged: record.replace('"steps":', '"steps":1'), newer: record.replace('"format":1', '"format":2'), damagedText: 'nonsense' };
+  for (const [name, text] of Object.entries(cases)) {
+    const { page, context } = await visit(browser, site.url, (p) => p.evaluateOnNewDocument((n, t) => localStorage.setItem(n, t), RECORD_NAME, text));
+    await ready(page);
+    const id = name === 'newer' ? 'newer' : 'damaged';
+    const seen = await words(page, '#start');
+    check(
+      `a saved game that is not usable (${name}) is one sentence, and the game can be played`,
+      seen.startsWith(RECORD[id]) && seen.includes(WORDS.play),
+      seen,
+    );
+    await press(page, WORDS.play);
+    if (name === 'newer') {
+      check('one from a newer version is not given up without asking', (await words(page, '#over')).startsWith(ASK.newGame.title));
+      await press(page, ASK.newGame.yes);
+    }
+    check(`and begins (${name})`, await playing(page));
+    await context.close();
+  }
+  const refuse = `Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('no', 'SecurityError'); } })`;
+  const { page, context } = await visit(browser, site.url, (p) => p.evaluateOnNewDocument(refuse));
+  await ready(page);
+  check('a browser that keeps nothing: the player hears it before they play', (await words(page, '#start')).startsWith(KEEP.refused));
+  await press(page, WORDS.play);
+  check('and can play', await playing(page));
+  await context.close();
+  await first.context.close();
+}
+
+async function connection(browser: Browser, good: Map<string, Uint8Array>): Promise<void> {
+  const site = await website(good);
+  site.fault = (p) => (p === 'game.json' ? 'missing' : undefined);
+  const { page, context } = await visit(browser, site.url);
+  check('a file that the website does not have', await shows(page, PROBLEM.missing.title), await words(page, '.problem'));
+  await page.screenshot({ path: `${shots}/missing.png` });
+  site.fault = (p) => (p === 'core.wasm' ? 'page' : undefined);
+  await page.reload();
+  check('a page that says "not found" in the place of a file', await shows(page, PROBLEM.damaged.title));
+  let breaks = 2;
+  site.fault = (p) => (p === 'worker.js' && breaks-- > 0 ? 'broken' : undefined);
+  await page.reload();
+  check('a connection that breaks off is tried again without a word', await ready(page));
+  site.fault = (p) => (p === 'worker.js' ? 'broken' : undefined);
+  await page.reload();
+  check('a connection that does not come back', await shows(page, PROBLEM.connection.title, 20_000));
+  site.fault = undefined;
+  await press(page, WORDS.again);
+  check('"Try again" helps when the website does', await ready(page));
+  await context.close();
+}
+
+async function slow(browser: Browser, good: Map<string, Uint8Array>): Promise<void> {
+  const site = await website(good);
+  site.fault = (p) => (p === 'core.wasm' ? 'hang' : undefined);
+  const { page, context } = await visit(browser, site.url);
+  await sleep(600);
+  check('loading says how far it is', /^Loading \d+ %/.test(await words(page, '#start')), await words(page, '#start'));
+  await page.screenshot({ path: `${shots}/loading.png` });
+  check('after 15 seconds it says that it is slow', await shows(page, WORDS.slow, 18_000));
+  check('and later there is a button to try again', await shows(page, WORDS.again, 10_000));
+  await context.close();
+}
+
+async function faults(browser: Browser): Promise<void> {
+  const page1 = await website(
+    await packForWebsite(await gameWith(`if (this.n === 60) { saves.save(); } if (this.n === 90) throw new Error('the bridge is out');`), pageParts()),
+  );
+  const { page, context } = await visit(browser, page1.url);
+  await ready(page);
+  await press(page, WORDS.play);
+  check(
+    'a game that breaks: a sentence, and what broke is folded away',
+    (await shows(page, PROBLEM.stopped.title)) && !(await words(page, '#over')).includes('bridge'),
+  );
+  check(
+    'there it says what broke and where',
+    await page.$eval('#over pre', (e) => /the bridge is out/.test(e.textContent ?? '') && /more-script/.test(e.textContent ?? '')),
+  );
+  await page.screenshot({ path: `${shots}/stopped.png` });
+  await press(page, WORDS.title);
+  check('what it had saved is offered', await shows(page, WORDS.goOn));
+  await context.close();
+  const hang = await website(await packForWebsite(await gameWith('if (this.n === 30) for (;;);'), pageParts()));
+  const second = await visit(browser, hang.url);
+  await ready(second.page);
+  await press(second.page, WORDS.play);
+  check('a game that never answers again is ended', await shows(second.page, PROBLEM.stopped.title, 20_000));
+  await second.context.close();
+}
+
+/** The game may try what it wants: nothing gets out. `import()` is a part of the language, so only the rules of the page stop it. */
+async function outside(browser: Browser): Promise<void> {
+  const canary = await createCanary();
+  const tries = `if (this.n === 5) { import('${canary.origin}/a.js').catch(() => {}); console.log('fetch ' + typeof fetch + ' ' + typeof XMLHttpRequest + ' ' + typeof WebSocket); }`;
+  const parts = await gameWith(tries);
+  const site = await website(await packForWebsite(parts, pageParts()));
+  const one = `${shots}/outside.html`;
+  writeFileSync(one, await packAsOneFile(parts, pageParts()));
+  for (const [name, url] of [
+    ['website', site.url],
+    ['one file', `file://${one}`],
+  ] as const) {
+    const { page, said, context } = await visit(browser, url);
+    await ready(page);
+    await press(page, WORDS.play);
+    const ran = await until(() => said.some((s) => s.includes('fetch ')));
+    await page.evaluate((o) => fetch(`${o}/b`).catch(() => {}), canary.origin);
+    await sleep(500);
+    check(`${name}: a game that wants to reach another address does not`, ran && canary.hits.length === 0 && canary.connections === 0, canary.hits);
+    await context.close();
+  }
+  await canary.close();
+}
+
+async function oneFile(browser: Browser, parts: GameParts, good: Map<string, Uint8Array>): Promise<void> {
+  const file = `${shots}/game.html`;
+  writeFileSync(file, await packAsOneFile(parts, pageParts()));
+  const { page, said, errors, context } = await visit(browser, `file://${file}`);
+  check('one file, opened with a double-click: it is ready', await ready(page), errors.slice(0, 2));
+  await press(page, WORDS.play);
+  check('it plays and saves', (await playing(page)) && (await keptUntil(page)));
+  await page.reload();
+  await ready(page);
+  await press(page, WORDS.goOn);
+  await playing(page);
+  check('and goes on when it is opened again', await until(() => said.at(-1)?.includes('marks 1') === true), said.at(-1));
+  check('nothing went wrong on the way (one file)', errors.length === 0, errors.slice(0, 3));
+  await context.close();
+  const folder = `${shots}/folder`;
+  mkdirSync(folder, { recursive: true });
+  for (const name of ['index.html', 'player.js', 'player.css']) writeFileSync(`${folder}/${name}`, good.get(name) ?? '');
+  const second = await visit(browser, `file://${folder}/index.html`);
+  check('the files for a website, opened from a folder, say what to do', await shows(second.page, PROBLEM.folder.title));
+  await second.context.close();
+}
+
+async function phone(browser: Browser, good: Map<string, Uint8Array>): Promise<void> {
+  const site = await website(good);
+  for (const [name, width, height] of [
+    ['upright', 390, 844],
+    ['across', 844, 390],
+  ] as const) {
+    const { page, context } = await visit(browser, site.url, (p) => p.setViewport({ width, height, deviceScaleFactor: 2, isMobile: true, hasTouch: true }));
+    await ready(page);
+    const small = await page.$$eval('button', (all) =>
+      all.filter((b) => b.offsetWidth > 0 && (b.offsetHeight < 48 || b.offsetWidth < 48)).map((b) => b.textContent),
+    );
+    const fits = await page.evaluate(() => {
+      const box = document.querySelector('#start .tools')?.getBoundingClientRect();
+      const title = document.querySelector('h1')?.getBoundingClientRect();
+      return box !== undefined && title !== undefined && title.top >= 0 && box.bottom <= innerHeight && box.right <= innerWidth && title.right <= innerWidth;
+    });
+    check(`phone, ${name}: everything fits, and every button is large enough for a finger`, fits && small.length === 0, small);
+    await page.screenshot({ path: `${shots}/phone-${name}.png` });
+    await page.tap('#start .first');
+    check(`phone, ${name}: the game begins, with its buttons`, (await playing(page)) && (await page.$('.r32-touch')) !== null);
+    await sleep(300);
+    const clip = { x: 0, y: 0, width, height: height - 130 };
+    const before = await page.screenshot({ encoding: 'base64', clip });
+    const [x, y] = [90, height - 90];
+    await page.touchscreen.touchStart(x, y);
+    await page.touchscreen.touchMove(x + 60, y);
+    await sleep(700);
+    await page.touchscreen.touchEnd();
+    check(`phone, ${name}: a finger moves the player`, before !== (await page.screenshot({ encoding: 'base64', clip })));
+    await page.tap('#pause');
+    check(`phone, ${name}: and there is a menu`, await shows(page, WORDS.paused, 3000));
+    await context.close();
+  }
+}
+
+/** Nothing that is only for making games may be in what is given to others. */
+function contents(good: Map<string, Uint8Array>): void {
+  const texts = [...good].filter(([p]) => /\.(html|js|css|json)$/.test(p)).map(([p, b]) => [p, new TextDecoder().decode(b)] as const);
+  const bad = texts.flatMap(([p, t]) =>
+    ['sourceMappingURL', 'retro32Play', 'hotReload', 'putGame', root].filter((w) => t.includes(w)).map((w) => `${p}: ${w}`),
+  );
+  check('no source maps, no doors for tests, no commands of the editor', bad.length === 0 && ![...good.keys()].some((p) => p.endsWith('.map')), bad);
+  const hosts = texts
+    .flatMap(([p, t]) => [...t.matchAll(/(?:https?|wss?):\/\/[\w.-]+/g)].map((m) => `${p}: ${m[0]}`))
+    .filter((l) => !l.endsWith('http://www.w3.org'));
+  check('no outside address', hosts.length === 0, hosts);
+}
+
+const started = Date.now();
+const parts = await gameWith(SAVES);
+const good = await packForWebsite(parts, pageParts());
+contents(good);
+const browser = await puppeteer.launch({ executablePath: chromePath(), headless: true, args: CHROME_ARGS });
+try {
+  // What waits for clocks goes on beside what does not.
+  const groups = [
+    () => plays(browser, good),
+    () => Promise.all([slow(browser, good), connection(browser, good), records(browser, good)]),
+    () => faults(browser),
+    () => outside(browser),
+    () => oneFile(browser, parts, good),
+    () => phone(browser, good),
+  ];
+  for (const group of groups)
+    await group().catch((e: unknown) => check('the check itself went through', false, e instanceof Error ? (e.stack ?? e.message).slice(0, 400) : String(e)));
+} finally {
+  await browser.close();
+  for (const s of sites) s.close();
+}
+console.log(failed === 0 ? `player: all checks passed in ${Math.round((Date.now() - started) / 1000)} s` : `player: ${failed} failed`);
+process.exit(failed === 0 ? 0 : 1);

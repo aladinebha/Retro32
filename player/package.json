@@ -1,0 +1,17 @@
+{
+  "name": "@retro32/player",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "license": "MIT OR Apache-2.0",
+  "exports": {
+    "./info": "./src/info.ts"
+  },
+  "dependencies": {
+    "@retro32/protocol": "workspace:*",
+    "@retro32/renderer": "workspace:*",
+    "@retro32/runtime": "workspace:*",
+    "@retro32/scripting": "workspace:*"
+  }
+}

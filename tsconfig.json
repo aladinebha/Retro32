@@ -25,6 +25,7 @@
     "protocol/scripting",
     "renderer/src",
     "runtime/src",
+    "player/src",
     "scripting/src",
     "project/src",
     "commands/src",
