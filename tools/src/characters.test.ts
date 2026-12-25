@@ -214,6 +214,8 @@ test('poses are in degrees, and the engine says where they put the bones', async
   near(arm?.end, [-0.25, 1.2, -0.3], 'the elbow in front of the shoulder');
   near(forearm?.end, [-0.25, 1.5, -0.3], 'the hand above the elbow');
 
+  // The movement is looked at alone: a cinematic of the game is no part of that.
+  await r.call('cinematic.create', { id: 'intro', scene: 'main', seconds: 4 });
   const seen = await r.call('animation3D.preview', { ...hero, name: 'lift', samples: 3, bones: ['left forearm'] });
   assert.deepEqual(
     [seen.duration, seen.loop, seen.closes, seen.interpolation, seen.keys, seen.moves, seen.missing],

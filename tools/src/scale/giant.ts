@@ -1,5 +1,5 @@
 /**
- * A project as large as the milestone asks for, made up by rule: 60 scenes with 200 things each and 50 dialogues. It is a valid project that
+ * A project as large as the milestone asks for, made up by rule: 60 scenes with 200 things each, 50 dialogues and 20 cinematics. It is a valid project that
  * the engine loads, with sheets, tile maps, characters, scripts' settings, movements and a story that names the scenes.
  */
 import type { Json, JsonObject } from '@retro32/commands';
@@ -11,6 +11,8 @@ export interface GiantOptions {
   scenes?: number;
   things?: number;
   dialogues?: number;
+  /** Cinematics of a minute, each with six tracks. */
+  cinematics?: number;
   /** Lines of a dialogue. */
   lines?: number;
   /** Declared variables. */
@@ -19,7 +21,7 @@ export interface GiantOptions {
 
 const WORDS = 'the old road goes down to the harbour where nobody has seen a lamp since the storm took the bridge and the baker left'.split(' ');
 
-export function giant({ scenes = 60, things = 200, dialogues = 50, lines = 120, variables = 1000 }: GiantOptions = {}): JsonObject {
+export function giant({ scenes = 60, things = 200, dialogues = 50, cinematics = 20, lines = 120, variables = 1000 }: GiantOptions = {}): JsonObject {
   let seed = 3;
   const random = (n: number): number => {
     seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
@@ -83,6 +85,28 @@ export function giant({ scenes = 60, things = 200, dialogues = 50, lines = 120, 
     return { id: `talk-${n}`, passages };
   };
 
+  /** A minute in which something happens every second. */
+  const film = (n: number): JsonObject => {
+    const every = (seconds: number, make: (time: number) => JsonObject): Json[] => [...Array(Math.floor(60 / seconds))].map((_, i) => make(i * seconds));
+    const place = (): Json => [random(4000), random(2000)];
+    return {
+      id: `film-${n}`,
+      name: `Cinematic ${n}`,
+      scene: `scene-${n % scenes}`,
+      seconds: 60,
+      tracks: [
+        {
+          id: 'camera',
+          type: 'camera',
+          shots: every(5, (time) => ({ time, keys: [0, 2, 4].map((t) => ({ time: t, centre: place(), zoom: 1 + random(2) })) })),
+        },
+        ...[6, 7, 8].map((entity) => ({ id: `move-${entity}`, type: 'move', entity, keys: every(1, (time) => ({ time, position: place() })) })),
+        { id: 'show', type: 'show', entity: 9, items: every(2, (time) => ({ time, visible: time % 4 === 0 })) },
+        { id: 'look', type: 'look', keys: every(2, (time) => ({ time, fade: random(10) / 10 })) },
+      ],
+    };
+  };
+
   const project: JsonObject = {
     schemaVersion: SCHEMA_VERSION,
     engineVersion: '0.1.0',
@@ -108,6 +132,7 @@ export function giant({ scenes = 60, things = 200, dialogues = 50, lines = 120, 
       dialogues: [...Array(dialogues)].map((_, n) => talk(n)),
     },
     scenes: [...Array(scenes)].map((_, n) => ({ id: `scene-${n}`, name: `Scene ${n}`, entities: [...Array(things)].map((_, i) => thing(i + 1)) })),
+    cinematics: [...Array(cinematics)].map((_, n) => film(n)),
     entryScene: 'scene-0',
     variables: [...Array(variables)].map((_, n) => ({ id: n < 40 ? `met_${n}` : `fact_${n}`, type: 'number', start: 0 })),
   };

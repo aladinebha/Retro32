@@ -1,7 +1,7 @@
 /** Where the Wind Sleeps: a small 3D explorer. An island in the fog, eight little breezes that hide on it, and somebody very large who sleeps at the top. */
 
 import { chance } from './art.ts';
-import type { Json, Kit, Run, Template } from './kit.ts';
+import type { Film, Json, Kit, Run, Template } from './kit.ts';
 import * as art from './where-the-wind-sleeps-art.ts';
 import { footsteps, round, type Triple, theBreezes, theHero, theMiller, theWind, turned } from './where-the-wind-sleeps-people.ts';
 
@@ -169,7 +169,9 @@ const TALK = `== ama
 [if met] -> look
 [set met]
 Ama: There you are! Mind the edges. In this fog nobody sees their own feet.
-Ama: The wind has fallen asleep, up there on the hill. So my mill stands still, and the fog stays where it is.
+Ama: The wind has fallen asleep, up there on the hill.
+[cinematic where-she-sleeps]
+Ama: So my mill stands still, and the fog stays where it is.
 Ama: Her little ones wanted to play hide-and-seek. That was a week ago, and nobody has found them.
 - I will find them! -> find
 - Where are they? -> look
@@ -192,6 +194,60 @@ Ama: All of them! Look at my mill! Now bring them home, up on the hill.
 == asleep
 She is as large as a house, and she sleeps. In her sleep she looks for somebody.
 `;
+
+/** What Ama tells. It is played in the middle of the talk, by the line `[cinematic where-she-sleeps]`. */
+export const WHERE_SHE_SLEEPS: Film = {
+  id: 'where-she-sleeps',
+  name: 'Where she sleeps',
+  seconds: 9,
+  bars: 0.14,
+  tracks: [
+    {
+      id: 'camera',
+      type: 'camera',
+      view: '3d',
+      back: 0.8,
+      shots: [
+        {
+          time: 0,
+          name: 'Over the island',
+          blend: 1,
+          keys: [
+            { time: 0, eye: [3, 6, -12], target: [2, 2, -28], fovY: 52 },
+            { time: 4.5, eye: [0, 9, -40], target: [0, 4, -60], fovY: 52 },
+          ],
+        },
+        {
+          time: 5,
+          name: 'There she sleeps',
+          keys: [
+            { time: 0, eye: [-7, 9.5, -62], target: [0, 7, -73], fovY: 52 },
+            { time: 3, eye: [-3.5, 8.4, -65.5], target: [0, 6.6, -73.5], fovY: 52 },
+          ],
+        },
+      ],
+    },
+    {
+      id: 'text',
+      type: 'text',
+      entity: 'Subtitles',
+      items: [
+        { time: 1, seconds: 3.2, text: 'Over the pond, through the wood and up the hill:' },
+        { time: 5.3, seconds: 3.2, text: 'that is where the wind has fallen asleep.' },
+      ],
+    },
+    {
+      id: 'look',
+      type: 'look',
+      keys: [
+        { time: 0, fogNear: 8, fogFar: 60 },
+        { time: 1.5, fogNear: 25, fogFar: 110 },
+        { time: 8, fogNear: 25, fogFar: 110 },
+        { time: 9, fogNear: 8, fogFar: 60 },
+      ],
+    },
+  ],
+};
 
 /** What the tests of the recorded games look at on the way: as soon as something has happened, something has to be so. */
 const MOMENTS: readonly (readonly [name: string, when: (vars: Json) => boolean, assert: Json[]])[] = [
@@ -300,6 +356,7 @@ export const whereTheWindSleeps: Template = {
     for (const [id, image] of Object.entries(pictures)) await kit.texture(id, image);
     await kit.sheet('face', art.facePicture(), { cell: [16, 16], pivot: 'center' });
     await kit.sheet('white', art.whitePicture(), { cell: [16, 16], pivot: 'center' });
+    await kit.film(WHERE_SHE_SLEEPS);
     await kit.call('dialogue.write', { id: 'island', text: TALK });
     await kit.call('dialogue.setCharacter', { id: 'ama', name: 'Ama', color: '#ffd9a0' });
     await kit.call('asset.add', { id: 'letters', kind: 'atlas', source: 'builtin:letters' });
@@ -457,6 +514,8 @@ export const whereTheWindSleeps: Template = {
     await kit.sounds(['step', 'jump', 'land', 'magic', 'splash', 'talk-high', 'calm', 'wind', 'victory'], { main: { music: 'calm', ambience: 'wind' } });
     await kit.call('dialogue.setCharacter', { id: 'ama', voice: 'talk-high' });
     await footsteps(kit, hero);
+    await kit.subtitles();
+    await kit.direct(WHERE_SHE_SLEEPS);
   },
 };
 

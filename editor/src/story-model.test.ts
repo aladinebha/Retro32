@@ -111,6 +111,14 @@ test('a game can begin at a passage: its scene opens, that player plays it and t
     ],
   );
   assert.equal(from.scenes[0], (project.scenes as unknown as object[])[0], 'the rest is as it was');
+  // A cinematic that opens the scene does not come first; those of other scenes stay as they are.
+  const films = [
+    { id: 'a', scene: 'home', opens: true },
+    { id: 'b', scene: 'road', opens: true },
+    { id: 'c', scene: 'home' },
+  ];
+  const quick = playFrom({ ...project, cinematics: films } as unknown as RObject, 'intro', 'start') as unknown as { cinematics: object[] };
+  assert.deepEqual(quick.cinematics, [{ id: 'a', scene: 'home' }, films[1], films[2]]);
   // A dialogue that nobody plays yet is played by the first player there is.
   const other = playFrom({ ...project, story: {} } as RObject, 'new', undefined) as unknown as typeof from;
   assert.deepEqual(other.scenes[1]?.entities[0]?.components.DialoguePlayer, { dialogue: 'new', lines: 2, autoplay: true });
@@ -214,6 +222,15 @@ test('after [sound only what is over at once is offered, after [music what goes 
   assert.deepEqual(labels('[music '), ['calm', 'none']);
   assert.equal(labels('[music calm '), undefined);
   assert.ok(labels('[so')?.includes('sound'));
+});
+
+test('after [cinematic the cinematics of the project are offered, with their names', () => {
+  const words = storyWords({ kind: '2d', cinematics: [{ id: 'the-fall', name: 'The fall' }, { id: 'end' }] } as unknown as RObject);
+  assert.deepEqual(suggestionsFor('[cinematic ', '[cinematic ', words)?.options, [
+    { label: 'the-fall', detail: 'The fall' },
+    { label: 'end', detail: 'end' },
+  ]);
+  assert.equal(suggestionsFor('[cinematic end ', '[cinematic end ', words), undefined);
 });
 
 test('in a condition the chapters, quests and endings are suggested, and then their states', () => {

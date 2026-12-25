@@ -87,7 +87,7 @@ export function projectForView(project: RObject, preview?: Preview, scene?: stri
   };
 
   const scenes = own ? [{ ...own, entities: stillScene(project, own, selected).entities.map(asDrawn) }] : [];
-  // A chapter may begin in one of the scenes that are left out here, and nothing is played.
-  const { story: _, prefabs: __, progress: ___, ...rest } = project;
+  // Chapters and cinematics may name one of the scenes that are left out here, and nothing is played.
+  const { story: _, prefabs: __, progress: ___, cinematics: ____, ...rest } = project;
   return { ...rest, entryScene: shown, scenes } as unknown as RObject;
 }

@@ -16,12 +16,12 @@ import { type Ed, openEditor, type Report, root, type SavedProject, shotPath, sl
 const A = 'cinematics';
 
 const AREA = '.film .vp-area';
-const RULER = '.tl-ruler';
+export const RULER = '.tl-ruler';
 const filmIn = (p: SavedProject | undefined): Cinematic | undefined => (p as { cinematics?: Cinematic[] } | undefined)?.cinematics?.[0];
 const trackIn = <T extends Track['type']>(p: SavedProject | undefined, type: T): Extract<Track, { type: T }> | undefined =>
   filmIn(p)?.tracks.find((t) => t.type === type) as Extract<Track, { type: T }> | undefined;
-const field = (name: string): string => `[id="f-film-${name}"]`;
-const near = (a: number | undefined, b: number, within: number): boolean => a !== undefined && Math.abs(a - b) <= within;
+export const field = (name: string): string => `[id="f-film-${name}"]`;
+export const near = (a: number | undefined, b: number, within: number): boolean => a !== undefined && Math.abs(a - b) <= within;
 
 interface Box {
   x: number;
@@ -38,7 +38,7 @@ const COUNTER = `
     return start.apply(this, how);
   };
 `;
-const boxOf = async (ed: Ed, selector: string): Promise<Box> => {
+export const boxOf = async (ed: Ed, selector: string): Promise<Box> => {
   const box = await (await ed.wait(selector)).boundingBox();
   if (!box) throw new Error(`${selector} is not on the page`);
   return box;
@@ -46,7 +46,7 @@ const boxOf = async (ed: Ed, selector: string): Promise<Box> => {
 
 /** The moment that the timeline shows, and whether the picture shows it too. */
 const time = (ed: Ed): Promise<number> => ed.page.$eval(RULER, (e) => Number(e.getAttribute('aria-valuenow')));
-const drawn = (ed: Ed): Promise<void> =>
+export const drawn = (ed: Ed): Promise<void> =>
   ed.until(
     () => {
       const [shown, wanted] = [document.querySelector<HTMLElement>('.film .vp-area')?.dataset.shown, document.querySelector('.tl-ruler')];
@@ -57,7 +57,7 @@ const drawn = (ed: Ed): Promise<void> =>
   );
 
 /** Presses the ruler where a time stands. The ends of the lanes have 16 pixels of room. */
-const goTo = async (ed: Ed, seconds: number, length: number): Promise<void> => {
+export const goTo = async (ed: Ed, seconds: number, length: number): Promise<void> => {
   const box = await boxOf(ed, RULER);
   await ed.page.mouse.click(box.x + 16 + ((box.width - 32) * seconds) / length, box.y + box.height / 2);
   await drawn(ed);
@@ -74,7 +74,7 @@ const drag = async (ed: Ed, from: { x: number; y: number }, by: { x: number; y: 
 const middle = (b: Box): { x: number; y: number } => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
 
 /** Makes a cinematic by its button. */
-async function newFilm(ed: Ed, name: string): Promise<void> {
+export async function newFilm(ed: Ed, name: string): Promise<void> {
   await ed.place('animate');
   await ed.list();
   await ed.press('.panel.list button', 'New cinematic');
@@ -88,7 +88,7 @@ async function newFilm(ed: Ed, name: string): Promise<void> {
 }
 
 /** Adds a track, and says what it is about when it is asked. */
-async function addTrack(ed: Ed, kind: string, thing?: string): Promise<void> {
+export async function addTrack(ed: Ed, kind: string, thing?: string): Promise<void> {
   if (await ed.page.$('button[aria-label="Add a track"]')) await ed.click('button[aria-label="Add a track"]');
   await ed.press('.film-kinds .choice', kind);
   if (thing !== undefined) {

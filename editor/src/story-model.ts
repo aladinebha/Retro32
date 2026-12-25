@@ -153,7 +153,16 @@ export function playFrom(project: RObject, dialogue: string, passage: string | u
   const dialogues = story.dialogues?.map((d) =>
     d.id !== dialogue ? d : { ...d, passages: d.passages.map((p) => (p.id === passage ? { ...p, steps: [...before, ...p.steps] } : p)) },
   );
-  return { ...project, entryScene: player.scene.id, scenes, ...(before.length > 0 ? { story: { ...story, dialogues } } : {}) } as unknown as RObject;
+  // A cinematic that opens the scene would come first, and it is the story that is asked for.
+  const films = (project.cinematics ?? []) as unknown as { scene: string; opens?: boolean }[];
+  const cinematics = films.map(({ opens, ...film }) => (opens === undefined || film.scene === player.scene?.id ? film : { ...film, opens }));
+  return {
+    ...project,
+    entryScene: player.scene.id,
+    scenes,
+    ...(films.length > 0 ? { cinematics } : {}),
+    ...(before.length > 0 ? { story: { ...story, dialogues } } : {}),
+  } as unknown as RObject;
 }
 
 // -- what a line means ---------------------------------------------------------------------------------
@@ -225,6 +234,7 @@ export interface StoryWords {
   scenes: readonly { id: string; things: readonly string[] }[];
   /** The sounds, and whether each goes on by itself, as music does. */
   sounds: readonly { id: string; music: boolean }[];
+  films: readonly { id: string; name: string }[];
   variables: readonly string[];
   /** The chapters, quests and endings, which a condition can ask for. */
   parts: readonly { id: string; label: string }[];
@@ -248,6 +258,7 @@ export function storyWords(project: RObject, dialogue?: string): StoryWords {
     dialogues: dialogues.filter((d) => d.id !== dialogue).map((d) => ({ id: d.id, first: d.passages[0]?.id ?? 'start' })),
     scenes: scenesOf(project).map((s) => ({ id: s.id, things: [...new Set(s.entities.map((e) => e.name))] })),
     sounds: soundsOf(project).map((a) => ({ id: a.id, music: loops(a) })),
+    films: ((project.cinematics ?? []) as unknown as { id: string; name?: string }[]).map((c) => ({ id: c.id, name: c.name ?? c.id })),
     variables: [...variables].sort(),
     parts: progressOf(project).map((n) => ({ id: n.id, label: `${n.kind}${n.label === undefined ? '' : ` ${n.label}`}` })),
   };
@@ -344,6 +355,11 @@ export function suggestionsFor(before: string, text: string, words: StoryWords):
       const fits = words.sounds.filter((s) => s.music === (name === 'music')).map((s) => s.id);
       return say(word, [...plain(fits, name), ...(name === 'music' ? [{ label: 'none', detail: 'silence' }] : [])]);
     }
+    if (name === 'cinematic' && parts.length === 2)
+      return say(
+        word,
+        words.films.map((c) => ({ label: c.id, detail: c.name })),
+      );
     if (name === 'scene' && parts.length === 2)
       return say(
         word,

@@ -19,14 +19,14 @@ function filesOf(dir: string): Map<string, number> {
   return all;
 }
 
-test('one thing moved in a project of 60 scenes and 50 dialogues: one file is written', async () => {
+test('one thing moved in a project of 60 scenes, 50 dialogues and 20 cinematics: one file is written', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'r32-giant-'));
   const host = createHost({ folder: dir });
   try {
     host.doc.load(giant(), new Map(), { method: 'test', summary: 'open' });
     await host.dispatcher.execute('project.save', {}, editor);
     const before = filesOf(dir);
-    assert.equal(before.size, 111, '60 scenes, 50 dialogues and project.json');
+    assert.equal(before.size, 131, '60 scenes, 50 dialogues, 20 cinematics and project.json');
     await host.dispatcher.execute('component.set', { scene: 'scene-3', entity: 25, name: 'Transform2D', value: { position: [7, 9] } }, editor);
     await host.dispatcher.execute('project.save', {}, editor);
     const after = filesOf(dir);

@@ -83,6 +83,10 @@ export async function checkScale(log: (line: string) => void): Promise<boolean> 
       command('move a thing', 'component.set', (i) => ({ scene: `scene-${i % 60}`, entity: 20 + (i % 100), name: 'Transform2D', value: { position: [i, i] } })),
       command('put a new thing in', 'entity.create', (i) => ({ scene: `scene-${i % 60}`, name: 'New', components: { Transform2D: {} } })),
       command('write a dialogue', 'dialogue.write', (i) => ({ id: `talk-${i % 50}`, text: `== start\nMia: Hello, this is the text number ${i}.\n` })),
+      command('move a key of a cinematic', 'cinematic.setTrack', (i) => ({
+        id: `film-${i % 20}`,
+        track: { id: 'move-6', type: 'move', entity: 6, keys: [{ time: i % 50, position: [i, i] }] },
+      })),
       command('change a sheet that everybody shows', 'asset.update', (i) => ({ id: 'items', grid: { cell: [32, 32], columns: 4, frames: 4 - (i % 2) } })),
       command('undo', 'history.undo', () => ({})),
       { name: 'one picture of a drag', budget: DRAG_MS, runs: 40, run: drag },

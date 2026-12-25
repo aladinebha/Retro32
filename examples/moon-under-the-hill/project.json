@@ -2492,17 +2492,21 @@
               },
               {
                 "type": "say",
-                "id": "island.zjkmj",
+                "id": "island.82s7w",
                 "who": "toad",
                 "face": "sad",
-                "text": "Last night the moon fell out of the sky. It rolled into the hill, and it did not come out again."
+                "text": "You did not see it? Then listen."
+              },
+              {
+                "type": "cinematic",
+                "cinematic": "the-moon-falls"
               },
               {
                 "type": "say",
-                "id": "island.3fidj",
+                "id": "island.r3nw1",
                 "who": "toad",
                 "face": "sad",
-                "text": "Since then it is dark, and slimes come out of the ground."
+                "text": "Now it is in the hill, and nobody dares to go in."
               },
               {
                 "type": "choose",
@@ -4623,6 +4627,40 @@
         },
         {
           "id": 43,
+          "name": "Falling moon",
+          "components": {
+            "Transform2D": {
+              "position": [196, -90]
+            },
+            "SpriteRenderer": {
+              "atlas": "moon",
+              "layer": 9,
+              "visible": false
+            }
+          }
+        },
+        {
+          "id": 44,
+          "name": "Subtitles",
+          "components": {
+            "Transform2D": {
+              "position": [128, 193]
+            },
+            "Text2D": {
+              "atlas": "letters",
+              "text": "",
+              "width": 224,
+              "align": "center",
+              "valign": "middle",
+              "space": "screen",
+              "layer": 100,
+              "shadow": "#000000",
+              "speed": 40
+            }
+          }
+        },
+        {
+          "id": 45,
           "name": "Title",
           "components": {
             "Transform2D": {
@@ -4643,7 +4681,7 @@
           }
         },
         {
-          "id": 44,
+          "id": 46,
           "name": "Title, second line",
           "components": {
             "Transform2D": {
@@ -4664,7 +4702,7 @@
           }
         },
         {
-          "id": 45,
+          "id": 47,
           "name": "Keys",
           "components": {
             "Transform2D": {
@@ -5896,6 +5934,222 @@
               "tint": "#0b0e2000"
             }
           }
+        }
+      ]
+    }
+  ],
+  "cinematics": [
+    {
+      "id": "the-moon-falls",
+      "name": "The moon falls",
+      "scene": "main",
+      "seconds": 8,
+      "bars": 0.12,
+      "tracks": [
+        {
+          "id": "camera",
+          "type": "camera",
+          "back": 0.6,
+          "shots": [
+            {
+              "time": 0,
+              "name": "The night before",
+              "keys": [
+                {
+                  "time": 0,
+                  "centre": [336, 110],
+                  "zoom": 1
+                },
+                {
+                  "time": 2.4,
+                  "centre": [336, 46],
+                  "zoom": 1
+                }
+              ]
+            },
+            {
+              "time": 2.8,
+              "name": "It falls in",
+              "shake": {
+                "strength": 4
+              },
+              "keys": [
+                {
+                  "time": 0,
+                  "centre": [336, 46],
+                  "zoom": 1
+                }
+              ]
+            },
+            {
+              "time": 3.3,
+              "name": "The hole",
+              "keys": [
+                {
+                  "time": 0,
+                  "centre": [336, 46],
+                  "zoom": 1
+                },
+                {
+                  "time": 2,
+                  "centre": [336, 60],
+                  "zoom": 1.7
+                }
+              ]
+            },
+            {
+              "time": 5.6,
+              "name": "The toad",
+              "blend": 1,
+              "keys": [
+                {
+                  "time": 0,
+                  "centre": [300, 488],
+                  "zoom": 1.6
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "move",
+          "type": "move",
+          "entity": 43,
+          "interpolation": "linear",
+          "keys": [
+            {
+              "time": 1.2,
+              "position": [196, -90],
+              "rotation": 0
+            },
+            {
+              "time": 2.8,
+              "position": [336, 36],
+              "rotation": 5
+            }
+          ]
+        },
+        {
+          "id": "show",
+          "type": "show",
+          "entity": 43,
+          "items": [
+            {
+              "time": 0,
+              "visible": false
+            },
+            {
+              "time": 1.2,
+              "visible": true
+            },
+            {
+              "time": 2.8,
+              "visible": false
+            }
+          ]
+        },
+        {
+          "id": "show-2",
+          "type": "show",
+          "entity": 31,
+          "items": [
+            {
+              "time": 0,
+              "visible": false
+            },
+            {
+              "time": 2.8,
+              "visible": true
+            }
+          ]
+        },
+        {
+          "id": "show-3",
+          "type": "show",
+          "entity": 32,
+          "items": [
+            {
+              "time": 0,
+              "visible": false
+            },
+            {
+              "time": 2.8,
+              "visible": true
+            }
+          ]
+        },
+        {
+          "id": "text",
+          "type": "text",
+          "entity": 44,
+          "items": [
+            {
+              "time": 0.8,
+              "seconds": 1.9,
+              "text": "Last night the moon fell out of the sky."
+            },
+            {
+              "time": 3.4,
+              "seconds": 2.1,
+              "text": "It rolled into the hill, and it did not come out again."
+            },
+            {
+              "time": 5.8,
+              "seconds": 2.1,
+              "text": "Since then it is dark, and slimes come out of the ground."
+            }
+          ]
+        },
+        {
+          "id": "sound",
+          "type": "sound",
+          "items": [
+            {
+              "time": 1.2,
+              "sound": "magic"
+            },
+            {
+              "time": 2.8,
+              "sound": "break"
+            }
+          ]
+        },
+        {
+          "id": "look",
+          "type": "look",
+          "keys": [
+            {
+              "time": 0,
+              "fade": 1,
+              "glow": 0,
+              "light": "#8494d8",
+              "clearColor": "#10142c"
+            },
+            {
+              "time": 0.8,
+              "fade": 0
+            },
+            {
+              "time": 2.8,
+              "glow": 0
+            },
+            {
+              "time": 2.9,
+              "glow": 3
+            },
+            {
+              "time": 3.8,
+              "glow": 0
+            },
+            {
+              "time": 7,
+              "light": "#8494d8"
+            },
+            {
+              "time": 8,
+              "light": "#ffffff"
+            }
+          ]
         }
       ]
     }

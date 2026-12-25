@@ -27,6 +27,7 @@
  *             a movement of its own, mirroring, colours, shapes), a character built and animated by hand and then seen in the running
  *             game, and a finger on a phone held upright and on its side
  *   films     the Cinematic Studio: a cinematic made in 2D and one in 3D, watched and played in the game, one of two minutes, and a phone
+ *   directed  the cinematics of the two games that are offered with one, made again in the studio with the mouse and the keyboard alone, and watched
  *   assets    the asset browser: what the engine offers with a picture of each, adding, the frames of a sprite sheet (and a grid
  *             that does not fit refused), changing the source, rename (one change, everywhere), remove (refused while used),
  *             Add to scene and Use on the selected entity in a 2D and a 3D game, scripts as assets, and the same on a
@@ -75,6 +76,7 @@ import { viewport3d, viewport3dTouch } from './editor-check-3d.ts';
 import { assets } from './editor-check-assets.ts';
 import { characterByHand, characters, charactersTouch, heroAtOnce } from './editor-check-characters.ts';
 import { crash } from './editor-check-crash.ts';
+import { directed } from './editor-check-directed.ts';
 import { figures } from './editor-check-figures.ts';
 import { films } from './editor-check-films.ts';
 import { gallery } from './editor-check-gallery.ts';
@@ -3075,6 +3077,7 @@ try {
       await charactersTouch(browser, base, report, clean);
     },
     films: () => films(browser, base, report, clean),
+    directed: () => directed(browser, base, report, clean),
     assets: () => assets(browser, base, report, clean),
     sprites: async () => {
       await sprites(browser, base, report, clean);

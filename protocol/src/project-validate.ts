@@ -696,7 +696,7 @@ export function validateProjectWith(schema: SchemaCheck, data: unknown): string[
 const tooManyVariables = (n: number): string => `/story sets ${n} variables, but a game has at most ${MAX_VARIABLES}`;
 
 /** The most items that the schema allows in the lists that a project grows in. A test holds them against the schema. */
-export const LIST_LIMITS = { scenes: 256, entities: 10_000, assets: 1024, prefabs: 64, characters: 64, dialogues: 256 } as const;
+export const LIST_LIMITS = { scenes: 256, entities: 10_000, assets: 1024, prefabs: 64, characters: 64, dialogues: 256, cinematics: 64 } as const;
 
 /** What a part asked about the rest of the project, and what the answer was. The part is still fine when every answer is the same. */
 type Answers = Map<string, { ask: (look: Lookups) => unknown; answer: unknown }>;
@@ -815,7 +815,7 @@ export class ProjectRules {
       for (const x of left) if (isObj(x)) fresh.push(x);
       return left;
     };
-    const { scenes, assets, prefabs, story } = data;
+    const { scenes, assets, prefabs, story, cinematics } = data;
     const reduced: Obj = { ...data };
     if (Array.isArray(scenes)) {
       const left = (unknown(scenes, 'scenes') as unknown[]).map((s) => (isObj(s) && 'entities' in s ? { ...s, entities: unknown(s.entities, 'entities') } : s));
@@ -824,6 +824,7 @@ export class ProjectRules {
     }
     if (assets !== undefined) reduced.assets = unknown(assets, 'assets');
     if (prefabs !== undefined) reduced.prefabs = unknown(prefabs, 'prefabs');
+    if (cinematics !== undefined) reduced.cinematics = unknown(cinematics, 'cinematics');
     if (isObj(story))
       reduced.story = {
         ...story,

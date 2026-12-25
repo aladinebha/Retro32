@@ -177,6 +177,7 @@ test('the lists are as long as the schema allows', () => {
       prefabs: schema.properties.prefabs?.maxItems,
       characters: schema.$defs.story?.properties.characters?.maxItems,
       dialogues: schema.$defs.story?.properties.dialogues?.maxItems,
+      cinematics: schema.properties.cinematics?.maxItems,
     },
     LIST_LIMITS,
   );

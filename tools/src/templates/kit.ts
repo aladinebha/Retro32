@@ -6,6 +6,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CommandError, makeSession } from '@retro32/commands';
+import type { Cinematic, Track } from '@retro32/protocol/cinematic';
 import type { Keep, VariableKind } from '@retro32/protocol/variables';
 import type { ImageData8 } from '@retro32/runtime';
 import { type DialogueColours, drawDialogueLook } from '../../../commands/src/dialogue-look.ts';
@@ -57,6 +58,14 @@ export interface Sheet {
   /** What is solid when a frame is used as a tile: `[x, y, width, height]` inside the frame. */
   solid?: { frames: number[]; bounds: [number, number, number, number] }[];
 }
+
+/** A track of a cinematic that names its thing: the numbers of entities are given when the template is built. */
+type Named<T> = T extends { entity: number } ? Omit<T, 'entity'> & { entity: string } : T;
+/**
+ * A cinematic of a template. These were made in the Cinematic Studio of the editor, and the check `directed` of `editor-check.ts` makes them there again, with
+ * the mouse and the keyboard alone.
+ */
+export type Film = Omit<Cinematic, 'scene' | 'tracks'> & { tracks: Named<Track>[] };
 
 export class Kit {
   readonly folder: string;
@@ -141,7 +150,7 @@ export class Kit {
 
   /** The number of the entity with this name. */
   async idOf(name: string): Promise<number> {
-    const { entities } = (await this.call('entity.list', { scene: this.scene })) as { entities: { id: number; name: string }[] };
+    const { entities } = (await this.call('entity.list', { scene: this.scene, name })) as { entities: { id: number; name: string }[] };
     const found = entities.find((e) => e.name === name);
     if (!found) throw new Error(`there is no entity called ${name}`);
     return found.id;
@@ -169,6 +178,36 @@ export class Kit {
     // The choices and the lines. The name keeps the colour of whoever speaks.
     for (const { id } of entities.filter((e) => /^(Line|Choice \d)$/.test(e.name)))
       await this.call('component.set', { scene: this.scene, entity: id, name: 'Text2D', value: { tint: words, shadow: null } });
+  }
+
+  /** The text that the studio makes for the first words of a cinematic: at the bottom of the picture, and empty until something is said. */
+  async subtitles(): Promise<void> {
+    const { value } = (await this.call('project.get', { path: '/settings/render2d' })) as { value: { virtualWidth: number; virtualHeight: number } };
+    const [width, height] = [value.virtualWidth, value.virtualHeight];
+    await this.entity('Subtitles', {
+      Transform2D: { position: [Math.round(width / 2), Math.round(height * 0.86)] },
+      Text2D: {
+        atlas: 'letters',
+        text: '',
+        align: 'center',
+        valign: 'middle',
+        space: 'screen',
+        layer: 100,
+        width: width - 2 * Math.round(width / 16),
+        speed: 40,
+        shadow: '#000000',
+      },
+    });
+  }
+
+  /** A cinematic of the scene that is being built, still without its tracks: a dialogue can name it from now on. */
+  async film({ tracks: _, ...film }: Film): Promise<void> {
+    await this.call('cinematic.create', { ...film, scene: this.scene });
+  }
+
+  /** What happens in it, as soon as everything is there that it is about. */
+  async direct({ id, tracks }: Film): Promise<void> {
+    for (const t of tracks) await this.call('cinematic.setTrack', { id, track: 'entity' in t ? { ...t, entity: await this.idOf(t.entity) } : t });
   }
 
   /** Words on the screen, in the engine's own letters. */

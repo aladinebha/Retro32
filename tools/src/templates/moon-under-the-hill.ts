@@ -1,7 +1,7 @@
 /** Moon Under the Hill: an adventure that is seen from above. A mouse with a needle gets the moon back from the king of the slimes. */
 
 import { chance } from './art.ts';
-import type { Json, Kit, Template } from './kit.ts';
+import type { Film, Json, Kit, Template } from './kit.ts';
 import * as art from './moon-under-the-hill-art.ts';
 import type { Player } from './player.ts';
 
@@ -116,8 +116,9 @@ You should not be here.
 [if needle] -> has-needle
 [if asked] -> again
 Toad: Ribbit! Is that you, little mouse?
-Toad (sad): Last night the moon fell out of the sky. It rolled into the hill, and it did not come out again.
-Toad (sad): Since then it is dark, and slimes come out of the ground.
+Toad (sad): You did not see it? Then listen.
+[cinematic the-moon-falls]
+Toad (sad): Now it is in the hill, and nobody dares to go in.
 - I will bring it back! -> brave
 - What can a mouse do? -> small
 
@@ -192,6 +193,110 @@ King Blub: You want it? Then come and get it, crumb!
 Moon: Oh! It was so dark in there.
 Moon: Thank you, little mouse. Hold on tight, we are going up!
 `;
+
+/** What the toad tells. It is played in the middle of the talk, by the line `[cinematic the-moon-falls]`. */
+export const THE_MOON_FALLS: Film = {
+  id: 'the-moon-falls',
+  name: 'The moon falls',
+  seconds: 8,
+  bars: 0.12,
+  tracks: [
+    {
+      id: 'camera',
+      type: 'camera',
+      back: 0.6,
+      shots: [
+        {
+          time: 0,
+          name: 'The night before',
+          keys: [
+            { time: 0, centre: [336, 110], zoom: 1 },
+            { time: 2.4, centre: [336, 46], zoom: 1 },
+          ],
+        },
+        { time: 2.8, name: 'It falls in', shake: { strength: 4 }, keys: [{ time: 0, centre: [336, 46], zoom: 1 }] },
+        {
+          time: 3.3,
+          name: 'The hole',
+          keys: [
+            { time: 0, centre: [336, 46], zoom: 1 },
+            { time: 2, centre: [336, 60], zoom: 1.7 },
+          ],
+        },
+        { time: 5.6, name: 'The toad', blend: 1, keys: [{ time: 0, centre: [300, 488], zoom: 1.6 }] },
+      ],
+    },
+    {
+      id: 'move',
+      type: 'move',
+      entity: 'Falling moon',
+      interpolation: 'linear',
+      keys: [
+        { time: 1.2, position: [196, -90], rotation: 0 },
+        { time: 2.8, position: [336, 36], rotation: 5 },
+      ],
+    },
+    {
+      id: 'show',
+      type: 'show',
+      entity: 'Falling moon',
+      items: [
+        { time: 0, visible: false },
+        { time: 1.2, visible: true },
+        { time: 2.8, visible: false },
+      ],
+    },
+    {
+      id: 'show-2',
+      type: 'show',
+      entity: 'Hole',
+      items: [
+        { time: 0, visible: false },
+        { time: 2.8, visible: true },
+      ],
+    },
+    {
+      id: 'show-3',
+      type: 'show',
+      entity: 'Light in the hole',
+      items: [
+        { time: 0, visible: false },
+        { time: 2.8, visible: true },
+      ],
+    },
+    {
+      id: 'text',
+      type: 'text',
+      entity: 'Subtitles',
+      items: [
+        { time: 0.8, seconds: 1.9, text: 'Last night the moon fell out of the sky.' },
+        { time: 3.4, seconds: 2.1, text: 'It rolled into the hill, and it did not come out again.' },
+        { time: 5.8, seconds: 2.1, text: 'Since then it is dark, and slimes come out of the ground.' },
+      ],
+    },
+    {
+      id: 'sound',
+      type: 'sound',
+      items: [
+        { time: 1.2, sound: 'magic' },
+        { time: 2.8, sound: 'break' },
+      ],
+    },
+    {
+      id: 'look',
+      type: 'look',
+      keys: [
+        { time: 0, fade: 1, glow: 0, light: '#8494d8', clearColor: '#10142c' },
+        { time: 0.8, fade: 0 },
+        { time: 2.8, glow: 0 },
+        { time: 2.9, glow: 3 },
+        { time: 3.8, glow: 0 },
+        { time: 7, light: '#8494d8' },
+        { time: 8, light: '#ffffff' },
+      ],
+    },
+  ],
+};
 
 type Rows = readonly string[];
 const rowsOf = (text: string): Rows => text.trim().split('\n');
@@ -709,6 +814,7 @@ export const moonUnderTheHill: Template = {
 
     // -- the story
     await theStory(kit);
+    await kit.film(THE_MOON_FALLS);
     await kit.call('dialogue.write', { id: 'island', text: TALK });
     await kit.call('dialogue.setCharacter', { id: 'toad', name: 'Toad', color: '#c3d27a', atlas: 'toad-face' });
     await kit.call('dialogue.setCharacter', { id: 'king-blub', name: 'King Blub', color: '#aac4ff', atlas: 'king-face' });
@@ -754,6 +860,9 @@ export const moonUnderTheHill: Template = {
         end: { music: 'victory', ambience: 'sea-sound' },
       },
     );
+    // It names a sound, so the sounds are there first.
+    kit.scene = 'main';
+    await kit.direct(THE_MOON_FALLS);
     for (const [id, voice] of Object.entries({ toad: 'talk-low', 'king-blub': 'talk-low', moon: 'talk-high' }))
       await kit.call('dialogue.setCharacter', { id, voice });
   },
@@ -1007,6 +1116,9 @@ async function theIsland(kit: Kit): Promise<void> {
     { next: 'cave', place: 'At the steps' },
   );
   await kit.entity('At the hill', { Transform2D: { position: [x + 8, y + 36] } });
+
+  await kit.entity('Falling moon', { Transform2D: { position: [196, -90] }, SpriteRenderer: { atlas: 'moon', layer: 9, visible: false } });
+  await kit.subtitles();
 
   await kit.text('Title', [WIDE / 2, 24], 'MOON UNDER', { align: 'center', valign: 'middle', tint: '#ffeb9a' }, 3, ['title']);
   await kit.text('Title, second line', [WIDE / 2, 50], 'THE HILL', { align: 'center', valign: 'middle', tint: '#ffeb9a' }, 3, ['title']);
