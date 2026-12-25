@@ -72,6 +72,7 @@ export const METHODS = {
   'runtime.diff': { scope: 'read', mutates: false },
   'runtime.logs': { scope: 'read', mutates: false },
   'runtime.run': { scope: 'run', mutates: false },
+  'runtime.saved': { scope: 'read', mutates: false },
   'runtime.screenshot': { scope: 'read', mutates: false },
   'runtime.snapshot': { scope: 'run', mutates: false },
   'runtime.state': { scope: 'read', mutates: false },
