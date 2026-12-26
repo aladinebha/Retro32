@@ -57,6 +57,7 @@ export const METHODS = {
   'mesh.createPrimitive': { scope: 'edit', mutates: true },
   'mesh.get': { scope: 'read', mutates: false },
   'mesh.setGeometry': { scope: 'edit', mutates: true },
+  'model.export': { scope: 'read', mutates: false },
   'model.import': { scope: 'edit', mutates: true },
   'note.delete': { scope: 'edit', mutates: true },
   'note.list': { scope: 'read', mutates: false },

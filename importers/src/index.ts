@@ -10,5 +10,6 @@ export {
 } from './figure.ts';
 export { GLTF_LIMITS, Gltf, GltfError, openGltf } from './gltf.ts';
 export { posedCorners } from './pose.ts';
-export type { Place } from './space.ts';
+export { onBone, restsOf } from './rigid.ts';
+export { inside, type Place, turnBy, turnOf } from './space.ts';
 export { type GlbImage, type GlbMovement, type GlbScene, type GlbThing, glbOf, modelFileOf } from './write.ts';

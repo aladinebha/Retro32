@@ -3,14 +3,15 @@
  * person drops a glTF file with bones, a picture and movements on the editor, looks at it, makes it the hero and plays; paints its picture anew; and drops
  * the file again after a change. A phone-sized run chooses the file with a button. The files are made here (`importers/src/samples.ts`), as Blender writes them.
  */
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { base64OfBytes, encodePng } from '@retro32/runtime';
 import type { Browser } from 'puppeteer-core';
-import { changedWalker, walker } from '../../importers/src/samples.ts';
+import { figureOf, openGltf } from '../../importers/src/index.ts';
+import { changedWalker, crate, walker } from '../../importers/src/samples.ts';
 import { frameRect, hit, leftPanel, newProject, running, saved } from './editor-check-scenario.ts';
-import { chooseFile } from './editor-check-zip.ts';
+import { chooseFile, downloadsTo, newDownload, snapshot } from './editor-check-zip.ts';
 import { componentOf, type Ed, entityNamed, openEditor, PHONE, type Pixels, type Report, type SavedProject, shotPath, sleep } from './editor-kit.ts';
 
 type Dropped = { name: string; data: Uint8Array };
@@ -226,6 +227,39 @@ export async function models(browser: Browser, base: string, report: Report, cle
       uses.some((u) => u.startsWith('Somebody')) &&
       uses.some((u) => u === 'A new one'),
     uses.join(' | '),
+  );
+
+  // -- a sword in the hand, and all of it as a file ------------------------------------------------------------------------------------------
+  await drop(ed, [{ name: 'sword.glb', data: crate(0.3).glb() }]);
+  await ed.wait('.model-preview canvas[data-drawn="yes"]');
+  await ed.page.select('.picture-form select:has(option[value="assets"])', 'assets');
+  await ed.press('.picture-form button', 'Bring in');
+  await ed.savedUntil((p) => assetIds(p).includes('sword'));
+  await ed.place('scene');
+  await ed.pickThing('Hand');
+  await ed.page.select((await ed.wait('select[aria-label="Hang a model from Hand"]')) && 'select[aria-label="Hang a model from Hand"]', 'sword');
+  const armed = await ed.savedUntil((p) => entityNamed(p, 'sword') !== undefined);
+  report.check(
+    A,
+    'a sword from another file is hung from the hand with one choice where the bone is selected',
+    entityNamed(armed, 'sword')?.parent === entityNamed(armed, 'Hand')?.id,
+    `sword hangs from ${entityNamed(armed, 'sword')?.parent}, the hand is ${entityNamed(armed, 'Hand')?.id}`,
+  );
+  await ed.pickThing('walker-boy');
+  await downloadsTo(browser, context, dir);
+  const before = snapshot(dir);
+  await ed.press('button', 'Save as a file for Blender');
+  const path = await newDownload(dir, before);
+  const given = figureOf(openGltf(new Uint8Array(readFileSync(path))));
+  report.check(
+    A,
+    'the figure is saved as a file for Blender, with its bones, its movements, its picture and the sword',
+    path.endsWith('walker-boy.glb') &&
+      given.things.filter((x) => x.bone).length === 3 &&
+      given.clips.map((c) => c.name).join() === 'walk,idle,wave' &&
+      given.pictures.length === 1 &&
+      given.parts.length === 2,
+    `${given.things.map((x) => x.name).join(', ')}; ${given.clips.map((c) => c.name).join(', ')}; ${given.parts.map((x) => x.name).join(', ')}`,
   );
   report.check(
     A,

@@ -112,3 +112,16 @@ export const mirrors = (m: Numbers): boolean => {
   const [a, b, c, , d, e, f, , g, h, i] = m as unknown as number[] as [number, number, number, number, number, number, number, number, number, number, number];
   return a * (e * i - f * h) - d * (b * i - c * h) + g * (b * f - c * e) < 0;
 };
+
+/** What takes a matrix back that turns, moves and makes larger. */
+export function inverseOf(m: readonly number[]): number[] {
+  const at = (r: number, c: number): number => m[c * 4 + r] as number;
+  const cofactor = (r: number, c: number): number =>
+    at((r + 1) % 3, (c + 1) % 3) * at((r + 2) % 3, (c + 2) % 3) - at((r + 1) % 3, (c + 2) % 3) * at((r + 2) % 3, (c + 1) % 3);
+  const det = [0, 1, 2].reduce((sum, c) => sum + at(0, c) * cofactor(0, c), 0);
+  const out = new Array<number>(16).fill(0);
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) out[c * 4 + r] = cofactor(c, r) / det;
+  for (let r = 0; r < 3; r++) out[12 + r] = -[0, 1, 2].reduce((sum, c) => sum + (out[c * 4 + r] as number) * at(c, 3), 0);
+  out[15] = 1;
+  return out;
+}

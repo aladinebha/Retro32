@@ -1,7 +1,7 @@
 {
   "name": "animation3D.create",
   "title": "Make a movement",
-  "description": "Adds a named clip to a character: how its bones turn over time. Give `poses`, each with a time and the bones that are not at rest then (in degrees), or `tracks` as the project file has them, or neither for a clip that stands still until it gets keys. The entity gets an AnimationPlayer if it has none; scripts play the clip with `this.entity.animation.play('walk')`. true starts again at the end, false plays once, \"pingpong\" plays there and back. In a clip that starts again, the pose of the start is that of the end too, so it never jumps. It works for any entity with a transform, also without bones and in 2D: a door, a platform, a coin that turns.",
+  "description": "Adds a named clip to a character: how its bones turn over time. Give `poses`, each with a time and the bones that are not at rest then (in degrees), or `tracks` as the project file has them, or neither for a clip that stands still until it gets keys. The entity gets an AnimationPlayer if it has none; scripts play the clip with `this.entity.animation.play('walk')`. true starts again at the end, false plays once, \"pingpong\" plays there and back. With `over`, the name of a bone, the clip moves only that bone and all that hangs from it, and plays over what the rest of the body does: a wave while the legs walk. `play` starts it beside the other clip, and it ends by itself, or, if it repeats, with `this.entity.animation.stop(name)`. In a clip that starts again, the pose of the start is that of the end too, so it never jumps. It works for any entity with a transform, also without bones and in 2D: a door, a platform, a coin that turns.",
   "scope": "edit",
   "mutates": true,
   "transactional": true,
@@ -46,6 +46,12 @@
         "type": "string",
         "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
         "description": "With `loop` false: the clip that plays after this one."
+      },
+      "over": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "description": "The bone that this clip is for."
       },
       "interpolation": {
         "type": "string",

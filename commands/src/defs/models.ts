@@ -1,11 +1,12 @@
 /** Figures and things out of Blender and other programs: a glTF file becomes meshes, pictures, bones and clips of the project, and can be brought in again. */
 import type { Figure, FigureThing } from '@retro32/importers';
-import { bytesOfBase64, cleanPng, MODEL_LIMITS, PICTURE_LIMITS, PngError } from '@retro32/runtime';
+import { base64OfBytes, bytesOfBase64, cleanPng, MODEL_LIMITS, PICTURE_LIMITS, PngError } from '@retro32/runtime';
 import { PERSON } from '../bodies.ts';
 import { type Clip, clipsOf, type Limb, limbsOf } from '../characters.ts';
 import { defineCommand } from '../define.ts';
 import { S } from '../dsl.ts';
 import { CommandError } from '../errors.ts';
+import { modelFileFrom } from '../given.ts';
 import { type Came, cameOf, clipOf, extrasOf, isAsItCame, type Look, markOf, rolesOf, sameSize, sameTurn, slugsOf } from '../imported.ts';
 import { isRObject, type Json, type JsonObject, type RObject } from '../json.ts';
 import { isModelFile } from '../models.ts';
@@ -763,4 +764,47 @@ function again(ctx: Context, a: Again): JsonObject {
   return { ...a.view(named), figures: figures.length, ...Object.fromEntries(Object.entries(report).map(([k, v]) => [k, [...v]])) };
 }
 
-export const modelCommands = [modelImport];
+/** Characters of a result, less some for everything around the file. */
+const MOST_GIVEN = 990_000;
+
+export const modelExport = defineCommand<{ scene: string; entity: number; turn?: boolean }>({
+  name: 'model.export',
+  title: 'Give out a figure as a file for Blender',
+  description:
+    'Makes a glTF 2.0 file (`.glb`) of an entity in 3D with everything below it: its meshes with their colours and pictures, its bones, and the movements of its AnimationPlayer. Blender and other programs open it, and model.import brings it into another project. ' +
+    '`notes` says what is not in it: lamps, scripts and collisions, for example, and the events of movements. The project is not touched.',
+  scope: 'read',
+  params: S.obj(
+    { scene: SCENE_ID, entity: S.int(1, undefined, 'The figure or the thing: the entity that everything of it hangs from.') },
+    {
+      turn: S.bool('Whether it is turned round: glTF figures look towards +z, and those of retro32 towards -z. Default true for what has bones or movements.'),
+    },
+  ),
+  result: S.obj({
+    file: S.str({ description: 'A name for the file.' }),
+    data: S.str({ description: 'The file as base64 text.' }),
+    bytes: S.int(0, undefined, 'How large the file is.'),
+    meshes: S.int(0),
+    bones: S.int(0),
+    clips: S.arr(S.str(), { description: 'The movements in it.' }),
+    notes: S.arr(S.str(), { description: 'What is not in it, as sentences.' }),
+  }),
+  handler: async (ctx, p) => {
+    const { scene } = findScene(ctx.project, p.scene);
+    const { entity } = findEntity(scene, p.entity);
+    if (!obj(entity.components)?.Transform3D) throw new CommandError('INVALID_PARAMS', `entity ${p.entity} "${String(entity.name)}" does not stand in 3D`);
+    const made = await modelFileFrom(ctx.project, ctx.files, scene, entity, p.turn);
+    if (!made)
+      throw new CommandError('INVALID_PARAMS', `entity ${p.entity} "${String(entity.name)}" has no mesh that could be seen, and nothing below it has one`);
+    const { bytes, ...rest } = made;
+    const data = base64OfBytes(bytes);
+    if (data.length > MOST_GIVEN)
+      throw new CommandError(
+        'LIMIT_EXCEEDED',
+        `the file has ${bytes.length} bytes, too many for an answer: the editor saves it ("Save as a file for Blender" where the figure is selected)`,
+      );
+    return { file: `${slugsOf([String(entity.name)], 'figure')[0]}.glb`, data, bytes: bytes.length, ...rest };
+  },
+});
+
+export const modelCommands = [modelImport, modelExport];

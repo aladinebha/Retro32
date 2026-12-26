@@ -2,7 +2,7 @@
  * What the inspector shows of a character besides its components: its movements and colours, the shapes and bones that it is built from, and the pose of a
  * bone in numbers while it is animated. It loads when something in 3D is first selected.
  */
-import type { JsonObject, Limb } from '@retro32/commands';
+import { type JsonObject, type Limb, modelFileFrom, type RObject } from '@retro32/commands';
 import { SHAPE_KINDS, type Shape, shapeKind } from '@retro32/runtime';
 import type { ComponentChildren } from 'preact';
 import { useRef, useState } from 'preact/hooks';
@@ -10,12 +10,15 @@ import { assetUses } from './asset-model.ts';
 import { newBone, SHAPES, type ShapeName, shapeOn, USUAL_BONES } from './build-model.ts';
 import { deleteKeys, hasKey, openOf, type Studio, selectedBone } from './character-edits.ts';
 import { type Body, bodyOf, moverOf, tintsOf } from './character-model.ts';
-import { IconPlay, make } from './icons.tsx';
+import { saveAs } from './download.ts';
+import { formatBytes } from './format.ts';
+import { IconDownload, IconPlay, make } from './icons.tsx';
 import { Block, useFolds } from './inspector.tsx';
 import type { Vec3 } from './math.ts';
 import { type AssetView, assetsOf, type EntityView, freeName, nameList, type SceneView } from './project-view.ts';
 import { Fields, type FormContext, type JSchema } from './schema-form.tsx';
 import { slugFor } from './script-model.ts';
+import { toast } from './toasts.ts';
 import { useStore } from './use-store.ts';
 
 export const IconPose = make('M6.6 3.2a1.4 1.4 0 1 0 2.8 0a1.4 1.4 0 1 0 -2.8 0M3 5.5l5 1.2 5-1.2M8 6.7V10l-3 4M8 10l3.5 3.5');
@@ -60,7 +63,23 @@ export function CharacterPanel(p: Props) {
   );
 }
 
-function Moves({ ui, entity, body, whole }: Props & { body: Body; whole: boolean }) {
+/** Hands the figure to the browser as a file for Blender and other programs, and says what is not in it. */
+async function giveOut(host: Props['host'], scene: SceneView, entity: EntityView): Promise<void> {
+  try {
+    const made = await modelFileFrom(host.project, host.files, scene as unknown as RObject, entity as unknown as RObject);
+    if (!made) return toast('info', `${entity.name} has no mesh that could be seen, so there is nothing to save.`);
+    const file = `${slugFor(entity.name, 'figure')}.glb`;
+    saveAs(file, made.bytes, 'model/gltf-binary');
+    toast(
+      'info',
+      [`${file} (${formatBytes(made.bytes.length)}) was handed to your browser to save. In Blender: File, Import, glTF 2.0.`, ...made.notes].join(' '),
+    );
+  } catch (e) {
+    toast('error', `The file could not be made: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
+function Moves({ host, ui, scene, entity, body, whole }: Props & { body: Body; whole: boolean }) {
   const names = Object.keys(body.clips);
   return (
     <>
@@ -92,6 +111,15 @@ function Moves({ ui, entity, body, whole }: Props & { body: Body; whole: boolean
             </li>
           ))}
         </ul>
+      ) : null}
+      {whole ? (
+        <button
+          type="button"
+          title="A .glb file with its shapes, colours, bones and movements, for Blender and other programs"
+          onClick={() => void giveOut(host, scene, entity)}
+        >
+          <IconDownload /> Save as a file for Blender
+        </button>
       ) : null}
     </>
   );
@@ -161,6 +189,21 @@ function Build({ host, ui, edits, scene, body, bone }: Props & { body: Body; bon
       { method: 'skeleton.addBone', params: { ...place, name: wish, ...(bone ? { parent: bone.name } : {}), ...at, parts: [part] } },
     ]);
   };
+  /** What came out of a file, such as a sword or a hat, hangs from the end of the bone: that is where a hand holds it. */
+  const models = assetsOf(project, 'mesh').filter((a) => a.imported !== undefined && !(a.joints as string[] | undefined)?.length);
+  const hang = (mesh: string): Promise<unknown> =>
+    edits.makeEntity([
+      {
+        method: 'skeleton.attach',
+        params: {
+          ...place,
+          bone: bone?.name ?? '',
+          mesh,
+          name: freeName(taken, mesh, ' '),
+          position: [...((bone?.components.Bone as { tip?: Vec3 } | undefined)?.tip ?? [0, 0, 0])],
+        },
+      },
+    ]);
   const sided = (side: string): boolean => (bone ? [bone] : body.bones).some((b) => b.name.toLowerCase().includes(side));
   return (
     <>
@@ -172,6 +215,24 @@ function Build({ host, ui, edits, scene, body, bone }: Props & { body: Body; bon
           </button>
         ))}
       </div>
+      {bone && models.length > 0 ? (
+        <select
+          aria-label={`Hang a model from ${bone.name}`}
+          value=""
+          onChange={(e) => {
+            const mesh = e.currentTarget.value;
+            e.currentTarget.value = '';
+            if (mesh !== '') void hang(mesh);
+          }}
+        >
+          <option value="">Hang a model from it …</option>
+          {models.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.id}
+            </option>
+          ))}
+        </select>
+      ) : null}
       <form
         class="tl-name"
         onSubmit={(e) => {

@@ -4,7 +4,7 @@
  * that fails (the project would not be valid) is told to the person in a message; the project stays as it was, and the
  * method says so by returning false or undefined.
  */
-import { type CellEdit, idOf, type Json, type JsonObject, storyOf } from '@retro32/commands';
+import { type CellEdit, idOf, type Json, type JsonObject, lookOfMesh, storyOf } from '@retro32/commands';
 import type { ProgressKind } from '@retro32/protocol/progress';
 import type { Keep, VariableKind, VariableValue } from '@retro32/protocol/variables';
 import { base64OfBytes } from '@retro32/runtime';
@@ -846,8 +846,9 @@ export class Edits {
     const project = this.host.project;
     const asset = assetsOf(project).find((a) => a.id === id);
     if (!asset) return false;
+    const look = asset.kind === 'mesh' ? lookOfMesh(project, this.host.files, id) : {};
     if (mode === 'new') {
-      const plan = planNewEntity(project, asset, clip);
+      const plan = planNewEntity(project, asset, clip, look);
       if ('problem' in plan) {
         toast('error', plan.problem);
         return false;
@@ -859,7 +860,7 @@ export class Edits {
       toast('error', 'Select an entity first, or use Add to scene.');
       return false;
     }
-    const plan = planUseOn(project, this.scene, entity, asset, clip);
+    const plan = planUseOn(project, this.scene, entity, asset, clip, look);
     if ('problem' in plan) {
       toast('error', plan.problem);
       return false;

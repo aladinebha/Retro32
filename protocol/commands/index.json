@@ -387,6 +387,13 @@
       "file": "mesh.setGeometry.json"
     },
     {
+      "name": "model.export",
+      "title": "Give out a figure as a file for Blender",
+      "scope": "read",
+      "mutates": false,
+      "file": "model.export.json"
+    },
+    {
       "name": "model.import",
       "title": "Bring in a figure or a thing from Blender",
       "scope": "edit",

@@ -1,7 +1,7 @@
 {
   "name": "animation3D.setKeyframes",
   "title": "Change a movement key by key",
-  "description": "Changes the tracks of a clip as the project file has them (angles in radians), its length, how it repeats, what follows it, or its events; what is left out stays. Each track you give replaces the one of the same target and property; one without keys goes. With `stretch`, a new duration makes the whole movement slower or faster. null removes `next`. true starts again at the end, false plays once, \"pingpong\" plays there and back.",
+  "description": "Changes the tracks of a clip as the project file has them (angles in radians), its length, how it repeats, what follows it, or its events; what is left out stays. Each track you give replaces the one of the same target and property; one without keys goes. With `stretch`, a new duration makes the whole movement slower or faster. null removes `next` and `over`. true starts again at the end, false plays once, \"pingpong\" plays there and back. With `over`, the name of a bone, the clip moves only that bone and all that hangs from it, and plays over what the rest of the body does: a wave while the legs walk. `play` starts it beside the other clip, and it ends by itself, or, if it repeats, with `this.entity.animation.stop(name)`.",
   "scope": "edit",
   "mutates": true,
   "transactional": true,
@@ -51,6 +51,18 @@
           {
             "type": "string",
             "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "over": {
+        "oneOf": [
+          {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           },
           {
             "type": "null"
@@ -130,7 +142,7 @@
           "required": ["property", "keys"],
           "additionalProperties": false
         },
-        "maxItems": 256
+        "maxItems": 1024
       },
       "ifRevision": {
         "type": "integer",

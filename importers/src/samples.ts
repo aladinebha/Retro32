@@ -2,7 +2,7 @@
 import { MESH_VERTEX_STRIDE, type MeshData } from '@retro32/renderer/resources';
 import { encodePng } from '@retro32/runtime';
 import { valueAt } from './movement.ts';
-import { matrixOf, moved, type Place, times, turnOf } from './space.ts';
+import { inverseOf, matrixOf, moved, type Place, times, turnOf } from './space.ts';
 
 type Obj = Record<string, unknown>;
 
@@ -217,19 +217,6 @@ export function placeOf(n: Obj): Place {
   };
 }
 
-/** What takes a matrix back that turns, moves and makes larger. */
-export function inverseOf(m: readonly number[]): number[] {
-  const at = (r: number, c: number): number => m[c * 4 + r] as number;
-  const cofactor = (r: number, c: number): number =>
-    at((r + 1) % 3, (c + 1) % 3) * at((r + 2) % 3, (c + 2) % 3) - at((r + 1) % 3, (c + 2) % 3) * at((r + 2) % 3, (c + 1) % 3);
-  const det = [0, 1, 2].reduce((sum, c) => sum + at(0, c) * cofactor(0, c), 0);
-  const out = new Array<number>(16).fill(0);
-  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) out[c * 4 + r] = cofactor(c, r) / det;
-  for (let r = 0; r < 3; r++) out[12 + r] = -[0, 1, 2].reduce((sum, c) => sum + (out[c * 4 + r] as number) * at(c, 3), 0);
-  out[15] = 1;
-  return out;
-}
-
 /** Where the corners of the body of a `walker` are at a moment of a movement, worked out as glTF says it, without any of the importer. */
 export function shownByGltf(s: Sample, movement: number, t: number, read: (index: number) => ArrayLike<number>): number[][] {
   const nodes = s.json.nodes as (Obj & { children?: number[] })[];
@@ -339,5 +326,27 @@ export function changedWalker(): Sample {
     ],
   });
   (s.json.nodes[5] as Obj).mesh = 1;
+  return s;
+}
+
+/** Boxes of these sizes, each a mesh of its own; all but the first are seen from both sides. */
+export function crate(...sizes: number[]): Sample {
+  const s = new Sample();
+  s.json.scenes = [{ nodes: sizes.map((_, i) => i) }] as never;
+  sizes.forEach((size, i) => {
+    const b = box([0, 0, 0], [size, size, size]);
+    s.json.materials = [...((s.json.materials as Obj[]) ?? []), { doubleSided: i > 0 }];
+    s.json.meshes.push({
+      name: 'Box',
+      primitives: [
+        {
+          attributes: { POSITION: s.floats(b.places, 'VEC3'), NORMAL: s.floats(b.normals, 'VEC3') },
+          indices: s.list(new Uint16Array(b.order), 'SCALAR'),
+          material: i,
+        },
+      ],
+    });
+    (s.json.nodes as Obj[]).push({ name: `Box ${i}`, mesh: i });
+  });
   return s;
 }

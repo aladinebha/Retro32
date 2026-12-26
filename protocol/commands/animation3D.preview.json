@@ -162,6 +162,10 @@
       "next": {
         "type": "string"
       },
+      "over": {
+        "type": "string",
+        "description": "The bone that the clip is for: in the game nothing moves but that and what hangs from it, and the poses here show the clip alone."
+      },
       "events": {
         "type": "array",
         "items": {

@@ -577,6 +577,7 @@ test('a read-only session can look at everything and change nothing; every chang
     ['animation2D.preview', { id: 'hero', name: 'x' }],
     ['tilemap.query', { scene: 'main', entity: 2 }],
     ['mesh.get', { id: 'x' }],
+    ['model.export', { scene: 'main', entity: 2 }],
     ['skeleton.query', { scene: 'main', entity: 2 }],
     ['animation3D.preview', { scene: 'main', entity: 2, name: 'x' }],
     ['sound.list', {}],

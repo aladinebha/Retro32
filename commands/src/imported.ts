@@ -4,7 +4,8 @@
  */
 import type { FigureClip, FigureThing, Gltf, Place } from '@retro32/importers';
 import type { Clip } from './characters.ts';
-import { isPlainName } from './files.ts';
+import { type Files, isPlainName } from './files.ts';
+import { isRObject, type RObject } from './json.ts';
 
 /** A mark (FNV-1a) that is another one when what it was made of is another. */
 export function markOf(bytes: Uint8Array): string {
@@ -130,4 +131,25 @@ export function rolesOf(clips: readonly string[]): Partial<Record<Role, string>>
       break;
     }
   return out;
+}
+
+/** With which picture and on which sides a mesh of a figure is drawn, as its file came: what a MeshRenderer says of that. Nothing for any other mesh. */
+export function lookOfMesh(project: RObject, files: Files, id: string): { texture?: string; doubleSided?: true; unlit?: true } {
+  const assets = (Array.isArray(project.assets) ? project.assets : []).flatMap((a) => (isRObject(a) ? [a] : []));
+  const mesh = assets.find((a) => a.id === id);
+  const bytes = mesh?.imported === undefined ? undefined : files.get(String(mesh.source));
+  if (!(bytes instanceof Uint8Array)) return {};
+  let look: Look | undefined;
+  try {
+    const long = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(12, true);
+    look = JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + long)))?.asset?.extras?.look;
+  } catch {
+    // A file that somebody else has put there says nothing about it.
+  }
+  const texture = assets.find((a) => a.kind === 'texture' && typeof look?.picture === 'string' && a.source === look.picture)?.id;
+  return {
+    ...(typeof texture === 'string' ? { texture } : {}),
+    ...(look?.doubleSided === true ? { doubleSided: true } : {}),
+    ...(look?.unlit === true ? { unlit: true } : {}),
+  };
 }

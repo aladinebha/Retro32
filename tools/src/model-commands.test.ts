@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { JsonObject, RObject } from '@retro32/commands';
 import { base64OfBytes } from '@retro32/runtime';
-import { box, changedWalker as changed, dots, Sample, walker } from '../../importers/src/samples.ts';
+import { changedWalker as changed, crate, dots, type Sample, walker } from '../../importers/src/samples.ts';
 import { rig } from './command-rig.ts';
 
 type Rig = Awaited<ReturnType<typeof game>>;
@@ -25,7 +25,6 @@ const entities = (r: Rig): Entity[] => (r.doc.project.scenes as unknown as { ent
 const named = (r: Rig, name: string): Entity => entities(r).find((e) => e.name === name) as Entity;
 const assets = (r: Rig): RObject[] => (r.doc.project.assets ?? []) as unknown as RObject[];
 const clips = (r: Rig, name = 'fox'): Record<string, Obj> => named(r, name).components.AnimationPlayer?.clips as unknown as Record<string, Obj>;
-const nodes = (s: Sample): Obj[] => s.json.nodes as Obj[];
 const scene = async (r: Rig): Promise<string> => {
   const [first] = r.doc.project.scenes as unknown as { id: string }[];
   return (first as { id: string }).id;
@@ -201,28 +200,6 @@ test('two figures of one file, and only some of its movements', async (t) => {
   );
 });
 
-/** A thing that does not move. */
-function crate(...sizes: number[]): Sample {
-  const s = new Sample();
-  s.json.scenes = [{ nodes: sizes.map((_, i) => i) }] as never;
-  sizes.forEach((size, i) => {
-    const b = box([0, 0, 0], [size, size, size]);
-    s.json.materials = [...((s.json.materials as Obj[]) ?? []), { doubleSided: i > 0 }];
-    s.json.meshes.push({
-      name: 'Box',
-      primitives: [
-        {
-          attributes: { POSITION: s.floats(b.places, 'VEC3'), NORMAL: s.floats(b.normals, 'VEC3') },
-          indices: s.list(new Uint16Array(b.order), 'SCALAR'),
-          material: i,
-        },
-      ],
-    });
-    nodes(s).push({ name: `Box ${i}`, mesh: i });
-  });
-  return s;
-}
-
 test('a thing is one entity, or none, and can become more', async (t) => {
   const r = await game(t);
   const main = await scene(r);
@@ -260,4 +237,62 @@ test('what cannot be brought in is refused with a reason', async (t) => {
   const given = await r.call('model.import', { id: 'x', data: text(jpeg), scene: main, pictures: { '0': base64OfBytes(dots(3)) } });
   assert.equal((given.textures as string[]).length, 1);
   await says({ id: 'x', data: text(walker()), replace: true, height: 3 }, /`height` is not for a file that is brought in again/);
+});
+
+test('a figure that was made here is given out as a file, and comes into another project as it was, with its movements', async (t) => {
+  const [r, other] = [await game(t), await game(t)];
+  const made = await r.call('character.create', { scene: await scene(r), kind: 'person', name: 'Ada', position: [4, 0, 2] });
+  const ada = { scene: await scene(r), entity: made.id as number };
+  const at = r.doc.revision;
+  const out = await r.call('model.export', ada);
+  assert.equal(r.doc.revision, at, 'the project is not touched');
+  assert.deepEqual([out.file, out.bones, out.clips], ['ada.glb', entities(r).filter((e) => e.components.Bone).length, Object.keys(clips(r, 'Ada'))]);
+  assert.match(String(out.notes), /Its events, what comes after it/);
+
+  const came = await other.call('model.import', { id: 'ada', name: 'Ada', data: out.data as string, scene: await scene(other) });
+  assert.equal(came.bones, out.bones);
+  assert.deepEqual([...(came.clips as string[])].sort(), [...(out.clips as string[])].sort());
+  type Poses = { poses: { time: number; bones: Record<string, { joint: number[] }> }[]; duration: number };
+  let far = 0;
+  for (const name of out.clips as string[]) {
+    const [a, b] = [
+      (await r.call('animation3D.preview', { ...ada, name, samples: 9 })) as unknown as Poses,
+      (await other.call('animation3D.preview', { scene: await scene(other), entity: came.entity as number, name, samples: 9 })) as unknown as Poses,
+    ];
+    assert.ok(Math.abs(a.duration - b.duration) < 1e-3, name);
+    for (const [i, pose] of a.poses.entries())
+      for (const [bone, { joint }] of Object.entries(pose.bones)) {
+        const there = b.poses[i]?.bones[bone]?.joint;
+        assert.ok(there, `${name}: ${bone}`);
+        far = Math.max(far, Math.hypot(...joint.map((v, k) => v - (there[k] as number))));
+      }
+  }
+  assert.ok(far < 0.006, `a joint is ${far} m from where it was`);
+});
+
+test('a sword that hangs from a hand is drawn as its file says, and stays when the figure is brought in again', async (t) => {
+  const r = await game(t);
+  const main = await scene(r);
+  const fox = await r.call('model.import', { id: 'fox', data: text(walker()), scene: main });
+  await r.call('model.import', { id: 'sword', data: text(crate(0, 0.5)) });
+  const mesh = assets(r).filter((a) => String(a.id).startsWith('sword'))[1]?.id as string;
+  await r.call('skeleton.attach', { scene: main, entity: fox.entity as number, bone: 'Hand', mesh, name: 'Sword' });
+  assert.deepEqual([named(r, 'Sword').parent, named(r, 'Sword').components.MeshRenderer], [named(r, 'Hand').id, { mesh, doubleSided: true }]);
+  await r.call('model.import', { id: 'fox', data: text(changed()), replace: true });
+  assert.deepEqual([named(r, 'Sword').parent, named(r, 'Tail') !== undefined], [named(r, 'Hand').id, true]);
+});
+
+test('a bending figure from a file goes out as it came, and what cannot go is named', async (t) => {
+  const [r, other] = [await game(t), await game(t)];
+  const main = await scene(r);
+  const made = await r.call('model.import', { id: 'fox', data: text(walker({ picture: dots(200) })), scene: main });
+  const fox = { scene: main, entity: made.entity as number };
+  await r.call('entity.create', { scene: main, name: 'Lantern', parent: named(r, 'Hand').id, components: { Transform3D: {} } });
+  const out = await r.call('model.export', fox);
+  assert.match(String(out.notes), /no place for them here: Lantern/);
+  const came = await other.call('model.import', { id: 'fox', data: out.data as string, scene: await scene(other) });
+  assert.deepEqual([came.triangles, came.bones, (came.textures as string[]).length, came.clips], [made.triangles, made.bones, 1, made.clips]);
+  assert.deepEqual(assets(other).find((a) => a.kind === 'mesh')?.joints, assets(r).find((a) => a.kind === 'mesh')?.joints);
+  assert.ok(Math.abs((came.height as number) - (made.height as number)) < 1e-3);
+  assert.match((await r.fail('model.export', { scene: main, entity: named(r, 'Lantern').id })).message, /has no mesh that could be seen/);
 });

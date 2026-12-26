@@ -48,7 +48,7 @@ Protocol `retro32-commands/1`. This file is generated from the command definitio
 - **history**: [`history.list`](#historylist), [`history.redo`](#historyredo), [`history.undo`](#historyundo)
 - **look**: [`look.list`](#looklist), [`look.set`](#lookset)
 - **mesh**: [`mesh.createPrimitive`](#meshcreateprimitive), [`mesh.get`](#meshget), [`mesh.setGeometry`](#meshsetgeometry)
-- **model**: [`model.import`](#modelimport)
+- **model**: [`model.export`](#modelexport), [`model.import`](#modelimport)
 - **note**: [`note.delete`](#notedelete), [`note.list`](#notelist), [`note.read`](#noteread), [`note.rename`](#noterename), [`note.write`](#notewrite)
 - **parallax**: [`parallax.set`](#parallaxset)
 - **particles**: [`particles.add`](#particlesadd)
@@ -346,7 +346,7 @@ Example, the other half of a walk:
 
 ### animation3D.create
 
-**Make a movement.** Adds a named clip to a character: how its bones turn over time. Give `poses`, each with a time and the bones that are not at rest then (in degrees), or `tracks` as the project file has them, or neither for a clip that stands still until it gets keys. The entity gets an AnimationPlayer if it has none; scripts play the clip with `this.entity.animation.play('walk')`. true starts again at the end, false plays once, "pingpong" plays there and back. In a clip that starts again, the pose of the start is that of the end too, so it never jumps. It works for any entity with a transform, also without bones and in 2D: a door, a platform, a coin that turns.
+**Make a movement.** Adds a named clip to a character: how its bones turn over time. Give `poses`, each with a time and the bones that are not at rest then (in degrees), or `tracks` as the project file has them, or neither for a clip that stands still until it gets keys. The entity gets an AnimationPlayer if it has none; scripts play the clip with `this.entity.animation.play('walk')`. true starts again at the end, false plays once, "pingpong" plays there and back. With `over`, the name of a bone, the clip moves only that bone and all that hangs from it, and plays over what the rest of the body does: a wave while the legs walk. `play` starts it beside the other clip, and it ends by itself, or, if it repeats, with `this.entity.animation.stop(name)`. In a clip that starts again, the pose of the start is that of the end too, so it never jumps. It works for any entity with a transform, also without bones and in 2D: a door, a platform, a coin that turns.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -360,6 +360,7 @@ Parameters:
 | `duration` | number 0.001–3600 |  | Seconds that the clip takes once through; default the time of the last pose or key, or 1. |
 | `loop` | boolean or any value |  |  |
 | `next` | string (pattern) |  | With `loop` false: the clip that plays after this one. |
+| `over` | string (at most 128 characters) |  | The bone that this clip is for. |
 | `interpolation` | "smooth" \| "linear" \| "step" |  | What happens between two keys: smooth goes in a curve without corners, linear straight, step stays at a key until the next one. Default smooth. |
 | `events` | list of object |  | Names sent to scripts (`onAnimationEvent`) at a time of the clip. |
 | `poses` | list of object |  |  |
@@ -511,6 +512,7 @@ Result:
 | `poses` | list of object | required |  |
 | `closes` | boolean |  | For a clip that starts again: whether it ends as it begins. If not, it jumps. |
 | `next` | string |  |  |
+| `over` | string |  | The bone that the clip is for: in the game nothing moves but that and what hangs from it, and the poses here show the clip alone. |
 | `events` | list of object |  |  |
 | `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
 
@@ -548,7 +550,7 @@ Result:
 
 ### animation3D.setKeyframes
 
-**Change a movement key by key.** Changes the tracks of a clip as the project file has them (angles in radians), its length, how it repeats, what follows it, or its events; what is left out stays. Each track you give replaces the one of the same target and property; one without keys goes. With `stretch`, a new duration makes the whole movement slower or faster. null removes `next`. true starts again at the end, false plays once, "pingpong" plays there and back.
+**Change a movement key by key.** Changes the tracks of a clip as the project file has them (angles in radians), its length, how it repeats, what follows it, or its events; what is left out stays. Each track you give replaces the one of the same target and property; one without keys goes. With `stretch`, a new duration makes the whole movement slower or faster. null removes `next` and `over`. true starts again at the end, false plays once, "pingpong" plays there and back. With `over`, the name of a bone, the clip moves only that bone and all that hangs from it, and plays over what the rest of the body does: a wave while the legs walk. `play` starts it beside the other clip, and it ends by itself, or, if it repeats, with `this.entity.animation.stop(name)`.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -563,6 +565,7 @@ Parameters:
 | `stretch` | boolean |  | With `duration`: moves all keys and events along, so that the movement takes that long. |
 | `loop` | boolean or any value |  |  |
 | `next` | string (pattern) or null |  |  |
+| `over` | string (at most 128 characters) or null |  |  |
 | `interpolation` | "smooth" \| "linear" \| "step" |  | What happens between two keys: smooth goes in a curve without corners, linear straight, step stays at a key until the next one. |
 | `events` | list of object |  | Names sent to scripts (`onAnimationEvent`) at a time of the clip. |
 | `tracks` | list of object |  |  |
@@ -2546,6 +2549,33 @@ Example, longer arms, for everybody who has them:
 ```
 
 ## model
+
+### model.export
+
+**Give out a figure as a file for Blender.** Makes a glTF 2.0 file (`.glb`) of an entity in 3D with everything below it: its meshes with their colours and pictures, its bones, and the movements of its AnimationPlayer. Blender and other programs open it, and model.import brings it into another project. `notes` says what is not in it: lamps, scripts and collisions, for example, and the events of movements. The project is not touched.
+
+_scope `read`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `entity` | integer ≥ 1 | required | The figure or the thing: the entity that everything of it hangs from. |
+| `turn` | boolean |  | Whether it is turned round: glTF figures look towards +z, and those of retro32 towards -z. Default true for what has bones or movements. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `file` | string | required | A name for the file. |
+| `data` | string | required | The file as base64 text. |
+| `bytes` | integer ≥ 0 | required | How large the file is. |
+| `meshes` | integer ≥ 0 | required |  |
+| `bones` | integer ≥ 0 | required |  |
+| `clips` | list of string | required | The movements in it. |
+| `notes` | list of string | required | What is not in it, as sentences. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
 
 ### model.import
 

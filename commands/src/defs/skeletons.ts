@@ -5,6 +5,7 @@ import { defineCommand } from '../define.ts';
 import type { Transaction } from '../document.ts';
 import { S } from '../dsl.ts';
 import { CommandError } from '../errors.ts';
+import { lookOfMesh } from '../imported.ts';
 import type { Json, JsonObject, RObject } from '../json.ts';
 import { boundsOf, type Moment, momentsOf, pointAt } from '../poses.ts';
 import type { Context } from '../types.ts';
@@ -135,6 +136,7 @@ function attach(
     Transform3D: transformOf({ ...p, position: p.position ?? bone.tip.map((x) => x / 2) }),
     MeshRenderer: {
       mesh: p.mesh,
+      ...lookOfMesh(ctx.project, ctx.files, p.mesh),
       ...(p.texture !== undefined ? { texture: p.texture } : {}),
       ...(p.tint !== undefined ? { tint: p.tint } : {}),
       ...(p.unlit ? { unlit: true } : {}),

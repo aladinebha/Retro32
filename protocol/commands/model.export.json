@@ -1,0 +1,80 @@
+{
+  "name": "model.export",
+  "title": "Give out a figure as a file for Blender",
+  "description": "Makes a glTF 2.0 file (`.glb`) of an entity in 3D with everything below it: its meshes with their colours and pictures, its bones, and the movements of its AnimationPlayer. Blender and other programs open it, and model.import brings it into another project. `notes` says what is not in it: lamps, scripts and collisions, for example, and the events of movements. The project is not touched.",
+  "scope": "read",
+  "mutates": false,
+  "transactional": false,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {
+      "scene": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "description": "A scene id: lower-case letters, digits, \"-\" and \"_\", at most 64 characters, starting with a letter or digit."
+      },
+      "entity": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "The figure or the thing: the entity that everything of it hangs from."
+      },
+      "turn": {
+        "type": "boolean",
+        "description": "Whether it is turned round: glTF figures look towards +z, and those of retro32 towards -z. Default true for what has bones or movements."
+      }
+    },
+    "required": ["scene", "entity"],
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "file": {
+        "type": "string",
+        "description": "A name for the file."
+      },
+      "data": {
+        "type": "string",
+        "description": "The file as base64 text."
+      },
+      "bytes": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "How large the file is."
+      },
+      "meshes": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "bones": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "clips": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The movements in it."
+      },
+      "notes": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "What is not in it, as sentences."
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      }
+    },
+    "required": ["file", "data", "bytes", "meshes", "bones", "clips", "notes", "revision"],
+    "additionalProperties": false
+  },
+  "examples": []
+}
