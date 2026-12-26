@@ -387,6 +387,13 @@
       "file": "mesh.setGeometry.json"
     },
     {
+      "name": "model.import",
+      "title": "Bring in a figure or a thing from Blender",
+      "scope": "edit",
+      "mutates": true,
+      "file": "model.import.json"
+    },
+    {
       "name": "note.delete",
       "title": "Delete a note",
       "scope": "edit",

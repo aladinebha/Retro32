@@ -178,7 +178,7 @@ export const animation3dCreate = defineCommand<
     interpolation: { ...BETWEEN, description: `${BETWEEN.description as string} Default smooth.` },
     events: EVENTS,
     poses: S.arr(S.obj({ time: SECONDS }, { bones: POSES_OF(POSE), self: { ...POSE, description: 'The character itself.' } }), { min: 1, max: 256 }),
-    tracks: S.arr(TRACK, { min: 1, max: 256 }),
+    tracks: S.arr(TRACK, { min: 1, max: 1024 }),
     start: S.bool('The character starts with this clip. The first one it gets is that anyway.'),
   }),
   result: S.obj({ duration: S.num(), keys: S.int(0, undefined, 'How many keys the clip has.') }),

@@ -63,6 +63,8 @@ export interface Clip {
   loop?: boolean | 'pingpong';
   next?: string;
   interpolation?: 'linear' | 'smooth' | 'step';
+  /** What a movement out of a model file looked like when it came (`clipMark`). */
+  imported?: string;
   tracks: Track[];
   events?: { time: number; name: string }[];
 }
@@ -222,6 +224,7 @@ export const clipJson = (c: Clip): JsonObject => ({
   ...(c.loop !== undefined ? { loop: c.loop } : {}),
   ...(c.next !== undefined ? { next: c.next } : {}),
   ...(c.interpolation !== undefined ? { interpolation: c.interpolation } : {}),
+  ...(c.imported !== undefined ? { imported: c.imported } : {}),
   tracks: c.tracks.map((t) => ({ ...(t.target !== undefined ? { target: t.target } : {}), property: t.property, keys: t.keys.map(([t0, v]) => [t0, v]) })),
   ...(c.events?.length ? { events: c.events.map((e) => ({ time: e.time, name: e.name })) } : {}),
 });

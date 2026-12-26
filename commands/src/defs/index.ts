@@ -5,6 +5,7 @@ import { cinematicCommands } from './cinematics.ts';
 import { heroCommands } from './heroes.ts';
 import { lookCommands } from './looks.ts';
 import { meshCommands } from './meshes.ts';
+import { modelCommands } from './models.ts';
 import { movementCommands } from './movements.ts';
 import { noteCommands } from './notes.ts';
 import { progressCommands } from './progress.ts';
@@ -29,6 +30,7 @@ export const documentCommands = [
   ...worldCommands,
   ...assetCommands,
   ...meshCommands,
+  ...modelCommands,
   ...skeletonCommands,
   ...movementCommands,
   ...bodyCommands,

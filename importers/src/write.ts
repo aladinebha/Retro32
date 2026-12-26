@@ -114,13 +114,45 @@ function primitive(numbers: Numbers, { vertices, indices, skin }: MeshData): Obj
 
 const ASSET = { version: '2.0', generator: 'retro32' };
 
-/** A mesh as a file of a project. */
-export function modelFileOf(mesh: MeshData, bones: readonly string[] = [], name = 'Mesh'): Uint8Array<ArrayBuffer> {
+/** Things as the nodes of a file, from number `first` on; those that hang from nothing are the scene's. */
+function nodesOf(things: readonly GlbThing[], first = 0): { nodes: Obj[]; tops: number[] } {
+  const children = new Map<number, number[]>();
+  things.forEach(({ parent }, i) => {
+    const had = children.get(parent);
+    if (had) had.push(i + first);
+    else children.set(parent, [i + first]);
+  });
+  const nodes = things.map(({ name, position, rotation, scale }, i): Obj => {
+    const below = children.get(i);
+    return {
+      name,
+      ...(position ? { translation: position } : {}),
+      ...(rotation ? { rotation } : {}),
+      ...(scale ? { scale } : {}),
+      ...(below ? { children: below } : {}),
+    };
+  });
+  return { nodes, tops: children.get(-1) ?? [] };
+}
+
+/**
+ * A mesh as a file of a project. `things` are the bones and whatever else moves in its figure, at rest: the game does not read them, but other programs show the
+ * mesh as it stands, and whoever brings the figure in again sees what has been changed since. `extras` is what they want to know besides.
+ */
+export function modelFileOf(
+  mesh: MeshData,
+  bones: readonly string[] = [],
+  name = 'Mesh',
+  things: readonly GlbThing[] = bones.map((b) => ({ name: b, parent: -1 })),
+  extras?: Obj,
+): Uint8Array<ArrayBuffer> {
   const numbers = new Numbers();
   const part = primitive(numbers, mesh);
-  const json: Obj = { asset: ASSET, scene: 0, scenes: [{ nodes: [0, ...bones.map((_, i) => i + 1)] }], meshes: [{ name, primitives: [part] }] };
-  json.nodes = [{ name, mesh: 0, ...(mesh.skin ? { skin: 0 } : {}) }, ...bones.map((b) => ({ name: b }))];
-  if (mesh.skin) json.skins = [{ joints: bones.map((_, i) => i + 1), inverseBindMatrices: numbers.list(mesh.skin.rest, 16) }];
+  const { nodes, tops } = nodesOf(things, 1);
+  const json: Obj = { asset: { ...ASSET, ...(extras ? { extras } : {}) }, scene: 0, scenes: [{ nodes: [0, ...tops] }], meshes: [{ name, primitives: [part] }] };
+  json.nodes = [{ name, mesh: 0, ...(mesh.skin ? { skin: 0 } : {}) }, ...nodes];
+  const places = new Map(things.map((t, i) => [t.name, i + 1]));
+  if (mesh.skin) json.skins = [{ joints: bones.map((b) => places.get(b) as number), inverseBindMatrices: numbers.list(mesh.skin.rest, 16) }];
   return glb(json, numbers);
 }
 
@@ -131,16 +163,10 @@ export function glbOf({ things, images = [], movements = [] }: GlbScene): Uint8A
   const meshes: Obj[] = [];
   const skins: Obj[] = [];
   const light = (v: number): number => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
-  const nodes = things.map(({ name, position, rotation, scale, mesh }, i): Obj => {
-    const children = things.flatMap((t, k) => (t.parent === i ? [k] : []));
-    const node: Obj = {
-      name,
-      ...(position ? { translation: position } : {}),
-      ...(rotation ? { rotation } : {}),
-      ...(scale ? { scale } : {}),
-      ...(children.length > 0 ? { children } : {}),
-    };
-    if (!mesh) return node;
+  const { nodes, tops } = nodesOf(things);
+  things.forEach(({ name, mesh }, i) => {
+    const node = nodes[i] as Obj;
+    if (!mesh) return;
     materials.push({
       name,
       doubleSided: mesh.doubleSided === true,
@@ -159,7 +185,6 @@ export function glbOf({ things, images = [], movements = [] }: GlbScene): Uint8A
       skins.push({ joints: mesh.bones, inverseBindMatrices: numbers.list(mesh.data.skin.rest, 16) });
       node.skin = skins.length - 1;
     }
-    return node;
   });
   const animations = movements.map(({ name, tracks }) => ({
     name,
@@ -176,7 +201,7 @@ export function glbOf({ things, images = [], movements = [] }: GlbScene): Uint8A
       asset: ASSET,
       ...(things.some((t) => t.mesh?.unlit) ? { extensionsUsed: ['KHR_materials_unlit'] } : {}),
       scene: 0,
-      scenes: [{ nodes: things.flatMap((t, i) => (t.parent === -1 ? [i] : [])) }],
+      scenes: [{ nodes: tops }],
       nodes,
       ...some('meshes', meshes),
       ...some('materials', materials),

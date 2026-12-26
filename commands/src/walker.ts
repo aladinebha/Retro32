@@ -10,6 +10,16 @@ export default class Walker extends Behavior<{
   walkSpeed?: number;
   /** Metres a second at which the steps of the run are as they were made. @min 0.1 @max 40 */
   runSpeed?: number;
+  /** The movement for standing still, if it is not called "idle". */
+  idle?: string;
+  /** The movement for walking, if it is not called "walk". */
+  walk?: string;
+  /** The movement for running, if it is not called "run". */
+  run?: string;
+  /** The movement for going up in a jump, if it is not called "jump". */
+  jump?: string;
+  /** The movement for coming down, if it is not called "fall". */
+  fall?: string;
 }> {
   onUpdate(): void {
     const body = this.entity.controller3D;
@@ -19,7 +29,7 @@ export default class Walker extends Behavior<{
     if (!body.grounded) {
       animation.speed = 1;
       // An animal has no movement for falling: it stays as it jumped.
-      if (body.velocityY > 0 || !animation.play('fall')) animation.play('jump');
+      if (body.velocityY > 0 || !animation.play(this.props.fall ?? 'fall')) animation.play(this.props.jump ?? 'jump');
       return;
     }
 
@@ -28,13 +38,12 @@ export default class Walker extends Behavior<{
     const run = this.props.runSpeed ?? 4.1;
     if (pace < 0.15) {
       animation.speed = 1;
-      animation.play('idle');
-    } else if (pace < (walk + run) / 2) {
-      animation.speed = pace / walk;
-      animation.play('walk');
-    } else {
+      animation.play(this.props.idle ?? 'idle');
+    } else if (pace >= (walk + run) / 2 && animation.play(this.props.run ?? 'run')) {
       animation.speed = pace / run;
-      animation.play('run');
+    } else {
+      animation.speed = pace / walk;
+      animation.play(this.props.walk ?? 'walk');
     }
   }
 }

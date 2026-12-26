@@ -662,6 +662,7 @@ test('a read-only session can look at everything and change nothing; every chang
     ['picture.delete', { path: 'assets/x.png' }],
     ['sprite.import', { id: 'x', data: 'AAAA' }],
     ['sound.import', { id: 'x', data: 'AAAA' }],
+    ['model.import', { id: 'x', data: 'AAAA' }],
     ['sound.make', { id: 'x', preset: 'coin' }],
     ['look.set', { look: { preset: 'ps1' } }],
     ['particles.add', { scene: 'main', kind: 'snow' }],

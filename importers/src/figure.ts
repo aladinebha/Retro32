@@ -11,6 +11,8 @@ import { apart, back, inside, matrixOf, mirrors, moved, NOWHERE, type Place, sta
 export interface FigureOptions {
   /** How high it is in the game, in metres. Left out: as it was made, or 1.7 when that cannot be meant. */
   height?: number;
+  /** How many times as large as in the file, for one that is brought in again; `height` does not count then. */
+  size?: number;
   /** Turns it round: glTF figures look towards +z and those of retro32 towards -z. Default true for a file with bones or movements. */
   turn?: boolean;
   /** Keeps the way that a movement goes. Without it a figure walks on the spot, because in a game the controller moves it. */
@@ -53,6 +55,8 @@ export interface FigureClip {
   tracks: FigureTrack[];
   /** How far a bone is away from how it was made at the worst moment, in degrees. */
   off: number;
+  /** Metres a second at which it went over the ground in the file, for a movement that is on the spot now. */
+  pace?: number;
 }
 
 export interface FigurePicture {
@@ -70,6 +74,11 @@ export interface Figure {
   notes: string[];
   /** How large it was made, and how large it is now, in metres. */
   height: { was: number; is: number };
+  /** How many times as large as in the file, and whether it was turned round. */
+  size: number;
+  turned: boolean;
+  /** The box around it at rest, in metres from where it stands. */
+  box: { min: number[]; max: number[] };
   corners: number;
   triangles: number;
 }
@@ -172,7 +181,8 @@ class Maker {
       if (n?.mesh !== undefined && n.skin !== undefined) for (const j of this.skinOf(n.skin).joints) joints.add(j);
     }
     const moves = joints.size > 0 || movements.length > 0;
-    const spin = (this.options.turn ?? moves) ? [0, 1, 0, 0] : [0, 0, 0, 1];
+    const turns = this.options.turn ?? moves;
+    const spin = turns ? [0, 1, 0, 0] : [0, 0, 0, 1];
 
     // How everything stands at rest: as in the first moment of the movement in which it only stands, so that the others are not far away from it.
     const calm = movements.find((m) => RESTS.test(m.name)) ?? movements[0];
@@ -185,17 +195,19 @@ class Maker {
     // How large it is.
     const world = this.worldOf(pose);
     const box = this.boxOf(shownNodes, world);
-    const was = box[1] - box[0];
+    const was = (box.max[1] as number) - (box.min[1] as number);
     const strange = was > 0 && (was > 20 || was < 0.05);
     const height = this.options.height ?? (strange && moves ? 1.7 : undefined);
-    const size = height !== undefined && was > 1e-6 ? height / was : 1;
-    if (strange && this.options.height === undefined)
+    const size = this.options.size ?? (height !== undefined && was > 1e-6 ? height / was : 1);
+    if (strange && this.options.height === undefined && this.options.size === undefined)
       this.notes.add(
         moves
           ? `It was ${was.toPrecision(3)} metres high, which was not meant: it is 1.7 metres high now.`
           : `It is ${was.toPrecision(3)} metres high: say how high it shall be.`,
       );
     const around: Place = { position: [0, 0, 0], rotation: spin, scale: [size, size, size] };
+
+    const large = (v: number | undefined): number => round((v as number) * size, 4);
 
     const figure = moves ? this.moving(shownNodes, joints, movements, pose, around) : this.still(shownNodes, world, around);
     if (this.corners === 0) throw new GltfError('there is nothing to be seen in this file: it has no mesh');
@@ -204,6 +216,14 @@ class Maker {
       pictures: this.pictures,
       notes: [...this.notes],
       height: { was: round(was, 4), is: round(was * size, 4) },
+      size,
+      turned: turns,
+      box: turns
+        ? {
+            min: [-(box.max[0] as number), box.min[1], -(box.max[2] as number)].map(large),
+            max: [-(box.min[0] as number), box.max[1], -(box.min[2] as number)].map(large),
+          }
+        : { min: box.min.map(large), max: box.max.map(large) },
       corners: this.corners,
       triangles: this.triangles,
     };
@@ -258,9 +278,9 @@ class Maker {
     });
   }
 
-  /** The lowest and the highest place of everything that is seen, at rest. */
-  private boxOf(nodes: readonly number[], world: readonly number[][]): [number, number] {
-    let [low, high] = [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
+  /** The box around everything that is seen, at rest and as large as in the file. */
+  private boxOf(nodes: readonly number[], world: readonly number[][]): { min: number[]; max: number[] } {
+    const [min, max] = [[0, 1, 2].map(() => Number.POSITIVE_INFINITY), [0, 1, 2].map(() => Number.NEGATIVE_INFINITY)];
     for (const i of nodes) {
       const n = this.g.nodes[i] as { mesh?: number; skin?: number };
       if (n.mesh === undefined) continue;
@@ -271,16 +291,24 @@ class Maker {
         const m = skin?.joints.map((j, k) => times(world[j] ?? matrixOf(NOWHERE), skin.rest.slice(k * 16, k * 16 + 16)));
         for (let v = 0; v < places.count; v++) {
           const at = places.data.subarray(v * 3, v * 3 + 3);
-          let y = 0;
+          let place = [0, 0, 0];
           if (hang && m)
-            for (let k = 0; k < 4; k++) y += ((hang[v * 8 + 4 + k] as number) / 255) * (moved(m[hang[v * 8 + k] as number] as number[], at)[1] as number);
-          else y = moved(world[i] as number[], at)[1] as number;
-          low = Math.min(low, y);
-          high = Math.max(high, y);
+            for (let k = 0; k < 4; k++) {
+              const share = (hang[v * 8 + 4 + k] as number) / 255;
+              if (share > 0)
+                moved(m[hang[v * 8 + k] as number] as number[], at).forEach((c, a) => {
+                  place[a] = (place[a] as number) + share * c;
+                });
+            }
+          else place = moved(world[i] as number[], at);
+          for (let a = 0; a < 3; a++) {
+            min[a] = Math.min(min[a] as number, place[a] as number);
+            max[a] = Math.max(max[a] as number, place[a] as number);
+          }
         }
       }
     }
-    return high >= low ? [low, high] : [0, 0];
+    return (max[0] as number) >= (min[0] as number) ? { min, max } : { min: [0, 0, 0], max: [0, 0, 0] };
   }
 
   /** From which bones each corner hangs, and how much: the four that matter most, together 255. */
@@ -605,6 +633,7 @@ class Maker {
     const end = m.from + Math.max(m.to - m.from, 0);
     const tracks: FigureTrack[] = [];
     let off = 0;
+    let pace: number | undefined;
     const shift = (keys: readonly Key[], digits: number): Key[] => {
       const out: Key[] = [];
       for (const [t, v] of keys) {
@@ -643,11 +672,12 @@ class Maker {
         return top ? inside(around, { ...NOWHERE, position: v }).position : v;
       };
       const drift = c.translation && travels ? this.driftOf(place, m, thing, things, number, around, name) : undefined;
+      if (drift) pace = round(drift.far / duration, 3);
       const extent = Math.max(...(thing.tip ?? [0]).map(Math.abs), Math.hypot(...thing.position), top ? 1 : 0.001);
       const by = Math.min(0.002 * extent * (top ? size : 1), 0.002) || 1e-4;
       for (let i = 0; i < 3; i++) {
         const value = (t: number): number =>
-          (place(t)[i] as number) - (drift ? ((drift[i] as number) * (t - m.from)) / Math.max(end - m.from, 1e-6) : 0) - (thing.position[i] as number);
+          (place(t)[i] as number) - (drift ? ((drift.way[i] as number) * (t - m.from)) / Math.max(end - m.from, 1e-6) : 0) - (thing.position[i] as number);
         const keys = lineOver(value, c.translation ? [c.translation] : [], m.from, end, by);
         if (Math.abs(value(m.from) - value(end)) > 0.02 * extent) closes = false;
         add(`position.${'xyz'[i]}`, shift(keys, 5), 0, by / 10);
@@ -661,7 +691,14 @@ class Maker {
       }
     }
     if (tracks.length === 0) tracks.push({ target: (things[0] as FigureThing).name, property: 'position.y', keys: [[0, 0]] });
-    return { name, duration: round(duration, 4), loop: closes || LOOPS.test(name), tracks, off: round((off * 180) / Math.PI, 2) };
+    return {
+      name,
+      duration: round(duration, 4),
+      loop: closes || LOOPS.test(name),
+      tracks,
+      off: round((off * 180) / Math.PI, 2),
+      ...(pace === undefined ? {} : { pace }),
+    };
   }
 
   /**
@@ -676,7 +713,7 @@ class Maker {
     number: ReadonlyMap<number, number>,
     around: Place,
     name: string,
-  ): number[] | undefined {
+  ): { way: number[]; far: number } | undefined {
     const goes = new Set<number>();
     for (const [node, { translation: c }] of m.channels)
       if (c && Math.hypot(...valueAt(c, m.to).map((v, i) => v - (valueAt(c, m.from)[i] as number))) > 1e-3) goes.add(number.get(node) as number);
@@ -703,11 +740,10 @@ class Maker {
       outer.rotation,
       a.map((v, i) => ((b[i] as number) - v) * (outer.scale[i] as number)),
     );
-    if (Math.hypot(way[0] as number, way[2] as number) < 0.25) return undefined;
-    this.notes.add(
-      `"${name}" goes ${Math.hypot(way[0] as number, way[2] as number).toFixed(1)} metres away: it walks on the spot now, because the game moves the figure.`,
-    );
-    return turned(back(outer.rotation), [way[0] as number, 0, way[2] as number]).map((v, i) => v / ((outer.scale[i] as number) || 1));
+    const far = Math.hypot(way[0] as number, way[2] as number);
+    if (far < 0.25) return undefined;
+    this.notes.add(`"${name}" goes ${far.toFixed(1)} metres away: it walks on the spot now, because the game moves the figure.`);
+    return { way: turned(back(outer.rotation), [way[0] as number, 0, way[2] as number]).map((v, i) => v / ((outer.scale[i] as number) || 1)), far };
   }
 }
 

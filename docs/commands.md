@@ -48,6 +48,7 @@ Protocol `retro32-commands/1`. This file is generated from the command definitio
 - **history**: [`history.list`](#historylist), [`history.redo`](#historyredo), [`history.undo`](#historyundo)
 - **look**: [`look.list`](#looklist), [`look.set`](#lookset)
 - **mesh**: [`mesh.createPrimitive`](#meshcreateprimitive), [`mesh.get`](#meshget), [`mesh.setGeometry`](#meshsetgeometry)
+- **model**: [`model.import`](#modelimport)
 - **note**: [`note.delete`](#notedelete), [`note.list`](#notelist), [`note.read`](#noteread), [`note.rename`](#noterename), [`note.write`](#notewrite)
 - **parallax**: [`parallax.set`](#parallaxset)
 - **particles**: [`particles.add`](#particlesadd)
@@ -2543,6 +2544,68 @@ Example, longer arms, for everybody who has them:
   }
 }
 ```
+
+## model
+
+### model.import
+
+**Bring in a figure or a thing from Blender.** Brings a glTF 2.0 file (`.glb`, or `.gltf` with the files that it names) into a 3D game: meshes as model files of the project, pictures as textures, and for a figure its bones as entities and its movements as clips of an AnimationPlayer. Everything about it can then be changed like what is made here: things hang from its bones (skeleton.attach), and animation3D.* changes its movements. It reads meshes of triangles (at most 200000 triangles), up to 128 bones for a mesh, the colour and the PNG picture of a material, and movements of place, turn and size; `notes` says what was left out, and an error what cannot be read (compressed meshes, for example). With `player` the player moves it, as with character.create: the movements for standing, walking, running, jumping and falling are found by their names. With `replace` a changed file is brought in again, in the place of the one with that `id`: meshes are always those of the new file. Movements and pictures that were changed here stay (`kept`), as do sizes, turned bones, things that hang from bones, events, colours and movements made here. A dry run says what would happen.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | What the figure is called in the project: its files are in assets/<id>/, and its assets are called after it. |
+| `data` | string (at most 89478488 characters) | required | The file as base64 text. |
+| `file` | string (at most 128 characters) |  | What the file is called: "fox.glb". The project remembers it, to say later where the figure came from. |
+| `beside` | object (any content) |  | For a .gltf file: the files that it names, by their names ({"fox.bin": …}). |
+| `pictures` | object (any content) |  | PNG pictures to use instead of those in the file, by their number in it from 0: for pictures that are JPEG or too large. |
+| `replace` | boolean |  | Brings the file in again, in the place of the figure with this id. |
+| `take` | list of string (at most 128 characters) |  | With `replace`: movements and pictures that shall be as in the file, although they were changed or deleted here. |
+| `scene` | string (pattern) |  | The scene that it is put into. Left out, only its meshes and pictures come into the project. |
+| `name` | string (at most 128 characters) |  | What the entity is called; default the id. |
+| `position` | list of exactly 3 of number -10000–10000 |  | Where its feet are; default [0, 0, 0]. |
+| `facing` | number -3600–3600 |  | Degrees about the vertical: 0 (the default) looks to -z, away from the usual camera, and 180 looks into it. |
+| `height` | number 0.01–1000 |  | How high it is, in metres; default as in the file, or 1.7 for a figure that is smaller than 5 cm or larger than 20 m there. |
+| `turn` | boolean |  | Whether it is turned round: glTF figures look towards +z, and those of retro32 towards -z. Default true for what has bones or movements. |
+| `travel` | boolean |  | Keeps the way that a movement goes over the ground. Default false: it walks on the spot, because in a game the controller moves it. |
+| `clips` | list of string (at most 128 characters) |  | Only these movements; default all. A figure has at most 64. |
+| `player` | boolean |  | Whether the player moves it; default false. |
+| `camera` | boolean |  | Whether the camera of the scene follows it, from behind and above; default false. |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string | required |  |
+| `meshes` | list of string | required | The mesh assets. |
+| `textures` | list of string | required | The texture assets. |
+| `clips` | list of string | required | The movements that are in the file, by the names that they have in the project. |
+| `notes` | list of string | required | What was left out or changed, as sentences. |
+| `height` | number | required | How high it is now, in metres. |
+| `triangles` | integer ≥ 0 | required |  |
+| `entity` | integer ≥ 1 |  | The figure in the scene. |
+| `bones` | integer ≥ 0 |  | How many bones it has. |
+| `script` | string |  | The file of the script that chooses the movements of a `player`. |
+| `figures` | integer ≥ 0 |  | With `replace`: how many figures in the scenes were changed. |
+| `replaced` | list of string (at most 128 characters) |  | With `replace`: movements and pictures that are now as in the file. |
+| `added` | list of string (at most 128 characters) |  | With `replace`: what the file has now and did not have before: bones, meshes, pictures, movements. |
+| `kept` | list of string (at most 128 characters) |  | With `replace`: movements and pictures that were changed here, so they stay as they are. Name them in `take` to have those of the file. |
+| `gone` | list of string (at most 128 characters) |  | With `replace`: bones and movements that the file does not have any more; they stay in the project. |
+| `away` | list of string (at most 128 characters) |  | With `replace`: movements of the file that were not taken before, or were deleted here; they stay away unless `take` names them. |
+| `removed` | list of string (at most 128 characters) |  | With `replace`: meshes and pictures that the file does not have any more, and that are gone now. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
 
 ## note
 

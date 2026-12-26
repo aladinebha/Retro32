@@ -16,7 +16,7 @@ const BODIES = { person: PERSON, animal: ANIMAL, creature: CREATURE } as const s
 type Kind = keyof typeof BODIES;
 const USUAL_NAMES: Record<Kind, string> = { person: 'Person', animal: 'Fox', creature: 'Creature' };
 /** Seconds in which one movement of a new character turns into the next. */
-const BLEND = 0.15;
+export const BLEND = 0.15;
 
 const rounded = (n: number): number => Number(n.toFixed(4)) + 0;
 const roles = (kind: Kind): string => Object.keys(BODIES[kind].colors).join(', ');
@@ -52,7 +52,7 @@ interface CreateParams {
 }
 
 /** Lets the camera that the scene is seen through follow somebody of that height. */
-function followed(ctx: Context, sceneIndex: number, scene: string, id: number, height: number): void {
+export function followed(ctx: Context, sceneIndex: number, scene: string, id: number, height: number): void {
   const cameras = list(obj(list(ctx.project.scenes)[sceneIndex])?.entities).flatMap((e, index) => {
     const camera = obj(obj(obj(e)?.components)?.Camera3D);
     return camera ? [{ index, id: Number(obj(e)?.id), camera }] : [];
