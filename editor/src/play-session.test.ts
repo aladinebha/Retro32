@@ -985,8 +985,15 @@ test('what a game saved is kept while the project is open: it can be gone on wit
   assert.deepEqual([state.get().keeps, state.get().saved], [true, undefined]);
 
   r.session.forget();
+  // The game that is about to be replaced stands on its save point and saves once more.
+  r.port.say({ type: 'record', game: 'edit-coin-run', record: cave });
+  await flush();
+  assert.equal(state.get().keeps, false, 'what was forgotten does not come back');
   await r.session.start();
   assert.deepEqual([loads().at(-1), state.get().keeps], [{ record: undefined, goOn: undefined }, false]);
+  r.port.say({ type: 'record', game: 'edit-coin-run', record: cave });
+  await flush();
+  assert.equal(state.get().keeps, true, 'the new game can save');
 });
 
 test('a saved game that cannot be used is explained, and the game begins from the start', () => {

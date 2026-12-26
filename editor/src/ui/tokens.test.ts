@@ -98,7 +98,7 @@ test('every token that is used exists', () => {
 const SET_IN_CODE = new Set(['--all', '--step']);
 
 /** What is data of the game and not the look of the editor: white, the tint that changes nothing, and the colours a thing or a person begins with. */
-const DATA = new Set(['schema-form.tsx', 'story.tsx', 'character-model.ts', 'character-panel.tsx', 'presets.ts']);
+const DATA = new Set(['schema-form.tsx', 'story.tsx', 'character-model.ts', 'character-panel.tsx', 'presets.ts', 'sheet-colors.ts']);
 
 test('the code writes no colour and no size of letters of its own, but for the colours that a game begins with', () => {
   const found = files

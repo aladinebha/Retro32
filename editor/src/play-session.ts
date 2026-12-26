@@ -174,6 +174,8 @@ export class PlaySession {
   private game = '';
   /** What that game kept, for the next time that it is played. It lasts as long as the project is open. */
   private kept: string | undefined;
+  /** What was kept has been dropped, and the game that kept it may still run for a moment: what it saves now is not kept. */
+  private forgotten = false;
   /** The game was begun in the middle to try something: what it saves is not what the person has reached. */
   private trying = false;
 
@@ -338,6 +340,7 @@ export class PlaySession {
   /** Drops what the game has kept: played again, it begins as it does for somebody who has never seen it. */
   forget(): void {
     this.kept = undefined;
+    this.forgotten = true;
     this.patch({ keeps: false, saved: undefined });
   }
 
@@ -457,8 +460,11 @@ export class PlaySession {
         this.patch({ renderer: m.diagnostics });
         this.settle(m);
         return;
-      case 'gamePut':
       case 'loaded':
+        this.forgotten = false;
+        this.settle(m);
+        return;
+      case 'gamePut':
         this.settle(m);
         return;
       case 'stats':
@@ -493,7 +499,7 @@ export class PlaySession {
   }
 
   private keep(record: string): void {
-    if (this.trying) return;
+    if (this.trying || this.forgotten) return;
     const saved = savedPlace(record);
     const before = this.state.get().saved;
     this.kept = record;

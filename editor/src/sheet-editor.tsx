@@ -69,6 +69,7 @@ import { mapsShowing } from './tile-model.ts';
 import { toast } from './toasts.ts';
 import { INK, sheer } from './ui/ink.ts';
 import type { EditorUi } from './ui-state.ts';
+import { usePending } from './use-pending.ts';
 import { useSelected, useStore } from './use-store.ts';
 import { percent } from './view2d.ts';
 
@@ -623,9 +624,10 @@ function FrameFields({ asset, image, frame, onCut, onPick }: Pick<FramesProps, '
   const names = ['x', 'y', 'w', 'h'] as const;
   const labels = ['Left', 'Top', 'Width', 'Height'];
   const [again, setAgain] = useState(0);
+  const change = usePending<readonly number[]>(rect);
   const set = (k: number) => (n: number | null) => {
     if (n === null) return setAgain((a) => a + 1);
-    const next = rect.map((v, i) => (i === k ? n : v)) as unknown as Rect4;
+    const next = change((latest) => latest.map((v, i) => (i === k ? n : v))) as unknown as Rect4;
     const problem = image ? cutProblem({ rects: [next] }, image) : undefined;
     if (problem) {
       toast('error', `That is outside the picture, which is ${image?.width} × ${image?.height}.`);
@@ -674,17 +676,14 @@ function FrameMeta(p: FramesProps) {
   const entity = entityOf(sceneOf(host.project, ui.scene), ui.entity);
   const on = frames ? { frames } : {};
   const place = (to: PivotPlace) => () => void edits.sheetSteps(pivotSteps(asset.id, asset, frames, to));
+  const changePivot = usePending<readonly number[]>([pivot?.[0] ?? auto[0], pivot?.[1] ?? auto[1]]);
+  const changeBounds = usePending<readonly number[]>(bounds ?? [0, 0, ...frameRect(asset, shown).slice(2)]);
   const setPivot = (k: number) => (n: number | null) => {
-    const v = [pivot?.[0] ?? auto[0], pivot?.[1] ?? auto[1]];
-    v[k] = n ?? (auto[k] as number);
-    void edits.frameData(asset.id, { ...on, pivot: v });
+    void edits.frameData(asset.id, { ...on, pivot: changePivot((latest) => latest.map((v, i) => (i === k ? (n ?? (auto[k] as number)) : v))) });
   };
   const setBounds = (k: number) => (n: number | null) => {
     if (n === null) return;
-    const [, , w, h] = frameRect(asset, shown);
-    const v = [...(bounds ?? [0, 0, w, h])];
-    v[k] = n;
-    void edits.frameData(asset.id, { ...on, bounds: v });
+    void edits.frameData(asset.id, { ...on, bounds: changeBounds((latest) => latest.map((v, i) => (i === k ? n : v))) });
   };
   const seen = (): void => {
     if (!image) return;

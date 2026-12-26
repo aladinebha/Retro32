@@ -318,7 +318,7 @@ export async function pictures(browser: Browser, base: string, report: Report, c
   );
   const before = (await ed.saved()) as { assets?: unknown[] };
   await drop(ed, [{ name: 'notes.txt', type: 'text/plain', data: btoa('hello') }]);
-  await ed.waitText('.toast', 'That is not a picture or a sound');
+  await ed.waitText('.toast', 'That is not a picture, a sound or a figure');
   const half = encodePng(paper).slice(0, 200);
   await drop(ed, [{ name: 'half.png', type: 'image/png', data: base64OfBytes(half) }]);
   await ed.waitText('.toast', 'half.png');

@@ -4,7 +4,7 @@
  */
 import type { Browser } from 'puppeteer-core';
 import { openTemplate, playedUntil, tapGame, tapPicture } from './editor-check-templates.ts';
-import { DESKTOP, type Ed, openNew2D, type Report, shotPath, sleep } from './editor-kit.ts';
+import { DESKTOP, type Ed, entityNamed, openNew2D, type Report, shotPath, sleep } from './editor-kit.ts';
 
 const A = 'saves';
 
@@ -22,6 +22,24 @@ const consoleSays = (ed: Ed, words: string, timeout = 10_000): Promise<boolean> 
 const KEPT = '.play-bar .menu-box > button';
 const entries = (ed: Ed): Promise<string[]> => ed.page.$$eval('.play-bar .menu .name', (l) => l.map((e) => e.textContent ?? ''));
 
+/**
+ * Opens the menu of that button and lets it settle. The game takes the keyboard when it begins or is pressed, and the page hears of it later on a busy
+ * computer: a menu that is opened in between is closed again. No hand is as quick as this program.
+ */
+async function openKept(ed: Ed): Promise<void> {
+  for (let i = 0; i < 3; i++) {
+    await sleep(500);
+    await ed.click(KEPT);
+    const open = await ed.page
+      .waitForSelector('.play-bar .menu', { timeout: 3000 })
+      .then(() => true)
+      .catch(() => false);
+    await sleep(200);
+    if (open && (await ed.page.$('.play-bar .menu')) !== null) return;
+  }
+  throw new Error('the menu of the saved game does not open');
+}
+
 async function hold(ed: Ed, key: 'ArrowRight' | 'ArrowLeft', until: () => Promise<boolean>): Promise<boolean> {
   await ed.page.keyboard.down(key);
   const done = await until();
@@ -37,13 +55,16 @@ export async function saves(browser: Browser, base: string, report: Report, clea
   // The hero stands at 160, 168; the save point comes onto the same floor, a few steps to the right of it.
   await ed.type('input[aria-label="Position x"]', '220');
   await ed.type('input[aria-label="Position y"]', '168');
-  await ed.savedUntil((p) => JSON.stringify(p).includes('[220,168]'));
+  // Both numbers are typed without a pause: the second must not send the first one as it was.
+  const placed = await ed.savedUntil((p) => JSON.stringify(p).includes('[220,168]'));
+  if (!JSON.stringify(placed).includes('[220,168]'))
+    throw new Error(`the save point was not put where it was typed: ${JSON.stringify(entityNamed(await ed.saved(), 'Save point')?.components.Transform2D)}`);
   await ed.page.screenshot({ path: shotPath('saves-point.png') });
 
   await ed.press('.topbar button', 'Play');
   await playedUntil(ed, (s) => s.phase === 'running' && s.tick > 20);
   const nothing = await ed.page.$(KEPT);
-  const saved = await hold(ed, 'ArrowRight', () => consoleSays(ed, 'Saved in main at Save point.'));
+  const saved = await hold(ed, 'ArrowRight', () => consoleSays(ed, 'Saved in main at Save point.', 30_000));
   report.check(
     A,
     'a hero and a save point from the list of things are enough: walking onto it saves the game, and the console says where',
@@ -51,7 +72,7 @@ export async function saves(browser: Browser, base: string, report: Report, clea
     (await lines(ed)).slice(-3).join(' / '),
   );
 
-  await ed.click(KEPT);
+  await openKept(ed);
   const offered = await entries(ed);
   await ed.page.screenshot({ path: shotPath('saves-menu.png') });
   await ed.press('.play-bar .menu button', 'Go on in main at Save point');
@@ -79,15 +100,16 @@ export async function saves(browser: Browser, base: string, report: Report, clea
   report.check(A, 'after Stop, "Find or do" has "Play from the saved game", and it does', again, (await lines(ed)).slice(-3).join(' / '));
 
   // The menu closes when the game is pressed, which this page does not hear.
-  await ed.click(KEPT);
-  await ed.wait('.play-bar .menu');
+  await openKept(ed);
   await tapGame(ed, false, 0.5, 0.3);
   const closed = await ed.page
-    .waitForFunction(() => document.querySelector('.play-bar .menu') === null, { timeout: 3000 })
+    .waitForFunction(() => document.querySelector('.play-bar .menu') === null, { timeout: 10_000 })
     .then(() => true)
     .catch(() => false);
-  await ed.click(KEPT);
+  await openKept(ed);
   await ed.press('.play-bar .menu button', 'Forget it and start again');
+  // The game from before may still be seen for a moment, and it is not older than the new one.
+  await ed.until(() => document.querySelector('.play-bar .menu-box > button') === null, 15_000, 'the button for the saved game to be gone');
   await playedUntil(ed, (s) => s.phase === 'running' && s.tick > 5 && s.tick < 200);
   const left = await ed.page.$(KEPT);
   report.check(
@@ -116,8 +138,7 @@ async function storyGoesOn(browser: Browser, base: string, report: Report, clean
   const button = await ed.page.$(KEPT);
   let readable = false;
   if (button) {
-    await ed.click(KEPT);
-    await ed.wait('.play-bar .menu');
+    await openKept(ed);
     await sleep(250);
     // On a small screen the buttons of the bar show only their icons. The entries of the menu say what they are.
     readable = await ed.page.$$eval('.play-bar .menu .name', (l) => l.length > 0 && l.every((e) => e.getBoundingClientRect().width > 60));

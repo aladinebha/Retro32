@@ -20,6 +20,7 @@ import { fontsOf } from './presets.ts';
 import { type AssetKind, type AssetView, assetsOf, clipNames, type EntityView, type SceneView, sheetOf } from './project-view.ts';
 import { settingsSchema } from './script-settings.ts';
 import { toast } from './toasts.ts';
+import { usePending } from './use-pending.ts';
 
 export interface JSchema {
   type?: string | string[];
@@ -604,6 +605,7 @@ function VecInput(p: {
 }) {
   const n = p.labels.length;
   const current = (p.value ?? p.fallback ?? Array.from({ length: n }, () => 0)).slice(0, n);
+  const change = usePending(current);
   return (
     <fieldset class="vec">
       <legend class="sr-only">{p.name}</legend>
@@ -620,9 +622,7 @@ function VecInput(p: {
             min={p.min}
             onCommit={(v) => {
               if (v === null) return p.onCommit(null);
-              const next = [...current];
-              next[i] = v;
-              p.onCommit(next);
+              p.onCommit(change((latest) => latest.map((was, k) => (k === i ? v : was))));
             }}
           />
         </div>
@@ -633,6 +633,7 @@ function VecInput(p: {
 
 function EulerInput(p: { id: string; name: string; value: Quat | undefined; onCommit(next: Json): void }) {
   const angles = quatToEuler(p.value ?? [0, 0, 0, 1]);
+  const change = usePending<readonly number[]>([...angles]);
   return (
     <fieldset class="vec">
       <legend class="sr-only">{p.name}</legend>
@@ -648,8 +649,7 @@ function EulerInput(p: { id: string; name: string; value: Quat | undefined; onCo
             placeholder="0"
             onCommit={(v) => {
               if (v === null) return p.onCommit(null);
-              const next: [number, number, number] = [angles[0], angles[1], angles[2]];
-              next[i] = v;
+              const next = change((latest) => latest.map((was, k) => (k === i ? v : was))) as [number, number, number];
               p.onCommit(eulerToQuat(next).map((c) => Number(c.toPrecision(9))));
             }}
           />

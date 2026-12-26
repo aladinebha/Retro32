@@ -357,7 +357,8 @@ export async function sprites(browser: Browser, base: string, report: Report, cl
   await ed.frames(2);
   const paused = await watch(ed, 400);
   await ed.click('.clip-controls button[aria-label="Next frame"]');
-  await ed.frames(2);
+  // On a busy computer the picture comes a little after the press.
+  await sleep(300);
   const stepped = await watch(ed, 100);
   report.check(
     A,
