@@ -339,6 +339,18 @@ const EXPECTED: &[(&str, &str)] = &[
         "/assets/0/rects/1/2: must be between 1 and 1024",
     ),
     (
+        "frame-clip-missing.json",
+        "/assets/0/frameData/0/clip: clip \"water\" does not exist",
+    ),
+    (
+        "palette-color.json",
+        "/assets/0/palettes/red/#0000FF: must be two colors",
+    ),
+    (
+        "palette-missing.json",
+        "/SpriteRenderer/palette: palette \"blue\" does not exist",
+    ),
+    (
         "frame-data-order.json",
         "/assets/0/frameData/1/frame: frames must increase",
     ),

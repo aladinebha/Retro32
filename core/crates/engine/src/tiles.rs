@@ -15,6 +15,11 @@
 //! A tile is solid where the sheet says that its frame is (`frameData.bounds`
 //! of the frame, or `bounds` of the sheet), so a tile set is marked once and
 //! every map that uses it follows.
+//!
+//! A tile moves where the sheet names a clip for its frame (`frameData.clip`):
+//! all tiles with that frame show the same picture of the clip at one time, as
+//! long as the game runs. It is only drawn so: the tile, and where it is solid,
+//! stay what they are.
 
 use crate::components::AssetHandle;
 use crate::math::{self, Vec2};
@@ -148,6 +153,8 @@ fn locate(column: i32, row: i32) -> (i32, i32, usize) {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Tilemap2D {
     pub atlas: AssetHandle,
+    /// Which of the sheet's palettes it wears, from 1; 0 is its own colours.
+    pub palette: u16,
     /// Width and height of a cell in world units.
     pub cell: [u16; 2],
     pub layer: i16,
@@ -177,6 +184,7 @@ impl Tilemap2D {
     pub fn new(atlas: AssetHandle, cell: [u16; 2], solids: Rc<Solids>) -> Tilemap2D {
         Tilemap2D {
             atlas,
+            palette: 0,
             cell,
             layer: 0,
             order: 0,

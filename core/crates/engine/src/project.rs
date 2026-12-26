@@ -48,6 +48,9 @@ pub const MAX_PROJECT_BYTES: usize = 16 * 1024 * 1024;
 pub const MAX_SCENES: usize = 256;
 pub const MAX_ENTITIES_PER_SCENE: usize = 10_000;
 pub const MAX_ASSETS: usize = 1024;
+/// Palettes of one sheet, and colours that one changes.
+pub const MAX_PALETTES: usize = 32;
+pub const MAX_SWAPS: usize = 64;
 pub const MAX_BUTTON_ACTIONS: usize = 32;
 pub const MAX_CLIP_EVENTS: usize = 64;
 pub const MAX_PREFABS: usize = 64;
@@ -228,6 +231,14 @@ pub struct Sheet {
     pub solids: Rc<Solids>,
     /// The characters its frames show, when it is a font.
     pub font: Option<Font>,
+    /// Other colours for its picture, by name, sorted. What they change is the
+    /// renderer's business: it holds the picture once more for each.
+    pub palettes: Vec<String>,
+    /// The picture in the first of them; the others follow. They are numbered
+    /// behind all assets, in the order of the assets.
+    pub first_palette: AssetHandle,
+    /// Frames that move where they are tiles, sorted, each with its clip.
+    pub moving: Vec<(u32, usize)>,
     /// Width and height that no frame exceeds.
     pub largest: [u16; 2],
     default_pivot: PivotMode,
@@ -251,6 +262,32 @@ impl Sheet {
                 .copied()
                 .unwrap_or([0, 0, 1, 1]),
         }
+    }
+
+    /// The number of palette `name`, from 1.
+    pub fn palette(&self, name: &str) -> Option<u16> {
+        let i = self.palettes.binary_search_by(|p| p.as_str().cmp(name));
+        i.ok().and_then(|i| u16::try_from(i + 1).ok())
+    }
+
+    /// The picture of this sheet, which is asset `atlas`, in a palette.
+    pub fn picture(&self, atlas: AssetHandle, palette: u16) -> AssetHandle {
+        if palette == 0 || usize::from(palette) > self.palettes.len() {
+            atlas
+        } else {
+            self.first_palette + u32::from(palette) - 1
+        }
+    }
+
+    /// What every frame that moves as a tile shows after `seconds`.
+    pub fn moving_at(&self, seconds: f64) -> Vec<(u32, u32)> {
+        let shown = |&(frame, clip): &(u32, usize)| {
+            let clip = self.clips.get(clip)?;
+            let step = math::floor64(seconds * f64::from(clip.fps)) as u64;
+            let i = step % (clip.frames.len().max(1) as u64);
+            Some((frame, *clip.frames.get(i as usize)?))
+        };
+        self.moving.iter().filter_map(shown).collect()
     }
 
     /// The pivot of a frame: its own, or the sheet's, or the project's default.
@@ -1356,6 +1393,7 @@ fn load_assets(v: &Value, markers: &mut MarkerTable, pivot: PivotMode) -> R<Vec<
             "frameData",
             "clips",
             "font",
+            "palettes",
             "repeat",
             "shape",
             "joints",
@@ -1424,6 +1462,7 @@ fn load_assets(v: &Value, markers: &mut MarkerTable, pivot: PivotMode) -> R<Vec<
                 "frameData",
                 "clips",
                 "font",
+                "palettes",
             ] {
                 if o.get(key).is_some() {
                     return fail(&o.at(key), format!("only atlases have {key}"));
@@ -1491,6 +1530,11 @@ fn load_assets(v: &Value, markers: &mut MarkerTable, pivot: PivotMode) -> R<Vec<
             repeat,
             joints,
         });
+    }
+    let mut next = out.len() as AssetHandle + 1;
+    for sheet in out.iter_mut().filter_map(|a| a.sheet.as_mut()) {
+        sheet.first_palette = next;
+        next += sheet.palettes.len() as AssetHandle;
     }
     Ok(out)
 }
@@ -1578,6 +1622,9 @@ fn load_sheet(o: &Obj, markers: &mut MarkerTable, default_pivot: PivotMode) -> R
         clips: Rc::new(Vec::new()),
         solids: Rc::new(Solids::default()),
         font: None,
+        palettes: Vec::new(),
+        first_palette: 0,
+        moving: Vec::new(),
         largest,
         default_pivot,
     };
@@ -1589,6 +1636,7 @@ fn load_sheet(o: &Obj, markers: &mut MarkerTable, default_pivot: PivotMode) -> R
         frames: Vec::new(),
     };
     let frames = sheet.frames();
+    let mut moving: Vec<(u32, &str, String)> = Vec::new();
     if let Some(v) = o.get("frameData") {
         let path = o.at("frameData");
         let a = array(v, &path)?;
@@ -1598,7 +1646,7 @@ fn load_sheet(o: &Obj, markers: &mut MarkerTable, default_pivot: PivotMode) -> R
         let mut seen: Vec<u32> = Vec::with_capacity(a.len());
         for (i, item) in a.iter().enumerate() {
             let f = Obj::new(item, &format!("{path}/{i}"))?;
-            f.allow(&["frame", "pivot", "bounds"])?;
+            f.allow(&["frame", "pivot", "bounds", "clip"])?;
             let frame: u32 = whole(
                 f.req("frame")?,
                 &f.at("frame"),
@@ -1617,6 +1665,9 @@ fn load_sheet(o: &Obj, markers: &mut MarkerTable, default_pivot: PivotMode) -> R
                 let [_, _, w, h] = sheet.frame_rect(frame);
                 solids.frames.push((frame, solid_part(b, [w, h])));
             }
+            if let Some(v) = f.get("clip") {
+                moving.push((frame, string(v, &f.at("clip"), 64)?, f.at("clip")));
+            }
         }
     }
     sheet.solids = Rc::new(solids);
@@ -1625,10 +1676,75 @@ fn load_sheet(o: &Obj, markers: &mut MarkerTable, default_pivot: PivotMode) -> R
         check_next(&clips, &[], &o.at("clips"))?;
         sheet.clips = Rc::new(clips);
     }
+    for (frame, name, path) in moving {
+        let Some(clip) = sheet.clips.iter().position(|c| c.name == name) else {
+            return fail(&path, format!("clip \"{name}\" does not exist"));
+        };
+        sheet.moving.push((frame, clip));
+    }
+    if let Some(v) = o.get("palettes") {
+        sheet.palettes = load_palettes(v, &o.at("palettes"))?;
+    }
     if let Some(v) = o.get("font") {
         sheet.font = Some(load_font(v, &o.at("font"), &sheet)?);
     }
     Ok(sheet)
+}
+
+/// The names of the palettes of a sheet, sorted. The colours are checked, and
+/// left to the renderer.
+fn load_palettes(v: &Value, path: &str) -> R<Vec<String>> {
+    let o = Obj::new(v, path)?;
+    if o.entries.is_empty() || o.entries.len() > MAX_PALETTES {
+        return fail(path, format!("must have 1 to {MAX_PALETTES} palettes"));
+    }
+    let mut names = Vec::with_capacity(o.entries.len());
+    for (name, swaps) in o.entries {
+        let at = o.at(name);
+        if !id_pattern(name, b"_-") {
+            return fail(
+                &at,
+                "palette names must match \"^[a-z0-9][a-z0-9_-]{0,63}$\"",
+            );
+        }
+        let swaps = Obj::new(swaps, &at)?;
+        if swaps.entries.is_empty() || swaps.entries.len() > MAX_SWAPS {
+            return fail(&at, format!("must have 1 to {MAX_SWAPS} colors"));
+        }
+        for (from, to) in swaps.entries {
+            let at = swaps.at(from);
+            if !plain_color(from) || !plain_color(string(to, &at, 7)?) {
+                return fail(
+                    &at,
+                    "must be two colors such as \"#c04020\": the one in the picture, and the one in its place",
+                );
+            }
+        }
+        names.push(name.clone());
+    }
+    sort::sort(&mut names);
+    Ok(names)
+}
+
+/// `#rrggbb` with small letters.
+fn plain_color(s: &str) -> bool {
+    let digit = |c: &u8| c.is_ascii_digit() || (b'a'..=b'f').contains(c);
+    s.len() == 7 && s.starts_with('#') && s.as_bytes()[1..].iter().all(digit)
+}
+
+/// The palette that a sprite or a map wears: 0 when it names none.
+fn worn(o: &Obj, sheet: &Sheet) -> R<u16> {
+    let Some(v) = o.get("palette") else {
+        return Ok(0);
+    };
+    let name = string(v, &o.at("palette"), 64)?;
+    match sheet.palette(name) {
+        Some(n) => Ok(n),
+        None => fail(
+            &o.at("palette"),
+            format!("palette \"{name}\" does not exist"),
+        ),
+    }
 }
 
 /// Which characters the frames of a sheet show: frame `i` the `i`-th one.
@@ -2302,7 +2418,7 @@ fn load_components(
         let s = Obj::new(v, &o.at("SpriteRenderer"))?;
         s.allow(&[
             "atlas", "frame", "layer", "order", "pivot", "tint", "flipX", "flipY", "blend",
-            "space", "visible",
+            "space", "visible", "palette",
         ])?;
         let atlas = asset_ref(p, &s, "atlas", AssetKind::Atlas)?;
         let Some(sheet) = p.asset(atlas).and_then(|a| a.sheet.as_ref()) else {
@@ -2319,6 +2435,7 @@ fn load_components(
         c.sprite = Some(SpriteRenderer {
             atlas,
             frame,
+            palette: worn(&s, sheet)?,
             layer: match s.get("layer") {
                 Some(v) => whole(v, &s.at("layer"), LOWEST_LAYER, HIGHEST_LAYER)?,
                 None => 0,
@@ -2763,7 +2880,7 @@ fn load_text(p: &Project, v: &Value, path: &str) -> R<Text2D> {
 fn load_tilemap(p: &Project, v: &Value, path: &str) -> R<Tilemap2D> {
     let o = Obj::new(v, path)?;
     o.allow(&[
-        "atlas", "cell", "layer", "order", "tint", "visible", "solid", "chunks",
+        "atlas", "cell", "layer", "order", "tint", "visible", "solid", "chunks", "palette",
     ])?;
     let atlas = asset_ref(p, &o, "atlas", AssetKind::Atlas)?;
     let Some(sheet) = p.asset(atlas).and_then(|a| a.sheet.as_ref()) else {
@@ -2784,6 +2901,7 @@ fn load_tilemap(p: &Project, v: &Value, path: &str) -> R<Tilemap2D> {
     if let Some(v) = o.get("order") {
         map.order = whole(v, &o.at("order"), LOWEST_LAYER, HIGHEST_LAYER)?;
     }
+    map.palette = worn(&o, sheet)?;
     map.tint = tint_or_white(&o, "tint")?;
     map.visible = opt_bool(&o, "visible", true)?;
     map.solid = opt_bool(&o, "solid", true)?;

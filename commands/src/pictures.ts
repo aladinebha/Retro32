@@ -69,6 +69,16 @@ export const pixelCount = (files: Files, paths: Iterable<string>): number =>
     return sum + (size ? size.width * size.height : 0);
   }, 0);
 
+/** The pixels that the palettes of the project's sheets add: each is one more copy of its picture. `now` is a picture that is not written yet. */
+export function palettePixels(project: RObject, files: Files, now?: { source: string; pixels: number }): number {
+  let sum = 0;
+  for (const a of Array.isArray(project.assets) ? project.assets : []) {
+    if (!isRObject(a) || a.kind !== 'atlas' || typeof a.source !== 'string' || !isPictureFile(a.source) || !isRObject(a.palettes)) continue;
+    sum += Object.keys(a.palettes).length * (now?.source === a.source ? now.pixels : pixelCount(files, [a.source]));
+  }
+  return sum;
+}
+
 export const tooManyPixels = (count: number): string =>
   `the pictures of the project have ${(count / 1e6).toFixed(1)} million pixels together, and there is room for ${(PROJECT_PIXELS / 1e6).toFixed(1)} million`;
 
@@ -83,7 +93,7 @@ export function pictureFilesOf(project: RObject): string[] {
 /** What is wrong with the pictures of a project, one sentence for each asset: a file that is missing or damaged, or frames outside the picture. */
 export function pictureProblems(project: RObject, files: Files): string[] {
   // Counted before any picture is unpacked.
-  const pixels = pixelCount(files, pictureFilesOf(project));
+  const pixels = pixelCount(files, pictureFilesOf(project)) + palettePixels(project, files);
   if (pixels > PROJECT_PIXELS) return [tooManyPixels(pixels)];
   const out: string[] = [];
   for (const a of Array.isArray(project.assets) ? project.assets : []) {

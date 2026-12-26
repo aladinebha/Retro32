@@ -4,7 +4,7 @@
  * means as commands. Nothing here touches the project; the plans only build the arguments of commands, and the command
  * layer decides whether the result is a valid project.
  */
-import { ASSET_FIELDS, everyStoryStep, type JsonObject, type RObject, soundsOf, soundUses, storyOf } from '@retro32/commands';
+import { ASSET_FIELDS, everyStoryStep, type Json, type JsonObject, type RObject, soundsOf, soundUses, storyOf } from '@retro32/commands';
 import { loops, type SoundAsset, soundSeconds } from '@retro32/protocol/sound';
 import { frameCount } from '@retro32/runtime';
 import { type EntityPlan, type Problem, type Step, screenCenter } from './presets.ts';
@@ -296,6 +296,13 @@ export interface UsePlan {
 }
 
 /** What "Use on" the selected entity means for an asset: the field of the entity's component that names it, with what the entity lacks. */
+/** What goes with another sheet when the palette that is worn is not one of it: the palette is taken off, because nobody could see it. */
+export function lostPalette(project: RObject, now: unknown, patch: Json): JsonObject | undefined {
+  if (!isObject(now) || typeof now.palette !== 'string' || !isObject(patch) || typeof patch.atlas !== 'string' || patch.palette !== undefined) return undefined;
+  const next = assetsOf(project, 'atlas').find((a) => a.id === patch.atlas);
+  return next?.palettes && Object.hasOwn(next.palettes, now.palette) ? undefined : { palette: null };
+}
+
 export function planUseOn(project: RObject, scene: string, entity: EntityView, asset: AssetView, clip?: string, look: JsonObject = {}): UsePlan | Problem {
   const patch = (component: string, value: JsonObject, replace = false): Step => ({
     method: 'component.set',
@@ -318,7 +325,7 @@ export function planUseOn(project: RObject, scene: string, entity: EntityView, a
       const cur = entity.components.SpriteRenderer;
       if (isObject(cur)) {
         const frame: JsonObject = typeof cur.frame === 'number' && cur.frame >= frameCount(asset) ? { frame: 0 } : {};
-        return { steps: [patch('SpriteRenderer', { atlas: asset.id, ...frame }), ...animate()] };
+        return { steps: [patch('SpriteRenderer', { atlas: asset.id, ...frame, ...lostPalette(project, cur, { atlas: asset.id }) }), ...animate()] };
       }
       if (hasTransform3D(entity))
         return { problem: `${entity.name} is placed in 3D, and a sprite needs a 2D position. Pick another entity, or use Add to scene.` };

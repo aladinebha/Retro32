@@ -856,6 +856,13 @@
       "file": "sound.set.json"
     },
     {
+      "name": "sprite.colors",
+      "title": "List the colours of a sprite sheet",
+      "scope": "read",
+      "mutates": false,
+      "file": "sprite.colors.json"
+    },
+    {
       "name": "sprite.createHero",
       "title": "Add a 2D character that the player moves",
       "scope": "edit",
@@ -884,6 +891,13 @@
       "file": "sprite.import.json"
     },
     {
+      "name": "sprite.renamePalette",
+      "title": "Rename a palette",
+      "scope": "edit",
+      "mutates": true,
+      "file": "sprite.renamePalette.json"
+    },
+    {
       "name": "sprite.setFont",
       "title": "Say which characters a sheet shows",
       "scope": "edit",
@@ -892,10 +906,17 @@
     },
     {
       "name": "sprite.setFrameMetadata",
-      "title": "Set the pivot and the solid part of frames",
+      "title": "Set the pivot, the solid part and the movement of frames",
       "scope": "edit",
       "mutates": true,
       "file": "sprite.setFrameMetadata.json"
+    },
+    {
+      "name": "sprite.setPalette",
+      "title": "Give a sprite sheet a palette",
+      "scope": "edit",
+      "mutates": true,
+      "file": "sprite.setPalette.json"
     },
     {
       "name": "sprite.slice",

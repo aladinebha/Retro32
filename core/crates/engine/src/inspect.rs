@@ -340,6 +340,7 @@ fn write_component(out: &mut String, project: &Project, w: &World, e: Entity, in
             flag(out, s.flip_y);
             field(out, "visible");
             flag(out, s.visible);
+            worn(out, project, s.atlas, s.palette);
             out.push('}');
         }
         3 => {
@@ -553,6 +554,7 @@ fn write_component(out: &mut String, project: &Project, w: &World, e: Entity, in
             if let Some((c0, r0, c1, r1)) = m.extent() {
                 let _ = write!(out, ",\"columns\":[{c0},{c1}],\"rows\":[{r0},{r1}]");
             }
+            worn(out, project, m.atlas, m.palette);
             out.push('}');
         }
         15 => {
@@ -741,6 +743,18 @@ pub(crate) fn op_inspect(project: &Project, w: &World, v: &Value, out: &mut Stri
     }
     out.push('}');
     Ok(())
+}
+
+/// The palette that a sprite or a map wears, if any.
+fn worn(out: &mut String, project: &Project, atlas: u32, palette: u16) {
+    let sheet = project.asset(atlas).and_then(|a| a.sheet.as_ref());
+    let name = usize::from(palette)
+        .checked_sub(1)
+        .and_then(|i| sheet?.palettes.get(i));
+    if let Some(name) = name {
+        field(out, "palette");
+        write_string(out, name);
+    }
 }
 
 #[cfg(test)]

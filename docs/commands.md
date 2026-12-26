@@ -62,7 +62,7 @@ Protocol `retro32-commands/1`. This file is generated from the command definitio
 - **script**: [`script.delete`](#scriptdelete), [`script.getApi`](#scriptgetapi), [`script.list`](#scriptlist), [`script.read`](#scriptread), [`script.validate`](#scriptvalidate), [`script.write`](#scriptwrite)
 - **skeleton**: [`skeleton.addBone`](#skeletonaddbone), [`skeleton.attach`](#skeletonattach), [`skeleton.create`](#skeletoncreate), [`skeleton.mirror`](#skeletonmirror), [`skeleton.query`](#skeletonquery)
 - **sound**: [`sound.delete`](#sounddelete), [`sound.import`](#soundimport), [`sound.list`](#soundlist), [`sound.make`](#soundmake), [`sound.measure`](#soundmeasure), [`sound.presets`](#soundpresets), [`sound.set`](#soundset)
-- **sprite**: [`sprite.createHero`](#spritecreatehero), [`sprite.draw`](#spritedraw), [`sprite.get`](#spriteget), [`sprite.import`](#spriteimport), [`sprite.setFont`](#spritesetfont), [`sprite.setFrameMetadata`](#spritesetframemetadata), [`sprite.slice`](#spriteslice)
+- **sprite**: [`sprite.colors`](#spritecolors), [`sprite.createHero`](#spritecreatehero), [`sprite.draw`](#spritedraw), [`sprite.get`](#spriteget), [`sprite.import`](#spriteimport), [`sprite.renamePalette`](#spriterenamepalette), [`sprite.setFont`](#spritesetfont), [`sprite.setFrameMetadata`](#spritesetframemetadata), [`sprite.setPalette`](#spritesetpalette), [`sprite.slice`](#spriteslice)
 - **test**: [`test.delete`](#testdelete), [`test.get`](#testget), [`test.list`](#testlist), [`test.run`](#testrun), [`test.write`](#testwrite)
 - **tilemap**: [`tilemap.create`](#tilemapcreate), [`tilemap.query`](#tilemapquery), [`tilemap.setCells`](#tilemapsetcells)
 - **variable**: [`variable.delete`](#variabledelete), [`variable.list`](#variablelist), [`variable.rename`](#variablerename), [`variable.set`](#variableset)
@@ -153,7 +153,7 @@ Example, a blink that goes back to standing:
 
 ### animation2D.delete
 
-**Delete an animation clip.** Removes a clip from a sprite sheet. Refused (and nothing changes) while an animator starts with it, another clip goes on with it, a dialogue uses it as a face or a background, or a cinematic plays it: the message names where. A script whose settings name it finds nothing to play afterwards; the result lists them.
+**Delete an animation clip.** Removes a clip from a sprite sheet. Refused (and nothing changes) while an animator starts with it, another clip goes on with it, a tile moves with it, a dialogue uses it as a face or a background, or a cinematic plays it: the message names where. A script whose settings name it finds nothing to play afterwards; the result lists them.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -207,7 +207,7 @@ Result:
 
 ### animation2D.rename
 
-**Rename an animation clip.** Gives a clip another name and changes everything in the project that names it: the animators that start with it, the clips that go on with it, the dialogues that use it as a face or a background, the cinematics that play it, and the settings of scripts on entities that show the sheet. Scripts are not changed; the result lists those that may name it.
+**Rename an animation clip.** Gives a clip another name and changes everything in the project that names it: the animators that start with it, the clips that go on with it, the tiles that move with it, the dialogues that use it as a face or a background, the cinematics that play it, and the settings of scripts on entities that show the sheet. Scripts are not changed; the result lists those that may name it.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -5059,6 +5059,40 @@ Example, steps that do not sound alike:
 
 ## sprite
 
+### sprite.colors
+
+**List the colours of a sprite sheet.** The colours that can be seen in the picture of a sprite sheet, the most used first (at most 64 are listed), and its palettes: the same picture in other colours (sprite.setPalette). Ask for this before making a palette, which names colours exactly as they are in the picture.
+
+_scope `read`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | An asset id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `colors` | list of object | required |  |
+| `colorCount` | integer ≥ 0 | required | How many different colours there are, also those that are not listed. |
+| `palettes` | list of object | required |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+
+Example, the colours of the hero:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "sprite.colors",
+  "params": {
+    "id": "hero"
+  }
+}
+```
+
 ### sprite.createHero
 
 **Add a 2D character that the player moves.** Adds an entity that shows a sprite sheet and is moved by the keys, the stick or the finger: it gets a box to collide with (the part of the picture that is not empty), a CharacterController2D whose speeds suit its size, and a small script that plays the clip that fits and turns the picture to the side where it goes. Clips that are called idle, walk, jump and fall are found (also stand, run and the like); others are named in `clips`. A sheet without clips gets "walk" of its frames, and one without a clip for standing gets "idle" of the first picture of its walk. View "side" is for platform games: it falls, so it needs something to stand on (a tile map with solid tiles, or a Collider2D). View "top" is for games seen from above: it walks to all sides, and plays "walk-up" and "walk-down" if the sheet has them. For a person or an animal in 3D use character.create.
@@ -5314,6 +5348,37 @@ Example, a picture of one red pixel:
 }
 ```
 
+### sprite.renamePalette
+
+**Rename a palette.** Gives a palette of a sprite sheet another name, also in every sprite and tile map that wears it. Scripts are not changed; the result lists those that may name it.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | An asset id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `name` | string (pattern) | required | A clip name: lower-case letters, digits, "-" and "_". |
+| `to` | string (pattern) | required | A clip name: lower-case letters, digits, "-" and "_". |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `updated` | integer ≥ 0 | required |  |
+| `scripts` | list of string | required | Scripts that have the old name in quotes. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
 ### sprite.setFont
 
 **Say which characters a sheet shows.** Makes a sprite sheet of letters into a font, so that Text2D can write with it: `chars` has one character for each frame, in frame order. Without `widths` every character is as wide as what is drawn in its frame (an empty frame, for the space, gets a third of the widest letter), so draw the letters at the left edge of their frames. A character that a text needs and the font lacks is shown as a similar one (without its accent, in the other case) or as a question mark. `chars` null makes the sheet an ordinary one again (refused while a text is written with it). The built-in letters (asset.add with builtin:letters) are a font already.
@@ -5363,7 +5428,7 @@ Example, ten digits in the first ten frames:
 
 ### sprite.setFrameMetadata
 
-**Set the pivot and the solid part of frames.** Sets the pivot (the pixel that lands on the entity's position) and the bounds (the solid part) of the listed frames, or of the whole sheet when `frames` is left out. A frame without its own values uses the sheet's. null removes a value. A SpriteRenderer with a `pivot` of its own keeps that one.
+**Set the pivot, the solid part and the movement of frames.** Sets the pivot (the pixel that lands on the entity's position) and the bounds (the solid part) of the listed frames, or of the whole sheet when `frames` is left out. A frame without its own values uses the sheet's. null removes a value. A SpriteRenderer with a `pivot` of its own keeps that one. `clip` is for tile maps: wherever a tile is painted with one of the listed frames, it shows that clip of the sheet over and over (water, torches, grass), every one in step, and is as solid as before.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -5375,6 +5440,7 @@ Parameters:
 | `frames` | list of integer 0–4095 |  | The frames to change; left out: the values of the whole sheet. |
 | `pivot` | list of exactly 2 of number -4096–4096 or null |  |  |
 | `bounds` | list of exactly 4 of number -4096–4096 or null |  |  |
+| `clip` | string (pattern) or null |  |  |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
 | `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 
@@ -5424,6 +5490,71 @@ Example, one frame leans forward:
       14,
       32
     ]
+  }
+}
+```
+
+Example, the tile of frame 8 moves:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "sprite.setFrameMetadata",
+  "params": {
+    "id": "tiles",
+    "frames": [
+      8
+    ],
+    "clip": "water"
+  }
+}
+```
+
+### sprite.setPalette
+
+**Give a sprite sheet a palette.** Makes (or replaces) a palette of a sprite sheet: which colours of the picture are shown as which others. A sprite or a tile map then wears it with `palette` (component.set), and a script with `entity.sprite.palette = "red"`; one picture gives a hero in blue and one in red. Colours have to be named exactly as they are in the picture (sprite.colors lists them); those that are not in it are listed in `unused`. `colors` null deletes the palette (refused while something wears it). A sheet has at most 32 palettes with 64 colours each, and each palette takes as much graphics memory as the picture.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | An asset id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `name` | string (pattern) | required | A clip name: lower-case letters, digits, "-" and "_". |
+| `colors` | object (any content) or null | required |  |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `unused` | list of string | required | Colours of the palette that the picture does not have. |
+| `scripts` | list of string | required | After deleting: scripts that have the name in quotes and may ask for it. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, a hero in red:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "sprite.setPalette",
+  "params": {
+    "id": "hero",
+    "name": "red",
+    "colors": {
+      "#3a6ea5": "#a53a3a"
+    }
   }
 }
 ```

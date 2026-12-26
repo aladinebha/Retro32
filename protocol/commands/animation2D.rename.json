@@ -1,7 +1,7 @@
 {
   "name": "animation2D.rename",
   "title": "Rename an animation clip",
-  "description": "Gives a clip another name and changes everything in the project that names it: the animators that start with it, the clips that go on with it, the dialogues that use it as a face or a background, the cinematics that play it, and the settings of scripts on entities that show the sheet. Scripts are not changed; the result lists those that may name it.",
+  "description": "Gives a clip another name and changes everything in the project that names it: the animators that start with it, the clips that go on with it, the tiles that move with it, the dialogues that use it as a face or a background, the cinematics that play it, and the settings of scripts on entities that show the sheet. Scripts are not changed; the result lists those that may name it.",
   "scope": "edit",
   "mutates": true,
   "transactional": true,

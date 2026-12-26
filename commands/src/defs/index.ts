@@ -8,6 +8,7 @@ import { meshCommands } from './meshes.ts';
 import { modelCommands } from './models.ts';
 import { movementCommands } from './movements.ts';
 import { noteCommands } from './notes.ts';
+import { paletteCommands } from './palettes.ts';
 import { progressCommands } from './progress.ts';
 import { projectCommands } from './project.ts';
 import { runtimeCommands } from './runtime.ts';
@@ -35,6 +36,7 @@ export const documentCommands = [
   ...movementCommands,
   ...bodyCommands,
   ...spriteCommands,
+  ...paletteCommands,
   ...heroCommands,
   ...tileCommands,
   ...lookCommands,

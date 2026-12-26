@@ -665,6 +665,28 @@ test('mistakes with tiles and layers are reported with a message that says what 
   }
 });
 
+test('a script puts another palette on a sprite and on a map, and is told when there is none of that name', async () => {
+  const tiles = { ...TILES, palettes: { night: { '#000000': '#000033' }, red: { '#000000': '#330000' } } };
+  const painter = `
+    import { Behavior, log, world } from 'retro32';
+    export default class Painter extends Behavior {
+      onStart() {
+        const map = world.find('Ground')!.tilemap2D!;
+        const sprite = this.entity.sprite!;
+        log.info(JSON.stringify([map.palette, sprite.palette]));
+        map.palette = 'night';
+        sprite.palette = '';
+        log.info(JSON.stringify([map.palette, sprite.palette]));
+      }
+    }`;
+  const sprite = { SpriteRenderer: { atlas: TILES.id, palette: 'red' } };
+  const entities = [scripted(1, 'P', 'painter', sprite), map(2, 'Ground', [0, 0])];
+  const game = await start({ painter }, { assets: [tiles], entities });
+  assert.deepEqual(runLogs(game, 1), ['["","red"]', '["night",""]']);
+  const wrong = painter.replace("'night'", "'green'");
+  await assert.rejects(start({ painter: wrong }, { assets: [tiles], entities }), /cannot put on the palette "green": the sheet has no palette of that name/);
+});
+
 /** A font of ten digits, twelve letters and a space from the built-in sheet, each 8 pixels wide. */
 const DIGITS = {
   id: 'digits',

@@ -484,6 +484,8 @@ export class ScriptHost {
         });
       }
       if (component === 'tilemap2D') Object.assign(Access.prototype, this.tileMethods());
+      if (component === 'tilemap2D' || component === 'sprite')
+        Object.defineProperty(Access.prototype, 'palette', this.paletteMember(component === 'tilemap2D'));
       if (component === 'text2D') Object.defineProperties(Access.prototype, Object.getOwnPropertyDescriptors(this.textMembers()));
       if (component === 'dialogue') Object.defineProperties(Access.prototype, Object.getOwnPropertyDescriptors(this.dialogueMembers()));
       if (component === 'animation') Object.defineProperties(Access.prototype, Object.getOwnPropertyDescriptors(this.animationMembers()));
@@ -740,6 +742,30 @@ export class ScriptHost {
       choose(index) {
         if (!Number.isInteger(index) || index < 0) throw new ScriptApiError('choose needs the number of a choice, from 0');
         ask(this, { do: 'choose', choice: index });
+      },
+    };
+  }
+
+  /** The palette that a sprite or a tile map wears, by its name. */
+  private paletteMember(map: boolean): PropertyDescriptor {
+    const ask = (self: unknown, more: Record<string, unknown> = {}): unknown => {
+      const { id } = self as { readonly id: number };
+      this.count();
+      if (!this.core.scriptAlive(id)) throw new ScriptApiError(`entity ${id} is no longer alive`);
+      return this.rawCall({ op: 'palette', id, map, ...more }).v;
+    };
+    return {
+      enumerable: true,
+      get() {
+        return ask(this);
+      },
+      set(name: unknown) {
+        if (typeof name !== 'string') throw new ScriptApiError('palette needs the name of a palette of the sheet, or "" for the colours of the picture');
+        try {
+          ask(this, { name });
+        } catch (e) {
+          throw e instanceof ScriptApiError ? new ScriptApiError(`cannot put on the palette "${name}": ${e.message}`, e.code) : e;
+        }
       },
     };
   }

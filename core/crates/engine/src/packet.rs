@@ -436,7 +436,7 @@ impl PacketBuilder {
                         let at = carrier.map_or(t.position, |p| {
                             t.position + Look::shift(project, world, alpha, p, look)
                         });
-                        self.push_map(project, m, at, carrier, look);
+                        self.push_map(project, m, at, carrier, look, world.time());
                     }
                 }
                 What::Sprite => {
@@ -703,6 +703,7 @@ impl PacketBuilder {
         at: Vec2,
         layer: Option<&Parallax2D>,
         look: Look,
+        seconds: f64,
     ) {
         let Some(sheet) = project.asset(m.atlas).and_then(|a| a.sheet.as_ref()) else {
             return;
@@ -714,6 +715,8 @@ impl PacketBuilder {
         let (cw, ch) = (f32::from(m.cell[0]), f32::from(m.cell[1]));
         let largest = sheet.largest.map(f32::from);
         let repeat = layer.map_or(Vec2::ZERO, |p| p.repeat);
+        let picture = sheet.picture(m.atlas, m.palette);
+        let moving = sheet.moving_at(seconds);
         let side = CHUNK as f32;
         let across = copies(
             at.x + x0 as f32 * side * cw,
@@ -761,9 +764,13 @@ impl PacketBuilder {
                 let Some(&(x, wide)) = self.columns.get((c - first) as usize) else {
                     return true;
                 };
+                let shown = match moving.binary_search_by(|m| m.0.cmp(&frame)) {
+                    Ok(i) => moving[i].1,
+                    Err(_) => frame,
+                };
                 self.world_sprites.push(Sprite2D {
-                    atlas_id: m.atlas,
-                    src: sheet.frame_rect(frame),
+                    atlas_id: picture,
+                    src: sheet.frame_rect(shown),
                     position: [x, row.1],
                     scale: [wide, row.2],
                     rotation: 0.0,
@@ -923,7 +930,7 @@ fn sprite_of(
         s.pivot
     };
     Some(Sprite2D {
-        atlas_id: s.atlas,
+        atlas_id: sheet.picture(s.atlas, s.palette),
         src: sheet.frame_rect(s.frame),
         position: [t.position.x, t.position.y],
         scale: [t.scale.x, t.scale.y],

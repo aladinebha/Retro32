@@ -8,7 +8,7 @@ import { type CellEdit, idOf, type Json, type JsonObject, lookOfMesh, storyOf } 
 import type { ProgressKind } from '@retro32/protocol/progress';
 import type { Keep, VariableKind, VariableValue } from '@retro32/protocol/variables';
 import { base64OfBytes } from '@retro32/runtime';
-import { ASSET_ID, assetIdFor, assetUses, planNewEntity, planUseOn, whoUses } from './asset-model.ts';
+import { ASSET_ID, assetIdFor, assetUses, lostPalette, planNewEntity, planUseOn, whoUses } from './asset-model.ts';
 import { grownCollider } from './collider-model.ts';
 import { CallError, type EditorHost } from './host.ts';
 import { patched } from './json-patch.ts';
@@ -28,7 +28,7 @@ import {
 import { assetsOf, type EntityView, entityOf, freeName, nameList, prefabsOf, sceneOf, scenesOf, subtreeIds, topOf } from './project-view.ts';
 import type { ScriptBuffer } from './script-buffer.ts';
 import { newScriptPlan, scriptEntries, scriptName, slugFor } from './script-model.ts';
-import { EVENT_NAME, freeClipName, type HandCut } from './sheet-model.ts';
+import { EVENT_NAME, freeSheetName, type HandCut } from './sheet-model.ts';
 import { Store } from './store.ts';
 import type { StoryBuffer } from './story-buffer.ts';
 import { newDialogue } from './story-model.ts';
@@ -402,8 +402,12 @@ export class Edits {
       method: 'component.set',
       params: { scene, entity, name: component, value, ...more },
     });
+    const wears = replace ? undefined : lostPalette(this.host.project, entityOf(sceneOf(this.host.project, scene), entity)?.components[name], patch);
     const grown = replace ? undefined : grownCollider(entityOf(sceneOf(this.host.project, scene), entity)?.components ?? {}, name, patch);
-    return this.run([set(name, patch, replace ? { replace: true } : {}), ...(grown ? [set(grown.name, grown.value)] : [])]);
+    return this.run([
+      set(name, wears ? { ...(patch as JsonObject), ...wears } : patch, replace ? { replace: true } : {}),
+      ...(grown ? [set(grown.name, grown.value)] : []),
+    ]);
   }
 
   async removeComponent(entity: number, name: string): Promise<boolean> {
@@ -1029,13 +1033,46 @@ export class Edits {
   }
 
   /** Sets (null: takes away) the pivot or the solid part of frames, or of the whole sheet when `frames` is left out. */
-  async frameData(id: string, value: { frames?: number[]; pivot?: readonly number[] | null; bounds?: readonly number[] | null }): Promise<boolean> {
+  async frameData(
+    id: string,
+    value: { frames?: number[]; pivot?: readonly number[] | null; bounds?: readonly number[] | null; clip?: string | null },
+  ): Promise<boolean> {
     return (await this.call('sprite.setFrameMetadata', { id, ...(value as JsonObject) })) !== undefined;
   }
 
   /** Which characters the frames of a sheet show, so that texts can be written with it; `chars: null` makes it an ordinary sheet again. */
   async setFont(id: string, value: { chars: string | null; widths?: number[]; spacing?: number; lineHeight?: number }): Promise<boolean> {
     return (await this.call('sprite.setFont', { id, ...value } as JsonObject)) !== undefined;
+  }
+
+  /** Makes a palette under a name that is free. Returns the name. */
+  async makePalette(id: string, wish: string, colors: Record<string, string>): Promise<string | undefined> {
+    const sheet = assetsOf(this.host.project, 'atlas').find((a) => a.id === id);
+    if (!sheet) return undefined;
+    const name = freeSheetName(sheet.palettes, wish, 'palette');
+    return (await this.call('sprite.setPalette', { id, name, colors: { ...colors } })) ? name : undefined;
+  }
+
+  /** What the colours of a sheet are shown as in a palette; null deletes it, which the message can undo. */
+  async setPalette(id: string, name: string, colors: Record<string, string> | null): Promise<boolean> {
+    const r = await this.call('sprite.setPalette', { id, name, colors });
+    if (r && colors === null) toast('info', `Deleted the palette ${name}.`, { action: { label: 'Undo', run: () => void this.undo() } });
+    return r !== undefined;
+  }
+
+  async renamePalette(id: string, name: string, text: string): Promise<string | undefined> {
+    const to = text.trim();
+    if (to === name) return name;
+    if (!EVENT_NAME.test(to)) {
+      toast('error', 'The name of a palette is lower-case letters, digits, "-" and "_", up to 64 characters.');
+      return undefined;
+    }
+    const r = await this.call('sprite.renamePalette', { id, name, to });
+    if (!r) return undefined;
+    const { scripts } = namesLeft(r);
+    if (scripts.length > 0)
+      toast('info', `Renamed. Look into ${scripts.join(', ')}: ${scripts.length === 1 ? 'it has' : 'they have'} the name "${name}" in quotes.`);
+    return to;
   }
 
   /** Several commands about a sheet as one change. */
@@ -1047,7 +1084,7 @@ export class Edits {
   async makeClip(id: string, wish: string, frames: readonly number[]): Promise<string | undefined> {
     const sheet = assetsOf(this.host.project, 'atlas').find((a) => a.id === id);
     if (!sheet) return undefined;
-    const name = freeClipName(sheet, wish);
+    const name = freeSheetName(sheet.clips, wish, 'clip');
     return (await this.call('animation2D.create', { id, name, frames: [...frames] })) ? name : undefined;
   }
 

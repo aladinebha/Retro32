@@ -2904,6 +2904,10 @@ textarea.json {
   border-radius: var(--corner);
   background: repeating-conic-gradient(var(--check-a) 0% 25%, var(--check-b) 0% 50%) 0 0 / 16px 16px;
 }
+.clip-preview canvas.moves {
+  cursor: move;
+  touch-action: none;
+}
 .clip-controls {
   display: flex;
   flex-wrap: wrap;
@@ -2996,6 +3000,32 @@ textarea.json {
 }
 .swatches input[type="color"] {
   width: var(--target);
+  height: var(--target);
+  padding: var(--s-half);
+}
+.recolour {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.recolour li {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+}
+.recolour .was {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border: 1px solid var(--edge);
+  border-radius: var(--corner);
+}
+.recolour input[type="color"] {
+  flex: 1;
+  min-width: var(--target);
   height: var(--target);
   padding: var(--s-half);
 }

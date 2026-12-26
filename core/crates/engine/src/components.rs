@@ -82,6 +82,8 @@ pub enum Space {
 pub struct SpriteRenderer {
     pub atlas: AssetHandle,
     pub frame: u32,
+    /// Which of the sheet's palettes it wears, from 1; 0 is its own colours.
+    pub palette: u16,
     /// Draw order: lower layers first, then lower orders; both may be negative.
     pub layer: i16,
     pub order: i16,

@@ -3,6 +3,7 @@ import test from 'node:test';
 import type { ImageData8 } from '@retro32/renderer/resources';
 import { type Rect4, type Sheet, type SheetClip, seenPart } from '@retro32/runtime';
 import {
+  beside,
   clipBox,
   clipFrames,
   colliderOf,
@@ -13,7 +14,7 @@ import {
   frameMoved,
   framesAdded,
   frameTaken,
-  freeClipName,
+  freeSheetName,
   nextFrameTime,
   pick,
   pivotSteps,
@@ -24,6 +25,7 @@ import {
   stayMoved,
   stayOf,
   staysOf,
+  tilesMovingWith,
   withFrame,
   withFrameMoved,
   withFrameRect,
@@ -163,10 +165,10 @@ test('events stay with their frames when frames are added, moved and taken out',
   assert.deepEqual(eventsSet(c, 1, '').events, [{ frame: 2, name: 'land' }]);
 });
 
-test('names for clips are free ones', () => {
-  assert.equal(freeClipName({ clips: { walk: { frames: [0], fps: 1 } } }, 'Walk'), 'walk-2');
-  assert.equal(freeClipName({}, '  Big Jump! '), 'big-jump');
-  assert.equal(freeClipName({}, '???'), 'clip');
+test('names for clips and palettes are free ones', () => {
+  assert.equal(freeSheetName({ walk: {} }, 'Walk', 'clip'), 'walk-2');
+  assert.equal(freeSheetName({}, '  Big Jump! ', 'clip'), 'big-jump');
+  assert.equal(freeSheetName(undefined, '???', 'palette'), 'palette');
 });
 
 test('the preview: a loop goes round, a clip that plays once holds or goes on with the next, then it starts again', () => {
@@ -284,4 +286,31 @@ test('a clip on the timeline: a frame is seen for as long as its places, and is 
       { frame: 1, name: 'dust' },
     ],
   });
+});
+
+test('before and after a frame: a clip that goes round has its end before its beginning, and a frame that stays is no neighbour', () => {
+  const c = { frames: [4, 5, 6], fps: 8 };
+  assert.deepEqual(beside(c, 0), { before: 6, after: 5 });
+  assert.deepEqual(beside(c, 2), { before: 5, after: 4 });
+  assert.deepEqual(beside({ ...c, loop: false }, 0), { after: 5 });
+  assert.deepEqual(beside({ ...c, loop: 'pingpong' }, 2), { before: 5 });
+  assert.deepEqual(beside({ frames: [4, 4, 5], fps: 8 }, 0), { before: 5 });
+  assert.deepEqual(beside({ frames: [4], fps: 8 }, 0), {});
+});
+
+test('the tiles that move with a clip', () => {
+  assert.deepEqual(
+    tilesMovingWith(
+      {
+        frameData: [
+          { frame: 1, clip: 'water' },
+          { frame: 3, pivot: [0, 0] },
+          { frame: 5, clip: 'fire' },
+        ],
+      },
+      'water',
+    ),
+    [1],
+  );
+  assert.deepEqual(tilesMovingWith({}, 'water'), []);
 });

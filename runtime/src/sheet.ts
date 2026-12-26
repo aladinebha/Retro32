@@ -31,7 +31,12 @@ export interface FrameData {
   frame: number;
   pivot?: readonly [number, number];
   bounds?: Rect4;
+  /** The clip that this frame shows where it is a tile of a map. */
+  clip?: string;
 }
+
+/** Other colours for a picture: the ones in it, and the ones in their place, both as `#rrggbb`. */
+export type Palette = { readonly [color: string]: string };
 
 /** The characters that the frames of a sheet show, so that texts can be written with it. */
 export interface SheetFont {
@@ -54,6 +59,7 @@ export interface Sheet {
   frameData?: readonly FrameData[];
   clips?: { readonly [name: string]: SheetClip };
   font?: SheetFont;
+  palettes?: { readonly [name: string]: Palette };
 }
 
 export const frameCount = (s: Sheet): number => s.grid?.frames ?? s.rects?.length ?? 0;
@@ -193,4 +199,29 @@ export function drawnWidths(s: Sheet, count: number, picture: ImageData8): numbe
   });
   const space = Math.max(1, Math.ceil(Math.max(0, ...widths) / 3));
   return widths.map((w) => w || space);
+}
+
+/** The colours of a picture that can be seen, each with its number of pixels, the most used first. */
+export function colorsOf({ data }: ImageData8): Map<string, number> {
+  const count = new Map<number, number>();
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] === 0) continue;
+    const c = ((data[i] as number) << 16) | ((data[i + 1] as number) << 8) | (data[i + 2] as number);
+    count.set(c, (count.get(c) ?? 0) + 1);
+  }
+  return new Map([...count].sort((a, b) => b[1] - a[1] || a[0] - b[0]).map(([c, n]) => [`#${c.toString(16).padStart(6, '0')}`, n]));
+}
+
+/** A picture in the colours of a palette. How much is seen through stays, and so does every colour that the palette does not name. */
+export function inPalette(picture: ImageData8, palette: Palette): ImageData8 {
+  const swaps = new Map(Object.entries(palette).map(([from, to]) => [Number.parseInt(from.slice(1), 16), Number.parseInt(to.slice(1), 16)]));
+  const data = picture.data.slice();
+  for (let i = 0; i < data.length; i += 4) {
+    const to = swaps.get(((data[i] as number) << 16) | ((data[i + 1] as number) << 8) | (data[i + 2] as number));
+    if (to === undefined) continue;
+    data[i] = to >> 16;
+    data[i + 1] = (to >> 8) & 255;
+    data[i + 2] = to & 255;
+  }
+  return { ...picture, data };
 }

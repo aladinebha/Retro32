@@ -885,6 +885,7 @@ impl Engine {
                 yes_no(out, ok);
                 Ok(())
             }
+            "palette" => op_palette(project, world, &req, out),
             "stopAnimation" => {
                 let ok = world.stop_animation(req.entity("id")?, req.str("clip")?);
                 yes_no(out, ok);
@@ -1086,6 +1087,45 @@ fn op_input(project: &Project, w: &World, out: &mut String) {
     ));
     push_vec(out, [at.x, at.y]);
     out.push_str("}}");
+}
+
+/// The palette of a sprite or, with `map`, of a tile map: tells its name, and
+/// puts on the one called `name` first (an empty name: its own colours).
+fn op_palette(
+    project: &Project,
+    world: &mut World,
+    req: &Req,
+    out: &mut String,
+) -> Result<(), Fail> {
+    let e = req.entity("id")?;
+    let of = if req.flag("map", false)? {
+        world.tilemap.get_mut(e).map(|m| (m.atlas, &mut m.palette))
+    } else {
+        world.sprite.get_mut(e).map(|s| (s.atlas, &mut s.palette))
+    };
+    let Some((atlas, palette)) = of else {
+        return Err(Fail(E_NOT_FOUND, "the entity has no such component"));
+    };
+    let Some(sheet) = project.asset(atlas).and_then(|a| a.sheet.as_ref()) else {
+        return Err(Fail(E_NOT_FOUND, "the sheet is not there"));
+    };
+    if let Some(name) = req.opt_str("name")? {
+        *palette = match name {
+            "" => 0,
+            _ => sheet
+                .palette(name)
+                .ok_or(Fail(E_NOT_FOUND, "the sheet has no palette of that name"))?,
+        };
+    }
+    let worn = usize::from(*palette).checked_sub(1);
+    out.push_str("{\"v\":");
+    write_string(
+        out,
+        worn.and_then(|i| sheet.palettes.get(i))
+            .map_or("", String::as_str),
+    );
+    out.push('}');
+    Ok(())
 }
 
 /// Reads an entity's text, and changes it first: `set` begins another text,

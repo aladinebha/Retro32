@@ -1,7 +1,7 @@
 {
   "name": "sprite.setFrameMetadata",
-  "title": "Set the pivot and the solid part of frames",
-  "description": "Sets the pivot (the pixel that lands on the entity's position) and the bounds (the solid part) of the listed frames, or of the whole sheet when `frames` is left out. A frame without its own values uses the sheet's. null removes a value. A SpriteRenderer with a `pivot` of its own keeps that one.",
+  "title": "Set the pivot, the solid part and the movement of frames",
+  "description": "Sets the pivot (the pixel that lands on the entity's position) and the bounds (the solid part) of the listed frames, or of the whole sheet when `frames` is left out. A frame without its own values uses the sheet's. null removes a value. A SpriteRenderer with a `pivot` of its own keeps that one. `clip` is for tile maps: wherever a tile is painted with one of the listed frames, it shows that clip of the sheet over and over (water, torches, grass), every one in step, and is as solid as before.",
   "scope": "edit",
   "mutates": true,
   "transactional": true,
@@ -57,6 +57,18 @@
             "minItems": 4,
             "maxItems": 4,
             "description": "[x, y, width, height] inside the frame: its solid part."
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "clip": {
+        "oneOf": [
+          {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+            "description": "A clip name: lower-case letters, digits, \"-\" and \"_\"."
           },
           {
             "type": "null"
@@ -158,6 +170,14 @@
         "id": "hero",
         "frames": [2],
         "pivot": [14, 32]
+      }
+    },
+    {
+      "title": "The tile of frame 8 moves",
+      "params": {
+        "id": "tiles",
+        "frames": [8],
+        "clip": "water"
       }
     }
   ]

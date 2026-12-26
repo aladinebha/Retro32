@@ -77,6 +77,9 @@ export const GAME_CASES = [
   { name: 'game-bending-arm-s0', replay: 'bending-arm', step: 0 },
   { name: 'game-bending-arm-s12', replay: 'bending-arm', step: 12 },
   { name: 'game-bending-arm-s30', replay: 'bending-arm', step: 30 },
+  // One sheet in three colourings, one map in two, and tiles that show a clip: at its first and at its second frame.
+  { name: 'game-other-colours-s0', replay: 'other-colours', step: 0 },
+  { name: 'game-other-colours-s20', replay: 'other-colours', step: 20 },
   // On the stairs and at their end: textures in true size beside one that is stretched, and a floor that reaches into the fog.
   { name: 'game-stairs-in-the-fog-s60', replay: 'stairs-in-the-fog', step: 60 },
   { name: 'game-stairs-in-the-fog-s150', replay: 'stairs-in-the-fog', step: 150 },

@@ -64,7 +64,8 @@ interface Asset {
   grid?: Grid;
   rects?: number[][];
   bounds?: number[];
-  frameData?: { frame: number; bounds?: number[] }[];
+  frameData?: { frame: number; bounds?: number[]; clip?: string }[];
+  palettes?: Record<string, Record<string, string>>;
   clips?: Record<string, SpriteClip>;
   font?: { chars: string; widths?: number[] };
 }
@@ -147,6 +148,10 @@ class Facts implements AssetFacts {
     return Object.hasOwn(this.asset.clips ?? {}, name);
   }
 
+  hasPalette(name: string): boolean {
+    return Object.hasOwn(this.asset.palettes ?? {}, name);
+  }
+
   hasFont(): boolean {
     return this.asset.font !== undefined;
   }
@@ -189,6 +194,7 @@ function checkSheet(a: Asset, path: string, errors: string[]): void {
     if (f.frame >= frames) errors.push(`${at}/frame must be between 0 and ${frames - 1}`);
     if (i > 0 && a.frameData![i - 1]!.frame >= f.frame) errors.push(`${at}/frame frames must increase`);
     checkBounds(f.bounds, at);
+    if (f.clip !== undefined && !Object.hasOwn(a.clips ?? {}, f.clip)) errors.push(`${at}/clip clip "${f.clip}" does not exist`);
   });
   if (a.clips) checkSpriteClips(a.clips, new Facts(a), `${path}/clips`, errors);
   if (a.font) checkFont(a.font, frames, `${path}/font`, errors);
@@ -290,6 +296,11 @@ function checkComponents(label: string, e: Entity, path: string, look: Lookups, 
   const atlas = sprite && ref(sprite, 'SpriteRenderer', 'atlas', 'atlas', 'an');
   if (sprite && atlas && !atlas.hasFrame((sprite.frame as number | undefined) ?? 0))
     errors.push(`${path}/SpriteRenderer/frame must be between 0 and ${atlas.frames - 1}`);
+  const wears = (o: Obj, comp: string, sheet: AssetFacts | undefined): void => {
+    if (sheet && o.palette !== undefined && !sheet.hasPalette(o.palette as string))
+      errors.push(`${path}/${comp}/palette palette "${o.palette as string}" does not exist`);
+  };
+  if (sprite) wears(sprite, 'SpriteRenderer', atlas);
   const animator = c.SpriteAnimator;
   if (animator) {
     const clips = (animator.clips ?? {}) as Record<string, SpriteClip>;
@@ -301,6 +312,7 @@ function checkComponents(label: string, e: Entity, path: string, look: Lookups, 
   const map = c.Tilemap2D;
   if (map) {
     const sheet = ref(map, 'Tilemap2D', 'atlas', 'atlas', 'an');
+    wears(map, 'Tilemap2D', sheet);
     const seen = new Set<string>();
     ((map.chunks ?? []) as { at: number[]; tiles: number[] }[]).forEach((chunk, i) => {
       const at = `[${chunk.at.join(', ')}]`;
@@ -785,6 +797,7 @@ class Noting implements Lookups {
       frames: this.look.asset(id)?.frames ?? 0,
       hasFrame: (n) => this.note(`frame ${id}/${n}`, (l) => l.asset(id)?.hasFrame(n) === true),
       hasClip: (name) => this.note(`clip ${id}/${name}`, (l) => l.asset(id)?.hasClip(name) === true),
+      hasPalette: (name) => this.note(`palette ${id}/${name}`, (l) => l.asset(id)?.hasPalette(name) === true),
       joints: () => this.note(`joints ${id}`, (l) => l.asset(id)?.joints() ?? ''),
       hasFont: () => this.note(`font ${id}`, (l) => l.asset(id)?.hasFont() === true),
     };

@@ -15,7 +15,7 @@ import { type ModelFile, readModelFile } from './model-file.ts';
 import { unpackPictures } from './png.ts';
 import type { AssetEntry } from './project.ts';
 import { SHAPE_KINDS, type Shape, type ShapeKind, shapeMesh } from './shapes.ts';
-import { cutProblem, frameCount } from './sheet.ts';
+import { cutProblem, frameCount, inPalette } from './sheet.ts';
 
 export type BuiltinSource = { type: 'image'; create: () => ImageData8 } | { type: 'mesh'; create: () => MeshData };
 
@@ -123,6 +123,8 @@ const NO_ART: UnpackedArt = { pictures: new Map(), models: new Map() };
  */
 export function bindAssets(sink: ResourceSink, assets: readonly AssetEntry[] = [], { pictures, models }: UnpackedArt = NO_ART): BoundAsset[] {
   const out: BoundAsset[] = [];
+  // The core numbers the pictures in other colours behind all assets, in the order of the assets and of the names (`Sheet::picture`).
+  let recoloured = assets.length + 1;
   assets.forEach((a, i) => {
     if (a.kind === 'script' || a.kind === 'sound') return;
     const handle = i + 1;
@@ -146,6 +148,7 @@ export function bindAssets(sink: ResourceSink, assets: readonly AssetEntry[] = [
           if (problem) throw new Error(`${problem}, and the picture is ${picture.width}x${picture.height}`);
           // The core says which part of the picture every sprite shows, so the renderer needs the picture alone.
           sink.createAtlas(handle, { image: picture });
+          for (const name of Object.keys(a.palettes ?? {}).sort()) sink.createAtlas(recoloured++, { image: inPalette(picture, a.palettes?.[name] ?? {}) });
         } else {
           sink.createTexture(handle, { image: src.create(), repeat: a.repeat ?? true });
         }

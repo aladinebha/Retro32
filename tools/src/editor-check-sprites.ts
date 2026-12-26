@@ -20,7 +20,8 @@ interface StoredSheet {
   rects?: number[][];
   pivot?: number[];
   bounds?: number[];
-  frameData?: { frame: number; pivot?: number[]; bounds?: number[] }[];
+  frameData?: { frame: number; pivot?: number[]; bounds?: number[]; clip?: string }[];
+  palettes?: Record<string, Record<string, string>>;
   clips?: Record<string, Clip>;
 }
 type Stored = SavedProject & { assets?: StoredSheet[] };
@@ -372,7 +373,92 @@ export async function sprites(browser: Browser, base: string, report: Report, cl
   const hop = await until(ed, (s) => s.clips?.hop !== undefined);
   report.check(A, 'a clip is renamed in its place', Object.keys(hop?.clips ?? {}).join() === 'walk,hop', Object.keys(hop?.clips ?? {}).join());
 
+  // -- the frames before and after ---------------------------------------------------------------------------------
+  await ed.press('.clip-list button', 'walk');
+  await ed.press('.clip-controls button', 'Before and after');
+  await ed.click('.clip-strip li:nth-child(2) button');
+  await ed.frames(3);
+  const near = await ed.page.$eval(PREVIEW, (c) => ({ ...(c as HTMLElement).dataset }));
+  const pivotOf = (s: StoredSheet | undefined, frame: number): number[] | undefined => s?.frameData?.find((f) => f.frame === frame)?.pivot ?? s?.pivot;
+  const shown = Number(near.frame);
+  const was = pivotOf(await until(ed, () => true), shown) ?? [0, 0];
+  await ed.page.screenshot({ path: shotPath('sprites-before-after.png') });
+  await ed.page.focus(PREVIEW);
+  await ed.page.keyboard.press('ArrowRight');
+  const nudged = pivotOf(await until(ed, (s) => pivotOf(s, shown)?.[0] !== was[0]), shown);
+  await ed.frames(3);
+  const film = await (await ed.wait(PREVIEW)).boundingBox();
+  if (!film) throw new Error('the preview is not on the page');
+  const [mx, my] = [film.x + film.width / 2, film.y + film.height / 2];
+  await mouse.move(mx, my);
+  await mouse.down();
+  await mouse.move(mx, my - 24, { steps: 4 });
+  await mouse.up();
+  const dragged = pivotOf(await until(ed, (s) => (pivotOf(s, shown)?.[1] ?? 0) > was[1]!), shown);
+  await ed.ctrl('z');
+  await ed.ctrl('z');
+  const calm = pivotOf(await until(ed, (s) => JSON.stringify(pivotOf(s, shown)) === JSON.stringify(was)), shown);
+  report.check(
+    A,
+    'the frames before and after are seen through the one that is shown; an arrow key and a drag put it between them, and "Undo" takes both back',
+    near.before === '0' &&
+      near.after === '2' &&
+      nudged?.[0] === was[0]! - 1 &&
+      nudged[1] === was[1] &&
+      dragged?.[0] === nudged[0] &&
+      dragged[1]! > was[1]! &&
+      JSON.stringify(calm) === JSON.stringify(was),
+    `frame ${near.frame} between ${near.before} and ${near.after}; its pivot ${was} / ${nudged} / ${dragged} / ${calm}`,
+  );
+  await ed.press('.clip-controls button', 'Before and after');
+
+  // -- a tile that moves, and palettes -----------------------------------------------------------------------------
+  await ed.click('#clip-tile');
+  const tile = await until(ed, (s) => s.frameData?.some((f) => f.clip === 'walk') === true);
+  await ed.click('#clip-tile');
+  const still = await until(ed, (s) => !s.frameData?.some((f) => f.clip !== undefined));
+  report.check(
+    A,
+    'one switch makes the tile of the first frame move with the clip, and stand still again',
+    JSON.stringify(tile?.frameData) === '[{"frame":0,"clip":"walk"}]' && still?.frameData === undefined,
+    `${JSON.stringify(tile?.frameData)}, then ${JSON.stringify(still?.frameData)}`,
+  );
+  await ed.press('.code-head .seg button', 'Colours');
+  await ed.press('.clip-list button', 'New palette');
+  await ed.wait('.dialog input');
+  await ed.page.$eval('.dialog input', (i) => (i as HTMLInputElement).select());
+  await ed.page.keyboard.type('red');
+  await ed.page.keyboard.press('Enter');
+  const red = await until(ed, (s) => s.palettes?.red !== undefined);
+  await ed.waitText('.clip-list button[aria-pressed="true"]', 'red');
+  await ed.frames(3);
+  const first1 = await ed.page.$eval('.recolour input', (i) => {
+    const input = i as HTMLInputElement;
+    const from = input.getAttribute('aria-label')?.slice(0, 7) ?? '';
+    // The window for choosing a colour belongs to the system: what comes out of it is put in here.
+    input.value = '#ff00ff';
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    return from;
+  });
+  const pink = await until(ed, (s) => s.palettes?.red?.[first1] === '#ff00ff');
+  await ed.frames(4);
+  const drawn = await ed.page.$eval(PICTURE, (el) => {
+    const c = el as HTMLCanvasElement;
+    const { data } = (c.getContext('2d') as CanvasRenderingContext2D).getImageData(0, 0, c.width, c.height);
+    let n = 0;
+    for (let i = 0; i < data.length; i += 4) if (data[i] === 255 && data[i + 1] === 0 && data[i + 2] === 255 && data[i + 3] === 255) n++;
+    return n;
+  });
+  await ed.page.screenshot({ path: shotPath('sprites-colours.png') });
+  report.check(
+    A,
+    'a new palette is another colouring of the picture, each colour of which can be changed and is seen at once',
+    Object.keys(red?.palettes?.red ?? {}).length > 0 && pink !== undefined && drawn > 200,
+    `made ${JSON.stringify(red?.palettes?.red)}; ${first1} is #ff00ff now, on ${drawn} pixels of the screen`,
+  );
+
   // -- the character in the game --------------------------------------------------------------------------------
+  await ed.press('.code-head .seg button', 'Clips');
   await ed.press('.clip-list button', 'walk');
   await ed.press('.sheet-side .actions button', 'Add to scene');
   const placed = (await ed.savedUntil((p) => entityNamed(p, 'Hero') !== undefined)) as Stored | undefined;
@@ -395,12 +481,41 @@ export async function sprites(browser: Browser, base: string, report: Report, cl
     JSON.stringify(entityNamed(shaped, 'Hero')?.components.Collider2D) === JSON.stringify(want),
     JSON.stringify(entityNamed(shaped, 'Hero')?.components.Collider2D),
   );
+  await ed.press('.code-head .seg button', 'Colours');
+  await ed.press('.clip-list button', 'red');
+  await ed.press('.sheet-side .actions button', 'Use on Hero');
+  const wears = (await ed.savedUntil((p) => (entityNamed(p, 'Hero')?.components.SpriteRenderer as { palette?: string })?.palette === 'red')) as
+    | Stored
+    | undefined;
+  await ed.press('.sheet-side .actions button', 'Rename');
+  await ed.wait('.dialog input');
+  await ed.page.$eval('.dialog input', (i) => (i as HTMLInputElement).select());
+  await ed.page.keyboard.type('party');
+  await ed.page.keyboard.press('Enter');
+  const party = (await ed.savedUntil((p) => (entityNamed(p, 'Hero')?.components.SpriteRenderer as { palette?: string })?.palette === 'party')) as
+    | Stored
+    | undefined;
+  report.check(
+    A,
+    'the hero wears the palette, and goes on wearing it when it gets another name',
+    wears !== undefined && party !== undefined && Object.keys(sheetOf(party)?.palettes ?? {}).join() === 'party',
+    JSON.stringify(entityNamed(party, 'Hero')?.components.SpriteRenderer),
+  );
   await ed.press('button', 'Play');
   await ed.wait('.play');
   await ed.waitText('.play', 'Pause', 30_000);
   await sleep(800);
   const moving = await pictures(ed, 3);
   await ed.page.screenshot({ path: shotPath('sprites-play.png') });
+  const look = await ed.pixels(
+    await ed.page.$eval('.play iframe', (f) => {
+      const r = f.getBoundingClientRect();
+      return { x: r.left, y: r.top, width: r.width, height: r.height };
+    }),
+  );
+  let pinks = 0;
+  for (let i = 0; i < look.data.length; i += 4) if (look.data[i]! > 200 && look.data[i + 1]! < 60 && look.data[i + 2]! > 200) pinks++;
+  report.check(A, 'in the game the hero is seen in the colours of its palette', pinks > 100, `${pinks} pixels of the chosen colour`);
   report.check(A, 'the character walks in the game', moving >= 3, `${moving} different pictures of the middle of the game`);
   await ed.press('button', 'Stop');
   await ed.page.waitForFunction(() => !document.querySelector('.play'));

@@ -765,6 +765,10 @@
               "minimum": 0,
               "maximum": 4095
             },
+            "palette": {
+              "$ref": "#/$defs/clipName",
+              "description": "A palette of the sheet: the sprite is shown in its colours. Left out: in those of the picture."
+            },
             "space": {
               "enum": ["world", "screen"],
               "description": "screen: drawn in the HUD pass at virtual-screen coordinates."
@@ -831,6 +835,10 @@
             "atlas": {
               "$ref": "#/$defs/assetId",
               "description": "The sheet that the tiles come from (the tile set)."
+            },
+            "palette": {
+              "$ref": "#/$defs/clipName",
+              "description": "A palette of the sheet: the map is shown in its colours. Left out: in those of the picture."
             },
             "cell": {
               "type": "array",
@@ -1996,6 +2004,10 @@
               },
               "bounds": {
                 "$ref": "#/$defs/frameBounds"
+              },
+              "clip": {
+                "$ref": "#/$defs/clipName",
+                "description": "Wherever this frame is a tile of a map, the tile shows this clip of the sheet, over and over: water, torches, flags. All such tiles show the same picture at one time. The tile stays what it is, also where it is solid."
               }
             }
           }
@@ -2003,6 +2015,27 @@
         "clips": {
           "$ref": "#/$defs/spriteClips",
           "description": "Atlases only: the clips every entity on this sheet can play."
+        },
+        "palettes": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 32,
+          "propertyNames": {
+            "$ref": "#/$defs/clipName"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 64,
+            "propertyNames": {
+              "pattern": "^#[0-9a-f]{6}$"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^#[0-9a-f]{6}$"
+            }
+          },
+          "description": "Atlases only: the same picture in other colours, by name: { \"red\": { \"#2038ec\": \"#d82800\" } } shows everything that is #2038ec in the picture as #d82800. A sprite or a tile map wears one with `palette`. Each takes as much graphics memory as the picture itself."
         },
         "font": {
           "type": "object",
@@ -2278,6 +2311,9 @@
                   "required": ["font"]
                 },
                 {
+                  "required": ["palettes"]
+                },
+                {
                   "required": ["joints"]
                 },
                 {
@@ -2350,6 +2386,9 @@
                   "required": ["font"]
                 },
                 {
+                  "required": ["palettes"]
+                },
+                {
                   "required": ["repeat"]
                 },
                 {
@@ -2417,6 +2456,9 @@
                 },
                 {
                   "required": ["font"]
+                },
+                {
+                  "required": ["palettes"]
                 },
                 {
                   "required": ["repeat"]
@@ -2495,6 +2537,9 @@
                 },
                 {
                   "required": ["font"]
+                },
+                {
+                  "required": ["palettes"]
                 },
                 {
                   "required": ["repeat"]

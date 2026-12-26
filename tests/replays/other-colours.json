@@ -1,0 +1,9 @@
+{
+  "description": "One sheet in three colourings, one map in two, and a tile that shows a clip on both maps. No scripts and no input.",
+  "project": "tests/games/other-colours/project.json",
+  "simulation": { "fixedStepHz": 60, "seed": 1 },
+  "inputs": [{ "steps": 120 }],
+  "hashes": [{ "step": 60, "hash": "a9367ab675ff0f2f" }, { "step": 120, "hash": "02f374acdca2f4e7" }],
+  "checks": [],
+  "scripted": { "hashes": [{ "step": 60, "hash": "a9367ab675ff0f2f" }, { "step": 120, "hash": "02f374acdca2f4e7" }] }
+}

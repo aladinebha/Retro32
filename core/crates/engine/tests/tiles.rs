@@ -14,10 +14,13 @@ use retro32_engine::{Engine, Entity, Event, NoRules, project};
 
 /// Eight frames of 16 by 16: 0 is air with a picture, 1 is solid, 2 is the
 /// lower half, 3 a wide tile whose solid part would reach out of its frame.
-const TILES: &str = r#"{ "id": "tiles", "kind": "atlas", "source": "builtin:tiles",
+const TILES: &str = r##"{ "id": "tiles", "kind": "atlas", "source": "builtin:tiles",
     "grid": { "cell": [16, 16], "columns": 8, "frames": 8 },
-    "frameData": [{ "frame": 1, "bounds": [0, 0, 16, 16] }, { "frame": 2, "bounds": [0, 8, 16, 8] }, { "frame": 3, "bounds": [-50, 4, 500, 500] }] }"#;
-const HERO: &str = r#"{ "id": "hero", "kind": "atlas", "source": "builtin:hero", "grid": { "cell": [32, 32], "columns": 4, "frames": 4 } }"#;
+    "frameData": [{ "frame": 1, "bounds": [0, 0, 16, 16] }, { "frame": 2, "bounds": [0, 8, 16, 8] }, { "frame": 3, "bounds": [-50, 4, 500, 500] },
+        { "frame": 5, "clip": "water" }],
+    "clips": { "water": { "frames": [5, 6, 7], "fps": 10 } },
+    "palettes": { "night": { "#ffffff": "#8080ff" }, "autumn": { "#00ff00": "#c04000" } } }"##;
+const HERO: &str = r##"{ "id": "hero", "kind": "atlas", "source": "builtin:hero", "grid": { "cell": [32, 32], "columns": 4, "frames": 4 }, "palettes": { "red": { "#0000ff": "#ff0000" } } }"##;
 
 fn try_load(render: &str, entities: &[String]) -> Result<project::Project, String> {
     let text = format!(
@@ -560,6 +563,66 @@ fn only_the_tiles_in_view_are_written_in_drawing_order() {
         .collect();
     assert_eq!(tiles, [([960.0, 192.0], [80, 0, 16, 16])]);
     assert!(!e.left_out());
+}
+
+#[test]
+fn a_tile_that_moves_shows_its_clip_and_stays_what_it_is() {
+    let mut e = engine(&[map(1, [0.0, 0.0], &[(0, 0, 5), (1, 0, 6), (3, 0, 5)], "")]);
+    let shown = |e: &mut Engine| -> Vec<u16> {
+        let list = drawn(e.build_packet(1.0).unwrap());
+        list.iter().map(|d| d.src[0] / 16).collect()
+    };
+    assert_eq!(shown(&mut e), [5, 6, 5]);
+    let mut seen = vec![];
+    for i in 1..=36 {
+        e.step(RawInput::default());
+        if i % 6 == 3 {
+            seen.push(shown(&mut e));
+        }
+    }
+    let first: Vec<u16> = seen.iter().map(|s| s[0]).collect();
+    assert_eq!(
+        first,
+        [5, 6, 7, 5, 6, 7],
+        "ten pictures in a second, for ever"
+    );
+    assert!(seen.iter().all(|s| s[1] == 6 && s[2] == s[0]));
+}
+
+#[test]
+fn sprites_and_maps_wear_palettes_of_their_sheets() {
+    let mut e = engine(&[
+        map(1, [0.0, 0.0], &[(0, 0, 1)], r#", "palette": "night""#),
+        entity(
+            2,
+            [50.0, 50.0],
+            r#""SpriteRenderer": { "atlas": "hero", "palette": "red" }"#,
+        ),
+        entity(3, [90.0, 50.0], r#""SpriteRenderer": { "atlas": "hero" }"#),
+    ]);
+    let atlases = |e: &mut Engine| -> Vec<u32> {
+        let list = drawn(e.build_packet(1.0).unwrap());
+        list.iter().map(|d| d.atlas).collect()
+    };
+    // Two assets; behind them autumn, night and red.
+    assert_eq!(atlases(&mut e), [4, 5, 2]);
+    let hash = e.state_hash();
+    let ask = |e: &mut Engine, more: &str| {
+        let mut out = String::new();
+        let ok = e.script_call(
+            format!(r#"{{ "op": "palette", {more} }}"#).as_bytes(),
+            &mut out,
+        );
+        (ok, out)
+    };
+    assert_eq!(ask(&mut e, r#""id": 1, "map": true"#).1, r#"{"v":"night"}"#);
+    assert_eq!(ask(&mut e, r#""id": 3"#).1, r#"{"v":""}"#);
+    assert_eq!(ask(&mut e, r#""id": 3, "name": "red""#).1, r#"{"v":"red"}"#);
+    assert_ne!(e.state_hash(), hash);
+    assert!(!ask(&mut e, r#""id": 3, "name": "blue""#).0);
+    assert!(ask(&mut e, r#""id": 1, "map": true, "name": "autumn""#).0);
+    assert!(ask(&mut e, r#""id": 2, "name": """#).0);
+    assert_eq!(atlases(&mut e), [3, 2, 5]);
 }
 
 #[test]

@@ -16,6 +16,7 @@ import {
   MemoryFolder,
   modelOf,
   PROJECT_PIXELS,
+  palettePixels,
   pictureOf,
   pixelCount,
   type StoredProject,
@@ -108,7 +109,7 @@ export async function unzipProject(archive: Uint8Array, fallbackName: string, li
     throw new Error('The project.json in this ZIP file does not say whether the game is 2D, 3D or both ("kind"), so the project cannot be read.');
   const own = stored?.files ?? new Map();
   const pictures = [...own.keys()].filter((path) => fileKind(path) === 'picture');
-  const pixels = pixelCount(own, pictures);
+  const pixels = pixelCount(own, pictures) + (stored ? palettePixels(stored.project, own) : 0);
   if (pixels > PROJECT_PIXELS) throw new Error(`This project is too large: ${tooManyPixels(pixels)}.`);
   // A picture that cannot be read does not keep the rest of the project out: another one can be put in its place.
   for (const path of pictures) {

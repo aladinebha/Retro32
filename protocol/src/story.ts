@@ -95,6 +95,7 @@ export interface AssetFacts {
   hasFrame(n: number): boolean;
   hasClip(name: string): boolean;
   hasFont(): boolean;
+  hasPalette(name: string): boolean;
   /** The names of the bones that a mesh bends with, as JSON; empty for everything else. */
   joints(): string;
   /** How many frames there are, for messages. */

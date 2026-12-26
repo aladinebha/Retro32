@@ -1,0 +1,106 @@
+{
+  "name": "sprite.colors",
+  "title": "List the colours of a sprite sheet",
+  "description": "The colours that can be seen in the picture of a sprite sheet, the most used first (at most 64 are listed), and its palettes: the same picture in other colours (sprite.setPalette). Ask for this before making a palette, which names colours exactly as they are in the picture.",
+  "scope": "read",
+  "mutates": false,
+  "transactional": false,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "description": "An asset id: lower-case letters, digits, \"-\" and \"_\", at most 64 characters, starting with a letter or digit."
+      }
+    },
+    "required": ["id"],
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "colors": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "color": {
+              "type": "string"
+            },
+            "pixels": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": ["color", "pixels"],
+          "additionalProperties": false
+        }
+      },
+      "colorCount": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "How many different colours there are, also those that are not listed."
+      },
+      "palettes": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "colors": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "What each colour of the picture is shown as; a colour that is not here stays as it is."
+            },
+            "wornBy": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "who": {
+                    "type": "string"
+                  },
+                  "scene": {
+                    "type": "string"
+                  },
+                  "entity": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "required": ["who"],
+                "additionalProperties": false
+              },
+              "description": "At most 100 are listed."
+            }
+          },
+          "required": ["name", "colors", "wornBy"],
+          "additionalProperties": false
+        }
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      }
+    },
+    "required": ["colors", "colorCount", "palettes", "revision"],
+    "additionalProperties": false
+  },
+  "examples": [
+    {
+      "title": "The colours of the hero",
+      "params": {
+        "id": "hero"
+      }
+    }
+  ]
+}

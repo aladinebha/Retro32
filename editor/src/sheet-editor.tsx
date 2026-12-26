@@ -12,6 +12,7 @@ import {
   frameCount,
   framePivot,
   frameRect,
+  inPalette,
   type Rect4,
   type Sheet,
   type SheetClip,
@@ -25,12 +26,14 @@ import type { Edits } from './edit.ts';
 import type { EditorHost } from './host.ts';
 import { IconHand, IconPause, IconPlay, IconPlus, IconStep } from './icons.tsx';
 import { type Lane, Lanes } from './lanes.tsx';
+import { PalettesPanel } from './palettes-panel.tsx';
 import { imageOfSource } from './pictures.ts';
 import { AS_HERO } from './presets.ts';
 import { type AssetView, assetsOf, entityOf, nameList, sceneOf } from './project-view.ts';
 import { NumberInput } from './schema-form.tsx';
 import { SheetCanvas, type SheetTool } from './sheet-canvas.ts';
 import {
+  beside,
   type ClipFrames,
   clipBox,
   clipFrames,
@@ -55,6 +58,7 @@ import {
   stayMoved,
   stayOf,
   staysOf,
+  tilesMovingWith,
   withFrame,
   withFrameMoved,
   withFrameRect,
@@ -90,24 +94,27 @@ export function SheetEditor({ host, ui, edits, id }: SheetProps) {
   const asset = assetsOf(host.project, 'atlas').find((a) => a.id === id);
   const image = asset ? imageOfSource(asset.source, host.files) : undefined;
   const fallback = defaultPivotOf(host.project);
-  const [tab, setTab] = useState<'frames' | 'clips'>(asset?.clips ? 'clips' : 'frames');
+  const [tab, setTab] = useState<'frames' | 'clips' | 'colors'>(asset?.clips ? 'clips' : 'frames');
   const [tool, setTool] = useState<SheetTool>('pick');
   const [several, setSeveral] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<number>>(new Set());
   const [every, setEvery] = useState(true);
   const [clip, setClip] = useState<string | undefined>(() => Object.keys(asset?.clips ?? {})[0]);
   const [at, setAt] = useState<number | undefined>(undefined);
+  const [palette, setPalette] = useState<string | undefined>(undefined);
   const [proposal, setProposal] = useState<readonly Rect4[] | undefined>(undefined);
   const area = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [view, setView] = useState<SheetCanvas | undefined>(undefined);
 
+  const wears = palette !== undefined && tab === 'colors' ? asset?.palettes?.[palette] : undefined;
+  const seen = useMemo(() => (image && wears ? inPalette(image, wears) : image), [image, wears]);
   const count = asset ? frameCount(asset) : 0;
   const clips = asset?.clips ?? {};
   const open = clip !== undefined && Object.hasOwn(clips, clip) ? clip : Object.keys(clips)[0];
   // A new cut can take picked frames away.
   const picked = useMemo(() => new Set([...selected].filter((f) => f < count)), [selected, count]);
-  const current = tab === 'clips' ? 'pick' : tool;
+  const current = tab === 'frames' ? tool : 'pick';
 
   const run = (cut: HandCut | undefined, then?: () => void): void => {
     if (cut) void edits.cutSheet(id, cut).then((ok) => ok && then?.());
@@ -160,7 +167,7 @@ export function SheetEditor({ host, ui, edits, id }: SheetProps) {
   }, []);
   const inClip = open !== undefined && tab === 'clips' ? new Set(at === undefined ? [] : [clips[open]?.frames[at] ?? -1]) : picked;
   useEffect(() => {
-    if (view && asset) view.set({ image, sheet: asset, fallback, selected: inClip, tool: current, proposal: tab === 'frames' ? proposal : undefined });
+    if (view && asset) view.set({ image: seen, sheet: asset, fallback, selected: inClip, tool: current, proposal: tab === 'frames' ? proposal : undefined });
   });
 
   if (!asset) return null;
@@ -168,9 +175,13 @@ export function SheetEditor({ host, ui, edits, id }: SheetProps) {
   const hint =
     tab === 'frames'
       ? (TOOLS.find((t) => t.id === tool)?.hint ?? 'Drag to move the picture.')
-      : open !== undefined
-        ? `Tap a frame to add it to ${open}.`
-        : 'Tap frames to pick them for a clip.';
+      : tab === 'colors'
+        ? wears
+          ? `The picture in the palette ${palette}.`
+          : 'The picture in its own colours.'
+        : open !== undefined
+          ? `Tap a frame to add it to ${open}.`
+          : 'Tap frames to pick them for a clip.';
   return (
     <section class="sheet-editor" aria-label="Sprite sheet">
       <header class="code-head">
@@ -186,6 +197,9 @@ export function SheetEditor({ host, ui, edits, id }: SheetProps) {
           </button>
           <button type="button" aria-pressed={tab === 'clips'} onClick={() => setTab('clips')}>
             Clips
+          </button>
+          <button type="button" aria-pressed={tab === 'colors'} onClick={() => setTab('colors')}>
+            Colours
           </button>
         </fieldset>
       </header>
@@ -240,6 +254,8 @@ export function SheetEditor({ host, ui, edits, id }: SheetProps) {
               onCut={run}
               onProposal={setProposal}
             />
+          ) : tab === 'colors' ? (
+            <PalettesPanel asset={asset} image={image} host={host} ui={ui} edits={edits} name={palette} onOpen={setPalette} />
           ) : (
             <ClipsPanel
               asset={asset}
@@ -810,9 +826,9 @@ function ClipsPanel(p: ClipsProps) {
       </fieldset>
       {clip && name !== undefined ? (
         <>
-          <Preview asset={asset} image={image} name={name} fallbackKey={defaultPivotOf(p.host.project)} film={film} />
+          <Preview asset={asset} image={image} name={name} fallbackKey={defaultPivotOf(p.host.project)} film={film} edits={edits} />
           <ClipLanes {...p} clip={clip} name={name} film={film} />
-          <Strip {...p} clip={clip} name={name} />
+          <Strip {...p} clip={clip} name={name} film={film} />
           <ClipFields {...p} clip={clip} name={name} />
           <ClipActions {...p} name={name} onRename={() => setAsking('rename')} />
         </>
@@ -872,6 +888,22 @@ interface Film {
 const isPlaying = (f: Film): boolean => f.playing;
 const wished = (f: Film): number | undefined => f.goTo;
 
+/** A part of a picture as a shape of one colour. */
+function inOneColor(image: ImageData8, [x, y, w, h]: Rect4, color: string): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d');
+  ctx?.drawImage(surfaceOf(image), x, y, w, h, 0, 0, w, h);
+  if (ctx) {
+    ctx.globalCompositeOperation = 'source-atop';
+    ctx.fillStyle = color;
+    ctx.globalAlpha = 0.75;
+    ctx.fillRect(0, 0, w, h);
+  }
+  return c;
+}
+
 /** The clip playing: the same frames at the same times as in the game, standing on its pivot, so that a frame that slides is seen here. */
 function Preview({
   asset,
@@ -879,8 +911,10 @@ function Preview({
   name,
   fallbackKey,
   film,
+  edits,
 }: {
   asset: AssetView;
+  edits: Edits;
   image: ImageData8 | undefined;
   name: string;
   fallbackKey: ReturnType<typeof defaultPivotOf>;
@@ -891,6 +925,11 @@ function Preview({
   const goTo = useSelected(film, wished);
   const setPlaying = (on: boolean): void => film.update((f) => ({ ...f, playing: on, goTo: undefined }));
   const [speed, setSpeed] = useState(1);
+  // The frames before and after, seen through the one that is shown while the clip stands still.
+  const [ghosts, setGhosts] = useState(false);
+  const onion = ghosts && !playing;
+  const drag = useRef<{ at: [number, number]; by: [number, number] } | undefined>(undefined);
+  const drawn = useRef<{ frame: number; own: boolean; scale: number; show(): void } | undefined>(undefined);
   const time = useRef(0);
   const [label, setLabel] = useState('');
   const clip = asset.clips?.[name];
@@ -924,22 +963,40 @@ function Preview({
     const show = (): void => {
       const s = previewAt(asset, name, time.current);
       if (!s) return;
-      const now = `${s.clip}/${s.index}`;
+      const [dx, dy] = drag.current?.by ?? [0, 0];
+      const now = `${s.clip}/${s.index}/${dx}/${dy}`;
       if (now === last) return;
       last = now;
-      const [x, y, w, h] = frameRect(asset, s.frame);
-      const [px, py] = framePivot(asset, s.frame, fallbackKey);
       ctx.clearRect(0, 0, el.width, el.height);
       ctx.fillStyle = sheer(INK.text, 0.14);
       ctx.fillRect(0, oy, el.width, Math.max(1, Math.round(dpr)));
       ctx.imageSmoothingEnabled = scale < 1;
-      ctx.drawImage(surfaceOf(image), x, y, w, h, Math.round(ox - px * scale), Math.round(oy - py * scale), w * scale, h * scale);
+      const put = (frame: number, picture: CanvasImageSource, x: number, y: number): void => {
+        const [, , w, h] = frameRect(asset, frame);
+        const [px, py] = framePivot(asset, frame, fallbackKey);
+        ctx.drawImage(picture, x, y, w, h, Math.round(ox - px * scale), Math.round(oy - py * scale), w * scale, h * scale);
+      };
+      const long = clip?.frames.length ?? 0;
+      // On the way back a clip shows the places that it has shown on the way there.
+      const place = s.clip !== name ? long : s.index < long ? s.index : 2 * long - 2 - s.index;
+      const near = onion && clip && place < long ? beside(clip, place) : {};
+      ctx.globalAlpha = 0.45;
+      if (near.before !== undefined) put(near.before, inOneColor(image, frameRect(asset, near.before), INK.look), 0, 0);
+      if (near.after !== undefined) put(near.after, inOneColor(image, frameRect(asset, near.after), INK.ice), 0, 0);
+      ctx.globalAlpha = onion ? 0.8 : 1;
+      const [x, y] = frameRect(asset, s.frame);
+      ctx.save();
+      ctx.translate(dx * scale, dy * scale);
+      put(s.frame, surfaceOf(image), x, y);
+      ctx.restore();
+      ctx.globalAlpha = 1;
+      drawn.current = { frame: s.frame, own: s.clip === name, scale: scale / dpr, show };
+      el.dataset.before = near.before === undefined ? '' : String(near.before);
+      el.dataset.after = near.after === undefined ? '' : String(near.after);
       el.dataset.clip = s.clip;
       el.dataset.index = String(s.index);
       el.dataset.frame = String(s.frame);
-      const long = clip?.frames.length ?? 0;
-      // On the way back a clip shows the places that it has shown on the way there.
-      film.update((f) => ({ ...f, place: s.clip !== name ? long : s.index < long ? s.index : 2 * long - 2 - s.index }));
+      film.update((f) => ({ ...f, place }));
       setLabel(`${s.clip === name ? '' : `then ${s.clip}, `}frame ${s.frame}${s.events.length > 0 ? ` · ${s.events.join(', ')}` : ''}`);
     };
     show();
@@ -952,11 +1009,51 @@ function Preview({
       id = requestAnimationFrame(tick);
     });
     return () => cancelAnimationFrame(id);
-  }, [key, name, image, playing, speed, fallbackKey, label === '']);
+  }, [key, name, image, playing, speed, fallbackKey, onion, label === '']);
   if (!clip) return null;
+  /** Puts the shown frame somewhere else between its neighbours: its pivot goes the other way. */
+  const shift = (by: readonly [number, number]): void => {
+    const d = drawn.current;
+    if (!d?.own || (by[0] === 0 && by[1] === 0)) return;
+    const [px, py] = framePivot(asset, d.frame, fallbackKey);
+    void edits.frameData(asset.id, { frames: [d.frame], pivot: [px - by[0], py - by[1]] });
+  };
   return (
     <div class="clip-preview">
-      <canvas ref={canvas} role="img" aria-label={`Preview of the clip ${name}`} />
+      <canvas
+        ref={canvas}
+        class={onion ? 'moves' : ''}
+        role={onion ? 'application' : 'img'}
+        aria-label={onion ? `Frame of the clip ${name} between the one before and the one after. Arrow keys move it.` : `Preview of the clip ${name}`}
+        tabIndex={onion ? 0 : -1}
+        onPointerDown={(e) => {
+          if (!onion || e.button !== 0 || !drawn.current?.own) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          drag.current = { at: [e.clientX, e.clientY], by: [0, 0] };
+        }}
+        onPointerMove={(e) => {
+          const [d, s] = [drag.current, drawn.current];
+          if (!d || !s) return;
+          d.by = [Math.round((e.clientX - d.at[0]) / s.scale), Math.round((e.clientY - d.at[1]) / s.scale)];
+          s.show();
+        }}
+        onPointerUp={() => {
+          const by = drag.current?.by;
+          drag.current = undefined;
+          if (by) shift(by);
+        }}
+        onPointerCancel={() => {
+          drag.current = undefined;
+          drawn.current?.show();
+        }}
+        onKeyDown={(e) => {
+          const by = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as const)[e.key as 'ArrowLeft'];
+          if (!onion || !by) return;
+          e.preventDefault();
+          e.stopPropagation();
+          shift(by);
+        }}
+      />
       <div class="clip-controls">
         <button type="button" class="icon" aria-label={playing ? 'Pause' : 'Play the clip'} onClick={() => setPlaying(!playing)}>
           {playing ? <IconPause /> : <IconPlay />}
@@ -972,6 +1069,17 @@ function Preview({
         >
           <IconStep />
         </button>
+        <button
+          type="button"
+          aria-pressed={onion}
+          title="Shows the frame before and the one after through this one"
+          onClick={() => {
+            if (!onion) setPlaying(false);
+            setGhosts(!onion);
+          }}
+        >
+          Before and after
+        </button>
         <fieldset class="seg">
           <legend class="sr-only">Speed</legend>
           {SPEEDS.map(([s, text]) => (
@@ -984,6 +1092,7 @@ function Preview({
       <span class="muted clip-label" aria-hidden="true">
         {label}
       </span>
+      {onion ? <p class="muted sheet-note">Yellow is the frame before, blue the one after. Drag the picture to put it between them.</p> : null}
     </div>
   );
 }
@@ -1077,8 +1186,8 @@ function ClipLanes({ asset, edits, clip, name, at, onAt, film }: ClipsProps & { 
 }
 
 /** The frames of a clip in their order; the picked one can be moved, doubled, taken out, and given events. */
-function Strip(p: ClipsProps & { clip: SheetClip; name: string }) {
-  const { asset, image, edits, clip, name } = p;
+function Strip(p: ClipsProps & { clip: SheetClip; name: string; film: Store<Film> }) {
+  const { asset, image, edits, clip, name, film } = p;
   const at = p.at !== undefined && p.at < clip.frames.length ? p.at : undefined;
   const change = (next: ClipFrames | undefined, to: number | undefined): void => {
     if (next) void edits.changeClip(asset.id, name, next).then((ok) => ok && p.onAt(to));
@@ -1093,7 +1202,11 @@ function Strip(p: ClipsProps & { clip: SheetClip; name: string }) {
               type="button"
               aria-pressed={at === i}
               aria-label={`Place ${i + 1}: frame ${frame}${eventText(clip, i) ? `, sends ${eventText(clip, i)}` : ''}`}
-              onClick={() => p.onAt(at === i ? undefined : i)}
+              onClick={() => {
+                p.onAt(at === i ? undefined : i);
+                // While the clip stands still, the preview shows the place that is picked.
+                film.update((f) => (f.playing ? f : { ...f, goTo: (i + 0.5) / clip.fps }));
+              }}
             >
               <FrameThumb asset={asset} image={image} frame={frame} />
               <span class="note">{frame}</span>
@@ -1177,6 +1290,9 @@ function ClipFields({ asset, edits, clip, name }: ClipsProps & { clip: SheetClip
   const others = Object.keys(asset.clips ?? {}).filter((n) => n !== name);
   const repeat = clip.loop === false ? 'once' : clip.loop === 'pingpong' ? 'back' : 'round';
   const [again, setAgain] = useState(0);
+  const moving = tilesMovingWith(asset, name);
+  const asTile = (on: boolean): void =>
+    void edits.frameData(asset.id, on ? { frames: [clip.frames[0] as number], clip: name } : { frames: moving, clip: null });
   return (
     <div class="grid-fields" key={`${name}/${again}`}>
       <Field
@@ -1227,6 +1343,20 @@ function ClipFields({ asset, edits, clip, name }: ClipsProps & { clip: SheetClip
           </select>
         </div>
       ) : null}
+      <label class="switch">
+        <input
+          type="checkbox"
+          role="switch"
+          id="clip-tile"
+          aria-checked={moving.length > 0}
+          checked={moving.length > 0}
+          onChange={(e) => asTile(e.currentTarget.checked)}
+        />
+        <span>As a tile: it moves on a map</span>
+      </label>
+      <p class="muted sheet-note">
+        {`${moving.length > 0 ? `Wherever ${moving.length === 1 ? `frame ${moving[0]} is` : `the frames ${nameList(moving.map(String))} are`} painted on a map, ${moving.length === 1 ? 'it shows' : 'they show'} this clip.` : `For water, torches or grass: wherever frame ${clip.frames[0]} is painted on a map, it shows this clip.`}`}
+      </p>
       <p class="muted sheet-note">{`${Math.round(clipSeconds(clip) * 100) / 100} seconds long.`}</p>
     </div>
   );

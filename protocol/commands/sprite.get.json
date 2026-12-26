@@ -84,7 +84,11 @@
             },
             "own": {
               "type": "boolean",
-              "description": "True if the frame has a pivot or bounds of its own."
+              "description": "True if the frame has a pivot, bounds or a clip of its own."
+            },
+            "clip": {
+              "type": "string",
+              "description": "The clip it shows as a tile."
             }
           },
           "required": ["frame", "rect"],

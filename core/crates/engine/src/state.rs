@@ -343,6 +343,14 @@ impl World {
                 }
             }
         }
+        // Palettes count only where something wears one, for the same reason.
+        let worn = self.sprite.iter().map(|(e, s)| (b'S', e, s.palette));
+        let laid = self.tilemap.iter().map(|(e, m)| (b'M', e, m.palette));
+        for (what, e, palette) in worn.chain(laid).filter(|w| w.2 != 0) {
+            h.u8(what);
+            h.u32(e.0);
+            h.u16(palette);
+        }
         // The same for texts and for games that nobody plays with a pointer.
         if !self.text.is_empty() {
             h.u8(b'T');

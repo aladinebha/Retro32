@@ -2,7 +2,18 @@
  * The pixels of the pictures and the triangles of the models that a project uses, for the page: the project's own files (`assets/<name>.png` and `.glb`) and
  * the engine's. Where a file is missing or cannot be read, a stand-in takes its place, so that one bad file does not take the whole scene away.
  */
-import { type Files, isModelFile, isPictureFile, modelOf, PROJECT_PIXELS, pictureOf, pixelCount, type RObject, tooManyPixels } from '@retro32/commands';
+import {
+  type Files,
+  isModelFile,
+  isPictureFile,
+  modelOf,
+  PROJECT_PIXELS,
+  palettePixels,
+  pictureOf,
+  pixelCount,
+  type RObject,
+  tooManyPixels,
+} from '@retro32/commands';
 import { cube } from '@retro32/renderer/primitives';
 import { type ImageData8, MESH_VERTEX_STRIDE, SKIN_VERTEX_STRIDE } from '@retro32/renderer/resources';
 import { BUILTIN_SOURCES, frameCount, frameRect, type ModelFile, modelProblem, PICTURE_LIMITS, PngError, type UnpackedArt } from '@retro32/runtime';
@@ -58,7 +69,7 @@ export function picturesFor(project: RObject, files: Files): { pictures: Map<str
     }
     wanted.set(a.source, w);
   }
-  let pixels = pixelCount(files, wanted.keys());
+  let pixels = pixelCount(files, wanted.keys()) + palettePixels(project, files);
   if (pixels > PROJECT_PIXELS) return { pictures, problems: [tooManyPixels(pixels)] };
   for (const [source, { id, w, h }] of wanted) {
     let have: ImageData8 | undefined;

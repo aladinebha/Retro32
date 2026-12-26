@@ -33,7 +33,7 @@ import { S } from '../dsl.ts';
 import { CommandError } from '../errors.ts';
 import { type Files, fileKind } from '../files.ts';
 import type { Json, JsonObject, RObject } from '../json.ts';
-import { isPictureFile, PROJECT_PIXELS, pixelCount, tooManyPixels } from '../pictures.ts';
+import { isPictureFile, PROJECT_PIXELS, palettePixels, pixelCount, tooManyPixels } from '../pictures.ts';
 import { clipUses, sheetUses } from '../story-check.ts';
 import type { TileChunk } from '../tiles.ts';
 import type { Context } from '../types.ts';
@@ -81,7 +81,7 @@ const CLIP_VIEW = S.obj(
 /** The most frames `sprite.get` lists in one call. */
 const PAGE = 256;
 
-function findSheet(project: RObject, id: string): { index: number; asset: RObject; sheet: Sheet } {
+export function findSheet(project: RObject, id: string): { index: number; asset: RObject; sheet: Sheet } {
   const { index, asset } = findAsset(project, id);
   if (asset.kind !== 'atlas') throw new CommandError('INVALID_PARAMS', `asset "${id}" is a ${String(asset.kind)}, not a sprite sheet (kind "atlas")`);
   return { index, asset, sheet: asset as unknown as Sheet };
@@ -185,7 +185,12 @@ export const spriteGet = defineCommand<{ id: string; from?: number; limit?: numb
       frames: S.arr(
         S.obj(
           { frame: S.int(0), rect: S.tuple(4, S.int(0)) },
-          { pivot: S.tuple(2, S.num()), bounds: S.tuple(4, S.num()), own: S.bool('True if the frame has a pivot or bounds of its own.') },
+          {
+            pivot: S.tuple(2, S.num()),
+            bounds: S.tuple(4, S.num()),
+            own: S.bool('True if the frame has a pivot, bounds or a clip of its own.'),
+            clip: S.str({ description: 'The clip it shows as a tile.' }),
+          },
         ),
       ),
       clips: S.arr(CLIP_VIEW),
@@ -219,17 +224,20 @@ export const spriteGet = defineCommand<{ id: string; from?: number; limit?: numb
     const picture = pictureSize(ctx, source);
     const count = frameCount(sheet);
     const from = p.from ?? 0;
-    const own = new Set((sheet.frameData ?? []).filter((f) => f.pivot || f.bounds).map((f) => f.frame));
+    const own = new Set((sheet.frameData ?? []).filter((f) => f.pivot || f.bounds || f.clip).map((f) => f.frame));
+    const moving = new Map((sheet.frameData ?? []).map((f) => [f.frame, f.clip]));
     const pivots = new Map((sheet.frameData ?? []).map((f) => [f.frame, f.pivot]));
     const frames: JsonObject[] = [];
     for (let i = from; i < Math.min(count, from + (p.limit ?? PAGE)); i++) {
       const pivot = pivots.get(i) ?? sheet.pivot;
       const bounds = frameBounds(sheet, i);
+      const clip = moving.get(i);
       frames.push({
         frame: i,
         rect: [...frameRect(sheet, i)],
         ...(pivot ? { pivot: [...pivot] } : {}),
         ...(bounds ? { bounds: [...bounds] } : {}),
+        ...(clip !== undefined ? { clip } : {}),
         ...(own.has(i) ? { own: true } : {}),
       });
     }
@@ -558,7 +566,7 @@ export function placePicture(ctx: Context, p: Placed, bytes: Uint8Array, picture
   const oldSource = str(old?.source) ?? '';
   const source = isPictureFile(oldSource) ? oldSource : freePath(ctx.files, p.id);
   const others = [...ctx.files.keys()].filter((path) => fileKind(path) === 'picture' && path !== source);
-  const pixels = pixelCount(ctx.files, others) + width * height;
+  const pixels = pixelCount(ctx.files, others) + palettePixels(ctx.project, ctx.files, { source, pixels: width * height }) + width * height;
   if (pixels > PROJECT_PIXELS) throw new CommandError('LIMIT_EXCEEDED', `with this picture ${tooManyPixels(pixels)}`);
   // Every sheet that shows the file has to fit the new picture.
   for (const a of old ? list(ctx.project.assets) : []) {
@@ -678,7 +686,7 @@ export const spriteDraw = defineCommand<{ palette: Record<string, string>; frame
   },
 });
 
-function setOrRemove(ctx: Context, pointer: string, value: Json | undefined): void {
+export function setOrRemove(ctx: Context, pointer: string, value: Json | undefined): void {
   const tx = needTx(ctx);
   if (value !== undefined) tx.set(pointer, value);
   else if (tx.get(pointer) !== undefined) tx.remove(pointer);
@@ -689,12 +697,14 @@ export const spriteSetFrameMetadata = defineCommand<{
   frames?: number[];
   pivot?: [number, number] | null;
   bounds?: [number, number, number, number] | null;
+  clip?: string | null;
 }>({
   name: 'sprite.setFrameMetadata',
-  title: 'Set the pivot and the solid part of frames',
+  title: 'Set the pivot, the solid part and the movement of frames',
   description:
     "Sets the pivot (the pixel that lands on the entity's position) and the bounds (the solid part) of the listed frames, or of the whole sheet when `frames` is left out. " +
-    "A frame without its own values uses the sheet's. null removes a value. A SpriteRenderer with a `pivot` of its own keeps that one.",
+    "A frame without its own values uses the sheet's. null removes a value. A SpriteRenderer with a `pivot` of its own keeps that one. " +
+    '`clip` is for tile maps: wherever a tile is painted with one of the listed frames, it shows that clip of the sheet over and over (water, torches, grass), every one in step, and is as solid as before.',
   scope: 'edit',
   transactional: true,
   params: S.obj(
@@ -703,16 +713,20 @@ export const spriteSetFrameMetadata = defineCommand<{
       frames: S.arr(S.int(0, 4095), { min: 1, max: 4096, unique: true, description: 'The frames to change; left out: the values of the whole sheet.' }),
       pivot: S.oneOf(PIVOT, { type: 'null' }),
       bounds: S.oneOf(BOUNDS, { type: 'null' }),
+      clip: S.oneOf(CLIP_NAME, { type: 'null' }),
     },
   ),
   result: S.obj({}),
   examples: [
     { title: 'Feet in the middle of the bottom edge, for every frame', params: { id: 'hero', pivot: [16, 32] } },
     { title: 'One frame leans forward', params: { id: 'hero', frames: [2], pivot: [14, 32] } },
+    { title: 'The tile of frame 8 moves', params: { id: 'tiles', frames: [8], clip: 'water' } },
   ],
   handler: (ctx, p) => {
     const { index, sheet } = findSheet(ctx.project, p.id);
-    if (p.pivot === undefined && p.bounds === undefined) throw new CommandError('INVALID_PARAMS', 'give `pivot`, `bounds` or both');
+    if (p.pivot === undefined && p.bounds === undefined && p.clip === undefined) throw new CommandError('INVALID_PARAMS', 'give `pivot`, `bounds` or `clip`');
+    if (p.clip !== undefined && !p.frames) throw new CommandError('INVALID_PARAMS', '`clip` is for single tiles: say which in `frames`');
+    if (p.clip) findClip(sheet, p.id, p.clip);
     const at = `/assets/${index}`;
     if (!p.frames) {
       for (const key of ['pivot', 'bounds'] as const) if (p[key] !== undefined) setOrRemove(ctx, `${at}/${key}`, p[key] ?? undefined);
@@ -726,11 +740,11 @@ export const spriteSetFrameMetadata = defineCommand<{
     const data = new Map((sheet.frameData ?? []).map((f) => [f.frame, { ...f }]));
     for (const frame of p.frames) {
       const f = data.get(frame) ?? { frame };
-      for (const key of ['pivot', 'bounds'] as const) {
+      for (const key of ['pivot', 'bounds', 'clip'] as const) {
         if (p[key] === null) delete f[key];
         else if (p[key] !== undefined) Object.assign(f, { [key]: p[key] });
       }
-      if (f.pivot || f.bounds) data.set(frame, f);
+      if (f.pivot || f.bounds || f.clip) data.set(frame, f);
       else data.delete(frame);
     }
     const next = [...data.values()].sort((a, b) => a.frame - b.frame);
@@ -801,8 +815,8 @@ export const spriteSetFont = defineCommand<FontParams>({
   },
 });
 
-const what = (p: { pivot?: unknown; bounds?: unknown }): string =>
-  [p.pivot !== undefined ? 'pivot' : '', p.bounds !== undefined ? 'bounds' : ''].filter(Boolean).join(' and ');
+const what = (p: { pivot?: unknown; bounds?: unknown; clip?: unknown }): string =>
+  [p.pivot !== undefined ? 'pivot' : '', p.bounds !== undefined ? 'bounds' : '', p.clip !== undefined ? 'clip' : ''].filter(Boolean).join(' and ');
 
 interface ClipParams {
   id: string;
@@ -901,7 +915,7 @@ export const animation2dRename = defineCommand<{ id: string; name: string; to: s
   name: 'animation2D.rename',
   title: 'Rename an animation clip',
   description:
-    'Gives a clip another name and changes everything in the project that names it: the animators that start with it, the clips that go on with it, the dialogues that use it as a face or a background, the cinematics that play it, and the settings of scripts on entities that show the sheet. Scripts are not changed; the result lists those that may name it.',
+    'Gives a clip another name and changes everything in the project that names it: the animators that start with it, the clips that go on with it, the tiles that move with it, the dialogues that use it as a face or a background, the cinematics that play it, and the settings of scripts on entities that show the sheet. Scripts are not changed; the result lists those that may name it.',
   scope: 'edit',
   transactional: true,
   params: S.obj({ id: ASSET_ID, name: CLIP_NAME, to: CLIP_NAME }),
@@ -930,6 +944,9 @@ export const animation2dRename = defineCommand<{ id: string; name: string; to: s
       return [name === p.name ? p.to : name, goesOn ? { ...c, next: p.to } : c] as const;
     });
     tx.set(`/assets/${index}/clips`, Object.fromEntries(clips) as unknown as Json);
+    const tiles = (sheet.frameData ?? []).filter((f) => f.clip === p.name).length;
+    if (tiles > 0) tx.set(`/assets/${index}/frameData`, (sheet.frameData ?? []).map((f) => (f.clip === p.name ? { ...f, clip: p.to } : f)) as unknown as Json);
+    updated += tiles;
     for (const at of uses) tx.set(at, p.to);
     ctx.describe(`rename clip "${p.name}" of "${p.id}" to "${p.to}"`);
     return { updated, settings: settingsView(settings), scripts: scriptsNaming(ctx, p.name) };
@@ -940,7 +957,7 @@ export const animation2dDelete = defineCommand<{ id: string; name: string }>({
   name: 'animation2D.delete',
   title: 'Delete an animation clip',
   description:
-    'Removes a clip from a sprite sheet. Refused (and nothing changes) while an animator starts with it, another clip goes on with it, a dialogue uses it as a face or a background, or a cinematic plays it: the message names where. A script whose settings name it finds nothing to play afterwards; the result lists them.',
+    'Removes a clip from a sprite sheet. Refused (and nothing changes) while an animator starts with it, another clip goes on with it, a tile moves with it, a dialogue uses it as a face or a background, or a cinematic plays it: the message names where. A script whose settings name it finds nothing to play afterwards; the result lists them.',
   scope: 'edit',
   transactional: true,
   params: S.obj({ id: ASSET_ID, name: CLIP_NAME }),
@@ -951,6 +968,7 @@ export const animation2dDelete = defineCommand<{ id: string; name: string }>({
     findClip(sheet, p.id, p.name);
     const users = [
       ...Object.entries(sheet.clips ?? {}).flatMap(([name, c]) => (name !== p.name && c.next === p.name ? [`clip "${name}"`] : [])),
+      ...(sheet.frameData ?? []).flatMap((f) => (f.clip === p.name ? [`the tile of frame ${f.frame}`] : [])),
       ...animatorUses(ctx.project, p.id, p.name).map((u) => u.who),
       ...new Set([...clipUses(ctx.project, p.id, p.name)].map((u) => u.who)),
     ];

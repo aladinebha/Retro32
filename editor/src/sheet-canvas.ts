@@ -106,7 +106,9 @@ export class SheetCanvas {
   }
 
   set(scene: SheetScene): void {
-    const first = this.scene?.image !== scene.image;
+    // The same picture in other colours stays where it is.
+    const had = this.scene?.image;
+    const first = had?.width !== scene.image?.width || had?.height !== scene.image?.height;
     this.scene = scene;
     this.canvas.style.cursor = scene.tool === 'hand' ? 'grab' : scene.tool === 'pick' ? 'default' : 'crosshair';
     if (first) this.fit();

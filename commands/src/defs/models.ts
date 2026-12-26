@@ -10,7 +10,7 @@ import { modelFileFrom } from '../given.ts';
 import { type Came, cameOf, clipOf, extrasOf, isAsItCame, type Look, markOf, rolesOf, sameSize, sameTurn, slugsOf } from '../imported.ts';
 import { isRObject, type Json, type JsonObject, type RObject } from '../json.ts';
 import { isModelFile } from '../models.ts';
-import { isPictureFile, PROJECT_PIXELS, pixelCount, tooManyPixels } from '../pictures.ts';
+import { isPictureFile, PROJECT_PIXELS, palettePixels, pixelCount, tooManyPixels } from '../pictures.ts';
 import type { Context } from '../types.ts';
 import { WALKER_SCRIPT } from '../walker.ts';
 import { BLEND, followed } from './bodies.ts';
@@ -143,6 +143,7 @@ function writePicture(ctx: Context, named: Named, i: number, given: Record<strin
         ctx.files,
         [...ctx.files.keys()].filter((p) => p !== source && isPictureFile(p)),
       ) +
+      palettePixels(ctx.project, ctx.files) +
       picture.width * picture.height;
     if (pixels > PROJECT_PIXELS) throw new CommandError('LIMIT_EXCEEDED', `with this picture ${tooManyPixels(pixels)}`);
     needTx(ctx).writeFile(source, clean);

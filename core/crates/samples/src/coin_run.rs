@@ -53,6 +53,7 @@ impl CoinRun {
             SpriteRenderer {
                 atlas: self.tiles,
                 frame: SPARKLE_FRAME,
+                palette: 0,
                 layer: 4,
                 order: 0,
                 pivot: Vec2::new(8.0, 8.0),

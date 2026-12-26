@@ -260,16 +260,16 @@ export function eventsMoved(c: SheetClip, from: number, to: number): ClipFrames 
 
 export const EVENT_NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 
-/** A name for a new clip that is not taken: `clip`, `clip-2`, … or the wished one. */
-export function freeClipName(sheet: Sheet, wish: string): string {
+/** A name for a new clip or palette that is not taken: `clip`, `clip-2`, … or the wished one. */
+export function freeSheetName(taken: object | undefined, wish: string, plain: 'clip' | 'palette'): string {
   const base = (
     wish
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '') || 'clip'
+      .replace(/^-+|-+$/g, '') || plain
   ).slice(0, 56);
   let name = base;
-  for (let n = 2; sheet.clips && Object.hasOwn(sheet.clips, name); n++) name = `${base}-${n}`;
+  for (let n = 2; taken && Object.hasOwn(taken, name); n++) name = `${base}-${n}`;
   return name;
 }
 
@@ -339,6 +339,21 @@ export function clipBox(sheet: Sheet, name: string, fallback: DefaultPivot): { x
   }
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
 }
+
+/** The places of a clip before and after one, as they are seen: the last one comes before the first where the clip starts again. */
+export function beside(clip: SheetClip, place: number): { before?: number; after?: number } {
+  const n = clip.frames.length;
+  const at = (i: number): number | undefined => {
+    const round = clip.loop !== false && clip.loop !== 'pingpong';
+    const to = round ? (i + n) % n : i;
+    return to < 0 || to >= n || clip.frames[to] === clip.frames[place] ? undefined : clip.frames[to];
+  };
+  const [before, after] = [at(place - 1), at(place + 1)];
+  return { ...(before !== undefined ? { before } : {}), ...(after !== undefined ? { after } : {}) };
+}
+
+/** The tiles that move with a clip: the frames whose tiles show it on a map. */
+export const tilesMovingWith = (sheet: Sheet, name: string): number[] => (sheet.frameData ?? []).filter((f) => f.clip === name).map((f) => f.frame);
 
 /** The same box for one frame. */
 export function frameBox(sheet: Sheet, frame: number, fallback: DefaultPivot): { x: number; y: number; w: number; h: number } {

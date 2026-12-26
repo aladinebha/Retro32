@@ -70,6 +70,8 @@ export type Hint =
   | { kind: 'lines' }
   | { kind: 'entity'; needs: 'Transform2D' | 'Transform3D' }
   | { kind: 'clip'; of: 'SpriteAnimator' | 'AnimationPlayer' }
+  /** One of the palettes that the sheet beside it has. */
+  | { kind: 'worn' }
   | { kind: 'story'; pick: 'dialogue' | 'passage' }
   | { kind: 'labels'; labels: string[] }
   | { kind: 'place' }
@@ -85,6 +87,8 @@ const HINTS: Record<string, Hint> = {
   'Transform3D.rotation': { kind: 'euler' },
   'SpriteRenderer.atlas': { kind: 'asset', asset: 'atlas' },
   'Tilemap2D.atlas': { kind: 'asset', asset: 'atlas' },
+  'SpriteRenderer.palette': { kind: 'worn' },
+  'Tilemap2D.palette': { kind: 'worn' },
   'Text2D.atlas': { kind: 'letters' },
   'Text2D.text': { kind: 'lines' },
   'MeshRenderer.mesh': { kind: 'asset', asset: 'mesh' },
@@ -432,6 +436,21 @@ function Editor(p: EditorProps): ComponentChildren {
     const names = clipNames(ctx.project, ctx.entity, hint.of);
     // With nothing to pick from, the name can still be typed.
     if (names.length > 0) return <ClipSelect id={id} value={typeof value === 'string' ? value : undefined} names={names} onCommit={set} />;
+  }
+
+  if (hint?.kind === 'worn') {
+    const atlas = (ctx.entity?.components[scope.split('.')[0] ?? ''] as { atlas?: string } | undefined)?.atlas;
+    const names = Object.keys(assetsOf(ctx.project, 'atlas').find((a) => a.id === atlas)?.palettes ?? {});
+    return (
+      <select id={id} value={typeof value === 'string' ? value : ''} onChange={(e) => set(e.currentTarget.value === '' ? null : e.currentTarget.value)}>
+        <option value="">{names.length > 0 ? '(the colours of the picture)' : '(the picture has no palettes yet)'}</option>
+        {names.map((name) => (
+          <option key={name} value={name}>
+            {name}
+          </option>
+        ))}
+      </select>
+    );
   }
 
   if (hint?.kind === 'story') {

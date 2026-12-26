@@ -405,3 +405,80 @@ test('the arithmetic of cutting, and the pivot a frame falls back to', () => {
   );
   assert.deepEqual(frameRect(s, 9), [10, 0, 4, 6], 'past the end: the last frame');
 });
+
+test('palettes: the colours of the sheet are listed, and a palette is made, worn, renamed with those who wear it, and not deleted under them', async (t) => {
+  const r = await heroGame(t);
+  const got = await r.call('sprite.colors', { id: 'hero' }, reader);
+  const colors = got.colors as { color: string; pixels: number }[];
+  assert.ok(colors.length >= 3 && colors.length === got.colorCount);
+  assert.ok(colors.every((c, i) => /^#[0-9a-f]{6}$/.test(c.color) && c.pixels > 0 && c.pixels <= (colors[i - 1]?.pixels ?? Number.POSITIVE_INFINITY)));
+  const most = colors[0]?.color as string;
+
+  const made = await r.call('sprite.setPalette', { id: 'hero', name: 'red', colors: { [most.toUpperCase()]: '#FF0000', '#010203': '#ffffff' } });
+  assert.deepEqual(made.unused, ['#010203'], 'a colour that is not in the picture is told');
+  assert.deepEqual(sheetOf(r).palettes, { red: { [most]: '#ff0000', '#010203': '#ffffff' } });
+  await r.call('sprite.setPalette', { id: 'hero', name: 'blue', colors: { [most]: '#0000ff' } });
+  const hero = 1;
+  const entity = (r.doc.project.scenes as unknown as { entities: { id: number; name: string }[] }[])[0]?.entities.find((e) => e.name === 'Hero')?.id ?? hero;
+  await r.call('component.set', { scene: 'main', entity, name: 'SpriteRenderer', value: { palette: 'red' } });
+  assert.deepEqual(
+    ((await r.call('sprite.colors', { id: 'hero' })).palettes as { name: string; wornBy: unknown[] }[]).map((p) => [p.name, p.wornBy]),
+    [
+      ['red', [{ who: `entity ${entity} "Hero" of scene "main"`, scene: 'main', entity }]],
+      ['blue', []],
+    ],
+  );
+  assert.match(
+    (await r.fail('sprite.setPalette', { id: 'hero', name: 'red', colors: null })).message,
+    /palette "red" is worn by entity \d+ "Hero" .*another one first/,
+  );
+  assert.match(
+    (await r.fail('component.set', { scene: 'main', entity, name: 'SpriteRenderer', value: { palette: 'green' } })).message,
+    /palette "green" does not exist/,
+  );
+  assert.match((await r.fail('sprite.renamePalette', { id: 'hero', name: 'red', to: 'blue' })).message, /already has a palette "blue"/);
+  assert.match((await r.fail('sprite.renamePalette', { id: 'hero', name: 'pink', to: 'x' })).message, /no palette "pink"; its palettes are: red, blue/);
+  assert.equal((await r.call('sprite.renamePalette', { id: 'hero', name: 'red', to: 'fire' })).updated, 1);
+  assert.deepEqual(Object.keys(sheetOf(r).palettes ?? {}), ['fire', 'blue'], 'it keeps its place');
+  assert.ok(JSON.stringify(r.doc.project.scenes).includes('"palette":"fire"'));
+
+  await r.call('component.set', { scene: 'main', entity, name: 'SpriteRenderer', value: { palette: null } });
+  await r.call('sprite.setPalette', { id: 'hero', name: 'fire', colors: null });
+  await r.call('sprite.setPalette', { id: 'hero', name: 'blue', colors: null });
+  assert.equal(sheetOf(r).palettes, undefined, 'nothing is left behind');
+  assert.match((await r.fail('sprite.setPalette', { id: 'hero', name: 'blue', colors: null })).message, /it has no palettes yet/);
+  assert.match((await r.fail('sprite.setPalette', { id: 'hero', name: 'x', colors: {} })).message, /a palette changes 1 to 64 colours, and this one has 0/);
+  assert.match((await r.fail('sprite.setPalette', { id: 'hero', name: 'x', colors: { red: '#ff0000' } })).message, /"red" is not a colour/);
+  for (let i = 0; i < 32; i++) await r.call('sprite.setPalette', { id: 'hero', name: `p${i}`, colors: { [most]: '#0000ff' } });
+  assert.equal((await r.fail('sprite.setPalette', { id: 'hero', name: 'one-more', colors: { [most]: '#0000ff' } })).code, 'LIMIT_EXCEEDED');
+});
+
+test('a tile that moves: its clip goes along when it is renamed, cannot be deleted, and stays with its frame in a new cut', async (t) => {
+  const r = await heroGame(t);
+  await r.call('animation2D.create', { id: 'hero', name: 'water', frames: [1, 2, 3], fps: 4 });
+  await r.call('sprite.setFrameMetadata', { id: 'hero', frames: [1], clip: 'water' });
+  await r.call('sprite.setFrameMetadata', { id: 'hero', frames: [1], pivot: [3, 4] });
+  await r.call('sprite.setFrameMetadata', { id: 'hero', frames: [1], pivot: null });
+  assert.deepEqual(sheetOf(r).frameData, [{ frame: 1, clip: 'water' }]);
+  assert.deepEqual((await r.call('sprite.get', { id: 'hero', from: 1, limit: 1 })).frames, [{ frame: 1, rect: [32, 0, 32, 32], clip: 'water', own: true }]);
+  assert.match((await r.fail('animation2D.delete', { id: 'hero', name: 'water' })).message, /used by the tile of frame 1/);
+  assert.equal((await r.call('animation2D.rename', { id: 'hero', name: 'water', to: 'sea' })).updated, 1);
+  assert.deepEqual(sheetOf(r).frameData, [{ frame: 1, clip: 'sea' }]);
+  // Frame 1 becomes frame 0.
+  await r.call('sprite.slice', {
+    id: 'hero',
+    rects: [
+      [32, 0, 32, 32],
+      [0, 0, 32, 32],
+      [64, 0, 32, 32],
+      [96, 0, 32, 32],
+    ],
+    was: [1, 0, 2, 3],
+  });
+  assert.deepEqual(sheetOf(r).frameData, [{ frame: 0, clip: 'sea' }]);
+  assert.match((await r.fail('sprite.setFrameMetadata', { id: 'hero', clip: 'sea' })).message, /for single tiles: say which in `frames`/);
+  assert.equal((await r.fail('sprite.setFrameMetadata', { id: 'hero', frames: [0], clip: 'lava' })).code, 'NOT_FOUND');
+  await r.call('sprite.setFrameMetadata', { id: 'hero', frames: [0], clip: null });
+  assert.equal(sheetOf(r).frameData, undefined);
+  await r.call('animation2D.delete', { id: 'hero', name: 'sea' });
+});

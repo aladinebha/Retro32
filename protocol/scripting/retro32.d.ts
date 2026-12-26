@@ -75,6 +75,8 @@ declare module 'retro32' {
     flipX: boolean;
     flipY: boolean;
     visible: boolean;
+    /** The palette of the sheet that it wears: another set of colours for the same picture. "" is the picture's own. */
+    palette: string;
   }
 
   /** The words of an entity with a `Text2D`. */
@@ -221,6 +223,8 @@ declare module 'retro32' {
     solid: boolean;
     /** 0xRRGGBBAA as an unsigned number. */
     tint: number;
+    /** The palette of the sheet that the map wears, or "" for the colours of the picture: a level by night. */
+    palette: string;
     /** The tile in a cell: the number of its frame in the sheet, or -1 when the cell is empty. */
     get(column: number, row: number): number;
     /** Puts a tile into a cell, or takes it out with -1. */
