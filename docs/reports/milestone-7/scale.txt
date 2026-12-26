@@ -1,0 +1,8 @@
+project: 7.2 MB as one file (a project may have 16.8 MB), opened in 557 ms
+ok   move a thing: median 3.9 ms, longest 12.4 ms (budget 16 ms)
+ok   put a new thing in: median 3.1 ms, longest 5.0 ms (budget 16 ms)
+ok   write a dialogue: median 5.8 ms, longest 20.4 ms (budget 16 ms)
+ok   move a key of a cinematic: median 2.2 ms, longest 3.1 ms (budget 16 ms)
+ok   change a sheet that everybody shows: median 1.9 ms, longest 2.8 ms (budget 16 ms)
+ok   undo: median 1.8 ms, longest 2.4 ms (budget 16 ms)
+ok   one picture of a drag: median 5.0 ms, longest 13.7 ms (budget 8 ms)
