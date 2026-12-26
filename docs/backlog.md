@@ -9,9 +9,9 @@ authoring tools) are tracked in `docs/roadmap.md` instead.
 
 - `PASS_2D_TILEMAP`: a reserved pass kind. Tile maps exist (Phase 6, [ADR 0024](adr/0024-tile-maps-and-parallax.md)) and are drawn as sprites; a pass of
   their own would only pay for very large maps seen from far away.
-- Tile maps: animated tiles, platforms that can be passed from below, turned and mirrored tiles, tiles that choose themselves by their neighbours.
+- Tile maps: platforms that can be passed from below, turned and mirrored tiles, tiles that choose themselves by their neighbours.
 - `PASS_UI_OVERLAY`, `PASS_DEBUG` payloads.
-- Transparent palette entries, and a palette for one sheet (a palette for the whole picture exists, [looks.md](looks.md)).
+- Transparent palette entries in a look; palettes of a sheet that are looked up in the shader instead of being copies of the picture ([ADR 0057](adr/0057-palettes-and-tiles-that-move.md)).
 - Opt-in scanline/CRT post-processing.
 - Lower the quality by itself on a slow device (`Renderer.quality` can; nobody knows yet what is slow on a real phone, [ADR 0050](adr/0050-how-fine-a-picture-is-drawn.md)).
 - Semi-transparent meshes in 3D (only particles can be; meshes have cut-outs).
@@ -22,6 +22,14 @@ authoring tools) are tracked in `docs/roadmap.md` instead.
 - Separate `UNIFORM` ring buffers per frame instead of one submit per pass on WebGPU.
 - WebGL2 error checks outside capture frames (`getError` forces a GPU sync, so it only runs when capturing).
 - Safe-area guides and subpixel camera mode for 2D.
+
+## Figures and sprites
+
+- glTF: shapes that morph, compressed meshes and textures, half-transparent materials, smooth curves kept as curves.
+- Weights for movements that play over others, and movements that are added to others.
+- Inverse kinematics, a handle for the end of a bone, curves in the timeline, the poses before and after in 3D.
+- A painter for pixels: pictures are drawn in another program and brought in.
+- Tiles that move with a delay from cell to cell.
 
 ## Cinematics
 

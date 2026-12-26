@@ -43,7 +43,15 @@ What the button adds is one entity with a box as large as the figure, a `Charact
 clip that fits and turns the picture round. The names of the clips are settings of the script in the Inspector, and so is *Looks left*, for pictures that do. Seen from
 above, the script plays `walk-up` and `walk-down` if the sheet has them. Agents do the same with the command `sprite.createHero`.
 
+More about sheets, such as one picture in several colours and the frames before and after, is in [sprites.md](sprites.md).
+
+## One arm waves, the legs walk
+
+In the timeline of a movement, *Which part of the body moves* can name one bone. The movement then plays over the others, on that bone and what is below it. A script starts it with `play('wave')` and ends it with
+`stop('wave')`; one that plays once ends by itself.
+
 ## What it is not for
 
-Parts are stiff: there is no skin that bends at the joints, so joints are hidden by round parts that overlap. Models made in other programs cannot be imported yet. A
+The parts of a figure that is made here are stiff, and joints are hidden by round parts that overlap. A figure whose skin bends at the joints comes from Blender: see [models.md](models.md), which is also about saving
+one that was made here as a file for Blender. A
 person has 22 parts, and each is drawn on its own: ten people are cheap, hundreds are not.
