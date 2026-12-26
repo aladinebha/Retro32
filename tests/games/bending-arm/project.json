@@ -1,0 +1,828 @@
+{
+  "schemaVersion": 2,
+  "engineVersion": "0.1.0",
+  "id": "bending-arm",
+  "name": "Bending arm",
+  "kind": "3d",
+  "settings": {
+    "simulation": {
+      "fixedStepHz": 60,
+      "seed": 1
+    },
+    "render3d": {
+      "preset": "authentic-3d-retro",
+      "internalWidth": 320,
+      "internalHeight": 240
+    }
+  },
+  "assets": [
+    {
+      "id": "arm",
+      "kind": "mesh",
+      "source": "assets/arm.glb",
+      "joints": [
+        "Upper",
+        "Lower"
+      ]
+    },
+    {
+      "id": "cube",
+      "kind": "mesh",
+      "source": "builtin:cube"
+    },
+    {
+      "id": "plane",
+      "kind": "mesh",
+      "source": "builtin:plane"
+    },
+    {
+      "id": "checker",
+      "kind": "texture",
+      "source": "builtin:checker",
+      "repeat": true
+    }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "name": "Main",
+      "environment": {
+        "clearColor": "#203040"
+      },
+      "entities": [
+        {
+          "id": 1,
+          "name": "Camera",
+          "components": {
+            "Transform3D": {
+              "position": [
+                0,
+                1.9,
+                4.7
+              ],
+              "rotation": [
+                -0.13052619,
+                0,
+                0,
+                0.99144486
+              ]
+            },
+            "Camera3D": {
+              "fovY": 50
+            }
+          }
+        },
+        {
+          "id": 2,
+          "name": "Sun",
+          "components": {
+            "Light": {
+              "direction": [
+                -0.4,
+                -1,
+                -0.6
+              ],
+              "ambient": "#606070"
+            }
+          }
+        },
+        {
+          "id": 3,
+          "name": "Floor",
+          "components": {
+            "Transform3D": {
+              "position": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                10,
+                1,
+                10
+              ]
+            },
+            "MeshRenderer": {
+              "mesh": "plane",
+              "tint": "#8090a0"
+            }
+          }
+        },
+        {
+          "id": 10,
+          "name": "Left arm",
+          "components": {
+            "Transform3D": {
+              "position": [
+                -2.6,
+                0.8,
+                0
+              ]
+            },
+            "AnimationPlayer": {
+              "clip": "bend",
+              "startTime": 0,
+              "clips": {
+                "bend": {
+                  "duration": 1,
+                  "loop": true,
+                  "interpolation": "smooth",
+                  "tracks": [
+                    {
+                      "target": "Lower",
+                      "property": "rotation.z",
+                      "keys": [
+                        [
+                          0,
+                          0
+                        ],
+                        [
+                          0.5,
+                          2.1
+                        ],
+                        [
+                          1,
+                          0
+                        ]
+                      ]
+                    },
+                    {
+                      "target": "Upper",
+                      "property": "rotation.y",
+                      "keys": [
+                        [
+                          0,
+                          0
+                        ],
+                        [
+                          0.5,
+                          -0.3
+                        ],
+                        [
+                          1,
+                          0
+                        ]
+                      ]
+                    },
+                    {
+                      "target": "Lower",
+                      "property": "scale.x",
+                      "keys": [
+                        [
+                          0,
+                          1
+                        ],
+                        [
+                          0.5,
+                          1.25
+                        ],
+                        [
+                          1,
+                          1
+                        ]
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": 11,
+          "name": "Upper",
+          "parent": 10,
+          "components": {
+            "Transform3D": {
+              "position": [
+                0,
+                0,
+                0
+              ]
+            },
+            "Bone": {
+              "tip": [
+                1,
+                0,
+                0
+              ]
+            }
+          }
+        },
+        {
+          "id": 12,
+          "name": "Lower",
+          "parent": 11,
+          "components": {
+            "Transform3D": {
+              "position": [
+                1,
+                0,
+                0
+              ]
+            },
+            "Bone": {
+              "tip": [
+                1,
+                0,
+                0
+              ]
+            }
+          }
+        },
+        {
+          "id": 13,
+          "name": "Skin",
+          "parent": 10,
+          "components": {
+            "Transform3D": {
+              "position": [
+                5,
+                5,
+                5
+              ]
+            },
+            "MeshRenderer": {
+              "mesh": "arm",
+              "texture": "checker"
+            }
+          }
+        },
+        {
+          "id": 20,
+          "name": "Right arm",
+          "components": {
+            "Transform3D": {
+              "position": [
+                0.6,
+                0.8,
+                0.4
+              ],
+              "rotation": [
+                0,
+                0.17364818,
+                0,
+                0.98480775
+              ],
+              "scale": [
+                0.8,
+                0.8,
+                0.8
+              ]
+            },
+            "AnimationPlayer": {
+              "clip": "bend",
+              "startTime": 0.25,
+              "clips": {
+                "bend": {
+                  "duration": 1,
+                  "loop": true,
+                  "interpolation": "smooth",
+                  "tracks": [
+                    {
+                      "target": "Lower",
+                      "property": "rotation.z",
+                      "keys": [
+                        [
+                          0,
+                          0
+                        ],
+                        [
+                          0.5,
+                          -1.0
+                        ],
+                        [
+                          1,
+                          0
+                        ]
+                      ]
+                    },
+                    {
+                      "target": "Upper",
+                      "property": "rotation.y",
+                      "keys": [
+                        [
+                          0,
+                          0
+                        ],
+                        [
+                          0.5,
+                          -0.3
+                        ],
+                        [
+                          1,
+                          0
+                        ]
+                      ]
+                    },
+                    {
+                      "target": "Lower",
+                      "property": "scale.x",
+                      "keys": [
+                        [
+                          0,
+                          1
+                        ],
+                        [
+                          0.5,
+                          1.25
+                        ],
+                        [
+                          1,
+                          1
+                        ]
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": 21,
+          "name": "Upper",
+          "parent": 20,
+          "components": {
+            "Transform3D": {
+              "position": [
+                0,
+                0,
+                0
+              ]
+            },
+            "Bone": {
+              "tip": [
+                1,
+                0,
+                0
+              ]
+            }
+          }
+        },
+        {
+          "id": 22,
+          "name": "Lower",
+          "parent": 21,
+          "components": {
+            "Transform3D": {
+              "position": [
+                1,
+                0,
+                0
+              ]
+            },
+            "Bone": {
+              "tip": [
+                1,
+                0,
+                0
+              ]
+            }
+          }
+        },
+        {
+          "id": 23,
+          "name": "Skin",
+          "parent": 20,
+          "components": {
+            "Transform3D": {
+              "position": [
+                5,
+                5,
+                5
+              ]
+            },
+            "MeshRenderer": {
+              "mesh": "arm",
+              "tint": "#e0a060"
+            }
+          }
+        },
+        {
+          "id": 14,
+          "name": "Lantern",
+          "parent": 12,
+          "components": {
+            "Transform3D": {
+              "position": [
+                1,
+                0.4,
+                0
+              ],
+              "scale": [
+                0.3,
+                0.3,
+                0.3
+              ]
+            },
+            "MeshRenderer": {
+              "mesh": "cube",
+              "tint": "#ffd040"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "lamps",
+      "name": "Lamps and shadows",
+      "environment": {
+        "clearColor": "#101820"
+      },
+      "entities": [
+        {
+          "id": 1,
+          "name": "Camera",
+          "components": {
+            "Transform3D": {
+              "position": [
+                0,
+                1.9,
+                4.7
+              ],
+              "rotation": [
+                -0.13052619,
+                0,
+                0,
+                0.99144486
+              ]
+            },
+            "Camera3D": {
+              "fovY": 50
+            }
+          }
+        },
+        {
+          "id": 2,
+          "name": "Sun",
+          "components": {
+            "Light": {
+              "direction": [
+                -0.4,
+                -1,
+                -0.6
+              ],
+              "ambient": "#303040"
+            }
+          }
+        },
+        {
+          "id": 3,
+          "name": "Floor",
+          "components": {
+            "Transform3D": {
+              "position": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                10,
+                1,
+                10
+              ]
+            },
+            "MeshRenderer": {
+              "mesh": "plane",
+              "tint": "#8090a0"
+            }
+          }
+        },
+        {
+          "id": 10,
+          "name": "Left arm",
+          "components": {
+            "Transform3D": {
+              "position": [
+                -2.6,
+                0.8,
+                0
+              ]
+            },
+            "AnimationPlayer": {
+              "clip": "bend",
+              "startTime": 0,
+              "clips": {
+                "bend": {
+                  "duration": 1,
+                  "loop": true,
+                  "interpolation": "smooth",
+                  "tracks": [
+                    {
+                      "target": "Lower",
+                      "property": "rotation.z",
+                      "keys": [
+                        [
+                          0,
+                          0
+                        ],
+                        [
+                          0.5,
+                          2.1
+                        ],
+                        [
+                          1,
+                          0
+                        ]
+                      ]
+                    },
+                    {
+                      "target": "Upper",
+                      "property": "rotation.y",
+                      "keys": [
+                        [
+                          0,
+                          0
+                        ],
+                        [
+                          0.5,
+                          -0.3
+                        ],
+                        [
+                          1,
+                          0
+                        ]
+                      ]
+                    },
+                    {
+                      "target": "Lower",
+                      "property": "scale.x",
+                      "keys": [
+                        [
+                          0,
+                          1
+                        ],
+                        [
+                          0.5,
+                          1.25
+                        ],
+                        [
+                          1,
+                          1
+                        ]
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": 11,
+          "name": "Upper",
+          "parent": 10,
+          "components": {
+            "Transform3D": {
+              "position": [
+                0,
+                0,
+                0
+              ]
+            },
+            "Bone": {
+              "tip": [
+                1,
+                0,
+                0
+              ]
+            }
+          }
+        },
+        {
+          "id": 12,
+          "name": "Lower",
+          "parent": 11,
+          "components": {
+            "Transform3D": {
+              "position": [
+                1,
+                0,
+                0
+              ]
+            },
+            "Bone": {
+              "tip": [
+                1,
+                0,
+                0
+              ]
+            }
+          }
+        },
+        {
+          "id": 13,
+          "name": "Skin",
+          "parent": 10,
+          "components": {
+            "Transform3D": {
+              "position": [
+                5,
+                5,
+                5
+              ]
+            },
+            "MeshRenderer": {
+              "mesh": "arm",
+              "texture": "checker"
+            }
+          }
+        },
+        {
+          "id": 20,
+          "name": "Right arm",
+          "components": {
+            "Transform3D": {
+              "position": [
+                0.6,
+                0.8,
+                0.4
+              ],
+              "rotation": [
+                0,
+                0.17364818,
+                0,
+                0.98480775
+              ],
+              "scale": [
+                0.8,
+                0.8,
+                0.8
+              ]
+            },
+            "AnimationPlayer": {
+              "clip": "bend",
+              "startTime": 0.25,
+              "clips": {
+                "bend": {
+                  "duration": 1,
+                  "loop": true,
+                  "interpolation": "smooth",
+                  "tracks": [
+                    {
+                      "target": "Lower",
+                      "property": "rotation.z",
+                      "keys": [
+                        [
+                          0,
+                          0
+                        ],
+                        [
+                          0.5,
+                          -1.0
+                        ],
+                        [
+                          1,
+                          0
+                        ]
+                      ]
+                    },
+                    {
+                      "target": "Upper",
+                      "property": "rotation.y",
+                      "keys": [
+                        [
+                          0,
+                          0
+                        ],
+                        [
+                          0.5,
+                          -0.3
+                        ],
+                        [
+                          1,
+                          0
+                        ]
+                      ]
+                    },
+                    {
+                      "target": "Lower",
+                      "property": "scale.x",
+                      "keys": [
+                        [
+                          0,
+                          1
+                        ],
+                        [
+                          0.5,
+                          1.25
+                        ],
+                        [
+                          1,
+                          1
+                        ]
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": 21,
+          "name": "Upper",
+          "parent": 20,
+          "components": {
+            "Transform3D": {
+              "position": [
+                0,
+                0,
+                0
+              ]
+            },
+            "Bone": {
+              "tip": [
+                1,
+                0,
+                0
+              ]
+            }
+          }
+        },
+        {
+          "id": 22,
+          "name": "Lower",
+          "parent": 21,
+          "components": {
+            "Transform3D": {
+              "position": [
+                1,
+                0,
+                0
+              ]
+            },
+            "Bone": {
+              "tip": [
+                1,
+                0,
+                0
+              ]
+            }
+          }
+        },
+        {
+          "id": 23,
+          "name": "Skin",
+          "parent": 20,
+          "components": {
+            "Transform3D": {
+              "position": [
+                5,
+                5,
+                5
+              ]
+            },
+            "MeshRenderer": {
+              "mesh": "arm",
+              "tint": "#e0a060"
+            }
+          }
+        },
+        {
+          "id": 14,
+          "name": "Lantern",
+          "parent": 12,
+          "components": {
+            "Transform3D": {
+              "position": [
+                1,
+                0.4,
+                0
+              ],
+              "scale": [
+                0.3,
+                0.3,
+                0.3
+              ]
+            },
+            "MeshRenderer": {
+              "mesh": "cube",
+              "tint": "#ffd040"
+            }
+          }
+        },
+        {
+          "id": 40,
+          "name": "Lamp",
+          "components": {
+            "Transform3D": {
+              "position": [
+                0,
+                2,
+                1.5
+              ]
+            },
+            "Light": {
+              "kind": "lamp",
+              "range": 6,
+              "color": "#ff9040"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "entryScene": "main"
+}

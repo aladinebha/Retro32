@@ -182,7 +182,7 @@ function drawShapes(ctx: CanvasRenderingContext2D, m: Overlay3Model, v: Visual3)
     ctx.strokeStyle = OVERLAY3_COLORS.marker;
     ctx.lineWidth = 1.25;
     ctx.setLineDash(v.mesh.visible ? [] : [3, 3]);
-    strokeSegments(ctx, cam, boxSegments(v.world, v.mesh.shape.min, v.mesh.shape.max));
+    strokeSegments(ctx, cam, boxSegments(v.mesh.at, v.mesh.shape.min, v.mesh.shape.max));
     ctx.setLineDash([]);
   }
   if (v.collider && m.colliders) {
@@ -214,7 +214,7 @@ function drawSelected(ctx: CanvasRenderingContext2D, m: Overlay3Model, v: Visual
     strokeSegments(ctx, cam, lightSegments(v.light, outline.locator, true));
     return;
   }
-  if (v.mesh) strokeSegments(ctx, cam, boxSegments(v.world, v.mesh.shape.min, v.mesh.shape.max));
+  if (v.mesh) strokeSegments(ctx, cam, boxSegments(v.mesh.at, v.mesh.shape.min, v.mesh.shape.max));
   // Where it is. A bone shows that itself.
   if (v.bone) return;
   strokeSegments(ctx, cam, crossSegments(v.world.position, outline.locator * (v.mesh ? 0.6 : 1)));
@@ -224,7 +224,7 @@ function drawSelected(ctx: CanvasRenderingContext2D, m: Overlay3Model, v: Visual
 function drawOther(ctx: CanvasRenderingContext2D, m: Overlay3Model, v: Visual3): void {
   ctx.strokeStyle = OVERLAY3_COLORS.selected;
   ctx.lineWidth = 1.5;
-  strokeSegments(ctx, m.cam, v.mesh ? boxSegments(v.world, v.mesh.shape.min, v.mesh.shape.max) : crossSegments(v.world.position, m.outline.locator));
+  strokeSegments(ctx, m.cam, v.mesh ? boxSegments(v.mesh.at, v.mesh.shape.min, v.mesh.shape.max) : crossSegments(v.world.position, m.outline.locator));
 }
 
 // -- bones ---------------------------------------------------------------------------------------------------

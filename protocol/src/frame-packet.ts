@@ -11,7 +11,7 @@
 
 export const MAGIC = 0x46323352; // "R32F" little-endian
 export const VERSION_MAJOR = 2;
-export const VERSION_MINOR = 1;
+export const VERSION_MINOR = 2;
 export const HEADER_SIZE = 32;
 export const PASS_DESC_SIZE = 32;
 export const SPRITES_2D_HEADER_SIZE = 32;
@@ -20,6 +20,7 @@ export const SCENE_3D_HEADER_SIZE = 224;
 export const DRAW_3D_RECORD_SIZE = 80;
 export const LIGHT_3D_RECORD_SIZE = 48;
 export const BILLBOARD_RECORD_SIZE = 48;
+export const BONE_RECORD_SIZE = 48;
 export const LIGHTS_2D_HEADER_SIZE = 32;
 export const LIGHT_2D_RECORD_SIZE = 24;
 export const FINISH_HEADER_SIZE = 48;
@@ -68,12 +69,18 @@ export const SpriteFlags = {
 const SPRITE_FLAGS_KNOWN = 0b11 | 0xf0;
 export const Scene3DFlags = { Fog: 1, Lighting: 2, PixelLight: 4, Antialias: 8, SoftShadow: 16 } as const;
 const SCENE3D_FLAGS_KNOWN = 0b11111;
-/** Above bit 8 the flags of a draw say how many times the texture is repeated in a metre (16 binary places); see `drawRepeat`. */
-export const Draw3DFlags = { Unlit: 1, DoubleSided: 2, RepeatShift: 8 } as const;
-const DRAW3D_FLAGS_KNOWN = 0b11 | (-1 << Draw3DFlags.RepeatShift);
+/**
+ * Above bit 8 the flags of a draw say how many times the texture is repeated in a metre (16 binary places; see `drawRepeat`), or for a mesh that is
+ * `Bent` by bones which one is its first (see `drawBone`).
+ */
+export const Draw3DFlags = { Unlit: 1, DoubleSided: 2, Bent: 4, RepeatShift: 8 } as const;
+const DRAW3D_FLAGS_KNOWN = 0b111 | (-1 << Draw3DFlags.RepeatShift);
 
 /** How many times the texture of a draw is repeated in a metre; 0 when the mesh says how it is laid on. */
-export const drawRepeat = (flags: number): number => (flags >>> Draw3DFlags.RepeatShift) / 65536;
+export const drawRepeat = (flags: number): number => (flags & Draw3DFlags.Bent ? 0 : (flags >>> Draw3DFlags.RepeatShift) / 65536);
+
+/** The number of the first bone of a draw in its pass; nothing for a mesh that does not bend. */
+export const drawBone = (flags: number): number | undefined => (flags & Draw3DFlags.Bent ? flags >>> Draw3DFlags.RepeatShift : undefined);
 
 /** How a picture is given the colours of a palette: from the first one for black to the last one for white, or the one that is most like it. */
 export const PaletteMode = { Brightness: 1, Nearest: 2 } as const;
@@ -91,6 +98,7 @@ export interface PacketLimits {
   maxSpritesPerPass: number;
   maxDrawsPerPass: number;
   maxBillboardsPerPass: number;
+  maxBonesPerPass: number;
   /** Largest width or height of a pass target. */
   maxTargetDimension: number;
   /** Largest width x height of one pass target. */
@@ -114,6 +122,7 @@ export const DEFAULT_LIMITS: Readonly<PacketLimits> = {
   maxSpritesPerPass: 65536,
   maxDrawsPerPass: 4096,
   maxBillboardsPerPass: 16384,
+  maxBonesPerPass: 16384,
   maxTargetDimension: 4096,
   maxTargetPixels: MAX_PICTURE_PIXELS,
   maxTargetPixelsPerPacket: PASSES_OF_A_GAME * MAX_PICTURE_PIXELS,
@@ -124,6 +133,8 @@ export interface ValidateOptions {
   hasResource?: (kind: ResourceKind, id: number) => boolean;
   /** Atlas dimensions; when given, sprite source rectangles must lie inside the atlas. */
   atlasSize?: (id: number) => { width: number; height: number } | undefined;
+  /** With how many bones a mesh bends; 0 for one that does not. When given, a draw that bends must have that many. */
+  meshBones?: (id: number) => number;
   /** Budgets; defaults to `DEFAULT_LIMITS`. */
   limits?: Partial<PacketLimits>;
 }
@@ -310,13 +321,15 @@ function validateScene3D(v: DataView, p: PassView, ctx: Ctx): void {
   const shadow = v.getUint16(o + 208, true);
   if (shadow > MAX_SHADOW_SIZE) fail(`${where}: shadow size ${shadow} exceeds ${MAX_SHADOW_SIZE}`);
   if (shadow > 0 && !(distance > 0)) fail(`${where}: shadow distance must be > 0`);
-  if (v.getUint16(o + 210, true) || v.getUint32(o + 212, true) || v.getUint32(o + 216, true) || v.getUint32(o + 220, true))
-    fail(`${where}: reserved field is not zero`);
+  const bones = v.getUint32(o + 212, true);
+  if (v.getUint16(o + 210, true) || v.getUint32(o + 216, true) || v.getUint32(o + 220, true)) fail(`${where}: reserved field is not zero`);
   if (lights > MAX_LIGHTS_3D) fail(`${where}: ${lights} lights exceed ${MAX_LIGHTS_3D}`);
   const lightsAt = o + SCENE_3D_HEADER_SIZE + count * DRAW_3D_RECORD_SIZE;
   const boardsAt = lightsAt + lights * LIGHT_3D_RECORD_SIZE;
-  if (p.length !== boardsAt - o + boards * BILLBOARD_RECORD_SIZE)
-    fail(`${where}: length does not match draw_count ${count}, light_count ${lights}, billboard_count ${boards}`);
+  const bonesAt = boardsAt + boards * BILLBOARD_RECORD_SIZE;
+  if (p.length !== bonesAt - o + bones * BONE_RECORD_SIZE)
+    fail(`${where}: length does not match draw_count ${count}, light_count ${lights}, billboard_count ${boards}, bone_count ${bones}`);
+  if (bones > ctx.limits.maxBonesPerPass) fail(`${where}: ${bones} bones exceed the budget of ${ctx.limits.maxBonesPerPass}`);
   if (boards > ctx.limits.maxBillboardsPerPass) fail(`${where}: ${boards} billboards exceed the budget of ${ctx.limits.maxBillboardsPerPass}`);
   if (count > ctx.limits.maxDrawsPerPass) fail(`${where}: ${count} draws exceed the budget of ${ctx.limits.maxDrawsPerPass}`);
   for (let i = 0; i < count; i++) {
@@ -327,8 +340,15 @@ function validateScene3D(v: DataView, p: PassView, ctx: Ctx): void {
     if (opts.hasResource && !opts.hasResource('mesh', mesh)) fail(`${where}: draw ${i} references missing mesh ${mesh}`);
     if (tex !== 0 && opts.hasResource && !opts.hasResource('texture', tex)) fail(`${where}: draw ${i} references missing texture ${tex}`);
     for (let k = 8; k < 72; k += 4) finite(v.getFloat32(r + k, true), `${where}: draw ${i} model matrix`);
-    if (v.getUint32(r + 76, true) & ~DRAW3D_FLAGS_KNOWN) fail(`${where}: draw ${i} unknown flags`);
+    const flags = v.getUint32(r + 76, true);
+    if (flags & ~DRAW3D_FLAGS_KNOWN) fail(`${where}: draw ${i} unknown flags`);
+    const first = drawBone(flags);
+    if (first === undefined) continue;
+    const needed = opts.meshBones?.(mesh) ?? 1;
+    if (needed === 0) fail(`${where}: draw ${i} bends mesh ${mesh}, which has no bones`);
+    if (first + needed > bones) fail(`${where}: draw ${i} needs bones ${first} to ${first + needed - 1} of ${bones}`);
   }
+  for (let k = bonesAt; k < bonesAt + bones * BONE_RECORD_SIZE; k += 4) finite(v.getFloat32(k, true), `${where}: bone`);
   for (let i = 0; i < lights; i++) {
     const r = lightsAt + i * LIGHT_3D_RECORD_SIZE;
     for (const k of [0, 4, 8, 12, 16, 20, 24, 28, 36]) finite(v.getFloat32(r + k, true), `${where}: light ${i} field @${k}`);
@@ -528,6 +548,7 @@ export interface Scene3DHeader {
   shadowStrength: number;
   shadowDistance: number;
   shadowSize: number;
+  boneCount: number;
 }
 
 function readMat4(v: DataView, o: number, out: Float32Array): Float32Array {
@@ -562,6 +583,7 @@ export function readScene3DHeader(pkt: PacketView, pass: PassView): Scene3DHeade
     shadowStrength: v.getFloat32(o + 200, true),
     shadowDistance: v.getFloat32(o + 204, true),
     shadowSize: v.getUint16(o + 208, true),
+    boneCount: v.getUint32(o + 212, true),
   };
 }
 
@@ -654,6 +676,14 @@ export function readBillboard(pkt: PacketView, pass: PassView, index: number, ou
   out.tint = v.getUint32(r + 36, true);
   out.flags = v.getUint32(r + 40, true);
   return out;
+}
+
+/** Where the bones of a 3D pass are in the world: 12 numbers for each, the upper three rows of its matrix, row by row. */
+export function readBones(pkt: PacketView, pass: PassView): Float32Array {
+  const count = pkt.view.getUint32(pass.offset + 212, true);
+  const at = pass.offset + pass.length - count * BONE_RECORD_SIZE;
+  // The packet begins at a multiple of four, and so does everything in it.
+  return new Float32Array(pkt.bytes.buffer, pkt.bytes.byteOffset + at, count * (BONE_RECORD_SIZE / 4));
 }
 
 /** The lights of a 2D picture: what has been drawn so far is multiplied by them. The size and the camera are those of the sprites that are lit. */

@@ -1,0 +1,9 @@
+{
+  "description": "Two arms, each one mesh that bends with two bones: one bends up by more than two right angles with a lantern in its hand, a turned and smaller one bends down. No scripts and no input.",
+  "project": "tests/games/bending-arm/project.json",
+  "simulation": { "fixedStepHz": 60, "seed": 1 },
+  "inputs": [{ "steps": 120 }],
+  "hashes": [{ "step": 60, "hash": "a5acac1d0a1ae471" }, { "step": 120, "hash": "ce470f7d55d0fc96" }],
+  "checks": [],
+  "scripted": { "hashes": [{ "step": 60, "hash": "a5acac1d0a1ae471" }, { "step": 120, "hash": "ce470f7d55d0fc96" }] }
+}

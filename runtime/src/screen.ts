@@ -8,8 +8,7 @@
  * when that does not work), and the page puts the art of the game into it again.
  */
 import type { BackendPreference, FrameStats, ImageData8, Renderer, RenderResult } from '@retro32/renderer';
-import { bindAssets } from './assets.ts';
-import { unpackPictures } from './png.ts';
+import { bindAssets, unpackArt } from './assets.ts';
 import type { ProjectFile } from './project.ts';
 
 /** `shown`: the game is drawn. `away`: the graphics are gone and are being made again. `gone`: that has failed, until somebody calls `retry()`. */
@@ -22,10 +21,10 @@ export const SCREEN_GONE =
 /** Puts what a game is drawn with into a renderer. It is called again for each new one, so it must be able to do it twice. */
 export type Art = (renderer: Renderer) => void | Promise<void>;
 
-/** What draws a project: its pictures and shapes, and how large its picture is to be. `files` are its picture files, by their path in the project. */
+/** What draws a project: its pictures, models and shapes, and how large its picture is to be. `files` are those of `artFiles`, by their path in the project. */
 export function artFor(project: ProjectFile, files: ReadonlyMap<string, Uint8Array>): Art {
   return (renderer) => {
-    bindAssets(renderer, project.assets ?? [], unpackPictures(files));
+    bindAssets(renderer, project.assets ?? [], unpackArt(files));
     renderer.fit = project.settings.render2d?.scaling === 'fit';
   };
 }

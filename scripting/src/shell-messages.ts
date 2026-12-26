@@ -37,12 +37,18 @@ export const ASSET_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 /** A picture file of a project, as an asset names it: a path of lower-case names under `assets/`. */
 export const PICTURE_SOURCE_PATTERN = /^assets\/[a-z0-9][a-z0-9_-]*(\/[a-z0-9][a-z0-9_-]*){0,5}\.png$/;
 
+/** A model of a project: a glTF file in the arrangement that the game reads. */
+export const MODEL_SOURCE_PATTERN = /^assets\/[a-z0-9][a-z0-9_-]*(\/[a-z0-9][a-z0-9_-]*){0,5}\.glb$/;
+
+/** What a game is drawn with: a picture or a model. */
+export const ART_SOURCE_PATTERN = /^assets\/[a-z0-9][a-z0-9_-]*(\/[a-z0-9][a-z0-9_-]*){0,5}\.(png|glb)$/;
+
 /** A sound file of a project: like a picture, with another ending. */
 export const SOUND_SOURCE_PATTERN = /^assets\/[a-z0-9][a-z0-9_-]*(\/[a-z0-9][a-z0-9_-]*){0,5}\.(wav|mp3|ogg)$/;
 
-/** A picture of a game the editor hands over: the bytes of its PNG file. */
+/** A picture or a model of a game the editor hands over: the bytes of its PNG or GLB file. */
 export const editPicture = shape({
-  source: pattern(PICTURE_SOURCE_PATTERN, 128, 'a PNG file under assets/'),
+  source: pattern(ART_SOURCE_PATTERN, 128, 'a PNG or GLB file under assets/'),
   data: bytes(LIMITS.editPictureBytes),
 });
 
@@ -88,6 +94,7 @@ export const toRuntime = union({
     game: pattern(EDIT_GAME_ID_PATTERN, 64, 'edit- and a name of lower-case letters, digits and "-"'),
     project: text(LIMITS.editProjectChars),
     scripts: list(editScript, LIMITS.scripts),
+    /** What it is drawn with: pictures and models. */
     pictures: optional(list(editPicture, LIMITS.editPictures)),
     sounds: optional(list(editSound, LIMITS.editSounds)),
   }),

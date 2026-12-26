@@ -3,13 +3,13 @@
  * frame, and the engine's own renderer draws it, so what the person sees is what the game draws. Nothing here decides how
  * anything looks. (It needs WebAssembly and WebGL2; the viewport keeps working on outlines when they are not there.)
  */
-import { type CellEdit, type FileContent, type Files, pictureFilesOf, type RObject } from '@retro32/commands';
+import { artFilesOf, type CellEdit, type FileContent, type Files, type RObject } from '@retro32/commands';
 import { Renderer } from '@retro32/renderer';
 import { type AssetEntry, bindAssets, GameCore, GameScreen, type ScreenState } from '@retro32/runtime';
 import type { GameFrame, TextBox } from './geometry2d.ts';
 import { type T3, T3_IDENTITY } from './geometry3d.ts';
 import { EDITOR_LIMITS, type Game3D, game3DOf, gameFrameOf, packetFor2D, packetFor3D, snapsAt, type View2DParams, type View3DParams } from './packet-view.ts';
-import { picturesFor } from './pictures.ts';
+import { artOf } from './pictures.ts';
 
 /**
  * The engine's own picture of the scene: its 2D frame (where its camera is, and the size of its picture) and its 3D pass, whichever of them the
@@ -96,7 +96,7 @@ export class ScenePicture {
     const assets = (project.assets ?? []) as unknown as readonly AssetEntry[];
     const key = JSON.stringify(assets);
     // The files are compared as they are held: a picture that nobody changed is the same object, which costs nothing to compare.
-    const used = pictureFilesOf(project).map((source) => files.get(source));
+    const used = artFilesOf(project).map((source) => files.get(source));
     if (key !== this.assetsKey || used.length !== this.pictures.length || used.some((t, i) => t !== this.pictures[i])) {
       this.assetsKey = key;
       this.pictures = used;
@@ -105,9 +105,9 @@ export class ScenePicture {
       const shown = this.screen.show((renderer) => {
         renderer.fit = need === 'film';
         try {
-          const { pictures, problems } = picturesFor(project, files);
+          const { art, problems } = artOf(project, files);
           if (problems.length > 0) this.assetError = `${problems[0]}${problems.length > 1 ? ` (and ${problems.length - 1} more)` : ''}`;
-          bindAssets(renderer, assets, pictures);
+          bindAssets(renderer, assets, art);
         } catch (e) {
           this.assetError ??= message(e);
         }

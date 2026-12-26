@@ -41,7 +41,7 @@ import {
 } from './geometry3d.ts';
 import type { Quat, Vec3 } from './math.ts';
 import { add, length, lookAt, mul, perspective, qAxisAngle, qMul, qNormalize, sub } from './math3d.ts';
-import { builtinMeshShape, meshLookup, meshShapeOf } from './mesh-shapes.ts';
+import { meshLookup, meshShapeOf, shapeOfSource } from './mesh-shapes.ts';
 import { game3DOf } from './packet-view.ts';
 import { type EntityView, sceneOf } from './project-view.ts';
 import { projectForView } from './view-project.ts';
@@ -265,7 +265,7 @@ test('picking goes by the triangles of the meshes, nearest first: a crate hides 
 });
 
 test('picking is by triangles, not boxes: a ray through the corner of the box of a gem, outside the gem, misses it', () => {
-  const gem = builtinMeshShape('builtin:gem');
+  const gem = shapeOfSource('builtin:gem');
   assert.ok(gem);
   if (!gem) return;
   nearV([...gem.min, ...gem.max], [-0.6, -1, -0.6, 0.6, 1, 0.6], 1e-6);
@@ -283,14 +283,14 @@ test('picking is by triangles, not boxes: a ray through the corner of the box of
   assert.equal(localRay({ ...T3_IDENTITY, scale: [1, 0, 1] }, down(0, 0)), undefined);
   assert.equal(rayMesh(gem, { ...T3_IDENTITY, scale: [1, 0, 1] }, down(0, 0)), undefined);
   // The plane is flat and still can be hit from either side.
-  const plane = builtinMeshShape('builtin:plane');
+  const plane = shapeOfSource('builtin:plane');
   assert.ok(plane);
   if (!plane) return;
   assert.equal(plane.min[1], plane.max[1]);
   near(rayMesh(plane, T3_IDENTITY, down(0.1, 0.1)) as number, 5, 1e-9);
   near(rayMesh(plane, T3_IDENTITY, { origin: [0.1, -5, 0.1], dir: [0, 1, 0] }) as number, 5, 1e-9);
-  assert.equal(builtinMeshShape('builtin:coin'), undefined, 'an image is not a mesh');
-  assert.equal(builtinMeshShape('nothing'), undefined);
+  assert.equal(shapeOfSource('builtin:coin'), undefined, 'an image is not a mesh');
+  assert.equal(shapeOfSource('nothing'), undefined);
   const cube = meshShapeOf({ vertices: new Float32Array(0), indices: [] });
   assert.deepEqual([...cube.min, ...cube.max], [0, 0, 0, 0, 0, 0]);
 });
@@ -319,7 +319,7 @@ test('what the person points at comes out in the order they would expect: meshes
       id: 1,
       world: { ...T3_IDENTITY, position: [0, 0, -2] },
       placed: true,
-      mesh: { shape: builtinMeshShape('builtin:cube') as never, visible: false },
+      mesh: { shape: shapeOfSource('builtin:cube') as never, visible: false, at: T3_IDENTITY },
       collider: undefined,
       camera: undefined,
       light: undefined,
@@ -328,7 +328,7 @@ test('what the person points at comes out in the order they would expect: meshes
       id: 2,
       world: T3_IDENTITY,
       placed: true,
-      mesh: { shape: builtinMeshShape('builtin:cube') as never, visible: true },
+      mesh: { shape: shapeOfSource('builtin:cube') as never, visible: true, at: T3_IDENTITY },
       collider: undefined,
       camera: undefined,
       light: undefined,
@@ -446,7 +446,7 @@ test('the lines that stand for things: a box has twelve edges, a ball three ring
   };
   assert.equal(outlineOf3(empty, o).length, 3);
   assert.equal(shapesOf3(empty, o).length, 3);
-  const withMesh: Visual3 = { ...empty, mesh: { shape: builtinMeshShape('builtin:cube') as never, visible: true } };
+  const withMesh: Visual3 = { ...empty, mesh: { shape: shapeOfSource('builtin:cube') as never, visible: true, at: T3_IDENTITY } };
   assert.equal(outlineOf3(withMesh, o).length, 12, 'a mesh is outlined by its box');
   assert.equal(shapesOf3(withMesh, o).length, 0, 'but nothing is added to the picture of a mesh that is not selected');
   const withCollider: Visual3 = { ...withMesh, collider: { kind: 'sphere', centre: [1, 1, 1], radius: 1, trigger: false } };

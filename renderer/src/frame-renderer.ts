@@ -5,6 +5,7 @@
  */
 import {
   Draw3DFlags,
+  drawBone,
   MAX_TARGET_DIMENSION,
   newDraw3D,
   PASS_KIND_NAMES,
@@ -13,6 +14,7 @@ import {
   PassFlags,
   PassKind,
   type PassView,
+  readBones,
   readDraw3D,
   readFinish,
   readLight2D,
@@ -28,7 +30,7 @@ import { WebGl2Backend } from './backends/webgl2/webgl2-backend.ts';
 import { WebGpuBackend } from './backends/webgpu/webgpu-backend.ts';
 import { SpriteBatcher } from './renderer-2d/sprite-batch.ts';
 import { BillboardBatcher } from './renderer-3d/billboard-batch.ts';
-import { castsShadows, DRAW_UNIFORM_STRIDE, FRAME_UNIFORM_SIZE, packDrawUniforms, packFrameUniforms } from './renderer-3d/uniforms.ts';
+import { BONE_FLOATS, castsShadows, DRAW_UNIFORM_STRIDE, FRAME_UNIFORM_SIZE, packBones, packDrawUniforms, packFrameUniforms } from './renderer-3d/uniforms.ts';
 import { type Backend, type BackendEvents, type BackendName, FINISH_UNIFORM_SIZE, type NdcRect, type Picture, type ScenePassDraw } from './shared/backend.ts';
 import { type PresentLayout, presentLayout } from './shared/layout.ts';
 import {
@@ -125,6 +127,9 @@ export class Renderer {
   private frameUniforms = new Float32Array(FRAME_UNIFORM_SIZE / 4);
   private drawUniforms = new Float32Array(0);
   private draw = newDraw3D();
+  /** For each mesh that bends what takes its corners to its bones, and the bones of one pass as the shaders take them. */
+  private rests = new Map<number, Float32Array>();
+  private bones = new Float32Array(0);
   private boards = new BillboardBatcher();
   private finishUniforms = new Float32Array(FINISH_UNIFORM_SIZE / 4);
   private sceneDraws: ScenePassDraw[] = [];
@@ -254,10 +259,12 @@ export class Renderer {
     const entry = this.resources.prepare('mesh', id, 0, 0);
     this.backend.createMesh(entry.handle, mesh);
     this.resources.commit(entry);
+    if (mesh.skin) this.rests.set(id, mesh.skin.rest.slice());
   }
 
   destroyMesh(id: number): void {
     this.backend.destroyMesh(this.resources.destroy('mesh', id).handle);
+    this.rests.delete(id);
   }
 
   /** Frees every resource and forgets all IDs, so they may be used again. */
@@ -267,6 +274,7 @@ export class Renderer {
       else this.backend.destroyTexture(e.handle);
     }
     this.atlasGrids.clear();
+    this.rests.clear();
     this.fit = false;
     this.resources.resetSession();
   }
@@ -318,12 +326,27 @@ export class Renderer {
     const floatsPerDraw = DRAW_UNIFORM_STRIDE / 4;
     if (this.drawUniforms.length < h.count * floatsPerDraw) this.drawUniforms = new Float32Array(Math.max(16, h.count) * floatsPerDraw);
     this.sceneDraws.length = 0;
+    const bones = readBones(pkt, pass);
+    let boneCount = 0;
     for (let i = 0; i < h.count; i++) {
       readDraw3D(pkt, pass, i, this.draw);
-      packDrawUniforms(this.draw, this.drawUniforms, i * floatsPerDraw);
+      const first = drawBone(this.draw.flags);
+      const rest = first === undefined ? undefined : this.rests.get(this.draw.meshId);
+      packDrawUniforms(this.draw, this.drawUniforms, i * floatsPerDraw, boneCount);
+      if (first !== undefined && rest) {
+        const needed = boneCount + rest.length / 16;
+        if (this.bones.length < needed * BONE_FLOATS) {
+          const more = new Float32Array(Math.max(64, needed * 2) * BONE_FLOATS);
+          more.set(this.bones);
+          this.bones = more;
+        }
+        packBones(bones, first, rest, this.bones, boneCount * BONE_FLOATS);
+        boneCount = needed;
+      }
       this.sceneDraws.push({
         meshHandle: res.get('mesh', this.draw.meshId)?.handle ?? 0,
         textureHandle: this.draw.textureId ? (res.get('texture', this.draw.textureId)?.handle ?? 0) : 0,
+        bent: rest !== undefined,
         doubleSided: (this.draw.flags & Draw3DFlags.DoubleSided) !== 0,
         casts: (this.draw.flags & Draw3DFlags.Unlit) === 0,
       });
@@ -334,6 +357,8 @@ export class Renderer {
       frameUniforms: this.frameUniforms,
       drawUniforms: this.drawUniforms,
       draws: this.sceneDraws,
+      bones: this.bones,
+      boneCount,
       billboards: this.boards.build(pkt, pass, h, (id) => res.get('atlas', id), smooth),
       textureFor: (id) => res.get('atlas', id)?.handle ?? 0,
       smooth,
@@ -395,6 +420,7 @@ export class Renderer {
     const checked = validatePacket(packet, {
       hasResource: (kind, id) => res.has(kind, id),
       atlasSize: (id) => res.get('atlas', id),
+      meshBones: (id) => (this.rests.get(id)?.length ?? 0) / 16,
       limits: this.limits,
     });
     if (!checked.ok) return { ok: false, error: checked.error };

@@ -1,7 +1,21 @@
 export type { ImageData8 } from '@retro32/renderer/resources';
 export { bannerAtlas, checkerTexture, coinAtlas, crateTexture, FONT_CHARSET, flagAtlas, fontAtlas, heroAtlas, levelAtlas, tilesAtlas } from './art.ts';
-export { type BoundAsset, BUILTIN_SOURCES, type BuiltinSource, bindAssets, meshOf, pictureFiles, type ResourceSink, shapeKind } from './assets.ts';
+export {
+  artFiles,
+  type BoundAsset,
+  BUILTIN_SOURCES,
+  type BuiltinSource,
+  bindAssets,
+  cornersOf,
+  meshOf,
+  modelProblem,
+  type ResourceSink,
+  shapeKind,
+  type UnpackedArt,
+  unpackArt,
+} from './assets.ts';
 export { base64OfBytes, bytesOfBase64 } from './base64.ts';
+export { type BonePlace, bentCorners } from './bend.ts';
 export { type Advance, type ClockOptions, FixedStepClock } from './clock.ts';
 export { canvasFor, cutTo, pictureOnly } from './cut.ts';
 export { EXPECTED_ABI, formatHash, GameCore, type InputNumbers, inputNumbers, type Look, MATH_OPS, type RecordInfo, SET_ERRORS } from './engine.ts';
@@ -32,6 +46,7 @@ export {
 } from './input.ts';
 export { LETTERS_FONT, LETTERS_GRID, lettersAtlas } from './letters.ts';
 export { discMesh, faceNormal, gemMesh } from './meshes.ts';
+export { MODEL_LIMITS, type ModelFile, ModelFileError, readModelFile } from './model-file.ts';
 export { groupsOf, hasSounds, PageSound } from './page-sound.ts';
 export { drawPixels, PIXEL_ART_LIMITS, type PixelArt } from './pixel-art.ts';
 export { cleanPng, decodePng, isPng, PICTURE_LIMITS, PngError, pngSize, unpackPictures } from './png.ts';

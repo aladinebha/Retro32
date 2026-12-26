@@ -2,10 +2,13 @@
  * Where the bones and parts of a character are, at rest or in the middle of a clip. The engine's own core works it out: it is given a small project with
  * nothing but copies of the character, one for each moment, and asked where everything is.
  */
-import { type Bounds, type GameCore, meshBounds, meshOf, type Quat, type Shape, turnPoint } from '@retro32/runtime';
+import { type AssetEntry, type Bounds, bentCorners, type GameCore, meshBounds, type Quat, turnPoint } from '@retro32/runtime';
+import { bonesOfBodies } from './bending.ts';
 import { type Limb, limbsOf, type Vec3 } from './characters.ts';
 import { CommandError } from './errors.ts';
+import type { Files } from './files.ts';
 import type { RObject } from './json.ts';
+import { meshIn } from './models.ts';
 
 /** The most entities of all copies together that one question may have. */
 const MAX_ENTITIES = 4096;
@@ -82,17 +85,32 @@ export const pointAt = ({ position, rotation, scale }: Place, [x, y, z]: Vec3): 
 
 /** The box around everything of a character that can be seen, or undefined if nothing can. */
 export function boundsOf(
-  meshes: ReadonlyMap<string, { source: string; shape?: Shape }>,
+  meshes: ReadonlyMap<string, AssetEntry>,
+  files: Files,
   character: RObject,
   limbs: readonly Limb[],
   { places }: Moment,
 ): Bounds | undefined {
   let box: Bounds | undefined;
-  for (const { id, components } of [{ id: character.id as number, components: character.components as RObject }, ...limbs]) {
+  const itself = { id: character.id as number, name: '', components: character.components as RObject };
+  const all = [itself, ...limbs];
+  const joints = (e: { components: RObject }): readonly string[] | undefined =>
+    meshes.get((e.components.MeshRenderer as { mesh?: string } | undefined)?.mesh ?? '')?.joints;
+  const bent = bonesOfBodies(all, joints);
+  for (const { id, components } of all) {
     const shown = components.MeshRenderer as { mesh?: string; visible?: boolean } | undefined;
     const mesh = shown && shown.visible !== false ? meshes.get(shown.mesh ?? '') : undefined;
     const at = places.get(id);
-    if (mesh && at) box = meshBounds(meshOf(mesh), (p) => pointAt(at, p), box);
+    if (!mesh || !at) continue;
+    const data = meshIn(files, mesh);
+    if (!data.skin) box = meshBounds(data, (p) => pointAt(at, p), box);
+    else {
+      const bones = bent.get(id)?.flatMap((b) => places.get(b) ?? []);
+      if (bones?.length !== mesh.joints?.length || !bones) continue;
+      const corners = bentCorners(data, bones);
+      let i = 0;
+      box = meshBounds(data, () => [corners[i++] as number, corners[i++] as number, corners[i++] as number], box);
+    }
   }
   return box;
 }

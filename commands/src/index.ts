@@ -1,3 +1,4 @@
+export { bonesOfBodies } from './bending.ts';
 export { BUILTIN_NOTES, type BuiltinNote, measureBuiltins } from './builtins.ts';
 export {
   type Clip,
@@ -64,6 +65,7 @@ export {
 } from './formats.ts';
 export * from './json.ts';
 export { lossesOf, type SavedState } from './losses.ts';
+export { artFilesOf, artProblems, isModelFile, meshIn, modelFilesOf, modelOf, modelProblems } from './models.ts';
 export { isPictureFile, PROJECT_PIXELS, pictureFilesOf, pictureOf, pictureProblems, pictureSizeOf, pixelCount, tooManyPixels } from './pictures.ts';
 export { beginningAt, conditionText, family, type Gap, gapsIn, nameOf, placeToBegin, progressOf, settersIn, usersOf } from './progress.ts';
 export {

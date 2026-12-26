@@ -19,7 +19,7 @@ struct Draw {
   model: mat4x4f,
   normalMat: mat4x4f,
   tint: vec4f,
-  flags: vec4f, // unlit, repeats of the texture in a metre
+  flags: vec4f, // unlit, repeats of the texture in a metre, first bone
 };
 @group(0) @binding(0) var<uniform> frame: Frame;
 @group(0) @binding(1) var shadowTex: texture_depth_2d;
@@ -27,6 +27,7 @@ struct Draw {
 @group(1) @binding(0) var tex: texture_2d<f32>;
 @group(1) @binding(1) var texSampler: sampler;
 @group(2) @binding(0) var<uniform> draw: Draw;
+@group(2) @binding(1) var<storage, read> bones: array<mat3x4f>;
 
 struct VsOut {
   @builtin(position) pos: vec4f,
@@ -81,9 +82,31 @@ fn laidOn(position: vec3f, normal: vec3f, uv: vec2f) -> vec2f {
   return uv;
 }
 
+// The rows of what the bones do to a corner, each as much as the corner hangs from it.
+fn bend(which: vec4u, weights: vec4f) -> mat3x4f {
+  let first = u32(draw.flags.z);
+  return bones[first + which.x] * weights.x + bones[first + which.y] * weights.y + bones[first + which.z] * weights.z + bones[first + which.w] * weights.w;
+}
+
 @vertex
 fn vs(@location(0) position: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f, @location(3) vcolor: vec4f) -> VsOut {
-  let world = draw.model * vec4f(position, 1.0);
+  return corner(position, normal, uv, vcolor, draw.model * vec4f(position, 1.0), (draw.normalMat * vec4f(normal, 0.0)).xyz);
+}
+
+@vertex
+fn bentVs(
+  @location(0) position: vec3f,
+  @location(1) normal: vec3f,
+  @location(2) uv: vec2f,
+  @location(3) vcolor: vec4f,
+  @location(4) which: vec4u,
+  @location(5) weights: vec4f,
+) -> VsOut {
+  let rows = bend(which, weights);
+  return corner(position, normal, uv, vcolor, vec4f(vec4f(position, 1.0) * rows, 1.0), vec4f(normal, 0.0) * rows);
+}
+
+fn corner(position: vec3f, normal: vec3f, uv: vec2f, vcolor: vec4f, world: vec4f, facing: vec3f) -> VsOut {
   let viewPos = frame.view * world;
   var clip = frame.proj * viewPos;
   let res = frame.style2.yz;
@@ -101,7 +124,7 @@ fn vs(@location(0) position: vec3f, @location(1) normal: vec3f, @location(2) uv:
   o.sun = vec3f(0.0);
   o.shadow = vec3f(0.0);
   if (frame.ambient.w > 0.5 && draw.flags.x < 0.5) {
-    let n = normalize((draw.normalMat * vec4f(normal, 0.0)).xyz);
+    let n = normalize(facing);
     o.normal = n;
     if (frame.style2.w < 0.5) {
       o.lit = o.color.rgb * (frame.ambient.rgb + lampLight(world.xyz, n));
@@ -194,6 +217,22 @@ fn seen(@location(0) position: vec3f, @location(1) normal: vec3f, @location(2) u
   var o: SeenOut;
   o.pos = vec4f((frame.shadowMat * draw.model * vec4f(position, 1.0)).xyz, 1.0);
   o.uv = laidOn(position, normal, uv);
+  o.alpha = vcolor.a * draw.tint.a;
+  return o;
+}
+
+@vertex
+fn bentSeen(
+  @location(0) position: vec3f,
+  @location(1) normal: vec3f,
+  @location(2) uv: vec2f,
+  @location(3) vcolor: vec4f,
+  @location(4) which: vec4u,
+  @location(5) weights: vec4f,
+) -> SeenOut {
+  var o: SeenOut;
+  o.pos = vec4f((frame.shadowMat * vec4f(vec4f(position, 1.0) * bend(which, weights), 1.0)).xyz, 1.0);
+  o.uv = uv;
   o.alpha = vcolor.a * draw.tint.a;
   return o;
 }

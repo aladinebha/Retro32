@@ -1,9 +1,11 @@
 /** Meshes that are made from a few numbers: the simple shapes that low-poly things and characters are put together from. */
-import { DEFAULT_SEGMENTS, meshBounds, meshOf, SHAPE_KINDS, type Shape, type ShapeKind, shapeKind } from '@retro32/runtime';
+import { DEFAULT_SEGMENTS, meshBounds, SHAPE_KINDS, type Shape, type ShapeKind, shapeKind } from '@retro32/runtime';
 import { defineCommand } from '../define.ts';
 import { S } from '../dsl.ts';
 import { CommandError } from '../errors.ts';
+import type { Files } from '../files.ts';
 import type { Json, JsonObject, RObject } from '../json.ts';
+import { meshIn } from '../models.ts';
 import { ASSET_ID, appendTo, everyComponents, findAsset, list, needTx, obj, str } from './util.ts';
 
 export const COLOR = S.str({ pattern: '^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$', description: 'A colour: #rrggbb, or #rrggbbaa.' });
@@ -48,9 +50,9 @@ export function reshaped(shape: Shape | undefined, change: ShapeParams): Shape |
 const round = (n: number): number => Number(n.toFixed(6)) + 0;
 
 /** What a mesh is like: its triangles and the box around them. Throws a CommandError for one that cannot be made. */
-export function measured(source: string, shape: Shape | undefined): { triangles: number; bounds: { min: number[]; max: number[] } } {
+export function measured(files: Files, source: string, shape: Shape | undefined): { triangles: number; bounds: { min: number[]; max: number[] } } {
   try {
-    const mesh = meshOf({ source, ...(shape ? { shape } : {}) });
+    const mesh = meshIn(files, { source, ...(shape ? { shape } : {}) });
     const { min, max } = meshBounds(mesh);
     return { triangles: mesh.indices.length / 3, bounds: { min: min.map(round), max: max.map(round) } };
   } catch (e) {
@@ -89,7 +91,7 @@ export const meshCreatePrimitive = defineCommand<{ id: string; primitive: ShapeK
     const shape = reshaped(undefined, p);
     if (p.primitive === 'plane' && shape) throw new CommandError('INVALID_PARAMS', NO_PLANE);
     const source = `builtin:${p.primitive}`;
-    const like = measured(source, shape);
+    const like = measured(ctx.files, source, shape);
     const index = appendTo(tx, 'assets', { id: p.id, kind: 'mesh', source, ...(shape ? { shape } : {}) } as unknown as Json);
     ctx.describe(`make mesh "${p.id}" (${p.primitive})`);
     return { id: p.id, handle: index + 1, ...like };
@@ -129,7 +131,7 @@ export const meshGet = defineCommand<{ id: string }>({
             },
           }
         : {}),
-      ...measured(source, shape),
+      ...measured(ctx.files, source, shape),
       usedBy: showing(ctx.project, p.id)
         .slice(0, 100)
         .map((u): JsonObject => ({ who: u.who, ...(u.scene !== undefined && u.entity !== undefined ? { scene: u.scene, entity: u.entity } : {}) })),
@@ -160,13 +162,15 @@ export const meshSetGeometry = defineCommand<{ id: string; primitive?: ShapeKind
   examples: [{ title: 'Longer arms, for everybody who has them', params: { id: 'arm', size: [0.1, 0.45, 0.1] } }],
   handler: (ctx, p) => {
     const tx = needTx(ctx);
-    const { index, source: old, shape: had } = findMesh(ctx.project, p.id);
+    const { index, asset, source: old, shape: had } = findMesh(ctx.project, p.id);
     const source = p.primitive ? `builtin:${p.primitive}` : old;
     // What a shape does not have goes with the shape that had it.
     const shape = reshaped(p.primitive === 'plane' ? undefined : had, p);
     if (source === 'builtin:plane' && shape) throw new CommandError('INVALID_PARAMS', NO_PLANE);
-    const like = measured(source, shape);
+    const like = measured(ctx.files, source, shape);
     if (source !== old) tx.set(`/assets/${index}/source`, source);
+    // It is the engine's own now, and has neither the bones of a model nor a file that it came from.
+    if (p.primitive) for (const key of ['joints', 'imported'] as const) if (asset[key] !== undefined) tx.remove(`/assets/${index}/${key}`);
     if (shape) tx.set(`/assets/${index}/shape`, shape as unknown as Json);
     else if (had) tx.remove(`/assets/${index}/shape`);
     ctx.describe(`change the shape of mesh "${p.id}"`);

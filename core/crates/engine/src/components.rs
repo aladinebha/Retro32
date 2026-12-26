@@ -228,6 +228,9 @@ pub struct MeshRenderer {
     /// Metres that the texture covers, on every side of the thing and however
     /// it is scaled. 0: the mesh says how it is laid on.
     pub texture_scale: f32,
+    /// The names of the bones that it bends with, from its mesh; empty when it
+    /// does not.
+    pub joints: Rc<[String]>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

@@ -1,4 +1,5 @@
 /** glTF files as Blender and others write them, made here for the tests, and what they look like when they are shown as glTF says. */
+import { MESH_VERTEX_STRIDE, type MeshData } from '@retro32/renderer/resources';
 import { valueAt } from './movement.ts';
 import { matrixOf, moved, type Place, times, turnOf } from './space.ts';
 
@@ -270,4 +271,43 @@ export function shownByGltf(s: Sample, movement: number, t: number, read: (index
     }
     return out;
   });
+}
+
+/** An arm that lies along x: a tube with a ring of corners every few centimetres, whose two bones meet in its middle and share what is around the elbow. */
+export function bendingArm({ rings = 17, around = 12, length = 2, thick = 0.3 } = {}): { mesh: MeshData; bones: string[] } {
+  const words = MESH_VERTEX_STRIDE / 4;
+  const vertices: number[] = [];
+  const bends: number[] = [];
+  const order: number[] = [];
+  const corner = (at: number, turn: number, r: number, normal: readonly number[], u: number, v: number): void => {
+    vertices.push(at * length, Math.cos(turn) * r, Math.sin(turn) * r, ...normal, u, v, 0);
+    // From one bone to the other within the middle third.
+    const share = Math.round(255 * Math.min(Math.max((at - 1 / 3) * 3, 0), 1));
+    bends.push(0, 1, 0, 0, 255 - share, share, 0, 0);
+  };
+  for (let i = 0; i < rings; i++)
+    for (let k = 0; k <= around; k++) {
+      const [at, turn] = [i / (rings - 1), (k / around) * 2 * Math.PI];
+      corner(at, turn, thick, [0, Math.cos(turn), Math.sin(turn)], at * 6, (k / around) * 6);
+    }
+  const line = around + 1;
+  for (let i = 0; i + 1 < rings; i++)
+    for (let k = 0; k < around; k++) {
+      const a = i * line + k;
+      order.push(a, a + 1, a + line, a + 1, a + line + 1, a + line);
+    }
+  for (const end of [0, 1]) {
+    const first = vertices.length / words;
+    for (let k = 0; k <= around; k++) corner(end, (k / around) * 2 * Math.PI, thick, [end * 2 - 1, 0, 0], 0.5, 0.5);
+    for (let k = 1; k + 1 < around; k++) order.push(first, ...(end ? [first + k, first + k + 1] : [first + k + 1, first + k]));
+  }
+  const data = new Float32Array(vertices);
+  new Uint8Array(data.buffer).forEach((_, i, raw) => {
+    if (i % MESH_VERTEX_STRIDE >= 32) raw[i] = 255;
+  });
+  const rest = [0, length / 2].flatMap((x) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -x, 0, 0, 1]);
+  return {
+    mesh: { vertices: data, indices: new Uint16Array(order), skin: { bends: new Uint8Array(bends), rest: new Float32Array(rest) } },
+    bones: ['Upper', 'Lower'],
+  };
 }

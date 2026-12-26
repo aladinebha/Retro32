@@ -10,6 +10,19 @@ layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec2 aUv;
 layout(location = 3) in vec4 aColor;
+#ifdef BENT
+layout(location = 4) in uvec4 aBones;
+layout(location = 5) in vec4 aWeights;
+uniform highp sampler2D uBones;
+// The three rows of a bone, one after the other, 256 bones in a line of the picture.
+vec4 boneRow(uint bone, int row) {
+  int at = int(drawFlags.z) + int(bone);
+  return texelFetch(uBones, ivec2((at % 256) * 3 + row, at / 256), 0);
+}
+vec4 bend(int row) {
+  return aWeights.x * boneRow(aBones.x, row) + aWeights.y * boneRow(aBones.y, row) + aWeights.z * boneRow(aBones.z, row) + aWeights.w * boneRow(aBones.w, row);
+}
+#endif
 out vec2 vUvp;
 out vec3 vUvw;
 out vec4 vColor;
@@ -28,7 +41,13 @@ vec2 metres() {
   return vec2(aNormal.z < 0.0 ? -p.x : p.x, -p.y);
 }
 void main() {
+#ifdef BENT
+  vec4 r0 = bend(0), r1 = bend(1), r2 = bend(2);
+  vec4 at = vec4(aPos, 1.0);
+  vec4 world = vec4(dot(r0, at), dot(r1, at), dot(r2, at), 1.0);
+#else
   vec4 world = model * vec4(aPos, 1.0);
+#endif
   vec2 uv = drawFlags.y > 0.0 ? metres() * drawFlags.y : aUv;
   vUvp = uv;
   vColor = vec4(aColor.rgb * tint.rgb, aColor.a * tint.a);
@@ -51,7 +70,11 @@ void main() {
   vSun = vec3(0.0);
   vShadow = vec3(0.0);
   if (ambient.w > 0.5 && drawFlags.x < 0.5) {
+#ifdef BENT
+    vec3 n = normalize(vec3(dot(r0.xyz, aNormal), dot(r1.xyz, aNormal), dot(r2.xyz, aNormal)));
+#else
     vec3 n = normalize((normalMat * vec4(aNormal, 0.0)).xyz);
+#endif
     vNormal = n;
     if (style2.w < 0.5) {
       vLit = vColor.rgb * (ambient.rgb + lampLight(world.xyz, n));

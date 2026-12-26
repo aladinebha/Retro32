@@ -454,14 +454,14 @@ fn what_is_wrong_with_a_character_is_said() {
             .collect();
         clip(&format!(r#""tracks": [{}]"#, tracks.join(",")))
     };
-    assert!(try_load("", &many(64)).is_ok());
-    assert!(err("", &many(65)).contains("must move at most 64 other entities"));
-    let same: Vec<_> = (0..257)
+    assert!(try_load("", &many(256)).is_ok());
+    assert!(err("", &many(257)).contains("must move at most 256 other entities"));
+    let same: Vec<_> = (0..1025)
         .map(|_| r#"{ "property": "scale", "keys": [[0, 1]] }"#)
         .collect();
     assert!(
         err("", &clip(&format!(r#""tracks": [{}]"#, same.join(","))))
-            .contains("must have 1 to 256 tracks")
+            .contains("must have 1 to 1024 tracks")
     );
 }
 
@@ -554,4 +554,78 @@ fn scripts_find_a_bone_by_its_name_and_steer_the_player() {
         e.script_set(Entity(2), speed, 1.0),
         script::SET_NO_COMPONENT
     );
+}
+
+const BODY: &str =
+    r#"{ "id": "body", "kind": "mesh", "source": "assets/body.glb", "joints": ["Shin", "Thigh"] }"#;
+
+fn body(id: u32, parent: u32) -> String {
+    format!(
+        r#"{{ "id": {id}, "parent": {parent}, "name": "Body", "components": {{ "Transform3D": {{ "position": [9, 9, 9] }}, "MeshRenderer": {{ "mesh": "body" }} }} }}"#
+    )
+}
+
+/// The flags of every draw, and the bones, of which only the places are kept.
+fn bent(e: &mut Engine, alpha: f32) -> (Vec<u32>, Vec<[f32; 3]>) {
+    let p = e.build_packet(alpha).unwrap().to_vec();
+    let word = |at: usize| u32::from_le_bytes(p[at..at + 4].try_into().unwrap());
+    let number = |at: usize| f32::from_bits(word(at));
+    let pass = word(56) as usize;
+    let (draws, bones) = (word(pass + 184) as usize, word(pass + 212) as usize);
+    let end = pass + word(60) as usize;
+    (
+        (0..draws).map(|i| word(pass + 224 + i * 80 + 76)).collect(),
+        (0..bones)
+            .map(|i| end - (bones - i) * 48)
+            .map(|b| [number(b + 12), number(b + 28), number(b + 44)])
+            .collect(),
+    )
+}
+
+#[test]
+fn a_body_bends_with_the_bones_that_it_names() {
+    let clips = format!(
+        r#""a": {{ "duration": 1, "tracks": [{}] }}"#,
+        turn("Thigh", "position.x", 1.0)
+    );
+    let entities = [root(1, &clips, r#""clip": "a""#), leg(), body(5, 1)].join(",");
+    let mut e = Engine::new(try_load(BODY, &entities).unwrap(), Box::new(NoRules));
+    run(&mut e, 6);
+    let (flags, bones) = bent(&mut e, 1.0);
+    assert_eq!(flags, [4], "it bends, from the first bone on");
+    // In the order of its joints, and wherever the body itself is.
+    assert!(near(bones[0], [0.1, 0.5, 0.0]), "{bones:?}");
+    assert!(near(bones[1], [0.1, 1.0, 0.0]), "{bones:?}");
+    let (_, between) = bent(&mut e, 0.5);
+    assert!(near(between[1], [0.55 / 6.0, 1.0, 0.0]), "{between:?}");
+    // A body without one of its bones is not drawn, and nothing else happens.
+    ask(&mut e, r#"{ "op": "despawn", "id": 3 }"#);
+    run(&mut e, 1);
+    assert_eq!(bent(&mut e, 1.0), (vec![], vec![]));
+}
+
+#[test]
+fn a_rider_bends_with_its_own_bones() {
+    let entities = [
+        root(1, "", "").replace(r#", "AnimationPlayer": { "clips": {  },  }"#, ""),
+        leg(),
+        body(5, 1),
+        bone(6, 2, "Rider", [0.0, 0.0, 1.0]),
+        bone(7, 6, "Thigh", [0.0, 0.0, 1.0]),
+        bone(8, 7, "Shin", [0.0, 0.0, 1.0]),
+        body(9, 6),
+    ]
+    .join(",");
+    let mut e = Engine::new(try_load(BODY, &entities).unwrap(), Box::new(NoRules));
+    let (flags, bones) = bent(&mut e, 1.0);
+    assert_eq!(flags, [4, 4 | (2 << 8)]);
+    assert!(near(bones[2], [0.0, 1.0, 3.0]), "{bones:?}");
+    // Its bones do not count for the horse.
+    let without = entities.replace(
+        r#""name": "Shin", "components": { "Transform3D": { "position": [0, -0.5"#,
+        r#""name": "Other", "components": { "Transform3D": { "position": [0, -0.5"#,
+    );
+    assert_ne!(without, entities);
+    let said = try_load(BODY, &without).err().unwrap();
+    assert!(said.contains("bends with the bone \"Shin\""), "{said}");
 }

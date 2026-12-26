@@ -100,7 +100,8 @@ fn write_atmosphere(w: &mut PacketWriter) {
         .clear(rgba(40, 30, 60, 255))
         .clear_depth();
     desc.flags |= pass_flags::WINDOW | pass_flags::SMOOTH;
-    w.scene_3d(desc, &ch, &draws, &[lamp], &[flame]).unwrap();
+    w.scene_3d(desc, &ch, &draws, &[lamp], &[flame], &[])
+        .unwrap();
     let (sh, sprites) = vector_sprites();
     w.sprites_2d(PassDesc::new(PassKind::Sprites2D), &sh, &sprites)
         .unwrap();
@@ -166,6 +167,7 @@ fn build(name: &str) -> std::vec::Vec<u8> {
                 &draws,
                 &[],
                 &[],
+                &[],
             )
             .unwrap(),
         "hybrid" => {
@@ -177,12 +179,36 @@ fn build(name: &str) -> std::vec::Vec<u8> {
                 &draws,
                 &[],
                 &[],
+                &[],
             )
             .unwrap();
             w.sprites_2d(PassDesc::new(PassKind::Sprites2D), &sh, &sprites)
                 .unwrap();
         }
         "atmosphere" => write_atmosphere(&mut w),
+        "bones" => {
+            let bent = [
+                draws[0],
+                Draw3D {
+                    model: IDENTITY,
+                    flags: draw3d_flags::DOUBLE_SIDED | draw3d_flags::bent(1),
+                    ..draws[0]
+                },
+            ];
+            let still = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0];
+            let turned = [
+                0.0, -1.0, 0.0, 0.5, 1.0, 0.0, 0.0, 1.25, 0.0, 0.0, 1.0, -4.0,
+            ];
+            w.scene_3d(
+                PassDesc::new(PassKind::Scene3D),
+                &ch,
+                &bent,
+                &[],
+                &[],
+                &[still, turned],
+            )
+            .unwrap()
+        }
         _ => unreachable!(),
     }
     let frame = if name == "empty" { 0 } else { 42 };
@@ -193,7 +219,14 @@ fn vectors_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../protocol/test-vectors")
 }
 
-const NAMES: [&str; 5] = ["empty", "sprites-2d", "scene-3d", "hybrid", "atmosphere"];
+const NAMES: [&str; 6] = [
+    "empty",
+    "sprites-2d",
+    "scene-3d",
+    "hybrid",
+    "atmosphere",
+    "bones",
+];
 
 /// Fails if the committed vectors differ from what the writer produces.
 /// Regenerate with `R32_BLESS=1 cargo test -p retro32-frame-packet`.
@@ -245,7 +278,7 @@ fn layout_sizes_and_alignment() {
     );
     let (ch, draws) = vector_scene();
     w.begin();
-    w.scene_3d(PassDesc::new(PassKind::Scene3D), &ch, &draws, &[], &[])
+    w.scene_3d(PassDesc::new(PassKind::Scene3D), &ch, &draws, &[], &[], &[])
         .unwrap();
     let p = w.finish(0, 0, 0).unwrap();
     assert_eq!(
@@ -347,7 +380,7 @@ fn writer_rejects_what_the_reader_rejects() {
 
     let scene_case = |w: &mut PacketWriter, h: Scene3DHeader, d: Draw3D| {
         w.begin();
-        w.scene_3d(PassDesc::new(PassKind::Scene3D), &h, &[d], &[], &[])
+        w.scene_3d(PassDesc::new(PassKind::Scene3D), &h, &[d], &[], &[], &[])
     };
     let d0 = draws[0];
     assert!(scene_case(&mut w, ch, d0).is_ok());
@@ -417,7 +450,14 @@ fn writer_rejects_lights_and_effects_that_the_reader_rejects() {
     };
     let mut scene = |h: Scene3DHeader, lights: &[Light3D]| {
         w.begin();
-        w.scene_3d(PassDesc::new(PassKind::Scene3D), &h, &draws, lights, &[])
+        w.scene_3d(
+            PassDesc::new(PassKind::Scene3D),
+            &h,
+            &draws,
+            lights,
+            &[],
+            &[],
+        )
     };
     assert_eq!(scene(ch, &[lamp; MAX_LIGHTS_3D]), Ok(()));
     let bad = |what| Err(WriteError::Invalid(what));
@@ -452,4 +492,24 @@ fn writer_rejects_lights_and_effects_that_the_reader_rejects() {
     assert_eq!(finish(none, MAX_PALETTE + 1), bad("palette size"));
     assert_eq!(finish(FinishHeader { glow: 5.0, ..none }, 0), bad("glow"));
     assert_eq!(finish(FinishHeader { fade: 1.5, ..none }, 0), bad("finish"));
+}
+
+#[test]
+fn a_mesh_bends_only_with_bones_that_are_there() {
+    let (ch, draws) = vector_scene();
+    let mut w = PacketWriter::new();
+    let mut case = |first: u32, bones: &[BoneRows]| {
+        let d = Draw3D {
+            flags: draw3d_flags::bent(first),
+            ..draws[0]
+        };
+        w.begin();
+        w.scene_3d(PassDesc::new(PassKind::Scene3D), &ch, &[d], &[], &[], bones)
+    };
+    assert!(case(1, &[[0.0; 12]; 2]).is_ok());
+    assert_eq!(
+        case(2, &[[0.0; 12]; 2]),
+        Err(WriteError::Invalid("first bone"))
+    );
+    assert_eq!(case(0, &[[f32::NAN; 12]]), Err(WriteError::Invalid("bone")));
 }

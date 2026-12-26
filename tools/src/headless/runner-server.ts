@@ -14,6 +14,7 @@ import { randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { RunFiles } from '@retro32/commands/runner';
+import { artType } from '../../../demo/src/edit-game.ts';
 import { permissionsPolicy, runtimePageCsp, workerCsp } from '../site.ts';
 import { cleanPath, staticHandler } from '../static-server.ts';
 
@@ -70,7 +71,7 @@ export async function startRunnerServer(dir: string, port = 0): Promise<RunnerSe
     }
     const picture = parts[3] === 'assets' ? run.pictures?.find((p) => p.source === parts.slice(3).join('/')) : undefined;
     if (picture) {
-      send('image/png', picture.bytes);
+      send(artType(picture.source), picture.bytes);
       return true;
     }
     const m = parts.length === 5 && parts[3] === 'scripts' ? SCRIPT_FILE.exec(parts[4] ?? '') : null;

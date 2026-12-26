@@ -18,7 +18,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSyn
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type RObject, soundFilesOf } from '@retro32/commands';
-import { type ProjectFile, pictureFiles } from '@retro32/runtime';
+import { artFiles, type ProjectFile } from '@retro32/runtime';
 import { build, type Metafile, type Plugin } from 'esbuild';
 import { writeNotices } from './notices.ts';
 import { type CompiledScript, compileScripts, formatDiagnostic, readProjectScripts } from './script-compiler.ts';
@@ -33,7 +33,7 @@ export interface GameFiles {
   /** Project file text. */
   project: string;
   scripts: CompiledScript[];
-  /** The picture files its assets name. */
+  /** The pictures and models its assets name. */
   pictures?: { source: string; bytes: Uint8Array }[];
   /** The sound files its assets name. */
   sounds?: { source: string; bytes: Uint8Array }[];
@@ -47,7 +47,7 @@ export async function compileExample(id: string, games = 'examples'): Promise<Ga
   const project = readFileSync(path, 'utf8');
   const { assets } = JSON.parse(project) as ProjectFile;
   const read = (source: string) => ({ source, bytes: new Uint8Array(readFileSync(`${root}${games}/${id}/${source}`)) });
-  return { id, project, scripts: result.scripts, pictures: pictureFiles(assets).map(read), sounds: soundFilesOf({ assets } as unknown as RObject).map(read) };
+  return { id, project, scripts: result.scripts, pictures: artFiles(assets).map(read), sounds: soundFilesOf({ assets } as unknown as RObject).map(read) };
 }
 
 /** The size of each output, and what the bundler put into them. */

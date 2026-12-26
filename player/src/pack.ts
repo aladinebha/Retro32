@@ -29,7 +29,7 @@ export interface GameParts {
   /** The project as the engine reads it. */
   project: ProjectFile;
   scripts: readonly { id: string; code: string }[];
-  /** Its picture and sound files, by their path in the project. */
+  /** Its pictures, models and sounds, by their path in the project. */
   files: ReadonlyMap<string, Uint8Array>;
   about: AboutGame;
   /** The actions that the game listens to. */

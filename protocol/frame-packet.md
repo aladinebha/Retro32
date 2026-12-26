@@ -1,4 +1,4 @@
-# retro32 frame packet — format 2.1
+# retro32 frame packet — format 2.2
 
 The frame packet is the only input a renderer receives for drawing a frame.
 The engine core writes it; the renderer validates it completely before any
@@ -190,16 +190,18 @@ Header (224 bytes):
 | 177 | u8 | `dither` | `0` none, `1` 4×4 ordered (Bayer) |
 | 178 | u16 | reserved | `0` |
 | 180 | f32 | `dither_strength` | |
-| 184 | u32 | `draw_count` | payload length must be `224 + 80 * draw_count + 48 * light_count + 48 * billboard_count` |
+| 184 | u32 | `draw_count` | payload length must be `224 + 80 * draw_count + 48 * light_count + 48 * billboard_count + 48 * bone_count` |
 | 188 | u32 | `flags` | bit 0 `FOG`, bit 1 `LIGHTING`, bit 2 `PIXEL_LIGHT`, bit 3 `ANTIALIAS`, bit 4 `SOFT_SHADOW` |
 | 192 | u32 | `light_count` | `<= 8` |
 | 196 | u32 | `billboard_count` | |
 | 200 | f32 | `shadow_strength` | how dark the shadow of the sun is, `0..1` |
 | 204 | f32 | `shadow_distance` | metres in front of the camera; `> 0` when there is a shadow |
 | 208 | u16 | `shadow_size` | pixels on a side of the picture that the sun takes, `<= 4096`; `0` = no shadow |
-| 210 | u16, u32×3 | reserved | `0` |
+| 210 | u16 | reserved | `0` |
+| 212 | u32 | `bone_count` | (since 2.2) |
+| 216 | u32×2 | reserved | `0` |
 
-The draws follow the header, then the lamps, then the billboards.
+The draws follow the header, then the lamps, then the billboards, then the bones.
 
 Draw record (80 bytes):
 
@@ -209,7 +211,7 @@ Draw record (80 bytes):
 | 4 | u32 | `texture_id` | `0` = untextured (white); otherwise must exist |
 | 8 | f32×16 | `model` | object → world |
 | 72 | u32 | `tint` | RGBA8 |
-| 76 | u32 | `flags` | bit 0 `UNLIT`, bit 1 `DOUBLE_SIDED`, bits 8–31 `REPEAT`: how many times the texture is repeated in a metre, 8.16 fixed point; 0 = the mesh's UVs |
+| 76 | u32 | `flags` | bit 0 `UNLIT`, bit 1 `DOUBLE_SIDED`, bit 2 `BENT`; bits 8–31 `REPEAT`: how many times the texture is repeated in a metre, 8.16 fixed point; 0 = the mesh's UVs. With `BENT` they are the number of the draw's first bone instead |
 
 Lamp record (48 bytes):
 
@@ -236,6 +238,12 @@ Billboard record (48 bytes): a picture that always looks at the camera.
 | 40 | u32 | `flags` | bits 4–7 blend, as for sprites |
 | 44 | u32 | reserved | `0` |
 
+Bone record (48 bytes, since 2.2): f32×12, the upper three rows of the matrix
+that puts the bone into the world, row by row.
+
+A draw with `BENT` takes as many bones as its mesh has, one after the other from
+its first one, and they have to be there. Only a mesh with bones can be drawn so.
+
 Billboards are drawn after the meshes, in the order of the packet, tested
 against their depth and not written to it. They are not lit; fog takes them away.
 
@@ -256,17 +264,22 @@ Shading (identical in WGSL and GLSL ES 3.00):
 3. **Affine texturing:** both perspective-correct UVs and `uv·w, w` are
    interpolated; the fragment uses `mix(perspective, (uv·w)/w, affine)`.
    This works without `noperspective`, which GLSL ES 3.00 lacks.
-4. **Textures in true size:** when `REPEAT` is not 0, the UVs of a vertex are its
+4. **Bending:** each corner of a mesh that bends names four bones with weights that
+   add up to 1. Its place is the sum of `weight · bone · rest · position`, where `rest`
+   is the matrix that came with the mesh and takes a point to where the bone sees it.
+   `model` is not looked at. Normals go through the same sum without its translation,
+   which is exact for bones that are as large in every direction.
+5. **Textures in true size:** when `REPEAT` is not 0, the UVs of a vertex are its
    position in metres (object space plus a half, times the scale of the model matrix)
    times `REPEAT`, seen from the side that its normal points to most: a wall that is
    stretched shows more bricks, not longer ones, and begins with a whole one at a corner.
-5. **Fog:** linear in view-space depth between `fog_near` and `fog_far`, clamped
+6. **Fog:** linear in view-space depth between `fog_near` and `fog_far`, clamped
    for each pixel, so that a floor that reaches from the camera into the fog
    disappears where the fog ends and not at its far corners.
-6. **Quantisation and dithering:** `floor(c · (2^bits − 1) + 0.5 + d) / (2^bits − 1)`
+7. **Quantisation and dithering:** `floor(c · (2^bits − 1) + 0.5 + d) / (2^bits − 1)`
    with `d = (bayer4 − 0.5) · dither_strength`, using a top-left pixel origin
    on both backends.
-7. Texels with alpha below 0.5 are discarded (cut-out transparency).
+8. Texels with alpha below 0.5 are discarded (cut-out transparency).
    Semi-transparent meshes are not implemented in 2.0; billboards are.
 
 Depth test is `less` with back-face culling (counter-clockwise front faces)
@@ -338,6 +351,7 @@ overridable through `Renderer.create(canvas, { limits })`):
 | sprites per pass | 65,536 (the engine writes at most 45,536 tiles and repeated pictures besides one sprite for each entity) |
 | draws per pass | 4,096 |
 | billboards per pass | 16,384 |
+| bones per pass | 16,384 |
 | pass target width or height | 4,096 (also the format limit) |
 | pass target pixels | 8,847,360 (4,096 x 2,160) |
 | sum of pass target pixels per packet | 35,389,440: four passes of that size, which are the 3D scene, the 2D world, its lights and what stands on the screen |
@@ -357,7 +371,7 @@ aspects, zoom ≤ 0, unknown flags or blend modes, non-zero `target` or
 `viewport`, `mesh_id` 0, `affine` outside `[0, 1]`, `color_bits` > 8, unknown
 dither modes, negative snap, more than 64 passes, and lights, shadows,
 billboards, effects or palettes outside of the rules above. Resource IDs, atlas
-bounds and renderer budgets are checked only by the renderer, because the
+bounds, the number of bones of a mesh and renderer budgets are checked only by the renderer, because the
 writer cannot know them.
 
 ## Resource channel (in-process API)
@@ -393,6 +407,8 @@ not specified yet; see `docs/backlog.md`.
   ([ADR 0049](../docs/adr/0049-the-second-version-of-the-picture-data.md)). A packet lives for
   one frame and is never stored with a game, so nothing has to be converted.
 - **2.1** gave the finish pass the bars of cinematics.
+- **2.2** gave the 3D pass bones and the flag `BENT`
+  ([ADR 0055](../docs/adr/0055-bodies-that-bend.md)).
 - Changing any layout requires: updating this document, the Rust writer, the
   TypeScript reader, re-blessing the vectors deliberately
   (`R32_BLESS=1 cargo test -p retro32-frame-packet`), and the TypeScript
@@ -407,12 +423,13 @@ not specified yet; see `docs/backlog.md`.
 | `scene-3d.bin` | one 3D pass, one draw |
 | `hybrid.bin` | 3D pass followed by a 2D pass |
 | `atmosphere.bin` | a lamp, a billboard and a shadow in 3D, lights over sprites, and a finish with a palette |
+| `bones.bin` | a stiff mesh and one that bends with two bones |
 
 The Rust tests fail if the writer's output drifts from these files. The
 TypeScript reference encoder (`protocol/src/encode.ts`, tests and tools only)
 must reproduce them byte for byte from the same inputs, and the reader must
 decode them back to those inputs. The TypeScript tests also exercise every
 rejection rule with a dedicated mutation of `hybrid.bin`
-(47 cases) or `atmosphere.bin` (24 cases), plus
+(49 cases) or `atmosphere.bin` (24 cases), plus
 truncation with a patched `total_length`, unaligned buffers and random
 corruption.

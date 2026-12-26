@@ -6,6 +6,9 @@ import { encodePacket, IDENTITY, type PacketInput, type PassInput, rgba, type Sc
 import {
   type Billboard,
   type Draw3D,
+  Draw3DFlags,
+  drawBone,
+  drawRepeat,
   type Finish,
   type Light2D,
   type Light3D,
@@ -14,6 +17,7 @@ import {
   newSprite2D,
   PassKind,
   readBillboard,
+  readBones,
   readDraw3D,
   readFinish,
   readLight2D,
@@ -150,6 +154,12 @@ const atmosphere: PassInput[] = [
   { desc: { kind: PassKind.Lights2D }, lights: { header: night, records: [lantern] } },
   { desc: { kind: PassKind.Finish }, finish },
 ];
+const bent: Draw3D[] = [draw, { ...draw, model: IDENTITY(), flags: Draw3DFlags.DoubleSided | Draw3DFlags.Bent | (1 << Draw3DFlags.RepeatShift) }];
+const places = [
+  [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0],
+  [0, -1, 0, 0.5, 1, 0, 0, 1.25, 0, 0, 1, -4],
+];
+const bonesPass: PassInput = { desc: { kind: PassKind.Scene3D }, scene: { header: sceneHeader, draws: bent, bones: places } };
 const packet = (passes: PassInput[], over: Partial<PacketInput> = {}) => encodePacket({ frame: 42, resourceGeneration: 1, passes, ...over });
 
 test('TypeScript encoder reproduces the Rust vectors byte for byte', () => {
@@ -158,6 +168,7 @@ test('TypeScript encoder reproduces the Rust vectors byte for byte', () => {
   assert.deepEqual(packet([scenePass()]), vector('scene-3d'));
   assert.deepEqual(packet([scenePass(), spritesPass(undefined, false)]), vector('hybrid'));
   assert.deepEqual(packet(atmosphere), vector('atmosphere'));
+  assert.deepEqual(packet([bonesPass]), vector('bones'));
 });
 
 test('empty vector', () => {
@@ -191,6 +202,7 @@ test('scene-3d vector decodes to the Rust inputs', () => {
     count: 1,
     lightCount: 0,
     billboardCount: 0,
+    boneCount: 0,
     shadowStrength: 0,
     shadowDistance: 0,
     shadowSize: 0,
@@ -203,7 +215,7 @@ test('atmosphere vector decodes to the Rust inputs', () => {
   const [scene, , lights, end] = p.passes;
   assert.ok(scene && lights && end);
   assert.equal(scene.flags, 0b1111);
-  assert.deepEqual(readScene3DHeader(p, scene), { ...clearHeader, count: 1, lightCount: 1, billboardCount: 1 });
+  assert.deepEqual(readScene3DHeader(p, scene), { ...clearHeader, count: 1, lightCount: 1, billboardCount: 1, boneCount: 0 });
   assert.deepEqual(readDraw3D(p, scene, 0, newDraw3D()), draw);
   const read = readLight3D(p, scene, 0);
   assert.deepEqual(read, lamp);
@@ -211,6 +223,25 @@ test('atmosphere vector decodes to the Rust inputs', () => {
   assert.deepEqual(readLights2DHeader(p, lights), { ...night, count: 1 });
   assert.deepEqual(readLight2D(p, lights, 0), lantern);
   assert.deepEqual(readFinish(p, end), finish);
+});
+
+test('bones vector decodes to the Rust inputs', () => {
+  const p = mustValidate(vector('bones'));
+  const [pass] = p.passes;
+  assert.ok(pass);
+  assert.equal(readScene3DHeader(p, pass).boneCount, 2);
+  assert.deepEqual([...readBones(p, pass)], places.flat());
+  const d = readDraw3D(p, pass, 1, newDraw3D());
+  assert.deepEqual(d, bent[1]);
+  assert.deepEqual([drawBone(d.flags), drawRepeat(d.flags), drawBone(draw.flags)], [1, 0, undefined]);
+  assert.match(dumpPacket(vector('bones')), /bone 1: \[0 -1 0 0\.5000 /);
+});
+
+test('a mesh bends only with as many bones as it has', () => {
+  assert.equal(validatePacket(vector('bones'), { meshBones: () => 1 }).ok, true);
+  expectReject(vector('bones'), /draw 1 needs bones 1 to 2 of 2/, { meshBones: () => 2 });
+  expectReject(vector('bones'), /draw 1 bends mesh 3, which has no bones/, { meshBones: () => 0 });
+  expectReject(vector('bones'), /2 bones exceed the budget of 1/, { limits: { maxBonesPerPass: 1 } });
 });
 
 test('hybrid vector keeps pass order', () => {
@@ -318,8 +349,10 @@ const mutations: Mutation[] = [
   ['draw_count mismatch', (v) => void v.setUint32(H.scene + 184, 2, true), /draw_count 2/],
   ['mesh id 0', (v) => void v.setUint32(H.scene + 224, 0, true), /mesh id 0/],
   ['NaN model matrix', (v) => void v.setFloat32(H.scene + 224 + 8 + 20, Number.NaN, true), /model matrix/],
+  ['a draw that bends without bones', (v) => void v.setUint32(H.scene + 224 + 76, 4, true), /draw 0 needs bones 0 to 0 of 0/],
+  ['bone_count mismatch', (v) => void v.setUint32(H.scene + 212, 1, true), /bone_count 1/],
   ['unknown draw flags, bit 7', (v) => void v.setUint32(H.scene + 224 + 76, 1 << 7, true), /draw 0 unknown flags/],
-  ['unknown draw flags', (v) => void v.setUint32(H.scene + 224 + 76, 4, true), /draw 0 unknown flags/],
+  ['unknown draw flags', (v) => void v.setUint32(H.scene + 224 + 76, 8, true), /draw 0 unknown flags/],
 ];
 
 /** The same for what format 2 brought, inside the atmosphere vector. */
@@ -356,11 +389,20 @@ const atmosphereMutations: Mutation[] = [
   ['palette count mismatch', (v) => void v.setUint8(A.finish + 37, 5), /does not match 5 colours/],
 ];
 
+/** And what 2.2 brought, inside the bones vector: its header, two draws, two bones. */
+const BONES = 32 + 32;
+const bonesMutations: Mutation[] = [
+  ['bone_count mismatch', (v) => void v.setUint32(BONES + 212, 1, true), /bone_count 1/],
+  ['a first bone that is not there', (v) => void v.setUint32(BONES + 224 + 80 + 76, 4 | (2 << 8), true), /draw 1 needs bones 2 to 2 of 2/],
+  ['NaN bone', (v) => void v.setFloat32(BONES + 224 + 160 + 48, Number.NaN, true), /bone is not finite/],
+];
+
 const beyond: Mutation = ['pass table beyond the packet', (v) => void v.setUint32(16, 16, true), /pass table exceeds packet/];
 const cases = [
   ['sprites-2d', ...beyond] as const,
   ...mutations.map((m) => ['hybrid', ...m] as const),
   ...atmosphereMutations.map((m) => ['atmosphere', ...m] as const),
+  ...bonesMutations.map((m) => ['bones', ...m] as const),
 ];
 for (const [file, name, mutate, expected] of cases) {
   test(`rejects: ${name}`, () => {
@@ -421,7 +463,7 @@ test('random corruption never throws', () => {
 
 test('dumper prints a readable summary', () => {
   const text = dumpPacket(vector('hybrid'));
-  assert.match(text, /^R32F v2\.1 frame=42/);
+  assert.match(text, /^R32F v2\.2 frame=42/);
   assert.match(text, /PASS_3D_SCENE/);
   assert.match(text, /PASS_2D_SPRITES/);
   assert.match(text, /sprite 1: atlas=7 src=\(16,0,16,16\)/);

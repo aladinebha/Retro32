@@ -20,7 +20,7 @@ import { decodeUtf8, FILE_LIMITS, type FileContent, type Files, fileBytes, fileK
 import { type Folder, type FolderEntry, isStoredPath, JOURNAL_FILE, keptFolder } from './folder.ts';
 import { formatProject } from './format.ts';
 import { deepFreeze, isRObject, type JsonObject, type RObject, scanJson } from './json.ts';
-import { pictureFilesOf } from './pictures.ts';
+import { artFilesOf } from './models.ts';
 import type { Schema } from './schema.ts';
 import { measuredSounds, soundFilesOf } from './sounds.ts';
 import type { ProjectStore, StoredProject, Written } from './types.ts';
@@ -279,7 +279,7 @@ export class FolderStore implements ProjectStore {
       await folder.write(new Map([...media, ...added, ...replaced]), remove);
       return;
     }
-    // Nothing names a new picture, sound or part before `project.json` does, and without `project.json` there is no project: these come first.
+    // Nothing names a new picture, model, sound or part before `project.json` does, and without `project.json` there is no project: these come first.
     // A new script, recorded game or test is part of the project as soon as it is there, so it counts with what is changed.
     const top = added.get(PROJECT_FILE);
     const quiet = new Map([...media, ...[...added].filter(([path]) => path !== PROJECT_FILE && (top || fileKind(path) === undefined))]);
@@ -376,10 +376,10 @@ export class FolderStore implements ProjectStore {
     const files = new Map<string, FileContent>();
     for (const [path, name] of Object.entries(names)) {
       const content = known.get(storedName(path, name))?.value;
-      // A file that is missing does not keep the rest of the project out: the check of the pictures and sounds names it.
+      // A file that is missing does not keep the rest of the project out: the check of the pictures, models and sounds names it.
       if (content instanceof Uint8Array) files.set(path, content);
     }
-    const used = new Set([...pictureFilesOf(top), ...soundFilesOf(top)]);
+    const used = new Set([...artFilesOf(top), ...soundFilesOf(top)]);
     const stored = new Set(Object.entries(names).map(([path, name]) => storedName(path, name)));
     for (const [path, k] of known) {
       if (fileKind(path) === undefined || stored.has(path)) continue;

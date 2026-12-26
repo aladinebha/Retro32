@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "engineVersion": "0.1.0",
+  "id": "joints-on-a-cube",
+  "name": "Bad model",
+  "kind": "3d",
+  "settings": {
+    "simulation": {
+      "fixedStepHz": 60,
+      "seed": 1
+    },
+    "render3d": "authentic-3d-retro"
+  },
+  "assets": [
+    {
+      "id": "body",
+      "kind": "mesh",
+      "source": "builtin:cube",
+      "joints": ["Hip"]
+    }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "name": "Main",
+      "entities": []
+    }
+  ],
+  "entryScene": "main"
+}

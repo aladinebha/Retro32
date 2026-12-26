@@ -73,6 +73,10 @@ export const GAME_CASES = [
   // Characters of bones and shapes: a person in the middle of a step, a wave, a gallop; and the moment in which the wave turns into standing.
   { name: 'game-walk-wave-run-s20', replay: 'walk-wave-run', step: 20 },
   { name: 'game-walk-wave-run-s107', replay: 'walk-wave-run', step: 107 },
+  // Meshes that bend with their bones: straight, a little, and as far as they go.
+  { name: 'game-bending-arm-s0', replay: 'bending-arm', step: 0 },
+  { name: 'game-bending-arm-s12', replay: 'bending-arm', step: 12 },
+  { name: 'game-bending-arm-s30', replay: 'bending-arm', step: 30 },
   // On the stairs and at their end: textures in true size beside one that is stretched, and a floor that reaches into the fog.
   { name: 'game-stairs-in-the-fog-s60', replay: 'stairs-in-the-fog', step: 60 },
   { name: 'game-stairs-in-the-fog-s150', replay: 'stairs-in-the-fog', step: 150 },
@@ -92,7 +96,9 @@ const PLAIN = { vertexSnap: 0, affine: 0, colorBits: 0, dither: 'none' };
 const FOUR = ['#102030ff', '#a04030ff', '#60a0a0ff', '#f0e0a0ff'];
 interface LookCase {
   name: string;
-  scene: 'room' | 'yard';
+  /** The game of the scene; the one with the room and the yard when it is left out. */
+  game?: string;
+  scene: string;
   look?: Record<string, unknown>;
   environment?: object;
   kind?: string;
@@ -140,6 +146,9 @@ export const LOOK_CASES: readonly LookCase[] = [
   { ...effect('yard', 'smooth', { output: 'window', textures: 'smooth' }, DAY), kind: '2d', unlike: 'look-yard-window' },
   { name: 'look-yard-modern', scene: 'yard', kind: '2d', look: { preset: 'modern', glow: 0.6, vignette: 0.4 }, unlike: 'look-yard-dark', kept: true },
   { name: 'look-yard-game-boy', scene: 'yard', kind: '2d', environment: DAY, look: { preset: 'game-boy' }, unlike: 'look-yard-plain', kept: true },
+  // Bent meshes with a lamp and in the shadow of each other, lit at their corners and at each pixel.
+  { name: 'look-arms-plain', game: 'bending-arm', scene: 'lamps', kind: '3d', look: PLAIN, unlike: 'look-arms-modern', kept: true },
+  { name: 'look-arms-modern', game: 'bending-arm', scene: 'lamps', kind: '3d', look: { preset: 'modern' }, unlike: 'look-arms-plain', kept: true },
 ];
 /** The step after which the looks are compared: particles are in the air, and the script of the yard has not changed its light yet. */
 const LOOK_STEP = 15;
@@ -147,7 +156,7 @@ const LOOK_STEP = 15;
 const MAX_CROSS_ANTIALIAS_RATIO = 0.01;
 /** How closely the two must agree about a case. */
 function crossLimit(name: string): number {
-  if (/^look-room-(antialias|modern)$|^game-from-the-yard-s(85|120)$/.test(name)) return MAX_CROSS_ANTIALIAS_RATIO;
+  if (/^look-(room-antialias|room-modern|arms-modern)$|^game-from-the-yard-s(85|120)$/.test(name)) return MAX_CROSS_ANTIALIAS_RATIO;
   // A pixel of this picture is four of the others, and so is one that falls on the other side of an edge.
   return name === 'look-room-lines' ? MAX_CROSS_BACKEND_RATIO * 4 : MAX_CROSS_BACKEND_RATIO;
 }
@@ -340,8 +349,8 @@ async function renderGames(browser: Browser, runtimeUrl: string, backend: string
     }
   }
   const looks = new Map<string, Image>();
-  for (const { name, scene, look, environment, kind } of LOOK_CASES) {
-    const args = ['atmosphere', scene, { look, environment, kind }, LOOK_STEP].map((a) => JSON.stringify(a)).join(', ');
+  for (const { name, game = 'atmosphere', scene, look, environment, kind } of LOOK_CASES) {
+    const args = [game, scene, { look, environment, kind }, LOOK_STEP].map((a) => JSON.stringify(a)).join(', ');
     const r = (await page.evaluate(`window.retro32Play.look(${args})`)) as Rendered;
     looks.set(name, { width: r.width, height: r.height, data: new Uint8Array(Buffer.from(r.rgba, 'base64')) });
   }

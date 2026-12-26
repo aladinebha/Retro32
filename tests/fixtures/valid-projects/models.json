@@ -1,0 +1,161 @@
+{
+  "schemaVersion": 2,
+  "engineVersion": "0.1.0",
+  "id": "models",
+  "name": "Models",
+  "kind": "3d",
+  "settings": {
+    "simulation": {
+      "fixedStepHz": 60,
+      "seed": 1
+    },
+    "render3d": "authentic-3d-retro"
+  },
+  "assets": [
+    {
+      "id": "hero-body",
+      "kind": "mesh",
+      "source": "assets/hero/body.glb",
+      "joints": ["Hip", "Knee"],
+      "imported": {
+        "file": "My Hero.glb",
+        "size": 0.01,
+        "turn": true,
+        "travel": false
+      }
+    },
+    {
+      "id": "hero-skin",
+      "kind": "texture",
+      "source": "assets/hero/skin.png",
+      "imported": {
+        "file": "My Hero.glb",
+        "hash": "0123abcd"
+      }
+    },
+    {
+      "id": "well",
+      "kind": "mesh",
+      "source": "assets/well.glb",
+      "imported": {
+        "file": "well.gltf"
+      }
+    }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "name": "Main",
+      "entities": [
+        {
+          "id": 1,
+          "name": "Horse",
+          "components": {
+            "Transform3D": {},
+            "AnimationPlayer": {
+              "clip": "idle",
+              "clips": {
+                "idle": {
+                  "duration": 1,
+                  "loop": true,
+                  "imported": "89abcdef",
+                  "tracks": [
+                    {
+                      "target": "Knee",
+                      "property": "rotation.x",
+                      "keys": [[0, 0], [1, 0.5]]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": 2,
+          "name": "Hip",
+          "parent": 1,
+          "components": {
+            "Transform3D": {
+              "position": [0, 1, 0]
+            },
+            "Bone": {
+              "tip": [0, -0.5, 0]
+            }
+          }
+        },
+        {
+          "id": 3,
+          "name": "Knee",
+          "parent": 2,
+          "components": {
+            "Transform3D": {
+              "position": [0, -0.5, 0]
+            },
+            "Bone": {}
+          }
+        },
+        {
+          "id": 4,
+          "name": "Body",
+          "parent": 1,
+          "components": {
+            "Transform3D": {},
+            "MeshRenderer": {
+              "mesh": "hero-body",
+              "texture": "hero-skin"
+            }
+          }
+        },
+        {
+          "id": 5,
+          "name": "Rider",
+          "parent": 2,
+          "components": {
+            "Transform3D": {}
+          }
+        },
+        {
+          "id": 6,
+          "name": "Hip",
+          "parent": 5,
+          "components": {
+            "Transform3D": {}
+          }
+        },
+        {
+          "id": 7,
+          "name": "Knee",
+          "parent": 6,
+          "components": {
+            "Transform3D": {}
+          }
+        },
+        {
+          "id": 8,
+          "name": "Body",
+          "parent": 5,
+          "components": {
+            "Transform3D": {},
+            "MeshRenderer": {
+              "mesh": "hero-body"
+            }
+          }
+        },
+        {
+          "id": 9,
+          "name": "Well",
+          "components": {
+            "Transform3D": {
+              "position": [3, 0, 0]
+            },
+            "MeshRenderer": {
+              "mesh": "well"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "entryScene": "main"
+}

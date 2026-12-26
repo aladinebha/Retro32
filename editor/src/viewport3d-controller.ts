@@ -709,7 +709,7 @@ export class Viewport3Controller {
       if (pose && !pose.playing) for (const [id, at] of this.picture.placesOf(subtreeIds(scene, pose.entity))) this.world.set(id, at);
     }
     this.game = game;
-    this.visuals = visualsOf3(scene, this.world, meshLookup(project), preview);
+    this.visuals = visualsOf3(scene, this.world, meshLookup(project, host.files), preview);
     this.showBones();
     this.tellPose(scene, pose, this.moved ?? clip);
     this.patchState({ note });

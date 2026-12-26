@@ -6,6 +6,9 @@
  *
  * Coordinates: the world is in the project's units, y up, right-handed; angles are radians.
  */
+import { bonesOfBodies } from '@retro32/commands';
+import type { MeshData } from '@retro32/renderer/resources';
+import { bentCorners } from '@retro32/runtime';
 import type { Quat, Vec3 } from './math.ts';
 import {
   AXES,
@@ -126,6 +129,8 @@ export interface MeshShape {
   indices: ArrayLike<number>;
   min: Vec3;
   max: Vec3;
+  /** For one that bends with bones: how. */
+  bends?: { data: MeshData; joints: readonly string[] };
 }
 
 export type MeshLookup = (assetId: string) => MeshShape | undefined;
@@ -140,6 +145,19 @@ export function localRay(world: T3, ray: Ray): Ray | undefined {
   };
   // The distance along the ray is the same in both spaces (the map is linear), so the direction is not normalised.
   return { origin: un(sub(ray.origin, world.position)), dir: un(ray.dir) };
+}
+
+/** The box around points; one without a size when there are none. */
+export function boxAround(positions: ArrayLike<number>): { min: Vec3; max: Vec3 } {
+  if (positions.length === 0) return { min: [0, 0, 0], max: [0, 0, 0] };
+  const min: [number, number, number] = [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY];
+  const max: [number, number, number] = [Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY];
+  for (let i = 0; i < positions.length; i++) {
+    const [k, v] = [i % 3, positions[i] as number];
+    if (v < (min[k] as number)) min[k] = v;
+    if (v > (max[k] as number)) max[k] = v;
+  }
+  return { min, max };
 }
 
 /** The distance along `ray` where it first meets the mesh (as placed by `world`), or undefined. The box of the mesh is tried first. */
@@ -302,7 +320,8 @@ export interface Visual3 {
   world: T3;
   /** The entity has a Transform3D, so a gizmo can change where it is. */
   placed: boolean;
-  mesh: { shape: MeshShape; visible: boolean } | undefined;
+  /** `at` is where its shape stands: with the entity, or in the world itself for one that is bent by its bones. */
+  mesh: { shape: MeshShape; visible: boolean; at: T3 } | undefined;
   collider: ColliderGeo3 | undefined;
   camera: CameraGeo | undefined;
   light: LightGeo | undefined;
@@ -318,6 +337,13 @@ export interface Preview3 {
   others?: readonly { entity: number; value: { [key: string]: unknown } }[];
 }
 
+/** A mesh as it stands in the world, or bent by its bones. One that lacks a bone is not drawn, and stands as it was made. */
+function placed(shape: MeshShape, at: T3, bones: readonly (T3 | undefined)[] | undefined): { shape: MeshShape; at: T3 } {
+  if (!shape.bends || !bones?.every((b) => b !== undefined)) return { shape, at };
+  const positions = bentCorners(shape.bends.data, bones);
+  return { shape: { ...shape, positions, ...boxAround(positions) }, at: T3_IDENTITY };
+}
+
 /** Every entity of the scene that has something to show in 3D: a transform, a camera or a light. */
 export function visualsOf3(scene: SceneView, world: ReadonlyMap<number, T3>, meshes: MeshLookup, preview?: Preview3): Visual3[] {
   const out: Visual3[] = [];
@@ -326,6 +352,11 @@ export function visualsOf3(scene: SceneView, world: ReadonlyMap<number, T3>, mes
     if (!preview || !value || e.components[preview.component] === undefined) return e;
     return { ...e, components: { ...e.components, [preview.component]: { ...obj(e.components[preview.component]), ...value } } };
   };
+  const shapeOf = (e: EntityView): MeshShape | undefined => {
+    const { mesh } = obj(e.components.MeshRenderer);
+    return typeof mesh === 'string' ? meshes(mesh) : undefined;
+  };
+  const bones = bonesOfBodies(scene.entities, (e) => shapeOf(e)?.bends?.joints);
   const activeCamera = Math.min(...scene.entities.filter((e) => e.components.Camera3D !== undefined).map((e) => e.id));
   for (const raw of scene.entities) {
     const e = view(raw);
@@ -334,13 +365,21 @@ export function visualsOf3(scene: SceneView, world: ReadonlyMap<number, T3>, mes
     const light = lightOf3(e, w);
     if (!w && !camera && !light) continue;
     const m = obj(e.components.MeshRenderer);
-    const asset = typeof m.mesh === 'string' ? m.mesh : undefined;
-    const shape = e.components.MeshRenderer !== undefined && asset !== undefined ? meshes(asset) : undefined;
+    const shape = shapeOf(e);
     out.push({
       id: e.id,
       world: w ?? T3_IDENTITY,
       placed: w !== undefined,
-      mesh: shape ? { shape, visible: m.visible !== false } : undefined,
+      mesh: shape
+        ? {
+            ...placed(
+              shape,
+              w ?? T3_IDENTITY,
+              bones.get(e.id)?.map((b) => world.get(b)),
+            ),
+            visible: m.visible !== false,
+          }
+        : undefined,
       collider: colliderOf3(e, w),
       camera,
       light,
@@ -465,7 +504,7 @@ export function outlineOf3(v: Visual3, o: OutlineOptions): Seg3[] {
   if (v.camera) return frustumSegments(v.camera, o.aspect, o.depth);
   if (v.light) return lightSegments(v.light, o.locator, false);
   const segs: Seg3[] = [];
-  if (v.mesh) segs.push(...boxSegments(v.world, v.mesh.shape.min, v.mesh.shape.max));
+  if (v.mesh) segs.push(...boxSegments(v.mesh.at, v.mesh.shape.min, v.mesh.shape.max));
   if (v.collider && o.collider) segs.push(...colliderSegments(v.collider));
   if (segs.length === 0 && !v.bone) segs.push(...crossSegments(v.world.position, o.locator));
   return segs;
@@ -532,7 +571,7 @@ export function pickAll3(visuals: readonly Visual3[], cam: Cam, sx: number, sy: 
   for (const v of visuals) {
     const shown = opt.collider || opt.selected === v.id;
     if (v.mesh?.visible) {
-      const t = rayMesh(v.mesh.shape, v.world, ray);
+      const t = rayMesh(v.mesh.shape, v.mesh.at, ray);
       if (t !== undefined) {
         hits.push({ id: v.id, rank: 0, key: t * toDepth, tie: -v.id });
         continue;
@@ -556,7 +595,7 @@ export function pickAll3(visuals: readonly Visual3[], cam: Cam, sx: number, sy: 
       }
     }
     if (v.mesh && !v.mesh.visible) {
-      const local = localRay(v.world, ray);
+      const local = localRay(v.mesh.at, ray);
       const t = local ? rayBoxUnnormalised(local, v.mesh.shape.min, v.mesh.shape.max) : undefined;
       if (t !== undefined) hits.push({ id: v.id, rank: 3, key: t, tie: -v.id });
     }
@@ -588,7 +627,7 @@ export interface Bounds3 {
 /** Points that hold what an entity covers: the corners of its mesh's box and of its collider, its eye or its light, or just where it is. */
 export function pointsOf3(v: Visual3): Vec3[] {
   const pts: Vec3[] = [];
-  if (v.mesh) pts.push(...boxCorners(v.world, v.mesh.shape.min, v.mesh.shape.max));
+  if (v.mesh) pts.push(...boxCorners(v.mesh.at, v.mesh.shape.min, v.mesh.shape.max));
   if (v.collider) {
     const c = v.collider;
     if (c.kind === 'box') pts.push(...boxCorners(T3_IDENTITY, sub(c.centre, c.half), add(c.centre, c.half)));

@@ -1,10 +1,11 @@
 /**
- * The pixels of the pictures a project uses, for the page: the project's own files (`assets/<name>.png`) and the engine's. Where a file is missing or
- * cannot be read, a stand-in takes its place, so that one bad picture does not take the whole scene away.
+ * The pixels of the pictures and the triangles of the models that a project uses, for the page: the project's own files (`assets/<name>.png` and `.glb`) and
+ * the engine's. Where a file is missing or cannot be read, a stand-in takes its place, so that one bad file does not take the whole scene away.
  */
-import { type Files, isPictureFile, PROJECT_PIXELS, pictureOf, pixelCount, type RObject, tooManyPixels } from '@retro32/commands';
-import type { ImageData8 } from '@retro32/renderer/resources';
-import { BUILTIN_SOURCES, frameCount, frameRect, PICTURE_LIMITS, PngError } from '@retro32/runtime';
+import { type Files, isModelFile, isPictureFile, modelOf, PROJECT_PIXELS, pictureOf, pixelCount, type RObject, tooManyPixels } from '@retro32/commands';
+import { cube } from '@retro32/renderer/primitives';
+import { type ImageData8, MESH_VERTEX_STRIDE, SKIN_VERTEX_STRIDE } from '@retro32/renderer/resources';
+import { BUILTIN_SOURCES, frameCount, frameRect, type ModelFile, modelProblem, PICTURE_LIMITS, PngError, type UnpackedArt } from '@retro32/runtime';
 import { assetsOf } from './project-view.ts';
 
 const NO_FILES: Files = new Map();
@@ -78,4 +79,37 @@ export function picturesFor(project: RObject, files: Files): { pictures: Map<str
     pictures.set(source, standIn(sw, sh, have));
   }
   return { pictures, problems };
+}
+
+/** What is drawn where a model is missing: a cube, which hangs from the first of its bones. */
+function standInModel(bones: string[]): ModelFile {
+  const mesh = cube();
+  if (bones.length === 0) return { mesh, bones };
+  const bends = new Uint8Array((mesh.vertices.length / (MESH_VERTEX_STRIDE / 4)) * SKIN_VERTEX_STRIDE);
+  for (let i = 4; i < bends.length; i += SKIN_VERTEX_STRIDE) bends[i] = 255;
+  const rest = new Float32Array(bones.length * 16);
+  for (let i = 0; i < rest.length; i++) rest[i] = (i % 16) % 5 === 0 ? 1 : 0;
+  return { mesh: { ...mesh, skin: { bends, rest } }, bones };
+}
+
+/** The pictures and models of the project's own files that its assets show, with stand-ins, and what is wrong with them. */
+export function artOf(project: RObject, files: Files): { art: UnpackedArt; problems: string[] } {
+  const { pictures, problems } = picturesFor(project, files);
+  const models = new Map<string, ModelFile>();
+  for (const a of assetsOf(project, 'mesh')) {
+    if (!isModelFile(a.source)) continue;
+    let problem: string | undefined;
+    try {
+      const model = modelOf(files, a.source);
+      problem = modelProblem(a, model);
+      if (!problem) models.set(a.source, model);
+    } catch (e) {
+      problem = files.has(a.source) ? (e instanceof Error ? e.message : String(e)) : `the model of ${a.id} is not in the project`;
+    }
+    if (problem) {
+      problems.push(`${a.source}: ${problem}`);
+      models.set(a.source, standInModel(a.joints ?? []));
+    }
+  }
+  return { art: { pictures, models }, problems };
 }

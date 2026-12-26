@@ -40,7 +40,7 @@ const MAX_GRID_EXTENT = 4096;
 const MAX_FRAME_SIDE = 1024;
 const MAX_SCRIPT_PROPS_BYTES = 2048;
 /** How many entities the clips of one player may move besides its own. */
-const MAX_TARGETS = 64;
+const MAX_TARGETS = 256;
 
 type Obj = Record<string, unknown>;
 interface Grid {
@@ -58,6 +58,9 @@ interface SpriteClip {
 interface Asset {
   id: string;
   kind: 'atlas' | 'texture' | 'mesh' | 'script' | 'sound';
+  source: string;
+  shape?: Obj;
+  joints?: string[];
   grid?: Grid;
   rects?: number[][];
   bounds?: number[];
@@ -130,6 +133,10 @@ class Facts implements AssetFacts {
 
   get frames(): number {
     return framesOf(this.asset);
+  }
+
+  joints(): string {
+    return this.asset.joints ? JSON.stringify(this.asset.joints) : '';
   }
 
   hasFrame(n: number): boolean {
@@ -227,6 +234,11 @@ function checkAsset(a: Asset, path: string, errors: string[]): void {
     if (right > MAX_GRID_EXTENT || bottom > MAX_GRID_EXTENT) errors.push(`${path}/grid grid extends beyond 4096x4096 pixels`);
   }
   if (a.kind === 'atlas') checkSheet(a, path, errors);
+  if (a.kind === 'mesh') {
+    const own = !a.source.startsWith('builtin:');
+    if (own && a.shape) errors.push(`${path}/shape only built-in meshes have a shape`);
+    if (!own && a.joints) errors.push(`${path}/joints only models of the project have joints`);
+  }
   if (a.kind === 'sound') checkSound(a as unknown as SoundAsset, path, errors);
 }
 
@@ -596,6 +608,47 @@ function checkPrefab(prefab: Prefab, path: string, look: Lookups, errors: string
 }
 
 /** One scene. `components` checks what a thing is made of: whoever remembers what was fine before leaves some out. */
+/** Every mesh that bends must find its bones: below the thing that it hangs from, and not below another one that something bent hangs from. */
+function checkBodies(scene: Scene, path: string, look: Lookups, byId: ReadonlyMap<number, Entity>, errors: string[]): void {
+  const bodies: { at: number; figure: number; joints: string[] }[] = [];
+  scene.entities.forEach((e, at) => {
+    const mesh = (e.components.MeshRenderer as { mesh?: string } | undefined)?.mesh;
+    const joints = mesh === undefined ? '' : (look.asset(mesh)?.joints() ?? '');
+    if (joints) bodies.push({ at, figure: e.parent ?? e.id, joints: JSON.parse(joints) as string[] });
+  });
+  if (bodies.length === 0) return;
+  const below = new Map(bodies.map((b) => [b.figure, new Set<string>()]));
+  const nearest = new Map<number, number | undefined>();
+  const figureOf = (e: Entity): number | undefined => {
+    const way: number[] = [];
+    let found: number | undefined;
+    for (let at: Entity | undefined = e; at; ) {
+      if (nearest.has(at.id)) {
+        found = nearest.get(at.id);
+        break;
+      }
+      way.push(at.id);
+      if (at.parent === undefined) break;
+      if (below.has(at.parent)) {
+        found = at.parent;
+        break;
+      }
+      at = byId.get(at.parent);
+    }
+    for (const id of way) nearest.set(id, found);
+    return found;
+  };
+  for (const e of scene.entities) {
+    const figure = figureOf(e);
+    if (figure !== undefined) below.get(figure)?.add((e as { name?: string }).name ?? '');
+  }
+  for (const { at, figure, joints } of bodies) {
+    const missing = joints.find((j) => !below.get(figure)?.has(j));
+    if (missing !== undefined)
+      errors.push(`${path}/entities/${at}/components/MeshRenderer/mesh bends with the bone "${missing}", which is not below the same figure`);
+  }
+}
+
 function checkScene(
   scene: Scene,
   path: string,
@@ -629,6 +682,7 @@ function checkScene(
       errors.push(`scene "${scene.id}": entity ${e.id} and its parent ${e.parent} must use the same transform kind`);
     if (cyclic.has(e.id)) errors.push(`scene "${scene.id}": entity ${e.id} is part of a parent cycle`);
   });
+  if (cyclic.size === 0) checkBodies(scene, path, look, byId, errors);
 }
 
 /** The checks between the parts of a list: every id once. */
@@ -725,6 +779,7 @@ class Noting implements Lookups {
       frames: this.look.asset(id)?.frames ?? 0,
       hasFrame: (n) => this.note(`frame ${id}/${n}`, (l) => l.asset(id)?.hasFrame(n) === true),
       hasClip: (name) => this.note(`clip ${id}/${name}`, (l) => l.asset(id)?.hasClip(name) === true),
+      joints: () => this.note(`joints ${id}`, (l) => l.asset(id)?.joints() ?? ''),
       hasFont: () => this.note(`font ${id}`, (l) => l.asset(id)?.hasFont() === true),
     };
   }

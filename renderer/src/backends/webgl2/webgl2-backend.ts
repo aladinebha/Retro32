@@ -1,6 +1,6 @@
 import { SPRITE_RECT_STRIDE, SPRITE_VERTEX_STRIDE, type SpriteBatchOutput } from '../../renderer-2d/sprite-batch.ts';
 import { BILLBOARD_VERTEX_STRIDE, type BillboardBatch } from '../../renderer-3d/billboard-batch.ts';
-import { DRAW_UNIFORM_SIZE, DRAW_UNIFORM_STRIDE, FRAME_UNIFORM_SIZE } from '../../renderer-3d/uniforms.ts';
+import { BONE_FLOATS, DRAW_UNIFORM_SIZE, DRAW_UNIFORM_STRIDE, FRAME_UNIFORM_SIZE } from '../../renderer-3d/uniforms.ts';
 import billboardFrag from '../../shaders/glsl/billboard.frag';
 import billboardVert from '../../shaders/glsl/billboard.vert';
 import blurFrag from '../../shaders/glsl/blur.frag';
@@ -32,7 +32,7 @@ import {
   type SpritePassInput,
 } from '../../shared/backend.ts';
 import { smallerOnes } from '../../shared/mipmaps.ts';
-import { type ImageData8, MESH_VERTEX_STRIDE, type MeshData } from '../../shared/resources.ts';
+import { type ImageData8, MESH_VERTEX_STRIDE, type MeshData, SKIN_VERTEX_STRIDE } from '../../shared/resources.ts';
 
 interface GlTexture {
   texture: WebGLTexture;
@@ -43,6 +43,8 @@ interface GlMesh {
   vao: WebGLVertexArrayObject;
   vbo: WebGLBuffer;
   ibo: WebGLBuffer;
+  /** For one that bends: which bones its corners hang from. */
+  skin: WebGLBuffer | undefined;
   indexType: number;
   indexCount: number;
 }
@@ -62,6 +64,8 @@ interface Target {
 type Role = 'pass' | 'scene' | 'many' | 'picture' | 'other' | 'glow' | 'blur';
 
 const MAX_CACHED_TARGETS = 4;
+/** Bones in a line of the picture that the shaders read them from (`scene3d.vert`). */
+const BONES_IN_LINE = 256;
 
 function compile(gl: WebGL2RenderingContext, type: number, src: string, label: string): WebGLShader {
   const sh = gl.createShader(type);
@@ -102,6 +106,8 @@ export class WebGl2Backend implements Backend {
   private sceneProg: WebGLProgram;
   private smoothProg: WebGLProgram;
   private shadowProg: WebGLProgram;
+  /** For meshes that bend, made when there is one, and the picture that their bones are read from. */
+  private bent: { scene: WebGLProgram; shadow: WebGLProgram; bones: WebGLTexture } | undefined;
   private boardProg: WebGLProgram;
   private lightsProg: WebGLProgram;
   private lightsSizeLoc: WebGLUniformLocation | null;
@@ -272,6 +278,48 @@ export class WebGl2Backend implements Backend {
     this.white = { texture: this.uploadTexture({ width: 1, height: 1, data: new Uint8Array([255, 255, 255, 255]) }, false, false), repeat: false };
   }
 
+  private bending(): { scene: WebGLProgram; shadow: WebGLProgram; bones: WebGLTexture } {
+    if (this.bent) return this.bent;
+    const gl = this.gl;
+    const make = (label: string, defines: string): WebGLProgram => {
+      const p = program(gl, in3d(scene3dVert, `#define BENT\n${defines}`), in3d(scene3dFrag, defines), label);
+      gl.uniformBlockBinding(p, gl.getUniformBlockIndex(p, 'Frame'), 1);
+      gl.uniformBlockBinding(p, gl.getUniformBlockIndex(p, 'Draw'), 2);
+      gl.useProgram(p);
+      for (const [name, unit] of [
+        ['uTex', 0],
+        ['uShadow', 1],
+        ['uBones', 2],
+      ] as const)
+        gl.uniform1i(gl.getUniformLocation(p, name), unit);
+      return p;
+    };
+    const bones = must(gl.createTexture(), 'texture');
+    gl.bindTexture(gl.TEXTURE_2D, bones);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 0);
+    this.bent = { scene: make('scene3d-bent', ''), shadow: make('shadow-bent', '#define SHADOW\n'), bones };
+    return this.bent;
+  }
+
+  /** The bones of a pass as a picture of numbers, 256 of them in a line. */
+  private writeBones(bones: Float32Array<ArrayBuffer>, count: number): void {
+    const gl = this.gl;
+    const lines = Math.ceil(count / BONES_IN_LINE);
+    const whole = lines * BONES_IN_LINE * BONE_FLOATS;
+    let data = bones;
+    if (data.length < whole) {
+      data = new Float32Array(whole);
+      data.set(bones);
+    }
+    this.source(2, this.bending().bones, null);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, BONES_IN_LINE * 3, lines, 0, gl.RGBA, gl.FLOAT, data);
+    // Pictures that are made later in this frame are bound to the unit in use, and the bones have to stay in theirs.
+    gl.activeTexture(gl.TEXTURE0);
+  }
+
   private uploadTexture(image: ImageData8, repeat: boolean, small: boolean): WebGLTexture {
     const gl = this.gl;
     const tex = must(gl.createTexture(), 'texture');
@@ -335,9 +383,20 @@ export class WebGl2Backend implements Backend {
     gl.vertexAttribPointer(2, 2, gl.FLOAT, false, MESH_VERTEX_STRIDE, 24);
     gl.enableVertexAttribArray(3);
     gl.vertexAttribPointer(3, 4, gl.UNSIGNED_BYTE, true, MESH_VERTEX_STRIDE, 32);
+    let skin: WebGLBuffer | undefined;
+    if (mesh.skin) {
+      this.bending();
+      skin = must(gl.createBuffer(), 'buffer');
+      gl.bindBuffer(gl.ARRAY_BUFFER, skin);
+      gl.bufferData(gl.ARRAY_BUFFER, mesh.skin.bends, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(4);
+      gl.vertexAttribIPointer(4, 4, gl.UNSIGNED_BYTE, SKIN_VERTEX_STRIDE, 0);
+      gl.enableVertexAttribArray(5);
+      gl.vertexAttribPointer(5, 4, gl.UNSIGNED_BYTE, true, SKIN_VERTEX_STRIDE, 4);
+    }
     gl.bindVertexArray(null);
     const indexType = mesh.indices instanceof Uint16Array ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT;
-    this.meshes.set(handle, { vao, vbo, ibo, indexType, indexCount: mesh.indices.length });
+    this.meshes.set(handle, { vao, vbo, ibo, skin, indexType, indexCount: mesh.indices.length });
   }
 
   destroyMesh(handle: number): void {
@@ -346,6 +405,7 @@ export class WebGl2Backend implements Backend {
       this.gl.deleteVertexArray(m.vao);
       this.gl.deleteBuffer(m.vbo);
       this.gl.deleteBuffer(m.ibo);
+      if (m.skin) this.gl.deleteBuffer(m.skin);
     }
     this.meshes.delete(handle);
   }
@@ -572,6 +632,7 @@ export class WebGl2Backend implements Backend {
     gl.bufferSubData(gl.UNIFORM_BUFFER, 0, input.frameUniforms);
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 1, this.frameUbo);
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 2, this.drawUbo);
+    if (input.boneCount > 0) this.writeBones(input.bones, input.boneCount);
     let shadow = this.noShadow;
     if (input.shadowSize > 0) {
       const map = this.shadows(input.shadowSize);
@@ -602,11 +663,16 @@ export class WebGl2Backend implements Backend {
 
   private drawMeshes(input: ScenePassInput, forSun: boolean): void {
     const gl = this.gl;
-    gl.useProgram(forSun ? this.shadowProg : this.sceneProg);
+    const stiff = forSun ? this.shadowProg : this.sceneProg;
+    const bent = this.bent && (forSun ? this.bent.shadow : this.bent.scene);
+    let used: WebGLProgram | undefined;
     const floatsPerDraw = DRAW_UNIFORM_STRIDE / 4;
     input.draws.forEach((d, i) => {
       const mesh = this.meshes.get(d.meshHandle);
       if (!mesh || (forSun && !d.casts)) return;
+      const prog = d.bent && bent ? bent : stiff;
+      if (prog !== used) gl.useProgram(prog);
+      used = prog;
       const tex = (d.textureHandle && this.textures.get(d.textureHandle)) || this.white;
       if (d.doubleSided || forSun) gl.disable(gl.CULL_FACE);
       else gl.enable(gl.CULL_FACE);

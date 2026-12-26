@@ -1,10 +1,11 @@
 /**
- * The files of a project besides `project.json`: gameplay scripts, recorded games, test files and notes, which are text, and pictures and sounds, which are
+ * The files of a project besides `project.json`: gameplay scripts, recorded games, test files and notes, which are text, and pictures, models and sounds, which are
  * the bytes of the file as they are (ADR 0033). Which paths a project may hold is decided here, in one place, for the document and for every store.
  */
 import { MAX_SOUND_FILE_BYTES } from '@retro32/protocol/limits';
+import { MODEL_LIMITS } from '@retro32/runtime/model-file';
 import { PICTURE_LIMITS } from '@retro32/runtime/png';
-import { PICTURE_SOURCE_PATTERN, SOUND_SOURCE_PATTERN } from '@retro32/scripting/shell-messages';
+import { MODEL_SOURCE_PATTERN, PICTURE_SOURCE_PATTERN, SOUND_SOURCE_PATTERN } from '@retro32/scripting/shell-messages';
 import { CommandError } from './errors.ts';
 
 /** What a file holds: text, or bytes that nobody changes once they are here. A picture or a sound that is changed is a new piece of bytes. */
@@ -22,9 +23,11 @@ export const FILE_LIMITS = {
   totalFileChars: 8_388_608,
   /** Bytes of one picture. */
   pictureBytes: PICTURE_LIMITS.bytes,
+  /** Bytes of one model. */
+  modelBytes: MODEL_LIMITS.bytes,
   /** Bytes of one sound. */
   soundBytes: MAX_SOUND_FILE_BYTES,
-  /** Bytes of all pictures and sounds together. */
+  /** Bytes of all pictures, models and sounds together. */
   totalAssetBytes: 268_435_456,
 } as const;
 
@@ -35,7 +38,7 @@ const TEST_FILE = /^tests\/[a-z0-9][a-z0-9_-]{0,63}\.test\.json$/;
 /** What the makers write for themselves (ADR 0048): neither the engine nor a player ever gets it. */
 const NOTE_FILE = /^plan\/[a-z0-9][a-z0-9_-]{0,63}\.md$/;
 
-export type FileKind = 'script' | 'replay' | 'test' | 'note' | 'picture' | 'sound';
+export type FileKind = 'script' | 'replay' | 'test' | 'note' | 'picture' | 'model' | 'sound';
 
 /** Names Windows treats as devices, with or without an extension (`con.ts` is the console): a project that holds one cannot be saved there. */
 const WINDOWS_DEVICE = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/;
@@ -57,9 +60,11 @@ export function fileKind(path: string): FileKind | undefined {
             ? undefined
             : PICTURE_SOURCE_PATTERN.test(path)
               ? 'picture'
-              : SOUND_SOURCE_PATTERN.test(path)
-                ? 'sound'
-                : undefined;
+              : MODEL_SOURCE_PATTERN.test(path)
+                ? 'model'
+                : SOUND_SOURCE_PATTERN.test(path)
+                  ? 'sound'
+                  : undefined;
   return kind !== undefined && path.split('/').every(isPlainName) ? kind : undefined;
 }
 
@@ -68,19 +73,23 @@ export const PROJECT_FOLDERS = ['scripts', 'assets', 'replays', 'tests', 'plan']
 
 /** What a project file path may look like, for messages. */
 export const FILE_PATH_HELP =
-  'scripts/<name>.ts, assets/<name>.png, assets/<name>.wav (or .mp3, .ogg), replays/<name>.json, tests/<name>.test.json or plan/<name>.md (lower-case letters, digits, "-" and "_"; not con, prn, aux, nul, com0-com9 or lpt0-lpt9, which Windows reserves)';
+  'scripts/<name>.ts, assets/<name>.png, assets/<name>.glb, assets/<name>.wav (or .mp3, .ogg), replays/<name>.json, tests/<name>.test.json or plan/<name>.md (lower-case letters, digits, "-" and "_"; not con, prn, aux, nul, com0-com9 or lpt0-lpt9, which Windows reserves)';
 
 /** Whether files of this kind are bytes, and not text. */
-export const holdsBytes = (kind: FileKind | undefined): boolean => kind === 'picture' || kind === 'sound';
+export const holdsBytes = (kind: FileKind | undefined): boolean => kind === 'picture' || kind === 'model' || kind === 'sound';
 
 /** What files of these kinds are called, and what they hold. */
 const MEDIA = {
   picture: { called: 'a picture', holds: 'a PNG file', bytes: FILE_LIMITS.pictureBytes },
+  model: { called: 'a model', holds: 'a GLB file', bytes: FILE_LIMITS.modelBytes },
   sound: { called: 'a sound', holds: 'a WAV, MP3 or OGG file', bytes: FILE_LIMITS.soundBytes },
 } as const;
 
 /** The most bytes that a file of this path may have, and what to call it. Only for files that hold bytes. */
-export const mediaOf = (path: string): (typeof MEDIA)['picture' | 'sound'] => MEDIA[fileKind(path) === 'sound' ? 'sound' : 'picture'];
+export const mediaOf = (path: string): (typeof MEDIA)[keyof typeof MEDIA] => {
+  const kind = fileKind(path);
+  return MEDIA[kind === 'sound' || kind === 'model' ? kind : 'picture'];
+};
 
 /** The text of a file, or `undefined` when it is not there or is not text. */
 export function textOf(files: Files, path: string): string | undefined {
@@ -124,7 +133,7 @@ export function filesOverLimit(files: Files): string[] {
     }
   }
   if (chars > FILE_LIMITS.totalFileChars) out.push(`the text files hold ${chars} characters; the limit is ${FILE_LIMITS.totalFileChars}`);
-  if (bytes > FILE_LIMITS.totalAssetBytes) out.push(`the pictures and sounds hold ${bytes} bytes; the limit is ${FILE_LIMITS.totalAssetBytes}`);
+  if (bytes > FILE_LIMITS.totalAssetBytes) out.push(`the pictures, models and sounds hold ${bytes} bytes; the limit is ${FILE_LIMITS.totalAssetBytes}`);
   return out;
 }
 

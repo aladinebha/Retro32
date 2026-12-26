@@ -2,7 +2,7 @@
  * From a project to the files that somebody gives away: the same steps for the editor and the command line. They play the game each in their own way, and
  * leave the rest to this.
  */
-import { type Files, parseReplay, pictureFilesOf, type RObject, soundFilesOf, textOf } from '@retro32/commands';
+import { artFilesOf, type Files, parseReplay, type RObject, soundFilesOf, textOf } from '@retro32/commands';
 import type { ImageData8, ProjectFile, ReplayFile } from '@retro32/runtime';
 import { checkFiles, checkPage } from './check-files.ts';
 import { type AboutGame, type PageParts, packAsOneFile, packForWebsite } from './pack.ts';
@@ -58,7 +58,7 @@ export interface Published {
 }
 
 export async function publish(draft: Draft, about: AboutGame, cover: ImageData8 | undefined, parts: PageParts): Promise<Published> {
-  const held = [...pictureFilesOf(draft.project), ...soundFilesOf(draft.project)].flatMap((source): [string, Uint8Array][] => {
+  const held = [...artFilesOf(draft.project), ...soundFilesOf(draft.project)].flatMap((source): [string, Uint8Array][] => {
     const bytes = draft.files.get(source);
     return bytes instanceof Uint8Array ? [[source, bytes]] : [];
   });

@@ -162,6 +162,7 @@ pub struct PacketBuilder {
     /// The last frame had more tiles in view than it could hold.
     pub left_out: bool,
     draws: Vec<Draw3D>,
+    bones: Vec<BoneRows>,
     lamps: Vec<Light2D>,
     billboards: Vec<Billboard>,
     /// Entities drawn without interpolation this frame, sorted.
@@ -226,8 +227,14 @@ impl PacketBuilder {
                 let lamps = lamps3d(world, alpha);
                 let mut desc = PassDesc::new(PassKind::Scene3D).clear(clear).clear_depth();
                 desc.flags |= marks;
-                self.writer
-                    .scene_3d(desc, &header, &self.draws, &lamps, &self.billboards)?;
+                self.writer.scene_3d(
+                    desc,
+                    &header,
+                    &self.draws,
+                    &lamps,
+                    &self.billboards,
+                    &self.bones,
+                )?;
                 if project.kind == ProjectKind::Hybrid {
                     self.world_pass(project, own, None, marks)?;
                     self.darkness(project, world, alpha, own, lit)?;
@@ -771,27 +778,26 @@ impl PacketBuilder {
         }
     }
 
+    /// Where an entity is in the picture, `alpha` of the way from the last step.
+    fn seen3d(&self, world: &World, e: Entity, alpha: f32) -> Option<Transform3D> {
+        let cur = world.world3d.get(e)?;
+        if alpha >= 1.0 || self.skip.binary_search(&e).is_ok() {
+            return Some(*cur);
+        }
+        Some(world.prev3d.get(e).map_or(*cur, |p| Transform3D {
+            position: p.position.lerp(cur.position, alpha),
+            rotation: p.rotation.nlerp(cur.rotation, alpha),
+            scale: p.scale.lerp(cur.scale, alpha),
+        }))
+    }
+
     fn collect_draws(&mut self, world: &World, alpha: f32) {
         self.draws.clear();
+        self.bones.clear();
         for (e, m) in world.mesh.iter() {
             if !m.visible {
                 continue;
             }
-            let Some(cur) = world.world3d.get(e) else {
-                continue;
-            };
-            let t = if alpha >= 1.0 || self.skip.binary_search(&e).is_ok() {
-                *cur
-            } else {
-                match world.prev3d.get(e) {
-                    Some(p) => Transform3D {
-                        position: p.position.lerp(cur.position, alpha),
-                        rotation: p.rotation.nlerp(cur.rotation, alpha),
-                        scale: p.scale.lerp(cur.scale, alpha),
-                    },
-                    None => *cur,
-                }
-            };
             let mut flags = 0;
             if m.unlit {
                 flags |= draw3d_flags::UNLIT;
@@ -799,13 +805,40 @@ impl PacketBuilder {
             if m.double_sided {
                 flags |= draw3d_flags::DOUBLE_SIDED;
             }
-            if m.texture_scale > 0.0 {
-                flags |= draw3d_flags::repeat(m.texture_scale);
-            }
+            let model = if m.joints.is_empty() {
+                let Some(t) = self.seen3d(world, e, alpha) else {
+                    continue;
+                };
+                if m.texture_scale > 0.0 {
+                    flags |= draw3d_flags::repeat(m.texture_scale);
+                }
+                math::trs(t.position, t.rotation, t.scale)
+            } else {
+                // The bones say where it is, and nothing else does.
+                let Some(bones) = world.bent.get(e) else {
+                    continue;
+                };
+                let first = self.bones.len();
+                for &b in bones {
+                    let Some(t) = self.seen3d(world, b, alpha) else {
+                        break;
+                    };
+                    let c = math::trs(t.position, t.rotation, t.scale);
+                    self.bones.push([
+                        c[0], c[4], c[8], c[12], c[1], c[5], c[9], c[13], c[2], c[6], c[10], c[14],
+                    ]);
+                }
+                if self.bones.len() - first < bones.len() {
+                    self.bones.truncate(first);
+                    continue;
+                }
+                flags |= draw3d_flags::bent(first as u32);
+                IDENTITY
+            };
             self.draws.push(Draw3D {
                 mesh_id: m.mesh,
                 texture_id: m.texture,
-                model: math::trs(t.position, t.rotation, t.scale),
+                model,
                 tint: m.tint,
                 flags,
             });

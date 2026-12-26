@@ -35,6 +35,8 @@ export interface AssetEntry extends Sheet, Partial<Omit<SoundAsset, 'id' | 'kind
   repeat?: boolean;
   /** Meshes: how a simple shape is made. */
   shape?: Shape;
+  /** Meshes that bend: the names of their bones, in the order of the model file. */
+  joints?: string[];
 }
 
 export interface ProjectFile {

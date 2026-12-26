@@ -736,7 +736,7 @@ Result:
 
 ### asset.add
 
-**Add an asset.** Adds an asset to the project. A picture comes from a built-in source (see asset.builtins) or from a PNG file that the project has (picture.list; sprite.import brings one in), a mesh from a built-in source. An atlas without a `grid` (or `rects`, frames cut by hand) gets the built-in's suggested grid (and, for letters, the characters that its frames show), or the whole picture as one frame, and the frames have to fit the picture. A sound names a sound file that the project has (sound.import brings one in, sound.make needs none). A script asset names a script file that exists (write it with script.write first, or use script.write with `asset`). Components refer to assets by id.
+**Add an asset.** Adds an asset to the project. A picture comes from a built-in source (see asset.builtins) or from a PNG file that the project has (picture.list; sprite.import brings one in), a mesh from a built-in source or from a model that the project has (model.import brings one in). An atlas without a `grid` (or `rects`, frames cut by hand) gets the built-in's suggested grid (and, for letters, the characters that its frames show), or the whole picture as one frame, and the frames have to fit the picture. A sound names a sound file that the project has (sound.import brings one in, sound.make needs none). A script asset names a script file that exists (write it with script.write first, or use script.write with `asset`). Components refer to assets by id.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -821,7 +821,7 @@ Result:
 
 ### asset.remove
 
-**Remove an asset.** Removes an asset. Refused (and nothing changes) if a component still uses it: the message names where. Handles of the assets after it move up by one. A picture or a sound file that no other asset uses goes with it. For a script asset the file stays unless `deleteFile` is true. For a sound, `scripts` names the scripts that have its id in quotes and may play it: they need a change.
+**Remove an asset.** Removes an asset. Refused (and nothing changes) if a component still uses it: the message names where. Handles of the assets after it move up by one. A picture, a model or a sound file that no other asset uses goes with it. For a script asset the file stays unless `deleteFile` is true. For a sound, `scripts` names the scripts that have its id in quotes and may play it: they need a change.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 

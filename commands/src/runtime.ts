@@ -18,7 +18,7 @@ import { type Condition, type ConditionResult, evaluate, type StateView } from '
 import { CommandError } from './errors.ts';
 import { type Files, textOf } from './files.ts';
 import { deepEqual, isObject, type Json, type JsonObject, type RJson, type RObject } from './json.ts';
-import { pictureFilesOf, pictureProblems } from './pictures.ts';
+import { artFilesOf, artProblems } from './models.ts';
 import { type Failure, type InputSegment, type RunFiles, type Runner, RunnerError, type RunSession, type Screenshot, sameInput } from './runner.ts';
 import type { ScriptDiagnostic } from './types.ts';
 
@@ -209,17 +209,17 @@ export class RuntimeController {
         },
       );
     }
-    const problems = pictureProblems(project, files);
+    const problems = artProblems(project, files);
     if (problems.length > 0)
       throw new CommandError(
         'VALIDATION_FAILED',
-        `the game cannot be shown (${problems.length} problem${problems.length === 1 ? '' : 's'} with its pictures), first: ${problems[0]}`,
+        `the game cannot be shown (${problems.length} problem${problems.length === 1 ? '' : 's'} with what it is drawn with), first: ${problems[0]}`,
         {
           issues: problems.slice(0, 20),
           total: problems.length,
         },
       );
-    const pictures = pictureFilesOf(project).flatMap((source) => {
+    const pictures = artFilesOf(project).flatMap((source) => {
       const bytes = files.get(source);
       return bytes instanceof Uint8Array ? [{ source, bytes }] : [];
     });

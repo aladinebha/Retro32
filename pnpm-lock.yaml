@@ -38,6 +38,9 @@ importers:
 
   commands:
     dependencies:
+      '@retro32/importers':
+        specifier: workspace:*
+        version: link:../importers
       '@retro32/project':
         specifier: workspace:*
         version: link:../project
@@ -98,6 +101,9 @@ importers:
       '@retro32/commands':
         specifier: workspace:*
         version: link:../commands
+      '@retro32/importers':
+        specifier: workspace:*
+        version: link:../importers
       '@retro32/player':
         specifier: workspace:*
         version: link:../player
@@ -195,6 +201,9 @@ importers:
       '@retro32/commands':
         specifier: workspace:*
         version: link:../commands
+      '@retro32/importers':
+        specifier: workspace:*
+        version: link:../importers
       '@retro32/player':
         specifier: workspace:*
         version: link:../player

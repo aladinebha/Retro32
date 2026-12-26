@@ -14,7 +14,7 @@
  * The session keeps no DOM: the frame, the clock and the compiler are handed in, so the tests run the whole flow in
  * Node with a game page that is a few lines of code.
  */
-import { type Files, pictureFilesOf, pictureProblems, type RObject, soundFilesOf, soundProblems } from '@retro32/commands';
+import { artFilesOf, artProblems, type Files, type RObject, soundFilesOf, soundProblems } from '@retro32/commands';
 import { type SavedPlace, savedPlace } from '@retro32/runtime/saves';
 import { LIMITS } from '@retro32/scripting/limits';
 import type { CompileResult, ScriptSource } from '@retro32/scripting/script-check';
@@ -220,10 +220,10 @@ export class PlaySession {
         this.line(...problems.map((text): NewLine => ({ level: 'error', text })));
         throw new PlayFailure('The project lists a script it does not have. Nothing was started.', true);
       }
-      const unseen = pictureProblems(project, files);
+      const unseen = artProblems(project, files);
       if (unseen.length > 0) {
         this.line(...unseen.map((text): NewLine => ({ level: 'error', text })));
-        throw new PlayFailure('A picture of the project cannot be shown. Nothing was started.', true);
+        throw new PlayFailure('A picture or a model of the project cannot be shown. Nothing was started.', true);
       }
       // A game without one of its sounds is still a game.
       this.line(...soundProblems(project, files).map((text): NewLine => ({ level: 'warn', text })));
@@ -246,7 +246,7 @@ export class PlaySession {
         const data = files.get(source);
         return data instanceof Uint8Array ? [{ source, data }] : [];
       };
-      const pictures = pictureFilesOf(project).flatMap(held);
+      const pictures = artFilesOf(project).flatMap(held);
       const sounds = soundFilesOf(project).flatMap(held);
 
       this.patch({ phase: 'starting' });

@@ -115,10 +115,29 @@ function shadowMatrix(h: Scene3DHeader, out: Float32Array, o: number): number {
  *   vec4 tint;
  *   vec4 flags (unlit, repeats of the texture in a metre, 0, 0)
  */
-export function packDrawUniforms(d: Draw3D, out: Float32Array, offsetFloats = 0): void {
+export function packDrawUniforms(d: Draw3D, out: Float32Array, offsetFloats = 0, bone = 0): void {
   out.set(d.model, offsetFloats);
   normalMatrix(d.model, out, offsetFloats + 16);
   const t = unpackRgba(d.tint);
   out.set(t, offsetFloats + 32);
-  out.set([d.flags & Draw3DFlags.Unlit ? 1 : 0, drawRepeat(d.flags), 0, 0], offsetFloats + 36);
+  out.set([d.flags & Draw3DFlags.Unlit ? 1 : 0, drawRepeat(d.flags), bone, 0], offsetFloats + 36);
+}
+
+/** Numbers of one bone as the shaders take it: three rows of four. */
+export const BONE_FLOATS = 12;
+
+/**
+ * What every corner of a mesh that bends is multiplied with: where a bone is now, after what takes a corner from where it was made to that bone. `bones`
+ * are those of the pass and `rest` those of the mesh; the result goes to `out` as rows.
+ */
+export function packBones(bones: Float32Array, first: number, rest: Float32Array, out: Float32Array, at: number): void {
+  for (let b = 0; b < rest.length / 16; b++)
+    for (let row = 0; row < 3; row++) {
+      const from = (first + b) * BONE_FLOATS + row * 4;
+      const [x, y, z, w] = [bones[from]!, bones[from + 1]!, bones[from + 2]!, bones[from + 3]!];
+      for (let c = 0; c < 4; c++) {
+        const m = b * 16 + c * 4;
+        out[at + b * BONE_FLOATS + row * 4 + c] = x * rest[m]! + y * rest[m + 1]! + z * rest[m + 2]! + (c === 3 ? w : 0);
+      }
+    }
 }

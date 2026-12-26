@@ -14,6 +14,7 @@ import {
   isStoredPath,
   JOURNAL_FILE,
   MemoryFolder,
+  modelOf,
   PROJECT_PIXELS,
   pictureOf,
   pixelCount,
@@ -91,7 +92,7 @@ export async function unzipProject(archive: Uint8Array, fallbackName: string, li
   const foreign = usable.filter((e) => !isStoredPath(e.path) || e.path === JOURNAL_FILE).map((e) => e.path);
   if (foreign.length > 0)
     throw new Error(
-      `A project cannot hold ${some(foreign)}. A project holds project.json, scenes/<id>.json, dialogues/<id>.json, prefabs/<id>.json, scripts/<name>.ts, assets/<name>.png, .wav, .mp3 or .ogg, replays/<name>.json, tests/<name>.test.json and plan/<name>.md. Take the other files out of the ZIP file and try again.`,
+      `A project cannot hold ${some(foreign)}. A project holds project.json, scenes/<id>.json, dialogues/<id>.json, prefabs/<id>.json, scripts/<name>.ts, assets/<name>.png, .glb, .wav, .mp3 or .ogg, replays/<name>.json, tests/<name>.test.json and plan/<name>.md. Take the other files out of the ZIP file and try again.`,
     );
 
   const files = new Map(usable.map((e) => [e.path, e.bytes]));
@@ -113,6 +114,13 @@ export async function unzipProject(archive: Uint8Array, fallbackName: string, li
   for (const path of pictures) {
     try {
       pictureOf(own, path);
+    } catch (e) {
+      notes.push(`${path} cannot be shown: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  for (const path of [...own.keys()].filter((path) => fileKind(path) === 'model')) {
+    try {
+      modelOf(own, path);
     } catch (e) {
       notes.push(`${path} cannot be shown: ${e instanceof Error ? e.message : String(e)}`);
     }

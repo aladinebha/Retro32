@@ -28,6 +28,10 @@ export interface AssetView extends Sheet {
   source: string;
   repeat?: boolean;
   shape?: Shape;
+  /** Of a mesh that bends: the names of its bones. */
+  joints?: string[];
+  /** Where a model or a texture that was brought in came from. */
+  imported?: { file: string; size?: number; turn?: boolean; travel?: boolean; hash?: string };
 }
 
 export const scenesOf = (project: RObject): readonly SceneView[] => (project.scenes ?? []) as unknown as SceneView[];

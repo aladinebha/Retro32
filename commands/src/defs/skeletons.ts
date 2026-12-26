@@ -345,7 +345,7 @@ export const BOX = S.obj(
 );
 /** The box around a character at a moment, for a result. */
 export function boxOf(ctx: Context, c: Character, moment: Moment): JsonObject | undefined {
-  const box = boundsOf(meshesOf(ctx.project), c.entity, c.limbs, moment);
+  const box = boundsOf(meshesOf(ctx.project), ctx.files, c.entity, c.limbs, moment);
   return box && { min: vec(box.min), max: vec(box.max) };
 }
 

@@ -420,7 +420,7 @@ impl DemoState {
             .clear(fog_color)
             .clear_depth();
         self.writer
-            .scene_3d(desc, &header, &self.draws, &[], &[])
+            .scene_3d(desc, &header, &self.draws, &[], &[], &[])
             .is_ok()
     }
 }

@@ -7,7 +7,7 @@ import type { Files } from './files.ts';
 import { isRObject, type RObject } from './json.ts';
 
 /** Whether an asset's `source` is a file of the project (and not one of the engine's own). */
-export const isPictureFile = (source: string): boolean => source.startsWith('assets/');
+export const isPictureFile = (source: string): boolean => source.startsWith('assets/') && source.endsWith('.png');
 
 /** Bytes that hold the start of a PNG file with its size. */
 const HEADER_BYTES = 33;

@@ -13,6 +13,7 @@
     "./looks": "./src/looks.ts"
   },
   "dependencies": {
+    "@retro32/importers": "workspace:*",
     "@retro32/project": "workspace:*",
     "@retro32/protocol": "workspace:*",
     "@retro32/runtime": "workspace:*",

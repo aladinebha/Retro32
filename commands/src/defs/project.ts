@@ -9,7 +9,7 @@ import { fileKind } from '../files.ts';
 import { nameOf } from '../history.ts';
 import { getAt, isRObject, type Json, type JsonObject, PointerError, parsePointer } from '../json.ts';
 import { lossesOf } from '../losses.ts';
-import { pictureProblems } from '../pictures.ts';
+import { artProblems } from '../models.ts';
 import { soundProblems } from '../sounds.ts';
 import { newProject, PROJECT_KINDS, type ProjectKind } from '../templates.ts';
 import type { Context, ProjectStore } from '../types.ts';
@@ -197,7 +197,7 @@ export const projectSave = defineCommand({
 });
 
 /** What is wrong with the pictures and the sounds. A picture stops a game from starting, a sound does not: it is not heard. */
-const fileProblems = (ctx: Context): string[] => [...pictureProblems(ctx.project, ctx.files), ...soundProblems(ctx.project, ctx.files)];
+const fileProblems = (ctx: Context): string[] => [...artProblems(ctx.project, ctx.files), ...soundProblems(ctx.project, ctx.files)];
 
 export const projectValidate = defineCommand({
   name: 'project.validate',

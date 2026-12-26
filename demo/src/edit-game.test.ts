@@ -178,11 +178,11 @@ test('a game the editor hands over is checked for sizes in bytes and for one scr
   assert.match(problemWithGame(put({ scripts: [0, 1, 2, 3, 4].map((i) => ({ id: `s${i}`, code: '', map })) })) ?? '', /source maps total 10485760 characters/);
   const picture = { source: 'assets/a.png', data: new Uint8Array(3) };
   assert.equal(problemWithGame(put({ pictures: [picture] })), undefined);
-  assert.match(problemWithGame(put({ pictures: [picture, picture] })) ?? '', /the picture "assets\/a\.png" was sent twice/);
+  assert.match(problemWithGame(put({ pictures: [picture, picture] })) ?? '', /the file "assets\/a\.png" was sent twice/);
   const most = new Uint8Array(LIMITS.editPictureBytes);
   assert.match(
     problemWithGame(put({ pictures: Array.from({ length: 16 }, (_, i) => ({ source: `assets/p${i}.png`, data: most })) })) ?? '',
-    /pictures and sounds total 285212672 bytes; the limit is 268435456/,
+    /pictures, models and sounds total 285212672 bytes; the limit is 268435456/,
   );
   const sound = { source: 'assets/a.ogg', data: new Uint8Array(3) };
   assert.equal(problemWithGame(put({ pictures: [picture], sounds: [sound] })), undefined);

@@ -1127,10 +1127,15 @@
                     "enum": ["linear", "smooth", "step"],
                     "description": "What happens between two keys: linear (the default) goes straight from one to the other, smooth takes a curve without corners that never goes beyond the keys, step stays at a key until the next one."
                   },
+                  "imported": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}$",
+                    "description": "For a movement out of a model file: what it looked like when it came. Tools see from it whether it was changed here; the game does not need it."
+                  },
                   "tracks": {
                     "type": "array",
                     "minItems": 1,
-                    "maxItems": 256,
+                    "maxItems": 1024,
                     "items": {
                       "type": "object",
                       "additionalProperties": false,
@@ -1936,7 +1941,7 @@
         "source": {
           "type": "string",
           "maxLength": 128,
-          "description": "Atlases and textures: a PNG file of the project such as assets/hero.png, or a built-in picture such as builtin:hero. Meshes: a built-in mesh such as builtin:cube (or sphere, cylinder, cone, capsule; see shape). Scripts: a TypeScript file such as scripts/player.ts. Sounds: a WAV, MP3 or OGG file such as assets/hit.wav, or builtin:tone or builtin:tune, which are made from the recipe in tone or tune."
+          "description": "Atlases and textures: a PNG file of the project such as assets/hero.png, or a built-in picture such as builtin:hero. Meshes: a model of the project such as assets/hero.glb (written by the import of a glTF file), or a built-in mesh such as builtin:cube (or sphere, cylinder, cone, capsule; see shape). Scripts: a TypeScript file such as scripts/player.ts. Sounds: a WAV, MP3 or OGG file such as assets/hit.wav, or builtin:tone or builtin:tune, which are made from the recipe in tone or tune."
         },
         "grid": {
           "$ref": "#/$defs/grid"
@@ -2032,6 +2037,50 @@
         "repeat": {
           "type": "boolean",
           "description": "Textures only: wrap UVs (default true)."
+        },
+        "joints": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 128,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "description": "Models that bend: the names of their bones, in the order in which the corners of the model number them. An entity that shows the model needs entities with these names below the thing that it hangs from."
+        },
+        "imported": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["file"],
+          "description": "Models and textures that came out of a model file: which one, and how it was brought in, so that it can be brought in again. The game does not need it.",
+          "properties": {
+            "file": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "size": {
+              "type": "number",
+              "minimum": 0.000001,
+              "maximum": 1000000,
+              "description": "How many times as large as in the file."
+            },
+            "turn": {
+              "type": "boolean",
+              "description": "Whether it was turned round, to look towards -z."
+            },
+            "travel": {
+              "type": "boolean",
+              "description": "Whether its movements still go where they go in the file."
+            },
+            "hash": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}$",
+              "description": "Textures: what the picture was when it came."
+            }
+          }
         },
         "shape": {
           "type": "object",
@@ -2148,6 +2197,12 @@
                   "required": ["repeat"]
                 },
                 {
+                  "required": ["joints"]
+                },
+                {
+                  "required": ["imported"]
+                },
+                {
                   "required": ["shape"]
                 },
                 {
@@ -2215,6 +2270,9 @@
                 },
                 {
                   "required": ["font"]
+                },
+                {
+                  "required": ["joints"]
                 },
                 {
                   "required": ["shape"]
@@ -2316,7 +2374,7 @@
             },
             "properties": {
               "source": {
-                "$ref": "#/$defs/builtinSource"
+                "$ref": "#/$defs/meshSource"
               }
             }
           }
@@ -2356,6 +2414,12 @@
                 },
                 {
                   "required": ["repeat"]
+                },
+                {
+                  "required": ["joints"]
+                },
+                {
+                  "required": ["imported"]
                 },
                 {
                   "required": ["shape"]
@@ -2430,6 +2494,12 @@
                   "required": ["repeat"]
                 },
                 {
+                  "required": ["joints"]
+                },
+                {
+                  "required": ["imported"]
+                },
+                {
                   "required": ["shape"]
                 }
               ]
@@ -2443,8 +2513,8 @@
         }
       ]
     },
-    "builtinSource": {
-      "pattern": "^builtin:[a-z0-9][a-z0-9-]{0,63}$"
+    "meshSource": {
+      "pattern": "^(builtin:[a-z0-9][a-z0-9-]{0,63}|assets/[a-z0-9][a-z0-9_-]*(/[a-z0-9][a-z0-9_-]*){0,5}\\.glb)$"
     },
     "pictureSource": {
       "pattern": "^(builtin:[a-z0-9][a-z0-9-]{0,63}|assets/[a-z0-9][a-z0-9_-]*(/[a-z0-9][a-z0-9_-]*){0,5}\\.png)$"

@@ -9,6 +9,7 @@
  */
 import { Renderer } from '@retro32/renderer';
 import {
+  artFiles,
   artFor,
   attachFingers,
   browserGamepads,
@@ -20,7 +21,6 @@ import {
   PageSound,
   type ProjectFile,
   parseProject,
-  pictureFiles,
   pointerUse,
   SCREEN_GONE,
   type ScreenState,
@@ -479,7 +479,7 @@ async function load(onShare: (share: number) => void): Promise<Parts> {
   let project: ProjectFile;
   try {
     project = parseProject(text);
-    await screen.show(artFor(project, new Map(pictureFiles(project.assets).map((path) => [path, got.get(path) ?? new Uint8Array()]))));
+    await screen.show(artFor(project, new Map(artFiles(project.assets).map((path) => [path, got.get(path) ?? new Uint8Array()]))));
   } catch (e) {
     throw new FileTrouble('damaged', FILES.game, messageOf(e));
   }

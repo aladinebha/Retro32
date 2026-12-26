@@ -87,7 +87,7 @@ export function Thumb({
   const image = !isDrawn(asset.kind) ? undefined : imageOfSource(asset.source, host.files);
   useEffect(() => {
     const canvas = ref.current;
-    if (canvas) canvas.dataset.drawn = drawThumb(canvas, asset, image, side) ? 'yes' : 'no';
+    if (canvas) canvas.dataset.drawn = drawThumb(canvas, asset, image, side, host.files) ? 'yes' : 'no';
   }, [asset.kind, asset.source, key, side, image]);
   if (asset.kind === 'script' || asset.kind === 'sound') {
     return (
@@ -113,7 +113,7 @@ function Picture({ asset, host }: { asset: AssetView; host: EditorHost }) {
     if (!canvas) return;
     let drawn = false;
     if (asset.kind === 'mesh') {
-      const mesh = meshOfSource(asset.source, asset.shape);
+      const mesh = meshOfSource(asset.source, asset.shape, host.files);
       drawn = mesh ? drawMesh(canvas, mesh, 168) : false;
     } else if (image) {
       drawn =

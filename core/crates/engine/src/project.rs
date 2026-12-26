@@ -6,6 +6,7 @@
 //! express: unique IDs, existing references, parent cycles and component
 //! dependencies. Errors carry a JSON-pointer path, like Ajv's `instancePath`.
 
+use crate::bodies;
 use crate::cinematic::Cinematic;
 use crate::components::*;
 use crate::json::{self, Value};
@@ -52,8 +53,10 @@ pub const MAX_CLIP_EVENTS: usize = 64;
 pub const MAX_PREFABS: usize = 64;
 /// Tracks of one keyframe clip, and how many entities the clips of one player
 /// may move besides its own.
-pub const MAX_TRACKS: usize = 256;
-pub const MAX_TARGETS: usize = 64;
+pub const MAX_TRACKS: usize = 1024;
+/// Most bones that one mesh bends with; its corners name them with one byte.
+pub const MAX_JOINTS: usize = 128;
+pub const MAX_TARGETS: usize = 256;
 /// Frames of one atlas.
 pub const MAX_SHEET_FRAMES: usize = 4096;
 /// Authored script properties: at most this many keys and bytes of canonical JSON.
@@ -278,6 +281,9 @@ pub struct AssetDef {
     /// Sounds only.
     pub sound: Option<SoundDef>,
     pub repeat: bool,
+    /// Meshes that bend: the names of their bones, which are below the same
+    /// figure. Empty for all others.
+    pub joints: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1352,6 +1358,8 @@ fn load_assets(v: &Value, markers: &mut MarkerTable, pivot: PivotMode) -> R<Vec<
             "font",
             "repeat",
             "shape",
+            "joints",
+            "imported",
             "seconds",
             "group",
             "volume",
@@ -1393,13 +1401,14 @@ fn load_assets(v: &Value, markers: &mut MarkerTable, pivot: PivotMode) -> R<Vec<
                 .strip_prefix("builtin:")
                 .is_some_and(|n| id_pattern(n, b"-"));
             let picture = kind != AssetKind::Mesh;
-            if !builtin_ok && !(picture && file_source_ok(source, "assets/", ".png")) {
+            let ending = if picture { ".png" } else { ".glb" };
+            if !builtin_ok && !file_source_ok(source, "assets/", ending) {
                 return fail(
                     &o.at("source"),
                     if picture {
                         "must be a picture of the project such as \"assets/hero.png\" (lowercase letters, digits, - and _), or a built-in one such as \"builtin:hero\""
                     } else {
-                        "must be a built-in mesh such as \"builtin:cube\""
+                        "must be a model of the project such as \"assets/hero.glb\" (lowercase letters, digits, - and _), or a built-in mesh such as \"builtin:cube\""
                     },
                 );
             }
@@ -1435,7 +1444,35 @@ fn load_assets(v: &Value, markers: &mut MarkerTable, pivot: PivotMode) -> R<Vec<
             if kind != AssetKind::Mesh {
                 return fail(&o.at("shape"), "only meshes have a shape");
             }
+            if !source.starts_with("builtin:") {
+                return fail(&o.at("shape"), "only built-in meshes have a shape");
+            }
             check_shape(v, &o.at("shape"))?;
+        }
+        if let Some(v) = o.get("imported") {
+            if !matches!(kind, AssetKind::Mesh | AssetKind::Texture) {
+                return fail(&o.at("imported"), "only meshes and textures are imported");
+            }
+            check_imported(v, &o.at("imported"))?;
+        }
+        let mut joints = Vec::new();
+        if let Some(v) = o.get("joints") {
+            let path = o.at("joints");
+            if kind != AssetKind::Mesh || source.starts_with("builtin:") {
+                return fail(&path, "only models of the project have joints");
+            }
+            let a = array(v, &path)?;
+            if a.is_empty() || a.len() > MAX_JOINTS {
+                return fail(&path, format!("must have 1 to {MAX_JOINTS} items"));
+            }
+            for (i, name) in a.iter().enumerate() {
+                let at = format!("{path}/{i}");
+                let name = string(name, &at, 128)?.to_string();
+                if name.is_empty() || joints.contains(&name) {
+                    return fail(&at, "must be the name of another bone");
+                }
+                joints.push(name);
+            }
         }
         let sound = if kind == AssetKind::Sound {
             Some(sounds::load(&o, source)?)
@@ -1452,9 +1489,37 @@ fn load_assets(v: &Value, markers: &mut MarkerTable, pivot: PivotMode) -> R<Vec<
             sheet,
             sound,
             repeat,
+            joints,
         });
     }
     Ok(out)
+}
+
+/// Checks where an asset came from, which only tools ask about.
+fn check_imported(v: &Value, path: &str) -> R<()> {
+    let o = Obj::new(v, path)?;
+    o.allow(&["file", "size", "turn", "travel", "hash"])?;
+    if string(o.req("file")?, &o.at("file"), 128)?.is_empty() {
+        return fail(&o.at("file"), "must be a string of 1 to 128 characters");
+    }
+    if let Some(v) = o.get("size") {
+        float(v, &o.at("size"), 1.0e-6, 1.0e6)?;
+    }
+    for key in ["turn", "travel"] {
+        opt_bool(&o, key, false)?;
+    }
+    check_mark(&o, "hash")
+}
+
+/// Eight digits by which tools see whether something was changed.
+fn check_mark(o: &Obj, key: &str) -> R<()> {
+    let Some(v) = o.get(key) else { return Ok(()) };
+    let mark = string(v, &o.at(key), 8)?.as_bytes();
+    let digit = |c: &u8| c.is_ascii_digit() || (b'a'..=b'f').contains(c);
+    if mark.len() != 8 || !mark.iter().all(digit) {
+        return fail(&o.at(key), "must match pattern \"^[0-9a-f]{8}$\"");
+    }
+    Ok(())
 }
 
 /// Checks how a mesh is shaped. The core draws a mesh by its number and does
@@ -1777,6 +1842,7 @@ fn load_scene(p: &Project, markers: &mut MarkerTable, v: &Value, path: &str) -> 
         });
     }
     check_scene(&format!("scene \"{id}\""), path, &entities)?;
+    check_bodies(path, &entities)?;
     Ok(SceneDef {
         id,
         name,
@@ -1786,6 +1852,54 @@ fn load_scene(p: &Project, markers: &mut MarkerTable, v: &Value, path: &str) -> 
         sound,
         entities,
     })
+}
+
+/// Every mesh of a scene that bends must find its bones.
+fn check_bodies(path: &str, ents: &[EntityDef]) -> R<()> {
+    let joints = |i: usize| {
+        ents[i]
+            .components
+            .mesh
+            .as_ref()
+            .map_or(&[][..], |m| &m.joints)
+    };
+    if (0..ents.len()).all(|i| joints(i).is_empty()) {
+        return Ok(());
+    }
+    let mut index: Vec<(u32, usize)> = ents.iter().enumerate().map(|(i, e)| (e.id, i)).collect();
+    sort::sort(&mut index);
+    let parent = |i: usize| {
+        let id = ents[i].parent?;
+        let at = index.binary_search_by_key(&id, |x| x.0).ok()?;
+        Some(index[at].1)
+    };
+    let mut below: Vec<(usize, u32, usize)> = Vec::new();
+    let mut order: Vec<usize> = Vec::new();
+    for &(id, i) in &index {
+        match parent(i) {
+            Some(p) => below.push((p, id, i)),
+            None => order.push(i),
+        }
+    }
+    sort::sort(&mut below);
+    let mut at = 0;
+    while let Some(&p) = order.get(at) {
+        let first = below.partition_point(|b| b.0 < p);
+        order.extend(below[first..].iter().take_while(|b| b.0 == p).map(|b| b.2));
+        at += 1;
+    }
+    for (body, bones) in bodies::find(&order, parent, |i| &ents[i].name, joints) {
+        if let Err(joint) = bones {
+            return fail(
+                &format!("{path}/entities/{body}/components/MeshRenderer/mesh"),
+                format!(
+                    "bends with the bone \"{}\", which is not below the same figure",
+                    joints(body)[joint]
+                ),
+            );
+        }
+    }
+    Ok(())
 }
 
 fn load_environment(v: &Value, path: &str) -> R<Environment> {
@@ -2360,8 +2474,10 @@ fn load_components(
             "doubleSided",
             "visible",
         ])?;
+        let mesh = asset_ref(p, &s, "mesh", AssetKind::Mesh)?;
         c.mesh = Some(MeshRenderer {
-            mesh: asset_ref(p, &s, "mesh", AssetKind::Mesh)?,
+            mesh,
+            joints: p.asset(mesh).map_or(&[][..], |a| &a.joints).into(),
             texture: if s.get("texture").is_some() {
                 asset_ref(p, &s, "texture", AssetKind::Texture)?
             } else {
@@ -3129,9 +3245,11 @@ fn load_animation_player(
             "loop",
             "next",
             "interpolation",
+            "imported",
             "tracks",
             "events",
         ])?;
+        check_mark(&c, "imported")?;
         let duration = float(c.req("duration")?, &c.at("duration"), 0.001, 3600.0)?;
         let between = match c.get("interpolation") {
             None => Between::Linear,

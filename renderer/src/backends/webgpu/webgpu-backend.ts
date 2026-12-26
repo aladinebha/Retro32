@@ -1,7 +1,7 @@
 /// <reference types="@webgpu/types" />
 import { SPRITE_RECT_STRIDE, SPRITE_VERTEX_STRIDE } from '../../renderer-2d/sprite-batch.ts';
 import { BILLBOARD_VERTEX_STRIDE, type BillboardBatch } from '../../renderer-3d/billboard-batch.ts';
-import { DRAW_UNIFORM_STRIDE, FRAME_UNIFORM_SIZE } from '../../renderer-3d/uniforms.ts';
+import { BONE_FLOATS, DRAW_UNIFORM_SIZE, DRAW_UNIFORM_STRIDE, FRAME_UNIFORM_SIZE } from '../../renderer-3d/uniforms.ts';
 import compositeSrc from '../../shaders/wgsl/composite.wgsl';
 import finishSrc from '../../shaders/wgsl/finish.wgsl';
 import scene3dSrc from '../../shaders/wgsl/scene3d.wgsl';
@@ -17,11 +17,12 @@ import {
   type NdcRect,
   type Picture,
   rgbaToFloats,
+  type ScenePassDraw,
   type ScenePassInput,
   type SpritePassInput,
 } from '../../shared/backend.ts';
 import { smallerOnes } from '../../shared/mipmaps.ts';
-import { type ImageData8, MESH_VERTEX_STRIDE, type MeshData } from '../../shared/resources.ts';
+import { type ImageData8, MESH_VERTEX_STRIDE, type MeshData, SKIN_VERTEX_STRIDE } from '../../shared/resources.ts';
 
 interface GpuTexture {
   texture: GPUTexture;
@@ -35,6 +36,8 @@ interface GpuTexture {
 interface GpuMesh {
   vertices: GPUBuffer;
   indices: GPUBuffer;
+  /** For one that bends: which bones its corners hang from. */
+  skin: GPUBuffer | undefined;
   indexFormat: GPUIndexFormat;
   indexCount: number;
 }
@@ -104,6 +107,12 @@ export class WebGpuBackend implements Backend {
   private scenePipelines: Map<number, GPURenderPipeline[]> = new Map();
   private makeScenePipelines: (samples: number) => GPURenderPipeline[];
   private shadowPipeline: GPURenderPipeline;
+  /** For meshes that bend, made when there is one: with so many samples, closed things and things with two sides; and for the sun. */
+  private bentPipelines: Map<number, GPURenderPipeline[]> = new Map();
+  private makeBentPipelines: (samples: number) => GPURenderPipeline[];
+  private bentShadow: GPURenderPipeline | undefined;
+  private makeShadowPipeline: (bent: boolean) => GPURenderPipeline;
+  private bones: GrowableBuffer;
   private lightsPipeline: GPURenderPipeline;
   private brightPipeline: GPURenderPipeline;
   private blurPipeline: GPURenderPipeline;
@@ -136,7 +145,7 @@ export class WebGpuBackend implements Backend {
   private frameGroup: GPUBindGroup;
   private drawUniforms: GrowableBuffer;
   private drawGroup: GPUBindGroup | undefined;
-  private drawGroupBuffer: GPUBuffer | undefined;
+  private drawGroupBuffers: (GPUBuffer | undefined)[] = [];
   private compositeUniforms: GPUBuffer;
   private spriteVertices: GrowableBuffer;
   private spriteIndices: GrowableBuffer;
@@ -290,7 +299,10 @@ export class WebGpuBackend implements Backend {
     });
     this.frameLayout = frameLayout;
     const drawLayout = device.createBindGroupLayout({
-      entries: [{ binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: 'uniform', hasDynamicOffset: true } }],
+      entries: [
+        { binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: 'uniform', hasDynamicOffset: true } },
+        { binding: 1, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
+      ],
     });
     const texLayout = device.createBindGroupLayout({
       entries: [
@@ -313,17 +325,28 @@ export class WebGpuBackend implements Backend {
         ],
       },
     ];
+    const bentBuffers: GPUVertexBufferLayout[] = [
+      ...meshBuffers,
+      {
+        arrayStride: SKIN_VERTEX_STRIDE,
+        attributes: [
+          { shaderLocation: 4, offset: 0, format: 'uint8x4' },
+          { shaderLocation: 5, offset: 4, format: 'unorm8x4' },
+        ],
+      },
+    ];
+    const mesh = (cullMode: GPUCullMode, count: number, bent: boolean) =>
+      device.createRenderPipeline({
+        label: `scene3d-${cullMode}-${count}${bent ? '-bent' : ''}`,
+        layout: sceneLayout,
+        vertex: { module: sceneModule, entryPoint: bent ? 'bentVs' : 'vs', buffers: bent ? bentBuffers : meshBuffers },
+        fragment: { module: sceneModule, entryPoint: 'fs', targets: [{ format: COLOR_FORMAT }] },
+        primitive: { topology: 'triangle-list', cullMode, frontFace: 'ccw' },
+        depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: true, depthCompare: 'less' },
+        multisample: { count },
+      });
+    this.makeBentPipelines = (count) => [mesh('back', count, true), mesh('none', count, true)];
     this.makeScenePipelines = (count) => {
-      const mesh = (cullMode: GPUCullMode) =>
-        device.createRenderPipeline({
-          label: `scene3d-${cullMode}-${count}`,
-          layout: sceneLayout,
-          vertex: { module: sceneModule, entryPoint: 'vs', buffers: meshBuffers },
-          fragment: { module: sceneModule, entryPoint: 'fs', targets: [{ format: COLOR_FORMAT }] },
-          primitive: { topology: 'triangle-list', cullMode, frontFace: 'ccw' },
-          depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: true, depthCompare: 'less' },
-          multisample: { count },
-        });
       const board = (blend: GPUBlendState) =>
         device.createRenderPipeline({
           label: `billboard-${count}`,
@@ -347,17 +370,19 @@ export class WebGpuBackend implements Backend {
           depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: false, depthCompare: 'less' },
           multisample: { count },
         });
-      return [mesh('back'), mesh('none'), board(alpha), board(additive)];
+      return [mesh('back', count, false), mesh('none', count, false), board(alpha), board(additive)];
     };
     this.scenePipelines.set(1, this.makeScenePipelines(1));
-    this.shadowPipeline = device.createRenderPipeline({
-      label: 'shadow',
-      layout: sceneLayout,
-      vertex: { module: sceneModule, entryPoint: 'seen', buffers: meshBuffers },
-      fragment: { module: sceneModule, entryPoint: 'cut', targets: [] },
-      primitive: { topology: 'triangle-list' },
-      depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: true, depthCompare: 'less' },
-    });
+    this.makeShadowPipeline = (bent) =>
+      device.createRenderPipeline({
+        label: bent ? 'shadow-bent' : 'shadow',
+        layout: sceneLayout,
+        vertex: { module: sceneModule, entryPoint: bent ? 'bentSeen' : 'seen', buffers: bent ? bentBuffers : meshBuffers },
+        fragment: { module: sceneModule, entryPoint: 'cut', targets: [] },
+        primitive: { topology: 'triangle-list' },
+        depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: true, depthCompare: 'less' },
+      });
+    this.shadowPipeline = this.makeShadowPipeline(false);
 
     this.compositeLayout = device.createBindGroupLayout({
       entries: [
@@ -454,6 +479,7 @@ export class WebGpuBackend implements Backend {
     this.frameUniforms = device.createBuffer({ size: FRAME_UNIFORM_SIZE, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.frameGroup = this.frameWith(this.noShadow);
     this.drawUniforms = new GrowableBuffer(device, GPUBufferUsage.UNIFORM, 'draw-uniforms');
+    this.bones = new GrowableBuffer(device, GPUBufferUsage.STORAGE, 'bones');
     this.compositeUniforms = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.spriteVertices = new GrowableBuffer(device, GPUBufferUsage.VERTEX, 'sprite-vertices');
     this.spriteIndices = new GrowableBuffer(device, GPUBufferUsage.INDEX, 'sprite-indices');
@@ -507,13 +533,19 @@ export class WebGpuBackend implements Backend {
     const padded = new Uint8Array(indexBytes);
     padded.set(new Uint8Array(mesh.indices.buffer, mesh.indices.byteOffset, mesh.indices.byteLength));
     this.device.queue.writeBuffer(indices, 0, padded);
-    this.meshes.set(handle, { vertices, indices, indexFormat: isU16 ? 'uint16' : 'uint32', indexCount: mesh.indices.length });
+    let skin: GPUBuffer | undefined;
+    if (mesh.skin) {
+      skin = this.device.createBuffer({ size: mesh.skin.bends.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+      this.device.queue.writeBuffer(skin, 0, mesh.skin.bends);
+    }
+    this.meshes.set(handle, { vertices, indices, skin, indexFormat: isU16 ? 'uint16' : 'uint32', indexCount: mesh.indices.length });
   }
 
   destroyMesh(handle: number): void {
     const m = this.meshes.get(handle);
     m?.vertices.destroy();
     m?.indices.destroy();
+    m?.skin?.destroy();
     this.meshes.delete(handle);
   }
 
@@ -677,10 +709,22 @@ export class WebGpuBackend implements Backend {
     q.writeBuffer(this.frameUniforms, 0, input.frameUniforms);
     const drawBytes = Math.max(DRAW_UNIFORM_STRIDE, input.draws.length * DRAW_UNIFORM_STRIDE);
     const db = this.drawUniforms.ensure(drawBytes);
-    if (this.drawGroupBuffer !== db) {
-      this.drawGroup = this.device.createBindGroup({ layout: this.drawLayout, entries: [{ binding: 0, resource: { buffer: db, size: 160 } }] });
-      this.drawGroupBuffer = db;
+    const boneBytes = input.boneCount * BONE_FLOATS * 4;
+    const bones = this.bones.ensure(boneBytes);
+    if (boneBytes > 0) q.writeBuffer(bones, 0, input.bones.buffer, input.bones.byteOffset, boneBytes);
+    if (this.drawGroupBuffers[0] !== db || this.drawGroupBuffers[1] !== bones) {
+      this.drawGroup = this.device.createBindGroup({
+        layout: this.drawLayout,
+        entries: [
+          { binding: 0, resource: { buffer: db, size: DRAW_UNIFORM_SIZE } },
+          { binding: 1, resource: { buffer: bones } },
+        ],
+      });
+      this.drawGroupBuffers = [db, bones];
     }
+    const bends = input.draws.some((d) => d.bent);
+    if (bends && !this.bentPipelines.has(samples)) this.bentPipelines.set(samples, this.makeBentPipelines(samples));
+    const [bentClosed, bentTwoSided] = this.bentPipelines.get(samples) ?? [];
     if (input.draws.length > 0) q.writeBuffer(db, 0, input.drawUniforms.buffer, input.drawUniforms.byteOffset, input.draws.length * DRAW_UNIFORM_STRIDE);
     const encoder = this.device.createCommandEncoder({ label: 'scene3d' });
     let frameGroup = this.frameGroup;
@@ -691,7 +735,8 @@ export class WebGpuBackend implements Backend {
         depthStencilAttachment: { view: map.texture.createView(), depthLoadOp: 'clear', depthClearValue: 1, depthStoreOp: 'store' },
       });
       sun.setBindGroup(0, this.frameGroup);
-      this.drawMeshes(sun, input, () => this.shadowPipeline, true);
+      if (bends) this.bentShadow ??= this.makeShadowPipeline(true);
+      this.drawMeshes(sun, input, (d) => (d.bent && this.bentShadow ? this.bentShadow : this.shadowPipeline), true);
       sun.end();
       frameGroup = map.group;
     }
@@ -706,7 +751,11 @@ export class WebGpuBackend implements Backend {
     });
     pass.setBindGroup(0, frameGroup);
     const [closed, twoSided, ...boards] = pipelines as [GPURenderPipeline, GPURenderPipeline, ...GPURenderPipeline[]];
-    this.drawMeshes(pass, input, (doubleSided) => (doubleSided ? twoSided : closed), false);
+    const pipelineFor = (d: ScenePassDraw): GPURenderPipeline => {
+      if (d.bent && bentClosed && bentTwoSided) return d.doubleSided ? bentTwoSided : bentClosed;
+      return d.doubleSided ? twoSided : closed;
+    };
+    this.drawMeshes(pass, input, pipelineFor, false);
     if (input.billboards) this.drawBillboards(pass, input.billboards, input, boards);
     pass.end();
     this.composite(encoder, target, input.rect);
@@ -725,7 +774,7 @@ export class WebGpuBackend implements Backend {
     return this.shadowMap;
   }
 
-  private drawMeshes(pass: GPURenderPassEncoder, input: ScenePassInput, pipelineFor: (doubleSided: boolean) => GPURenderPipeline, forSun: boolean): void {
+  private drawMeshes(pass: GPURenderPassEncoder, input: ScenePassInput, pipelineFor: (d: ScenePassDraw) => GPURenderPipeline, forSun: boolean): void {
     input.draws.forEach((d, i) => {
       const mesh = this.meshes.get(d.meshHandle);
       if (!mesh || (forSun && !d.casts)) return;
@@ -742,10 +791,11 @@ export class WebGpuBackend implements Backend {
           },
         ],
       });
-      pass.setPipeline(pipelineFor(d.doubleSided));
+      pass.setPipeline(pipelineFor(d));
       pass.setBindGroup(1, tex.sceneGroups[which]);
       pass.setBindGroup(2, this.drawGroup!, [i * DRAW_UNIFORM_STRIDE]);
       pass.setVertexBuffer(0, mesh.vertices);
+      if (d.bent && mesh.skin) pass.setVertexBuffer(1, mesh.skin);
       pass.setIndexBuffer(mesh.indices, mesh.indexFormat);
       pass.drawIndexed(mesh.indexCount);
     });

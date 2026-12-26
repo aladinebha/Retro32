@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "engineVersion": "0.1.0",
+  "id": "body-without-bone",
+  "name": "Bad model",
+  "kind": "3d",
+  "settings": {
+    "simulation": {
+      "fixedStepHz": 60,
+      "seed": 1
+    },
+    "render3d": "authentic-3d-retro"
+  },
+  "assets": [
+    {
+      "id": "body",
+      "kind": "mesh",
+      "source": "assets/hero.glb",
+      "joints": ["Hip", "Knee"]
+    }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "name": "Main",
+      "entities": [
+        {
+          "id": 1,
+          "name": "Hero",
+          "components": {
+            "Transform3D": {}
+          }
+        },
+        {
+          "id": 2,
+          "name": "Hip",
+          "parent": 1,
+          "components": {
+            "Transform3D": {}
+          }
+        },
+        {
+          "id": 3,
+          "name": "Knee",
+          "components": {
+            "Transform3D": {}
+          }
+        },
+        {
+          "id": 4,
+          "name": "Body",
+          "parent": 1,
+          "components": {
+            "Transform3D": {},
+            "MeshRenderer": {
+              "mesh": "body"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "entryScene": "main"
+}

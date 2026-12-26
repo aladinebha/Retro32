@@ -351,6 +351,966 @@
                       "target": "Bone 64",
                       "property": "scale",
                       "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 65",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 66",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 67",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 68",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 69",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 70",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 71",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 72",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 73",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 74",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 75",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 76",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 77",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 78",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 79",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 80",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 81",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 82",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 83",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 84",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 85",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 86",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 87",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 88",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 89",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 90",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 91",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 92",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 93",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 94",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 95",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 96",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 97",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 98",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 99",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 100",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 101",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 102",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 103",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 104",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 105",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 106",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 107",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 108",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 109",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 110",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 111",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 112",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 113",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 114",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 115",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 116",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 117",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 118",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 119",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 120",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 121",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 122",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 123",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 124",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 125",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 126",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 127",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 128",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 129",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 130",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 131",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 132",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 133",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 134",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 135",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 136",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 137",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 138",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 139",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 140",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 141",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 142",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 143",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 144",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 145",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 146",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 147",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 148",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 149",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 150",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 151",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 152",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 153",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 154",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 155",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 156",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 157",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 158",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 159",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 160",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 161",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 162",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 163",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 164",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 165",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 166",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 167",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 168",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 169",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 170",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 171",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 172",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 173",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 174",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 175",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 176",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 177",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 178",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 179",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 180",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 181",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 182",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 183",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 184",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 185",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 186",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 187",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 188",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 189",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 190",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 191",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 192",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 193",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 194",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 195",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 196",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 197",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 198",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 199",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 200",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 201",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 202",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 203",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 204",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 205",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 206",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 207",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 208",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 209",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 210",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 211",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 212",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 213",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 214",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 215",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 216",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 217",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 218",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 219",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 220",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 221",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 222",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 223",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 224",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 225",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 226",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 227",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 228",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 229",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 230",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 231",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 232",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 233",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 234",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 235",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 236",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 237",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 238",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 239",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 240",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 241",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 242",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 243",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 244",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 245",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 246",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 247",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 248",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 249",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 250",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 251",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 252",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 253",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 254",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 255",
+                      "property": "scale",
+                      "keys": [[0, 1]]
+                    },
+                    {
+                      "target": "Bone 256",
+                      "property": "scale",
+                      "keys": [[0, 1]]
                     }
                   ]
                 }

@@ -13,7 +13,7 @@ use alloc::vec::Vec;
 /// `"R32F"` read as a little-endian `u32`.
 pub const MAGIC: u32 = u32::from_le_bytes(*b"R32F");
 pub const VERSION_MAJOR: u16 = 2;
-pub const VERSION_MINOR: u16 = 1;
+pub const VERSION_MINOR: u16 = 2;
 
 pub const HEADER_SIZE: usize = 32;
 pub const PASS_DESC_SIZE: usize = 32;
@@ -24,6 +24,7 @@ pub const SCENE_3D_HEADER_SIZE: usize = 224;
 pub const DRAW_3D_RECORD_SIZE: usize = 80;
 pub const LIGHT_3D_RECORD_SIZE: usize = 48;
 pub const BILLBOARD_RECORD_SIZE: usize = 48;
+pub const BONE_RECORD_SIZE: usize = 48;
 pub const LIGHTS_2D_HEADER_SIZE: usize = 32;
 pub const LIGHT_2D_RECORD_SIZE: usize = 24;
 pub const FINISH_HEADER_SIZE: usize = 48;
@@ -97,11 +98,19 @@ pub mod scene3d_flags {
 pub mod draw3d_flags {
     pub const UNLIT: u32 = 1 << 0;
     pub const DOUBLE_SIDED: u32 = 1 << 1;
+    /// The mesh bends with bones. Bits 8 to 31 are then the number of its first
+    /// bone in the pass, and its own model matrix is not used.
+    pub const BENT: u32 = 1 << 2;
     /// Bits 8 to 31: how many times the texture is repeated in a metre, a
     /// fixed-point number with 16 binary places. 0 leaves the texture
     /// coordinates to the mesh.
     pub const REPEAT_SHIFT: u32 = 8;
-    pub const KNOWN: u32 = UNLIT | DOUBLE_SIDED | (u32::MAX << REPEAT_SHIFT);
+    pub const KNOWN: u32 = UNLIT | DOUBLE_SIDED | BENT | (u32::MAX << REPEAT_SHIFT);
+
+    /// The bits for a mesh whose bones begin at `first`.
+    pub const fn bent(first: u32) -> u32 {
+        BENT | (first << REPEAT_SHIFT)
+    }
 
     /// The bits for a texture that covers `metres`.
     pub fn repeat(metres: f32) -> u32 {
@@ -341,6 +350,9 @@ pub struct Draw3D {
     pub flags: u32,
 }
 
+/// Where a bone is in the world: the upper three rows of its matrix, row by row.
+pub type BoneRows = [f32; 12];
+
 /// Reusable packet writer. Call [`PacketWriter::begin`], add passes, then
 /// [`PacketWriter::finish`]. Internal buffers are reused across frames.
 #[derive(Default)]
@@ -578,9 +590,17 @@ impl PacketWriter {
         draws: &[Draw3D],
         lights: &[Light3D],
         billboards: &[Billboard],
+        bones: &[BoneRows],
     ) -> Result<(), WriteError> {
         check_desc(&desc)?;
         check_scene(header, draws)?;
+        for d in draws.iter().filter(|d| d.flags & draw3d_flags::BENT != 0) {
+            let first = d.flags >> draw3d_flags::REPEAT_SHIFT;
+            check((first as usize) < bones.len(), "first bone")?;
+        }
+        for b in bones {
+            finite(b, "bone")?;
+        }
         check_lights(lights)?;
         check_billboards(billboards)?;
         let boards = u32::try_from(billboards.len()).map_err(|_| WriteError::TooLarge)?;
@@ -592,7 +612,8 @@ impl PacketWriter {
             SCENE_3D_HEADER_SIZE
                 + draws.len() * DRAW_3D_RECORD_SIZE
                 + lights.len() * LIGHT_3D_RECORD_SIZE
-                + billboards.len() * BILLBOARD_RECORD_SIZE,
+                + billboards.len() * BILLBOARD_RECORD_SIZE
+                + bones.len() * BONE_RECORD_SIZE,
         );
         put_mat4(b, &header.view);
         put_mat4(b, &header.projection);
@@ -620,7 +641,11 @@ impl PacketWriter {
         put_f32(b, header.shadow_distance);
         put_u16(b, header.shadow_size);
         put_u16(b, 0); // reserved
-        for _ in 0..3 {
+        put_u32(
+            b,
+            u32::try_from(bones.len()).map_err(|_| WriteError::TooLarge)?,
+        );
+        for _ in 0..2 {
             put_u32(b, 0); // reserved
         }
         for d in draws {
@@ -658,6 +683,9 @@ impl PacketWriter {
             put_u32(b, p.tint);
             put_u32(b, p.flags);
             put_u32(b, 0); // reserved
+        }
+        for v in bones.iter().flatten() {
+            put_f32(b, *v);
         }
         self.push_pass(desc, start);
         Ok(())

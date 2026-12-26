@@ -11,6 +11,7 @@
 //! child's world position is the parent's position plus the child's position
 //! scaled and rotated by the parent.
 
+use crate::bodies;
 use crate::cinematic::{Film, Tremor};
 use crate::components::*;
 use crate::ecs::{Entity, Store};
@@ -253,6 +254,9 @@ pub struct World {
     /// Whom the clips of a player move: one entry for each of its `targets`,
     /// found again whenever an entity comes or goes.
     pub(crate) moved: Store<Vec<Option<Entity>>>,
+    /// The bones of each mesh that bends, in the order of its joints. A mesh
+    /// whose bones are not all there is not drawn, and has none here.
+    pub(crate) bent: Store<Vec<Entity>>,
     pub(crate) world2d: Store<Transform2D>,
     pub(crate) prev2d: Store<Transform2D>,
     pub(crate) world3d: Store<Transform3D>,
@@ -356,6 +360,7 @@ impl World {
             sounds: Sounds::default(),
             anim_offsets: Store::default(),
             moved: Store::default(),
+            bent: Store::default(),
             world2d: Store::default(),
             prev2d: Store::default(),
             world3d: Store::default(),
@@ -691,6 +696,7 @@ impl World {
         self.animation.clear();
         self.bone.clear();
         self.moved.clear();
+        self.bent.clear();
         self.scripts.clear();
         self.sound.clear();
         self.anim_offsets.clear();
@@ -852,6 +858,7 @@ impl World {
         self.animation.retain(|e| !gone(e));
         self.bone.retain(|e| !gone(e));
         self.moved.retain(|e| !gone(e));
+        self.bent.retain(|e| !gone(e));
         self.scripts.retain(|e| !gone(e));
         self.sound.retain(|e| !gone(e));
         self.carriers.retain(|e| !gone(e));
@@ -1227,6 +1234,29 @@ impl World {
         self.order_dirty = false;
         self.find_carriers();
         self.find_moved();
+        self.find_bones();
+    }
+
+    /// Finds the bones of every mesh that bends (see `bodies.rs`).
+    fn find_bones(&mut self) {
+        self.bent.clear();
+        if self.mesh.iter().all(|(_, m)| m.joints.is_empty()) {
+            return;
+        }
+        let place = |e: &Entity| self.entities.binary_search(e).ok();
+        let order: Vec<usize> = self.order.iter().filter_map(place).collect();
+        let found = bodies::find(
+            &order,
+            |i| self.parents.get(self.entities[i]).and_then(place),
+            |i| self.name(self.entities[i]).unwrap_or(""),
+            |i| self.mesh.get(self.entities[i]).map_or(&[], |m| &m.joints),
+        );
+        for (body, bones) in found {
+            if let Ok(bones) = bones {
+                let bones = bones.into_iter().map(|i| self.entities[i]).collect();
+                self.bent.insert(self.entities[body], bones);
+            }
+        }
     }
 
     /// Brings the order up to date, when an entity has come or gone.

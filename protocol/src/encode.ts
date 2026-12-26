@@ -8,6 +8,7 @@
 import {
   BILLBOARD_RECORD_SIZE,
   type Billboard,
+  BONE_RECORD_SIZE,
   DRAW_3D_RECORD_SIZE,
   type Draw3D,
   FINISH_HEADER_SIZE,
@@ -47,7 +48,7 @@ export type PassInput =
   | { desc: PassDescInput; finish: Finish };
 
 /** What a 3D pass counts itself, and what most of them do without. */
-type Counted = 'count' | 'lightCount' | 'billboardCount';
+type Counted = 'count' | 'lightCount' | 'billboardCount' | 'boneCount';
 type Shadow = 'shadowStrength' | 'shadowDistance' | 'shadowSize';
 export type SceneHeaderInput = Omit<Scene3DHeader, Counted | Shadow> & Partial<Pick<Scene3DHeader, Shadow>>;
 
@@ -56,6 +57,8 @@ export interface SceneInput {
   draws: readonly Draw3D[];
   lights?: readonly Light3D[];
   billboards?: readonly Billboard[];
+  /** Twelve numbers for each: the upper three rows of its matrix. */
+  bones?: readonly (readonly number[])[];
 }
 
 export interface PacketInput {
@@ -69,8 +72,14 @@ function payloadSize(p: PassInput): number {
   if ('sprites' in p) return SPRITES_2D_HEADER_SIZE + p.sprites.records.length * SPRITE_RECORD_SIZE;
   if ('lights' in p) return LIGHTS_2D_HEADER_SIZE + p.lights.records.length * LIGHT_2D_RECORD_SIZE;
   if ('finish' in p) return FINISH_HEADER_SIZE + p.finish.palette.length * 4;
-  const { draws, lights = [], billboards = [] } = p.scene;
-  return SCENE_3D_HEADER_SIZE + draws.length * DRAW_3D_RECORD_SIZE + lights.length * LIGHT_3D_RECORD_SIZE + billboards.length * BILLBOARD_RECORD_SIZE;
+  const { draws, lights = [], billboards = [], bones = [] } = p.scene;
+  return (
+    SCENE_3D_HEADER_SIZE +
+    draws.length * DRAW_3D_RECORD_SIZE +
+    lights.length * LIGHT_3D_RECORD_SIZE +
+    billboards.length * BILLBOARD_RECORD_SIZE +
+    bones.length * BONE_RECORD_SIZE
+  );
 }
 
 export function encodePacket(input: PacketInput): Uint8Array<ArrayBuffer> {
@@ -178,7 +187,7 @@ function writeFinish(v: DataView, o: number, h: Finish): void {
   });
 }
 
-function writeScene(v: DataView, o: number, { header: h, draws, lights = [], billboards = [] }: SceneInput): void {
+function writeScene(v: DataView, o: number, { header: h, draws, lights = [], billboards = [], bones = [] }: SceneInput): void {
   h.view.forEach((x, k) => {
     v.setFloat32(o + k * 4, x, true);
   });
@@ -209,6 +218,7 @@ function writeScene(v: DataView, o: number, { header: h, draws, lights = [], bil
   v.setFloat32(o + 200, h.shadowStrength ?? 0, true);
   v.setFloat32(o + 204, h.shadowDistance ?? 0, true);
   v.setUint16(o + 208, h.shadowSize ?? 0, true);
+  v.setUint32(o + 212, bones.length, true);
   draws.forEach((d, i) => {
     const r = o + SCENE_3D_HEADER_SIZE + i * DRAW_3D_RECORD_SIZE;
     v.setUint32(r, d.meshId, true);
@@ -240,6 +250,10 @@ function writeScene(v: DataView, o: number, { header: h, draws, lights = [], bil
     });
     v.setUint32(r + 36, b.tint >>> 0, true);
     v.setUint32(r + 40, b.flags, true);
+  });
+  const bonesAt = boardsAt + billboards.length * BILLBOARD_RECORD_SIZE;
+  bones.flat().forEach((x, k) => {
+    v.setFloat32(bonesAt + k * 4, x, true);
   });
 }
 

@@ -13,6 +13,8 @@ export interface ScenePassDraw {
   /** 0 = untextured (white). */
   textureHandle: number;
   doubleSided: boolean;
+  /** Whether it bends with bones, whose places are in `bones` from the number on that its uniforms say. */
+  bent: boolean;
   /** Whether it stands in the light of the sun, so that there is a shadow behind it. */
   casts: boolean;
 }
@@ -28,6 +30,9 @@ export interface ScenePassInput {
   frameUniforms: Float32Array<ArrayBuffer>;
   drawUniforms: Float32Array<ArrayBuffer>;
   draws: readonly ScenePassDraw[];
+  /** The matrices of the bones of all draws, three rows of four numbers for each. */
+  bones: Float32Array<ArrayBuffer>;
+  boneCount: number;
   billboards: BillboardBatch | undefined;
   textureFor: (atlasId: number) => number;
   /** Textures are filtered. */

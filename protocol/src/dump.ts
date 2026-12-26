@@ -5,6 +5,7 @@ import {
   PASS_KIND_NAMES,
   PassKind,
   readBillboard,
+  readBones,
   readDraw3D,
   readFinish,
   readLight2D,
@@ -45,7 +46,7 @@ export function dumpPacket(bytes: Uint8Array): string {
     } else if (pass.kind === PassKind.Scene3D) {
       const h = readScene3DHeader(p, pass);
       out.push(
-        `      internal=${h.internalWidth}x${h.internalHeight} aspect=${h.displayAspect.join(':')} fog=${hex(h.fogColor)} ${f(h.fogNear)}..${f(h.fogFar)} snap=${f(h.snapPrecision)} affine=${f(h.affine)} bits=${h.colorBits} dither=${h.dither}/${f(h.ditherStrength)} flags=${h.flags} draws=${h.count} lights=${h.lightCount} billboards=${h.billboardCount} shadow=${h.shadowSize}px/${f(h.shadowDistance)}m/${f(h.shadowStrength)}`,
+        `      internal=${h.internalWidth}x${h.internalHeight} aspect=${h.displayAspect.join(':')} fog=${hex(h.fogColor)} ${f(h.fogNear)}..${f(h.fogFar)} snap=${f(h.snapPrecision)} affine=${f(h.affine)} bits=${h.colorBits} dither=${h.dither}/${f(h.ditherStrength)} flags=${h.flags} draws=${h.count} lights=${h.lightCount} billboards=${h.billboardCount} bones=${h.boneCount} shadow=${h.shadowSize}px/${f(h.shadowDistance)}m/${f(h.shadowStrength)}`,
       );
       out.push(`      view=[${Array.from(h.view, f).join(' ')}]`);
       out.push(`      proj=[${Array.from(h.projection, f).join(' ')}]`);
@@ -67,6 +68,8 @@ export function dumpPacket(bytes: Uint8Array): string {
           `      billboard ${i}: atlas=${b.atlasId} src=(${b.srcX},${b.srcY},${b.srcW},${b.srcH}) pos=(${f(b.x)},${f(b.y)},${f(b.z)}) size=(${f(b.width)},${f(b.height)}) rot=${f(b.rotation)} tint=${hex(b.tint)} flags=${hex(b.flags)}`,
         );
       }
+      const bones = readBones(p, pass);
+      for (let i = 0; i < h.boneCount; i++) out.push(`      bone ${i}: [${Array.from(bones.subarray(i * 12, i * 12 + 12), f).join(' ')}]`);
     } else if (pass.kind === PassKind.Lights2D) {
       const h = readLights2DHeader(p, pass);
       out.push(

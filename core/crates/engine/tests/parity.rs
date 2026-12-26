@@ -111,7 +111,31 @@ const EXPECTED: &[(&str, &str)] = &[
     ("player-backwards.json", "/AnimationPlayer/speed: must be"),
     (
         "player-too-many-targets.json",
-        "/AnimationPlayer/clips: must move at most 64 other entities",
+        "/AnimationPlayer/clips: must move at most 256 other entities",
+    ),
+    (
+        "model-with-shape.json",
+        "/assets/0/shape: only built-in meshes have a shape",
+    ),
+    (
+        "joints-on-a-cube.json",
+        "/assets/0/joints: only models of the project have joints",
+    ),
+    (
+        "joints-twice.json",
+        "/assets/0/joints/1: must be the name of another bone",
+    ),
+    (
+        "model-outside-assets.json",
+        "/assets/0/source: must be a model",
+    ),
+    (
+        "clip-mark.json",
+        "/assets/0/imported/hash: must match pattern",
+    ),
+    (
+        "body-without-bone.json",
+        "/scenes/0/entities/3/components/MeshRenderer/mesh: bends with the bone \"Knee\", which is not below the same figure",
     ),
     ("shape-without-size.json", "/assets/0/shape/size/1: must be"),
     ("shape-too-round.json", "/assets/0/shape/segments: must be"),
@@ -146,7 +170,7 @@ const EXPECTED: &[(&str, &str)] = &[
     ),
     (
         "mesh-from-picture.json",
-        "/assets/0/source: must be a built-in mesh such as",
+        "/assets/0/source: must be a model of the project such as",
     ),
     (
         "script-wrong-asset-kind.json",

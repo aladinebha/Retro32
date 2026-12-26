@@ -2,13 +2,14 @@
 
 import { type SoundAsset, soundSeconds, TONE_SOURCE, TUNE_SOURCE } from '@retro32/protocol/sound';
 import { declaredNames } from '@retro32/protocol/variables';
-import { cutProblem, frameCount, type Sheet, type SheetFont, SoundFileError, shapeKind } from '@retro32/runtime';
+import { cutProblem, frameCount, ModelFileError, type Sheet, type SheetFont, SoundFileError, shapeKind } from '@retro32/runtime';
 import { BUILTIN_NOTES } from '../builtins.ts';
 import { defineCommand } from '../define.ts';
 import { S } from '../dsl.ts';
 import { CommandError } from '../errors.ts';
 import { fileKind, textFiles, textOf } from '../files.ts';
 import { isRObject, type Json, type JsonObject, type RObject } from '../json.ts';
+import { isModelFile, modelOf } from '../models.ts';
 import { isPictureFile, pictureSizeOf } from '../pictures.ts';
 import { isSoundFile, secondsOf, soundInfoOf, soundScripts, soundUses } from '../sounds.ts';
 import { sheetUses } from '../story-check.ts';
@@ -57,12 +58,17 @@ function checkSource(ctx: Context, id: string, kind: string, source: string, sha
   }
   if (shape !== undefined && !shapeKind(source))
     throw new CommandError('INVALID_PARAMS', `asset "${id}" is made from a shape, which ${source} cannot have: change it with mesh.setGeometry`);
+  if (isSoundFile(source))
+    throw new CommandError(
+      'INVALID_PARAMS',
+      `asset "${id}": ${source} is a sound, and ${kind === 'mesh' ? 'a mesh asset needs a mesh' : 'a picture is needed here'}`,
+    );
+  if (isModelFile(source)) {
+    if (kind !== 'mesh') throw new CommandError('INVALID_PARAMS', `asset "${id}": ${source} is a model, and a picture is needed here`);
+    jointsIn(ctx, source);
+    return;
+  }
   if (isPictureFile(source)) {
-    if (isSoundFile(source))
-      throw new CommandError(
-        'INVALID_PARAMS',
-        `asset "${id}": ${source} is a sound, and ${kind === 'mesh' ? 'a mesh asset needs a mesh' : 'a picture is needed here'}`,
-      );
     if (kind === 'mesh') throw new CommandError('INVALID_PARAMS', `asset "${id}": ${source} is a picture, and a mesh asset needs a mesh`);
     pixelsOf(ctx, source);
     return;
@@ -73,7 +79,7 @@ function checkSource(ctx: Context, id: string, kind: string, source: string, sha
   if (!info)
     throw new CommandError(
       'INVALID_PARAMS',
-      `asset "${id}": "${source}" is not a built-in source, nor a picture file of the project (assets/<name>.png); the built-in ones are ${builtins.map((b) => b.source).join(', ')}`,
+      `asset "${id}": "${source}" is not a built-in source, nor a picture or a model of the project (assets/<name>.png, assets/<name>.glb); the built-in ones are ${builtins.map((b) => b.source).join(', ')}`,
     );
   const need = kind === 'mesh' ? 'mesh' : 'image';
   if (info.type !== need)
@@ -81,6 +87,17 @@ function checkSource(ctx: Context, id: string, kind: string, source: string, sha
       'INVALID_PARAMS',
       `asset "${id}": ${source} is a ${info.type}, and ${kind === 'mesh' ? 'a mesh asset needs a mesh' : `${kind === 'atlas' ? 'an atlas' : 'a texture'} needs a picture`}`,
     );
+}
+
+/** The bones that a model of the project bends with. */
+function jointsIn(ctx: Context, source: string): { joints?: string[] } {
+  try {
+    const { bones } = modelOf(ctx.files, source);
+    return bones.length > 0 ? { joints: bones } : {};
+  } catch (e) {
+    if (e instanceof ModelFileError) throw new CommandError(ctx.files.has(source) ? 'INVALID_PARAMS' : 'NOT_FOUND', `${source}: ${e.message}`);
+    throw e;
+  }
 }
 
 /** How long the sound file is that an asset names. A recipe is no file: it comes with sound.make. */
@@ -201,7 +218,7 @@ export const assetAdd = defineCommand<{ id: string; kind: 'atlas' | 'texture' | 
   name: 'asset.add',
   title: 'Add an asset',
   description:
-    "Adds an asset to the project. A picture comes from a built-in source (see asset.builtins) or from a PNG file that the project has (picture.list; sprite.import brings one in), a mesh from a built-in source. An atlas without a `grid` (or `rects`, frames cut by hand) gets the built-in's suggested grid (and, for letters, the characters that its frames show), or the whole picture as one frame, and the frames have to fit the picture. " +
+    "Adds an asset to the project. A picture comes from a built-in source (see asset.builtins) or from a PNG file that the project has (picture.list; sprite.import brings one in), a mesh from a built-in source or from a model that the project has (model.import brings one in). An atlas without a `grid` (or `rects`, frames cut by hand) gets the built-in's suggested grid (and, for letters, the characters that its frames show), or the whole picture as one frame, and the frames have to fit the picture. " +
     'A sound names a sound file that the project has (sound.import brings one in, sound.make needs none). ' +
     'A script asset names a script file that exists (write it with script.write first, or use script.write with `asset`). Components refer to assets by id.',
   scope: 'edit',
@@ -251,6 +268,7 @@ export const assetAdd = defineCommand<{ id: string; kind: 'atlas' | 'texture' | 
       ...(p.rects ? { rects: p.rects } : {}),
       ...(font ? { font } : {}),
       ...(p.repeat !== undefined ? { repeat: p.repeat } : {}),
+      ...(p.kind === 'mesh' && isModelFile(p.source) ? jointsIn(ctx, p.source) : {}),
       ...(p.kind === 'sound' ? { seconds: secondsIn(ctx, p.id, p.source) } : {}),
     } as unknown as Json);
     ctx.describe(`add ${p.kind} asset "${p.id}"`);
@@ -279,6 +297,9 @@ export const assetUpdate = defineCommand<{ id: string; source?: string; repeat?:
       const seconds = secondsIn(ctx, p.id, p.source);
       const again = typeof loopFrom === 'number' && loopFrom < seconds ? { loopFrom } : {};
       tx.set(`/assets/${index}`, { ...rest, source: p.source, seconds, ...again } as unknown as Json);
+    } else if (p.source !== undefined && asset.kind === 'mesh') {
+      const { joints: _, imported: __, ...rest } = asset;
+      tx.set(`/assets/${index}`, { ...rest, source: p.source, ...(isModelFile(p.source) ? jointsIn(ctx, p.source) : {}) } as unknown as Json);
     } else if (p.source !== undefined) tx.set(`/assets/${index}/source`, p.source);
     if (p.grid !== undefined) tx.set(`/assets/${index}/grid`, p.grid as Json);
     if (p.rects !== undefined) tx.set(`/assets/${index}/rects`, p.rects);
@@ -335,7 +356,7 @@ export const assetRemove = defineCommand<{ id: string; deleteFile?: boolean }>({
   title: 'Remove an asset',
   description:
     'Removes an asset. Refused (and nothing changes) if a component still uses it: the message names where. Handles of the assets after it move up by one. ' +
-    'A picture or a sound file that no other asset uses goes with it. For a script asset the file stays unless `deleteFile` is true. For a sound, `scripts` names the scripts that have its id in quotes and may play it: they need a change.',
+    'A picture, a model or a sound file that no other asset uses goes with it. For a script asset the file stays unless `deleteFile` is true. For a sound, `scripts` names the scripts that have its id in quotes and may play it: they need a change.',
   scope: 'edit',
   transactional: true,
   params: S.obj({ id: ASSET_ID }, { deleteFile: S.bool() }),
@@ -346,7 +367,13 @@ export const assetRemove = defineCommand<{ id: string; deleteFile?: boolean }>({
     tx.remove(`/assets/${index}`);
     const source = str(asset.source);
     if (p.deleteFile && asset.kind === 'script' && source && tx.files.has(source)) tx.deleteFile(source);
-    if (source && isPictureFile(source) && tx.files.has(source) && !list(ctx.project.assets).some((a) => obj(a)?.source === source)) tx.deleteFile(source);
+    if (
+      source &&
+      (isPictureFile(source) || isModelFile(source) || isSoundFile(source)) &&
+      tx.files.has(source) &&
+      !list(ctx.project.assets).some((a) => obj(a)?.source === source)
+    )
+      tx.deleteFile(source);
     ctx.describe(`remove asset "${p.id}"`);
     return namedInScripts(ctx, asset, p.id);
   },

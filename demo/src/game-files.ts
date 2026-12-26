@@ -1,11 +1,11 @@
 /**
  * How the runtime page and the headless runner page read a game from their
  * own origin: the project file, and the compiled scripts with their source
- * maps, the pictures and the sounds. Paths are built from checked names only, and every file has a size cap.
+ * maps, the pictures, the models and the sounds. Paths are built from checked names only, and every file has a size cap.
  */
-import { type Art, artFor, type ProjectFile, pictureFiles } from '@retro32/runtime';
+import { type Art, artFiles, artFor, type ProjectFile } from '@retro32/runtime';
 import type { ScriptBundle } from '@retro32/scripting/messages';
-import { ASSET_ID_PATTERN, GAME_ID_PATTERN, PICTURE_SOURCE_PATTERN, SOUND_SOURCE_PATTERN } from '@retro32/scripting/shell-messages';
+import { ART_SOURCE_PATTERN, ASSET_ID_PATTERN, GAME_ID_PATTERN, SOUND_SOURCE_PATTERN } from '@retro32/scripting/shell-messages';
 
 export const GAME_ID = GAME_ID_PATTERN;
 export const ASSET_ID = ASSET_ID_PATTERN;
@@ -47,21 +47,21 @@ export async function fetchScripts(id: string, project: ProjectFile, version: nu
   return out;
 }
 
-/** The picture files a project uses, by their path in the project (`unpackPictures` makes pixels of them). */
-async function fetchPictures(id: string, project: ProjectFile): Promise<Map<string, Uint8Array>> {
+/** The pictures and models a project uses, by their path in the project (`unpackArt` reads them). */
+async function fetchArt(id: string, project: ProjectFile): Promise<Map<string, Uint8Array>> {
   const out = new Map<string, Uint8Array>();
   await Promise.all(
-    pictureFiles(project.assets).map(async (source) => {
-      if (!PICTURE_SOURCE_PATTERN.test(source)) throw new Error(`"${source}" is not the name of a picture file`);
+    artFiles(project.assets).map(async (source) => {
+      if (!ART_SOURCE_PATTERN.test(source)) throw new Error(`"${source}" is not the name of a picture or a model`);
       out.set(source, new Uint8Array(await fetchBytes(`/game/${id}/${source}`)));
     }),
   );
   return out;
 }
 
-/** What draws a game: puts its pictures and shapes into a renderer, and says how large the picture is to be. */
+/** What draws a game: puts its pictures, models and shapes into a renderer, and says how large the picture is to be. */
 export async function artOf(id: string, project: ProjectFile): Promise<Art> {
-  return artFor(project, await fetchPictures(id, project));
+  return artFor(project, await fetchArt(id, project));
 }
 
 /** The bytes of a sound file of a project. With `part` they are given away while they come, and nothing is given back. */

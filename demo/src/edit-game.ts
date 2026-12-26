@@ -12,7 +12,7 @@
  */
 
 import { runtimeCommonHeaders, workerCsp } from '@retro32/scripting/policy';
-import { ASSET_ID_PATTERN, EDIT_GAME_ID_PATTERN, PICTURE_SOURCE_PATTERN, SOUND_SOURCE_PATTERN } from '@retro32/scripting/shell-messages';
+import { ASSET_ID_PATTERN, EDIT_GAME_ID_PATTERN, MODEL_SOURCE_PATTERN, PICTURE_SOURCE_PATTERN, SOUND_SOURCE_PATTERN } from '@retro32/scripting/shell-messages';
 
 /** The Cache that holds the one edited game. */
 export const EDIT_CACHE = 'retro32-edit-game';
@@ -23,14 +23,20 @@ export const EDIT_SW_URL = '/sw.js';
 /** Every path of an edited game starts like this; anything under it that is not a file of a game is refused, never fetched. */
 export const EDIT_PATH_PREFIX = '/game/edit-';
 
-/** A file of an edited game: the project, a compiled script or its source map, a picture, or a sound. */
+/** A file of an edited game: the project, a compiled script or its source map, a picture, a model, or a sound. */
 export interface EditFile {
   /** The game's id, `edit-` and a name. */
   id: string;
-  /** The path below the game's folder: `project.json`, `scripts/<script>.js`, `scripts/<script>.js.map`, `assets/<name>.png` or `assets/<name>.ogg`. */
+  /** The path below the game's folder: `project.json`, `scripts/<script>.js`, `scripts/<script>.js.map`, `assets/<name>.png`, `assets/<name>.glb` or `assets/<name>.ogg`. */
   name: string;
   contentType: string;
 }
+
+/** What a model is. */
+export const MODEL_TYPE = 'model/gltf-binary';
+
+/** What a picture or a model is, by its ending. */
+export const artType = (source: string): string => (source.endsWith('.glb') ? MODEL_TYPE : 'image/png');
 
 /** What a sound file is, by its ending. */
 export function soundType(source: string): string {
@@ -52,6 +58,7 @@ export function parseEditPath(pathname: string): EditFile | undefined {
     const name = parts.slice(3).join('/');
     if (name.length > 128) return undefined;
     if (PICTURE_SOURCE_PATTERN.test(name)) return { id, name, contentType: 'image/png' };
+    if (MODEL_SOURCE_PATTERN.test(name)) return { id, name, contentType: MODEL_TYPE };
     return SOUND_SOURCE_PATTERN.test(name) ? { id, name, contentType: soundType(name) } : undefined;
   }
   if (parts.length === 5 && parts[3] === 'scripts') {

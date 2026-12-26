@@ -7,6 +7,7 @@
  * The pure parts (which part of an image a thumbnail shows, how big, the triangles of a mesh on the screen) are tested
  * without a browser; the drawing functions need a canvas.
  */
+import type { Files } from '@retro32/commands';
 import { type ImageData8, MESH_VERTEX_STRIDE, type MeshData } from '@retro32/renderer/resources';
 import { frameCount, frameRect, type Rect4, type Sheet } from '@retro32/runtime';
 import { meshOfSource } from './mesh-shapes.ts';
@@ -243,9 +244,10 @@ export function drawThumb(
   asset: Pick<AssetView, 'kind' | 'source' | 'grid' | 'rects' | 'font' | 'shape'>,
   image: ImageData8 | undefined,
   side: number,
+  files?: Files,
 ): boolean {
   if (asset.kind === 'mesh') {
-    const mesh = meshOfSource(asset.source, asset.shape);
+    const mesh = meshOfSource(asset.source, asset.shape, files);
     return mesh ? drawMesh(canvas, mesh, side) : false;
   }
   if (!image) return false;

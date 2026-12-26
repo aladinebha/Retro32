@@ -125,7 +125,7 @@ test('what cannot be brought in is refused with a reason, and nothing changes', 
   await says({ id: 'x', kind: 'atlas', source: 'assets/none.png' }, /There is no file assets\/none\.png/, 'asset.add');
   await says({ id: 'x', kind: 'mesh', source: 'assets/hero.png' }, /is a picture, and a mesh asset needs a mesh/, 'asset.add');
   await says({ id: 'x', kind: 'atlas', source: 'assets/../hero.png' }, /There is no file assets\/\.\.\/hero\.png in the project/, 'asset.add');
-  await says({ id: 'x', kind: 'atlas', source: 'https://example.com/hero.png' }, /not a built-in source, nor a picture file of the project/, 'asset.add');
+  await says({ id: 'x', kind: 'atlas', source: 'https://example.com/hero.png' }, /not a built-in source, nor a picture or a model of the project/, 'asset.add');
   assert.equal(r.doc.revision, at);
   assert.deepEqual([...r.doc.files.keys()], ['assets/hero.png']);
 });

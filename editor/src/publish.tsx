@@ -2,7 +2,7 @@
  * Publishing: the engine plays the game by itself, says what it found, and the person chooses a picture and takes the files. Nothing is sent anywhere: what
  * comes out is a file that the browser saves, and the person decides whether it goes to somebody.
  */
-import { pictureFilesOf, pictureProblems } from '@retro32/commands';
+import { artFilesOf, artProblems } from '@retro32/commands';
 import type { PageParts } from '@retro32/player/pack';
 import { coverOf, type Draft, type Published, type Publish as PublishText, playsOf, publish, SHOP_COVER } from '@retro32/player/publish';
 import { type CoverChoice, coverChoices, type Finding, judge } from '@retro32/player/try-out';
@@ -61,7 +61,7 @@ const plural = (n: number, what: string): string => `${n} ${what}${n === 1 ? '' 
 async function draftOf(host: EditorHost): Promise<Draft> {
   const { project, files } = host;
   const { sources, problems } = scriptSources(project, files);
-  const wrong = [...problems, ...pictureProblems(project, files)];
+  const wrong = [...problems, ...artProblems(project, files)];
   if (wrong.length > 0) throw new Error(wrong.join(' '));
   const { scripts, diagnostics } = sources.length > 0 ? await scriptCompiler().compile(sources) : { scripts: [], diagnostics: [] };
   const [first] = diagnostics;
@@ -129,7 +129,7 @@ export function PublishWindow({ host, edits, onClose }: { host: EditorHost; edit
           game: GAME,
           project: JSON.stringify(draft.project),
           scripts: [...draft.scripts],
-          pictures: pictureFilesOf(draft.project).flatMap((source) => {
+          pictures: artFilesOf(draft.project).flatMap((source) => {
             const data = draft.files.get(source);
             return data instanceof Uint8Array ? [{ source, data }] : [];
           }),
