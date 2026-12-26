@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { base64OfBytes } from '@retro32/runtime';
-import { crate, dots, walker } from '../../importers/src/samples.ts';
+import { crate, walker } from '../../importers/src/samples.ts';
 import { Edits } from './edit.ts';
 import { assetsOf, entityOf, sceneOf } from './project-view.ts';
 import { memoryLibrary, newHost } from './test-kit.ts';
@@ -166,19 +166,14 @@ test('an asset goes into the scene as a new entity, or on the selected one; each
   assert.match(flat.messages().at(-1) ?? '', /error: This is a 2D game/);
 });
 
-test('a mesh out of a file is shown with its picture, wherever it is put', async () => {
-  const { host, ui, edits } = await rig('3d');
-  await host.call('model.import', { id: 'boy', data: base64OfBytes(walker({ picture: dots(200) }).glb()) });
-  const shown = () => entityOf(sceneOf(host.project, ui.scene), ui.entity)?.components.MeshRenderer;
-  assert.equal(await edits.useAsset('boy', 'new'), true);
-  assert.deepEqual(shown(), { mesh: 'boy', texture: 'boy-skin-colours' });
-  await host.call('model.import', { id: 'box', data: base64OfBytes(crate(1, 2).glb()) });
-  assert.equal(
-    await edits.useAsset('box-mesh-2', 'new'),
-    true,
-    assetsOf(host.project)
-      .map((a) => a.id)
-      .join(),
-  );
-  assert.deepEqual(shown(), { mesh: 'box-mesh-2', doubleSided: true });
+test('a mesh out of a file is shown with its picture, wherever it is put; one that needs its bones is refused with a reason', async () => {
+  const { host, ui, edits, messages } = await rig('3d');
+  const bring = (id: string, file: { glb(): Uint8Array }) => host.call('model.import', { id, data: base64OfBytes(file.glb()) });
+  await bring('boy', walker());
+  assert.equal(await edits.useAsset('boy', 'new'), false);
+  assert.match(messages().at(-1) ?? '', /bends with the bones of its figure/);
+  await bring('box', crate(1, 2));
+  const second = assetsOf(host.project).at(-1)?.id as string;
+  assert.equal(await edits.useAsset(second, 'new'), true);
+  assert.deepEqual(entityOf(sceneOf(host.project, ui.scene), ui.entity)?.components.MeshRenderer, { mesh: second, doubleSided: true });
 });

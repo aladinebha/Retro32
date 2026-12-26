@@ -241,6 +241,9 @@ export function entityNameFor(asset: AssetView): string {
 
 const kindOf = (project: RObject): '2d' | '3d' | 'hybrid' => (project.kind === '3d' || project.kind === 'hybrid' ? project.kind : '2d');
 
+const BENDS =
+  'This mesh bends with the bones of its figure, so it cannot stand alone. For one more of them, copy the figure in the scene; if there is none, bring its file in under another name.';
+
 /**
  * The entity that "Add to scene" makes for an asset. A sprite sheet gives a sprite at the middle of the screen (in a 3D or a hybrid game a
  * sprite is part of the screen, not of the world) that plays `clip` or the sheet's first one, a mesh a mesh at the origin, a texture a cube painted with it, and a script an entity that runs it.
@@ -262,6 +265,7 @@ export function planNewEntity(project: RObject, asset: AssetView, clip?: string,
       };
     case 'mesh':
       if (kind === '2d') return { problem: 'This is a 2D game, and meshes are drawn in 3D. Start a 3D or a 2D + 3D game to use one.' };
+      if (asset.joints?.length) return { problem: BENDS };
       return { name, components: { Transform3D: { position: [0, 0, 0] }, MeshRenderer: { mesh: asset.id, ...look } } };
     case 'texture': {
       if (kind === '2d') return { problem: 'This is a 2D game, and textures are painted on meshes. Start a 3D or a 2D + 3D game to use one.' };
@@ -324,6 +328,7 @@ export function planUseOn(project: RObject, scene: string, entity: EntityView, a
       return { steps };
     }
     case 'mesh': {
+      if (asset.joints?.length) return { problem: BENDS };
       if (isObject(entity.components.MeshRenderer)) return { steps: [patch('MeshRenderer', { mesh: asset.id, ...look })] };
       if (hasTransform2D(entity))
         return { problem: `${entity.name} is placed in 2D, and a mesh needs a 3D position. Pick another entity, or use Add to scene.` };

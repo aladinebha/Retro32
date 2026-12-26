@@ -192,7 +192,7 @@ export function ModelDialog(p: { read: ReadModel; replace: string | undefined; h
                   <select value={use} onChange={(e) => setUse(e.currentTarget.value as FigureUse)}>
                     {alive ? <option value="player">The hero: the player moves it, and the camera follows</option> : null}
                     <option value="somebody">{alive ? 'Somebody who stands there' : 'A thing in this scene'}</option>
-                    <option value="assets">Only in Assets, for later</option>
+                    {read.figure.things.some((t) => t.bone) ? null : <option value="assets">Only in Assets, for later</option>}
                   </select>
                 </label>
               )}
