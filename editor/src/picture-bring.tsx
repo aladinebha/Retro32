@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Edits } from './edit.ts';
 import type { EditorHost } from './host.ts';
+import { bringModel } from './model-bring.tsx';
 import type { PictureDialog } from './picture-dialog.tsx';
 import { mayBePicture, type ReadPicture, readPictureFile } from './picture-file.ts';
 import { bringSounds } from './sound-bring.tsx';
@@ -16,7 +17,7 @@ export const PICTURE_TYPES = 'image/png,image/jpeg,image/webp,image/gif,image/bm
 export function bringPictures(ui: EditorUi, files: Iterable<File>, replace?: string): void {
   const pictures = [...files].filter(mayBePicture);
   if (pictures.length === 0)
-    toast('error', 'That is not a picture or a sound. PNG, JPEG, WebP and GIF pictures and WAV, MP3 and OGG sounds can be brought in.');
+    toast('error', 'That is not a picture, a sound or a figure. PNG, JPEG, WebP and GIF pictures, WAV, MP3 and OGG sounds, and GLB figures can be brought in.');
   else ui.bring.set({ files: replace !== undefined ? pictures.slice(0, 1) : pictures, ...(replace !== undefined ? { replace } : {}) });
 }
 
@@ -47,7 +48,7 @@ export function PictureButton(p: { ui: EditorUi; label: string; replace?: string
 }
 
 /**
- * Pictures and sounds dropped anywhere on the editor, and pictures that are pasted, are brought in. Without this a dropped file would open in the place of the editor, and the page with
+ * Pictures, sounds and figures dropped anywhere on the editor, and pictures that are pasted, are brought in. Without this a dropped file would open in the place of the editor, and the page with
  * the project would be gone.
  */
 export function useFileDrop(ui: EditorUi, edits: Edits): boolean {
@@ -67,10 +68,12 @@ export function useFileDrop(ui: EditorUi, edits: Edits): boolean {
       if (!holdsFiles(e)) return;
       e.preventDefault();
       const files = [...(e.dataTransfer?.files ?? [])];
-      const sounds = files.filter(mayBeSound);
+      const models = bringModel(ui, files);
+      const others = files.filter((f) => !models.includes(f));
+      const sounds = others.filter(mayBeSound);
       if (sounds.length > 0) void bringSounds(edits, sounds);
-      if (sounds.length < files.length || files.length === 0) {
-        if (ui.bring.get() === undefined) bringPictures(ui, files);
+      if (sounds.length < others.length || files.length === 0) {
+        if (ui.bring.get() === undefined) bringPictures(ui, others);
       }
     };
     const onPaste = (e: ClipboardEvent): void => {

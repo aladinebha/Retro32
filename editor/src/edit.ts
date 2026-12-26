@@ -13,7 +13,18 @@ import { grownCollider } from './collider-model.ts';
 import { CallError, type EditorHost } from './host.ts';
 import { patched } from './json-patch.ts';
 import type { CutChoice } from './picture-tools.ts';
-import { type AddPlan, type EntityPreset, hero2dPlan, isHero2d, type Problem, planAddComponent, playerSteps, type Step } from './presets.ts';
+import {
+  type AddPlan,
+  type EntityPreset,
+  groundSteps,
+  hasFreeCamera,
+  hero2dPlan,
+  isHero2d,
+  type Problem,
+  planAddComponent,
+  playerSteps,
+  type Step,
+} from './presets.ts';
 import { assetsOf, type EntityView, entityOf, freeName, nameList, prefabsOf, sceneOf, scenesOf, subtreeIds, topOf } from './project-view.ts';
 import type { ScriptBuffer } from './script-buffer.ts';
 import { newScriptPlan, scriptEntries, scriptName, slugFor } from './script-model.ts';
@@ -27,6 +38,9 @@ import { messageOf, toast } from './toasts.ts';
 import { type EditorUi, filmsIn } from './ui-state.ts';
 
 /** Runs something that calls commands; a failure becomes a message, and a refusal by the person is not a failure. */
+/** What a figure that is brought in is for: the player moves it, it stands in the scene, or it is only in the project. */
+export type FigureUse = 'player' | 'somebody' | 'assets';
+
 export async function attempt<T>(work: () => Promise<T>): Promise<T | undefined> {
   try {
     return await work();
@@ -902,6 +916,52 @@ export class Edits {
     this.ui.selectAsset(id);
     if (p.replace === undefined && (p.cut?.frames ?? 1) > 1) this.ui.openSheet(id);
     return id;
+  }
+
+  // -- figures out of files -----------------------------------------------------------------------------
+
+  /** Puts a figure out of a model file into the project, and into the open scene when it is for that. `params`: the file, as `model.import` takes it. */
+  async bringFigure(name: string, use: FigureUse, params: JsonObject): Promise<boolean> {
+    const taken = new Set([...assetsOf(this.host.project).map((a) => a.id), ...[...this.host.files.keys()].map((f) => f.split('/')[1] ?? '')]);
+    const id = assetIdFor(name, 'mesh', taken);
+    const scene = sceneOf(this.host.project, this.scene);
+    const undo = { action: { label: 'Undo', run: () => void this.undo() } };
+    if (use === 'assets' || !scene) {
+      const r = await this.call('model.import', { ...params, id });
+      if (!r) return false;
+      this.ui.selectAsset((r.meshes as string[])[0]);
+      toast('info', `${name} is in Assets now.`, undo);
+      return true;
+    }
+    const plays = use === 'player';
+    const place: JsonObject = { scene: scene.id, name, ...(plays ? { player: true, ...(hasFreeCamera(scene) ? { camera: true } : {}) } : { facing: 180 }) };
+    const made = await this.makeEntity([
+      { method: 'model.import', params: { ...params, ...place, id } },
+      ...(plays ? groundSteps(this.host.project, scene) : []),
+    ]);
+    if (made === undefined) return false;
+    this.ui.sought.set(made);
+    const others = plays ? scene.entities.filter((e) => e.components.CharacterController3D) : [];
+    toast(
+      'info',
+      others.length > 0
+        ? `${name} stands beside ${nameList(others.map((e) => e.name))}: all of them obey the same keys. Delete the one that you do not want.`
+        : plays
+          ? `${name} is the hero now. Press Play to try it.`
+          : `${name} is in the scene now.`,
+      undo,
+    );
+    return true;
+  }
+
+  /** Brings a changed file in again, in the place of the figure that came from it. */
+  async bringFigureAgain(id: string, params: JsonObject): Promise<boolean> {
+    const r = await this.call('model.import', { ...params, id, replace: true });
+    if (!r) return false;
+    toast('info', r.changed === false ? `${id} was the same already.` : `${id} is as in the file now.`, {
+      ...(r.changed === false ? {} : { action: { label: 'Undo', run: () => void this.undo() } }),
+    });
+    return true;
   }
 
   // -- sounds --------------------------------------------------------------------------------------------

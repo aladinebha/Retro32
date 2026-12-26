@@ -34,6 +34,7 @@
  *             phone-sized screen with taps
  *   sounds    sounds: listened to, changed, brought in, given to the scene, an entity and a dialogue, and heard in the game
  *   gallery   the games in the New project dialog: their pictures, and where the first steps of each copy lead, on both screen sizes
+ *   models    figures out of glTF files: dropped, looked at, played, and brought in again after a change here and in the file
  *   figures   the exit of Phase 6 in 2D: a drawn sheet becomes a hero that is played, without a script, with keys and with fingers
  *   templates every template of the New project dialog: started, played with the mouse, and played with a finger on a phone-sized screen
  *   saves     a game that saves: a save point from the list of things, going on from it, forgetting it, and a story on a phone
@@ -83,6 +84,7 @@ import { gallery } from './editor-check-gallery.ts';
 import { keys } from './editor-check-keys.ts';
 import { looks } from './editor-check-looks.ts';
 import { map, mapLarge, mapOfTheMoon, mapOnPhone } from './editor-check-map.ts';
+import { models, modelsTouch } from './editor-check-models.ts';
 import { pictures, picturesTouch } from './editor-check-pictures.ts';
 import { places } from './editor-check-places.ts';
 import { publishing } from './editor-check-publish.ts';
@@ -3086,6 +3088,10 @@ try {
     pictures: async () => {
       await pictures(browser, base, report, clean);
       await picturesTouch(browser, base, report, clean);
+    },
+    models: async () => {
+      await models(browser, base, report, clean);
+      await modelsTouch(browser, base, report, clean);
     },
     sounds: async () => {
       await sounds(browser, base, report, clean);

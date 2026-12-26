@@ -390,7 +390,7 @@ export async function pictures(browser: Browser, base: string, report: Report, c
   report.check(
     A,
     'a picture that is damaged is named, in the scene and when Play is pressed, and the scene still shows where the figure stands',
-    note.includes('assets/man-walk-1.png: This is not a PNG picture') && why.includes('A picture of the project cannot be shown'),
+    note.includes('assets/man-walk-1.png: This is not a PNG picture') && why.includes('A picture or a model of the project cannot be shown'),
     note.replace(/\s+/g, ' ').slice(0, 200),
   );
   report.check(A, 'no errors in the console, no blocked requests', ed.problems.length === 0, clean(ed));

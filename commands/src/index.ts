@@ -63,6 +63,7 @@ export {
   type ReplayFile,
   type TestFile,
 } from './formats.ts';
+export { markOf } from './imported.ts';
 export * from './json.ts';
 export { lossesOf, type SavedState } from './losses.ts';
 export { artFilesOf, artProblems, isModelFile, meshIn, modelFilesOf, modelOf, modelProblems } from './models.ts';

@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { JsonObject, RObject } from '@retro32/commands';
-import { base64OfBytes, encodePng } from '@retro32/runtime';
-import { box, Sample, walker } from '../../importers/src/samples.ts';
+import { base64OfBytes } from '@retro32/runtime';
+import { box, changedWalker as changed, dots, Sample, walker } from '../../importers/src/samples.ts';
 import { rig } from './command-rig.ts';
 
 type Rig = Awaited<ReturnType<typeof game>>;
@@ -20,7 +20,6 @@ const game = async (t: { after(fn: () => void): void }) => {
   await r.call('project.create', { id: 'figures', name: 'Figures', kind: '3d' });
   return r;
 };
-const dots = (red: number): Uint8Array => encodePng({ width: 2, height: 2, data: new Uint8Array(16).map((_, i) => (i % 4 === 0 ? red : 255)) as never });
 const text = (s: Sample): string => base64OfBytes(s.glb());
 const entities = (r: Rig): Entity[] => (r.doc.project.scenes as unknown as { entities: Entity[] }[])[0]?.entities as Entity[];
 const named = (r: Rig, name: string): Entity => entities(r).find((e) => e.name === name) as Entity;
@@ -83,32 +82,6 @@ test('a file that has not changed changes nothing', async (t) => {
   assert.deepEqual(standing(r), before);
   assert.deepEqual([again.replaced, again.added, again.kept, again.gone, again.away, again.removed, again.figures], [[], [], [], [], [], [], 1]);
 });
-
-/** The walker after an evening in Blender: a longer leg, another movement, a new one, a tail, other colours. */
-function changed(): Sample {
-  const s = walker({ picture: dots(90) });
-  Object.assign(nodes(s)[2] as Obj, { translation: [0, 0.7, 0], rotation: [0.2, 0, 0, Math.sqrt(1 - 0.04)] });
-  nodes(s).push({ name: 'Tail', translation: [0, 0.1, 0.2] });
-  ((nodes(s)[1] as Obj).children as number[]).push(5);
-  const animations = s.json.animations as Obj[];
-  const [walk, idle, wave] = animations as [Obj, Obj, Obj];
-  const channels = wave.channels as Obj[];
-  s.json.animations = [
-    { ...walk, channels: (walk.channels as Obj[]).slice(0, 2) },
-    idle,
-    { ...wave, channels: [channels[1], { ...channels[0], target: { node: 5, path: 'rotation' } }] },
-    { ...wave, name: 'Bow' },
-  ];
-  const b = box([-0.05, 0, -0.05], [0.05, 0.05, 0.3]);
-  s.json.meshes.push({
-    name: 'Tail',
-    primitives: [
-      { attributes: { POSITION: s.floats(b.places, 'VEC3'), NORMAL: s.floats(b.normals, 'VEC3') }, indices: s.list(new Uint16Array(b.order), 'SCALAR') },
-    ],
-  });
-  (nodes(s)[5] as Obj).mesh = 1;
-  return s;
-}
 
 test('a figure that nobody touched is after a new import as if the new file had come first', async (t) => {
   const [r, fresh] = [await game(t), await game(t)];

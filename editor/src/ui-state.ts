@@ -106,6 +106,8 @@ export class EditorUi {
   readonly sheet = new Store<string | undefined>(undefined);
   /** Picture files that are being brought in, or the one that takes the place of an asset's picture. */
   readonly bring = new Store<{ files: readonly File[]; replace?: string } | undefined>(undefined);
+  /** A model file that is being brought in, with the files that came along with it, or the one that takes the place of a figure (its id). */
+  readonly bringModel = new Store<{ file: File; beside: readonly File[]; replace?: string } | undefined>(undefined);
   /** The tile map that is being painted, and with what; undefined when the viewport is not for painting. */
   readonly painting = new Store<Painting | undefined>(undefined);
   /** While painting: which cell the pointer is on and what is there, or how large the rectangle is that is being dragged. */

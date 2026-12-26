@@ -1,5 +1,6 @@
 /** glTF files as Blender and others write them, made here for the tests, and what they look like when they are shown as glTF says. */
 import { MESH_VERTEX_STRIDE, type MeshData } from '@retro32/renderer/resources';
+import { encodePng } from '@retro32/runtime';
 import { valueAt } from './movement.ts';
 import { matrixOf, moved, type Place, times, turnOf } from './space.ts';
 
@@ -310,4 +311,33 @@ export function bendingArm({ rings = 17, around = 12, length = 2, thick = 0.3 } 
     mesh: { vertices: data, indices: new Uint16Array(order), skin: { bends: new Uint8Array(bends), rest: new Float32Array(rest) } },
     bones: ['Upper', 'Lower'],
   };
+}
+
+/** A picture of four dots, as red as is said. */
+export const dots = (red: number): Uint8Array => encodePng({ width: 2, height: 2, data: new Uint8Array(16).map((_, i) => (i % 4 === 0 ? red : 255)) });
+
+/** The walker after an evening in Blender: a longer leg, another movement, a new one, a tail, other colours. */
+export function changedWalker(): Sample {
+  const s = walker({ picture: dots(90) });
+  Object.assign(s.json.nodes[2] as Obj, { translation: [0, 0.7, 0], rotation: [0.2, 0, 0, Math.sqrt(1 - 0.04)] });
+  s.json.nodes.push({ name: 'Tail', translation: [0, 0.1, 0.2] });
+  ((s.json.nodes[1] as Obj).children as number[]).push(5);
+  const animations = s.json.animations as Obj[];
+  const [walk, idle, wave] = animations as [Obj, Obj, Obj];
+  const channels = wave.channels as Obj[];
+  s.json.animations = [
+    { ...walk, channels: (walk.channels as Obj[]).slice(0, 2) },
+    idle,
+    { ...wave, channels: [channels[1], { ...channels[0], target: { node: 5, path: 'rotation' } }] },
+    { ...wave, name: 'Bow' },
+  ];
+  const b = box([-0.05, 0, -0.05], [0.05, 0.05, 0.3]);
+  s.json.meshes.push({
+    name: 'Tail',
+    primitives: [
+      { attributes: { POSITION: s.floats(b.places, 'VEC3'), NORMAL: s.floats(b.normals, 'VEC3') }, indices: s.list(new Uint16Array(b.order), 'SCALAR') },
+    ],
+  });
+  (s.json.nodes[5] as Obj).mesh = 1;
+  return s;
 }

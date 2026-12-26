@@ -125,19 +125,26 @@ export function unusedFields(name: string, components: { [name: string]: unknown
   return flat ? ['ambient', 'direction', 'cone'] : ['ambient'];
 }
 
+const part3d = (e: EntityView, name: string) => e.components[name] as { trigger?: boolean; follow?: number } | undefined;
+
+/** Whether a new hero of a 3D scene can have its camera: there is one, and it has nothing to do. */
+export function hasFreeCamera(scene: SceneView): boolean {
+  const cameras = scene.entities.filter((e) => part3d(e, 'Camera3D'));
+  return cameras.length > 0 && cameras.every((e) => part3d(e, 'Camera3D')?.follow === undefined && !part3d(e, 'Script'));
+}
+
+/** Something to stand on, for a 3D scene that has nothing. */
+export const groundSteps = (project: RObject, scene: SceneView): Step[] =>
+  scene.entities.some((e) => part3d(e, 'Collider3D') && part3d(e, 'Collider3D')?.trigger !== true && !part3d(e, 'CharacterController3D'))
+    ? []
+    : blockSteps(project, scene, 'Floor', [0, -0.5, 0], [30, 1, 30], '#6f9a5c');
+
 /** The hero of a 3D game, with what it needs to be played with: something to stand on, and a camera that follows it, unless the scene has them. */
 function heroPlan(project: RObject, scene: SceneView): AddPlan {
-  const part = (e: EntityView, name: string) => e.components[name] as { trigger?: boolean; follow?: number } | undefined;
-  const solid = scene.entities.some((e) => part(e, 'Collider3D') && part(e, 'Collider3D')?.trigger !== true && !part(e, 'CharacterController3D'));
-  const cameras = scene.entities.filter((e) => part(e, 'Camera3D'));
-  const camera = cameras.length > 0 && cameras.every((e) => part(e, 'Camera3D')?.follow === undefined && !part(e, 'Script'));
   const name = freeName(new Set(scene.entities.map((e) => e.name)), 'Hero', ' ');
   // The hero is the first of the new things, so it is what is selected afterwards.
   return {
-    steps: [
-      bodyStep(scene, { kind: 'person', name, player: true, ...(camera ? { camera } : {}) }),
-      ...(solid ? [] : blockSteps(project, scene, 'Floor', [0, -0.5, 0], [30, 1, 30], '#6f9a5c')),
-    ],
+    steps: [bodyStep(scene, { kind: 'person', name, player: true, ...(hasFreeCamera(scene) ? { camera: true } : {}) }), ...groundSteps(project, scene)],
   };
 }
 

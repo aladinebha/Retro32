@@ -23,6 +23,7 @@ import type { Edits } from './edit.ts';
 import type { EditorHost } from './host.ts';
 import { IconPlus } from './icons.tsx';
 import { meshOfSource } from './mesh-shapes.ts';
+import { groupOf, ModelButton } from './model-bring.tsx';
 import { PictureButton } from './picture-bring.tsx';
 import { imageOfSource } from './pictures.ts';
 import { AS_HERO } from './presets.ts';
@@ -245,6 +246,7 @@ function AssetDetail(p: {
   const entity = entityOf(sceneOf(host.project, sel.scene), sel.entity);
   const kind = asset.kind === 'sound' ? soundOf(asset).group : undefined;
   const group = kind === 'music' || kind === 'ambience' ? kind : undefined;
+  const group3d = groupOf(asset);
   const makes: Record<AssetView['kind'], string> = {
     atlas: 'A sprite of this picture at the middle of the screen',
     texture: 'A mesh painted with this texture',
@@ -311,6 +313,12 @@ function AssetDetail(p: {
             </button>
           ) : null}
           <PictureButton ui={ui} label="Another picture…" replace={asset.id} />
+        </div>
+      ) : null}
+      {group3d !== undefined && asset.kind === 'mesh' ? (
+        <div class="actions">
+          <p class="muted">{`From ${asset.imported?.file}.`}</p>
+          <ModelButton ui={ui} label="Bring in again…" replace={group3d} />
         </div>
       ) : null}
       {asset.kind === 'atlas' ? <GridFields asset={asset} edits={edits} /> : null}
@@ -531,6 +539,14 @@ export function AddAssetDialog({ host, ui, edits, onClose }: { host: EditorHost;
           <PictureButton ui={ui} label="Choose a picture…" primary onChosen={onClose} />
           <p class="muted">
             PNG, JPEG, WebP or GIF. You can also drop a picture anywhere on the editor, or paste one. It stays on this device, in your project.
+          </p>
+        </div>
+        <h3 class="group-title">Your own figure or thing in 3D</h3>
+        <div class="own-picture">
+          <ModelButton ui={ui} label="Choose a 3D file…" onChosen={onClose} />
+          <p class="muted">
+            A .glb file, as Blender saves it with File, Export, glTF 2.0: with its bones, its movements and its pictures. Drop the file again after a change,
+            and what you have done here stays.
           </p>
         </div>
         {builtins === undefined ? (

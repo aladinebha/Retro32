@@ -5,6 +5,7 @@ import { encodePng } from '@retro32/runtime';
 import { readModelFile } from '@retro32/runtime/model-file';
 import { type Figure, type FigureOptions, figureOf } from './figure.ts';
 import { openGltf } from './gltf.ts';
+import { posedCorners } from './pose.ts';
 import { box, Sample, shownByGltf, walker } from './samples.ts';
 import { matrixOf, moved, type Place, times, turnBy, turnOf } from './space.ts';
 import { glbOf, modelFileOf } from './write.ts';
@@ -336,4 +337,18 @@ test('20,000 damaged files end in a sentence and in nothing else', () => {
     }
   }
   assert.ok(read > 1000 && refused > 5000, `${read} read, ${refused} refused`);
+});
+
+test('the corners that are shown before a figure is in a game are those of the game', () => {
+  const f = bring(walker());
+  for (const [clip, name] of [
+    [undefined, undefined],
+    [0, 'Walk'],
+    [2, 'Wave'],
+  ] as const)
+    for (const t of [0, 0.31, 0.77]) {
+      const mine = posedCorners(f, clip, t)[0] as Float32Array;
+      const all = shown(f, name, t).map((p, i) => Math.hypot(...p.map((v, k) => v - (mine[i * 3 + k] as number))));
+      assert.ok(Math.max(...all) < 1e-5, `${name} at ${t}`);
+    }
 });

@@ -2999,3 +2999,45 @@ textarea.json {
   height: var(--target);
   padding: var(--s-half);
 }
+.model-preview {
+  display: grid;
+  gap: var(--s2);
+  justify-items: center;
+}
+.model-preview canvas {
+  width: min(100%, 420px);
+  height: auto;
+  border: 1px solid var(--hair);
+  border-radius: var(--corner);
+  background: var(--check-a);
+  cursor: grab;
+  touch-action: none;
+}
+.model-preview .row {
+  flex-wrap: nowrap;
+}
+.model-preview .row button {
+  flex: none;
+}
+.model-changes dl > div {
+  margin-bottom: var(--s2);
+}
+.model-changes dt {
+  color: var(--quiet);
+}
+.model-changes dd {
+  margin: 0;
+}
+.model-changes fieldset {
+  margin: var(--s2) 0;
+  padding: 0;
+  border: 0;
+}
+.model-notes {
+  margin: var(--s2) 0;
+  padding-left: var(--s4);
+}
+.picture-form .problem {
+  padding-left: var(--s3);
+  border-left: 4px solid var(--broken);
+}

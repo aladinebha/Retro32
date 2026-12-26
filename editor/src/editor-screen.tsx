@@ -57,6 +57,7 @@ import {
   IconZoomOut,
 } from './icons.tsx';
 import { Inspector } from './inspector.tsx';
+import { ModelImports } from './model-bring.tsx';
 import { PictureImports, useFileDrop } from './picture-bring.tsx';
 import { AnimateList, openFirstMove } from './places/animate-list.tsx';
 import { CodeSide } from './places/code-side.tsx';
@@ -599,8 +600,9 @@ export function EditorScreen({ app, session, play: begin, onLeave, updates }: Ed
         </section>
       ) : null}
       <PictureImports host={host} ui={ui} edits={edits} />
+      <ModelImports host={host} ui={ui} edits={edits} />
       <Asks host={host} ui={ui} edits={edits} actions={actions} onFound={openFound} />
-      {dropping ? <output class="drop-hint">Drop the picture or sound to bring it into the project</output> : null}
+      {dropping ? <output class="drop-hint">Drop the picture, sound or figure to bring it into the project</output> : null}
       {wide ? (
         <BottomBar ui={ui} play={play} assets={drawer === 'assets'} onAssets={toggleAssets} console={drawer === 'console'} onConsole={toggleConsole} />
       ) : (

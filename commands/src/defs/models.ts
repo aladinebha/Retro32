@@ -396,6 +396,10 @@ function putInto(ctx: Context, p: ImportParams & { scene: string }, named: Named
   const place = { sceneId: p.scene, sceneIndex };
   const clips = named.clips.flatMap((name, i): [string, Clip][] => (wanted.has(name) ? [[name, clipOf(figure.clips[i] as Figure['clips'][number])]] : []));
   const roles = rolesOf(clips.map(([name]) => name));
+  // Without one that says so, the first that goes on and on and is no other of them is how it stands.
+  const others = new Set(Object.values(roles));
+  const stands = roles.idle ?? clips.find(([name, c]) => c.loop !== false && !others.has(name))?.[0];
+  if (stands !== undefined) roles.idle = stands;
   const components: JsonObject = {
     Transform3D: transformOf({ ...(p.position ? { position: p.position } : {}), degrees: [0, p.facing ?? 0, 0] }),
     ...(clips.length > 0 ? { AnimationPlayer: { clip: roles.idle ?? clips[0]?.[0] ?? '', blend: BLEND, clips: clipsJson(clips) } } : {}),

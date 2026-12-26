@@ -37,8 +37,8 @@ export default class Walker extends Behavior<{
     const walk = this.props.walkSpeed ?? 1.4;
     const run = this.props.runSpeed ?? 4.1;
     if (pace < 0.15) {
-      animation.speed = 1;
-      animation.play(this.props.idle ?? 'idle');
+      // One that has no movement for standing stops in the middle of a step.
+      animation.speed = animation.play(this.props.idle ?? 'idle') ? 1 : 0;
     } else if (pace >= (walk + run) / 2 && animation.play(this.props.run ?? 'run')) {
       animation.speed = pace / run;
     } else {
