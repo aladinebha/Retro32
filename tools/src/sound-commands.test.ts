@@ -24,6 +24,14 @@ function sine(seconds: number, hertz = 500, loud = 0.5, rate = 32_000): Uint8Arr
 const text = (b: Uint8Array): string => base64OfBytes(b);
 const fixture = (name: string): Uint8Array => new Uint8Array(readFileSync(new URL(`../../tests/fixtures/sounds/${name}`, import.meta.url)));
 
+test('a piece of music of some megabytes comes in', async (t) => {
+  const r = await game(t);
+  const music = text(sine(40, 220));
+  assert.ok(music.length > 3_000_000, `${music.length} characters`);
+  await r.call('sound.import', { id: 'music', data: music });
+  assert.equal(asset(r, 'music').id, 'music');
+});
+
 test('a sound file comes in as a file of the project and says how long it is', async (t) => {
   const r = await game(t);
   assert.deepEqual(await r.call('sound.import', { id: 'beep', data: text(sine(0.25)), vary: 0.1 }), {

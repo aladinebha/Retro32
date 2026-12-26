@@ -303,6 +303,17 @@ export function bendingArm({ rings = 17, around = 12, length = 2, thick = 0.3 } 
 /** A picture of four dots, as red as is said. */
 export const dots = (red: number): Uint8Array => encodePng({ width: 2, height: 2, data: new Uint8Array(16).map((_, i) => (i % 4 === 0 ? red : 255)) });
 
+/** A picture whose file is as large as it can get, about three bytes for a pixel: reddish, and no two pixels alike. */
+export function largePicture(side: number): Uint8Array {
+  const data = new Uint8Array(side * side * 4);
+  let seed = 7;
+  for (let i = 0; i < data.length; i += 4) {
+    seed = (Math.imul(seed, 1_103_515_245) + 12_345) >>> 0;
+    data.set([192 + ((seed >>> 8) & 63), (seed >>> 14) & 63, (seed >>> 20) & 63, 255], i);
+  }
+  return encodePng({ width: side, height: side, data });
+}
+
 /** The walker after an evening in Blender: a longer leg, another movement, a new one, a tail, other colours. */
 export function changedWalker(): Sample {
   const s = walker({ picture: dots(90) });

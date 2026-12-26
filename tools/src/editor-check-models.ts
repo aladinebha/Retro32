@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { base64OfBytes, encodePng } from '@retro32/runtime';
 import type { Browser } from 'puppeteer-core';
 import { figureOf, openGltf } from '../../importers/src/index.ts';
-import { changedWalker, crate, walker } from '../../importers/src/samples.ts';
+import { changedWalker, crate, largePicture, walker } from '../../importers/src/samples.ts';
 import { frameRect, hit, leftPanel, newProject, running, saved } from './editor-check-scenario.ts';
 import { chooseFile, downloadsTo, newDownload, snapshot } from './editor-check-zip.ts';
 import { componentOf, type Ed, entityNamed, openEditor, PHONE, type Pixels, type Report, type SavedProject, shotPath, sleep } from './editor-kit.ts';
@@ -278,7 +278,8 @@ export async function modelsTouch(browser: Browser, base: string, report: Report
   await ed.wait('.library');
   await newProject(ed, true, 'Figures', 'Empty 3D game');
   const file = join(mkdtempSync(join(tmpdir(), 'r32-models-')), 'walker.glb');
-  writeFileSync(file, walker().glb());
+  // With a picture as large as one from Blender: the file has more than two megabytes.
+  writeFileSync(file, walker({ picture: largePicture(1200) }).glb());
   await leftPanel(ed, 'Assets');
   await hit(ed, true, '.toolbar button', 'Add asset');
   await chooseFile(ed, () => hit(ed, true, '.dialog button', 'Choose a 3D file'), file);
@@ -292,7 +293,7 @@ export async function modelsTouch(browser: Browser, base: string, report: Report
   const made = await ed.savedUntil((p) => entityNamed(p, 'walker') !== undefined);
   report.check(
     A,
-    'a file that is chosen with a button is shown in a window that fits the screen, and comes in with a tap',
+    'a file of some megabytes that is chosen with a button is shown in a window that fits the screen, and comes in with a tap',
     wide.over <= 0 && wide.canvas > 200 && entityNamed(made, 'Hand') !== undefined,
     `${JSON.stringify(wide)}; ${made?.scenes[0]?.entities.map((e) => e.name).join(', ')}`,
   );

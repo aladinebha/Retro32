@@ -8,6 +8,9 @@ import { type Gltf, GltfError, isObj, type Obj } from './gltf.ts';
 import { anglesOver, type Channel, type Key, lineOver, valueAt } from './movement.ts';
 import { apart, back, inside, matrixOf, mirrors, moved, NOWHERE, type Place, stands, times, turnBy, turned } from './space.ts';
 
+/** What one AnimationPlayer moves at most, besides the entity that it is on. */
+const MOST_MOVED = 256;
+
 export interface FigureOptions {
   /** How high it is in the game, in metres. Left out: as it was made, or 1.7 when that cannot be meant. */
   height?: number;
@@ -583,6 +586,9 @@ class Maker {
 
     const clipNames = new Names();
     const clips = movements.map((m) => this.clip(m, clipNames.one(m.name.replace(/^.*\|/, ''), 'movement'), things, number, around));
+    const moving = new Set(clips.flatMap((c) => c.tracks.map((t) => t.target))).size;
+    if (moving > MOST_MOVED)
+      throw new GltfError(`its movements move ${moving} things, and there is room for ${MOST_MOVED} in one figure: export fewer of them at a time`);
     return { things, parts, clips };
   }
 

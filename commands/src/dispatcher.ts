@@ -19,7 +19,7 @@ import { defineCommand } from './define.ts';
 import type { Document, Transaction } from './document.ts';
 import { S } from './dsl.ts';
 import { CommandError, type ErrorCode, RPC_CODES, type Scope } from './errors.ts';
-import { canonicalJson, isObject, type Json, type JsonObject, scanJson } from './json.ts';
+import { canonicalJson, DEFAULT_SCAN, isObject, type Json, type JsonObject, scanJson } from './json.ts';
 import { formatIssues, validate } from './schema.ts';
 import type { CommandDef, Context, Services, Session } from './types.ts';
 
@@ -60,7 +60,7 @@ export interface DispatcherOptions {
   onInternalError?(error: unknown, method: string): void;
   /** Largest result, in characters of JSON. Default 1,000,000. */
   maxResultChars?: number;
-  /** Largest parameters, in characters of JSON. Default 2,000,000. */
+  /** Largest parameters, in characters of JSON. Default 2,000,000, and room for the files that a command takes. */
   maxParamsChars?: number;
   /** Calls per session: a bucket of `burst` calls that refills `perSecond` per second. Default 50 and 25. */
   rate?: { perSecond: number; burst: number };
@@ -176,8 +176,17 @@ const SLICE_MS = 20;
 
 const isBatchable = (d: CommandDef): boolean => d.transactional || (d.scope === 'read' && !d.mutates);
 
+/** The longest text that a schema allows anywhere in it: a command that takes a whole file says there how large it may be. */
+function longestText(schema: unknown): number {
+  if (schema === null || typeof schema !== 'object') return 0;
+  const own = (schema as { maxLength?: unknown }).maxLength;
+  return Math.max(typeof own === 'number' ? own : 0, ...Object.values(schema).map(longestText));
+}
+
 export class Dispatcher {
   readonly catalog: ReadonlyMap<string, CommandDef>;
+  /** For commands that take files as text: the longest one. A batch passes on what the commands inside it take. */
+  private readonly fileChars: ReadonlyMap<string, number>;
   private readonly opts: DispatcherOptions;
   private tail: Promise<unknown> = Promise.resolve();
   private readonly buckets = new Map<string, Bucket>();
@@ -191,6 +200,8 @@ export class Dispatcher {
       map.set(d.name, d);
     }
     this.catalog = map;
+    const takes = opts.commands.map((d): [string, number] => [d.name, longestText(d.params)]).filter(([, n]) => n > DEFAULT_SCAN.stringChars);
+    this.fileChars = new Map([...takes, ['commands.batch', Math.max(0, ...takes.map(([, n]) => n))]]);
   }
 
   /** The JSON-RPC entry. Returns the response to send, or nothing for a notification (which is never run). */
@@ -321,10 +332,12 @@ export class Dispatcher {
   /** Checks the parameters of a call: plain bounded JSON that matches the command's schema. */
   private prepare(def: CommandDef, raw: unknown): JsonObject {
     const params = raw === undefined ? {} : raw;
-    const problem = scanJson(params);
+    const file = this.fileChars.get(def.name) ?? 0;
+    const problem = scanJson(params, { ...DEFAULT_SCAN, stringChars: Math.max(DEFAULT_SCAN.stringChars, file) });
     if (problem) throw new CommandError('INVALID_PARAMS', `the parameters are not usable: ${problem}`);
     if (!isObject(params)) throw new CommandError('INVALID_PARAMS', 'the parameters must be an object with named parameters');
-    const max = this.opts.maxParamsChars ?? 2_000_000;
+    // Twice: a figure comes with its pictures beside it.
+    const max = this.opts.maxParamsChars ?? 2_000_000 + 2 * file;
     if (JSON.stringify(params).length > max) throw new CommandError('LIMIT_EXCEEDED', `the parameters are larger than ${max} characters`);
     const issues = validate(def.params, params);
     if (issues.length > 0) {

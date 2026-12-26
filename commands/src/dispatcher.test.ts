@@ -519,6 +519,32 @@ test('results: always an object with the revision; too large a read is refused; 
   assert.match(crash.message, /boom/);
 });
 
+test('a command that takes a file takes a large one, alone and in a batch; every other text stays short', async () => {
+  const takes = defineCommand({
+    name: 'test.file',
+    title: 'Take a file',
+    description: 'Takes a file as text.',
+    scope: 'edit',
+    transactional: true,
+    params: S.obj({ data: S.str({ max: 3_000_000 }) }, { note: S.str() }),
+    result: S.obj({ size: S.int() }),
+    handler: (ctx, p) => {
+      ctx.describe('Take a file');
+      return { size: (p.data as string).length };
+    },
+  });
+  const r = rig([takes]);
+  const data = 'A'.repeat(2_900_000);
+  assert.equal((await r.call('test.file', { data })).size, data.length);
+  const batch = await r.call('commands.batch', { commands: [{ method: 'test.file', params: { data } }] });
+  assert.equal((batch.results as { size: number }[]).length, 1);
+  assert.match((await r.fail('test.file', { data: `${data}${'A'.repeat(100_001)}` })).message, /more than 3000000 characters/);
+  // What is no file is as short as ever, also when it is wrapped in a batch.
+  const long = 'A'.repeat(1_100_000);
+  assert.match((await r.fail('test.rename', { name: long })).message, /more than 1048576 characters/);
+  assert.match((await r.fail('commands.batch', { commands: [{ method: 'test.rename', params: { name: long } }] })).message, /more than 1048576 characters/);
+});
+
 test('a result too large for a change that was made says the change was made', async () => {
   const wide = defineCommand({
     name: 'test.wide',

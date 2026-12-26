@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { JsonObject, RObject } from '@retro32/commands';
 import { base64OfBytes } from '@retro32/runtime';
-import { changedWalker as changed, crate, dots, type Sample, walker } from '../../importers/src/samples.ts';
+import { changedWalker as changed, crate, dots, largePicture, type Sample, walker } from '../../importers/src/samples.ts';
 import { rig } from './command-rig.ts';
 
 type Rig = Awaited<ReturnType<typeof game>>;
@@ -70,6 +70,15 @@ test('a figure comes into a scene with its bones, its picture and its movements,
     })
     .catch(() => undefined);
   assert.match((await r.fail('model.import', { id: 'fox', data: text(walker()), scene: main })).message, /already in the project: give `replace`/);
+});
+
+test('a file of some megabytes comes in, alone, in a batch and once more', async (t) => {
+  const r = await game(t);
+  const data = text(walker({ picture: largePicture(1200) }));
+  assert.ok(data.length > 3_000_000, `${data.length} characters`);
+  await r.call('model.import', { id: 'alone', data });
+  await r.call('commands.batch', { commands: [{ method: 'model.import', params: { id: 'fox', data, scene: await scene(r) } }] });
+  assert.equal((await r.call('model.import', { id: 'fox', data, replace: true })).changed, false);
 });
 
 test('a file that has not changed changes nothing', async (t) => {

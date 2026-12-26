@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { deflateSync } from 'node:zlib';
 import type { JsonObject } from '@retro32/commands';
 import { base64OfBytes, bytesOfBase64, decodePng, encodePng, type ImageData8, type Sheet } from '@retro32/runtime';
+import { largePicture } from '../../importers/src/samples.ts';
 import { reader, rig } from './command-rig.ts';
 import { createHost } from './headless/host.ts';
 
@@ -88,6 +89,14 @@ test('a picture comes in as a file of the project and a sheet: whole, cut into e
     { path: 'assets/walk.png', bytes: encodePng(strip).length, usedBy: ['walk'], width: 64, height: 16 },
   ]);
   assert.equal((await r.call('project.validate')).valid, true);
+});
+
+test('a picture whose file has some megabytes comes in', async (t) => {
+  const r = await game(t);
+  const data = base64OfBytes(largePicture(1200));
+  assert.ok(data.length > 3_000_000, `${data.length} characters`);
+  await r.call('sprite.import', { id: 'painting', data, cell: [600, 600] });
+  assert.equal(asset(r, 'painting').id, 'painting');
 });
 
 test('one undo takes the file and the asset away together', async (t) => {
