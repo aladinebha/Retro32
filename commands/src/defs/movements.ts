@@ -94,9 +94,13 @@ interface Named {
 interface Settings {
   loop?: boolean | 'pingpong';
   next?: string | null;
+  over?: string | null;
   interpolation?: 'linear' | 'smooth' | 'step';
   events?: { time: number; name: string }[];
 }
+
+const OVER_NOTE =
+  'With `over`, the name of a bone, the clip moves only that bone and all that hangs from it, and plays over what the rest of the body does: a wave while the legs walk. `play` starts it beside the other clip, and it ends by itself, or, if it repeats, with `this.entity.animation.stop(name)`.';
 
 const quoted = (names: readonly string[]): string => names.map((n) => `"${n}"`).join(', ');
 const PLAYER = 'components/AnimationPlayer';
@@ -144,6 +148,24 @@ function newNames(c: Character, names: readonly (string | undefined)[]): (string
   return names.filter((n) => !had.has(n));
 }
 
+/** Whether a clip may play over the others, or with `next` go on with that one. */
+function checkOver(c: Character, name: string, over: string | undefined, next: string | null | undefined): void {
+  const components = obj(c.entity.components);
+  const clips = clipsOf(components);
+  if (next != null && next !== name && clips[next]?.over !== undefined)
+    throw new CommandError('INVALID_PARAMS', `clip "${next}" plays over the others (it moves "${clips[next].over}"), so no clip goes on with it`);
+  if (over === undefined) return;
+  checkNames(c, [over]);
+  if (next != null) throw new CommandError('INVALID_PARAMS', 'a clip with `over` ends by itself, and the body goes on with what it did: it has no `next`');
+  if (obj(components?.AnimationPlayer)?.clip === name)
+    throw new CommandError(
+      'INVALID_STATE',
+      `the character starts with "${name}", so it must be one for the whole body: choose another clip for the start first`,
+    );
+  const before = Object.keys(clips).find((n) => clips[n]?.next === name);
+  if (before !== undefined) throw new CommandError('INVALID_STATE', `clip "${before}" goes on with "${name}", so it must be one for the whole body`);
+}
+
 function checkTime(clip: Clip, name: string, time: number): void {
   if (time > clip.duration && !sameTime(time, clip.duration))
     throw new CommandError(
@@ -167,7 +189,7 @@ export const animation3dCreate = defineCommand<
   title: 'Make a movement',
   description:
     'Adds a named clip to a character: how its bones turn over time. Give `poses`, each with a time and the bones that are not at rest then (in degrees), or `tracks` as the project file has them, or neither for a clip that stands still until it gets keys. ' +
-    `The entity gets an AnimationPlayer if it has none; scripts play the clip with \`this.entity.animation.play('walk')\`. ${LOOP_NOTE} ` +
+    `The entity gets an AnimationPlayer if it has none; scripts play the clip with \`this.entity.animation.play('walk')\`. ${LOOP_NOTE} ${OVER_NOTE} ` +
     'In a clip that starts again, the pose of the start is that of the end too, so it never jumps. It works for any entity with a transform, also without bones and in 2D: a door, a platform, a coin that turns.',
   scope: 'edit',
   transactional: true,
@@ -175,6 +197,7 @@ export const animation3dCreate = defineCommand<
     duration: { ...DURATION, description: 'Seconds that the clip takes once through; default the time of the last pose or key, or 1.' },
     loop: LOOP,
     next: S.str({ pattern: ID_PATTERN, description: 'With `loop` false: the clip that plays after this one.' }),
+    over: S.str({ min: 1, max: 128, description: 'The bone that this clip is for.' }),
     interpolation: { ...BETWEEN, description: `${BETWEEN.description as string} Default smooth.` },
     events: EVENTS,
     poses: S.arr(S.obj({ time: SECONDS }, { bones: POSES_OF(POSE), self: { ...POSE, description: 'The character itself.' } }), { min: 1, max: 256 }),
@@ -218,11 +241,13 @@ export const animation3dCreate = defineCommand<
       duration: p.duration ?? (last > 0 ? last : 1),
       ...(p.loop !== undefined ? { loop: p.loop } : {}),
       ...(p.next != null ? { next: p.next } : {}),
+      ...(p.over != null ? { over: p.over } : {}),
       interpolation: p.interpolation ?? 'smooth',
       tracks: (p.tracks ?? []).filter((t) => t.keys.length > 0),
       ...(p.events ? { events: p.events } : {}),
     };
     if (p.next != null && !Object.hasOwn(clips, p.next) && p.next !== p.name) findClip(c, p.next);
+    checkOver(c, p.name, p.over ?? undefined, p.next);
     checkNames(c, [
       ...(p.poses ?? []).flatMap((x) => Object.keys(x.bones ?? {})),
       ...newNames(
@@ -301,7 +326,7 @@ export const animation3dSetKeyframes = defineCommand<Named & Settings & { durati
   title: 'Change a movement key by key',
   description:
     'Changes the tracks of a clip as the project file has them (angles in radians), its length, how it repeats, what follows it, or its events; what is left out stays. Each track you give replaces the one of the same target and property; one without keys goes. ' +
-    `With \`stretch\`, a new duration makes the whole movement slower or faster. null removes \`next\`. ${LOOP_NOTE}`,
+    `With \`stretch\`, a new duration makes the whole movement slower or faster. null removes \`next\` and \`over\`. ${LOOP_NOTE} ${OVER_NOTE}`,
   scope: 'edit',
   transactional: true,
   params: S.obj(NAMED, {
@@ -309,9 +334,10 @@ export const animation3dSetKeyframes = defineCommand<Named & Settings & { durati
     stretch: S.bool('With `duration`: moves all keys and events along, so that the movement takes that long.'),
     loop: LOOP,
     next: S.oneOf(S.str({ pattern: ID_PATTERN }), { type: 'null' }),
+    over: S.oneOf(S.str({ min: 1, max: 128 }), { type: 'null' }),
     interpolation: BETWEEN,
     events: EVENTS,
-    tracks: S.arr(TRACK, { max: 256 }),
+    tracks: S.arr(TRACK, { max: 1024 }),
   }),
   result: S.obj({ duration: S.num(), times: S.arr(S.num(), { description: 'When the clip has keys now, in seconds.' }) }),
   examples: [
@@ -339,12 +365,13 @@ export const animation3dSetKeyframes = defineCommand<Named & Settings & { durati
   handler: (ctx, p) => {
     const c = findMover(ctx, p.scene, p.entity);
     const old = findClip(c, p.name);
-    if ([p.duration, p.loop, p.next, p.interpolation, p.events, p.tracks].every((v) => v === undefined))
-      throw new CommandError('INVALID_PARAMS', 'give at least one of `tracks`, `duration`, `loop`, `next`, `interpolation` and `events`');
+    if ([p.duration, p.loop, p.next, p.over, p.interpolation, p.events, p.tracks].every((v) => v === undefined))
+      throw new CommandError('INVALID_PARAMS', 'give at least one of `tracks`, `duration`, `loop`, `next`, `over`, `interpolation` and `events`');
     if (p.stretch && p.duration === undefined) throw new CommandError('INVALID_PARAMS', '`stretch` goes with `duration`');
     const k = p.stretch && p.duration !== undefined ? p.duration / old.duration : 1;
     const moved = (t: number): number => (k === 1 ? t : Math.min(round(t * k), p.duration ?? old.duration));
-    const next = p.next !== undefined ? p.next : p.loop !== undefined && p.loop !== false ? null : (old.next ?? null);
+    const next = p.next !== undefined ? p.next : p.over != null || (p.loop !== undefined && p.loop !== false) ? null : (old.next ?? null);
+    const over = p.over !== undefined ? (p.over ?? undefined) : old.over;
     const loop = p.loop ?? old.loop;
     let tracks = old.tracks.map((t) => ({ ...t, keys: t.keys.map(([at, v]): [number, number] => [moved(at), v]) }));
     checkNames(
@@ -357,17 +384,19 @@ export const animation3dSetKeyframes = defineCommand<Named & Settings & { durati
       else if (at < 0) tracks = [...tracks, t];
       else tracks[at] = t;
     }
-    const { next: _, loop: __, ...rest } = old;
+    const { next: _, loop: __, over: ___, ...rest } = old;
     const clip: Clip = {
       ...rest,
       duration: p.duration ?? old.duration,
       ...(loop !== undefined ? { loop } : {}),
       ...(next != null ? { next } : {}),
+      ...(over !== undefined ? { over } : {}),
       ...(p.interpolation !== undefined ? { interpolation: p.interpolation } : {}),
       events: p.events ?? (old.events ?? []).map((e) => ({ ...e, time: moved(e.time) })),
       tracks,
     };
     if (p.next != null) findClip(c, p.next);
+    if (p.next != null || p.over != null) checkOver(c, p.name, over, next);
     const late = keyTimes(clip).at(-1) ?? 0;
     if (late > clip.duration)
       throw new CommandError(
@@ -552,6 +581,9 @@ export const animation3dPreview = defineCommand<Named & { samples?: number; time
     {
       closes: S.bool('For a clip that starts again: whether it ends as it begins. If not, it jumps.'),
       next: S.str(),
+      over: S.str({
+        description: 'The bone that the clip is for: in the game nothing moves but that and what hangs from it, and the poses here show the clip alone.',
+      }),
       events: S.arr(S.obj({ time: S.num(), name: S.str() })),
     },
   ),
@@ -573,6 +605,7 @@ export const animation3dPreview = defineCommand<Named & { samples?: number; time
       interpolation: clip.interpolation ?? 'linear',
       ...((clip.loop ?? true) === true ? { closes: closes(clip) } : {}),
       ...(clip.next !== undefined ? { next: clip.next } : {}),
+      ...(clip.over !== undefined ? { over: clip.over } : {}),
       ...(clip.events?.length ? { events: clip.events.map((e) => ({ time: e.time, name: e.name })) } : {}),
       keys: keyTimes(clip).map(round),
       moves: [...new Set(clip.tracks.map((t) => t.target ?? ''))],

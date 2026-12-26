@@ -367,6 +367,14 @@ const EXPECTED: &[(&str, &str)] = &[
         "/assets/0/clips/jump/next: clip \"land\" does not exist",
     ),
     (
+        "keyframe-over-next.json",
+        "/AnimationPlayer/clips/a/next: must go from one clip for the whole body to another",
+    ),
+    (
+        "keyframe-over-start.json",
+        "/AnimationPlayer/clip: must be a clip for the whole body",
+    ),
+    (
         "keyframe-next-missing.json",
         "/AnimationPlayer/clips/a/next: clip \"b\" does not exist",
     ),

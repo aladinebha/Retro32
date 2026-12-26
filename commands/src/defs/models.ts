@@ -723,6 +723,7 @@ function again(ctx: Context, a: Again): JsonObject {
         ...rest,
         ...(own.loop !== undefined ? { loop: own.loop } : {}),
         ...(own.next !== undefined ? { next: own.next } : {}),
+        ...(own.over !== undefined ? { over: own.over } : {}),
         ...(events.length > 0 ? { events } : {}),
       });
       report.replaced.add(name);

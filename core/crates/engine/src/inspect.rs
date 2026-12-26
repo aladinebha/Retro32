@@ -509,6 +509,17 @@ fn write_component(out: &mut String, project: &Project, w: &World, e: Entity, in
             num(out, a.speed);
             field(out, "blend");
             num(out, a.blend);
+            if !a.layers.is_empty() {
+                field(out, "over");
+                out.push('[');
+                for (i, l) in a.layers.iter().enumerate() {
+                    if i > 0 {
+                        out.push(',');
+                    }
+                    write_string(out, a.clips.get(l.clip).map_or("", |c| c.name.as_str()));
+                }
+                out.push(']');
+            }
             out.push('}');
         }
         13 => {

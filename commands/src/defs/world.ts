@@ -272,9 +272,11 @@ function renameInClips(ctx: Context, sceneIndex: number, scene: RObject, id: num
         'INVALID_STATE',
         `something else below "${String(owner.e.name)}" is called "${to}", and the clips there move "${from}" by its name: they could not tell the two apart`,
       );
-    for (const [name, clip] of Object.entries(clipsOf(components)))
-      for (const [t, track] of clip.tracks.entries())
-        if (track.target === from) tx.set(`${entityPointer(sceneIndex, owner.i)}/components/AnimationPlayer/clips/${name}/tracks/${t}/target`, to);
+    for (const [name, clip] of Object.entries(clipsOf(components))) {
+      const at = `${entityPointer(sceneIndex, owner.i)}/components/AnimationPlayer/clips/${name}`;
+      for (const [t, track] of clip.tracks.entries()) if (track.target === from) tx.set(`${at}/tracks/${t}/target`, to);
+      if (clip.over === from) tx.set(`${at}/over`, to);
+    }
     return;
   }
 }

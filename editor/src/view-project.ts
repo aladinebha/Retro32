@@ -45,7 +45,7 @@ export interface ShownPose {
 
 /** The player of the entity that is animated, with nothing but the movement that is shown: it does not go on with another one, and tells nobody of its events. */
 function shownPlayer(components: RObject, pose: ShownPose): RObject {
-  const { next: _, events: __, ...clip } = pose.moved ?? (clipsOf(components)[pose.clip] as Clip);
+  const { next: _, events: __, over: ___, ...clip } = pose.moved ?? (clipsOf(components)[pose.clip] as Clip);
   return { clip: pose.clip, startTime: pose.time, playing: pose.playing, clips: { [pose.clip]: clip } } as unknown as RObject;
 }
 

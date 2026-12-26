@@ -123,13 +123,33 @@ function Head({ s, o, clip }: { s: Studio; o: Open; clip: Clip }) {
         <option value="back">There and back</option>
         <option value="once">Once</option>
         {names
-          .filter((n) => n !== name)
+          .filter((n) => n !== name && clip.over === undefined && o.body.clips[n]?.over === undefined)
           .map((n) => (
             <option key={n} value={`next:${n}`}>
               Once, then {n}
             </option>
           ))}
       </select>
+      {o.body.bones.length > 0 ? (
+        <select
+          class="tl-over"
+          aria-label="Which part of the body moves"
+          title="A movement for the whole body, or one for a part of it that plays while the rest goes on: a wave of the arm while the legs walk"
+          value={clip.over ?? ''}
+          onChange={async (e) => {
+            const field = e.currentTarget;
+            const over = field.value === '' ? null : field.value;
+            if (!(await changeMovement(s, { over }))) field.value = clip.over ?? '';
+          }}
+        >
+          <option value="">Whole body</option>
+          {[...new Set([...o.body.bones.map((b) => b.name), ...(clip.over === undefined ? [] : [clip.over])])].map((n) => (
+            <option key={n} value={n}>
+              Only {n}, over the others
+            </option>
+          ))}
+        </select>
+      ) : null}
     </div>
   );
 }
@@ -167,9 +187,11 @@ function About({ s, o, clip, name, close }: { s: Studio; o: Open; clip: Clip; na
   return (
     <>
       <NameForm label="Name" button="Rename" value={name} onName={(to) => void renameMovement(s, to).then(close)} />
-      <button type="button" class="choice" aria-pressed={o.body.first === name} onClick={() => void startWith(s)}>
-        {o.body.name} starts with it
-      </button>
+      {clip.over === undefined ? (
+        <button type="button" class="choice" aria-pressed={o.body.first === name} onClick={() => void startWith(s)}>
+          {o.body.name} starts with it
+        </button>
+      ) : null}
       {BETWEEN.map(({ id, label }) => (
         <button
           key={id}

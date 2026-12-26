@@ -62,6 +62,8 @@ export interface Clip {
   duration: number;
   loop?: boolean | 'pingpong';
   next?: string;
+  /** The bone (or other thing) that it moves with all that is below it, over the movement that the whole body has. */
+  over?: string;
   interpolation?: 'linear' | 'smooth' | 'step';
   /** What a movement out of a model file looked like when it came (`clipMark`). */
   imported?: string;
@@ -73,9 +75,9 @@ export interface Clip {
 export const clipsOf = (components: RObject | undefined): Record<string, Clip> =>
   (objOf(objOf(components?.AnimationPlayer)?.clips) ?? {}) as unknown as Record<string, Clip>;
 
-/** The names that the clips of a player move, besides the entity that has the player. */
+/** The names that are in the clips of a player: of those whom they move, besides the entity that has the player, and of those over which they play. */
 export const namesIn = (components: RObject | undefined): Set<string> =>
-  new Set(Object.values(clipsOf(components)).flatMap((c) => c.tracks.flatMap((t) => (t.target === undefined ? [] : [t.target]))));
+  new Set(Object.values(clipsOf(components)).flatMap((c) => [...c.tracks.map((t) => t.target), c.over].filter((n) => n !== undefined)));
 
 /**
  * Whom the names in the clips of a character mean, as the core finds them (`World::find_moved`): the nearest one below it that is called so, the lowest id
@@ -223,6 +225,7 @@ export const clipJson = (c: Clip): JsonObject => ({
   duration: c.duration,
   ...(c.loop !== undefined ? { loop: c.loop } : {}),
   ...(c.next !== undefined ? { next: c.next } : {}),
+  ...(c.over !== undefined ? { over: c.over } : {}),
   ...(c.interpolation !== undefined ? { interpolation: c.interpolation } : {}),
   ...(c.imported !== undefined ? { imported: c.imported } : {}),
   tracks: c.tracks.map((t) => ({ ...(t.target !== undefined ? { target: t.target } : {}), property: t.property, keys: t.keys.map(([t0, v]) => [t0, v]) })),

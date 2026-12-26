@@ -4,7 +4,7 @@
  */
 import { type AssetEntry, type Bounds, bentCorners, type GameCore, meshBounds, type Quat, turnPoint } from '@retro32/runtime';
 import { bonesOfBodies } from './bending.ts';
-import { type Limb, limbsOf, type Vec3 } from './characters.ts';
+import { type Clip, clipsOf, type Limb, limbsOf, type Vec3 } from './characters.ts';
 import { CommandError } from './errors.ts';
 import type { Files } from './files.ts';
 import type { RObject } from './json.ts';
@@ -33,6 +33,12 @@ interface Inspected {
 
 const REST: Place = { position: [0, 0, 0], rotation: [0, 0, 0, 1], scale: [1, 1, 1] };
 
+/** A clip that no other one follows and that plays over none: the poses show it by itself. */
+function alone(clip: Clip | undefined): object {
+  const { next: _, over: __, ...rest } = clip ?? {};
+  return rest;
+}
+
 /** Asks the core for a character at some times of one of its clips; without a clip, for the way it was put together. */
 export function momentsOf(core: GameCore, project: RObject, scene: RObject, character: RObject, clip: string | undefined, times: readonly number[]): Moment[] {
   const id = character.id as number;
@@ -55,7 +61,18 @@ export function momentsOf(core: GameCore, project: RObject, scene: RObject, char
         components: {
           ...(own ? { Transform3D: itself ? { ...own, position: [0, 0, 0], rotation: [0, 0, 0, 1] } : own } : {}),
           ...(player && !itself ? { AnimationPlayer: player } : {}),
-          ...(player && itself && clip !== undefined ? { AnimationPlayer: { ...player, clip, startTime: time, playing: false, blend: 0 } } : {}),
+          ...(player && itself && clip !== undefined
+            ? {
+                AnimationPlayer: {
+                  ...player,
+                  clip,
+                  clips: { [clip]: alone(clipsOf(character.components as RObject)[clip]) },
+                  startTime: time,
+                  playing: false,
+                  blend: 0,
+                },
+              }
+            : {}),
         },
       };
     }),

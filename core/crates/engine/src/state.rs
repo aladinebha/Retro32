@@ -292,6 +292,17 @@ impl World {
                     }
                 }
             }
+            if !p.layers.is_empty() {
+                h.u8(b'L');
+                h.usize(p.layers.len());
+                for l in &p.layers {
+                    h.usize(l.clip);
+                    h.f32(l.time);
+                    h.f32(l.weight);
+                    h.bool(l.leaving);
+                    h.bool(l.fresh);
+                }
+            }
         }
         h.usize(self.world2d.len());
         for (e, t) in self.world2d.iter() {

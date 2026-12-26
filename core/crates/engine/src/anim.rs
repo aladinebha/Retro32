@@ -16,6 +16,12 @@
 //! adds up. A player with a `blend` time goes over from the pose it has to
 //! the first one of a clip that starts.
 //!
+//! Over each other. A clip that is made for a part of the body (`over`) plays
+//! beside the one that the whole body has: the part and everything below it
+//! does as this clip says, and the rest goes on. It comes and goes within the
+//! `blend` time, at its own speed, and ends by itself when it plays once. Its
+//! authored events are sent, after those of the other clip; its end is not.
+//!
 //! Events. A clip's authored events fire in the step in which the clip
 //! reaches them: a sprite event when the clip enters its frame, a keyframe
 //! event when the playhead passes its time (`previous < time <= new`). A
@@ -282,6 +288,7 @@ impl World {
                 continue;
             };
             if !p.playing {
+                p.run_layers(dt, |m| events.push(Event::Marker(e, m)));
                 continue;
             }
             let t0 = p.time;
@@ -306,6 +313,7 @@ impl World {
                     p.start(i);
                 }
             }
+            p.run_layers(dt, |m| events.push(Event::Marker(e, m)));
         }
         merge_by_entity(events, first, mid);
     }
@@ -331,24 +339,67 @@ impl World {
     }
 }
 
+impl AnimClip {
+    /// How `slots` things are moved at `time`, in the place of what is in
+    /// `pose`.
+    pub(crate) fn pose_at(&self, time: f32, slots: usize, pose: &mut Vec<AnimOffsets>) {
+        pose.clear();
+        pose.resize(slots, AnimOffsets::default());
+        let round = self.looping.then_some(self.duration);
+        for track in &self.tracks {
+            let Some(o) = pose.get_mut(track.slot) else {
+                continue;
+            };
+            let v = match self.between {
+                Between::Linear => sample(&track.keys, time),
+                Between::Smooth => sample_smooth(&track.keys, time, round),
+                Between::Step => sample_step(&track.keys, time),
+            };
+            o.add(track.property, v);
+        }
+    }
+}
+
 impl AnimationPlayer {
+    /// One step of the clips that play over the others.
+    fn run_layers(&mut self, dt: f32, mut fire: impl FnMut(Marker)) {
+        if self.layers.is_empty() {
+            return;
+        }
+        let by = if self.blend > 0.0 {
+            dt / self.blend
+        } else {
+            1.0
+        };
+        for l in &mut self.layers {
+            let Some(clip) = self.clips.get(l.clip) else {
+                l.weight = 0.0;
+                l.leaving = true;
+                continue;
+            };
+            if l.leaving {
+                l.weight = math::max(l.weight - by, 0.0);
+                continue;
+            }
+            l.weight = math::min(l.weight + by, 1.0);
+            let t0 = l.time;
+            let (t, pass) = advance(t0, dt, clip.duration, clip.looping);
+            l.time = t;
+            keyframe_events(&clip.events, t0, t, clip.duration, l.fresh, pass, &mut fire);
+            l.fresh = false;
+            l.leaving = pass == Pass::Finished;
+        }
+        self.layers.retain(|l| !l.leaving || l.weight > 0.0);
+    }
+
     /// Works out `pose` for the current clip and time.
     pub(crate) fn sample(&mut self) {
-        self.pose.clear();
-        self.pose
-            .resize(1 + self.targets.len(), AnimOffsets::default());
-        if let Some(clip) = self.clips.get(self.clip) {
-            let round = clip.looping.then_some(clip.duration);
-            for track in &clip.tracks {
-                let Some(o) = self.pose.get_mut(track.slot) else {
-                    continue;
-                };
-                let v = match clip.between {
-                    Between::Linear => sample(&track.keys, self.time),
-                    Between::Smooth => sample_smooth(&track.keys, self.time, round),
-                    Between::Step => sample_step(&track.keys, self.time),
-                };
-                o.add(track.property, v);
+        let slots = 1 + self.targets.len();
+        match self.clips.get(self.clip) {
+            Some(clip) => clip.pose_at(self.time, slots, &mut self.pose),
+            None => {
+                self.pose.clear();
+                self.pose.resize(slots, AnimOffsets::default());
             }
         }
         if self.blend_left > 0.0 {
@@ -359,6 +410,7 @@ impl AnimationPlayer {
                 *o = from.towards(o, k);
             }
         }
+        self.sample_layers();
     }
 }
 
@@ -402,6 +454,84 @@ mod tests {
         assert_eq!(advance(0.9, 0.25, 1.0, false), (1.0, Pass::Finished));
         let (t, pass) = advance(0.9, 0.25, 1.0, true);
         assert!(pass == Pass::Wrapped && (t - 0.15).abs() < 1e-6, "{t}");
+    }
+
+    /// A body whose clip 0 moves everything, and whose clips 1 and 2 are for
+    /// what is in slot 2, with slot 3 below it.
+    fn body(blend: f32) -> AnimationPlayer {
+        let clip = |v: f32, over: Option<usize>, looping: bool| AnimClip {
+            name: alloc::string::String::from("clip"),
+            duration: 1.0,
+            looping,
+            next: None,
+            over,
+            between: Between::Linear,
+            tracks: (0..4)
+                .map(|slot| AnimTrack {
+                    slot,
+                    property: AnimProperty::PositionX,
+                    keys: [(0.0, v)].into(),
+                })
+                .collect(),
+            events: [(0.0, Marker(7)), (1.0, Marker(8))].into(),
+        };
+        let clips = [
+            clip(1.0, None, true),
+            clip(5.0, Some(2), false),
+            clip(9.0, Some(2), true),
+        ];
+        let names = ["a", "b", "c"].map(alloc::string::String::from);
+        let mut p = AnimationPlayer::new(clips.into(), names.into(), 0);
+        p.blend = blend;
+        p.above = [0, 0, 0, 2].into();
+        p
+    }
+
+    fn places(p: &mut AnimationPlayer) -> Vec<f32> {
+        p.sample();
+        p.pose.iter().map(|o| o.position.x).collect()
+    }
+
+    #[test]
+    fn a_clip_for_a_part_leaves_the_rest_alone() {
+        let mut p = body(0.0);
+        assert_eq!(places(&mut p), [1.0, 1.0, 1.0, 1.0]);
+        p.start(1);
+        assert!(p.clip == 0 && p.is_over(1));
+        assert_eq!(places(&mut p), [1.0, 1.0, 5.0, 5.0]);
+        let mut fired = Vec::new();
+        for _ in 0..4 {
+            p.run_layers(0.25, |m| fired.push(m.0));
+        }
+        assert_eq!(fired, [7, 8], "its events are sent, each once");
+        assert!(!p.is_over(1), "it plays once");
+        p.run_layers(0.25, |_| ());
+        assert_eq!(places(&mut p), [1.0, 1.0, 1.0, 1.0]);
+    }
+
+    #[test]
+    fn clips_for_one_part_take_turns() {
+        let mut p = body(0.5);
+        p.start(2);
+        assert_eq!(places(&mut p), [1.0; 4], "it comes slowly");
+        p.run_layers(0.25, |_| ());
+        assert_eq!(places(&mut p), [1.0, 1.0, 5.0, 5.0], "half of the way");
+        p.run_layers(0.25, |_| ());
+        assert_eq!(places(&mut p), [1.0, 1.0, 9.0, 9.0]);
+        p.start(1);
+        assert!(p.is_over(1) && !p.is_over(2));
+        p.run_layers(0.5, |_| ());
+        assert_eq!(p.layers.len(), 1);
+        assert_eq!(places(&mut p), [1.0, 1.0, 5.0, 5.0]);
+        assert!(p.stop_over(1) && !p.stop_over(1));
+        p.run_layers(0.5, |_| ());
+        assert!(p.layers.is_empty());
+        // The whole body goes over from what it does without its parts.
+        p.start(2);
+        p.run_layers(0.5, |_| ());
+        places(&mut p);
+        p.start(0);
+        assert_eq!(p.from[3].position.x, 1.0);
     }
 
     fn sprite(from: usize, to: usize, fresh: bool, pass: Pass) -> Vec<u32> {

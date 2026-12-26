@@ -504,6 +504,31 @@ test('a script plays the movements of a character: one that is on goes on, they 
   close(at?.rotation, [Math.sin(-0.25), 0, 0, Math.cos(0.25)]);
 });
 
+test('a clip for one bone plays over the others until it is over or a script stops it, and its events are heard', async () => {
+  const p = `import { Behavior, log, time } from 'retro32';
+    export default class T extends Behavior {
+      onAnimationEvent(name: string) { log.info(time.tick + ' ' + name); }
+      onUpdate() {
+        const body = this.entity.animation!;
+        if (time.tick === 0) log.info([body.stop('aim'), body.play('aim'), body.play('aim'), body.clip, body.playing].join(' '));
+        if (time.tick === 30) log.info([body.stop('aim'), body.stop('aim'), body.stop('rest'), body.clip].join(' '));
+      }
+    }`;
+  const [body, arm] = puppet(1, 'Puppet', [0, 0, 0], { script: 'p' });
+  const player = (body as unknown as { components: { AnimationPlayer: { clips: Record<string, unknown> } } }).components.AnimationPlayer;
+  player.clips.aim = {
+    duration: 0.25,
+    over: 'Arm',
+    tracks: [
+      { target: 'Arm', property: 'rotation.x', keys: [[0, 1]] },
+      { property: 'position.y', keys: [[0, 5]] },
+    ],
+    events: [{ time: 0.1, name: 'aimed' }],
+  };
+  const game = await start({ p }, { entities: [body, arm] as never });
+  assert.deepEqual(runLogs(game, 60), ['0 false true true rest true'.slice(2), '6 aimed', '21 aimed', '30 true false false rest'.slice(3)]);
+});
+
 test('mistakes with the movements of a character are reported with a message that says what to do', async () => {
   const cases: [string, RegExp][] = [
     [`body.speed = 17`, /animation\.speed/],
@@ -511,6 +536,7 @@ test('mistakes with the movements of a character are reported with a message tha
     [`body.blend = Number.NaN`, /animation\.blend/],
     [`body.time = -1`, /animation\.time/],
     [`body.play(3 as unknown as string)`, /play needs a clip name/],
+    [`body.stop(3 as unknown as string)`, /stop needs a clip name/],
     [`this.entity.find(3 as unknown as string)`, /find needs a name/],
     [`(body as { playing: boolean }).playing = false`, /Cannot set property playing/],
   ];

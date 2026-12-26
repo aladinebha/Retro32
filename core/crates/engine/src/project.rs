@@ -3203,8 +3203,9 @@ fn moved_names(clips: &Obj) -> R<Vec<String>> {
         let Some(Value::Array(tracks)) = clip.get("tracks") else {
             continue;
         };
-        for track in tracks.iter().take(MAX_TRACKS) {
-            let Some(Value::String(name)) = track.get("target") else {
+        let moved = tracks.iter().take(MAX_TRACKS).map(|t| t.get("target"));
+        for name in moved.chain([clip.get("over")]) {
+            let Some(Value::String(name)) = name else {
                 continue;
             };
             if let Err(i) = names.binary_search(name) {
@@ -3245,6 +3246,7 @@ fn load_animation_player(
             "loop",
             "next",
             "interpolation",
+            "over",
             "imported",
             "tracks",
             "events",
@@ -3272,6 +3274,15 @@ fn load_animation_player(
                 format!("must have 1 to {MAX_TRACKS} tracks"),
             );
         }
+        let slot_of = |v: &Value, path: &str| -> R<usize> {
+            let name = string(v, path, 128)?;
+            let at = targets.binary_search_by(|t| t.as_str().cmp(name));
+            Ok(1 + at.unwrap_or(targets.len()))
+        };
+        let over = match c.get("over") {
+            None => None,
+            Some(v) => Some(slot_of(v, &c.at("over"))?),
+        };
         let mut tracks = Vec::new();
         for (ti, t) in ta.iter().enumerate() {
             let tp = format!("{}/{ti}", c.at("tracks"));
@@ -3279,12 +3290,7 @@ fn load_animation_player(
             to.allow(&["target", "property", "keys"])?;
             let slot = match to.get("target") {
                 None => 0,
-                Some(v) => {
-                    let name = string(v, &to.at("target"), 128)?;
-                    1 + targets
-                        .binary_search_by(|t| t.as_str().cmp(name))
-                        .unwrap_or(targets.len())
-                }
+                Some(v) => slot_of(v, &to.at("target"))?,
             };
             let property = match string(to.req("property")?, &to.at("property"), 16)? {
                 "position.x" => AnimProperty::PositionX,
@@ -3340,6 +3346,7 @@ fn load_animation_player(
             duration,
             looping: repeat != Repeat::Once,
             next: clip_next(&c, repeat)?,
+            over,
             between,
             tracks,
             events,
@@ -3360,11 +3367,27 @@ fn load_animation_player(
                 format!("clip \"{next}\" does not exist"),
             );
         }
+        let over = |n: &str| clips.iter().any(|x| x.name == n && x.over.is_some());
+        if c.next
+            .as_deref()
+            .is_some_and(|n| c.over.is_some() || over(n))
+        {
+            return fail(
+                &format!("{}/{}/next", clips_o.path, c.name),
+                "must go from one clip for the whole body to another: a clip with \"over\" ends by itself",
+            );
+        }
     }
     let start = string(o.req("clip")?, &o.at("clip"), 64)?;
     let Some(clip) = clips.iter().position(|c| c.name == start) else {
         return fail(&o.at("clip"), format!("clip \"{start}\" does not exist"));
     };
+    if clips[clip].over.is_some() {
+        return fail(
+            &o.at("clip"),
+            format!("must be a clip for the whole body, and \"{start}\" plays over another one"),
+        );
+    }
     let start_time = match o.get("startTime") {
         None => StartTime::At(0.0),
         Some(Value::String(s)) if s == "random" => StartTime::Random,

@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "engineVersion": "0.1.0",
+  "id": "fixture",
+  "name": "x",
+  "kind": "2d",
+  "settings": {
+    "simulation": {
+      "fixedStepHz": 60,
+      "seed": 0
+    },
+    "render2d": {
+      "virtualWidth": 320,
+      "virtualHeight": 224
+    }
+  },
+  "assets": [
+    {
+      "id": "hero",
+      "kind": "atlas",
+      "source": "builtin:hero",
+      "grid": {
+        "cell": [32, 32],
+        "columns": 4,
+        "frames": 4
+      }
+    }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "name": "Main",
+      "entities": [
+        {
+          "id": 1,
+          "name": "a",
+          "components": {
+            "Transform2D": {},
+            "AnimationPlayer": {
+              "clip": "a",
+              "clips": {
+                "a": {
+                  "duration": 1,
+                  "loop": false,
+                  "next": "b",
+                  "tracks": [
+                    {
+                      "property": "position.x",
+                      "keys": [[0, 0], [1, 4]]
+                    }
+                  ]
+                },
+                "b": {
+                  "duration": 1,
+                  "over": "arm",
+                  "tracks": [
+                    {
+                      "target": "arm",
+                      "property": "rotation",
+                      "keys": [[0, 0], [1, 4]]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "entryScene": "main"
+}

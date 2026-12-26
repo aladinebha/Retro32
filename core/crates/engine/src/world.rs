@@ -1001,10 +1001,19 @@ impl World {
         let Some(i) = p.find(name) else {
             return false;
         };
-        if !keep || p.clip != i || !p.playing {
+        let plays = p.is_over(i) || (p.clip == i && p.playing);
+        if !keep || !plays {
             p.start(i);
         }
         true
+    }
+
+    /// Ends clip `name` of `e` where it plays over the others. False when it
+    /// does not.
+    pub fn stop_animation(&mut self, e: Entity, name: &str) -> bool {
+        self.animation
+            .get_mut(e)
+            .is_some_and(|p| p.find(name).is_some_and(|i| p.stop_over(i)))
     }
 
     /// Asks the engine to load another scene after this step.
@@ -1278,24 +1287,28 @@ impl World {
         for (e, p) in self.animation.iter().filter(|(_, p)| named(p)) {
             self.moved.insert(e, vec![None; p.targets.len()]);
         }
-        // The nearest entity above each one that has a player with names.
-        let mut above: Vec<Option<Entity>> = vec![None; self.entities.len()];
+        for (_, p) in self.animation.iter_mut() {
+            p.above.clear();
+            p.above.resize(1 + p.targets.len(), 0);
+        }
+        // The nearest entity above each one that has a player with names, and
+        // the slot in it of the entity or of the nearest one above that has one.
+        let mut above: Vec<(Option<Entity>, usize)> = vec![(None, 0); self.entities.len()];
         for &e in &self.order {
             let (Ok(i), Some(&parent)) = (self.entities.binary_search(&e), self.parents.get(e))
             else {
                 continue;
             };
-            let player = if self.moved.contains(parent) {
-                Some(parent)
+            let (player, up) = if self.moved.contains(parent) {
+                (Some(parent), 0)
             } else {
                 self.entities
                     .binary_search(&parent)
-                    .ok()
-                    .and_then(|p| above[p])
+                    .map_or((None, 0), |p| above[p])
             };
-            above[i] = player;
+            above[i] = (player, up);
             let Some(player) = player else { continue };
-            let (Some(name), Some(p)) = (self.names.get(e), self.animation.get(player)) else {
+            let (Some(name), Some(p)) = (self.names.get(e), self.animation.get_mut(player)) else {
                 continue;
             };
             let Ok(slot) = p.targets.binary_search(name) else {
@@ -1305,6 +1318,8 @@ impl World {
                 && whom.is_none()
             {
                 *whom = Some(e);
+                p.above[1 + slot] = up;
+                above[i].1 = 1 + slot;
             }
         }
     }

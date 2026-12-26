@@ -1127,6 +1127,12 @@
                     "enum": ["linear", "smooth", "step"],
                     "description": "What happens between two keys: linear (the default) goes straight from one to the other, smooth takes a curve without corners that never goes beyond the keys, step stays at a key until the next one."
                   },
+                  "over": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "description": "For a movement of a part of the body, such as a wave of the arm while the legs walk: the name of the bone (or of another thing below this one) that it moves, with all that is below that. It plays over the clip that the whole body plays, for as long as it takes, or until a script stops it. Such a clip has no next, and nobody starts with it."
+                  },
                   "imported": {
                     "type": "string",
                     "pattern": "^[0-9a-f]{8}$",

@@ -15,6 +15,7 @@ interface SavedTrack {
   keys: [number, number][];
 }
 interface SavedClip {
+  over?: string;
   duration: number;
   loop?: boolean | 'pingpong';
   next?: string;
@@ -423,6 +424,29 @@ export async function characters(browser: Browser, base: string, report: Report,
   await ed.page.select('.timeline select[aria-label="How it repeats"]', 'next:idle');
   const changed = clipOf(await ed.savedUntil((p) => clipOf(p, 'Person', 'sneak-in')?.next === 'idle'), 'Person', 'sneak-in');
   await settle(ed);
+  const part = '.timeline select[aria-label="Which part of the body moves"]';
+  await ed.page.select(part, 'left arm');
+  const over = clipOf(await ed.savedUntil((p) => clipOf(p, 'Person', 'sneak-in')?.over === 'left arm'), 'Person', 'sneak-in');
+  await settle(ed);
+  const repeats = await ed.page.$$eval('.timeline select[aria-label="How it repeats"] option', (o) => o.map((x) => x.textContent).join(', '));
+  await h.tl('More about this movement');
+  const starts = await ed.page.$$eval('.tl-menu button', (b) => b.some((x) => x.textContent?.includes('starts with it')));
+  await h.tl('More about this movement');
+  await h.movement('idle');
+  await ed.page.select(part, 'left arm');
+  await ed.wait('.toast');
+  const refused = await ed.page.$$eval('.toast', (t) => t.map((x) => x.textContent).join(' '));
+  report.check(
+    A,
+    'a movement is made for one arm: it plays over the others, so nothing follows it and nobody starts with it; the one that the body starts with cannot be made so, and the editor says why',
+    over?.next === undefined &&
+      repeats === 'Again and again, There and back, Once' &&
+      !starts &&
+      /starts with "idle"/.test(refused) &&
+      (await ed.page.$eval(part, (e) => (e as HTMLSelectElement).value)) === '',
+    `saved for ${over?.over}; the choices are ${repeats}; the refusal: ${refused}`,
+  );
+  await h.movement('sneak-in');
   await h.tl('More about this movement');
   await ed.press('.tl-menu button', 'Delete sneak-in');
   await settle(ed);

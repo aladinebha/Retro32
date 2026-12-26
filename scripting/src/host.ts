@@ -745,7 +745,7 @@ export class ScriptHost {
   }
 
   /** What the player of keyframe clips has besides its fields. */
-  private animationMembers(): Pick<R32.AnimationAccess, 'clip' | 'play'> {
+  private animationMembers(): Pick<R32.AnimationAccess, 'clip' | 'play' | 'stop'> {
     const ask = (self: unknown, op: string, more: Record<string, unknown> = {}): unknown => {
       const { id } = self as { readonly id: number };
       this.count();
@@ -759,6 +759,10 @@ export class ScriptHost {
       play(clip) {
         if (typeof clip !== 'string') throw new ScriptApiError('play needs a clip name');
         return ask(this, 'playAnimation', { clip, keep: true }) as boolean;
+      },
+      stop(clip) {
+        if (typeof clip !== 'string') throw new ScriptApiError('stop needs a clip name');
+        return ask(this, 'stopAnimation', { clip }) as boolean;
       },
     };
   }

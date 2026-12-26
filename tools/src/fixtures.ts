@@ -56,6 +56,8 @@ export const INVALID_FIXTURE_REASONS: Readonly<Record<string, string>> = {
   'clip-loop-word.json': '/assets/0/clips/walk/loop must match exactly one schema in oneOf',
   'clip-next-on-loop.json': '/assets/0/clips/walk/next only a clip that plays once has a next clip',
   'clip-next-missing.json': '/assets/0/clips/jump/next clip "land" does not exist',
+  'keyframe-over-next.json': '/AnimationPlayer/clips/a/next must go from one clip for the whole body to another',
+  'keyframe-over-start.json': '/AnimationPlayer/clip must be a clip for the whole body',
   'keyframe-next-missing.json': '/AnimationPlayer/clips/a/next clip "b" does not exist',
   'texture-with-clips.json': '/assets/1 must NOT be valid',
   'tile-out-of-range.json': '/Tilemap2D/chunks/0/tiles/18 must be between -1 and 3',

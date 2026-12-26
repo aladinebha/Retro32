@@ -87,6 +87,39 @@ fn remove(e: &mut Engine, id: u32) {
 const QUARTER: f32 = core::f32::consts::FRAC_PI_2;
 
 #[test]
+fn a_clip_for_one_bone_plays_over_the_other() {
+    let clips = format!(
+        r#""walk": {{ "duration": 1, "tracks": [{}, {}] }},
+           "kick": {{ "duration": 1, "loop": false, "over": "Shin", "tracks": [{}, {}] }}"#,
+        turn("Thigh", "rotation.x", 0.0),
+        turn("Shin", "rotation.x", 0.0),
+        turn("Thigh", "rotation.x", QUARTER),
+        turn("Shin", "rotation.x", QUARTER)
+    );
+    let mut e = engine(&[root(1, &clips, r#""clip": "walk""#), leg()].join(","));
+    let stop = r#"{ "op": "stopAnimation", "id": 1, "clip": "kick" }"#;
+    assert_eq!(ask(&mut e, stop), r#"{"v":false}"#);
+    assert!(play(&mut e, "kick", true));
+    run(&mut e, 30);
+    assert!(
+        play(&mut e, "kick", true),
+        "it goes on, and does not begin again"
+    );
+    assert_eq!(
+        ask(&mut e, r#"{ "op": "clip", "id": 1 }"#),
+        r#"{"v":"walk"}"#
+    );
+    run(&mut e, 29);
+    // The thigh does what the walk says; the shin points forward.
+    assert!(near(at(&e, 3), [0.0, 0.5, 0.0]), "{:?}", at(&e, 3));
+    let foot = at(&e, 4);
+    assert!(foot[2] < -0.45 && foot[1] > 0.45, "{foot:?}");
+    run(&mut e, 3);
+    let p = e.world().animation.get(Entity(1)).unwrap();
+    assert!(p.layers.is_empty() && p.playing, "it ends by itself");
+}
+
+#[test]
 fn one_clip_turns_every_bone_and_what_hangs_from_it() {
     let clip = format!(
         r#""kick": {{ "duration": 1, "loop": false, "tracks": [{}, {}] }}"#,

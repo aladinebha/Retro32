@@ -178,8 +178,11 @@ declare module 'retro32' {
     speed: number;
     /** Seconds in which one movement turns into the next one, 0 to 10. */
     blend: number;
-    /** Goes over to a clip. One that is playing already goes on, so this may be called in every step. Returns false if the entity has no such clip. */
+    /** Goes over to a clip. One that is playing already goes on, so this may be called in every step. Returns false if the entity has no such clip.
+     * A clip that is made for one bone (`over`) plays over the one of the whole body, which goes on: the arm waves while the legs walk. `clip` stays the name of the other one. */
     play(clip: string): boolean;
+    /** Ends a clip that plays over the others, such as an aim that lasts until the button is let go. One that plays once ends by itself. Returns false if it does not play. */
+    stop(clip: string): boolean;
   }
 
   export interface Controller3DAccess {

@@ -356,12 +356,31 @@ pub struct AnimClip {
     pub looping: bool,
     /// The clip that starts when this one has played once.
     pub next: Option<String>,
+    /// A clip that plays over the others: it moves only the thing in this
+    /// slot (see [`AnimTrack::slot`]) and what is below it, while the rest of
+    /// the body goes on with what it does.
+    pub over: Option<usize>,
     pub between: Between,
     pub tracks: Vec<AnimTrack>,
     /// Authored animation events: (time in seconds, name), sorted by time
     /// (ties keep file order).
     pub events: Vec<(f32, Marker)>,
 }
+
+/// A clip that plays over the others.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AnimLayer {
+    pub clip: usize,
+    pub time: f32,
+    /// From 0, nothing of it is seen, to 1.
+    pub weight: f32,
+    /// It is over, or another one takes its place: its weight goes down.
+    pub leaving: bool,
+    pub fresh: bool,
+}
+
+/// Clips that play over the others at the same time.
+const MAX_LAYERS: usize = 4;
 
 /// Keyframe animation of the entity's own transform and of those below it.
 /// Track values are offsets added to the authored position and rotation, and
@@ -388,6 +407,12 @@ pub struct AnimationPlayer {
     /// The pose of the last sample, one entry for each slot. Not part of the
     /// state: it follows from the rest.
     pub pose: Vec<AnimOffsets>,
+    /// The clips that play over that one, the last one on top.
+    pub layers: Vec<AnimLayer>,
+    /// The pose without them, when there are any. Follows from the rest.
+    pub bare: Vec<AnimOffsets>,
+    /// For each slot the one that it is below. Follows from the scene.
+    pub above: Vec<usize>,
 }
 
 impl AnimationPlayer {
@@ -407,6 +432,9 @@ impl AnimationPlayer {
             blend_left: 0.0,
             from: Vec::new(),
             pose: Vec::new(),
+            layers: Vec::new(),
+            bare: Vec::new(),
+            above: Vec::new(),
         }
     }
 
@@ -415,10 +443,18 @@ impl AnimationPlayer {
     }
 
     /// Starts clip `index` from its beginning. A player that blends goes over
-    /// to it from the pose it has now.
+    /// to it from the pose it has now. One that plays over the others starts
+    /// beside the one that is playing.
     pub(crate) fn start(&mut self, index: usize) {
+        if self.clips.get(index).is_some_and(|c| c.over.is_some()) {
+            return self.start_over(index);
+        }
         if self.blend > 0.0 && !self.pose.is_empty() {
-            self.from.clone_from(&self.pose);
+            self.from.clone_from(if self.layers.is_empty() {
+                &self.pose
+            } else {
+                &self.bare
+            });
             self.blend_left = self.blend;
         }
         self.clip = index;
@@ -426,6 +462,82 @@ impl AnimationPlayer {
         self.finished = false;
         self.playing = true;
         self.fresh = true;
+    }
+
+    /// A body has two arms, but no arm can do two things: a clip takes the
+    /// place of another one for the same part.
+    fn start_over(&mut self, index: usize) {
+        let over = self.clips[index].over;
+        let mut weight = if self.blend > 0.0 { 0.0 } else { 1.0 };
+        if let Some(i) = self.layers.iter().position(|l| l.clip == index) {
+            weight = self.layers.remove(i).weight;
+        }
+        for l in &mut self.layers {
+            l.leaving |= self.clips.get(l.clip).is_some_and(|c| c.over == over);
+        }
+        if self.layers.len() >= MAX_LAYERS {
+            self.layers.remove(0);
+        }
+        self.layers.push(AnimLayer {
+            clip: index,
+            time: 0.0,
+            weight,
+            leaving: false,
+            fresh: true,
+        });
+    }
+
+    /// Whether clip `index` plays over the others now.
+    pub fn is_over(&self, index: usize) -> bool {
+        self.layers.iter().any(|l| l.clip == index && !l.leaving)
+    }
+
+    /// Ends clip `index` where it plays over the others.
+    pub fn stop_over(&mut self, index: usize) -> bool {
+        let was = self.is_over(index);
+        for l in &mut self.layers {
+            l.leaving |= l.clip == index;
+        }
+        was
+    }
+
+    /// Whether `slot` is the thing in slot `top` or below it.
+    fn is_below(&self, slot: usize, top: usize) -> bool {
+        let mut at = slot;
+        // No chain is longer than there are slots.
+        for _ in 0..=self.above.len() {
+            if at == top {
+                return true;
+            }
+            match self.above.get(at) {
+                Some(&up) if up != at => at = up,
+                _ => return false,
+            }
+        }
+        false
+    }
+
+    /// Lays the clips that play over the others onto `pose`.
+    pub(crate) fn sample_layers(&mut self) {
+        if self.layers.is_empty() {
+            return;
+        }
+        self.bare.clone_from(&self.pose);
+        let mut own = Vec::new();
+        for i in 0..self.layers.len() {
+            let l = self.layers[i];
+            let Some(clip) = self.clips.get(l.clip) else {
+                continue;
+            };
+            let Some(top) = clip.over else { continue };
+            clip.pose_at(l.time, self.pose.len(), &mut own);
+            let k = l.weight * l.weight * (3.0 - 2.0 * l.weight);
+            for (slot, o) in own.iter().enumerate() {
+                if self.is_below(slot, top) {
+                    self.pose[slot] = self.pose[slot].towards(o, k);
+                }
+            }
+        }
     }
 }
 

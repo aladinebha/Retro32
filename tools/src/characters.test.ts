@@ -435,6 +435,32 @@ test('a part that nothing moves gets no name with which it would be found in the
   assert.deepEqual((await r.call('animation3D.preview', { ...hero, name: 'lift' })).missing, []);
 });
 
+test('a movement for one bone plays over the others: nobody starts with it or goes on with it, and it knows the bone by its new name', async (t) => {
+  const { r, hero } = await heroGame(t);
+  await r.call('skeleton.create', { ...hero, bones: ARM });
+  await r.call('animation3D.create', { ...hero, name: 'walk' });
+  const poses = [{ time: 0.5, bones: { 'left forearm': { degrees: [90, 0, 0] } } }];
+  await r.call('animation3D.create', { ...hero, name: 'wave', loop: false, over: 'left arm', poses });
+  const clips = () => called(r, 'Hero').components.AnimationPlayer?.clips as Record<string, { over?: string; next?: string; loop?: boolean }>;
+  assert.equal(clips().wave?.over, 'left arm');
+  await r.call('entity.update', { scene: 'main', id: called(r, 'left arm').id, name: 'wing' });
+  assert.equal(clips().wave?.over, 'wing');
+  const seen = await r.call('animation3D.preview', { ...hero, name: 'wave' });
+  assert.deepEqual([seen.over, seen.missing], ['wing', []]);
+
+  const no = async (command: string, params: JsonObject, message: RegExp) => assert.match((await r.fail(command, { ...hero, ...params })).message, message);
+  await no('animation3D.setKeyframes', { name: 'walk', over: 'wing' }, /the character starts with "walk"/);
+  await no('animation3D.setKeyframes', { name: 'walk', loop: false, next: 'wave' }, /"wave" plays over the others \(it moves "wing"\)/);
+  await no('animation3D.setKeyframes', { name: 'wave', next: 'walk' }, /has no `next`/);
+  await no('animation3D.create', { name: 'nod', over: 'head' }, /is called "head"/);
+  await no('component.set', { id: hero.entity, name: 'AnimationPlayer', value: { clip: 'wave', clips: clips() as unknown as JsonObject } }, /.*/);
+
+  await r.call('animation3D.setKeyframes', { ...hero, name: 'wave', over: null, next: 'walk' });
+  assert.deepEqual([clips().wave?.over, clips().wave?.next], [undefined, 'walk']);
+  await r.call('animation3D.setKeyframes', { ...hero, name: 'wave', over: 'hand' });
+  assert.deepEqual([clips().wave?.over, clips().wave?.next, clips().wave?.loop], ['hand', undefined, false]);
+});
+
 test('a door without bones and a coin in 2D can move too', async (t) => {
   const { r } = await heroGame(t);
   const { id: door } = await r.call('entity.create', {

@@ -363,15 +363,21 @@ function checkComponents(label: string, e: Entity, path: string, look: Lookups, 
         duration: number;
         loop?: boolean | 'pingpong';
         next?: string;
+        over?: string;
         tracks: { target?: string; keys: [number, number][] }[];
         events?: { time: number }[];
       }
     >;
-    const moved = new Set(Object.values(clips).flatMap((clip) => clip.tracks.flatMap((t) => t.target ?? [])));
+    const moved = new Set(Object.values(clips).flatMap((clip) => [...clip.tracks.map((t) => t.target), clip.over].filter((n) => n !== undefined)));
     if (moved.size > MAX_TARGETS) errors.push(`${path}/AnimationPlayer/clips must move at most ${MAX_TARGETS} other entities`);
     if (!Object.hasOwn(clips, String(anim.clip))) errors.push(`${path}/AnimationPlayer/clip clip "${anim.clip}" does not exist`);
+    if (clips[String(anim.clip)]?.over !== undefined)
+      errors.push(`${path}/AnimationPlayer/clip must be a clip for the whole body, and "${anim.clip}" plays over another one`);
     for (const [name, clip] of Object.entries(clips)) {
-      checkNext(clip, (next) => Object.hasOwn(clips, next), `${path}/AnimationPlayer/clips/${name}`, errors);
+      const at = `${path}/AnimationPlayer/clips/${name}`;
+      checkNext(clip, (next) => Object.hasOwn(clips, next), at, errors);
+      if (clip.next !== undefined && (clip.over !== undefined || clips[clip.next]?.over !== undefined))
+        errors.push(`${at}/next must go from one clip for the whole body to another: a clip with "over" ends by itself`);
       for (const [i, ev] of (clip.events ?? []).entries()) {
         if (ev.time > clip.duration) errors.push(`${path}/AnimationPlayer/clips/${name}/events/${i}/time event time must be within the clip duration`);
       }

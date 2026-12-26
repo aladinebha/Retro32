@@ -885,6 +885,11 @@ impl Engine {
                 yes_no(out, ok);
                 Ok(())
             }
+            "stopAnimation" => {
+                let ok = world.stop_animation(req.entity("id")?, req.str("clip")?);
+                yes_no(out, ok);
+                Ok(())
+            }
             "clip" => {
                 let p = world.animation.get(req.entity("id")?);
                 let clip = p.and_then(|p| p.clips.get(p.clip));

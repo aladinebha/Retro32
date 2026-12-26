@@ -73,6 +73,7 @@ impl CoinRun {
                     duration: 0.3,
                     looping: false,
                     next: None,
+                    over: None,
                     between: Between::Linear,
                     tracks: vec![AnimTrack {
                         slot: 0,

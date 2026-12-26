@@ -121,17 +121,22 @@ export async function newMovement(s: Studio, wish: string, like?: Clip): Promise
   const copy = like
     ? { duration: like.duration, ...(like.loop === undefined ? {} : { loop: like.loop }), ...(like.interpolation ? { interpolation: like.interpolation } : {}) }
     : { duration: 1 };
-  const more = { ...(like?.next ? { next: like.next } : {}), ...(like?.events?.length ? { events: like.events } : {}), ...(tracks?.length ? { tracks } : {}) };
+  const more = {
+    ...(like?.next ? { next: like.next } : {}),
+    ...(like?.over ? { over: like.over } : {}),
+    ...(like?.events?.length ? { events: like.events } : {}),
+    ...(tracks?.length ? { tracks } : {}),
+  };
   const params = { scene: s.ui.scene, entity: o.body.id, name, ...copy, ...more } as unknown as JsonObject;
   if (!(await s.edits.does('animation3D.create', params))) return false;
   s.ui.setPosing({ clip: name, time: 0, playing: false });
   return true;
 }
 
-/** Changes how long the open movement is (all of it gets slower or faster), how it repeats, or what comes after it. */
+/** Changes how long the open movement is (all of it gets slower or faster), how it repeats, what comes after it, or for which bone it is. */
 export async function changeMovement(
   s: Studio,
-  change: { duration?: number; loop?: boolean | 'pingpong'; next?: string | null; interpolation?: string },
+  change: { duration?: number; loop?: boolean | 'pingpong'; next?: string | null; over?: string | null; interpolation?: string },
 ): Promise<boolean> {
   const o = openOf(s);
   if (!o?.clip) return false;
