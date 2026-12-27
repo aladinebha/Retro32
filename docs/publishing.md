@@ -26,6 +26,9 @@ After the first minute a button times the next look (modern, modern without shad
 **To try it on a phone** before it goes anywhere: unpack the ZIP, run `node tools/src/phone.ts <folder>` on the computer, and open the address that it names on a phone in the same Wi-Fi.
 Everybody in that network can open the folder while it runs.
 
+**Large surfaces of models are packed smaller** when the game is published, with hardly a difference to the eye, so that it loads faster. Your project keeps the exact pictures. Sheets of sprites and
+pictures with few colours always stay exact. To keep every pixel, use the switch in the window or `--exact-pictures`. Published from Safari, all pictures stay as they are.
+
 ## What a published game does
 
 - It shows a title page with your picture, and one button. It says how far loading is, and what one can do when something goes wrong.

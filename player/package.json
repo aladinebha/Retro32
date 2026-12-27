@@ -8,6 +8,7 @@
   "exports": {
     "./info": "./src/info.ts",
     "./pack": "./src/pack.ts",
+    "./small-pictures": "./src/small-pictures.ts",
     "./publish": "./src/publish.ts",
     "./try-out": "./src/try-out.ts"
   },

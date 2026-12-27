@@ -13,9 +13,11 @@ import { fileURLToPath } from 'node:url';
 import { decodePng, encodePng, encodeWav } from '@retro32/runtime';
 import puppeteer, { type Browser, type BrowserContext, type Page } from 'puppeteer-core';
 import { type GameParts, packAsOneFile, packForWebsite } from '../../player/src/pack.ts';
+import { packPictures } from '../../player/src/small-pictures.ts';
 import { ENGLISH } from '../../player/src/words.ts';
 import { pageParts } from './build-player.ts';
 import { CHROME_ARGS, chromePath } from './chrome.ts';
+import { pictureChrome } from './headless/picture-chrome.ts';
 import { measuring } from './headless/publish-cli.ts';
 import { compileExample } from './runtime-build.ts';
 import { createCanary } from './site.ts';
@@ -380,6 +382,64 @@ async function later(browser: Browser): Promise<void> {
   await context.close();
 }
 
+/** Large surfaces are packed smaller. The game looks as with the exact pictures, and a file that is broken is told. */
+async function small(browser: Browser): Promise<void> {
+  const { project: text, scripts } = await compileExample('gem-garden');
+  const project = JSON.parse(text);
+  const side = 512;
+  const files = new Map<string, Uint8Array>();
+  for (const [n, asset] of project.assets.filter((a: { kind: string }) => a.kind === 'texture').entries()) {
+    const data = new Uint8Array(side * side * 4);
+    // Like a photograph: soft colours, and a little noise that a PNG cannot pack.
+    for (let i = 0, noise = 1; i < side * side; i++) {
+      noise = (Math.imul(noise, 1_103_515_245) + 12_345) >>> 0;
+      const [x, y, grain] = [i % side, Math.floor(i / side), (noise >>> 20) % 13];
+      data.set([20 + (x >> 2) + grain, (n % 2 ? 40 : 200) + grain, 20 + (y >> 2) + grain, n === 0 && (x >> 6) % 2 ? 0 : 255], i * 4);
+    }
+    asset.source = `assets/surface-${n}.png`;
+    files.set(asset.source, encodePng({ width: side, height: side, data }));
+  }
+  const exact: GameParts = {
+    project,
+    scripts: scripts.map(({ id, code }) => ({ id, code })),
+    files,
+    about: { key: 'checksmall1' },
+    cover: { width: 64, height: 64, data: new Uint8Array(16_384).fill(255) },
+  };
+  const chrome = await pictureChrome();
+  const packed = await packPictures(files, new Set(files.keys()), chrome.pack).finally(() => chrome.close());
+  const names = Object.keys(packed.small);
+  check(
+    'the surfaces are packed, one of them with what can be seen through',
+    names.length === files.size && packed.small['assets/surface-0.png']?.[2] === 1,
+    packed.small,
+  );
+  const looks = async (parts: GameParts, name: string) => {
+    const site = await website(await packForWebsite(parts, pageParts()));
+    const { page, context, errors } = await visit(browser, site.url);
+    if (!(await ready(page))) throw new Error(`${name} did not load`);
+    await press(page, WORDS.play);
+    if (!(await playing(page))) throw new Error(`${name} did not begin`);
+    await sleep(700);
+    const shot = Buffer.from(await page.screenshot({ path: `${shots}/small-${name}.png` }));
+    await context.close();
+    return { shot: decodePng(shot), asked: site.asked, errors };
+  };
+  const [a, b] = [await looks(exact, 'exact'), await looks({ ...exact, ...packed }, 'packed')];
+  const wanted = b.asked.filter((p) => p.includes('/assets/'));
+  check('the page asks for the small ones only', wanted.length > 0 && wanted.every((p) => p.endsWith('.webp')) && b.errors.length === 0, [
+    ...wanted,
+    ...b.errors,
+  ]);
+  const apart = a.shot.data.reduce((sum, v, i) => sum + Math.abs(v - (b.shot.data[i] as number)), 0) / a.shot.data.length;
+  check('and it looks as with the exact ones', apart < 3, `${apart.toFixed(2)} of 255 apart on average`);
+  const broken = new Map([...packed.files].map(([path, bytes]) => [path, bytes.map((v, i) => (i > 40 ? 0 : i < 12 ? v ^ 1 : v))]));
+  const site = await website(await packForWebsite({ ...exact, ...packed, files: broken }, pageParts()));
+  const { page, context } = await visit(browser, site.url);
+  check('a small one that is broken is told', await shows(page, PROBLEM.damaged.title), await words(page, '#start'));
+  await context.close();
+}
+
 /** A game in three languages, one of which has a mistake in it. It says a line, for which two of them have a recording, and a script shows a text. */
 async function manyLanguages(): Promise<GameParts> {
   const g = await gameWith(`if (this.n === 5) console.log('found ' + globalThis.__r32.texts.get('found', { n: 3 }));`);
@@ -695,6 +755,7 @@ try {
     clocks: () => Promise.all([slow(browser, good), connection(browser, good), records(browser, good)]),
     faults: () => faults(browser),
     later: () => later(browser),
+    small: () => small(browser),
     languages: () => languages(browser),
     outside: () => outside(browser),
     'one-file': () => oneFile(browser, parts, good),

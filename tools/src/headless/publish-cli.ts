@@ -4,12 +4,14 @@ import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { JsonObject, RuntimeController } from '@retro32/commands';
 import type { PageParts } from '@retro32/player/pack';
-import { coverOf, type Draft, type Publish, playsOf, publish, SHOP_COVER } from '@retro32/player/publish';
+import { coverOf, type Draft, type Publish, type Published, playsOf, publish, SHOP_COVER } from '@retro32/player/publish';
+import type { PackPicture } from '@retro32/player/small-pictures';
 import { coverChoices, type Finding, judge, type Play, type Played } from '@retro32/player/try-out';
 import { cutTo, decodePng, encodePng, type ProjectFile, pictureOnly, pictureSize } from '@retro32/runtime';
 import { writeZip } from '../../../editor/src/zip.ts';
 import { presentLayout } from '../../../renderer/src/shared/layout.ts';
 import type { Host } from './host.ts';
+import { type PictureChrome, pictureChrome } from './picture-chrome.ts';
 
 const PLAYER_DIR = fileURLToPath(new URL('../../../dist/player', import.meta.url));
 
@@ -93,7 +95,7 @@ export interface PublishResult {
 }
 
 /** Publishes the project that is open in `host`. With a finding that stops it, nothing is written unless `anyway`. */
-export async function publishTo(host: Host, to: PublishTo, anyway = false): Promise<PublishResult> {
+export async function publishTo(host: Host, to: PublishTo, anyway = false, exactPictures = false): Promise<PublishResult> {
   const { project, files } = host.doc;
   const parts = pageParts();
   const prepared = await host.runtime.prepare(project, files);
@@ -103,7 +105,23 @@ export async function publishTo(host: Host, to: PublishTo, anyway = false): Prom
   const hz = (project as unknown as ProjectFile).settings.simulation.fixedStepHz;
   const { cover: wanted, ...about } = (project as { publish?: Publish }).publish as Publish;
   const cover = coverOf(coverChoices(played), wanted);
-  const made = await publish(draft, about, cover?.picture, parts);
+  // Chrome packs the pictures. It starts with the first one that is to be packed.
+  let chrome: Promise<PictureChrome> | undefined;
+  const pack: PackPicture | undefined = exactPictures
+    ? undefined
+    : async (picture) => {
+        chrome ??= pictureChrome();
+        return (await chrome).pack(picture);
+      };
+  const make = async (what: typeof about, page: PageParts) => publish(draft, what, cover?.picture, page, pack);
+  let made: Published;
+  let measured: Published | undefined;
+  try {
+    made = await make(about, parts);
+    if (to.measure) measured = await make({ ...about, key: `${about.key.slice(0, 24)}measure` }, measuring(parts));
+  } finally {
+    await (await chrome?.catch(() => undefined))?.close();
+  }
   const findings = [...judge(played, hz), ...made.findings];
   const written: PublishResult['written'] = [];
   const write = (path: string, bytes: Uint8Array): void => {
@@ -114,11 +132,7 @@ export async function publishTo(host: Host, to: PublishTo, anyway = false): Prom
   if (anyway || !findings.some((f) => f.level === 'stop')) {
     if (to.zip) write(to.zip, await writeZip([...made.files].map(([path, bytes]) => ({ path, bytes }))));
     if (to.page) write(to.page, new TextEncoder().encode(made.page));
-    if (to.measure)
-      write(
-        to.measure,
-        new TextEncoder().encode((await publish(draft, { ...about, key: `${about.key.slice(0, 24)}measure` }, cover?.picture, measuring(parts))).page),
-      );
+    if (to.measure && measured) write(to.measure, new TextEncoder().encode(measured.page));
     if (to.cover && cover) write(to.cover, encodePng(cutTo(cover.picture, ...SHOP_COVER)));
   }
   return { findings, written, cover: cover && { play: cover.play, step: cover.step } };

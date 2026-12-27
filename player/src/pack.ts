@@ -7,8 +7,9 @@
 import { stateOf, type Translation, textsOf, translationsOf } from '@retro32/protocol/texts';
 import { encodePng, type ImageData8, type ProjectFile, SceneArt, SceneMap } from '@retro32/runtime';
 import { base64OfBytes } from '@retro32/runtime/base64';
-import { FILES, type GameInfo, scriptFile, textsFile } from './info.ts';
+import { FILES, type GameInfo, type SmallPicture, scriptFile, textsFile } from './info.ts';
 import type { GameLanguage, LanguageFile } from './language.ts';
+import { smallPath } from './small-pictures.ts';
 import { ENGLISH } from './words.ts';
 import { pageWordsIn } from './words-other.ts';
 
@@ -35,6 +36,8 @@ export interface GameParts {
   scripts: readonly { id: string; code: string }[];
   /** Its pictures, models and sounds, by their path in the project. */
   files: ReadonlyMap<string, Uint8Array>;
+  /** Those of the pictures that are packed smaller, by their path in the project. In `files` they have the path of `smallPath`. */
+  small?: Readonly<Record<string, SmallPicture>> | undefined;
   about: AboutGame;
   /** The actions that the game listens to. */
   actions?: readonly string[] | undefined;
@@ -179,8 +182,12 @@ ${end}
 const sizesOf = (files: ReadonlyMap<string, Uint8Array>): Record<string, number> => Object.fromEntries([...files].map(([path, bytes]) => [path, bytes.length]));
 
 /** The files that have to be there before anything can be seen. */
-const firstFiles = ({ project, scripts }: GameParts): string[] =>
-  SceneArt.filesOf(project, new SceneMap(project, new Map(scripts.map((s) => [s.id, s.code]))), project.entryScene);
+const firstFiles = ({ project, scripts, small }: GameParts): string[] =>
+  SceneArt.filesOf(project, new SceneMap(project, new Map(scripts.map((s) => [s.id, s.code]))), project.entryScene).map((source) =>
+    small && Object.hasOwn(small, source) ? smallPath(source) : source,
+  );
+
+const smallOf = ({ small }: GameParts): Pick<GameInfo, 'small'> => (small && Object.keys(small).length > 0 ? { small } : {});
 
 /** The square in the middle of a picture, as the small picture of the page's tab. Every pixel stays a pixel. */
 function iconOf(cover: ImageData8, side = 64): ImageData8 {
@@ -223,6 +230,7 @@ export async function packForWebsite(game: GameParts, page: PageParts): Promise<
       build,
       files: sizesOf(files),
       first: firstFiles(game),
+      ...smallOf(game),
       ...(game.actions ? { actions: game.actions } : {}),
       ...spoken(languages.list, game.about),
     },
@@ -251,6 +259,7 @@ export async function packAsOneFile(game: GameParts, page: PageParts): Promise<s
       build,
       files: sizesOf(files),
       inPage: true,
+      ...smallOf(game),
       ...(game.actions ? { actions: game.actions } : {}),
       ...spoken(languages.list, game.about),
     },

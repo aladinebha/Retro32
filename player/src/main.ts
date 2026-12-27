@@ -18,6 +18,7 @@ import {
   groupsOf,
   InputMapper,
   isTouch,
+  type PackedPicture,
   PageSound,
   type ProjectFile,
   parseProject,
@@ -32,10 +33,11 @@ import type { LogEntry } from '@retro32/scripting/messages';
 import { WorkerFailure, WorkerPort } from '@retro32/scripting/worker-port';
 import { button, byId, h, icon } from './dom.ts';
 import { FilesBeside, FilesInside, FileTrouble, type GameFiles } from './files.ts';
-import { FILES, type GameInfo, scriptFile } from './info.ts';
+import { FILES, type GameInfo, type SmallPicture, scriptFile } from './info.ts';
 import { Keep, PICTURES, type Picture } from './keep.ts';
 import { keyLines } from './keys.ts';
 import { chooseLanguage, type GameLanguage, type LanguageFile, ownName } from './language.ts';
+import { smallPath, unpackInBrowser } from './small-pictures.ts';
 import { ENGLISH, LOUDNESS, type PageWords, type Problem, playedFor } from './words.ts';
 
 /** How long a phone may take to begin a game, and for one picture of it (ms). Nothing is wrong with a slow phone. */
@@ -546,10 +548,18 @@ function onState(state: ScreenState): void {
 /** Pictures and models that were asked for before the project was read. */
 const early = new Map<string, Promise<Uint8Array>>();
 
-async function readArt(path: string): Promise<Uint8Array> {
+const smallOf = (source: string): SmallPicture | undefined => (info.small && Object.hasOwn(info.small, source) ? info.small[source] : undefined);
+
+async function readArt(source: string): Promise<Uint8Array> {
+  const path = smallOf(source) ? smallPath(source) : source;
   const file = early.get(path) ?? files.read(path);
   early.delete(path);
   return file;
+}
+
+function unpackArt(source: string, bytes: Uint8Array): PackedPicture | undefined {
+  const small = smallOf(source);
+  return small && { width: small[0], height: small[1], picture: () => unpackInBrowser(bytes, small) };
 }
 
 const textOf = (bytes: Uint8Array | undefined): string => new TextDecoder().decode(bytes);
@@ -637,7 +647,7 @@ async function load(onShare: (share: number) => void, lines: LanguageFile['lines
   }
   const scripts = (project.assets ?? []).filter((a) => a.kind === 'script').map(({ id }) => ({ id, code: textOf(got.get(scriptFile(id))) }));
   const map = new SceneMap(project, new Map(scripts.map((s) => [s.id, s.code])));
-  const art = new SceneArt(project, map, firstScene(project), { read: readArt, onProblem: (text) => console.warn(text) });
+  const art = new SceneArt(project, map, firstScene(project), { read: readArt, unpack: unpackArt, onProblem: (text) => console.warn(text) });
   try {
     await screen.show(art);
   } catch (e) {

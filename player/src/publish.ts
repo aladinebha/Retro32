@@ -7,6 +7,7 @@ import type { ImageData8, ProjectFile, ReplayFile } from '@retro32/runtime';
 import { checkFiles, checkPage } from './check-files.ts';
 import { checkLanguages } from './check-languages.ts';
 import { type AboutGame, type PageParts, packAsOneFile, packForWebsite } from './pack.ts';
+import { type PackPicture, packPictures } from './small-pictures.ts';
 import { type CoverChoice, type Finding, type Play, planPlays, usedActions } from './try-out.ts';
 
 export interface Draft {
@@ -58,15 +59,25 @@ export interface Published {
   findings: Finding[];
 }
 
-export async function publish(draft: Draft, about: AboutGame, cover: ImageData8 | undefined, parts: PageParts): Promise<Published> {
+/** The surfaces of models. What is also cut into sprites stays exact. */
+function surfacesOf(project: ProjectFile): Set<string> {
+  const of = (kind: string): string[] => (project.assets ?? []).filter((a) => a.kind === kind).map((a) => a.source);
+  const sheets = new Set(of('atlas'));
+  return new Set(of('texture').filter((source) => !sheets.has(source)));
+}
+
+/** `pack` makes the pictures smaller; without it every pixel stays as it is. */
+export async function publish(draft: Draft, about: AboutGame, cover: ImageData8 | undefined, parts: PageParts, pack?: PackPicture): Promise<Published> {
   const held = [...artFilesOf(draft.project), ...soundFilesOf(draft.project)].flatMap((source): [string, Uint8Array][] => {
     const bytes = draft.files.get(source);
     return bytes instanceof Uint8Array ? [[source, bytes]] : [];
   });
+  const { files: packed, small } = pack ? await packPictures(new Map(held), surfacesOf(asProject(draft)), pack) : { files: new Map(held), small: {} };
   const game = {
     project: asProject(draft),
     scripts: draft.scripts.map(({ id, code }) => ({ id, code })),
-    files: new Map(held),
+    files: packed,
+    small,
     about,
     actions: actionsOf(draft),
     cover,

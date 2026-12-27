@@ -8,7 +8,7 @@
  * misses something draws nothing and says what it misses, and `fetch` gets it.
  */
 import type { Renderer } from '@retro32/renderer';
-import type { ResourceKind } from '@retro32/renderer/resources';
+import type { ImageData8, ResourceKind } from '@retro32/renderer/resources';
 import { bindOne, handlesOf } from './assets.ts';
 import { readModelFile } from './model-file.ts';
 import { decodingPng, pngSize } from './png.ts';
@@ -17,9 +17,18 @@ import type { AssetEntry, ProjectFile } from './project.ts';
 import type { SceneMap } from './scene-map.ts';
 import type { Art } from './screen.ts';
 
+/** A picture in a form that the page itself can read, with its size. */
+export interface PackedPicture {
+  width: number;
+  height: number;
+  picture(): Promise<ImageData8>;
+}
+
 export interface SceneArtOptions {
   /** Reads a file of the project: `assets/hero.png`. */
   read(path: string): Promise<Uint8Array>;
+  /** For files that are not as they are in the project: how to read them. Nothing for a file that is. */
+  unpack?(path: string, bytes: Uint8Array): PackedPicture | undefined;
   /** Bytes for what the scene does not need yet, unpacked. */
   ahead?: number;
   /** Something that was to be loaded before it is needed could not be. It is tried again when it is needed. */
@@ -236,7 +245,8 @@ export class SceneArt implements Art {
     const file = await this.file(a);
     const has = (): boolean => renderer === this.renderer && !this.here.has(place);
     if (!has()) return;
-    const size = file ? sizeOf(a, file) : 0;
+    const packed = file && this.opts.unpack?.(a.source, file);
+    const size = file ? sizeOf(a, file, packed) : 0;
     this.sizes.set(place, size);
     const rank = this.order.indexOf(place);
     if (rank < this.needed && !this.asked.has(place) && this.sum(0, this.needed) + size > MOST_NEEDED) this.needed = rank;
@@ -245,7 +255,7 @@ export class SceneArt implements Art {
       this.full = this.later !== undefined;
       return;
     }
-    const inFile = file && (await this.unpack(a, file, has));
+    const inFile = file && (await this.unpack(a, file, has, packed));
     if (!has()) return;
     // A picture may use it while its other colours are still to come: they are made in one go.
     const bytes = bindOne(renderer, a, this.handles[place] as number[], inFile ?? {});
@@ -253,8 +263,9 @@ export class SceneArt implements Art {
     this.here.add(place);
   }
 
-  private async unpack(a: AssetEntry, file: Uint8Array, goOn: () => boolean) {
+  private async unpack(a: AssetEntry, file: Uint8Array, goOn: () => boolean, packed?: PackedPicture) {
     try {
+      if (packed) return { picture: await packed.picture() };
       return a.source.endsWith('.glb') ? { model: readModelFile(file) } : { picture: await inPortions(decodingPng(file), goOn) };
     } catch (e) {
       throw new Error(`${a.source}: ${messageOf(e)}`);
@@ -324,9 +335,9 @@ export class SceneArt implements Art {
 const isFile = (a: AssetEntry): boolean => a.source.startsWith('assets/');
 
 /** What an asset will take, seen from its file before it is unpacked. */
-function sizeOf(a: AssetEntry, file: Uint8Array): number {
+function sizeOf(a: AssetEntry, file: Uint8Array, packed?: PackedPicture): number {
   if (a.source.endsWith('.glb')) return file.length * 2;
-  const { width, height } = pngSize(file);
+  const { width, height } = packed ?? pngSize(file);
   const pixels = width * height * 4;
   return file.length + (a.kind === 'atlas' ? pixels * (1 + Object.keys(a.palettes ?? {}).length) : Math.ceil((pixels * 4) / 3));
 }

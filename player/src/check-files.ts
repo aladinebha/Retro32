@@ -5,6 +5,7 @@
 import type { ProjectFile } from '@retro32/runtime';
 import type { GameInfo } from './info.ts';
 import { FILES } from './info.ts';
+import { smallPath } from './small-pictures.ts';
 import type { Finding } from './try-out.ts';
 
 const MB = 1024 * 1024;
@@ -41,7 +42,7 @@ export function checkFiles(files: ReadonlyMap<string, Uint8Array>): Finding[] {
     const project = JSON.parse(read(FILES.game)) as ProjectFile;
     for (const a of project.assets ?? []) {
       const source = (a as { source?: string }).source;
-      if (source?.startsWith('assets/')) asked.add(source);
+      if (source?.startsWith('assets/')) asked.add(own?.small && Object.hasOwn(own.small, source) ? smallPath(source) : source);
     }
   }
   for (const path of asked) if (!files.has(path)) say('MISSING', 'stop', `The game asks for ${path}, and it is not there.`, path);

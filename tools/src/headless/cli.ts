@@ -45,6 +45,7 @@ const OPTIONS = {
   page: { type: 'string' },
   cover: { type: 'string' },
   measure: { type: 'string' },
+  'exact-pictures': { type: 'boolean' },
   by: { type: 'string' },
   about: { type: 'string' },
   anyway: { type: 'boolean' },
@@ -81,6 +82,7 @@ options
   --page <file>              publish: where the game as one page goes (default: none)
   --cover <file>             publish: a picture of the game for the page of a shop, 630 x 500 PNG (default: none)
   --measure <file>           publish: a copy of the game that measures itself: play it for a minute on a phone or a computer (default: none)
+  --exact-pictures           publish: keep every pixel of the pictures (default: large surfaces of models are packed smaller, with hardly a difference)
   --by <name> --about <text> publish: who made the game, and a sentence or two about it; they are kept in the project
   --anyway                   publish: write the files although something is broken
   --relay <address>          host, mcp: the relay, ws://127.0.0.1:7600 for example (ws:// only on this machine; use wss:// elsewhere)
@@ -373,6 +375,7 @@ interface PublishOptions extends StartOptions {
   page?: string;
   cover?: string;
   measure?: string;
+  exactPictures: boolean;
   by?: string;
   about?: string;
 }
@@ -400,6 +403,7 @@ async function cmdPublish(io: CliIo, folder: string | undefined, o: PublishOptio
       run.host,
       { zip: zip === 'none' ? undefined : at(zip), page: at(o.page), cover: at(o.cover), measure: at(o.measure) },
       o.anyway,
+      o.exactPictures,
     );
     const broken = findings.some((f) => f.level === 'stop');
     if (o.json) io.stdout(`${JSON.stringify({ project: opened.id, broken, findings, cover, written }, null, 2)}\n`);
@@ -496,6 +500,7 @@ export async function main(argv: readonly string[], io: CliIo): Promise<number> 
           ),
           json: values.json ?? false,
           anyway: values.anyway ?? false,
+          exactPictures: values['exact-pictures'] ?? false,
         });
       case 'serve':
         return await cmdServe(io, rest[0] ?? values.folder, o);

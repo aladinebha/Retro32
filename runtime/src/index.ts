@@ -67,7 +67,7 @@ export {
   simulationMismatches,
   statusMismatches,
 } from './replay.ts';
-export { SceneArt, type SceneArtOptions } from './scene-art.ts';
+export { type PackedPicture, SceneArt, type SceneArtOptions } from './scene-art.ts';
 export { SceneMap } from './scene-map.ts';
 export { type Art, fitCanvas, GameScreen, SCREEN_GONE, type ScreenOptions, type ScreenState } from './screen.ts';
 export { type Bounds, DEFAULT_SEGMENTS, meshBounds, SHAPE_KINDS, type Shape, type ShapeKind, shapeMesh } from './shapes.ts';

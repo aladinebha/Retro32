@@ -5,6 +5,7 @@
 import { artFilesOf, artProblems } from '@retro32/commands';
 import type { PageParts } from '@retro32/player/pack';
 import { coverOf, type Draft, type Published, type Publish as PublishText, playsOf, publish, SHOP_COVER } from '@retro32/player/publish';
+import { packInBrowser } from '@retro32/player/small-pictures';
 import { type CoverChoice, coverChoices, type Finding, judge } from '@retro32/player/try-out';
 import { inLanguage } from '@retro32/protocol/texts';
 import { cutTo, encodePng, type ImageData8 } from '@retro32/runtime';
@@ -108,6 +109,7 @@ export function PublishWindow({ host, edits, onClose }: { host: EditorHost; edit
   const [by, setBy] = useState(said.by ?? '');
   const [about, setAbout] = useState(said.about ?? '');
   const [chosen, setChosen] = useState<CoverChoice | undefined>(undefined);
+  const [exact, setExact] = useState(false);
   const [busy, setBusy] = useState(false);
   const pictures = usePictures(tried?.covers ?? NONE);
   const name = String(host.project.name ?? 'Game');
@@ -140,7 +142,7 @@ export function PublishWindow({ host, edits, onClose }: { host: EditorHost; edit
       const covers = coverChoices(played);
       const wanted = aboutOf(draft.project).cover;
       const cover = coverOf(covers, wanted);
-      const made = await publish(draft, aboutOf(draft.project), cover?.picture, page);
+      const made = await publish(draft, aboutOf(draft.project), cover?.picture, page, packInBrowser);
       if (over.signal.aborted) return;
       const findings = [...judge(played, hz), ...made.findings];
       if (EXAMPLE_INFO.some((e) => e.title === name))
@@ -173,7 +175,7 @@ export function PublishWindow({ host, edits, onClose }: { host: EditorHost; edit
         (cover && (before.cover?.play !== cover.play || before.cover.step !== cover.step))
       )
         if (!(await edits.updateProject({ publish: { ...text, ...(cover ? { cover } : {}) } }))) return;
-      const made = await publish(tried.draft, aboutOf(host.project), chosen?.picture, tried.parts);
+      const made = await publish(tried.draft, aboutOf(host.project), chosen?.picture, tried.parts, exact ? undefined : packInBrowser);
       const { file, bytes, type } = await what(made, chosen?.picture, slugFor(name, 'game'));
       saveAs(file, bytes, type);
       toast('info', `${file} (${formatBytes(bytes.length)}) was handed to your browser to save.`);
@@ -268,6 +270,10 @@ export function PublishWindow({ host, edits, onClose }: { host: EditorHost; edit
                 <textarea rows={2} maxLength={300} value={about} onInput={(e) => setAbout(e.currentTarget.value)} />
               </label>
             </div>
+            <label class="switch">
+              <input type="checkbox" role="switch" aria-checked={exact} checked={exact} onChange={(e) => setExact(e.currentTarget.checked)} />
+              <span>Keep every pixel of the surfaces of models. The game becomes larger and takes longer to load.</span>
+            </label>
             {broken ? <p class="finding stop">The game is broken for whoever plays it. You can take the files, but it is better to mend it first.</p> : null}
             <div class="publish-ways">
               <button type="button" class={broken ? '' : 'primary'} disabled={busy} onClick={() => void zip()}>

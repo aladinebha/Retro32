@@ -1,5 +1,8 @@
 import type { GameLanguage } from './language.ts';
 
+/** A picture that is packed smaller: its width, its height, and 1 when how solid it is stands below it (`small-pictures.ts`). */
+export type SmallPicture = readonly [width: number, height: number, masked: 0 | 1];
+
 /** What the page of a published game is told in its HTML, as JSON in the element with the id `game`. `pack.ts` writes it and `main.ts` reads it. */
 export interface GameInfo {
   /** Names what this game keeps in the player's browser. Games on one website share the storage, so no two may have the same. */
@@ -10,6 +13,8 @@ export interface GameInfo {
   files: Readonly<Record<string, number>>;
   /** The pictures and models that the first scene cannot be drawn without. The others come while the game is played. */
   first?: readonly string[];
+  /** The pictures that are packed smaller, by the path that the project has for them. */
+  small?: Readonly<Record<string, SmallPicture>>;
   /** The files are in this page and not beside it. */
   inPage?: boolean;
   /** The actions that the game listens to, for the list of keys. */
