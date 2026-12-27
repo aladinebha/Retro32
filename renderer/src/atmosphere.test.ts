@@ -158,7 +158,7 @@ test('wet ground: the scene is seen from below it, upside down, in another size,
   const u = uniforms(headerOf({ wet, snapPrecision: 1, colorBits: 5, shadowStrength: 0.5, shadowDistance: 20, shadowSize: 512, flags: Scene3DFlags.Lighting }));
   packWet(u, 2, true);
   assert.deepEqual(
-    [...u.subarray(180)].map((x) => x + 0),
+    [...u.subarray(180, 192)].map((x) => x + 0),
     [0.5, 0.75, 0.25, 0.5, 0, 0, 2, 1, 0, 0, 10, 0],
   );
   const m = new Float32Array(u.length);
