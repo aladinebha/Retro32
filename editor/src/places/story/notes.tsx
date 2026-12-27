@@ -31,7 +31,7 @@ export class NoteBuffer extends TextBuffer {
 export function NoteList({ host, ui, edits, buffer }: { host: EditorHost; ui: EditorUi; edits: Edits; buffer: NoteBuffer }) {
   useSelected(host.state, (s) => s.revision);
   const open = useSelected(buffer.state, (s) => s.path);
-  const [onMap, noting] = [useStore(ui.map), useStore(ui.noting)];
+  const [languages, onMap, noting] = [useStore(ui.languages), useStore(ui.map), useStore(ui.noting)];
   const [renaming, setRenaming] = useState<string | undefined>(undefined);
   const names = notesIn(host);
   return (
@@ -40,7 +40,7 @@ export function NoteList({ host, ui, edits, buffer }: { host: EditorHost; ui: Ed
       <p class="muted">For yourself: the world, ideas, what is still open. They stay in the project and never go into the game.</p>
       <ul class="script-list" aria-label="Notes">
         {names.map((name) => {
-          const here = name === open && noting && !onMap;
+          const here = name === open && noting && !onMap && !languages;
           return (
             <li key={name} class={here ? 'selected' : ''}>
               <button type="button" class="script-open" aria-current={here ? 'true' : undefined} onClick={() => void edits.openNote(name)}>

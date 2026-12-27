@@ -118,6 +118,32 @@ test('a game is started, stepped and read through commands (trusted runner)', as
   assert.deepEqual(await r.call('runtime.stop'), { stopped: false, revision: 1 });
 });
 
+test('a game is played in one of its languages, and only one in its own can become a replay', async (t) => {
+  const r = rig(t);
+  await r.call('project.open');
+  await r.call('text.set', { name: 'found', text: 'You found {n}!' });
+  await r.call('variable.set', { id: 'said', start: '' });
+  const source = `import { Behavior, texts, vars } from 'retro32';\nexport default class S extends Behavior {\n  onStart() {\n    vars.set('said', texts.get('found', { n: 3 }));\n  }\n}\n`;
+  await r.call('script.write', { path: 'scripts/sign.ts', asset: 'sign', source });
+  await r.call('entity.create', { scene: 'level-1', name: 'Sign', components: { Transform2D: {}, Script: { script: 'sign' } } });
+  await r.call('language.add', { id: 'fr' });
+  await r.call('language.translate', { id: 'fr', lines: { '@text/found': '{n} pièces !' } });
+  const said = async (): Promise<unknown> => ((await r.call('runtime.state', { entities: false })).vars as JsonObject).said;
+
+  await r.call('runtime.run', { runner: 'trusted', language: 'fr' });
+  assert.equal((await r.call('runtime.status')).language, 'fr');
+  await r.call('runtime.step', { ticks: 10 });
+  assert.equal(await said(), '3 pièces !');
+  assert.match((await r.fail('replay.save', { name: 'walk' })).message, /in the language "fr"/);
+
+  await r.call('runtime.stop');
+  await r.call('runtime.run', { runner: 'trusted' });
+  assert.equal('language' in (await r.call('runtime.status')), false);
+  await r.call('runtime.step', { ticks: 10 });
+  assert.equal(await said(), 'You found 3!');
+  assert.equal((await r.fail('runtime.run', { runner: 'trusted', language: 'de' })).code, 'NOT_FOUND');
+});
+
 test('the same inputs give the same game on every start, and the seed can be changed', async (t) => {
   const r = rig(t);
   await r.call('project.open');

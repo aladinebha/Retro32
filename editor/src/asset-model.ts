@@ -4,8 +4,9 @@
  * means as commands. Nothing here touches the project; the plans only build the arguments of commands, and the command
  * layer decides whether the result is a valid project.
  */
-import { ASSET_FIELDS, everyStoryStep, type Json, type JsonObject, type RObject, soundsOf, soundUses, storyOf } from '@retro32/commands';
+import { ASSET_FIELDS, everyStoryStep, type Json, type JsonObject, type RObject, saidLines, soundsOf, soundUses, storyOf } from '@retro32/commands';
 import { loops, type SoundAsset, soundSeconds } from '@retro32/protocol/sound';
+import { translationsOf } from '@retro32/protocol/texts';
 import { frameCount } from '@retro32/runtime';
 import { type EntityPlan, type Problem, type Step, screenCenter } from './presets.ts';
 import { type AssetKind, type AssetView, assetsOf, type EntityView, hasTransform2D, hasTransform3D, scenesOf } from './project-view.ts';
@@ -49,8 +50,18 @@ interface PrefabView {
 const prefabsOf = (project: RObject): readonly PrefabView[] => (project.prefabs ?? []) as unknown as PrefabView[];
 const isObject = (v: unknown): v is { [key: string]: unknown } => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** Every place that names an asset, by the asset's id: the entities of all scenes, the prefabs, the characters and backgrounds of the story. */
-export function assetUses(project: RObject): Map<string, AssetUse[]> {
+/** The recordings of what is said, in any language. A long game has thousands: they stand beside their lines, under Languages, and not among the assets. */
+export function recordingsIn(project: RObject): Set<string> {
+  const heard = new Set([...saidLines(project)].flatMap(({ step }) => step.voice ?? []));
+  for (const t of translationsOf(project)) for (const { voice } of Object.values(t.lines)) if (voice !== undefined) heard.add(voice);
+  return new Set(soundsOf(project).flatMap((s) => (s.group === 'voice' && heard.has(s.id) ? [s.id] : [])));
+}
+
+/**
+ * Every place that names an asset, by the asset's id: the entities of all scenes, the prefabs, the characters and backgrounds of the story. What `but` has
+ * is left out.
+ */
+export function assetUses(project: RObject, but: ReadonlySet<string> = new Set()): Map<string, AssetUse[]> {
   const out = new Map<string, AssetUse[]>();
   const add = (asset: string, use: AssetUse): void => {
     const list = out.get(asset) ?? [];
@@ -69,7 +80,7 @@ export function assetUses(project: RObject): Map<string, AssetUse[]> {
   for (const p of prefabsOf(project)) scan(p.components, { who: `prefab ${p.name}`, prefab: p.id });
   // Where the entities have it is listed already, so that a press can select them.
   for (const { id } of soundsOf(project))
-    for (const { who, pointer } of soundUses(project, id)) {
+    for (const { who, pointer } of but.has(id) ? [] : soundUses(project, id)) {
       const field = pointer.split('/').at(-1) ?? '';
       if (pointer.includes('/SoundSource/on/')) {
         const [, , at, , index] = pointer.split('/');
@@ -106,13 +117,14 @@ export interface AssetGroup {
   entries: AssetEntry[];
 }
 
-/** The project's assets grouped by kind, by id inside a group; a kind with no assets has no group. */
-export function assetGroups(project: RObject): AssetGroup[] {
-  const uses = assetUses(project);
+/** The project's assets grouped by kind, by id inside a group; a kind with no assets has no group. Recordings of what is said are left out. */
+export function assetGroups(project: RObject, said: ReadonlySet<string> = recordingsIn(project)): AssetGroup[] {
+  const uses = assetUses(project, said);
   return KIND_ORDER.map((kind) => ({
     kind,
     label: ASSET_KIND_LABEL[kind].many,
     entries: assetsOf(project, kind)
+      .filter((asset) => !said.has(asset.id))
       .map((asset) => ({ asset, uses: uses.get(asset.id) ?? [] }))
       .sort((a, b) => (a.asset.id < b.asset.id ? -1 : a.asset.id > b.asset.id ? 1 : 0)),
   })).filter((g) => g.entries.length > 0);

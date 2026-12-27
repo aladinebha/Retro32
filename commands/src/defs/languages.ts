@@ -1,18 +1,15 @@
 /** The game in other languages, the texts that scripts show, and the recordings of what is said. */
 import { closest } from '@retro32/protocol/alike';
-import type { StoryStep } from '@retro32/protocol/story';
 import { MAX_LANGUAGES, MAX_TEXTS, type TextState, type TranslatedText, type Translation } from '@retro32/protocol/texts';
-import { namesInText } from '@retro32/protocol/variables';
 import { defineCommand } from '../define.ts';
 import { S } from '../dsl.ts';
 import { CommandError } from '../errors.ts';
 import { formatPointer, type Json, type JsonObject, type RObject } from '../json.ts';
-import { entriesOf, gameTexts, goneFrom, languageName, lettersWithoutFont, translationIn } from '../languages.ts';
-import { everyStoryStep } from '../story-check.ts';
+import { entriesOf, gameTexts, goneFrom, languageName, lettersWithoutFont, saidLines, shownIn, translationIn } from '../languages.ts';
 import { ASSET_ID, findAsset, ID_PATTERN, list, needTx, obj, scriptsNaming } from './util.ts';
 
 const LANGUAGE_PATTERN = '^[a-z]{2,3}(-[a-z0-9]{2,8}){0,2}$';
-const LANGUAGE = S.str({ pattern: LANGUAGE_PATTERN, description: 'A language tag in small letters: "fr", "de", "pt-br".' });
+export const LANGUAGE = S.str({ pattern: LANGUAGE_PATTERN, description: 'A language tag in small letters: "fr", "de", "pt-br".' });
 const KEY = S.str({
   min: 1,
   max: 201,
@@ -24,7 +21,7 @@ const STATES = ['open', 'missing', 'changed', 'long', 'done', 'all'] as const;
 type Wanted = (typeof STATES)[number];
 const PAGE = 200;
 
-function needed(project: RObject, id: string): { index: number; translation: Translation } {
+export function needed(project: RObject, id: string): { index: number; translation: Translation } {
   const { index, translation } = translationIn(project, id);
   if (translation) return { index, translation };
   if (project.language === id)
@@ -224,17 +221,27 @@ export const languageLines = defineCommand<LinesParams>({
   },
 });
 
-export const languageTranslate = defineCommand<{ id: string; lines: Record<string, string | null> }>({
+/** Words, or words with what they were translated from. */
+type Given = string | { text: string; of: string } | null;
+
+export const languageTranslate = defineCommand<{ id: string; lines: Record<string, Given> }>({
   name: 'language.translate',
   title: 'Translate texts',
   description:
     'Writes translations, by the keys that language.lines gives; null takes one away. `{name}` in a text is a game variable or a value and has to stay as it is; `lost` lists the texts whose translation shows fewer or others than the original. ' +
-    'Giving the same words again says that a changed text is right as it is.',
+    'Giving the same words again says that a changed text is right as it is. When the game may have other words by now than those that were translated, give `{ "text": …, "of": … }` with the words that were: then the text counts as changed, and not as done.',
   scope: 'edit',
   transactional: true,
   params: S.obj({
     id: LANGUAGE,
-    lines: S.obj({}, {}, { additional: S.oneOf(S.str({ min: 1, max: 2000 }), { type: 'null' }), description: 'Key to translation, at most 500 in one call.' }),
+    lines: S.obj(
+      {},
+      {},
+      {
+        additional: S.oneOf(S.str({ min: 1, max: 2000 }), S.obj({ text: S.str({ min: 1, max: 2000 }), of: S.str({ max: 2000 }) }), { type: 'null' }),
+        description: 'Key to translation, at most 500 in one call.',
+      },
+    ),
   }),
   result: S.obj({ open: S.int(0, undefined, 'How many texts are still missing, changed or too long.') }, { lost: S.arr(S.str()) }),
   examples: [{ title: 'Two lines', params: { id: 'fr', lines: { 'hello.a3f2k': 'Bonjour !', '@character/king': 'Le roi' } } }],
@@ -245,11 +252,11 @@ export const languageTranslate = defineCommand<{ id: string; lines: Record<strin
     if (given.length > 500) throw new CommandError('LIMIT_EXCEEDED', 'at most 500 texts in one call');
     const texts = new Map(gameTexts(ctx.project).map((t) => [t.key, t]));
     const lost: string[] = [];
-    for (const [key, words] of given) {
+    for (const [key, one] of given) {
       const text = texts.get(key);
       const at = formatPointer(['translations', String(index), 'lines', key]);
       const old = Object.hasOwn(translation.lines, key) ? translation.lines[key] : undefined;
-      if (words === null) {
+      if (one === null) {
         if (old?.voice !== undefined) tx.set(at, { of: old.of, voice: old.voice });
         else if (old) tx.remove(at);
         continue;
@@ -261,20 +268,18 @@ export const languageTranslate = defineCommand<{ id: string; lines: Record<strin
           `the game has no text "${key}"${meant === undefined ? '; language.lines lists them' : `: did you mean "${meant}"?`}`,
         );
       }
+      const { text: words, of } = typeof one === 'string' ? { text: one, of: text.text } : one;
       if (words.trim() === '') throw new CommandError('INVALID_PARAMS', `"${key}" is empty: null takes a translation away`);
       if (words.length > text.most)
         throw new CommandError('INVALID_PARAMS', `"${key}" has ${words.length} characters, and there is room for ${text.most}: say it with fewer words`);
-      if (shows(words) !== shows(text.text)) lost.push(key);
-      tx.set(at, { of: text.text, text: words, ...(old?.voice === undefined ? {} : { voice: old.voice }) });
+      if (shownIn(words).join() !== shownIn(text.text).join()) lost.push(key);
+      tx.set(at, { of, text: words, ...(old?.voice === undefined ? {} : { voice: old.voice }) });
     }
     const open = entriesOf(ctx.project, needed(ctx.project, p.id).translation).filter((e) => e.state !== 'done').length;
     ctx.describe(`translate ${given.length === 1 ? 'a text' : `${given.length} texts`} into ${languageName(p.id)}`);
     return { open, ...(lost.length > 0 ? { lost } : {}) };
   },
 });
-
-/** What a text shows besides its words, in any order. */
-const shows = (text: string): string => [...new Set(namesInText(text))].sort().join();
 
 export const languageTidy = defineCommand<{ id: string }>({
   name: 'language.tidy',
@@ -358,11 +363,6 @@ export const textDelete = defineCommand<{ name: string }>({
 });
 
 // -- Voices ---------------------------------------------------------------------------------------------------------------
-
-/** Everything that is said, with where it stands in the project. */
-export function* saidLines(project: RObject): Generator<{ step: StoryStep & { type: 'say' }; pointer: string; dialogue: string }> {
-  for (const { step, pointer, dialogue } of everyStoryStep(project)) if (step.type === 'say') yield { step, pointer, dialogue };
-}
 
 export const voiceList = defineCommand<{ language?: string; missing?: boolean; who?: string; limit?: number; after?: string }>({
   name: 'voice.list',

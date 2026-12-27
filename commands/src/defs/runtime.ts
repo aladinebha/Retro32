@@ -9,6 +9,7 @@ import { beginningAt } from '../progress.ts';
 import type { Failure } from '../runner.ts';
 import { diffSnapshots, type Run, type RunnerKind, type RuntimeController } from '../runtime.ts';
 import type { Context } from '../types.ts';
+import { LANGUAGE, needed } from './languages.ts';
 import { COMPONENT, ID_PATTERN } from './util.ts';
 
 export const DEFAULT_STEP_MS = 20_000;
@@ -84,7 +85,7 @@ function toBase64(bytes: Uint8Array): string {
   return btoa(text);
 }
 
-export const runtimeRun = defineCommand<{ seed?: number; runner?: RunnerKind; goOn?: boolean; save?: JsonObject; from?: string }>({
+export const runtimeRun = defineCommand<{ seed?: number; runner?: RunnerKind; goOn?: boolean; save?: JsonObject; from?: string; language?: string }>({
   name: 'runtime.run',
   title: 'Start the game',
   description:
@@ -104,6 +105,7 @@ export const runtimeRun = defineCommand<{ seed?: number; runner?: RunnerKind; go
         pattern: ID_PATTERN,
         description: 'Begin where this chapter, quest or ending opens; progress.beginning says what is assumed for that.',
       }),
+      language: { ...LANGUAGE, description: 'Play the game in this language (language.list); what is not translated is shown as the project has it.' },
     },
   ),
   result: S.obj(
@@ -150,8 +152,9 @@ export const runtimeRun = defineCommand<{ seed?: number; runner?: RunnerKind; go
       throw new CommandError('INVALID_STATE', 'there is no saved game to go on with: no game has saved anything yet, or the last one has forgotten it');
     const started = performance.now();
     const beginning = p.from === undefined ? undefined : beginningAt(ctx.project, p.from);
+    const language = p.language === undefined || p.language === ctx.project.language ? undefined : needed(ctx.project, p.language).translation.id;
     const save = p.goOn ? rt.kept?.record : (beginning?.record ?? p.save);
-    const run = await rt.start(ctx.project, ctx.files, ctx.doc.revision, { runner: kind, save, ...(p.seed !== undefined ? { seed: p.seed } : {}) });
+    const run = await rt.start(ctx.project, ctx.files, ctx.doc.revision, { runner: kind, save, language, ...(p.seed !== undefined ? { seed: p.seed } : {}) });
     const head = await rt.glance(run);
     const { warnings, save: news } = run.session.info;
     return {
@@ -305,6 +308,7 @@ export const runtimeStatus = defineCommand({
       memoryBytes: S.int(0),
       scripts: S.int(0),
       buttons: S.arr(S.str()),
+      language: S.str({ description: 'The language that the game was started in, when that is not the one of the project.' }),
       stale: S.bool(),
       failure: FAILURE,
       status: S.free(),
@@ -334,6 +338,7 @@ export const runtimeStatus = defineCommand({
       scripts: run.scripts,
       buttons: [...run.buttons],
       stale: rt.stale(run, ctx.project, ctx.files),
+      ...(run.language === undefined ? {} : { language: run.language }),
       ...(run.failure ? { failure: failureJson(run.failure) } : {}),
       ...(head
         ? {

@@ -5,6 +5,7 @@
 import { artFilesOf, type Files, parseReplay, type RObject, soundFilesOf, textOf } from '@retro32/commands';
 import type { ImageData8, ProjectFile, ReplayFile } from '@retro32/runtime';
 import { checkFiles, checkPage } from './check-files.ts';
+import { checkLanguages } from './check-languages.ts';
 import { type AboutGame, type PageParts, packAsOneFile, packForWebsite } from './pack.ts';
 import { type CoverChoice, type Finding, type Play, planPlays, usedActions } from './try-out.ts';
 
@@ -71,5 +72,5 @@ export async function publish(draft: Draft, about: AboutGame, cover: ImageData8 
     cover,
   };
   const [files, page] = await Promise.all([packForWebsite(game, parts), packAsOneFile(game, parts)]);
-  return { files, page, findings: [...checkFiles(files), ...checkPage(page)] };
+  return { files, page, findings: [...checkLanguages(draft.project), ...checkFiles(files), ...checkPage(page)] };
 }

@@ -4,6 +4,7 @@
  * opened in a place stays there while the person is in another one.
  */
 import { beginningAt, nameOf, progressOf, type RObject, storyOf } from '@retro32/commands';
+import { inLanguage } from '@retro32/protocol/texts';
 import type { ComponentChildren } from 'preact';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { type Action, type ActionContext, actionFor, projectActions } from './actions.ts';
@@ -64,7 +65,7 @@ import { CodeSide } from './places/code-side.tsx';
 import { filmPart, useFilms } from './places/load-films.ts';
 import { keepWhere, whereWas } from './places/place-keep.ts';
 import { type PlaceId, placeOf } from './places/places.ts';
-import { useStoryMap } from './places/story/load-map.ts';
+import { useLanguages, useStoryMap } from './places/story/load-parts.ts';
 import { NoteBuffer, NoteScreen } from './places/story/notes.tsx';
 import { ConsolePanel, ConsoleToggle, PlayView } from './play.tsx';
 import { DomFramePort } from './play-frame.ts';
@@ -173,7 +174,8 @@ export function EditorScreen({ app, session, play: begin, onLeave, updates }: Ed
           const part =
             at && 'dialogue' in at ? playFrom(project, at.dialogue, at.passage) : at && 'film' in at ? filmPart()?.playFilm(project, at.film) : undefined;
           const trial = at && 'part' in at ? trialOf(project, at.part) : undefined;
-          return { project: part ?? project, files: host.files, revision: host.state.get().revision, trial };
+          const language = at && 'language' in at ? at.language : undefined;
+          return { project: inLanguage(part ?? project, language), files: host.files, revision: host.state.get().revision, trial };
         },
         compiler: scriptCompiler(),
         port,
@@ -251,13 +253,15 @@ export function EditorScreen({ app, session, play: begin, onLeave, updates }: Ed
   const painting = useSelected(ui.painting, isPainting);
   const posing = useSelected(ui.posing, (p) => p?.entity);
   const film = useSelected(ui.film, (f) => f?.id);
-  const onMap = useStore(ui.map);
+  const onLanguages = useStore(ui.languages);
+  const onMap = useStore(ui.map) && !onLanguages;
   const note = useSelected(notes.state, pathOf);
   const noting = useStore(ui.noting) && note !== undefined;
   const storyMap = useStoryMap(place === 'story' && onMap);
+  const languages = useLanguages(place === 'story' && onLanguages);
   useEffect(() => {
     setSheet((cur) => (cur === 'side' ? cur : undefined));
-  }, [script, dialogue, at, sheetId, film, onMap, note, noting]);
+  }, [script, dialogue, at, sheetId, film, onMap, onLanguages, note, noting]);
   useEffect(() => {
     if (painting || posing !== undefined) setSheet(undefined);
   }, [painting, posing]);
@@ -270,7 +274,7 @@ export function EditorScreen({ app, session, play: begin, onLeave, updates }: Ed
     (to: PlaceId): void => {
       ui.go(to);
       const { project } = host;
-      if (to === 'story' && story.path === undefined && !ui.map.get()) {
+      if (to === 'story' && story.path === undefined && !ui.map.get() && !ui.languages.get()) {
         const first = storyOf(project).dialogues?.[0];
         if (progressOf(project).length > 0) ui.map.set(true);
         else if (first) void edits.openDialogue(first.id);
@@ -328,7 +332,13 @@ export function EditorScreen({ app, session, play: begin, onLeave, updates }: Ed
   const toggleConsole = (): void => (wide ? setDrawer(drawer === 'console' ? undefined : 'console') : setSheet(sheet === 'console' ? undefined : 'console'));
   const openMap = (part?: string): void => {
     if (part !== undefined) ui.part.set(part);
+    ui.languages.set(false);
     ui.map.set(true);
+    ui.go('story');
+    setSheet(undefined);
+  };
+  const openLanguages = (): void => {
+    ui.languages.set(true);
     ui.go('story');
     setSheet(undefined);
   };
@@ -428,6 +438,7 @@ export function EditorScreen({ app, session, play: begin, onLeave, updates }: Ed
     newNote: () => ui.asking.set('note'),
     newPart: (kind) => ui.asking.set(kind),
     map: () => openMap(),
+    languages: openLanguages,
     newScript: () => ui.asking.set('script'),
     duplicate: () => void edits.duplicateEntities(ui.chosen),
     remove: () => void edits.deleteEntities(ui.chosen),
@@ -549,9 +560,15 @@ export function EditorScreen({ app, session, play: begin, onLeave, updates }: Ed
             ) : null}
             {script !== undefined ? <CodeScreen host={host} buffer={scripts} edits={edits} hidden={place !== 'code'} /> : null}
             {dialogue !== undefined ? (
-              <StoryScreen host={host} buffer={story} edits={edits} hidden={place !== 'story' || onMap || noting} onPlay={(line) => void playHere(line)} />
+              <StoryScreen
+                host={host}
+                buffer={story}
+                edits={edits}
+                hidden={place !== 'story' || onLanguages || onMap || noting}
+                onPlay={(line) => void playHere(line)}
+              />
             ) : null}
-            {noting ? <NoteScreen buffer={notes} hidden={place !== 'story' || onMap} /> : null}
+            {noting ? <NoteScreen buffer={notes} hidden={place !== 'story' || onLanguages || onMap} /> : null}
             {storyMap && onMap ? (
               <storyMap.StoryMapScreen
                 host={host}
@@ -562,10 +579,13 @@ export function EditorScreen({ app, session, play: begin, onLeave, updates }: Ed
                 onDetails={() => (wide ? undefined : setSheet('side'))}
               />
             ) : null}
+            {languages && onLanguages ? (
+              <languages.LanguagesScreen host={host} edits={edits} hidden={place !== 'story'} onPlay={(language) => start({ language })} />
+            ) : null}
             <Nothing
               place={place}
               ui={ui}
-              open={place === 'code' ? script : place === 'story' ? (onMap || noting ? true : dialogue) : (sheetId ?? film ?? posing)}
+              open={place === 'code' ? script : place === 'story' ? (onLanguages || onMap || noting ? true : dialogue) : (sheetId ?? film ?? posing)}
             />
             {/* The game goes on under the other places: a page that is not drawn would stand still. */}
             {playing ? <PlayView session={play} host={host} port={port} inert={place !== 'play'} /> : null}
@@ -624,7 +644,7 @@ export function EditorScreen({ app, session, play: begin, onLeave, updates }: Ed
 }
 
 /** Where a game begins that does not begin at its start: at a part of a dialogue, or where a part of the story opens. */
-type Beginning = { dialogue: string; passage: string | undefined } | { part: string } | { film: string };
+type Beginning = { dialogue: string; passage: string | undefined } | { part: string } | { film: string } | { language: string };
 
 function trialOf(project: RObject, part: string): { record: string; note: string } | undefined {
   const node = progressOf(project).find((n) => n.id === part);
@@ -760,6 +780,7 @@ function SideButton({ ui, title, open, onToggle }: { ui: EditorUi; title: string
 function whereNow(project: EditorHost['project'], place: PlaceId, ui: EditorUi, story: StoryBuffer, scripts: ScriptBuffer): string {
   const scene = sceneOf(project, ui.scene);
   const thing = entityOf(scene, ui.entity)?.name;
+  if (place === 'story' && ui.languages.get()) return 'You were looking at the languages of the game.';
   if (place === 'story' && ui.map.get()) return 'You were looking at the map of the story.';
   if (place === 'story' && story.path !== undefined) return `You were writing the dialogue ${story.path}.`;
   if (place === 'code' && scripts.path !== undefined) return `You were changing the script ${scripts.path.replace(/^scripts\//, '')}.`;
@@ -792,6 +813,7 @@ function useWhereabouts(p: {
       // What was open is opened again, as long as it is still there; the place comes last, because opening something goes to its place.
       if (was.dialogue !== undefined && storyOf(project).dialogues?.some((d) => d.id === was.dialogue)) await edits.openDialogue(was.dialogue);
       if (was.map) ui.map.set(true);
+      if (was.languages) ui.languages.set(true);
       if (was.script !== undefined && scriptEntries(project, files).some((s) => s.path === was.script)) await edits.openScript(was.script);
       if (was.film !== undefined) ui.openFilm(was.film);
       if (was.sheet !== undefined && assetsOf(project, 'atlas').some((a) => a.id === was.sheet)) ui.openSheet(was.sheet);
@@ -816,6 +838,7 @@ function useWhereabouts(p: {
           ...(entity === undefined ? {} : { entity }),
           ...(story.path === undefined ? {} : { dialogue: story.path }),
           ...(ui.map.get() ? { map: true } : {}),
+          ...(ui.languages.get() ? { languages: true } : {}),
           ...(scripts.path === undefined ? {} : { script: scripts.path }),
           ...(ui.sheet.get() === undefined ? {} : { sheet: ui.sheet.get() as string }),
           ...(ui.film.get() === undefined ? {} : { film: ui.film.get()?.id as string }),
@@ -826,7 +849,9 @@ function useWhereabouts(p: {
       const soon = (): void => {
         timer ??= setTimeout(keep, 400);
       };
-      const stops = [ui.place, ui.selection, ui.sheet, ui.looked, ui.map].map((s) => (s as { subscribe(on: () => void): () => void }).subscribe(soon));
+      const stops = [ui.place, ui.selection, ui.sheet, ui.looked, ui.map, ui.languages].map((s) =>
+        (s as { subscribe(on: () => void): () => void }).subscribe(soon),
+      );
       stops.push(scripts.state.subscribe(soon), story.state.subscribe(soon));
       addEventListener('pagehide', keep);
       stop = () => {

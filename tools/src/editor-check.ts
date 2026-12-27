@@ -39,6 +39,7 @@
  *   templates every template of the New project dialog: started, played with the mouse, and played with a finger on a phone-sized screen
  *   saves     a game that saves: a save point from the list of things, going on from it, forgetting it, and a story on a phone
  *   map       the map of a story: chapters, quests and endings made, what an ending lacks, "Test from here", 300 parts, and a phone
+ *   languages the languages of a game: translated by hand and with a table, recordings, played in French, 5,000 lines, and a phone
  *   publish   the Publish window: the engine plays the game, the ZIP file runs from a folder of another website on a phone, one file, a cover, an empty game
  *   zip       ZIP export and import: real downloads read by other tools, the file chooser, hostile archives, the round trip
  *   pwa       the update bar (a simulated second build, the browser's own update and takeover) and the install button
@@ -82,6 +83,7 @@ import { figures } from './editor-check-figures.ts';
 import { films } from './editor-check-films.ts';
 import { gallery } from './editor-check-gallery.ts';
 import { keys } from './editor-check-keys.ts';
+import { languages, languagesLarge, languagesOnPhone } from './editor-check-languages.ts';
 import { looks } from './editor-check-looks.ts';
 import { map, mapLarge, mapOfTheMoon, mapOnPhone } from './editor-check-map.ts';
 import { models, modelsTouch } from './editor-check-models.ts';
@@ -3116,6 +3118,11 @@ try {
       await mapLarge(browser, base, report, clean);
       await mapOnPhone(browser, base, report, clean);
       await mapOfTheMoon(browser, base, report, clean);
+    },
+    languages: async () => {
+      await languages(browser, base, report, clean);
+      await languagesLarge(browser, base, report, clean);
+      await languagesOnPhone(browser, base, report, clean);
     },
     looks: () => looks(browser, base, report, clean),
     saves: () => saves(browser, base, report, clean),

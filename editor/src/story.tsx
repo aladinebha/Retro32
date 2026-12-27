@@ -9,7 +9,7 @@ import { CodeSlot, KeyRow, keepFocus, type OpenText, ProblemList, useCodeView } 
 import { Prompt } from './dialogs.tsx';
 import type { Edits } from './edit.ts';
 import type { EditorHost } from './host.ts';
-import { IconHelp, IconMap, IconPen, IconPlay, IconPlus, IconTrash } from './icons.tsx';
+import { IconGlobe, IconHelp, IconMap, IconPen, IconPlay, IconPlus, IconTrash } from './icons.tsx';
 import { type NoteBuffer, NoteList } from './places/story/notes.tsx';
 import { assetsOf, nameList, sceneOf } from './project-view.ts';
 import { AssetSelect } from './schema-form.tsx';
@@ -39,8 +39,10 @@ export function StoryList({ host, ui, buffer, notes, edits }: { host: EditorHost
   // A text that is refused, or no longer is, changes what is a draft.
   useSelected(buffer.state, refusedOf);
   const { scene: sceneId } = useStore(ui.selection);
-  const onMap = useStore(ui.map);
+  const languages = useStore(ui.languages);
+  const onMap = useStore(ui.map) && !languages;
   const noting = useStore(ui.noting);
+  const shown = onMap || noting || languages ? undefined : open;
   const [asking, setAsking] = useState<Asking | undefined>(undefined);
   const dialogues = dialogueEntries(host.project);
   const characters = characterEntries(host.project);
@@ -51,8 +53,19 @@ export function StoryList({ host, ui, buffer, notes, edits }: { host: EditorHost
   return (
     <div class="panel-body tree-panel story-list">
       <div class="toolbar">
-        <button type="button" aria-pressed={onMap} title="Chapters, quests and endings, and what is missing" onClick={() => ui.map.set(!onMap)}>
+        <button
+          type="button"
+          aria-pressed={onMap}
+          title="Chapters, quests and endings, and what is missing"
+          onClick={() => {
+            ui.languages.set(false);
+            ui.map.set(!onMap);
+          }}
+        >
           <IconMap /> Map
+        </button>
+        <button type="button" aria-pressed={languages} title="Translations, and recordings of what is said" onClick={() => ui.languages.set(!languages)}>
+          <IconGlobe /> Languages
         </button>
         <button type="button" onClick={() => ui.asking.set('dialogue')}>
           <IconPlus /> New dialogue
@@ -65,13 +78,8 @@ export function StoryList({ host, ui, buffer, notes, edits }: { host: EditorHost
       ) : (
         <ul class="script-list" aria-label="Dialogues">
           {dialogues.map((d) => (
-            <li key={d.id} class={d.id === open && !onMap && !noting ? 'selected' : ''}>
-              <button
-                type="button"
-                class="script-open"
-                aria-current={d.id === open && !onMap && !noting ? 'true' : undefined}
-                onClick={() => void edits.openDialogue(d.id)}
-              >
+            <li key={d.id} class={d.id === shown ? 'selected' : ''}>
+              <button type="button" class="script-open" aria-current={d.id === shown ? 'true' : undefined} onClick={() => void edits.openDialogue(d.id)}>
                 <span class="name">{d.id}</span>
                 {drafts.has(d.id) ? <span class="note warn">has a mistake: the game plays the text before it</span> : <span class="note">{noteOf(d)}</span>}
               </button>

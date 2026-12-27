@@ -8,6 +8,7 @@
  * taking and comparing snapshots.
  */
 
+import { inLanguage } from '@retro32/protocol/texts';
 import { declaredNames } from '@retro32/protocol/variables';
 import { buttonActions, POINTER, pointerUse } from '@retro32/runtime';
 import { type SavedPlace, savedPlace } from '@retro32/runtime/saves';
@@ -88,6 +89,8 @@ export interface Prepared {
 export interface StartOptions {
   runner: RunnerKind;
   seed?: number;
+  /** The language that the game is in; without it, the one that the project is written in. */
+  language?: string | undefined;
   /** What a game has kept (`Run.record`): this one goes on where that one was saved. Without it, a game begins from the start. */
   save?: JsonObject | undefined;
 }
@@ -108,6 +111,8 @@ export interface Run {
   readonly seedOverridden: boolean;
   readonly scripts: number;
   readonly startedAt: number;
+  /** The language that it is in, when that is not the one of the project. */
+  readonly language: string | undefined;
   /** What it began from, when it did not begin from the start. */
   readonly save: JsonObject | undefined;
   /** What it keeps when it ends, as the text that the core wrote; what it began from, as long as it has kept nothing itself. */
@@ -231,10 +236,11 @@ export class RuntimeController {
     const project = prepared.project;
     const settings = (project.settings ?? {}) as { simulation?: { fixedStepHz?: number; seed?: number }; input?: Parameters<typeof buttonActions>[0] };
     const seed = o.seed ?? settings.simulation?.seed ?? 0;
+    const spoken = inLanguage(project, o.language);
     const text = JSON.stringify(
       o.seed === undefined
-        ? project
-        : { ...project, settings: { ...(project.settings as RObject), simulation: { ...(settings.simulation as RObject), seed: o.seed } } },
+        ? spoken
+        : { ...spoken, settings: { ...(project.settings as RObject), simulation: { ...(settings.simulation as RObject), seed: o.seed } } },
     );
     const record = o.save && JSON.stringify(o.save);
     if (record !== undefined && record.length > LIMITS.recordChars) throw unusable('it is longer than a saved game can be');
@@ -270,6 +276,7 @@ export class RuntimeController {
       seedOverridden: o.seed !== undefined,
       scripts: session.info.scripts,
       startedAt: Date.now(),
+      language: o.language,
       save: o.save,
       record,
       tick: 0,

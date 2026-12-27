@@ -181,6 +181,7 @@ input[type="color"] {
   cursor: pointer;
 }
 input[type="text"],
+input[type="search"],
 input[type="number"],
 select,
 textarea {
@@ -2358,6 +2359,149 @@ textarea.json {
 }
 .code.note > textarea:focus-visible {
   outline-offset: -2px;
+}
+/* The languages of a game: rows of two lines, the words and what a language has for them, and below them the chosen one. */
+.languages {
+  --row: 48px;
+  position: absolute;
+  inset: 0;
+  z-index: 16;
+  display: flex;
+  flex-direction: column;
+  background: var(--ground);
+}
+.languages[hidden] {
+  display: none;
+}
+.languages .code-head {
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.languages .code-head h2 {
+  padding: 0 var(--s1);
+  font-size: var(--type-body);
+}
+.lang-tabs {
+  display: flex;
+  flex: 1 1 200px;
+  gap: var(--s1);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow-x: auto;
+}
+.lang-tabs button {
+  flex: none;
+}
+.languages .lang-add,
+.lang-own select {
+  flex: none;
+  width: auto;
+  max-width: 100%;
+}
+:is(.lang-tabs, .lang-bar .seg) .note {
+  color: var(--quiet);
+}
+:is(.lang-tabs, .lang-bar .seg) [aria-pressed="true"] .note {
+  color: var(--second);
+}
+.lang-own,
+.lang-bar,
+.lang-letters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0;
+  padding: var(--s1) var(--s3);
+}
+.lang-letters,
+.languages .look {
+  color: var(--look);
+}
+.lang-bar .seg button {
+  flex: none;
+}
+.lang-bar input[type="search"] {
+  flex: 1 1 120px;
+  min-width: 0;
+  max-width: 320px;
+}
+.lang-rows {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.lang-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-content: center;
+  align-items: center;
+  column-gap: var(--s2);
+  height: var(--row);
+  padding: 0 var(--s3);
+  border-bottom: 1px solid var(--hair);
+  cursor: default;
+}
+.lang-row.selected {
+  background: var(--chosen);
+}
+.lang-row.selected .note {
+  color: var(--second);
+}
+.lang-row .lang-line {
+  grid-column: 1;
+}
+.lang-row :is(.lang-mark, .lang-voice) {
+  grid-area: 1 / 2 / span 2;
+  display: flex;
+  color: var(--quiet);
+}
+.lang-row .lang-mark {
+  grid-column: 3;
+}
+.lang-row .lang-mark.done {
+  color: var(--good);
+}
+.lang-row .lang-mark:is(.changed, .long) {
+  color: var(--look);
+}
+.lang-line {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lang-edit {
+  flex: none;
+  max-height: 60%;
+  overflow: auto;
+  padding: var(--s2) var(--s3) var(--s3);
+  background: var(--panel);
+  border-top: 1px solid var(--hair);
+}
+.lang-edit p {
+  margin: 0 0 var(--s2);
+}
+.lang-text {
+  font-size: var(--type-large);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.lang-edit textarea {
+  width: 100%;
+}
+.lang-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  margin-top: var(--s2);
+}
+.lang-room {
+  flex: 1;
 }
 /* Beside the map. */
 .part-head {

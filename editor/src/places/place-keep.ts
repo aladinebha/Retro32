@@ -10,6 +10,8 @@ export interface Whereabouts {
   script?: string;
   /** Story showed the map. */
   map?: boolean;
+  /** Story showed the languages. */
+  languages?: boolean;
   sheet?: string;
   film?: string;
   /** How each scene was looked at: the numbers of its camera, by `2d/<scene>` or `3d/<scene>`. */
@@ -42,6 +44,7 @@ export function whereWas(project: string, keep: Keep | undefined = browserKeep()
       ...(sheet !== undefined ? { sheet } : {}),
       ...(film !== undefined ? { film } : {}),
       ...(raw.map === true ? { map: true } : {}),
+      ...(raw.languages === true ? { languages: true } : {}),
       ...(note !== undefined ? { note } : {}),
     };
   } catch {

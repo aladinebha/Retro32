@@ -17,6 +17,7 @@ test('where a person was comes back as it was kept, for each project by itself, 
   const keep = shelf();
   const where = {
     place: 'story',
+    languages: true,
     scene: 'main',
     entity: 4,
     dialogue: 'toad',

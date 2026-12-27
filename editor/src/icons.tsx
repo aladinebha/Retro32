@@ -78,6 +78,7 @@ export const IconStory = make(
   'M2.5 3.5a1.5 1.5 0 1 0 3.0 0a1.5 1.5 0 1 0 -3.0 0M2.5 12.5a1.5 1.5 0 1 0 3.0 0a1.5 1.5 0 1 0 -3.0 0M10.5 6a1.5 1.5 0 1 0 3.0 0a1.5 1.5 0 1 0 -3.0 0M4 5v6M4 10c5 0 8 0 8-2.5',
 );
 export const IconMap = make('M2 3h4v4H2zM10 3h4v4h-4zM10 10h4v4h-4zM6 5h4M12 7v3');
+export const IconGlobe = make('M2.2 8a5.8 5.8 0 1 0 11.6 0 5.8 5.8 0 1 0-11.6 0M2.2 8h11.6M8 2.2c-3.8 3.6-3.8 8 0 11.6 3.8-3.6 3.8-8 0-11.6');
 export const IconScene = make('M2.5 3.5h11v9h-11zM2.5 11l3-3 2.5 2.5 2-2 3.5 3');
 export const IconAnimate = make('M1.5 4.5H4M8 4.5h6.5M1.5 11.5H8M12 11.5h2.5M6 2.5l2 2-2 2-2-2zM10 9.5l2 2-2 2-2-2z');
 export const IconCode = make('M5.5 4 1.5 8l4 4M10.5 4l4 4-4 4');

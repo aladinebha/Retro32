@@ -108,6 +108,9 @@ test('a line that is written anew keeps its translation, which is marked until s
   assert.equal((await of()).gone, 1);
   await r.call('language.translate', { id: 'fr', lines: { [hello]: null } });
   assert.equal((await of()).done, 0);
+  // Somebody translated the words that the game had some days ago.
+  await r.call('language.translate', { id: 'fr', lines: { [hello]: { text: 'Salut, {hero} !', of: 'Hello, {hero}!' } } });
+  assert.deepEqual([(await of()).done, (await of()).changed], [0, 1]);
 });
 
 test('what cannot be right is refused with a sentence', async (t) => {

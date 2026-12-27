@@ -33,6 +33,11 @@
         "type": "string",
         "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
         "description": "Begin where this chapter, quest or ending opens; progress.beginning says what is assumed for that."
+      },
+      "language": {
+        "type": "string",
+        "pattern": "^[a-z]{2,3}(-[a-z0-9]{2,8}){0,2}$",
+        "description": "Play the game in this language (language.list); what is not translated is shown as the project has it."
       }
     },
     "additionalProperties": false

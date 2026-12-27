@@ -101,6 +101,11 @@ export const replaySave = defineCommand<{ name: string; description?: string }>(
     if (run.failure)
       throw new CommandError('INVALID_STATE', 'a script failed in this game, so it is not saved as a replay; fix the script and run the game again');
     if (run.tick === 0) throw new CommandError('INVALID_STATE', 'the game has not run yet: advance it with runtime.step, then save the replay');
+    if (run.language !== undefined)
+      throw new CommandError(
+        'INVALID_STATE',
+        `this game is in the language "${run.language}", and a replay is played in the one of the project: start it again without \`language\``,
+      );
     if (rt.stale(run, ctx.project, ctx.files))
       throw new CommandError(
         'INVALID_STATE',

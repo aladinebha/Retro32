@@ -390,7 +390,11 @@ async function manyLanguages(): Promise<GameParts> {
   };
   const voices = ['hello-en', 'hello-fr'];
   for (const id of voices) project.assets.push({ id, kind: 'sound', source: `assets/voices/${id}.wav`, seconds: 0.5, group: 'voice' });
-  project.scenes[0]?.entities.push({ id: 900, name: 'Talk', components: { Transform2D: {}, DialoguePlayer: { dialogue: 'hello', autoplay: true, freeze: false } } });
+  project.scenes[0]?.entities.push({
+    id: 900,
+    name: 'Talk',
+    components: { Transform2D: {}, DialoguePlayer: { dialogue: 'hello', autoplay: true, freeze: false } },
+  });
   project.language = 'en';
   project.texts = { found: '{n} coins!' };
   const line = { type: 'say', id: 'hello.1', text: 'Hello.', voice: 'hello-en' };

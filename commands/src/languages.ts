@@ -1,7 +1,10 @@
 /** The languages of a project as other parts of it see them: what is still to be translated, and which letters its fonts do not have. */
+import type { StoryStep } from '@retro32/protocol/story';
 import { type GameText, stateOf, type TextState, type TranslatedText, type Translation, textsOf, translationsOf } from '@retro32/protocol/texts';
+import { namesInText } from '@retro32/protocol/variables';
 import { list, obj, str } from './defs/util.ts';
 import type { RObject } from './json.ts';
+import { everyStoryStep } from './story-check.ts';
 
 /** A text of the game with what a language has for it. */
 export interface Entry extends GameText {
@@ -28,6 +31,14 @@ export const entriesOf = (project: RObject, t: Translation): Entry[] =>
     const other = Object.hasOwn(t.lines, text.key) ? t.lines[text.key] : undefined;
     return { ...text, state: stateOf(text, other), other };
   });
+
+/** What a text shows besides its words: `{coins}`, each once. */
+export const shownIn = (text: string): string[] => [...new Set(namesInText(text))].sort();
+
+/** Everything that is said, with where it stands in the project. */
+export function* saidLines(project: RObject): Generator<{ step: StoryStep & { type: 'say' }; pointer: string; dialogue: string }> {
+  for (const { step, pointer, dialogue } of everyStoryStep(project)) if (step.type === 'say') yield { step, pointer, dialogue };
+}
 
 /** The keys of a language that belong to no text any more. */
 export function goneFrom(project: RObject, t: Translation): string[] {

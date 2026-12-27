@@ -1,7 +1,7 @@
 {
   "name": "language.translate",
   "title": "Translate texts",
-  "description": "Writes translations, by the keys that language.lines gives; null takes one away. `{name}` in a text is a game variable or a value and has to stay as it is; `lost` lists the texts whose translation shows fewer or others than the original. Giving the same words again says that a changed text is right as it is.",
+  "description": "Writes translations, by the keys that language.lines gives; null takes one away. `{name}` in a text is a game variable or a value and has to stay as it is; `lost` lists the texts whose translation shows fewer or others than the original. Giving the same words again says that a changed text is right as it is. When the game may have other words by now than those that were translated, give `{ \"text\": …, \"of\": … }` with the words that were: then the text counts as changed, and not as done.",
   "scope": "edit",
   "mutates": true,
   "transactional": true,
@@ -24,6 +24,22 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 2000
+            },
+            {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2000
+                },
+                "of": {
+                  "type": "string",
+                  "maxLength": 2000
+                }
+              },
+              "required": ["text", "of"],
+              "additionalProperties": false
             },
             {
               "type": "null"

@@ -116,6 +116,7 @@ export interface ActionContext {
   newNote(): void;
   newPart(kind: 'act' | 'chapter' | 'quest' | 'ending'): void;
   map(): void;
+  languages(): void;
   newScript(): void;
   duplicate(): void;
   remove(): void;
@@ -146,6 +147,14 @@ export function projectActions(c: ActionContext): Action[] {
     { id: 'game.stop', title: 'Stop the game', where: 'Play', keys: 'Mod+Enter', words: 'end quit', when: can.playing, run: c.stop },
     { id: 'go.story', title: 'Go to Story', where: 'Places', keys: 'Alt+1', words: 'dialogue text write characters variables', run: () => c.go('story') },
     { id: 'go.map', title: 'Map of the story', where: 'Places', keys: 'Alt+M', words: 'chapters quests endings acts gaps overview progress', run: c.map },
+    {
+      id: 'go.languages',
+      title: 'Languages and recordings',
+      where: 'Places',
+      keys: 'Alt+L',
+      words: 'translate translation voices speech localize french',
+      run: c.languages,
+    },
     { id: 'go.scene', title: 'Go to Scene', where: 'Places', keys: 'Alt+2', words: 'level map things', run: () => c.go('scene') },
     { id: 'go.animate', title: 'Go to Animate', where: 'Places', keys: 'Alt+3', words: 'sprites sheets clips timeline', run: () => c.go('animate') },
     { id: 'go.code', title: 'Go to Code', where: 'Places', keys: 'Alt+4', words: 'scripts', run: () => c.go('code') },

@@ -2461,7 +2461,7 @@ Result:
 
 ### language.translate
 
-**Translate texts.** Writes translations, by the keys that language.lines gives; null takes one away. `{name}` in a text is a game variable or a value and has to stay as it is; `lost` lists the texts whose translation shows fewer or others than the original. Giving the same words again says that a changed text is right as it is.
+**Translate texts.** Writes translations, by the keys that language.lines gives; null takes one away. `{name}` in a text is a game variable or a value and has to stay as it is; `lost` lists the texts whose translation shows fewer or others than the original. Giving the same words again says that a changed text is right as it is. When the game may have other words by now than those that were translated, give `{ "text": …, "of": … }` with the words that were: then the text counts as changed, and not as done.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -3983,6 +3983,7 @@ Parameters:
 | `goOn` | boolean |  | Go on where the last game was saved, like somebody who comes back later (runtime.saved says where that is). |
 | `save` | object (any content) |  | What a game has kept (the `record` of runtime.saved). The game begins where that one was saved, with its variables; if it was not saved, it begins from the start, with the variables that always stay. |
 | `from` | string (pattern) |  | Begin where this chapter, quest or ending opens; progress.beginning says what is assumed for that. |
+| `language` | string (pattern) |  | Play the game in this language (language.list); what is not translated is shown as the project has it. |
 
 Result:
 
@@ -4204,6 +4205,7 @@ Result:
 | `memoryBytes` | integer ≥ 0 |  |  |
 | `scripts` | integer ≥ 0 |  |  |
 | `buttons` | list of string |  |  |
+| `language` | string |  | The language that the game was started in, when that is not the one of the project. |
 | `stale` | boolean |  |  |
 | `failure` | object |  | Why the game stopped: kind "script" (a script threw), "api" (a script used the API wrongly), "limit" (a script went over a limit), "load" or "timeout". `terminated` means the game was ended and cannot be read any more. |
 | `status` | object (any content) |  |  |

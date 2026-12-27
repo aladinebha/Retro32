@@ -132,6 +132,8 @@ export class EditorUi {
   readonly map = new Store(false);
   /** Whether Story shows the open note, and not the open dialogue. */
   readonly noting = new Store(false);
+  /** Whether Story shows the languages of the game, over all of these. */
+  readonly languages = new Store(false);
   /** The chapter, the quest or the ending that is selected on the map. */
   readonly part = new Store<string | undefined>(undefined);
   /** Counts the changes of `looks`. */

@@ -13,6 +13,7 @@ import {
   type BuiltinEntry,
   builtinName,
   parseBuiltins,
+  recordingsIn,
   sizeNote,
   soundOf,
   whoUses,
@@ -147,7 +148,8 @@ export function AssetList({ host, ui, edits, beside }: { host: EditorHost; ui: E
   useSelected(host.state, (s) => s.revision);
   const open = useStore(ui.asset);
   const builtins = useBuiltins(host);
-  const groups = assetGroups(host.project);
+  const said = recordingsIn(host.project);
+  const groups = assetGroups(host.project, said);
   const shown = beside ? groups.flatMap((g) => g.entries).find((e) => e.asset.id === open) : undefined;
   const infoOf = (a: AssetView): BuiltinEntry | undefined => builtins?.find((b) => b.source === a.source);
   const list = (
@@ -178,6 +180,20 @@ export function AssetList({ host, ui, edits, beside }: { host: EditorHost; ui: E
             </ul>
           </section>
         ))
+      )}
+      {said.size === 0 ? null : (
+        <p class="muted">
+          The {said.size === 1 ? 'recording of a line is' : `${said.size} recordings of lines are`} beside the lines:{' '}
+          <button
+            type="button"
+            onClick={() => {
+              ui.languages.set(true);
+              ui.go('story');
+            }}
+          >
+            Languages
+          </button>
+        </p>
       )}
     </div>
   );

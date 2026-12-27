@@ -612,6 +612,7 @@ export class Edits {
   async openDialogue(id: string, line?: number): Promise<boolean> {
     if (!this.story) return false;
     if (await this.story.open(id, line === undefined ? undefined : { line, column: 1 })) {
+      this.ui.languages.set(false);
       this.ui.map.set(false);
       this.ui.noting.set(false);
       this.ui.go('story');
@@ -648,6 +649,7 @@ export class Edits {
 
   async openNote(name: string): Promise<boolean> {
     if (!(await this.notes?.open(name))) return false;
+    this.ui.languages.set(false);
     this.ui.map.set(false);
     this.ui.noting.set(true);
     this.ui.go('story');

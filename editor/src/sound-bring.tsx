@@ -7,13 +7,18 @@ import { messageOf, toast } from './toasts.ts';
 /** What is read at all: a WAV file becomes smaller on its way into the project. */
 const MOST = 100 * 1024 * 1024;
 
+/** The sound in a file, as the project can have it. Throws, in a sentence for the person, when there is none. */
+export async function readSound(file: File): Promise<Uint8Array> {
+  if (file.size > MOST) throw new Error(`${file.name} is ${formatBytes(file.size)}, and the editor reads sounds up to ${formatBytes(MOST)}.`);
+  const { readSoundFile } = await import('./listener.ts');
+  return readSoundFile(file);
+}
+
 /** Puts sound files into the project, one after the other. One that cannot be read is told, and the others go on. */
 export async function bringSounds(edits: Edits, files: readonly File[], replace?: string): Promise<void> {
   for (const file of replace === undefined ? files : files.slice(0, 1)) {
     try {
-      if (file.size > MOST) throw new Error(`${file.name} is ${formatBytes(file.size)}, and the editor reads sounds up to ${formatBytes(MOST)}.`);
-      const { readSoundFile } = await import('./listener.ts');
-      const id = await edits.bringSound(await readSoundFile(file), file.name.replace(/\.[^.]*$/, ''), replace);
+      const id = await edits.bringSound(await readSound(file), file.name.replace(/\.[^.]*$/, ''), replace);
       if (id !== undefined) toast('info', `${file.name} is in the project as ${id}. Listen to it in Assets.`);
     } catch (e) {
       toast('error', messageOf(e));

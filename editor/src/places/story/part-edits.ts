@@ -18,6 +18,7 @@ export interface Tools {
 /** Shows the map with this part of the story, or with none selected. */
 export function showPart(ui: EditorUi, id: string | undefined): void {
   ui.part.set(id);
+  ui.languages.set(false);
   ui.map.set(true);
   ui.go('story');
 }

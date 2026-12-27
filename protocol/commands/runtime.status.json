@@ -61,6 +61,10 @@
           "type": "string"
         }
       },
+      "language": {
+        "type": "string",
+        "description": "The language that the game was started in, when that is not the one of the project."
+      },
       "stale": {
         "type": "boolean"
       },

@@ -66,6 +66,7 @@ export {
 export { modelFileFrom } from './given.ts';
 export { lookOfMesh, markOf } from './imported.ts';
 export * from './json.ts';
+export { type Entry, entriesOf, gameTexts, goneFrom, languageName, lettersWithoutFont, saidLines, shownIn } from './languages.ts';
 export { lossesOf, type SavedState } from './losses.ts';
 export { artFilesOf, artProblems, isModelFile, meshIn, modelFilesOf, modelOf, modelProblems } from './models.ts';
 export {

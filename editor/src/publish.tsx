@@ -6,6 +6,7 @@ import { artFilesOf, artProblems } from '@retro32/commands';
 import type { PageParts } from '@retro32/player/pack';
 import { coverOf, type Draft, type Published, type Publish as PublishText, playsOf, publish, SHOP_COVER } from '@retro32/player/publish';
 import { type CoverChoice, coverChoices, type Finding, judge } from '@retro32/player/try-out';
+import { inLanguage } from '@retro32/protocol/texts';
 import { cutTo, encodePng, type ImageData8 } from '@retro32/runtime';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { scriptCompiler } from './compile-client.ts';
@@ -127,7 +128,7 @@ export function PublishWindow({ host, edits, onClose }: { host: EditorHost; edit
         {
           type: 'putGame',
           game: GAME,
-          project: JSON.stringify(draft.project),
+          project: JSON.stringify(inLanguage(draft.project)),
           scripts: [...draft.scripts],
           pictures: artFilesOf(draft.project).flatMap((source) => {
             const data = draft.files.get(source);
