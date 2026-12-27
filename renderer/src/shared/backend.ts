@@ -21,12 +21,17 @@ export interface ScenePassDraw {
   glowHandle: number;
   /** It is on the other side, and only drawn for what a window shows. */
   beyond: boolean;
+  /** Whether it may be in the picture of the camera, of the sun, and in those that a wet ground shows. */
+  seen: { here: boolean; sun: boolean; mirror: boolean };
 }
 
-/** What of a scene is drawn: what the sun sees, what is here, or what is on the other side. */
-export type Part3D = 'sun' | 'here' | 'beyond';
+/** What of a scene is drawn: what the sun sees, what is here, the same in a wet ground, or what is on the other side of that. */
+export type Part3D = 'sun' | 'here' | 'mirror' | 'beyond';
 
-export const drawnIn = (part: Part3D, d: ScenePassDraw): boolean => (part === 'beyond' ? d.beyond : !d.beyond && (part !== 'sun' || d.casts));
+export const drawnIn = (part: Part3D, d: ScenePassDraw): boolean => {
+  if (part === 'beyond') return d.beyond && d.seen.mirror;
+  return !d.beyond && d.seen[part] && (part !== 'sun' || d.casts);
+};
 
 /** A picture of the scene upside down, which the wet ground shows: the first is of what is here, the second of the other side. */
 export interface Mirrored {

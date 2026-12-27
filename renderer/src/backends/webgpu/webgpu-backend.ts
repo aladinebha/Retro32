@@ -778,7 +778,7 @@ export class WebGpuBackend implements Backend {
         upsideDown.setBindGroup(0, this.frameWith(shadow, which));
         // Both sides: seen from below, the far side of a thing closes the gap where it stands on the ground.
         const both = (d: ScenePassDraw): GPURenderPipeline => (d.bent && bentTwoSides) || twoSides!;
-        this.drawMeshes(upsideDown, input, both, role === 'beyond' ? 'beyond' : 'here');
+        this.drawMeshes(upsideDown, input, both, role);
         if (input.billboards && role === 'mirror') this.drawBillboards(upsideDown, input.billboards, input, onSide);
         upsideDown.end();
         return to;

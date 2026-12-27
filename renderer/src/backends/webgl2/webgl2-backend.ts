@@ -695,7 +695,7 @@ export class WebGl2Backend implements Backend {
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.frameUbo);
     gl.bufferSubData(gl.UNIFORM_BUFFER, 0, uniforms);
     // Both sides: seen from below, the far side of a thing closes the gap where it stands on the ground.
-    this.drawMeshes(input, role === 'beyond' ? 'beyond' : 'here', true);
+    this.drawMeshes(input, role, true);
     if (input.billboards && role === 'mirror') this.drawBillboards(input.billboards, input);
     return t;
   }

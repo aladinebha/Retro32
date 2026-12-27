@@ -30,16 +30,19 @@ import { WebGl2Backend } from './backends/webgl2/webgl2-backend.ts';
 import { WebGpuBackend } from './backends/webgpu/webgpu-backend.ts';
 import { SpriteBatcher } from './renderer-2d/sprite-batch.ts';
 import { BillboardBatcher } from './renderer-3d/billboard-batch.ts';
+import { type Ball, ballOf, mayBeSeen, type Sides, sidesOf } from './renderer-3d/cull.ts';
 import {
   BONE_FLOATS,
   castsShadows,
   DRAW_UNIFORM_STRIDE,
   FRAME_UNIFORM_SIZE,
+  mirroredView,
   packBones,
   packDrawUniforms,
   packFrameUniforms,
   packMirrored,
   packWet,
+  SHADOW_MATRIX,
 } from './renderer-3d/uniforms.ts';
 import {
   type Backend,
@@ -97,6 +100,8 @@ export interface FrameStats {
   spriteBatches: number;
   spritesCulled: number;
   draws3d: number;
+  /** Those of `draws3d` that the camera cannot see. They may still throw a shadow into the picture, or be seen in a wet ground. */
+  culled3d: number;
   billboards: number;
   /** In 2D and in 3D; the sun is not one of them. */
   lights: number;
@@ -143,6 +148,9 @@ interface Size {
   height: number;
 }
 
+/** A matrix that changes nothing. */
+const ONE = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+
 export class Renderer {
   private resources = new ResourceTable();
   private limits: Partial<PacketLimits>;
@@ -154,6 +162,8 @@ export class Renderer {
   private draw = newDraw3D();
   /** For each mesh that bends what takes its corners to its bones, and the bones of one pass as the shaders take them. */
   private rests = new Map<number, Float32Array>();
+  /** Around each mesh that does not bend: what is certainly out of the picture is not drawn. */
+  private balls = new Map<number, Ball>();
   private bones = new Float32Array(0);
   private boards = new BillboardBatcher();
   private finishUniforms = new Float32Array(FINISH_UNIFORM_SIZE / 4);
@@ -293,11 +303,14 @@ export class Renderer {
     this.backend.createMesh(entry.handle, mesh);
     this.resources.commit(entry);
     if (mesh.skin) this.rests.set(id, mesh.skin.rest.slice());
+    // Bones may take a mesh anywhere, so one that bends is always drawn.
+    else this.balls.set(id, ballOf(mesh.vertices));
   }
 
   destroyMesh(id: number): void {
     this.backend.destroyMesh(this.resources.destroy('mesh', id).handle);
     this.rests.delete(id);
+    this.balls.delete(id);
   }
 
   /** Frees a resource that is not needed now. The same one may be created again under its ID, and no other. */
@@ -306,6 +319,7 @@ export class Renderer {
     if (kind === 'mesh') {
       this.backend.destroyMesh(handle);
       this.rests.delete(id);
+      this.balls.delete(id);
       return;
     }
     this.backend.destroyTexture(handle);
@@ -320,6 +334,7 @@ export class Renderer {
     }
     this.atlasGrids.clear();
     this.rests.clear();
+    this.balls.clear();
     this.fit = false;
     this.resources.resetSession();
   }
@@ -362,12 +377,20 @@ export class Renderer {
     return { rect, window, picture };
   }
 
-  private drawScene(pkt: PacketView, pass: PassView, h: Scene3DHeader, size: Size, rect: NdcRect): void {
+  /** Returns how many things are not in the picture of the camera. */
+  private drawScene(pkt: PacketView, pass: PassView, h: Scene3DHeader, size: Size, rect: NdcRect): number {
     const res = this.resources;
     const smooth = (pass.flags & PassFlags.Smooth) !== 0;
     const lights = Array.from({ length: h.lightCount }, (_, i) => readLight3D(pkt, pass, i));
     if (!this.quality.shadows) h.shadowSize = 0;
     packFrameUniforms(h, this.frameUniforms, size.width, size.height, lights);
+    const sunny = castsShadows(h);
+    const sides = {
+      here: sidesOf(h.projection, h.view),
+      sun: sunny ? sidesOf(ONE, this.frameUniforms.subarray(SHADOW_MATRIX, SHADOW_MATRIX + 16)) : undefined,
+      mirror: sidesOf(h.projection, mirroredView(h.view, h.wet.height)),
+    };
+    let culled = 0;
     const floatsPerDraw = DRAW_UNIFORM_STRIDE / 4;
     if (this.drawUniforms.length < h.count * floatsPerDraw) this.drawUniforms = new Float32Array(Math.max(16, h.count) * floatsPerDraw);
     this.sceneDraws.length = 0;
@@ -393,6 +416,10 @@ export class Renderer {
       const beyond = (this.draw.flags & Draw3DFlags.OtherSide) !== 0;
       if (beyond) others = true;
       if (this.draw.flags & Draw3DFlags.Window) windows = true;
+      const ball = this.balls.get(this.draw.meshId);
+      const seenBy = (it: Sides | undefined): boolean => !ball || !it || mayBeSeen(it, ball, this.draw.model);
+      const seen = { here: seenBy(sides.here), sun: seenBy(sides.sun), mirror: seenBy(sides.mirror) };
+      if (!beyond && !seen.here) culled++;
       this.sceneDraws.push({
         meshHandle: res.get('mesh', this.draw.meshId)?.handle ?? 0,
         textureHandle: this.draw.textureId ? (res.get('texture', this.draw.textureId)?.handle ?? 0) : 0,
@@ -401,6 +428,7 @@ export class Renderer {
         casts: (this.draw.flags & Draw3DFlags.Unlit) === 0,
         glowHandle: this.draw.glowId ? (res.get('texture', this.draw.glowId)?.handle ?? 0) : 0,
         beyond,
+        seen,
       });
     }
     packWet(this.frameUniforms, (pkt.frame % 216_000) / 60, windows && others);
@@ -416,10 +444,11 @@ export class Renderer {
       textureFor: (id) => res.get('atlas', id)?.handle ?? 0,
       smooth,
       antialias: this.quality.antialias && (h.flags & Scene3DFlags.Antialias) !== 0,
-      shadowSize: castsShadows(h) ? h.shadowSize : 0,
+      shadowSize: sunny ? h.shadowSize : 0,
       mirrored: h.wet.strength > 0 || windows ? this.mirrored(h.wet.height, size, windows && others) : undefined,
       rect,
     });
+    return culled;
   }
 
   /** The pictures that a wet ground shows: half as fine as the one that they are in, and not smaller than one of an old console. */
@@ -501,7 +530,18 @@ export class Renderer {
     const pkt = checked.packet;
     const outW = this.canvas.width;
     const outH = this.canvas.height;
-    const stats: FrameStats = { passes: 0, skippedPasses: 0, sprites: 0, spriteBatches: 0, spritesCulled: 0, draws3d: 0, billboards: 0, lights: 0, cpuMs: 0 };
+    const stats: FrameStats = {
+      passes: 0,
+      skippedPasses: 0,
+      sprites: 0,
+      spriteBatches: 0,
+      spritesCulled: 0,
+      draws3d: 0,
+      culled3d: 0,
+      billboards: 0,
+      lights: 0,
+      cpuMs: 0,
+    };
     let failure: unknown;
     const { rect, window, picture } = this.plan(pkt, outW, outH);
     this.backend.beginFrame(outW, outH, picture);
@@ -528,7 +568,7 @@ export class Renderer {
           stats.passes++;
         } else if (pass.kind === PassKind.Scene3D) {
           const h = readScene3DHeader(pkt, pass);
-          this.drawScene(pkt, pass, h, sizeOf(h.internalWidth, h.internalHeight), rect);
+          stats.culled3d += this.drawScene(pkt, pass, h, sizeOf(h.internalWidth, h.internalHeight), rect);
           stats.draws3d += h.count;
           stats.billboards += h.billboardCount;
           stats.lights += h.lightCount;

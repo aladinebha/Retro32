@@ -55,7 +55,7 @@ export function packFrameUniforms(
   out.set([h.ditherStrength, width, height, h.flags & Scene3DFlags.PixelLight ? 1 : 0], 56);
   if (castsShadows(h)) {
     const soft = (h.flags & Scene3DFlags.SoftShadow) !== 0;
-    const metres = shadowMatrix(h, out, 68);
+    const metres = shadowMatrix(h, out, SHADOW_MATRIX);
     out.set([1, h.shadowStrength, soft ? 1 : 0, metres * (soft ? 3 : 1.5)], 60);
     out.set([0.02 / (SUN_BACK + 2 * SUN_REACH * h.shadowDistance), 1 / h.shadowSize], 64);
   }
@@ -76,6 +76,8 @@ export function packFrameUniforms(
 }
 
 const WET = 180;
+/** Where the matrix from the world to the picture of the sun is in the frame block. */
+export const SHADOW_MATRIX = 68;
 
 /** What moves in the wet ground, and whether there is a picture of the other side. */
 export function packWet(out: Float32Array, seconds: number, beyond: boolean): void {
@@ -89,17 +91,24 @@ export function packWet(out: Float32Array, seconds: number, beyond: boolean): vo
  */
 export function packMirrored(from: Float32Array, out: Float32Array, height: number, size: { width: number; height: number }, beyond: boolean): void {
   out.set(from);
-  for (let row = 0; row < 4; row++) {
-    const up = from[4 + row]!;
-    out[4 + row] = -up;
-    out[12 + row] = from[12 + row]! + 2 * height * up;
-  }
+  mirroredView(from, height, out);
   out[52] = 0;
   out[54] = 0;
   out.set([size.width, size.height], 57);
   // What stands on the other side is not in the shadow of what stands here.
   if (beyond) out[60] = 0;
   out[WET + 5] = 1;
+}
+
+/** What a camera sees of a scene that is upside down below the ground at `height`. */
+export function mirroredView(view: ArrayLike<number>, height: number, out: Float32Array = new Float32Array(16)): Float32Array {
+  if (out !== view) for (let i = 0; i < 16; i++) out[i] = view[i]!;
+  for (let row = 0; row < 4; row++) {
+    const up = view[4 + row]!;
+    out[12 + row] = view[12 + row]! + 2 * height * up;
+    out[4 + row] = -up;
+  }
+  return out;
 }
 
 /** Whether the sun takes a picture for shadows: only when somebody sees them. */
