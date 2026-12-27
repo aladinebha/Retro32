@@ -1,0 +1,18 @@
+ok   the pictures of the first chapter are asked for first, and before the game begins only some of the others (22 of 60)
+     the game: 10 chapters of 4 scenes, 60 sheets of 1024 x 1024 (251.7 MB unpacked, 1.7 MB as files)
+     chapter 1: page 17.8 MB, pictures 88.4 MB, processes 476.3 MB
+     chapter 2: page 17.9 MB, pictures 88.4 MB, processes 478.1 MB
+     chapter 3: page 17.0 MB, pictures 88.4 MB, processes 466.6 MB
+     chapter 4: page 25.2 MB, pictures 88.4 MB, processes 453.0 MB
+     chapter 5: page 17.0 MB, pictures 88.4 MB, processes 476.0 MB
+     chapter 6: page 17.2 MB, pictures 88.4 MB, processes 462.2 MB
+     chapter 7: page 17.0 MB, pictures 88.4 MB, processes 427.9 MB
+     chapter 8: page 17.0 MB, pictures 88.4 MB, processes 430.6 MB
+     chapter 9: page 16.8 MB, pictures 88.4 MB, processes 431.9 MB
+     chapter 10: page 16.8 MB, pictures 88.4 MB, processes 430.1 MB
+ok   memory after the last chapter, the page and its Workers: at most a tenth above the second one (17.9 MB, 16.8 MB)
+ok   memory after the last chapter, the pictures in the graphics: at most a tenth above the second one (88.4 MB, 88.4 MB)
+ok   memory after the last chapter, the processes of the browser: at most a tenth above the second one (478.1 MB, 430.1 MB)
+ok   no change of a scene stops the picture for more than 200 ms (39 changes; half of them under 33 ms, the longest 78 ms)
+ok   every picture came, and none again and again (82 requests)
+ok   nothing went wrong on the way (no errors)

@@ -29,7 +29,7 @@ asked to continue with them (below). Milestone 3 takes in the export of Phase 7;
 Then the person asked for a first large game, the first large game, and approved the order of its plan with "we need sound before, and then A":
 
 On the evening of the same day they decided to go on with the milestones first ("better to continue with the milestones and not the game for now"). So after sound comes milestone 2,
-*the instrument*, which is built and waits for the person's half hour of use ([report](reports/milestone-2-report.md)). Milestone 3, *a game for others*, is built too ([report](reports/milestone-3-report.md)) and waits for a real phone, a real laptop and a second player. Milestone 4, *the whole story on one page*, is built ([report](reports/milestone-4-report.md)), and so is milestone 5, *the atmosphere* ([report](reports/milestone-5-report.md)), whose looks wait to be timed on a real phone and laptop; milestone 6, *cinematics*, is built ([report](reports/milestone-6-report.md)), and milestone 7, the characters, is built as well ([report](reports/milestone-7-report.md)); milestone 8, long games, is next. The game's plan stands; what was begun of step A is on the local branch `parked/fight-pack`, untested.
+*the instrument*, which is built and waits for the person's half hour of use ([report](reports/milestone-2-report.md)). Milestone 3, *a game for others*, is built too ([report](reports/milestone-3-report.md)) and waits for a real phone, a real laptop and a second player. Milestone 4, *the whole story on one page*, is built ([report](reports/milestone-4-report.md)), and so is milestone 5, *the atmosphere* ([report](reports/milestone-5-report.md)), whose looks wait to be timed on a real phone and laptop; milestone 6, *cinematics*, is built ([report](reports/milestone-6-report.md)), and milestone 7, the characters, is built as well ([report](reports/milestone-7-report.md)); milestone 8, long games, is built too ([report](reports/milestone-8-report.md)). The game's plan stands; what was begun of step A is on the local branch `parked/fight-pack`, untested.
 
 | Step | State |
 |---|---|
@@ -42,7 +42,6 @@ The notes on that game are kept in a repository of its own.
 licence to copy: the rule of the brief against characters, places, moves and music of other games stays. The game comes after milestone 8 unless they say otherwise, and begins with one
 small scene to be judged: a street at dusk, the hero, one enemy. What the engine lacks for it, besides step A: see-through and shiny surfaces, cloth and hair that swing, movements that
 blend by weight, feet that stay on the ground, lamps with shadows. What nobody here can make is the figures themselves at that level: they have to come from Blender, from a pack with a
-licence that allows it, or from a generator with the person's own account. That choice is theirs, after the scene.
 The notes on that game are kept in a repository of its own.
 
 ## Ideas from OpenGame and OpenDesign

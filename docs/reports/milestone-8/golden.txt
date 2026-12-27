@@ -1,0 +1,303 @@
+browser: Chrome/158.0.8127.88
+webgl2: {"requested":"webgl2","backend":"webgl2","notes":["renderer: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"],"warnings":[]}
+webgpu: {"requested":"webgpu","backend":"webgpu","notes":["adapter: google swiftshader","WebGPU is running on a software fallback adapter"],"warnings":[]}
+| backend | case | result | detail |
+|---|---|---|---|
+| webgl2 | console | pass | no errors or retro32 warnings |
+| webgl2 | 2d-f0 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | 2d-f200 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | 2d-f600-flipped | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | 3d-authentic-f0 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | 3d-authentic-f240 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | 3d-clean-f240 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | hybrid-f120 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | games console | pass | no errors or retro32 warnings |
+| webgl2 | replay back-on-the-road (scripts in a Worker, in Chrome) | pass | 180 steps with 0 script(s) in a Worker; 3 state hashes and all status checks match the recorded scripted run (final 4cb0d9dae2fb4134) |
+| webgl2 | replay bending-arm (scripts in a Worker, in Chrome) | pass | 120 steps with 0 script(s) in a Worker; 2 state hashes and all status checks match the recorded scripted run (final ce470f7d55d0fc96) |
+| webgl2 | replay coin-run-clear (scripts in a Worker, in Chrome) | pass | 772 steps with 2 script(s) in a Worker; 13 state hashes and all status checks match the recorded scripted run (final 3eaff93b034b61c2) |
+| webgl2 | replay coin-run-fall (scripts in a Worker, in Chrome) | pass | 290 steps with 2 script(s) in a Worker; 5 state hashes and all status checks match the recorded scripted run (final e240855fa69d8dbe) |
+| webgl2 | replay from-the-yard (scripts in a Worker, in Chrome) | pass | 120 steps with 1 script(s) in a Worker; 2 state hashes and all status checks match the recorded scripted run (final c2fcb07b6ff336f5) |
+| webgl2 | replay gem-garden-clear (scripts in a Worker, in Chrome) | pass | 734 steps with 1 script(s) in a Worker; 13 state hashes and all status checks match the recorded scripted run (final e0dd3cb83b178e70) |
+| webgl2 | replay gem-garden-fall (scripts in a Worker, in Chrome) | pass | 230 steps with 1 script(s) in a Worker; 4 state hashes and all status checks match the recorded scripted run (final be674bc8cebad4a8) |
+| webgl2 | replay other-colours (scripts in a Worker, in Chrome) | pass | 120 steps with 0 script(s) in a Worker; 2 state hashes and all status checks match the recorded scripted run (final 02f374acdca2f4e7) |
+| webgl2 | replay stairs-in-the-fog (scripts in a Worker, in Chrome) | pass | 280 steps with 0 script(s) in a Worker; 5 state hashes and all status checks match the recorded scripted run (final 007914b2837d6e89) |
+| webgl2 | replay tap-and-read (scripts in a Worker, in Chrome) | pass | 240 steps with 0 script(s) in a Worker; 4 state hashes and all status checks match the recorded scripted run (final f3151d292717d1fb) |
+| webgl2 | replay the-crossing-skipped (scripts in a Worker, in Chrome) | pass | 400 steps with 0 script(s) in a Worker; 7 state hashes and all status checks match the recorded scripted run (final e178723f005d5ab9) |
+| webgl2 | replay the-crossing (scripts in a Worker, in Chrome) | pass | 600 steps with 0 script(s) in a Worker; 10 state hashes and all status checks match the recorded scripted run (final 390a6ad2bdef62d6) |
+| webgl2 | replay tile-walk (scripts in a Worker, in Chrome) | pass | 568 steps with 0 script(s) in a Worker; 10 state hashes and all status checks match the recorded scripted run (final 95641c9efa5e7347) |
+| webgl2 | replay two-endings-home (scripts in a Worker, in Chrome) | pass | 585 steps with 0 script(s) in a Worker; 10 state hashes and all status checks match the recorded scripted run (final 8183475a526b4f95) |
+| webgl2 | replay two-endings-tea (scripts in a Worker, in Chrome) | pass | 818 steps with 0 script(s) in a Worker; 14 state hashes and all status checks match the recorded scripted run (final 3b0b3e1db7533838) |
+| webgl2 | replay walk-wave-run (scripts in a Worker, in Chrome) | pass | 240 steps with 0 script(s) in a Worker; 4 state hashes and all status checks match the recorded scripted run (final 36a58a39bb6bd995) |
+| webgl2 | game-coin-run-s0 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | game-coin-run-s150 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | game-coin-run-s700-clear | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | game-gem-garden-s0 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | game-gem-garden-s450 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | game-gem-garden-s690-clear | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | game-tile-walk-s0 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | game-tile-walk-s196 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | game-tile-walk-s568 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | game-tap-and-read-s40 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | game-tap-and-read-s240 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | game-two-endings-s50 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | game-two-endings-s415 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | game-two-endings-s740 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | game-two-endings-s320 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | game-two-endings-s500 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | game-walk-wave-run-s20 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | game-walk-wave-run-s107 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | game-bending-arm-s0 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | game-bending-arm-s12 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | game-bending-arm-s30 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | game-other-colours-s0 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | game-other-colours-s20 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | game-stairs-in-the-fog-s60 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | game-stairs-in-the-fog-s150 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | game-from-the-yard-s30 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | game-from-the-yard-s60 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | game-from-the-yard-s85 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | game-from-the-yard-s120 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | game-the-crossing-s170 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | game-the-crossing-s450 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | game-the-crossing-hint | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | look-room-plain | pass | 50.0169% pixels change vs look-room-ps1 (minimum 0.1%) |
+| webgl2 | look-room-plain | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | look-room-window | pass | 36.3646% pixels change vs look-room-plain (minimum 0.1%) |
+| webgl2 | look-room-lines | pass | 4.7663% pixels change vs look-room-plain (minimum 0.1%) |
+| webgl2 | look-room-smooth | pass | 17.9876% pixels change vs look-room-plain (minimum 0.1%) |
+| webgl2 | look-room-antialias | pass | 1.2480% pixels change vs look-room-plain (minimum 0.1%) |
+| webgl2 | look-room-pixel-light | pass | 28.4674% pixels change vs look-room-plain (minimum 0.1%) |
+| webgl2 | look-room-unlit | pass | 55.0872% pixels change vs look-room-plain (minimum 0.1%) |
+| webgl2 | look-room-hard-shadows | pass | 0.7533% pixels change vs look-room-plain (minimum 0.1%) |
+| webgl2 | look-room-soft-shadows | pass | 0.3887% pixels change vs look-room-hard-shadows (minimum 0.1%) |
+| webgl2 | look-room-no-fog | pass | 10.2415% pixels change vs look-room-plain (minimum 0.1%) |
+| webgl2 | look-room-snap | pass | 4.0658% pixels change vs look-room-plain (minimum 0.1%) |
+| webgl2 | look-room-affine | pass | 29.3750% pixels change vs look-room-plain (minimum 0.1%) |
+| webgl2 | look-room-few-colours | pass | 56.2266% pixels change vs look-room-plain (minimum 0.1%) |
+| webgl2 | look-room-few-colours-dither | pass | 31.8503% pixels change vs look-room-few-colours (minimum 0.1%) |
+| webgl2 | look-room-four-colours | pass | 87.0625% pixels change vs look-room-plain (minimum 0.1%) |
+| webgl2 | look-room-nearest-colours | pass | 47.2962% pixels change vs look-room-four-colours (minimum 0.1%) |
+| webgl2 | look-room-glow | pass | 13.7174% pixels change vs look-room-plain (minimum 0.1%) |
+| webgl2 | look-room-grain | pass | 73.0430% pixels change vs look-room-plain (minimum 0.1%) |
+| webgl2 | look-room-vignette | pass | 64.2708% pixels change vs look-room-plain (minimum 0.1%) |
+| webgl2 | look-room-modern | pass | 59.0358% pixels change vs look-room-plain (minimum 0.1%) |
+| webgl2 | look-room-modern | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | look-room-ps1 | pass | 50.0169% pixels change vs look-room-plain (minimum 0.1%) |
+| webgl2 | look-room-ps1 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | look-room-game-boy | pass | 87.0625% pixels change vs look-room-plain (minimum 0.1%) |
+| webgl2 | look-room-game-boy | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | look-yard-plain | pass | 86.9577% pixels change vs look-yard-dark (minimum 0.1%) |
+| webgl2 | look-yard-plain | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | look-yard-dark | pass | 86.9577% pixels change vs look-yard-plain (minimum 0.1%) |
+| webgl2 | look-yard-dark | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | look-yard-window | pass | 31.8415% pixels change vs look-yard-plain (minimum 0.1%) |
+| webgl2 | look-yard-smooth | pass | 8.3265% pixels change vs look-yard-window (minimum 0.1%) |
+| webgl2 | look-yard-modern | pass | 79.7861% pixels change vs look-yard-dark (minimum 0.1%) |
+| webgl2 | look-yard-modern | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | look-yard-game-boy | pass | 87.0625% pixels change vs look-yard-plain (minimum 0.1%) |
+| webgl2 | look-yard-game-boy | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | look-arms-plain | pass | 11.5085% pixels change vs look-arms-modern (minimum 0.1%) |
+| webgl2 | look-arms-plain | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | look-arms-modern | pass | 11.5085% pixels change vs look-arms-plain (minimum 0.1%) |
+| webgl2 | look-arms-modern | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 | style snap-off | pass | 3.1836% pixels change vs 3d-authentic-f240 (minimum 0.1%) |
+| webgl2 | style affine-off | pass | 10.0534% pixels change vs 3d-authentic-f240 (minimum 0.1%) |
+| webgl2 | style quantize-off | pass | 59.4180% pixels change vs 3d-authentic-f240 (minimum 0.1%) |
+| webgl2 | style dither-off | pass | 39.1745% pixels change vs 3d-authentic-f240 (minimum 0.1%) |
+| webgl2 | style fog-off | pass | 37.8385% pixels change vs 3d-authentic-f240 (minimum 0.1%) |
+| webgpu | console | pass | no errors or retro32 warnings |
+| webgpu | 2d-f0 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | 2d-f200 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | 2d-f600-flipped | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | 3d-authentic-f0 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | 3d-authentic-f240 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | 3d-clean-f240 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | hybrid-f120 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | games console | pass | no errors or retro32 warnings |
+| webgpu | replay back-on-the-road (scripts in a Worker, in Chrome) | pass | 180 steps with 0 script(s) in a Worker; 3 state hashes and all status checks match the recorded scripted run (final 4cb0d9dae2fb4134) |
+| webgpu | replay bending-arm (scripts in a Worker, in Chrome) | pass | 120 steps with 0 script(s) in a Worker; 2 state hashes and all status checks match the recorded scripted run (final ce470f7d55d0fc96) |
+| webgpu | replay coin-run-clear (scripts in a Worker, in Chrome) | pass | 772 steps with 2 script(s) in a Worker; 13 state hashes and all status checks match the recorded scripted run (final 3eaff93b034b61c2) |
+| webgpu | replay coin-run-fall (scripts in a Worker, in Chrome) | pass | 290 steps with 2 script(s) in a Worker; 5 state hashes and all status checks match the recorded scripted run (final e240855fa69d8dbe) |
+| webgpu | replay from-the-yard (scripts in a Worker, in Chrome) | pass | 120 steps with 1 script(s) in a Worker; 2 state hashes and all status checks match the recorded scripted run (final c2fcb07b6ff336f5) |
+| webgpu | replay gem-garden-clear (scripts in a Worker, in Chrome) | pass | 734 steps with 1 script(s) in a Worker; 13 state hashes and all status checks match the recorded scripted run (final e0dd3cb83b178e70) |
+| webgpu | replay gem-garden-fall (scripts in a Worker, in Chrome) | pass | 230 steps with 1 script(s) in a Worker; 4 state hashes and all status checks match the recorded scripted run (final be674bc8cebad4a8) |
+| webgpu | replay other-colours (scripts in a Worker, in Chrome) | pass | 120 steps with 0 script(s) in a Worker; 2 state hashes and all status checks match the recorded scripted run (final 02f374acdca2f4e7) |
+| webgpu | replay stairs-in-the-fog (scripts in a Worker, in Chrome) | pass | 280 steps with 0 script(s) in a Worker; 5 state hashes and all status checks match the recorded scripted run (final 007914b2837d6e89) |
+| webgpu | replay tap-and-read (scripts in a Worker, in Chrome) | pass | 240 steps with 0 script(s) in a Worker; 4 state hashes and all status checks match the recorded scripted run (final f3151d292717d1fb) |
+| webgpu | replay the-crossing-skipped (scripts in a Worker, in Chrome) | pass | 400 steps with 0 script(s) in a Worker; 7 state hashes and all status checks match the recorded scripted run (final e178723f005d5ab9) |
+| webgpu | replay the-crossing (scripts in a Worker, in Chrome) | pass | 600 steps with 0 script(s) in a Worker; 10 state hashes and all status checks match the recorded scripted run (final 390a6ad2bdef62d6) |
+| webgpu | replay tile-walk (scripts in a Worker, in Chrome) | pass | 568 steps with 0 script(s) in a Worker; 10 state hashes and all status checks match the recorded scripted run (final 95641c9efa5e7347) |
+| webgpu | replay two-endings-home (scripts in a Worker, in Chrome) | pass | 585 steps with 0 script(s) in a Worker; 10 state hashes and all status checks match the recorded scripted run (final 8183475a526b4f95) |
+| webgpu | replay two-endings-tea (scripts in a Worker, in Chrome) | pass | 818 steps with 0 script(s) in a Worker; 14 state hashes and all status checks match the recorded scripted run (final 3b0b3e1db7533838) |
+| webgpu | replay walk-wave-run (scripts in a Worker, in Chrome) | pass | 240 steps with 0 script(s) in a Worker; 4 state hashes and all status checks match the recorded scripted run (final 36a58a39bb6bd995) |
+| webgpu | game-coin-run-s0 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | game-coin-run-s150 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | game-coin-run-s700-clear | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | game-gem-garden-s0 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | game-gem-garden-s450 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | game-gem-garden-s690-clear | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | game-tile-walk-s0 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | game-tile-walk-s196 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | game-tile-walk-s568 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | game-tap-and-read-s40 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | game-tap-and-read-s240 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | game-two-endings-s50 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | game-two-endings-s415 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | game-two-endings-s740 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | game-two-endings-s320 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | game-two-endings-s500 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | game-walk-wave-run-s20 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | game-walk-wave-run-s107 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | game-bending-arm-s0 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | game-bending-arm-s12 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | game-bending-arm-s30 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | game-other-colours-s0 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | game-other-colours-s20 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | game-stairs-in-the-fog-s60 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | game-stairs-in-the-fog-s150 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | game-from-the-yard-s30 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | game-from-the-yard-s60 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | game-from-the-yard-s85 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | game-from-the-yard-s120 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | game-the-crossing-s170 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | game-the-crossing-s450 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | game-the-crossing-hint | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | look-room-plain | pass | 50.0169% pixels change vs look-room-ps1 (minimum 0.1%) |
+| webgpu | look-room-plain | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | look-room-window | pass | 36.3691% pixels change vs look-room-plain (minimum 0.1%) |
+| webgpu | look-room-lines | pass | 4.7682% pixels change vs look-room-plain (minimum 0.1%) |
+| webgpu | look-room-smooth | pass | 17.9876% pixels change vs look-room-plain (minimum 0.1%) |
+| webgpu | look-room-antialias | pass | 1.2539% pixels change vs look-room-plain (minimum 0.1%) |
+| webgpu | look-room-pixel-light | pass | 28.4674% pixels change vs look-room-plain (minimum 0.1%) |
+| webgpu | look-room-unlit | pass | 55.0872% pixels change vs look-room-plain (minimum 0.1%) |
+| webgpu | look-room-hard-shadows | pass | 0.7533% pixels change vs look-room-plain (minimum 0.1%) |
+| webgpu | look-room-soft-shadows | pass | 0.3887% pixels change vs look-room-hard-shadows (minimum 0.1%) |
+| webgpu | look-room-no-fog | pass | 10.2415% pixels change vs look-room-plain (minimum 0.1%) |
+| webgpu | look-room-snap | pass | 4.0658% pixels change vs look-room-plain (minimum 0.1%) |
+| webgpu | look-room-affine | pass | 29.3750% pixels change vs look-room-plain (minimum 0.1%) |
+| webgpu | look-room-few-colours | pass | 56.2266% pixels change vs look-room-plain (minimum 0.1%) |
+| webgpu | look-room-few-colours-dither | pass | 31.8503% pixels change vs look-room-few-colours (minimum 0.1%) |
+| webgpu | look-room-four-colours | pass | 87.0625% pixels change vs look-room-plain (minimum 0.1%) |
+| webgpu | look-room-nearest-colours | pass | 47.2962% pixels change vs look-room-four-colours (minimum 0.1%) |
+| webgpu | look-room-glow | pass | 13.7174% pixels change vs look-room-plain (minimum 0.1%) |
+| webgpu | look-room-grain | pass | 73.0430% pixels change vs look-room-plain (minimum 0.1%) |
+| webgpu | look-room-vignette | pass | 64.2708% pixels change vs look-room-plain (minimum 0.1%) |
+| webgpu | look-room-modern | pass | 59.0381% pixels change vs look-room-plain (minimum 0.1%) |
+| webgpu | look-room-modern | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | look-room-ps1 | pass | 50.0169% pixels change vs look-room-plain (minimum 0.1%) |
+| webgpu | look-room-ps1 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | look-room-game-boy | pass | 87.0625% pixels change vs look-room-plain (minimum 0.1%) |
+| webgpu | look-room-game-boy | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | look-yard-plain | pass | 86.9577% pixels change vs look-yard-dark (minimum 0.1%) |
+| webgpu | look-yard-plain | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | look-yard-dark | pass | 86.9577% pixels change vs look-yard-plain (minimum 0.1%) |
+| webgpu | look-yard-dark | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | look-yard-window | pass | 31.8415% pixels change vs look-yard-plain (minimum 0.1%) |
+| webgpu | look-yard-smooth | pass | 8.3265% pixels change vs look-yard-window (minimum 0.1%) |
+| webgpu | look-yard-modern | pass | 79.7861% pixels change vs look-yard-dark (minimum 0.1%) |
+| webgpu | look-yard-modern | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | look-yard-game-boy | pass | 87.0625% pixels change vs look-yard-plain (minimum 0.1%) |
+| webgpu | look-yard-game-boy | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | look-arms-plain | pass | 11.4935% pixels change vs look-arms-modern (minimum 0.1%) |
+| webgpu | look-arms-plain | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | look-arms-modern | pass | 11.4935% pixels change vs look-arms-plain (minimum 0.1%) |
+| webgpu | look-arms-modern | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgpu | style snap-off | pass | 3.1836% pixels change vs 3d-authentic-f240 (minimum 0.1%) |
+| webgpu | style affine-off | pass | 10.0534% pixels change vs 3d-authentic-f240 (minimum 0.1%) |
+| webgpu | style quantize-off | pass | 59.4180% pixels change vs 3d-authentic-f240 (minimum 0.1%) |
+| webgpu | style dither-off | pass | 39.1745% pixels change vs 3d-authentic-f240 (minimum 0.1%) |
+| webgpu | style fog-off | pass | 37.8385% pixels change vs 3d-authentic-f240 (minimum 0.1%) |
+| interactive | the fixed-step loop runs | pass | tick 0 -> 30 in 500 ms (wall clock, headless) |
+| interactive | holding ArrowRight moves the player right | pass | x 48.0 -> 108.2 |
+| interactive | Space makes the player jump | pass | y 192.0 -> 149.9 after 150 ms (y grows downwards) |
+| interactive | P pauses the simulation | pass | paused=true, tick 154 -> 154 over 400 ms |
+| interactive | P again resumes it | pass | paused=false, tick 154 -> 172 |
+| interactive | dragging the on-screen stick (pointer events) moves the player | pass | x 114.0 -> 181.5 |
+| interactive | the shell's Pause button pauses the game in the frame | pass | paused=true, tick 217 -> 217; button reads "Resume" |
+| interactive | the shell's Step button runs exactly one step while paused | pass | tick 217 -> 218 |
+| interactive | the shell's Resume button resumes it | pass | paused=false, tick 218 -> 236 |
+| interactive | the speed menu reaches the game | pass | game: Coin Run (coin-run), 2 script(s) / tick 361 / hash 846145314c3b67f9 / running 2× / 60 fps (browser rAF, not a benchmark) |
+| interactive | Restart starts a new Worker and a new run | pass | tick 383 -> 25; frame still the same page: true |
+| interactive | choosing the other game in the shell loads it in the frame | pass | game: Gem Garden (gem-garden), 1 script(s) / tick 109 / hash 0c0d5fe6a0ae8dc0 / running 1× / 60 fps (browser rAF, not a benchmark) |
+| interactive | console clean during interactive play | pass | no errors or retro32 warnings (shell page and runtime frame) |
+| fallback | auto without WebGPU uses WebGL2 and warns | pass | backend=webgl2; warnings=["WebGPU unavailable (WebGPU is not available in this browser); falling back to WebGL2"] |
+| fallback | webgpu requested without WebGPU fails loudly | pass | error=WebGPU was requested but failed: WebGPU is not available in this browser |
+| fallback | auto with a failing WebGPU pipeline uses WebGL2 and warns | pass | backend=webgl2; warnings=["WebGPU unavailable (WebGPU pipeline setup failed: scene3d.wgsl:1:54 unresolved value 'undefined_symbol'; Error while par"] |
+| fallback | webgpu requested with a failing pipeline fails loudly | pass | error=WebGPU was requested but failed: WebGPU pipeline setup failed: scene3d.wgsl:1:54 unresolved value 'undefined_symbol'; Error while parsing WGSL: :1:54 error: unr |
+| resources | webgl2: 12 resolutions keep <= 4 cached targets | pass | 4 cached |
+| resources | webgpu: 12 resolutions keep <= 4 cached targets | pass | 4 cached |
+| fallback | auto with WebGPU available uses WebGPU | pass | backend=webgpu; warnings=[] |
+| webgl2 vs webgpu | 2d-f0 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | 2d-f200 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | 2d-f600-flipped | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | 3d-authentic-f0 | pass | 0.0117% pixels differ, max channel delta 42 |
+| webgl2 vs webgpu | 3d-authentic-f240 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | 3d-clean-f240 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | hybrid-f120 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | game-coin-run-s0 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | game-coin-run-s150 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | game-coin-run-s700-clear | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | game-gem-garden-s0 | pass | 0.0065% pixels differ, max channel delta 33 |
+| webgl2 vs webgpu | game-gem-garden-s450 | pass | 0.0182% pixels differ, max channel delta 41 |
+| webgl2 vs webgpu | game-gem-garden-s690-clear | pass | 0.0026% pixels differ, max channel delta 33 |
+| webgl2 vs webgpu | game-tile-walk-s0 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | game-tile-walk-s196 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | game-tile-walk-s568 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | game-tap-and-read-s40 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | game-tap-and-read-s240 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | game-two-endings-s50 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | game-two-endings-s415 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | game-two-endings-s740 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | game-two-endings-s320 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | game-two-endings-s500 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | game-walk-wave-run-s20 | pass | 0.0013% pixels differ, max channel delta 157 |
+| webgl2 vs webgpu | game-walk-wave-run-s107 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | game-bending-arm-s0 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | game-bending-arm-s12 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | game-bending-arm-s30 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | game-other-colours-s0 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | game-other-colours-s20 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | game-stairs-in-the-fog-s60 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | game-stairs-in-the-fog-s150 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | game-from-the-yard-s30 | pass | 0.0000% pixels differ, max channel delta 1 |
+| webgl2 vs webgpu | game-from-the-yard-s60 | pass | 0.0000% pixels differ, max channel delta 1 |
+| webgl2 vs webgpu | game-from-the-yard-s85 | pass | 0.2718% pixels differ, max channel delta 20 |
+| webgl2 vs webgpu | game-from-the-yard-s120 | pass | 0.2910% pixels differ, max channel delta 44 |
+| webgl2 vs webgpu | game-the-crossing-s170 | pass | 0.0000% pixels differ, max channel delta 1 |
+| webgl2 vs webgpu | game-the-crossing-s450 | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | game-the-crossing-hint | pass | 0.0000% pixels differ, max channel delta 1 |
+| webgl2 vs webgpu | look-room-plain | pass | 0.0013% pixels differ, max channel delta 4 |
+| webgl2 vs webgpu | look-room-window | pass | 0.0241% pixels differ, max channel delta 162 |
+| webgl2 vs webgpu | look-room-lines | pass | 0.0573% pixels differ, max channel delta 137 |
+| webgl2 vs webgpu | look-room-smooth | pass | 0.0000% pixels differ, max channel delta 1 |
+| webgl2 vs webgpu | look-room-antialias | pass | 0.5065% pixels differ, max channel delta 46 |
+| webgl2 vs webgpu | look-room-pixel-light | pass | 0.0013% pixels differ, max channel delta 4 |
+| webgl2 vs webgpu | look-room-unlit | pass | 0.0039% pixels differ, max channel delta 4 |
+| webgl2 vs webgpu | look-room-hard-shadows | pass | 0.0013% pixels differ, max channel delta 4 |
+| webgl2 vs webgpu | look-room-soft-shadows | pass | 0.0013% pixels differ, max channel delta 4 |
+| webgl2 vs webgpu | look-room-no-fog | pass | 0.0000% pixels differ, max channel delta 2 |
+| webgl2 vs webgpu | look-room-snap | pass | 0.0039% pixels differ, max channel delta 4 |
+| webgl2 vs webgpu | look-room-affine | pass | 0.0013% pixels differ, max channel delta 4 |
+| webgl2 vs webgpu | look-room-few-colours | pass | 0.0000% pixels differ, max channel delta 2 |
+| webgl2 vs webgpu | look-room-few-colours-dither | pass | 0.0000% pixels differ, max channel delta 2 |
+| webgl2 vs webgpu | look-room-four-colours | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | look-room-nearest-colours | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | look-room-glow | pass | 0.0013% pixels differ, max channel delta 3 |
+| webgl2 vs webgpu | look-room-grain | pass | 0.0013% pixels differ, max channel delta 4 |
+| webgl2 vs webgpu | look-room-vignette | pass | 0.0013% pixels differ, max channel delta 4 |
+| webgl2 vs webgpu | look-room-modern | pass | 0.2926% pixels differ, max channel delta 59 |
+| webgl2 vs webgpu | look-room-ps1 | pass | 0.0013% pixels differ, max channel delta 3 |
+| webgl2 vs webgpu | look-room-game-boy | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | look-yard-plain | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | look-yard-dark | pass | 0.0000% pixels differ, max channel delta 1 |
+| webgl2 vs webgpu | look-yard-window | pass | 0.0000% pixels differ, max channel delta 1 |
+| webgl2 vs webgpu | look-yard-smooth | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | look-yard-modern | pass | 0.0000% pixels differ, max channel delta 1 |
+| webgl2 vs webgpu | look-yard-game-boy | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | look-arms-plain | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | look-arms-modern | pass | 0.2269% pixels differ, max channel delta 118 |
+| webgl2 vs webgpu | style snap-off | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | style affine-off | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | style quantize-off | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | style dither-off | pass | 0.0000% pixels differ, max channel delta 0 |
+| webgl2 vs webgpu | style fog-off | pass | 0.0000% pixels differ, max channel delta 0 |

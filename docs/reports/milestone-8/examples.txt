@@ -1,0 +1,69 @@
+retro32 test: project "coin-run", runner sandbox
+  pass  test clear (1.3 s): 5 step(s), 772 ticks
+  pass  test fall (522 ms): 2 step(s), 290 ticks
+  pass  replay clear (498 ms): 772 steps, 13 state hashes match
+  pass  replay fall (434 ms): 290 steps, 5 state hashes match
+4 passed, 0 failed (3.3 s)
+retro32 test: project "fox-dash", runner sandbox
+  pass  test a-fox-that-never-jumps (1.3 s): 5 step(s), 686 ticks
+  pass  test half-a-kilometre (1.7 s): 1 step(s), 3143 ticks
+  pass  replay half-a-kilometre (1.3 s): 3143 steps, 53 state hashes match
+3 passed, 0 failed (5.1 s)
+retro32 test: project "crystal-rush", runner sandbox
+  pass  test collect-all-crystals (1.2 s): 1 step(s), 453 ticks
+  pass  test restart-after-the-end (1.2 s): 2 step(s), 1503 ticks
+  pass  test sentinel-patrols (449 ms): 4 step(s), 225 ticks
+  pass  test sentinel-sends-the-player-home (573 ms): 2 step(s), 146 ticks
+  pass  test time-runs-out (1.1 s): 1 step(s), 1500 ticks
+  pass  replay win (408 ms): 453 steps, 8 state hashes match
+6 passed, 0 failed (5.4 s)
+retro32 test: project "gem-garden", runner sandbox
+  pass  test clear (813 ms): 4 step(s), 734 ticks
+  pass  test fall (404 ms): 1 step(s), 230 ticks
+  pass  replay clear (739 ms): 734 steps, 13 state hashes match
+  pass  replay fall (397 ms): 230 steps, 4 state hashes match
+4 passed, 0 failed (2.7 s)
+retro32 test: project "lantern-night", runner sandbox
+  pass  test a-light-on-the-river (1.2 s): 1 step(s), 1695 ticks
+  pass  test a-warm-coat (747 ms): 1 step(s), 2087 ticks
+  pass  test back-to-the-title (518 ms): 11 step(s), 813 ticks
+  pass  test two-more-hands (671 ms): 1 step(s), 1822 ticks
+  pass  replay a-light-on-the-river (618 ms): 1695 steps, 29 state hashes match
+  pass  replay a-warm-coat (805 ms): 2087 steps, 35 state hashes match
+  pass  replay two-more-hands (949 ms): 1822 steps, 31 state hashes match
+7 passed, 0 failed (6.2 s)
+retro32 test: project "star-catcher", runner sandbox
+  pass  test lose-when-idle (735 ms): 1 step(s), 260 ticks
+  pass  test stars-keep-coming (321 ms): 2 step(s), 46 ticks
+  pass  test win-by-catching-five (435 ms): 1 step(s), 432 ticks
+  pass  replay win (415 ms): 432 steps, 8 state hashes match
+4 passed, 0 failed (2.2 s)
+retro32 test: project "treasure-trail", runner sandbox
+  pass  test a-turn-waits-for-its-player (1.5 s): 6 step(s), 1110 ticks
+  pass  test the-keyboard-chooses (365 ms): 1 step(s), 89 ticks
+  pass  test to-the-treasure (1.5 s): 1 step(s), 6241 ticks
+  pass  replay to-the-treasure (1.5 s): 6241 steps, 105 state hashes match
+4 passed, 0 failed (5.4 s)
+retro32 test: project "tin-garden", runner sandbox
+  pass  test a-clumsy-robot (4.6 s): 18 step(s), 1266 ticks
+  pass  test both-gardens (2.1 s): 8 step(s), 3313 ticks
+  pass  replay both-gardens (1.9 s): 3313 steps, 56 state hashes match
+3 passed, 0 failed (9.2 s)
+retro32 test: project "moon-under-the-hill", runner sandbox
+  pass  test a-mouse-without-a-needle (3.9 s): 11 step(s), 1156 ticks
+  pass  test the-moon-is-back (4.8 s): 10 step(s), 8530 ticks
+  pass  test the-toad-sings (6.4 s): 12 step(s), 11310 ticks
+  pass  replay the-moon-is-back (4.8 s): 8530 steps, 143 state hashes match
+  pass  replay the-toad-sings (5.7 s): 11310 steps, 189 state hashes match
+5 passed, 0 failed (26.4 s)
+retro32 test: project "where-the-wind-sleeps", runner sandbox
+  pass  test a-word-with-ama (2.3 s): 9 step(s), 1827 ticks
+  pass  test all-of-them (3.6 s): 5 step(s), 4477 ticks
+  pass  test five-are-enough (3.1 s): 5 step(s), 3634 ticks
+  pass  test into-the-sea (1.1 s): 7 step(s), 285 ticks
+  pass  test nobody-was-found (1.5 s): 1 step(s), 1500 ticks
+  pass  replay all-of-them (3.8 s): 4477 steps, 75 state hashes match
+  pass  replay five-are-enough (3.1 s): 3634 steps, 61 state hashes match
+  pass  replay nobody-was-found (1.6 s): 1500 steps, 25 state hashes match
+8 passed, 0 failed (20.5 s)
+the tests of all 10 example projects pass

@@ -209,3 +209,11 @@ Found by the review and the checks, and left open:
 - Look through the editor check for other rows that read the page right after an action: two rows raced in the final runs (the gutter marker
   that CodeMirror draws one measure after the status line; a Delete button that is disabled while the library saves) and were fixed.
 - A smaller compile worker (4,063,260 bytes, loaded only when a script is first edited or played).
+
+## From milestone 8
+
+- The sentences of a published game's page (Start, Sound, Try again) in words of the maker's own, and in more than six languages.
+- Letters that are written from right to left.
+- Recording a line with the microphone, in the editor.
+- A warning for words that stand in a script and are shown to the player, because they cannot be translated.
+- Movements of one figure from several files in `model.import`; `rotation` in `skeleton.attach`; a picture that says what glows on a model.
