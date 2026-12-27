@@ -49,6 +49,8 @@ export interface PageWords {
   loudness: Record<(typeof LOUDNESS)[number]['name'], string>;
   /** How much is drawn for the eye alone. */
   picture: Record<'light' | 'full' | 'top', string>;
+  /** The graphics card: which one draws, what to do on Windows, and the choice elsewhere. */
+  card: Record<'now' | 'none' | 'windows' | 'which' | 'strong' | 'saving' | 'next', string>;
   /** What is asked before something is lost. */
   ask: Record<'newGame' | 'leave', Question>;
   /** What went wrong, why, and what a player can do about it. */
@@ -94,6 +96,16 @@ export const ENGLISH: PageWords = {
     away: 'The browser has lost the picture and is getting it back…',
   },
   picture: { light: 'Light, for phones', full: 'Normal', top: 'Top, for a strong graphics card' },
+  card: {
+    now: 'Drawn by: {name}',
+    none: 'This browser draws without a graphics card, and that is slow. Its settings may have hardware acceleration switched off.',
+    windows:
+      'Does your computer have two graphics cards? Windows chooses. Open Settings, System, Display, Graphics. Add your browser there and set it to High performance. Then close the browser and open it again.',
+    which: 'Graphics card, if your computer has two',
+    strong: 'The strong one',
+    saving: 'The one that saves the battery',
+    next: 'This counts the next time you open the game.',
+  },
   loudness: { Music: 'Music', Effects: 'Effects', Voices: 'Voices', Surroundings: 'Surroundings' },
   ask: {
     newGame: {

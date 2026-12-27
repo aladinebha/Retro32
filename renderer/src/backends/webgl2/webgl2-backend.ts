@@ -33,6 +33,7 @@ import {
   type ScenePassInput,
   type SpritePassInput,
 } from '../../shared/backend.ts';
+import type { CardWish } from '../../shared/card.ts';
 import { ASLANT_SAMPLES, smallerOnes } from '../../shared/mipmaps.ts';
 import { type ImageData8, MESH_VERTEX_STRIDE, type MeshData, SKIN_VERTEX_STRIDE } from '../../shared/resources.ts';
 
@@ -156,13 +157,14 @@ export class WebGl2Backend implements Backend {
   private outW = 0;
   private outH = 0;
 
-  static create(canvas: HTMLCanvasElement | OffscreenCanvas, events: BackendEvents): WebGl2Backend {
+  static create(canvas: HTMLCanvasElement | OffscreenCanvas, events: BackendEvents, card?: CardWish): WebGl2Backend {
     const gl = canvas.getContext('webgl2', {
       antialias: false,
       alpha: false,
       depth: false,
       premultipliedAlpha: true,
       preserveDrawingBuffer: false,
+      ...(card && { powerPreference: card }),
     }) as WebGL2RenderingContext | null;
     if (!gl) throw new Error('WebGL2 is not available in this browser');
     const backend = new WebGl2Backend(gl);

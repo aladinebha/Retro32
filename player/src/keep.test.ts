@@ -84,9 +84,11 @@ test('wishes come back, and nonsense in their place is left out', () => {
   const box = new Box();
   new Keep('abc', () => box).setWishes({ volume: 0.5, levels: { Music: 0 } });
   assert.deepEqual(new Keep('abc', () => box).wishes, { volume: 0.5, levels: { Music: 0 } });
-  for (const text of ['{', 'null', '7', '{"volume":9,"levels":{"Music":"loud"}}']) {
+  new Keep('abc', () => box).setWishes({ card: 'strong' });
+  assert.deepEqual(new Keep('abc', () => box).wishes, { volume: 0.5, levels: { Music: 0 }, card: 'strong' });
+  for (const text of ['{', 'null', '7', '{"card":"best","volume":9,"levels":{"Music":"loud"}}']) {
     box.setItem('retro32/abc/wishes', text);
-    const { volume, levels } = new Keep('abc', () => box).wishes;
-    assert.deepEqual([volume, levels ?? {}], [undefined, {}]);
+    const { volume, levels, card } = new Keep('abc', () => box).wishes;
+    assert.deepEqual([volume, levels ?? {}, card], [undefined, {}, undefined]);
   }
 });

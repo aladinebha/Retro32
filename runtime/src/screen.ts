@@ -7,7 +7,7 @@
  * browser. So a new canvas takes the place of the old one, with a new renderer on it that is made as the first one was (WebGPU, and WebGL2
  * when that does not work), and the page puts the art of the game into it again.
  */
-import type { BackendPreference, FrameStats, ImageData8, Quality, Renderer, RenderResult } from '@retro32/renderer';
+import type { BackendPreference, CardWish, FrameStats, ImageData8, Quality, Renderer, RenderResult } from '@retro32/renderer';
 import type { ResourceKind } from '@retro32/renderer/resources';
 
 /** `shown`: the game is drawn. `away`: the graphics are gone and are being made again. `gone`: that has failed, until somebody calls `retry()`. */
@@ -33,6 +33,8 @@ export interface ScreenOptions {
   /** Makes a renderer: `Renderer.create`. (It is handed over because it brings the shaders with it, which only a page needs.) */
   make: typeof Renderer.create;
   backend?: BackendPreference | undefined;
+  /** Which graphics card the page would like, on a computer that has two. */
+  card?: CardWish | undefined;
   onWarning?: ((message: string) => void) | undefined;
   /** What the page has to tell the person who plays, and when the game has to wait. `why` is the browser's own reason, for a person who repairs it. */
   onState?: ((state: ScreenState, why: string) => void) | undefined;
@@ -317,7 +319,7 @@ function makeOn(canvas: HTMLCanvasElement, backend: BackendPreference, opts: Scr
     const told = (why: string): void => {
       if (made) onLost(made, why);
     };
-    opts.make(canvas, { backend, ...(opts.onWarning ? { onWarning: opts.onWarning } : {}), onLost: told }).then(
+    opts.make(canvas, { backend, card: opts.card, ...(opts.onWarning ? { onWarning: opts.onWarning } : {}), onLost: told }).then(
       (renderer) => {
         clearTimeout(timer);
         made = renderer;

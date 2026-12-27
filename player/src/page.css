@@ -232,6 +232,9 @@ button {
 .second:hover {
   border-color: var(--ink);
 }
+.second[aria-pressed="true"] {
+  border-color: var(--ink);
+}
 button:disabled {
   opacity: 0.6;
   cursor: default;

@@ -627,6 +627,68 @@ async function oneFile(browser: Browser, parts: GameParts, good: Map<string, Uin
   await second.context.close();
 }
 
+/** The menu of the picture tells which graphics card draws, and what can be done about it on this kind of computer. */
+async function cards(browser: Browser): Promise<void> {
+  const { project, scripts } = await compileExample('gem-garden');
+  const site = await website(
+    await packForWebsite({ project: JSON.parse(project), scripts, files: new Map(), about: { key: KEY } } as unknown as GameParts, pageParts()),
+  );
+  // Writes down what the page asks the browser for.
+  const listen = `(() => {
+    window.asked = [];
+    const real = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (kind, o) { if (kind === 'webgl2') asked.push(o?.powerPreference ?? 'none'); return real.call(this, kind, o); };
+    if (navigator.gpu) { const gpu = navigator.gpu.requestAdapter.bind(navigator.gpu); navigator.gpu.requestAdapter = (o) => { asked.push(o?.powerPreference ?? 'none'); return gpu(o); }; }
+  })()`;
+  const open = (system: string) =>
+    visit(browser, site.url, async (p) => {
+      await p.setUserAgent({ userAgent: `Mozilla/5.0 (${system}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36` });
+      await p.evaluateOnNewDocument(listen);
+    });
+  const asked = (page: Page): Promise<string[]> => page.evaluate('asked') as Promise<string[]>;
+  const { card } = ENGLISH;
+
+  const windows = await open('Windows NT 10.0; Win64; x64');
+  await windows.page.evaluate((k: string) => localStorage.setItem(k, '{"card":"strong"}'), `retro32/${KEY}/wishes`);
+  await windows.page.reload();
+  await ready(windows.page);
+  await press(windows.page, WORDS.picture);
+  const said = await words(windows.page, '#over');
+  await windows.page.screenshot({ path: `${shots}/card-windows.png` });
+  check(
+    'on Windows: where Windows is told to use the strong card, and no buttons that would do nothing',
+    said.includes(card.windows) && !said.includes(card.strong),
+  );
+  // The computer of this check has no graphics card, which is one of the things that a player should be told.
+  check('and what draws now', said.includes(card.none) || said.includes(card.now.split('{')[0] as string), said);
+  check(
+    'and the browser is not asked for a card, because there it only complains',
+    (await asked(windows.page)).every((a) => a === 'none'),
+    await asked(windows.page),
+  );
+  await windows.context.close();
+
+  const { page, context, errors } = await open('X11; Linux x86_64');
+  await ready(page);
+  await press(page, WORDS.picture);
+  check(
+    'elsewhere: the card can be chosen, and nothing is asked for before',
+    (await asked(page)).every((a) => a === 'none'),
+  );
+  await press(page, card.strong);
+  await page.screenshot({ path: `${shots}/card-choice.png` });
+  const pressed = await page.$$eval('#over [aria-pressed=true]', (all) => all.map((b) => b.textContent));
+  check('the choice is shown, with when it counts', pressed.join() === card.strong && (await words(page, '#over')).includes(card.next), pressed);
+  await page.reload();
+  const again = await ready(page);
+  const now = await asked(page);
+  check('and the next time the browser is asked for it', again && now.length > 0 && now.every((a) => a === 'high-performance') && errors.length === 0, [
+    ...now,
+    ...errors,
+  ]);
+  await context.close();
+}
+
 async function phone(browser: Browser, good: Map<string, Uint8Array>): Promise<void> {
   const site = await website(good);
   for (const [name, width, height] of [
@@ -755,6 +817,7 @@ try {
     clocks: () => Promise.all([slow(browser, good), connection(browser, good), records(browser, good)]),
     faults: () => faults(browser),
     later: () => later(browser),
+    cards: () => cards(browser),
     small: () => small(browser),
     languages: () => languages(browser),
     outside: () => outside(browser),

@@ -31,6 +31,16 @@ const FRENCH: PageWords = {
     away: 'Le navigateur a perdu l’image et la récupère…',
   },
   picture: { light: 'Légère, pour les téléphones', full: 'Normale', top: 'Maximale, pour une carte graphique puissante' },
+  card: {
+    now: 'Affiché par : {name}',
+    none: 'Ce navigateur dessine sans carte graphique, et c’est lent. L’accélération matérielle est peut-être désactivée dans ses paramètres.',
+    windows:
+      'Votre ordinateur a deux cartes graphiques ? C’est Windows qui choisit. Ouvrez Paramètres, Système, Affichage, Graphiques. Ajoutez-y votre navigateur et choisissez Performances élevées. Fermez ensuite le navigateur et ouvrez-le de nouveau.',
+    which: 'Carte graphique, si votre ordinateur en a deux',
+    strong: 'La plus puissante',
+    saving: 'Celle qui économise la batterie',
+    next: 'Ce choix compte à la prochaine ouverture du jeu.',
+  },
   loudness: { Music: 'Musique', Effects: 'Effets', Voices: 'Voix', Surroundings: 'Ambiance' },
   ask: {
     newGame: {
@@ -143,6 +153,16 @@ const GERMAN: PageWords = {
     away: 'Der Browser hat das Bild verloren und holt es zurück …',
   },
   picture: { light: 'Leicht, für Handys', full: 'Normal', top: 'Beste, für eine starke Grafikkarte' },
+  card: {
+    now: 'Gezeichnet von: {name}',
+    none: 'Dieser Browser zeichnet ohne Grafikkarte, und das ist langsam. Vielleicht ist in seinen Einstellungen die Hardwarebeschleunigung ausgeschaltet.',
+    windows:
+      'Hat dein Computer zwei Grafikkarten? Windows wählt aus. Öffne Einstellungen, System, Bildschirm, Grafik. Füge dort deinen Browser hinzu und stelle ihn auf Hohe Leistung. Schließe dann den Browser und öffne ihn wieder.',
+    which: 'Grafikkarte, wenn dein Computer zwei hat',
+    strong: 'Die starke',
+    saving: 'Die sparsame',
+    next: 'Das gilt, wenn du das Spiel das nächste Mal öffnest.',
+  },
   loudness: { Music: 'Musik', Effects: 'Geräusche', Voices: 'Stimmen', Surroundings: 'Umgebung' },
   ask: {
     newGame: {
@@ -258,6 +278,16 @@ const SPANISH: PageWords = {
     away: 'El navegador ha perdido la imagen y la está recuperando…',
   },
   picture: { light: 'Ligera, para móviles', full: 'Normal', top: 'Máxima, para una tarjeta gráfica potente' },
+  card: {
+    now: 'Dibujado por: {name}',
+    none: 'Este navegador dibuja sin tarjeta gráfica, y eso es lento. Quizá la aceleración por hardware esté desactivada en sus ajustes.',
+    windows:
+      '¿Tu ordenador tiene dos tarjetas gráficas? Windows decide. Abre Configuración, Sistema, Pantalla, Gráficos. Añade allí tu navegador y elige Alto rendimiento. Después cierra el navegador y ábrelo de nuevo.',
+    which: 'Tarjeta gráfica, si tu ordenador tiene dos',
+    strong: 'La más potente',
+    saving: 'La que ahorra batería',
+    next: 'Se aplica la próxima vez que abras el juego.',
+  },
   loudness: { Music: 'Música', Effects: 'Efectos', Voices: 'Voces', Surroundings: 'Ambiente' },
   ask: {
     newGame: {
@@ -370,6 +400,16 @@ const ITALIAN: PageWords = {
     away: 'Il browser ha perso l’immagine e la sta recuperando…',
   },
   picture: { light: 'Leggera, per telefoni', full: 'Normale', top: 'Massima, per una scheda grafica potente' },
+  card: {
+    now: 'Disegnato da: {name}',
+    none: 'Questo browser disegna senza scheda grafica, ed è lento. Forse l’accelerazione hardware è disattivata nelle sue impostazioni.',
+    windows:
+      'Il tuo computer ha due schede grafiche? Decide Windows. Apri Impostazioni, Sistema, Schermo, Grafica. Aggiungi lì il tuo browser e scegli Prestazioni elevate. Poi chiudi il browser e aprilo di nuovo.',
+    which: 'Scheda grafica, se il tuo computer ne ha due',
+    strong: 'Quella potente',
+    saving: 'Quella che risparmia la batteria',
+    next: 'Vale dalla prossima volta che apri il gioco.',
+  },
   loudness: { Music: 'Musica', Effects: 'Effetti', Voices: 'Voci', Surroundings: 'Ambiente' },
   ask: {
     newGame: {
@@ -477,6 +517,16 @@ const PORTUGUESE: PageWords = {
     away: 'O navegador perdeu a imagem e está a recuperá-la…',
   },
   picture: { light: 'Leve, para telemóveis', full: 'Normal', top: 'Máxima, para uma placa gráfica potente' },
+  card: {
+    now: 'Desenhado por: {name}',
+    none: 'Este navegador desenha sem placa gráfica, e isso é lento. Talvez a aceleração de hardware esteja desligada nas suas definições.',
+    windows:
+      'O seu computador tem duas placas gráficas? O Windows decide. Abra Definições, Sistema, Ecrã, Gráficos. Adicione lá o seu navegador e escolha Alto desempenho. Depois feche o navegador e abra-o de novo.',
+    which: 'Placa gráfica, se o seu computador tiver duas',
+    strong: 'A mais potente',
+    saving: 'A que poupa a bateria',
+    next: 'Conta a partir da próxima vez que abrir o jogo.',
+  },
   loudness: { Music: 'Música', Effects: 'Efeitos', Voices: 'Vozes', Surroundings: 'Ambiente' },
   ask: {
     newGame: {

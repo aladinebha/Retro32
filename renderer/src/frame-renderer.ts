@@ -55,6 +55,7 @@ import {
   type Picture,
   type ScenePassDraw,
 } from './shared/backend.ts';
+import { type CardWish, mayAsk } from './shared/card.ts';
 import { type PresentLayout, presentLayout } from './shared/layout.ts';
 import {
   type AtlasDesc,
@@ -74,6 +75,8 @@ export type BackendPreference = 'auto' | BackendName;
 
 export interface RendererOptions {
   backend?: BackendPreference;
+  /** Which graphics card, on a computer that has two. A browser may do as it likes; on Windows it is not asked, because there Windows decides. */
+  card?: CardWish | undefined;
   /** Receives every warning and GPU error; they are also kept in `diagnostics.warnings`. */
   onWarning?: (message: string) => void;
   /**
@@ -232,18 +235,19 @@ export class Renderer {
         opts.onLost?.(reason);
       },
     };
+    const card = opts.card && mayAsk(navigator.userAgent) ? opts.card : undefined;
     let backend: Backend | undefined;
     let fallbackReason: string | undefined;
     if (requested !== 'webgl2') {
       try {
-        backend = await WebGpuBackend.create(canvas, events);
+        backend = await WebGpuBackend.create(canvas, events, card);
       } catch (e) {
         fallbackReason = e instanceof Error ? e.message : String(e);
         if (requested === 'webgpu') throw new Error(`WebGPU was requested but failed: ${fallbackReason}`);
         warn(`WebGPU unavailable (${fallbackReason}); falling back to WebGL2`);
       }
     }
-    if (!backend) backend = WebGl2Backend.create(canvas, events);
+    if (!backend) backend = WebGl2Backend.create(canvas, events, card);
     const diag: Diagnostics = { requested, backend: backend.name, notes: backend.notes, warnings };
     if (fallbackReason !== undefined) diag.fallbackReason = fallbackReason;
     return new Renderer(backend, diag, canvas, warn, opts.limits ?? {});

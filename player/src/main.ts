@@ -9,7 +9,7 @@
  */
 
 import { withTexts } from '@retro32/protocol/texts';
-import { QUALITY, Renderer } from '@retro32/renderer';
+import { askCardName, type CardWish, isSoftware, mayAsk, QUALITY, Renderer } from '@retro32/renderer';
 import {
   attachFingers,
   browserGamepads,
@@ -34,7 +34,7 @@ import { WorkerFailure, WorkerPort } from '@retro32/scripting/worker-port';
 import { button, byId, h, icon } from './dom.ts';
 import { FilesBeside, FilesInside, FileTrouble, type GameFiles } from './files.ts';
 import { FILES, type GameInfo, type SmallPicture, scriptFile } from './info.ts';
-import { Keep, PICTURES, type Picture } from './keep.ts';
+import { CARDS, type Card, Keep, PICTURES, type Picture } from './keep.ts';
 import { actionName, keyLines } from './keys.ts';
 import { chooseLanguage, type GameLanguage, type LanguageFile, ownName } from './language.ts';
 import { smallPath, unpackInBrowser } from './small-pictures.ts';
@@ -174,6 +174,12 @@ function showKeys(back: () => void): void {
 /** Half way on the slider is half as loud for the ear, which is less than half for the loudspeaker. */
 const loudnessOf = (place: number): number => place * place;
 
+const CARD_WISHES: Record<Card, CardWish> = { strong: 'high-performance', saving: 'low-power' };
+/** What this page was opened with. Another choice counts the next time. */
+const cardWish = keep.wishes.card && mayAsk(navigator.userAgent) ? CARD_WISHES[keep.wishes.card] : undefined;
+/** Asked once, when the menu wants to show it. */
+let cardNow: { name: string | undefined } | undefined;
+
 /** A phone draws less, so that it stays cool and quick; whoever plays may ask for something else. */
 const pictureNow = (): Picture => keep.wishes.picture ?? (isTouch() ? 'light' : 'full');
 
@@ -202,7 +208,29 @@ function showPicture(back: () => void): void {
       applyWishes();
       back();
     });
-  showOver([h('h2', '', lang.words.picture), h('div', 'column', ...PICTURES.map(one))], back);
+  showOver([h('h2', '', lang.words.picture), h('div', 'column', ...PICTURES.map(one)), ...aboutCard()], back);
+}
+
+/** Which graphics card draws, and how to get the other one. A page cannot choose it on Windows, and a phone has only one. */
+function aboutCard(): HTMLElement[] {
+  cardNow ??= { name: askCardName(cardWish) };
+  const { name } = cardNow;
+  const lines = name === undefined ? [] : [h('p', 'place', isSoftware(name) ? lang.card.none : lang.card.now.replace('{name}', name))];
+  if (isTouch()) return lines;
+  if (!mayAsk(navigator.userAgent)) return [...lines, h('p', 'place', lang.card.windows)];
+  const next = h('p', 'place', '');
+  next.setAttribute('role', 'status');
+  const one = (card: Card): HTMLButtonElement => {
+    const element = button(lang.card[card], 'second', () => {
+      keep.setWishes({ card });
+      for (const [i, other] of CARDS.entries()) buttons[i]?.setAttribute('aria-pressed', String(other === card));
+      next.textContent = lang.card.next;
+    });
+    element.setAttribute('aria-pressed', String(keep.wishes.card === card));
+    return element;
+  };
+  const buttons = CARDS.map(one);
+  return [...lines, h('p', 'place', lang.card.which), h('div', 'column', ...buttons), next];
 }
 
 function showSound(back: () => void): void {
@@ -708,6 +736,7 @@ async function makeScreen(): Promise<GameScreen> {
   try {
     const made = await GameScreen.create(byId('view') as HTMLCanvasElement, {
       make: Renderer.create,
+      card: cardWish,
       onWarning: (m) => console.warn(m),
       onState,
       onWait,

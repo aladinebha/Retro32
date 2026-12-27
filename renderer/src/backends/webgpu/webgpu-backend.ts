@@ -23,6 +23,7 @@ import {
   type ScenePassInput,
   type SpritePassInput,
 } from '../../shared/backend.ts';
+import type { CardWish } from '../../shared/card.ts';
 import { ASLANT_SAMPLES, smallerOnes } from '../../shared/mipmaps.ts';
 import { type ImageData8, MESH_VERTEX_STRIDE, type MeshData, SKIN_VERTEX_STRIDE } from '../../shared/resources.ts';
 
@@ -165,9 +166,9 @@ export class WebGpuBackend implements Backend {
    * takes the canvas context. Any failure throws before the canvas is
    * touched, so the caller can still fall back to WebGL2 on the same canvas.
    */
-  static async create(canvas: HTMLCanvasElement | OffscreenCanvas, events: BackendEvents): Promise<WebGpuBackend> {
+  static async create(canvas: HTMLCanvasElement | OffscreenCanvas, events: BackendEvents, card?: CardWish): Promise<WebGpuBackend> {
     if (typeof navigator === 'undefined' || !navigator.gpu) throw new Error('WebGPU is not available in this browser');
-    const adapter = await answered(navigator.gpu.requestAdapter());
+    const adapter = await answered(navigator.gpu.requestAdapter(card ? { powerPreference: card } : undefined));
     if (!adapter) throw new Error('no WebGPU adapter');
     const device = await answered(adapter.requestDevice());
     const format = navigator.gpu.getPreferredCanvasFormat();

@@ -15,6 +15,9 @@ export type KeepTrouble = 'refused' | 'full';
 
 export const PICTURES = ['light', 'full', 'top'] as const;
 export type Picture = (typeof PICTURES)[number];
+/** Which graphics card, on a computer that has two: the strong one, or the one that saves the battery. */
+export const CARDS = ['strong', 'saving'] as const;
+export type Card = (typeof CARDS)[number];
 
 /** What the player has set. */
 export interface Wishes {
@@ -24,6 +27,8 @@ export interface Wishes {
   levels?: Record<string, number>;
   /** How much is drawn for the eye alone; without it the page chooses by the device. */
   picture?: Picture;
+  /** Without it the browser chooses. */
+  card?: Card;
   /** The language of the game, as its id. */
   language?: string;
 }
@@ -121,11 +126,13 @@ export class Keep {
     } catch {
       return {};
     }
-    const { volume, levels, language, picture } = (typeof read === 'object' && read !== null ? read : {}) as Record<string, unknown>;
+    const { volume, levels, language, picture, card } = (typeof read === 'object' && read !== null ? read : {}) as Record<string, unknown>;
     const wishes: Wishes = {};
     if (isPart(volume)) wishes.volume = volume;
     const known = PICTURES.find((p) => p === picture);
     if (known) wishes.picture = known;
+    const which = CARDS.find((c) => c === card);
+    if (which) wishes.card = which;
     if (typeof levels === 'object' && levels !== null) wishes.levels = Object.fromEntries(Object.entries(levels).filter(([, v]) => isPart(v)));
     if (typeof language === 'string') wishes.language = language;
     return wishes;
