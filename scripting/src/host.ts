@@ -585,6 +585,9 @@ export class ScriptHost {
       get particles() {
         return this.#component('particles');
       }
+      get trail() {
+        return this.#component('trail');
+      }
       find(name: string): R32.Entity | undefined {
         if (typeof name !== 'string') throw new ScriptApiError('find needs a name');
         return host.maybeEntity((host.call({ op: 'find', name, under: this.id }) as { id: number }).id);

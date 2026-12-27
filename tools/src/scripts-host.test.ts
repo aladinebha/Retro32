@@ -4,6 +4,7 @@
  * scripts are written inline and compiled by the real compiler.
  */
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { readScene3DHeader, rgba, validatePacket } from '@retro32/protocol';
 import { ScriptFailure } from '@retro32/scripting';
@@ -949,6 +950,45 @@ test('mistakes with dialogues are reported with a message that says what to do',
   }
   const f = await run('talk.play()', { dialogue: undefined });
   assert.match(f?.message ?? '', /the player has no dialogue of its own: name one/);
+});
+
+test('an entity has everything that the description of the API promises', async () => {
+  const described = readFileSync(new URL('../../protocol/scripting/retro32.d.ts', import.meta.url), 'utf8');
+  const entity = /export interface Entity \{([\s\S]*?)\n {2}\}/.exec(described)?.[1] ?? '';
+  const names = [...entity.matchAll(/^ {4}(?:readonly )?(\w+)[(:]/gm)].map((m) => m[1]);
+  assert.ok(names.includes('trail') && names.includes('equals'), `read ${names.length} names`);
+  const asks = `
+    import { Behavior, log } from 'retro32';
+    export default class Asks extends Behavior {
+      onStart() { log.info('missing: ' + ${JSON.stringify(names)}.filter((n) => !(n in this.entity)).join(' ')); }
+    }
+  `;
+  assert.deepEqual(runLogs(await start({ asks }, { entities: [scripted(1, 'A', 'asks')] }), 1), ['missing: ']);
+});
+
+test('a script switches the trail of a blade on and off, and what shines by itself up and down', async () => {
+  const swing = `
+    import { Behavior, log } from 'retro32';
+    export default class Swing extends Behavior {
+      onUpdate() {
+        const [trail, mesh] = [this.entity.trail, this.entity.mesh];
+        if (!trail || !mesh) throw new Error('nothing there');
+        log.info(trail.playing + ' ' + mesh.glowStrength);
+        trail.playing = !trail.playing;
+        mesh.glowStrength += 0.5;
+      }
+    }
+  `;
+  const blade = { Transform3D: {}, MeshRenderer: { mesh: 'cube', glowStrength: 1 }, Trail: { playing: false } };
+  const game = await start(
+    { swing },
+    {
+      in3d: {},
+      assets: [{ id: 'cube', kind: 'mesh', source: 'builtin:cube' }],
+      entities: [{ id: 1, name: 'Blade', components: { ...blade, Script: { script: 'swing' } } }],
+    },
+  );
+  assert.deepEqual(runLogs(game, 3), ['false 1', 'true 1.5', 'false 2']);
 });
 
 test('a script changes the sky, the fog and the light, and what it sets is what is drawn', async () => {
