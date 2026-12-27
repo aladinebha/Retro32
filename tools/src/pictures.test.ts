@@ -269,9 +269,9 @@ test('in the project folder a picture is a real PNG file, and another program ca
 test('the pictures of a project have a limit in pixels, counted before one of them is unpacked', async (t) => {
   const r = await game(t);
   const large = text(blocks(2048, 2048, [[0, 0, 4, 4]]));
-  for (let i = 0; i < 8; i++) await r.call('sprite.import', { id: `big${i}`, data: large, cell: [1024, 1024] });
+  for (let i = 0; i < 16; i++) await r.call('sprite.import', { id: `big${i}`, data: large, cell: [1024, 1024] });
   const e = await r.fail('sprite.import', { id: 'one', data: text(strip) });
-  assert.deepEqual([e.code, /with this picture the pictures of the project have 33\.6 million pixels together/.test(e.message)], ['LIMIT_EXCEEDED', true]);
+  assert.deepEqual([e.code, /with this picture the pictures of the project have 67\.1 million pixels together/.test(e.message)], ['LIMIT_EXCEEDED', true]);
 
   // A folder made elsewhere with files that are small and pictures that are large.
   await r.call('project.save');
@@ -286,7 +286,7 @@ test('the pictures of a project have a limit in pixels, counted before one of th
   await host.dispatcher.execute('project.open', {}, editor);
   const started = performance.now();
   const checked = (await host.dispatcher.execute('project.validate', {}, editor)) as { issues: string[] };
-  assert.deepEqual(checked.issues, ['the pictures of the project have 201.3 million pixels together, and there is room for 33.6 million']);
+  assert.deepEqual(checked.issues, ['the pictures of the project have 234.9 million pixels together, and there is room for 67.1 million']);
   assert.ok(performance.now() - started < 1000, 'said without unpacking them');
 });
 

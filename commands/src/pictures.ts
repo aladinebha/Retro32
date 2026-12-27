@@ -13,10 +13,12 @@ export const isPictureFile = (source: string): boolean => source.startsWith('ass
 const HEADER_BYTES = 33;
 
 /**
- * Pixels that the pictures of a project have together at most. A small file can hold a large picture, so files are not counted but pixels: on the
- * graphics card these take 128 MiB.
+ * Pixels that the pictures of a project have together at most. A small file can hold a large picture, so files are not counted but pixels. This is for a
+ * game of several scenes: what one scene may bring to the graphics card has a limit of its own (`runtime/src/scene-art.ts`, ADR 0067).
  */
-export const PROJECT_PIXELS = 33_554_432;
+export const PROJECT_PIXELS = 67_108_864;
+/** Pixels that stay unpacked here, for the next one who asks: 128 MiB. */
+const KEPT_PIXELS = 33_554_432;
 
 /** The pictures that were read last, by the bytes they come from, and what is wrong with those that cannot be read. */
 const kept = new Map<Uint8Array, ImageData8>();
@@ -44,7 +46,7 @@ export function pictureOf(files: Files, source: string): ImageData8 {
   let pixels = 0;
   for (const p of kept.values()) pixels += p.width * p.height;
   for (const [key, p] of kept) {
-    if (pixels <= PROJECT_PIXELS || key === bytes) break;
+    if (pixels <= KEPT_PIXELS || key === bytes) break;
     pixels -= p.width * p.height;
     kept.delete(key);
   }

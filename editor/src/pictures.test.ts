@@ -49,11 +49,11 @@ test('the pictures of a scene: what is wrong is said, and a stand-in keeps the r
 
 test('a project that would fill the memory gets no pictures, and stand-ins count too', () => {
   const big = file(2048, 2048);
-  const files = new Map(Array.from({ length: 9 }, (_, i) => [`assets/p${i}.png`, big] as const));
+  const files = new Map(Array.from({ length: 17 }, (_, i) => [`assets/p${i}.png`, big] as const));
   const many = project(...[...files.keys()].map((source, i) => ({ id: `p${i}`, kind: 'texture', source })));
   assert.deepEqual([picturesFor(many, files).pictures.size, picturesFor(many, files).problems.length], [0, 1]);
   const missing = project(
     ...Array.from({ length: 600 }, (_, i) => ({ id: `m${i}`, kind: 'atlas', source: `assets/m${i}.png`, rects: [[1024, 1024, 1024, 1024]] })),
   );
-  assert.ok(picturesFor(missing, new Map()).pictures.size <= 8);
+  assert.ok(picturesFor(missing, new Map()).pictures.size <= 16);
 });

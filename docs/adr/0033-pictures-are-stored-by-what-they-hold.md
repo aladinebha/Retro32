@@ -15,7 +15,7 @@ In the document a picture was base64 text and counted as a text file: 768 KiB at
    The same picture under two names is there once, and a save never writes over a picture. In the editor, in commands and in scripts pictures keep their own names.
 3. **A picture that somebody puts into the folder under its own name** (`assets/hero.png`) takes the place of the stored one and goes into the store at the next save. So
    another program can still change a picture.
-4. **Limits:** 2,048 pixels on a side, 17 MiB a file (a picture of that size with a different colour in every pixel fits), 256 MiB and 33.6 million pixels for all pictures of
+4. **Limits:** 2,048 pixels on a side, 17 MiB a file (a picture of that size with a different colour in every pixel fits), 256 MiB and 33.6 million pixels (67.1 since [ADR 0067](0067-room-for-the-pictures-of-a-long-game.md)) for all pictures of
    a project (128 MiB on the graphics card). A ZIP file may have 320 MiB.
 
 ## Consequences
