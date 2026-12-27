@@ -26,7 +26,7 @@ Game Director, a Cinematic Studio, asset and audio pipelines and a new shell. Th
 milestone, *solid ground*, which is implemented ([report](reports/milestone-1-report.md)). The later milestones were not approved then; that evening the person
 asked to continue with them (below). Milestone 3 takes in the export of Phase 7; Phase 8 waits.
 
-Then the person asked for a first large game, the first large game, and approved the order of its plan with "we need sound before, and then A":
+Then the person asked for a first large game in 3D and approved the order of its plan with "we need sound before, and then A":
 
 On the evening of the same day they decided to go on with the milestones first ("better to continue with the milestones and not the game for now"). So after sound comes milestone 2,
 *the instrument*, which is built and waits for the person's half hour of use ([report](reports/milestone-2-report.md)). Milestone 3, *a game for others*, is built too ([report](reports/milestone-3-report.md)) and waits for a real phone, a real laptop and a second player. Milestone 4, *the whole story on one page*, is built ([report](reports/milestone-4-report.md)), and so is milestone 5, *the atmosphere* ([report](reports/milestone-5-report.md)), whose looks wait to be timed on a real phone and laptop; milestone 6, *cinematics*, is built ([report](reports/milestone-6-report.md)), and milestone 7, the characters, is built as well ([report](reports/milestone-7-report.md)); milestone 8, long games, is built too ([report](reports/milestone-8-report.md)). The game's plan stands; what was begun of step A is on the local branch `parked/fight-pack`, untested.
@@ -36,13 +36,14 @@ On the evening of the same day they decided to go on with the milestones first (
 | Sound in the engine, the editor, the commands and the ten example games ([sound.md](sound.md)) | implemented 2026-12-24; nobody has listened to it yet |
 | A. The fight pack: what the engine lacks for fights in 3D (scripts that share code, prefabs with children, messages between entities, overlap questions, turning, saved games, mouse look, leaving out what the camera cannot see) | put aside |
 | B. A grey room with three plain figures, for the person to play. Nothing goes on before they say that it feels right | |
-| Later steps of that game | |
+| C to G. The first chapter of that game | |
 
-The notes on that game are kept in a repository of its own.
-licence to copy: the rule of the brief against characters, places, moves and music of other games stays. The game comes after milestone 8 unless they say otherwise, and begins with one
-small scene to be judged: a street at dusk, the hero, one enemy. What the engine lacks for it, besides step A: see-through and shiny surfaces, cloth and hair that swing, movements that
-blend by weight, feet that stay on the ground, lamps with shadows. What nobody here can make is the figures themselves at that level: they have to come from Blender, from a pack with a
-The notes on that game are kept in a repository of its own.
+On 2026-12-27 the person gave that game a new look, much closer to life. What the engine lacked for it was built the same day: wet ground that mirrors, skies behind the fog, surfaces with depth, sixteen
+lamps, and three qualities of picture that the player chooses ([ADR 0061](adr/0061-wet-ground-and-the-other-side.md), [0062](adr/0062-skies-and-light-from-below.md), [0063](adr/0063-surfaces-with-depth.md)).
+Still missing, besides step A: cloth and hair that swing, movements that blend by weight, feet that stay on the ground, faces that move, lamps with shadows. The figures themselves cannot be made here at
+that level: they come from Blender, from a pack with a licence that allows it, or from a generator with the person's own account.
+
+The game has a repository of its own, which is private. This one is about the engine ([ADR 0064](adr/0064-public-engine-private-game.md)).
 
 ## Ideas from OpenGame and OpenDesign
 

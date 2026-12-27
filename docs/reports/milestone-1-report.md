@@ -94,4 +94,4 @@ machine a movement in the editor may therefore look slower than it is in the gam
 
 ## Next
 
-the first large game: the seven-part plan that section 13 of your brief asks for, made against the engine as it is after this milestone. Nothing is changed for it before you approve the plan.
+The first large game: the seven-part plan that section 13 of your brief asks for, made against the engine as it is after this milestone. Nothing is changed for it before you approve the plan.

@@ -6,7 +6,7 @@
 ## Context
 
 The person asked for stone, metal and wet asphalt that look real. Every surface was a flat picture that scattered light like chalk. The usual answer is three or four more pictures for each surface. The
-avenue already uses most of the pixels that a project may have, and a page has to load them all.
+street that this was made for already uses most of the pixels that a project may have, and a page has to load them all.
 
 ## Decision
 

@@ -37,7 +37,7 @@ Loading scenes separately inside the core was only to be built if the measuremen
 - **The published game speaks the language of the browser**, or another that the player picks. Its own sentences exist in six languages.
 - **Voices**: a recording for each line, in each language. Files find their lines by their names.
 - **Shared code**: one script uses the functions of another. Names complete themselves and write their import; a change that breaks another script leads to the place. [scripting.md](../scripting.md#code-that-several-scripts-share)
-The notes on that game are kept in a repository of its own.
+- **Beside it**: the first figures for a large game, tried in the engine. They are not in this repository.
 
 ![A name from another script](milestone-8/shared-code-names.png)
 

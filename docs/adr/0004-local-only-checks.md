@@ -1,6 +1,6 @@
 # ADR 0004: Checks run locally; nothing is pushed
 
-- **Status:** accepted
+- **Status:** the checks still run locally; "nothing is pushed" was replaced on 2026-12-27 by [ADR 0064](0064-public-engine-private-game.md)
 - **Date:** 2026-12-19
 - **Deciders:** the person (project owner)
 

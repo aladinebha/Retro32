@@ -5,7 +5,7 @@
 
 ## Context
 
-The avenue of the first large game was built again on the real map: a kilometre of houses under a storm sky. Three things made its first pictures poor, and none of them could be mended in the game.
+The street of that game was built again on a real map: a kilometre of houses under a storm sky. Three things made its first pictures poor, and none of them could be mended in the game.
 The sky is a ball around the scene, and the fog, which has to take the far houses, took the clouds as well. In the shade every side of a house had the same light, so carved windows and balconies went
 flat as soon as the sun did not reach them. And the street turned to one grey a few steps in front of the camera, because a texture that is seen aslant was read from the small copy that is right for
 its short side.

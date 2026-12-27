@@ -108,9 +108,8 @@ authoring tools) are tracked in `docs/roadmap.md` instead.
 
 ## Tooling
 
-- Hosted CI. By the person's decision the project is local only and nothing is pushed
-  (ADR 0004); the GitHub Actions workflow from Phase 0 can be restored from commit `0eeb2e2`
-  if that changes.
+- Hosted CI. The engine is on GitHub since 2026-12-27 (ADR 0064), but the checks still run only on a computer
+  (ADR 0004); the GitHub Actions workflow from Phase 0 can be restored from commit `0eeb2e2`.
 - Golden-image runs on real GPUs and on Firefox/Safari.
 - Size budgets for the core and the runtime that fail `pnpm verify` when exceeded (the editor's first JavaScript has one).
 

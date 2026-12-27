@@ -5,7 +5,7 @@
 
 ## Context
 
-The first scene of the first large game is an avenue at night after rain. Its look needs four things that the engine did not have: a ground that mirrors lamps and windows, a puddle that shows another
+A game that is made with this engine begins on a street at night after rain. Its look needs four things that the engine did not have: a ground that mirrors lamps and windows, a puddle that shows another
 street, windows and masks that shine without a lamp, and the trail of a heavy blow. Each is useful to other games too, so they are parts of the engine and not of the game.
 
 ## Decision

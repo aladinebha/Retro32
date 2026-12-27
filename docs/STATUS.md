@@ -9,7 +9,7 @@ that something is built.
 
 | Phase | State |
 |---|---|
-| 0 — Foundations | Done. CI is the local `pnpm verify` run (ADR 0004); nothing is pushed. |
+| 0 — Foundations | Done. CI is the local `pnpm verify` run ([ADR 0004](adr/0004-local-only-checks.md)). On GitHub since 2026-12-27 ([ADR 0064](adr/0064-public-engine-private-game.md)). |
 | 1 — Dual rendering proof | Done; the person reviewed [`reports/phase-1-report.md`](reports/phase-1-report.md) and approved continuing on 2026-12-19. |
 | 2 — Shared engine core | Done; the person reviewed [`reports/phase-2-report.md`](reports/phase-2-report.md) and asked to continue with the next phases on 2026-12-20. |
 | 3 — Runtime and scripting | Done; the person asked to continue to Phase 4 on 2026-12-20. Report: [`reports/phase-3-report.md`](reports/phase-3-report.md). |
@@ -26,7 +26,7 @@ that something is built.
 | Milestone 8 — Long games | Built 2026-12-27: scenes that bring what they need and let go of what is far away, languages, recorded voices, scripts that share code. Both lines of its acceptance list are met on a computer without a graphics card; **the reference laptop is the person's**. Report: [`reports/milestone-8-report.md`](reports/milestone-8-report.md). |
 
 **Next step:** what only the person can do: half an hour with the new editor and a list of what annoyed them (milestone 2), a published game measured on a phone and a laptop, and given to
-The notes on that game are kept in a repository of its own.
+somebody else (milestone 3), the map of a story (milestone 4), the looks timed on the same devices (milestone 5), and a figure of their own from Blender (milestone 7). The first large game with this engine is made in a repository of its own. Sound
 ([sound.md](sound.md)) was only measured; nobody has listened to it yet.
 What the exit criteria of Phases 4 to 6 still need, and no program can supply: a person who opens the editor (`pnpm serve`, then
 `http://127.0.0.1:8032/editor/` in Chrome) and makes a small game by hand, and an AI client tried on `retro32 mcp <folder>`.
@@ -421,8 +421,9 @@ Made by the person on 2026-12-19 and 2026-12-20:
 1. Phases 1 and 2 accepted; the next phases approved (2026-12-20).
 2. Reference devices R1–R5 in `tests/devices.md` confirmed as listed.
 3. `tslib` (0BSD, development-only) accepted.
-4. Nothing is pushed and there is no hosted git; git is kept as a local
-   history only, and `pnpm verify` is the CI (ADR 0004).
+4. Nothing was pushed until 2026-12-27. Since then the engine is public on
+   GitHub, by the person's decision (ADR 0064). `pnpm verify` on a computer
+   is still the CI (ADR 0004).
 5. Story authoring tools added to the roadmap; Phase 2 designed only their
    data model.
 6. Continue with Phase 4 after Phase 3 (2026-12-20), and start the next phase
