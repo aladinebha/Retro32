@@ -51,6 +51,7 @@ const ITEMS: Readonly<Record<string, string>> = {
   variables: 'variable',
   cinematics: 'cinematic',
   tracks: 'track',
+  translations: 'translation',
 };
 
 /** Parts of a pointer that a person does not need to hear about: what comes after them says enough. */

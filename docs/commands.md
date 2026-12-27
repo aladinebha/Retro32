@@ -46,6 +46,7 @@ Protocol `retro32-commands/1`. This file is generated from the command definitio
 - **dialogue**: [`dialogue.createPlayer`](#dialoguecreateplayer), [`dialogue.delete`](#dialoguedelete), [`dialogue.deleteCharacter`](#dialoguedeletecharacter), [`dialogue.list`](#dialoguelist), [`dialogue.read`](#dialogueread), [`dialogue.rename`](#dialoguerename), [`dialogue.setCharacter`](#dialoguesetcharacter), [`dialogue.write`](#dialoguewrite)
 - **entity**: [`entity.create`](#entitycreate), [`entity.delete`](#entitydelete), [`entity.duplicate`](#entityduplicate), [`entity.get`](#entityget), [`entity.group`](#entitygroup), [`entity.insert`](#entityinsert), [`entity.list`](#entitylist), [`entity.update`](#entityupdate)
 - **history**: [`history.list`](#historylist), [`history.redo`](#historyredo), [`history.undo`](#historyundo)
+- **language**: [`language.add`](#languageadd), [`language.lines`](#languagelines), [`language.list`](#languagelist), [`language.original`](#languageoriginal), [`language.remove`](#languageremove), [`language.tidy`](#languagetidy), [`language.translate`](#languagetranslate)
 - **look**: [`look.list`](#looklist), [`look.set`](#lookset)
 - **mesh**: [`mesh.createPrimitive`](#meshcreateprimitive), [`mesh.get`](#meshget), [`mesh.setGeometry`](#meshsetgeometry)
 - **model**: [`model.export`](#modelexport), [`model.import`](#modelimport)
@@ -64,8 +65,10 @@ Protocol `retro32-commands/1`. This file is generated from the command definitio
 - **sound**: [`sound.delete`](#sounddelete), [`sound.import`](#soundimport), [`sound.list`](#soundlist), [`sound.make`](#soundmake), [`sound.measure`](#soundmeasure), [`sound.presets`](#soundpresets), [`sound.set`](#soundset)
 - **sprite**: [`sprite.colors`](#spritecolors), [`sprite.createHero`](#spritecreatehero), [`sprite.draw`](#spritedraw), [`sprite.get`](#spriteget), [`sprite.import`](#spriteimport), [`sprite.renamePalette`](#spriterenamepalette), [`sprite.setFont`](#spritesetfont), [`sprite.setFrameMetadata`](#spritesetframemetadata), [`sprite.setPalette`](#spritesetpalette), [`sprite.slice`](#spriteslice)
 - **test**: [`test.delete`](#testdelete), [`test.get`](#testget), [`test.list`](#testlist), [`test.run`](#testrun), [`test.write`](#testwrite)
+- **text**: [`text.delete`](#textdelete), [`text.list`](#textlist), [`text.set`](#textset)
 - **tilemap**: [`tilemap.create`](#tilemapcreate), [`tilemap.query`](#tilemapquery), [`tilemap.setCells`](#tilemapsetcells)
 - **variable**: [`variable.delete`](#variabledelete), [`variable.list`](#variablelist), [`variable.rename`](#variablerename), [`variable.set`](#variableset)
+- **voice**: [`voice.list`](#voicelist), [`voice.set`](#voiceset)
 
 ## animation2D
 
@@ -2285,6 +2288,223 @@ Result:
 | `undone` | list of string | required |  |
 | `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
 | `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+
+## language
+
+### language.add
+
+**Add a language.** Adds a language to the game. All its texts are missing then: language.lines lists them, and language.translate fills them in.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | A language tag in small letters: "fr", "de", "pt-br". |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `missing` | integer ≥ 0 | required |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, french:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "language.add",
+  "params": {
+    "id": "fr"
+  }
+}
+```
+
+### language.lines
+
+**List the texts of a language.** Lists the texts of the game with what a language has for them, in the order of the story: who says it, where it is, the words and their translation. Without `state` only those that are open: missing, changed or too long. At most `limit` per call (default 200); when `next` is given, call again with `after` set to it.
+
+_scope `read`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | A language tag in small letters: "fr", "de", "pt-br". |
+| `state` | "open" \| "missing" \| "changed" \| "long" \| "done" \| "all" |  | "open" (the default) is missing, changed or long. |
+| `find` | string (at most 100 characters) |  | Words in the text, in its translation, in the name of the speaker or in the place (case-insensitive). |
+| `limit` | integer 1–500 |  |  |
+| `after` | string (at most 201 characters) |  | What the text is found by: the id of a line or a choice, or its place, such as "@scene/hill/12" or "@character/mia" (language.lines gives it). |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `lines` | list of object | required |  |
+| `total` | integer ≥ 0 | required | How many match. |
+| `next` | string |  |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+
+### language.list
+
+**List the languages of the game.** Lists the languages of the game with how much of each is there. `missing` texts are shown in the language of the project, `changed` ones have other words there than those that were translated, and for `long` ones the game has no room, so the original is shown. `gone` counts what belongs to no text any more (language.tidy), and `letters` has the letters that no font of the game can show. language.lines gives the texts themselves.
+
+_scope `read`._
+
+Parameters:
+
+_none_
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `texts` | integer ≥ 0 | required | How many texts the game has. |
+| `languages` | list of object | required |  |
+| `original` | string |  | The language that the project is written in, if somebody has said it. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+
+### language.original
+
+**Say which language the project is written in.** Says in which language the texts of the project itself are written. A published game offers it by its name beside the translations.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | A language tag in small letters: "fr", "de", "pt-br". |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+### language.remove
+
+**Remove a language.** Removes a language with everything that was translated into it. The recordings stay in the project.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | A language tag in small letters: "fr", "de", "pt-br". |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `lines` | integer ≥ 0 | required | How many texts went with it. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+### language.tidy
+
+**Remove what is no longer needed from a language.** Removes the translations whose texts are not in the game any more. Do it when the story is settled: a text that comes back would find its translation.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | A language tag in small letters: "fr", "de", "pt-br". |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `removed` | integer ≥ 0 | required |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+### language.translate
+
+**Translate texts.** Writes translations, by the keys that language.lines gives; null takes one away. `{name}` in a text is a game variable or a value and has to stay as it is; `lost` lists the texts whose translation shows fewer or others than the original. Giving the same words again says that a changed text is right as it is.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `id` | string (pattern) | required | A language tag in small letters: "fr", "de", "pt-br". |
+| `lines` | object (any content) | required | Key to translation, at most 500 in one call. |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `open` | integer ≥ 0 | required | How many texts are still missing, changed or too long. |
+| `lost` | list of string |  |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, two lines:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "language.translate",
+  "params": {
+    "id": "fr",
+    "lines": {
+      "hello.a3f2k": "Bonjour !",
+      "@character/king": "Le roi"
+    }
+  }
+}
+```
 
 ## look
 
@@ -5831,6 +6051,95 @@ Example, walk right and expect to have moved:
 }
 ```
 
+## text
+
+### text.delete
+
+**Delete a text that scripts show.** Deletes a text for scripts. Refused while a script has its name in quotes: the message names the script.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `name` | string (pattern) | required | The name of a text, as in texts.get("found"): lower-case letters, digits, "-" and "_". |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+### text.list
+
+**List the texts that scripts show.** Lists the texts that scripts get with texts.get("name"), with the scripts that have the name in quotes.
+
+_scope `read`._
+
+Parameters:
+
+_none_
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `texts` | list of object | required |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+
+### text.set
+
+**Write a text that a script shows.** Writes a text for scripts: texts.get("found", { n: 3 }) gives the one called "found" with 3 in the place of {n}. Words that stand here instead of in a script can be translated (language.lines), and changed without reading code.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `name` | string (pattern) | required | The name of a text, as in texts.get("found"): lower-case letters, digits, "-" and "_". |
+| `text` | string (at most 2000 characters) | required |  |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `created` | boolean | required |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, what a chest says:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "text.set",
+  "params": {
+    "name": "found",
+    "text": "You found {n} coins!"
+  }
+}
+```
+
 ## tilemap
 
 ### tilemap.create
@@ -6247,6 +6556,76 @@ Example, a best score, which stays when a new game begins:
     "type": "int",
     "start": 0,
     "keep": "always"
+  }
+}
+```
+
+## voice
+
+### voice.list
+
+**List the lines and their recordings.** Lists what is said in the dialogues, line by line, with the sound that is its recording: what somebody reads aloud in front of a microphone. With `language` the lines as they are in it, and its own recordings; where it has none, the recording of the original is heard. At most `limit` per call (default 200); when `next` is given, call again with `after` set to it.
+
+_scope `read`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `language` | string (pattern) |  | A language tag in small letters: "fr", "de", "pt-br". |
+| `missing` | boolean |  | Only the lines without a recording. |
+| `who` | string (at most 64 characters) |  | Only what this character says; an empty text for what nobody says. |
+| `limit` | integer 1–500 |  |  |
+| `after` | string (at most 201 characters) |  | What the text is found by: the id of a line or a choice, or its place, such as "@scene/hill/12" or "@character/mia" (language.lines gives it). |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `lines` | list of object | required |  |
+| `total` | integer ≥ 0 | required |  |
+| `next` | string |  |  |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+
+### voice.set
+
+**Give a line its recording.** Says which sound is heard while the words of a line are there; null takes it away. `line` is the id of the line (voice.list). With `language` it is the recording in that language. The sound is an asset like any other: sound.import brings the file in, best with the group "voice".
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `line` | string (at most 201 characters) | required | What the text is found by: the id of a line or a choice, or its place, such as "@scene/hill/12" or "@character/mia" (language.lines gives it). |
+| `sound` | string (pattern) or null | required |  |
+| `language` | string (pattern) |  | A language tag in small letters: "fr", "de", "pt-br". |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, what Mia says first:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "voice.set",
+  "params": {
+    "line": "hello.a3f2k",
+    "sound": "mia-hello"
   }
 }
 ```

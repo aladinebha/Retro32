@@ -3,6 +3,7 @@ import { assetCommands } from './assets.ts';
 import { bodyCommands } from './bodies.ts';
 import { cinematicCommands } from './cinematics.ts';
 import { heroCommands } from './heroes.ts';
+import { languageCommands } from './languages.ts';
 import { lookCommands } from './looks.ts';
 import { meshCommands } from './meshes.ts';
 import { modelCommands } from './models.ts';
@@ -43,6 +44,7 @@ export const documentCommands = [
   ...soundCommands,
   ...storyCommands,
   ...cinematicCommands,
+  ...languageCommands,
   ...variableCommands,
   ...progressCommands,
   ...noteCommands,

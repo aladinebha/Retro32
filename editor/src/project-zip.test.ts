@@ -153,8 +153,8 @@ function noise(chars: number, seed = 1): string {
 
 test('a ZIP file that holds more than a project may is refused with the number that is too big, before anything is written', async () => {
   const many: Record<string, string> = { 'project.json': PROJECT };
-  for (let i = 0; i < 601; i++) many[`scripts/s${i}.ts`] = 'x';
-  await assert.rejects(unzipProject(await zipOf(many), 'f'), /the project has 601 files; the limit is 600/);
+  for (let i = 0; i < 4097; i++) many[`scripts/s${i}.ts`] = 'x';
+  await assert.rejects(unzipProject(await zipOf(many), 'f'), /the project has 4097 files; the limit is 4096/);
   const long = noise(1_048_577);
   await assert.rejects(
     unzipProject(await zipOf({ 'project.json': PROJECT, 'scripts/long.ts': long }), 'f'),

@@ -220,6 +220,7 @@ function* renamed(project: RObject, from: string, to: string): Generator<[pointe
   for (const [at, value] of walk(project.progress, '/progress')) if (at.endsWith('/var')) yield [at, value];
   yield* walk(project.cinematics, '/cinematics');
   for (const [i, c] of cinematicsOf(project).entries()) if (c.once === from) yield [`/cinematics/${i}/once`, to];
+  yield* walk(project.translations, '/translations');
   for (const { components, pointer } of everyComponents(project, 'Text2D')) yield* walk(components.Text2D, `${pointer}/Text2D`);
 }
 

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { deflateRawSync } from 'node:zlib';
+import { FILE_LIMITS } from '@retro32/commands';
 import { checkZipPath, crc32, quoteName, readZip, writeZip, ZIP_LIMITS, ZipError, type ZipLimits, type ZipProblem } from './zip.ts';
 
 const enc = new TextEncoder();
@@ -405,7 +406,7 @@ test('the limits on the archive and on the number of entries', async () => {
   await refused(zip, 'too-big', /up to 50 bytes/, { archiveBytes: 50 });
   await refused(zip, 'too-big', /lists 3 entries/, { entries: 2 });
   assert.equal((await readZip(zip, { entries: 3 })).length, 3);
-  assert.equal(ZIP_LIMITS.entries, 2000, 'the default is the one the ADR gives');
+  assert.ok(ZIP_LIMITS.entries > FILE_LIMITS.files + 1000, 'the files of a project, and its scenes, dialogues and other parts');
   assert.equal(ZIP_LIMITS.archiveBytes, 320 * 1024 * 1024);
 });
 

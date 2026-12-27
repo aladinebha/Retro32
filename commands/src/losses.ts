@@ -168,6 +168,7 @@ export function lossesOf(before: SavedState, after: SavedState): string[] {
     ['asset', 'assets'],
     ['prefab', 'prefabs'],
     ['cinematic', 'cinematics'],
+    ['translation', 'translations'],
   ] as const) {
     const gone = key === 'assets' ? lostAssets(before.project.assets, after.project.assets) : removedIds(before.project[key], after.project[key]);
     if (gone.length > 0) out.push(`removes ${plural(gone.length, what)} (${named(gone)})`);

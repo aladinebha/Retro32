@@ -45,7 +45,7 @@ const MiB = 1024 * 1024;
 /** What a project may hold (`FILE_LIMITS` of the command layer), with some room for the ZIP file around it. */
 export const ZIP_LIMITS: ZipLimits = {
   archiveBytes: 320 * MiB,
-  entries: 2000,
+  entries: 6000,
   fileBytes: 18 * MiB,
   totalBytes: 320 * MiB,
   pathBytes: 200,

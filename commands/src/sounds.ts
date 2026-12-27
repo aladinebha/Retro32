@@ -5,11 +5,12 @@
 
 import type { SoundAsset } from '@retro32/protocol/sound';
 import type { StoryCharacter } from '@retro32/protocol/story';
+import { translationsOf } from '@retro32/protocol/texts';
 import { SoundFileError, type SoundFileInfo, soundFileInfo } from '@retro32/runtime';
 import { usesInCinematics } from './cinematics.ts';
 import { everyComponents, isInQuotes, list, obj } from './defs/util.ts';
 import { type Files, fileKind, textFiles } from './files.ts';
-import { isRObject, type RJson, type RObject } from './json.ts';
+import { formatPointer, isRObject, type RJson, type RObject } from './json.ts';
 import { everyStoryStep, storyOf } from './story-check.ts';
 
 /** Whether an asset's `source` is a sound file of the project (and not a recipe). */
@@ -112,6 +113,11 @@ export function* soundUses(project: RObject, sound: string): Generator<{ who: st
   for (const { step, pointer, dialogue, passage } of everyStoryStep(project))
     if ((step.type === 'sound' || step.type === 'music') && step.sound === sound)
       yield { who: `"${passage}" of dialogue "${dialogue}"`, pointer: `${pointer}/sound` };
+    else if (step.type === 'say' && step.voice === sound) yield { who: `a line in "${passage}" of dialogue "${dialogue}"`, pointer: `${pointer}/voice` };
+  for (const [i, t] of translationsOf(project).entries())
+    for (const [key, line] of Object.entries(t.lines))
+      if (line.voice === sound)
+        yield { who: `the line ${key} in the language "${t.id}"`, pointer: formatPointer(['translations', String(i), 'lines', key, 'voice']) };
   for (const use of usesInCinematics(project)) if (use.what === 'sound' && use.name === sound) yield { who: use.who, pointer: use.pointer };
 }
 

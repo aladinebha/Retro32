@@ -1,0 +1,108 @@
+{
+  "name": "language.lines",
+  "title": "List the texts of a language",
+  "description": "Lists the texts of the game with what a language has for them, in the order of the story: who says it, where it is, the words and their translation. Without `state` only those that are open: missing, changed or too long. At most `limit` per call (default 200); when `next` is given, call again with `after` set to it.",
+  "scope": "read",
+  "mutates": false,
+  "transactional": false,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "pattern": "^[a-z]{2,3}(-[a-z0-9]{2,8}){0,2}$",
+        "description": "A language tag in small letters: \"fr\", \"de\", \"pt-br\"."
+      },
+      "state": {
+        "type": "string",
+        "enum": ["open", "missing", "changed", "long", "done", "all"],
+        "description": "\"open\" (the default) is missing, changed or long."
+      },
+      "find": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 100,
+        "description": "Words in the text, in its translation, in the name of the speaker or in the place (case-insensitive)."
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 500
+      },
+      "after": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 201,
+        "description": "What the text is found by: the id of a line or a choice, or its place, such as \"@scene/hill/12\" or \"@character/mia\" (language.lines gives it)."
+      }
+    },
+    "required": ["id"],
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "lines": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            },
+            "where": {
+              "type": "string"
+            },
+            "most": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Characters that there is room for."
+            },
+            "state": {
+              "type": "string",
+              "enum": ["missing", "changed", "long", "done"]
+            },
+            "who": {
+              "type": "string"
+            },
+            "translation": {
+              "type": "string"
+            },
+            "was": {
+              "type": "string",
+              "description": "The words that were translated, when the game has others now."
+            },
+            "voice": {
+              "type": "string",
+              "description": "The recording in this language."
+            }
+          },
+          "required": ["key", "text", "where", "most", "state"],
+          "additionalProperties": false
+        }
+      },
+      "total": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "How many match."
+      },
+      "next": {
+        "type": "string"
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      }
+    },
+    "required": ["lines", "total", "revision"],
+    "additionalProperties": false
+  },
+  "examples": []
+}

@@ -16,7 +16,7 @@ export type Files = ReadonlyMap<string, FileContent>;
 
 export const FILE_LIMITS = {
   /** Files in a project. */
-  files: 600,
+  files: 4096,
   /** Characters in one text file. */
   fileChars: 1_048_576,
   /** Characters in all text files together. */

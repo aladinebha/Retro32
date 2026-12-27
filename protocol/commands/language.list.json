@@ -1,0 +1,82 @@
+{
+  "name": "language.list",
+  "title": "List the languages of the game",
+  "description": "Lists the languages of the game with how much of each is there. `missing` texts are shown in the language of the project, `changed` ones have other words there than those that were translated, and for `long` ones the game has no room, so the original is shown. `gone` counts what belongs to no text any more (language.tidy), and `letters` has the letters that no font of the game can show. language.lines gives the texts themselves.",
+  "scope": "read",
+  "mutates": false,
+  "transactional": false,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "texts": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "How many texts the game has."
+      },
+      "languages": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "done": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "missing": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "changed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "long": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "gone": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "voices": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Lines with a recording of their own."
+            },
+            "letters": {
+              "type": "string"
+            }
+          },
+          "required": ["id", "name", "done", "missing", "changed", "long", "gone", "voices"],
+          "additionalProperties": false
+        }
+      },
+      "original": {
+        "type": "string",
+        "description": "The language that the project is written in, if somebody has said it."
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      }
+    },
+    "required": ["texts", "languages", "revision"],
+    "additionalProperties": false
+  },
+  "examples": []
+}

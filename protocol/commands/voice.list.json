@@ -1,0 +1,87 @@
+{
+  "name": "voice.list",
+  "title": "List the lines and their recordings",
+  "description": "Lists what is said in the dialogues, line by line, with the sound that is its recording: what somebody reads aloud in front of a microphone. With `language` the lines as they are in it, and its own recordings; where it has none, the recording of the original is heard. At most `limit` per call (default 200); when `next` is given, call again with `after` set to it.",
+  "scope": "read",
+  "mutates": false,
+  "transactional": false,
+  "needsApproval": false,
+  "worksWithoutProject": false,
+  "params": {
+    "type": "object",
+    "properties": {
+      "language": {
+        "type": "string",
+        "pattern": "^[a-z]{2,3}(-[a-z0-9]{2,8}){0,2}$",
+        "description": "A language tag in small letters: \"fr\", \"de\", \"pt-br\"."
+      },
+      "missing": {
+        "type": "boolean",
+        "description": "Only the lines without a recording."
+      },
+      "who": {
+        "type": "string",
+        "maxLength": 64,
+        "description": "Only what this character says; an empty text for what nobody says."
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 500
+      },
+      "after": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 201,
+        "description": "What the text is found by: the id of a line or a choice, or its place, such as \"@scene/hill/12\" or \"@character/mia\" (language.lines gives it)."
+      }
+    },
+    "additionalProperties": false
+  },
+  "result": {
+    "type": "object",
+    "properties": {
+      "lines": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string"
+            },
+            "dialogue": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            },
+            "who": {
+              "type": "string"
+            },
+            "sound": {
+              "type": "string"
+            }
+          },
+          "required": ["line", "dialogue", "text"],
+          "additionalProperties": false
+        }
+      },
+      "total": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "next": {
+        "type": "string"
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "The revision of the project when the command finished."
+      }
+    },
+    "required": ["lines", "total", "revision"],
+    "additionalProperties": false
+  },
+  "examples": []
+}

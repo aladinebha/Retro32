@@ -352,6 +352,55 @@
       "file": "history.undo.json"
     },
     {
+      "name": "language.add",
+      "title": "Add a language",
+      "scope": "edit",
+      "mutates": true,
+      "file": "language.add.json"
+    },
+    {
+      "name": "language.lines",
+      "title": "List the texts of a language",
+      "scope": "read",
+      "mutates": false,
+      "file": "language.lines.json"
+    },
+    {
+      "name": "language.list",
+      "title": "List the languages of the game",
+      "scope": "read",
+      "mutates": false,
+      "file": "language.list.json"
+    },
+    {
+      "name": "language.original",
+      "title": "Say which language the project is written in",
+      "scope": "edit",
+      "mutates": true,
+      "file": "language.original.json"
+    },
+    {
+      "name": "language.remove",
+      "title": "Remove a language",
+      "scope": "edit",
+      "mutates": true,
+      "file": "language.remove.json"
+    },
+    {
+      "name": "language.tidy",
+      "title": "Remove what is no longer needed from a language",
+      "scope": "edit",
+      "mutates": true,
+      "file": "language.tidy.json"
+    },
+    {
+      "name": "language.translate",
+      "title": "Translate texts",
+      "scope": "edit",
+      "mutates": true,
+      "file": "language.translate.json"
+    },
+    {
       "name": "look.list",
       "title": "List the looks and the particles",
       "scope": "read",
@@ -961,6 +1010,27 @@
       "file": "test.write.json"
     },
     {
+      "name": "text.delete",
+      "title": "Delete a text that scripts show",
+      "scope": "edit",
+      "mutates": true,
+      "file": "text.delete.json"
+    },
+    {
+      "name": "text.list",
+      "title": "List the texts that scripts show",
+      "scope": "read",
+      "mutates": false,
+      "file": "text.list.json"
+    },
+    {
+      "name": "text.set",
+      "title": "Write a text that a script shows",
+      "scope": "edit",
+      "mutates": true,
+      "file": "text.set.json"
+    },
+    {
       "name": "tilemap.create",
       "title": "Create a tile map",
       "scope": "edit",
@@ -1008,6 +1078,20 @@
       "scope": "edit",
       "mutates": true,
       "file": "variable.set.json"
+    },
+    {
+      "name": "voice.list",
+      "title": "List the lines and their recordings",
+      "scope": "read",
+      "mutates": false,
+      "file": "voice.list.json"
+    },
+    {
+      "name": "voice.set",
+      "title": "Give a line its recording",
+      "scope": "edit",
+      "mutates": true,
+      "file": "voice.set.json"
     }
   ]
 }
