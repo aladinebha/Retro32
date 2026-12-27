@@ -56,7 +56,8 @@ export class SceneMap {
     const scenes = records(this.project.scenes).map((s) => String(s.id));
     for (const id of scenes) add(id, { kind: 'scene', id });
     this.scenes = scenes;
-    this.art = assets.filter((a) => a.kind !== 'script').map((a) => String(a.id));
+    // A recorded line that nothing names belongs to another language.
+    this.art = assets.filter((a) => a.kind !== 'script' && a.group !== 'voice').map((a) => String(a.id));
   }
 
   /** The assets that a scene names, without those that are only in the scenes after it. */

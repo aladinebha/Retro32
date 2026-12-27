@@ -1,31 +1,11 @@
-/** Every sentence that the page of a published game says to a player. */
+/**
+ * Every sentence that the page of a published game says to a player, in English. `words-other.ts` has the same in other languages; a game that is in one of
+ * them brings that along (`pack.ts`), and all others get the English ones.
+ */
+import { SCREEN_GONE } from '@retro32/runtime';
 import type { KeepTrouble } from './keep.ts';
 
-export const WORDS = {
-  loading: 'Loading',
-  slow: 'This takes longer than usual. The connection may be slow.',
-  play: 'Play',
-  goOn: 'Go on',
-  newGame: 'New game',
-  keys: 'Keys',
-  sound: 'Sound',
-  full: 'Full screen',
-  notFull: 'Leave full screen',
-  paused: 'Paused',
-  title: 'Back to the title',
-  back: 'Back',
-  done: 'Done',
-  menu: 'Menu',
-  saved: 'Saved',
-  everything: 'Everything',
-  again: 'Try again',
-  details: 'For whoever made this game',
-  copy: 'Copy',
-  copied: 'Copied',
-  away: 'The browser has lost the picture and is getting it back…',
-} as const;
-
-/** The sliders for the loudness, and the groups of sounds behind each. */
+/** The sliders for the loudness, and the groups of sounds behind each. What the player has set is kept under the name. */
 export const LOUDNESS = [
   { name: 'Music', groups: ['music'] },
   { name: 'Effects', groups: ['effects', 'interface'] },
@@ -33,74 +13,156 @@ export const LOUDNESS = [
   { name: 'Surroundings', groups: ['ambience'] },
 ] as const;
 
-/** What is asked before something is lost. */
-export const ASK = {
-  newGame: {
-    title: 'Start a new game?',
-    text: 'It begins from the start. The game that you have saved is replaced as soon as the new one saves.',
-    yes: 'New game',
-    no: 'Keep my game',
-  },
-  leave: { title: 'Back to the title?', text: 'What you did since the game was saved last is lost.', yes: 'Back to the title', no: 'Stay' },
-} as const;
-
 export interface Problem {
   title: string;
   text: string;
 }
 
-/** What went wrong, why, and what a player can do about it. */
-export const PROBLEM = {
-  missing: {
-    title: 'A part of the game is missing',
-    text: 'The website does not have all files of this game. That is a mistake of the website or of whoever put the game there, not yours. Try again later.',
-  },
-  connection: {
-    title: 'The game could not be loaded',
-    text: 'The connection broke off. Check that you are online, then try again.',
-  },
-  damaged: {
-    title: 'A part of the game is damaged',
-    text: 'One of its files is not what it should be. Try again, and if that does not help, get the game anew from where you have it.',
-  },
-  folder: {
-    title: 'This game needs a website',
-    text: 'You opened it from a folder, and there a browser does not let a page read the other files of the game. Ask whoever gave it to you for the single file, or for a link.',
-  },
-  graphics: {
-    title: 'This browser cannot draw the game',
-    text: 'The game needs WebGL 2 or WebGPU. Use a current version of Chrome, Edge, Firefox or Safari, and check that hardware acceleration is switched on in its settings.',
-  },
-  start: {
-    title: 'The game could not start',
-    text: 'Load the page again. If it happens again, try another browser and tell whoever made the game.',
-  },
-  stopped: {
-    title: 'The game has stopped',
-    text: 'Something in the game went wrong. What it has saved is still there.',
-  },
-  picture: { title: 'The picture is gone', text: '' },
-} as const satisfies Record<string, Problem>;
+interface Question extends Problem {
+  yes: string;
+  no: string;
+}
 
-export const KEEP: Record<KeepTrouble, string> = {
-  refused: 'This browser keeps nothing for this page, as in a private window. A saved game is lost when you close it.',
-  full: 'This browser has no room left, so your game could not be saved. It is lost when you close this page.',
-};
+type Word =
+  | ('loading' | 'slow' | 'play' | 'goOn' | 'newGame' | 'keys' | 'sound' | 'language' | 'full' | 'notFull' | 'paused' | 'title' | 'back' | 'done' | 'menu')
+  | ('saved' | 'everything' | 'again' | 'details' | 'copy' | 'copied' | 'away');
 
-/** Why a saved game cannot be used, for the title page. */
-export const RECORD: Record<'damaged' | 'newer' | 'foreign' | 'gone', string> = {
-  damaged: 'Your saved game is damaged and cannot be used.',
-  newer: 'Your saved game is from a newer version of this game. Load the page again to get that version.',
-  foreign: 'The saved game here belongs to another game.',
-  gone: 'Your saved game is from an older version of this game, and the place where you saved is not in it any more.',
+export interface PageWords {
+  words: Record<Word, string>;
+  loudness: Record<(typeof LOUDNESS)[number]['name'], string>;
+  /** What is asked before something is lost. */
+  ask: Record<'newGame' | 'leave', Question>;
+  /** What went wrong, why, and what a player can do about it. */
+  problem: Record<'missing' | 'connection' | 'damaged' | 'folder' | 'graphics' | 'start' | 'stopped' | 'picture', Problem>;
+  keep: Record<KeepTrouble, string>;
+  /** Why a saved game cannot be used, for the title page. */
+  record: Record<'damaged' | 'newer' | 'foreign' | 'gone', string>;
+  /** How long somebody has played: one, and many. */
+  time: { less: string; minute: [string, string]; hour: [string, string]; both: string; played: string };
+  /** The list of keys: what stands on them, and what else does something. */
+  keys: { Enter: string; Space: string; Shift: string; Escape: string; tap: string; pointer: string; or: string; readOn: string; play: string };
+  /** The usual actions. Others are shown as the project calls them. */
+  actions: Readonly<Record<string, string>>;
+  by: string;
+  /** What somebody reads whose browser did not run the script of the page. */
+  old: string;
+}
+
+export const ENGLISH: PageWords = {
+  words: {
+    loading: 'Loading',
+    slow: 'This takes longer than usual. The connection may be slow.',
+    play: 'Play',
+    goOn: 'Go on',
+    newGame: 'New game',
+    keys: 'Keys',
+    sound: 'Sound',
+    language: 'Language',
+    full: 'Full screen',
+    notFull: 'Leave full screen',
+    paused: 'Paused',
+    title: 'Back to the title',
+    back: 'Back',
+    done: 'Done',
+    menu: 'Menu',
+    saved: 'Saved',
+    everything: 'Everything',
+    again: 'Try again',
+    details: 'For whoever made this game',
+    copy: 'Copy',
+    copied: 'Copied',
+    away: 'The browser has lost the picture and is getting it back…',
+  },
+  loudness: { Music: 'Music', Effects: 'Effects', Voices: 'Voices', Surroundings: 'Surroundings' },
+  ask: {
+    newGame: {
+      title: 'Start a new game?',
+      text: 'It begins from the start. The game that you have saved is replaced as soon as the new one saves.',
+      yes: 'New game',
+      no: 'Keep my game',
+    },
+    leave: { title: 'Back to the title?', text: 'What you did since the game was saved last is lost.', yes: 'Back to the title', no: 'Stay' },
+  },
+  problem: {
+    missing: {
+      title: 'A part of the game is missing',
+      text: 'The website does not have all files of this game. That is a mistake of the website or of whoever put the game there, not yours. Try again later.',
+    },
+    connection: {
+      title: 'The game could not be loaded',
+      text: 'The connection broke off. Check that you are online, then try again.',
+    },
+    damaged: {
+      title: 'A part of the game is damaged',
+      text: 'One of its files is not what it should be. Try again, and if that does not help, get the game anew from where you have it.',
+    },
+    folder: {
+      title: 'This game needs a website',
+      text: 'You opened it from a folder, and there a browser does not let a page read the other files of the game. Ask whoever gave it to you for the single file, or for a link.',
+    },
+    graphics: {
+      title: 'This browser cannot draw the game',
+      text: 'The game needs WebGL 2 or WebGPU. Use a current version of Chrome, Edge, Firefox or Safari, and check that hardware acceleration is switched on in its settings.',
+    },
+    start: {
+      title: 'The game could not start',
+      text: 'Load the page again. If it happens again, try another browser and tell whoever made the game.',
+    },
+    stopped: {
+      title: 'The game has stopped',
+      text: 'Something in the game went wrong. What it has saved is still there.',
+    },
+    picture: { title: 'The picture is gone', text: SCREEN_GONE },
+  },
+  keep: {
+    refused: 'This browser keeps nothing for this page, as in a private window. A saved game is lost when you close it.',
+    full: 'This browser has no room left, so your game could not be saved. It is lost when you close this page.',
+  },
+  record: {
+    damaged: 'Your saved game is damaged and cannot be used.',
+    newer: 'Your saved game is from a newer version of this game. Load the page again to get that version.',
+    foreign: 'The saved game here belongs to another game.',
+    gone: 'Your saved game is from an older version of this game, and the place where you saved is not in it any more.',
+  },
+  time: {
+    less: 'less than a minute played',
+    minute: ['{n} minute', '{n} minutes'],
+    hour: ['{n} hour', '{n} hours'],
+    both: '{h} and {m}',
+    played: '{t} played',
+  },
+  keys: {
+    Enter: 'Enter ↵',
+    Space: 'Space',
+    Shift: 'Shift',
+    Escape: 'Esc',
+    tap: 'Click or tap',
+    pointer: 'Mouse or finger',
+    or: 'or',
+    readOn: 'Read on',
+    play: 'Play',
+  },
+  actions: {
+    move: 'Move',
+    look: 'Look',
+    jump: 'Jump',
+    attack: 'Attack',
+    interact: 'Interact',
+    confirm: 'Confirm',
+    cancel: 'Cancel',
+    pause: 'Pause',
+  },
+  by: 'by {name}',
+  old: 'This game needs JavaScript and a current version of Chrome, Edge, Firefox or Safari. If you have opened it from a folder on your computer: it only runs on a website. Ask for the single file instead.',
 };
 
 /** How long somebody has played, in words. */
-export function playedFor(seconds: number): string {
+export function playedFor(seconds: number, { time }: PageWords = ENGLISH): string {
   const minutes = Math.round(seconds / 60);
-  if (minutes < 1) return 'less than a minute played';
-  if (minutes < 60) return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'} played`;
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  return `${hours} ${hours === 1 ? 'hour' : 'hours'}${rest > 0 ? ` and ${rest} ${rest === 1 ? 'minute' : 'minutes'}` : ''} played`;
+  if (minutes < 1) return time.less;
+  const some = ([one, many]: [string, string], n: number): string => (n === 1 ? one : many).replace('{n}', String(n));
+  const [h, m] = [Math.floor(minutes / 60), minutes % 60];
+  const both = h > 0 && m > 0;
+  const long = both ? time.both.replace('{h}', some(time.hour, h)).replace('{m}', some(time.minute, m)) : h > 0 ? some(time.hour, h) : some(time.minute, m);
+  return time.played.replace('{t}', long);
 }

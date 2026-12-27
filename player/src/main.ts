@@ -7,6 +7,8 @@
  *
  * Each game that is played gets a new Worker. It is ready before anybody presses Play: it has read what the game kept and waits.
  */
+
+import { withTexts } from '@retro32/protocol/texts';
 import { Renderer } from '@retro32/renderer';
 import {
   attachFingers,
@@ -20,7 +22,6 @@ import {
   type ProjectFile,
   parseProject,
   pointerUse,
-  SCREEN_GONE,
   SceneArt,
   SceneMap,
   type ScreenState,
@@ -34,7 +35,8 @@ import { FilesBeside, FilesInside, FileTrouble, type GameFiles } from './files.t
 import { FILES, type GameInfo, scriptFile } from './info.ts';
 import { Keep } from './keep.ts';
 import { keyLines } from './keys.ts';
-import { ASK, KEEP, LOUDNESS, PROBLEM, type Problem, playedFor, RECORD, WORDS } from './words.ts';
+import { chooseLanguage, type GameLanguage, type LanguageFile, ownName } from './language.ts';
+import { ENGLISH, LOUDNESS, type PageWords, type Problem, playedFor } from './words.ts';
 
 /** How long a phone may take to begin a game, and for one picture of it (ms). Nothing is wrong with a slow phone. */
 const PATIENCE = { begin: 60_000, frame: 10_000 };
@@ -74,6 +76,11 @@ interface Run {
   over: boolean;
 }
 
+/** What the page says, in the language that the player reads. */
+let lang: PageWords = ENGLISH;
+/** The language that the game is shown in; nothing when it says nothing about languages. */
+let speaks: GameLanguage | undefined;
+
 let parts: Parts;
 let screen: GameScreen;
 let run: Run | undefined;
@@ -82,7 +89,7 @@ let detachFingers: (() => void) | undefined;
 const keep = new Keep(
   info.key,
   () => localStorage,
-  (trouble) => say(KEEP[trouble], 8000),
+  (trouble) => say(lang.keep[trouble], 8000),
 );
 const sound = new PageSound((text) => console.warn(text));
 
@@ -107,7 +114,7 @@ const describe = (d: Diagnostic): string => [`${d.kind}: ${d.message}`, d.script
 /** What went wrong, for the player, and folded away what somebody needs who can repair it. */
 function problemParts({ title, text }: Problem, details: string): HTMLElement[] {
   const about = `${document.title}, ${info.build}\n${details}\n${navigator.userAgent}`;
-  return [h('h2', '', title), h('p', '', text), ...(details === '' ? [] : [h('details', '', h('summary', '', WORDS.details), h('pre', '', about))])];
+  return [h('h2', '', title), h('p', '', text), ...(details === '' ? [] : [h('details', '', h('summary', '', lang.words.details), h('pre', '', about))])];
 }
 
 class NoGraphics extends Error {
@@ -116,8 +123,8 @@ class NoGraphics extends Error {
 
 /** Which sentence belongs to something that went wrong before the game could begin. */
 function problemOf(e: unknown): Problem {
-  if (e instanceof FileTrouble) return PROBLEM[e.trouble];
-  return e instanceof NoGraphics ? PROBLEM.graphics : PROBLEM.start;
+  if (e instanceof FileTrouble) return lang.problem[e.trouble];
+  return e instanceof NoGraphics ? lang.problem.graphics : lang.problem.start;
 }
 
 // -- What lies over the game ----------------------------------------------------------------------------
@@ -155,11 +162,11 @@ function ask(words: { title: string; text: string; yes: string; no: string }, ye
 function showKeys(back: () => void): void {
   const mapper = run?.mapper;
   if (!mapper) return;
-  const rows = keyLines(mapper.bindings, info.actions).flatMap(({ what, ways }) => [
+  const rows = keyLines(mapper.bindings, info.actions, lang).flatMap(({ what, ways }) => [
     h('dt', '', what),
-    h('dd', '', ...ways.flatMap((way, i) => [i > 0 && h('span', 'or', 'or'), h('span', 'way', ...way.map((key) => h('kbd', '', key)))])),
+    h('dd', '', ...ways.flatMap((way, i) => [i > 0 && h('span', 'or', lang.keys.or), h('span', 'way', ...way.map((key) => h('kbd', '', key)))])),
   ]);
-  showOver([h('h2', '', WORDS.keys), h('dl', 'keys', ...rows), h('div', 'column', button(WORDS.back, 'first', back))], back);
+  showOver([h('h2', '', lang.words.keys), h('dl', 'keys', ...rows), h('div', 'column', button(lang.words.back, 'first', back))], back);
 }
 
 /** Half way on the slider is half as loud for the ear, which is less than half for the loudspeaker. */
@@ -187,16 +194,18 @@ function showSound(back: () => void): void {
   const levels = keep.wishes.levels ?? {};
   showOver(
     [
-      h('h2', '', WORDS.sound),
+      h('h2', '', lang.words.sound),
       h(
         'div',
         'sliders',
-        slider(WORDS.everything, keep.wishes.volume ?? 1, (volume) => keep.setWishes({ volume })),
+        slider(lang.words.everything, keep.wishes.volume ?? 1, (volume) => keep.setWishes({ volume })),
         ...(groups.length > 1
-          ? groups.map(({ name }) => slider(name, levels[name] ?? 1, (value) => keep.setWishes({ levels: { ...keep.wishes.levels, [name]: value } })))
+          ? groups.map(({ name }) =>
+              slider(lang.loudness[name], levels[name] ?? 1, (value) => keep.setWishes({ levels: { ...keep.wishes.levels, [name]: value } })),
+            )
           : []),
       ),
-      h('div', 'column', button(WORDS.back, 'first', back)),
+      h('div', 'column', button(lang.words.back, 'first', back)),
     ],
     back,
   );
@@ -235,17 +244,42 @@ async function switchFull(): Promise<void> {
 
 function fullButton(): HTMLButtonElement {
   const element = button('', 'tool', () => void switchFull());
-  const name = (): void => element.replaceChildren(icon('full'), isFull() ? WORDS.notFull : WORDS.full);
+  const name = (): void => element.replaceChildren(icon('full'), isFull() ? lang.words.notFull : lang.words.full);
   name();
   document.addEventListener('fullscreenchange', name);
   document.addEventListener('webkitfullscreenchange', name);
   return element;
 }
 
+/** Shows the languages of the game. Another one begins the title anew, with everything in it. */
+function showLanguages(): void {
+  const speak = (language: string): void => {
+    hideOver();
+    if (language === speaks?.id) return;
+    keep.setWishes({ language });
+    close();
+    void begin();
+  };
+  const one = ({ id }: GameLanguage): HTMLElement => {
+    const element = button(ownName(id), id === speaks?.id ? 'first' : 'second', () => speak(id));
+    element.lang = id;
+    return element;
+  };
+  showOver([h('h2', '', lang.words.language), h('div', 'column', ...(info.languages ?? []).map(one))], hideOver);
+}
+
+function languageButton({ id }: GameLanguage): HTMLElement {
+  // Whoever looks for it may not read the word "language".
+  const element = button(ownName(id), 'tool', showLanguages);
+  element.prepend(icon('language'));
+  element.setAttribute('aria-label', `${lang.words.language}: ${ownName(id)}`);
+  return element;
+}
+
 /** The small buttons that the title and the menu both have. */
-function tools(back: () => void): HTMLElement {
+function tools(back: () => void, ...more: (HTMLElement | false)[]): HTMLElement {
   const tool = (name: 'keys' | 'sound', show: (back: () => void) => void): HTMLButtonElement => {
-    const element = button(WORDS[name], 'tool', () => show(back));
+    const element = button(lang.words[name], 'tool', () => show(back));
     element.prepend(icon(name));
     return element;
   };
@@ -256,6 +290,7 @@ function tools(back: () => void): HTMLElement {
     !isTouch() && tool('keys', showKeys),
     groupsOf(parts.project).size > 0 && tool('sound', showSound),
     canBeFull() && fullButton(),
+    ...more,
   );
 }
 
@@ -263,8 +298,8 @@ function tools(back: () => void): HTMLElement {
 
 function showTitle(): void {
   const { saved = null, problem = null } = run?.port.info?.record ?? {};
-  const news = [problem && RECORD[problem.id], keep.trouble && KEEP[keep.trouble]].filter((t) => typeof t === 'string');
-  const anew = (): void => ask(ASK.newGame, () => void play(false));
+  const news = [problem && lang.record[problem.id], keep.trouble && lang.keep[keep.trouble]].filter((t) => typeof t === 'string');
+  const anew = (): void => ask(lang.ask.newGame, () => void play(false));
   const place = saved && (parts.project.scenes?.find((s) => s.id === saved.scene) as { name?: string } | undefined)?.name;
   const hz = run?.port.stepHz ?? 60;
   start.replaceChildren(
@@ -272,11 +307,13 @@ function showTitle(): void {
     h(
       'div',
       'row',
-      saved ? button(WORDS.goOn, 'first', () => void play(true)) : button(WORDS.play, 'first', problem?.id === 'newer' ? anew : () => void play(false)),
-      saved !== null && button(WORDS.newGame, 'second', anew),
+      saved
+        ? button(lang.words.goOn, 'first', () => void play(true))
+        : button(lang.words.play, 'first', problem?.id === 'newer' ? anew : () => void play(false)),
+      saved !== null && button(lang.words.newGame, 'second', anew),
     ),
-    ...(saved ? [h('p', 'place', [place, playedFor(saved.steps / hz)].filter(Boolean).join(' · '))] : []),
-    tools(hideOver),
+    ...(saved ? [h('p', 'place', [place, playedFor(saved.steps / hz, lang)].filter(Boolean).join(' · '))] : []),
+    tools(hideOver, speaks !== undefined && (info.languages?.length ?? 0) > 1 && languageButton(speaks)),
   );
   titlePage.hidden = false;
   pauseButton.hidden = true;
@@ -295,7 +332,7 @@ function onRecord(record: string): void {
   const old = keep.record === undefined ? undefined : savedPlace(keep.record);
   const now = savedPlace(record);
   keep.keep(record);
-  if (now && (now.steps !== old?.steps || now.scene !== old.scene || now.point !== old.point) && !keep.trouble) say(WORDS.saved, 1600);
+  if (now && (now.steps !== old?.steps || now.scene !== old.scene || now.point !== old.point) && !keep.trouble) say(lang.words.saved, 1600);
 }
 
 /** The scene that comes first when somebody presses the largest button of the title. */
@@ -377,12 +414,12 @@ function showMenu(): void {
   const goOn = (): void => run?.host.setPaused(false);
   showOver(
     [
-      h('h2', '', WORDS.paused),
+      h('h2', '', lang.words.paused),
       h(
         'div',
         'column',
-        button(WORDS.goOn, 'first', goOn),
-        button(WORDS.title, 'second', () => ask(ASK.leave, () => void leave())),
+        button(lang.words.goOn, 'first', goOn),
+        button(lang.words.title, 'second', () => ask(lang.ask.leave, () => void leave())),
       ),
       tools(showMenu),
     ],
@@ -393,7 +430,7 @@ function showMenu(): void {
 /** Ends the game and shows the title again. A new Worker is made ready for the next one. */
 async function leave(): Promise<void> {
   close();
-  start.replaceChildren(h('p', 'wait', WORDS.loading));
+  start.replaceChildren(h('p', 'wait', lang.words.loading));
   titlePage.hidden = false;
   hideOver();
   try {
@@ -424,7 +461,7 @@ function stop(r: Run | undefined, details: string): void {
   close();
   pauseButton.hidden = true;
   const back = (): void => void leave();
-  showOver([...problemParts(PROBLEM.stopped, details), h('div', 'column', button(WORDS.title, 'first', back))], back);
+  showOver([...problemParts(lang.problem.stopped, details), h('div', 'column', button(lang.words.title, 'first', back))], back);
 }
 
 // -- Graphics that go away ------------------------------------------------------------------------------
@@ -443,7 +480,7 @@ function holdOrGoOn(): void {
 function onWait(waiting: boolean): void {
   waits = waiting;
   holdOrGoOn();
-  if (waiting) say(`${WORDS.loading}…`, 60_000);
+  if (waiting) say(`${lang.words.loading}…`, 60_000);
   else note.hidden = true;
 }
 
@@ -451,7 +488,7 @@ function onWait(waiting: boolean): void {
 function onMissing(why: Error): Promise<void> {
   console.warn(why);
   return new Promise((again) => {
-    const once = button(WORDS.again, 'first', () => {
+    const once = button(lang.words.again, 'first', () => {
       hideOver();
       again();
     });
@@ -466,18 +503,18 @@ function onState(state: ScreenState): void {
     saysGone = true;
     showOver(
       [
-        h('h2', '', PROBLEM.picture.title),
-        h('p', '', SCREEN_GONE),
+        h('h2', '', lang.problem.picture.title),
+        h('p', '', lang.problem.picture.text),
         h(
           'div',
           'column',
-          button(WORDS.again, 'first', () => screen.retry()),
+          button(lang.words.again, 'first', () => screen.retry()),
         ),
       ],
       () => {},
     );
   } else if (state === 'away') {
-    awayTimer = setTimeout(() => say(WORDS.away, 20_000), AWAY_MS);
+    awayTimer = setTimeout(() => say(lang.words.away, 20_000), AWAY_MS);
   } else {
     note.hidden = true;
     if (!saysGone) return;
@@ -500,13 +537,51 @@ async function readArt(path: string): Promise<Uint8Array> {
 
 const textOf = (bytes: Uint8Array | undefined): string => new TextDecoder().decode(bytes);
 
+const damaged = (path: string, why = 'something else is in it'): FileTrouble => new FileTrouble('damaged', path, why);
+
+/** Finds out which language it is, and dresses the page in it. Returns what stands in the place of the texts of the game. */
+async function readLanguage(): Promise<LanguageFile['lines'] | undefined> {
+  const [first, ...others] = info.languages ?? [];
+  if (!first) return undefined;
+  const language = chooseLanguage([first, ...others], keep.wishes.language, navigator.languages);
+  let file: LanguageFile | undefined;
+  if (language.file !== undefined) {
+    try {
+      file = JSON.parse(textOf(await files.read(language.file))) as LanguageFile;
+    } catch (e) {
+      throw e instanceof FileTrouble ? e : damaged(language.file, messageOf(e));
+    }
+  }
+  speaks = language;
+  lang = file?.page ?? ENGLISH;
+  dress(language);
+  return file?.lines;
+}
+
+/** Puts into words what stood in the page before its script ran. */
+function dress({ id, title, about }: GameLanguage): void {
+  document.documentElement.lang = id;
+  document.title = title;
+  byId('view').setAttribute('aria-label', title);
+  pauseButton.setAttribute('aria-label', lang.words.menu);
+  const put = (what: string, text: string | undefined): void => {
+    const element = titlePage.querySelector<HTMLElement>(what);
+    if (element && text !== undefined) element.textContent = text;
+  };
+  put('h1', title);
+  put('#about', about);
+  put('#by', info.by && lang.by.replace('{name}', info.by));
+}
+
 /** Files that are here already: a second try asks only for the others. */
 const here = new Map<string, Promise<Uint8Array<ArrayBuffer>>>();
 let came = 0;
+let workerUrl: string | undefined;
 
-async function load(onShare: (share: number) => void): Promise<Parts> {
+async function load(onShare: (share: number) => void, lines: LanguageFile['lines'] | undefined): Promise<Parts> {
   // What the project brings along has a folder of its own, and is read when it is needed.
-  const wanted = Object.keys(info.files).filter((path) => !path.startsWith('assets/'));
+  const texts = new Set(info.languages?.map((l) => l.file));
+  const wanted = Object.keys(info.files).filter((path) => !path.startsWith('assets/') && !texts.has(path));
   const first = info.first ?? [];
   const all = [...wanted, ...first].reduce((sum, path) => sum + (info.files[path] ?? 0), 0);
   const arrives = (bytes: number): void => {
@@ -529,16 +604,19 @@ async function load(onShare: (share: number) => void): Promise<Parts> {
     file.catch(() => early.delete(path));
   }
   const got = new Map(await Promise.all(wanted.map(read)));
-  const damaged = (path: string): FileTrouble => new FileTrouble('damaged', path, 'something else is in it');
   const core = got.get(FILES.core);
   // A website that has a page for "not found" may send that and say that everything is fine.
   if (core?.[0] !== 0 || core[1] !== 0x61) throw damaged(FILES.core);
-  const text = textOf(got.get(FILES.game));
+  let text = textOf(got.get(FILES.game));
   let project: ProjectFile;
   try {
     project = parseProject(text);
   } catch (e) {
-    throw new FileTrouble('damaged', FILES.game, messageOf(e));
+    throw damaged(FILES.game, messageOf(e));
+  }
+  if (lines) {
+    project = withTexts(project, lines);
+    text = JSON.stringify(project);
   }
   const scripts = (project.assets ?? []).filter((a) => a.kind === 'script').map(({ id }) => ({ id, code: textOf(got.get(scriptFile(id))) }));
   const map = new SceneMap(project, new Map(scripts.map((s) => [s.id, s.code])));
@@ -546,10 +624,10 @@ async function load(onShare: (share: number) => void): Promise<Parts> {
   try {
     await screen.show(art);
   } catch (e) {
-    throw e instanceof FileTrouble ? e : new FileTrouble('damaged', FILES.game, messageOf(e));
+    throw e instanceof FileTrouble ? e : damaged(FILES.game, messageOf(e));
   }
-  const worker = URL.createObjectURL(new Blob([textOf(got.get(FILES.worker))], { type: 'text/javascript' }));
-  return { core: core.buffer, worker, text, project, scripts, map, art };
+  workerUrl ??= URL.createObjectURL(new Blob([textOf(got.get(FILES.worker))], { type: 'text/javascript' }));
+  return { core: core.buffer, worker: workerUrl, text, project, scripts, map, art };
 }
 
 /** What is there instead of the buttons until everything has come. Returns what has to be told how much of it is here. */
@@ -557,7 +635,7 @@ function showLoading(): { share(value: number): void; end(): void } {
   const bar = h('progress', '');
   bar.max = 1;
   bar.value = 0;
-  const words = h('p', 'wait', WORDS.loading);
+  const words = h('p', 'wait', lang.words.loading);
   words.setAttribute('role', 'status');
   const slow = h('p', 'wait', '');
   start.replaceChildren(words, bar, slow);
@@ -565,14 +643,14 @@ function showLoading(): { share(value: number): void; end(): void } {
   let last = begun;
   const timer = setInterval(() => {
     const now = performance.now();
-    if (now - begun > SLOW.loading && slow.textContent === '') slow.textContent = WORDS.slow;
-    if (now - last > SLOW.nothing && !start.querySelector('button')) start.append(button(WORDS.again, 'second', () => location.reload()));
+    if (now - begun > SLOW.loading && slow.textContent === '') slow.textContent = lang.words.slow;
+    if (now - last > SLOW.nothing && !start.querySelector('button')) start.append(button(lang.words.again, 'second', () => location.reload()));
   }, 1000);
   return {
     share(value) {
       last = performance.now();
       bar.value = value;
-      words.textContent = `${WORDS.loading} ${Math.floor(value * 100)} %`;
+      words.textContent = `${lang.words.loading} ${Math.floor(value * 100)} %`;
     },
     end: () => clearInterval(timer),
   };
@@ -584,8 +662,11 @@ const opened = !info.inPage && location.protocol === 'file:';
 /** Nothing can be played: says why, in the place of the buttons. */
 function showFailure(e: unknown): void {
   if (!opened) console.error(e);
-  const again = button(WORDS.again, 'first', () => (e instanceof FileTrouble ? void begin() : location.reload()));
-  start.replaceChildren(h('div', 'problem', ...problemParts(opened ? PROBLEM.folder : problemOf(e), opened ? '' : messageOf(e))), ...(opened ? [] : [again]));
+  const again = button(lang.words.again, 'first', () => (e instanceof FileTrouble ? void begin() : location.reload()));
+  start.replaceChildren(
+    h('div', 'problem', ...problemParts(opened ? lang.problem.folder : problemOf(e), opened ? '' : messageOf(e))),
+    ...(opened ? [] : [again]),
+  );
   start.querySelector('.problem')?.setAttribute('role', 'alert');
   titlePage.hidden = false;
   hideOver();
@@ -618,8 +699,14 @@ async function makeScreen(): Promise<GameScreen> {
 async function begin(): Promise<void> {
   const loading = showLoading();
   try {
+    const lines = readLanguage();
+    // What goes wrong with it is said below, also when the graphics fail first.
+    lines.then(
+      () => loading.share(0),
+      () => {},
+    );
     screen ??= await makeScreen();
-    parts = await load(loading.share);
+    parts = await load(loading.share, await lines);
     applyWishes();
     await prepare();
     showTitle();
@@ -638,7 +725,7 @@ function pause(): void {
 }
 
 pauseButton.append(icon('menu'));
-pauseButton.setAttribute('aria-label', WORDS.menu);
+pauseButton.setAttribute('aria-label', lang.words.menu);
 pauseButton.addEventListener('click', pause);
 
 document.addEventListener('visibilitychange', () => {

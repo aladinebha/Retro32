@@ -56,7 +56,6 @@ interface Texts {
   readonly cinematics?: unknown;
   readonly publish?: unknown;
   readonly translations?: unknown;
-  readonly [key: string]: unknown;
 }
 interface Thing {
   id: string | number;

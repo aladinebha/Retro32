@@ -3,10 +3,12 @@
  * So there is one for as long as the page is open, and every press wakes it; each game that has sounds gets a bank and a player of its own.
  */
 import type { SoundAsset } from '@retro32/protocol/sound';
+import type { Story } from '@retro32/protocol/story';
 import type { ProjectFile } from './project.ts';
 import type { SceneMap } from './scene-map.ts';
 import { SoundBank, type SoundBankOptions } from './sound-bank.ts';
 import { type Levels, SoundPlayer } from './sound-player.ts';
+import { SpokenLines } from './spoken-lines.ts';
 import { SOUND_RATE } from './synth.ts';
 
 /** Whether a project has something to hear. */
@@ -68,7 +70,11 @@ export class PageSound {
     const context = hasSounds(project) ? this.start() : undefined;
     if (!context) return undefined;
     if (!this.bank) {
-      this.bank = new SoundBank(context, project.assets ?? [], { read, onProblem: this.onProblem });
+      this.bank = new SoundBank(context, project.assets ?? [], {
+        read,
+        onProblem: this.onProblem,
+        lines: new SpokenLines((project as { story?: Story }).story),
+      });
     }
     this.enter(scene);
     this.player = new SoundPlayer(context, this.bank);

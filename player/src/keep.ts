@@ -1,6 +1,6 @@
 /**
  * What a published game keeps in the player's browser: its record (the saved game and what always stays, one text that the core writes and checks)
- * and how loud the player wants it.
+ * and what the player has set: how loud it is, and in which language.
  *
  * All games on one website share the storage of the browser, and on sites such as itch.io that is thousands of them. So this one touches only the
  * two entries that have its own key in their name. A browser can refuse to keep anything (a private window, a page inside another one, no room
@@ -19,6 +19,8 @@ export interface Wishes {
   volume?: number;
   /** Groups of sounds that are to be less loud, 0 to 1. */
   levels?: Record<string, number>;
+  /** The language of the game, as its id. */
+  language?: string;
 }
 
 /** A game may save in every step; the browser is asked at most this often (ms). */
@@ -114,10 +116,11 @@ export class Keep {
     } catch {
       return {};
     }
-    const { volume, levels } = (typeof read === 'object' && read !== null ? read : {}) as Record<string, unknown>;
+    const { volume, levels, language } = (typeof read === 'object' && read !== null ? read : {}) as Record<string, unknown>;
     const wishes: Wishes = {};
     if (isPart(volume)) wishes.volume = volume;
     if (typeof levels === 'object' && levels !== null) wishes.levels = Object.fromEntries(Object.entries(levels).filter(([, v]) => isPart(v)));
+    if (typeof language === 'string') wishes.language = language;
     return wishes;
   }
 }

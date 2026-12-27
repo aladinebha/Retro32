@@ -10,16 +10,17 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { decodePng, encodePng } from '@retro32/runtime';
+import { decodePng, encodePng, encodeWav } from '@retro32/runtime';
 import puppeteer, { type Browser, type BrowserContext, type Page } from 'puppeteer-core';
 import { type GameParts, packAsOneFile, packForWebsite } from '../../player/src/pack.ts';
-import { ASK, KEEP, PROBLEM, RECORD, WORDS } from '../../player/src/words.ts';
+import { ENGLISH } from '../../player/src/words.ts';
 import { pageParts } from './build-player.ts';
 import { CHROME_ARGS, chromePath } from './chrome.ts';
 import { measuring } from './headless/publish-cli.ts';
 import { compileExample } from './runtime-build.ts';
 import { createCanary } from './site.ts';
 
+const { words: WORDS, ask: ASK, keep: KEEP, problem: PROBLEM, record: RECORD } = ENGLISH;
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const shots = `${tmpdir()}/retro32-player-check`;
 mkdirSync(shots, { recursive: true });
@@ -379,6 +380,103 @@ async function later(browser: Browser): Promise<void> {
   await context.close();
 }
 
+/** A game in three languages, one of which has a mistake in it. It says a line, for which two of them have a recording, and a script shows a text. */
+async function manyLanguages(): Promise<GameParts> {
+  const g = await gameWith(`if (this.n === 5) console.log('found ' + globalThis.__r32.texts.get('found', { n: 3 }));`);
+  const project = g.project as unknown as {
+    [key: string]: unknown;
+    assets: object[];
+    scenes: { entities: { id: number; name: string; components: object }[] }[];
+  };
+  const voices = ['hello-en', 'hello-fr'];
+  for (const id of voices) project.assets.push({ id, kind: 'sound', source: `assets/voices/${id}.wav`, seconds: 0.5, group: 'voice' });
+  project.scenes[0]?.entities.push({ id: 900, name: 'Talk', components: { Transform2D: {}, DialoguePlayer: { dialogue: 'hello', autoplay: true, freeze: false } } });
+  project.language = 'en';
+  project.texts = { found: '{n} coins!' };
+  const line = { type: 'say', id: 'hello.1', text: 'Hello.', voice: 'hello-en' };
+  project.story = { dialogues: [{ id: 'hello', passages: [{ id: 'start', steps: [line] }] }] };
+  project.translations = [
+    {
+      id: 'fr',
+      lines: {
+        '@game': { of: 'Coin Run & <friends>', text: 'La course aux pièces' },
+        '@game/about': { of: 'Collect every coin.', text: 'Ramasse toutes les pièces.' },
+        '@text/found': { of: '{n} coins!', text: '{n} pièces !' },
+        'hello.1': { of: 'Hello.', text: 'Bonjour.', voice: 'hello-fr' },
+      },
+    },
+    { id: 'de', lines: { '@game': { of: 'Coin Run & <friends>', text: 'Münzlauf' } } },
+  ];
+  project.publish = { key: KEY, about: 'Collect every coin.' };
+  g.files = new Map(
+    voices.map((id, i) => [`assets/voices/${id}.wav`, encodeWav([new Float32Array(16_000).map((_, n) => Math.sin(n / (8 + 8 * i)) / 2)], 32_000)]),
+  );
+  return g;
+}
+
+/** The player gets the game in their language, or in the one that they choose. */
+async function languages(browser: Browser): Promise<void> {
+  const g = await manyLanguages();
+  const site = await website(await packForWebsite(g, pageParts()));
+  const speaks = (tags: string[]) => (page: Page) =>
+    page.evaluateOnNewDocument((l: string[]) => Object.defineProperty(navigator, 'languages', { get: () => l }), tags);
+  const read = (): string[] => [...new Set(site.asked.flatMap((p) => p.match(/texts\/.*|voices\/.*/) ?? []))].sort();
+  const { page, said, errors, context } = await visit(browser, site.url, speaks(['oc', 'fr-CA', 'en']));
+  const french = (await ready(page)) && (await words(page, '#words'));
+  check('a browser in French gets the game in French', String(french).startsWith('La course aux pièces par Somebody Ramasse toutes les pièces. Jouer'), french);
+  await page.screenshot({ path: `${shots}/french.png` });
+  await press(page, 'Jouer');
+  check('a script shows its text in French', await until(() => said.some((s) => s.includes('found 3 pièces !'))), said.slice(-2));
+  await until(() => read().some((p) => p.startsWith('voices/')));
+  check('only the texts and the voices of this language are read', read().join() === 'texts/fr.json,voices/hello-fr.wav', read());
+  await page.keyboard.press('Escape');
+  await shows(page, 'Pause');
+  await press(page, 'Retour au titre');
+  await press(page, 'Retour au titre');
+  await ready(page);
+  await press(page, 'Français');
+  check(
+    'the languages are listed under their own names',
+    (await words(page, '#over')) === 'Langue English Français Deutsch' &&
+      (await page.$$eval('#over button', (l) => l.map((b) => b.lang).join())) === 'en,fr,de',
+    await words(page, '#over'),
+  );
+  await page.screenshot({ path: `${shots}/languages.png` });
+  await press(page, 'English');
+  check('another one is there without loading the page again', await shows(page, 'Collect every coin.'), await words(page, '#words'));
+  await ready(page);
+  check('and the page knows it', (await page.title()) === 'Coin Run & <friends>' && (await page.$eval('html', (e) => e.lang)) === 'en');
+  await press(page, WORDS.play);
+  check('the game is in it too', await until(() => said.some((s) => s.includes('found 3 coins!'))), said.slice(-2));
+  await until(() => read().includes('voices/hello-en.wav'));
+  check('with its own voice', read().includes('voices/hello-en.wav'), read());
+  await page.reload();
+  check('the choice stays', (await ready(page)) && (await words(page, '#start')).startsWith(WORDS.play), await words(page, '#start'));
+  check('nothing went wrong on the way (languages)', errors.length === 0, errors.slice(0, 3));
+  await context.close();
+
+  site.fault = (p) => (p === 'texts/de.json' ? 'page' : undefined);
+  const german = await visit(browser, site.url, speaks(['de']));
+  check('a language file that is not one is told', await shows(german.page, PROBLEM.damaged.title), await words(german.page, '#start'));
+  site.fault = undefined;
+  await press(german.page, WORDS.again);
+  const says = (await ready(german.page)) && (await words(german.page, '#words'));
+  check(
+    '"Try again" helps, and what nobody has translated is in the language of the game',
+    String(says).startsWith('Münzlauf von Somebody Collect every coin. Spielen'),
+    says,
+  );
+  await german.context.close();
+
+  const file = `${shots}/languages.html`;
+  writeFileSync(file, await packAsOneFile(g, pageParts()));
+  const one = await visit(browser, `file://${file}`, speaks(['fr']));
+  await ready(one.page);
+  await press(one.page, 'Jouer');
+  check('one file has all its languages in it', await until(() => one.said.some((s) => s.includes('found 3 pièces !'))), one.said.slice(-2));
+  await one.context.close();
+}
+
 async function slow(browser: Browser, good: Map<string, Uint8Array>): Promise<void> {
   const site = await website(good);
   site.fault = (p) => (p === 'core.wasm' ? 'hang' : undefined);
@@ -593,6 +691,7 @@ try {
     clocks: () => Promise.all([slow(browser, good), connection(browser, good), records(browser, good)]),
     faults: () => faults(browser),
     later: () => later(browser),
+    languages: () => languages(browser),
     outside: () => outside(browser),
     'one-file': () => oneFile(browser, parts, good),
     measured: () => measured(browser, parts),

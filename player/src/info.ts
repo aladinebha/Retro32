@@ -1,3 +1,5 @@
+import type { GameLanguage } from './language.ts';
+
 /** What the page of a published game is told in its HTML, as JSON in the element with the id `game`. `pack.ts` writes it and `main.ts` reads it. */
 export interface GameInfo {
   /** Names what this game keeps in the player's browser. Games on one website share the storage, so no two may have the same. */
@@ -12,10 +14,17 @@ export interface GameInfo {
   inPage?: boolean;
   /** The actions that the game listens to, for the list of keys. */
   actions?: readonly string[];
+  /** The languages of the game; the first is the one that it was written in. */
+  languages?: readonly GameLanguage[];
+  /** Who made it. */
+  by?: string;
 }
 
 /** The files of a published game that are always there. The scripts are in `scripts/`, and pictures and sounds where they are in the project. */
 export const FILES = { core: 'core.wasm', worker: 'worker.js', game: 'game.json' } as const;
+
+/** Where the texts of a language are. */
+export const textsFile = (language: string): string => `texts/${language}.json`;
 
 /** Where the script with this asset id is. */
 export const scriptFile = (id: string): string => `scripts/${id}.js`;

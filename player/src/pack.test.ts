@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import type { ProjectFile } from '@retro32/runtime';
 import type { GameInfo } from './info.ts';
+import type { LanguageFile } from './language.ts';
 import { type GameParts, type PageParts, packAsOneFile, packForWebsite } from './pack.ts';
 
 const page: PageParts = { script: 'let a = 1;', style: 'a{}', worker: 'let w;', core: new Uint8Array([0, 97, 115, 109]), licences: 'MIT -- yours' };
@@ -96,4 +97,57 @@ test('one file: everything is in it, and only its own script and style may run',
   assert.equal(infoOf(html).inPage, true);
   assert.ok(html.includes('data-file="assets/a.png">AQID</script>'));
   assert.ok(!/(?:src|href)="(?!data:)/.test(html));
+});
+
+test('a game in several languages brings a file for each, and the page knows them before it reads anything', async () => {
+  const g = game('Hill');
+  g.project = {
+    ...g.project,
+    language: 'en',
+    texts: { found: 'You found it!' },
+    scenes: [{ id: 'a', name: 'The old mill', entities: [] }],
+    translations: [
+      {
+        id: 'fr',
+        lines: {
+          '@game': { of: 'Hill', text: 'Colline' },
+          '@scene/a': { of: 'Old mill', text: 'Le vieux moulin' },
+          '@text/found': { of: 'You found it!', text: 'x'.repeat(2001) },
+          '@scene/gone': { of: 'Gone', text: 'Parti' },
+        },
+      },
+      { id: 'xh', lines: {} },
+    ],
+  } as unknown as ProjectFile;
+  const files = await packForWebsite(g, page);
+  const { languages, by } = infoOf(text(files.get('index.html')));
+  assert.equal(by, '<b>me</b>');
+  assert.deepEqual(languages, [
+    { id: 'en', title: 'Hill', about: '"quoted" & more' },
+    { id: 'fr', title: 'Colline', about: '"quoted" & more', file: 'texts/fr.json' },
+    { id: 'xh', title: 'Hill', about: '"quoted" & more' },
+  ]);
+  const french = JSON.parse(text(files.get('texts/fr.json'))) as LanguageFile;
+  assert.deepEqual(
+    french.lines,
+    { '@game': { text: 'Colline' }, '@scene/a': { text: 'Le vieux moulin' } },
+    'nothing that has no room, and nothing that belongs to no text',
+  );
+  assert.equal(french.page?.words.play, 'Jouer');
+  assert.equal(JSON.parse(text(files.get('game.json'))).translations, undefined);
+  assert.ok((await packAsOneFile(g, page)).includes('data-file="texts/fr.json"'));
+});
+
+test('a game that is written in French has a French page, with nothing to choose', async () => {
+  const g = game();
+  g.project = { ...g.project, language: 'fr' } as ProjectFile;
+  const files = await packForWebsite(g, page);
+  const html = text(files.get('index.html'));
+  assert.match(html, /<html lang="fr">/);
+  assert.match(html, /<p id="by">par &#60;b&#62;me/);
+  assert.match(html, /Ce jeu a besoin de JavaScript/);
+  assert.deepEqual(
+    infoOf(html).languages?.map((l) => l.file),
+    ['texts/fr.json'],
+  );
 });

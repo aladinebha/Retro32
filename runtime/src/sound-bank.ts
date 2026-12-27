@@ -8,6 +8,7 @@ import { LONG_ROUND, LONG_SOUND, LongSound } from './long-sound.ts';
 import { inPortions } from './portions.ts';
 import type { AssetEntry } from './project.ts';
 import { soundFileInfo } from './sound-file.ts';
+import type { SpokenLines } from './spoken-lines.ts';
 import { renderRecipe, SOUND_RATE } from './synth.ts';
 
 /** Bytes that all ready sounds may take together. One that is larger alone is kept while it is the last one used, and what plays in pieces is always kept. */
@@ -19,6 +20,8 @@ export interface SoundBankOptions {
   /** A sound that cannot be played, told once. */
   onProblem?(message: string): void;
   memory?: number;
+  /** The recorded lines of the story: they are read shortly before they are heard, and not all of them ahead of time. */
+  lines?: SpokenLines;
 }
 
 const isSound = (a: AssetEntry | undefined): a is AssetEntry & SoundAsset => a?.kind === 'sound';
@@ -37,6 +40,8 @@ export class SoundBank {
   /** Numbers to make, the next one first. What was asked for comes before what only may be needed. */
   private wanted: number[] = [];
   private maybe: number[] = [];
+  /** Recorded lines that are heard next if the story goes on. */
+  private next: number[] = [];
   /** Those that the scene names. */
   private named = new Set<number>();
   private working = false;
@@ -93,6 +98,7 @@ export class SoundBank {
 
   /** The sound if it is ready. If not, it is the next one to be made. */
   get(sound: number): AudioBuffer | undefined {
+    this.expect(this.asset(sound));
     const buffer = this.ready.get(sound);
     if (buffer) {
       this.ready.delete(sound);
@@ -102,6 +108,16 @@ export class SoundBank {
       void this.work();
     }
     return buffer;
+  }
+
+  /** Gets what may be said after a line ready. */
+  private expect(line: AssetEntry | undefined): void {
+    const names = line && this.opts.lines?.after(line.id);
+    if (!names || names.length === 0) return;
+    const next = names.map((id) => this.assets.findIndex((a) => a.id === id) + 1).filter((s) => s > 0 && !this.ready.has(s) && !this.broken.has(s));
+    if (next.length === 0 || next.every((s, i) => s === this.next[i])) return;
+    this.next = next;
+    void this.work();
   }
 
   /** The sound as soon as it is ready; nothing when it cannot be played. */
@@ -116,7 +132,8 @@ export class SoundBank {
   /**
    * Makes the sounds of the project before they are needed, those named in `first` before the others and music last, until half of the memory is full.
    * `soon` has the names of all others, the ones that are needed next first; what is furthest away in it is forgotten when there is no room. A long
-   * loop that is not named has time: it is heard soon after somebody wants it, and most people would never hear all the music of a game.
+   * loop that is not named has time: it is heard soon after somebody wants it, and most people would never hear all the music of a game. Of the lines
+   * of a story, only those that a dialogue begins with are among them, and no recording that nothing in the game names: it belongs to another language.
    */
   prepare(first: readonly string[] = [], soon: readonly string[] = []): void {
     const places = new Map(soon.map((id, i) => [id, i]));
@@ -130,7 +147,10 @@ export class SoundBank {
       .sort((a, b) => a.rank - b.rank || a.place - b.place || a.sound - b.sound);
     if (soon.length > 0) this.forget(every.filter((s) => s.rank >= 0).map((s) => s.sound));
     this.named = new Set(every.filter((s) => s.rank < 0).map((s) => s.sound));
-    const all = every.filter((s) => !this.ready.has(s.sound));
+    const { lines } = this.opts;
+    const later = ({ id, group }: AssetEntry & SoundAsset): boolean =>
+      lines !== undefined && group === 'voice' && (!places.has(id) || (lines.has(id) && !lines.openings.has(id)));
+    const all = every.filter((s) => !this.ready.has(s.sound) && !later(this.asset(s.sound) as AssetEntry & SoundAsset));
     this.maybe = all.filter((s) => !s.long).map((s) => s.sound);
     void this.work();
     const long = all.filter((s) => s.long && s.rank < 1);
@@ -166,6 +186,7 @@ export class SoundBank {
     this.closed = true;
     this.wanted = [];
     this.maybe = [];
+    this.next = [];
     this.ready.clear();
     for (const s of this.longs.values()) s.close();
     this.longs.clear();
@@ -202,11 +223,12 @@ export class SoundBank {
     this.working = true;
     while (!this.closed) {
       const asked = this.wanted.length > 0;
-      const sound = asked ? this.wanted.shift() : this.maybe.shift();
+      const near = !asked && this.next.length > 0;
+      const sound = this.wanted.shift() ?? this.next.shift() ?? this.maybe.shift();
       if (sound === undefined) break;
       const asset = this.asset(sound);
       if (!asset || this.ready.has(sound) || this.broken.has(sound)) continue;
-      if (!asked && this.bytes >= this.memory / 2) {
+      if (!asked && !near && this.bytes >= this.memory / 2) {
         this.maybe = [];
         continue;
       }
@@ -215,7 +237,7 @@ export class SoundBank {
         if (this.closed) break;
         this.ready.set(sound, buffer);
         // What nobody needs yet takes no other's place.
-        if (!asked && !this.named.has(sound) && !this.wanted.includes(sound) && this.bytes > this.memory) this.ready.delete(sound);
+        if (!asked && !near && !this.named.has(sound) && !this.wanted.includes(sound) && this.bytes > this.memory) this.ready.delete(sound);
         this.makeRoom(sound);
         const why = this.inOne.get(sound);
         if (why) this.opts.onProblem?.(`the sound "${asset.id}" is played as a whole, which takes more memory: ${why}`);

@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import type { Story } from '@retro32/protocol/story';
 import type { AssetEntry } from './project.ts';
 import { SoundBank } from './sound-bank.ts';
 import { decodeWav, encodeWav } from './sound-file.ts';
 import { readHeard, sameHeard, splitSounds } from './sound-list.ts';
 import { SoundPlayer } from './sound-player.ts';
+import { SpokenLines } from './spoken-lines.ts';
 
 // -- A loudspeaker that writes down what it is told ---------------------------------------------------------------------
 
@@ -393,6 +395,66 @@ test('in another scene the sounds that are needed soon take the place of those t
   await settled();
   assert.ok(bank.get(WIND) && bank.get(HIT));
   assert.equal(bank.size, 2, 'the long one is furthest away');
+  bank.close();
+});
+
+test('of the recorded lines only the beginnings are read ahead, and then those that come after the one that is heard', async () => {
+  const context = new FakeContext();
+  const lines = ['a1', 'a2', 'a3', 'a4', 'a5', 'b1', 'b2', 'c1', 'far'];
+  const say = (voice: string) => ({ type: 'say' as const, text: voice, voice });
+  const story: Story = {
+    dialogues: [
+      {
+        id: 'a',
+        passages: [
+          {
+            id: 'start',
+            steps: [
+              say('a1'),
+              say('a2'),
+              {
+                type: 'choose',
+                choices: [
+                  { text: 'x', steps: [say('a3')] },
+                  { text: 'y', go: 'end' },
+                ],
+              },
+              say('a4'),
+            ],
+          },
+          { id: 'end', steps: [say('a5'), { type: 'go', to: 'b/start' }] },
+        ],
+      },
+      { id: 'b', passages: [{ id: 'start', steps: [say('b1'), say('b2')] }] },
+      { id: 'c', passages: [{ id: 'start', steps: [say('c1')] }] },
+    ],
+  };
+  const spoken = new SpokenLines(story);
+  assert.deepEqual([...spoken.openings], ['a1', 'b1', 'c1']);
+  assert.deepEqual([spoken.after('a1'), spoken.after('a4'), spoken.after('a5')], [['a2', 'a3', 'a4'], ['a5'], ['b1']]);
+
+  const read: string[] = [];
+  const wav = encodeWav([new Float32Array(3200)], 32_000).buffer as ArrayBuffer;
+  const assets = lines.map((id): AssetEntry => ({ id, kind: 'sound', source: `assets/${id}.wav`, seconds: 0.1, group: 'voice' }));
+  const bank = new SoundBank(context as unknown as BaseAudioContext, assets, {
+    read: async (source) => {
+      read.push(source.slice(7, -4));
+      return wav.slice(0);
+    },
+    lines: spoken,
+  });
+  const settled = async (): Promise<string[]> => {
+    await new Promise((done) => setTimeout(done, 40));
+    return read.splice(0);
+  };
+  bank.prepare([], ['a1', 'b1', 'a2']);
+  assert.deepEqual(await settled(), ['a1', 'b1'], 'nothing leads to c, and "far" is in another language');
+  await bank.load(1);
+  assert.deepEqual(await settled(), ['a2', 'a3', 'a4']);
+  await bank.load(4);
+  assert.deepEqual(await settled(), ['a5']);
+  bank.get(4);
+  assert.deepEqual(await settled(), [], 'nothing twice');
   bank.close();
 });
 

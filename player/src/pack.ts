@@ -4,9 +4,13 @@
  *
  * What goes out is a page like any other: it runs from any folder, asks nobody else for anything, and holds nothing that is only for making games.
  */
+import { stateOf, type Translation, textsOf, translationsOf } from '@retro32/protocol/texts';
 import { encodePng, type ImageData8, type ProjectFile, SceneArt, SceneMap } from '@retro32/runtime';
 import { base64OfBytes } from '@retro32/runtime/base64';
-import { FILES, type GameInfo, scriptFile } from './info.ts';
+import { FILES, type GameInfo, scriptFile, textsFile } from './info.ts';
+import type { GameLanguage, LanguageFile } from './language.ts';
+import { ENGLISH } from './words.ts';
+import { pageWordsIn } from './words-other.ts';
 
 /** What the project says about the game when it is given to others. */
 export interface AboutGame {
@@ -56,13 +60,52 @@ async function buildOf(files: ReadonlyMap<string, Uint8Array>): Promise<string> 
   return hex(await sha256(utf8(lines.join('\n')))).slice(0, 10);
 }
 
+type Project = ProjectFile & { publish?: unknown; language?: string; translations?: readonly Translation[] };
+
+/** The texts that a language has for the game as it is: without those that belong to nothing any more, and those that there is no room for. */
+function linesOf(project: Project, { lines }: Translation): LanguageFile['lines'] {
+  const out: LanguageFile['lines'] = {};
+  for (const text of textsOf(project)) {
+    const other = Object.hasOwn(lines, text.key) ? lines[text.key] : undefined;
+    const state = stateOf(text, other);
+    const line = { ...(state === 'done' || state === 'changed' ? { text: other?.text } : {}), ...(other?.voice === undefined ? {} : { voice: other.voice }) };
+    if (Object.keys(line).length > 0) out[text.key] = line;
+  }
+  return out;
+}
+
+/**
+ * The languages of a game that says which one it is written in, or that has others, and a file for each that has something to say: the texts of the game,
+ * and what the page says, when that is not in English. A player's browser reads one of them.
+ */
+function languagesOf({ project, about }: GameParts): { list: GameLanguage[]; files: Map<string, Uint8Array> } {
+  const { language, name } = project as Project;
+  const others = translationsOf(project);
+  const files = new Map<string, Uint8Array>();
+  if (language === undefined && others.length === 0) return { list: [], files };
+  const one = (id: string, lines: LanguageFile['lines']): GameLanguage => {
+    const words = pageWordsIn(id);
+    const said = lines['@game/about']?.text ?? about.about;
+    const file: LanguageFile = { lines, ...(words ? { page: words } : {}) };
+    const needed = words !== undefined || Object.keys(lines).length > 0;
+    if (needed) files.set(textsFile(id), utf8(JSON.stringify(file)));
+    return { id, title: lines['@game']?.text ?? name, ...(said === undefined ? {} : { about: said }), ...(needed ? { file: textsFile(id) } : {}) };
+  };
+  return { list: [one(language ?? 'en', {}), ...others.map((t) => one(t.id, linesOf(project, t)))], files };
+}
+
+/** What the page is told of the languages and, so that it can say it again in another one, of who made the game. */
+const spoken = (languages: readonly GameLanguage[], { by }: AboutGame): Pick<GameInfo, 'languages' | 'by'> =>
+  languages.length === 0 ? {} : { languages, ...(by === undefined ? {} : { by }) };
+
 /** The files that the page reads by itself, without those of the page. */
-function gameFiles({ project, scripts, files }: GameParts, page: PageParts): Map<string, Uint8Array> {
-  const { publish: _ours, ...game } = project as ProjectFile & { publish?: unknown };
+function gameFiles({ project, scripts, files }: GameParts, page: PageParts, texts: ReadonlyMap<string, Uint8Array>): Map<string, Uint8Array> {
+  const { publish: _ours, translations: _read, ...game } = project as Project;
   return new Map([
     [FILES.core, page.core],
     [FILES.worker, utf8(page.worker)],
     [FILES.game, utf8(JSON.stringify(game))],
+    ...texts,
     ...scripts.map((s): [string, Uint8Array] => [scriptFile(s.id), utf8(s.code)]),
     ...[...files].sort(([a], [b]) => (a < b ? -1 : 1)),
   ]);
@@ -86,10 +129,6 @@ function rules(own: { script: string; style: string; connect: string; image: str
   ].join('; ');
 }
 
-/** What somebody reads whose browser did not run the script of the page. */
-const OLD =
-  'This game needs JavaScript and a current version of Chrome, Edge, Firefox or Safari. If you have opened it from a folder on your computer: it only runs on a website. Ask for the single file instead.';
-
 interface PageText {
   title: string;
   about: AboutGame;
@@ -103,9 +142,11 @@ interface PageText {
 }
 
 function pageText({ title, about, rules, head, cover, info, end }: PageText): string {
-  const line = (id: string, text: string | undefined, before = ''): string => (text ? `\n      <p id="${id}">${before}${inText(text)}</p>` : '');
+  const line = (id: string, text: string | undefined): string => (text ? `\n      <p id="${id}">${inText(text)}</p>` : '');
+  const language = info.languages?.[0]?.id ?? 'en';
+  const words = pageWordsIn(language) ?? ENGLISH;
   return `<!doctype html>
-<html lang="en">
+<html lang="${language}">
   <head>
     <meta charset="utf-8" />
     <meta http-equiv="Content-Security-Policy" content="${inText(rules)}" />
@@ -122,8 +163,8 @@ ${head}
     <button id="pause" type="button" hidden></button>
     <main id="title">${cover ? `\n      <img id="cover" src="${cover}" alt="" />` : ''}
       <div id="words">
-      <h1>${inText(title)}</h1>${line('by', about.by, 'by ')}${line('about', about.about)}
-      <div id="start"><p id="old">${OLD}</p></div>
+      <h1>${inText(title)}</h1>${line('by', about.by && words.by.replace('{name}', about.by))}${line('about', about.about)}
+      <div id="start"><p id="old">${words.old}</p></div>
       </div>
     </main>
     <div id="over" role="dialog" aria-modal="true" hidden></div>
@@ -157,7 +198,8 @@ function iconOf(cover: ImageData8, side = 64): ImageData8 {
 
 /** The files of a game for a website, by their path. They run from any folder of it. */
 export async function packForWebsite(game: GameParts, page: PageParts): Promise<Map<string, Uint8Array>> {
-  const files = gameFiles(game, page);
+  const languages = languagesOf(game);
+  const files = gameFiles(game, page, languages.files);
   const beside = new Map([
     ['player.js', utf8(page.script)],
     ['player.css', utf8(page.style)],
@@ -176,7 +218,14 @@ export async function packForWebsite(game: GameParts, page: PageParts): Promise<
     rules: rules({ script: "'self'", style: "'self'", connect: "'self'", image: "'self'" }),
     head: `${game.cover ? `    <link rel="icon" href="${at('icon.png')}" />\n` : ''}    <link rel="stylesheet" href="${at('player.css')}" />`,
     cover: game.cover && at('cover.png'),
-    info: { key: game.about.key, build, files: sizesOf(files), first: firstFiles(game), ...(game.actions ? { actions: game.actions } : {}) },
+    info: {
+      key: game.about.key,
+      build,
+      files: sizesOf(files),
+      first: firstFiles(game),
+      ...(game.actions ? { actions: game.actions } : {}),
+      ...spoken(languages.list, game.about),
+    },
     end: `    <script src="${at('player.js')}" defer></script>`,
   });
   return new Map([['index.html', utf8(html)], ...beside, ...files, ['LICENSES.txt', utf8(page.licences)]]);
@@ -184,7 +233,8 @@ export async function packForWebsite(game: GameParts, page: PageParts): Promise<
 
 /** A game as one page with everything in it. */
 export async function packAsOneFile(game: GameParts, page: PageParts): Promise<string> {
-  const files = gameFiles(game, page);
+  const languages = languagesOf(game);
+  const files = gameFiles(game, page, languages.files);
   const build = await buildOf(files);
   const hash = async (text: string): Promise<string> => `'sha256-${base64OfBytes(await sha256(utf8(text)))}'`;
   const picture = (image: ImageData8): string => `data:image/png;base64,${base64OfBytes(encodePng(image))}`;
@@ -196,7 +246,14 @@ export async function packAsOneFile(game: GameParts, page: PageParts): Promise<s
     rules: rules({ script: await hash(script), style: await hash(style), connect: "'none'", image: 'data:' }),
     head: `${game.cover ? `    <link rel="icon" href="${picture(iconOf(game.cover))}" />\n` : ''}    <style>${style}</style>`,
     cover: game.cover && picture(game.cover),
-    info: { key: game.about.key, build, files: sizesOf(files), inPage: true, ...(game.actions ? { actions: game.actions } : {}) },
+    info: {
+      key: game.about.key,
+      build,
+      files: sizesOf(files),
+      inPage: true,
+      ...(game.actions ? { actions: game.actions } : {}),
+      ...spoken(languages.list, game.about),
+    },
     end: [
       `    <!--\n${page.licences.replaceAll('--', '- -')}\n    -->`,
       ...[...files].map(([path, bytes]) => `    <script type="text/plain" data-file="${inText(path)}">${base64OfBytes(bytes)}</script>`),
