@@ -420,6 +420,15 @@ impl World {
         self.skipping
     }
 
+    /// How to skip a film is said to nobody while none plays.
+    pub(crate) fn hide_hints(&mut self, project: &Project) {
+        for c in &project.cinematics {
+            if let Some(hint) = c.hint.filter(|_| c.scene == self.scene) {
+                self.show_all(hint, false);
+            }
+        }
+    }
+
     /// Plays the cinematic that opens this scene, unless it was seen.
     pub(crate) fn open_scene(&mut self, project: &Project) {
         let seen = |name: &Rc<str>| self.vars.get(name) == Some(&Var::Bool(true));

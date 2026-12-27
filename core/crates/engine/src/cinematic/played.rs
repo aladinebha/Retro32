@@ -314,6 +314,16 @@ fn a_first_press_asks_and_a_second_one_skips() {
 }
 
 #[test]
+fn how_to_skip_is_not_seen_when_nothing_plays() {
+    let mut e = game(r#", "skipHint": 7"#);
+    let hint = |e: &Engine| e.world().text.get(Entity(7)).unwrap().visible;
+    e.step(idle());
+    assert!(e.world().cinematic().is_none() && !hint(&e));
+    e.step(JUMP);
+    assert!(!hint(&e), "a press is for the game, not for a film");
+}
+
+#[test]
 fn a_script_can_shake_the_camera() {
     let mut e = game("");
     let still = e.world().view2d().unwrap().centre;

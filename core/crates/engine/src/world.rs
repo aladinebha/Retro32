@@ -479,6 +479,7 @@ impl World {
         if let Some(name) = at.filter(|name| self.put_player_at(name)) {
             self.entered = Some(name);
         }
+        self.hide_hints(project);
         if let Some(talk) = saved.and_then(|s| s.talk.as_ref()) {
             self.resume_talk(talk);
         } else if !self.no_opening {
