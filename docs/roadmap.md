@@ -38,6 +38,13 @@ On the evening of the same day they decided to go on with the milestones first (
 | B. A grey room with three plain figures, for the person to play. Nothing goes on before they say that it feels right | |
 | Later steps of that game | |
 
+The notes on that game are kept in a repository of its own.
+licence to copy: the rule of the brief against characters, places, moves and music of other games stays. The game comes after milestone 8 unless they say otherwise, and begins with one
+small scene to be judged: a street at dusk, the hero, one enemy. What the engine lacks for it, besides step A: see-through and shiny surfaces, cloth and hair that swing, movements that
+blend by weight, feet that stay on the ground, lamps with shadows. What nobody here can make is the figures themselves at that level: they have to come from Blender, from a pack with a
+licence that allows it, or from a generator with the person's own account. That choice is theirs, after the scene.
+The notes on that game are kept in a repository of its own.
+
 ## Ideas from OpenGame and OpenDesign
 
 On 2026-12-25 the person named two projects to be inspired by: [OpenGame](https://github.com/nexu-io/opengame), a studio in which a coding agent writes web games, and
