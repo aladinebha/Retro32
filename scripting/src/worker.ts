@@ -154,6 +154,7 @@ async function handle(data: unknown): Promise<void> {
             tick: r.tick,
             stepMs: r.stepMs,
             packetMs: r.packetMs,
+            scene: r.scene,
             packet: r.packet,
             heard: r.heard,
             record: r.record,

@@ -5,14 +5,13 @@
  */
 import { loops, type SoundAsset } from '@retro32/protocol/sound';
 import { LONG_ROUND, LONG_SOUND, LongSound } from './long-sound.ts';
+import { inPortions } from './portions.ts';
 import type { AssetEntry } from './project.ts';
 import { soundFileInfo } from './sound-file.ts';
 import { renderRecipe, SOUND_RATE } from './synth.ts';
 
 /** Bytes that all ready sounds may take together. One that is larger alone is kept while it is the last one used, and what plays in pieces is always kept. */
 export const SOUND_MEMORY = 64 * 1024 * 1024;
-/** Milliseconds of work before the page gets its turn. */
-const PORTION_MS = 5;
 
 export interface SoundBankOptions {
   /** Reads a sound file of the project. A long one is played while it comes if `part` gets what has arrived; then nothing has to be given back. */
@@ -24,18 +23,6 @@ export interface SoundBankOptions {
 
 const isSound = (a: AssetEntry | undefined): a is AssetEntry & SoundAsset => a?.kind === 'sound';
 const isLong = (a: SoundAsset): boolean => (a.seconds ?? 0) >= LONG_SOUND && (a.seconds ?? 0) - (a.loopFrom ?? 0) >= LONG_ROUND;
-
-/** The other side of the page's event loop: no `setTimeout`, which waits longer and longer when it is called again and again. */
-function turn(): Promise<void> {
-  return new Promise((done) => {
-    const { port1, port2 } = new MessageChannel();
-    port1.onmessage = () => {
-      port1.close();
-      done();
-    };
-    port2.postMessage(0);
-  });
-}
 
 export class SoundBank {
   private readonly context: BaseAudioContext;
@@ -50,6 +37,8 @@ export class SoundBank {
   /** Numbers to make, the next one first. What was asked for comes before what only may be needed. */
   private wanted: number[] = [];
   private maybe: number[] = [];
+  /** Those that the scene names. */
+  private named = new Set<number>();
   private working = false;
   private closed = false;
   private waiting = new Map<number, ((buffer: AudioBuffer | undefined) => void)[]>();
@@ -125,23 +114,41 @@ export class SoundBank {
   }
 
   /**
-   * Makes the sounds of the project before they are needed, those named in `first` before the others and music last, until the memory is full. A long
+   * Makes the sounds of the project before they are needed, those named in `first` before the others and music last, until half of the memory is full.
+   * `soon` has the names of all others, the ones that are needed next first; what is furthest away in it is forgotten when there is no room. A long
    * loop that is not named has time: it is heard soon after somebody wants it, and most people would never hear all the music of a game.
    */
-  prepare(first: readonly string[] = []): void {
+  prepare(first: readonly string[] = [], soon: readonly string[] = []): void {
+    const places = new Map(soon.map((id, i) => [id, i]));
     const rank = (a: AssetEntry & SoundAsset): number => {
       const named = first.indexOf(a.id);
       if (named >= 0) return named - first.length;
       return loops(a) || a.tune ? 1 : 0;
     };
-    const all = this.assets
-      .flatMap((a, i) => (isSound(a) && !this.ready.has(i + 1) ? [{ sound: i + 1, rank: rank(a), long: isLong(a) }] : []))
-      .sort((a, b) => a.rank - b.rank || a.sound - b.sound);
+    const every = this.assets
+      .flatMap((a, i) => (isSound(a) ? [{ sound: i + 1, rank: rank(a), place: places.get(a.id) ?? soon.length, long: isLong(a) }] : []))
+      .sort((a, b) => a.rank - b.rank || a.place - b.place || a.sound - b.sound);
+    if (soon.length > 0) this.forget(every.filter((s) => s.rank >= 0).map((s) => s.sound));
+    this.named = new Set(every.filter((s) => s.rank < 0).map((s) => s.sound));
+    const all = every.filter((s) => !this.ready.has(s.sound));
     this.maybe = all.filter((s) => !s.long).map((s) => s.sound);
     void this.work();
     const long = all.filter((s) => s.long && s.rank < 1);
     for (const s of long) if (s.rank < 0) this.long(s.sound)?.piece(0);
     void this.readAhead(long.map((s) => s.sound));
+  }
+
+  /** Makes half of the memory free again: the last ones of `sounds` go first, and what plays stays. */
+  private forget(sounds: readonly number[]): void {
+    for (const sound of [...sounds].reverse()) {
+      if (this.bytes < this.memory / 2) return;
+      const long = this.longs.get(sound);
+      if (long?.voices.size === 0) {
+        long.close();
+        this.longs.delete(sound);
+      }
+      this.ready.delete(sound);
+    }
   }
 
   /** Reads long sounds that end by themselves one after the other, so that they can begin the moment that they belong to. */
@@ -207,6 +214,8 @@ export class SoundBank {
         const buffer = await this.make(asset);
         if (this.closed) break;
         this.ready.set(sound, buffer);
+        // What nobody needs yet takes no other's place.
+        if (!asked && !this.named.has(sound) && !this.wanted.includes(sound) && this.bytes > this.memory) this.ready.delete(sound);
         this.makeRoom(sound);
         const why = this.inOne.get(sound);
         if (why) this.opts.onProblem?.(`the sound "${asset.id}" is played as a whole, which takes more memory: ${why}`);
@@ -232,20 +241,9 @@ export class SoundBank {
       soundFileInfo(new Uint8Array(file));
       return await this.context.decodeAudioData(file);
     }
-    const work = renderRecipe(a, loops(a));
-    let since = performance.now();
-    for (;;) {
-      const r = work.next();
-      if (r.done) {
-        const buffer = this.context.createBuffer(r.value.length, r.value[0]?.length ?? 1, SOUND_RATE);
-        r.value.forEach((samples, i) => void buffer.copyToChannel(samples as Float32Array<ArrayBuffer>, i));
-        return buffer;
-      }
-      if (performance.now() - since > PORTION_MS) {
-        await turn();
-        if (this.closed) throw new Error('the game was closed');
-        since = performance.now();
-      }
-    }
+    const channels = await inPortions(renderRecipe(a, loops(a)), () => !this.closed);
+    const buffer = this.context.createBuffer(channels.length, channels[0]?.length ?? 1, SOUND_RATE);
+    channels.forEach((samples, i) => void buffer.copyToChannel(samples as Float32Array<ArrayBuffer>, i));
+    return buffer;
   }
 }

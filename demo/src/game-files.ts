@@ -3,7 +3,7 @@
  * own origin: the project file, and the compiled scripts with their source
  * maps, the pictures, the models and the sounds. Paths are built from checked names only, and every file has a size cap.
  */
-import { type Art, artFiles, artFor, type ProjectFile } from '@retro32/runtime';
+import { type ProjectFile, SceneArt, SceneMap } from '@retro32/runtime';
 import type { ScriptBundle } from '@retro32/scripting/messages';
 import { ART_SOURCE_PATTERN, ASSET_ID_PATTERN, GAME_ID_PATTERN, SOUND_SOURCE_PATTERN } from '@retro32/scripting/shell-messages';
 
@@ -47,21 +47,23 @@ export async function fetchScripts(id: string, project: ProjectFile, version: nu
   return out;
 }
 
-/** The pictures and models a project uses, by their path in the project (`unpackArt` reads them). */
-async function fetchArt(id: string, project: ProjectFile): Promise<Map<string, Uint8Array>> {
-  const out = new Map<string, Uint8Array>();
-  await Promise.all(
-    artFiles(project.assets).map(async (source) => {
-      if (!ART_SOURCE_PATTERN.test(source)) throw new Error(`"${source}" is not the name of a picture or a model`);
-      out.set(source, new Uint8Array(await fetchBytes(`/game/${id}/${source}`)));
-    }),
+/** Which assets each scene of a game needs. What its scripts name is read from their compiled text. */
+export async function mapOf(id: string, project: ProjectFile): Promise<SceneMap> {
+  const scripts = (project.assets ?? []).filter((a) => a.kind === 'script' && ASSET_ID.test(a.id));
+  const texts = await Promise.all(
+    scripts.map(async (a): Promise<[string, string]> => [a.id, await fetchText(`/game/${id}/scripts/${a.id}.js`).catch(() => '')]),
   );
-  return out;
+  return new SceneMap(project, new Map(texts));
 }
 
-/** What draws a game: puts its pictures, models and shapes into a renderer, and says how large the picture is to be. */
-export async function artOf(id: string, project: ProjectFile): Promise<Art> {
-  return artFor(project, await fetchArt(id, project));
+/** What a game is drawn with, beginning with what `scene` needs. The files of its pictures and models are read when they are needed. */
+export function artOf(id: string, project: ProjectFile, map: SceneMap, scene = project.entryScene): SceneArt {
+  return new SceneArt(project, map, scene, {
+    read: async (source) => {
+      if (!ART_SOURCE_PATTERN.test(source)) throw new Error(`"${source}" is not the name of a picture or a model`);
+      return new Uint8Array(await fetchBytes(`/game/${id}/${source}`));
+    },
+  });
 }
 
 /** The bytes of a sound file of a project. With `part` they are given away while they come, and nothing is given back. */

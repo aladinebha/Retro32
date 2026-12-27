@@ -25,12 +25,16 @@ export interface FrameInfo {
 /** What shows the game: a `GameScreen` does, and a `Renderer`. */
 export interface Shows {
   render(packet: Uint8Array): Promise<RenderResult>;
+  /** The game is in this scene now. It is told before the first picture of it. */
+  enter?(scene: string): void;
 }
 
 /** What plays the sounds of the game (a `SoundPlayer` does). */
 export interface Loudspeaker {
   /** Takes what is heard now, whenever it has changed (`readHeard` reads it). */
   hear(list: readonly number[]): void;
+  /** The game is in this scene now. */
+  enter?(scene: string): void;
   /** Stands still with the game. */
   setPaused(paused: boolean): void;
 }
@@ -155,6 +159,10 @@ export class GameHost {
     for (let i = 0; i < steps; i++) inputs.push(this.input.sample());
     const idle = steps === 0 && this.clock.paused && !this.dirty;
     const done = await this.port.advance(inputs, idle ? undefined : alpha);
+    if (done.scene !== undefined) {
+      this.screen.enter?.(done.scene);
+      this.opts.sound?.enter?.(done.scene);
+    }
     if (done.heard) this.opts.sound?.hear(done.heard);
     // Before the picture: what was saved stays saved when it cannot be drawn.
     if (done.record !== undefined) this.opts.onRecord?.(done.record);

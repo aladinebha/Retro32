@@ -2,7 +2,7 @@
  * CPU-side resource table. IDs are chosen by the content owner (the core or
  * the demo) per resource kind, are stable for the session, and are never
  * silently reused: destroying an ID retires it, and creating it again is an
- * error until `resetSession()` is called. Every resource receives a unique
+ * error until `resetSession()` is called (`letGo` is for a caller who promises that the same thing comes back). Every resource receives a unique
  * backend handle so GPU objects never alias.
  */
 
@@ -61,6 +61,8 @@ export interface ResourceEntry {
   handle: number;
   width: number;
   height: number;
+  /** When it was drawn last, or made. */
+  used: number;
 }
 
 export class ResourceError extends Error {}
@@ -135,7 +137,7 @@ export class ResourceTable {
     const key = ResourceTable.key(kind, id);
     if (this.live.has(key)) throw new ResourceError(`${kind} ${id} already exists`);
     if (this.retired.has(key)) throw new ResourceError(`${kind} ${id} was destroyed and may not be reused this session`);
-    return { kind, id, handle: this.nextHandle++, width, height };
+    return { kind, id, handle: this.nextHandle++, width, height, used: performance.now() };
   }
 
   commit(entry: ResourceEntry): ResourceEntry {
@@ -158,6 +160,13 @@ export class ResourceTable {
     this.live.delete(key);
     this.retired.add(key);
     this.generation++;
+    return entry;
+  }
+
+  /** Frees an ID whose thing may come back later: the caller promises that it is the same thing then. */
+  letGo(kind: ResourceKind, id: number): ResourceEntry {
+    const entry = this.destroy(kind, id);
+    this.retired.delete(ResourceTable.key(kind, id));
     return entry;
   }
 

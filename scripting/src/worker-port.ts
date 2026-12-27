@@ -200,8 +200,8 @@ export class WorkerPort implements SimulationPort {
     if (m.type !== 'frame') throw new WorkerFailure({ kind: 'worker', message: `the Worker answered a frame with "${m.type}"` });
     this.tick = m.tick;
     if (m.logs.length > 0 || m.droppedLogs > 0) this.opts.onLog?.(m.logs, m.droppedLogs);
-    const { tick, heard, record, stepMs, packetMs } = m;
-    return { tick, packet: m.packet ? new Uint8Array(m.packet) : undefined, heard, record, stepMs, packetMs };
+    const { tick, scene, heard, record, stepMs, packetMs } = m;
+    return { tick, packet: m.packet ? new Uint8Array(m.packet) : undefined, scene, heard, record, stepMs, packetMs };
   }
 
   /** Begins a game that waits (`WorkerPortOptions.begin`): where it was saved with `goOn`, and else from the start. Says whether it goes on. */

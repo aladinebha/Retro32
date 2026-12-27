@@ -17,7 +17,7 @@
  * usable (for the logs, say) until it is closed.
  */
 import { Renderer } from '@retro32/renderer';
-import { GameScreen, type PointerSample, type ProjectFile, parseProject, type StepInput } from '@retro32/runtime';
+import { GameScreen, type PointerSample, type ProjectFile, parseProject, SceneMap, type StepInput } from '@retro32/runtime';
 import type { Diagnostic, InspectQuery } from '@retro32/scripting';
 import { LIMITS } from '@retro32/scripting/limits';
 import type { LogEntry, RecordNews } from '@retro32/scripting/messages';
@@ -282,7 +282,8 @@ async function screenshot(): Promise<Outcome<{ width: number; height: number; pn
       onWarning: (m) => console.warn(`retro32: ${m}`),
     });
     if (shown !== s) {
-      await screen.show(await artOf(s.id, s.project));
+      // What the picture shows is found by drawing it; which scene the game is in does not matter for that.
+      await screen.show(artOf(s.id, s.project, new SceneMap(s.project)));
       shown = s;
     }
     // Zero steps: this only builds the packet for the state as it is.

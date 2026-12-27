@@ -4,7 +4,7 @@
  *
  * What goes out is a page like any other: it runs from any folder, asks nobody else for anything, and holds nothing that is only for making games.
  */
-import { encodePng, type ImageData8, type ProjectFile } from '@retro32/runtime';
+import { encodePng, type ImageData8, type ProjectFile, SceneArt, SceneMap } from '@retro32/runtime';
 import { base64OfBytes } from '@retro32/runtime/base64';
 import { FILES, type GameInfo, scriptFile } from './info.ts';
 
@@ -137,6 +137,10 @@ ${end}
 
 const sizesOf = (files: ReadonlyMap<string, Uint8Array>): Record<string, number> => Object.fromEntries([...files].map(([path, bytes]) => [path, bytes.length]));
 
+/** The files that have to be there before anything can be seen. */
+const firstFiles = ({ project, scripts }: GameParts): string[] =>
+  SceneArt.filesOf(project, new SceneMap(project, new Map(scripts.map((s) => [s.id, s.code]))), project.entryScene);
+
 /** The square in the middle of a picture, as the small picture of the page's tab. Every pixel stays a pixel. */
 function iconOf(cover: ImageData8, side = 64): ImageData8 {
   const part = Math.min(cover.width, cover.height);
@@ -172,7 +176,7 @@ export async function packForWebsite(game: GameParts, page: PageParts): Promise<
     rules: rules({ script: "'self'", style: "'self'", connect: "'self'", image: "'self'" }),
     head: `${game.cover ? `    <link rel="icon" href="${at('icon.png')}" />\n` : ''}    <link rel="stylesheet" href="${at('player.css')}" />`,
     cover: game.cover && at('cover.png'),
-    info: { key: game.about.key, build, files: sizesOf(files), ...(game.actions ? { actions: game.actions } : {}) },
+    info: { key: game.about.key, build, files: sizesOf(files), first: firstFiles(game), ...(game.actions ? { actions: game.actions } : {}) },
     end: `    <script src="${at('player.js')}" defer></script>`,
   });
   return new Map([['index.html', utf8(html)], ...beside, ...files, ['LICENSES.txt', utf8(page.licences)]]);

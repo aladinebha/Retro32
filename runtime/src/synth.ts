@@ -303,14 +303,6 @@ export function* renderTune(tune: Tune, loopFrom?: number): Generator<void, [Flo
   return [left, right];
 }
 
-/** Runs work that stops now and then to its end. */
-export function finish<T>(work: Generator<void, T>): T {
-  for (;;) {
-    const r = work.next();
-    if (r.done) return r.value;
-  }
-}
-
 /** Makes the sound of an asset that has a recipe: one channel for a tone, two for a tune. Nothing for a file. */
 export function* renderRecipe(a: Pick<SoundAsset, 'tone' | 'tune' | 'group' | 'loop' | 'loopFrom'>, looping: boolean): Generator<void, Float32Array[]> {
   if (a.tone) return [renderTone(a.tone)];

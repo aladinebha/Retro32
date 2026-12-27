@@ -42,6 +42,8 @@ export interface FrameResult {
   packetMs: number;
   /** A copy of the packet that the caller owns (to transfer), if one was wanted. */
   packet: ArrayBuffer | undefined;
+  /** The scene that the game is in, if it came there since the last frame. */
+  scene: string | undefined;
   /** What is heard now (`sound-list.ts` of the runtime), if that has changed. */
   heard: number[] | undefined;
   /** What is to be kept when the game ends (`SimulationOptions.record`), if that has changed. */
@@ -75,6 +77,8 @@ export class Simulation {
   /** What can be done with the record that was handed in, if one was. */
   record: RecordNews | undefined;
   private begun = false;
+  /** Nobody was told yet which scene the game is in. */
+  private arrived = false;
   /** Set when a script failed; the game does not run any more. */
   failure: Diagnostic | undefined;
   private logs: LogEntry[] = [];
@@ -110,6 +114,7 @@ export class Simulation {
     if (this.failure) throw new ScriptFailure(this.failure);
     if (this.begun) throw new ScriptFailure({ kind: 'worker', message: 'the game has begun already' });
     this.begun = true;
+    this.arrived = true;
     // A core that has just loaded a game is at its start.
     const goesOn = this.record !== undefined && this.core.begin(goOn);
     try {
@@ -189,7 +194,7 @@ export class Simulation {
     if (!this.begun) throw new ScriptFailure({ kind: 'worker', message: 'a frame was asked for before the game has begun' });
     const t0 = this.opts.now();
     try {
-      for (const input of inputs) this.host.step(input);
+      for (const input of inputs) if (this.host.step(input)) this.arrived = true;
     } catch (e) {
       throw this.fail(e);
     }
@@ -201,11 +206,13 @@ export class Simulation {
     }
     const t2 = this.opts.now();
     const record = this.takeRecord();
+    const scene = this.arrived ? String(this.core.status().scene) : undefined;
+    this.arrived = false;
     const logs = this.logs;
     const droppedLogs = this.droppedLogs;
     this.logs = [];
     this.droppedLogs = 0;
-    return { tick: this.core.tick, stepMs: t1 - t0, packetMs: t2 - t1, packet, heard: this.host.takeHeard(), record, logs, droppedLogs };
+    return { tick: this.core.tick, stepMs: t1 - t0, packetMs: t2 - t1, packet, scene, heard: this.host.takeHeard(), record, logs, droppedLogs };
   }
 
   /** What is to be kept, if that has changed. A game that wants to keep more than there is room for is told, and goes on. */

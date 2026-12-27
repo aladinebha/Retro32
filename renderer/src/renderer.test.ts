@@ -71,6 +71,15 @@ test('ResourceTable never reuses IDs within a session', () => {
   assert.equal(t.create('atlas', 1, 8, 8).handle > m.handle, true);
 });
 
+test('ResourceTable.letGo frees a resource that will come back under its ID', () => {
+  const t = new ResourceTable();
+  const { handle } = t.create('atlas', 1, 16, 16);
+  assert.equal(t.letGo('atlas', 1).handle, handle);
+  assert.equal(t.has('atlas', 1), false);
+  assert.throws(() => t.letGo('atlas', 1), /does not exist/);
+  assert.ok(t.create('atlas', 1, 16, 16).handle > handle);
+});
+
 test('ResourceTable.prepare does not register until commit', () => {
   const t = new ResourceTable();
   const pending = t.prepare('texture', 5, 4, 4);

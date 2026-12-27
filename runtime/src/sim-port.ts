@@ -13,6 +13,8 @@ export interface PortFrame {
   tick: number;
   /** The packet to draw, if one was asked for. */
   packet: Uint8Array | undefined;
+  /** The scene that the game is in, if it came there in this frame. */
+  scene?: string | undefined;
   /** What is heard now (`readHeard` reads it), if that has changed. */
   heard?: number[] | undefined;
   /** What is to be kept when the game ends, if that has changed: a text for `GameCore.readRecord`. */

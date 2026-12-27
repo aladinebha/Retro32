@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { type SoundAsset, type Tune, toneSeconds, tuneSeconds } from '@retro32/protocol/sound';
-import { finish, peakOf, renderRecipe, renderTone, renderTune, SOUND_RATE } from './synth.ts';
+import { finish } from './portions.ts';
+import { peakOf, renderRecipe, renderTone, renderTune, SOUND_RATE } from './synth.ts';
 
 const rms = (a: Float32Array, from = 0, to = a.length): number => Math.sqrt(a.subarray(from, to).reduce((s, v) => s + v * v, 0) / (to - from));
 

@@ -6,6 +6,8 @@ export interface GameInfo {
   build: string;
   /** Every file of the game with its size in bytes, by its path. */
   files: Readonly<Record<string, number>>;
+  /** The pictures and models that the first scene cannot be drawn without. The others come while the game is played. */
+  first?: readonly string[];
   /** The files are in this page and not beside it. */
   inPage?: boolean;
   /** The actions that the game listens to, for the list of keys. */

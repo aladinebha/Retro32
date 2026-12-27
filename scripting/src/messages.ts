@@ -273,6 +273,8 @@ export const fromWorker = union({
     stepMs: float(0, 1e9),
     packetMs: float(0, 1e9),
     packet: optional(buffer(LIMITS.packetBytes)),
+    /** The scene that the game is in, when it came there since the last frame. */
+    scene: optional(nameText),
     /** What is heard now, when that has changed: the numbers that `readHeard` of the runtime reads. */
     heard: optional(list(float(-1e9, 1e9), MAX_HEARD_NUMBERS)),
     /** What is to be kept when the game ends, when that has changed: whoever shows the game stores it, and hands it in the next time. */

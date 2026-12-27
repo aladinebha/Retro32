@@ -47,6 +47,28 @@ test('the files for a website', async () => {
   for (const [, address] of html.matchAll(/(?:src|href)="([^"]*)"/g)) assert.ok(files.has((address ?? '').split('?')[0] ?? ''), address);
 });
 
+test('the page knows which pictures it needs before anything can be seen', async () => {
+  const g = game();
+  const sheet = (id: string) => ({ id, kind: 'atlas', source: `assets/${id}.png` });
+  g.project = {
+    ...g.project,
+    assets: [
+      sheet('a'),
+      sheet('b'),
+      sheet('c'),
+      { id: 'song', kind: 'sound', source: 'assets/song.ogg' },
+      { id: 'hero', kind: 'script', source: 'scripts/hero.ts' },
+    ],
+    scenes: [
+      { id: 'a-room', entities: [{ atlas: 'a' }, { script: 'hero', sound: 'song' }] },
+      { id: 'b-room', entities: [{ atlas: 'b' }] },
+    ],
+  } as unknown as ProjectFile;
+  g.project.entryScene = 'a-room';
+  g.scripts = [{ id: 'hero', code: `change('c');world.loadScene("b-room")` }];
+  assert.deepEqual(infoOf(text((await packForWebsite(g, page)).get('index.html'))).first, ['assets/a.png', 'assets/c.png']);
+});
+
 test('another content is another version', async () => {
   const build = async (g: GameParts): Promise<string> => infoOf(text((await packForWebsite(g, page)).get('index.html'))).build;
   assert.equal(await build(game()), await build(game()));

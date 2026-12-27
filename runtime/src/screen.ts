@@ -8,8 +8,7 @@
  * when that does not work), and the page puts the art of the game into it again.
  */
 import type { BackendPreference, FrameStats, ImageData8, Renderer, RenderResult } from '@retro32/renderer';
-import { bindAssets, unpackArt } from './assets.ts';
-import type { ProjectFile } from './project.ts';
+import type { ResourceKind } from '@retro32/renderer/resources';
 
 /** `shown`: the game is drawn. `away`: the graphics are gone and are being made again. `gone`: that has failed, until somebody calls `retry()`. */
 export type ScreenState = 'shown' | 'away' | 'gone';
@@ -18,15 +17,16 @@ export type ScreenState = 'shown' | 'away' | 'gone';
 export const SCREEN_GONE =
   'The browser took the graphics away and does not give them back. The game waits where it is. Close other tabs or programs that draw a lot, then try again.';
 
-/** Puts what a game is drawn with into a renderer. It is called again for each new one, so it must be able to do it twice. */
-export type Art = (renderer: Renderer) => void | Promise<void>;
-
-/** What draws a project: its pictures, models and shapes, and how large its picture is to be. `files` are those of `artFiles`, by their path in the project. */
-export function artFor(project: ProjectFile, files: ReadonlyMap<string, Uint8Array>): Art {
-  return (renderer) => {
-    bindAssets(renderer, project.assets ?? [], unpackArt(files));
-    renderer.fit = project.settings.render2d?.scaling === 'fit';
-  };
+/** What a game is drawn with. */
+export interface Art {
+  /** Puts it into a renderer, at least what the next picture needs. It is called again for each new one, so it must be able to do it twice. */
+  into(renderer: Renderer): void | Promise<void>;
+  /** The game is in another scene now. */
+  enter?(scene: string): void;
+  /** Gets something that a picture needs and that is not in the renderer. */
+  fetch?(missing: { kind: ResourceKind; id: number }): Promise<void>;
+  /** Another game is shown. */
+  close?(): void;
 }
 
 export interface ScreenOptions {
@@ -38,7 +38,14 @@ export interface ScreenOptions {
   onState?: ((state: ScreenState, why: string) => void) | undefined;
   /** Another canvas is in the place of the one before: whoever listened on that one listens on this one now. */
   onCanvas?: ((canvas: HTMLCanvasElement) => void) | undefined;
+  /** A picture waits for something that has to be loaded first, and the game with it; then that it does not wait any more. A short wait is not told. */
+  onWait?: ((waiting: boolean) => void) | undefined;
+  /** What a picture needs could not be loaded. It is tried again when the promise resolves. Without this the picture fails. */
+  onMissing?: ((why: Error) => Promise<void>) | undefined;
 }
+
+/** A wait that is longer than this is told (ms). */
+const WAIT_MS = 150;
 
 /** The pauses before each try to make the graphics again, in ms. A browser whose graphics have just crashed needs a few of them. */
 const TRIES = [0, 250, 500, 1000, 2000, 4000];
@@ -109,12 +116,13 @@ export class GameScreen {
 
   /** Shows a game: `art` puts what it is drawn with into the renderer, now and for every renderer that comes after it. Rejects with what `art` throws. */
   async show(art: Art): Promise<void> {
+    if (art !== this.art) this.art?.close?.();
     this.art = art;
     if (this.state === 'shown') {
       const { renderer } = this;
       try {
         renderer.resetSession();
-        await art(renderer);
+        await art.into(renderer);
         return;
       } catch (e) {
         if (this.state === 'shown' && !(await renderer.isLost())) throw e;
@@ -125,8 +133,43 @@ export class GameScreen {
     await this.back();
   }
 
-  /** Draws a frame. While the graphics are not there the result says `lost`, which is nothing that the frame can be blamed for. */
+  /** The game is in this scene from the next frame on. */
+  enter(scene: string): void {
+    this.art?.enter?.(scene);
+  }
+
+  /**
+   * Draws a frame, and gets what it needs first if that is not here. While the graphics are not there the result says `lost`, which is nothing that
+   * the frame can be blamed for.
+   */
   async render(packet: Uint8Array, opts?: { capture?: boolean }): Promise<RenderResult> {
+    let told = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      for (;;) {
+        const { art } = this;
+        const result = await this.draw(packet, opts);
+        if (result.ok || !result.missing || !art?.fetch) return result;
+        timer ??= setTimeout(() => {
+          told = true;
+          this.opts.onWait?.(true);
+        }, WAIT_MS);
+        try {
+          await art.fetch(result.missing);
+        } catch (e) {
+          if (this.closed || art !== this.art) return result;
+          const why = e instanceof Error ? e : new Error(String(e));
+          if (!this.opts.onMissing) return { ok: false, error: why.message };
+          await this.opts.onMissing(why);
+        }
+      }
+    } finally {
+      clearTimeout(timer);
+      if (told) this.opts.onWait?.(false);
+    }
+  }
+
+  private async draw(packet: Uint8Array, opts?: { capture?: boolean }): Promise<RenderResult> {
     if (this.state !== 'shown') return { ok: false, error: this.why, lost: true };
     const { renderer } = this;
     let answer: ((result: RenderResult) => void) | undefined;
@@ -247,7 +290,7 @@ export class GameScreen {
     for (let done: Art | undefined; done !== this.art; ) {
       done = this.art;
       renderer.resetSession();
-      await done?.(renderer);
+      await done?.into(renderer);
     }
     if (renderer.lost) throw new Error(renderer.lost);
   }

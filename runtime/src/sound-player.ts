@@ -110,6 +110,8 @@ export class SoundPlayer {
   private level = 1;
   private wishes: Levels = {};
   private closed = false;
+  /** Told when the game comes into another scene. */
+  onScene: ((scene: string) => void) | undefined;
 
   constructor(context: BaseAudioContext, bank: SoundBank, opts: SoundPlayerOptions = {}) {
     this.context = context;
@@ -159,6 +161,11 @@ export class SoundPlayer {
     this.out.connect(node);
   }
 
+  /** The game is in this scene now. */
+  enter(scene: string): void {
+    this.onScene?.(scene);
+  }
+
   /** Takes the newest list of the game. */
   hear(list: readonly number[]): void {
     if (this.closed) return;
@@ -201,6 +208,7 @@ export class SoundPlayer {
   /** Ends everything. */
   close(): void {
     this.closed = true;
+    this.onScene = undefined;
     this.bank.onReady = undefined;
     for (const p of this.voices.values()) this.end(p);
     this.voices.clear();

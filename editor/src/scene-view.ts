@@ -102,15 +102,17 @@ export class ScenePicture {
       this.pictures = used;
       this.assetError = undefined;
       // This is done before `show` returns, and once more whenever the browser has lost the graphics and got them back.
-      const shown = this.screen.show((renderer) => {
-        renderer.fit = need === 'film';
-        try {
-          const { art, problems } = artOf(project, files);
-          if (problems.length > 0) this.assetError = `${problems[0]}${problems.length > 1 ? ` (and ${problems.length - 1} more)` : ''}`;
-          bindAssets(renderer, assets, art);
-        } catch (e) {
-          this.assetError ??= message(e);
-        }
+      const shown = this.screen.show({
+        into: (renderer) => {
+          renderer.fit = need === 'film';
+          try {
+            const { art, problems } = artOf(project, files);
+            if (problems.length > 0) this.assetError = `${problems[0]}${problems.length > 1 ? ` (and ${problems.length - 1} more)` : ''}`;
+            bindAssets(renderer, assets, art);
+          } catch (e) {
+            this.assetError ??= message(e);
+          }
+        },
       });
       // With no graphics there is nothing to show it on, which `loss` says.
       shown.catch(() => undefined);

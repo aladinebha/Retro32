@@ -6,7 +6,9 @@ export {
   BUILTIN_SOURCES,
   type BuiltinSource,
   bindAssets,
+  bindOne,
   cornersOf,
+  handlesOf,
   meshOf,
   modelProblem,
   type ResourceSink,
@@ -49,9 +51,10 @@ export { discMesh, faceNormal, gemMesh } from './meshes.ts';
 export { MODEL_LIMITS, type ModelFile, ModelFileError, readModelFile } from './model-file.ts';
 export { groupsOf, hasSounds, PageSound } from './page-sound.ts';
 export { drawPixels, PIXEL_ART_LIMITS, type PixelArt } from './pixel-art.ts';
-export { cleanPng, decodePng, isPng, PICTURE_LIMITS, PngError, pngSize, unpackPictures } from './png.ts';
+export { cleanPng, decodePng, decodingPng, isPng, PICTURE_LIMITS, PngError, pngSize, unpackPictures } from './png.ts';
 export { encodePng } from './png-write.ts';
 export { attachPointer, type PointerOptions, pictureSize, tapPicture } from './pointer.ts';
+export { finish } from './portions.ts';
 export { type AssetEntry, type InputSettings, type ProjectFile, parseProject } from './project.ts';
 export {
   expandInputs,
@@ -64,7 +67,9 @@ export {
   simulationMismatches,
   statusMismatches,
 } from './replay.ts';
-export { type Art, artFor, fitCanvas, GameScreen, SCREEN_GONE, type ScreenOptions, type ScreenState } from './screen.ts';
+export { SceneArt, type SceneArtOptions } from './scene-art.ts';
+export { SceneMap } from './scene-map.ts';
+export { type Art, fitCanvas, GameScreen, SCREEN_GONE, type ScreenOptions, type ScreenState } from './screen.ts';
 export { type Bounds, DEFAULT_SEGMENTS, meshBounds, SHAPE_KINDS, type Shape, type ShapeKind, shapeMesh } from './shapes.ts';
 export {
   type CutOptions,
@@ -109,6 +114,6 @@ export {
 export { type Beginning, type Heard, type HeardVoice, MAX_HEARD_NUMBERS, MAX_VOICES, readHeard, sameHeard, splitSounds } from './sound-list.ts';
 export { type Cut, partsOf, type SoundParts } from './sound-parts.ts';
 export { type Levels, SoundPlayer, type SoundPlayerOptions } from './sound-player.ts';
-export { finish, peakOf, renderRecipe, renderTone, renderTune, SOUND_RATE } from './synth.ts';
+export { peakOf, renderRecipe, renderTone, renderTune, SOUND_RATE } from './synth.ts';
 export { attachTouchControls, type TouchControlsOptions } from './touch.ts';
 export { eulerToQuat, type Quat, quatToEuler, type Turn, turnPoint } from './turn.ts';

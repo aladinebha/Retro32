@@ -10,6 +10,7 @@
  */
 import type { ImageData8 } from '@retro32/renderer/resources';
 import { adler32, CHANNELS, crc32, DISTANCE_BASE, DISTANCE_EXTRA, LENGTH_BASE, LENGTH_EXTRA, paeth, SIGNATURE } from './png-format.ts';
+import { finish } from './portions.ts';
 
 /** What is wrong with a file, as a sentence for the person who chose it. */
 export class PngError extends Error {
@@ -149,6 +150,11 @@ function parse(bytes: Uint8Array, limits: PictureLimits): Parsed {
 
 /** The pixels of a PNG file, four bytes each (red, green, blue, alpha, not multiplied by it). */
 export function decodePng(bytes: Uint8Array, limits: PictureLimits = PICTURE_LIMITS): ImageData8 {
+  return finish(decodingPng(bytes, limits));
+}
+
+/** The same in small steps, for a page that has other things to do meanwhile. */
+export function* decodingPng(bytes: Uint8Array, limits: PictureLimits = PICTURE_LIMITS): Generator<undefined, ImageData8> {
   const p = parse(bytes, limits);
   const { width, height, depth, colour } = p;
   const bits = depth * (CHANNELS[colour] as number);
@@ -156,14 +162,17 @@ export function decodePng(bytes: Uint8Array, limits: PictureLimits = PICTURE_LIM
     .map(([x, y, dx, dy]) => ({ x, y, dx, dy, w: Math.ceil((width - x) / dx), h: Math.ceil((height - y) / dy) }))
     .filter((q) => q.w > 0 && q.h > 0);
   const size = parts.reduce((n, q) => n + q.h * (1 + Math.ceil((q.w * bits) / 8)), 0);
-  const raw = unpack(p.packed, size);
+  const raw = yield* unpack(p.packed, size);
   const out = new Uint8Array(width * height * 4);
   const bpp = Math.max(1, bits >> 3);
   let at = 0;
   for (const q of parts) {
     const stride = Math.ceil((q.w * bits) / 8);
-    unfilter(raw, at, stride, q.h, bpp);
+    // The line above the first one counts as zeros.
+    let above: Uint8Array = new Uint8Array(stride);
     for (let row = 0; row < q.h; row++) {
+      if (row % ROWS === ROWS - 1) yield;
+      above = unfilter(raw, at + row * (stride + 1), above, bpp);
       const line = at + row * (stride + 1) + 1;
       paint(p, raw, line, q.w, out, ((q.y + row * q.dy) * width + q.x) * 4, q.dx * 4);
     }
@@ -205,29 +214,29 @@ export function cleanPng(bytes: Uint8Array): { bytes: Uint8Array; picture: Image
   return { bytes: out, picture };
 }
 
-/** Turns differences back into values, line by line, in place. Each line starts with the number of its filter. */
-function unfilter(raw: Uint8Array, start: number, stride: number, rows: number, bpp: number): void {
-  // The line above the first one counts as zeros.
-  let above: Uint8Array = new Uint8Array(stride);
-  for (let row = 0; row < rows; row++) {
-    const at = start + row * (stride + 1);
-    const line = raw.subarray(at + 1, at + 1 + stride);
-    const filter = raw[at] as number;
-    if (filter === 1) {
-      for (let i = bpp; i < stride; i++) line[i] = (line[i] as number) + (line[i - bpp] as number);
-    } else if (filter === 2) {
-      for (let i = 0; i < stride; i++) line[i] = (line[i] as number) + (above[i] as number);
-    } else if (filter === 3) {
-      for (let i = 0; i < stride; i++) line[i] = (line[i] as number) + (((i < bpp ? 0 : (line[i - bpp] as number)) + (above[i] as number)) >> 1);
-    } else if (filter === 4) {
-      for (let i = 0; i < stride; i++) {
-        const left = i < bpp ? 0 : (line[i - bpp] as number);
-        const up = above[i] as number;
-        line[i] = (line[i] as number) + paeth(left, up, i < bpp ? 0 : (above[i - bpp] as number));
-      }
-    } else if (filter !== 0) throw new PngError('The picture file is damaged (a line has an unknown filter).');
-    above = line;
-  }
+/** Lines of a picture, and bytes of its data, after which the page gets its turn. */
+const ROWS = 64;
+const BYTES = 65_536;
+
+/** Turns the differences in the line at `at` back into values, in place, and gives the line. It starts with the number of its filter. */
+function unfilter(raw: Uint8Array, at: number, above: Uint8Array, bpp: number): Uint8Array {
+  const stride = above.length;
+  const line = raw.subarray(at + 1, at + 1 + stride);
+  const filter = raw[at] as number;
+  if (filter === 1) {
+    for (let i = bpp; i < stride; i++) line[i] = (line[i] as number) + (line[i - bpp] as number);
+  } else if (filter === 2) {
+    for (let i = 0; i < stride; i++) line[i] = (line[i] as number) + (above[i] as number);
+  } else if (filter === 3) {
+    for (let i = 0; i < stride; i++) line[i] = (line[i] as number) + (((i < bpp ? 0 : (line[i - bpp] as number)) + (above[i] as number)) >> 1);
+  } else if (filter === 4) {
+    for (let i = 0; i < stride; i++) {
+      const left = i < bpp ? 0 : (line[i - bpp] as number);
+      const up = above[i] as number;
+      line[i] = (line[i] as number) + paeth(left, up, i < bpp ? 0 : (above[i - bpp] as number));
+    }
+  } else if (filter !== 0) throw new PngError('The picture file is damaged (a line has an unknown filter).');
+  return line;
 }
 
 /** Writes one line of samples as pixels, `step` bytes apart. */
@@ -427,13 +436,18 @@ class Bits {
 }
 
 /** Unpacks zlib data that has to come out as exactly `size` bytes. */
-function unpack(packed: Uint8Array, size: number): Uint8Array {
+function* unpack(packed: Uint8Array, size: number): Generator<undefined, Uint8Array> {
   const [a = 0, b = 0] = packed;
   if (packed.length < 6 || (a & 15) !== 8 || a >> 4 > 7 || (a * 256 + b) % 31 !== 0 || (b & 32) !== 0) throw damaged();
   const out = new Uint8Array(size);
   const bits = new Bits(packed, 2);
   let at = 0;
+  let turn = BYTES;
   for (let last = false; !last; ) {
+    if (at >= turn) {
+      yield;
+      turn = at + BYTES;
+    }
     last = bits.take(1) === 1;
     const type = bits.take(2);
     if (type === 0) {

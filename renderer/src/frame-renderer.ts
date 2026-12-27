@@ -85,7 +85,10 @@ export interface FrameStats {
 }
 
 /** `lost`: nothing is wrong with the frame, but there are no graphics to draw it with any more (see `RendererOptions.onLost`). */
-export type RenderResult = { ok: true; stats: FrameStats; pixels?: ImageData8 } | { ok: false; error: string; lost?: true };
+/** `missing`: the packet names a resource that is not here. Nothing was drawn; it can be drawn when the resource is. */
+export type RenderResult =
+  | { ok: true; stats: FrameStats; pixels?: ImageData8 }
+  | { ok: false; error: string; lost?: true; missing?: { kind: ResourceKind; id: number } };
 
 /** The part of the effects that a host may leave out on a device that is too slow for them; what a game does stays the same. */
 export interface Quality {
@@ -134,6 +137,9 @@ export class Renderer {
   private finishUniforms = new Float32Array(FINISH_UNIFORM_SIZE / 4);
   private sceneDraws: ScenePassDraw[] = [];
   private warnedKinds = new Set<number>();
+
+  /** When the last picture was drawn. */
+  private drawn = 0;
 
   readonly backend: Backend;
   readonly diagnostics: Diagnostics;
@@ -210,6 +216,11 @@ export class Renderer {
     return this.resources.has(kind, id);
   }
 
+  /** Milliseconds from the last picture that had it to the last picture. */
+  idle(kind: ResourceKind, id: number): number {
+    return Math.max(0, this.drawn - (this.resources.get(kind, id)?.used ?? 0));
+  }
+
   get resourceCount(): number {
     return this.resources.size;
   }
@@ -265,6 +276,18 @@ export class Renderer {
   destroyMesh(id: number): void {
     this.backend.destroyMesh(this.resources.destroy('mesh', id).handle);
     this.rests.delete(id);
+  }
+
+  /** Frees a resource that is not needed now. The same one may be created again under its ID, and no other. */
+  letGo(kind: ResourceKind, id: number): void {
+    const { handle } = this.resources.letGo(kind, id);
+    if (kind === 'mesh') {
+      this.backend.destroyMesh(handle);
+      this.rests.delete(id);
+      return;
+    }
+    this.backend.destroyTexture(handle);
+    if (kind === 'atlas') this.atlasGrids.delete(id);
   }
 
   /** Frees every resource and forgets all IDs, so they may be used again. */
@@ -415,15 +438,25 @@ export class Renderer {
 
   async render(packet: Uint8Array, opts: { capture?: boolean } = {}): Promise<RenderResult> {
     const t0 = performance.now();
+    this.drawn = t0;
     if (this.backend.lostReason) return { ok: false, error: this.backend.lostReason, lost: true };
     const res = this.resources;
+    let missing: { kind: ResourceKind; id: number } | undefined;
     const checked = validatePacket(packet, {
-      hasResource: (kind, id) => res.has(kind, id),
+      hasResource: (kind, id) => {
+        const entry = res.get(kind, id);
+        if (entry) {
+          entry.used = t0;
+          return true;
+        }
+        missing = { kind, id };
+        return false;
+      },
       atlasSize: (id) => res.get('atlas', id),
       meshBones: (id) => (this.rests.get(id)?.length ?? 0) / 16,
       limits: this.limits,
     });
-    if (!checked.ok) return { ok: false, error: checked.error };
+    if (!checked.ok) return { ok: false, error: checked.error, ...(missing ? { missing } : {}) };
     const pkt = checked.packet;
     const outW = this.canvas.width;
     const outH = this.canvas.height;

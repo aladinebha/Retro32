@@ -377,6 +377,25 @@ test('sounds are made before they are needed, those of the first scene first, un
   bank.close();
 });
 
+test('in another scene the sounds that are needed soon take the place of those that are far away', async () => {
+  const context = new FakeContext();
+  // Half of the memory has room for the 1 s and the 2 s, or for the 10 s alone.
+  const bank = new SoundBank(context as unknown as BaseAudioContext, ASSETS, { read: () => Promise.reject(new Error('x')), memory: 1_600_000 });
+  const settled = async (): Promise<void> => {
+    for (let i = 0; i < 40; i++) await new Promise((done) => setTimeout(done, 5));
+  };
+  await bank.load(HIT);
+  await bank.load(WIND);
+  bank.prepare(['long'], ['hit', 'wind']);
+  await settled();
+  assert.deepEqual([bank.bytes <= 1_600_000, bank.get(LONG) !== undefined], [true, true]);
+  bank.prepare(['wind'], ['hit', 'long']);
+  await settled();
+  assert.ok(bank.get(WIND) && bank.get(HIT));
+  assert.equal(bank.size, 2, 'the long one is furthest away');
+  bank.close();
+});
+
 test('what was not used for longest is forgotten when the memory is full, and made again when it is wanted', async () => {
   const context = new FakeContext();
   // Two of the three fit: 1 s, 2 s and 10 s of 32,000 samples with 4 bytes.

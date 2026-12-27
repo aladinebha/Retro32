@@ -47,13 +47,14 @@ import {
   type SoundPlayer,
   type StepInput,
 } from '@retro32/runtime';
+import { savedPlace } from '@retro32/runtime/saves';
 import type { Diagnostic } from '@retro32/scripting';
 import { LIMITS } from '@retro32/scripting/limits';
 import { type LogEntry, tryParse } from '@retro32/scripting/messages';
 import { type FromRuntime, type ToRuntime, toRuntime } from '@retro32/scripting/shell-messages';
 import { WorkerFailure, WorkerPort } from '@retro32/scripting/worker-port';
 import { putEditGame } from './edit-store.ts';
-import { artOf, fetchBytes, fetchScripts, fetchSound, fetchText, GAME_ID } from './game-files.ts';
+import { artOf, fetchBytes, fetchScripts, fetchSound, fetchText, GAME_ID, mapOf } from './game-files.ts';
 import { shortStatus } from './status.ts';
 
 const params = new URLSearchParams(location.search);
@@ -246,9 +247,24 @@ function resizeCanvas(canvas: HTMLCanvasElement): void {
 const AWAY_MS = 400;
 let awayTimer: ReturnType<typeof setTimeout> | undefined;
 
+/** The picture waits for something that has to be loaded. */
+let loading = false;
+
+function holdOrGoOn(): void {
+  session?.host.hold(screen.state !== 'shown' || loading);
+}
+
+function onWait(waiting: boolean): void {
+  loading = waiting;
+  holdOrGoOn();
+  if (screen.state !== 'shown') return;
+  awayEl.hidden = !waiting;
+  awayEl.replaceChildren('Loading…');
+}
+
 /** The browser took the graphics away, or they are back: the game waits as long, and the page says why when it takes a while. */
 function onState(state: ScreenState): void {
-  session?.host.hold(state !== 'shown');
+  holdOrGoOn();
   clearTimeout(awayTimer);
   awayEl.hidden = true;
   if (state === 'shown') return;
@@ -294,7 +310,9 @@ async function openSession(id: string, { record, goOn }: Start = {}, change?: (p
     projectText = JSON.stringify(changed);
   }
   const project = parseProject(projectText);
-  const [scripts, art] = await Promise.all([fetchScripts(id, project, 1), artOf(id, project)]);
+  const [scripts, map] = await Promise.all([fetchScripts(id, project, 1), mapOf(id, project)]);
+  const scene = (goOn && record !== undefined && savedPlace(record)?.scene) || project.entryScene;
+  const art = artOf(id, project, map, scene);
   await screen.show(art);
   let created: Session | undefined;
   const port = await WorkerPort.create({
@@ -313,7 +331,7 @@ async function openSession(id: string, { record, goOn }: Start = {}, change?: (p
   });
   const mapper = new InputMapper(project.settings.input, { pointer: pointerUse(project) });
   const host = new GameHost(port, screen, mapper, {
-    sound: sound.open(project, (source, part, signal) => fetchSound(id, source, part, signal)),
+    sound: sound.open(project, (source, part, signal) => fetchSound(id, source, part, signal), map, scene),
     onFrame,
     onPauseChange: (paused) => {
       pausedEl.style.display = paused ? 'block' : 'none';
@@ -335,7 +353,8 @@ async function openSession(id: string, { record, goOn }: Start = {}, change?: (p
   if (session) closeSession();
   session = s;
   resizeCanvas(screen.canvas);
-  host.hold(screen.state !== 'shown');
+  loading = false;
+  holdOrGoOn();
   send({
     type: 'loaded',
     game: id,
@@ -436,8 +455,8 @@ async function tryOut({ game, plays }: Extract<ToRuntime, { type: 'tryOut' }>): 
   if (!GAME_ID.test(game)) throw new Error(`"${game}" is not a game id`);
   const projectText = await fetchText(`/game/${game}/project.json`);
   const project = parseProject(projectText);
-  const [scripts, art] = await Promise.all([fetchScripts(game, project, 1), artOf(game, project)]);
-  await screen.show(art);
+  const [scripts, map] = await Promise.all([fetchScripts(game, project, 1), mapOf(game, project)]);
+  await screen.show(artOf(game, project, map));
   const [width, height] = canvasFor(project);
   for (const { name, save, holds, marks } of plays) {
     const seen: Extract<FromRuntime, { type: 'played' }>['marks'] = [];
@@ -715,6 +734,7 @@ async function main(): Promise<void> {
       backend: backendPref as BackendPreference,
       onWarning: (m) => console.warn(`retro32: ${m}`),
       onState,
+      onWait,
       onCanvas: (fresh) => {
         resizeCanvas(fresh);
         if (session && !testMode) touch(session);

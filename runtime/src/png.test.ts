@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { crc32, deflateRawSync, deflateSync, constants as Z } from 'node:zlib';
 import { base64OfBytes, bytesOfBase64 } from './base64.ts';
-import { cleanPng, decodePng, PICTURE_LIMITS, PngError, pngSize } from './png.ts';
+import { cleanPng, decodePng, decodingPng, PICTURE_LIMITS, PngError, pngSize } from './png.ts';
+import { encodePng } from './png-write.ts';
 
 const folder = new URL('../../tests/fixtures/pictures/', import.meta.url);
 
@@ -174,6 +175,18 @@ test('every kind of PNG, with every filter, interlaced and not, in one piece and
     }
   }
   assert.equal(seen, 15 * 2 * 4);
+});
+
+test('a large picture is read in many small portions, which together are the picture', () => {
+  const [width, height] = [600, 700];
+  const data = new Uint8Array(width * height * 4).map((_, i) => (i % 4 === 3 ? 255 : noise(i, 3, 4) & 255));
+  const file = encodePng({ width, height, data });
+  const work = decodingPng(file);
+  let portions = 0;
+  let r = work.next();
+  for (; !r.done; r = work.next()) portions++;
+  assert.ok(portions >= 10, `${portions} portions`);
+  assert.deepEqual([r.value.width, r.value.height, Buffer.compare(r.value.data, data)], [width, height, 0]);
 });
 
 test('one colour, or some colours of the palette, can be transparent', () => {

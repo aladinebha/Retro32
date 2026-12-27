@@ -123,40 +123,63 @@ const NO_ART: UnpackedArt = { pictures: new Map(), models: new Map() };
  */
 export function bindAssets(sink: ResourceSink, assets: readonly AssetEntry[] = [], { pictures, models }: UnpackedArt = NO_ART): BoundAsset[] {
   const out: BoundAsset[] = [];
-  // The core numbers the pictures in other colours behind all assets, in the order of the assets and of the names (`Sheet::picture`).
-  let recoloured = assets.length + 1;
+  const handles = handlesOf(assets);
   assets.forEach((a, i) => {
     if (a.kind === 'script' || a.kind === 'sound') return;
-    const handle = i + 1;
-    const where = `asset "${a.id}" (${a.source})`;
-    const own = pictures.get(a.source);
-    const model = models.get(a.source);
-    const src = own ? image(() => own) : model ? mesh(() => model.mesh) : BUILTIN_SOURCES.get(a.source);
-    if (!src && a.source.startsWith('assets/')) throw new Error(`${where}: the ${a.kind === 'mesh' ? 'model' : 'picture'} is not there`);
-    if (!src) throw new Error(`${where}: unknown source; built-in sources are ${[...BUILTIN_SOURCES.keys()].join(', ')}`);
-    try {
-      if (a.kind === 'mesh') {
-        const problem = model && modelProblem(a, model);
-        if (problem) throw new Error(problem);
-        sink.createMesh(handle, model ? model.mesh : meshOf(a));
-      } else {
-        if (src.type !== 'image') throw new Error(`is a mesh, not an image for a ${a.kind}`);
-        if (a.kind === 'atlas') {
-          if (frameCount(a) === 0) throw new Error('atlas has no frames (a grid or a list of rects)');
-          const picture = src.create();
-          const problem = cutProblem(a, picture);
-          if (problem) throw new Error(`${problem}, and the picture is ${picture.width}x${picture.height}`);
-          // The core says which part of the picture every sprite shows, so the renderer needs the picture alone.
-          sink.createAtlas(handle, { image: picture });
-          for (const name of Object.keys(a.palettes ?? {}).sort()) sink.createAtlas(recoloured++, { image: inPalette(picture, a.palettes?.[name] ?? {}) });
-        } else {
-          sink.createTexture(handle, { image: src.create(), repeat: a.repeat ?? true });
-        }
-      }
-    } catch (e) {
-      throw new Error(`${where}: ${e instanceof Error ? e.message : String(e)}`);
-    }
-    out.push({ id: a.id, kind: a.kind, handle, source: a.source });
+    const own = handles[i] as readonly number[];
+    bindOne(sink, a, own, { picture: pictures.get(a.source), model: models.get(a.source) });
+    out.push({ id: a.id, kind: a.kind, handle: own[0] as number, source: a.source });
   });
   return out;
+}
+
+/**
+ * The numbers of the resources of each asset: its own, and for a sheet those of its pictures in other colours. The core numbers these behind all
+ * assets, in the order of the assets and of the names (`Sheet::picture`).
+ */
+export function handlesOf(assets: readonly AssetEntry[]): number[][] {
+  let recoloured = assets.length + 1;
+  return assets.map((a, i) => [i + 1, ...(a.kind === 'atlas' ? Object.keys(a.palettes ?? {}).map(() => recoloured++) : [])]);
+}
+
+/** Creates the resources of one asset that is art, under its numbers (`handlesOf`). `file` is what is in its own file, if it has one. Returns the bytes that they take. */
+export function bindOne(
+  sink: ResourceSink,
+  a: AssetEntry,
+  [handle = 0, ...recoloured]: readonly number[],
+  { picture: own, model }: { picture?: ImageData8 | undefined; model?: ModelFile | undefined },
+): number {
+  const where = `asset "${a.id}" (${a.source})`;
+  const src = own ? image(() => own) : model ? mesh(() => model.mesh) : BUILTIN_SOURCES.get(a.source);
+  if (!src && a.source.startsWith('assets/')) throw new Error(`${where}: the ${a.kind === 'mesh' ? 'model' : 'picture'} is not there`);
+  if (!src) throw new Error(`${where}: unknown source; built-in sources are ${[...BUILTIN_SOURCES.keys()].join(', ')}`);
+  try {
+    if (a.kind === 'mesh') {
+      const problem = model && modelProblem(a, model);
+      if (problem) throw new Error(problem);
+      const data = model ? model.mesh : meshOf(a);
+      sink.createMesh(handle, data);
+      return data.vertices.byteLength + data.indices.byteLength + (data.skin?.bends.byteLength ?? 0);
+    }
+    if (src.type !== 'image') throw new Error(`is a mesh, not an image for a ${a.kind}`);
+    if (a.kind !== 'atlas') {
+      const picture = src.create();
+      sink.createTexture(handle, { image: picture, repeat: a.repeat ?? true });
+      // It has smaller copies of itself for what is far away.
+      return Math.ceil((picture.data.byteLength * 4) / 3);
+    }
+    if (frameCount(a) === 0) throw new Error('atlas has no frames (a grid or a list of rects)');
+    const picture = src.create();
+    const problem = cutProblem(a, picture);
+    if (problem) throw new Error(`${problem}, and the picture is ${picture.width}x${picture.height}`);
+    // The core says which part of the picture every sprite shows, so the renderer needs the picture alone.
+    sink.createAtlas(handle, { image: picture });
+    const names = Object.keys(a.palettes ?? {}).sort();
+    names.forEach((name, i) => {
+      sink.createAtlas(recoloured[i] as number, { image: inPalette(picture, a.palettes?.[name] ?? {}) });
+    });
+    return picture.data.byteLength * (1 + names.length);
+  } catch (e) {
+    throw new Error(`${where}: ${e instanceof Error ? e.message : String(e)}`);
+  }
 }

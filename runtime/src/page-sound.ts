@@ -4,6 +4,7 @@
  */
 import type { SoundAsset } from '@retro32/protocol/sound';
 import type { ProjectFile } from './project.ts';
+import type { SceneMap } from './scene-map.ts';
 import { SoundBank, type SoundBankOptions } from './sound-bank.ts';
 import { type Levels, SoundPlayer } from './sound-player.ts';
 import { SOUND_RATE } from './synth.ts';
@@ -23,6 +24,8 @@ export class PageSound {
   player: SoundPlayer | undefined;
   bank: SoundBank | undefined;
   private project: ProjectFile | undefined;
+  private map: SceneMap | undefined;
+  private scene: string | undefined;
   private readonly onProblem: (message: string) => void;
   private loudness = 1;
   private wishes: Levels = {};
@@ -54,24 +57,34 @@ export class PageSound {
 
   /**
    * The loudspeaker for a game, or nothing when it has no sounds or this browser plays none. `read` gets its sound files. A game that is opened again
-   * finds its sounds as they were: making them anew takes a while.
+   * finds its sounds as they were: making them anew takes a while. It begins in `scene`, and `map` tells which sounds are needed there and later.
    */
-  open(project: ProjectFile, read: SoundBankOptions['read']): SoundPlayer | undefined {
+  open(project: ProjectFile, read: SoundBankOptions['read'], map?: SceneMap, scene = project.entryScene): SoundPlayer | undefined {
     if (this.project !== project) this.close();
     this.player?.close();
     this.player = undefined;
     this.project = project;
+    this.map = map;
     const context = hasSounds(project) ? this.start() : undefined;
     if (!context) return undefined;
     if (!this.bank) {
       this.bank = new SoundBank(context, project.assets ?? [], { read, onProblem: this.onProblem });
-      const scene = project.scenes?.find((s) => s.id === project.entryScene);
-      this.bank.prepare([scene?.sound?.music, scene?.sound?.ambience].filter((s) => s !== undefined));
     }
+    this.enter(scene);
     this.player = new SoundPlayer(context, this.bank);
+    this.player.onScene = (id) => this.enter(id);
     this.player.volume = this.loudness;
     this.player.levels = this.wishes;
     return this.player;
+  }
+
+  /** Gets the sounds of a scene ready, and then those of the scenes after it. */
+  private enter(id: string): void {
+    if (!this.bank || id === this.scene) return;
+    this.scene = id;
+    const scene = this.project?.scenes?.find((s) => s.id === id);
+    const first = [scene?.sound?.music, scene?.sound?.ambience].filter((s) => s !== undefined);
+    this.bank.prepare(first, this.map ? [...this.map.needs(id), ...this.map.after(id)] : []);
   }
 
   /** Call this in what a press does: only then may a page begin to play. */
@@ -85,6 +98,7 @@ export class PageSound {
     this.bank?.close();
     this.player = undefined;
     this.bank = undefined;
+    this.scene = undefined;
     this.project = undefined;
   }
 

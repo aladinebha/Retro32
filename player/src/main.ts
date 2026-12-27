@@ -9,8 +9,6 @@
  */
 import { Renderer } from '@retro32/renderer';
 import {
-  artFiles,
-  artFor,
   attachFingers,
   browserGamepads,
   GameHost,
@@ -23,6 +21,8 @@ import {
   parseProject,
   pointerUse,
   SCREEN_GONE,
+  SceneArt,
+  SceneMap,
   type ScreenState,
 } from '@retro32/runtime';
 import { savedPlace } from '@retro32/runtime/saves';
@@ -54,13 +54,15 @@ const pauseButton = byId('pause');
 const over = byId('over');
 const note = byId('note');
 
-/** What has to be there before the game can begin. Sounds are not: they come while it runs. */
+/** What has to be there before the game can begin. Sounds are not, and neither is what later scenes are drawn with: that comes while it runs. */
 interface Parts {
   core: ArrayBuffer;
   worker: string;
   text: string;
   project: ProjectFile;
   scripts: { id: string; code: string }[];
+  map: SceneMap;
+  art: SceneArt;
 }
 
 /** One game, from the title page to the title page. */
@@ -296,9 +298,17 @@ function onRecord(record: string): void {
   if (now && (now.steps !== old?.steps || now.scene !== old.scene || now.point !== old.point) && !keep.trouble) say(WORDS.saved, 1600);
 }
 
+/** The scene that comes first when somebody presses the largest button of the title. */
+function firstScene({ scenes, entryScene }: ProjectFile): string {
+  const saved = keep.record === undefined ? undefined : savedPlace(keep.record)?.scene;
+  return scenes?.some((s) => s.id === saved) && saved ? saved : entryScene;
+}
+
 /** Loads the game into a new Worker, where it waits until somebody presses Play. */
 async function prepare(): Promise<void> {
-  const { project, core, scripts, text, worker } = parts;
+  const { project, core, scripts, text, worker, map, art } = parts;
+  const scene = firstScene(project);
+  art.enter(scene);
   let made: Run | undefined;
   const port = await WorkerPort.create({
     spawn: () => new Worker(worker, { name: 'game' }),
@@ -315,11 +325,16 @@ async function prepare(): Promise<void> {
   });
   const mapper = new InputMapper(project.settings.input, { pointer: pointerUse(project) });
   const host = new GameHost(port, screen, mapper, {
-    sound: sound.open(project, async (source, part, signal) => {
-      if (!part) return (await files.read(source)).buffer;
-      await files.pour(source, part, signal);
-      return undefined;
-    }),
+    sound: sound.open(
+      project,
+      async (source, part, signal) => {
+        if (!part) return (await files.read(source)).buffer;
+        await files.pour(source, part, signal);
+        return undefined;
+      },
+      map,
+      scene,
+    ),
     onFrame: () => {
       // The title stays until there is something to see.
       if (!titlePage.hidden) showGame();
@@ -347,7 +362,7 @@ async function play(goOn: boolean): Promise<void> {
     return;
   }
   detachFingers = attachFingers(fingers, screen, r.mapper, parts.project);
-  r.host.hold(screen.state !== 'shown');
+  holdOrGoOn();
   r.host.start();
 }
 
@@ -418,8 +433,34 @@ let awayTimer: ReturnType<typeof setTimeout> | undefined;
 /** The panel that is there says that the picture is gone. */
 let saysGone = false;
 
+/** The picture waits for a file, and the game with it. */
+let waits = false;
+
+function holdOrGoOn(): void {
+  run?.host.hold(screen.state !== 'shown' || waits);
+}
+
+function onWait(waiting: boolean): void {
+  waits = waiting;
+  holdOrGoOn();
+  if (waiting) say(`${WORDS.loading}…`, 60_000);
+  else note.hidden = true;
+}
+
+/** A file that the game needs now does not come. Nothing is lost: it goes on when the file is there. */
+function onMissing(why: Error): Promise<void> {
+  console.warn(why);
+  return new Promise((again) => {
+    const once = button(WORDS.again, 'first', () => {
+      hideOver();
+      again();
+    });
+    showOver([...problemParts(problemOf(why), messageOf(why)), h('div', 'column', once)], () => {});
+  });
+}
+
 function onState(state: ScreenState): void {
-  run?.host.hold(state !== 'shown');
+  holdOrGoOn();
   clearTimeout(awayTimer);
   if (state === 'gone') {
     saysGone = true;
@@ -448,7 +489,15 @@ function onState(state: ScreenState): void {
 
 // -- Loading --------------------------------------------------------------------------------------------
 
-const isSound = (path: string): boolean => /\.(wav|mp3|ogg)$/.test(path);
+/** Pictures and models that were asked for before the project was read. */
+const early = new Map<string, Promise<Uint8Array>>();
+
+async function readArt(path: string): Promise<Uint8Array> {
+  const file = early.get(path) ?? files.read(path);
+  early.delete(path);
+  return file;
+}
+
 const textOf = (bytes: Uint8Array | undefined): string => new TextDecoder().decode(bytes);
 
 /** Files that are here already: a second try asks only for the others. */
@@ -456,20 +505,29 @@ const here = new Map<string, Promise<Uint8Array<ArrayBuffer>>>();
 let came = 0;
 
 async function load(onShare: (share: number) => void): Promise<Parts> {
-  const wanted = Object.keys(info.files).filter((path) => !isSound(path));
-  const all = wanted.reduce((sum, path) => sum + (info.files[path] ?? 0), 0);
+  // What the project brings along has a folder of its own, and is read when it is needed.
+  const wanted = Object.keys(info.files).filter((path) => !path.startsWith('assets/'));
+  const first = info.first ?? [];
+  const all = [...wanted, ...first].reduce((sum, path) => sum + (info.files[path] ?? 0), 0);
+  const arrives = (bytes: number): void => {
+    came += bytes;
+    onShare(Math.min(1, came / Math.max(1, all)));
+  };
   const read = async (path: string): Promise<[string, Uint8Array<ArrayBuffer>]> => {
     let file = here.get(path);
     if (!file) {
-      file = files.read(path, (bytes) => {
-        came += bytes;
-        onShare(Math.min(1, came / Math.max(1, all)));
-      });
+      file = files.read(path, arrives);
       here.set(path, file);
       file.catch(() => here.delete(path));
     }
     return [path, await file];
   };
+  for (const path of first) {
+    if (early.has(path)) continue;
+    const file = files.read(path, arrives);
+    early.set(path, file);
+    file.catch(() => early.delete(path));
+  }
   const got = new Map(await Promise.all(wanted.map(read)));
   const damaged = (path: string): FileTrouble => new FileTrouble('damaged', path, 'something else is in it');
   const core = got.get(FILES.core);
@@ -479,13 +537,19 @@ async function load(onShare: (share: number) => void): Promise<Parts> {
   let project: ProjectFile;
   try {
     project = parseProject(text);
-    await screen.show(artFor(project, new Map(artFiles(project.assets).map((path) => [path, got.get(path) ?? new Uint8Array()]))));
   } catch (e) {
     throw new FileTrouble('damaged', FILES.game, messageOf(e));
   }
   const scripts = (project.assets ?? []).filter((a) => a.kind === 'script').map(({ id }) => ({ id, code: textOf(got.get(scriptFile(id))) }));
+  const map = new SceneMap(project, new Map(scripts.map((s) => [s.id, s.code])));
+  const art = new SceneArt(project, map, firstScene(project), { read: readArt, onProblem: (text) => console.warn(text) });
+  try {
+    await screen.show(art);
+  } catch (e) {
+    throw e instanceof FileTrouble ? e : new FileTrouble('damaged', FILES.game, messageOf(e));
+  }
   const worker = URL.createObjectURL(new Blob([textOf(got.get(FILES.worker))], { type: 'text/javascript' }));
-  return { core: core.buffer, worker, text, project, scripts };
+  return { core: core.buffer, worker, text, project, scripts, map, art };
 }
 
 /** What is there instead of the buttons until everything has come. Returns what has to be told how much of it is here. */
@@ -534,6 +598,8 @@ async function makeScreen(): Promise<GameScreen> {
       make: Renderer.create,
       onWarning: (m) => console.warn(m),
       onState,
+      onWait,
+      onMissing,
       onCanvas: (canvas) => {
         screen.fit();
         if (!detachFingers || !run) return;

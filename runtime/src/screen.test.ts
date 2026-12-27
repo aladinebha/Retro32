@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import type { Renderer, RendererOptions, RenderResult } from '@retro32/renderer';
-import { GameScreen, type ScreenOptions, type ScreenState } from './screen.ts';
+import { type Art, GameScreen, type ScreenOptions, type ScreenState } from './screen.ts';
 
 /** As much of a page as the screen needs. */
 class FakeCanvas {
@@ -111,7 +111,7 @@ async function screenOn(opts: Partial<ScreenOptions> = {}, backend = 'webgl2'): 
   });
 }
 
-const art = (what: string) => (r: Renderer) => (r as unknown as FakeRenderer).put(what);
+const art = (what: string): Art => ({ into: (r) => (r as unknown as FakeRenderer).put(what) });
 const last = (): FakeRenderer => made.at(-1) as FakeRenderer;
 
 beforeEach(() => {
@@ -153,8 +153,10 @@ test('an error of a frame is still one, and so is one of the art', async () => {
   await screen.show(art('hero'));
   assert.deepEqual(await screen.render(new Uint8Array(0)), { ok: false, error: 'an empty packet' });
   await assert.rejects(
-    screen.show(() => {
-      throw new Error('no such picture');
+    screen.show({
+      into: () => {
+        throw new Error('no such picture');
+      },
     }),
     /no such picture/,
   );
@@ -337,4 +339,63 @@ test('a screen that is closed makes nothing any more', async () => {
   await pass(10_000);
   assert.equal(made.length, 1);
   await assert.rejects(screen.back(), /closed/);
+});
+
+/** Art that has to be fetched: a renderer that misses number 7 until it is there. */
+function late(screen: GameScreen, fetch: () => Promise<void>): void {
+  const r = last();
+  const draw = r.render.bind(r);
+  r.render = (packet) => (r.has.includes('seven') ? draw(packet) : Promise.resolve({ ok: false, error: 'missing atlas 7', missing: { kind: 'atlas', id: 7 } }));
+  void screen.show({
+    into: () => {},
+    fetch: async (missing) => {
+      assert.deepEqual(missing, { kind: 'atlas', id: 7 });
+      await fetch();
+      r.put('seven');
+    },
+  });
+}
+
+test('a picture waits for what it needs, and a wait that is long enough to be seen is told', async () => {
+  const waits: boolean[] = [];
+  const screen = await screenOn({ onWait: (w) => waits.push(w) });
+  let come = (): void => {};
+  late(screen, () => new Promise((ok) => (come = ok)));
+  const quick = screen.render(new Uint8Array([1]));
+  await settle();
+  come();
+  assert.equal((await quick).ok, true);
+  assert.deepEqual(waits, []);
+
+  last().has.length = 0;
+  const slow = screen.render(new Uint8Array([2]));
+  await settle();
+  mock.timers.tick(200);
+  assert.deepEqual(waits, [true]);
+  come();
+  assert.equal((await slow).ok, true);
+  assert.deepEqual(
+    [waits, last().drawn],
+    [
+      [true, false],
+      [1, 2],
+    ],
+  );
+});
+
+test('what cannot be loaded is asked for again when the page says so, and without a page that does the picture fails', async () => {
+  let tries = 0;
+  const asked: string[] = [];
+  const screen = await screenOn({ onMissing: async (why) => void asked.push(why.message) });
+  const fetch = async (): Promise<void> => {
+    if (++tries < 3) throw new Error('no connection');
+  };
+  late(screen, fetch);
+  assert.equal((await screen.render(new Uint8Array([1]))).ok, true);
+  assert.deepEqual([tries, asked], [3, ['no connection', 'no connection']]);
+
+  const plain = await screenOn();
+  tries = 0;
+  late(plain, fetch);
+  assert.deepEqual(await plain.render(new Uint8Array([1])), { ok: false, error: 'no connection' });
 });
