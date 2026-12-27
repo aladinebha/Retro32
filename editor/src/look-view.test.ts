@@ -166,7 +166,7 @@ test('the look is changed for the game and for a scene as one change each; a lam
   await edits.addPreset(preset('lamp2d'));
   assert.equal(scene()?.environment?.light, '#101010', 'a dark that somebody has chosen stays');
   const parts = scene()?.entities.find((e) => e.id === lamp)?.components ?? {};
-  assert.deepEqual(unusedFields('Light', parts, '2d'), ['ambient', 'direction', 'cone']);
+  assert.deepEqual(unusedFields('Light', parts, '2d'), ['ambient', 'ground', 'direction', 'cone']);
   assert.deepEqual(unusedFields('Light', { Light: {} }, '3d'), ['range', 'intensity', 'cone']);
 
   await edits.addPreset(preset('snow2d'));
