@@ -558,9 +558,9 @@ async function desktop(browser: Browser, base: string, report: Report, clean: (e
     overlapping(project),
     {
       file: 'many-files.zip',
-      bytes: rawZip([{ name: 'project.json', data: project }, ...Array.from({ length: 601 }, (_, i) => ({ name: `scripts/s${i}.ts`, data: 'x' }))]),
-      says: /the project has 601 files; the limit is 600/,
-      what: '601 script files (a project holds 600)',
+      bytes: rawZip([{ name: 'project.json', data: project }, ...Array.from({ length: 4097 }, (_, i) => ({ name: `scripts/s${i}.ts`, data: 'x' }))]),
+      says: /the project has 4097 files; the limit is 4096/,
+      what: '4,097 script files (a project holds 4,096)',
     },
     {
       file: 'too-many-entities.zip',

@@ -324,6 +324,7 @@ export async function languagesOnPhone(browser: Browser, base: string, report: R
   await ed.press('.strip button', 'Dialogues');
   await ed.press('.toolbar button', 'Languages');
   await ed.until(() => document.querySelector('.panel.list') === null, 4000, 'the list to make way for the languages');
+  await ed.wait('.lang-add');
   await ed.page.select('.lang-add', 'fr');
   await ed.wait('.lang-row');
   await ed.page.tap('.lang-row:nth-child(3)');

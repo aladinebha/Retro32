@@ -342,19 +342,30 @@ function LastGame(p: {
 function Cover({ app, entry }: { app: EditorApp; entry: LibraryEntry }) {
   const kept = useStore(app.covers);
   const [src, setSrc] = useState<string | undefined>(undefined);
+  const made = useRef<string[]>([]);
   useEffect(() => {
-    let url: string | undefined;
     let live = true;
     void app.cover(entry.id).then((picture) => {
       if (!live || !picture) return;
-      url = URL.createObjectURL(picture);
+      const url = URL.createObjectURL(picture);
+      made.current.push(url);
       setSrc(url);
     });
     return () => {
       live = false;
-      if (url) URL.revokeObjectURL(url);
     };
   }, [app, entry.id, kept]);
+  // An address is given up when the page shows the next one, not before: a picture that is just being read would be missing.
+  useEffect(() => {
+    for (const url of made.current) if (url !== src) URL.revokeObjectURL(url);
+    made.current = made.current.filter((url) => url === src);
+  }, [src]);
+  useEffect(
+    () => () => {
+      for (const url of made.current) URL.revokeObjectURL(url);
+    },
+    [],
+  );
   const from = originOf(entry.id);
   const shown = src ?? (EXAMPLE_INFO.some((e) => e.id === from) ? `./gallery/${from}.png` : undefined);
   return shown ? <img class="cover" src={shown} alt="" /> : <span class="cover none">{KIND_LABEL[entry.kind]}</span>;

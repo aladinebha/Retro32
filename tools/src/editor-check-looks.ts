@@ -18,10 +18,10 @@ const partOf = (p: SavedProject | undefined, scene: string): Scene | undefined =
 /** Everything that is not a look. */
 const content = (p: SavedProject | undefined): string => JSON.stringify(p, (key, value) => (key === 'look' ? undefined : value));
 
-/** The picture of the scene, without what the editor draws over it. */
+/** The picture of the scene, without what the editor draws over it, and without its messages. */
 async function picture(ed: Ed): Promise<Pixels> {
   await ed.frames(6);
-  const only = await ed.page.addStyleTag({ content: '.vp * { visibility: hidden } .vp .vp-picture { visibility: visible }' });
+  const only = await ed.page.addStyleTag({ content: '.toasts, .vp * { visibility: hidden } .vp .vp-picture { visibility: visible }' });
   const box = await ed.page.$eval('.vp-area', (e) => {
     const { left, top, width, height } = e.getBoundingClientRect();
     return { x: left, y: top, width, height };
@@ -42,6 +42,16 @@ const unlike = (a: Pixels, b: Pixels): number => {
   let n = 0;
   for (let i = 0; i < a.data.length; i += 4) if ([0, 1, 2].some((k) => Math.abs((a.data[i + k] as number) - (b.data[i + k] as number)) > 6)) n++;
   return n / (a.data.length / 4);
+};
+/** Where two pictures differ, for the report. */
+const whereUnlike = (a: Pixels, b: Pixels): string => {
+  let [left, top, right, bottom] = [a.width, a.height, -1, -1];
+  for (let i = 0; i < a.data.length; i += 4) {
+    if (![0, 1, 2].some((k) => Math.abs((a.data[i + k] as number) - (b.data[i + k] as number)) > 6)) continue;
+    const [x, y] = [(i / 4) % a.width, Math.floor(i / 4 / a.width)];
+    [left, top, right, bottom] = [Math.min(left, x), Math.min(top, y), Math.max(right, x), Math.max(bottom, y)];
+  }
+  return right < 0 ? '' : ` (from ${left}, ${top} to ${right}, ${bottom} of ${a.width} × ${a.height})`;
 };
 const percent = (n: number): string => `${(n * 100).toFixed(1)}%`;
 
@@ -104,7 +114,7 @@ export async function looks(browser: Browser, base: string, report: Report, clea
     A,
     'the 2D view shows the night of the scene and the light of its lamps, and Game look in the menu of the view takes them away and brings them back',
     unlike(night, bare) > 0.5 && unlike(night, again) === 0,
-    `without the look ${percent(unlike(night, bare))} of the picture is different; with it again ${percent(unlike(night, again))}`,
+    `without the look ${percent(unlike(night, bare))} of the picture is different; with it again ${percent(unlike(night, again))}${whereUnlike(night, again)}`,
   );
   await threeLooks(ed, report, 'yard', 'a 2D scene');
 
