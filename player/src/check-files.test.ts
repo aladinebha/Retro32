@@ -42,6 +42,15 @@ test('something is missing or another file than the page expects', async () => {
   );
 });
 
+test('keys that do nothing are told', async () => {
+  const project = { ...game.project, settings: { input: { actions: { move: { keys: ['WASD', 'Arrows'] } } } } } as unknown as ProjectFile;
+  const found = checkFiles(await packForWebsite({ ...game, project }, page));
+  assert.deepEqual(
+    found.map((f) => `${f.level} ${f.code}`),
+    ['look KEYS', 'good FILES'],
+  );
+});
+
 test('something has no business there', async () => {
   assert.deepEqual(await codes((f) => void f.set('player.js.map', bytes('{}'))), ['stop SOURCE_MAP player.js.map']);
   for (const [text, code] of [

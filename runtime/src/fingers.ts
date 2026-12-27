@@ -8,6 +8,10 @@ import { attachTouchControls } from './touch.ts';
 export interface FingersOptions {
   /** Shows the stick and the buttons also where there is no touch screen. */
   always?: boolean;
+  /** The actions that get a button. Default: every one but "pause". */
+  actions?: readonly string[] | undefined;
+  /** What stands on the button of an action. Default: its name. */
+  label?: ((action: string) => string) | undefined;
 }
 
 /** Whether the first thing that this device points with is a finger. */
@@ -25,7 +29,13 @@ export function attachFingers(stage: HTMLElement, screen: GameScreen, mapper: In
   if (pointer) detach.push(attachPointer(canvas, mapper, picture));
   // The stick lies over half of the picture, and a dialogue is tapped there too.
   if (pointer !== 'game' && (opts.always || isTouch()))
-    detach.push(attachTouchControls(stage, mapper, pointer ? { onTap: (at) => tapPicture(canvas, mapper, picture, at) } : {}));
+    detach.push(
+      attachTouchControls(stage, mapper, {
+        ...(opts.actions && { actions: opts.actions.filter((a) => a !== 'pause') }),
+        ...(opts.label && { label: opts.label }),
+        ...(pointer && { onTap: (at) => tapPicture(canvas, mapper, picture, at) }),
+      }),
+    );
   return () => {
     for (const off of detach.splice(0)) off();
   };

@@ -75,6 +75,10 @@ export const DEFAULT_ACTIONS: Readonly<Record<string, AxisBinding>> = {
   pause: { keys: ['KeyP', 'Escape'], gamepad: ['Select'] },
 };
 
+/** The names that a browser gives to the keys. "Arrows" or "w" is none, and a game that asks for it never hears of it. */
+const KEY_CODE =
+  /^(Key[A-Z]|Digit\d|Arrow(Left|Right|Up|Down)|F\d{1,2}|Numpad\w+|(Shift|Control|Alt|Meta)(Left|Right)|Space|Enter|Escape|Tab|Backspace|Delete|Insert|Home|End|Page(Up|Down)|CapsLock|NumLock|ScrollLock|PrintScreen|Pause|ContextMenu|Minus|Equal|Bracket(Left|Right)|Semicolon|Quote|Backquote|Backslash|Comma|Period|Slash|Intl\w+|Lang\d|Convert|NonConvert|KanaMode)$/;
+
 const isAxisAction = (name: string) => name === 'move' || name === 'look';
 
 export interface ButtonBinding {
@@ -127,6 +131,11 @@ export function pointerUse(project: Pick<ProjectFile, 'scenes' | 'prefabs'> & { 
   return owners.some((o) => o.components?.DialoguePlayer !== undefined) && 'dialogue';
 }
 
+function unknownKeys(name: string, keys: readonly string[], warnings: string[]): void {
+  for (const key of keys)
+    if (!KEY_CODE.test(key)) warnings.push(`${name}: "${key}" is not the name of a key, so it does nothing (names are like KeyW, ArrowUp, Space)`);
+}
+
 function resolveAxis(name: string, def: AxisBinding | undefined, warnings: string[]): AxisBindings {
   const dirs = { left: [] as string[], right: [] as string[], up: [] as string[], down: [] as string[] };
   if (def?.keys && def.keys.length > 0) {
@@ -141,6 +150,7 @@ function resolveAxis(name: string, def: AxisBinding | undefined, warnings: strin
     }
   }
   for (const k of ['left', 'right', 'up', 'down'] as const) dirs[k].push(...(def?.axis?.[k] ?? []));
+  unknownKeys(name, Object.values(dirs).flat(), warnings);
   const sticks: (readonly [number, number])[] = [];
   let dpad = false;
   for (const g of def?.gamepad ?? []) {
@@ -164,6 +174,7 @@ export function resolveBindings(input?: InputSettings, pointer: PointerUse = use
       if (index === undefined) warnings.push(`${name}: gamepad "${g}" is not a standard gamepad button and was ignored`);
       else pads.push(index);
     }
+    unknownKeys(name, def.keys ?? [], warnings);
     buttons.push({ name, bit: buttons.length, keys: new Set(def.keys ?? []), pads, pointer: def.pointer === true });
   }
   if (buttons.length > 32) throw new Error(`${buttons.length} button actions; at most 32 fit the step input`);

@@ -151,6 +151,14 @@ test('a four-entry keys list reads as left, right, up, down; other counts warn',
   );
 });
 
+test('a key that no keyboard has is told', () => {
+  const b = resolveBindings({ actions: { move: { keys: ['WASD', 'Arrows'] }, jump: { keys: ['w', 'Space'] }, look: { axis: { up: ['Up', 'ArrowUp'] } } } });
+  assert.deepEqual(
+    b.warnings.map((w) => w.split(' is not the name')[0]?.slice(0, 40)),
+    ['jump: "w"', 'move: "keys" needs exactly four entries ', 'look: "Up"'],
+  );
+});
+
 test('every example project resolves without warnings', () => {
   for (const id of ['coin-run', 'gem-garden', 'empty-2d', 'empty-3d', 'empty-hybrid']) {
     const p = JSON.parse(readFileSync(new URL(`examples/${id}/project.json`, root), 'utf8')) as ProjectFile;
@@ -171,7 +179,7 @@ test('names that exist on every JavaScript object are not mistaken for bindings'
   };
   const b = resolveBindings(input);
   assert.deepEqual(b.buttons[0]!.pads, [0], 'only "A" maps to a gamepad button');
-  assert.equal(b.warnings.length, 2, b.warnings.join('\n'));
+  assert.equal(b.warnings.length, 4, b.warnings.join('\n'));
   const m = new InputMapper(input, { gamepads: () => [pad([0], [0, 0, 0, 0])] });
   m.poll(); // used to throw: "constructor" resolved to Object.prototype.constructor
   assert.equal(m.sample().buttons, 1);

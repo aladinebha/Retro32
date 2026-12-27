@@ -13,11 +13,15 @@ const named = (name: string): string => {
   return words.charAt(0).toUpperCase() + words.slice(1);
 };
 
+/** What an action is called on the page. */
+export const actionName = (name: string, { actions }: PageWords = ENGLISH): string => (Object.hasOwn(actions, name) ? (actions[name] as string) : named(name));
+
 /** What each key does. `used` names the actions that the game listens to; without it all are shown. */
-export function keyLines(b: Bindings, used?: readonly string[], { keys, actions }: PageWords = ENGLISH): KeyLine[] {
+export function keyLines(b: Bindings, used?: readonly string[], words: PageWords = ENGLISH): KeyLine[] {
+  const { keys } = words;
   const names: Record<string, string> = { Enter: keys.Enter, Space: keys.Space, ShiftLeft: keys.Shift, ShiftRight: keys.Shift, Escape: keys.Escape };
   const label = (code: string): string => names[code] ?? keyLabel(code);
-  const called = (name: string): string => (Object.hasOwn(actions, name) ? (actions[name] as string) : named(name));
+  const called = (name: string): string => actionName(name, words);
   const shown = (name: string): boolean => used?.includes(name) ?? true;
   const lines: KeyLine[] = [];
   for (const name of ['move', 'look'] as const) {

@@ -35,7 +35,7 @@ import { button, byId, h, icon } from './dom.ts';
 import { FilesBeside, FilesInside, FileTrouble, type GameFiles } from './files.ts';
 import { FILES, type GameInfo, type SmallPicture, scriptFile } from './info.ts';
 import { Keep, PICTURES, type Picture } from './keep.ts';
-import { keyLines } from './keys.ts';
+import { actionName, keyLines } from './keys.ts';
 import { chooseLanguage, type GameLanguage, type LanguageFile, ownName } from './language.ts';
 import { smallPath, unpackInBrowser } from './small-pictures.ts';
 import { ENGLISH, LOUDNESS, type PageWords, type Problem, playedFor } from './words.ts';
@@ -417,10 +417,14 @@ async function play(goOn: boolean): Promise<void> {
     stop(r, messageOf(e));
     return;
   }
-  detachFingers = attachFingers(fingers, screen, r.mapper, parts.project);
+  detachFingers = fingersOn(r.mapper);
   holdOrGoOn();
   r.host.start();
 }
+
+/** Only what the game listens to gets a button for a finger. */
+const fingersOn = (mapper: InputMapper): (() => void) =>
+  attachFingers(fingers, screen, mapper, parts.project, { actions: info.actions, label: (a) => actionName(a, lang) });
 
 function showGame(): void {
   titlePage.hidden = true;
@@ -712,7 +716,7 @@ async function makeScreen(): Promise<GameScreen> {
         screen.fit();
         if (!detachFingers || !run) return;
         detachFingers();
-        detachFingers = attachFingers(fingers, screen, run.mapper, parts.project);
+        detachFingers = fingersOn(run.mapper);
         if (over.hidden) canvas.focus({ preventScroll: true });
       },
     });

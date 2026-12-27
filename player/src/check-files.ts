@@ -2,7 +2,7 @@
  * A last look at the files of a published game, whoever made them: is everything there that is asked for, is something in it that has no business there, and do
  * the places that host games take it.
  */
-import type { ProjectFile } from '@retro32/runtime';
+import { type ProjectFile, resolveBindings } from '@retro32/runtime';
 import type { GameInfo } from './info.ts';
 import { FILES } from './info.ts';
 import { smallPath } from './small-pictures.ts';
@@ -40,6 +40,7 @@ export function checkFiles(files: ReadonlyMap<string, Uint8Array>): Finding[] {
   for (const path of [...Object.keys(own?.files ?? {}), FILES.core, FILES.worker, FILES.game]) asked.add(path);
   if (files.has(FILES.game)) {
     const project = JSON.parse(read(FILES.game)) as ProjectFile;
+    for (const text of resolveBindings(project.settings?.input).warnings) say('KEYS', 'look', `A key or button does nothing. ${text}.`, 'settings.input');
     for (const a of project.assets ?? []) {
       const source = (a as { source?: string }).source;
       if (source?.startsWith('assets/')) asked.add(own?.small && Object.hasOwn(own.small, source) ? smallPath(source) : source);

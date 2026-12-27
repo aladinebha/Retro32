@@ -8,6 +8,8 @@ import type { InputMapper } from './input.ts';
 export interface TouchControlsOptions {
   /** Button actions to show, in bit order (default: the first three, skipping "pause"). */
   actions?: readonly string[];
+  /** What stands on the button of an action. Default: its name. */
+  label?: (action: string) => string;
   /** Stick travel radius in CSS pixels. */
   radius?: number;
   /** A finger touched the half with the stick and was gone again at once, without moving: that was a tap on what is under it. */
@@ -26,7 +28,7 @@ function style(el: HTMLElement, css: Partial<CSSStyleDeclaration>): HTMLElement 
 export function attachTouchControls(container: HTMLElement, input: InputMapper, opts: TouchControlsOptions = {}): () => void {
   const radius = opts.radius ?? 56;
   const names = opts.actions ?? input.bindings.buttons.filter((b) => b.name !== 'pause').map((b) => b.name);
-  const shown = input.bindings.buttons.filter((b) => names.slice(0, 3).includes(b.name));
+  const shown = input.bindings.buttons.filter((b) => names.includes(b.name)).slice(0, 3);
   const root = style(document.createElement('div'), { position: 'absolute', inset: '0', pointerEvents: 'none', userSelect: 'none', touchAction: 'none' });
   root.className = 'r32-touch';
 
@@ -113,7 +115,7 @@ export function attachTouchControls(container: HTMLElement, input: InputMapper, 
       pointerEvents: 'auto',
       touchAction: 'none',
     });
-    btn.textContent = b.name;
+    btn.textContent = opts.label?.(b.name) ?? b.name;
     const release = () => input.setTouchButton(b.bit, false);
     btn.addEventListener('pointerdown', (e) => {
       btn.setPointerCapture(e.pointerId);
