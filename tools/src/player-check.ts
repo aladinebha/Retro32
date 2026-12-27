@@ -10,6 +10,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { decodePng, encodePng } from '@retro32/runtime';
 import puppeteer, { type Browser, type BrowserContext, type Page } from 'puppeteer-core';
 import { type GameParts, packAsOneFile, packForWebsite } from '../../player/src/pack.ts';
 import { ASK, KEEP, PROBLEM, RECORD, WORDS } from '../../player/src/words.ts';
@@ -336,6 +337,48 @@ async function connection(browser: Browser, good: Map<string, Uint8Array>): Prom
   await context.close();
 }
 
+/** What only a later scene needs is not waited for, and is asked for again when it does not come. */
+async function later(browser: Browser): Promise<void> {
+  const g = await gameWith(`if (this.n === 60) world.loadScene('second');`);
+  const project = g.project as unknown as {
+    assets: object[];
+    scenes: { id: string; name: string; entities: { id: number; name: string; components: Record<string, unknown> }[] }[];
+  };
+  project.assets.push({ id: 'late', kind: 'atlas', source: 'assets/late.png', grid: { cell: [32, 32], columns: 1, frames: 1 } });
+  project.scenes.push({
+    id: 'second',
+    name: 'Second',
+    entities: [
+      { id: 1, name: 'Camera', components: { Transform2D: {}, Camera2D: {} } },
+      { id: 2, name: 'Late', components: { Transform2D: {}, SpriteRenderer: { atlas: 'late' } } },
+      { id: 3, name: 'More', components: { Script: { script: 'more-script' } } },
+    ],
+  });
+  g.files = new Map([['assets/late.png', encodePng({ width: 32, height: 32, data: new Uint8Array(4096).fill(255) })]]);
+  const site = await website(await packForWebsite(g, pageParts()));
+  site.fault = (p) => (p === 'assets/late.png' ? 'missing' : undefined);
+  const { page, context, said } = await visit(browser, site.url);
+  check('the title does not wait for the picture of a later scene', (await ready(page)) && (await words(page, '#start')).startsWith(WORDS.play));
+  await press(page, WORDS.play);
+  check('the game begins without it', await playing(page));
+  check('a picture that does not come when its scene begins is told', await shows(page, PROBLEM.missing.title), await words(page, '#over'));
+  await page.screenshot({ path: `${shots}/later.png` });
+  const steps = said.filter((t) => t.includes('marks')).length;
+  await press(page, WORDS.again);
+  check('"Try again" tells it again as long as nothing has changed', await shows(page, PROBLEM.missing.title));
+  site.fault = undefined;
+  await press(page, WORDS.again);
+  check('and the game goes on when the picture is there', (await playing(page)) && steps === 2, `${steps} scenes began`);
+  const { width, height } = page.viewport() as { width: number; height: number };
+  // It stands on the middle of the screen.
+  const middle = Buffer.from(await page.screenshot({ clip: { x: width / 2 - 2, y: height / 2 - 40, width: 4, height: 4 } }));
+  check(
+    'and it is seen',
+    decodePng(middle).data.every((v) => v === 255),
+  );
+  await context.close();
+}
+
 async function slow(browser: Browser, good: Map<string, Uint8Array>): Promise<void> {
   const site = await website(good);
   site.fault = (p) => (p === 'core.wasm' ? 'hang' : undefined);
@@ -549,6 +592,7 @@ try {
     plays: () => plays(browser, good),
     clocks: () => Promise.all([slow(browser, good), connection(browser, good), records(browser, good)]),
     faults: () => faults(browser),
+    later: () => later(browser),
     outside: () => outside(browser),
     'one-file': () => oneFile(browser, parts, good),
     measured: () => measured(browser, parts),
