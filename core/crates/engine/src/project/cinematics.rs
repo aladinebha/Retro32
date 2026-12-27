@@ -645,13 +645,14 @@ impl Reader<'_> {
             ("fogNear", Tone::FogNear, 1.0e5),
             ("fogFar", Tone::FogFar, 1.0e5),
         ];
-        const COLORS: [(&str, Tone); 6] = [
+        const COLORS: [(&str, Tone); 7] = [
             ("fadeColor", Tone::FadeColor),
             ("clearColor", Tone::ClearColor),
             ("fogColor", Tone::FogColor),
             ("light", Tone::Light),
             ("sun", Tone::Sun),
             ("ambient", Tone::Ambient),
+            ("ground", Tone::Ground),
         ];
         let mut tones: Vec<(Tone, Keys)> = Vec::new();
         let mut allowed: Vec<&str> = alloc::vec!["time"];

@@ -947,7 +947,7 @@ fn a_texture_in_true_size_is_told_to_the_renderer() {
             ),
         );
         let p = e.build_packet(1.0).unwrap().to_vec();
-        let at = first_pass(&p) + 224 + 76;
+        let at = first_pass(&p) + 232 + 76;
         (
             u32::from_le_bytes(p[at..at + 4].try_into().unwrap()),
             e.state_hash(),

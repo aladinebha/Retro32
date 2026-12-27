@@ -237,6 +237,8 @@ pub struct MeshRenderer {
     pub glow: AssetHandle,
     pub glow_strength: f32,
     pub other_side: Option<OtherSide>,
+    /// Whether the fog of the scene reaches it; not so for a sky.
+    pub fog: bool,
 }
 
 /// There can be another place on the other side of the water, which is only
@@ -268,7 +270,10 @@ pub struct Light {
     /// cone shines to.
     pub direction: Vec3,
     pub color: u32,
+    /// The light in the shade: all of it, or only what comes from above when
+    /// `ground` says what comes from below.
     pub ambient: u32,
+    pub ground: Option<u32>,
     /// How far a lamp shines, in metres, or in pixels in a 2D scene. 0: this
     /// is the sun, which is everywhere.
     pub range: f32,

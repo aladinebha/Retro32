@@ -12,7 +12,7 @@ use alloc::vec::Vec;
 
 /// `"R32F"` read as a little-endian `u32`.
 pub const MAGIC: u32 = u32::from_le_bytes(*b"R32F");
-pub const VERSION_MAJOR: u16 = 3;
+pub const VERSION_MAJOR: u16 = 4;
 pub const VERSION_MINOR: u16 = 0;
 
 pub const HEADER_SIZE: usize = 32;
@@ -20,7 +20,7 @@ pub const PASS_DESC_SIZE: usize = 32;
 
 pub const SPRITES_2D_HEADER_SIZE: usize = 32;
 pub const SPRITE_RECORD_SIZE: usize = 56;
-pub const SCENE_3D_HEADER_SIZE: usize = 224;
+pub const SCENE_3D_HEADER_SIZE: usize = 232;
 pub const DRAW_3D_RECORD_SIZE: usize = 88;
 pub const LIGHT_3D_RECORD_SIZE: usize = 48;
 pub const BILLBOARD_RECORD_SIZE: usize = 48;
@@ -106,12 +106,14 @@ pub mod draw3d_flags {
     pub const OTHER_SIDE: u32 = 1 << 3;
     /// What it mirrors is the other side, and not what is around it.
     pub const WINDOW: u32 = 1 << 4;
+    /// The fog of the scene does not reach it: a sky.
+    pub const CLEAR: u32 = 1 << 5;
     /// Bits 8 to 31: how many times the texture is repeated in a metre, a
     /// fixed-point number with 16 binary places. 0 leaves the texture
     /// coordinates to the mesh.
     pub const REPEAT_SHIFT: u32 = 8;
     pub const KNOWN: u32 =
-        UNLIT | DOUBLE_SIDED | BENT | OTHER_SIDE | WINDOW | (u32::MAX << REPEAT_SHIFT);
+        UNLIT | DOUBLE_SIDED | BENT | OTHER_SIDE | WINDOW | CLEAR | (u32::MAX << REPEAT_SHIFT);
 
     /// The bits for a mesh whose bones begin at `first`.
     pub const fn bent(first: u32) -> u32 {
@@ -262,6 +264,9 @@ pub struct Scene3DHeader {
     /// Each 0 to 255: how much it mirrors (0 = it is dry), how much of it are
     /// puddles, how far lights are drawn out, how uneven the water is.
     pub wet: [u8; 4],
+    /// The light in the shade that comes from below; `ambient` is what comes
+    /// from above. A side that looks sideways has half of each.
+    pub ground: u32,
 }
 
 /// A light at a place in a 3D scene.
@@ -707,6 +712,8 @@ impl PacketWriter {
         );
         put_f32(b, header.wet_height);
         b.extend_from_slice(&header.wet);
+        put_u32(b, header.ground);
+        put_u32(b, 0); // reserved
         for d in draws {
             put_u32(b, d.mesh_id);
             put_u32(b, d.texture_id);

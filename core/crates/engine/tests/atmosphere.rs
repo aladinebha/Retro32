@@ -6,9 +6,10 @@
 use retro32_engine::input::RawInput;
 use retro32_engine::look::Shadows;
 use retro32_engine::{Engine, Entity, NoRules, project, script};
-use retro32_frame_packet::{PassKind, pass_flags};
+use retro32_frame_packet::{PassKind, draw3d_flags, pass_flags, rgba};
 
 const SHEET: &str = r#"{ "id": "dots", "kind": "atlas", "source": "builtin:particles", "grid": { "cell": [16, 16], "columns": 8, "frames": 8 } }"#;
+const CUBE: &str = r#"{ "id": "cube", "kind": "mesh", "source": "builtin:cube" }"#;
 
 fn try_load(settings: &str, scenes: &[&str]) -> Result<project::Project, String> {
     let scenes: Vec<String> = scenes
@@ -19,7 +20,7 @@ fn try_load(settings: &str, scenes: &[&str]) -> Result<project::Project, String>
     let text = format!(
         r#"{{ "schemaVersion": 2, "engineVersion": "0.1.0", "id": "test", "name": "t", "kind": "hybrid",
         "settings": {{ "simulation": {{ "fixedStepHz": 60, "seed": 3 }}, "render2d": {{ "virtualWidth": 320, "virtualHeight": 224 }}, "render3d": "authentic-3d-retro"{settings} }},
-        "assets": [{SHEET}], "scenes": [{}], "entryScene": "s0" }}"#,
+        "assets": [{SHEET}, {CUBE}], "scenes": [{}], "entryScene": "s0" }}"#,
         scenes.join(",")
     );
     project::load(text.as_bytes()).map_err(|e| e.to_string())
@@ -354,4 +355,50 @@ fn a_trail_is_only_to_be_seen() {
     let mut long = wet_street(r#", "blend": "alpha""#);
     run(&mut long, 20);
     assert_eq!(e.state_hash(), long.state_hash());
+}
+
+/// The light in the shade from above and from below, and the flags of the
+/// first thing that is drawn.
+fn shade(e: &mut Engine) -> (u32, u32, u32) {
+    let bytes = e.build_packet(1.0).unwrap();
+    let word = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
+    let at = word(32 + 24) as usize;
+    (word(at + 148), word(at + 224), word(at + 232 + 76))
+}
+
+#[test]
+fn the_shade_has_a_light_from_below_and_a_sky_has_no_fog() {
+    let street = |sun: &str, sky: &str| {
+        engine(
+            "",
+            &[&format!(
+                r##""entities": [
+        {{ "id": 1, "name": "Sun", "components": {{ "Light": {{ "ambient": "#405060"{sun} }} }} }},
+        {{ "id": 2, "name": "Sky", "components": {{ "Transform3D": {{ "position": [0, 0, -5] }},
+           "MeshRenderer": {{ "mesh": "cube", "unlit": true{sky} }} }} }} ]"##
+            )],
+        )
+    };
+    let mut plain = street("", "");
+    let blue = rgba(0x40, 0x50, 0x60, 255);
+    let (above, below, flags) = shade(&mut plain);
+    assert_eq!((above, below), (blue, blue), "the same from all sides");
+    assert_eq!(flags & draw3d_flags::CLEAR, 0);
+    let mut warm = street(r##", "ground": "#604020""##, r#", "fog": false"#);
+    let (above, below, flags) = shade(&mut warm);
+    assert_eq!((above, below), (blue, rgba(0x60, 0x40, 0x20, 255)));
+    assert_eq!(flags & draw3d_flags::CLEAR, draw3d_flags::CLEAR);
+    assert_ne!(plain.state_hash(), warm.state_hash());
+
+    // As long as it says nothing about it, it is what comes from above.
+    let ground = script::PROPS
+        .iter()
+        .position(|p| p.name == "light.ground")
+        .unwrap();
+    let read = |e: &Engine| script::get_prop(e.world(), Entity(1), ground);
+    assert_eq!(read(&plain), Some(f64::from(0x4050_60ff_u32)));
+    let brown = f64::from(0x3020_10ff_u32);
+    assert_eq!(plain.script_set(Entity(1), ground, brown), script::SET_OK);
+    assert_eq!(read(&plain), Some(brown));
+    assert_eq!(shade(&mut plain).1, rgba(0x30, 0x20, 0x10, 255));
 }

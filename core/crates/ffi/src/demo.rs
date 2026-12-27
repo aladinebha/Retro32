@@ -423,6 +423,7 @@ impl DemoState {
             shadow_size: 0,
             wet_height: 0.0,
             wet: [0; 4],
+            ground: rgba(80, 76, 96, 255),
         };
         let desc = PassDesc::new(PassKind::Scene3D)
             .clear(fog_color)

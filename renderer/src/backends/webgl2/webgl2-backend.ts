@@ -33,7 +33,7 @@ import {
   type ScenePassInput,
   type SpritePassInput,
 } from '../../shared/backend.ts';
-import { smallerOnes } from '../../shared/mipmaps.ts';
+import { ASLANT_SAMPLES, smallerOnes } from '../../shared/mipmaps.ts';
 import { type ImageData8, MESH_VERTEX_STRIDE, type MeshData, SKIN_VERTEX_STRIDE } from '../../shared/resources.ts';
 
 interface GlTexture {
@@ -268,6 +268,7 @@ export class WebGl2Backend implements Backend {
     gl.vertexAttribPointer(2, 3, gl.FLOAT, false, LIGHT_VERTEX_STRIDE, 16);
     gl.bindVertexArray(null);
 
+    const aslant = gl.getExtension('EXT_texture_filter_anisotropic');
     const sampler = (filtered: boolean, repeat: boolean, small: boolean): WebGLSampler => {
       const it = must(gl.createSampler(), 'sampler');
       gl.samplerParameteri(it, gl.TEXTURE_MAG_FILTER, filtered ? gl.LINEAR : gl.NEAREST);
@@ -275,6 +276,8 @@ export class WebGl2Backend implements Backend {
       const wrap = repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE;
       gl.samplerParameteri(it, gl.TEXTURE_WRAP_S, wrap);
       gl.samplerParameteri(it, gl.TEXTURE_WRAP_T, wrap);
+      if (small && aslant)
+        gl.samplerParameterf(it, aslant.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(ASLANT_SAMPLES, gl.getParameter(aslant.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number));
       return it;
     };
     this.samplers = [sampler(false, false, false), sampler(false, true, false), sampler(true, false, true), sampler(true, true, true)];

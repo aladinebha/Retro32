@@ -1,6 +1,12 @@
 import type { ImageData8 } from './resources.ts';
 
 /**
+ * How often a texture that is seen aslant is looked at for one pixel. With one look, a street that runs away from the camera takes the
+ * small copy that is right for its short side, and turns to mud a few steps ahead.
+ */
+export const ASLANT_SAMPLES = 4;
+
+/**
  * The picture in half its size, a quarter, and so on down to one pixel, for textures that are seen from far away. Made here and not by the
  * graphics card, so that both backends show the same. A pixel that nobody sees has no say in the colour of the smaller one.
  */

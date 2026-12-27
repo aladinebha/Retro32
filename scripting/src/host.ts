@@ -170,6 +170,7 @@ const ACCESSORS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   light: {
     color: 'light.color',
     ambient: 'light.ambient',
+    ground: 'light.ground',
     directionX: 'light.direction.x',
     directionY: 'light.direction.y',
     directionZ: 'light.direction.z',

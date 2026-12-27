@@ -74,7 +74,7 @@ export interface ShowItem {
 
 /** The numbers and the colours of the look that a track can change. */
 export const LOOK_NUMBERS = { glow: 4, grain: 1, vignette: 1, fade: 1, fogNear: 1e5, fogFar: 1e5 } as const;
-export const LOOK_COLORS = ['fadeColor', 'clearColor', 'fogColor', 'light', 'sun', 'ambient'] as const;
+export const LOOK_COLORS = ['fadeColor', 'clearColor', 'fogColor', 'light', 'sun', 'ambient', 'ground'] as const;
 export type LookKey = { time: number } & Partial<Record<keyof typeof LOOK_NUMBERS, number>> & Partial<Record<(typeof LOOK_COLORS)[number], string>>;
 
 export type EventItem =

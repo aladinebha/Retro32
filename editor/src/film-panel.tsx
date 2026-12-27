@@ -164,6 +164,7 @@ const LABELS: Readonly<Record<string, string>> = {
   'look.light': 'Light in 2D',
   'look.sun': 'Light of the sun',
   'look.ambient': 'Light from all around',
+  'look.ground': 'Light from below',
   'track.entity': 'Who or what',
   'track.speaker': 'Text for the name',
   'track.back': 'Back to the camera of the game in',
@@ -269,7 +270,7 @@ function SpotFields(p: PartProps & { track: Track }) {
       schema = { ...schema, properties: { ...schema.properties, value: valueSchema(s.host, value.var, value.value, schema.properties?.value) } };
   } else if (track.type === 'look') {
     defaults = { glow: 0, grain: 0, vignette: 0, fade: 0, fadeColor: BLACK };
-    skip = project.kind === '2d' ? ['fogNear', 'fogFar', 'fogColor', 'sun', 'ambient'] : project.kind === '3d' ? ['light'] : [];
+    skip = project.kind === '2d' ? ['fogNear', 'fogFar', 'fogColor', 'sun', 'ambient', 'ground'] : project.kind === '3d' ? ['light'] : [];
   }
   return (
     <>

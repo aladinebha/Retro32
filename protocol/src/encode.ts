@@ -51,7 +51,7 @@ export type PassInput =
 
 /** What a 3D pass counts itself, and what most of them do without. */
 type Counted = 'count' | 'lightCount' | 'billboardCount' | 'boneCount' | 'trailCount';
-type Extra = 'shadowStrength' | 'shadowDistance' | 'shadowSize' | 'wet';
+type Extra = 'shadowStrength' | 'shadowDistance' | 'shadowSize' | 'wet' | 'ground';
 export type SceneHeaderInput = Omit<Scene3DHeader, Counted | Extra> & Partial<Pick<Scene3DHeader, Extra>>;
 export type DrawInput = Omit<Draw3D, 'glowId' | 'glow'> & Partial<Draw3D>;
 
@@ -231,6 +231,7 @@ function writeScene(v: DataView, o: number, { header: h, draws, lights = [], bil
       v.setUint8(o + 220 + k, Math.round(x * 255));
     });
   }
+  v.setUint32(o + 224, (h.ground ?? h.ambient) >>> 0, true);
   draws.forEach((d, i) => {
     const r = o + SCENE_3D_HEADER_SIZE + i * DRAW_3D_RECORD_SIZE;
     v.setUint32(r, d.meshId, true);

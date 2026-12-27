@@ -6,7 +6,7 @@ import { type Draw3D, Draw3DFlags, drawRepeat, type Light3D, MAX_LIGHTS_3D, Scen
 import { normalMatrix } from '../shared/math.ts';
 
 /** Bytes per frame uniform block. */
-export const FRAME_UNIFORM_SIZE = 768;
+export const FRAME_UNIFORM_SIZE = 784;
 /** Bytes reserved per draw in the draw uniform buffer (WebGPU dynamic-offset alignment). */
 export const DRAW_UNIFORM_STRIDE = 256;
 /** Bytes actually used by one draw block. */
@@ -17,7 +17,7 @@ export const DRAW_UNIFORM_SIZE = 160;
  *   mat4 view; mat4 proj;
  *   vec4 fogColor   (rgb, enabled)
  *   vec4 fogParams  (near, far, 0, 0)
- *   vec4 ambient    (rgb, lighting enabled)
+ *   vec4 ambient    (rgb of the light in the shade from above, lighting enabled)
  *   vec4 lightDir   (xyz towards the light, 0)
  *   vec4 lightColor (rgb, 0)
  *   vec4 style      (snap, affine, colorBits, ditherMode)
@@ -29,6 +29,7 @@ export const DRAW_UNIFORM_SIZE = 160;
  *   vec4 wet        (height, strength, puddles, streaks of the wet ground)
  *   vec4 wet2       (ripples, whether this is a mirrored picture, seconds, whether the other side has a picture)
  *   vec4 eye        (xyz)
+ *   vec4 ground     (rgb of the light in the shade from below)
  */
 export function packFrameUniforms(
   h: Scene3DHeader,
@@ -73,6 +74,7 @@ export function packFrameUniforms(
     [0, 1, 2].map((k) => -(m[k * 4]! * m[12]! + m[k * 4 + 1]! * m[13]! + m[k * 4 + 2]! * m[14]!)),
     WET + 8,
   );
+  out.set(unpackRgba(h.ground).slice(0, 3), WET + 12);
 }
 
 const WET = 180;
@@ -158,14 +160,14 @@ function shadowMatrix(h: Scene3DHeader, out: Float32Array, o: number): number {
  * Draw block:
  *   mat4 model; mat4 normalMatrix;
  *   vec4 tint;
- *   vec4 flags (1 unlit + 2 a window, repeats of the texture in a metre, first bone, how strongly it shines by itself)
+ *   vec4 flags (1 unlit + 2 a window + 4 without fog, repeats of the texture in a metre, first bone, how strongly it shines by itself)
  */
 export function packDrawUniforms(d: Draw3D, out: Float32Array, offsetFloats = 0, bone = 0): void {
   out.set(d.model, offsetFloats);
   normalMatrix(d.model, out, offsetFloats + 16);
   const t = unpackRgba(d.tint);
   out.set(t, offsetFloats + 32);
-  const kind = (d.flags & Draw3DFlags.Unlit ? 1 : 0) + (d.flags & Draw3DFlags.Window ? 2 : 0);
+  const kind = (d.flags & Draw3DFlags.Unlit ? 1 : 0) + (d.flags & Draw3DFlags.Window ? 2 : 0) + (d.flags & Draw3DFlags.Clear ? 4 : 0);
   out.set([kind, drawRepeat(d.flags), bone, d.glowId ? d.glow : 0], offsetFloats + 36);
 }
 

@@ -1,7 +1,18 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { encodePacket, newDraw3D, newSprite2D, PassKind, readDraw3D, readScene3DHeader, type Sprite2D, SpriteFlags, validatePacket } from '@retro32/protocol';
+import {
+  Draw3DFlags,
+  encodePacket,
+  newDraw3D,
+  newSprite2D,
+  PassKind,
+  readDraw3D,
+  readScene3DHeader,
+  type Sprite2D,
+  SpriteFlags,
+  validatePacket,
+} from '@retro32/protocol';
 import { SpriteBatcher } from './renderer-2d/sprite-batch.ts';
 import { cube, plane } from './renderer-3d/primitives.ts';
 import { DRAW_UNIFORM_STRIDE, FRAME_UNIFORM_SIZE, packDrawUniforms, packFrameUniforms } from './renderer-3d/uniforms.ts';
@@ -260,6 +271,9 @@ test('3D uniform packing matches the documented block layout', () => {
   assert.deepEqual(Array.from(frame.subarray(36, 38)), [4, 20]);
   assert.equal(frame[35], 1, 'fog enabled');
   assert.equal(frame[43], 1, 'lighting enabled');
+  assert.deepEqual(frame.subarray(192, 195), frame.subarray(40, 43), 'the shade is the same from above and from below');
+  packFrameUniforms({ ...h, ground: 0xff8000ff }, frame);
+  assert.deepEqual([frame[192], frame[193]], [1, 0]);
   assert.deepEqual(Array.from(frame.subarray(44, 47)), [-0, 1, -0], 'light vector points towards the light');
   assert.deepEqual(Array.from(frame.subarray(52, 60)), [1, 0.75, 5, 1, 1, 320, 240, 0]);
   const draws = new Float32Array(DRAW_UNIFORM_STRIDE / 4);
@@ -270,4 +284,7 @@ test('3D uniform packing matches the documented block layout', () => {
   // Not lit, and a texture that covers four metres: a quarter of it in each.
   packDrawUniforms({ ...readDraw3D(pkt, pass, 0, newDraw3D()), flags: 1 | (16384 << 8) }, draws);
   assert.deepEqual(Array.from(draws.subarray(36, 40)), [1, 0.25, 0, 0]);
+  // A sky: not lit, and no fog in front of it.
+  packDrawUniforms({ ...readDraw3D(pkt, pass, 0, newDraw3D()), flags: Draw3DFlags.Unlit | Draw3DFlags.Clear }, draws);
+  assert.equal(draws[36], 5);
 });

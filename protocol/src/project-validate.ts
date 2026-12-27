@@ -255,7 +255,7 @@ function checkAsset(a: Asset, path: string, errors: string[]): void {
 function checkLight(light: Obj, path: string, in2d: boolean, in3d: boolean, errors: string[]): void {
   const lamp = light.kind === 'lamp';
   if (lamp && !in2d && !in3d) errors.push(`${path} a lamp needs a Transform2D or a Transform3D`);
-  const foreign = lamp ? (in3d ? ['ambient'] : ['ambient', 'cone', 'direction']) : ['range', 'intensity', 'cone'];
+  const foreign = lamp ? (in3d ? ['ambient', 'ground'] : ['ambient', 'ground', 'cone', 'direction']) : ['range', 'intensity', 'cone'];
   for (const key of foreign)
     if (light[key] !== undefined) errors.push(`${path}/${key} is not a property of ${lamp ? (in3d ? 'a lamp' : 'a lamp in 2D') : 'a sun; kind "lamp" has it'}`);
   const dir = light.direction as number[] | undefined;

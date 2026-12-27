@@ -273,6 +273,8 @@ pub const PROPS: &[PropDef] = &[
     rw("environment.wetness", F, 0.0, 1.0),
     rw("mesh.glowStrength", F, 0.0, 4.0),
     rw("trail.playing", B, 0.0, 1.0),
+    // 109: Light
+    rw("light.ground", I, 0.0, U32_MAX),
 ];
 
 /// The properties that belong to the scene and not to an entity.
@@ -415,6 +417,10 @@ pub fn get_prop(w: &World, e: Entity, prop: usize) -> Option<f64> {
         106 => num(w.environment.wet.strength),
         107 => num(w.mesh.get(e)?.glow_strength),
         108 => flag(w.trail.get(e)?.playing),
+        109 => {
+            let l = w.light.get(e)?;
+            colour(l.ground.unwrap_or(l.ambient))
+        }
         _ => return None,
     })
 }
@@ -557,6 +563,7 @@ pub fn set_prop(w: &mut World, e: Entity, prop: usize, value: f64) -> i32 {
             106 => w.environment.wet.strength = x,
             107 => w.mesh.get_mut(e)?.glow_strength = x,
             108 => w.trail.get_mut(e)?.playing = on,
+            109 => w.light.get_mut(e)?.ground = Some((value as u32).swap_bytes()),
             _ => return None,
         }
         Some(())
@@ -1941,12 +1948,13 @@ mod tests {
             (105, "particles.burst"),
             (106, "environment.wetness"),
             (108, "trail.playing"),
+            (109, "light.ground"),
             (92, "sound.playing"),
             (94, "sound.pitch"),
         ] {
             assert_eq!(PROPS[i].name, name, "index {i}");
         }
-        assert_eq!(PROPS.len(), 109);
+        assert_eq!(PROPS.len(), 110);
     }
 
     #[test]

@@ -2713,6 +2713,7 @@ fn load_components(
             "glow",
             "glowStrength",
             "otherSide",
+            "fog",
         ])?;
         let mesh = asset_ref(p, &s, "mesh", AssetKind::Mesh)?;
         c.mesh = Some(MeshRenderer {
@@ -2747,6 +2748,7 @@ fn load_components(
                     }
                 },
             },
+            fog: opt_bool(&s, "fog", true)?,
         });
     }
     if let Some(v) = o.get("Camera3D") {
@@ -2902,7 +2904,7 @@ fn load_light(v: &Value, path: &str, in2d: bool, in3d: bool) -> R<Light> {
         },
     };
     if !lamp {
-        s.allow(&["kind", "direction", "color", "ambient"])?;
+        s.allow(&["kind", "direction", "color", "ambient", "ground"])?;
     } else if in3d {
         s.allow(&["kind", "color", "range", "intensity", "cone", "direction"])?;
     } else if in2d {
@@ -2930,6 +2932,10 @@ fn load_light(v: &Value, path: &str, in2d: bool, in3d: bool) -> R<Light> {
         ambient: match s.get("ambient") {
             Some(v) => color(v, &s.at("ambient"))?,
             None => rgba(64, 64, 64, 255),
+        },
+        ground: match s.get("ground") {
+            Some(v) => Some(color(v, &s.at("ground"))?),
+            None => None,
         },
         range: opt_float(&s, "range", usual, 0.01, 1.0e5)?,
         intensity: opt_float(&s, "intensity", 1.0, 0.0, 16.0)?,

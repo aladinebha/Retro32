@@ -275,7 +275,7 @@ export function packetFor3D(base: Uint8Array, view: View3DParams): Packet3D {
   if (!checked.ok) throw new Error(`the engine's frame is not valid: ${checked.error}`);
   const scene = checked.packet.passes.find((p) => p.kind === PassKind.Scene3D);
   if (!scene) throw new Error('the engine made no 3D pass for this project');
-  if (SCENE_3D_HEADER_SIZE !== 224) throw new Error('the 3D pass header changed');
+  if (SCENE_3D_HEADER_SIZE !== 232) throw new Error('the 3D pass header changed');
   const { out, payload } = assemble(base, view.look ? checked.packet.passes.filter((p) => p === scene || p.kind === PassKind.Finish) : [scene]);
   const o = new DataView(out.buffer);
   const pass = HEADER_SIZE;

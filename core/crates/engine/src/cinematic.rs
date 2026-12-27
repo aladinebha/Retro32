@@ -225,9 +225,10 @@ pub(crate) enum Tone {
     /// What is left of a 2D picture where no lamp shines.
     Light,
     /// The light that comes from everywhere at once in 3D: its own colour, and
-    /// what it leaves in the shade.
+    /// what it leaves in the shade, from above and from below.
     Sun,
     Ambient,
+    Ground,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -736,13 +737,13 @@ impl World {
             Tone::FogNear => env.fog_near = math::max(v.x, 0.0),
             Tone::FogFar => env.fog_far = math::max(v.x, env.fog_near + 0.01),
             Tone::Light => env.light = color_of(v),
-            Tone::Sun | Tone::Ambient => {
+            Tone::Sun | Tone::Ambient | Tone::Ground => {
                 if let Some((_, l)) = self.light.iter_mut().find(|(_, l)| l.range <= 0.0) {
-                    *(if tone == Tone::Sun {
-                        &mut l.color
-                    } else {
-                        &mut l.ambient
-                    }) = color_of(v);
+                    match tone {
+                        Tone::Sun => l.color = color_of(v),
+                        Tone::Ambient => l.ambient = color_of(v),
+                        _ => l.ground = Some(color_of(v)),
+                    }
                 }
             }
         }

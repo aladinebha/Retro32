@@ -1146,6 +1146,10 @@
             "otherSide": {
               "enum": ["part", "window"],
               "description": "A place that is only seen in the mirror. part: it belongs to the other side and is not seen itself. window: it lies on the ground, at the height of the scene's wet ground, and shows the other side as a puddle would mirror it."
+            },
+            "fog": {
+              "type": "boolean",
+              "description": "Whether the fog of the scene reaches it. Default true. false is for a sky, which is behind all fog."
             }
           }
         },
@@ -1388,7 +1392,11 @@
             },
             "ambient": {
               "$ref": "#/$defs/color",
-              "description": "Sun: the light in the shade."
+              "description": "Sun: the light in the shade. With `ground`, what comes from above: the colour of the sky."
+            },
+            "ground": {
+              "$ref": "#/$defs/color",
+              "description": "Sun: the light in the shade that comes from below, from the ground. What looks sideways has half of both. Left out, it comes in the colour of `ambient` from all sides."
             },
             "range": {
               "type": "number",

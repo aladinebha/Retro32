@@ -211,6 +211,9 @@ impl World {
                     OtherSide::Window => b'W',
                 });
             }
+            if !m.fog {
+                h.u8(b'C');
+            }
         }
         h.usize(self.camera3d.len());
         for (e, c) in self.camera3d.iter() {
@@ -231,6 +234,10 @@ impl World {
             h.vec3(l.direction);
             h.u32(l.color);
             h.u32(l.ambient);
+            // Those where the shade is the same from all sides keep theirs.
+            if let Some(ground) = l.ground {
+                h.u32(ground);
+            }
             // Games without lamps keep their hashes.
             if l.range > 0.0 {
                 h.f32(l.range);

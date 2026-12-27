@@ -27,6 +27,7 @@ import {
   readSprite,
   readSprites2DHeader,
   readTrailEdge,
+  SCENE_3D_HEADER_SIZE,
   type Sprite2D,
   SpriteFlags,
   type Sprites2DHeader,
@@ -149,7 +150,8 @@ const finish: Finish = {
   palette: [rgba(15, 56, 15, 255), rgba(48, 98, 48, 255), rgba(139, 172, 15, 255), rgba(155, 188, 15, 255)],
 };
 const wet = { height: 0.25, strength: 160 / 255, puddles: 100 / 255, streaks: 128 / 255, ripples: 50 / 255 };
-const pane: Draw3D = { ...draw, flags: Draw3DFlags.Window, glowId: 9, glow: 1.5 };
+const ground = rgba(48, 40, 32, 255);
+const pane: Draw3D = { ...draw, flags: Draw3DFlags.Window | Draw3DFlags.Clear, glowId: 9, glow: 1.5 };
 const trail: TrailEdge[] = [0, 0.5, 1].map((x) => ({
   from: [x, 0.5, -4],
   to: [x, 1.5, -4],
@@ -160,7 +162,7 @@ const trail: TrailEdge[] = [0, 0.5, 1].map((x) => ({
 const atmosphere: PassInput[] = [
   {
     desc: { kind: PassKind.Scene3D, flags: 0b1111, clearRgba: rgba(40, 30, 60, 255) },
-    scene: { header: { ...clearHeader, wet }, draws: [pane], lights: [lamp], billboards: [flame], trails: trail },
+    scene: { header: { ...clearHeader, wet, ground }, draws: [pane], lights: [lamp], billboards: [flame], trails: trail },
   },
   spritesPass(undefined, false),
   { desc: { kind: PassKind.Lights2D }, lights: { header: night, records: [lantern] } },
@@ -185,7 +187,7 @@ test('TypeScript encoder reproduces the Rust vectors byte for byte', () => {
 
 test('empty vector', () => {
   const p = mustValidate(vector('empty'));
-  assert.equal(p.versionMajor, 3);
+  assert.equal(p.versionMajor, 4);
   assert.equal(p.frame, 0);
   assert.equal(p.resourceGeneration, 1);
   assert.equal(p.passes.length, 0);
@@ -217,6 +219,7 @@ test('scene-3d vector decodes to the Rust inputs', () => {
     boneCount: 0,
     trailCount: 0,
     wet: { height: 0, strength: 0, puddles: 0, streaks: 0, ripples: 0 },
+    ground: sceneHeader.ambient,
     shadowStrength: 0,
     shadowDistance: 0,
     shadowSize: 0,
@@ -229,7 +232,7 @@ test('atmosphere vector decodes to the Rust inputs', () => {
   const [scene, , lights, end] = p.passes;
   assert.ok(scene && lights && end);
   assert.equal(scene.flags, 0b1111);
-  assert.deepEqual(readScene3DHeader(p, scene), { ...clearHeader, wet, count: 1, lightCount: 1, billboardCount: 1, boneCount: 0, trailCount: 3 });
+  assert.deepEqual(readScene3DHeader(p, scene), { ...clearHeader, wet, ground, count: 1, lightCount: 1, billboardCount: 1, boneCount: 0, trailCount: 3 });
   assert.deepEqual(readDraw3D(p, scene, 0, newDraw3D()), pane);
   assert.deepEqual(
     [0, 1, 2].map((i) => readTrailEdge(p, scene, i)),
@@ -367,22 +370,30 @@ const mutations: Mutation[] = [
   ['colour bits above 8', (v) => void v.setUint8(H.scene + 176, 9), /color_bits/],
   ['unknown dither mode', (v) => void v.setUint8(H.scene + 177, 2), /dither mode/],
   ['scene reserved field', (v) => void v.setUint16(H.scene + 178, 1, true), /reserved field/],
+  ['the other scene reserved field', (v) => void v.setUint32(H.scene + 228, 1, true), /reserved field/],
   ['unknown scene flags', (v) => void v.setUint32(H.scene + 188, 32, true), /unknown flags/],
   ['draw_count mismatch', (v) => void v.setUint32(H.scene + 184, 2, true), /draw_count 2/],
-  ['mesh id 0', (v) => void v.setUint32(H.scene + 224, 0, true), /mesh id 0/],
-  ['NaN model matrix', (v) => void v.setFloat32(H.scene + 224 + 8 + 20, Number.NaN, true), /model matrix/],
-  ['a draw that bends without bones', (v) => void v.setUint32(H.scene + 224 + 76, 4, true), /draw 0 needs bones 0 to 0 of 0/],
+  ['mesh id 0', (v) => void v.setUint32(H.scene + SCENE_3D_HEADER_SIZE, 0, true), /mesh id 0/],
+  ['NaN model matrix', (v) => void v.setFloat32(H.scene + SCENE_3D_HEADER_SIZE + 8 + 20, Number.NaN, true), /model matrix/],
+  ['a draw that bends without bones', (v) => void v.setUint32(H.scene + SCENE_3D_HEADER_SIZE + 76, 4, true), /draw 0 needs bones 0 to 0 of 0/],
   ['bone_count mismatch', (v) => void v.setUint32(H.scene + 212, 1, true), /bone_count 1/],
-  ['unknown draw flags, bit 7', (v) => void v.setUint32(H.scene + 224 + 76, 1 << 7, true), /draw 0 unknown flags/],
-  ['unknown draw flags', (v) => void v.setUint32(H.scene + 224 + 76, 32, true), /draw 0 unknown flags/],
-  ['a draw that shines less than nothing', (v) => void v.setFloat32(H.scene + 224 + 84, -1, true), /draw 0 glow/],
+  ['unknown draw flags, bit 7', (v) => void v.setUint32(H.scene + SCENE_3D_HEADER_SIZE + 76, 1 << 7, true), /draw 0 unknown flags/],
+  ['unknown draw flags', (v) => void v.setUint32(H.scene + SCENE_3D_HEADER_SIZE + 76, 64, true), /draw 0 unknown flags/],
+  ['a draw that shines less than nothing', (v) => void v.setFloat32(H.scene + SCENE_3D_HEADER_SIZE + 84, -1, true), /draw 0 glow/],
 ];
 
 /** The same for what format 2 brought, inside the atmosphere vector. */
 const A = (() => {
   const v = new DataView(vector('atmosphere').buffer);
   const at = (i: number): number => v.getUint32(32 + i * 32 + 24, true);
-  return { scene: at(0), light: at(0) + 224 + 88, board: at(0) + 224 + 88 + 48, trail: at(0) + 224 + 88 + 96, lights: at(2), finish: at(3) };
+  return {
+    scene: at(0),
+    light: at(0) + SCENE_3D_HEADER_SIZE + 88,
+    board: at(0) + SCENE_3D_HEADER_SIZE + 88 + 48,
+    trail: at(0) + SCENE_3D_HEADER_SIZE + 88 + 96,
+    lights: at(2),
+    finish: at(3),
+  };
 })();
 
 const atmosphereMutations: Mutation[] = [
@@ -421,7 +432,7 @@ const atmosphereMutations: Mutation[] = [
 const BONES = 32 + 32;
 const bonesMutations: Mutation[] = [
   ['bone_count mismatch', (v) => void v.setUint32(BONES + 212, 1, true), /bone_count 1/],
-  ['a first bone that is not there', (v) => void v.setUint32(BONES + 224 + 88 + 76, 4 | (2 << 8), true), /draw 1 needs bones 2 to 2 of 2/],
+  ['a first bone that is not there', (v) => void v.setUint32(BONES + SCENE_3D_HEADER_SIZE + 88 + 76, 4 | (2 << 8), true), /draw 1 needs bones 2 to 2 of 2/],
   ['NaN bone', (v) => void v.setFloat32(BONES + 224 + 176 + 48, Number.NaN, true), /bone is not finite/],
 ];
 
@@ -491,7 +502,7 @@ test('random corruption never throws', () => {
 
 test('dumper prints a readable summary', () => {
   const text = dumpPacket(vector('hybrid'));
-  assert.match(text, /^R32F v3\.0 frame=42/);
+  assert.match(text, /^R32F v4\.0 frame=42/);
   assert.match(text, /PASS_3D_SCENE/);
   assert.match(text, /PASS_2D_SPRITES/);
   assert.match(text, /sprite 1: atlas=7 src=\(16,0,16,16\)/);

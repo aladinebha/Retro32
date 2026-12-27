@@ -10,13 +10,13 @@
  */
 
 export const MAGIC = 0x46323352; // "R32F" little-endian
-export const VERSION_MAJOR = 3;
+export const VERSION_MAJOR = 4;
 export const VERSION_MINOR = 0;
 export const HEADER_SIZE = 32;
 export const PASS_DESC_SIZE = 32;
 export const SPRITES_2D_HEADER_SIZE = 32;
 export const SPRITE_RECORD_SIZE = 56;
-export const SCENE_3D_HEADER_SIZE = 224;
+export const SCENE_3D_HEADER_SIZE = 232;
 export const DRAW_3D_RECORD_SIZE = 88;
 export const LIGHT_3D_RECORD_SIZE = 48;
 export const BILLBOARD_RECORD_SIZE = 48;
@@ -73,10 +73,10 @@ const SCENE3D_FLAGS_KNOWN = 0b11111;
 /**
  * Above bit 8 the flags of a draw say how many times the texture is repeated in a metre (16 binary places; see `drawRepeat`), or for a mesh that is
  * `Bent` by bones which one is its first (see `drawBone`).
- * `OtherSide`: it is only seen in a `Window`, which mirrors the other side and not what is around it.
+ * `OtherSide`: it is only seen in a `Window`, which mirrors the other side and not what is around it. `Clear`: the fog does not reach it.
  */
-export const Draw3DFlags = { Unlit: 1, DoubleSided: 2, Bent: 4, OtherSide: 8, Window: 16, RepeatShift: 8 } as const;
-const DRAW3D_FLAGS_KNOWN = 0b11111 | (-1 << Draw3DFlags.RepeatShift);
+export const Draw3DFlags = { Unlit: 1, DoubleSided: 2, Bent: 4, OtherSide: 8, Window: 16, Clear: 32, RepeatShift: 8 } as const;
+const DRAW3D_FLAGS_KNOWN = 0b111111 | (-1 << Draw3DFlags.RepeatShift);
 
 /** How many times the texture of a draw is repeated in a metre; 0 when the mesh says how it is laid on. */
 export const drawRepeat = (flags: number): number => (flags & Draw3DFlags.Bent ? 0 : (flags >>> Draw3DFlags.RepeatShift) / 65536);
@@ -315,7 +315,7 @@ function validateScene3D(v: DataView, p: PassView, ctx: Ctx): void {
   if (v.getUint8(o + 176) > 8) fail(`${where}: color_bits > 8`);
   if (v.getUint8(o + 177) > 1) fail(`${where}: unknown dither mode`);
   finite(v.getFloat32(o + 216, true), `${where}: wet ground`);
-  if (v.getUint16(o + 178, true) !== 0) fail(`${where}: reserved field is not zero`);
+  if (v.getUint16(o + 178, true) !== 0 || v.getUint32(o + 228, true) !== 0) fail(`${where}: reserved field is not zero`);
   const count = v.getUint32(o + 184, true);
   if (v.getUint32(o + 188, true) & ~SCENE3D_FLAGS_KNOWN) fail(`${where}: unknown flags`);
   const lights = v.getUint32(o + 192, true);
@@ -572,6 +572,8 @@ export interface Scene3DHeader {
   trailCount: number;
   /** The wet ground: how high it lies, and four numbers from 0 to 1. A strength of 0 is a dry one. */
   wet: { height: number; strength: number; puddles: number; streaks: number; ripples: number };
+  /** The light in the shade that comes from below; `ambient` is what comes from above. */
+  ground: number;
 }
 
 function readMat4(v: DataView, o: number, out: Float32Array): Float32Array {
@@ -615,6 +617,7 @@ export function readScene3DHeader(pkt: PacketView, pass: PassView): Scene3DHeade
       streaks: v.getUint8(o + 222) / 255,
       ripples: v.getUint8(o + 223) / 255,
     },
+    ground: v.getUint32(o + 224, true),
   };
 }
 

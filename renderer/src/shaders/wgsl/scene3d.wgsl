@@ -17,12 +17,13 @@ struct Frame {
   wet: vec4f,     // height, strength, puddles, streaks
   wet2: vec4f,    // ripples, whether this is a mirrored picture, seconds, whether the other side has a picture
   eye: vec4f,
+  ground: vec4f,
 };
 struct Draw {
   model: mat4x4f,
   normalMat: mat4x4f,
   tint: vec4f,
-  flags: vec4f, // 1 unlit + 2 a window, repeats of the texture in a metre, first bone, how strongly it shines by itself
+  flags: vec4f, // 1 unlit + 2 a window + 4 without fog, repeats of the texture in a metre, first bone, how strongly it shines by itself
 };
 @group(0) @binding(0) var<uniform> frame: Frame;
 @group(0) @binding(1) var shadowTex: texture_depth_2d;
@@ -50,6 +51,11 @@ struct VsOut {
   // 1 it is lit, 2 it is a window; and how strongly it shines by itself.
   @location(9) @interpolate(flat) look: vec2f,
 };
+
+// The light in the shade: the colour of the sky for what looks up, that of the ground for what looks down.
+fn shade(n: vec3f) -> vec3f {
+  return mix(frame.ground.rgb, frame.ambient.rgb, n.y * 0.5 + 0.5);
+}
 
 // What the lamps add: (reach) x (cone) x (how much a side is turned to them).
 fn lampLight(at: vec3f, n: vec3f) -> vec3f {
@@ -130,15 +136,16 @@ fn corner(position: vec3f, normal: vec3f, uv: vec2f, vcolor: vec4f, world: vec4f
   o.world = world.xyz;
   let n = normalize(facing);
   o.normal = n;
-  let window = select(0.0, 2.0, draw.flags.x > 1.5);
-  let isLit = frame.ambient.w > 0.5 && draw.flags.x - window < 0.5;
+  let kind = u32(draw.flags.x);
+  let window = select(0.0, 2.0, (kind & 2u) != 0u);
+  let isLit = frame.ambient.w > 0.5 && (kind & 1u) == 0u;
   o.look = vec2f(select(0.0, 1.0, isLit) + window, draw.flags.w);
   o.lit = o.color.rgb;
   o.sun = vec3f(0.0);
   o.shadow = vec3f(0.0);
   if (isLit) {
     if (frame.style2.w < 0.5) {
-      o.lit = o.color.rgb * (frame.ambient.rgb + lampLight(world.xyz, n));
+      o.lit = o.color.rgb * (shade(n) + lampLight(world.xyz, n));
       o.sun = o.color.rgb * frame.lightColor.rgb * max(dot(n, frame.lightDir.xyz), 0.0);
     }
     if (frame.shadow.x > 0.0) {
@@ -149,7 +156,8 @@ fn corner(position: vec3f, normal: vec3f, uv: vec2f, vcolor: vec4f, world: vec4f
   o.pos = clip;
   o.uvp = laid;
   o.uvw = vec3f(laid * clip.w, clip.w);
-  o.fog = select(0.0, (-viewPos.z - frame.fogParams.x) / (frame.fogParams.y - frame.fogParams.x), frame.fogColor.w > 0.5);
+  let foggy = frame.fogColor.w > 0.5 && (kind & 4u) == 0u;
+  o.fog = select(0.0, (-viewPos.z - frame.fogParams.x) / (frame.fogParams.y - frame.fogParams.x), foggy);
   return o;
 }
 
@@ -265,7 +273,7 @@ fn fs(i: VsOut) -> @location(0) vec4f {
   if (frame.style2.w > 0.5 && i.look.x % 2.0 > 0.5) {
     let n = normalize(i.normal);
     let sun = max(dot(n, frame.lightDir.xyz), 0.0);
-    lit = i.color.rgb * (frame.ambient.rgb + lampLight(i.world, n) + frame.lightColor.rgb * sun * sunHere(i.shadow));
+    lit = i.color.rgb * (shade(n) + lampLight(i.world, n) + frame.lightColor.rgb * sun * sunHere(i.shadow));
   }
   var c = wetted(t.rgb * lit, t.rgb, a, i) + glow;
   c = mix(c, frame.fogColor.rgb, clamp(i.fog, 0.0, 1.0));

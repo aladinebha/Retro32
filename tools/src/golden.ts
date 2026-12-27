@@ -160,6 +160,8 @@ export const LOOK_CASES: readonly LookCase[] = [
   rain('flooded', { look: PLAIN, environment: { wet: { strength: 1, puddles: 1 } }, unlike: 'look-rain-wet' }),
   rain('modern', { look: { preset: 'modern' }, unlike: 'look-rain-wet', kept: true }),
   rain('ps1', { look: { preset: 'ps1' }, unlike: 'look-rain-wet' }),
+  // A sky that the fog does not reach, and a shade that is blue from above and brown from below.
+  rain('evening', { scene: 'evening', look: PLAIN, unlike: 'look-rain-dry', kept: true }),
 ];
 /** The step after which the looks are compared: particles are in the air, and the script of the yard has not changed its light yet. */
 const LOOK_STEP = 15;

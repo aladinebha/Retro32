@@ -112,7 +112,7 @@ void main() {
   if (style2.w > 0.5 && mod(vLook.x, 2.0) > 0.5) {
     vec3 n = normalize(vNormal);
     float sun = max(dot(n, lightDir.xyz), 0.0);
-    lit = vColor.rgb * (ambient.rgb + lampLight(vWorld, n) + lightColor.rgb * sun * sunHere());
+    lit = vColor.rgb * (shade(n) + lampLight(vWorld, n) + lightColor.rgb * sun * sunHere());
   }
   vec3 c = wetted(t.rgb * lit, t.rgb, a) + texture(uGlow, uv).rgb * vLook.y;
   c = mix(c, fogColor.rgb, clamp(vFog, 0.0, 1.0));

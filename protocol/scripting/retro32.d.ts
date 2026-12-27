@@ -266,8 +266,10 @@ declare module 'retro32' {
   export interface LightAccess {
     /** The colour of what it shines on, 0xRRGGBBAA. */
     color: number;
-    /** The colour of what lies in the shade. */
+    /** The colour of what lies in the shade, or of what looks up there when `ground` is another one. */
     ambient: number;
+    /** The colour of what looks down in the shade: light that the street or the sea throws back. As long as nothing has set it, it is that of `ambient`. */
+    ground: number;
     /** The way it shines: (0, -1, 0) is straight down. Its length does not matter. */
     directionX: number;
     directionY: number;

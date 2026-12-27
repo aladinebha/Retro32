@@ -22,7 +22,7 @@ const TRACK = S.free(
     'text: {"entity" (one with Text2D), "speaker"? (another one, for the name), "items": [{"time", "seconds", "who"? (a character of the story), "text"}]}. ' +
     'sound: {"items": [{"time", "sound", "as"?: "sound" | "music" | "ambience", "volume"?, "fade"?, "entity"?}]}; music without "sound" is silence. ' +
     'show: {"entity", "items": [{"time", "visible"}]}. ' +
-    'look: {"interpolation"?, "keys": [{"time", "fade"?, "fadeColor"?, "glow"?, "grain"?, "vignette"?, "clearColor"?, "fogColor"?, "fogNear"?, "fogFar"?, "light"?, "sun"?, "ambient"?}]}. ' +
+    'look: {"interpolation"?, "keys": [{"time", "fade"?, "fadeColor"?, "glow"?, "grain"?, "vignette"?, "clearColor"?, "fogColor"?, "fogNear"?, "fogFar"?, "light"?, "sun"?, "ambient"?, "ground"?}]}. ' +
     'event: {"items": [{"time", "type": "event", "name"} or {"time", "type": "set" or "add", "var", "value"}]}. ' +
     '"interpolation" is "smooth" (as if left out), "linear" or "step".',
 );

@@ -28,7 +28,7 @@ A part that is given beside a preset is changed after it. A scene that says some
 |---|---|---|
 | `output` | `pixels`, `window` | the pixels of the project, made larger; or as fine as the window (1,440 lines at most) |
 | `lines` | 16 to 2160 | 3D: how many rows of pixels, for `pixels` |
-| `textures` | `sharp`, `smooth` | 2D and 3D |
+| `textures` | `sharp`, `smooth` | 2D and 3D. Smooth ones also stay clear where they are seen aslant, as a street is that runs away from the camera |
 | `antialias` | yes, no | 3D: edges without steps |
 | `lighting` | `vertex`, `pixel`, `unlit` | 3D |
 | `shadows`, `shadowDistance` | `off`, `hard`, `soft`; metres | 3D: shadows of the sun. A smaller distance is finer |
@@ -48,6 +48,20 @@ An entity with `Light` and `"kind": "lamp"` shines from where it is. It has a `r
 - **In 2D** a lamp can be seen where the scene is dark: set the `light` of the scene to a colour such as `#202840` for a night. Up to 256 shine at once.
 
 **Add, Lamp** in the editor does both.
+
+## The shade, and the sky
+
+The sun has two colours: `color` for what it shines on, and `ambient` for the shade. With a third one, `ground`, the shade is no longer the same from all sides: what looks up has `ambient`, the colour of
+the sky, what looks down has `ground`, the light that a street throws back, and a wall has half of both. An evening with a blue sky over a warm street, for example:
+
+```json
+"Light": { "direction": [0.2, -0.3, -1], "color": "#ffb070", "ambient": "#5a6a80", "ground": "#6a4a38" }
+```
+
+Balconies, arches and faces get their form from it, also where no lamp is. Left out, everything is as it was.
+
+A sky is a large ball around the scene with a picture on its inside: `"unlit": true`, and `"fog": false`, so that the fog of the scene does not reach it. Houses then fade into the fog and still stand
+in front of the clouds.
 
 ## Particles
 
@@ -98,6 +112,7 @@ this.entity.burst(20); // sparks, from its ParticleEmitter
 world.environment.wetness = 0.5; // it begins to rain in a 3D scene
 this.entity.mesh!.glowStrength = 0; // the light in the windows goes out
 blade.trail!.playing = true; // for as long as the blow lasts
+sun.light!.ground = 0x602010ff; // something under the street begins to burn
 ```
 
 A scene begins again with what the project says. Numbers from `rng` belong to the game, so a torch that flickers with them is the same at every replay.

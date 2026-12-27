@@ -101,6 +101,50 @@
           }
         }
       ]
+    },
+    {
+      "id": "evening",
+      "name": "Evening",
+      "environment": { "clearColor": "#182838", "fogColor": "#706878", "fogNear": 4, "fogFar": 16 },
+      "entities": [
+        {
+          "id": 1,
+          "name": "Camera",
+          "components": { "Transform3D": { "position": [0.13, 1.21, 6.07], "rotation": [0.05, 0, 0, 0.99875] }, "Camera3D": { "fovY": 55 } }
+        },
+        { "id": 2, "name": "Sun", "components": { "Light": { "direction": [0.6, -0.3, -1], "color": "#503828", "ambient": "#50709c", "ground": "#a05828" } } },
+        {
+          "id": 3,
+          "name": "Sky",
+          "components": {
+            "Transform3D": { "scale": [40, 40, 40] },
+            "MeshRenderer": { "mesh": "cube", "texture": "checker", "tint": "#9098c0", "unlit": true, "doubleSided": true, "fog": false }
+          }
+        },
+        {
+          "id": 4,
+          "name": "Street",
+          "components": { "Transform3D": { "scale": [24, 1, 24] }, "MeshRenderer": { "mesh": "plane", "texture": "stone", "textureScale": 1.7 } }
+        },
+        {
+          "id": 5,
+          "name": "Balcony",
+          "components": { "Transform3D": { "position": [-1.6, 2.2, 1.5], "scale": [2, 0.5, 2] }, "MeshRenderer": { "mesh": "cube" } }
+        },
+        {
+          "id": 6,
+          "name": "Leaning wall",
+          "components": {
+            "Transform3D": { "position": [1.7, 1.2, 1], "rotation": [0.3, 0.2, 0.1, 0.927], "scale": [1.4, 1.8, 0.6] },
+            "MeshRenderer": { "mesh": "cube" }
+          }
+        },
+        {
+          "id": 7,
+          "name": "Far house",
+          "components": { "Transform3D": { "position": [0, 2, -5], "scale": [4, 4, 2] }, "MeshRenderer": { "mesh": "cube", "tint": "#c04030" } }
+        }
+      ]
     }
   ],
   "entryScene": "main"

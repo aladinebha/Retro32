@@ -827,6 +827,9 @@ impl PacketBuilder {
                 Some(OtherSide::Window) => flags |= draw3d_flags::WINDOW,
                 None => {}
             }
+            if !m.fog {
+                flags |= draw3d_flags::CLEAR;
+            }
             let model = if m.joints.is_empty() {
                 let Some(t) = self.seen3d(world, e, alpha) else {
                     continue;
@@ -1063,11 +1066,17 @@ fn scene_header(
     } else {
         f32::from(aspect[0]) / f32::from(aspect[1])
     };
-    let (dir, color, ambient) = match world.light.iter().find(|(_, l)| l.range == 0.0) {
-        Some((_, l)) => (l.direction, l.color, l.ambient),
+    let (dir, color, ambient, ground) = match world.light.iter().find(|(_, l)| l.range == 0.0) {
+        Some((_, l)) => (
+            l.direction,
+            l.color,
+            l.ambient,
+            l.ground.unwrap_or(l.ambient),
+        ),
         None => (
             DEFAULT_LIGHT_DIR.normalize(),
             rgba(255, 255, 255, 255),
+            rgba(64, 64, 64, 255),
             rgba(64, 64, 64, 255),
         ),
     };
@@ -1111,5 +1120,6 @@ fn scene_header(
             env.wet.ripples,
         ]
         .map(|x| math::round(x * 255.0) as u8),
+        ground,
     }
 }

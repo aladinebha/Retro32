@@ -440,6 +440,10 @@ fn write_component(out: &mut String, project: &Project, w: &World, e: Entity, in
                     },
                 );
             }
+            if !m.fog {
+                field(out, "fog");
+                flag(out, false);
+            }
             out.push('}');
         }
         8 => {
@@ -471,6 +475,10 @@ fn write_component(out: &mut String, project: &Project, w: &World, e: Entity, in
             colour(out, l.color);
             field(out, "ambient");
             colour(out, l.ambient);
+            if let Some(ground) = l.ground {
+                field(out, "ground");
+                colour(out, ground);
+            }
             if l.range > 0.0 {
                 out.push_str(",\"kind\":\"lamp\"");
                 field(out, "range");

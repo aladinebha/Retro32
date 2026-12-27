@@ -122,7 +122,7 @@ export function unusedFields(name: string, components: { [name: string]: unknown
   if (name === 'ParticleEmitter') return flat ? [] : ['space', 'layer', 'order'];
   if (name !== 'Light') return [];
   if ((components.Light as { kind?: unknown } | undefined)?.kind !== 'lamp') return ['range', 'intensity', 'cone'];
-  return flat ? ['ambient', 'direction', 'cone'] : ['ambient'];
+  return flat ? ['ambient', 'ground', 'direction', 'cone'] : ['ambient', 'ground'];
 }
 
 const part3d = (e: EntityView, name: string) => e.components[name] as { trigger?: boolean; follow?: number } | undefined;

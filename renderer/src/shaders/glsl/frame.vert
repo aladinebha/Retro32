@@ -16,7 +16,13 @@ layout(std140) uniform Frame {
   vec4 wet;
   vec4 wet2;
   vec4 eye;
+  vec4 ground;
 };
+
+// The light in the shade: the colour of the sky for what looks up, that of the ground for what looks down.
+vec3 shade(vec3 n) {
+  return mix(ground.rgb, ambient.rgb, n.y * 0.5 + 0.5);
+}
 
 // What the lamps add: (reach) x (cone) x (how much a side is turned to them).
 vec3 lampLight(vec3 at, vec3 n) {

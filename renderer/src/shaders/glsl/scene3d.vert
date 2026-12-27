@@ -75,18 +75,19 @@ void main() {
   vec3 n = normalize((normalMat * vec4(aNormal, 0.0)).xyz);
 #endif
   vNormal = n;
-  bool window = drawFlags.x > 1.5;
-  bool lit = ambient.w > 0.5 && drawFlags.x - (window ? 2.0 : 0.0) < 0.5;
+  int kind = int(drawFlags.x);
+  bool window = (kind & 2) != 0;
+  bool lit = ambient.w > 0.5 && (kind & 1) == 0;
   vLook = vec2((lit ? 1.0 : 0.0) + (window ? 2.0 : 0.0), drawFlags.w);
   if (lit) {
     if (style2.w < 0.5) {
-      vLit = vColor.rgb * (ambient.rgb + lampLight(world.xyz, n));
+      vLit = vColor.rgb * (shade(n) + lampLight(world.xyz, n));
       vSun = vColor.rgb * lightColor.rgb * max(dot(n, lightDir.xyz), 0.0);
     }
     if (shadow.x > 0.0) vShadow = (shadowMat * vec4(world.xyz + n * shadow.w, 1.0)).xyz;
   }
   vUvw = vec3(uv * clip.w, clip.w);
-  vFog = fogColor.w > 0.5 ? (-viewPos.z - fogParams.x) / (fogParams.y - fogParams.x) : 0.0;
+  vFog = fogColor.w > 0.5 && (kind & 4) == 0 ? (-viewPos.z - fogParams.x) / (fogParams.y - fogParams.x) : 0.0;
   // The core emits WebGPU clip space (z in [0, w]); GL expects [-w, w].
   clip.z = clip.z * 2.0 - clip.w;
   gl_Position = clip;

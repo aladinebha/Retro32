@@ -23,7 +23,7 @@ import {
   type ScenePassInput,
   type SpritePassInput,
 } from '../../shared/backend.ts';
-import { smallerOnes } from '../../shared/mipmaps.ts';
+import { ASLANT_SAMPLES, smallerOnes } from '../../shared/mipmaps.ts';
 import { type ImageData8, MESH_VERTEX_STRIDE, type MeshData, SKIN_VERTEX_STRIDE } from '../../shared/resources.ts';
 
 interface GpuTexture {
@@ -232,7 +232,7 @@ export class WebGpuBackend implements Backend {
     this.nearestRepeat = device.createSampler({ lodMaxClamp: 0, magFilter: 'nearest', minFilter: 'nearest', addressModeU: 'repeat', addressModeV: 'repeat' });
 
     this.linearClamp = device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
-    const filtered = { magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' } as const;
+    const filtered = { magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', maxAnisotropy: ASLANT_SAMPLES } as const;
     this.filteredClamp = device.createSampler({ ...filtered, addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
     this.filteredRepeat = device.createSampler({ ...filtered, addressModeU: 'repeat', addressModeV: 'repeat' });
     this.shadowSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear', compare: 'less-equal' });

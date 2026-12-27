@@ -1,4 +1,4 @@
-# retro32 frame packet — format 3.0
+# retro32 frame packet — format 4.0
 
 The frame packet is the only input a renderer receives for drawing a frame.
 The engine core writes it; the renderer validates it completely before any
@@ -50,7 +50,7 @@ each other, and must exactly fill the rest of the packet (no trailing bytes).
 | Offset | Type | Field | Rules |
 |---:|---|---|---|
 | 0 | u32 | `magic` | `0x46323352` (`"R32F"`) |
-| 4 | u16 | `version_major` | must be `2` |
+| 4 | u16 | `version_major` | must be `4` |
 | 6 | u16 | `version_minor` | any; readers accept newer minors |
 | 8 | u32 | `frame` | frame number |
 | 12 | u32 | `flags` | must be `0` in 3.x |
@@ -169,7 +169,7 @@ View transform: `screen = R(-camera.rotation) · (world − camera) · zoom + (v
 
 ## `PASS_3D_SCENE` payload
 
-Header (224 bytes):
+Header (232 bytes):
 
 | Offset | Type | Field | Rules |
 |---:|---|---|---|
@@ -181,7 +181,7 @@ Header (224 bytes):
 | 136 | u32 | `fog_color` | RGBA8 |
 | 140 | f32 | `fog_near` | view-space distance |
 | 144 | f32 | `fog_far` | |
-| 148 | u32 | `ambient` | RGBA8 (alpha ignored) |
+| 148 | u32 | `ambient` | the light in the shade that comes from above, RGBA8 (alpha ignored) |
 | 152 | f32×3 | `light_dir` | direction the light travels, world space |
 | 164 | u32 | `light_color` | RGBA8 (alpha ignored) |
 | 168 | f32 | `snap_precision` | vertex snap grid in internal pixels, `0` = off, `>= 0` |
@@ -190,7 +190,7 @@ Header (224 bytes):
 | 177 | u8 | `dither` | `0` none, `1` 4×4 ordered (Bayer) |
 | 178 | u16 | reserved | `0` |
 | 180 | f32 | `dither_strength` | |
-| 184 | u32 | `draw_count` | payload length must be `224 + 88 * draw_count + 48 * light_count + 48 * billboard_count + 48 * bone_count + 40 * trail_count` |
+| 184 | u32 | `draw_count` | payload length must be `232 + 88 * draw_count + 48 * light_count + 48 * billboard_count + 48 * bone_count + 40 * trail_count` |
 | 188 | u32 | `flags` | bit 0 `FOG`, bit 1 `LIGHTING`, bit 2 `PIXEL_LIGHT`, bit 3 `ANTIALIAS`, bit 4 `SOFT_SHADOW` |
 | 192 | u32 | `light_count` | `<= 8` |
 | 196 | u32 | `billboard_count` | |
@@ -201,6 +201,8 @@ Header (224 bytes):
 | 212 | u32 | `bone_count` | |
 | 216 | f32 | `wet_height` | world height of the wet ground, metres |
 | 220 | u8×4 | `wet` | each 0..255 for 0..1: strength (0 = the ground is dry), puddles, streaks, ripples |
+| 224 | u32 | `ground` | the light in the shade that comes from below, RGBA8 (alpha ignored); as `ambient` when the shade is the same from all sides |
+| 228 | u32 | reserved | `0` |
 
 The draws follow the header, then the lamps, the billboards, the bones and the edges of the trails.
 
@@ -212,7 +214,7 @@ Draw record (88 bytes):
 | 4 | u32 | `texture_id` | `0` = untextured (white); otherwise must exist |
 | 8 | f32×16 | `model` | object → world |
 | 72 | u32 | `tint` | RGBA8 |
-| 76 | u32 | `flags` | bit 0 `UNLIT`, bit 1 `DOUBLE_SIDED`, bit 2 `BENT`, bit 3 `OTHER_SIDE`, bit 4 `WINDOW`; bits 8–31 `REPEAT`: how many times the texture is repeated in a metre, 8.16 fixed point; 0 = the mesh's UVs. With `BENT` they are the number of the draw's first bone instead |
+| 76 | u32 | `flags` | bit 0 `UNLIT`, bit 1 `DOUBLE_SIDED`, bit 2 `BENT`, bit 3 `OTHER_SIDE`, bit 4 `WINDOW`, bit 5 `CLEAR`: the fog does not reach it; bits 8–31 `REPEAT`: how many times the texture is repeated in a metre, 8.16 fixed point; 0 = the mesh's UVs. With `BENT` they are the number of the draw's first bone instead |
 | 80 | u32 | `glow_id` | the texture that says what shines by itself, laid on like the other one; `0` = none |
 | 84 | f32 | `glow` | how strongly, `>= 0` |
 
@@ -269,8 +271,8 @@ Shading (identical in WGSL and GLSL ES 3.00):
    pixels, rounded to multiples of `snap_precision`, and converted back.
    The grid is given in pixels of the internal resolution and stays as coarse in a larger target.
 2. **Lighting** per vertex, or per pixel with `PIXEL_LIGHT`:
-   `ambient + lamps + light_color · max(n·l, 0) · sun`, with normals transformed by
-   the inverse-transpose model matrix. A lamp gives
+   `shade + lamps + light_color · max(n·l, 0) · sun`, with normals transformed by
+   the inverse-transpose model matrix. `shade` is `mix(ground, ambient, n.y / 2 + 1/2)`. A lamp gives
    `color · intensity · max(n·l, 0) · (1 − (d / range)²)²`, and fades over the outer
    quarter of its cone. `sun` is 1 without a shadow. The sun takes an orthographic
    depth picture of the ball around the point half of `shadow_distance` in front of
@@ -291,7 +293,7 @@ Shading (identical in WGSL and GLSL ES 3.00):
    stretched shows more bricks, not longer ones, and begins with a whole one at a corner.
 6. **Fog:** linear in view-space depth between `fog_near` and `fog_far`, clamped
    for each pixel, so that a floor that reaches from the camera into the fog
-   disappears where the fog ends and not at its far corners.
+   disappears where the fog ends and not at its far corners. Draws with `CLEAR` have none.
 7. **Quantisation and dithering:** `floor(c · (2^bits − 1) + 0.5 + d) / (2^bits − 1)`
    with `d = (bayer4 − 0.5) · dither_strength`, using a top-left pixel origin
    on both backends.
@@ -423,7 +425,7 @@ not specified yet; see `docs/backlog.md`.
 
 - **Major** changes break layout or meaning; readers reject other majors.
 - **Minor** changes may only give meaning to reserved fields, flags or pass
-  kinds that 3.0 rejects or skips. A 3.0 reader accepts packets with a higher
+  kinds that 4.0 rejects or skips. A 4.0 reader accepts packets with a higher
   minor version but will still reject non-zero reserved fields, so writers
   must only use new features when the reader advertises them.
 - **2.0** made the header of the 3D pass longer and added lamps, billboards, the
@@ -435,6 +437,8 @@ not specified yet; see `docs/backlog.md`.
   ([ADR 0055](../docs/adr/0055-bodies-that-bend.md)).
 - **3.0** made the record of a draw longer for what shines by itself, and added wet ground, the other
   side and trails ([ADR 0061](../docs/adr/0061-wet-ground-and-the-other-side.md)).
+- **4.0** made the header of the 3D pass longer for the light from below, and added draws without fog
+  ([ADR 0062](../docs/adr/0062-skies-and-light-from-below.md)).
 - Changing any layout requires: updating this document, the Rust writer, the
   TypeScript reader, re-blessing the vectors deliberately
   (`R32_BLESS=1 cargo test -p retro32-frame-packet`), and the TypeScript
