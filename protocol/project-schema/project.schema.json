@@ -663,6 +663,12 @@
               "$ref": "#/$defs/color",
               "description": "2D: what is left of the picture where no lamp shines. White, the default, is all of it; #202840ff is a night."
             },
+            "haze": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "3D: how much of the light the air itself shows, as after rain or in dust: a glow around the lamps, and towards the sun. Default 0."
+            },
             "wet": {
               "type": "object",
               "additionalProperties": false,
@@ -1150,6 +1156,30 @@
             "fog": {
               "type": "boolean",
               "description": "Whether the fog of the scene reaches it. Default true. false is for a sky, which is behind all fog."
+            },
+            "relief": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "How deep the texture looks when light falls on it: its dark parts lie lower. Joints between stones, cracks, bark. Default 0. Needs a look with light for each pixel."
+            },
+            "gloss": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "How smooth the surface is: 0, the default, is chalk, 0.4 is wet stone, 0.8 is paint. Lamps and the sun leave lights on it. Needs a look with light for each pixel."
+            },
+            "metal": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "How much of it is metal, which shows light in its own colour and has little colour in the shade. Default 0. Only seen with `gloss`."
+            },
+            "sway": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "How far the wind moves it: its foot stands still, and the higher a part is, the more it moves. For trees and flags. It is only a picture: colliders stay. Default 0."
             }
           }
         },

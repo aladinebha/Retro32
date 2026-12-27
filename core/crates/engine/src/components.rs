@@ -239,6 +239,8 @@ pub struct MeshRenderer {
     pub other_side: Option<OtherSide>,
     /// Whether the fog of the scene reaches it; not so for a sky.
     pub fog: bool,
+    /// Relief, gloss, metal and sway, each 0 to 1.
+    pub skin: [f32; 4],
 }
 
 /// There can be another place on the other side of the water, which is only

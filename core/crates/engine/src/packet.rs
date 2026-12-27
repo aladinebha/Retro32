@@ -868,6 +868,7 @@ impl PacketBuilder {
                 flags,
                 glow_id: m.glow,
                 glow: m.glow_strength,
+                skin: m.skin.map(|x| math::round(x * 255.0) as u8),
             });
         }
     }
@@ -1121,5 +1122,6 @@ fn scene_header(
         ]
         .map(|x| math::round(x * 255.0) as u8),
         ground,
+        haze: env.haze,
     }
 }

@@ -5,6 +5,7 @@ layout(std140) uniform Draw {
   mat4 normalMat;
   vec4 tint;
   vec4 drawFlags;
+  vec4 skin;
 };
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNormal;
@@ -33,6 +34,7 @@ out vec3 vWorld;
 out vec3 vNormal;
 out vec3 vShadow;
 flat out vec2 vLook;
+flat out vec4 vSkin;
 // The place on a side of a thing in metres, seen from where the side looks. A block, which reaches from -0.5 to 0.5, begins with a whole picture at a corner.
 vec2 metres() {
   vec3 p = (aPos + 0.5) * vec3(length(model[0].xyz), length(model[1].xyz), length(model[2].xyz));
@@ -41,6 +43,14 @@ vec2 metres() {
   if (n.x > n.z) return vec2(aNormal.x < 0.0 ? p.z : -p.z, -p.y);
   return vec2(aNormal.z < 0.0 ? -p.x : p.x, -p.y);
 }
+// The wind: the foot of a thing stands still, and the higher a part is, the more it moves. Leaves tremble a little on their own.
+vec3 blown(vec3 at, float high) {
+  float much = skin.w * clamp(high, 0.0, 12.0) * 0.02;
+  float t = wet2.z;
+  float slow = sin(t * 1.1 + at.x * 0.13 + at.z * 0.17) + 0.5 * sin(t * 2.3 + at.z * 0.31);
+  float quick = sin(t * 5.3 + at.x * 3.1 + at.y * 2.3 + at.z * 2.7) * 0.35;
+  return at + vec3(slow + quick, quick * 0.4, slow * 0.6 - quick) * much;
+}
 void main() {
 #ifdef BENT
   vec4 r0 = bend(0), r1 = bend(1), r2 = bend(2);
@@ -48,6 +58,7 @@ void main() {
   vec4 world = vec4(dot(r0, at), dot(r1, at), dot(r2, at), 1.0);
 #else
   vec4 world = model * vec4(aPos, 1.0);
+  if (skin.w > 0.0) world.xyz = blown(world.xyz, aPos.y * length(model[1].xyz));
 #endif
   vec2 uv = drawFlags.y > 0.0 ? metres() * drawFlags.y : aUv;
   vUvp = uv;
@@ -75,6 +86,7 @@ void main() {
   vec3 n = normalize((normalMat * vec4(aNormal, 0.0)).xyz);
 #endif
   vNormal = n;
+  vSkin = skin;
   int kind = int(drawFlags.x);
   bool window = (kind & 2) != 0;
   bool lit = ambient.w > 0.5 && (kind & 1) == 0;

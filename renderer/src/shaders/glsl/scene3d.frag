@@ -19,6 +19,8 @@ in vec3 vNormal;
 in vec3 vShadow;
 // 1 it is lit, 2 it is a window; and how strongly it shines by itself.
 flat in vec2 vLook;
+// Relief, gloss, metal; the wind has done its part.
+flat in vec4 vSkin;
 out vec4 outColor;
 
 float bayer4(ivec2 p) {
@@ -71,7 +73,7 @@ vec3 wetted(vec3 c, vec3 t, float solid) {
   if (wet2.y > 0.5) return c;
   if (!window && (wet.y <= 0.0 || vNormal.y < 0.9 * length(vNormal) || abs(vWorld.y - wet.x) > 0.3)) return c;
   vec2 p = vWorld.xz;
-  float pool = window ? 1.0 : smoothstep(0.0, 0.07, wet.z - hills(p * 0.45) * 0.65 - hills(p * 1.7) * 0.35);
+  float pool = window ? 1.0 : smoothstep(0.0, 0.07, wet.z - hills(p * 0.45) * 0.65 - hills(p * 1.7) * 0.35 - vSkin.x * (dot(t, vec3(0.3, 0.6, 0.1)) - 0.3) * 0.5);
   float through = window ? smoothstep(0.5, 1.0, solid) * wet2.w : 0.0;
   float strength = window ? 1.0 : wet.y;
   vec3 to = eye.xyz - vWorld;
@@ -100,6 +102,77 @@ vec3 wetted(vec3 c, vec3 t, float solid) {
   return c * dark * (1.0 - amount * seen.a) + seen.rgb * amount;
 }
 
+// The slope of a surface whose picture has dark parts that lie lower. `size` is that of the texture, the others are how things change to the right and down.
+vec3 rough(vec3 n, vec2 uv, float height, vec2 size, vec2 ux, vec2 uy, vec3 px, vec3 py) {
+  vec3 a = cross(py, n);
+  vec3 b = cross(n, px);
+  float side = dot(px, a) < 0.0 ? -1.0 : 1.0;
+  vec3 along = (a * ux.x + b * uy.x) * side;
+  vec3 across = (a * ux.y + b * uy.y) * side;
+  float longest = max(dot(along, along), dot(across, across));
+  if (longest < 1e-20) return n;
+  vec2 far = max(vec2(1.0), max(abs(ux), abs(uy)) * size) / size;
+  float right = dot(textureGrad(uTex, uv + vec2(far.x, 0.0), ux, uy).rgb, vec3(0.3, 0.59, 0.11)) - height;
+  float down = dot(textureGrad(uTex, uv + vec2(0.0, far.y), ux, uy).rgb, vec3(0.3, 0.59, 0.11)) - height;
+  return normalize(n - (along * right + across * down) * (vSkin.x * 7.0 / sqrt(longest)));
+}
+
+// What light from `l` leaves on the surface when it is smooth.
+vec3 spark(vec3 n, vec3 v, vec3 l, float dull, vec3 own) {
+  vec3 h = normalize(v + l);
+  float nl = max(dot(n, l), 0.0);
+  float nh = max(dot(n, h), 0.0);
+  float a = dull * dull;
+  float d = nh * nh * (a * a - 1.0) + 1.0;
+  float k = dull * 0.5 + 0.1;
+  vec3 f = own + (1.0 - own) * pow(1.0 - max(dot(v, h), 0.0), 5.0);
+  return f * min(a * a / (d * d) * nl / (4.0 * mix(max(dot(n, v), 0.0), 1.0, k) * mix(nl, 1.0, k)), 4.0);
+}
+
+// All the light on a surface with depth and gloss: what it scatters in its own colour, and what it throws back.
+vec3 surface(vec3 own, vec3 n, float bright, float sunny) {
+  vec3 v = normalize(eye.xyz - vWorld);
+  float wetness = wet.y * 0.3 * clamp(n.y * 0.5 + 0.7, 0.0, 1.0);
+  float gloss = clamp(vSkin.y * mix(0.7, 1.1, bright) + (vSkin.y > 0.0 ? wetness : 0.0), 0.0, 0.92);
+  float dull = 1.0 - gloss;
+  vec3 back = mix(vec3(0.04), own, vSkin.z);
+  vec3 soft = own * (1.0 - vSkin.z * 0.85);
+  vec3 sum = soft * (shade(n) + lampLight(vWorld, n)) + lightColor.rgb * sunny * (soft * max(dot(n, lightDir.xyz), 0.0) + (gloss > 0.0 ? spark(n, v, lightDir.xyz, dull, back) : vec3(0.0)));
+  if (gloss <= 0.0) return sum;
+  int count = int(shadow2.z);
+  for (int i = 0; i < count; i++) {
+    vec4 place = lamps[i * 3];
+    vec4 cone = lamps[i * 3 + 1];
+    vec3 to = place.xyz - vWorld;
+    float d = length(to);
+    float near = clamp(1.0 - (d * d) / (place.w * place.w), 0.0, 1.0);
+    vec3 l = to / max(d, 1e-4);
+    float inside = cone.w <= -1.0 ? 1.0 : smoothstep(cone.w, mix(cone.w, 1.0, 0.25), dot(-l, cone.xyz));
+    if (near * inside > 0.0) sum += lamps[i * 3 + 2].rgb * near * near * inside * spark(n, v, l, dull, back);
+  }
+  // The sky and the ground in it, more of them where it is seen aslant.
+  float edge = pow(1.0 - max(dot(n, v), 0.0), 5.0);
+  return sum + shade(reflect(-v, n)) * (back + (max(vec3(gloss), back) - back) * edge) * gloss * bright * 1.6;
+}
+
+// What the air shows of the light between the eye and here: lamps with a glow around them, and a brighter side towards the sun.
+vec3 air() {
+  vec3 to = vWorld - eye.xyz;
+  float far = length(to);
+  vec3 way = to / max(far, 1e-4);
+  vec3 sum = lightColor.rgb * pow(max(dot(way, lightDir.xyz), 0.0), 6.0) * (1.0 - exp(-far * 0.008)) * 0.6;
+  int count = int(shadow2.z);
+  for (int i = 0; i < count; i++) {
+    vec4 place = lamps[i * 3];
+    vec3 l = place.xyz - eye.xyz;
+    float along = dot(l, way);
+    float off = sqrt(max(dot(l, l) - along * along, 0.0) + 0.04);
+    float near = clamp(1.0 - (off * off) / (place.w * place.w), 0.0, 1.0);
+    sum += lamps[i * 3 + 2].rgb * (near * near * near * (atan((far - along) / off) + atan(along / off)) / (off + 0.5) * 0.13);
+  }
+  return sum * shadow2.w;
+}
+
 void main() {
   // A mirrored picture has only what stands above the ground.
   if (wet2.y > 0.5 && vWorld.y < wet.x + 0.02) discard;
@@ -107,15 +180,27 @@ void main() {
   vec2 uv = mix(vUvp, uvAffine, style.y);
   vec4 t = texture(uTex, uv);
   float a = t.a * vColor.a;
+  vec2 ux = dFdx(uv), uy = dFdy(uv);
+  vec3 px = dFdx(vWorld), py = dFdy(vWorld);
   if (a < 0.5) discard;
+  bool worked = false;
   vec3 lit = vLit + vSun * sunHere();
   if (style2.w > 0.5 && mod(vLook.x, 2.0) > 0.5) {
     vec3 n = normalize(vNormal);
-    float sun = max(dot(n, lightDir.xyz), 0.0);
-    lit = vColor.rgb * (shade(n) + lampLight(vWorld, n) + lightColor.rgb * sun * sunHere());
+    if (vSkin.x + vSkin.y > 0.0 && wet2.y < 0.5) {
+      if (dot(n, eye.xyz - vWorld) < 0.0) n = -n;
+      float bright = dot(t.rgb, vec3(0.3, 0.59, 0.11));
+      if (vSkin.x > 0.0) n = rough(n, uv, bright, vec2(textureSize(uTex, 0)), ux, uy, px, py);
+      lit = surface(t.rgb * vColor.rgb, n, bright, sunHere());
+      worked = true;
+    } else {
+      float sun = max(dot(n, lightDir.xyz), 0.0);
+      lit = vColor.rgb * (shade(n) + lampLight(vWorld, n) + lightColor.rgb * sun * sunHere());
+    }
   }
-  vec3 c = wetted(t.rgb * lit, t.rgb, a) + texture(uGlow, uv).rgb * vLook.y;
+  vec3 c = wetted(worked ? lit : t.rgb * lit, t.rgb, a) + texture(uGlow, uv).rgb * vLook.y;
   c = mix(c, fogColor.rgb, clamp(vFog, 0.0, 1.0));
+  if (shadow2.w > 0.0 && wet2.y < 0.5) c += air();
   float bits = style.z;
   if (bits > 0.5) {
     float levels = exp2(bits) - 1.0;

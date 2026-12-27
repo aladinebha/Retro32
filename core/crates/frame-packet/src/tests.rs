@@ -63,6 +63,7 @@ pub fn vector_scene() -> (Scene3DHeader, [Draw3D; 1]) {
         wet_height: 0.0,
         wet: [0; 4],
         ground: rgba(64, 64, 64, 255),
+        haze: 0.0,
     };
     let draw = Draw3D {
         mesh_id: 3,
@@ -72,6 +73,7 @@ pub fn vector_scene() -> (Scene3DHeader, [Draw3D; 1]) {
         flags: 0,
         glow_id: 0,
         glow: 0.0,
+        skin: [0; 4],
     };
     (header, [draw])
 }
@@ -86,6 +88,8 @@ fn write_atmosphere(w: &mut PacketWriter) {
     draws[0].flags |= draw3d_flags::WINDOW | draw3d_flags::CLEAR;
     draws[0].glow_id = 9;
     draws[0].glow = 1.5;
+    draws[0].skin = [128, 64, 32, 255];
+    ch.haze = 0.5;
     let trail = [0.0f32, 0.5, 1.0].map(|x| TrailEdge {
         from: [x, 0.5, -4.0],
         to: [x, 1.5, -4.0],

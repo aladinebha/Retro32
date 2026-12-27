@@ -362,6 +362,7 @@ impl DemoState {
             flags: 0,
             glow_id: 0,
             glow: 0.0,
+            skin: [0; 4],
         });
         let spin = math::mul(&math::rotation_y(t * 0.02), &math::rotation_x(t * 0.013));
         let cube = math::mul(
@@ -376,6 +377,7 @@ impl DemoState {
             flags: 0,
             glow_id: 0,
             glow: 0.0,
+            skin: [0; 4],
         });
         for i in 0..8u8 {
             let a = f32::from(i) * std::f32::consts::FRAC_PI_4;
@@ -392,6 +394,7 @@ impl DemoState {
                 flags: 0,
                 glow_id: 0,
                 glow: 0.0,
+                skin: [0; 4],
             });
         }
         let st = self.style;
@@ -424,6 +427,7 @@ impl DemoState {
             wet_height: 0.0,
             wet: [0; 4],
             ground: rgba(80, 76, 96, 255),
+            haze: 0.0,
         };
         let desc = PassDesc::new(PassKind::Scene3D)
             .clear(fog_color)

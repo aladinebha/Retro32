@@ -335,6 +335,8 @@ pub struct Environment {
     /// What is left of a 2D picture where no lamp shines; white is all of it.
     pub light: u32,
     pub wet: Wet,
+    /// How much of the lamps' light the air itself shows, 0 to 1.
+    pub haze: f32,
 }
 
 /// The ground of a 3D scene after rain.
@@ -372,6 +374,7 @@ impl Default for Environment {
             fog_far: 40.0,
             light: rgba(255, 255, 255, 255),
             wet: Wet::default(),
+            haze: 0.0,
         }
     }
 }
@@ -2127,8 +2130,12 @@ fn load_environment(v: &Value, path: &str) -> R<Environment> {
         "fogFar",
         "light",
         "wet",
+        "haze",
     ])?;
-    let mut env = Environment::default();
+    let mut env = Environment {
+        haze: opt_float(&o, "haze", 0.0, 0.0, 1.0)?,
+        ..Environment::default()
+    };
     if let Some(v) = o.get("wet") {
         let w = Obj::new(v, &o.at("wet"))?;
         w.allow(&["height", "strength", "puddles", "streaks", "ripples"])?;
@@ -2714,6 +2721,10 @@ fn load_components(
             "glowStrength",
             "otherSide",
             "fog",
+            "relief",
+            "gloss",
+            "metal",
+            "sway",
         ])?;
         let mesh = asset_ref(p, &s, "mesh", AssetKind::Mesh)?;
         c.mesh = Some(MeshRenderer {
@@ -2749,6 +2760,12 @@ fn load_components(
                 },
             },
             fog: opt_bool(&s, "fog", true)?,
+            skin: [
+                opt_float(&s, "relief", 0.0, 0.0, 1.0)?,
+                opt_float(&s, "gloss", 0.0, 0.0, 1.0)?,
+                opt_float(&s, "metal", 0.0, 0.0, 1.0)?,
+                opt_float(&s, "sway", 0.0, 0.0, 1.0)?,
+            ],
         });
     }
     if let Some(v) = o.get("Camera3D") {

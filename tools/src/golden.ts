@@ -162,6 +162,8 @@ export const LOOK_CASES: readonly LookCase[] = [
   rain('ps1', { look: { preset: 'ps1' }, unlike: 'look-rain-wet' }),
   // A sky that the fog does not reach, and a shade that is blue from above and brown from below.
   rain('evening', { scene: 'evening', look: PLAIN, unlike: 'look-rain-dry', kept: true }),
+  // Stone with depth, metal, a wall that the wind moves, and a lamp whose light hangs in the air.
+  rain('surfaces', { scene: 'surfaces', look: { ...PLAIN, lighting: 'pixel', textures: 'smooth' }, unlike: 'look-rain-evening', kept: true }),
 ];
 /** The step after which the looks are compared: particles are in the air, and the script of the yard has not changed its light yet. */
 const LOOK_STEP = 15;

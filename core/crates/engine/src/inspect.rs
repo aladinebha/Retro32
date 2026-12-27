@@ -444,6 +444,12 @@ fn write_component(out: &mut String, project: &Project, w: &World, e: Entity, in
                 field(out, "fog");
                 flag(out, false);
             }
+            for (name, x) in ["relief", "gloss", "metal", "sway"].iter().zip(m.skin) {
+                if x > 0.0 {
+                    field(out, name);
+                    num(out, x);
+                }
+            }
             out.push('}');
         }
         8 => {

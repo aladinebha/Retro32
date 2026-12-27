@@ -214,6 +214,9 @@ impl World {
             if !m.fog {
                 h.u8(b'C');
             }
+            if m.skin != [0.0; 4] {
+                m.skin.iter().for_each(|&x| h.f32(x));
+            }
         }
         h.usize(self.camera3d.len());
         for (e, c) in self.camera3d.iter() {

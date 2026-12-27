@@ -51,9 +51,9 @@ export type PassInput =
 
 /** What a 3D pass counts itself, and what most of them do without. */
 type Counted = 'count' | 'lightCount' | 'billboardCount' | 'boneCount' | 'trailCount';
-type Extra = 'shadowStrength' | 'shadowDistance' | 'shadowSize' | 'wet' | 'ground';
+type Extra = 'shadowStrength' | 'shadowDistance' | 'shadowSize' | 'wet' | 'ground' | 'haze';
 export type SceneHeaderInput = Omit<Scene3DHeader, Counted | Extra> & Partial<Pick<Scene3DHeader, Extra>>;
-export type DrawInput = Omit<Draw3D, 'glowId' | 'glow'> & Partial<Draw3D>;
+export type DrawInput = Omit<Draw3D, 'glowId' | 'glow' | 'skin'> & Partial<Draw3D>;
 
 export interface SceneInput {
   header: SceneHeaderInput;
@@ -232,6 +232,7 @@ function writeScene(v: DataView, o: number, { header: h, draws, lights = [], bil
     });
   }
   v.setUint32(o + 224, (h.ground ?? h.ambient) >>> 0, true);
+  v.setFloat32(o + 228, h.haze ?? 0, true);
   draws.forEach((d, i) => {
     const r = o + SCENE_3D_HEADER_SIZE + i * DRAW_3D_RECORD_SIZE;
     v.setUint32(r, d.meshId, true);
@@ -243,6 +244,7 @@ function writeScene(v: DataView, o: number, { header: h, draws, lights = [], bil
     v.setUint32(r + 76, d.flags, true);
     v.setUint32(r + 80, d.glowId ?? 0, true);
     v.setFloat32(r + 84, d.glow ?? 0, true);
+    v.setUint32(r + 88, d.skin ?? 0, true);
   });
   const lightsAt = o + SCENE_3D_HEADER_SIZE + draws.length * DRAW_3D_RECORD_SIZE;
   lights.forEach((l, i) => {

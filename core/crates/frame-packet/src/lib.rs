@@ -12,7 +12,7 @@ use alloc::vec::Vec;
 
 /// `"R32F"` read as a little-endian `u32`.
 pub const MAGIC: u32 = u32::from_le_bytes(*b"R32F");
-pub const VERSION_MAJOR: u16 = 4;
+pub const VERSION_MAJOR: u16 = 5;
 pub const VERSION_MINOR: u16 = 0;
 
 pub const HEADER_SIZE: usize = 32;
@@ -21,7 +21,7 @@ pub const PASS_DESC_SIZE: usize = 32;
 pub const SPRITES_2D_HEADER_SIZE: usize = 32;
 pub const SPRITE_RECORD_SIZE: usize = 56;
 pub const SCENE_3D_HEADER_SIZE: usize = 232;
-pub const DRAW_3D_RECORD_SIZE: usize = 88;
+pub const DRAW_3D_RECORD_SIZE: usize = 92;
 pub const LIGHT_3D_RECORD_SIZE: usize = 48;
 pub const BILLBOARD_RECORD_SIZE: usize = 48;
 pub const BONE_RECORD_SIZE: usize = 48;
@@ -267,6 +267,9 @@ pub struct Scene3DHeader {
     /// The light in the shade that comes from below; `ambient` is what comes
     /// from above. A side that looks sideways has half of each.
     pub ground: u32,
+    /// How much of the light the air itself shows, 0 to 1: a glow around
+    /// the lamps, and one towards the sun.
+    pub haze: f32,
 }
 
 /// A light at a place in a 3D scene.
@@ -376,6 +379,9 @@ pub struct Draw3D {
     /// The texture that says what shines by itself; 0 = nothing does.
     pub glow_id: u32,
     pub glow: f32,
+    /// Each 0 to 255: how deep the picture of the surface is, how smooth it
+    /// is, how much of it is metal, how far the wind moves it.
+    pub skin: [u8; 4],
 }
 
 /// One edge of a ribbon that something leaves behind it. It goes on to the
@@ -511,6 +517,7 @@ fn check_scene(h: &Scene3DHeader, draws: &[Draw3D]) -> Result<(), WriteError> {
         "shadow distance",
     )?;
     finite(&[h.wet_height], "wet ground")?;
+    check((0.0..=1.0).contains(&h.haze), "haze")?;
     for d in draws {
         check(d.mesh_id != 0, "draw mesh id")?;
         finite(&d.model, "model matrix")?;
@@ -713,7 +720,7 @@ impl PacketWriter {
         put_f32(b, header.wet_height);
         b.extend_from_slice(&header.wet);
         put_u32(b, header.ground);
-        put_u32(b, 0); // reserved
+        put_f32(b, header.haze);
         for d in draws {
             put_u32(b, d.mesh_id);
             put_u32(b, d.texture_id);
@@ -722,6 +729,7 @@ impl PacketWriter {
             put_u32(b, d.flags);
             put_u32(b, d.glow_id);
             put_f32(b, d.glow);
+            b.extend_from_slice(&d.skin);
         }
         for l in lights {
             for v in l.position {

@@ -10,20 +10,20 @@ export const FRAME_UNIFORM_SIZE = 784;
 /** Bytes reserved per draw in the draw uniform buffer (WebGPU dynamic-offset alignment). */
 export const DRAW_UNIFORM_STRIDE = 256;
 /** Bytes actually used by one draw block. */
-export const DRAW_UNIFORM_SIZE = 160;
+export const DRAW_UNIFORM_SIZE = 176;
 
 /**
  * Frame block:
  *   mat4 view; mat4 proj;
  *   vec4 fogColor   (rgb, enabled)
- *   vec4 fogParams  (near, far, 0, 0)
+ *   vec4 fogParams  (near, far, metres to which the sun throws shadows, 0)
  *   vec4 ambient    (rgb of the light in the shade from above, lighting enabled)
  *   vec4 lightDir   (xyz towards the light, 0)
  *   vec4 lightColor (rgb, 0)
  *   vec4 style      (snap, affine, colorBits, ditherMode)
  *   vec4 style2     (ditherStrength, targetW, targetH, light for each pixel)
  *   vec4 shadow     (on, strength, soft, metres that a side is moved towards where it looks)
- *   vec4 shadow2    (how much nearer it counts, a pixel of the shadow picture, lamps, 0)
+ *   vec4 shadow2    (how much nearer it counts, a pixel of the shadow picture, lamps, how much the air shows)
  *   mat4 shadowMat  (world to the picture that the sun takes)
  *   vec4 lamps[24]  (three for each: place and range; direction and cone; colour)
  *   vec4 wet        (height, strength, puddles, streaks of the wet ground)
@@ -43,7 +43,7 @@ export function packFrameUniforms(
   out.set(h.projection, 16);
   const fog = unpackRgba(h.fogColor);
   out.set([fog[0], fog[1], fog[2], h.flags & Scene3DFlags.Fog ? 1 : 0], 32);
-  out.set([h.fogNear, Math.max(h.fogFar, h.fogNear + 1e-3), 0, 0], 36);
+  out.set([h.fogNear, Math.max(h.fogFar, h.fogNear + 1e-3), h.shadowDistance, 0], 36);
   const amb = unpackRgba(h.ambient);
   out.set([amb[0], amb[1], amb[2], h.flags & Scene3DFlags.Lighting ? 1 : 0], 40);
   const [lx, ly, lz] = h.lightDir;
@@ -68,6 +68,7 @@ export function packFrameUniforms(
     out.set([color[0] * l.intensity, color[1] * l.intensity, color[2] * l.intensity, 0], o + 8);
   });
   out[66] = Math.min(lights.length, MAX_LIGHTS_3D);
+  out[67] = h.haze;
   const { wet, view: m } = h;
   out.set([wet.height, wet.strength, wet.puddles, wet.streaks, wet.ripples], WET);
   out.set(
@@ -161,6 +162,7 @@ function shadowMatrix(h: Scene3DHeader, out: Float32Array, o: number): number {
  *   mat4 model; mat4 normalMatrix;
  *   vec4 tint;
  *   vec4 flags (1 unlit + 2 a window + 4 without fog, repeats of the texture in a metre, first bone, how strongly it shines by itself)
+ *   vec4 skin  (relief, gloss, metal, sway)
  */
 export function packDrawUniforms(d: Draw3D, out: Float32Array, offsetFloats = 0, bone = 0): void {
   out.set(d.model, offsetFloats);
@@ -169,6 +171,7 @@ export function packDrawUniforms(d: Draw3D, out: Float32Array, offsetFloats = 0,
   out.set(t, offsetFloats + 32);
   const kind = (d.flags & Draw3DFlags.Unlit ? 1 : 0) + (d.flags & Draw3DFlags.Window ? 2 : 0) + (d.flags & Draw3DFlags.Clear ? 4 : 0);
   out.set([kind, drawRepeat(d.flags), bone, d.glowId ? d.glow : 0], offsetFloats + 36);
+  out.set(unpackRgba(d.skin), offsetFloats + 40);
 }
 
 /** Numbers of one bone as the shaders take it: three rows of four. */

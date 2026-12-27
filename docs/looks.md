@@ -63,6 +63,21 @@ Balconies, arches and faces get their form from it, also where no lamp is. Left 
 A sky is a large ball around the scene with a picture on its inside: `"unlit": true`, and `"fog": false`, so that the fog of the scene does not reach it. Houses then fade into the fog and still stand
 in front of the clouds.
 
+## Surfaces, wind, and light in the air
+
+A `MeshRenderer` says what its surface is like, each with a number from 0 to 1:
+
+| Field | What it does | For example |
+|---|---|---|
+| `relief` | the dark parts of the texture lie lower, and light shows it | paving 0.8, a carved wall 0.6 |
+| `gloss` | lamps, the sun and the sky leave lights on it | plaster 0.2, wet stone 0.5, paint 0.8 |
+| `metal` | those lights have the colour of the thing | iron 0.6, bronze 0.8 |
+| `sway` | the wind moves it, more the higher a part is | trees 0.5, flags 1 |
+
+The first three need `lighting: pixel`. They use the texture that is there, so nothing else has to be drawn or loaded. A wet ground also stands in the low parts of a picture with relief.
+
+`haze` in the environment of a 3D scene is light that hangs in the air: a glow around the lamps, and towards the sun.
+
 ## Particles
 
 `ParticleEmitter` lets go of small pictures that fly and vanish. Eight are ready: fire, smoke, sparks, magic, dust, snow, rain and leaves (**Add** in the editor, or `particles.add`), and every

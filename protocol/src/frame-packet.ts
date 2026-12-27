@@ -10,14 +10,14 @@
  */
 
 export const MAGIC = 0x46323352; // "R32F" little-endian
-export const VERSION_MAJOR = 4;
+export const VERSION_MAJOR = 5;
 export const VERSION_MINOR = 0;
 export const HEADER_SIZE = 32;
 export const PASS_DESC_SIZE = 32;
 export const SPRITES_2D_HEADER_SIZE = 32;
 export const SPRITE_RECORD_SIZE = 56;
 export const SCENE_3D_HEADER_SIZE = 232;
-export const DRAW_3D_RECORD_SIZE = 88;
+export const DRAW_3D_RECORD_SIZE = 92;
 export const LIGHT_3D_RECORD_SIZE = 48;
 export const BILLBOARD_RECORD_SIZE = 48;
 export const BONE_RECORD_SIZE = 48;
@@ -315,7 +315,8 @@ function validateScene3D(v: DataView, p: PassView, ctx: Ctx): void {
   if (v.getUint8(o + 176) > 8) fail(`${where}: color_bits > 8`);
   if (v.getUint8(o + 177) > 1) fail(`${where}: unknown dither mode`);
   finite(v.getFloat32(o + 216, true), `${where}: wet ground`);
-  if (v.getUint16(o + 178, true) !== 0 || v.getUint32(o + 228, true) !== 0) fail(`${where}: reserved field is not zero`);
+  if (v.getUint16(o + 178, true) !== 0) fail(`${where}: reserved field is not zero`);
+  if (!(v.getFloat32(o + 228, true) >= 0 && v.getFloat32(o + 228, true) <= 1)) fail(`${where}: haze must be within [0, 1]`);
   const count = v.getUint32(o + 184, true);
   if (v.getUint32(o + 188, true) & ~SCENE3D_FLAGS_KNOWN) fail(`${where}: unknown flags`);
   const lights = v.getUint32(o + 192, true);
@@ -574,6 +575,8 @@ export interface Scene3DHeader {
   wet: { height: number; strength: number; puddles: number; streaks: number; ripples: number };
   /** The light in the shade that comes from below; `ambient` is what comes from above. */
   ground: number;
+  /** How much of the light the air itself shows, 0 to 1. */
+  haze: number;
 }
 
 function readMat4(v: DataView, o: number, out: Float32Array): Float32Array {
@@ -618,6 +621,7 @@ export function readScene3DHeader(pkt: PacketView, pass: PassView): Scene3DHeade
       ripples: v.getUint8(o + 223) / 255,
     },
     ground: v.getUint32(o + 224, true),
+    haze: v.getFloat32(o + 228, true),
   };
 }
 
@@ -630,10 +634,12 @@ export interface Draw3D {
   /** The texture that says what shines by itself; 0 = nothing does. */
   glowId: number;
   glow: number;
+  /** Relief, gloss, metal and sway, 0 to 255 each, the first one in the lowest byte. */
+  skin: number;
 }
 
 export function newDraw3D(): Draw3D {
-  return { meshId: 0, textureId: 0, model: new Float32Array(16), tint: 0xffffffff, flags: 0, glowId: 0, glow: 0 };
+  return { meshId: 0, textureId: 0, model: new Float32Array(16), tint: 0xffffffff, flags: 0, glowId: 0, glow: 0, skin: 0 };
 }
 
 export function readDraw3D(pkt: PacketView, pass: PassView, index: number, out: Draw3D): Draw3D {
@@ -646,6 +652,7 @@ export function readDraw3D(pkt: PacketView, pass: PassView, index: number, out: 
   out.flags = v.getUint32(r + 76, true);
   out.glowId = v.getUint32(r + 80, true);
   out.glow = v.getFloat32(r + 84, true);
+  out.skin = v.getUint32(r + 88, true);
   return out;
 }
 

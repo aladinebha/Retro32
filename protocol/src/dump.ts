@@ -47,7 +47,7 @@ export function dumpPacket(bytes: Uint8Array): string {
     } else if (pass.kind === PassKind.Scene3D) {
       const h = readScene3DHeader(p, pass);
       out.push(
-        `      internal=${h.internalWidth}x${h.internalHeight} aspect=${h.displayAspect.join(':')} fog=${hex(h.fogColor)} ${f(h.fogNear)}..${f(h.fogFar)} snap=${f(h.snapPrecision)} affine=${f(h.affine)} bits=${h.colorBits} dither=${h.dither}/${f(h.ditherStrength)} flags=${h.flags} draws=${h.count} lights=${h.lightCount} billboards=${h.billboardCount} bones=${h.boneCount} trail=${h.trailCount} shade=${hex(h.ambient)}/${hex(h.ground)} wet=${f(h.wet.height)}m/${f(h.wet.strength)}/${f(h.wet.puddles)}/${f(h.wet.streaks)}/${f(h.wet.ripples)} shadow=${h.shadowSize}px/${f(h.shadowDistance)}m/${f(h.shadowStrength)}`,
+        `      internal=${h.internalWidth}x${h.internalHeight} aspect=${h.displayAspect.join(':')} fog=${hex(h.fogColor)} ${f(h.fogNear)}..${f(h.fogFar)} snap=${f(h.snapPrecision)} affine=${f(h.affine)} bits=${h.colorBits} dither=${h.dither}/${f(h.ditherStrength)} flags=${h.flags} draws=${h.count} lights=${h.lightCount} billboards=${h.billboardCount} bones=${h.boneCount} trail=${h.trailCount} shade=${hex(h.ambient)}/${hex(h.ground)} haze=${f(h.haze)} wet=${f(h.wet.height)}m/${f(h.wet.strength)}/${f(h.wet.puddles)}/${f(h.wet.streaks)}/${f(h.wet.ripples)} shadow=${h.shadowSize}px/${f(h.shadowDistance)}m/${f(h.shadowStrength)}`,
       );
       out.push(`      view=[${Array.from(h.view, f).join(' ')}]`);
       out.push(`      proj=[${Array.from(h.projection, f).join(' ')}]`);
@@ -55,7 +55,7 @@ export function dumpPacket(bytes: Uint8Array): string {
       for (let i = 0; i < h.count; i++) {
         readDraw3D(p, pass, i, d);
         out.push(
-          `      draw ${i}: mesh=${d.meshId} tex=${d.textureId} tint=${hex(d.tint)} flags=${d.flags} glow=${d.glowId}/${f(d.glow)} model=[${Array.from(d.model, f).join(' ')}]`,
+          `      draw ${i}: mesh=${d.meshId} tex=${d.textureId} tint=${hex(d.tint)} flags=${d.flags} glow=${d.glowId}/${f(d.glow)} skin=${hex(d.skin)} model=[${Array.from(d.model, f).join(' ')}]`,
         );
       }
       for (let i = 0; i < h.lightCount; i++) {

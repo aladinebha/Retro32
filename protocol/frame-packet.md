@@ -1,4 +1,4 @@
-# retro32 frame packet — format 4.0
+# retro32 frame packet — format 5.0
 
 The frame packet is the only input a renderer receives for drawing a frame.
 The engine core writes it; the renderer validates it completely before any
@@ -50,7 +50,7 @@ each other, and must exactly fill the rest of the packet (no trailing bytes).
 | Offset | Type | Field | Rules |
 |---:|---|---|---|
 | 0 | u32 | `magic` | `0x46323352` (`"R32F"`) |
-| 4 | u16 | `version_major` | must be `4` |
+| 4 | u16 | `version_major` | must be `5` |
 | 6 | u16 | `version_minor` | any; readers accept newer minors |
 | 8 | u32 | `frame` | frame number |
 | 12 | u32 | `flags` | must be `0` in 3.x |
@@ -190,7 +190,7 @@ Header (232 bytes):
 | 177 | u8 | `dither` | `0` none, `1` 4×4 ordered (Bayer) |
 | 178 | u16 | reserved | `0` |
 | 180 | f32 | `dither_strength` | |
-| 184 | u32 | `draw_count` | payload length must be `232 + 88 * draw_count + 48 * light_count + 48 * billboard_count + 48 * bone_count + 40 * trail_count` |
+| 184 | u32 | `draw_count` | payload length must be `232 + 92 * draw_count + 48 * light_count + 48 * billboard_count + 48 * bone_count + 40 * trail_count` |
 | 188 | u32 | `flags` | bit 0 `FOG`, bit 1 `LIGHTING`, bit 2 `PIXEL_LIGHT`, bit 3 `ANTIALIAS`, bit 4 `SOFT_SHADOW` |
 | 192 | u32 | `light_count` | `<= 8` |
 | 196 | u32 | `billboard_count` | |
@@ -202,11 +202,11 @@ Header (232 bytes):
 | 216 | f32 | `wet_height` | world height of the wet ground, metres |
 | 220 | u8×4 | `wet` | each 0..255 for 0..1: strength (0 = the ground is dry), puddles, streaks, ripples |
 | 224 | u32 | `ground` | the light in the shade that comes from below, RGBA8 (alpha ignored); as `ambient` when the shade is the same from all sides |
-| 228 | u32 | reserved | `0` |
+| 228 | f32 | `haze` | how much of the light the air shows, 0..1 |
 
 The draws follow the header, then the lamps, the billboards, the bones and the edges of the trails.
 
-Draw record (88 bytes):
+Draw record (92 bytes):
 
 | Offset | Type | Field | Notes |
 |---:|---|---|---|
@@ -217,6 +217,7 @@ Draw record (88 bytes):
 | 76 | u32 | `flags` | bit 0 `UNLIT`, bit 1 `DOUBLE_SIDED`, bit 2 `BENT`, bit 3 `OTHER_SIDE`, bit 4 `WINDOW`, bit 5 `CLEAR`: the fog does not reach it; bits 8–31 `REPEAT`: how many times the texture is repeated in a metre, 8.16 fixed point; 0 = the mesh's UVs. With `BENT` they are the number of the draw's first bone instead |
 | 80 | u32 | `glow_id` | the texture that says what shines by itself, laid on like the other one; `0` = none |
 | 84 | f32 | `glow` | how strongly, `>= 0` |
+| 88 | u8×4 | `skin` | each 0..255 for 0..1: relief, gloss, metal, sway |
 
 Lamp record (48 bytes):
 
@@ -291,9 +292,12 @@ Shading (identical in WGSL and GLSL ES 3.00):
    position in metres (object space plus a half, times the scale of the model matrix)
    times `REPEAT`, seen from the side that its normal points to most: a wall that is
    stretched shows more bricks, not longer ones, and begins with a whole one at a corner.
+   **Surfaces:** with `PIXEL_LIGHT`, a draw with relief or gloss tilts its normal by the slope of the brightness of its
+   texture, and gets lights of the sun and the lamps (GGX) and a little of the sky. It has neither in a mirrored picture.
+   `sway` moves corners sideways, by their height above the origin of the mesh, also in the picture of the sun.
 6. **Fog:** linear in view-space depth between `fog_near` and `fog_far`, clamped
    for each pixel, so that a floor that reaches from the camera into the fog
-   disappears where the fog ends and not at its far corners. Draws with `CLEAR` have none.
+   disappears where the fog ends and not at its far corners. Draws with `CLEAR` have none. After it, `haze` adds a glow around the lamps and towards the sun.
 7. **Quantisation and dithering:** `floor(c · (2^bits − 1) + 0.5 + d) / (2^bits − 1)`
    with `d = (bayer4 − 0.5) · dither_strength`, using a top-left pixel origin
    on both backends.
@@ -425,7 +429,7 @@ not specified yet; see `docs/backlog.md`.
 
 - **Major** changes break layout or meaning; readers reject other majors.
 - **Minor** changes may only give meaning to reserved fields, flags or pass
-  kinds that 4.0 rejects or skips. A 4.0 reader accepts packets with a higher
+  kinds that 5.0 rejects or skips. A 5.0 reader accepts packets with a higher
   minor version but will still reject non-zero reserved fields, so writers
   must only use new features when the reader advertises them.
 - **2.0** made the header of the 3D pass longer and added lamps, billboards, the
@@ -439,6 +443,8 @@ not specified yet; see `docs/backlog.md`.
   side and trails ([ADR 0061](../docs/adr/0061-wet-ground-and-the-other-side.md)).
 - **4.0** made the header of the 3D pass longer for the light from below, and added draws without fog
   ([ADR 0062](../docs/adr/0062-skies-and-light-from-below.md)).
+- **5.0** made the record of a draw four bytes longer for its surface, and the last reserved number of the 3D header
+  became `haze` ([ADR 0063](../docs/adr/0063-surfaces-with-depth.md)).
 - Changing any layout requires: updating this document, the Rust writer, the
   TypeScript reader, re-blessing the vectors deliberately
   (`R32_BLESS=1 cargo test -p retro32-frame-packet`), and the TypeScript
