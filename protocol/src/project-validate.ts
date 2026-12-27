@@ -29,6 +29,7 @@ import {
   type Story,
   type StoryDialogue,
 } from './story.ts';
+import type { Translation } from './texts.ts';
 import { checkVariables, type Variable, type VariableKind } from './variables.ts';
 
 /** Checks a value against the project JSON Schema. Returns the problems as `<pointer> <message>` lines, or nothing when the schema accepts it. */
@@ -101,6 +102,8 @@ interface Project {
   scenes: Scene[];
   cinematics?: Cinematic[];
   entryScene: string;
+  language?: string;
+  translations?: Translation[];
 }
 
 /** How deep a story may be nested before anything else looks at it. The engine's JSON reader has a limit of its own, which is 64. */
@@ -703,6 +706,24 @@ function checkScene(
   if (cyclic.size === 0) checkBodies(scene, path, look, byId, errors);
 }
 
+/** A language: its texts show variables that there are, and its voices are sounds. Which text is gone, and which has none, is no mistake: it is work to do. */
+function checkTranslation(t: Translation, path: string, look: Lookups, errors: string[]): void {
+  for (const [key, line] of Object.entries(t.lines)) {
+    // What is in brackets in a text of a script may also be a value that the script gives.
+    if (line.text !== undefined && !key.startsWith('@text/')) checkText(line.text, `${path}/lines/${key}/text`, look, errors);
+    checkSoundRef(line.voice, `${path}/lines/${key}/voice`, look, errors);
+  }
+}
+
+/** Every language once, the one of the project included. */
+function checkLanguages(p: Project, errors: string[]): void {
+  const seen = new Set(p.language === undefined ? [] : [p.language]);
+  p.translations?.forEach(({ id }, i) => {
+    if (seen.has(id)) errors.push(`/translations/${i}/id ${id === p.language ? `the project itself is in "${id}"` : `the language "${id}" is there twice`}`);
+    seen.add(id);
+  });
+}
+
 /** The checks between the parts of a list: every id once. */
 function twice(ids: readonly string[], say: (id: string, i: number) => string, errors: string[]): void {
   const seen = new Set<string>();
@@ -761,6 +782,10 @@ export function validateProjectWith(schema: SchemaCheck, data: unknown): string[
   });
   checkCinematics(p, look, errors);
   checkNodes(p, look, errors);
+  checkLanguages(p, errors);
+  p.translations?.forEach((t, i) => {
+    checkTranslation(t, `/translations/${i}`, look, errors);
+  });
   if (!look.scenes.has(p.entryScene)) errors.push(`entryScene "${p.entryScene}" does not exist`);
   return errors;
 }
@@ -768,7 +793,16 @@ export function validateProjectWith(schema: SchemaCheck, data: unknown): string[
 const tooManyVariables = (n: number): string => `/story sets ${n} variables, but a game has at most ${MAX_VARIABLES}`;
 
 /** The most items that the schema allows in the lists that a project grows in. A test holds them against the schema. */
-export const LIST_LIMITS = { scenes: 256, entities: 10_000, assets: 1024, prefabs: 64, characters: 64, dialogues: 256, cinematics: 64 } as const;
+export const LIST_LIMITS = {
+  scenes: 256,
+  entities: 10_000,
+  assets: 4096,
+  prefabs: 64,
+  characters: 64,
+  dialogues: 256,
+  cinematics: 64,
+  translations: 32,
+} as const;
 
 /** What a part asked about the rest of the project, and what the answer was. The part is still fine when every answer is the same. */
 type Answers = Map<string, { ask: (look: Lookups) => unknown; answer: unknown }>;
@@ -889,7 +923,7 @@ export class ProjectRules {
       for (const x of left) if (isObj(x)) fresh.push(x);
       return left;
     };
-    const { scenes, assets, prefabs, story, cinematics } = data;
+    const { scenes, assets, prefabs, story, cinematics, translations } = data;
     const reduced: Obj = { ...data };
     if (Array.isArray(scenes)) {
       const left = (unknown(scenes, 'scenes') as unknown[]).map((s) => (isObj(s) && 'entities' in s ? { ...s, entities: unknown(s.entities, 'entities') } : s));
@@ -899,6 +933,7 @@ export class ProjectRules {
     if (assets !== undefined) reduced.assets = unknown(assets, 'assets');
     if (prefabs !== undefined) reduced.prefabs = unknown(prefabs, 'prefabs');
     if (cinematics !== undefined) reduced.cinematics = unknown(cinematics, 'cinematics');
+    if (translations !== undefined) reduced.translations = unknown(translations, 'translations');
     if (isObj(story))
       reduced.story = {
         ...story,
@@ -980,6 +1015,8 @@ export class ProjectRules {
     // There are few of them, and what they ask of their scenes is most of the work.
     checkCinematics(p, look, errors);
     checkNodes(p, look, errors);
+    checkLanguages(p, errors);
+    for (const t of p.translations ?? []) if (!holds(t, (l) => checkTranslation(t, '', l, errors))) return false;
     return errors.length === 0 && look.scenes.has(p.entryScene);
   }
 

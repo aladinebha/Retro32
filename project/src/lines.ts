@@ -1,9 +1,9 @@
 /**
  * The ids of lines and choices. A translation and a recording are found by the id of the line, so the id stays while the words around it change,
  * while the line moves, and while its own words are improved. The text form of a story does not show the ids: when a dialogue is written again as
- * text, the old and the new lines are compared, and each new one takes the id of the old line that it is.
+ * text, the old and the new lines are compared, and each new one takes the id of the old line that it is, and its recording.
  */
-import type { StoryDialogue, StoryPassage, StoryStep } from '@retro32/protocol/story';
+import { everyStep, type StoryDialogue, type StoryPassage, type StoryStep } from '@retro32/protocol/story';
 
 /** A line that is said, or a choice. */
 interface Line {
@@ -121,6 +121,18 @@ export function nameLines(
     }
   }
   for (const l of [...free]) give(l, newId(dialogue, l, used));
+  keepVoices(before, passages);
+}
+
+/** The recordings stay with the lines that they belong to: the text form of a story does not show them. */
+function keepVoices(before: readonly StoryPassage[], passages: readonly StoryPassage[]): void {
+  const said = (list: readonly StoryPassage[]) => list.flatMap((p) => [...everyStep(p.steps)]).flatMap(({ step }) => (step.type === 'say' ? [step] : []));
+  const voices = new Map(said(before).flatMap((s) => (s.id !== undefined && s.voice !== undefined ? [[s.id, s.voice]] : [])));
+  if (voices.size === 0) return;
+  for (const s of said(passages)) {
+    const voice = s.id === undefined ? undefined : voices.get(s.id);
+    if (voice !== undefined) s.voice ??= voice;
+  }
 }
 
 /** The longest row of lines that are in both lists, in order, as pairs of places. */

@@ -637,6 +637,18 @@ declare module 'retro32' {
     isDone(id: string): boolean;
   }
 
+  /**
+   * The words that a script shows, kept in the project instead of in the script (`text.set`): there they can be translated, and the script gets
+   * them in the language that is played.
+   */
+  export interface TextsApi {
+    /**
+     * The text of this name. `{n}` in it becomes the value called `n`, and `{n:3}` a number with zeros in front, up to three digits: `texts.get('found', { n: 3 })`.
+     * What is not among the values stays, and a Text2D then puts the game variable of that name in. A name that the project does not have is an error.
+     */
+    get(name: string, values?: Readonly<Record<string, string | number>>): string;
+  }
+
   /** The cinematic that plays now. */
   export interface PlayingCinematic {
     readonly id: string;
@@ -714,6 +726,7 @@ declare module 'retro32' {
   export const vars: VarsApi;
   export const saves: SavesApi;
   export const progress: ProgressApi;
+  export const texts: TextsApi;
   export const cinematics: CinematicsApi;
   export const log: LogApi;
 }

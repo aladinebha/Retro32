@@ -951,6 +951,15 @@ impl Engine {
                 out.push('}');
                 Ok(())
             }
+            "words" => {
+                let Some(text) = project.text(req.str("id")?) else {
+                    return Err(Fail(E_NOT_FOUND, "the project has no such text"));
+                };
+                out.push_str("{\"v\":");
+                write_string(out, text);
+                out.push('}');
+                Ok(())
+            }
             "forget" => {
                 world.forget_saved();
                 out.push_str("{}");

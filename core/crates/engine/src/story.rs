@@ -22,7 +22,7 @@ use crate::json::write_string;
 use crate::math::{self, Vec2};
 use crate::progress::State;
 use crate::project::Project;
-use crate::sound::Start;
+use crate::sound::{CUT, Start};
 use crate::text;
 use crate::vars::{Var, Vars};
 use crate::world::{Event, World};
@@ -113,13 +113,19 @@ impl Face {
     }
 }
 
+/// Something that is said.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Line {
+    pub who: Option<u16>,
+    pub face: Option<Face>,
+    pub text: Rc<str>,
+    /// The recording of it, or 0.
+    pub voice: AssetHandle,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Op {
-    Say {
-        who: Option<u16>,
-        face: Option<Face>,
-        text: Rc<str>,
-    },
+    Say(Line),
     Choose {
         choices: Vec<Choice>,
         /// Where it goes on when no choice can be offered.
@@ -344,10 +350,10 @@ impl Story {
         self.characters.get(usize::from(who))
     }
 
-    /// The words of the direction at `at`, and who says them.
-    fn line(&self, at: Option<u32>) -> Option<(Option<u16>, Option<Face>, &Rc<str>)> {
+    /// What is said by the direction at `at`.
+    fn line(&self, at: Option<u32>) -> Option<&Line> {
         match self.op(at?)? {
-            Op::Say { who, face, text } => Some((*who, *face, text)),
+            Op::Say(line) => Some(line),
             _ => None,
         }
     }
@@ -464,6 +470,9 @@ pub struct DialoguePlayer {
     age: u32,
     /// The parts do not show yet what there is to show.
     stale: bool,
+    /// The recording that plays with the words, or 0. It is heard and changes
+    /// nothing, so it is no part of the state.
+    speech: u32,
 }
 
 impl DialoguePlayer {
@@ -488,6 +497,7 @@ impl DialoguePlayer {
             ask: None,
             age: 0,
             stale: true,
+            speech: 0,
         };
         if let Some(at) = start.filter(|_| autoplay) {
             p.play(at);
@@ -751,6 +761,10 @@ impl World {
                 let ops = budget.min(OPS_FOR_ONE);
                 budget -= self.go_on(project, e, p, mine, ops, events);
             }
+            // Nobody speaks on when the words are gone.
+            if p.line.is_none() || !p.is_playing() {
+                self.hush(p);
+            }
             p.ask = None;
             self.voice_dialogue(project, e, p, mine);
             self.show_dialogue(project, p, mine);
@@ -940,13 +954,21 @@ impl World {
             used += 1;
             let next = p.at + 1;
             match story.op(p.at) {
-                Some(Op::Say { who, face, .. }) => {
-                    if let (Some(who), Some(face)) = (who, face) {
+                Some(Op::Say(line)) => {
+                    if let (Some(who), Some(face)) = (line.who, line.face) {
                         for a in p.stage.iter_mut().flatten() {
-                            if a.who == *who && !a.leaving {
-                                a.face = Some(*face);
+                            if a.who == who && !a.leaving {
+                                a.face = Some(face);
                             }
                         }
+                    }
+                    self.hush(p);
+                    if line.voice != 0 {
+                        let how = Start {
+                            entity: Some(e),
+                            ..Start::default()
+                        };
+                        p.speech = self.start_sound(project, line.voice, how);
                     }
                     p.line = Some(p.at);
                     p.page = 0;
@@ -1059,8 +1081,13 @@ impl World {
         used
     }
 
+    /// Ends the recording of the line that was said.
+    fn hush(&mut self, p: &mut DialoguePlayer) {
+        self.stop_sound(core::mem::take(&mut p.speech), CUT);
+    }
+
     /// The voice of whoever talks: a short sound with every few letters that
-    /// are written.
+    /// are written. A line that somebody has recorded needs none.
     fn voice_dialogue(
         &mut self,
         project: &Project,
@@ -1072,9 +1099,10 @@ impl World {
             return;
         }
         let story = &project.story;
-        let speaker = story.line(p.line).and_then(|(who, _, _)| who);
-        let voice = speaker
-            .and_then(|w| story.character(w))
+        let voice = story
+            .line(p.line)
+            .filter(|l| l.voice == 0)
+            .and_then(|l| story.character(l.who?))
             .map_or(0, |c| c.voice);
         let Some(t) = only(parts, Part::Line).find_map(|e| self.text.get(e)) else {
             return;
@@ -1117,7 +1145,7 @@ impl World {
     /// Puts the words of the page into the text box, from their first letter.
     fn write_page(&mut self, project: &Project, p: &mut DialoguePlayer, parts: Parts<'_>) {
         p.pages = 1;
-        let Some((_, _, words)) = project.story.line(p.line) else {
+        let Some(Line { text: words, .. }) = project.story.line(p.line) else {
             return;
         };
         let mut page = Rc::clone(words);
@@ -1155,7 +1183,7 @@ impl World {
         let story = &project.story;
         let playing = p.is_playing();
         let line = story.line(p.line);
-        let speaker = line.and_then(|(who, _, _)| who);
+        let speaker = line.and_then(|l| l.who);
         let written = p.moment != Moment::Line || self.line_is_written(project, parts);
         let asks = p.page + 1 >= p.pages && !story.choices(p.at + 1).is_empty();
         // Whoever talks is in front: the others are a little darker.
@@ -1179,7 +1207,7 @@ impl World {
                     self.set_seen(child, who.is_some());
                 }
                 Part::Face => {
-                    let named = line.and_then(|(_, face, _)| face);
+                    let named = line.and_then(|l| l.face);
                     let on_stage = p.stage.iter().flatten();
                     let shown = speaker.and_then(|who| {
                         let current = on_stage.filter(|a| a.who == who).find_map(|a| a.face);
@@ -1334,11 +1362,11 @@ impl World {
             write_string(out, id.map_or("", |s| s.as_str()));
         }
         let line = story.line(p.line);
-        let who = line.and_then(|(who, _, _)| story.character(who?));
+        let who = line.and_then(|l| story.character(l.who?));
         out.push_str(",\"who\":");
         write_string(out, who.map_or("", |c| c.id.as_str()));
         out.push_str(",\"line\":");
-        words(out, line.map_or("", |(_, _, text)| text));
+        words(out, line.map_or("", |l| &l.text));
         out.push_str(",\"choices\":[");
         let choices = story.choices(p.at);
         for (n, i) in p.offered.iter().take(usize::from(p.offers)).enumerate() {

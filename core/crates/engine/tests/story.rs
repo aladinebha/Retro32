@@ -986,3 +986,47 @@ fn a_character_with_a_voice_is_heard_while_the_words_come() {
     idle(&mut e, 10);
     assert_eq!(e.take_sounds()[1], 0.0, "the other one has no voice");
 }
+
+#[test]
+fn a_recorded_line_is_heard_as_long_as_its_words_are_there() {
+    let mut e = game(
+        r#"{ "type": "say", "who": "eli", "text": "aaaaaaaaaaaa", "voice": "door" },
+           { "type": "say", "who": "eli", "text": "bb", "voice": "song" },
+           { "type": "choose", "choices": [{ "text": "yes" }] },
+           { "type": "say", "text": "c" }"#,
+    );
+    idle(&mut e, 8);
+    // The letters of whoever has a recording make no sound of their own.
+    assert_eq!(heard(&e), ["door"]);
+    // Whoever reads faster than the voice speaks cuts it off, and the next line begins.
+    tap(&mut e);
+    tap(&mut e);
+    assert_eq!(heard(&e), ["door", "song"]);
+    idle(&mut e, 10);
+    assert_eq!(heard(&e), ["song"]);
+    assert!(now(&mut e).starts_with("choice eli: bb"), "{}", now(&mut e));
+    idle(&mut e, 60);
+    assert_eq!(heard(&e), ["song"], "it goes on while there are choices");
+    tap(&mut e);
+    idle(&mut e, 10);
+    assert!(now(&mut e).ends_with(": c"), "{}", now(&mut e));
+    assert!(heard(&e).is_empty());
+
+    let mut e = game(r#"{ "type": "say", "text": "a", "voice": "song" }"#);
+    idle(&mut e, 5);
+    assert_eq!(heard(&e), ["song"]);
+    tap(&mut e);
+    idle(&mut e, 10);
+    assert!(heard(&e).is_empty(), "the end of the dialogue ends it");
+    call(&mut e, r#"{"op":"dialogue","id":1,"do":"play"}"#);
+    idle(&mut e, 5);
+    call(&mut e, r#"{"op":"dialogue","id":1,"do":"stop"}"#);
+    idle(&mut e, 10);
+    assert!(heard(&e).is_empty(), "and so does a script that stops it");
+
+    let wrong = try_game(
+        r#"{ "id": "start", "steps": [{ "type": "say", "text": "a", "voice": "mia" }] }"#,
+        "",
+    );
+    assert!(wrong.unwrap_err().contains("asset \"mia\" is not a sound"));
+}

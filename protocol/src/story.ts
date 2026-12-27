@@ -40,7 +40,7 @@ export interface StoryChoice {
 export type StoryPlace = 'left' | 'middle' | 'right';
 
 export type StoryStep =
-  | { type: 'say'; id?: string; who?: string; face?: string; text: string }
+  | { type: 'say'; id?: string; who?: string; face?: string; text: string; voice?: string }
   | { type: 'choose'; choices: StoryChoice[] }
   | { type: 'set'; var: string; value: StoryValue }
   | { type: 'add'; var: string; value: number }
@@ -284,6 +284,7 @@ export class DialogueChecker {
         this.#line(step.id, path);
         checkText(step.text, `${path}/text`, this.#look, this.#errors);
         this.#face(step.who, step.face, path);
+        checkSoundRef(step.voice, `${path}/voice`, this.#look, this.#errors);
         break;
       case 'show':
         this.#face(step.who, step.face, path);

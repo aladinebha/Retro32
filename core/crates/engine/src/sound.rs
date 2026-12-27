@@ -36,7 +36,7 @@ pub const MAX_VOICES: usize = 32;
 const MAX_ALIKE: usize = 4;
 const MAX_ALIKE_IN_A_STEP: usize = 2;
 /// Seconds in which a sound that is cut off goes away.
-const CUT: f32 = 0.08;
+pub(crate) const CUT: f32 = 0.08;
 /// Seconds in which one piece of music turns into another when nobody says.
 pub const CROSSFADE: f32 = 1.0;
 /// How far to one side a sound can be: it always stays a little in both ears.

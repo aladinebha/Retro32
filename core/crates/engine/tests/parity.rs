@@ -686,6 +686,14 @@ const EXPECTED: &[(&str, &str)] = &[
         "cinematic-track-word.json",
         "/tracks/0/type: must be one of",
     ),
+    (
+        "line-voice-from-texture.json",
+        "/steps/0/voice: asset \"hero\" is not a sound",
+    ),
+    (
+        "text-of-nothing.json",
+        "/texts/found: must be a string of 1 to 2000 characters",
+    ),
 ];
 
 fn json_files(dir: &Path) -> Vec<PathBuf> {

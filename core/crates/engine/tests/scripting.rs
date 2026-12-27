@@ -199,3 +199,47 @@ fn variables_survive_scene_loads_and_scene_requests_apply_at_the_end_of_the_step
     e.step_begin(NO_INPUT);
     assert!(!e.step_end());
 }
+
+#[test]
+fn scripts_get_the_texts_of_the_project_and_languages_are_not_read() {
+    let game = |more: &str| {
+        format!(
+            r#"{{ "schemaVersion": 2, "engineVersion": "0.1.0", "id": "test", "name": "t", "kind": "2d",
+            "settings": {{ "simulation": {{ "fixedStepHz": 60, "seed": 3 }},
+              "render2d": {{ "virtualWidth": 320, "virtualHeight": 224, "displayAspect": "square" }} }},
+            "scenes": [{{ "id": "main", "name": "Main", "entities": [] }}], "entryScene": "main", {more} }}"#
+        )
+    };
+    let text = game(
+        r#""texts": { "won": "You won!", "found": "You found {n} \"gems\"" }, "language": "en", "translations": [{ "id": "fr", "lines": { "@text/won": { "of": "You won!", "text": "Bravo" } } }]"#,
+    );
+    let mut e = Engine::new(project::load(text.as_bytes()).unwrap(), Box::new(NoRules));
+    let mut call = |request: &str| {
+        let mut out = String::new();
+        let code = e.script_call(request.as_bytes(), &mut out);
+        (code, out)
+    };
+    assert_eq!(
+        call(r#"{"op":"words","id":"found"}"#).1,
+        r#"{"v":"You found {n} \"gems\""}"#
+    );
+    assert_eq!(
+        call(r#"{"op":"words","id":"won"}"#).1,
+        r#"{"v":"You won!"}"#
+    );
+    assert!(!call(r#"{"op":"words","id":"lost"}"#).0, "no such text");
+
+    for (more, message) in [
+        (r#""texts": []"#, "/texts: must be object"),
+        (r#""texts": { "Not ok": "a" }"#, "small letters"),
+        (r#""texts": { "a": "" }"#, "/texts/a: must be a string of 1"),
+        (r#""texts": { "a": 1 }"#, "/texts/a"),
+        (r#""language": 1"#, "/language"),
+        (r#""translations": {}"#, "/translations"),
+    ] {
+        let error = project::load(game(more).as_bytes())
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains(message), "{error}\n  {message}");
+    }
+}

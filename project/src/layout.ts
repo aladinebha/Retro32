@@ -1,12 +1,13 @@
 /**
  * How a project is spread over files (format 2, ADR 0032). The editor, the commands and the engine know one project; only reading and writing
- * know that a scene, a dialogue, a prefab and a cinematic each have a file of their own:
+ * know that a scene, a dialogue, a prefab, a cinematic and a translation each have a file of their own:
  *
  *   project.json          everything else; where the project has a list of scenes, this has a list of their ids
  *   scenes/<id>.json      one scene
  *   dialogues/<id>.json   one dialogue
  *   prefabs/<id>.json     one prefab
  *   cinematics/<id>.json  one cinematic
+ *   translations/<id>.json  the texts in another language
  *
  * An item may also stand in `project.json` itself. That is how a project of version 1 looks, a project that somebody wrote by hand, and an item
  * whose id cannot be the name of a file on every system.
@@ -29,12 +30,13 @@ const KINDS: readonly PartKind[] = [
   { folder: 'dialogues', list: ['story', 'dialogues'], schema: 'storyDialogue', noun: 'dialogue' },
   { folder: 'prefabs', list: ['prefabs'], schema: 'prefab', noun: 'prefab' },
   { folder: 'cinematics', list: ['cinematics'], schema: 'cinematic', noun: 'cinematic' },
+  { folder: 'translations', list: ['translations'], schema: 'translation', noun: 'translation' },
 ];
 
 /** The folders of the parts. */
 export const PART_FOLDERS: readonly string[] = KINDS.map((k) => k.folder);
 
-const PART_PATH = /^(?:scenes|dialogues|prefabs|cinematics)\/([a-z0-9][a-z0-9_-]{0,63})\.json$/;
+const PART_PATH = /^(?:scenes|dialogues|prefabs|cinematics|translations)\/([a-z0-9][a-z0-9_-]{0,63})\.json$/;
 const PART_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 /** Windows takes these names for devices, also with an extension. */
 const DEVICE = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/;

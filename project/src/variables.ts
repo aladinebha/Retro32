@@ -7,7 +7,8 @@
 import type { Cinematic } from '@retro32/protocol/cinematic';
 import type { ProgressNode } from '@retro32/protocol/progress';
 import { comparisonsIn, everyStep, type Story, type StoryCondition, type StoryStep } from '@retro32/protocol/story';
-import { canEqual, isVariableName, namesInText, type Variable, type VariableKind } from '@retro32/protocol/variables';
+import { translationsOf } from '@retro32/protocol/texts';
+import { canEqual, declaredNames, isVariableName, namesInText, type Variable, type VariableKind } from '@retro32/protocol/variables';
 
 export interface VariableUse {
   name: string;
@@ -66,6 +67,15 @@ export function* usesInProject(project: ProjectParts): Generator<VariableUse> {
       if (t.type === 'event') for (const x of t.items) if (x.type !== 'event') yield { name: x.var, where, puts: kindOf(x.value) };
     }
   }
+  // What is in brackets in a text of a script may also be a value that the script gives.
+  const { names, begins } = declaredNames(project as { variables?: unknown }) ?? { names: [], begins: [] };
+  const isDeclared = (name: string): boolean => names.includes(name) || begins.some((b) => name.startsWith(b));
+  for (const t of translationsOf(project))
+    for (const [key, line] of Object.entries(t.lines))
+      for (const name of namesInText(line.text ?? ''))
+        if (!key.startsWith('@text/') || isDeclared(name)) yield { name, where: `the translation of "${key}" into "${t.id}"` };
+  for (const [id, text] of Object.entries((project.texts ?? {}) as Record<string, string>))
+    for (const name of namesInText(text)) if (isDeclared(name)) yield { name, where: `the text "${id}"` };
   type Things = { id: string; entities?: Thing[] }[];
   type Thing = { id: string | number; name?: string; components: { Text2D?: { text?: string } } };
   const inThing = (t: Thing, where: string): VariableUse[] => namesInText(t.components.Text2D?.text ?? '').map((name) => ({ name, where }));

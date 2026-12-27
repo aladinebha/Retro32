@@ -9,7 +9,9 @@
 use super::variables::{check_text, undeclared};
 use super::*;
 use crate::progress::State;
-use crate::story::{Character, Choice, Compare, Cond, Dialogue, Face, MAX_CHOICES, Op, Passage};
+use crate::story::{
+    Character, Choice, Compare, Cond, Dialogue, Face, Line, MAX_CHOICES, Op, Passage,
+};
 use crate::vars::{self, MAX_VAR_TEXT, MAX_VARS, Var, VarKind};
 use alloc::boxed::Box;
 
@@ -277,17 +279,22 @@ impl<'a> Compiler<'a> {
         let kind = string(o.req("type")?, &o.at("type"), 32)?;
         match kind {
             "say" => {
-                o.allow(&["type", "id", "who", "face", "text"])?;
+                o.allow(&["type", "id", "who", "face", "text", "voice"])?;
                 self.line(&o)?;
                 let who = self.opt_character(&o)?;
                 let face = self.face(&o, who)?;
                 let text = string(o.req("text")?, &o.at("text"), MAX_TEXT)?;
                 check_text(self.p, text, &o.at("text"))?;
-                self.ops.push(Op::Say {
+                let voice = match o.get("voice") {
+                    Some(_) => asset_ref(self.p, &o, "voice", AssetKind::Sound)?,
+                    None => 0,
+                };
+                self.ops.push(Op::Say(Line {
                     who,
                     face,
                     text: text.into(),
-                });
+                    voice,
+                }));
             }
             "choose" => {
                 o.allow(&["type", "choices"])?;

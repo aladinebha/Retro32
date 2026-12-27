@@ -51,7 +51,7 @@
     "assets": {
       "description": "Resources referenced by components. An asset's handle is its index in this list plus one; hosts create renderer resources under that number.",
       "type": "array",
-      "maxItems": 1024,
+      "maxItems": 4096,
       "items": {
         "$ref": "#/$defs/asset"
       }
@@ -85,6 +85,31 @@
     },
     "entryScene": {
       "$ref": "#/$defs/sceneId"
+    },
+    "texts": {
+      "description": "Texts that scripts show, by their names: texts.get('found', { n: 3 }) gives the one called \"found\" with 3 in the place of {n}. Here they can be translated like all others.",
+      "type": "object",
+      "maxProperties": 2000,
+      "propertyNames": {
+        "$ref": "#/$defs/textId"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2000
+      }
+    },
+    "language": {
+      "$ref": "#/$defs/languageId",
+      "description": "The language in which the texts of the project are written."
+    },
+    "translations": {
+      "description": "The texts of the game in other languages. The engine does not read them: a game is started with the texts of one language in their places.",
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "$ref": "#/$defs/translation"
+      }
     },
     "publish": {
       "description": "What the game says about itself when it is given to others. It changes nothing in the game.",
@@ -2870,6 +2895,10 @@
               "minLength": 1,
               "maxLength": 2000,
               "description": "The words. {name} stands for the game variable of that name. A text that is longer than the box is shown page by page."
+            },
+            "voice": {
+              "$ref": "#/$defs/assetId",
+              "description": "The recording of the line, a sound. It is heard while the words are there, and whoever says it makes no sound with the letters."
             }
           }
         },
@@ -4049,6 +4078,58 @@
                 }
               }
             ]
+          }
+        }
+      }
+    },
+    "textId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+    },
+    "languageId": {
+      "type": "string",
+      "pattern": "^[a-z]{2,3}(-[a-z0-9]{2,8}){0,2}$",
+      "description": "A language tag in small letters, such as en, fr or pt-br."
+    },
+    "translation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "lines"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/languageId"
+        },
+        "lines": {
+          "description": "By the key of the text: the id of a line or a choice, @character/<id>, @scene/<id>, @scene/<id>/<entity id>, @scene/<id>/<entity id>/<setting of its script>, @prefab/<id>, @cinematic/<id>/<mark>, @text/<name>, @game and @game/about.",
+          "type": "object",
+          "maxProperties": 20000,
+          "propertyNames": {
+            "pattern": "^@?[A-Za-z0-9][A-Za-z0-9_./-]{0,199}$",
+            "not": {
+              "enum": ["__proto__", "constructor", "prototype"]
+            }
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["of"],
+            "properties": {
+              "of": {
+                "type": "string",
+                "maxLength": 2000,
+                "description": "The words that were translated. When the game has others now, the translation is marked as changed."
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000,
+                "description": "The words in this language. {name} stands for the game variable of that name, as in the original."
+              },
+              "voice": {
+                "$ref": "#/$defs/assetId",
+                "description": "The recording of the line in this language. Without it the one of the original is heard."
+              }
+            }
           }
         }
       }

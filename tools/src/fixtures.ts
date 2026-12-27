@@ -191,4 +191,6 @@ export const INVALID_FIXTURE_REASONS: Readonly<Record<string, string>> = {
   'cinematic-place-in-depth.json': '/keys/0/position must have exactly 2 items',
   'cinematic-value-type.json': '/items/0/value does not fit the type of the variable',
   'cinematic-track-word.json': '/cinematics/0/tracks/0',
+  'line-voice-from-texture.json': '/steps/0/voice asset "hero" is not a sound',
+  'text-of-nothing.json': '/texts/found must NOT have fewer than 1 characters',
 };

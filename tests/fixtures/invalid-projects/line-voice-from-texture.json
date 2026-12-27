@@ -1,0 +1,148 @@
+{
+  "schemaVersion": 2,
+  "engineVersion": "0.1.0",
+  "id": "fixture",
+  "name": "x",
+  "kind": "2d",
+  "settings": {
+    "simulation": {
+      "fixedStepHz": 60,
+      "seed": 0
+    },
+    "render2d": {
+      "virtualWidth": 320,
+      "virtualHeight": 224,
+      "displayAspect": "square"
+    }
+  },
+  "language": "en",
+  "variables": [
+    {
+      "id": "hero",
+      "type": "text",
+      "start": "Zoe"
+    }
+  ],
+  "assets": [
+    {
+      "id": "hello-en",
+      "kind": "sound",
+      "source": "assets/voices/hello-en.wav",
+      "group": "voice",
+      "seconds": 1.5
+    },
+    {
+      "id": "hello-fr",
+      "kind": "sound",
+      "source": "assets/voices/hello-fr.wav",
+      "group": "voice",
+      "seconds": 1.75
+    },
+    {
+      "id": "hero",
+      "kind": "atlas",
+      "source": "builtin:hero",
+      "grid": {
+        "cell": [32, 32],
+        "columns": 4,
+        "frames": 4
+      },
+      "clips": {
+        "normal": {
+          "frames": [0],
+          "fps": 1
+        },
+        "happy": {
+          "frames": [1],
+          "fps": 1
+        }
+      }
+    }
+  ],
+  "texts": {
+    "found": "You found {n} coins, {hero}!"
+  },
+  "story": {
+    "characters": [
+      {
+        "id": "mia",
+        "name": "Mia"
+      }
+    ],
+    "dialogues": [
+      {
+        "id": "hello",
+        "passages": [
+          {
+            "id": "start",
+            "steps": [
+              {
+                "type": "say",
+                "id": "hello.1",
+                "who": "mia",
+                "text": "Hello, {hero}!",
+                "voice": "hero"
+              },
+              {
+                "type": "choose",
+                "choices": [
+                  {
+                    "id": "hello.2",
+                    "text": "Yes"
+                  },
+                  {
+                    "id": "hello.3",
+                    "text": "No"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "translations": [
+    {
+      "id": "fr",
+      "lines": {
+        "@game": {
+          "of": "x",
+          "text": "y"
+        },
+        "@character/mia": {
+          "of": "Mia"
+        },
+        "@text/found": {
+          "of": "You found {n} coins, {hero}!",
+          "text": "{n} pièces, {hero} !"
+        },
+        "hello.1": {
+          "of": "Hello, {hero}!",
+          "text": "Bonjour, {hero} !",
+          "voice": "hello-fr"
+        },
+        "hello.2": {
+          "of": "Yes",
+          "text": "Oui"
+        },
+        "gone.1": {
+          "of": "Never",
+          "text": "Jamais"
+        }
+      }
+    },
+    {
+      "id": "pt-br",
+      "lines": {}
+    }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "name": "Main",
+      "entities": []
+    }
+  ],
+  "entryScene": "main"
+}

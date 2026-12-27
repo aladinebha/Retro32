@@ -47,7 +47,9 @@ pub const SCHEMA_VERSION: i64 = 2;
 pub const MAX_PROJECT_BYTES: usize = 16 * 1024 * 1024;
 pub const MAX_SCENES: usize = 256;
 pub const MAX_ENTITIES_PER_SCENE: usize = 10_000;
-pub const MAX_ASSETS: usize = 1024;
+pub const MAX_ASSETS: usize = 4096;
+/// Texts that scripts show.
+pub const MAX_TEXTS: usize = 2000;
 /// Palettes of one sheet, and colours that one changes.
 pub const MAX_PALETTES: usize = 32;
 pub const MAX_SWAPS: usize = 64;
@@ -435,6 +437,8 @@ pub struct Project {
     pub prefabs: Vec<PrefabDef>,
     pub cinematics: Vec<Cinematic>,
     pub entry_scene: usize,
+    /// The texts that scripts show, sorted by their names.
+    texts: Vec<(String, String)>,
     /// `(asset id, handle)` sorted by id, for lookups by binary search.
     asset_index: Vec<(String, AssetHandle)>,
     /// Animation event names, sorted; a `Marker` is an index here.
@@ -474,6 +478,13 @@ impl Project {
             None => Vars::with_room_for(self.story.sets.clone()),
         };
         vars.with_states(self.progress.len())
+    }
+    /// The text that scripts know by this name.
+    pub fn text(&self, name: &str) -> Option<&str> {
+        self.texts
+            .binary_search_by(|(k, _)| k.as_str().cmp(name))
+            .ok()
+            .map(|i| self.texts[i].1.as_str())
     }
     /// Name of an animation event.
     pub fn marker_name(&self, m: Marker) -> Option<&str> {
@@ -797,8 +808,19 @@ fn load_value(root: &Value) -> R<Project> {
         "scenes",
         "cinematics",
         "entryScene",
+        "texts",
+        "language",
+        "translations",
         "publish",
     ])?;
+    // Which languages there are matters to whoever starts the game: the texts
+    // of the one that is played are in their places already.
+    if let Some(v) = o.get("language") {
+        string(v, "/language", 32)?;
+    }
+    if let Some(v) = o.get("translations") {
+        array(v, "/translations")?;
+    }
     if let Some(v) = o.get("publish") {
         check_publish(v)?;
     }
@@ -934,6 +956,10 @@ fn load_value(root: &Value) -> R<Project> {
         prefabs: Vec::new(),
         cinematics: Vec::new(),
         entry_scene: 0,
+        texts: match o.get("texts") {
+            Some(v) => load_texts(v)?,
+            None => Vec::new(),
+        },
         asset_index,
         marker_names: Vec::new(),
     };
@@ -985,6 +1011,26 @@ fn load_value(root: &Value) -> R<Project> {
         }
     };
     Ok(project)
+}
+
+fn load_texts(v: &Value) -> R<Vec<(String, String)>> {
+    let Value::Object(members) = v else {
+        return fail("/texts", "must be object");
+    };
+    if members.len() > MAX_TEXTS {
+        return fail("/texts", format!("must have at most {MAX_TEXTS} texts"));
+    }
+    let mut texts = Vec::with_capacity(members.len());
+    for (name, text) in members {
+        let path = format!("/texts/{name}");
+        if !id_pattern(name, b"_-") {
+            return fail(&path, "must be a name of small letters, digits, - and _");
+        }
+        let text = string(text, &path, MAX_TEXT)?;
+        texts.push((name.to_string(), text.to_string()));
+    }
+    sort::sort(&mut texts);
+    Ok(texts)
 }
 
 /// What the project says about the game when it is given to others. A running

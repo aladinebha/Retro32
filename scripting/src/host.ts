@@ -926,6 +926,26 @@ export class ScriptHost {
     return { state, isDone: (id) => state(id) === 'done' };
   }
 
+  private buildTexts(): R32.TextsApi {
+    return {
+      get: (name, values = {}) => {
+        if (typeof name !== 'string') throw new ScriptApiError('texts.get takes the name of a text');
+        let text: string;
+        try {
+          text = (this.call({ op: 'words', id: name }) as { v: string }).v;
+        } catch (e) {
+          if (e instanceof ScriptApiError && e.code !== 0) throw new ScriptApiError(`texts, "${name}": ${e.message}`, e.code);
+          throw e;
+        }
+        return text.replace(/\{([A-Za-z_][A-Za-z0-9_]*)(?::(\d))?\}/g, (all, key: string, digits: string | undefined) => {
+          if (!Object.hasOwn(values, key)) return all;
+          const value = String(values[key]);
+          return digits === undefined ? value : value.padStart(Number(digits), '0');
+        });
+      },
+    };
+  }
+
   private buildCinematics(): R32.CinematicsApi {
     const host = this;
     return {
@@ -1194,7 +1214,7 @@ export class ScriptHost {
       warn: (...a) => host.writeLog('warn', a),
       error: (...a) => host.writeLog('error', a),
     };
-    const [audio, saves, progress, cinematics] = [this.buildAudio(), this.buildSaves(), this.buildProgress(), this.buildCinematics()];
+    const [audio, saves, progress, texts, cinematics] = [this.buildAudio(), this.buildSaves(), this.buildProgress(), this.buildTexts(), this.buildCinematics()];
     const api = {
       Behavior: BehaviorBase as unknown as typeof R32.Behavior,
       world,
@@ -1207,6 +1227,7 @@ export class ScriptHost {
       vars,
       saves,
       progress,
+      texts,
       cinematics,
       log,
     };
