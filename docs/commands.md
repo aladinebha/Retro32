@@ -4514,7 +4514,7 @@ Example, a cave with its own music:
 
 ### script.delete
 
-**Delete a script.** Deletes a script file. Refused if a script asset still names it, unless `removeAsset` removes the asset too (and then the entities that use it must be changed first).
+**Delete a script.** Deletes a script file. Refused if another script imports from it, or if a script asset still names it, unless `removeAsset` removes the asset too (and then the entities that use it must be changed first).
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -4560,7 +4560,7 @@ Result:
 
 ### script.list
 
-**List scripts.** Lists the script files of the project, their size and the asset (if any) that registers them.
+**List scripts.** Lists the script files of the project, their size, the asset (if any) that registers them, and which of them share code: `imports` are the scripts that one takes something from, `importedBy` those that take something from it.
 
 _scope `read`._
 
@@ -4598,7 +4598,7 @@ Result:
 
 ### script.validate
 
-**Check scripts.** Checks one script (or all of them) with the engine's compiler: types against the script API, and the things scripts may not use (the clock, unseeded random numbers, timers, imports other than retro32).
+**Check scripts.** Checks one script and those that import from it, or all of them, with the engine's compiler: types against the script API, and the things scripts may not use (the clock, unseeded random numbers, timers, imports of anything but retro32 and other scripts of the project).
 
 _scope `read`._
 
@@ -4619,7 +4619,7 @@ Result:
 
 ### script.write
 
-**Write a script.** Creates or replaces a script file (TypeScript, written against the API that script.getApi returns: a default-exported class that extends Behavior). With `asset` the script is also registered as an asset with that id (created if it does not exist), so entities can use it through the Script component. The result lists the compiler's diagnostics for the script: the file is written either way, so you can fix it with another script.write. At most 256 KiB per script, 1 MiB in all, 256 scripts.
+**Write a script.** Creates or replaces a script file (TypeScript, written against the API that script.getApi returns: a default-exported class that extends Behavior). With `asset` the script is also registered as an asset with that id (created if it does not exist), so entities can use it through the Script component. Scripts can share code: `import { hurt } from './fight'` takes what scripts/fight.ts exports, and a script that is only imported needs no class and no asset. The result lists the compiler's diagnostics for the script, and for those that import it: the file is written either way, so you can fix it with another script.write. At most 256 KiB per script, 1 MiB in all, 256 scripts.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 

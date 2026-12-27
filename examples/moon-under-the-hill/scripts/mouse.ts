@@ -1,4 +1,5 @@
 import { audio, Behavior, type Controller2DAccess, type Entity, input, math, rng, time, vars, world } from 'retro32';
+import { go, wayTo } from './moves';
 
 /** The numbers of two tiles of the island: a bush, and what is left of it. */
 const BUSH = 61;
@@ -143,10 +144,7 @@ export default class Mouse extends Behavior<{
     if (!at || !its || this.safe > 0 || this.proud > 0) return;
     this.safe = this.props.safe ?? 1.2;
     this.thrown = 0.22;
-    const [dx, dy] = [at.x - its.x, at.y - its.y];
-    const far = Math.max(math.sqrt(dx * dx + dy * dy), 1);
-    body.velocityX = (dx / far) * 220;
-    body.velocityY = (dy / far) * 220;
+    go(body, wayTo(its, at), 220);
     vars.set('shake', 1);
     audio.play('hurt');
     vars.set('hearts', Number(vars.get('hearts')) - 1);

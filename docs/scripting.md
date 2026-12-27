@@ -36,8 +36,8 @@ export default class Player extends Behavior {
 - The default export is a class that extends `Behavior`. The engine creates one
   instance for every entity that has the script attached, sets `this.entity`
   and `this.props`, and calls the callbacks you define.
-- A script file may import only from `"retro32"`. Scripts cannot import each
-  other yet (backlog).
+- A script file imports from `"retro32"` and from other scripts of the project
+  ([below](#code-that-several-scripts-share)), and from nothing else.
 - The API can be used only while the engine is calling your code (inside a
   callback or something it calls), never while the file loads and never from a
   promise or a later callback. Asynchronous code is refused by the compiler.
@@ -63,6 +63,52 @@ bytes of JSON) arrive as `this.props`. `pnpm validate:projects` checks that
 every `Script.script` names a script asset. A prefab id that a script passes to
 `world.spawn` is only checked when it runs (an unknown one throws an `api`
 error naming it).
+
+## Code that several scripts share
+
+A file in `scripts/` that exports functions, constants, types or classes can be
+used by the others:
+
+```ts
+// scripts/moves.ts
+import { type Controller2DAccess, math } from 'retro32';
+
+export const NEAR = 32;
+
+export function stop(body: Controller2DAccess): void {
+  body.velocityX = 0;
+  body.velocityY = 0;
+}
+```
+
+```ts
+// scripts/slime.ts, or scripts/foes/king.ts with '../moves'
+import { NEAR, stop } from './moves';
+```
+
+- A script that is only for others has no default export. It needs no asset,
+  and nothing in a scene can run it. In the editor, **Shared** beside **New
+  script** makes one. While you type in another script, the names that it
+  exports are offered, and choosing one writes the import.
+- **Every script that imports it has its own copy.** What one script writes into
+  a list or an object of the shared file, the others do not see, and it is gone
+  with a hot reload and in a saved game. Keep what the game remembers in `vars`.
+  A `let` at the top of a shared file is refused (`RETRO32-1010`), because it
+  would look like something they share.
+- Two scripts cannot import each other in a circle. Put what both need into a
+  third one. An `import type` does not count.
+- A class can be shared, too: `export abstract class Foe extends Behavior` in
+  one file, and `export default class Slime extends Foe` in another. The
+  Inspector shows the settings of both.
+- When a change in a shared file breaks a script that uses it, the list of
+  problems says which one and where, and a press goes there. A script that
+  others import from cannot be deleted.
+- An error while the game runs names the line in the shared file, and the line
+  in the script that called it.
+
+`examples/moon-under-the-hill/scripts/moves.ts` is one: the mouse, the slimes
+and their king take from it how to go somewhere and how to stop. Why it works
+this way is in [ADR 0060](adr/0060-scripts-that-share-code.md).
 
 ## Callbacks and their order
 
@@ -112,6 +158,7 @@ re-created by a hot reload and by a restart.
 | `vars` | `get`, `set`, `delete`: the variables that the project declares (numbers, yes or no, text of up to 128 characters, lists of up to 16 numbers); part of the state hash and of the game status. See [Variables](#variables) |
 | `saves` | `save(point?)`, `load()`, `exists`, `forget()`: the saved game holds the scene, a thing at which the player comes in, and the variables. More in [saving.md](saving.md) |
 | `cinematics` | `play(id)` (from the next step; false when it belongs to another scene), `skip()`, `playing` (`id`, `time`, `seconds`, or `undefined`). See [cinematics.md](cinematics.md) |
+| `texts` | `get(name, values?)`: a text of the project in the language of the player, with `{n}` and `{n:3}` replaced by the values that are given. What it returns is for showing, not for deciding: it differs from player to player. See [languages.md](languages.md) |
 | `log` | `info`, `warn`, `error`: lines in the runtime log |
 
 ### Variables
@@ -156,13 +203,14 @@ a stable code and says what to use instead:
 |---|---|---|
 | `RETRO32-1001` | `Date`, `performance`, `Intl`, `eval`, `Function`, `Promise`, `fetch`, `XMLHttpRequest`, `WebSocket`, `localStorage`, `indexedDB`, `crypto`, `navigator`, `setTimeout`, `window`, `document`, `Worker`, `postMessage` and the other browser names | `time.tick`, `time.seconds`, `vars`, `rng`, an `onUpdate` that does the work |
 | `RETRO32-1002` | `Math.random`, `Math.sin`, `cos`, `tan`, `atan2`, `sqrt` and the other `Math` functions whose results differ between engines (`pow`, `exp`, `log`, `hypot`, ...) | `rng.float()`, `math.sin`, `math.sqrt`, multiplication |
-| `RETRO32-1003` | An import other than `"retro32"` | |
+| `RETRO32-1003` | An import of something that is neither `"retro32"` nor a script of the project, or scripts that import each other in a circle | `import { … } from './name'` |
 | `RETRO32-1004` | The `**` operator (it maps to `Math.pow`) | multiply |
 | `RETRO32-1005` | Top-level `await` | |
 | `RETRO32-1006` | `import()` | |
 | `RETRO32-1007` | `async` functions of any kind (callbacks, helpers, arrows): nothing in the engine is asynchronous, and what follows an `await` would run after the frame, at a time that differs from run to run | do the work in the callback |
-| `RETRO32-1008` | No default export that is a class extending `Behavior` | |
+| `RETRO32-1008` | No default export that is a class extending `Behavior`, in a file that is not code for others either | |
 | `RETRO32-1009` | `vars.get`, `vars.set` or `vars.delete` with a name that the project does not declare | declare it (the message offers it in the editor), or the name it was meant to be |
+| `RETRO32-1010` | `let` or `var` at the top of a script that others import: each of them has its own copy | `vars`, or a `const` |
 | `RETRO32-1020` | A script over 256 KiB, or all scripts over 1 MiB, or more than 256 scripts | |
 | `RETRO32-1021` | A script path that does not look like `scripts/name.ts` (lower-case letters, digits, `-` and `_`), or an asset id that is not lower-case letters, digits, `-` and `_` (at most 64 characters): the id becomes a file name and a URL | |
 | `RETRO32-1030` | The bundler failed | read the message |

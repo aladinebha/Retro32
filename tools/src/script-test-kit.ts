@@ -26,6 +26,8 @@ export interface MiniOptions {
   story?: Record<string, unknown>;
   /** The variables that the project declares. */
   variables?: Record<string, unknown>[];
+  /** The texts that scripts show, by name. */
+  texts?: Record<string, string>;
   /** The chapters, quests and endings. */
   progress?: Record<string, unknown>[];
   /** The scenes that play by themselves. */
@@ -49,8 +51,8 @@ export function miniProject(o: MiniOptions = {}): string {
     { id: 'main', name: 'Main', entities: o.entities ?? [{ id: 1, name: 'Camera', components: { Transform2D: {}, Tags: ['camera'] } }] },
   ];
   return JSON.stringify({
-    // Only the second version of the format has declared variables.
-    schemaVersion: o.variables ? 2 : 1,
+    // Only the second version of the format has declared variables and texts.
+    schemaVersion: o.variables || o.texts ? 2 : 1,
     engineVersion: '0.1.0',
     id: 'mini',
     name: 'Mini',
@@ -64,6 +66,7 @@ export function miniProject(o: MiniOptions = {}): string {
     prefabs: o.prefabs,
     story: o.story,
     variables: o.variables,
+    texts: o.texts,
     progress: o.progress,
     cinematics: o.cinematics,
     scenes: o.in3d ? scenes.map((scene) => ({ ...scene, environment: o.in3d })) : scenes,

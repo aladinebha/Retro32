@@ -3,7 +3,7 @@ import type { ComponentChildren, RefObject } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { CodeOptions, CodeView } from './code-editor.ts';
 import { IconRedo, IconUndo } from './icons.tsx';
-import type { Problem } from './script-model.ts';
+import { type Problem, scriptName } from './script-model.ts';
 import type { BufferState, TextBuffer } from './text-buffer.ts';
 import { messageOf } from './toasts.ts';
 import { useStore } from './use-store.ts';
@@ -59,7 +59,7 @@ export function useCodeView(buffer: TextBuffer, shown: boolean, options: Omit<Co
     if (!ready) return;
     const cur = buffer.state.get();
     const v = view.current;
-    if (v && cur.checked !== undefined && v.text() === cur.checked) v.setProblems(cur.problems);
+    if (v && cur.checked !== undefined && v.text() === cur.checked) v.setProblems(cur.problems.filter((p) => p.file === undefined));
   }, [ready, buffer, s.epoch, s.problems, s.checked]);
   useEffect(() => {
     if (ready && shown && s.at && s.at !== went.current) {
@@ -79,18 +79,22 @@ export function CodeSlot({ text }: { text: OpenText }) {
   );
 }
 
-/** What was found in the text; a press goes there. `children` stand under the list. */
-export function ProblemList({ text, children }: { text: OpenText; children?: ComponentChildren }) {
+/** What was found in the text; a press goes there, or to the other text that it is in. `children` stand under the list. */
+export function ProblemList({ text, onOther, children }: { text: OpenText; onOther?(p: Problem & { file: string }): void; children?: ComponentChildren }) {
   const { problems, checked, text: shown } = text.state;
   if (problems.length === 0) return null;
-  const place = (p: Problem): string => (p.column > 1 || p.code !== '' ? `${p.line}:${p.column}` : `Line ${p.line}`);
+  const place = (p: Problem): string => {
+    const at = p.column > 1 || p.code !== '' ? `${p.line}:${p.column}` : `Line ${p.line}`;
+    return p.file === undefined ? at : `${scriptName(p.file)} ${at}`;
+  };
+  const go = (p: Problem): void => (p.file === undefined ? text.view.current?.reveal(p.line, p.column) : onOther?.({ ...p, file: p.file }));
   return (
     <section class={`problems${checked === shown ? '' : ' stale'}`} aria-label="Problems">
       <ul>
         {problems.map((p, i) => (
-          <li key={`${p.line}:${p.column}:${p.code}:${i}`} class={p.severity === 'warning' ? 'hint' : undefined}>
+          <li key={`${p.file ?? ''}:${p.line}:${p.column}:${p.code}:${i}`} class={p.severity === 'warning' ? 'hint' : undefined}>
             {p.line > 0 ? (
-              <button type="button" onClick={() => text.view.current?.reveal(p.line, p.column)}>
+              <button type="button" onClick={() => go(p)}>
                 <span class="where">{place(p)}</span>
                 <span class="what">{p.message}</span>
                 <span class="code-id">{p.code}</span>

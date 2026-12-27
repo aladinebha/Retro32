@@ -150,13 +150,15 @@ export class Simulation {
       const url = b.url ?? this.opts.addressOf?.(b.code ?? '');
       if (url === undefined) throw new ScriptFailure({ kind: 'load', message: `script "${b.id}" came without an address`, script: b.id });
       this.host.registerSource(this.opts.resolveUrl?.(url) ?? url, b.id, map);
-      let mod: { default?: unknown };
+      let mod: { default?: unknown; library?: unknown };
       try {
-        mod = (await this.opts.importModule(url)) as { default?: unknown };
+        mod = (await this.opts.importModule(url)) as { default?: unknown; library?: unknown };
       } catch (e) {
         const err = e instanceof Error ? e : new Error(String(e));
         throw new ScriptFailure({ kind: 'load', message: `script "${b.id}" failed to load: ${err.name}: ${err.message}`, script: b.id });
       }
+      // Code for other scripts, which have it in them already.
+      if (mod.default === undefined && mod.library === true) continue;
       if (typeof mod.default !== 'function') {
         throw new ScriptFailure({ kind: 'load', message: `script "${b.id}" must export a class that extends Behavior as its default export`, script: b.id });
       }

@@ -116,8 +116,6 @@ authoring tools) are tracked in `docs/roadmap.md` instead.
 
 ## Scripting and isolation
 
-- Shared script modules: scripts may import only `"retro32"`, so two scripts cannot share helper code. A project-local module
-  system needs rules for ordering and for what a shared module may hold (module state would be shared between behaviors).
 - A script runtime with an exact heap and instruction budget (for example an interpreter compiled to WebAssembly). The Worker's JavaScript heap
   cannot be capped from the page; an interpreter would bound it and make the 250 ms step budget exact, at roughly 0.3 to 1 MB of
   extra download and slower scripts (ADR 0008). Worth doing if a measured device shows a memory problem.

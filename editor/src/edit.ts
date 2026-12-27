@@ -27,7 +27,7 @@ import {
 } from './presets.ts';
 import { assetsOf, type EntityView, entityOf, freeName, nameList, prefabsOf, sceneOf, scenesOf, subtreeIds, topOf } from './project-view.ts';
 import type { ScriptBuffer } from './script-buffer.ts';
-import { newScriptPlan, scriptEntries, scriptName, slugFor } from './script-model.ts';
+import { newScriptPlan, scriptEntries, scriptName, sharedTemplate, slugFor } from './script-model.ts';
 import { EVENT_NAME, freeSheetName, type HandCut } from './sheet-model.ts';
 import { Store } from './store.ts';
 import type { StoryBuffer } from './story-buffer.ts';
@@ -574,15 +574,18 @@ export class Edits {
     return false;
   }
 
-  /** Makes a script (the file, and the asset that lets entities use it) from a name, and opens it. */
-  async newScript(name: string): Promise<string | undefined> {
+  /** Makes a script (the file, and the asset that lets entities use it) from a name, and opens it. A `shared` one is for other scripts, and no asset. */
+  async newScript(name: string, shared = false): Promise<string | undefined> {
     const clean = name.trim();
     if (clean === '') {
       toast('error', 'A script needs a name.');
       return undefined;
     }
     const plan = newScriptPlan(clean, this.host.project, this.host.files);
-    const r = await this.call('script.write', { path: plan.path, source: plan.source, asset: plan.asset });
+    const r = await this.call(
+      'script.write',
+      shared ? { path: plan.path, source: sharedTemplate(scriptName(plan.path)) } : { path: plan.path, source: plan.source, asset: plan.asset },
+    );
     if (!r) return undefined;
     await this.openScript(plan.path);
     return plan.path;
@@ -597,6 +600,10 @@ export class Edits {
         'error',
         `${nameList(entry.users)} ${entry.users.length === 1 ? 'uses' : 'use'} ${entry.name}. Remove the Script component first, then delete the script.`,
       );
+      return false;
+    }
+    if (entry.importers.length > 0) {
+      toast('error', `${nameList(entry.importers)} ${entry.importers.length === 1 ? 'uses' : 'use'} code of ${entry.name}. Change that first, then delete it.`);
       return false;
     }
     if (this.scripts?.path === path && !(await this.closeScript())) return false;

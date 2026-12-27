@@ -3,6 +3,7 @@
 import { type SoundAsset, soundSeconds, TONE_SOURCE, TUNE_SOURCE } from '@retro32/protocol/sound';
 import { declaredNames } from '@retro32/protocol/variables';
 import { cutProblem, frameCount, ModelFileError, type Sheet, type SheetFont, SoundFileError, shapeKind } from '@retro32/runtime';
+import { importsOf } from '@retro32/scripting/script-imports';
 import { BUILTIN_NOTES } from '../builtins.ts';
 import { defineCommand } from '../define.ts';
 import { S } from '../dsl.ts';
@@ -366,7 +367,10 @@ export const assetRemove = defineCommand<{ id: string; deleteFile?: boolean }>({
     const { index, asset } = findAsset(ctx.project, p.id);
     tx.remove(`/assets/${index}`);
     const source = str(asset.source);
-    if (p.deleteFile && asset.kind === 'script' && source && tx.files.has(source)) tx.deleteFile(source);
+    if (p.deleteFile && asset.kind === 'script' && source && tx.files.has(source)) {
+      refuseImported(ctx, source);
+      tx.deleteFile(source);
+    }
     if (
       source &&
       (isPictureFile(source) || isModelFile(source) || isSoundFile(source)) &&
@@ -447,16 +451,48 @@ const scriptsOf = (ctx: Context): { path: string; text: string; asset?: string }
     .map(([path, text]) => ({ path, text, ...(byFile.has(path) ? { asset: byFile.get(path) as string } : {}) }));
 };
 
+/** Which scripts each script of the project imports from. A name that no script has is left out. */
+function importsIn(ctx: Context): Map<string, string[]> {
+  const every = scriptsOf(ctx);
+  const paths = new Set(every.map((s) => s.path));
+  return new Map(every.map((s) => [s.path, importsOf(s.path, s.text).filter((path) => paths.has(path))]));
+}
+
+const importersIn = (imports: ReadonlyMap<string, readonly string[]>, path: string): string[] =>
+  [...imports].flatMap(([importer, from]) => (from.includes(path) ? [importer] : [])).sort();
+
+/** A script that others import from stays: without it they do not compile. */
+function refuseImported(ctx: Context, path: string): void {
+  const by = importersIn(importsIn(ctx), path);
+  if (by.length > 0) throw new CommandError('INVALID_STATE', `${by.join(', ')} ${by.length === 1 ? 'imports' : 'import'} from ${path}: change that first`);
+}
+
 export const scriptList = defineCommand({
   name: 'script.list',
   title: 'List scripts',
-  description: 'Lists the script files of the project, their size and the asset (if any) that registers them.',
+  description:
+    'Lists the script files of the project, their size, the asset (if any) that registers them, and which of them share code: `imports` are the scripts that one takes something from, `importedBy` those that take something from it.',
   scope: 'read',
   params: S.obj({}),
-  result: S.obj({ scripts: S.arr(S.obj({ path: S.str(), chars: S.int(0), lines: S.int(0) }, { asset: S.str() })) }),
-  handler: (ctx) => ({
-    scripts: scriptsOf(ctx).map((s) => ({ path: s.path, chars: s.text.length, lines: s.text.split('\n').length, ...(s.asset ? { asset: s.asset } : {}) })),
+  result: S.obj({
+    scripts: S.arr(S.obj({ path: S.str(), chars: S.int(0), lines: S.int(0) }, { asset: S.str(), imports: S.arr(S.str()), importedBy: S.arr(S.str()) })),
   }),
+  handler: (ctx) => {
+    const imports = importsIn(ctx);
+    return {
+      scripts: scriptsOf(ctx).map((s) => {
+        const [from, by] = [imports.get(s.path) ?? [], importersIn(imports, s.path)];
+        return {
+          path: s.path,
+          chars: s.text.length,
+          lines: s.text.split('\n').length,
+          ...(s.asset ? { asset: s.asset } : {}),
+          ...(from.length > 0 ? { imports: from } : {}),
+          ...(by.length > 0 ? { importedBy: by } : {}),
+        };
+      }),
+    };
+  },
 });
 
 export const scriptRead = defineCommand<{ path: string }>({
@@ -481,10 +517,23 @@ export const scriptRead = defineCommand<{ path: string }>({
   },
 });
 
-async function diagnose(ctx: Context, only?: readonly string[]): Promise<{ diagnostics: ScriptDiagnostic[]; checked: number } | undefined> {
+/** Every path that `next` leads to from these ones, and themselves. */
+function reached(from: readonly string[], next: (path: string) => readonly string[]): Set<string> {
+  const all = new Set(from);
+  for (const path of all) for (const more of next(path)) all.add(more);
+  return all;
+}
+
+/** What the compiler says about the scripts, or about one: then those that import it are looked at too, because a change in it may break them. */
+async function diagnose(ctx: Context, only?: string): Promise<{ diagnostics: ScriptDiagnostic[]; checked: number } | undefined> {
   const service = ctx.services.scripts;
   if (!service) return undefined;
-  const scripts = scriptsOf(ctx).filter((s) => only === undefined || only.includes(s.path));
+  const every = scriptsOf(ctx);
+  const imports = importsIn(ctx);
+  const asked = only === undefined ? new Set(every.map((s) => s.path)) : reached([only], (path) => importersIn(imports, path));
+  // Every script is judged with what it imports.
+  const together = reached([...asked], (path) => imports.get(path) ?? []);
+  const scripts = every.filter((s) => together.has(s.path));
   const sources = scripts.map((s) => ({
     id:
       s.asset ??
@@ -496,7 +545,7 @@ async function diagnose(ctx: Context, only?: readonly string[]): Promise<{ diagn
     text: s.text,
     declared: declaredNames(ctx.project),
   }));
-  return { diagnostics: await service.check(sources), checked: sources.length };
+  return { diagnostics: (await service.check(sources)).filter((d) => asked.has(d.file) || d.file === '(project)'), checked: asked.size };
 }
 
 export const scriptWrite = defineCommand<{ path: string; source: string; asset?: string }>({
@@ -505,7 +554,7 @@ export const scriptWrite = defineCommand<{ path: string; source: string; asset?:
   description:
     'Creates or replaces a script file (TypeScript, written against the API that script.getApi returns: a default-exported class that extends Behavior). ' +
     'With `asset` the script is also registered as an asset with that id (created if it does not exist), so entities can use it through the Script component. ' +
-    "The result lists the compiler's diagnostics for the script: the file is written either way, so you can fix it with another script.write. At most 256 KiB per script, 1 MiB in all, 256 scripts.",
+    "Scripts can share code: `import { hurt } from './fight'` takes what scripts/fight.ts exports, and a script that is only imported needs no class and no asset. The result lists the compiler's diagnostics for the script, and for those that import it: the file is written either way, so you can fix it with another script.write. At most 256 KiB per script, 1 MiB in all, 256 scripts.",
   scope: 'edit',
   transactional: true,
   params: S.obj({ path: SCRIPT_PATH, source: S.str({ max: MAX_SCRIPT_BYTES }) }, { asset: ASSET_ID }),
@@ -541,7 +590,7 @@ export const scriptWrite = defineCommand<{ path: string; source: string; asset?:
       asset = p.asset;
     }
     ctx.describe(`${created ? 'create' : 'change'} script ${p.path}`);
-    const d = await diagnose(ctx, [p.path]);
+    const d = await diagnose(ctx, p.path);
     return { path: p.path, chars: p.source.length, created, ...(asset ? { asset } : {}), diagnostics: (d?.diagnostics ?? []) as unknown as Json[] };
   },
 });
@@ -550,7 +599,7 @@ export const scriptDelete = defineCommand<{ path: string; removeAsset?: boolean 
   name: 'script.delete',
   title: 'Delete a script',
   description:
-    'Deletes a script file. Refused if a script asset still names it, unless `removeAsset` removes the asset too (and then the entities that use it must be changed first).',
+    'Deletes a script file. Refused if another script imports from it, or if a script asset still names it, unless `removeAsset` removes the asset too (and then the entities that use it must be changed first).',
   scope: 'edit',
   transactional: true,
   params: S.obj({ path: SCRIPT_PATH }, { removeAsset: S.bool() }),
@@ -558,6 +607,7 @@ export const scriptDelete = defineCommand<{ path: string; removeAsset?: boolean 
   handler: (ctx, p) => {
     const tx = needTx(ctx);
     if (!ctx.files.has(p.path)) throw new CommandError('NOT_FOUND', `there is no script "${p.path}"`);
+    refuseImported(ctx, p.path);
     if (p.removeAsset) {
       const index = list(ctx.project.assets).findIndex((a) => obj(a)?.kind === 'script' && obj(a)?.source === p.path);
       if (index >= 0) tx.remove(`/assets/${index}`);
@@ -572,13 +622,13 @@ export const scriptValidate = defineCommand<{ path?: string }>({
   name: 'script.validate',
   title: 'Check scripts',
   description:
-    "Checks one script (or all of them) with the engine's compiler: types against the script API, and the things scripts may not use (the clock, unseeded random numbers, timers, imports other than retro32).",
+    "Checks one script and those that import from it, or all of them, with the engine's compiler: types against the script API, and the things scripts may not use (the clock, unseeded random numbers, timers, imports of anything but retro32 and other scripts of the project).",
   scope: 'read',
   params: S.obj({}, { path: SCRIPT_PATH }),
   result: S.obj({ ok: S.bool(), checked: S.int(0), diagnostics: S.arr(DIAGNOSTIC) }),
   handler: async (ctx, p) => {
     if (p.path !== undefined && !ctx.files.has(p.path)) throw new CommandError('NOT_FOUND', `there is no script "${p.path}"`);
-    const d = await diagnose(ctx, p.path ? [p.path] : undefined);
+    const d = await diagnose(ctx, p.path);
     if (!d) throw new CommandError('NOT_SUPPORTED', 'this host cannot compile scripts');
     return { ok: d.diagnostics.length === 0, checked: d.checked, diagnostics: d.diagnostics as unknown as Json[] };
   },

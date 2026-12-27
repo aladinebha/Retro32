@@ -63,13 +63,13 @@ test('a compile that fails is still an error: playing cannot go on without scrip
   await assert.rejects(client.compile(sources), /the checker broke/);
 });
 
-test('the Worker gets everything about a script that the answer depends on, also the variables that the project declares', async () => {
+test('the Worker gets everything about a script that the answer depends on, also the variables that the project declares and whether it is there only for others', async () => {
   const seen: Message[] = [];
   const { client } = fake((m) => {
     seen.push(m);
     return { id: m.id, ok: true, diagnostics: [], scripts: [] };
   });
-  const given = sources.map((s) => ({ ...s, declared: { names: ['coins'], begins: ['door_'] } }));
+  const given = sources.map((s) => ({ ...s, declared: { names: ['coins'], begins: ['door_'] }, helper: true }));
   await client.compile(given);
   await client.check(given);
   assert.deepEqual(

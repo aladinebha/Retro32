@@ -9,7 +9,9 @@
  * backwards compatible, removals and changes bump the version.
  *
  * Rules every script follows:
- * - The default export of a script file is a class that extends `Behavior`.
+ * - The default export of a script file is a class that extends `Behavior`. A
+ *   file without one is code for other scripts: they take what it exports with
+ *   `import { hurt } from './fight'`, and each of them has its own copy of it.
  * - The API can only be used while the engine is calling the script (inside
  *   `onStart`, `onUpdate` and the other callbacks, or code they call), never
  *   while the module loads and never from promises or later callbacks.

@@ -3,7 +3,7 @@ import test from 'node:test';
 import type { ScriptService } from '@retro32/commands';
 import { Edits } from './edit.ts';
 import { ScriptBuffer } from './script-buffer.ts';
-import { scriptEntries, scriptTemplate } from './script-model.ts';
+import { scriptEntries, scriptTemplate, sharedTemplate } from './script-model.ts';
 import { memoryLibrary, newHost } from './test-kit.ts';
 import { toasts } from './toasts.ts';
 import { EditorUi } from './ui-state.ts';
@@ -68,6 +68,26 @@ test('a script that an entity uses is not deleted, and the message names who use
   assert.equal(await edits.deleteScript('scripts/hero.ts'), false);
   assert.match(messages().at(-1) ?? '', /error: Player, Buddy use hero\. Remove the Script component first/);
   assert.equal(host.files.has('scripts/hero.ts'), true);
+});
+
+test('code for several scripts is a file without an asset, and stays while a script imports from it', async () => {
+  const { host, ui, buffer, edits, messages } = await rig();
+  const depth = host.doc.undoDepth;
+  assert.equal(await edits.newScript('Fight rules', true), 'scripts/fight-rules.ts');
+  assert.equal(host.doc.undoDepth, depth + 1);
+  assert.equal(host.files.get('scripts/fight-rules.ts'), sharedTemplate('fight-rules'));
+  assert.deepEqual(host.project.assets ?? [], [], 'nothing of the game can run it, so it is not offered there');
+  assert.equal(buffer.path, 'scripts/fight-rules.ts');
+  await host.call('script.write', { path: 'scripts/hero.ts', source: `import { NEAR } from './fight-rules';\n${scriptTemplate('Hero')}` });
+  await host.call('script.write', { path: 'scripts/foes/boss.ts', source: `import { NEAR } from '../fight-rules';\n${scriptTemplate('Boss')}` });
+  const entry = scriptEntries(host.project, host.files).find((s) => s.name === 'fight-rules');
+  assert.deepEqual([entry?.shared, entry?.importers, entry?.asset], [true, ['foes/boss', 'hero'], undefined]);
+  assert.equal(await edits.deleteScript('scripts/fight-rules.ts'), false);
+  assert.match(messages().at(-1) ?? '', /error: foes\/boss, hero use code of fight-rules\. Change that first/);
+  await host.call('script.delete', { path: 'scripts/hero.ts' });
+  await host.call('script.delete', { path: 'scripts/foes/boss.ts' });
+  assert.equal(await edits.deleteScript('scripts/fight-rules.ts'), true);
+  assert.equal(ui.asking.get(), undefined);
 });
 
 test('a script nothing uses is deleted with its asset, the editor closes it, and Undo brings everything back', async () => {

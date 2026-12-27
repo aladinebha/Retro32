@@ -221,6 +221,56 @@ function helper(n: number): never {
   assert.throws(() => idle(game), ScriptFailure, 'a stopped game does not run again');
 });
 
+const COUNTER = `
+import { vars } from 'retro32';
+export const STEP = 2;
+export const seen: string[] = [];
+export function count(who: string): number {
+  if (seen.length > 5) throw new RangeError('too many of ' + who);
+  seen.push(who);
+  const n = Number(vars.get('n') ?? 0) + STEP;
+  vars.set('n', n);
+  return n;
+}
+`;
+const counting = (name: string): string => `
+import { Behavior, log } from 'retro32';
+import { count, seen } from './counter';
+export default class C extends Behavior {
+  onUpdate() { log.info('${name} ' + count('${name}') + ' ' + seen.length); }
+}
+`;
+
+test('scripts that share code: each has its own copy, what they share is in the variables, and a script for others can be an asset', async () => {
+  const game = await start({ a: counting('a'), b: counting('b'), counter: COUNTER }, { entities: [scripted(1, 'A', 'a'), scripted(2, 'B', 'b')] });
+  assert.deepEqual(runLogs(game, 2), ['a 2 1', 'b 4 1', 'a 6 2', 'b 8 2']);
+  // An error in the shared script names it, and the script that called it.
+  const f = failureOf(game, 9);
+  assert.match(f?.message ?? '', /RangeError: too many of a/);
+  assert.deepEqual([f?.diagnostic.file, f?.diagnostic.line], ['scripts/counter.ts', 6]);
+  assert.match(f?.diagnostic.stack ?? '', /at count \(scripts\/counter\.ts:6:\d+\)\nat C\.onUpdate \(scripts\/a\.ts:5:\d+\)/);
+});
+
+test('an entity whose script is only code for others is told so', async () => {
+  await assert.rejects(
+    start({ counter: COUNTER }, { entities: [scripted(1, 'A', 'counter')] }),
+    /script "counter" has no class for entity 1: it was not loaded, or it is only code for other scripts/,
+  );
+});
+
+test('a script gets a text of the game with its values, and is told when there is none of that name', async () => {
+  const reader = `
+import { Behavior, log, texts } from 'retro32';
+export default class Reader extends Behavior<{ name: string }> {
+  onStart() { log.info(texts.get(this.props.name, { n: 3 })); }
+}
+`;
+  const texts = { found: 'You found {n} coins.' };
+  const game = await start({ reader }, { texts, entities: [scripted(1, 'R', 'reader', {}, { name: 'found' })] });
+  assert.deepEqual(runLogs(game, 0), ['You found 3 coins.']);
+  await assert.rejects(start({ reader }, { texts, entities: [scripted(1, 'R', 'reader', {}, { name: 'fuond' })] }), /texts, "fuond"/);
+});
+
 test('callbacks must be plain functions', async () => {
   const text = `import { Behavior } from 'retro32';
     export default class A extends Behavior { onUpdate(): any { return Promise.resolve(); } }`;

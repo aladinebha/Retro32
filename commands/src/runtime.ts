@@ -15,6 +15,7 @@ import { type SavedPlace, savedPlace } from '@retro32/runtime/saves';
 import type { InspectQuery } from '@retro32/scripting';
 import { LIMITS } from '@retro32/scripting/limits';
 import type { LogEntry } from '@retro32/scripting/messages';
+import { withImports } from '@retro32/scripting/script-imports';
 import { type Condition, type ConditionResult, evaluate, type StateView } from './conditions.ts';
 import { CommandError } from './errors.ts';
 import { type Files, textOf } from './files.ts';
@@ -201,7 +202,10 @@ export class RuntimeController {
       (a): a is RObject & { id: string; source: string } => isObject(a) && a.kind === 'script' && typeof a.id === 'string' && typeof a.source === 'string',
     );
     const declared = declaredNames(project);
-    const sources = assets.map((a) => ({ id: a.id, file: a.source, text: textOf(files, a.source) ?? '', declared }));
+    const sources = withImports(
+      assets.map((a) => ({ id: a.id, file: a.source, text: textOf(files, a.source) ?? '', declared })),
+      (file) => textOf(files, file),
+    );
     const compiled = sources.length > 0 ? await this.opts.compile(sources) : { scripts: [], diagnostics: [] };
     if (compiled.diagnostics.length > 0) {
       const first = compiled.diagnostics[0] as ScriptDiagnostic;

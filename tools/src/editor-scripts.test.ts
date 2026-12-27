@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import type { ScriptService } from '@retro32/commands';
 import ts from 'typescript';
 import { ScriptBuffer } from '../../editor/src/script-buffer.ts';
-import { classNameFor, newScriptPlan, rangeAt, scriptTemplate, slugFor } from '../../editor/src/script-model.ts';
+import { classNameFor, newScriptPlan, rangeAt, scriptTemplate, sharedTemplate, slugFor } from '../../editor/src/script-model.ts';
 import { memoryLibrary, newHost } from '../../editor/src/test-kit.ts';
 import { checkScripts, compileInPage } from '../../scripting/src/script-transpile.ts';
 import { compileScripts, nodeCheckEnv, type ScriptSource } from './script-compiler.ts';
@@ -36,6 +36,22 @@ test('what a new script starts as compiles without a diagnostic, in the page and
   assert.equal(slugFor('Player'), 'player');
   assert.equal(classNameFor('behavior'), 'BehaviorScript');
   assert.deepEqual(checkScripts(ts, env, [source(scriptTemplate('Plain'))]), []);
+});
+
+test('what shared code starts as compiles, by itself and in a script that imports from it', async () => {
+  const helper = { ...source(sharedTemplate('helpers'), 'helpers'), helper: true };
+  const user = source(
+    `import { distance, NEAR } from './helpers';\n${scriptTemplate('Hero').replace('const speed = ', 'if (distance({ x: 0, y: 0 }, { x: 3, y: 4 }) < NEAR) return;\n    const speed = ')}`,
+    'hero',
+  );
+  assert.deepEqual(checkScripts(ts, env, [{ ...helper, helper: false }]), []);
+  for (const made of [compileInPage(ts, env, [user, helper]), await compileScripts([user, helper])]) {
+    assert.deepEqual(made.diagnostics, []);
+    assert.deepEqual(
+      made.scripts.map((s) => s.id),
+      ['hero-script'],
+    );
+  }
 });
 
 test('the line and column of a real diagnostic lead the editor to the word the compiler means', () => {
@@ -73,6 +89,41 @@ test('the line and column of a real diagnostic lead the editor to the word the c
     const r = rangeAt(open, d.line, d.column);
     assert.ok(d.line === 0 || (r && r.to <= open.length), `a mark inside the text for ${d.code} at ${d.line}:${d.column}`);
   }
+});
+
+test('a change in shared code shows what it breaks in the scripts that use it, and where', async () => {
+  const { host } = await newHost(memoryLibrary(), { scripts: pageChecker });
+  await host.call('project.create', { id: 'shared-code', name: 'Shared code', kind: '2d' });
+  await host.call('script.write', { path: 'scripts/helpers.ts', source: sharedTemplate('helpers') });
+  const hero = `import { distance } from './helpers';\n${scriptTemplate('Hero')}export const far = distance({ x: 0, y: 0 }, { x: 1, y: 0 });\n`;
+  await host.call('script.write', { path: 'scripts/hero.ts', source: hero, asset: 'hero-script' });
+  const buffer = new ScriptBuffer(host, { debounceMs: 20 });
+  await buffer.open('scripts/helpers.ts');
+  buffer.type(sharedTemplate('helpers').replace('function distance', 'function howFar'));
+  await buffer.flush();
+  assert.deepEqual(
+    buffer.state.get().problems.map((p) => [p.file, p.code, p.line]),
+    [['scripts/hero.ts', 'TS2305', 1]],
+  );
+  // Whoever opens the script later is told, too.
+  await buffer.close();
+  await buffer.open('scripts/helpers.ts');
+  for (let i = 0; i < 100 && buffer.state.get().checking; i++) await new Promise((ok) => setTimeout(ok, 10));
+  assert.deepEqual(
+    buffer.state.get().problems.map((p) => p.file),
+    ['scripts/hero.ts'],
+  );
+  // The script that is open notices that what it imports is right again, although nobody has touched it.
+  const settled = async (): Promise<void> => {
+    for (let i = 0; i < 100 && buffer.state.get().checking; i++) await new Promise((ok) => setTimeout(ok, 10));
+  };
+  await buffer.open('scripts/hero.ts');
+  await settled();
+  assert.equal(buffer.state.get().problems.length, 1);
+  await host.call('history.undo');
+  await settled();
+  assert.deepEqual(buffer.state.get().problems, []);
+  buffer.dispose();
 });
 
 test('the typing buffer with the real checker: a mistake is found with its place, and fixing it clears it', async () => {

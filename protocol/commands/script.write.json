@@ -1,7 +1,7 @@
 {
   "name": "script.write",
   "title": "Write a script",
-  "description": "Creates or replaces a script file (TypeScript, written against the API that script.getApi returns: a default-exported class that extends Behavior). With `asset` the script is also registered as an asset with that id (created if it does not exist), so entities can use it through the Script component. The result lists the compiler's diagnostics for the script: the file is written either way, so you can fix it with another script.write. At most 256 KiB per script, 1 MiB in all, 256 scripts.",
+  "description": "Creates or replaces a script file (TypeScript, written against the API that script.getApi returns: a default-exported class that extends Behavior). With `asset` the script is also registered as an asset with that id (created if it does not exist), so entities can use it through the Script component. Scripts can share code: `import { hurt } from './fight'` takes what scripts/fight.ts exports, and a script that is only imported needs no class and no asset. The result lists the compiler's diagnostics for the script, and for those that import it: the file is written either way, so you can fix it with another script.write. At most 256 KiB per script, 1 MiB in all, 256 scripts.",
   "scope": "edit",
   "mutates": true,
   "transactional": true,

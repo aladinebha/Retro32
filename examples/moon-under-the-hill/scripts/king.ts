@@ -1,4 +1,5 @@
 import { audio, Behavior, type Controller2DAccess, type Entity, math, vars, world } from 'retro32';
+import { go, stop, wayTo } from './moves';
 
 type Doing = 'sleeps' | 'sits' | 'flat' | 'hops' | 'lands' | 'spits' | 'hurt' | 'melts';
 
@@ -36,13 +37,12 @@ export default class King extends Behavior<{
     body.enabled = false;
     sprite.order = Math.round(at.y);
     const talk = world.find('Talk')?.dialogue;
-    const [dx, dy] = [its.x - at.x, its.y - at.y];
-    const far = Math.max(math.sqrt(dx * dx + dy * dy), 1);
+    const way = wayTo(at, its);
     this.bar();
     if (talk?.playing) return;
 
     if (this.doing === 'sleeps') {
-      if (far > (this.props.sees ?? 100)) return;
+      if (way.far > (this.props.sees ?? 100)) return;
       this.begin('sits', 0.5, 'sits');
       // It says that only once, even if the mouse has to come back.
       if (vars.get('met') !== true) talk?.play('island', 'king');
@@ -51,33 +51,33 @@ export default class King extends Behavior<{
       return;
     }
     // It is wider than it is deep.
+    const [dx, dy] = [its.x - at.x, its.y - at.y];
     if (this.doing !== 'melts' && math.sqrt(dx * dx + dy * dy * 2.5) < 27) vars.set('hurtBy', this.entity.id);
     this.left -= dt;
-    if (this.left <= 0) this.goOn(body, dx / far, dy / far);
+    if (this.left <= 0) this.goOn(body, way);
   }
 
   /** What comes after what. */
-  goOn(body: Controller2DAccess, x: number, y: number): void {
+  goOn(body: Controller2DAccess, way: { x: number; y: number }): void {
     const at = this.entity.transform2D;
     if (this.doing === 'sits' || this.doing === 'hurt') {
       const spits = this.hopped >= (this.props.hops ?? 3) && world.withTag('slime').length < (this.props.children ?? 2);
       if (spits) this.begin('spits', 0.9, 'spits');
       else this.begin('flat', 0.4, 'flat');
-      this.stop(body);
+      stop(body);
     } else if (this.doing === 'flat') {
       this.begin('hops', 0.55, 'hops');
       this.hopped += 1;
-      body.velocityX = x * (this.props.hop ?? 130);
-      body.velocityY = y * (this.props.hop ?? 130);
+      go(body, way, this.props.hop ?? 130);
     } else if (this.doing === 'hops') {
       this.begin('lands', 0.25, 'lands');
-      this.stop(body);
+      stop(body);
       vars.set('shake', 0.7);
       audio.play('land', { pitch: 0.6, volume: 1.4 });
       if (at) for (const side of [-24, 24]) world.spawn('dust', { x: at.x + side, y: at.y });
     } else if (this.doing === 'spits') {
       this.hopped = 0;
-      if (at) world.spawn('small-slime', { x: at.x + x * 30, y: at.y + 6 + y * 24 });
+      if (at) world.spawn('small-slime', { x: at.x + way.x * 30, y: at.y + 6 + way.y * 24 });
       this.rest();
     } else if (this.doing === 'lands') this.rest();
     else if (this.doing === 'melts') this.free();
@@ -94,11 +94,6 @@ export default class King extends Behavior<{
     this.entity.playSprite(clip);
   }
 
-  stop(body: Controller2DAccess): void {
-    body.velocityX = 0;
-    body.velocityY = 0;
-  }
-
   /** The needle hit it. */
   onTriggerEnter(other: Entity): void {
     const [body, at, its] = [this.entity.controller2D, this.entity.transform2D, world.find('Mouse')?.transform2D];
@@ -107,7 +102,7 @@ export default class King extends Behavior<{
     audio.play('hit', { pitch: 0.8 });
     world.spawn('flash', { x: (at.x + its.x) / 2, y: (at.y + its.y) / 2 - 12 });
     vars.set('shake', 0.5);
-    this.stop(body);
+    stop(body);
     if (this.hearts > 0) {
       this.begin('hurt', 0.35, 'hurt');
       body.velocityX = at.x < its.x ? -70 : 70;

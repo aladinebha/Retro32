@@ -10,8 +10,9 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parseProject, type ReplayFile, replayStart, runReplay } from '@retro32/runtime';
 import ts from 'typescript';
+import { withImports } from '../../scripting/src/script-imports.ts';
 import { checkScripts, compileInPage, isTypeScript } from '../../scripting/src/script-transpile.ts';
-import { SourceMap } from '../../scripting/src/sourcemap.ts';
+import { parseStack, SourceMap } from '../../scripting/src/sourcemap.ts';
 import { compileScripts, nodeCheckEnv, readProjectScripts, type ScriptSource } from './script-compiler.ts';
 import { compileProject, replayTarget, startScriptedGame } from './script-runner.ts';
 
@@ -180,6 +181,127 @@ test('a script that does not bind the API at all is left alone', () => {
   assert.doesNotMatch(r.scripts[0]?.code ?? '', /sourceMappingURL/, 'the map travels beside the code, not inside it');
 });
 
+// -- Scripts that import each other --------------------------------------------------------------------------------------
+
+/** Its object shows what the script worked out. */
+const SEES = 'export default class T extends Behavior { got = seen; }';
+
+/** Projects of several scripts: name, files (the first is an asset of the project, the others are only there), and what the object of the first says, or the codes that are reported. */
+const TOGETHER: [string, Record<string, string>, string | string[]][] = [
+  [
+    'functions and constants',
+    {
+      hero: `${HEAD}import { hurt, STRONG } from './fight';\nconst seen = [hurt(5), STRONG];\n${SEES}`,
+      fight: `import { math } from 'retro32';\nexport const STRONG = 3;\nexport function hurt(n: number): number { return math.clamp(n - STRONG, 0, 9); }`,
+    },
+    '{"got":[2,3]}',
+  ],
+  [
+    'every way to import and hand on',
+    {
+      hero: `${HEAD}import * as all from './shared/index';\nimport step, { type Blow, twice as double } from './shared/index.ts';\nimport './side';\nconst b: Blow = { power: 2 };\nconst seen = [Object.keys(all).sort(), double(b.power), step, all.FAR];\n${SEES}`,
+      'shared/index': `export { twice } from './deep/numbers';\nexport * from './deep/numbers';\nexport type { Blow } from './deep/types';\nexport default 7;`,
+      'shared/deep/numbers': `export const FAR = 90;\nexport const twice = (n: number): number => n * 2;`,
+      'shared/deep/types': 'export interface Blow { power: number }',
+      side: `import { FAR } from './shared/deep/numbers';\nexport const beside = FAR + 1;`,
+    },
+    '{"got":[["FAR","default","twice"],4,7,90]}',
+  ],
+  [
+    'a class that another one extends',
+    {
+      boss: `import Foe from './foe';\nconst seen = [new Foe().hp];\nexport default class Boss extends Foe { override hp = 50; got = seen; }`,
+      foe: `${HEAD}export default class Foe extends Behavior { hp = 5; }`,
+    },
+    '{"hp":50,"got":[5]}',
+  ],
+  [
+    'a shared file that needs what is made in another',
+    {
+      hero: `${HEAD}import { TABLE } from './b';\nimport { ONE } from './a';\nconst seen = [TABLE, ONE];\n${SEES}`,
+      a: `export const ONE = 1;`,
+      b: `import { ONE } from './a';\nexport const TABLE = [ONE, ONE + 1];`,
+    },
+    '{"got":[[1,2],1]}',
+  ],
+  [
+    'types only, in a circle',
+    {
+      hero: `${HEAD}import type { Plan } from './plan';\nexport interface Hero { hp: number }\nconst p: Plan = { who: { hp: 1 } };\nconst seen = [p.who.hp];\n${SEES}`,
+      plan: `import type { Hero } from './hero';\nexport interface Plan { who: Hero }`,
+    },
+    '{"got":[1]}',
+  ],
+  ['a file that is not there', { hero: `${HEAD}import { hurt } from './figt';\n${CLASS}`, fight: 'export const hurt = 1;' }, ['RETRO32-1003']],
+  ['itself', { hero: `${HEAD}import './hero';\n${CLASS}` }, ['RETRO32-1003']],
+  ['a name that is not exported', { hero: `${HEAD}import { hrt } from './fight';\nconst seen = [hrt];\n${SEES}`, fight: 'export const hurt = 1;' }, ['TS2724']],
+  [
+    'a circle',
+    {
+      hero: `${HEAD}import { a } from './a';\nconst seen = [a];\n${SEES}`,
+      a: `import { b } from './b';\nexport const a = 1;\nexport const c = b;`,
+      b: `import { a } from './a';\nexport const b = a;`,
+    },
+    ['RETRO32-1003'],
+  ],
+  [
+    'a value that would differ from copy to copy',
+    { hero: `${HEAD}import { add } from './count';\nadd();\n${CLASS}`, count: 'export let n = 0;\nexport function add(): void { n += 1; }' },
+    ['RETRO32-1010'],
+  ],
+  [
+    'a mistake in the shared file',
+    { hero: `${HEAD}import { now } from './clock';\nnow();\n${CLASS}`, clock: 'export const now = (): number => Date.now();' },
+    ['RETRO32-1001'],
+  ],
+  ['a class without the word default', { hero: `${HEAD}export class T extends Behavior {}` }, ['RETRO32-1008']],
+  ['only code for others, and nobody uses it yet', { fight: 'export const hurt = 1;' }, 'true'],
+];
+
+/** The first script is an asset; what it imports comes along. */
+function together(files: Record<string, string>): ScriptSource[] {
+  const [first] = Object.keys(files);
+  return withImports([src(files[first ?? ''] ?? '', first)], (file) => files[file.slice('scripts/'.length, -'.ts'.length)]);
+}
+
+test('scripts that import others: both compilers say the same, and what they make has the same values in it', async () => {
+  for (const [name, files, expected] of TOGETHER) {
+    const codes = typeof expected === 'string' ? [] : expected;
+    const sources = together(files);
+    const node = await compileScripts(sources);
+    const small = await compileScripts(sources, { minify: true });
+    const page = compileInPage(ts, env, sources);
+    assert.deepEqual(page.diagnostics, node.diagnostics, name);
+    assert.deepEqual([...new Set(node.diagnostics.map((d) => d.code))], codes, `${name}: ${JSON.stringify(node.diagnostics)}`);
+    if (codes.length > 0) continue;
+    assert.deepEqual(
+      page.scripts.map((s) => s.id),
+      [Object.keys(files)[0]],
+      `${name}: only the asset is compiled by itself`,
+    );
+    const api = { ...stubApi(), math: { clamp: (n: number, a: number, b: number) => Math.min(b, Math.max(a, n)) } };
+    for (const [how, made] of Object.entries({ node, small, page })) {
+      const mod = await evaluate(made.scripts[0]?.code ?? '', api);
+      assert.equal(JSON.stringify(mod.default === undefined ? mod.library : new (mod.default as new () => object)()), expected, `${name}, ${how}`);
+    }
+  }
+});
+
+test('a mistake in an import is told in words that help', () => {
+  const said = (files: Record<string, string>): string[] => compileInPage(ts, env, together(files)).diagnostics.map((d) => `${d.file}:${d.line} ${d.message}`);
+  const hero = (line: string): string => `${HEAD}${line}\n${CLASS}`;
+  assert.deepEqual(
+    compileInPage(ts, env, [src(hero("import './figt';"), 'hero'), { ...src('export const a = 1;', 'fight'), helper: true }]).diagnostics.map((d) => d.message),
+    ['there is no script "scripts/figt.ts" to import: did you mean "scripts/fight.ts"?'],
+  );
+  assert.deepEqual(said({ hero: hero("import 'lodash';") }), [
+    'scripts/hero.ts:2 a script can import "retro32" and other scripts of the project (from \'./name\'), not "lodash"',
+  ]);
+  assert.deepEqual(said({ hero: hero("import './a';"), a: "import './b';\nexport {};", b: "import './a';\nexport {};" }), [
+    'scripts/b.ts:1 these scripts import each other: scripts/a.ts imports scripts/b.ts imports scripts/a.ts. Put what they share into a script of its own; "import type" is allowed',
+  ]);
+});
+
 // -- Positions ---------------------------------------------------------------------------------------------------------------
 
 test('an error thrown by a page-compiled script maps back to the line and column its author wrote', async () => {
@@ -208,6 +330,37 @@ test('an error thrown by a page-compiled script maps back to the line and column
   assert.ok(m, `no position in: ${stack.slice(0, 300)}`);
   const at = new SourceMap(map).originalPosition(Number(m[1]), Number(m[2]));
   assert.deepEqual(at, { source: 'scripts/t.ts', line: 6, column: 11 }, 'the `new Error` of line 6, column 11 (the `throw` is at column 5)');
+});
+
+test('an error thrown in a shared script leads to the line in that script, and the caller to its own', async () => {
+  const files = {
+    hero: `${HEAD}\nimport { hurt } from './shared/fight';\n\nexport default class T extends Behavior {\n  onUpdate() {\n    hurt(0);\n  }\n}\n`,
+    'shared/fight': `// How a blow is counted.\nimport { WEAK } from './numbers';\n\nexport function hurt(n: number): number {\n  if (n < WEAK) throw new Error('too weak');\n  return n;\n}\n`,
+    'shared/numbers': '\n\nexport const WEAK = 1;\n',
+  };
+  const sources = together(files);
+  const made = { node: await compileScripts(sources), small: await compileScripts(sources, { minify: true }), page: compileInPage(ts, env, sources) };
+  for (const [how, { scripts, diagnostics }] of Object.entries(made)) {
+    assert.deepEqual(diagnostics, [], how);
+    const [script] = scripts;
+    assert.ok(script);
+    const mod = await evaluate(script.code, stubApi());
+    let stack = '';
+    try {
+      new (mod.default as new () => { onUpdate(): void })().onUpdate();
+    } catch (e) {
+      stack = String((e as Error).stack);
+    }
+    const map = new SourceMap(JSON.parse(script.map));
+    const at = parseStack(stack)
+      .slice(0, 2)
+      .map((f) => map.originalPosition(f.line, f.column));
+    assert.deepEqual(
+      at.map((p) => `${p?.source}:${p?.line}`),
+      ['scripts/shared/fight.ts:5', 'scripts/hero.ts:7'],
+      `${how}: ${stack.slice(0, 200)}`,
+    );
+  }
 });
 
 // -- The same games ------------------------------------------------------------------------------------------------------------

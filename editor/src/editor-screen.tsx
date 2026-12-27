@@ -440,6 +440,7 @@ export function EditorScreen({ app, session, play: begin, onLeave, updates }: Ed
     map: () => openMap(),
     languages: openLanguages,
     newScript: () => ui.asking.set('script'),
+    newSharedScript: () => ui.asking.set('shared script'),
     duplicate: () => void edits.duplicateEntities(ui.chosen),
     remove: () => void edits.deleteEntities(ui.chosen),
     copy: () => said(edits.copyEntities(ui.chosen), 'Copied'),

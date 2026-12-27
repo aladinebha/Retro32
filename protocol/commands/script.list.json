@@ -1,7 +1,7 @@
 {
   "name": "script.list",
   "title": "List scripts",
-  "description": "Lists the script files of the project, their size and the asset (if any) that registers them.",
+  "description": "Lists the script files of the project, their size, the asset (if any) that registers them, and which of them share code: `imports` are the scripts that one takes something from, `importedBy` those that take something from it.",
   "scope": "read",
   "mutates": false,
   "transactional": false,
@@ -33,6 +33,18 @@
             },
             "asset": {
               "type": "string"
+            },
+            "imports": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "importedBy": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           },
           "required": ["path", "chars", "lines"],

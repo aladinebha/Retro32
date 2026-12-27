@@ -1249,7 +1249,12 @@ export class ScriptHost {
   /** Creates the behavior of entity `id` from script asset `script`. */
   private attach(id: number, script: string, props: R32.Props, queueStart: boolean): void {
     const Cls = this.classes.get(script);
-    if (!Cls) throw this.failure({ kind: 'load', message: `script "${script}" was not loaded (entity ${id})`, script });
+    if (!Cls)
+      throw this.failure({
+        kind: 'load',
+        message: `script "${script}" has no class for entity ${id}: it was not loaded, or it is only code for other scripts (no default export)`,
+        script,
+      });
     const entity = this.entity(id);
     let inst: R32.Behavior | undefined;
     const rec: BehaviorRec = { id, script, inst: undefined as unknown as R32.Behavior, live: true };

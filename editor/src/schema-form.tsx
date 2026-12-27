@@ -18,7 +18,7 @@ import { patchBetween } from './json-patch.ts';
 import { eulerToQuat, fmt, parseNumber, type Quat, quatToEuler, toDegrees, toRadians } from './math.ts';
 import { fontsOf } from './presets.ts';
 import { type AssetKind, type AssetView, assetsOf, clipNames, type EntityView, type SceneView, sheetOf } from './project-view.ts';
-import { settingsSchema } from './script-settings.ts';
+import { settingsOf, settingsSchema } from './script-settings.ts';
 import { toast } from './toasts.ts';
 import { usePending } from './use-pending.ts';
 
@@ -720,8 +720,9 @@ function PaletteInput(p: { id: string; value: unknown; fallback: unknown; onComm
 function SettingsInput(p: { id: string; value: Record<string, unknown> | undefined; ctx: FormContext; onCommit(next: Json): void }) {
   const script = (p.ctx.entity?.components.Script as { script?: string } | undefined)?.script;
   const asset = assetsOf(p.ctx.project, 'script').find((a) => a.id === script);
-  const source = textOf(p.ctx.files, asset?.source ?? '');
-  const schema = useMemo(() => settingsSchema(source, p.value ?? {}), [source, p.value]);
+  // Its text, and that of every script it may take its class from: the files of a project are another object after each change.
+  const takes = useMemo(() => settingsOf(asset?.source ?? '', (file) => textOf(p.ctx.files, file)), [asset?.source, p.ctx.files]);
+  const schema = useMemo(() => settingsSchema(takes, p.value ?? {}), [takes, p.value]);
   const isEmpty = Object.keys(schema.properties ?? {}).length === 0;
   return (
     <div class="settings">

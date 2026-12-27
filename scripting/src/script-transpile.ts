@@ -2,10 +2,14 @@
  * Compiling scripts in a browser, without a bundler (ADR 0014).
  *
  * The Node tool bundles each script with esbuild: one ES module with the single `import ... from "retro32"` bound to the
- * API the host installs as `globalThis.__r32`. A script imports nothing else (a check enforces it), so a bundle is the
+ * API the host installs as `globalThis.__r32`. For a script that imports nothing else, a bundle is the
  * script transpiled to JavaScript with that one import turned into reads of `globalThis.__r32`. TypeScript's own transpiler
  * does the first part and a small transformer the second, which is what lets the editor compile in a page with the
  * TypeScript module it already needs for the type check.
+ *
+ * A script that imports other scripts of the project gets a copy of each in front of it, in the order in which they need each
+ * other. They are transpiled to CommonJS for that, where a module is a function that fills an object with its exports, and "retro32" is
+ * one more module that they ask for.
  *
  * What differs from the Node tool: the output is not minified (a few bytes more, readable in a debugger), and `import` of the
  * API becomes `const { ... } = globalThis.__r32` where esbuild binds the names to a generated module. A test compiles the
@@ -21,11 +25,16 @@ import {
   type CompileResult,
   checkOutputs,
   checkSources,
+  compiledLibrary,
+  importedFile,
+  isLibrary,
   type ScriptSource,
   sortDiagnostics,
   type TypeScript,
   typeCheck,
 } from './script-check.ts';
+import { resolveScript } from './script-imports.ts';
+import { joinMaps, type SourceMapJson } from './sourcemap.ts';
 
 const API_MODULE_NAME = 'retro32';
 
@@ -105,22 +114,80 @@ function apiImports(ts: TypeScript, problems: CompileDiagnostic[], file: string)
   };
 }
 
-/** Transpiles one script to the module the Worker imports, with its source map. The script has already passed the checks. */
-export function transpileScript(ts: TypeScript, source: ScriptSource): { script?: CompiledScript; diagnostics: CompileDiagnostic[] } {
+/** Names the script file in every import of another script, whatever the import called it (`./fight`, `../fight.ts`). */
+function localImports(ts: TypeScript, file: string): TS.TransformerFactory<TS.SourceFile> {
+  return ({ factory: f }) =>
+    (sf) =>
+      f.updateSourceFile(
+        sf,
+        sf.statements.map((st) => {
+          if (!(ts.isImportDeclaration(st) || ts.isExportDeclaration(st)) || !st.moduleSpecifier || !ts.isStringLiteral(st.moduleSpecifier)) return st;
+          const path = resolveScript(file, st.moduleSpecifier.text);
+          if (path === undefined) return st;
+          const name = f.createStringLiteral(path);
+          return ts.isImportDeclaration(st)
+            ? f.updateImportDeclaration(st, st.modifiers, st.importClause, name, st.attributes)
+            : f.updateExportDeclaration(st, st.modifiers, st.isTypeOnly, st.exportClause, name, st.attributes);
+        }),
+      );
+}
+
+type Transpiled = { script?: CompiledScript; diagnostics: CompileDiagnostic[] };
+
+/** The files that a script needs when it runs, each after those that it needs itself, and the script last. */
+function inOrder(ts: TypeScript, source: ScriptSource, byFile: ReadonlyMap<string, ScriptSource>): ScriptSource[] {
+  const out: ScriptSource[] = [];
+  const seen = new Set<string>();
+  const visit = (s: ScriptSource): void => {
+    if (seen.has(s.file)) return;
+    seen.add(s.file);
+    for (const st of ts.createSourceFile(s.file, s.text, ts.ScriptTarget.ES2022, true).statements) {
+      const next = byFile.get(importedFile(ts, st, s.file) ?? '');
+      if (next) visit(next);
+    }
+    out.push(s);
+  };
+  visit(source);
+  return out;
+}
+
+/** Transpiles a script to the module the Worker imports, with the scripts that it imports in it. They have already passed the checks. */
+export function linkScript(ts: TypeScript, source: ScriptSource, all: readonly ScriptSource[]): Transpiled {
+  const needed = inOrder(ts, source, new Map(all.map((s) => [s.file, s])));
+  if (needed.length === 1) return transpileScript(ts, source);
+  const lines = [`const modules = { ${API_MODULE_NAME}: globalThis.__r32 };`, 'const load = (name) => modules[name];'];
+  const maps: { at: number; map: SourceMapJson }[] = [];
+  const diagnostics: CompileDiagnostic[] = [];
+  for (const part of needed) {
+    const r = transpileScript(ts, part, 'part');
+    diagnostics.push(...r.diagnostics);
+    if (!r.script) continue;
+    const name = JSON.stringify(part.file);
+    lines.push(`(function (exports, require) {`);
+    maps.push({ at: lines.length, map: JSON.parse(r.script.map) as SourceMapJson });
+    lines.push(...r.script.code.trimEnd().split('\n'), `})(modules[${name}] = {}, load);`);
+  }
+  if (diagnostics.length > 0) return { diagnostics };
+  lines.push(`export default modules[${JSON.stringify(source.file)}].default;`, '');
+  return { script: { id: source.id, file: source.file, code: lines.join('\n'), map: JSON.stringify(joinMaps(maps)) }, diagnostics };
+}
+
+/** Transpiles one script to the module the Worker imports, with its source map; or to a `part` of one, whose imports and exports are those of CommonJS. */
+export function transpileScript(ts: TypeScript, source: ScriptSource, as: 'module' | 'part' = 'module'): Transpiled {
   const diagnostics: CompileDiagnostic[] = [];
   const out = ts.transpileModule(source.text, {
     fileName: source.file,
     reportDiagnostics: true,
     compilerOptions: {
       target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
+      module: as === 'part' ? ts.ModuleKind.CommonJS : ts.ModuleKind.ESNext,
       isolatedModules: true,
       sourceMap: true,
       inlineSources: true,
       removeComments: true,
       newLine: ts.NewLineKind.LineFeed,
     },
-    transformers: { before: [apiImports(ts, diagnostics, source.file)] },
+    transformers: { before: [as === 'part' ? localImports(ts, source.file) : apiImports(ts, diagnostics, source.file)] },
   });
   for (const d of out.diagnostics ?? []) {
     const start = d.start ?? 0;
@@ -160,7 +227,8 @@ export function compileInPage(ts: TypeScript, env: CheckEnv, sources: readonly S
   if (diagnostics.length > 0) return { scripts: [], diagnostics };
   const scripts: CompiledScript[] = [];
   for (const s of sources) {
-    const r = transpileScript(ts, s);
+    if (s.helper) continue;
+    const r = isLibrary(ts, s) ? { script: compiledLibrary(s), diagnostics: [] } : linkScript(ts, s, sources);
     diagnostics.push(...r.diagnostics);
     if (r.script) scripts.push(r.script);
   }

@@ -31,6 +31,7 @@ export type Asking =
   | 'dialogue'
   | 'character'
   | 'script'
+  | 'shared script'
   | 'cinematic'
   | 'note'
   | 'act'

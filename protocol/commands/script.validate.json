@@ -1,7 +1,7 @@
 {
   "name": "script.validate",
   "title": "Check scripts",
-  "description": "Checks one script (or all of them) with the engine's compiler: types against the script API, and the things scripts may not use (the clock, unseeded random numbers, timers, imports other than retro32).",
+  "description": "Checks one script and those that import from it, or all of them, with the engine's compiler: types against the script API, and the things scripts may not use (the clock, unseeded random numbers, timers, imports of anything but retro32 and other scripts of the project).",
   "scope": "read",
   "mutates": false,
   "transactional": false,

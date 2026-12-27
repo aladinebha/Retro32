@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { settingsIn, settingsSchema } from './script-settings.ts';
+import { settingsIn, settingsOf, settingsSchema } from './script-settings.ts';
 
 const SCRIPT = `import { Behavior, world } from 'retro32';
 
@@ -65,14 +65,40 @@ test('the type may have a name of its own, and a script that takes nothing has n
 });
 
 test('the form has what the script takes, then what the entity has besides; colours are picked', () => {
-  const { properties } = settingsSchema(SCRIPT, { speed: 90, extra: 3, label: 'hi', flags: [1, 2], who: ['a'] });
+  const { properties } = settingsSchema(settingsIn(SCRIPT), { speed: 90, extra: 3, label: 'hi', flags: [1, 2], who: ['a'] });
   assert.deepEqual(Object.keys(properties ?? {}), ['speed', 'crows', 'mood', 'scarf', 'names', 'steps', 'last', 'extra', 'label', 'flags', 'who']);
   assert.match('#ff8800', new RegExp(properties?.scarf?.pattern ?? 'none'));
   assert.deepEqual(
     [properties?.extra, properties?.flags, properties?.who],
     [{ type: 'number' }, { type: 'array', items: { type: 'number' } }, { type: 'array', items: { type: 'string' } }],
   );
-  assert.deepEqual(settingsSchema(undefined, {}), { type: 'object', properties: {} });
+  assert.deepEqual(settingsSchema({}, {}), { type: 'object', properties: {} });
+});
+
+test('a class that a script takes from another one brings its settings along', () => {
+  const files: Record<string, string> = {
+    'scripts/foe.ts': `import { Behavior } from 'retro32';
+export abstract class Foe<P extends FoeSettings = FoeSettings> extends Behavior<P> {}
+export interface FoeSettings { hearts?: number }`,
+    'scripts/plain-foe.ts': `import { Behavior } from 'retro32';
+export abstract class Foe extends Behavior<{
+  /** How many hits it takes. @min 1 */
+  hearts?: number;
+  hop?: number;
+}> {
+  hearts = this.props.hearts ?? 3;
+}`,
+    'scripts/foes/slime.ts': `import { Foe } from '../plain-foe';\nexport default class Slime extends Foe {}`,
+    'scripts/foes/king.ts': `import Slime from './slime';\nexport default class King extends Slime<{ children?: number }> {}`,
+    'scripts/a.ts': `import B from './b';\nexport default class A extends B {}`,
+    'scripts/b.ts': `import A from './a';\nexport default class B extends A {}`,
+    'scripts/lost.ts': `import { Foe } from './gone';\nexport default class Lost extends Foe {}`,
+  };
+  const of = (file: string) => settingsOf(file, (f) => files[f]);
+  const hearts = { type: 'number', description: 'How many hits it takes.', minimum: 1, default: 3 };
+  assert.deepEqual(of('scripts/foes/slime.ts'), { hearts, hop: { type: 'number' } });
+  assert.deepEqual(of('scripts/foes/king.ts'), { hearts, hop: { type: 'number' }, children: { type: 'number' } });
+  for (const file of ['scripts/a.ts', 'scripts/lost.ts', 'scripts/none.ts']) assert.deepEqual(of(file), {}, file);
 });
 
 test('names that every object has are names like any other, and a hostile text is read in no time', () => {

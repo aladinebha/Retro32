@@ -8,11 +8,12 @@
  *     no Node, so `fetch`, `window` or `process` are errors with a message.
  *  2. Reject what scripts may not use, with stable codes (`RETRO32-1001` ...):
  *     the clock, unseeded random numbers, math that differs between engines,
- *     code from strings, timers, imports other than `retro32`. This is advice
+ *     code from strings, timers, imports of anything but `retro32` and other
+ *     scripts of the project. This is advice
  *     given early, not the security boundary: the Worker removes the same
  *     things at run time and its Content Security Policy does not depend on
  *     scripts being well behaved.
- *  3. Bundle each script on its own into one ES module with a source map, with
+ *  3. Bundle each script, with the scripts that it imports, into one ES module with a source map, with
  *     `import ... from "retro32"` bound to the API the host installs.
  *
  * Jobs 1 and 2 are `scripting/src/script-check.ts`, the same code the editor's
@@ -23,7 +24,7 @@
  * Diagnostics have a file, line, column, code and message, in the order
  * `tsc` prints them, so editors and CI understand them.
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { declaredNames } from '@retro32/protocol/variables';
@@ -38,13 +39,16 @@ import {
   type CompileResult,
   checkOutputs,
   checkSources,
+  compiledLibrary,
   formatDiagnostic,
+  isLibrary,
   SCRIPT_FILE,
   SCRIPT_LIMITS,
   type ScriptSource,
   sortDiagnostics,
   typeCheck,
 } from '../../scripting/src/script-check.ts';
+import { resolveScript, withImports } from '../../scripting/src/script-imports.ts';
 
 export { CODES, formatDiagnostic, SCRIPT_LIMITS };
 export type { CompileDiagnostic, CompiledScript, CompileResult, ScriptSource };
@@ -75,22 +79,37 @@ export function nodeCheckEnv(): CheckEnv {
   };
 }
 
-const retro32Module: Plugin = {
+/** Resolves `retro32` and the scripts of the project, from memory. Nothing is read from the disk. */
+const modules = (texts: ReadonlyMap<string, string>): Plugin => ({
   name: 'retro32-api',
   setup(b) {
     b.onResolve({ filter: /.*/ }, (args) => {
-      if (args.kind === 'entry-point') return { path: args.path, namespace: 'script-entry' };
+      if (args.kind === 'entry-point') return { path: args.path, namespace: 'project' };
       if (args.path === 'retro32') return { path: 'retro32', namespace: 'retro32-api' };
-      return { errors: [{ text: `a script can only import "retro32", not "${args.path}"` }] };
+      const path = resolveScript(args.importer, args.path);
+      if (path !== undefined && texts.has(path)) return { path, namespace: 'project' };
+      return { errors: [{ text: `a script can import "retro32" and other scripts of the project, not "${args.path}"` }] };
     });
     b.onLoad({ filter: /.*/, namespace: 'retro32-api' }, () => ({ contents: API_MODULE, loader: 'js' }));
+    b.onLoad({ filter: /.*/, namespace: 'project' }, ({ path }) => ({ contents: texts.get(path) ?? '', loader: 'ts' }));
   },
-};
+});
 
-async function bundle(source: ScriptSource, minify: boolean): Promise<{ script?: CompiledScript; diagnostics: CompileDiagnostic[] }> {
+/** In a source map a file is called by its path in the project. */
+function plainSources(map: string): string {
+  const json = JSON.parse(map) as { sources: string[] };
+  json.sources = json.sources.map((s) => s.replace(/^project:/, ''));
+  return JSON.stringify(json);
+}
+
+async function bundle(
+  source: ScriptSource,
+  texts: ReadonlyMap<string, string>,
+  minify: boolean,
+): Promise<{ script?: CompiledScript; diagnostics: CompileDiagnostic[] }> {
   try {
     const result = await build({
-      stdin: { contents: source.text, sourcefile: source.file, loader: 'ts' },
+      entryPoints: [source.file],
       bundle: true,
       format: 'esm',
       platform: 'neutral',
@@ -102,12 +121,12 @@ async function bundle(source: ScriptSource, minify: boolean): Promise<{ script?:
       legalComments: 'none',
       logLevel: 'silent',
       charset: 'utf8',
-      plugins: [retro32Module],
+      plugins: [modules(texts)],
     });
     const js = result.outputFiles.find((f) => f.path.endsWith('.js'));
     const map = result.outputFiles.find((f) => f.path.endsWith('.js.map'));
     if (!js || !map) return { diagnostics: [{ code: CODES.bundle, file: source.file, line: 0, column: 0, message: 'the bundler produced no output' }] };
-    return { script: { id: source.id, file: source.file, code: js.text, map: map.text }, diagnostics: [] };
+    return { script: { id: source.id, file: source.file, code: js.text, map: plainSources(map.text) }, diagnostics: [] };
   } catch (e) {
     const errors = (e as { errors?: { text: string; location?: { line: number; column: number } | null }[] }).errors ?? [{ text: String(e) }];
     return {
@@ -131,8 +150,11 @@ export async function compileScripts(sources: readonly ScriptSource[], options: 
   if (diagnostics.length > 0) return { scripts: [], diagnostics: sortDiagnostics(diagnostics) };
 
   const scripts: CompiledScript[] = [];
+  const texts = new Map(sources.map((s) => [s.file, s.text]));
   for (const s of sources) {
-    const r = await bundle(s, options.minify === true);
+    if (s.helper) continue;
+    const library = options.unchecked !== true && isLibrary(ts, s);
+    const r = library ? { script: compiledLibrary(s), diagnostics: [] } : await bundle(s, texts, options.minify === true);
     diagnostics.push(...r.diagnostics);
     if (r.script) scripts.push(r.script);
   }
@@ -151,7 +173,7 @@ export function readProjectScripts(projectPath: string): ScriptSource[] {
   };
   const declared = declaredNames(project);
   // A path the compiler will refuse is not read: `../` or an absolute path in a project file would otherwise read any file.
-  return (project.assets ?? [])
-    .filter((a) => a.kind === 'script')
-    .map((a) => ({ id: a.id, file: a.source, text: SCRIPT_FILE.test(a.source) ? readFileSync(`${dir}${a.source}`, 'utf8') : '', declared }));
+  const read = (file: string): string => (SCRIPT_FILE.test(file) ? readFileSync(`${dir}${file}`, 'utf8') : '');
+  const sources = (project.assets ?? []).filter((a) => a.kind === 'script').map((a) => ({ id: a.id, file: a.source, text: read(a.source), declared }));
+  return withImports(sources, (file) => (existsSync(`${dir}${file}`) ? read(file) : undefined));
 }

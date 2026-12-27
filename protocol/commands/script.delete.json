@@ -1,7 +1,7 @@
 {
   "name": "script.delete",
   "title": "Delete a script",
-  "description": "Deletes a script file. Refused if a script asset still names it, unless `removeAsset` removes the asset too (and then the entities that use it must be changed first).",
+  "description": "Deletes a script file. Refused if another script imports from it, or if a script asset still names it, unless `removeAsset` removes the asset too (and then the entities that use it must be changed first).",
   "scope": "edit",
   "mutates": true,
   "transactional": true,

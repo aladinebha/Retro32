@@ -4,7 +4,7 @@ import type { JsonObject } from '@retro32/commands';
 import { useState } from 'preact/hooks';
 import type { Edits } from '../edit.ts';
 import type { EditorHost } from '../host.ts';
-import { IconChevron, IconPrefab, IconThing } from '../icons.tsx';
+import { IconChevron, IconCode, IconPrefab, IconThing } from '../icons.tsx';
 import { type EntityView, prefabsOf, type SceneView, scenesOf } from '../project-view.ts';
 import { Fields, type FormContext, isObject } from '../schema-form.tsx';
 import type { SchemaSet } from '../schemas.ts';
@@ -47,8 +47,27 @@ export function CodeSide({ host, ui, edits, scripts, schemas }: Props) {
   );
   return (
     <div class="panel-body inspector-body">
-      {users.length === 0 && prefabs.length === 0 ? (
-        <p class="muted">Nothing runs this script yet. Select a thing in the scene and add a Script component to it.</p>
+      {users.length === 0 && prefabs.length === 0 && entry.importers.length === 0 ? (
+        <p class="muted">
+          {entry.shared
+            ? `This is code for other scripts, and none uses it yet. In another script, type the name of something that this one exports, or: import { … } from './${entry.name}';`
+            : 'Nothing runs this script yet. Select a thing in the scene and add a Script component to it.'}
+        </p>
+      ) : null}
+      {entry.importers.length > 0 ? (
+        <section class="comp" aria-label="Scripts that use its code">
+          <h3 class="group-title">Scripts</h3>
+          <ul class="do-list">
+            {entry.importers.map((name) => (
+              <li key={name}>
+                <button type="button" onClick={() => void edits.openScript(`scripts/${name}.ts`)}>
+                  <IconCode />
+                  <span class="name">{name}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
       ) : null}
       {users.slice(0, MOST).map((u) => {
         const open = u === shown;

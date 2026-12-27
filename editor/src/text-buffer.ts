@@ -80,8 +80,8 @@ export abstract class TextBuffer {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private checkSeq = 0;
   private nonce = 0;
-  /** The declarations of the project that the text was held against. */
-  private variables: unknown;
+  /** What else of the project the text was held against. */
+  private held: readonly unknown[] = [];
   private readonly unsubscribe: () => void;
 
   constructor(host: EditorHost, options: BufferOptions = {}) {
@@ -96,6 +96,10 @@ export abstract class TextBuffer {
   protected abstract send(path: string, text: string): Promise<Sent>;
   /** Looks at the text that the project has. */
   protected abstract look(path: string): Promise<readonly Problem[]>;
+  /** What else of the project decides what is wrong with the text: the declarations of its variables, and what a kind of text adds. */
+  protected around(_path: string): readonly unknown[] {
+    return [this.host.project.variables];
+  }
   /** A stored text as the editor shows it. */
   protected shown(text: string): string {
     return text;
@@ -153,7 +157,7 @@ export abstract class TextBuffer {
     if (text === undefined) return false;
     this.committed = text;
     this.sent = this.shown(text);
-    this.variables = this.host.project.variables;
+    this.held = this.around(path);
     const draft = this.draft(path);
     const dirty = draft !== undefined && draft !== this.sent;
     this.state.set({
@@ -288,10 +292,10 @@ export abstract class TextBuffer {
       if (!this.writing) this.drop();
       return;
     }
-    const { variables } = this.host.project;
-    const others = variables !== this.variables;
-    this.variables = variables;
-    // Somebody has declared a variable, or taken one away: that may have been all that was wrong with the text, or all that was right.
+    const around = this.around(s.path);
+    const others = around.length !== this.held.length || around.some((part, i) => part !== this.held[i]);
+    this.held = around;
+    // Somebody has declared a variable, or changed a script that this one uses: that may have been all that was wrong with the text, or all that was right.
     if (others && !this.writing && stored === this.committed) {
       if (s.refused) void this.commit();
       else if (!s.dirty) void this.check();

@@ -130,6 +130,8 @@ function promptFor(asking: Asking, host: EditorHost, ui: EditorUi, edits: Edits)
       return { title: 'New cinematic', label: 'Name', initial: 'Opening', action: 'Create', done: (name) => void edits.newFilm(name) };
     case 'script':
       return { title: 'New script', label: 'Name', initial: 'Player', action: 'Create', done: (name) => void edits.newScript(name) };
+    case 'shared script':
+      return { title: 'Code for several scripts', label: 'Name', initial: 'Helpers', action: 'Create', done: (name) => void edits.newScript(name, true) };
     case 'prefab name':
       if (!thing) return undefined;
       return { title: 'Turn into a prefab', label: 'Name', initial: thing.name, action: 'Create', done: (name) => void edits.makePrefab(thing.id, name) };

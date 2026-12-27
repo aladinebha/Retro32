@@ -118,6 +118,7 @@ export interface ActionContext {
   map(): void;
   languages(): void;
   newScript(): void;
+  newSharedScript(): void;
   duplicate(): void;
   remove(): void;
   copy(): void;
@@ -180,6 +181,13 @@ export function projectActions(c: ActionContext): Action[] {
     { id: 'add.act', title: 'New act', where: 'Story', words: 'part add create progress', run: () => c.newPart('act') },
     { id: 'add.character', title: 'New character', where: 'Story', words: 'person add create', run: c.newCharacter },
     { id: 'add.script', title: 'New script', where: 'Code', words: 'behaviour add create', run: c.newScript },
+    {
+      id: 'add.shared-script',
+      title: 'New code for several scripts',
+      where: 'Code',
+      words: 'shared functions constants module import library',
+      run: c.newSharedScript,
+    },
     { id: 'thing.duplicate', title: 'Duplicate', where: 'Scene', keys: 'Mod+D', words: 'copy again', when: some, run: c.duplicate },
     { id: 'thing.copy', title: 'Copy', where: 'Scene', keys: 'Mod+C', when: some, run: c.copy },
     { id: 'thing.cut', title: 'Cut', where: 'Scene', keys: 'Mod+X', when: some, run: c.cut },

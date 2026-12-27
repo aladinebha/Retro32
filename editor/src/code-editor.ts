@@ -8,11 +8,13 @@
  */
 import {
   autocompletion,
+  type Completion,
   type CompletionContext,
   type CompletionResult,
   closeBrackets,
   closeBracketsKeymap,
   completionKeymap,
+  pickedCompletion,
   startCompletion,
 } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap, indentLess, indentMore, redo, undo } from '@codemirror/commands';
@@ -25,6 +27,7 @@ import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutt
 import { tags as t } from '@lezer/highlight';
 import { type ApiIndex, membersAt, parseApi } from './script-api.ts';
 import { type Problem, rangeAt } from './script-model.ts';
+import { importable, importChange, sharedNames, specifierTo } from './script-shared.ts';
 import { storyLanguage } from './story-language.ts';
 import type { StoryWords } from './story-model.ts';
 
@@ -33,6 +36,11 @@ export interface Lines {
   selected: string;
   after: string;
   suggest?: boolean;
+}
+
+interface OpenScripts {
+  path: string;
+  texts: readonly (readonly [path: string, text: string])[];
 }
 
 export interface CodeOptions {
@@ -45,6 +53,8 @@ export interface CodeOptions {
   describedBy?: string | undefined;
   /** For a script: the declarations of the script API, for suggestions. */
   apiText?: string | undefined;
+  /** For a script: which one is open, and all of the project, for what they export. */
+  scripts?: (() => OpenScripts) | undefined;
   /** For a dialogue: what it can name. */
   story?: (() => StoryWords) | undefined;
 }
@@ -117,9 +127,61 @@ const theme = EditorView.theme(
   { dark: true },
 );
 
-/** `world.spawn`, `this.entity.transform2D.x`: the suggestions of the script API. */
-function apiCompletions(index: ApiIndex): (context: CompletionContext) => CompletionResult | null {
+const TYPES = { function: 'function', constant: 'constant', class: 'class', type: 'type' } as const;
+
+/** Writes a name of another script, and an import for it if there is none. */
+const applyShared =
+  (name: string, from: string): Completion['apply'] =>
+  (view, completion, start, end) => {
+    const change = importChange(view.state.sliceDoc(), name, from);
+    const word = name.replace(/^type /, '');
+    const before = change && change.at <= start ? change.insert.length : 0;
+    view.dispatch({
+      changes: [{ from: start, to: end, insert: word }, ...(change ? [{ from: change.at, insert: change.insert }] : [])],
+      selection: { anchor: start + before + word.length },
+      annotations: pickedCompletion.of(completion),
+      userEvent: 'input.complete',
+    });
+  };
+
+/** What an import can be from; between its braces, what is in the script that it names; and the names of all scripts, for wherever one is written. */
+function sharedCompletions({ path, texts }: OpenScripts, context: CompletionContext): { result?: CompletionResult; names: Completion[] } {
+  const line = context.state.doc.lineAt(context.pos);
+  const before = line.text.slice(0, context.pos - line.from);
+  const file = /\b(?:from|import)\s*['"]([\w./-]*)$/.exec(before);
+  if (file)
+    return {
+      result: {
+        from: context.pos - (file[1] ?? '').length,
+        validFor: /^[\w./-]*$/,
+        options: importable(
+          path,
+          texts.map(([p]) => p),
+        ).map((label) => ({ label, type: 'namespace' })),
+      },
+      names: [],
+    };
+  const importing = /^\s*import\b/.test(before);
+  const named = importing ? /from\s*['"]([^'"]+)['"]/.exec(line.text.slice(before.length))?.[1]?.replace(/\.ts$/, '') : undefined;
+  const names = texts.flatMap(([other, text]) => {
+    const from = specifierTo(path, other);
+    if (other === path || (named !== undefined && named !== from)) return [];
+    return sharedNames(text).map((n) => ({
+      label: n.name,
+      type: TYPES[n.kind],
+      detail: from,
+      ...(n.signature || n.doc ? { info: `${n.signature}\n${n.doc}`.trim() } : {}),
+      ...(importing ? {} : { apply: applyShared(n.kind === 'type' ? `type ${n.name}` : n.name, from) }),
+    }));
+  });
+  return { names };
+}
+
+/** `world.spawn`, `this.entity.transform2D.x`: the suggestions of the script API, and what other scripts export. */
+function apiCompletions(index: ApiIndex, scripts: (() => OpenScripts) | undefined): (context: CompletionContext) => CompletionResult | null {
   return (context) => {
+    const shared = scripts ? sharedCompletions(scripts(), context) : { names: [] };
+    if (shared.result) return shared.result;
     const chain = context.matchBefore(/(?:[\w$]+(?:\?\.|\.))+[\w$]*$/);
     if (chain) {
       const parts = chain.text.split(/\?\.|\./);
@@ -145,18 +207,19 @@ function apiCompletions(index: ApiIndex): (context: CompletionContext) => Comple
       options: [
         ...index.roots.map((r) => ({ label: r.name, type: 'variable', detail: r.type })),
         { label: 'Behavior', type: 'class', detail: 'the base class of scripts' },
+        ...shared.names,
       ],
     };
   };
 }
 
-const scriptLanguage = (apiText: string | undefined): Extension => [
+const scriptLanguage = ({ apiText, scripts }: CodeOptions): Extension => [
   indentOnInput(),
   bracketMatching(),
   closeBrackets(),
   javascript({ typescript: true }),
   syntaxHighlighting(highlight),
-  ...(apiText ? [javascriptLanguage.data.of({ autocomplete: apiCompletions(parseApi(apiText)) })] : []),
+  ...(apiText ? [javascriptLanguage.data.of({ autocomplete: apiCompletions(parseApi(apiText), scripts) })] : []),
 ];
 
 export function createCodeView(parent: HTMLElement, options: CodeOptions): CodeView {
@@ -173,7 +236,7 @@ export function createCodeView(parent: HTMLElement, options: CodeOptions): CodeV
     EditorState.tabSize.of(2),
     indentUnit.of('  '),
     EditorView.lineWrapping,
-    options.story ? storyLanguage(options.story) : scriptLanguage(options.apiText),
+    options.story ? storyLanguage(options.story) : scriptLanguage(options),
     lintGutter(),
     autocompletion({ icons: false, activateOnTyping: true }),
     keymap.of([

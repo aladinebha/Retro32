@@ -1,4 +1,5 @@
 import { audio, Behavior, type Entity, math, rng, vars, world } from 'retro32';
+import { go, stop, wayTo } from './moves';
 
 /** Seconds of a hop: it makes itself flat, and then it is in the air. */
 const FLAT = 0.3;
@@ -39,13 +40,11 @@ export default class Slime extends Behavior<{
     sprite.order = Math.round(at.y);
     // Everybody stands still while somebody talks.
     if (world.find('Talk')?.dialogue?.playing) {
-      body.velocityX = 0;
-      body.velocityY = 0;
+      stop(body);
       return;
     }
-    const [dx, dy] = [its.x - at.x, its.y - at.y];
-    const far = Math.max(math.sqrt(dx * dx + dy * dy), 1);
-    if (far < 13 && this.doing !== 'hurt') vars.set('hurtBy', this.entity.id);
+    const way = wayTo(at, its);
+    if (way.far < 13 && this.doing !== 'hurt') vars.set('hurtBy', this.entity.id);
 
     this.left -= dt;
     if (this.left > 0) return;
@@ -53,13 +52,10 @@ export default class Slime extends Behavior<{
     else if (this.doing === 'flat') {
       this.begin('hops', AIR, 'hops');
       const turn = rng.range(0, math.TAU);
-      const [x, y] = far < (this.props.sees ?? 90) ? [dx / far, dy / far] : [math.cos(turn), math.sin(turn)];
-      body.velocityX = x * (this.props.hop ?? 70);
-      body.velocityY = y * (this.props.hop ?? 70);
+      go(body, way.far < (this.props.sees ?? 90) ? way : { x: math.cos(turn), y: math.sin(turn) }, this.props.hop ?? 70);
     } else {
       this.begin('sits', (this.props.rest ?? 0.8) * rng.range(0.7, 1.5), 'sits');
-      body.velocityX = 0;
-      body.velocityY = 0;
+      stop(body);
     }
   }
 
@@ -82,10 +78,7 @@ export default class Slime extends Behavior<{
     }
     // It flies away from the mouse.
     this.begin('hurt', 0.25, 'hurt');
-    const [dx, dy] = [at.x - its.x, at.y - its.y];
-    const far = Math.max(math.sqrt(dx * dx + dy * dy), 1);
-    body.velocityX = (dx / far) * 160;
-    body.velocityY = (dy / far) * 160;
+    go(body, wayTo(its, at), 160);
   }
 
   burst(x: number, y: number): void {

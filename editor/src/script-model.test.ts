@@ -100,7 +100,7 @@ test('the template is a class that extends Behavior and says that it ran', () =>
   assert.match(text, /log\.info\(`\$\{this\.entity\.name\} started`\)/);
 });
 
-test('problems of one file are kept, in the order of the text', () => {
+test('the problems of a script come in the order of the text, and after them those of the scripts that use it', () => {
   const found = problemsOf(
     [
       { file: 'scripts/a.ts', code: 'TS2', line: 5, column: 1, message: 'second' },
@@ -111,8 +111,13 @@ test('problems of one file are kept, in the order of the text', () => {
     'scripts/a.ts',
   );
   assert.deepEqual(
-    found.map((p) => p.message),
-    ['before first', 'first', 'second'],
+    found.map((p) => [p.message, p.file]),
+    [
+      ['before first', undefined],
+      ['first', undefined],
+      ['second', undefined],
+      ['other file', 'scripts/b.ts'],
+    ],
   );
 });
 

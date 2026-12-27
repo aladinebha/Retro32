@@ -10,6 +10,7 @@ import type { Diagnostic } from '@retro32/scripting';
 import { LIMITS } from '@retro32/scripting/limits';
 import { type LogEntry, RateLimit, type RecordNews, tryParse } from '@retro32/scripting/messages';
 import type { CompileDiagnostic, ScriptSource } from '@retro32/scripting/script-check';
+import { withImports } from '@retro32/scripting/script-imports';
 import { EDIT_GAME_ID_PATTERN, type FromRuntime, fromRuntime } from '@retro32/scripting/shell-messages';
 
 /** Lines the console keeps; older ones go (and are counted as dropped). */
@@ -59,7 +60,7 @@ export function scriptSources(project: RObject, files: Files): { sources: Script
     if (text === undefined) problems.push(`The script "${id}" names ${file}, which the project does not have.`);
     else sources.push({ id, file, text, declared });
   }
-  return { sources, problems };
+  return { sources: withImports(sources, (file) => textOf(files, file)), problems };
 }
 
 // -- Where the game page is ----------------------------------------------------------------------------------------

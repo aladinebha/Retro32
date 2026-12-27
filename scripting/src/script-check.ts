@@ -5,7 +5,7 @@
  * and the editor's compile Worker (a browser). Both type-check a script against the `retro32` API contract
  * (`protocol/scripting/retro32.d.ts`) with only the ES2022 library (no DOM, no Node, so `fetch`, `window` or `process` are
  * errors with a message), and both reject what scripts may not use, with stable codes (`RETRO32-1001` ...): the clock,
- * unseeded random numbers, math that differs between engines, code from strings, timers, imports other than `retro32`.
+ * unseeded random numbers, math that differs between engines, code from strings, timers, imports of anything but `retro32` and other scripts.
  * That is advice given early, not the security boundary: the Worker removes the same things at run time and its Content
  * Security Policy does not depend on scripts being well behaved.
  *
@@ -18,6 +18,7 @@ import { closest } from '@retro32/protocol/alike';
 import type { DeclaredNames } from '@retro32/protocol/variables';
 import type TS from 'typescript';
 import { LIMITS } from './limits.ts';
+import { resolveScript, SCRIPT_FILE } from './script-imports.ts';
 
 /** The TypeScript compiler API, as the caller loaded it. */
 export type TypeScript = typeof TS;
@@ -32,6 +33,8 @@ export interface ScriptSource {
   text: string;
   /** The game variables of the project it belongs to. A name in the text that is not among them is a mistake; without this no name is looked at. */
   declared?: DeclaredNames | undefined;
+  /** It is here only because another one imports it: it is checked, and not compiled by itself. */
+  helper?: boolean;
 }
 
 export interface CompileDiagnostic {
@@ -71,6 +74,7 @@ export const CODES = {
   asyncCallback: 'RETRO32-1007',
   noDefaultExport: 'RETRO32-1008',
   undeclaredVariable: 'RETRO32-1009',
+  sharedState: 'RETRO32-1010',
   size: 'RETRO32-1020',
   badPath: 'RETRO32-1021',
   bundle: 'RETRO32-1030',
@@ -124,7 +128,7 @@ const BANNED_GLOBALS: Readonly<Record<string, string>> = {
   btoa: 'not available in scripts',
   TextEncoder: 'not available in scripts',
   TextDecoder: 'not available in scripts',
-  require: 'scripts are ES modules that import only "retro32"',
+  require: 'write import { ... } from',
   process: 'scripts cannot read the environment',
   Buffer: 'not available in scripts',
 };
@@ -193,7 +197,7 @@ export const API_EXPORTS = [
 /** Where the API module's values come from at run time (for a bundler that wants the module as text). */
 export const API_MODULE = `const api = globalThis.__r32;\n${API_EXPORTS.map((n) => `export const ${n} = api.${n};`).join('\n')}\n`;
 
-export const SCRIPT_FILE = /^scripts\/[a-z0-9][a-z0-9_-]*(\/[a-z0-9][a-z0-9_-]*)*\.ts$/;
+export { SCRIPT_FILE };
 /** The asset id pattern of the project schema: ids become file names (`<id>.js`) and URL path segments. */
 export const SCRIPT_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 
@@ -315,7 +319,111 @@ function checkVariables(ts: TypeScript, sf: TS.SourceFile, { file, declared }: S
   visit(sf);
 }
 
-function checkBans(ts: TypeScript, program: TS.Program, checker: TS.TypeChecker, sf: TS.SourceFile, file: string, out: CompileDiagnostic[]): void {
+/** What is wrong with an import, if something is. */
+function importProblem(specifier: string, file: string, files: ReadonlySet<string>): string | undefined {
+  if (specifier === 'retro32') return undefined;
+  if (!specifier.startsWith('.')) return `a script can import "retro32" and other scripts of the project (from './name'), not "${specifier}"`;
+  const path = resolveScript(file, specifier);
+  if (path === file) return 'a script cannot import itself';
+  if (path !== undefined && files.has(path)) return undefined;
+  const meant = path === undefined ? undefined : closest(path, files);
+  return `there is no script "${path ?? specifier}" to import${meant === undefined ? '' : `: did you mean "${meant}"?`}`;
+}
+
+/** Whether a statement of a script imports from another one, or hands on what is in it, when the game runs: types are gone by then. */
+export function importedFile(ts: TypeScript, st: TS.Statement, file: string): string | undefined {
+  if (ts.isImportDeclaration(st) && ts.isStringLiteral(st.moduleSpecifier)) {
+    const clause = st.importClause;
+    const bindings = clause?.namedBindings;
+    if (clause?.isTypeOnly) return undefined;
+    if (clause && !clause.name && bindings && ts.isNamedImports(bindings) && bindings.elements.length > 0 && bindings.elements.every((e) => e.isTypeOnly))
+      return undefined;
+    return resolveScript(file, st.moduleSpecifier.text);
+  }
+  if (ts.isExportDeclaration(st) && !st.isTypeOnly && st.moduleSpecifier && ts.isStringLiteral(st.moduleSpecifier))
+    return resolveScript(file, st.moduleSpecifier.text);
+  return undefined;
+}
+
+const isExported = (ts: TypeScript, st: TS.Statement): boolean =>
+  ts.isExportDeclaration(st) ||
+  ts.isExportAssignment(st) ||
+  (ts.canHaveModifiers(st) && (ts.getModifiers(st)?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword) ?? false));
+
+const exportsSomething = (ts: TypeScript, sf: TS.SourceFile): boolean => sf.statements.some((st) => isExported(ts, st));
+
+/** A class for an entity that only lacks the word `default`, unless another script imports it. */
+const hasBehavior = (ts: TypeScript, sf: TS.SourceFile): boolean =>
+  sf.statements.some(
+    (st) =>
+      ts.isClassDeclaration(st) &&
+      !st.modifiers?.some((m) => m.kind === ts.SyntaxKind.AbstractKeyword) &&
+      st.heritageClauses?.some((h) => h.types.some((t) => ts.isIdentifier(t.expression) && t.expression.text === 'Behavior')),
+  );
+
+/** Whether a script is only code for others: it has no default export, so no entity can have it. */
+export function isLibrary(ts: TypeScript, source: ScriptSource): boolean {
+  const sf = ts.createSourceFile(source.file, source.text, ts.ScriptTarget.ES2022, true);
+  return !sf.statements.some(
+    (st) =>
+      (ts.isExportAssignment(st) && !st.isExportEquals) ||
+      (ts.canHaveModifiers(st) && ts.getModifiers(st)?.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword)) ||
+      (ts.isExportDeclaration(st) &&
+        st.exportClause !== undefined &&
+        ts.isNamedExports(st.exportClause) &&
+        st.exportClause.elements.some((e) => e.name.text === 'default')),
+  );
+}
+
+/** What such a script is compiled to: a module that says so, and nothing to run. The others have its code in them. */
+export const LIBRARY_CODE = 'export const library = true;\n';
+export const compiledLibrary = ({ id, file }: ScriptSource): CompiledScript => ({
+  id,
+  file,
+  code: LIBRARY_CODE,
+  map: JSON.stringify({ version: 3, sources: [file], names: [], mappings: '' }),
+});
+
+/** Scripts that import each other in a circle: which of them is ready first would depend on who asks. */
+function checkCircles(ts: TypeScript, scripts: ReadonlyMap<string, TS.SourceFile>, out: CompileDiagnostic[]): void {
+  const done = new Set<string>();
+  const visit = (file: string, way: readonly string[]): void => {
+    const sf = scripts.get(file);
+    if (!sf || done.has(file)) return;
+    for (const st of sf.statements) {
+      const next = importedFile(ts, st, file);
+      if (next === undefined || next === file) continue;
+      const at = [...way, file].indexOf(next);
+      if (at < 0) visit(next, [...way, file]);
+      else
+        out.push({
+          code: CODES.badImport,
+          file,
+          ...lineCol(sf, st.getStart(sf)),
+          message: `these scripts import each other: ${[...way.slice(at), file, next].join(' imports ')}. Put what they share into a script of its own; "import type" is allowed`,
+        });
+    }
+    done.add(file);
+  };
+  for (const file of [...scripts.keys()].sort()) visit(file, []);
+}
+
+interface Among {
+  /** The files of all scripts that are checked together. */
+  files: ReadonlySet<string>;
+  /** Whether one of them imports this one. */
+  imported: boolean;
+}
+
+function checkBans(
+  ts: TypeScript,
+  program: TS.Program,
+  checker: TS.TypeChecker,
+  sf: TS.SourceFile,
+  file: string,
+  { files, imported }: Among,
+  out: CompileDiagnostic[],
+): void {
   const add = (node: TS.Node, code: string, message: string) => {
     const { line, column } = lineCol(sf, node.getStart(sf));
     out.push({ code, file, line, column, message });
@@ -360,15 +468,10 @@ function checkBans(ts: TypeScript, program: TS.Program, checker: TS.TypeChecker,
       add(node, CODES.dynamicImport, 'import() is not available: scripts cannot load code');
     if (ts.isMetaProperty(node) && node.keywordToken === ts.SyntaxKind.ImportKeyword) add(node, CODES.dynamicImport, 'import.meta is not available in scripts');
     if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
-      if (node.moduleSpecifier.text !== 'retro32') {
-        add(
-          node.moduleSpecifier,
-          CODES.badImport,
-          `a script can only import "retro32", not "${node.moduleSpecifier.text}": each script is one self-contained file`,
-        );
-      }
+      const problem = importProblem(node.moduleSpecifier.text, file, files);
+      if (problem !== undefined) add(node.moduleSpecifier, CODES.badImport, problem);
     }
-    if (ts.isImportEqualsDeclaration(node)) add(node, CODES.badImport, 'a script can only import "retro32" with an import declaration');
+    if (ts.isImportEqualsDeclaration(node)) add(node, CODES.badImport, 'a script imports with an import declaration: import { ... } from');
     if (ts.isFunctionLike(node) && ts.canHaveModifiers(node) && ts.getModifiers(node)?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword)) {
       // Nothing in the engine is asynchronous, and an async function's continuation runs after the frame, at a time that differs from run to run.
       if (ts.isMethodDeclaration(node) && ts.isIdentifier(node.name) && CALLBACKS.has(node.name.text)) {
@@ -387,7 +490,19 @@ function checkBans(ts: TypeScript, program: TS.Program, checker: TS.TypeChecker,
     ts.forEachChild(node, visit);
   };
   visit(sf);
-  if (!defaultExport)
+  if (imported)
+    for (const st of sf.statements)
+      if (
+        ts.isVariableStatement(st) &&
+        !(st.declarationList.flags & ts.NodeFlags.Const) &&
+        !ts.getModifiers(st)?.some((m) => m.kind === ts.SyntaxKind.DeclareKeyword)
+      )
+        add(
+          st.declarationList,
+          CODES.sharedState,
+          'other scripts import this one, and each of them has its own copy: what one writes here, the others do not see. Keep it in vars, or make it a const',
+        );
+  if (!defaultExport && !imported && (!exportsSomething(ts, sf) || hasBehavior(ts, sf)))
     out.push({ code: CODES.noDefaultExport, file, line: 1, column: 1, message: 'a script must export a class that extends Behavior as its default export' });
 }
 
@@ -415,6 +530,7 @@ export function typeCheck(ts: TypeScript, env: CheckEnv, sources: readonly Scrip
     noImplicitReturns: true,
     noFallthroughCasesInSwitch: true,
     noEmit: true,
+    allowImportingTsExtensions: true,
     isolatedModules: true,
     skipLibCheck: false,
     allowJs: false,
@@ -424,11 +540,18 @@ export function typeCheck(ts: TypeScript, env: CheckEnv, sources: readonly Scrip
   const checker = program.getTypeChecker();
   const out: CompileDiagnostic[] = [];
   const bannedNames = new Set(Object.keys(BANNED_GLOBALS));
+  const parsed = new Map(
+    [...names].flatMap(([name, { file }]) => {
+      const sf = program.getSourceFile(name);
+      return sf ? [[file, sf] as const] : [];
+    }),
+  );
+  const imported = new Set([...parsed].flatMap(([file, sf]) => sf.statements.map((st) => importedFile(ts, st, file))));
   for (const [name, source] of names) {
     const sf = program.getSourceFile(name);
     if (!sf) continue;
     const mine: CompileDiagnostic[] = [];
-    checkBans(ts, program, checker, sf, source.file, mine);
+    checkBans(ts, program, checker, sf, source.file, { files: new Set(parsed.keys()), imported: imported.has(source.file) }, mine);
     checkVariables(ts, sf, source, mine);
     out.push(...mine);
     const seen = new Set(mine.map((d) => `${d.line}:${d.column}`));
@@ -445,6 +568,7 @@ export function typeCheck(ts: TypeScript, env: CheckEnv, sources: readonly Scrip
       out.push({ code: `TS${d.code}`, file: source.file, line, column, message: text });
     }
   }
+  checkCircles(ts, parsed, out);
   for (const d of program.getGlobalDiagnostics())
     out.push({ code: `TS${d.code}`, file: '(project)', line: 0, column: 0, message: ts.flattenDiagnosticMessageText(d.messageText, '\n') });
   for (const d of program.getOptionsDiagnostics())

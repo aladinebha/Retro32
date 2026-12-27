@@ -3,6 +3,7 @@
  * as help and the numbers that the code falls back to as defaults. It reads the text only as far as that needs and never runs it; the
  * compiler is a large part of the page that loads when a script is opened, and is not needed to show a form.
  */
+import { resolveScript } from '@retro32/scripting/script-imports';
 import type { JSchema } from './schema-form.tsx';
 
 const TOKEN = /\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\n]*|'(?:[^'\\\n]|\\.)*'?|"(?:[^"\\\n]|\\.)*"?|`(?:[^`\\]|\\[\s\S])*`?|[A-Za-z_$][\w$]*|-?\d[\w.]*|=>|\?\?|\n|\S/g;
@@ -10,10 +11,10 @@ const isComment = (t: string): boolean => t.startsWith('/*') || t.startsWith('//
 const isString = (t: string | undefined): t is string => t !== undefined && /^(?:'.*'|".*")$/.test(t);
 const COLOR = '^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$';
 
-/** Where the members of `Behavior<...>` begin: behind the brace of the type that is written there, or of the one it names. */
-function membersAt(tokens: readonly string[]): number | undefined {
+/** Where the members of `Behavior<...>` begin, or those of another class that this one extends: behind the brace of the type that is written there, or of the one it names. */
+function membersAt(tokens: readonly string[], base: string): number | undefined {
   const words = tokens.flatMap((t, i) => (isComment(t) || t === '\n' ? [] : [{ t, i }]));
-  const at = words.findIndex(({ t }, k) => t === 'extends' && words[k + 1]?.t === 'Behavior' && words[k + 2]?.t === '<');
+  const at = words.findIndex(({ t }, k) => t === 'extends' && words[k + 1]?.t === base && words[k + 2]?.t === '<');
   const first = words[at + 3];
   if (at < 0 || !first) return undefined;
   if (first.t === '{') return first.i + 1;
@@ -56,10 +57,29 @@ const literal = (text: string | undefined): number | boolean | string | undefine
   return text !== '' && Number.isFinite(n) ? n : undefined;
 };
 
+/** The class that a script extends, when it takes it from another script: `extends Foe`, with `Foe` from './foe'. */
+function baseOf(file: string, source: string): { name: string; file: string } | undefined {
+  const name = /^export default (?:abstract )?class\b[^{]{0,200}?\bextends (\w+)/m.exec(source)?.[1];
+  if (name === undefined || name === 'Behavior') return undefined;
+  for (const m of source.matchAll(/^import\b([^'"]{0,2000})(['"])([^'"\n]{1,200})\2/gm)) {
+    const from = resolveScript(file, m[3] ?? '');
+    if (from !== undefined && new RegExp(`\\b${name}\\b`).test(m[1] ?? '')) return { name, file: from };
+  }
+  return undefined;
+}
+
+/** The settings of a script, and before them those of the class that it extends, wherever that one is. */
+export function settingsOf(file: string, read: (file: string) => string | undefined, seen: readonly string[] = []): { [name: string]: JSchema } {
+  const source = read(file);
+  if (source === undefined || seen.includes(file)) return {};
+  const base = baseOf(file, source);
+  return base ? { ...settingsOf(base.file, read, [...seen, file]), ...settingsIn(source, base.name) } : settingsIn(source);
+}
+
 /** The settings a script takes, by name. */
-export function settingsIn(source: string): { [name: string]: JSchema } {
+export function settingsIn(source: string, base = 'Behavior'): { [name: string]: JSchema } {
   const tokens = source.match(TOKEN) ?? [];
-  const start = membersAt(tokens);
+  const start = membersAt(tokens, base);
   if (start === undefined) return {};
   /** The first token at or behind each place that is not the end of a line. */
   const after = [...tokens];
@@ -97,8 +117,8 @@ export function settingsIn(source: string): { [name: string]: JSchema } {
 }
 
 /** The form for the settings of a script: those it takes, then what the entity has besides, by the kind of its value. */
-export function settingsSchema(source: string | undefined, values: { [name: string]: unknown }): JSchema {
-  const properties: { [name: string]: JSchema } = source === undefined ? {} : settingsIn(source);
+export function settingsSchema(takes: { [name: string]: JSchema }, values: { [name: string]: unknown }): JSchema {
+  const properties = structuredClone(takes);
   for (const [name, v] of Object.entries(values)) {
     if (Object.hasOwn(properties, name)) continue;
     if (typeof v === 'number' || typeof v === 'boolean' || typeof v === 'string') properties[name] = { type: typeof v };

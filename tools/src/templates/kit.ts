@@ -10,6 +10,7 @@ import type { Cinematic, Track } from '@retro32/protocol/cinematic';
 import type { Keep, VariableKind } from '@retro32/protocol/variables';
 import type { ImageData8 } from '@retro32/runtime';
 import { type DialogueColours, drawDialogueLook } from '../../../commands/src/dialogue-look.ts';
+import { isShared } from '../../../editor/src/script-shared.ts';
 import { encodePng } from '../../../runtime/src/png-write.ts';
 import { createHost, type Host } from '../headless/host.ts';
 import { oneFileForm } from '../one-file.ts';
@@ -120,14 +121,16 @@ export class Kit {
     await this.call('sprite.import', { id, kind: 'texture', data: Buffer.from(encodePng(image)).toString('base64'), ...(repeat ? {} : { repeat }) });
   }
 
-  /** Adds every script that is in the folder. */
+  /** Adds every script that is in the folder. One that is only for others is no asset. */
   async scripts(): Promise<void> {
-    for (const file of readdirSync(join(this.folder, 'scripts')).sort())
+    for (const file of readdirSync(join(this.folder, 'scripts')).sort()) {
+      const source = readFileSync(join(this.folder, 'scripts', file), 'utf8');
       await this.call('script.write', {
         path: `scripts/${file}`,
-        asset: file.replace(/\.ts$/, '-script'),
-        source: readFileSync(join(this.folder, 'scripts', file), 'utf8'),
+        source,
+        ...(isShared(source) ? {} : { asset: file.replace(/\.ts$/, '-script') }),
       });
+    }
   }
 
   /**

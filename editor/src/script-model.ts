@@ -2,9 +2,12 @@
  * The script editor's plain logic, apart from the screen: which scripts a project has and who uses them, what a new
  * script is called and starts as, and where a compiler's line and column are in the text.
  */
+
 import { type Files, type RObject, type ScriptDiagnostic, textFiles } from '@retro32/commands';
 import type { VariableKind } from '@retro32/protocol/variables';
+import { importsOf } from '@retro32/scripting/script-imports';
 import { assetsOf, scenesOf } from './project-view.ts';
+import { isShared } from './script-shared.ts';
 
 /** The command layer's rule for a script's path (`scripts/` and a name, lower-case, with `.ts`). */
 export const SCRIPT_PATH = /^scripts\/[a-z0-9][a-z0-9_-]*(\/[a-z0-9][a-z0-9_-]*){0,5}\.ts$/;
@@ -20,6 +23,8 @@ export interface Problem {
   line: number;
   column: number;
   message: string;
+  /** It is in another file: a script that imports from this one. */
+  file?: string;
   /** Not wrong, but hardly meant. */
   severity?: 'warning';
   /** What could help: plain pictures, drawn for what a story names. */
@@ -37,6 +42,10 @@ export interface ScriptEntry {
   lines: number;
   /** Who uses it: entities' names (and `prefab …`) whose `Script` component refers to the asset. */
   users: readonly string[];
+  /** The names of the scripts that import something from it. */
+  importers: readonly string[];
+  /** It is only code for other scripts: nothing in a scene can run it. */
+  shared: boolean;
 }
 
 /** Who has a `Script` component, by the id of the asset it refers to: the names of the entities of all scenes and the prefabs. */
@@ -58,25 +67,31 @@ export function scriptUsers(project: RObject): Map<string, string[]> {
 /** The lines of a text as a person counts them: a final line break ends a line, it does not start another. */
 const lineCount = (text: string): number => (text === '' ? 0 : text.split('\n').length - (text.endsWith('\n') ? 1 : 0));
 
+/** The files of the project that are scripts, by path. */
+export const scriptTexts = (files: Files): [path: string, text: string][] =>
+  [...textFiles(files)].filter(([path]) => isScriptPath(path)).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+
 /** The project's scripts by path, with the asset that registers each and who uses it. */
 export function scriptEntries(project: RObject, files: Files): ScriptEntry[] {
   const assetOf = new Map<string, string>();
   for (const a of assetsOf(project, 'script')) if (!assetOf.has(a.source)) assetOf.set(a.source, a.id);
   const users = scriptUsers(project);
-  return [...textFiles(files)]
-    .filter(([path]) => isScriptPath(path))
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    .map(([path, text]) => {
-      const asset = assetOf.get(path);
-      return {
-        path,
-        name: scriptName(path),
-        asset,
-        chars: text.length,
-        lines: lineCount(text),
-        users: asset === undefined ? [] : (users.get(asset) ?? []),
-      };
-    });
+  const scripts = scriptTexts(files);
+  const importers = new Map<string, string[]>();
+  for (const [path, text] of scripts) for (const from of importsOf(path, text)) importers.set(from, [...(importers.get(from) ?? []), scriptName(path)]);
+  return scripts.map(([path, text]) => {
+    const asset = assetOf.get(path);
+    return {
+      path,
+      name: scriptName(path),
+      asset,
+      chars: text.length,
+      lines: lineCount(text),
+      users: asset === undefined ? [] : (users.get(asset) ?? []),
+      importers: importers.get(path) ?? [],
+      shared: isShared(text),
+    };
+  });
 }
 
 /** Line endings the way the editor shows them: one `\n`. */
@@ -128,6 +143,22 @@ export default class ${className} extends Behavior<{
 `;
 }
 
+/** What a new script for other scripts starts as. `file` is what the others write to import from it. */
+export const sharedTemplate = (file: string): string => `import { math } from 'retro32';
+
+// Code for several scripts. Nothing in the game runs it by itself.
+// Another script takes from it what it needs:
+//   import { distance } from './${file}';
+
+export const NEAR = 32;
+
+/** How far it is from one place to another. */
+export function distance(from: { x: number; y: number }, to: { x: number; y: number }): number {
+  const [x, y] = [to.x - from.x, to.y - from.y];
+  return math.sqrt(x * x + y * y);
+}
+`;
+
 /** The script of a save point. */
 export const SAVE_POINT_SCRIPT = `import { Behavior, type Entity, saves } from 'retro32';
 
@@ -157,12 +188,19 @@ export function newScriptPlan(name: string, project: RObject, files: Files, text
 
 // -- where a problem is --------------------------------------------------------------------------------
 
-/** Keeps the problems of one file, by position. */
+/** The problems of a script by position, and after them those of the scripts that import from it. */
 export function problemsOf(diagnostics: readonly ScriptDiagnostic[], path: string): Problem[] {
   return diagnostics
-    .filter((d) => d.file === path)
-    .map(({ code, line, column, message, variable }) => ({ code, line, column, message, ...(variable === undefined ? {} : { variable: { id: variable } }) }))
-    .sort((a, b) => a.line - b.line || a.column - b.column);
+    .filter((d) => d.file === path || isScriptPath(d.file))
+    .map(({ code, file, line, column, message, variable }) => ({
+      code,
+      line,
+      column,
+      message,
+      ...(file === path ? {} : { file }),
+      ...(variable === undefined ? {} : { variable: { id: variable } }),
+    }))
+    .sort((a, b) => (a.file ?? '').localeCompare(b.file ?? '') || a.line - b.line || a.column - b.column);
 }
 
 /**

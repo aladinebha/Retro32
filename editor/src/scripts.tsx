@@ -5,7 +5,7 @@ import type { Edits } from './edit.ts';
 import type { EditorHost } from './host.ts';
 import { IconPlus, IconTrash } from './icons.tsx';
 import type { ScriptBuffer } from './script-buffer.ts';
-import { type ScriptEntry, scriptEntries } from './script-model.ts';
+import { type ScriptEntry, scriptEntries, scriptTexts } from './script-model.ts';
 import type { BufferState } from './text-buffer.ts';
 import type { EditorUi } from './ui-state.ts';
 import { useMedia, useSelected, useStore } from './use-store.ts';
@@ -15,9 +15,11 @@ const pathOf = (s: BufferState): string | undefined => s.path;
 
 function noteOf(s: ScriptEntry): string {
   const size = `${s.lines} line${s.lines === 1 ? '' : 's'}`;
-  if (s.asset === undefined) return `${size} · not an asset yet`;
-  if (s.users.length === 0) return `${size} · not used yet`;
-  return `${size} · used by ${s.users.length > 2 ? `${s.users.slice(0, 2).join(', ')} and ${s.users.length - 2} more` : s.users.join(', ')}`;
+  // A script that things run and that others import from has both.
+  const users = [...s.users, ...s.importers.map((name) => `the script ${name}`)];
+  if (users.length > 0) return `${size} · used by ${users.length > 2 ? `${users.slice(0, 2).join(', ')} and ${users.length - 2} more` : users.join(', ')}`;
+  if (s.shared) return `${size} · for other scripts, not used yet`;
+  return `${size} · ${s.asset === undefined ? 'not an asset yet' : 'not used yet'}`;
 }
 
 /** The scripts of the project: open one, make one, delete one. */
@@ -27,9 +29,17 @@ export function ScriptList({ host, ui, buffer, edits }: { host: EditorHost; ui: 
   const entries = scriptEntries(host.project, host.files);
   return (
     <div class="panel-body tree-panel">
-      <div class="toolbar">
+      <div class="toolbar script-tools">
         <button type="button" onClick={() => ui.asking.set('script')}>
           <IconPlus /> New script
+        </button>
+        <button
+          type="button"
+          aria-label="Shared code for several scripts"
+          title="Shared code: functions and constants that several scripts can use"
+          onClick={() => ui.asking.set('shared script')}
+        >
+          <IconPlus /> Shared
         </button>
       </div>
       {entries.length === 0 ? (
@@ -45,7 +55,7 @@ export function ScriptList({ host, ui, buffer, edits }: { host: EditorHost; ui: 
                 <span class="name">{s.name}</span>
                 <span class="note">{noteOf(s)}</span>
               </button>
-              {s.asset === undefined ? (
+              {s.asset === undefined && !s.shared ? (
                 <button type="button" aria-label={`Make ${s.name} an asset, so that entities can run it`} onClick={() => void edits.addScriptAsset(s.path)}>
                   Make asset
                 </button>
@@ -66,7 +76,11 @@ function statusOf(s: BufferState): { text: string; tone: 'ok' | 'busy' | 'warn' 
   if (s.dirty || s.saving) return { text: 'Saving…', tone: 'busy' };
   if (s.checking) return { text: 'Checking…', tone: 'busy' };
   if (s.checkError) return { text: `Not checked: ${s.checkError}`, tone: 'warn' };
-  if (s.problems.length > 0) return { text: `${s.problems.length} problem${s.problems.length === 1 ? '' : 's'}`, tone: 'error' };
+  if (s.problems.length > 0) {
+    const own = s.problems.filter((p) => p.file === undefined).length;
+    const n = own || s.problems.length;
+    return { text: `${n} problem${n === 1 ? '' : 's'}${own > 0 ? '' : ' in scripts that use it'}`, tone: 'error' };
+  }
   return { text: 'No problems', tone: 'ok' };
 }
 
@@ -87,7 +101,12 @@ const KEYS: readonly { label: string; text: string; back?: number; name: string 
 export function CodeScreen({ host, buffer, edits, hidden }: { host: EditorHost; buffer: ScriptBuffer; edits: Edits; hidden: boolean }) {
   useStore(host.state);
   const wide = useMedia('(min-width: 900px)');
-  const text = useCodeView(buffer, !hidden, { label: 'Script code', describedBy: 'code-help', apiText: scriptApi });
+  const text = useCodeView(buffer, !hidden, {
+    label: 'Script code',
+    describedBy: 'code-help',
+    apiText: scriptApi,
+    scripts: () => ({ path: buffer.path ?? '', texts: scriptTexts(host.files) }),
+  });
   const { state: s } = text;
   const status = statusOf(s);
   return (
@@ -102,7 +121,7 @@ export function CodeScreen({ host, buffer, edits, hidden }: { host: EditorHost; 
         Tab indents. To leave the text with the keyboard, press Escape and then Tab.
       </p>
       <CodeSlot text={text} />
-      <ProblemList text={text}>
+      <ProblemList text={text} onOther={(p) => void edits.openScript(p.file, { line: p.line, column: p.column })}>
         <DeclareButtons problems={text.state.problems} edits={edits} />
       </ProblemList>
       {wide ? null : (

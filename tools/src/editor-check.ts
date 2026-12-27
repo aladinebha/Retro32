@@ -94,6 +94,7 @@ import { pwa } from './editor-check-pwa.ts';
 import { saves } from './editor-check-saves.ts';
 import { scenario } from './editor-check-scenario.ts';
 import { several } from './editor-check-several.ts';
+import { codeKit, sharedCode } from './editor-check-shared.ts';
 import { sounds, soundsTouch } from './editor-check-sounds.ts';
 import { sprites, spritesTouch } from './editor-check-sprites.ts';
 import { story, storyOnPhone } from './editor-check-story.ts';
@@ -118,6 +119,7 @@ import {
   shellDir,
   shotPath,
   sleep,
+  waitFor,
 } from './editor-kit.ts';
 import { serveSite } from './site.ts';
 
@@ -1922,18 +1924,6 @@ interface Stage {
   status: { tick?: number; scene?: string; player?: number[]; collected?: number; total?: number; won?: boolean };
 }
 
-/** Reads until `ok` holds; throws, with the last thing read, when the time is up. */
-async function waitFor<T>(read: () => Promise<T>, ok: (v: T) => boolean, timeout: number, what: string): Promise<T> {
-  const end = Date.now() + timeout;
-  let last: T | undefined;
-  do {
-    last = await read();
-    if (ok(last)) return last;
-    await sleep(60);
-  } while (Date.now() < end);
-  throw new Error(`timed out waiting for ${what}; last read: ${JSON.stringify(last).slice(0, 240)}`);
-}
-
 async function play(browser: Browser, base: string, runtimeOrigin: string): Promise<void> {
   const A = 'play';
   const context = await fresh(browser);
@@ -2570,50 +2560,6 @@ async function playOnPhone(browser: Browser, base: string): Promise<void> {
 
 // -- script -----------------------------------------------------------------------------------------------
 
-/** What the script checks read and do in the code editor, for a page. */
-function codeKit(ed: Ed) {
-  const status = (): Promise<string> => ed.page.$eval('.code-status', (e) => (e as HTMLElement).innerText).catch(() => '');
-  const waitStatus = (re: RegExp, ms = 20_000): Promise<string> => waitFor(status, (v) => re.test(v), ms, `the script's status to match ${re}`);
-  /**
-   * How many of a kind of thing the code editor draws, once it has drawn what it is going to: the status line is the page's own and shows the new
-   * problem count a moment before CodeMirror has put its markers in the gutter (its gutters are drawn in the view's next measure). Gives the last
-   * count it saw after three seconds, so that a row that is wrong fails with the number and does not stop the group.
-   */
-  const drawn = async (selector: string, want: (n: number) => boolean): Promise<number> => {
-    const end = Date.now() + 3000;
-    let n = await ed.page.$$eval(selector, (m) => m.length);
-    while (!want(n) && Date.now() < end) {
-      await sleep(50);
-      n = await ed.page.$$eval(selector, (m) => m.length);
-    }
-    return n;
-  };
-  /** The text of the code editor, line by line as CodeMirror draws it (innerText would add a line break for every empty line). */
-  const doc = (): Promise<string> => ed.page.$$eval('.cm-content .cm-line', (l) => l.map((x) => x.textContent ?? '').join('\n'));
-  /** The text of the cursor's line before the cursor (so "where is the cursor" does not depend on how CodeMirror splits the line into pieces). */
-  const caretBefore = (): Promise<string> =>
-    ed.page.evaluate(() => {
-      const sel = document.getSelection();
-      const line = sel?.anchorNode?.parentElement?.closest('.cm-line');
-      if (!sel?.anchorNode || !line) return '(no cursor in the text)';
-      const r = document.createRange();
-      r.setStart(line, 0);
-      r.setEnd(sel.anchorNode, sel.anchorOffset);
-      return r.toString();
-    });
-  const activeLine = (): Promise<string> => ed.page.$eval('.cm-activeLine', (e) => (e as HTMLElement).innerText).catch(() => '');
-  const type = async (text: string): Promise<void> => {
-    await ed.page.keyboard.type(text);
-  };
-  const key = async (k: Parameters<Ed['page']['keyboard']['press']>[0], mods: ('Control' | 'Shift')[] = []): Promise<void> => {
-    for (const m of mods) await ed.page.keyboard.down(m);
-    await ed.page.keyboard.press(k);
-    for (const m of [...mods].reverse()) await ed.page.keyboard.up(m);
-  };
-  const focusInText = (): Promise<boolean> => ed.page.evaluate(() => document.activeElement?.closest('.cm-editor') != null);
-  return { status, waitStatus, drawn, doc, caretBefore, activeLine, type, key, focusInText };
-}
-
 /** Controls matching `selector` that are smaller than 44 x 44 CSS pixels, as "name WxH". */
 function tooSmall(ed: Ed, selector: string): Promise<string[]> {
   return ed.page.$$eval(selector, (l) =>
@@ -3144,6 +3090,7 @@ try {
     script: async () => {
       await script(browser, base);
       await scriptOnPhone(browser, base);
+      await sharedCode(browser, base, report, clean);
     },
   };
   for (const [name, run] of Object.entries(groups)) {

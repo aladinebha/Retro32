@@ -788,6 +788,53 @@ test('script commands: write, diagnostics, read, delete and the API text', async
   assert.equal((await r.fail('asset.add', { id: 'zz', kind: 'script', source: 'scripts/none.ts' })).code, 'NOT_FOUND');
 });
 
+test('scripts that share code: who uses what is listed, a change is held against every user, and what is used stays', async (t) => {
+  const r = rig(t);
+  await r.call('project.create', { id: 'shared', name: 'Shared', kind: '2d' });
+  const user = (from: string, name = 'speed'): string =>
+    `import { Behavior, log } from 'retro32';\nimport { ${name} } from '${from}';\nexport default class A extends Behavior { onStart() { log.info(String(${name}(2))); } }\n`;
+  const early = await r.call('script.write', { path: 'scripts/hero.ts', asset: 'hero', source: user('./moves') });
+  assert.deepEqual(
+    (early.diagnostics as { code: string; message: string }[]).map((d) => [d.code, d.message]),
+    [['RETRO32-1003', 'there is no script "scripts/moves.ts" to import']],
+  );
+  const moves = (name: string): string => `import { TWO } from './numbers';\nexport const ${name} = (n: number): number => n * TWO;\n`;
+  await r.call('script.write', { path: 'scripts/numbers.ts', source: 'export const TWO = 2;\n' });
+  assert.deepEqual((await r.call('script.write', { path: 'scripts/moves.ts', source: moves('speed') })).diagnostics, [], 'the hero is right now, too');
+  await r.call('script.write', { path: 'scripts/foes/boss.ts', asset: 'boss', source: user('../moves') });
+  const all = await r.call('script.validate');
+  assert.deepEqual([all.ok, all.checked], [true, 4]);
+  const listed = (await r.call('script.list')).scripts as { path: string; asset?: string; imports?: string[]; importedBy?: string[] }[];
+  assert.deepEqual(listed.map((s) => [s.path, s.asset, s.imports, s.importedBy]).sort(), [
+    ['scripts/foes/boss.ts', 'boss', ['scripts/moves.ts'], undefined],
+    ['scripts/hero.ts', 'hero', ['scripts/moves.ts'], undefined],
+    ['scripts/moves.ts', undefined, ['scripts/numbers.ts'], ['scripts/foes/boss.ts', 'scripts/hero.ts']],
+    ['scripts/numbers.ts', undefined, undefined, ['scripts/moves.ts']],
+  ]);
+
+  // A new name in the shared script breaks both users, and a number that is gone breaks the shared one.
+  const renamed = await r.call('script.write', { path: 'scripts/moves.ts', source: moves('fast') });
+  assert.deepEqual((renamed.diagnostics as { file: string }[]).map((d) => d.file).sort(), ['scripts/foes/boss.ts', 'scripts/hero.ts']);
+  await r.call('history.undo');
+  const gone = await r.call('script.write', { path: 'scripts/numbers.ts', source: 'export const THREE = 3;\n' });
+  assert.deepEqual([...new Set((gone.diagnostics as { file: string }[]).map((d) => d.file))], ['scripts/moves.ts']);
+  await r.call('history.undo');
+  assert.equal((await r.call('script.validate', { path: 'scripts/numbers.ts' })).checked, 4, 'with everybody who uses it, however far away');
+  assert.equal((await r.call('script.validate', { path: 'scripts/hero.ts' })).checked, 1);
+
+  const kept = await r.fail('script.delete', { path: 'scripts/moves.ts' });
+  assert.equal(kept.code, 'INVALID_STATE');
+  assert.match(kept.message, /^scripts\/foes\/boss\.ts, scripts\/hero\.ts import from scripts\/moves\.ts: change that first$/);
+  assert.equal((await r.fail('asset.add', { id: 'm', kind: 'script', source: 'scripts/none.ts' })).code, 'NOT_FOUND');
+  await r.call('asset.add', { id: 'numbers', kind: 'script', source: 'scripts/numbers.ts' });
+  assert.equal((await r.fail('asset.remove', { id: 'numbers', deleteFile: true })).code, 'INVALID_STATE');
+  await r.call('asset.remove', { id: 'numbers' });
+  await r.call('script.delete', { path: 'scripts/hero.ts', removeAsset: true });
+  await r.call('script.delete', { path: 'scripts/foes/boss.ts', removeAsset: true });
+  await r.call('script.delete', { path: 'scripts/moves.ts' });
+  await r.call('script.delete', { path: 'scripts/numbers.ts' });
+});
+
 test('a batch is atomic across everything it touches, files included', async (t) => {
   const r = rig(t);
   await r.call('project.create', { id: 'atomic', name: 'Atomic', kind: '2d' });

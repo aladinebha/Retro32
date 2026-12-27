@@ -32,7 +32,7 @@ export interface ApiIndex {
 const COMMENT_END = /\*\/\s*$/;
 
 /** The text of a doc comment (its lines) as one paragraph. */
-function tidy(lines: readonly string[]): string {
+export function tidy(lines: readonly string[]): string {
   return lines
     .map((l) =>
       l

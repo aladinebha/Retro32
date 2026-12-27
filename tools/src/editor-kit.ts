@@ -120,6 +120,18 @@ export const SMALL_PHONE: Viewport = { width: 360, height: 640, isMobile: true, 
 
 export const sleep = (ms: number): Promise<void> => new Promise((ok) => setTimeout(ok, ms));
 
+/** Reads until `ok` holds; throws, with the last thing read, when the time is up. */
+export async function waitFor<T>(read: () => Promise<T>, ok: (v: T) => boolean, timeout: number, what: string): Promise<T> {
+  const end = Date.now() + timeout;
+  let last: T | undefined;
+  do {
+    last = await read();
+    if (ok(last)) return last;
+    await sleep(60);
+  } while (Date.now() < end);
+  throw new Error(`timed out waiting for ${what}; last read: ${JSON.stringify(last).slice(0, 240)}`);
+}
+
 /** Whether a control is greyed out: a disabled button or field, or one that says it is (`aria-disabled`). A click on it does nothing. */
 function isGreyedOut(h: ElementHandle): Promise<boolean> {
   return h.evaluate((e) => (e as HTMLButtonElement).disabled === true || e.getAttribute('aria-disabled') === 'true');
